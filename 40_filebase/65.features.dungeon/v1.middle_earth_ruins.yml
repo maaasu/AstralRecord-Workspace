@@ -6,7 +6,7 @@ id: middle_earth_ruins
 displayName: "ミドルアースの遺跡"
 recommendedLevel: 5
 entry:
-  worldRef: world:midgard_greenfields
+  worldRef: world:arneria_island
   x: -327.3
   y: 25.0
   z: -517.4

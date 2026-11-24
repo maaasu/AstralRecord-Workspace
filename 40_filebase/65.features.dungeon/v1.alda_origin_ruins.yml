@@ -6,7 +6,7 @@ id: alda_origin_ruins
 displayName: "アルダ始まりの遺跡"
 recommendedLevel: 15
 entry:
-  worldRef: world:midgard_greenfields
+  worldRef: world:arneria_island
   x: -78.5
   y: 9.0
   z: -674.5

@@ -5,7 +5,7 @@ schemaVersion: 1
 id: midgard_grassboar
 type: MOB
 category: ENEMY
-name: "&aミズガルズ・グラスボア"
+name: "&aアルネリア・グラスボア"
 level: 1
 entityType: PIG
 icon: PIG_SPAWN_EGG
@@ -22,7 +22,7 @@ tags:
 levels:
   - level: 1
   - level: 2
-    name: "&aミズガルズ・グラスボア Lv.2"
+    name: "&aアルネリア・グラスボア Lv.2"
     baseStats:
       - status: MAX_HEALTH
         value: 150

@@ -6,7 +6,7 @@ id: iluvatar_sanctum
 displayName: "万象聖域の遺跡"
 recommendedLevel: 8
 entry:
-  worldRef: world:midgard_greenfields
+  worldRef: world:arneria_island
   x: -449.5
   y: 4.0
   z: -684.5

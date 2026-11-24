@@ -5,6 +5,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * filebase から読み込む Mob スポナーの静的定義です。
@@ -12,6 +13,7 @@ import java.util.List;
  * @param id                   スポナー ID
  * @param region               このスポナー範囲を表す地域名。未設定でも地域レベルの集計対象になります
  * @param radiusMeters         スポーン地点からの有効半径
+ * @param spawnGroundMaterials スポーン候補の真下に許可するブロック。空なら素材の制限なし
  * @param spawnMobs            スポーン対象 Mob の重み付き一覧
  * @param timeWindows          スポーン可能時間帯
  * @param itemMaterial         管理者用スポナーアイテムの見た目 Material
@@ -26,6 +28,7 @@ public record MobSpawnerDefinition(
         @NotNull String id,
         @Nullable String region,
         double radiusMeters,
+        @NotNull Set<Material> spawnGroundMaterials,
         @NotNull List<MobSpawnerEntry> spawnMobs,
         @NotNull List<MobSpawnerTimeWindow> timeWindows,
         @NotNull Material itemMaterial,
@@ -42,6 +45,7 @@ public record MobSpawnerDefinition(
     public MobSpawnerDefinition {
         region = region == null || region.isBlank() ? null : region.trim();
         radiusMeters = Math.max(1.0D, radiusMeters);
+        spawnGroundMaterials = Set.copyOf(spawnGroundMaterials);
         spawnMobs = spawnMobs == null ? List.of() : List.copyOf(spawnMobs);
         timeWindows = timeWindows == null || timeWindows.isEmpty()
                 ? List.of(MobSpawnerTimeWindow.allDay())

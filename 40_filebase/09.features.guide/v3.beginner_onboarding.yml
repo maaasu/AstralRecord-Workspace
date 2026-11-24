@@ -7,7 +7,7 @@ category: beginner
 displayOrder: 10
 title: "グラスボアを1体倒そう"
 iconMaterial: NETHER_STAR
-summary: "&7武器を用意して、ミズガルズの緑野でグラスボアを1体倒す。"
+summary: "&7武器を用意して、アルネリア始まりの島でグラスボアを1体倒す。"
 steps:
   - id: open_menu
     text: "&fメインメニューを開く"
@@ -59,7 +59,7 @@ steps:
   - id: defeat_grassboar
     text: "&eグラスボア&fを1体倒す"
     details:
-      - "&7ミズガルズの緑野で&eグラスボア&7を1体倒す。"
+      - "&7アルネリア始まりの島で&eグラスボア&7を1体倒す。"
     condition:
       type: MOB_DEFEATED
       targetId: midgard_grassboar

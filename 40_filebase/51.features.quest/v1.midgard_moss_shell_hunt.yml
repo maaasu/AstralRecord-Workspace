@@ -6,7 +6,7 @@ id: midgard_moss_shell_hunt
 type: QUEST
 name: "&2苔甲羅の討伐依頼"
 description:
-  - "&7ミッドガルズ・モスシェルを10体討伐する依頼。"
+  - "&7アルネリア・モスシェルを10体討伐する依頼。"
 icon: TURTLE_HELMET
 repeat:
   mode: COOLDOWN
@@ -20,7 +20,7 @@ objectives:
     type: KILL_MOB
     targetId:
       ref: mob:midgard_moss_shell
-    label: "ミッドガルズ・モスシェル"
+    label: "アルネリア・モスシェル"
     amount: 10
 acceptRequirements:
   items: []

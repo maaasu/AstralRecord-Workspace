@@ -15,6 +15,7 @@ Mob スポナーの静的マスタ定義です。
 | `type` | String | × | `MOB_SPAWNER` | マスタ種別 |
 | `region` | String | × | 未設定 | スポナー範囲の地域表示名。未設定の配置もエリアレベルの集計対象になります |
 | `radiusMeters` | Double | ○ | - | 登録座標から半径何 m を水平スポーン範囲にするか。上方向の高さ上限にも使う |
+| `spawnGroundMaterials` | List<String> | × | 指定なし | スポーン候補の真下に許可する Bukkit の固体ブロック名（葉を除く）。いずれかに一致する場所だけを選ぶ。省略または空リストは既定の接地判定のみ。不正な型・素材を含む定義は読み込み対象外 |
 | `spawnMobs[]` | List | ○ | - | スポーン対象 Mob と抽選重み |
 | `spawnMobs[].mobId` | String | ○ | - | スポーン対象 Mob ID（`mob:` 参照） |
 | `spawnMobs[].level` | Integer | × | Mobの最小レベル | 使用する Mob のレベルプロファイル。未指定時は同一Mobマスタ内の最小レベル |
@@ -38,8 +39,11 @@ Mob スポナーの静的マスタ定義です。
 schemaVersion: 1
 id: midgard_grassboar_lv1_spawner
 type: MOB_SPAWNER
-region: "ミズガルズ草原"
+region: "アルネリア草原"
 radiusMeters: 18
+spawnGroundMaterials:
+  - GRASS_BLOCK
+  - MOSS_BLOCK
 
 spawnMobs:
   - mobId: mob:midgard_grassboar

@@ -340,7 +340,7 @@ export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: bo
             <li>Dev の再開後、<code>refresh_world_map.py publish</code> で地図を生成します。</li>
             <li>「地図を再読込」を押して、表示ワールドを選びます。</li>
           </ol>
-          <p>ワールド ID の例はミズガルズの緑野 <code>midgard_greenfields</code>、ヴェルディア <code>verdia</code> です。</p>
+          <p>ワールド ID の例はアルネリア始まりの島 <code>arneria_island</code>、ヴェルディア <code>verdia</code> です。</p>
           <p>実行例はリポジトリの <code>60_tool/spawner-planner/README.md</code> にあります。</p>
           {capturedLabel && <p>表示中の地図の解析日時 <time dateTime={snapshot?.manifest.capturedAt}>{capturedLabel} JST</time></p>}
         </div>

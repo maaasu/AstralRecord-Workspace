@@ -335,7 +335,7 @@ public sealed class MasterDataFilterIndexTests : IDisposable
 
         Assert.Equal(["WEAPON"], Assert.Single(result.Entries, entry => entry.Path.EndsWith("v1.20a00031.anarion_spear.yml", StringComparison.Ordinal)).Facets["slot"]);
         Assert.Equal(["PICKAXE"], Assert.Single(result.Entries, entry => entry.Path.EndsWith("v1.box_cave_coal_vein.yml", StringComparison.Ordinal)).Facets["requiredToolTags"]);
-        Assert.Equal(["midgard_greenfields"], Assert.Single(result.Entries, entry => entry.Path.EndsWith("v1.middle_earth_ruins.yml", StringComparison.Ordinal)).Facets["world"]);
+        Assert.Equal(["arneria_island"], Assert.Single(result.Entries, entry => entry.Path.EndsWith("v1.middle_earth_ruins.yml", StringComparison.Ordinal)).Facets["world"]);
         Assert.Equal(["true"], Assert.Single(result.Entries, entry => entry.Path == "30.features.skill/v1.adventurer_meditation.yml").Facets["passiveConfigured"]);
         Assert.Equal(["TANK"], Assert.Single(result.Entries, entry => entry.Path.EndsWith("v1.11.swordsman.yml", StringComparison.Ordinal)).Facets["role"]);
         Assert.Contains("10a00001", Assert.Single(result.Sources, source => source.Id == "midgard_grassboar").ItemIds);

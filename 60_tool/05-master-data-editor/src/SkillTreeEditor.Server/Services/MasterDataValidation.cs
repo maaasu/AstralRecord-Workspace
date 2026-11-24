@@ -10,6 +10,16 @@ namespace SkillTreeEditor.Server.Services;
 public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec codec, MasterDataCatalog catalog,
     ValidationService skillTreeValidation)
 {
+    private static readonly Lazy<HashSet<string>> SpawnGroundMaterials = new(() =>
+    {
+        using var stream = typeof(MasterDataValidation).Assembly.GetManifestResourceStream("MinecraftSolidBlockMaterials")
+            ?? throw new InvalidOperationException("Embedded Minecraft solid block material catalog is missing.");
+        var materials = JsonSerializer.Deserialize<string[]>(stream)
+            ?? throw new InvalidOperationException("Embedded Minecraft solid block material catalog is empty.");
+        return materials.Where(material => !material.EndsWith("_LEAVES", StringComparison.Ordinal))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    });
+
     public async Task<MasterDataReport> ValidateAsync(string path, string raw, CancellationToken token)
     {
         var full = paths.Resolve(path);
@@ -78,6 +88,14 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
                         if (mobLevels[levelIndex] is JsonObject mobLevel && mobLevel.ContainsKey("defenseEligible"))
                             issues.Add(new("error", "MOB_DEFENSE_LEVEL_OVERRIDE", $"/levels/{levelIndex}/defenseEligible",
                                 "防衛戦の参加可否は Mob 単位で指定してください。"));
+            }
+            if (path.StartsWith("41.features.mob.spawner/", MasterDataPaths.Comparison)
+                && obj["spawnGroundMaterials"] is JsonArray groundMaterials)
+            {
+                for (var index = 0; index < groundMaterials.Count; index++)
+                    if (!IsSpawnGroundMaterial(groundMaterials[index]))
+                        issues.Add(new("error", "SPAWNER_GROUND_MATERIAL", $"/spawnGroundMaterials/{index}",
+                            "地面ブロックは葉を除く Bukkit の固体ブロック素材名で指定してください。"));
             }
             if (path.StartsWith("65.features.dungeon/", MasterDataPaths.Comparison)
                 && obj["theme"] is JsonObject dungeonTheme && dungeonTheme.ContainsKey("landscape")
@@ -165,6 +183,15 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
         if (path.StartsWith("30.features.skill/", MasterDataPaths.Comparison) && content is JsonObject skill && skill.ContainsKey("params"))
             issues.Add(new("warning", "IMPLEMENTATION_PARAMS_UNVERIFIED", "/params", "実装固有の params の意味・動作は Plugin の implementationId に対応する処理で確認してください。"));
         return new(issues.All(issue => issue.Severity != "error"), issues.Distinct().ToArray());
+    }
+
+    private static bool IsSpawnGroundMaterial(JsonNode? node)
+    {
+        if (JsonValueReader.String(node)?.Trim() is not { Length: > 0 } name) return false;
+        // Keep Paper's minecraft namespace and the plugin's legacy chain alias valid.
+        if (name.Equals("CHAIN", StringComparison.OrdinalIgnoreCase)) name = "IRON_CHAIN";
+        if (name.StartsWith("minecraft:", StringComparison.OrdinalIgnoreCase)) name = name["minecraft:".Length..];
+        return SpawnGroundMaterials.Value.Contains(name);
     }
 
     private async Task ValidateReferencesAsync(string path, JsonNode? content, List<MasterDataIssue> issues, CancellationToken token)

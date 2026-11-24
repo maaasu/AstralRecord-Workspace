@@ -11,7 +11,7 @@ rarity: COMMON
 maxStack: 64
 saleValue: 4
 lore:
-  - "&7ミズガルズの草原を駆けるグラスボアの毛皮。"
+  - "&7草原を駆けるアルネリア・グラスボアの毛皮。"
   - "&7旅人の道具や革細工の素材になる。"
 unTradeable: false
 unSellable: false

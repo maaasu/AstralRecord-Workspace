@@ -449,7 +449,7 @@ public final class TutorialGuiMarker implements Listener {
         }
         if (DEFEAT_STEP.equals(step) && holder instanceof OverworldTeleportGui.Holder teleport) {
             for (var entry : teleport.worldIdsBySlot().entrySet()) {
-                if ("midgard_greenfields".equals(entry.getValue())) {
+                if ("arneria_island".equals(entry.getValue())) {
                     return menuButton(view, windowId, entry.getKey());
                 }
             }

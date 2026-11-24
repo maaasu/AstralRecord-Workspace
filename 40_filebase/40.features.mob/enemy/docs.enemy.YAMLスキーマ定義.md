@@ -94,7 +94,7 @@ schemaVersion: 1
 id: midgard_grassboar
 type: MOB
 category: ENEMY
-name: "&aミズガルズ・グラスボア"
+name: "&aアルネリア・グラスボア"
 level: 2
 entityType: PIG
 icon: PIG_SPAWN_EGG

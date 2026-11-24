@@ -133,7 +133,7 @@ class TutorialGuiMarkerTest {
 
     @Test
     void teleportMarksOnlyTheTargetWorldSlotOnTheRenderedPage() {
-        var view = chest(new OverworldTeleportGui.Holder(Map.of(14, "midgard_greenfields", 11, "other_world")));
+        var view = chest(new OverworldTeleportGui.Holder(Map.of(14, "arneria_island", 11, "other_world")));
         doReturn(item(Material.GRASS_BLOCK)).when(view).getItem(11);
         doReturn(item(Material.GRASS_BLOCK)).when(view).getItem(14);
         var mark = select(view, 9, "defeat_grassboar");

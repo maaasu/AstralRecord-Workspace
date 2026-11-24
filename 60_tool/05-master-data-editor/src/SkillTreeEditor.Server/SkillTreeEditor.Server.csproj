@@ -12,6 +12,11 @@
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="$(SpaRoot)src/data/minecraft-solid-block-materials.1.21.11.json"
+                      LogicalName="MinecraftSolidBlockMaterials" />
+  </ItemGroup>
+
   <Target Name="PublishRunFrontend" AfterTargets="ComputeFilesToPublish" Condition="'$(BuildDesktopPackage)' != 'true'">
     <Exec WorkingDirectory="$(SpaRoot)" Command="npm ci" />
     <Exec WorkingDirectory="$(SpaRoot)" Command="npm run build" />

@@ -335,6 +335,10 @@ public class MobSpawnerService {
         lore.add("&7半径: &f" + formatMeters(definition.radiusMeters()));
         lore.add("&7判定間隔: &f" + formatTicks(definition.spawnIntervalTicks()));
         lore.add("&7時間帯: &f" + formatTimeWindows(definition.timeWindows()));
+        if (!definition.spawnGroundMaterials().isEmpty()) {
+            lore.add("&7地面ブロック: &f" + String.join(", ",
+                    definition.spawnGroundMaterials().stream().map(Material::name).sorted().toList()));
+        }
         lore.add("");
         lore.add("&e出現対象");
         if (definition.spawnMobs().isEmpty()) {
@@ -727,7 +731,8 @@ public class MobSpawnerService {
 
         if (attempt.search == null || attempt.world != origin.getWorld()) {
             attempt.world = origin.getWorld();
-            attempt.search = new MobSpawnLocationSearch(origin, definition.radiusMeters(), ThreadLocalRandom.current());
+            attempt.search = new MobSpawnLocationSearch(origin, definition.radiusMeters(),
+                    definition.spawnGroundMaterials(), ThreadLocalRandom.current());
         }
         Location spawnLocation = attempt.search.advance(SPAWN_SEARCH_CHECKS_PER_TICK);
         if (spawnLocation == null) {

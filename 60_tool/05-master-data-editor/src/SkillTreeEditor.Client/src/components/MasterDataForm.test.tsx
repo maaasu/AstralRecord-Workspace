@@ -24,6 +24,22 @@ function openAdd(path: string) {
 }
 
 describe('master form', () => {
+  it('adds a spawner ground block list and edits its Bukkit material entries', () => {
+    render(<Editable initial={{ id: 'spawner' }} metadata={[
+      { path: '/spawnGroundMaterials', key: 'spawnGroundMaterials', label: 'スポーンできる地面ブロック',
+        type: 'List<String>', required: false, description: '' },
+    ]} />)
+    openAdd('/')
+    fireEvent.change(screen.getByLabelText('/ 定義済みの項目を追加'), { target: { value: 'spawnGroundMaterials' } })
+    fireEvent.click(screen.getByRole('button', { name: '＋ 要素を追加' }))
+    const grass = screen.getByRole('combobox', { name: '/spawnGroundMaterials/0' })
+    expect(document.getElementById(grass.getAttribute('list')!)?.querySelector('option[value="GRASS_BLOCK"]')).not.toBeNull()
+    fireEvent.change(grass, { target: { value: 'GRASS_BLOCK' } })
+    fireEvent.click(screen.getByRole('button', { name: '＋ 要素を追加' }))
+    fireEvent.change(screen.getByRole('combobox', { name: '/spawnGroundMaterials/1' }), { target: { value: 'MOSS_BLOCK' } })
+    expect(screen.getByTestId('value')).toHaveTextContent('"spawnGroundMaterials":["GRASS_BLOCK","MOSS_BLOCK"]')
+  })
+
   it('keeps the same editor and focus when adding or removing the first title color code', () => {
     render(<Editable initial={{ title: '案内' }} metadata={[]} />)
     const input = screen.getByRole('textbox', { name: '/title' })
