@@ -38,6 +38,7 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         ["equipmentAsset"] = "着用防具の外観アセット",
         ["defenseEligible"] = "防衛戦への参加を許可",
         ["consumeRequiredItem"] = "転送時に必要アイテムを消費",
+        ["spawnGroundMaterials"] = "スポーンできる地面ブロック",
         ["iconGlint"] = "アイコンのエンチャントエフェクト", ["chargeSaleValue"] = "売却額分のGoldを消費",
         ["rankBasis"] = "状態変化のランク判定基準",
         ["enchantOperation"] = "エンチャント操作", ["enchantMasterId"] = "エンチャント候補マスタ",

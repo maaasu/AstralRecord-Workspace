@@ -2,11 +2,11 @@
 #   motif: "北欧神話 / 世界樹"
 #   progression: 1
 schemaVersion: 1
-id: midgard_greenfields
-displayName: "ミズガルズの緑野"
+id: arneria_island
+displayName: "アルネリア始まりの島"
 worldType: OVERWORLD
-baseWorldPath: "plugins/AstralRecord/worlds/overworld/midgard_greenfields"
-instanceRootPath: "plugins/AstralRecord/_world_instances/midgard_greenfields"
+baseWorldPath: "plugins/AstralRecord/worlds/overworld/arneria_island"
+instanceRootPath: "plugins/AstralRecord/_world_instances/arneria_island"
 autoLoad: false
 instanceEnabled: true
 maxPlayers: 40

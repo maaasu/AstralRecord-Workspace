@@ -7,6 +7,7 @@ import type { JsonObject, JsonValue } from '../types/editor'
 import type { MasterField, MasterReference } from '../types/masterData'
 import { MaterialIconInput } from './MaterialIconInput'
 import minecraftBlockMaterials from '../data/minecraft-block-materials.1.21.11.json'
+import minecraftSolidBlockMaterials from '../data/minecraft-solid-block-materials.1.21.11.json'
 import { summarizeMasterValue } from '../data/masterDataNavigation'
 import { MinecraftText } from './MinecraftText'
 import { stripMinecraftFormatting } from '../utils/minecraft'
@@ -49,8 +50,11 @@ const rarityColor = (value: JsonValue | undefined) => {
 const isTextLineArray = (path: string, value: JsonValue): value is string[] =>
   Array.isArray(value) && isDescriptionField(path) && value.every((entry) => typeof entry === 'string')
 
-function materialFieldKind(path: string, documentPath: string | undefined): 'item' | 'block' | undefined {
+const spawnGroundMaterialSuggestions = minecraftSolidBlockMaterials.filter(material => !material.endsWith('_LEAVES'))
+
+function materialFieldKind(path: string, documentPath: string | undefined): 'item' | 'block' | 'ground' | undefined {
   if (path === '/displayBlock' || path === '/itemMaterial') return 'block'
+  if (/^\/spawnGroundMaterials\/\d+$/.test(path)) return 'ground'
   if (path === '/icon' || path === '/iconMaterial' || path === '/guiIconMaterial') return 'item'
   if (documentPath?.startsWith('40.features.mob/') && /^\/levels\/\d+\/icon$/.test(path)) return 'item'
 }
@@ -258,7 +262,7 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
   const materialKind = materialFieldKind(path, visualReferences?.documentPath)
   const mobIcon = visualReferences?.documentPath.startsWith('40.features.mob/') && /^\/levels\/\d+\/icon$/.test(path)
   if (materialKind) return <MaterialIconInput value={typeof value === 'string' ? value : ''} onChange={onChange} ariaLabel={path}
-    suggestions={materialKind === 'block' ? minecraftBlockMaterials : undefined}
+    suggestions={materialKind === 'ground' ? spawnGroundMaterialSuggestions : materialKind === 'block' ? minecraftBlockMaterials : undefined}
     customModelData={path === '/icon' ? visualReferences?.customModelData : undefined}
     iconTexture={path === '/icon' || mobIcon ? visualReferences?.iconTexture : undefined}
     iconModel={path === '/icon' || mobIcon ? visualReferences?.iconModel : undefined} />

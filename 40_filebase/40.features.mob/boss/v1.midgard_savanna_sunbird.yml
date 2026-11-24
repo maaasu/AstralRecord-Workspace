@@ -69,7 +69,7 @@ challenge:
   recommendedPlayerLevel: 10
   fieldWorldId: midgard_boss_savanna_field
   entryLocation:
-    worldId: midgard_greenfields
+    worldId: arneria_island
     x: -390.5
     y: 8.0
     z: -746.5

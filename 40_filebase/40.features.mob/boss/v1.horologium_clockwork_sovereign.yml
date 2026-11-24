@@ -16,7 +16,6 @@ iconModel: mob_head_iron_golem
 nameVisible: true
 lore:
   - "&7時計盤の侵入者を針で狙い、足跡を過去へ刻む機工王。"
-  - "&7拠点で /boss horologium から挑戦。1～6人に対応。"
   - "&7針の線から離れ、足跡が固定されたら4ブロック以上移動しよう。"
   - "&7外壁の方位札で北・東・南・西を確認し、針の角度を読もう。"
   - "&7反響が終わると六秒間、攻撃が通りやすくなる。"
@@ -61,28 +60,6 @@ ai:
   combat:
     style: MAGIC
     preferredRange: 5
-challenge:
-  recommendedPlayerLevel: 50
-  fieldWorldId: horologium_clockwork_field
-  entryLocation:
-    worldId: starlit_nox
-    x: -75.0
-    y: -42.0
-    z: -576.0
-  entryRadius: 3.0
-  playerSpawnLocation:
-    x: 0.5
-    y: 64.0
-    z: -16.5
-  bossSpawnLocation:
-    x: 0.5
-    y: 64.0
-    z: 0.5
-  partyMin: 1
-  partyMax: 6
-  timeLimitSeconds: 900
-  deathLimit: 5
-  reviveDelaySeconds: 5
 drops:
   exp: 24000
   items:

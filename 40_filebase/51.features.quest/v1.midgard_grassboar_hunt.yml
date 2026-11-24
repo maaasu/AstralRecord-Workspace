@@ -6,7 +6,7 @@ id: midgard_grassboar_hunt
 type: QUEST
 name: "&aグラスボア討伐依頼"
 description:
-  - "&7ミズガルズ・グラスボアを10体討伐する依頼。"
+  - "&7アルネリア・グラスボアを10体討伐する依頼。"
 icon: COMPASS
 repeat:
   mode: COOLDOWN
@@ -20,7 +20,7 @@ objectives:
     type: KILL_MOB
     targetId:
       ref: mob:midgard_grassboar
-    label: "ミズガルズ・グラスボア"
+    label: "アルネリア・グラスボア"
     amount: 10
 acceptRequirements:
   items: []

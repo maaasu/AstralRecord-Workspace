@@ -1,12 +1,14 @@
 package io.github.maaasu.astralRecord.feature.spawner.service;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
+import java.util.Set;
 import java.util.random.RandomGenerator;
 
 /** メインスレッドでロード済みの列だけを、判定数を制限して探索します。 */
@@ -15,6 +17,7 @@ final class MobSpawnLocationSearch {
     private final Location origin;
     private final World world;
     private final double radius;
+    private final Set<Material> groundMaterials;
     private final RandomGenerator random;
     private final int minY;
     private final int maxY;
@@ -26,10 +29,12 @@ final class MobSpawnLocationSearch {
     private boolean finished;
 
     /** 登録位置と従来の高さ範囲を固定し、探索カーソルを作成します。 */
-    MobSpawnLocationSearch(Location origin, double radius, RandomGenerator random) {
+    MobSpawnLocationSearch(Location origin, double radius, Set<Material> groundMaterials,
+                           RandomGenerator random) {
         this.origin = origin.clone();
         this.world = Objects.requireNonNull(origin.getWorld());
         this.radius = radius;
+        this.groundMaterials = groundMaterials;
         this.random = random;
         minY = Math.max(world.getMinHeight() + 1, origin.getBlockY() - 3);
         maxY = Math.min(world.getMaxHeight() - 2, (int) Math.floor(origin.getY() + radius));
@@ -101,8 +106,9 @@ final class MobSpawnLocationSearch {
         if (y <= world.getMinHeight() || y + 1 >= world.getMaxHeight()) {
             return false;
         }
-        Block ground = world.getBlockAt(x, y - 1, z);
-        if (!ground.getType().isSolid() || Tag.LEAVES.isTagged(ground.getType())) {
+        Material ground = world.getBlockAt(x, y - 1, z).getType();
+        if ((!groundMaterials.isEmpty() && !groundMaterials.contains(ground))
+                || !ground.isSolid() || Tag.LEAVES.isTagged(ground)) {
             return false;
         }
         Block feet = world.getBlockAt(x, y, z);

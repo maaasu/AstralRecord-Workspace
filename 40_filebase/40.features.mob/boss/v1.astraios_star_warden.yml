@@ -59,27 +59,5 @@ ai:
   combat:
     style: MAGIC
     preferredRange: 8
-challenge:
-  recommendedPlayerLevel: 50
-  fieldWorldId: astral_observatory
-  entryLocation:
-    worldId: boss2
-    x: 0.5
-    y: 64.0
-    z: 0.5
-  entryRadius: 3.0
-  playerSpawnLocation:
-    x: 0.5
-    y: 64.0
-    z: -18.5
-  bossSpawnLocation:
-    x: 0.5
-    y: 64.0
-    z: 0.5
-  partyMin: 1
-  partyMax: 6
-  timeLimitSeconds: 900
-  deathLimit: 5
-  reviveDelaySeconds: 5
 drops:
   exp: 30000

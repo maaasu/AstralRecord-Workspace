@@ -49,7 +49,7 @@ nodes:
   - id: defeat_grassboar
     ref: mob:midgard_grassboar
     label: "グラスボアを1体倒す"
-    note: "案内先はミズガルズの緑野。対象IDの討伐で達成する。"
+    note: "案内先はアルネリア始まりの島。対象IDの討伐で達成する。"
     x: 232
     y: 172
   - id: chapter_clear

@@ -235,6 +235,31 @@ public sealed class MasterDataTests : IDisposable
     }
 
     [Fact]
+    public async Task SpawnerGroundMaterialsAreOptionalAndRequireValidSolidBlockNames()
+    {
+        const string category = "41.features.mob.spawner";
+        const string path = category + "/v1.test.yml";
+        Write(category + "/docs.spawner.YAMLスキーマ定義.md", """
+            | キー | 型 | 必須 | 説明 |
+            | --- | --- | --- | --- |
+            | spawnGroundMaterials | List<String> | × | 出現候補の真下に許可するブロック |
+            """);
+        var field = Assert.Single((await _catalog.GetAsync(category, default)).Fields);
+        Assert.Equal("/spawnGroundMaterials", field.Path);
+        Assert.Equal("List<String>", field.Type);
+
+        foreach (var source in new[] { "", "spawnGroundMaterials: []", "spawnGroundMaterials: [GRASS_BLOCK, MOSS_BLOCK, minecraft:stone, CHAIN]" })
+            Assert.True((await _validation.ValidateAsync(path, "id: test\n" + source, default)).IsValid);
+
+        var invalid = await _validation.ValidateAsync(path, "id: test\nspawnGroundMaterials: [GRASS_BLOCK, 1, '', DIAMOND_SWORD, NOT_A_MATERIAL, OAK_LEAVES]\n", default);
+        Assert.False(invalid.IsValid);
+        var invalidShape = await _validation.ValidateAsync(path, "id: test\nspawnGroundMaterials: GRASS_BLOCK\n", default);
+        Assert.Contains(invalidShape.Issues, issue => issue.Path == "/spawnGroundMaterials" && issue.Code == "FIELD_TYPE");
+        Assert.Equal(Enumerable.Range(1, 5).Select(index => $"/spawnGroundMaterials/{index}"),
+            invalid.Issues.Where(issue => issue.Code == "SPAWNER_GROUND_MATERIAL").Select(issue => issue.Path));
+    }
+
+    [Fact]
     public async Task CatalogDistinguishesSpawnerFoldersAndListsResourcePackIconMetadata()
     {
         Write("41.features.mob.spawner/v1.forest.yml", "id: forest\n");

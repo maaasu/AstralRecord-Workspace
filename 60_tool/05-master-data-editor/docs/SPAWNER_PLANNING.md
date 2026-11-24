@@ -148,11 +148,11 @@ python 60_tool/spawner-planner/continent.py --terrain C:/server/AstralRecord-Cod
 
 ### Dev の地形をワールド別に更新する
 
-Python の `requirements.txt` と `requirements-detail.txt` を導入し、PowerShell 7、[スキャナーの JAR](../../spawner-planner/scanner/README.md)、Java 21 を用意します。Dev の正常停止中に `capture` で対象ワールドを新しい隔離先へコピーします。コピー後は Dev を再開でき、`publish` は隔離先で解析します。次はミズガルズの緑野を更新する例です。`$devRoot`、`$snapshotRoot`、`$scannerJar`、`$javaExe` には、それぞれの絶対パスを設定します。設定で解析データのディレクトリを変更している場合は、同じ場所を `--cache-root` に指定します。
+Python の `requirements.txt` と `requirements-detail.txt` を導入し、PowerShell 7、[スキャナーの JAR](../../spawner-planner/scanner/README.md)、Java 21 を用意します。Dev の正常停止中に `capture` で対象ワールドを新しい隔離先へコピーします。コピー後は Dev を再開でき、`publish` は隔離先で解析します。次はアルネリア始まりの島を更新する例です。`$devRoot`、`$snapshotRoot`、`$scannerJar`、`$javaExe` には、それぞれの絶対パスを設定します。設定で解析データのディレクトリを変更している場合は、同じ場所を `--cache-root` に指定します。
 
 ```powershell
-python 60_tool/spawner-planner/refresh_world_map.py capture --world-id midgard_greenfields --dev-server $devRoot --snapshot-root $snapshotRoot --scanner-jar $scannerJar
-python 60_tool/spawner-planner/refresh_world_map.py publish --world-id midgard_greenfields --snapshot-root $snapshotRoot --cache-root 60_tool/05-master-data-editor/.cache/spawner-planning --java $javaExe
+python 60_tool/spawner-planner/refresh_world_map.py capture --world-id arneria_island --dev-server $devRoot --snapshot-root $snapshotRoot --scanner-jar $scannerJar
+python 60_tool/spawner-planner/refresh_world_map.py publish --world-id arneria_island --snapshot-root $snapshotRoot --cache-root 60_tool/05-master-data-editor/.cache/spawner-planning --java $javaExe
 ```
 
 ヴェルディアを取り込む場合は、両方のコマンドの `--world-id` を `verdia` にし、別の空のスナップショット先を指定します。公開後、「地図を再読込」を押して「表示ワールド」から選びます。地図は `worlds/<worldId>/<exportRevision>/` へ公開し、完成した版を `current.txt` で切り替えます。エリヴァの既存の単一出力も、そのワールドに新しい版を公開するまでは選択できます。エリヴァは既定で西側道路沿いの AI 案も再計算します。エリヴァの地図だけを先に更新するには `publish` に `--terrain-only` を付けます。AI 配置案のポリシーを持たないワールドは、地形と既存 Dev 配置を表示します。

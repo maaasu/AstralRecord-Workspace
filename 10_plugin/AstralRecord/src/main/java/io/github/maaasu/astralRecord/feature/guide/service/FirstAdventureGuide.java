@@ -37,10 +37,10 @@ final class FirstAdventureGuide {
     static final String HUNT_GRASSBOAR = "defeat_grassboar";
 
     private static final String OPEN_MENU = "open_menu";
-    private static final String GREENFIELDS = "midgard_greenfields";
+    private static final String ARNERIA_ISLAND = "arneria_island";
     private static final String GRASSBOAR_SPAWNER = "midgard_grassboar_lv1_spawner";
     private static final String GRASSBOAR = "midgard_grassboar";
-    private static final String GREENFIELDS_NAME = "ミズガルズの緑野";
+    private static final String ARNERIA_ISLAND_NAME = "アルネリア始まりの島";
     private static final long POLL_TICKS = 10L;
     private static final long HINT_TICKS = 80L;
     private static final double SPAWN_CIRCLE_RADIUS = 2.0D;
@@ -284,13 +284,13 @@ final class FirstAdventureGuide {
         World world = from.getWorld();
         var worldService = plugin.getWorldService();
         var here = worldService.findByBukkitWorld(world);
-        var greenfields = worldService.getById(GREENFIELDS);
-        String destinationName = greenfields == null ? GREENFIELDS_NAME
-            : ColorCodeUtil.toPlainText(greenfields.displayName(), GREENFIELDS_NAME);
+        var arneria = worldService.getById(ARNERIA_ISLAND);
+        String destinationName = arneria == null ? ARNERIA_ISLAND_NAME
+            : ColorCodeUtil.toPlainText(arneria.displayName(), ARNERIA_ISLAND_NAME);
 
         if (here != null && here.worldType() == WorldType.BASE) {
-            if (greenfields == null || greenfields.overworldTeleportGui() == null
-                || !greenfields.overworldTeleportGui().hasValidSlot()) {
+            if (arneria == null || arneria.overworldTeleportGui() == null
+                || !arneria.overworldTeleportGui().hasValidSlot()) {
                 return new HuntRoute(null, false, "草原への転送先を確認できません");
             }
             Location spawn = worldService.resolveSpawnLocation(here);
@@ -301,7 +301,7 @@ final class FirstAdventureGuide {
                 "スポーン円 " + coordinates(spawn) + " でスニークして「" + destinationName + "」へ");
         }
 
-        if (here != null && GREENFIELDS.equals(here.id())) {
+        if (here != null && ARNERIA_ISLAND.equals(here.id())) {
             // 同じ更新周期に複数人を案内するとき、配置のコピーは一度で済ませます。
             if (placementTick != tick || timer == null) {
                 placements = plugin.getMobSpawnerService().getLocations();

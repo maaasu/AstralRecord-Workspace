@@ -6,16 +6,22 @@ import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerTimeWindow;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseRepository;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseSnapshot;
 import io.github.maaasu.astralRecord.infrastructure.api.LocalMasterOverlay;
+import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
+import io.github.maaasu.astralRecord.infrastructure.util.MaterialNameResolver;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * filebase の Mob スポナー定義を読み込むリポジトリです。
@@ -45,7 +51,7 @@ public class MobSpawnerDefinitionRepository {
                     || !isDirectChild(entry.path())) {
                 continue;
             }
-            MobSpawnerDefinition definition = parse(entry.yaml());
+            MobSpawnerDefinition definition = parse(entry.yaml(), entry.path());
             if (definition != null) {
                 result.add(definition);
             }
@@ -54,7 +60,8 @@ public class MobSpawnerDefinitionRepository {
         Map<String, MobSpawnerDefinition> localDefinitions = new LinkedHashMap<>();
         for (var local : localOverlay.currentSnapshot().spawners().entrySet()) {
             var source = local.getValue();
-            MobSpawnerDefinition definition = parse(LocalMasterOverlay.parseYaml(source.content(), source.path()));
+            MobSpawnerDefinition definition = parse(
+                    LocalMasterOverlay.parseYaml(source.content(), source.path()), source.path());
             if (definition == null || !local.getKey().equals(definition.id())) {
                 throw new IllegalStateException("Invalid local mob spawner: " + source.path());
             }
@@ -77,12 +84,19 @@ public class MobSpawnerDefinitionRepository {
      * YAML からスポナー定義を構築します。地域は任意項目として読み込みます。
      *
      * @param yaml 読み込み対象 YAML
-     * @return スポナー定義。ID がない場合は {@code null}
+     * @param path 読み込み元の相対パス
+     * @return スポナー定義。ID または接地条件が不正な場合は {@code null}
      */
     @Nullable
-    private MobSpawnerDefinition parse(@NotNull YamlConfiguration yaml) {
+    private MobSpawnerDefinition parse(@NotNull YamlConfiguration yaml, @NotNull String path) {
         String id = yaml.getString("id");
         if (id == null || id.isBlank()) {
+            return null;
+        }
+
+        Set<Material> groundMaterials = parseGroundMaterials(yaml.get("spawnGroundMaterials"));
+        if (groundMaterials == null) {
+            Logger.log(LogId.W_5709, path, id);
             return null;
         }
 
@@ -90,6 +104,7 @@ public class MobSpawnerDefinitionRepository {
                 id,
                 yaml.getString("region"),
                 yaml.getDouble("radiusMeters", 16.0D),
+                groundMaterials,
                 parseSpawnMobs(yaml),
                 parseTimeWindows(yaml),
                 resolveMaterial(yaml.getString("itemMaterial")),
@@ -100,6 +115,29 @@ public class MobSpawnerDefinitionRepository {
                 yaml.getInt("spawnLimit.maxNearbyMobs", 18),
                 yaml.getInt("spawnLimit.spawnPerPlayer", 1)
         );
+    }
+
+    /** 未指定は制限なし。不正な指定があれば定義の読み込みを見送ります。 */
+    @Nullable
+    private Set<Material> parseGroundMaterials(@Nullable Object raw) {
+        if (raw == null) {
+            return Set.of();
+        }
+        if (!(raw instanceof List<?> values)) {
+            return null;
+        }
+        Set<Material> materials = EnumSet.noneOf(Material.class);
+        for (Object value : values) {
+            if (!(value instanceof String name)) {
+                return null;
+            }
+            Material material = MaterialNameResolver.match(name);
+            if (material == null || !material.isSolid() || Tag.LEAVES.isTagged(material)) {
+                return null;
+            }
+            materials.add(material);
+        }
+        return materials;
     }
 
     @NotNull

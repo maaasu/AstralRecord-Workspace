@@ -4,8 +4,8 @@
 schemaVersion: 1
 id: midgard_greenfields
 type: FISHING_AREA
-name: "ミズガルズの水辺"
-worldId: {ref: "world:midgard_greenfields"}
+name: "アルネリアの水辺"
+worldId: {ref: "world:arneria_island"}
 rulesId: {ref: "fishing_rules:default"}
 enabled: true
 levelRanges:
