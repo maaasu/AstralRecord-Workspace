@@ -23,7 +23,7 @@ spawnLocation:
 description: |-
   海に囲まれた緑の大地と、北東の岩山が連なる探索ワールド。
   始まりの地として基本的な冒険術を学ぶことができる。
-guiIconMaterial: GRASS_BLOCK
+guiIconMaterial: "GREEN_WOOL"
 adventureGuide:
   recommendedLevelMin: 1
   recommendedLevelMax: 15
