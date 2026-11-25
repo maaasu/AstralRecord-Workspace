@@ -96,8 +96,15 @@ public final class SkillEffectService {
         return pack(phase, location, diameter, null);
     }
 
-    /** 形状の閲覧者を既に解決した場合は、同じ範囲でパック演出を送ります。 */
-    private Set<Player> pack(Phase phase, Location location, float diameter, @Nullable List<Player> audience) {
+    /**
+     * 解決済みの閲覧者へ専用スプライトを表示します。
+     * @param phase 発動、軌跡、着弾、範囲の段階
+     * @param location 実際の演出座標
+     * @param diameter 見た目の直径（ブロック）
+     * @param audience 形状と同じ閲覧者。null の場合は近傍から選ぶ
+     * @return パック側で処理済みの閲覧者
+     */
+    public Set<Player> pack(Phase phase, Location location, float diameter, @Nullable List<Player> audience) {
         return pack(phase, location, diameter, audience, null);
     }
 
@@ -349,6 +356,19 @@ public final class SkillEffectService {
         renderLine(start, end, interval, definition, LineDisplay.OUTLINE);
     }
 
+    /**
+     * 線分の輪郭と、大きさを指定した専用の軌跡を表示します。
+     * @param start 線分の始点
+     * @param end 線分の終点
+     * @param interval 標準密度での粒子間隔
+     * @param definition 粒子の共通定義
+     * @param trailDiameter 軌跡スプライトの直径（ブロック）
+     */
+    public void line(@NotNull Location start, @NotNull Location end, double interval,
+                     @NotNull SharedParticleDefinition definition, float trailDiameter) {
+        renderLine(start, end, interval, definition, LineDisplay.OUTLINE, trailDiameter);
+    }
+
     private enum LineDisplay {
         OUTLINE(2, 5), PROJECTILE(0, 2), CHAIN(0, 3), ACCENT(0, 0);
 
@@ -364,6 +384,11 @@ public final class SkillEffectService {
     /** 判定に沿った線分をパックと少数の代替粒子へ描画します。 */
     private void renderLine(Location start, Location end, double interval, SharedParticleDefinition definition,
                             LineDisplay display) {
+        renderLine(start, end, interval, definition, display, 0.75F);
+    }
+
+    private void renderLine(Location start, Location end, double interval, SharedParticleDefinition definition,
+                            LineDisplay display, float outlineDiameter) {
         if (start.getWorld() == null || start.getWorld() != end.getWorld()) {
             return;
         }
@@ -388,7 +413,7 @@ public final class SkillEffectService {
                         null, SkillEffectsClient.JAVA);
                 yield bedrockTrail(start, end, 1.4F, Math.clamp((int) Math.ceil(distance / 1.6D), 1, 3));
             }
-            case OUTLINE -> accent(locations, Phase.TRAIL, 0.75F,
+            case OUTLINE -> accent(locations, Phase.TRAIL, outlineDiameter,
                     Math.clamp((int) Math.ceil(distance / 4.0D), 1, 4), null);
         };
         particles(start, locations, definition, null, EffectPoints.LINE, rendered, display.withPack, display.fallback);
@@ -438,7 +463,7 @@ public final class SkillEffectService {
             int points,
             @NotNull SharedParticleDefinition definition
     ) {
-        ring(center, radius, points, definition, null);
+        ring(center, radius, points, definition, null, true);
     }
 
     /**
@@ -451,12 +476,27 @@ public final class SkillEffectService {
      */
     public void ringForViewers(@NotNull List<Player> viewers, @NotNull Location center, double radius, int points,
                                @NotNull SharedParticleDefinition definition) {
-        ring(center, radius, points, definition, viewers.subList(0, Math.min(MAX_FRAME_VIEWERS, viewers.size())));
+        ring(center, radius, points, definition,
+                viewers.subList(0, Math.min(MAX_FRAME_VIEWERS, viewers.size())), true);
+    }
+
+    /**
+     * 専用スプライトを追加せず、指定された閲覧者に水平の範囲境界を表示します。
+     * @param viewers 同一フレームの閲覧者。最大32人に制限する
+     * @param center リングの中心
+     * @param radius 水平半径
+     * @param points 標準密度での地点数
+     * @param definition 粒子の共通定義
+     */
+    public void particleRingForViewers(@NotNull List<Player> viewers, @NotNull Location center, double radius,
+                                       int points, @NotNull SharedParticleDefinition definition) {
+        ring(center, radius, points, definition,
+                viewers.subList(0, Math.min(MAX_FRAME_VIEWERS, viewers.size())), false);
     }
 
     /** 同じ形状を、指定された閲覧者または近傍の閲覧者に描画します。 */
     private void ring(Location center, double radius, int points, SharedParticleDefinition definition,
-                      @Nullable List<Player> audience) {
+                      @Nullable List<Player> audience, boolean withPack) {
         if (audience != null && audience.isEmpty()) return;
         int safePoints = Math.min(2048, Math.max(4, points)) * 2;
         List<Location> locations = new ArrayList<>(safePoints);
@@ -464,7 +504,7 @@ public final class SkillEffectService {
             double angle = Math.PI * 2.0D * index / safePoints;
             locations.add(center.clone().add(Math.cos(angle) * radius, 0.08D, Math.sin(angle) * radius));
         }
-        Set<Player> rendered = accent(locations, Phase.AREA, 0.7F, 4, audience);
+        Set<Player> rendered = withPack ? accent(locations, Phase.AREA, 0.7F, 4, audience) : Set.of();
         particles(center, locations, definition, audience, EffectPoints.LOOP, rendered, 4, 8);
     }
 

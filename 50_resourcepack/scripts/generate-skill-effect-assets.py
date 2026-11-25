@@ -31,7 +31,7 @@ MOTIFS = {
     "veil", "shield", "slash", "arrow", "bolt", "nova", "breath", "fracture",
     "wing", "weave", "lance", "chain", "sigil", "vortex", "bloom", "meteor",
     "orbit", "clock", "rain", "target", "portal", "orb", "cross", "fortress",
-    "eclipse", "prism",
+    "eclipse", "prism", "axe_smash",
 }
 
 
@@ -225,7 +225,74 @@ class Sprite:
             self.lit([(-6, -2), (6, -2)], angle)
             self.lit(arc(9, 15, 165, 0.68), angle, False)
 
+    def fill_polygon(self, points, color):
+        edges = list(zip(points, points[1:] + points[:1]))
+        for y in range(math.floor(min(y for _, y in points)), math.ceil(max(y for _, y in points))):
+            center_y = y + 0.5
+            crossings = sorted(
+                ax + (bx - ax) * (center_y - ay) / (by - ay)
+                for (ax, ay), (bx, by) in edges
+                if min(ay, by) <= center_y < max(ay, by)
+            )
+            for left, right in zip(crossings[::2], crossings[1::2]):
+                for x in range(math.ceil(left - 0.5), math.ceil(right - 0.5)):
+                    self.dot(x + 0.5, center_y, color)
+
+    def smash_cast(self):
+        angle = (-126, -111, -83, -49, -13, 24)[self.frame]
+        self.zoom = (0.90, 0.96, 1, 1, 0.97, 0.91)[self.frame]
+        self.lit(arc(12, angle - 86, angle - 19, 0.88), strong=False)
+        self.path(self.transform([(-10, 0), (7, 0)], angle), rgba(self.shadow, 245), 2)
+        self.path(self.transform([(-10, 0), (7, 0)], angle), rgba(self.accent, 245))
+        self.path(self.transform([(-8, -1), (-5, -1)], angle), rgba(self.primary, 215))
+        blade = [(3, -2), (6, -4), (8, -10), (12, -7), (13, -2), (11, 3), (7, 5), (6, 2)]
+        self.fill_polygon(self.transform(blade, angle), rgba(self.primary, 240))
+        self.path(self.transform(blade + blade[:1], angle), rgba(self.shadow, 232))
+        self.path(self.transform([(8, -10), (12, -7), (13, -2), (11, 3), (7, 5)], angle),
+                  rgba(self.light, 249))
+        self.path(self.transform([(7, -3), (9, -5), (10, -2)], angle), rgba(self.accent, 232))
+
+    def smash_trail(self):
+        # A broad leading edge at the bottom of the stroke and thin streaks above it.
+        sweep = [(9, -13), (8, -5), (4, 3), (-3, 10), (-10, 12), (-5, 6), (0, 1), (5, -6)]
+        self.fill_polygon(self.transform(sweep), rgba(self.accent, 142))
+        self.lit([(9, -13), (7, -5), (3, 3), (-3, 9), (-9, 12)])
+        self.lit([(12, -7), (10, 0), (7, 5), (3, 8)], strong=False)
+        self.lit([(4, -12), (1, -6), (-4, 0)], strong=False)
+
+    def smash_impact(self):
+        for crack in (
+            [(0, 2), (-3, 4), (-7, 3), (-10, 6), (-13, 5)],
+            [(0, 2), (4, 3), (6, 1), (9, 2), (12, 0)],
+            [(0, 2), (2, 5), (0, 7), (4, 9)],
+            [(-7, 3), (-8, 0), (-11, -1)],
+            [(6, 1), (5, -2), (8, -4)],
+        ):
+            self.lit(crack, strong=len(crack) >= 4)
+        for x, y, size in ((-9, -4, 2), (-5, -9, 2.5), (1, -7, 1.5), (8, -6, 2.5), (11, -2, 1)):
+            x *= self.zoom
+            y -= self.frame * 0.75
+            shard = [(x - size, y), (x - 0.5, y - size), (x + size, y - 0.5), (x + 0.5, y + size)]
+            self.fill_polygon(shard, rgba(self.shadow, 236))
+            self.path(shard[:3], rgba(self.accent, 231))
+            self.line(shard[1], (x + 0.5, y), rgba(self.light, 235))
+
+    def smash_area(self):
+        for start, end in ((6, 76), (92, 161), (189, 248), (268, 337)):
+            ridge = [(x, y + 2) for x, y in arc(12, start, end, 0.44)][::4]
+            self.lit(ridge, strong=start < 180)
+        for heading in (24, 119, 217, 308):
+            x, y = polar(12, heading, 0.44)
+            self.path(self.transform([(x - 1, y + 2), (x, y - 1), (x + 2, y + 1)]),
+                      rgba(self.accent, 184))
+        self.path(self.transform([(-5, 3), (-2, 1), (0, 2), (2, 0), (5, 1)]),
+                  rgba(self.primary, 157))
+
     def render(self, phase):
+        if self.motif == "axe_smash":
+            {"cast": self.smash_cast, "trail": self.smash_trail,
+             "impact": self.smash_impact, "area": self.smash_area}[phase]()
+            return self.data
         frame = self.frame
         if phase == "cast":
             spin = self.angle + frame * 8

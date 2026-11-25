@@ -7,7 +7,7 @@
   {"id": "adventurer_mana_burst", "motif": "nova", "primary": "astral", "accent": "orchid"},
   {"id": "adventurer_meditation", "motif": "breath", "primary": "mint", "accent": "jade"},
   {"id": "adventurer_quick_shot", "motif": "arrow", "primary": "amber", "accent": "jade"},
-  {"id": "adventurer_smash", "motif": "fracture", "primary": "rust", "accent": "amber"},
+  {"id": "adventurer_smash", "motif": "axe_smash", "primary": "amber", "accent": "rust"},
   {"id": "archer_air_shift", "motif": "wing", "primary": "sky", "accent": "mint"},
   {"id": "archer_heal_arrow_alpha", "motif": "arrow", "primary": "jade", "accent": "pearl"},
   {"id": "archer_starweave_followup", "motif": "weave", "primary": "astral", "accent": "amber"},

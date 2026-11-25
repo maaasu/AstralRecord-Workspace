@@ -5,6 +5,7 @@ import io.github.maaasu.astralRecord.feature.combat.model.AttackType;
 import io.github.maaasu.astralRecord.feature.combat.model.DamageElement;
 import io.github.maaasu.astralRecord.feature.combat.model.DamageResult;
 import io.github.maaasu.astralRecord.feature.skill.active.service.ActiveSkillServices;
+import io.github.maaasu.astralRecord.feature.skill.active.service.SkillPackDisplay.Phase;
 import io.github.maaasu.astralRecord.feature.skill.executor.active.support.PlayerActiveSkillContext;
 import io.github.maaasu.astralRecord.feature.skill.executor.active.support.PlayerActiveSkillExecutor;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillCastResult;
@@ -18,6 +19,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.List;
@@ -28,7 +30,12 @@ import java.util.UUID;
 public final class AdventurerSmashExecutor extends PlayerActiveSkillExecutor {
 
     public static final String ID = "adventurer_smash";
-    private static final int SHOCKWAVE_FRAMES = 6;
+    private static final double EMPTY_STRIKE_DISTANCE = 3.0D;
+    private static final double GROUND_SEARCH_STEP = 0.5D;
+    private static final double STRIKE_RAY_HEIGHT = 0.85D;
+    private static final double IMPACT_GROUND_OFFSET = 0.05D;
+    private static final int SHOCKWAVE_FRAMES = 3;
+
     /** 共有発動スキルサービスで初期化します。 */
     public AdventurerSmashExecutor(@NotNull ActiveSkillServices services) {
         super(ID, services);
@@ -55,8 +62,8 @@ public final class AdventurerSmashExecutor extends PlayerActiveSkillExecutor {
         Player player = context.player();
         AstEntity attacker = context.attacker();
         var params = context.params();
-        double primaryRadius = params.getDouble("primaryRadius", 4.0D);
-        double impactRadius = params.getDouble("impactRadius", 2.0D);
+        double primaryRadius = params.getDouble("primaryRadius", 6.0D);
+        double impactRadius = params.getDouble("impactRadius", 3.0D);
         double damageRatio = params.getDouble("damageRatio", 3.60D);
         double secondaryRatio = params.getDouble("secondaryRatio", 0.576D);
         double secondaryKnockback = params.getDouble("secondaryKnockback", 1.0D);
@@ -93,36 +100,27 @@ public final class AdventurerSmashExecutor extends PlayerActiveSkillExecutor {
                     .orElse(selectedPrimary);
         }
         final AstEntity primary = selectedPrimary;
-        if (primary == null) {
+        Location feet = player.getLocation();
+        Location impact = primary == null
+                ? emptyStrikeImpact(context, feet)
+                : primary.location().clone().add(0.0D, IMPACT_GROUND_OFFSET, 0.0D);
+        Location strikeEnd = impact == null ? feet : impact;
+        var effects = context.services().effects();
+        double yaw = Math.toRadians(eye.getYaw());
+        Vector right = new Vector(-Math.cos(yaw), 0.0D, -Math.sin(yaw));
+        Location strikeStart = strikeEnd.clone().add(right.multiply(1.8D)).add(0.0D, 3.0D, 0.0D);
+        effects.line(strikeStart, strikeEnd, 1.25D, SharedParticleDefinitions.ADVENTURER_SMASH_SPARK, 2.6F);
+        effects.sound(feet, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0F, 0.65F);
+        if (impact == null) {
             return context.success();
         }
 
-        Location impact = primary.location().clone().add(0.0D, 0.05D, 0.0D);
         World castWorld = impact.getWorld();
-        Vector right = context.direction().clone().crossProduct(new Vector(0.0D, 1.0D, 0.0D));
-        if (right.lengthSquared() <= 1.0E-8D) {
-            right.setX(1.0D);
-        } else {
-            right.normalize();
-        }
-        Location strikeStart = impact.clone().add(right.clone().multiply(1.35D)).add(0.0D, 3.2D, 0.0D);
-        context.services().effects().line(
-                strikeStart,
-                impact,
-                0.18D,
-                SharedParticleDefinitions.ADVENTURER_SMASH_CRIT
-        );
-        context.services().effects().line(
-                strikeStart.clone().add(right.clone().multiply(0.22D)).add(0.0D, 0.28D, 0.0D),
-                impact.clone().add(right.clone().multiply(0.12D)).add(0.0D, 0.12D, 0.0D),
-                0.22D,
-                SharedParticleDefinitions.ADVENTURER_SMASH_SPARK
-        );
         context.services().tasks().later(player.getUniqueId(), ID, impactDelayTicks, () -> {
             if (!player.isOnline() || castWorld == null || player.getWorld() != castWorld) {
                 return;
             }
-            DamageResult primaryResult = context.services().combat().hit(
+            DamageResult primaryResult = primary == null ? null : context.services().combat().hit(
                     attacker,
                     primary,
                     AttackType.MELEE,
@@ -132,47 +130,105 @@ public final class AdventurerSmashExecutor extends PlayerActiveSkillExecutor {
             context.services().targeting()
                     .inRadius(player, impact, impactRadius, impactRadius, radiusCandidateLimit, true)
                     .stream()
-                    .filter(target -> !target.id().equals(primary.id()))
+                    .filter(target -> primary == null || !target.id().equals(primary.id()))
                     .limit(maxSecondaryTargets)
                     .forEach(target -> hitSecondary(context, attacker, target, impact, secondaryRatio, secondaryKnockback));
-            Location floor = impact.clone().subtract(0.0D, 0.15D, 0.0D);
-            context.services().effects().blockDust(floor, floor.getBlock().getBlockData());
-            context.services().effects().point(
-                    impact.clone().add(0.0D, 0.18D, 0.0D),
-                    SharedParticleDefinitions.ADVENTURER_SMASH_SWEEP
-            );
-            context.services().tasks().repeat(
-                    player.getUniqueId(),
-                    ID + ":shockwave",
-                    0L,
-                    1L,
-                    SHOCKWAVE_FRAMES,
-                    frame -> {
-                        double radius = impactRadius * (frame + 1.0D) / SHOCKWAVE_FRAMES;
-                        context.services().effects().ring(
-                                impact,
-                                radius,
-                                18 + frame * 3,
-                                frame % 2 == 0
-                                        ? SharedParticleDefinitions.ADVENTURER_SMASH_SWEEP
-                                        : SharedParticleDefinitions.ADVENTURER_SMASH_SPARK
-                        );
-                    }
-            );
-            context.services().effects().sound(
+
+            playImpact(context, player, impact, impactRadius);
+            effects.sound(
                     impact,
                     Sound.ENTITY_PLAYER_ATTACK_STRONG,
-                    primaryResult.evaded() ? 0.7F : 1.1F,
+                    primaryResult != null && primaryResult.evaded() ? 0.7F : 1.1F,
                     0.7F
             );
         });
-        context.services().effects().sound(
-                player.getLocation(),
-                Sound.ENTITY_PLAYER_ATTACK_SWEEP,
-                1.0F,
-                0.65F
-        );
         return context.success();
+    }
+
+    /** 見ている方角に空振りし、壁や段差があれば発動者に近い地表を使います。 */
+    private @Nullable Location emptyStrikeImpact(PlayerActiveSkillContext context, Location feet) {
+        Location forwardView = feet.clone();
+        forwardView.setPitch(0.0F);
+        Vector forward = forwardView.getDirection();
+        Location rayStart = feet.clone().add(0.0D, STRIKE_RAY_HEIGHT, 0.0D);
+        var targeting = context.services().targeting();
+        double distance = EMPTY_STRIKE_DISTANCE;
+        while (distance > 0.0D && !isStrikePathLoaded(rayStart, forward, distance)) {
+            distance -= GROUND_SEARCH_STEP;
+        }
+        Location end = targeting.clippedEnd(rayStart, forward, distance);
+        Vector down = new Vector(0.0D, -1.0D, 0.0D);
+        for (double remaining = rayStart.distance(end); remaining > 0.0D; remaining -= GROUND_SEARCH_STEP) {
+            Location probe = rayStart.clone().add(forward.clone().multiply(remaining));
+            Location ground = targeting.blockImpact(probe, down, STRIKE_RAY_HEIGHT + 2.0D);
+            if (ground != null) {
+                return ground.add(0.0D, IMPACT_GROUND_OFFSET, 0.0D);
+            }
+        }
+        Location belowFeet = targeting.blockImpact(rayStart, down, 8.0D);
+        return belowFeet == null ? null : belowFeet.add(0.0D, IMPACT_GROUND_OFFSET, 0.0D);
+    }
+
+    /** 短い遮蔽レイが未ロードのチャンクを読み込まないようにします。 */
+    private boolean isStrikePathLoaded(Location start, Vector direction, double distance) {
+        Location end = start.clone().add(direction.clone().multiply(distance));
+        World world = start.getWorld();
+        for (int x = Math.min(start.getBlockX(), end.getBlockX()) >> 4;
+             x <= Math.max(start.getBlockX(), end.getBlockX()) >> 4; x++) {
+            for (int z = Math.min(start.getBlockZ(), end.getBlockZ()) >> 4;
+                 z <= Math.max(start.getBlockZ(), end.getBlockZ()) >> 4; z++) {
+                if (!world.isChunkLoaded(x, z)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private void playImpact(PlayerActiveSkillContext context, Player player, Location impact, double impactRadius) {
+        var effects = context.services().effects();
+        effects.point(
+                impact.clone().add(0.0D, 0.5D, 0.0D),
+                SharedParticleDefinitions.ADVENTURER_SMASH_CRIT,
+                Phase.IMPACT,
+                2.5F
+        );
+        List<Player> viewers = effects.nearbyViewers(impact, player, 32).stream()
+                .filter(viewer -> viewer == player || viewer.canSee(player))
+                .toList();
+        Set<Player> packViewers = effects.pack(
+                Phase.AREA,
+                impact.clone().add(0.0D, 0.25D, 0.0D),
+                (float) (impactRadius * 2.0D),
+                viewers
+        );
+        effects.particleRingForViewers(
+                viewers.stream().filter(packViewers::contains).toList(),
+                impact,
+                impactRadius,
+                8,
+                SharedParticleDefinitions.ADVENTURER_SMASH_SWEEP
+        );
+        List<Player> fallbackViewers = viewers.stream()
+                .filter(viewer -> !packViewers.contains(viewer))
+                .toList();
+        if (fallbackViewers.isEmpty()) {
+            return;
+        }
+        context.services().tasks().repeat(
+                player.getUniqueId(),
+                ID + ":shockwave",
+                0L,
+                2L,
+                SHOCKWAVE_FRAMES,
+                frame -> effects.particleRingForViewers(
+                        fallbackViewers,
+                        impact,
+                        impactRadius * (frame + 1.0D) / SHOCKWAVE_FRAMES,
+                        8,
+                        SharedParticleDefinitions.ADVENTURER_SMASH_SWEEP
+                )
+        );
     }
 
     private void hitSecondary(
