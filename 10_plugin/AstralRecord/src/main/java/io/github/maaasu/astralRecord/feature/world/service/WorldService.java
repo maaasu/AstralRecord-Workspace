@@ -232,13 +232,17 @@ public class WorldService {
     }
 
     /**
-     * 現在ワールドの表示名をタイトル表示します。
+     * 通常のワールド移動で現在ワールド名を表示します。挑戦インスタンスへの移動では表示を省きます。
      *
      * @param player タイトル表示対象のプレイヤー
      */
     public void showWorldChangeTitle(@NotNull Player player) {
+        org.bukkit.World destination = player.getWorld();
+        if (isChallengeInstance(destination)) {
+            return;
+        }
         player.showTitle(Title.title(
-                PlayerMsgResource.formatComponent(PlayerMsgId.P_5767.getId(), resolveDisplayName(player.getWorld())),
+                PlayerMsgResource.formatComponent(PlayerMsgId.P_5767.getId(), resolveDisplayName(destination)),
                 PlayerMsgResource.getComponent(PlayerMsgId.P_5768.getId()),
                 WORLD_CHANGE_TITLE_TIMES
         ));
@@ -427,6 +431,16 @@ public class WorldService {
             registration = pendingWorldByName.get(normalizeWorldPath(world.getName()));
         }
         return registration == null ? null : registration.worldType();
+    }
+
+    /**
+     * @param world 判定する移動先ワールド
+     * @return ダンジョンまたはボス挑戦用に作成され、UUIDで実行時登録されたワールドなら true
+     */
+    public synchronized boolean isChallengeInstance(@NotNull org.bukkit.World world) {
+        RuntimeWorldRegistration registration = runtimeWorldByBukkitWorldId.get(world.getUID());
+        return registration != null
+                && (registration.worldType() == WorldType.DUNGEON || registration.worldType() == WorldType.BOSS_FIELD);
     }
 
     /**
