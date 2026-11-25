@@ -8,7 +8,7 @@ namespace AstralRecordApi.Controllers;
 [Route("api/[controller]")]
 public class GuideController(IGuideRepository guideRepository) : ControllerBase
 {
-    /// <summary>ガイドマスター一覧を取得します。</summary>
+    /// <summary>公開中のガイドマスターを章順に取得します。</summary>
     /// <response code="200">ガイド一覧取得成功</response>
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -20,7 +20,7 @@ public class GuideController(IGuideRepository guideRepository) : ControllerBase
     /// <summary>ガイドマスター詳細を取得します。</summary>
     /// <param name="guideId">ガイド ID</param>
     /// <response code="200">ガイド取得成功</response>
-    /// <response code="404">指定したガイド ID が存在しない</response>
+    /// <response code="404">指定したガイド ID が公開されていない</response>
     [HttpGet("{guideId}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

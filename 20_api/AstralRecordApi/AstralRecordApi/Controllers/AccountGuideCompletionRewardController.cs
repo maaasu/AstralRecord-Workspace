@@ -8,6 +8,7 @@ namespace AstralRecordApi.Controllers;
 [Route("api/account-guide/{accountId:guid}/completion-reward")]
 public sealed class AccountGuideCompletionRewardController(IAccountGuideCompletionRewardRepository repository) : ControllerBase
 {
+    /// <summary>第1章の達成報酬を請求できるか確認します。</summary>
     [HttpGet]
     [ProducesResponseType(typeof(AccountGuideCompletionRewardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -17,6 +18,7 @@ public sealed class AccountGuideCompletionRewardController(IAccountGuideCompleti
         catch (KeyNotFoundException) { return NotFound(); }
     }
 
+    /// <summary>第1章の達成報酬を請求して、メールで受け取ります。</summary>
     [HttpPost("claim")]
     [ProducesResponseType(typeof(AccountGuideCompletionRewardResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]

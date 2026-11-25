@@ -21,7 +21,8 @@ public sealed class AccountGuideCompletionRewardRepository(
         var receipt = await dbContext.AccountGuideCompletionRewards.AsNoTracking()
             .SingleOrDefaultAsync(reward => reward.AccountId == accountId);
         var configured = TryGetRewards(out _);
-        var completed = await AreAllStepsCompleteAsync(accountId, guideRepository.GetAll());
+        var chapter = guideRepository.GetById(GuideRepository.ChapterOneId);
+        var completed = await AreChapterStepsCompleteAsync(accountId, chapter);
         return CreateResponse(accountId, configured, completed, receipt);
     }
 
@@ -30,19 +31,18 @@ public sealed class AccountGuideCompletionRewardRepository(
         if (updatedBy == Guid.Empty)
             throw new AccountGuideCompletionRewardUnavailableException("updatedBy is required.");
 
-        // MasterDataDB and the game DB are separate. Read the current guide set before
-        // locking the account; completion is checked again inside the game DB transaction.
-        var guides = guideRepository.GetAll();
+        // Read the Chapter 1 master before locking the account in the game DB.
+        var chapter = guideRepository.GetById(GuideRepository.ChapterOneId);
         var strategy = dbContext.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async () =>
         {
             dbContext.ChangeTracker.Clear();
-            return await ClaimInTransactionAsync(accountId, updatedBy, guides);
+            return await ClaimInTransactionAsync(accountId, updatedBy, chapter);
         });
     }
 
     private async Task<AccountGuideCompletionRewardResponse> ClaimInTransactionAsync(
-        Guid accountId, Guid updatedBy, IReadOnlyList<GuideResponse> guides)
+        Guid accountId, Guid updatedBy, GuideResponse? chapter)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         await EnsureAccountExistsAsync(accountId, lockForClaim: true);
@@ -51,14 +51,14 @@ public sealed class AccountGuideCompletionRewardRepository(
             .SingleOrDefaultAsync(reward => reward.AccountId == accountId);
         if (receipt is not null)
         {
-            var currentCompletion = await AreAllStepsCompleteAsync(accountId, guides);
+            var currentCompletion = await AreChapterStepsCompleteAsync(accountId, chapter);
             return CreateResponse(accountId, TryGetRewards(out _), currentCompletion, receipt);
         }
 
         if (!TryGetRewards(out var rewards))
             throw new AccountGuideCompletionRewardUnavailableException("Guide completion reward is not configured.");
-        if (!await AreAllStepsCompleteAsync(accountId, guides))
-            throw new AccountGuideCompletionRewardUnavailableException("All guide steps must be complete.");
+        if (!await AreChapterStepsCompleteAsync(accountId, chapter))
+            throw new AccountGuideCompletionRewardUnavailableException("All Chapter 1 guide steps must be complete.");
 
         var now = DateTime.UtcNow;
         var mailId = MailIdFor(accountId);
@@ -116,16 +116,16 @@ public sealed class AccountGuideCompletionRewardRepository(
             throw new KeyNotFoundException($"Account not found: {accountId}");
     }
 
-    private async Task<bool> AreAllStepsCompleteAsync(Guid accountId, IReadOnlyList<GuideResponse> guides)
+    private async Task<bool> AreChapterStepsCompleteAsync(Guid accountId, GuideResponse? chapter)
     {
-        if (guides.Count == 0 || guides.Any(guide => guide.Steps.Count == 0))
+        if (chapter is null || chapter.Steps.Count == 0)
             return false;
         var completed = await dbContext.AccountGuideStepProgresses.AsNoTracking()
-            .Where(progress => progress.AccountId == accountId)
+            .Where(progress => progress.AccountId == accountId && progress.GuideId == chapter.Id)
             .Select(progress => new { progress.GuideId, progress.StepId })
             .ToListAsync();
         var completedKeys = completed.Select(progress => (progress.GuideId, progress.StepId)).ToHashSet();
-        return guides.All(guide => guide.Steps.All(step => completedKeys.Contains((guide.Id, step.Id))));
+        return chapter.Steps.All(step => completedKeys.Contains((chapter.Id, step.Id)));
     }
 
     private bool TryGetRewards(out IReadOnlyList<MailRewardResponse> rewards)
