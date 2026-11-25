@@ -4,7 +4,7 @@
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_board.png",
       "height": 48,
-      "ascent": 17,
+      "ascent": 21,
       "chars": [
         "\ue200\ue201\ue202\ue203",
         "\ue204\ue205\ue206\ue207",
@@ -15,8 +15,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": 9,
+      "height": 13,
+      "ascent": 13,
       "chars": [
         "\ue300\ue301\ue302\ue303\ue304\ue305\ue306\ue307\ue308\ue309\ue30a\ue30b\ue30c\ue30d\ue30e\ue30f\ue310\ue311\ue312\ue313\ue314\ue315\ue316\ue317\ue318\ue319\ue31a\ue31b\ue31c\ue31d\ue31e\ue31f\ue320\ue321\ue322\ue323\ue324\ue325"
       ]
@@ -24,8 +24,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": 5,
+      "height": 13,
+      "ascent": 9,
       "chars": [
         "\ue326\ue327\ue328\ue329\ue32a\ue32b\ue32c\ue32d\ue32e\ue32f\ue330\ue331\ue332\ue333\ue334\ue335\ue336\ue337\ue338\ue339\ue33a\ue33b\ue33c\ue33d\ue33e\ue33f\ue340\ue341\ue342\ue343\ue344\ue345\ue346\ue347\ue348\ue349\ue34a\ue34b"
       ]
@@ -33,8 +33,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": 1,
+      "height": 13,
+      "ascent": 5,
       "chars": [
         "\ue34c\ue34d\ue34e\ue34f\ue350\ue351\ue352\ue353\ue354\ue355\ue356\ue357\ue358\ue359\ue35a\ue35b\ue35c\ue35d\ue35e\ue35f\ue360\ue361\ue362\ue363\ue364\ue365\ue366\ue367\ue368\ue369\ue36a\ue36b\ue36c\ue36d\ue36e\ue36f\ue370\ue371"
       ]
@@ -42,8 +42,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": -3,
+      "height": 13,
+      "ascent": 1,
       "chars": [
         "\ue372\ue373\ue374\ue375\ue376\ue377\ue378\ue379\ue37a\ue37b\ue37c\ue37d\ue37e\ue37f\ue380\ue381\ue382\ue383\ue384\ue385\ue386\ue387\ue388\ue389\ue38a\ue38b\ue38c\ue38d\ue38e\ue38f\ue390\ue391\ue392\ue393\ue394\ue395\ue396\ue397"
       ]
@@ -51,8 +51,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": -7,
+      "height": 13,
+      "ascent": -3,
       "chars": [
         "\ue398\ue399\ue39a\ue39b\ue39c\ue39d\ue39e\ue39f\ue3a0\ue3a1\ue3a2\ue3a3\ue3a4\ue3a5\ue3a6\ue3a7\ue3a8\ue3a9\ue3aa\ue3ab\ue3ac\ue3ad\ue3ae\ue3af\ue3b0\ue3b1\ue3b2\ue3b3\ue3b4\ue3b5\ue3b6\ue3b7\ue3b8\ue3b9\ue3ba\ue3bb\ue3bc\ue3bd"
       ]
@@ -60,8 +60,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": -11,
+      "height": 13,
+      "ascent": -7,
       "chars": [
         "\ue3be\ue3bf\ue3c0\ue3c1\ue3c2\ue3c3\ue3c4\ue3c5\ue3c6\ue3c7\ue3c8\ue3c9\ue3ca\ue3cb\ue3cc\ue3cd\ue3ce\ue3cf\ue3d0\ue3d1\ue3d2\ue3d3\ue3d4\ue3d5\ue3d6\ue3d7\ue3d8\ue3d9\ue3da\ue3db\ue3dc\ue3dd\ue3de\ue3df\ue3e0\ue3e1\ue3e2\ue3e3"
       ]
@@ -69,8 +69,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": -15,
+      "height": 13,
+      "ascent": -11,
       "chars": [
         "\ue3e4\ue3e5\ue3e6\ue3e7\ue3e8\ue3e9\ue3ea\ue3eb\ue3ec\ue3ed\ue3ee\ue3ef\ue3f0\ue3f1\ue3f2\ue3f3\ue3f4\ue3f5\ue3f6\ue3f7\ue3f8\ue3f9\ue3fa\ue3fb\ue3fc\ue3fd\ue3fe\ue3ff\ue400\ue401\ue402\ue403\ue404\ue405\ue406\ue407\ue408\ue409"
       ]
@@ -78,8 +78,8 @@
     {
       "type": "bitmap",
       "file": "astralrecord:font/dungeon_generation_tiles.png",
-      "height": 9,
-      "ascent": -19,
+      "height": 13,
+      "ascent": -15,
       "chars": [
         "\ue40a\ue40b\ue40c\ue40d\ue40e\ue40f\ue410\ue411\ue412\ue413\ue414\ue415\ue416\ue417\ue418\ue419\ue41a\ue41b\ue41c\ue41d\ue41e\ue41f\ue420\ue421\ue422\ue423\ue424\ue425\ue426\ue427\ue428\ue429\ue42a\ue42b\ue42c\ue42d\ue42e\ue42f"
       ]

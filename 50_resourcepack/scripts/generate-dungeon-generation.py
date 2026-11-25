@@ -16,11 +16,14 @@ BOARD = "assets/astralrecord/textures/font/dungeon_generation_board.png"
 TILES = "assets/astralrecord/textures/font/dungeon_generation_tiles.png"
 
 # DungeonGenerationCutin.java の文字番号・字送りと合わせる。
-WIDTH, HEIGHT, ASCENT = 72, 48, 17
+WIDTH, HEIGHT = 72, 48
+# バニラのタイトルは画面中央から y=-10 に描き、bitmap の基準線は +7。
+ASCENT = HEIGHT // 2 - 10 + 7
 ART_SCALE = 3
 FRAMES = 12
 ROWS, STRIDE, TILE_TOP = 8, 4, 8
-TILE_SIZE, TILE_HEIGHT, TILE_COUNT = 7, 9, 38
+TILE_SIZE, TILE_COUNT = 7, 38
+TILE_HEIGHT = ASCENT - TILE_TOP
 SPACE_CENTER, BOARD_BASE, TILE_BASE = 0xE100, 0xE200, 0xE300
 
 
@@ -300,7 +303,10 @@ def load_glyphs(read_asset):
                     raise ValueError(f"配布フォントの字送りが不正です: {filename}: U+{ord(char):04X}")
                 # テキストのフラグメント処理で落ちる低アルファの字送り用ピクセルを除く。
                 image.putalpha(image.getchannel("A").point(lambda alpha: alpha if alpha >= 26 else 0))
-                glyphs[char] = (advance, ASCENT - provider["ascent"], image)
+                # 字送りと ascent のための透明な余白は、画面上の描画範囲から外す。
+                visible = image.getchannel("A").getbbox()
+                sprite = image.crop((0, 0, visible[2], visible[3])) if visible else None
+                glyphs[char] = (advance, ASCENT - provider["ascent"], sprite)
     return glyphs
 
 
