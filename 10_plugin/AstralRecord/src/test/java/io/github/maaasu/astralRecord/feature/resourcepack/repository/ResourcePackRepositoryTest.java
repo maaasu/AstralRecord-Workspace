@@ -34,6 +34,32 @@ class ResourcePackRepositoryTest {
     }
 
     @Test
+    void requiresTheJavaEntryMarkerAndItsTwoAssetCapabilities() throws IOException {
+        JsonObject javaPack = new JsonObject();
+        javaPack.addProperty("sha1", "0123456789abcdef0123456789abcdef01234567");
+        JsonObject bedrock = new JsonObject();
+        bedrock.addProperty("challengeEntry", "1");
+        JsonObject manifest = new JsonObject();
+        manifest.add("java", javaPack);
+        manifest.add("bedrock", bedrock);
+
+        javaPack.addProperty("challengeCountdown", "1");
+        assertTrue(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeCountdown());
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeEntry());
+        javaPack.addProperty("challengeEntry", "1");
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeEntry());
+        javaPack.addProperty("dungeonGeneration", "1");
+        javaPack.addProperty("challengeEntry", 1);
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeEntry());
+        javaPack.addProperty("challengeEntry", "2");
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeEntry());
+        javaPack.addProperty("challengeEntry", "1");
+        assertTrue(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeEntry());
+        javaPack.remove("challengeCountdown");
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeEntry());
+    }
+
+    @Test
     void recognizesOnlySupportedStringVersionsOfLocationHud() {
         assertEquals(0, ResourcePackRepository.locationHudVersion(null));
         assertEquals(0, ResourcePackRepository.locationHudVersion(JsonNull.INSTANCE));
