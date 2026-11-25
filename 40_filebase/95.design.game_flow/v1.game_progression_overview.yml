@@ -12,7 +12,7 @@ nodes:
   - id: chapter_1_clear
     ref: game_flow:beginner_onboarding_chapter_1
     label: "第1章クリア"
-    note: "ガイドの6手順を達成した直後。主手に簡素な武器を装備済み。バンドルの中身は消費状況による。章の達成報酬は請求前。"
+    note: "ガイドの6手順を達成した直後。主手に簡素な武器を装備済み。バンドルの中身は消費状況による。章の達成報酬はメールで届き、この時点では未受取。"
     x: 740
     y: 0
   - id: chapter_2_clear
@@ -92,9 +92,9 @@ nodes:
   # 第1章の達成報酬
   - id: chapter_1_rewards
     ref: guide:beginner_onboarding
-    icon: CHEST
+    icon: PAPER
     label: "ガイド達成報酬"
-    note: "第1章クリア後に1回だけ請求できる。第1章ガイドで定義されたゴールドと3種類のアイテムがメールで届く。"
+    note: "第1章クリア時に、ガイドで定義されたゴールドと3種類のアイテムがメールで一度だけ届く。"
     x: 940
     y: -210
   - { id: chapter_1_gold, label: "1,500ゴールド", x: 760, y: -414 }
@@ -152,7 +152,7 @@ edges:
   - { from: support_drops, to: drop_skill_gem, fromPort: bottom, toPort: top }
   - { from: support_drops, to: drop_sindri_orb, fromPort: bottom, toPort: top }
 
-  - { from: chapter_1_clear, to: chapter_1_rewards, fromPort: top, toPort: bottom, label: "クリア後に請求可" }
+  - { from: chapter_1_clear, to: chapter_1_rewards, fromPort: top, toPort: bottom, label: "クリア時に自動メール" }
   - { from: chapter_1_rewards, to: chapter_1_gold, fromPort: top, toPort: bottom }
   - { from: chapter_1_rewards, to: chapter_1_sindri_orbs, fromPort: top, toPort: bottom }
   - { from: chapter_1_rewards, to: chapter_1_health_potions, fromPort: top, toPort: bottom }
