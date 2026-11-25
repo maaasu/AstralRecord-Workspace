@@ -44,6 +44,7 @@ public static class EditorEndpoints
                         detail: exception.Message);
                 }
             }).AllowMobileEdit();
+            // NPC とアイテムの頭部アイコンは同じ公式スキンとキャッシュを使う。
             api.MapGet("/minecraft-npc-skins/{hash}", async (
                 string hash, MinecraftIconService icons, IHttpClientFactory clients, HttpContext context, CancellationToken token) =>
             {
@@ -61,7 +62,7 @@ public static class EditorEndpoints
                 {
                     return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
                 }
-            });
+            }).AllowMobileEdit();
         }
 
         if (endpoints.ServiceProvider.GetService<WorkspaceItemTextures>() is not null)

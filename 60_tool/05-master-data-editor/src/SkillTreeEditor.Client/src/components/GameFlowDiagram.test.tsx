@@ -129,6 +129,39 @@ it('uses the NPC Material as a fallback after the skin fails to load', async () 
   expect(npc.querySelector('.game-flow-token-person')).not.toBeInTheDocument()
 })
 
+it('renders item head textures with the shared proxy and reloads failed images', async () => {
+  const skinUrl = '/api/minecraft-npc-skins/e6799bfaa3a2c63ad85dd378e66d57d9a97a3f86d0d9f683c498632f4f5c'
+  const orb = {
+    ...fileMetadata, path: '10.features.item/40.orb/v1.40a00001.aegis_orb.yml', category: '10.features.item',
+    id: '40a00001', name: 'イージスのオーブ', icon: 'PLAYER_HEAD',
+    iconTexture: skinProfile('http://textures.minecraft.net/texture/e6799bfaa3a2c63ad85dd378e66d57d9a97a3f86d0d9f683c498632f4f5c'),
+  }
+  const files = await masterDataApi.files()
+  vi.mocked(masterDataApi.files).mockResolvedValue([...files, orb])
+  const candidates = await masterDataApi.candidates()
+  vi.mocked(masterDataApi.candidates).mockResolvedValue([...candidates, {
+    path: orb.path, pointer: '/id', value: orb.id, label: orb.name, kind: 'item',
+  }])
+  vi.mocked(masterDataApi.file).mockResolvedValue({ path, format: 'yaml', raw: '', revision: '1', issues: [], content: {
+    ...content, nodes: [...content.nodes,
+      { id: 'orb', ref: `item:${orb.id}`, x: 0, y: 400 },
+      { id: 'override', ref: `item:${orb.id}`, icon: 'EMERALD', label: 'アイコンの上書き', x: 260, y: 400 },
+    ],
+  } })
+  render(<GameFlowWorkspace onOpenMaster={vi.fn()} />)
+
+  const item = await screen.findByRole('group', { name: 'アイテム イージスのオーブ' })
+  const layers = [...item.querySelectorAll('.minecraft-head-face img')]
+  expect(layers.map(layer => layer.getAttribute('src'))).toEqual([skinUrl, skinUrl])
+  const override = screen.getByRole('group', { name: 'アイテム アイコンの上書き' })
+  expect(override.querySelector('img')).toHaveAttribute('src', '/api/minecraft-icons/EMERALD?revision=0')
+
+  fireEvent.error(layers[0])
+  expect(item.querySelector('img')).toHaveAttribute('src', '/api/minecraft-icons/PLAYER_HEAD?revision=0')
+  fireEvent.click(screen.getByRole('button', { name: '再読込' }))
+  await waitFor(() => expect(item.querySelector('.minecraft-head-face img')).toHaveAttribute('src', `${skinUrl}?revision=1`))
+})
+
 it.each(['!', skinProfile('https://example.com/texture/abc123')])('keeps the person icon for an invalid NPC skin', async (texture) => {
   mockNpcSkin(texture, false)
   render(<GameFlowWorkspace onOpenMaster={vi.fn()} />)

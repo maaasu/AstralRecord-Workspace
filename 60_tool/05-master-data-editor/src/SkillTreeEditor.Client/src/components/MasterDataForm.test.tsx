@@ -297,6 +297,31 @@ describe('master form', () => {
     expect(JSON.parse(screen.getByTestId('value').textContent!)).toEqual({ icon: 'BOOK', params: { AlienRPC: 'keep' } })
   })
 
+  it('renders both layers of an orb icon and retries the texture after a load error', () => {
+    const iconTexture = 'eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZTY3OTliZmFhM2EyYzYzYWQ4NWRkMzc4ZTY2ZDU3ZDlhOTdhM2Y4NmQwZDlmNjgzYzQ5ODYzMmY0ZjVjIn19fQ=='
+    const skinUrl = '/api/minecraft-npc-skins/e6799bfaa3a2c63ad85dd378e66d57d9a97a3f86d0d9f683c498632f4f5c'
+    render(<MasterVisualReferencesContext.Provider value={{ documentPath: '10.features.item/40.orb/v1.40a00001.aegis_orb.yml', files: new Map(), openFile: vi.fn(), iconTexture }}>
+      <Editable initial={{ icon: 'PLAYER_HEAD', iconTexture }} metadata={[]} />
+    </MasterVisualReferencesContext.Provider>)
+
+    const preview = screen.getByRole('img', { name: '素材アイコン: PLAYER_HEAD' })
+    const layers = [...preview.querySelectorAll('.minecraft-head-face img')]
+    expect(layers.map(layer => layer.getAttribute('src'))).toEqual([skinUrl, skinUrl])
+    Object.defineProperties(layers[0], { naturalWidth: { value: 64 }, naturalHeight: { value: 64 } })
+    fireEvent.load(layers[0])
+    expect(layers[0]).toBeInTheDocument()
+
+    fireEvent.error(layers[0])
+    expect(preview.querySelector('img')).toHaveAttribute('src', '/api/minecraft-icons/PLAYER_HEAD?revision=0')
+    fireEvent.click(screen.getByRole('button', { name: '画像を再読込' }))
+    expect([...preview.querySelectorAll('.minecraft-head-face img')].map(layer => layer.getAttribute('src')))
+      .toEqual([`${skinUrl}?revision=1`, `${skinUrl}?revision=1`])
+
+    fireEvent.change(screen.getByRole('combobox', { name: '/icon' }), { target: { value: 'EMERALD' } })
+    expect(preview.querySelector('img')).toHaveAttribute('src', '/api/minecraft-icons/EMERALD?revision=1')
+    expect(preview.querySelector('.minecraft-head-face')).toBeNull()
+  })
+
   it('offers the material picker for a mob level override while leaving texture fields as text', async () => {
     render(<MasterVisualReferencesContext.Provider value={{ documentPath: '40.features.mob/wolf.yml', files: new Map(), openFile: vi.fn() }}>
       <Editable initial={{ levels: [{ icon: 'WOLF_SPAWN_EGG' }], iconTexture: 'texture-id' }} metadata={[]} />
