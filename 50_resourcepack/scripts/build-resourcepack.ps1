@@ -829,6 +829,17 @@ foreach ($kind in @('boss', 'dungeon')) {
     }
 }
 
+# The Java entry layout also references the existing title and dungeon-map assets.
+Add-PackEntries $java $root @(
+    'challenge-entry-version.txt'
+    'assets/astralrecord/font/challenge_entry.json'
+    'assets/astralrecord/font/challenge_entry_map.json'
+    'assets/astralrecord/textures/font/challenge_entry.png'
+)
+if ($utf8.GetString($java['challenge-entry-version.txt']) -cne '1') {
+    throw 'Invalid challenge entry version marker.'
+}
+
 # Dungeon generation uses a Java title font. Bedrock keeps the platform fallback.
 Add-PackEntries $java $root @(
     'dungeon-generation-version.txt'

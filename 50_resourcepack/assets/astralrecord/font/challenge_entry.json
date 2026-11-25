@@ -1,0 +1,44 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/challenge_entry.png",
+      "height": 32,
+      "ascent": 24,
+      "chars": [
+        "\u0000\uec01\uec02",
+        "\uec03\uec04\uec05",
+        "\uec06\uec07\uec08",
+        "\uec09\uec0a\u0000",
+        "\u0000\u0000\u0000",
+        "\u0000\u0000\u0000",
+        "\u0000\u0000\u0000",
+        "\u0000\u0000\u0000"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/challenge_entry.png",
+      "height": 32,
+      "ascent": 17,
+      "chars": [
+        "\uec00\u0000\u0000",
+        "\u0000\u0000\u0000",
+        "\u0000\u0000\u0000",
+        "\u0000\u0000\uec10",
+        "\uec11\uec12\uec13",
+        "\uec14\uec15\uec16",
+        "\uec17\uec18\uec19",
+        "\uec1a\u0000\u0000"
+      ]
+    },
+    {
+      "type": "space",
+      "advances": {
+        "\uec30": -64,
+        "\uec31": 8.75,
+        "\uec32": -1
+      }
+    }
+  ]
+}
