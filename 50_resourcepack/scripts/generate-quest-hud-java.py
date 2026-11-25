@@ -29,8 +29,8 @@ VARIANTS = [
 ]
 START = '    // BEGIN ASTRALRECORD QUEST HUD\n'
 END = '    // END ASTRALRECORD QUEST HUD\n'
-LOCATION_START = '    // BEGIN ASTRALRECORD LOCATION HUD V6\n'
-LOCATION_END = '    // END ASTRALRECORD LOCATION HUD V6\n'
+LOCATION_START = '    // BEGIN ASTRALRECORD LOCATION HUD V7\n'
+LOCATION_END = '    // END ASTRALRECORD LOCATION HUD V7\n'
 RING_START = '    // BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD\n'
 RING_END = '    // END ASTRALRECORD ACTION RING COOLDOWN HUD\n'
 RING_MARKER = 226
@@ -66,14 +66,73 @@ QUEST_OFFSET = 3
 LOCATION_TEXT_COLORS = ((242, 244, 246), (178, 183, 181), (246, 216, 160), (216, 219, 217),
                         (251, 174, 179), (215, 198, 248), (249, 230, 149), (255, 255, 255),
                         (120, 237, 172), (255, 117, 125), (255, 224, 107))
+LOCATION_PIXEL_GRAY_COLOR = (213, 218, 216)
 LOCATION_MAX_ROWS = 32
 LOCATION_ROW_HEIGHT = 12
 LOCATION_TEXT_WIDTH = 9
 LOCATION_TEXT_HEIGHT = 11
 LOCATION_BACKGROUND_MARKER = 128
-LOCATION_BACKGROUND_COLOR = (10, 13, 16, 128)
+LOCATION_BACKGROUND_COLOR = (10, 13, 16, 89)
 HUD_GAP = 8
 ASSETS = PACK / 'assets/astralrecord'
+LOCATION_ICON_TEXTURE = ASSETS / 'textures/font/location_hud_adventure_icons.png'
+LOCATION_ICON_HASH = PACK / 'location-hud-adventure-icons.sha256'
+LOCATION_ICON_PIXELS = (
+    # U+EB00: compass with a gold bezel and a diagonal teal needle.
+    (
+        '...####...',
+        '..#ggGg#..',
+        '.#gdccgG#.',
+        '#gdccTTgG#',
+        '#gdcTttdg#',
+        '#gcTttcdg#',
+        '#gdFtccdg#',
+        '.#gFGdgg#.',
+        '..#gggg#..',
+        '...####...',
+    ),
+    # U+EB01: right-pointing wooden sign on a post.
+    (
+        '......#...',
+        '.....#H#..',
+        '######ww#.',
+        '#Hwwwwwwb#',
+        '#wbbwHwwb#',
+        '######wb#.',
+        '...#w##...',
+        '...#w#....',
+        '...#b#....',
+        '...###....',
+    ),
+    # U+EB02: steel blade with gold quillons and a dark leather grip.
+    (
+        '.......###',
+        '......#SS#',
+        '.....#SSs#',
+        '....#SSs#.',
+        '...#SSs#..',
+        '.#G#Ss#...',
+        '.#gGs#....',
+        '..#gG#....',
+        '.#w##.....',
+        '###.......',
+    ),
+)
+LOCATION_ICON_PALETTE = {
+    '#': '#131820',
+    'g': '#c68d36',
+    'G': '#ffe094',
+    'd': '#865a2c',
+    'c': '#293b43',
+    'T': '#9af6e0',
+    't': '#39bcae',
+    'F': '#e6cf9a',
+    'H': '#e6ba77',
+    'w': '#ac7848',
+    'b': '#734c31',
+    'S': '#e7f3fa',
+    's': '#7d9ab1',
+}
 PIXEL_TEXTURE = ASSETS / 'textures/font/quest_hud_pixel.png'
 HD_TEXTURE = ASSETS / 'textures/font/quest_hud_text_hd.png'
 HD_FONT_SHA256 = 'faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb'
@@ -195,6 +254,7 @@ def location_injection(version):
     vertex = 'gl_VertexIndex' if version == '26.3' else 'gl_VertexID'
     fog = '' if version in ('26.2', '26.3') else '        sphericalVertexDistance = 0.0;\n        cylindricalVertexDistance = 0.0;\n'
     palette = ',\n            '.join(f'ivec3({r}, {g}, {b})' for r, g, b in LOCATION_TEXT_COLORS)
+    pixel_gray = ', '.join(map(str, LOCATION_PIXEL_GRAY_COLOR))
     return LOCATION_START + f'''{guard}
     // Shares Quest's pixel and legacy negative-ascent windows with disjoint RGB markers.
     // Red encodes row-count pairs and palette, green is x.
@@ -244,7 +304,8 @@ def location_injection(version):
             // The buff bitmap has 10 ink pixels at the top of a 79-pixel cell.
             size = locationIcon ? vec2(10.0, 79.0)
                 : locationPixelAscent ? vec2(8.0) : vec2({LOCATION_TEXT_WIDTH}.0, {LOCATION_TEXT_HEIGHT}.0);
-            ivec3 ink = palette[locationStyle];
+            ivec3 ink = locationPixelAscent && locationStyle == 1
+                ? ivec3({pixel_gray}) : palette[locationStyle];
             if (locationShadow) {{
                 ink = locationPixelAscent ? ivec3(0) : ink / 4;
             }}
@@ -391,8 +452,31 @@ def generated_fonts():
     buff = json.loads((PACK / 'assets/astralrecord/font/buff_hud.json').read_text())
     icons = next(provider for provider in buff['providers'] if provider['type'] == 'bitmap')
     icons['ascent'] = -4096
+    adventure = {'type': 'bitmap', 'file': 'astralrecord:font/location_hud_adventure_icons.png',
+                 'height': 79, 'ascent': -4096, 'chars': ['\ueb00\ueb01\ueb02']}
     return {'quest_hud': font, 'quest_hud_space': spacing,
-            'location_hud_icons': {'providers': [icons]}}
+            'location_hud_icons': {'providers': [icons, adventure]}}
+
+
+def location_icon_texture():
+    from PIL import Image, ImageColor
+
+    ink_size = 10
+    cell_height = 79
+    atlas = Image.new('RGBA', (ink_size * len(LOCATION_ICON_PIXELS), cell_height))
+    palette = {key: ImageColor.getcolor(color, 'RGBA') for key, color in LOCATION_ICON_PALETTE.items()}
+    for index, rows in enumerate(LOCATION_ICON_PIXELS):
+        assert len(rows) == ink_size and all(len(row) == ink_size for row in rows)
+        for y, row in enumerate(rows):
+            for x, pixel in enumerate(row):
+                if pixel != '.':
+                    atlas.putpixel((index * ink_size + x, y), palette[pixel])
+        ink = atlas.crop((index * ink_size, 0, (index + 1) * ink_size, cell_height)).getbbox()
+        # The rightmost ink column plus vanilla's spacing pixel gives an advance of 11.
+        assert ink and ink[2] == ink_size and ink[3] <= ink_size
+    output = io.BytesIO()
+    atlas.save(output, format='PNG', optimize=True)
+    return output.getvalue()
 
 
 def pixel_texture():
@@ -489,10 +573,13 @@ def assets(clients, check):
             assert path.read_text(encoding='utf-8') == output, f'Stale {path}'
         else:
             path.write_text(output, encoding='utf-8')
-    if check:
-        assert PIXEL_TEXTURE.read_bytes() == pixel_texture(), f'Stale {PIXEL_TEXTURE}'
-    else:
-        PIXEL_TEXTURE.write_bytes(pixel_texture())
+    location_icons = location_icon_texture()
+    for path, output in ((PIXEL_TEXTURE, pixel_texture()), (LOCATION_ICON_TEXTURE, location_icons),
+                         (LOCATION_ICON_HASH, hashlib.sha256(location_icons).hexdigest().encode('ascii'))):
+        if check:
+            assert path.read_bytes() == output, f'Stale {path}'
+        else:
+            path.write_bytes(output)
     for version, jar_sha, shader_sha, directory, stem in VARIANTS:
         relative = f'assets/minecraft/shaders/core/{stem}.vsh'
         path = PACK / directory / relative
@@ -602,7 +689,7 @@ def location_geometry(marker, width, height, pixel_font=False):
         x += int(shadow)
         y += int(shadow) + int(icon or pixel_font)
         w, h = (10, 79) if icon else (8, 8) if pixel_font else (LOCATION_TEXT_WIDTH, LOCATION_TEXT_HEIGHT)
-        color = LOCATION_TEXT_COLORS[style]
+        color = LOCATION_PIXEL_GRAY_COLOR if pixel_font and style == 1 else LOCATION_TEXT_COLORS[style]
         if shadow:
             color = (0, 0, 0) if pixel_font else tuple(channel // 4 for channel in color)
         tint = (*color, 255)
@@ -655,7 +742,8 @@ def verify_location_geometry():
                         (psx, psy, psw, psh), pixel_shadow = location_geometry(
                             (red, 10, blue + 32), width, height, pixel_font=True)
                         assert math.isclose(px, x) and math.isclose(py, row_top + scale)
-                        assert pw == ph == 8 * scale and pixel_tint == tint
+                        pixel_color = LOCATION_PIXEL_GRAY_COLOR if style == 1 else color
+                        assert pw == ph == 8 * scale and pixel_tint == (*pixel_color, 255)
                         assert math.isclose(psx, px + scale) and math.isclose(psy, py + scale)
                         assert psw == psh == ph and pixel_shadow == (0, 0, 0, 255)
                         assert math.isclose(psy + psh, row_bottom - 2 * scale)
