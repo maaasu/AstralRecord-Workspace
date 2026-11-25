@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.SplittableRandom;
 
@@ -51,30 +52,22 @@ public final class DungeonBlockPlanner {
             decorateRoom(blocks, room, definition, layout);
         }
 
-        Set<DungeonLayout.Point> corridorFootprint = createCorridorFootprint(
+        Map<DungeonLayout.Point, OptionalInt> corridorOwners = indexCorridorOwners(
                 layout.connections(),
                 definition.generation().corridorWidth()
         );
+        Set<DungeonLayout.Point> corridorFootprint = corridorOwners.keySet();
         buildCorridors(blocks, corridorFootprint, layout.rooms(), definition, layout, random);
 
         Map<Integer, List<DungeonBlockPlan.Position>> gates = new LinkedHashMap<>();
         Map<Integer, List<DungeonBlockPlan.Position>> gateBarriers = new LinkedHashMap<>();
         for (DungeonLayout.Connection connection : layout.connections()) {
             DungeonLayout.Room parent = roomById.get(connection.fromRoomId());
-            Set<DungeonLayout.Point> ownCorridorFootprint = createCorridorFootprint(
-                    List.of(connection), definition.generation().corridorWidth());
-            Set<DungeonLayout.Point> otherCorridorFootprint = createCorridorFootprint(
-                    layout.connections().stream()
-                            .filter(candidate -> candidate.id() != connection.id())
-                            .toList(),
-                    definition.generation().corridorWidth()
-            );
             GateBlocks gate = buildGate(
                     blocks,
                     parent,
                     connection,
-                    ownCorridorFootprint,
-                    otherCorridorFootprint,
+                    corridorOwners,
                     definition,
                     layout
             );
@@ -370,23 +363,31 @@ public final class DungeonBlockPlanner {
         }
     }
 
-    private @NotNull Set<DungeonLayout.Point> createCorridorFootprint(
+    /**
+     * 通路のマスを初出順に記録し、複数の接続が通るマスだけを共有扱いにします。
+     * @param connections ブロックを配置する順序の接続
+     * @param corridorWidth 中心線を広げる通路幅
+     * @return 各マスを単独で占める接続ID。共有マスの値は空
+     */
+    static @NotNull Map<DungeonLayout.Point, OptionalInt> indexCorridorOwners(
             @NotNull List<DungeonLayout.Connection> connections,
             int corridorWidth
     ) {
         int negative = (corridorWidth - 1) / 2;
         int positive = corridorWidth / 2;
-        Set<DungeonLayout.Point> footprint = new LinkedHashSet<>();
+        Map<DungeonLayout.Point, OptionalInt> owners = new LinkedHashMap<>();
         for (DungeonLayout.Connection connection : connections) {
+            OptionalInt owner = OptionalInt.of(connection.id());
             for (DungeonLayout.Point point : connection.centerLine()) {
                 for (int dx = -negative; dx <= positive; dx++) {
                     for (int dz = -negative; dz <= positive; dz++) {
-                        footprint.add(new DungeonLayout.Point(point.x() + dx, point.z() + dz));
+                        owners.merge(new DungeonLayout.Point(point.x() + dx, point.z() + dz), owner,
+                                (previous, current) -> previous.equals(current) ? previous : OptionalInt.empty());
                     }
                 }
             }
         }
-        return footprint;
+        return owners;
     }
 
     private void buildCorridors(
@@ -437,8 +438,7 @@ public final class DungeonBlockPlanner {
      * @param blocks 確定途中のブロック配置
      * @param parent 接続元の親部屋
      * @param connection 親子部屋の接続
-     * @param ownCorridorFootprint 対象接続の通路 footprint
-     * @param otherCorridorFootprint 他接続の通路 footprint
+     * @param corridorOwners 全通路のマスごとの単独所有者。空または別の接続のマスにゲートは置かない
      * @param definition ダンジョン定義
      * @param layout ダンジョン配置
      * @return 表示ゲートと通行遮断バリアの座標
@@ -447,8 +447,7 @@ public final class DungeonBlockPlanner {
             @NotNull Map<DungeonBlockPlan.Position, DungeonBlockPlan.Placement> blocks,
             @NotNull DungeonLayout.Room parent,
             @NotNull DungeonLayout.Connection connection,
-            @NotNull Set<DungeonLayout.Point> ownCorridorFootprint,
-            @NotNull Set<DungeonLayout.Point> otherCorridorFootprint,
+            @NotNull Map<DungeonLayout.Point, OptionalInt> corridorOwners,
             @NotNull DungeonDefinition definition,
             @NotNull DungeonLayout layout
     ) {
@@ -467,6 +466,7 @@ public final class DungeonBlockPlanner {
         }
 
         GatePlane gatePlane = null;
+        OptionalInt owner = OptionalInt.of(connection.id());
         for (int index = exitIndex; index < line.size(); index++) {
             DungeonLayout.Point previous = line.get(index - 1);
             DungeonLayout.Point current = line.get(index);
@@ -477,16 +477,10 @@ public final class DungeonBlockPlanner {
             List<DungeonLayout.Point> barrier = visual.stream()
                     .map(point -> new DungeonLayout.Point(point.x() + dx, point.z() + dz))
                     .toList();
-            boolean insideRoom = java.util.stream.Stream.concat(visual.stream(), barrier.stream())
-                    .anyMatch(point -> isInsideAnyRoom(
-                            layout.rooms(), point.x(), point.z()));
-            boolean outsideOwnCorridor = java.util.stream.Stream.concat(
-                            visual.stream(), barrier.stream())
-                    .anyMatch(point -> !ownCorridorFootprint.contains(point));
-            boolean overlapsOtherCorridor = java.util.stream.Stream.concat(
-                            visual.stream(), barrier.stream())
-                    .anyMatch(otherCorridorFootprint::contains);
-            if (!insideRoom && !outsideOwnCorridor && !overlapsOtherCorridor) {
+            boolean isolated = java.util.stream.Stream.concat(visual.stream(), barrier.stream())
+                    .allMatch(point -> owner.equals(corridorOwners.get(point))
+                            && !isInsideAnyRoom(layout.rooms(), point.x(), point.z()));
+            if (isolated) {
                 gatePlane = new GatePlane(visual, barrier);
                 break;
             }
