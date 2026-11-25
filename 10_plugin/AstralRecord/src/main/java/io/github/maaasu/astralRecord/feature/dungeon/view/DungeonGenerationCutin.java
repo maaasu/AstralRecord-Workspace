@@ -2,11 +2,13 @@ package io.github.maaasu.astralRecord.feature.dungeon.view;
 
 import io.github.maaasu.astralRecord.feature.dungeon.model.DungeonLayout;
 import io.github.maaasu.astralRecord.feature.dungeon.model.DungeonRoomShape;
+import io.github.maaasu.astralRecord.shared.challenge.ChallengeStartCountdown;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.ShadowColor;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -24,6 +26,7 @@ public final class DungeonGenerationCutin {
     private static final Key FONT = Key.key("astralrecord", "dungeon_generation");
     // generate-dungeon-generation.py の盤面、字送り、アトラスの並びと一致させます。
     private static final int LAST_CONSTRUCTION_FRAME = FRAME_COUNT - 3;
+    private static final int COMPLETE_MAP_SECONDS = 3;
     private static final int BOARD_WIDTH = 72;
     private static final int BOARD_ADVANCE = BOARD_WIDTH + 1;
     private static final int COLUMNS = 15;
@@ -133,6 +136,32 @@ public final class DungeonGenerationCutin {
      */
     public @NotNull Component frame(int index) {
         return frames.get(index);
+    }
+
+    /**
+     * 10～4秒は構築中の図を返し、3～1秒は最後の部屋と通路まで完成した同じ図を返します。
+     * @param remainingSeconds カウントダウンの残秒
+     * @return 生成済みの共有フレーム。開始演出または範囲外は {@code null}
+     */
+    public @Nullable Component countdownFrame(int remainingSeconds) {
+        int frame = countdownFrameIndex(remainingSeconds);
+        return frame < 0 ? null : frames.get(frame);
+    }
+
+    /**
+     * @param remainingSeconds カウントダウンの残秒
+     * @return 共有フレーム番号。開始演出または範囲外は -1
+     */
+    private static int countdownFrameIndex(int remainingSeconds) {
+        int seconds = ChallengeStartCountdown.DEFAULT_SECONDS;
+        if (remainingSeconds < 1 || remainingSeconds > seconds) {
+            return -1;
+        }
+        if (remainingSeconds <= COMPLETE_MAP_SECONDS) {
+            return FRAME_COUNT - 1;
+        }
+        // 構築の最終段階は3秒まで残し、4秒から完成図へ切り替わるときに部屋と通路を確定させます。
+        return (seconds - remainingSeconds) * (LAST_CONSTRUCTION_FRAME - 1) / (seconds - COMPLETE_MAP_SECONDS - 1);
     }
 
     /** 投影座標が重なった部屋を近い空きマスへ置き、入口とボス部屋の位置を優先します。 */

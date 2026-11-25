@@ -14,14 +14,10 @@ final class DungeonEntryPreparation {
     static final int INTRO = -1;
     static final int HIDDEN = -2;
     private static final long TITLE_KEEPALIVE_NANOS = Duration.ofSeconds(2L).toNanos();
-    private static final int LOADING_GRACE_SECONDS = 15;
-    private static final long LOADING_GRACE_NANOS = Duration.ofSeconds(LOADING_GRACE_SECONDS).toNanos();
 
     private final int lastFrame;
     private final ChallengeStartCountdown countdown = new ChallengeStartCountdown();
     private int frame = INTRO;
-    private int loadingIntervals = -1;
-    private long transfersCompletedAtNanos;
     private boolean transfersCompleted;
     private boolean countdownStarted;
 
@@ -64,29 +60,22 @@ final class DungeonEntryPreparation {
         frame = HIDDEN;
     }
 
-    /** @param nowNanos 全員の初回転送が成功した時点の単調時計 */
-    void completeTransfers(long nowNanos) {
+    /** 全員の初回転送と開始地点の準備が済み、すぐカウントダウンを開始できる状態にします。 */
+    void completeTransfers() {
         hideGeneration();
-        transfersCompletedAtNanos = nowNanos;
         transfersCompleted = true;
     }
 
     /**
-     * 20 tick ごとに一段進めます。転送後の15周期と実時間15秒の両方を満たしてから開始を数えます。
-     *
-     * @param nowNanos 現在の単調時計
-     * @return 共通の開始進行。読み込み猶予が終わるまでは {@code null}
+     * 初回は到着時に10を返し、次の1秒 tick から一段ずつ進めます。
+     * @return 共通の開始進行。転送か準備が未完了なら {@code null}
      */
-    @Nullable ChallengeStartCountdown.Tick advanceCountdown(long nowNanos) {
+    @Nullable ChallengeStartCountdown.Tick advanceCountdown() {
         if (!transfersCompleted) {
             return null;
         }
-        if (!countdownStarted) {
-            loadingIntervals = Math.min(loadingIntervals + 1, LOADING_GRACE_SECONDS);
-            countdownStarted = loadingIntervals == LOADING_GRACE_SECONDS
-                    && nowNanos - transfersCompletedAtNanos >= LOADING_GRACE_NANOS;
-        }
-        return countdownStarted ? countdown.advance() : null;
+        countdownStarted = true;
+        return countdown.advance();
     }
 
     /** @return 共通開始カウントダウンへ引き渡し済みなら {@code true} */
