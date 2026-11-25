@@ -24,6 +24,17 @@ nodes:
   label: "ゲーム開始"
   x: -230
   y: 0
+- id: "chapter_2_clear"
+  ref: "game_flow:beginner_onboarding_chapter_2"
+  label: "第2章クリア"
+  note: "村長への報告直後。依頼報酬として経験値120、75ゴールド、回復ポーション【小】2個、マナポーション【小】1個、夜香草のグラスボア串2個を獲得。討伐ドロップは抽選。第1章の宝箱は第1章側で請求する。"
+  x: 230
+  y: 0
+- id: "chapter_2_build"
+  ref: "progression_preset:adventurer_chapter_2_clear"
+  note: "冒険者。Lv.1のグラスボアを単独で討伐した場合の想定はプレイヤーLv.1・職業Lv.4。主手は簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
+  x: 230
+  y: -180
 edges:
 - from: "action"
   to: "chapter_1_clear"
@@ -34,3 +45,12 @@ edges:
   fromPort: "top"
   toPort: "bottom"
   label: "第1章クリア時点のビルド"
+- from: "chapter_1_clear"
+  to: "chapter_2_clear"
+  fromPort: "right"
+  toPort: "left"
+- from: "chapter_2_clear"
+  to: "chapter_2_build"
+  fromPort: "top"
+  toPort: "bottom"
+  label: "第2章クリア時点のビルド"
