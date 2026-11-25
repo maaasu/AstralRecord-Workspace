@@ -41,15 +41,21 @@ final class DungeonEntryPreparation {
     }
 
     /**
-     * ハブで観測した配置件数をフレームへ変換します。完成図はワールド生成完了時まで留保します。
+     * チャンク準備中は確定済みの配置図の前半を1回に1段進め、反映開始後は配置件数で後半を進めます。
+     * 完成図はワールド生成完了時に表示します。
      *
      * @param appliedPlacements 最後のバッチ境界で反映済みの件数
      * @param totalPlacements ブロック計画の総件数。配置開始前は0
      * @return 今回表示するフレーム、または {@link #INTRO}、{@link #HIDDEN}
      */
     int sampleGeneration(int appliedPlacements, int totalPlacements) {
-        if (frame >= 0 && frame < lastFrame && totalPlacements > 0) {
-            int sampled = (int) ((long) appliedPlacements * (lastFrame - 1) / totalPlacements);
+        if (frame >= 0 && frame < lastFrame) {
+            int lastPlacementFrame = lastFrame - 1;
+            int lastPreparationFrame = lastPlacementFrame / 2;
+            int sampled = totalPlacements == 0
+                    ? Math.min(frame + 1, lastPreparationFrame)
+                    : lastPreparationFrame
+                            + (int) ((long) appliedPlacements * (lastPlacementFrame - lastPreparationFrame) / totalPlacements);
             frame = Math.max(frame, sampled);
         }
         return frame;

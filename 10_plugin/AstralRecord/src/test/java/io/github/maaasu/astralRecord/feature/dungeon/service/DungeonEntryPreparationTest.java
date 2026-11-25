@@ -62,16 +62,20 @@ class DungeonEntryPreparationTest {
         assertEquals(ChallengeStartCountdown.Phase.COUNTDOWN, catchUp.advanceCountdown(15 * SECOND).phase());
     }
 
-    /** ハブでの分割反映に追随し、完了通知が来るまで完成図の表示を待ちます。 */
+    /** ハブでチャンク準備中の前半を一段ずつ見せ、反映開始後は件数に追随します。 */
     @Test
     void revealsMoreFramesAsSlowPlacementAdvances() {
         DungeonEntryPreparation preparation = new DungeonEntryPreparation(12);
         assertEquals(DungeonEntryPreparation.INTRO, preparation.sampleGeneration(0, 0));
         assertEquals(0, preparation.layoutReady());
-        assertEquals(0, preparation.sampleGeneration(0, 0));
-        assertEquals(2, preparation.sampleGeneration(22, 100));
-        assertEquals(5, preparation.sampleGeneration(54, 100));
-        assertEquals(8, preparation.sampleGeneration(83, 100));
+        for (int frame = 1; frame <= 5; frame++) {
+            assertEquals(frame, preparation.sampleGeneration(0, 0));
+        }
+        assertEquals(5, preparation.sampleGeneration(0, 0));
+        assertEquals(5, preparation.sampleGeneration(0, 100));
+        assertEquals(6, preparation.sampleGeneration(22, 100));
+        assertEquals(7, preparation.sampleGeneration(54, 100));
+        assertEquals(9, preparation.sampleGeneration(83, 100));
         assertEquals(10, preparation.sampleGeneration(100, 100));
         assertFalse(preparation.readyToTransfer(120 * SECOND));
     }
@@ -81,6 +85,7 @@ class DungeonEntryPreparationTest {
     void fastPlacementFinishesInHubAndNeverResumesDuringLoading() {
         DungeonEntryPreparation preparation = new DungeonEntryPreparation(12);
         preparation.layoutReady();
+        assertEquals(1, preparation.sampleGeneration(0, 0));
         assertEquals(10, preparation.sampleGeneration(100, 100));
         assertFalse(preparation.readyToTransfer(SECOND));
 
