@@ -200,10 +200,11 @@ const referenceSymbols: Record<string, string> = {
 
 export const referenceSymbol = (kind: string | undefined) => kind && Object.hasOwn(referenceSymbols, kind) ? referenceSymbols[kind] : undefined
 
-export function ReferenceIcon({ file, kind }: { file?: MasterFileSummary; kind?: string }) {
+export function ReferenceIcon({ file, kind, revision }: { file?: MasterFileSummary; kind?: string; revision?: number }) {
   const symbol = referenceSymbol(kind)
   if (!file?.icon && !file?.iconModel && symbol) return <span className="minecraft-icon master-reference-icon master-reference-symbol" aria-hidden="true">{symbol}</span>
-  return <MinecraftIcon icon={file?.icon ?? null} customModelData={file?.customModelData} iconTexture={file?.iconTexture} iconModel={file?.iconModel} className="master-reference-icon" />
+  return <MinecraftIcon icon={file?.icon ?? null} customModelData={file?.customModelData} iconTexture={file?.iconTexture} iconModel={file?.iconModel}
+    revision={revision} className="master-reference-icon" />
 }
 
 function ReferenceCollectionPicker({ choices, noun, kind, files, disabled, adding, onSelect, onClose }: {

@@ -34,6 +34,9 @@ public sealed class MobileEditorEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, "/assets/app.js"));
         Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, MasterFileApi));
 
+        const string skinApi = "/api/minecraft-npc-skins/abc123?revision=1";
+        Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, skinApi));
+
         var code = new MobileDeviceRegistry(_workspace).CreatePairingCode().Code;
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var pair = new { code, publicKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), name = "Android" };
@@ -63,6 +66,17 @@ public sealed class MobileEditorEndpointTests : IDisposable
         Assert.True(script.Headers.CacheControl?.NoStore);
         Assert.Contains("connect-src 'self'", Assert.Single(script.Headers.GetValues("Content-Security-Policy")));
         Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, "/assets/app.js", fetchSite: "cross-site"));
+
+        var skinCache = new WorkspacePaths(_workspace).MinecraftIconCache;
+        Directory.CreateDirectory(skinCache);
+        byte[] skinBytes = [137, 80, 78, 71, 13, 10, 26, 10];
+        await File.WriteAllBytesAsync(Path.Combine(skinCache, "skin-abc123.png"), skinBytes);
+        using var skin = await host.SendAsync(HttpMethod.Get, skinApi, fetchSite: "same-origin");
+        Assert.Equal(HttpStatusCode.OK, skin.StatusCode);
+        Assert.Equal("image/png", skin.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(skinBytes, await skin.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, skinApi, fetchSite: "cross-site"));
+        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, "/api/minecraft-npc-skins/invalid"));
 
         using var file = await host.SendAsync(HttpMethod.Get, MasterFileApi + "?path=" + FileName);
         Assert.Equal(HttpStatusCode.OK, file.StatusCode);

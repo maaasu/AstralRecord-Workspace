@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { JsonValue } from '../types/editor'
-import { minecraftHeadTextureUrl, minecraftIconName, minecraftIconUrl, minecraftItemTextureUrl, minecraftMobHeadUrl, minecraftNpcSkinUrl } from '../utils/minecraft'
+import { minecraftHeadTextureUrl, minecraftIconName, minecraftIconUrl, minecraftItemTextureUrl, minecraftMobHeadUrl, minecraftSkinUrl } from '../utils/minecraft'
 
 interface MinecraftIconProps {
   icon: JsonValue
@@ -17,7 +17,7 @@ export function MinecraftIcon({ icon, customModelData, iconTexture, iconModel, r
   const name = minecraftIconName(icon)
   const sources: IconSource[] = []
   const custom = minecraftItemTextureUrl(icon, customModelData, revision)
-  const head = minecraftHeadTextureUrl(icon, iconTexture)
+  const head = minecraftHeadTextureUrl(icon, iconTexture, revision)
   const mobHead = minecraftMobHeadUrl(iconModel, revision)
   const vanilla = minecraftIconUrl(icon, revision)
   if (custom) sources.push({ url: custom, head: false })
@@ -30,7 +30,7 @@ export function MinecraftIcon({ icon, customModelData, iconTexture, iconModel, r
 export function MinecraftSkinIcon({ texture, revision, fallback, className }: {
   texture?: string | null; revision?: number; fallback: ReactNode; className: string
 }) {
-  const url = minecraftNpcSkinUrl(texture, revision)
+  const url = minecraftSkinUrl(texture, revision)
   if (!url) return fallback
   return <IconPreview key={url} sources={[{ url, head: true }]} className={className} fallback={fallback} />
 }

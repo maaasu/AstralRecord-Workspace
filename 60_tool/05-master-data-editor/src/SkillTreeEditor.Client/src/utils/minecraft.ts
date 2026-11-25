@@ -22,13 +22,12 @@ export function minecraftMobHeadUrl(model: JsonValue | undefined, revision = 0):
   return /^mob_head_[a-z0-9_]+$/.test(role) ? `/api/minecraft-mob-heads/${role}?revision=${revision}` : null
 }
 
-export function minecraftHeadTextureUrl(icon: JsonValue, texture: JsonValue | undefined): string | null {
+export function minecraftHeadTextureUrl(icon: JsonValue, texture: JsonValue | undefined, revision = 0): string | null {
   if (minecraftIconName(icon).toLowerCase().replace(/^minecraft:/, '') !== 'player_head') return null
-  const hash = minecraftSkinTextureHash(texture)
-  return hash ? `https://textures.minecraft.net/texture/${hash}` : null
+  return minecraftSkinUrl(texture, revision)
 }
 
-export function minecraftNpcSkinUrl(texture: JsonValue | undefined, revision = 0): string | null {
+export function minecraftSkinUrl(texture: JsonValue | undefined, revision = 0): string | null {
   const hash = minecraftSkinTextureHash(texture)
   return hash ? `/api/minecraft-npc-skins/${hash.toLowerCase()}${revision ? `?revision=${revision}` : ''}` : null
 }
