@@ -6,71 +6,161 @@ type: "GAME_FLOW"
 id: "game_progression_overview"
 name: "ゲーム進行の全体フロー"
 icon: "MAP"
-description: "正式に作成した章のクリア地点を一つずつ並べ、章の詳細とクリア時点の想定所持品・ビルドを確認する。"
+description: "横の主線は初心者ガイドの案内順。枝はその時期に出会う敵や獲得しうる品・報酬を示す。第1章の6手順は順不同で、第2章の依頼も案内前に進められる。"
 nodes:
-- id: "chapter_1_clear"
-  ref: "game_flow:beginner_onboarding_chapter_1"
-  label: "第1章クリア"
-  note: "ガイドの6手順を達成した直後。章の達成報酬は請求前。"
-  x: 0
-  y: 0
-- id: "chapter_1_build"
-  ref: "progression_preset:adventurer_chapter_1_clear"
-  note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
-  x: 0
-  y: -180
-- id: "action"
-  role: "action"
-  label: "ゲーム開始"
-  x: -230
-  y: 0
-- id: "chapter_2_clear"
-  ref: "game_flow:beginner_onboarding_chapter_2"
-  label: "第2章クリア"
-  note: "村長への報告直後。依頼報酬として経験値120、75ゴールド、回復ポーション【小】2個、マナポーション【小】1個、夜香草のグラスボア串2個を獲得。討伐ドロップは抽選。第1章の宝箱は第1章側で請求する。"
-  x: 230
-  y: 0
-- id: "chapter_2_build"
-  ref: "progression_preset:adventurer_chapter_2_clear"
-  note: "冒険者。Lv.1のグラスボアを単独で討伐した場合の想定はプレイヤーLv.1・職業Lv.4。主手は簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
-  x: 230
-  y: -180
-- id: "chapter_3_clear"
-  ref: "game_flow:beginner_onboarding_chapter_3"
-  label: "第3章クリア"
-  note: "第2章クリア後にスキルの習得・設定・発動を達成。主手は簡素な武器。初ログインバンドルのスキルジェムの原石(無印)4個のうち、初回習得で1個を使うため、他の消費がなければ3個残る。第2章の依頼報酬は受取済みで、消耗品の残数は使用状況による。"
-  x: 460
-  y: 0
-- id: "chapter_3_build"
-  ref: "progression_preset:adventurer_chapter_3_clear"
-  note: "第2章から追加討伐なしの想定は、冒険者でプレイヤーLv.1・職業Lv.4。主手に簡素な武器を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
-  x: 460
-  y: -180
+  - { id: action, role: action, label: "ゲーム開始", x: 0, y: 0 }
+  - id: chapter_1_clear
+    ref: game_flow:beginner_onboarding_chapter_1
+    label: "第1章クリア"
+    note: "ガイドの6手順を達成した直後。主手に簡素な武器を装備済み。バンドルの中身は消費状況による。章の達成報酬は請求前。"
+    x: 740
+    y: 0
+  - id: chapter_2_clear
+    ref: game_flow:beginner_onboarding_chapter_2
+    label: "第2章クリア"
+    note: "受注後にグラスボアを10体討伐し、依頼報酬を受取済み。討伐ドロップは抽選。第1章の達成報酬の受取は任意。"
+    x: 1180
+    y: 0
+  - id: chapter_3_clear
+    ref: game_flow:beginner_onboarding_chapter_3
+    label: "第3章クリア"
+    note: "主手は簡素な武器。アストラルエッジを習得・設定し、第3章の解放後に発動を成功させた直後。原石は初回習得で1個使い、他の消費がなければ初ログインバンドルの分が3個残る。"
+    x: 1540
+    y: 0
+  - id: chapter_1_build
+    ref: progression_preset:adventurer_chapter_1_clear
+    note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
+    x: 740
+    y: -210
+  - id: chapter_2_build
+    ref: progression_preset:adventurer_chapter_2_clear
+    note: "冒険者。Lv.1のグラスボアを単独で討伐した場合の想定はプレイヤーLv.1・職業Lv.4。主手は簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
+    x: 1180
+    y: -210
+  - id: chapter_3_build
+    ref: progression_preset:adventurer_chapter_3_clear
+    note: "第2章から追加討伐なしの想定は、冒険者でプレイヤーLv.1・職業Lv.4。主手に簡素な武器を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
+    x: 1540
+    y: -210
+
+  # 初期支給・初ログインメール
+  - { id: menu_tool, ref: "item:20a00013", label: "星影の街ノクスの案内具 ×1", note: "通行証を持っていない参加時に支給される。", x: -200, y: -180 }
+  - { id: city_pass, ref: "item:99a00016", label: "星影の街ノクスの通行証 ×1", note: "通行証を持っていない参加時に支給される。", x: 200, y: -180 }
+  - { id: initial_bundle, ref: "item:50a00001", label: "初ログインバンドル ×1", note: "対象者に届く初ログイン記念メールに添付。開封すると図の中身をすべて獲得する。", x: 0, y: -245 }
+  - { id: bundle_gold, label: "1,500ゴールド", x: -380, y: -414 }
+  - { id: bundle_skill_gems, ref: "item:10a00019", label: "スキルジェムの原石(無印) ×4", x: -190, y: -430 }
+  - { id: bundle_tyr_orbs, ref: "item:40a00003", label: "テュールのオーブ ×5", x: 0, y: -430 }
+  - { id: bundle_aegis_orbs, ref: "item:40a00001", label: "イージスのオーブ ×5", x: 190, y: -430 }
+  - { id: bundle_freya_orbs, ref: "item:40a00002", label: "フレイヤのオーブ ×5", x: 380, y: -430 }
+  - { id: bundle_sindri_orbs, ref: "item:40a00011", label: "シンドリのオーブ ×5", x: 570, y: -430 }
+
+  # ログインボーナス
+  - { id: login_bonus, label: "ログインボーナス", icon: CHEST, note: "初回から受け取れる任意の報酬。受取は1日1回。", x: -418, y: 248, width: 175 }
+  - { id: daily_gold, label: "毎日 1,000ゴールド", x: -615, y: 442, width: 175 }
+  - { id: holiday_astrald, label: "無償アストラルド ×10", x: -418, y: 442, width: 175 }
+  - { id: friday_freya_orbs, ref: "item:40a00002", note: "金曜はプレイヤーLv.と同じ個数を獲得（最低1個）。", x: -215, y: 425 }
+
+  # 第1章の武器と第1・2章の戦闘
+  - { id: starter_weapon, ref: "item:20a00001", note: "雑貨店で20ゴールドで購入。", x: 0, y: 210 }
+  - id: grassboar
+    ref: "mob:midgard_grassboar"
+    label: "アルネリア・グラスボア"
+    note: "アルネリア始まりの島で昼に出現する。討伐経験値の基礎値はLv.1～3で順に8・16・24。素材3種は個別の抽選で、幸運とドロップ率増加の補正がかかる。共通ドロップは強化・支援の各枠を抽選する。各品の％は設定値。"
+    x: 450
+    y: 210
+  - { id: grassboar_fur, ref: "item:10a00002", label: "グラスボアの毛皮 ×1（35%）", x: 0, y: 435 }
+  - { id: grassboar_meat, ref: "item:10a00001", label: "グラスボア肉 ×2～3（80%）", x: 185, y: 435 }
+  - { id: boar_fang, ref: "item:10a00311", label: "小さなイノシシの牙 ×1（35%）", x: 370, y: 435 }
+  - id: enhancement_drops
+    ref: loot_pool:normal_enemy_enhancement_orb_pool_tier_1
+    label: "強化枠（抽選）"
+    note: "共通ドロップの強化枠。1体につきこの枠から最大1件。下の％は設定値。"
+    x: 580
+    y: 435
+  - id: support_drops
+    ref: loot_pool:normal_enemy_support_pool_tier_1
+    label: "支援枠（抽選）"
+    note: "共通ドロップの支援枠。1体につきこの枠から最大1件。下の％は設定値。"
+    x: 850
+    y: 435
+  - { id: drop_tyr_orb, ref: "item:40a00003", label: "テュールのオーブ ×1（4%）", x: 395, y: 650 }
+  - { id: drop_aegis_orb, ref: "item:40a00001", label: "イージスのオーブ ×1（6%）", x: 580, y: 650 }
+  - { id: drop_freya_orb, ref: "item:40a00002", label: "フレイヤのオーブ ×1（2%）", x: 765, y: 650 }
+  - { id: drop_skill_gem, ref: "item:10a00019", label: "スキルジェムの原石(無印) ×1（13%）", x: 950, y: 650 }
+  - { id: drop_sindri_orb, ref: "item:40a00011", label: "シンドリのオーブ ×1（8%）", x: 1135, y: 650 }
+
+  # 第1章の達成報酬
+  - id: chapter_1_rewards
+    ref: guide:beginner_onboarding
+    icon: CHEST
+    label: "第1章 達成報酬"
+    note: "第1章クリア後、報酬設定が有効なら1回だけ請求できる。図の報酬はAPI標準設定のメール添付品。"
+    x: 940
+    y: -210
+  - { id: chapter_1_gold, label: "3,000ゴールド", x: 760, y: -414 }
+  - { id: chapter_1_sindri_orbs, ref: "item:40a00011", label: "シンドリのオーブ ×10", x: 940, y: -430 }
+  - { id: chapter_1_health_potions, ref: "item:30a00032", label: "ヴェルディアHP回復ポーション【中】 ×10", x: 1120, y: -430 }
+  - { id: chapter_1_mana_potions, ref: "item:30a00035", label: "ヴェルディアMP回復ポーション【中】 ×10", x: 1300, y: -430 }
+
+  # 第2章の依頼報酬
+  - { id: chapter_2_currency, label: "75ゴールド・基礎経験値120", note: "グラスボア討伐依頼の確定報酬。", x: 1000, y: 243, width: 160 }
+  - { id: chapter_2_health_potions, ref: "item:30a00002", label: "回復ポーション【小】 ×2", x: 1180, y: 210 }
+  - { id: chapter_2_mana_potions, ref: "item:30a00003", label: "マナポーション【小】 ×1", x: 1360, y: 210 }
+  - { id: chapter_2_boar_skewers, ref: "item:30a00005", label: "夜香草のグラスボア串 ×2", x: 1540, y: 210 }
+
+  # 第3章の習得スキル
+  - id: astral_edge
+    ref: skill:adventurer_astral_edge
+    label: "アストラルエッジ Lv.1"
+    note: "初回習得でスキルジェムの原石(無印)を1個使う。習得・設定は解放前に済ませても達成。解放後の発動成功でクリアする。グラスボアは発動練習の目安。"
+    x: 1360
+    y: -210
 edges:
-- from: "action"
-  to: "chapter_1_clear"
-  fromPort: "right"
-  toPort: "left"
-- from: "chapter_1_clear"
-  to: "chapter_1_build"
-  fromPort: "top"
-  toPort: "bottom"
-  label: "第1章クリア時点のビルド"
-- from: "chapter_1_clear"
-  to: "chapter_2_clear"
-  fromPort: "right"
-  toPort: "left"
-- from: "chapter_2_clear"
-  to: "chapter_2_build"
-  fromPort: "top"
-  toPort: "bottom"
-  label: "第2章クリア時点のビルド"
-- from: "chapter_2_clear"
-  to: "chapter_3_clear"
-  fromPort: "right"
-  toPort: "left"
-- from: "chapter_3_clear"
-  to: "chapter_3_build"
-  fromPort: "top"
-  toPort: "bottom"
-  label: "第3章クリア時点のビルド"
+  - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
+  - { from: chapter_1_clear, to: chapter_2_clear, fromPort: right, toPort: left }
+  - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
+  - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
+  - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
+  - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
+
+  - { from: action, to: menu_tool, fromPort: top, toPort: bottom }
+  - { from: action, to: city_pass, fromPort: top, toPort: bottom }
+  - { from: action, to: initial_bundle, fromPort: top, toPort: bottom, label: "初回メール" }
+  - { from: initial_bundle, to: bundle_gold, fromPort: top, toPort: bottom }
+  - { from: initial_bundle, to: bundle_skill_gems, fromPort: top, toPort: bottom }
+  - { from: initial_bundle, to: bundle_tyr_orbs, fromPort: top, toPort: bottom, label: "開封（確定）" }
+  - { from: initial_bundle, to: bundle_aegis_orbs, fromPort: top, toPort: bottom }
+  - { from: initial_bundle, to: bundle_freya_orbs, fromPort: top, toPort: bottom }
+  - { from: initial_bundle, to: bundle_sindri_orbs, fromPort: top, toPort: bottom }
+
+  - { from: action, to: login_bonus, fromPort: left, toPort: top, label: "任意" }
+  - { from: login_bonus, to: daily_gold, fromPort: bottom, toPort: top }
+  - { from: login_bonus, to: holiday_astrald, fromPort: bottom, toPort: top, label: "土日・日本の祝日" }
+  - { from: login_bonus, to: friday_freya_orbs, fromPort: bottom, toPort: top, label: "金曜の追加報酬" }
+
+  - { from: action, to: starter_weapon, fromPort: bottom, toPort: top, label: "雑貨店で20G" }
+  - { from: starter_weapon, to: grassboar, fromPort: right, toPort: left, label: "第1章中に1体", note: "ガイドが示す装備と討伐の流れ。第1章の手順は順不同で達成できる。" }
+  - { from: chapter_1_clear, to: grassboar, fromPort: bottom, toPort: right, label: "第2章中に10体", note: "討伐依頼の受注後からカウントする。" }
+  - { from: grassboar, to: grassboar_fur, fromPort: bottom, toPort: top }
+  - { from: grassboar, to: grassboar_meat, fromPort: bottom, toPort: top, label: "素材ドロップ（抽選）" }
+  - { from: grassboar, to: boar_fang, fromPort: bottom, toPort: top }
+  - { from: grassboar, to: enhancement_drops, fromPort: bottom, toPort: top }
+  - { from: grassboar, to: support_drops, fromPort: bottom, toPort: top }
+  - { from: enhancement_drops, to: drop_tyr_orb, fromPort: bottom, toPort: top }
+  - { from: enhancement_drops, to: drop_aegis_orb, fromPort: bottom, toPort: top }
+  - { from: enhancement_drops, to: drop_freya_orb, fromPort: bottom, toPort: top }
+  - { from: support_drops, to: drop_skill_gem, fromPort: bottom, toPort: top }
+  - { from: support_drops, to: drop_sindri_orb, fromPort: bottom, toPort: top }
+
+  - { from: chapter_1_clear, to: chapter_1_rewards, fromPort: top, toPort: bottom, label: "クリア後の任意請求" }
+  - { from: chapter_1_rewards, to: chapter_1_gold, fromPort: top, toPort: bottom }
+  - { from: chapter_1_rewards, to: chapter_1_sindri_orbs, fromPort: top, toPort: bottom }
+  - { from: chapter_1_rewards, to: chapter_1_health_potions, fromPort: top, toPort: bottom }
+  - { from: chapter_1_rewards, to: chapter_1_mana_potions, fromPort: top, toPort: bottom }
+
+  - { from: chapter_2_clear, to: chapter_2_currency, fromPort: bottom, toPort: top }
+  - { from: chapter_2_clear, to: chapter_2_health_potions, fromPort: bottom, toPort: top, label: "依頼報酬（確定）" }
+  - { from: chapter_2_clear, to: chapter_2_mana_potions, fromPort: bottom, toPort: top }
+  - { from: chapter_2_clear, to: chapter_2_boar_skewers, fromPort: bottom, toPort: top }
+
+  - { from: chapter_2_clear, to: astral_edge, fromPort: top, toPort: bottom, label: "第3章の習得案内" }
