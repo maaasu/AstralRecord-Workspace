@@ -49,6 +49,7 @@ public static class EditorApplication
         builder.Services.AddSingleton<BalanceLabJobs>();
         builder.Services.AddSingleton<WorkspacePaths>();
         builder.Services.AddSingleton<ToolJobService>();
+        builder.Services.AddSingleton<GitWorkspaceService>();
         builder.Services.AddSingleton<BackupService>();
         builder.Services.AddSingleton<FilebaseRepository>();
         builder.Services.AddSingleton<SchemaCatalog>();
@@ -67,6 +68,7 @@ public static class EditorApplication
         builder.Services.Configure<MasterDataAiOptions>(builder.Configuration.GetSection(MasterDataAiOptions.SectionName));
         builder.Services.AddSingleton<MasterDataAiSettingsService>();
         builder.Services.AddSingleton<MasterDataAiService>();
+        builder.Services.AddTransient<GitCommitMessageService>();
         builder.Services.AddHttpClient<MasterDataAiProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         builder.Services.AddSingleton<MasterDataFilterIndexService>();
@@ -96,6 +98,7 @@ public static class EditorApplication
             app.MapBalanceLabEndpoints();
             app.MapToolJobEndpoints();
             app.MapMasterDataAiEndpoints();
+            app.MapGitWorkspaceEndpoints();
         }
 
         app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
