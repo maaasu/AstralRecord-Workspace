@@ -12,6 +12,7 @@ import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
+import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
@@ -39,11 +40,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /** void ワールドの作成、ブロック反映、アンロード、削除を担当します。 */
 public final class DungeonInstanceWorldService {
-    private static final int BLOCKS_PER_TICK = 8_000;
+    private static final int MAX_BLOCK_WRITES_PER_TICK = 8_000;
+    private static final int MAX_BLOCK_CHECKS_PER_TICK = 32_000;
+    private static final int BLOCK_BATCH_SIZE = 128;
+    private static final long BLOCK_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(4);
     private static final long CLEANUP_RETRY_TICKS = 20L;
     private static final String INSTANCE_PREFIX = "dungeon-";
 
@@ -192,9 +197,20 @@ public final class DungeonInstanceWorldService {
             @Override
             public void run() {
                 try {
-                    int end = Math.min(totalPlacements, index + BLOCKS_PER_TICK);
-                    while (index < end) {
-                        apply(world, placements.get(index++));
+                    long startedAt = System.nanoTime();
+                    int checkLimit = index + Math.min(totalPlacements - index, MAX_BLOCK_CHECKS_PER_TICK);
+                    int writes = 0;
+                    while (index < checkLimit && writes < MAX_BLOCK_WRITES_PER_TICK) {
+                        int batchEnd = index + Math.min(checkLimit - index, BLOCK_BATCH_SIZE);
+                        do {
+                            if (apply(world, placements.get(index))) {
+                                writes++;
+                            }
+                            index++;
+                        } while (index < batchEnd && writes < MAX_BLOCK_WRITES_PER_TICK);
+                        if (System.nanoTime() - startedAt >= BLOCK_BUDGET_NANOS) {
+                            break;
+                        }
                     }
                     if (progress != null) {
                         progress.appliedPlacements = index;
@@ -213,7 +229,7 @@ public final class DungeonInstanceWorldService {
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    /** メインスレッド内で共有する、1インスタンス分のブロック反映件数です。 */
+    /** メインスレッド内で共有する、1インスタンス分のブロック確認・反映件数です。 */
     static final class BlockApplicationProgress {
         private int totalPlacements;
         private int appliedPlacements;
@@ -223,7 +239,7 @@ public final class DungeonInstanceWorldService {
             return totalPlacements;
         }
 
-        /** @return バッチ境界までに反映済みの件数 */
+        /** @return バッチ境界までに処理した件数。通常の空気がすでにあって更新を省いた場合も含む */
         int appliedPlacements() {
             return appliedPlacements;
         }
@@ -234,28 +250,37 @@ public final class DungeonInstanceWorldService {
      *
      * @param world メインスレッドで操作する生成先ワールド
      * @param placement 反映するブロックと階段の向き
+     * @return Bukkit へ書き込みを発行した場合は true
      * @throws IllegalArgumentException 階段設定の Material が階段ではない場合
      */
-    private void apply(@NotNull World world, @NotNull DungeonBlockPlan.Placement placement) {
+    private boolean apply(@NotNull World world, @NotNull DungeonBlockPlan.Placement placement) {
         DungeonBlockPlan.Position position = placement.position();
+        Material material = placement.material();
         Block block = world.getBlockAt(position.x(), position.y(), position.z());
         if (placement.stair() == null) {
-            if (Tag.LEAVES.isTagged(placement.material())) {
-                Leaves leaves = (Leaves) placement.material().createBlockData();
+            if (material == Material.AIR) {
+                // 既存の非空気や別種の空気は、計画どおり通常の空気に置き換える。
+                if (block.getType() == Material.AIR) {
+                    return false;
+                }
+                block.setType(Material.AIR, false);
+            } else if (Tag.LEAVES.isTagged(material)) {
+                Leaves leaves = (Leaves) material.createBlockData();
                 leaves.setPersistent(true);
                 block.setBlockData(leaves, false);
             } else {
-                block.setType(placement.material(), false);
+                block.setType(material, false);
             }
-            return;
+            return true;
         }
-        BlockData blockData = placement.material().createBlockData();
+        BlockData blockData = material.createBlockData();
         if (!(blockData instanceof Stairs stairs)) {
-            throw new IllegalArgumentException("Configured pillar stair is not stairs: " + placement.material());
+            throw new IllegalArgumentException("Configured pillar stair is not stairs: " + material);
         }
         stairs.setFacing(BlockFace.valueOf(placement.stair().facing().name()));
         stairs.setHalf(placement.stair().topHalf() ? Bisected.Half.TOP : Bisected.Half.BOTTOM);
         block.setBlockData(stairs, false);
+        return true;
     }
 
     private void failCreation(
@@ -393,13 +418,17 @@ public final class DungeonInstanceWorldService {
         runAsync(() -> stale.forEach(this::deleteDirectoryQuietly));
     }
 
+    /** 配置列から必要チャンクを列挙し、連続した同一チャンクの座標生成を省きます。 */
     private @NotNull Set<ChunkCoordinate> requiredChunks(@NotNull DungeonBlockPlan plan) {
         Set<ChunkCoordinate> chunks = new LinkedHashSet<>();
+        ChunkCoordinate previous = null;
         for (DungeonBlockPlan.Placement placement : plan.placements()) {
-            chunks.add(new ChunkCoordinate(
-                    placement.position().x() >> 4,
-                    placement.position().z() >> 4
-            ));
+            int chunkX = placement.position().x() >> 4;
+            int chunkZ = placement.position().z() >> 4;
+            if (previous == null || previous.x() != chunkX || previous.z() != chunkZ) {
+                previous = new ChunkCoordinate(chunkX, chunkZ);
+                chunks.add(previous);
+            }
         }
         return Set.copyOf(chunks);
     }

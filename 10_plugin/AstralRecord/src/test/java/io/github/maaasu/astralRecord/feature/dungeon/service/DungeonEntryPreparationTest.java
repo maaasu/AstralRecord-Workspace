@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.dungeon.service;
 
+import io.github.maaasu.astralRecord.feature.dungeon.service.DungeonEntryPreparation.SentTitle;
 import io.github.maaasu.astralRecord.shared.challenge.ChallengeStartCountdown;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,24 +24,24 @@ class DungeonEntryPreparationTest {
     void startsOnlyAfterTransfersGraceAndCountdown() {
         DungeonEntryPreparation preparation = new DungeonEntryPreparation(12);
         for (int second = 0; second < 120; second++) {
-            assertNull(preparation.advance(second * SECOND, 0, 0));
+            assertNull(preparation.advanceCountdown(second * SECOND));
         }
 
         long transferredAt = 120 * SECOND;
         preparation.completeTransfers(transferredAt);
         for (int second = 0; second < 15; second++) {
-            assertNull(preparation.advance(transferredAt + second * SECOND, 0, 0));
+            assertNull(preparation.advanceCountdown(transferredAt + second * SECOND));
         }
 
         for (int left = ChallengeStartCountdown.DEFAULT_SECONDS; left > 0; left--) {
             long elapsedSeconds = 15L + ChallengeStartCountdown.DEFAULT_SECONDS - left;
             assertEquals(new ChallengeStartCountdown.Tick(ChallengeStartCountdown.Phase.COUNTDOWN, left),
-                    preparation.advance(transferredAt + elapsedSeconds * SECOND, 0, 0));
+                    preparation.advanceCountdown(transferredAt + elapsedSeconds * SECOND));
         }
         assertEquals(ChallengeStartCountdown.Phase.START,
-                preparation.advance(transferredAt + 25 * SECOND, 0, 0).phase());
+                preparation.advanceCountdown(transferredAt + 25 * SECOND).phase());
         assertEquals(ChallengeStartCountdown.Phase.COMPLETED,
-                preparation.advance(transferredAt + 26 * SECOND, 0, 0).phase());
+                preparation.advanceCountdown(transferredAt + 26 * SECOND).phase());
     }
 
     /** tickが遅延した場合と短時間に実行された場合のどちらも読み込み猶予を短縮しません。 */
@@ -48,63 +50,78 @@ class DungeonEntryPreparationTest {
         DungeonEntryPreparation slow = new DungeonEntryPreparation(12);
         slow.completeTransfers(0L);
         for (int interval = 0; interval < 15; interval++) {
-            assertNull(slow.advance(interval * 3L * SECOND, 0, 0));
+            assertNull(slow.advanceCountdown(interval * 3L * SECOND));
         }
-        assertEquals(ChallengeStartCountdown.Phase.COUNTDOWN, slow.advance(45 * SECOND, 0, 0).phase());
+        assertEquals(ChallengeStartCountdown.Phase.COUNTDOWN, slow.advanceCountdown(45 * SECOND).phase());
 
         DungeonEntryPreparation catchUp = new DungeonEntryPreparation(12);
         catchUp.completeTransfers(0L);
         for (int interval = 0; interval < 30; interval++) {
-            assertNull(catchUp.advance(interval * SECOND / 3L, 0, 0));
+            assertNull(catchUp.advanceCountdown(interval * SECOND / 3L));
         }
-        assertEquals(ChallengeStartCountdown.Phase.COUNTDOWN, catchUp.advance(15 * SECOND, 0, 0).phase());
+        assertEquals(ChallengeStartCountdown.Phase.COUNTDOWN, catchUp.advanceCountdown(15 * SECOND).phase());
     }
 
-    /** チャンク待機と分割反映が長い場合は、件数の節目に応じて中盤まで進みます。 */
+    /** ハブでチャンク準備中の前半を一段ずつ見せ、反映開始後は件数に追随します。 */
     @Test
     void revealsMoreFramesAsSlowPlacementAdvances() {
         DungeonEntryPreparation preparation = new DungeonEntryPreparation(12);
-        preparation.layoutReady();
-        for (int interval = 0; interval < 6; interval++) {
-            preparation.advance(interval * SECOND, 0, 0);
+        assertEquals(DungeonEntryPreparation.INTRO, preparation.sampleGeneration(0, 0));
+        assertEquals(0, preparation.layoutReady());
+        for (int frame = 1; frame <= 5; frame++) {
+            assertEquals(frame, preparation.sampleGeneration(0, 0));
         }
-        assertEquals(2, preparation.frame());
-
-        for (int step = 0; step < 4; step++) {
-            assertNull(preparation.advance((6 + step) * SECOND, 1 + step * 25, 100));
-            assertEquals(3 + step, preparation.frame());
-        }
-        assertNull(preparation.advance(10 * SECOND, 100, 100));
-        assertEquals(6, preparation.frame());
-
-        preparation.completeTransfers(11 * SECOND);
-        for (int interval = 0; interval < 5; interval++) {
-            assertNull(preparation.advance((11 + interval) * SECOND, 0, 0));
-            assertEquals(6, preparation.frame());
-        }
-        assertNull(preparation.advance(16 * SECOND, 0, 0));
-        assertEquals(7, preparation.frame());
-        for (int interval = 6; interval <= 13; interval++) {
-            assertNull(preparation.advance((11 + interval) * SECOND, 0, 0));
-        }
-        assertEquals(11, preparation.frame());
+        assertEquals(5, preparation.sampleGeneration(0, 0));
+        assertEquals(5, preparation.sampleGeneration(0, 100));
+        assertEquals(6, preparation.sampleGeneration(22, 100));
+        assertEquals(7, preparation.sampleGeneration(54, 100));
+        assertEquals(9, preparation.sampleGeneration(83, 100));
+        assertEquals(10, preparation.sampleGeneration(100, 100));
+        assertFalse(preparation.readyToTransfer(120 * SECOND));
     }
 
-    /** 1周期で全配置が終わっても途中の段階を飛ばさず、転送後に完成図まで見せます。 */
+    /** 生成がすぐ終わっても完成図を転送前に出し、転送開始から生成演出を無効にします。 */
     @Test
-    void fastPlacementStillRevealsAtMostOneFramePerInterval() {
+    void fastPlacementFinishesInHubAndNeverResumesDuringLoading() {
         DungeonEntryPreparation preparation = new DungeonEntryPreparation(12);
         preparation.layoutReady();
-        assertNull(preparation.advance(0L, 100, 100));
-        assertEquals(1, preparation.frame());
+        assertEquals(1, preparation.sampleGeneration(0, 0));
+        assertEquals(10, preparation.sampleGeneration(100, 100));
+        assertFalse(preparation.readyToTransfer(SECOND));
 
-        preparation.completeTransfers(SECOND);
-        for (int interval = 0; interval <= 13; interval++) {
-            int previous = preparation.frame();
-            assertNull(preparation.advance((1 + interval) * SECOND, 0, 0));
-            assertTrue(preparation.frame() >= previous && preparation.frame() <= previous + 1);
+        preparation.completeGeneration(SECOND);
+        assertEquals(11, preparation.sampleGeneration(100, 100));
+        assertFalse(preparation.readyToTransfer(SECOND));
+        assertTrue(preparation.readyToTransfer(SECOND + Duration.ofMillis(200).toNanos()));
+
+        preparation.hideGeneration();
+        assertEquals(DungeonEntryPreparation.HIDDEN, preparation.layoutReady());
+        assertEquals(DungeonEntryPreparation.HIDDEN, preparation.sampleGeneration(100, 100));
+        preparation.completeTransfers(2 * SECOND);
+        for (int interval = 0; interval < 15; interval++) {
+            assertNull(preparation.advanceCountdown((2 + interval) * SECOND));
+            assertEquals(DungeonEntryPreparation.HIDDEN, preparation.sampleGeneration(100, 100));
         }
-        assertEquals(11, preparation.frame());
+    }
+
+    /** 適用済みの接続へだけ図を送り、文字と静止フレームは維持に必要な送信だけ行います。 */
+    @Test
+    void samplesCompatibleTitlesAndDoesNotResendUnchangedFrames() {
+        SentTitle intro = SentTitle.next(null, DungeonEntryPreparation.INTRO, true, false, 0L);
+        assertNotNull(intro);
+        assertTrue(intro.usesGraphic());
+        assertNull(SentTitle.next(intro, DungeonEntryPreparation.INTRO, true, false, SECOND));
+        assertNotNull(SentTitle.next(intro, DungeonEntryPreparation.INTRO, true, false, 2 * SECOND));
+
+        SentTitle text = SentTitle.next(null, DungeonEntryPreparation.INTRO, false, false, 0L);
+        assertNotNull(text);
+        assertFalse(text.usesGraphic());
+        assertNull(SentTitle.next(text, 4, false, false, SECOND));
+        SentTitle switchedToGraphic = SentTitle.next(text, 4, true, false, SECOND);
+        assertNotNull(switchedToGraphic);
+        assertTrue(switchedToGraphic.usesGraphic());
+        assertNotNull(SentTitle.next(text, 11, false, true, SECOND));
+        assertNull(SentTitle.next(switchedToGraphic, DungeonEntryPreparation.HIDDEN, true, false, 3 * SECOND));
     }
 
     /** 離脱中と離脱済みの転送失敗は、残る参加者の入場を妨げません。 */
