@@ -198,7 +198,7 @@ public final class MenuIconFactory {
     }
 
     /**
-     * ガイド進行と報酬の未確認・受取可能・受取済みを区別します。
+     * ガイドの進行状況を案内します。
      *
      * @param context 取得済みガイド状態を含む描画コンテキスト
      * @return ガイドアイコンへ追加する表示行
@@ -207,10 +207,7 @@ public final class MenuIconFactory {
         MenuMsgId id = switch (context.guideMenuStatus()) {
             case UNKNOWN -> MenuMsgId.P_5643;
             case INCOMPLETE -> MenuMsgId.P_5644;
-            case REWARD_CLAIMABLE -> MenuMsgId.P_5645;
-            case REWARD_CLAIMED -> MenuMsgId.P_5646;
             case COMPLETED -> MenuMsgId.P_5647;
-            case REWARD_UNCONFIRMED -> MenuMsgId.P_5648;
             case NO_GUIDES -> MenuMsgId.P_5649;
         };
         return List.of(PlayerMsgResource.getComponent(id.getId()));

@@ -5,7 +5,6 @@ import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.currency.service.CurrencyService;
 import io.github.maaasu.astralRecord.feature.currency.model.GoldDenomination;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
-import io.github.maaasu.astralRecord.feature.guide.service.GuideCompletionRewardService;
 import io.github.maaasu.astralRecord.feature.mail.service.MailService;
 import io.github.maaasu.astralRecord.feature.menu.model.GuideMenuStatus;
 import io.github.maaasu.astralRecord.feature.menu.model.CurrencyDisplayEntry;
@@ -40,7 +39,6 @@ public final class PlayerGuiRenderContextFactory {
     private final SkillTreeService skillTreeService;
     private final MailService mailService;
     private final GuideService guideService;
-    private final GuideCompletionRewardService guideCompletionRewardService;
 
     /**
      * GUI 描画コンテキスト生成ファクトリを初期化します。
@@ -54,7 +52,7 @@ public final class PlayerGuiRenderContextFactory {
         @NotNull StatusService statusService,
         @NotNull SkillTreeService skillTreeService
     ) {
-        this(currencyService, statusService, skillTreeService, null, null, null);
+        this(currencyService, statusService, skillTreeService, null, null);
     }
 
     /**
@@ -65,22 +63,19 @@ public final class PlayerGuiRenderContextFactory {
      * @param skillTreeService スキルツリーサービス
      * @param mailService 未読表示cache。未接続の場合はnull
      * @param guideService ガイド進行cache。未接続の場合はnull
-     * @param guideCompletionRewardService 全達成報酬cache。未接続の場合はnull
      */
     public PlayerGuiRenderContextFactory(
         @NotNull CurrencyService currencyService,
         @NotNull StatusService statusService,
         @NotNull SkillTreeService skillTreeService,
         @Nullable MailService mailService,
-        @Nullable GuideService guideService,
-        @Nullable GuideCompletionRewardService guideCompletionRewardService
+        @Nullable GuideService guideService
     ) {
         this.currencyService = currencyService;
         this.statusService = statusService;
         this.skillTreeService = skillTreeService;
         this.mailService = mailService;
         this.guideService = guideService;
-        this.guideCompletionRewardService = guideCompletionRewardService;
     }
 
     /**
@@ -141,27 +136,12 @@ public final class PlayerGuiRenderContextFactory {
      * 現在のマスターと読込済みcacheだけでガイド状態を判定します。
      *
      * @param accountId 表示対象アカウントUUID
-     * @return 進行未読込と報酬未確認を区別した状態。通信や報酬受取は実行しない
+     * @return 読み込み状況とチャプターの進行を表す状態
      */
     private @NotNull GuideMenuStatus guideMenuStatus(@NotNull UUID accountId) {
         if (guideService == null || !guideService.isProgressLoaded(accountId)) return GuideMenuStatus.UNKNOWN;
         if (guideService.getAll().isEmpty()) return GuideMenuStatus.NO_GUIDES;
-        var rewardedGuides = guideService.getAll().stream()
-            .filter(guide -> guide.rewards().configured() && guideService.isGuideCompleted(accountId, guide))
-            .toList();
-        if (guideCompletionRewardService != null && rewardedGuides.stream()
-            .anyMatch(guide -> guideCompletionRewardService.canClaim(accountId, guide.id()))) {
-            return GuideMenuStatus.REWARD_CLAIMABLE;
-        }
-        if (guideService.hasIncompleteGuide(accountId)) return GuideMenuStatus.INCOMPLETE;
-        if (rewardedGuides.isEmpty()) return GuideMenuStatus.COMPLETED;
-        if (guideCompletionRewardService == null) return GuideMenuStatus.REWARD_UNCONFIRMED;
-        var statuses = rewardedGuides.stream()
-            .map(guide -> guideCompletionRewardService.getCachedStatus(accountId, guide.id())).toList();
-        if (statuses.stream().anyMatch(status -> status == null || (status.configured() && !status.claimed()))) {
-            return GuideMenuStatus.REWARD_UNCONFIRMED;
-        }
-        return statuses.stream().anyMatch(status -> status.claimed()) ? GuideMenuStatus.REWARD_CLAIMED : GuideMenuStatus.COMPLETED;
+        return guideService.hasIncompleteGuide(accountId) ? GuideMenuStatus.INCOMPLETE : GuideMenuStatus.COMPLETED;
     }
 
     private @NotNull List<CurrencyDisplayEntry> captureCurrencyBalances(@NotNull UUID accountId) {
