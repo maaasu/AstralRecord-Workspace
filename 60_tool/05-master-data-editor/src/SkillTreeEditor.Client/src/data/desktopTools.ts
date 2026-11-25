@@ -33,4 +33,4 @@ export const toolSpecs = {
   },
 } satisfies Record<ToolId, { label: string; description: string; action: string; steps: string[] }>
 
-export const toolIds: readonly ToolId[] = ['03', '01', '09', '12', '16']
+export const toolIds: readonly ToolId[] = ['01', '03', '09', '12', '16']
