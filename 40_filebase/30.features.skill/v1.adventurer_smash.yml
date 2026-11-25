@@ -6,12 +6,13 @@ id: adventurer_smash
 type: SKILL
 implementationId: adventurer_smash
 name: "&bスマッシュ"
-description: "&8【概要】 &7敵を叩き伏せる重撃。"
+description: "&8【概要】 &7重撃を落とし、着地点から衝撃波を放つ。"
 icon: IRON_AXE
 lore:
   - "&b【攻撃】 &fプレイヤーの半径{skill.primaryRadius}m以内の敵1体へ&b近接攻撃力&f{skill.effectiveDamageRatio:percent}%の落下打撃。"
-  - "&b【効果】 &f複数の敵がいる場合は見ている方向の敵を優先し、該当しなければ最も近い敵を選択。"
-  - "&b【攻撃】 &f着地点の半径{skill.impactRadius}m以内にいる別の敵へ&b近接攻撃力&f{skill.secondaryRatio:percent}%のダメージとノックバック。"
+  - "&b【効果】 &f視線上の敵を優先し、いなければ範囲内で最も近い敵を狙う。"
+  - "&b【効果】 &f範囲内に敵がいなければ、前方や足元の地面を叩く。"
+  - "&b【攻撃】 &f衝撃波で着地点の半径{skill.impactRadius}m以内の敵（主対象を除く）に&b近接攻撃力&f{skill.secondaryRatio:percent}%のダメージとノックバック。"
 cooldownTicks: 150
 resourceType: ENERGY
 resourceCost: 30
@@ -98,17 +99,19 @@ tags:
   - melee
   - adventurer
 # behavior:
-#   primaryTarget: "プレイヤーを中心とする primaryRadius の範囲から、視点方向の角度制限なしで対象を1体だけ選択する。複数候補では視点ラインと当たり判定が交差する対象を優先し、該当しなければ範囲内で最も近い対象を選ぶ。対象の着地点へ上空から落下させ、追加の打ち上げ・スタンは発生させない。"
-#   secondaryTargets: "着地点を中心とする impactRadius の範囲から主対象を除いて最大 maxSecondaryTargets 体を選び、近接攻撃力へ secondaryRatio を掛けたダメージを与える。副対象がいない場合は主対象だけに命中する。"
+#   primaryTarget: "プレイヤーを中心とする primaryRadius の範囲から、視点方向の角度制限なしで対象を1体だけ選択する。複数候補では視点ラインと当たり判定が交差する対象を優先し、該当しなければ範囲内で最も近い対象を選ぶ。選んだ対象の足元を着地点とし、着地点へ打撃を落とす。"
+#   groundImpact: "発動時に主対象がいなければ、前方から手前へ地面を探して着地点とする。足元にも地面が見つからなければ、振り下ろして空振りする。"
+#   secondaryTargets: "着地点を中心とする impactRadius の範囲から主対象を除いて最大 maxSecondaryTargets 体を選び、近接攻撃力へ secondaryRatio を掛けたダメージを与える。地面を叩いた場合も同じ範囲と対象上限で判定する。"
 #   secondaryKnockback: "副対象へ着地点から外向きのノックバックを secondaryKnockback 倍で与え、KNOCKBACK_RESISTANCE の通常補正を適用する。ダメージが成立しなかった副対象にはノックバックしない。"
-#   timing: "発動時に castTimeTicks の詠唱を行い、対象選択後 impactDelayTicks tick 後に主対象・副対象への命中処理を実行する。"
-#   balance: "副対象ダメージは単体高火力の DPS へ加算せず、複数対象時の付加価値として扱う。主対象の倍率・クールダウン・コストは対象数で変化しない。"
+#   timing: "発動時に castTimeTicks の詠唱を行い、着地点の決定から impactDelayTicks tick 後に、主対象がいれば直撃判定を行い、着地点で衝撃波の命中処理を行う。"
+#   balance: "単体への直撃を前提とした DPS には主対象ダメージのみを計上する。主対象の倍率・クールダウン・コストは対象数で変化しない。"
 # visuals:
-#   cast: "主対象の右上から着地点へ向かう斜めの CRIT 軌跡と ELECTRIC_SPARK の副軌跡を表示する。"
-#   impact: "着地点の地面ブロックを使ったブロック粉塵を表示し、SWEEP_ATTACK と ELECTRIC_SPARK のリングを6 tickかけて半径0から impactRadius まで拡大する。"
+#   managedPack: "管理パック対応の Java 版・統合版では、斧の打ち下ろしと斜めの刃の残光、着弾の割れ目と岩片、広がる衝撃波をそれぞれ6コマで表示する。"
+#   impactBoundary: "パック対応時は着弾と同時に、半径 impactRadius の外周を水平の粒子で示す。"
+#   fallback: "管理パック非対応の場合は軽量な軌跡・着弾粒子と、半径 impactRadius まで広がる円を表示する。"
 params:
-  primaryRadius: 4.0
-  impactRadius: 2.0
+  primaryRadius: 6.0
+  impactRadius: 3.0
   damageRatio: 3.60
   secondaryRatio: 0.576
   secondaryKnockback: 1.0
