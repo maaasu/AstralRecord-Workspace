@@ -1718,7 +1718,7 @@ public final class DungeonService {
     }
 
     /**
-     * ブロック計画の作成中から、メインスレッドで生成図の先頭を表示します。
+     * 同じセッションのハブ演出と開始カウントダウンで共有する生成図を受け取ります。
      *
      * @param session 準備中のセッション
      * @param transferGeneration 図を作り始めたセッション世代
@@ -1726,11 +1726,14 @@ public final class DungeonService {
      */
     private void acceptGenerationCutin(@NotNull Session session, long transferGeneration,
                                        @Nullable DungeonGenerationCutin cutin) {
-        if (session.generationHubId == null || stopping || !isActiveTransferCallback(session, transferGeneration)) {
+        if (session.entryPreparation == null || stopping || !isActiveTransferCallback(session, transferGeneration)) {
+            return;
+        }
+        session.generationCutin = cutin;
+        if (session.generationHubId == null) {
             return;
         }
         int frame = session.entryPreparation.layoutReady();
-        session.generationCutin = cutin;
         if (cutin != null) {
             showGenerationPresentationSafely(session, frame, System.nanoTime());
         }
@@ -1805,7 +1808,7 @@ public final class DungeonService {
             transfers.put(playerId, transfer);
         }
         CompletableFuture.allOf(transfers.values().toArray(CompletableFuture[]::new))
-                .whenComplete((ignored, ignoredFailure) -> runMain(() -> {
+                .whenComplete((ignored, ignoredFailure) -> runMainNowOrSchedule(() -> {
                     if (!isActiveTransferCallback(session, transferGeneration)) {
                         return;
                     }
@@ -1820,9 +1823,12 @@ public final class DungeonService {
                     Logger.log(LogId.I_7002, session.id.toString(), instance.world().getName());
                     try {
                         createSessionControls(session, target);
-                        session.entryPreparation.completeTransfers(System.nanoTime());
-                        session.entryStartTask = Bukkit.getScheduler().runTaskTimer(plugin,
-                                () -> tickEntryStart(session), 0L, ENTRY_START_PERIOD_TICKS);
+                        session.entryPreparation.completeTransfers();
+                        tickEntryStart(session);
+                        if (!session.ending && !stopping && session.entryPreparation != null) {
+                            session.entryStartTask = Bukkit.getScheduler().runTaskTimer(plugin,
+                                    () -> tickEntryStart(session), ENTRY_START_PERIOD_TICKS, ENTRY_START_PERIOD_TICKS);
+                        }
                     } catch (RuntimeException ex) {
                         Logger.log(LogId.E_7000, ex, session.id.toString(), session.loaded.definition().id());
                         completeSession(session, EndReason.PREPARATION_FAILED, false);
@@ -1975,9 +1981,9 @@ public final class DungeonService {
     }
 
     /**
-     * 読み込み猶予と共通カウントダウンの完了時だけ、制限時間と最初の戦闘への進行を開始します。
+     * 到着後の最初の表示と毎秒のカウントを進め、終了時に制限時間と戦闘を開始します。
      *
-     * @param session 初回転送の成功後、読み込み猶予か開始カウントダウン中のセッション
+     * @param session 初回転送と開始地点の準備が済んだセッション
      */
     private void tickEntryStart(@NotNull Session session) {
         if (session.ending || stopping || sessionsById.get(session.id) != session) {
@@ -1991,12 +1997,12 @@ public final class DungeonService {
                 completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
                 return;
             }
-            ChallengeStartCountdown.Tick tick = session.entryPreparation.advanceCountdown(System.nanoTime());
+            ChallengeStartCountdown.Tick tick = session.entryPreparation.advanceCountdown();
             if (tick == null) {
-                return; // 転送後の読み込み猶予は画面を空けます。
+                return;
             }
             if (tick.phase() == ChallengeStartCountdown.Phase.COUNTDOWN) {
-                showDungeonCountdown(players, session.loaded.definition().displayName(), tick.remainingSeconds());
+                showDungeonCountdown(session, players, tick.remainingSeconds());
                 return;
             }
             stopEntryStart(session);
@@ -2004,7 +2010,7 @@ public final class DungeonService {
             session.combatStarted = true;
             markMovementObservationStarted(session);
             resetChallengeBuffs(players);
-            showDungeonStart(players, session.loaded.definition().displayName());
+            showDungeonCountdown(session, players, 0);
             session.startedAtMs = System.currentTimeMillis();
             startChallengeTimeLimit(session);
             completeSafeStartRoom(session);
@@ -2117,7 +2123,6 @@ public final class DungeonService {
         if (session.entryPreparation != null) {
             session.entryPreparation.hideGeneration();
         }
-        session.generationCutin = null;
         session.generationHubId = null;
         session.entryBlockProgress = null;
         Map<UUID, DungeonEntryPreparation.SentTitle> sentTitles = Map.copyOf(session.generationTitles);
@@ -2174,14 +2179,26 @@ public final class DungeonService {
 
     /** @param session 開始待機を終了するセッション */
     private void stopEntryStart(@NotNull Session session) {
-        cancelEntryStartTask(session);
         session.entryPreparation = null;
+        session.generationCutin = null;
+        cancelEntryStartTask(session);
     }
 
-    /** 対応パックへ秒tickと同期した挑戦演出を表示します。 */
-    private void showDungeonCountdown(@NotNull List<Player> players, @NotNull String name, int seconds) {
+    /**
+     * 生成時に用意した共通の図を添えて秒 tick と同期した開始演出を表示します。
+     * @param session 今回の生成図を共有するセッション
+     * @param players インスタンスに到着している参加者
+     * @param seconds 残秒。0は開始演出
+     */
+    private void showDungeonCountdown(@NotNull Session session, @NotNull List<Player> players, int seconds) {
+        String name = session.loaded.definition().displayName();
+        Component mapFrame = session.generationCutin == null ? null : session.generationCutin.countdownFrame(seconds);
         for (Player player : players) {
-            ChallengeCountdownPresentation.show(player, name, false, seconds);
+            try {
+                ChallengeCountdownPresentation.showDungeon(player, name, seconds, mapFrame);
+            } catch (RuntimeException failure) {
+                logGenerationPresentationFailure(session.id, session.loaded.definition().id(), failure);
+            }
         }
     }
 
@@ -2199,13 +2216,6 @@ public final class DungeonService {
             if (astPlayer != null) {
                 statusService.removeChallengeResettableBuffs(astPlayer);
             }
-        }
-    }
-
-    /** 対応パックへ秒tickと同期した挑戦演出を表示します。 */
-    private void showDungeonStart(@NotNull List<Player> players, @NotNull String name) {
-        for (Player player : players) {
-            ChallengeCountdownPresentation.show(player, name, false, 0);
         }
     }
 
@@ -4982,10 +4992,13 @@ public final class DungeonService {
     private void cancelSessionTasks(@NotNull Session session) {
         dismissGenerationPresentation(session);
         if (session.entryPreparation != null) {
-            if (session.entryPreparation.countdownStarted()) {
-                session.participants.forEach(ChallengeCountdownPresentation::clear);
-            }
+            boolean countdownStarted = session.entryPreparation.countdownStarted();
             cleanupSafely(session, "entry_start_task", () -> stopEntryStart(session));
+            if (countdownStarted) {
+                for (UUID playerId : session.participants) {
+                    cleanupSafely(session, "entry_countdown_title", () -> ChallengeCountdownPresentation.clear(playerId));
+                }
+            }
         }
         if (session.clearReturnTask != null) {
             BukkitTask task = session.clearReturnTask;
@@ -5849,7 +5862,7 @@ public final class DungeonService {
     }
 
     /**
-     * ワールド生成がメインスレッドで完了した場合は同じtickで引き渡します。
+     * ワールド生成や初回転送がメインスレッドで完了した場合は同じtickで引き渡します。
      * @param action ワールドとセッションの引き渡し処理
      */
     private void runMainNowOrSchedule(@NotNull Runnable action) {

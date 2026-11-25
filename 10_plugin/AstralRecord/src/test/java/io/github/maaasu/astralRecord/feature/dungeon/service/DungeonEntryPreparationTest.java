@@ -1,10 +1,14 @@
 package io.github.maaasu.astralRecord.feature.dungeon.service;
 
+import io.github.maaasu.astralRecord.feature.dungeon.model.DungeonLayout;
+import io.github.maaasu.astralRecord.feature.dungeon.model.DungeonRoomShape;
 import io.github.maaasu.astralRecord.feature.dungeon.service.DungeonEntryPreparation.SentTitle;
+import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonGenerationCutin;
 import io.github.maaasu.astralRecord.shared.challenge.ChallengeStartCountdown;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -12,54 +16,30 @@ import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DungeonEntryPreparationTest {
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
 
-    /** 生成中に時間が経過しても、全員の転送後に改めて猶予と共通カウントを進めます。 */
+    /** 全員の到着と開始地点の準備の直後に10を返し、二度表示せずに共通カウントを進めます。 */
     @Test
-    void startsOnlyAfterTransfersGraceAndCountdown() {
+    void startsImmediatelyAfterTransfersAndCountsEachSecondOnce() {
         DungeonEntryPreparation preparation = new DungeonEntryPreparation(12);
-        for (int second = 0; second < 120; second++) {
-            assertNull(preparation.advanceCountdown(second * SECOND));
-        }
+        assertNull(preparation.advanceCountdown());
+        assertFalse(preparation.countdownStarted());
 
-        long transferredAt = 120 * SECOND;
-        preparation.completeTransfers(transferredAt);
-        for (int second = 0; second < 15; second++) {
-            assertNull(preparation.advanceCountdown(transferredAt + second * SECOND));
-        }
-
+        preparation.completeTransfers();
         for (int left = ChallengeStartCountdown.DEFAULT_SECONDS; left > 0; left--) {
-            long elapsedSeconds = 15L + ChallengeStartCountdown.DEFAULT_SECONDS - left;
             assertEquals(new ChallengeStartCountdown.Tick(ChallengeStartCountdown.Phase.COUNTDOWN, left),
-                    preparation.advanceCountdown(transferredAt + elapsedSeconds * SECOND));
+                    preparation.advanceCountdown());
         }
-        assertEquals(ChallengeStartCountdown.Phase.START,
-                preparation.advanceCountdown(transferredAt + 25 * SECOND).phase());
-        assertEquals(ChallengeStartCountdown.Phase.COMPLETED,
-                preparation.advanceCountdown(transferredAt + 26 * SECOND).phase());
-    }
-
-    /** tickが遅延した場合と短時間に実行された場合のどちらも読み込み猶予を短縮しません。 */
-    @Test
-    void requiresBothRealTimeAndScheduledIntervals() {
-        DungeonEntryPreparation slow = new DungeonEntryPreparation(12);
-        slow.completeTransfers(0L);
-        for (int interval = 0; interval < 15; interval++) {
-            assertNull(slow.advanceCountdown(interval * 3L * SECOND));
-        }
-        assertEquals(ChallengeStartCountdown.Phase.COUNTDOWN, slow.advanceCountdown(45 * SECOND).phase());
-
-        DungeonEntryPreparation catchUp = new DungeonEntryPreparation(12);
-        catchUp.completeTransfers(0L);
-        for (int interval = 0; interval < 30; interval++) {
-            assertNull(catchUp.advanceCountdown(interval * SECOND / 3L));
-        }
-        assertEquals(ChallengeStartCountdown.Phase.COUNTDOWN, catchUp.advanceCountdown(15 * SECOND).phase());
+        assertTrue(preparation.countdownStarted());
+        assertEquals(ChallengeStartCountdown.Phase.START, preparation.advanceCountdown().phase());
+        assertEquals(ChallengeStartCountdown.Phase.COMPLETED, preparation.advanceCountdown().phase());
     }
 
     /** ハブでチャンク準備中の前半を一段ずつ見せ、反映開始後は件数に追随します。 */
@@ -90,20 +70,39 @@ class DungeonEntryPreparationTest {
         assertEquals(DungeonEntryPreparation.HIDDEN, preparation.sampleGeneration(100, 100));
     }
 
-    /** 図が間に合わなくても、転送後の読み込み猶予とカウントダウンを通常どおり進めます。 */
+    /** 図が間に合わなくても10から始め、遅れて図を受け取ってもハブ演出を再開しません。 */
     @Test
-    void lateLayoutCannotResumePresentationOrDelayCountdown() {
+    void lateLayoutCannotResumeHubPresentationOrDelayCountdown() {
         DungeonEntryPreparation preparation = new DungeonEntryPreparation(12);
         assertEquals(DungeonEntryPreparation.INTRO, preparation.sampleGeneration(100, 100));
-        preparation.hideGeneration();
+        preparation.completeTransfers();
+
+        assertEquals(10, preparation.advanceCountdown().remainingSeconds());
         assertEquals(DungeonEntryPreparation.HIDDEN, preparation.layoutReady());
-        preparation.completeTransfers(SECOND);
-        for (int interval = 0; interval < 15; interval++) {
-            assertNull(preparation.advanceCountdown((1 + interval) * SECOND));
-            assertEquals(DungeonEntryPreparation.HIDDEN, preparation.sampleGeneration(100, 100));
+        assertEquals(DungeonEntryPreparation.HIDDEN, preparation.sampleGeneration(100, 100));
+        assertEquals(9, preparation.advanceCountdown().remainingSeconds());
+    }
+
+    /** 同じ生成図のフレームを使い、残り3秒で完成図に切り替えて開始まで保持します。 */
+    @Test
+    void dungeonCountdownReusesConstructionFramesAndKeepsCompletedMapFromThree() {
+        DungeonLayout.Room start = new DungeonLayout.Room(1, new DungeonLayout.Rect(0, 0, 6, 6),
+                DungeonRoomShape.RECTANGLE, DungeonLayout.RoomRole.START, 0);
+        DungeonLayout.Room boss = new DungeonLayout.Room(2, new DungeonLayout.Rect(27, 11, 33, 17),
+                DungeonRoomShape.CYLINDER, DungeonLayout.RoomRole.BOSS, 1);
+        DungeonLayout.Connection route = new DungeonLayout.Connection(1, 1, 2,
+                List.of(new DungeonLayout.Point(20, 3), new DungeonLayout.Point(20, 14)));
+        DungeonGenerationCutin cutin = DungeonGenerationCutin.create(
+                new DungeonLayout(0L, 36, 20, 0, 8, List.of(start, boss), List.of(route), 1, 2));
+
+        assertSame(cutin.frame(0), cutin.countdownFrame(10));
+        for (int seconds = 10; seconds > 3; seconds--) {
+            assertNotEquals(cutin.countdownFrame(seconds), cutin.countdownFrame(seconds - 1));
         }
-        assertEquals(new ChallengeStartCountdown.Tick(ChallengeStartCountdown.Phase.COUNTDOWN, 10),
-                preparation.advanceCountdown(16 * SECOND));
+        assertSame(cutin.frame(DungeonGenerationCutin.FRAME_COUNT - 1), cutin.countdownFrame(3));
+        assertSame(cutin.countdownFrame(3), cutin.countdownFrame(2));
+        assertSame(cutin.countdownFrame(3), cutin.countdownFrame(1));
+        assertNull(cutin.countdownFrame(0));
     }
 
     /** 適用済みの接続へだけ図を送り、文字と静止フレームは維持に必要な送信だけ行います。 */
