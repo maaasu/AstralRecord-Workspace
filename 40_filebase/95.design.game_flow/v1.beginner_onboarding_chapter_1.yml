@@ -58,24 +58,24 @@ nodes:
     note: "6手順をすべて達成するとクリア。"
     x: 0
     y: 172
-  - id: claim_chapter_reward
-    icon: CHEST
+  - id: deliver_chapter_reward
+    icon: PAPER
     role: action
-    label: "宝箱から報酬を請求"
-    note: "ガイド一覧・詳細の宝箱を選ぶと報酬メールが発行される。"
+    label: "達成報酬メールが届く"
+    note: "第1章をクリアすると達成報酬メールが自動で届く。"
     x: 0
     y: 344
   - id: receive_chapter_reward
     icon: PAPER
     role: action
     label: "添付報酬を受け取る"
-    note: "請求後に発行されるメール「第1章 達成報酬」を開く。"
+    note: "メール「第1章 達成報酬」を開き、添付の報酬を受け取る。"
     x: 232
     y: 344
   - id: reward_conditions
     icon: TRIPWIRE_HOOK
-    label: "報酬の請求は1回限り"
-    note: "第1章の全手順を達成すると、ガイドに定義された報酬をアカウントにつき一度だけ請求できる。"
+    label: "報酬メールは1回限り"
+    note: "ガイドに定義された報酬はアカウントにつき一度だけメールで届く。"
     x: -176
     y: 344
   - id: guide_order
@@ -115,11 +115,11 @@ edges:
     fromPort: left
     toPort: right
   - from: chapter_clear
-    to: claim_chapter_reward
+    to: deliver_chapter_reward
     fromPort: bottom
     toPort: top
-    label: "受取可能"
-  - from: claim_chapter_reward
+    label: "自動配信"
+  - from: deliver_chapter_reward
     to: receive_chapter_reward
     fromPort: right
     toPort: left
@@ -128,6 +128,6 @@ edges:
     fromPort: right
     toPort: left
   - from: reward_conditions
-    to: claim_chapter_reward
+    to: deliver_chapter_reward
     fromPort: right
     toPort: left

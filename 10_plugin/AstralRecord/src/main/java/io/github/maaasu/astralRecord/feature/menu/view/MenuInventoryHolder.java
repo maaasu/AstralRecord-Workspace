@@ -1,8 +1,8 @@
 package io.github.maaasu.astralRecord.feature.menu.view;
 
-import io.github.maaasu.astralRecord.feature.guide.model.GuideRewards;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuIconDefinition;
+import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.ItemProtectionScreenView;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
@@ -13,8 +13,8 @@ import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -27,7 +27,7 @@ public record MenuInventoryHolder(
     @Nullable String contentId,
     @Nullable UUID equipmentTargetId,
     boolean equipmentReadOnly,
-    Map<String, GuideRewards> displayedGuideRewards
+    List<String> chapterGuideIds
 ) implements HotbarShortcutGuiHolder {
     MenuInventoryHolder(@NotNull MenuScreen screen) {
         this(screen, -1, 0, null, null, false);
@@ -64,7 +64,16 @@ public record MenuInventoryHolder(
         boolean equipmentReadOnly
     ) {
         this(screen, shortcutSlotIndex, pageIndex, contentId, equipmentTargetId, equipmentReadOnly,
-            screen == MenuScreen.GUIDE ? new HashMap<>() : Map.of());
+            GuideScreenView.CHAPTER_LIST.equals(contentId) ? new ArrayList<>() : List.of());
+    }
+
+    /**
+     * 一覧を描画した時点でスロットに表示した章のガイド ID を返します。
+     * @param slot 選択されたインベントリのスロット
+     * @return スロットに表示したガイド ID。章が表示されていない場合は null
+     */
+    public @Nullable String chapterGuideId(int slot) {
+        return slot >= 0 && slot < chapterGuideIds.size() ? chapterGuideIds.get(slot) : null;
     }
 
     @Override

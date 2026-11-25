@@ -4,7 +4,6 @@ import io.github.maaasu.astralRecord.feature.currency.model.GoldDenomination;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
-import io.github.maaasu.astralRecord.feature.guide.service.GuideCompletionRewardService;
 import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.menu.view.MenuInventoryHolder;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
@@ -28,10 +27,8 @@ import java.util.UUID;
 
 /** チャプター一覧と詳細の表示を担当します。 */
 public final class GuideScreenView extends BaseMenuScreenView {
-    public static final int REWARD_SLOT = 51;
     public static final int TUTORIAL_ACTION_SLOT = 22;
     public static final int ALL_GUIDES_SLOT = 45;
-    public static final int FIRST_CHAPTER_SLOT = 20;
     public static final String CHAPTER_LIST = "$chapters";
     public static final String TUTORIAL_PREFIX = "$tutorial:";
     public static final String TUTORIAL_LOADING = TUTORIAL_PREFIX + "loading";
@@ -41,23 +38,22 @@ public final class GuideScreenView extends BaseMenuScreenView {
 
     private static final String CHAPTER_TITLE = "グラスボアを1体倒そう";
     private static final int SUMMARY_SLOT = 4;
+    private static final int REWARD_INFO_SLOT = 51;
     private static final int FIRST_STEP_SLOT = 28;
 
     /** 第1章専用パネル以降の、ガイドマスターに沿って表示する章です。 */
     public enum DetailChapter {
-        SECOND(2, GuideEntry.SECOND_CHAPTER_ID, 24),
-        THIRD(3, GuideEntry.THIRD_CHAPTER_ID, 31);
+        SECOND(2, GuideEntry.SECOND_CHAPTER_ID),
+        THIRD(3, GuideEntry.THIRD_CHAPTER_ID);
 
         private final int number;
         private final String guideId;
-        private final int listSlot;
         private final String contentPrefix;
 
-        /** 章の表示番号、マスター ID、一覧内のスロットを保持します。 */
-        DetailChapter(int number, String guideId, int listSlot) {
+        /** 章の表示番号とマスター ID を保持します。 */
+        DetailChapter(int number, String guideId) {
             this.number = number;
             this.guideId = guideId;
-            this.listSlot = listSlot;
             this.contentPrefix = "$chapter" + number + ":";
         }
 
@@ -74,11 +70,6 @@ public final class GuideScreenView extends BaseMenuScreenView {
         /** @return 手順が変わっても同じ章として扱う履歴用 ID */
         public String navigationContentId() {
             return contentPrefix;
-        }
-
-        /** @return 章一覧で該当するボタンの物理スロット */
-        public int listSlot() {
-            return listSlot;
         }
 
         /**
@@ -104,13 +95,13 @@ public final class GuideScreenView extends BaseMenuScreenView {
         }
 
         /**
-         * 章一覧のスロットから詳細画面の章を特定します。
-         * @param slot クリックした物理スロット
-         * @return 対応する章。該当しない場合は null
+         * ガイド ID に対応する章詳細を返します。
+         * @param guideId 一覧に表示した章のガイド ID
+         * @return 対応する第2章または第3章。該当しない場合は null
          */
-        public static @Nullable DetailChapter fromListSlot(int slot) {
+        public static @Nullable DetailChapter fromGuideId(@Nullable String guideId) {
             for (DetailChapter chapter : values()) {
-                if (slot == chapter.listSlot) return chapter;
+                if (chapter.guideId.equals(guideId)) return chapter;
             }
             return null;
         }
@@ -140,10 +131,20 @@ public final class GuideScreenView extends BaseMenuScreenView {
         };
     }
 
+    /**
+     * 第1章の詳細または進行の読み込み状況を描画します。
+     * @param inventory 描画先インベントリ
+     * @param overview 一覧入口から開く場合は true
+     * @param contentId 表示中の手順または読み込み状況
+     * @param chapter 第1章の定義。定義がなければ null
+     * @param service 手順の進行と表示文言を解決するサービス
+     * @param accountId 対象アカウント。取得前は null
+     * @param completed 保存済みの達成手順数。取得できない場合は -1
+     */
     public void renderChapter(@NotNull Inventory inventory, boolean overview, @NotNull String contentId,
                               @Nullable GuideEntry chapter, @NotNull GuideService service, @Nullable UUID accountId,
-                              int completed, @NotNull GuideCompletionRewardService rewards) {
-        resetChapter(inventory);
+                              int completed) {
+        inventory.clear();
         inventory.setItem(BACK_SLOT, backItem());
         if (completed < 0 || chapter == null) {
             inventory.setItem(TUTORIAL_ACTION_SLOT, action(contentId));
@@ -177,33 +178,33 @@ public final class GuideScreenView extends BaseMenuScreenView {
                 inventory.setItem(FIRST_STEP_SLOT + i, marker);
             }
         }
-        drawReward(inventory, REWARD_SLOT, chapter, service, accountId, rewards);
+        drawRewardInfo(inventory, chapter, service);
     }
 
     /**
      * 第1章、第2章と解放済みの第3章を一覧に描画します。
      * @param inventory 一覧インベントリ
      * @param first 第1章
-     * @param second 第2章
+     * @param second 第2章。定義なしの場合は null
      * @param third 第3章。未解放または定義なしの場合は null
      * @param service 保存済み手順と参照テキストを解決するサービス
      * @param accountId 表示対象のアカウント ID
-     * @param rewards 保存済みの章報酬状態
      */
-    public void renderChapterList(Inventory inventory, GuideEntry first, GuideEntry second,
-                                  @Nullable GuideEntry third, GuideService service, UUID accountId,
-                                  GuideCompletionRewardService rewards) {
-        resetChapter(inventory);
+    public void renderChapterList(Inventory inventory, GuideEntry first, @Nullable GuideEntry second,
+                                  @Nullable GuideEntry third, GuideService service, UUID accountId) {
+        inventory.clear();
         inventory.setItem(BACK_SLOT, backItem());
-        inventory.setItem(FIRST_CHAPTER_SLOT, chapterBook(1, first, service, accountId, "選ぶと手順を表示"));
-        drawReward(inventory, rewardListSlot(FIRST_CHAPTER_SLOT), first, service, accountId, rewards);
-        inventory.setItem(DetailChapter.SECOND.listSlot(), chapterBook(DetailChapter.SECOND.number(),
-            second, service, accountId, "選ぶと手順を表示"));
-        drawReward(inventory, rewardListSlot(DetailChapter.SECOND.listSlot()), second, service, accountId, rewards);
-        if (third != null) {
-            inventory.setItem(DetailChapter.THIRD.listSlot(), chapterBook(DetailChapter.THIRD.number(),
-                third, service, accountId, "選ぶと手順を表示"));
-            drawReward(inventory, rewardListSlot(DetailChapter.THIRD.listSlot()), third, service, accountId, rewards);
+        List<String> guideIds = new ArrayList<>();
+        GuideEntry[] chapters = {first, second, third};
+        for (int i = 0; i < chapters.length; i++) {
+            GuideEntry chapter = chapters[i];
+            if (chapter == null) continue;
+            inventory.setItem(guideIds.size(), chapterBook(i + 1, chapter, service, accountId, "選ぶと手順を表示"));
+            guideIds.add(chapter.id());
+        }
+        if (inventory.getHolder() instanceof MenuInventoryHolder holder) {
+            holder.chapterGuideIds().clear();
+            holder.chapterGuideIds().addAll(guideIds);
         }
     }
 
@@ -215,11 +216,10 @@ public final class GuideScreenView extends BaseMenuScreenView {
      * @param service 保存済み手順と参照テキストを解決するサービス
      * @param accountId 表示対象のアカウント ID
      * @param next 次の手順。完了時は null
-     * @param rewards 保存済みの章報酬状態
      */
     public void renderChapterDetail(Inventory inventory, int number, GuideEntry chapter, GuideService service,
-                                    UUID accountId, @Nullable GuideStep next, GuideCompletionRewardService rewards) {
-        resetChapter(inventory);
+                                    UUID accountId, @Nullable GuideStep next) {
+        inventory.clear();
         inventory.setItem(BACK_SLOT, backItem());
         inventory.setItem(ALL_GUIDES_SLOT, GuiResourcePackIcons.apply(item(
             Material.KNOWLEDGE_BOOK, "チャプター一覧", NamedTextColor.AQUA, "一覧に戻る"), "guide"));
@@ -243,7 +243,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
             marker.setAmount(i + 1);
             inventory.setItem(FIRST_STEP_SLOT + i, marker);
         }
-        drawReward(inventory, REWARD_SLOT, chapter, service, accountId, rewards);
+        drawRewardInfo(inventory, chapter, service);
     }
 
     private List<Component> stepDetails(GuideStep step, GuideService service) {
@@ -282,31 +282,14 @@ public final class GuideScreenView extends BaseMenuScreenView {
             Component.text("第" + number + "章 " + chapterName, NamedTextColor.GOLD, TextDecoration.BOLD), lore);
     }
 
-    private void resetChapter(Inventory inventory) {
-        inventory.clear();
-        if (inventory.getHolder() instanceof MenuInventoryHolder holder) {
-            holder.displayedGuideRewards().clear();
-        }
-    }
-
-    /** 達成前から報酬の内容を表示し、保存済みの達成状態に応じて請求を案内します。 */
-    public void drawReward(Inventory inventory, int slot, GuideEntry chapter, GuideService service,
-                           @Nullable UUID accountId, GuideCompletionRewardService rewards) {
-        if (inventory.getHolder() instanceof MenuInventoryHolder holder) {
-            if (chapter.rewards().configured()) {
-                holder.displayedGuideRewards().put(chapter.id(), chapter.rewards());
-            } else {
-                holder.displayedGuideRewards().remove(chapter.id());
-            }
-        }
-        if (!chapter.rewards().configured()) {
-            inventory.setItem(slot, null);
-            return;
-        }
-        var status = accountId == null ? null : rewards.getCachedStatus(accountId, chapter.id());
-        boolean claimed = status != null && status.claimed();
-        boolean claimable = rewards.canClaim(accountId, chapter.id());
-        boolean complete = service.isGuideCompleted(accountId, chapter);
+    /**
+     * 達成報酬の内訳と自動配信を案内します。
+     * @param inventory 詳細インベントリ
+     * @param chapter 報酬を定義した章
+     * @param service 報酬アイテムの表示名を解決するサービス
+     */
+    private void drawRewardInfo(Inventory inventory, GuideEntry chapter, GuideService service) {
+        if (!chapter.rewards().configured()) return;
         List<Component> lore = new ArrayList<>();
         if (chapter.rewards().gold() > 0) {
             lore.add(ItemLoreReference.name(GoldDenomination.GOLD.itemId(),
@@ -317,38 +300,9 @@ public final class GuideScreenView extends BaseMenuScreenView {
                 .append(Component.text(" ×" + entry.amount(), NamedTextColor.GRAY)));
         }
         lore.add(Component.empty());
-        String statusText;
-        if (claimed) {
-            statusText = "受取済み";
-        } else if (claimable) {
-            statusText = "選ぶと報酬がメールに届きます";
-        } else if (!complete) {
-            statusText = "チャプター完了後に受け取れます";
-        } else if (status == null) {
-            statusText = "受取状況は未確認です。画面を開き直すと再確認できます";
-        } else {
-            statusText = "現在この報酬を受け取れません";
-        }
-        lore.add(Component.text(statusText, claimable ? NamedTextColor.GREEN : NamedTextColor.GRAY));
-        inventory.setItem(slot, createItem(Material.CHEST,
-            Component.text(claimable ? "達成報酬を受け取る" : "達成報酬", NamedTextColor.GOLD, TextDecoration.BOLD), lore));
-    }
-
-    private static int rewardListSlot(int chapterSlot) {
-        return chapterSlot + 9;
-    }
-
-    /** クリックされた表示枠に対応する報酬のガイド ID を返します。 */
-    public static @Nullable String rewardGuideId(int slot, @Nullable String contentId) {
-        if (CHAPTER_LIST.equals(contentId)) {
-            if (slot == rewardListSlot(FIRST_CHAPTER_SLOT)) return GuideEntry.FIRST_CHAPTER_ID;
-            DetailChapter chapter = DetailChapter.fromListSlot(slot - 9);
-            return chapter == null ? null : chapter.guideId();
-        }
-        if (slot != REWARD_SLOT || TUTORIAL_LOADING.equals(contentId) || TUTORIAL_LOAD_FAILED.equals(contentId)
-            || TUTORIAL_UNAVAILABLE.equals(contentId)) return null;
-        DetailChapter chapter = DetailChapter.fromContentId(contentId);
-        return chapter == null ? GuideEntry.FIRST_CHAPTER_ID : chapter.guideId();
+        lore.add(Component.text("チャプター完了後、報酬はメールで自動送付されます", NamedTextColor.GRAY));
+        inventory.setItem(REWARD_INFO_SLOT, createItem(Material.PAPER,
+            Component.text("達成報酬", NamedTextColor.GOLD, TextDecoration.BOLD), lore));
     }
 
     /**

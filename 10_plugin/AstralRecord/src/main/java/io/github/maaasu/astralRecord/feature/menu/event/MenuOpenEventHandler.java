@@ -7,6 +7,7 @@ import io.github.maaasu.astralRecord.feature.currency.service.CurrencyService;
 import io.github.maaasu.astralRecord.feature.currency.event.CurrencyExchangeGuiEventHandler;
 import io.github.maaasu.astralRecord.feature.currency.view.CurrencyGuiView;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideActionType;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.BuffScreenView;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
@@ -25,6 +26,7 @@ import io.github.maaasu.astralRecord.feature.menu.player.PlayerBrowserGuiEventHa
 import io.github.maaasu.astralRecord.feature.menu.service.MenuGuiTransitionService;
 import io.github.maaasu.astralRecord.feature.menu.service.PlayerGuiRenderContextFactory;
 import io.github.maaasu.astralRecord.feature.menu.service.TrashService;
+import io.github.maaasu.astralRecord.feature.menu.view.MenuInventoryHolder;
 import io.github.maaasu.astralRecord.feature.menu.view.MenuView;
 import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
@@ -963,24 +965,18 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         }
 
         DetailChapter detail = DetailChapter.fromContentId(contentId);
-        String rewardGuideId = GuideScreenView.rewardGuideId(rawSlot, contentId);
         if (rawSlot == MenuView.BACK_SLOT) {
             navigateBack(player);
-        } else if (rewardGuideId != null) {
-            if (event.getCurrentItem() != null && menuView.canClaimGuideReward(player, rewardGuideId)) {
-                GuiSound.SELECT.play(player);
-                menuView.claimGuideReward(player, rewardGuideId);
-            } else {
-                GuiSound.DENY.play(player);
-            }
         } else if (detail != null) {
             handleChapterDetailClick(player, inventory, detail, rawSlot, contentId);
         } else if (GuideScreenView.CHAPTER_LIST.equals(contentId)) {
-            if (rawSlot == GuideScreenView.FIRST_CHAPTER_SLOT) {
+            String guideId = inventory.getHolder() instanceof MenuInventoryHolder holder
+                ? holder.chapterGuideId(rawSlot) : null;
+            if (GuideEntry.FIRST_CHAPTER_ID.equals(guideId)) {
                 GuiSound.SELECT.play(player);
                 switchGuiWithoutInventoryReload(player, () -> menuView.openTutorialGuide(player));
             } else {
-                DetailChapter selected = DetailChapter.fromListSlot(rawSlot);
+                DetailChapter selected = DetailChapter.fromGuideId(guideId);
                 if (selected == null || event.getCurrentItem() == null) {
                     GuiSound.DENY.play(player);
                     return;

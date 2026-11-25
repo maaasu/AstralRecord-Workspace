@@ -17,36 +17,16 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-/** ガイドごとの達成報酬をアカウント単位で照会・受取します。 */
+/** チャプター達成報酬のメール発行をアカウント単位で要求します。 */
 public final class GuideCompletionRewardRepository {
-    /**
-     * 受取状態を API から取得します。
-     *
-     * @param accountId 対象アカウント
-     * @param guideId ガイド ID
-     * @return API の受取状態
-     */
-    public @NotNull GuideCompletionRewardStatus find(@NotNull UUID accountId, @NotNull String guideId) {
-        String path = path(accountId, guideId);
-        try {
-            HttpRequest request = ApiRequestUtil.buildRequestBuilder(path).GET().build();
-            return send(request, path, accountId, guideId);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw failure("load", accountId, e);
-        } catch (IOException | RuntimeException e) {
-            throw failure("load", accountId, e);
-        }
-    }
-
     /**
      * API 側で完了を再判定して報酬メールを一度だけ発行します。
      *
      * @param accountId 対象アカウント
      * @param guideId ガイド ID
      * @param updatedBy 更新者 UUID
-     * @param expectedRewards プレイヤーに表示した報酬内容
-     * @return API の受取状態
+     * @param expectedRewards プラグインが参照したマスタの報酬内容
+     * @return API の配信状態。配信済みの場合は既存メールの状態
      */
     public @NotNull GuideCompletionRewardStatus claim(
         @NotNull UUID accountId, @NotNull String guideId, @NotNull UUID updatedBy, @NotNull GuideRewards expectedRewards
@@ -91,9 +71,7 @@ public final class GuideCompletionRewardRepository {
         HttpResponse<String> response = ApiRequestUtil.sharedClient()
             .send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 409) {
-            String reason = response.body().strip();
-            throw new RewardUnavailableException(reason.equals("Guide completion rewards have changed.")
-                || reason.equals("\"Guide completion rewards have changed.\""));
+            throw new RewardUnavailableException();
         }
         if (response.statusCode() != 200) {
             throw new IOException("Unexpected status " + response.statusCode() + " for " + path);
@@ -129,14 +107,5 @@ public final class GuideCompletionRewardRepository {
     public static final class RewardUnavailableException extends RuntimeException {
         @java.io.Serial
         private static final long serialVersionUID = 1L;
-        private final boolean rewardsChanged;
-
-        public RewardUnavailableException(boolean rewardsChanged) {
-            this.rewardsChanged = rewardsChanged;
-        }
-
-        public boolean rewardsChanged() {
-            return rewardsChanged;
-        }
     }
 }
