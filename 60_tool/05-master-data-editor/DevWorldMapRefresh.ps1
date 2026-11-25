@@ -190,7 +190,7 @@ function Invoke-DevWorldMapPython($Settings, [string]$Command, [string]$Snapshot
     try {
         # The desktop bootstrap can find PowerShell 7 via local settings even if it is absent from PATH.
         $env:PATH = $PSHOME + [IO.Path]::PathSeparator + $previousPath
-        & $Settings.Python -B (Join-Path $Settings.PlannerRoot 'refresh_world_map.py') $Command `
+        & $Settings.Python -X utf8 -B (Join-Path $Settings.PlannerRoot 'refresh_world_map.py') $Command `
             --world-id $Settings.WorldId --filebase $Settings.Filebase --snapshot-root $Snapshot @Arguments
         if ($LASTEXITCODE -ne 0) { throw "地図更新の $Command が失敗しました（終了コード $LASTEXITCODE）。" }
     } finally { $env:PATH = $previousPath }

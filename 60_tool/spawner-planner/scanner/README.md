@@ -16,6 +16,8 @@
 
 解析専用サーバーの `plugins/RegionTerrainScanner/config.yml` で `scanMode: continent`、`cellSize: 16`、`outputFile: analysis/continent-terrain.json`、`chunksPerTick: 32`、`shutdownAfterScan: true` を設定します。このモードの範囲は既存ワールドの `region/r.<x>.<z>.mca` の location header に割り当て済みのチャンクから決定します。`minX/minZ/size` の設定値は使用しません。範囲はチャンク単位の外接矩形で、各辺を最大8192ブロックに制限します。割り当てのないチャンクは読み込まず、地形を生成しません。1回のtickに最大32チャンクを処理し、30msの処理時間上限を超えたら次のtickへ送ります。
 
+0バイトの MCA は割り当てがないものとして扱います。データがありロケーションヘッダーが途中で切れている MCA は、ファイルを示して解析を中止します。 `shutdownAfterScan: true` のときは起動・解析の失敗理由を UTF-8 の `analysis/terrain-scan-error.txt` に記録し、サーバーの正常終了を要求します。既定の `shutdownAfterScan: false` ではサーバーの稼働を続けます。
+
 schemaVersion 2 の出力は、外接矩形内の全チャンクを16mセルとしてZ→X順で1回ずつ記録します。`status` は `ok`（実測）、`absent`（MCA headerに割り当てなし）、`failed`（割り当て済みだが読込・測定失敗）です。矩形外の扱いはトップレベルの `outsideBoundsStatus: "outside"` で明示します。`connectivity: "not_evaluated"` とし、開始地点からの到達可能性は推測しません。
 
 各 `ok` セルでは256列すべてを調べ、地表候補の `safeCount`、候補の実座標 `candidateX/Y/Z`、地表安全候補の `minY/maxY`、代表的な `surface/ground/biome`、上面の `waterCount/treeCount`、地表の `groundCounts/biomeCounts` を出力します。`safeColumnY` と `walkableBelowSurface` は全域出力には含めません。schemaVersion 1 の小地域モードは従来どおりです。書込中は `.part` にストリーム出力し、完了時だけ本ファイルへ置き換えます。

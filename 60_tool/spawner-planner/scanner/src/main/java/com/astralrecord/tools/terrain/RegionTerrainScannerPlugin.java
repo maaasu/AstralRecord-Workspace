@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -31,6 +32,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class RegionTerrainScannerPlugin extends JavaPlugin {
     private ScanSettings settings;
+    private boolean shutdownAfterScan;
     private World world;
     private JsonWriter json;
     private Path output;
@@ -46,8 +48,12 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
         try {
+            saveDefaultConfig();
+            shutdownAfterScan = getConfig().getBoolean("shutdownAfterScan");
+            if (shutdownAfterScan) {
+                Files.deleteIfExists(scanErrorFile());
+            }
             settings = ScanSettings.read(this);
             world = Bukkit.getWorld(settings.worldName());
             if (world == null) {
@@ -67,8 +73,7 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
                 getLogger().info("autoStart is false; no scan was started.");
             }
         } catch (Exception failure) {
-            getLogger().severe("Terrain scanner could not start: " + failure);
-            Bukkit.getPluginManager().disablePlugin(this);
+            failScan("Terrain scanner could not start", failure);
         }
     }
 
@@ -125,7 +130,11 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
     private void startTick() {
         chunksThisTick = 0;
         tickStartedAt = System.nanoTime();
-        nextChunk();
+        try {
+            nextChunk();
+        } catch (RuntimeException failure) {
+            failScan(failure);
+        }
     }
 
     private void nextChunk() {
@@ -159,22 +168,22 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
                         return;
                     }
                     try {
-                        if (chunk == null || !chunk.isLoaded()) {
-                            writeUnknownChunk(chunkX, chunkZ, "chunk_not_loaded");
-                        } else {
-                            scanChunk(chunk);
+                        try {
+                            if (chunk == null || !chunk.isLoaded()) {
+                                writeUnknownChunk(chunkX, chunkZ, "chunk_not_loaded");
+                            } else {
+                                scanChunk(chunk);
+                            }
+                        } finally {
+                            if (!previouslyLoaded && chunk != null && chunk.isLoaded()) {
+                                world.unloadChunkRequest(chunkX, chunkZ);
+                            }
                         }
+                        advance();
                     } catch (Exception failure) {
-                        getLogger().warning("Chunk " + chunkX + "," + chunkZ + " failed: " + failure);
                         // A partly written chunk cannot be repaired in the stream.
-                        failScan(failure);
-                        return;
-                    } finally {
-                        if (!previouslyLoaded && chunk != null && chunk.isLoaded()) {
-                            world.unloadChunkRequest(chunkX, chunkZ);
-                        }
+                        failScan("Terrain scan failed at chunk " + chunkX + "," + chunkZ, failure);
                     }
-                    advance();
                 };
                 if (Bukkit.isPrimaryThread()) {
                     process.run();
@@ -187,7 +196,7 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
                     try {
                         writeUnknownChunk(chunkX, chunkZ, "chunk_load_timeout");
                         advance();
-                    } catch (IOException failure) {
+                    } catch (Exception failure) {
                         failScan(failure);
                     }
                 }
@@ -197,7 +206,7 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
             try {
                 writeUnknownChunk(chunkX, chunkZ, "chunk_request_failed");
                 advance();
-            } catch (IOException writeFailure) {
+            } catch (Exception writeFailure) {
                 failScan(writeFailure);
             }
         }
@@ -496,17 +505,41 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
             finished = true;
             getLogger().info("Terrain scan complete: " + output + "; ok cells=" + okCells
                 + "; absent cells=" + absentCells + "; failed cells=" + unknownCells);
-            if (settings.shutdownAfterScan()) {
+            if (shutdownAfterScan) {
                 Bukkit.getScheduler().runTaskLater(this, Bukkit::shutdown, 20L);
             }
-        } catch (IOException failure) {
+        } catch (Exception failure) {
             failScan(failure);
         }
     }
 
     private void failScan(Exception failure) {
-        getLogger().severe("Terrain scan aborted; existing output retained: " + failure);
-        Bukkit.getPluginManager().disablePlugin(this);
+        failScan("Terrain scan aborted; existing output retained", failure);
+    }
+
+    private void failScan(String context, Exception failure) {
+        getLogger().log(Level.SEVERE, context + ": " + failure, failure);
+        try {
+            if (shutdownAfterScan) {
+                Path errorFile = scanErrorFile();
+                Files.createDirectories(errorFile.getParent());
+                Files.writeString(errorFile, context + ": " + failure + System.lineSeparator(), StandardCharsets.UTF_8);
+            }
+        } catch (IOException errorFileFailure) {
+            getLogger().log(Level.WARNING, "Could not write terrain scan error file", errorFileFailure);
+        } finally {
+            try {
+                Bukkit.getPluginManager().disablePlugin(this);
+            } finally {
+                if (shutdownAfterScan) {
+                    Bukkit.shutdown();
+                }
+            }
+        }
+    }
+
+    private static Path scanErrorFile() {
+        return Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize().resolve("analysis/terrain-scan-error.txt");
     }
 
     private void nullable(Number value) throws IOException {
@@ -569,8 +602,8 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
     private record Candidate(int x, int y, int z) {}
 
     private record ScanSettings(String worldName, int minX, int minZ, int size, int height, int cellSize,
-                                String outputFile, boolean autoStart, boolean shutdownAfterScan,
-                                boolean continent, int chunksPerTick, BitSet allocatedChunks) {
+                                String outputFile, boolean autoStart, boolean continent, int chunksPerTick,
+                                BitSet allocatedChunks) {
         static ScanSettings read(RegionTerrainScannerPlugin plugin) throws IOException {
             String worldName = plugin.getConfig().getString("worldName", "");
             int minX = plugin.getConfig().getInt("minX");
@@ -619,8 +652,7 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
                 throw new IllegalArgumentException("outputFile must be relative to the server root");
             }
             return new ScanSettings(worldName, minX, minZ, size, height, cellSize, outputFile,
-                plugin.getConfig().getBoolean("autoStart"),
-                plugin.getConfig().getBoolean("shutdownAfterScan"), continent, chunksPerTick, allocated);
+                plugin.getConfig().getBoolean("autoStart"), continent, chunksPerTick, allocated);
         }
 
         int totalChunks() {
@@ -628,7 +660,7 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
         }
     }
 
-    private record McaCoverage(int minChunkX, int minChunkZ, int widthChunks, int heightChunks,
+    record McaCoverage(int minChunkX, int minChunkZ, int widthChunks, int heightChunks,
                                BitSet allocated) {
         private static final Pattern FILE_NAME = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
 
@@ -641,14 +673,16 @@ public final class RegionTerrainScannerPlugin extends JavaPlugin {
                 for (Path path : paths.filter(Files::isRegularFile).toList()) {
                     Matcher matcher = FILE_NAME.matcher(path.getFileName().toString());
                     if (!matcher.matches()) continue;
+                    byte[] header;
+                    try (InputStream input = Files.newInputStream(path)) {
+                        header = input.readNBytes(4096);
+                    }
+                    if (header.length == 0) continue;
+                    if (header.length != 4096) {
+                        throw new IOException("Truncated MCA location header (" + header.length + "/4096 bytes): " + path);
+                    }
                     int regionX = Integer.parseInt(matcher.group(1));
                     int regionZ = Integer.parseInt(matcher.group(2));
-                    byte[] header = new byte[4096];
-                    try (InputStream input = Files.newInputStream(path)) {
-                        if (input.readNBytes(header, 0, header.length) != header.length) {
-                            throw new IOException("Truncated MCA location header: " + path);
-                        }
-                    }
                     for (int index = 0; index < 1024; index++) {
                         int offset = (Byte.toUnsignedInt(header[index * 4]) << 16)
                             | (Byte.toUnsignedInt(header[index * 4 + 1]) << 8)

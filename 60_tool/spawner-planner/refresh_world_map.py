@@ -19,6 +19,16 @@ DEFAULT_FILEBASE = TOOL_ROOT.parents[1] / "40_filebase"
 ERIVA_WORLD = "eriva_supercontinent"
 BOUNDS_FIELDS = ("minX", "minZ", "width", "height", "cellSize")
 TERRAIN_FILENAME = "continent-terrain.json"
+SCAN_ERROR_FILENAME = "terrain-scan-error.txt"
+SCAN_SHUTDOWN_GRACE_SECONDS = 5
+SCAN_POLL_SECONDS = 1
+SCAN_LOG_LIMIT = 64 * 1024
+SCANNER_LOG_ERROR = re.compile(
+    r"^\[[^\]\r\n]+\] \[[^\]\r\n]+/ERROR\]: \[RegionTerrainScanner\] "
+    r"((?:Terrain scanner could not start|Terrain scan aborted; existing output retained"
+    r"|Terrain scan failed at chunk -?\d+,-?\d+): [^\r\n]+)",
+    re.MULTILINE,
+)
 PLAN_RADII = {32, 48, 64}
 MAX_MANIFEST_BYTES = 1024 * 1024
 
@@ -89,6 +99,110 @@ def snapshot_source_server(receipt: dict) -> Path:
     raise ValueError("Cannot identify the source server from this legacy receipt; capture a new snapshot")
 
 
+def scan_log_start(log: Path) -> tuple[os.stat_result, bytes | None] | None:
+    if unlinked_stat(log.parent, missing_ok=True) is None:
+        return None
+    original = unlinked_stat(log, missing_ok=True)
+    if original is None or not stat.S_ISREG(original.st_mode):
+        return None
+    try:
+        with log.open("rb") as stream:
+            info = os.fstat(stream.fileno())
+            stream.seek(max(0, info.st_size - 64))
+            return info, stream.read(64)
+    except (FileNotFoundError, PermissionError):
+        # Purpur can rotate the log while the process is starting.
+        return original, None
+
+
+def legacy_scan_failure(log: Path, previous_log: tuple[os.stat_result, bytes | None] | None) -> str | None:
+    if unlinked_stat(log.parent, missing_ok=True) is None:
+        return None
+    current = unlinked_stat(log, missing_ok=True)
+    if current is None or not stat.S_ISREG(current.st_mode):
+        return None
+    try:
+        with log.open("rb") as stream:
+            info = os.fstat(stream.fileno())
+            start = 0
+            if previous_log and os.path.samestat(previous_log[0], info) and info.st_size >= previous_log[0].st_size:
+                previous_info, previous_tail = previous_log
+                start = previous_info.st_size
+                if previous_tail:
+                    stream.seek(start - len(previous_tail))
+                    if stream.read(len(previous_tail)) != previous_tail:
+                        start = 0
+            stream.seek(max(start, info.st_size - SCAN_LOG_LIMIT))
+            text = stream.read(SCAN_LOG_LIMIT).decode("utf-8", errors="replace")
+    except (FileNotFoundError, PermissionError):
+        return None
+    match = SCANNER_LOG_ERROR.search(text)
+    return match[1] if match else None
+
+
+def scanner_reported_failure(marker: Path) -> str | None:
+    info = unlinked_stat(marker, missing_ok=True)
+    if info is None:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"解析エラーの記録が通常ファイルではありません。{marker}")
+    try:
+        with marker.open("rb") as stream:
+            message = stream.read(4096).decode("utf-8-sig", errors="replace").strip()
+    except FileNotFoundError:
+        return None
+    except PermissionError:
+        message = ""
+    return message or "地形スキャナーが異常を報告しました"
+
+
+def run_isolated_scan(snapshot: Path, terrain: Path, java: str, timeout: int) -> None:
+    marker = terrain.with_name(SCAN_ERROR_FILENAME)
+    if unlinked_stat(marker, missing_ok=True) is not None:
+        marker.unlink()
+    log = snapshot / "logs" / "latest.log"
+    previous_log = scan_log_start(log)
+    deadline = time.monotonic() + timeout
+    failure = None
+    command = [java, "-Xms1G", "-Xmx3G", "-Dterminal.jline=false", "-Dterminal.ansi=false",
+               "-jar", "server.jar", "nogui"]
+    with subprocess.Popen(command, cwd=snapshot, stdin=subprocess.DEVNULL) as process:
+        try:
+            while process.poll() is None:
+                failure = scanner_reported_failure(marker) or legacy_scan_failure(log, previous_log)
+                if failure:
+                    try:
+                        process.wait(timeout=min(SCAN_SHUTDOWN_GRACE_SECONDS, max(0, deadline - time.monotonic())))
+                    except subprocess.TimeoutExpired:
+                        pass
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ValueError(f"地形解析が制限時間（{timeout}秒）を超えました。{log} を確認してください。")
+                try:
+                    process.wait(timeout=min(SCAN_POLL_SECONDS, remaining))
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+        exit_code = process.returncode
+
+    failure = scanner_reported_failure(marker) or legacy_scan_failure(log, previous_log) or failure
+    if failure:
+        failure = " ".join(failure.splitlines())[:4096]
+        header = re.search(r"Truncated MCA location header(?: \((\d+/\d+) bytes\))?: (.+)", failure)
+        if header:
+            read_size = f"（{header[1]} バイト）" if header[1] else ""
+            failure = f"MCA リージョンファイルのヘッダーが途中で途切れています{read_size}。対象ファイルは {header[2]} です"
+        raise ValueError(f"地形解析に失敗しました。{failure}。詳細は {log} を確認してください。")
+    if exit_code != 0:
+        raise ValueError(f"隔離解析サーバーが終了コード {exit_code} で停止しました。{log} を確認してください。")
+    if not terrain.is_file():
+        raise ValueError(f"隔離解析サーバーが地形データを出力せずに停止しました。{log} を確認してください。")
+
+
 def completed_scan(snapshot: Path, world: Path, receipt: dict, java: str, timeout: int) -> Path:
     terrain = snapshot / "analysis" / TERRAIN_FILENAME
     lock = terrain.with_name(".scan.lock")
@@ -112,18 +226,24 @@ def completed_scan(snapshot: Path, world: Path, receipt: dict, java: str, timeou
             stream.write(f"{os.getpid()}\n")
     except FileExistsError:
         raise ValueError(f"Scan in progress or interrupted: {lock}") from None
+    can_unlock = True
     try:
         if not terrain.is_file():
-            subprocess.run(
-                [java_executable, "-Xms1G", "-Xmx3G", "-Dterminal.jline=false", "-Dterminal.ansi=false",
-                 "-jar", "server.jar", "nogui"],
-                cwd=snapshot, check=True, timeout=timeout, stdin=subprocess.DEVNULL,
-            )
-        if not terrain.is_file():
-            raise ValueError(f"Scanner stopped before completing {terrain}")
+            try:
+                run_isolated_scan(snapshot, terrain, java_executable, timeout)
+            except BaseException:
+                # This run started without an output. It may have written the final
+                # pathname before failing, and a later run must not reuse that file.
+                try:
+                    terrain.unlink(missing_ok=True)
+                except OSError as error:
+                    can_unlock = False
+                    raise ValueError(f"失敗した解析の未公開データを削除できません。{lock} は保持しました。{terrain}") from error
+                raise
         return terrain
     finally:
-        lock.unlink()
+        if can_unlock:
+            lock.unlink()
 
 
 def export_terrain(output: Path, terrain: dict, world: dict, fingerprint: str, revision: str) -> dict:
@@ -279,7 +399,7 @@ def main() -> None:
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"World map {args.command} failed with exit code {error.returncode}. See the output above.\n")
     except (ImportError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        parser.exit(1, f"World map refresh failed: {error}\n")
+        parser.exit(1, f"地図を更新できませんでした。{error}\n")
 
 
 if __name__ == "__main__":
