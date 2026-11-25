@@ -32,6 +32,8 @@ Mob スポナーの静的マスタ定義です。
 | `spawnLimit.maxNearbyMobs` | Integer | × | `18` | 他スポナー由来を含む周辺 Mob 上限 |
 | `spawnLimit.spawnPerPlayer` | Integer | × | `1` | 範囲内プレイヤー 1 人あたりの目標スポーン数。最大 6 人分まで加算 |
 
+同じオーバーワールドのスポナーに `DAY` と `NIGHT` の候補がある場合、出現判定時にそのスポナーが生成した前の時間帯の対象個体を出現枠から除きます。ダメージを受けて交戦中の個体は戦闘が続けられるよう残します。
+
 ---
 
 ## YAML 例
@@ -49,8 +51,12 @@ spawnGroundMaterials:
 spawnMobs:
   - mobId: mob:midgard_grassboar
     level: 1
-    weight: 100
+    weight: 50
     timeOfDay: DAY
+  - mobId: mob:arneria_nightbone
+    level: 1
+    weight: 50
+    timeOfDay: NIGHT
 
 spawnTimes:
   - startTick: 0

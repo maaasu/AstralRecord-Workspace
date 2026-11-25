@@ -9,7 +9,7 @@ classId: adventurer
 buildId: chapter_3_clear
 levels:
   - level: 1
-    classLevel: 4
+    classLevel: 6
     nodes: []
     equipment:
       - {slot: MAIN_HAND, item: "item:20a00001"}

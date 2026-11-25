@@ -11,7 +11,7 @@ nodes:
   - id: chapter_2_clear
     ref: game_flow:beginner_onboarding_chapter_2
     label: "第2章クリア"
-    note: "村長マルクスに報告し、依頼報酬を受け取る。"
+    note: "両方の討伐依頼を村長マルクスに報告し、報酬を受け取る。"
     x: 0
     y: 0
   - id: open_chapter_3
@@ -38,7 +38,7 @@ nodes:
     role: action
     icon: IRON_SWORD
     label: "アストラルエッジを発動"
-    note: "簡素な武器を持ち、アルネリア始まりの島のグラスボアに向けて使う。達成条件は第3章の解放後の発動成功。"
+    note: "簡素な武器を持って発動する。アルネリア始まりの島では、昼はグラスボア、夜はナイトボーンを相手に練習できる。達成条件は第3章の解放後の発動成功。"
     x: 232
     y: 172
   - id: chapter_3_clear

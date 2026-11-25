@@ -4,7 +4,7 @@
 schemaVersion: 1
 type: GAME_FLOW
 id: beginner_onboarding_chapter_1
-name: "第1章 グラスボアを1体倒そう"
+name: "第1章 初めての討伐に挑もう"
 icon: NETHER_STAR
 description: "矢印はガイドの案内順。6手順は順不同で達成でき、ガイドは最初の未達成手順を案内する。"
 nodes:
@@ -49,9 +49,15 @@ nodes:
   - id: defeat_grassboar
     ref: mob:midgard_grassboar
     label: "グラスボアを1体倒す"
-    note: "案内先はアルネリア始まりの島。対象IDの討伐で達成する。"
+    note: "アルネリア始まりの島の昼の討伐対象。夜のナイトボーンとどちらか1体でよい。依頼の受注は不要。"
     x: 232
     y: 172
+  - id: defeat_nightbone
+    ref: mob:arneria_nightbone
+    label: "ナイトボーンを1体倒す"
+    note: "アルネリア始まりの島の夜の討伐対象。昼のグラスボアとどちらか1体でよい。依頼の受注は不要。"
+    x: 232
+    y: 344
   - id: chapter_clear
     ref: guide:beginner_onboarding
     label: "第1章クリア"
@@ -64,20 +70,20 @@ nodes:
     label: "達成報酬メールが届く"
     note: "第1章をクリアすると達成報酬メールが自動で届く。"
     x: 0
-    y: 344
+    y: 516
   - id: receive_chapter_reward
     icon: PAPER
     role: action
     label: "添付報酬を受け取る"
     note: "メール「第1章 達成報酬」を開き、添付の報酬を受け取る。"
     x: 232
-    y: 344
+    y: 516
   - id: reward_conditions
     icon: TRIPWIRE_HOOK
     label: "報酬メールは1回限り"
     note: "ガイドに定義された報酬はアカウントにつき一度だけメールで届く。"
     x: -176
-    y: 344
+    y: 516
   - id: guide_order
     icon: WRITABLE_BOOK
     label: "6手順の達成は順不同"
@@ -110,10 +116,21 @@ edges:
     to: defeat_grassboar
     fromPort: left
     toPort: right
+    label: "昼"
+  - from: equip_starter_weapon
+    to: defeat_nightbone
+    fromPort: bottom
+    toPort: right
+    label: "夜"
   - from: defeat_grassboar
     to: chapter_clear
     fromPort: left
     toPort: right
+    label: "どちらか1体"
+  - from: defeat_nightbone
+    to: chapter_clear
+    fromPort: left
+    toPort: bottom
   - from: chapter_clear
     to: deliver_chapter_reward
     fromPort: bottom

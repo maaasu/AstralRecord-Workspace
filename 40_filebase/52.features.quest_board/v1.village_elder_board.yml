@@ -10,3 +10,7 @@ quests:
       ref: quest:arneria_grassboar_hunt
     page: 1
     slot: 10
+  - questId:
+      ref: quest:arneria_nightbone_hunt
+    page: 1
+    slot: 11

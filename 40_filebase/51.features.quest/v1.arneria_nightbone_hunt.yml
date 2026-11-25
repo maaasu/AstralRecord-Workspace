@@ -1,0 +1,27 @@
+# design:
+#   motif: "アルネリア / 夜の白骨兵"
+#   progression: 1
+schemaVersion: 1
+id: arneria_nightbone_hunt
+type: QUEST
+name: "&aナイトボーン討伐依頼"
+description:
+  - "&7夜のアルネリア始まりの島でナイトボーンを10体倒す。"
+  - "&7討伐を終えたら村長マルクスに報告する。"
+icon: SKELETON_SKULL
+repeat:
+  mode: ONCE
+completion:
+  mode: NPC
+  turnInNpcId:
+    ref: mob:village_elder
+objectives:
+  - id: defeat_nightbone
+    type: KILL_MOB
+    targetId:
+      ref: mob:arneria_nightbone
+    label: "ナイトボーン"
+    amount: 10
+rewards:
+  exp: 120
+  gold: 75

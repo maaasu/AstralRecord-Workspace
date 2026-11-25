@@ -5,9 +5,9 @@ schemaVersion: 3
 id: beginner_onboarding
 category: beginner
 displayOrder: 10
-title: "グラスボアを1体倒そう"
+title: "初めての討伐に挑もう"
 iconMaterial: NETHER_STAR
-summary: "&7武器を用意して、アルネリア始まりの島でグラスボアを1体倒す。"
+summary: "&7武器を用意して、アルネリア始まりの島で最初の1体を倒す。"
 rewards:
   gold: 1500
   items:
@@ -69,9 +69,13 @@ steps:
       type: ITEM_EQUIPPED
       targetId: 20a00001
   - id: defeat_grassboar
-    text: "&eグラスボア&fを1体倒す"
+    text: "&f昼か夜の敵を1体倒す"
     details:
-      - "&7アルネリア始まりの島で&eグラスボア&7を1体倒す。"
+      - "&7アルネリア始まりの島で次のどちらかを1体倒す。"
+      - "&7昼は&eグラスボア&7、夜は&eナイトボーン&7が出現する。"
+      - "&7村長の討伐依頼を受けていなくても達成できる。"
     condition:
       type: MOB_DEFEATED
-      targetId: midgard_grassboar
+      targetIds:
+        - midgard_grassboar
+        - arneria_nightbone
