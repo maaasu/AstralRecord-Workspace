@@ -71,6 +71,16 @@ public final class Logger {
         log(Level.WARNING, WARN_PREFIX + LogMessageProvider.format(logId.getId(), args), null);
     }
 
+    /**
+     * ログ ID で指定した警告を、原因の例外とともに記録します。
+     * @param logId 警告のログ ID
+     * @param failure 警告の原因となった例外
+     * @param args ログの書式へ渡す引数
+     */
+    public static void logWarning(LogId logId, Throwable failure, Object... args) {
+        log(Level.WARNING, WARN_PREFIX + LogMessageProvider.format(logId.getId(), args), failure);
+    }
+
     public static void error(LogId logId, Throwable t, Object... args) {
         log(Level.SEVERE, ERROR_PREFIX + LogMessageProvider.format(logId.getId(), args), t);
     }

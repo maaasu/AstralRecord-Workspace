@@ -11,6 +11,7 @@ import io.github.maaasu.astralRecord.feature.mob.service.MobService;
 import io.github.maaasu.astralRecord.feature.mob.service.NpcPlacementService;
 import io.github.maaasu.astralRecord.feature.mail.event.MailGuiEventHandler;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.skill.event.SkillBindGuiEventHandler;
@@ -18,7 +19,6 @@ import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
 import io.github.maaasu.astralRecord.feature.world.model.WorldMasterData;
 import io.github.maaasu.astralRecord.feature.world.model.WorldType;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
@@ -90,7 +90,7 @@ public final class GuideActionService {
     public boolean showTutorialDestination(@NotNull Player player, @NotNull String stepId) {
         return switch (stepId) {
             case FirstAdventureGuide.BUY_WEAPON -> navigateTutorialMerchant(player);
-            case FirstAdventureGuide.HUNT_GRASSBOAR -> firstAdventureGuide.showHunt(player);
+            case GuideService.HUNT_STEP_ID -> firstAdventureGuide.showHunt(player);
             default -> false;
         };
     }
@@ -105,7 +105,7 @@ public final class GuideActionService {
         if (!found) {
             var world = plugin.getWorldService().findByBukkitWorld(player.getWorld());
             if (world == null || world.worldType() != WorldType.BASE) {
-                player.sendMessage(Component.text("案内具のメニューから「帰還」を選び、ノクスで雑貨商ミナを探そう"));
+                playerMessageService.sendUnprefixedComponent(player, PlayerMsgResource.getComponent(PlayerMsgId.P_5199.getId()));
             }
             return false;
         }

@@ -4,9 +4,15 @@ import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.mob.model.MobInstance;
 import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerLocation;
+import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerTimeOfDay;
 import io.github.maaasu.astralRecord.feature.world.model.WorldType;
+import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -29,17 +35,14 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.logging.Level;
 
 /** 初回チュートリアルの現在の段階を観測し、本人向けに一時表示します。 */
 final class FirstAdventureGuide {
     static final String BUY_WEAPON = "buy_starter_weapon";
-    static final String HUNT_GRASSBOAR = "defeat_grassboar";
 
     private static final String OPEN_MENU = "open_menu";
     private static final String ARNERIA_ISLAND = "arneria_island";
-    private static final String GRASSBOAR_SPAWNER = "midgard_grassboar_lv1_spawner";
-    private static final String GRASSBOAR = "midgard_grassboar";
+    private static final String HUNT_SPAWNER = "midgard_grassboar_lv1_spawner";
     private static final String ARNERIA_ISLAND_NAME = "アルネリア始まりの島";
     private static final long POLL_TICKS = 10L;
     private static final long HINT_TICKS = 80L;
@@ -100,13 +103,18 @@ final class FirstAdventureGuide {
         if (ast != null) deliverNotice(ast, null);
     }
 
+    /**
+     * プレイヤーの現在地と時刻に応じ、初回討伐の目的地を案内します。
+     * @param player 案内を操作したプレイヤー
+     * @return オンラインで生存しており、案内を送った場合は true
+     */
     boolean showHunt(Player player) {
         if (!player.isOnline() || player.isDead()) {
             return false;
         }
         Location from = player.getLocation();
         HuntRoute route = resolveHunt(from);
-        player.sendMessage(Component.text(route.hint()));
+        PlayerMessageService.getInstance().sendUnprefixedComponent(player, Component.text(route.hint()));
         renderRoute(player, from, route);
         return true;
     }
@@ -117,7 +125,7 @@ final class FirstAdventureGuide {
             try {
                 observe(ast);
             } catch (RuntimeException failure) {
-                plugin.getLogger().log(Level.WARNING, "初回チュートリアルの表示を更新できませんでした。", failure);
+                Logger.logWarning(LogId.W_5184, failure);
             }
         }
 
@@ -182,7 +190,7 @@ final class FirstAdventureGuide {
             hideHint(session);
         }
         if (changed || session.titleDeferred) session.titleDeferred = deliverNotice(ast, step);
-        if (HUNT_GRASSBOAR.equals(step)) {
+        if (GuideService.HUNT_STEP_ID.equals(step)) {
             updateHunt(session, from, changed);
         } else if ("open_initial_bundle".equals(step)) {
             boolean inHand = "50a00001".equals(ItemStackFactory.getAstralItemId(player.getInventory().getItemInMainHand()));
@@ -263,23 +271,34 @@ final class FirstAdventureGuide {
                 clearMerchantHighlight.accept(session.player.getUniqueId());
             }
         } catch (RuntimeException failure) {
-            plugin.getLogger().log(Level.WARNING, "初回チュートリアルの表示を回収できませんでした。", failure);
+            Logger.logWarning(LogId.W_5185, failure);
         }
     }
 
+    /**
+     * 狩場への到着や昼夜の切り替わりを、現在の案内へ反映します。
+     * @param session 現在の案内セッション
+     * @param from プレイヤーの現在地
+     * @param changed 手順やワールドが切り替わった場合は true
+     */
     private void updateHunt(Session session, Location from, boolean changed) {
         HuntRoute route = resolveHunt(from);
         Location target = route.target();
         boolean arrived = route.hunting() && target != null && distanceSquared(from, target) <= HUNT_RADIUS_SQUARED;
-        String hint = arrived ? "狩場に到着。目印のグラスボアを1体倒そう" : route.hint();
+        String hint = arrived ? PlayerMsgResource.format(PlayerMsgId.P_5192.getId(), route.mobName()) : route.hint();
+        boolean hintChanged = !hint.equals(session.hudInstruction);
         session.hudInstruction = hint;
-        if (changed || arrived != session.atHunt) {
+        if (changed || hintChanged) {
             showHint(session, hint);
         }
-        session.atHunt = arrived;
         renderRoute(session.player, from, route);
     }
 
+    /**
+     * 現在地から狩場への案内を組み立て、狩場ではスポナーと同じ時刻の出現対象を選びます。
+     * @param from プレイヤーの現在地
+     * @return 次の目的地と表示文を持つ案内
+     */
     private HuntRoute resolveHunt(Location from) {
         World world = from.getWorld();
         var worldService = plugin.getWorldService();
@@ -291,13 +310,13 @@ final class FirstAdventureGuide {
         if (here != null && here.worldType() == WorldType.BASE) {
             if (arneria == null || arneria.overworldTeleportGui() == null
                 || !arneria.overworldTeleportGui().hasValidSlot()) {
-                return new HuntRoute(null, false, "草原への転送先を確認できません");
+                return new HuntRoute(null, "草原への転送先を確認できません");
             }
             Location spawn = worldService.resolveSpawnLocation(here);
             if (spawn == null || !world.equals(spawn.getWorld())) {
-                return new HuntRoute(null, false, "拠点のスポーン円を確認できません。転送先は「" + destinationName + "」です");
+                return new HuntRoute(null, "拠点のスポーン円を確認できません。転送先は「" + destinationName + "」です");
             }
-            return new HuntRoute(spawn, false,
+            return new HuntRoute(spawn,
                 "スポーン円 " + coordinates(spawn) + " でスニークして「" + destinationName + "」へ");
         }
 
@@ -309,13 +328,17 @@ final class FirstAdventureGuide {
             }
             Location target = nearestSpawner(from, placements);
             if (target == null) {
-                return new HuntRoute(null, false, destinationName + "のグラスボア狩場の配置を確認できません");
+                return new HuntRoute(null, PlayerMsgResource.format(PlayerMsgId.P_5194.getId(), destinationName));
             }
-            return new HuntRoute(target, true,
-                destinationName + " " + coordinates(target) + " でグラスボアを1体倒そう");
+            boolean night = MobSpawnerTimeOfDay.fromTime(worldService.resolveWorldTime(world)) == MobSpawnerTimeOfDay.NIGHT;
+            boolean nightboneAvailable = night && plugin.getMobService().findLoadedTemplate(GuideService.NIGHTBONE_MOB_ID) != null;
+            String mobId = nightboneAvailable ? GuideService.NIGHTBONE_MOB_ID : GuideService.GRASSBOAR_MOB_ID;
+            String mobName = PlayerMsgResource.getMessage((nightboneAvailable ? PlayerMsgId.P_5196 : PlayerMsgId.P_5195).getId());
+            return new HuntRoute(target, mobId, mobName,
+                PlayerMsgResource.format(PlayerMsgId.P_5193.getId(), destinationName, coordinates(target), mobName));
         }
 
-        return new HuntRoute(null, false, destinationName + "へ向かうには、メニューの『帰還』で拠点に戻ろう");
+        return new HuntRoute(null, destinationName + "へ向かうには、メニューの『帰還』で拠点に戻ろう");
     }
 
     static @Nullable Location nearestSpawner(Location from, Iterable<MobSpawnerLocation> placements) {
@@ -328,7 +351,7 @@ final class FirstAdventureGuide {
         double nearestDistance = Double.POSITIVE_INFINITY;
         String worldName = world.getName();
         for (MobSpawnerLocation placement : placements) {
-            if (!GRASSBOAR_SPAWNER.equals(placement.spawnerId()) || !worldName.equals(placement.worldName())) {
+            if (!HUNT_SPAWNER.equals(placement.spawnerId()) || !worldName.equals(placement.worldName())) {
                 continue;
             }
             // 現在のワールドと一致する配置だけを座標に変換します。
@@ -364,7 +387,7 @@ final class FirstAdventureGuide {
         if (route.hunting()) {
             particle(player, target.clone().add(0, 0.6D, 0));
             particle(player, target.clone().add(0, 1.5D, 0));
-            markGrassboars(player, from, target);
+            markHuntMobs(player, from, target, route.mobId());
         } else {
             showSpawnCircle(player, target);
         }
@@ -387,10 +410,17 @@ final class FirstAdventureGuide {
         }
     }
 
-    private void markGrassboars(Player player, Location from, Location target) {
+    /**
+     * 狩場内で、現在の時間帯の対象を既存の目印で表示します。
+     * @param player 目印を表示するプレイヤー
+     * @param from プレイヤーの現在地
+     * @param target 狩場の中心
+     * @param mobId 現在の討伐対象の ID
+     */
+    private void markHuntMobs(Player player, Location from, Location target, String mobId) {
         int marked = 0;
         for (MobInstance instance : plugin.getMobService().getInstances()) {
-            if (!GRASSBOAR.equals(instance.template().id())
+            if (!mobId.equals(instance.template().id())
                 || instance.template().level() != 1
                 || instance.currentHealth() <= 0
                 || distanceSquared(target, instance.spawnLocation()) > HUNT_RADIUS_SQUARED) {
@@ -420,7 +450,16 @@ final class FirstAdventureGuide {
         particles.spawnForViewer(player, at, SharedParticleDefinitions.TUTORIAL_WAYPOINT);
     }
 
-    private record HuntRoute(@Nullable Location target, boolean hunting, String hint) {
+    private record HuntRoute(@Nullable Location target, @Nullable String mobId, @Nullable String mobName, String hint) {
+        /** 討伐対象を案内しない移動経路を作成します。 */
+        private HuntRoute(@Nullable Location target, String hint) {
+            this(target, null, null, hint);
+        }
+
+        /** 討伐対象のいる狩場まで案内する場合に true を返します。 */
+        private boolean hunting() {
+            return mobId != null;
+        }
     }
 
     @Nullable String hudInstruction(AstPlayer player, String step) {
@@ -447,7 +486,6 @@ final class FirstAdventureGuide {
         private @Nullable String hudInstruction;
         private long hintExpiresAt;
         private long lastObservedTick;
-        private boolean atHunt;
         private boolean titleDeferred;
         private boolean hud;
         private boolean bundleInHand;

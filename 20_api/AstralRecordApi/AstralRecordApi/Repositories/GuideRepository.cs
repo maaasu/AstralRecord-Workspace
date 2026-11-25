@@ -18,7 +18,8 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         "buy_starter_weapon", "equip_starter_weapon", "defeat_grassboar",
     ];
 
-    private static readonly string[] ChapterTwoSteps = ["accept_grassboar_quest", "report_grassboar_quest"];
+    private static readonly string[] LegacyChapterTwoSteps = ["accept_grassboar_quest", "report_grassboar_quest"];
+    private static readonly string[] ChapterTwoSteps = [.. LegacyChapterTwoSteps, "accept_nightbone_quest", "report_nightbone_quest"];
 
     private static readonly string[] ChapterThreeSteps = ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"];
 
@@ -45,8 +46,11 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
             .FirstOrDefault();
 
         var chapter = payload is null ? null : MasterDataPayloadJson.Deserialize<GuideResponse>(payload);
-        return chapter is { SchemaVersion: 3, Steps: not null }
-            && chapter.Id == guideId
-            && chapter.Steps.Select(step => step.Id).SequenceEqual(expectedSteps) ? chapter : null;
+        if (chapter is not { SchemaVersion: 3, Steps: not null } || chapter.Id != guideId) return null;
+
+        var steps = chapter.Steps.Select(step => step.Id);
+        // マスターを更新するまでは、既存の第2章も公開します。
+        return steps.SequenceEqual(expectedSteps)
+            || (guideId == ChapterTwoId && steps.SequenceEqual(LegacyChapterTwoSteps)) ? chapter : null;
     }
 }

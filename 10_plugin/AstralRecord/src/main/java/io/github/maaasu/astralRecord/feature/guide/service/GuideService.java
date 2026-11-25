@@ -65,6 +65,11 @@ public class GuideService {
     public static final String INITIAL_GUIDE_ID = GuideEntry.FIRST_CHAPTER_ID;
     /** 第2章で案内するグラスボア討伐依頼の ID。 */
     public static final String GRASSBOAR_QUEST_ID = "arneria_grassboar_hunt";
+    /** 第2章で案内するナイトボーン討伐依頼の ID。 */
+    public static final String NIGHTBONE_QUEST_ID = "arneria_nightbone_hunt";
+    static final String GRASSBOAR_MOB_ID = "midgard_grassboar";
+    static final String NIGHTBONE_MOB_ID = "arneria_nightbone";
+    static final String HUNT_STEP_ID = "defeat_grassboar";
     /** 導入ガイドを初めて開いたことを記録する step ID。 */
     public static final String INITIAL_GUIDE_OPEN_STEP_ID = "open_guide";
     private static final GuideStepKey GUIDE_OPENED_KEY = new GuideStepKey(INITIAL_GUIDE_ID, INITIAL_GUIDE_OPEN_STEP_ID);
@@ -79,12 +84,12 @@ public class GuideService {
     private static final String TUTORIAL_WEAPON_STEP_ID = "equip_starter_weapon";
     private static final String TUTORIAL_WEAPON_ID = "20a00001";
     private static final List<TutorialRequirement> TUTORIAL_REQUIREMENTS = List.of(
-        new TutorialRequirement(TUTORIAL_MENU_STEP_ID, GuideConditionType.MAIN_MENU_OPENED, null),
+        new TutorialRequirement(TUTORIAL_MENU_STEP_ID, GuideConditionType.MAIN_MENU_OPENED),
         new TutorialRequirement(TUTORIAL_MAIL_STEP_ID, GuideConditionType.MAIL_RECEIVED, "welcome_mail"),
         new TutorialRequirement(TUTORIAL_BUNDLE_STEP_ID, GuideConditionType.BUNDLE_OPENED, "50a00001"),
         new TutorialRequirement("buy_starter_weapon", GuideConditionType.SHOP_PURCHASED, "nox_weapon"),
         new TutorialRequirement(TUTORIAL_WEAPON_STEP_ID, GuideConditionType.ITEM_EQUIPPED, TUTORIAL_WEAPON_ID),
-        new TutorialRequirement("defeat_grassboar", GuideConditionType.MOB_DEFEATED, "midgard_grassboar")
+        new TutorialRequirement(HUNT_STEP_ID, GuideConditionType.MOB_DEFEATED, GRASSBOAR_MOB_ID, NIGHTBONE_MOB_ID)
     );
 
     /** 旧導入ガイドの全手順。達成順に関係なく、全 ID の保存済み進行を確認します。 */
@@ -105,7 +110,7 @@ public class GuideService {
         "enhance_skill",
         "bind_skill_to_action_ring",
         "cast_astral_edge",
-        "defeat_grassboar",
+        HUNT_STEP_ID,
         "buy_hoe",
         "accept_gathering_quest",
         "report_gathering_quest",
@@ -118,8 +123,11 @@ public class GuideService {
 
     private static final List<TutorialRequirement> SECOND_CHAPTER_REQUIREMENTS = List.of(
         new TutorialRequirement("accept_grassboar_quest", GuideConditionType.QUEST_ACCEPTED, GRASSBOAR_QUEST_ID),
-        new TutorialRequirement("report_grassboar_quest", GuideConditionType.QUEST_COMPLETED, GRASSBOAR_QUEST_ID)
+        new TutorialRequirement("report_grassboar_quest", GuideConditionType.QUEST_COMPLETED, GRASSBOAR_QUEST_ID),
+        new TutorialRequirement("accept_nightbone_quest", GuideConditionType.QUEST_ACCEPTED, NIGHTBONE_QUEST_ID),
+        new TutorialRequirement("report_nightbone_quest", GuideConditionType.QUEST_COMPLETED, NIGHTBONE_QUEST_ID)
     );
+    private static final int LEGACY_SECOND_CHAPTER_STEP_COUNT = 2;
     private static final String THIRD_CHAPTER_LEARN_STEP_ID = "learn_astral_edge";
     private static final String THIRD_CHAPTER_BIND_STEP_ID = "bind_astral_edge";
     private static final String THIRD_CHAPTER_SKILL_ID = AdventurerAstralEdgeExecutor.ID;
@@ -202,6 +210,8 @@ public class GuideService {
             return repository.findAll().stream()
                 .filter(guide -> isProductionTutorial(guide)
                     || matchesChapter(guide, GuideEntry.SECOND_CHAPTER_ID, SECOND_CHAPTER_REQUIREMENTS)
+                    || matchesChapter(guide, GuideEntry.SECOND_CHAPTER_ID,
+                        SECOND_CHAPTER_REQUIREMENTS.subList(0, LEGACY_SECOND_CHAPTER_STEP_COUNT))
                     || matchesChapter(guide, GuideEntry.THIRD_CHAPTER_ID, THIRD_CHAPTER_REQUIREMENTS))
                 .sorted(Comparator
                     .comparingInt((GuideEntry guide) -> categoryOrder(guide.category()))
@@ -508,23 +518,29 @@ public class GuideService {
     }
 
     /**
-     * 現行の第2章の全手順を達成し、第3章を開けるか確認します。
+     * 現行の第2章の全手順を達成済みか、第3章の進行が保存済みなら、第3章を開けます。
      * @param accountId 対象アカウント ID
-     * @return 第3章が存在し、進行読み込み済みで第2章を完了していれば true
+     * @return 第3章が存在し、読み込み済みの進行が解放条件を満たす場合は true
      */
     public boolean isThirdChapterUnlocked(@NotNull UUID accountId) {
         ProgressState state = progressByAccount.get(accountId);
         if (state == null) return false;
         synchronized (state) {
-            return !state.released && getById(GuideEntry.THIRD_CHAPTER_ID) != null
-                && isSecondChapterComplete(state);
+            return !state.released && hasThirdChapterAccess(state, getById(GuideEntry.THIRD_CHAPTER_ID));
         }
     }
 
-    /** 同じ進行のロック内で、第2章の完了を確認します。 */
-    private boolean isSecondChapterComplete(ProgressState state) {
+    /**
+     * 進行のロック内で、第3章の解放条件を確認します。
+     * @param state 読み込み済みのガイド進行
+     * @param third 公開中の第3章の定義。未公開の場合は null
+     * @return 第2章の全手順を達成済みか、第3章の現行手順を記録済みの場合は true
+     */
+    private boolean hasThirdChapterAccess(ProgressState state, @Nullable GuideEntry third) {
+        if (third == null) return false;
         GuideEntry second = getById(GuideEntry.SECOND_CHAPTER_ID);
-        return second != null && !second.steps().isEmpty() && firstIncompleteStep(second, state.completed) == null;
+        return (second != null && !second.steps().isEmpty() && firstIncompleteStep(second, state.completed) == null)
+            || third.steps().stream().anyMatch(step -> state.completed.contains(new GuideStepKey(third.id(), step.id())));
     }
 
     /**
@@ -644,7 +660,7 @@ public class GuideService {
         List<CompletedStep> newlyCompleted = new ArrayList<>(2);
         synchronized (state) {
             if (state.released || progressByAccount.get(accountId) != state
-                || !isSecondChapterComplete(state)) {
+                || !hasThirdChapterAccess(state, chapter)) {
                 return;
             }
             for (GuideStep step : chapter.steps()) {
@@ -910,8 +926,12 @@ public class GuideService {
             if (state.released || progressByAccount.get(accountId) != state) {
                 return;
             }
-            boolean eligibleThirdChapterCast = liveEvent && eventType == GuideConditionType.SKILL_CAST
-                && THIRD_CHAPTER_SKILL_ID.equals(targetId) && isSecondChapterComplete(state);
+            boolean questEvent = eventType == GuideConditionType.QUEST_ACCEPTED || eventType == GuideConditionType.QUEST_COMPLETED;
+            boolean castEvent = liveEvent && eventType == GuideConditionType.SKILL_CAST
+                && THIRD_CHAPTER_SKILL_ID.equals(targetId);
+            GuideEntry third = questEvent || castEvent ? getById(GuideEntry.THIRD_CHAPTER_ID) : null;
+            boolean thirdChapterWasUnlocked = hasThirdChapterAccess(state, third);
+            boolean eligibleThirdChapterCast = castEvent && thirdChapterWasUnlocked;
             for (GuideEntry guide : getAll()) {
                 // 習得と登録は現在状態から照合し、発動だけを解放後の成功イベントから判定する。
                 if (GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) && !eligibleThirdChapterCast) {
@@ -946,8 +966,8 @@ public class GuideService {
             if (opened || !newlyCompleted.isEmpty()) {
                 markProgressDirty(state);
             }
-            thirdChapterUnlockedNow = secondChapterAdvanced && getById(GuideEntry.THIRD_CHAPTER_ID) != null
-                && isSecondChapterComplete(state);
+            thirdChapterUnlockedNow = secondChapterAdvanced && !thirdChapterWasUnlocked
+                && hasThirdChapterAccess(state, third);
         }
         if (thirdChapterUnlockedNow) {
             reconcileThirdChapterSkillProgress(player, false);
@@ -1164,14 +1184,14 @@ public class GuideService {
                 || condition.type() != requirement.type() || condition.targetLevel() != null) {
                 return false;
             }
-            String targetId = condition.targetId();
-            if (!condition.targetIds().isEmpty()) {
-                if (targetId != null || condition.targetIds().size() != 1) {
-                    return false;
-                }
-                targetId = condition.targetIds().getFirst();
+            if (condition.targetId() != null && !condition.targetIds().isEmpty()) {
+                return false;
             }
-            if (!Objects.equals(requirement.targetId(), targetId)) {
+            List<String> targets = condition.targetId() == null ? condition.targetIds() : List.of(condition.targetId());
+            // マスターの段階反映中は、第1章の旧討伐条件も継続して公開する。
+            boolean legacyHunt = HUNT_STEP_ID.equals(requirement.stepId()) && targets.equals(List.of(GRASSBOAR_MOB_ID));
+            if (!legacyHunt && (targets.size() != requirement.targetIds().size()
+                || !targets.containsAll(requirement.targetIds()))) {
                 return false;
             }
         }
@@ -1348,7 +1368,11 @@ public class GuideService {
         return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
     }
 
-    private record TutorialRequirement(String stepId, GuideConditionType type, String targetId) {
+    private record TutorialRequirement(String stepId, GuideConditionType type, Set<String> targetIds) {
+        /** 必須の手順と、その条件に許可する対象 ID の完全な集合を定義します。 */
+        private TutorialRequirement(String stepId, GuideConditionType type, String... targetIds) {
+            this(stepId, type, Set.of(targetIds));
+        }
     }
 
     private record GuideConditionEvent(

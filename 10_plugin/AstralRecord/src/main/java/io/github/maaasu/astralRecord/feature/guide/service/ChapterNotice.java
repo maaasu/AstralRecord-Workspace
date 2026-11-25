@@ -1,5 +1,8 @@
 package io.github.maaasu.astralRecord.feature.guide.service;
 
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
+import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -33,10 +36,11 @@ record ChapterNotice(int number, int total, String chapter, String action, boole
                 .append(Component.text("/guide", NamedTextColor.AQUA).decorate(TextDecoration.UNDERLINED)
                     .clickEvent(ClickEvent.runCommand("/guide")))
                 .append(Component.text(" で進行を確認できます。", NamedTextColor.GRAY));
-            player.sendMessage(message);
+            PlayerMessageService.getInstance().sendUnprefixedComponent(player, message);
         }
         if (title && !(number == 1 && introTitleAlreadyShown)) {
-            String subtitle = number == 0 ? "グラスボアを1体倒した！" : number == 1 ? chapterName : next;
+            String subtitle = number == 0 ? PlayerMsgResource.getMessage(PlayerMsgId.P_5191.getId())
+                : number == 1 ? chapterName : next;
             if (startTitle && number > 1 && !introTitleAlreadyShown) subtitle = number + "/" + total + "　" + next;
             player.showTitle(Title.title(Component.text(startTitle && !introTitleAlreadyShown ? "第1章 開始" : heading, NamedTextColor.GOLD),
                 Component.text(subtitle, NamedTextColor.WHITE), TIMES));
