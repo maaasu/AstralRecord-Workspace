@@ -33,6 +33,11 @@ final class LocationHudGlyphs {
     private static final HudOverlayGlyphs.Typeface LEGACY_TEXT = new HudOverlayGlyphs.Typeface(
             Key.key("astralrecord", "location_hud_text"), LocationHudGlyphs::textAdvance);
     private static final Key ICON_FONT = Key.key("astralrecord", "location_hud_icons");
+    private static final int WORLD_ICON = 0xEB00;
+    private static final int AREA_ICON = 0xEB01;
+    private static final int SKILL_ICON = 0xEB02;
+    private static final int ICON_WIDTH = BuffHudIcons.ICON_ADVANCE - 1;
+    private static final int HEADING_ICON_SPACE = ICON_WIDTH + 2;
     private static final int LEFT = 10;
     private static final int RIGHT = 166;
     private static final int COLUMN_SPLIT = 94;
@@ -50,15 +55,21 @@ final class LocationHudGlyphs {
     }
 
     enum Format {
-        COMPACT_V4, EXPANDED_V5, PIXEL_V6;
+        COMPACT_V4, EXPANDED_V5, PIXEL_V6, PIXEL_ICONS_V7;
 
         static Format forPack(int version) {
-            if (version == 6 && QuestHudGlyphs.PIXEL_FONT_AVAILABLE) return PIXEL_V6;
+            if ((version == 6 || version == 7) && QuestHudGlyphs.PIXEL_FONT_AVAILABLE) {
+                return version == 7 ? PIXEL_ICONS_V7 : PIXEL_V6;
+            }
             return version >= 5 ? EXPANDED_V5 : COMPACT_V4;
         }
 
         private HudOverlayGlyphs.Typeface text() {
-            return this == PIXEL_V6 ? QuestHudGlyphs.PIXEL_TEXT : LEGACY_TEXT;
+            return usesPixelText() ? QuestHudGlyphs.PIXEL_TEXT : LEGACY_TEXT;
+        }
+
+        private boolean usesPixelText() {
+            return this == PIXEL_V6 || this == PIXEL_ICONS_V7;
         }
 
         private boolean expanded() {
@@ -73,10 +84,12 @@ final class LocationHudGlyphs {
                              BuffHudIcons icons, LocalDateTime now,
                              List<SkillCooldownHudEntry> equippedSkills, Format format) {
         var text = format.text();
-        List<Row> rows = locationRows(world, area, level, performance, text);
+        boolean headingIcons = format == Format.PIXEL_ICONS_V7;
+        List<Row> rows = locationRows(world, area, level, performance, text, headingIcons);
         if (format.expanded() && !equippedSkills.isEmpty()) {
             if (!rows.isEmpty()) rows.add(new Row(List.of(), 0));
-            rows.add(new Row(left(message(HudMsgId.P_5676), LEFT, RIGHT, Palette.GOLD),
+            int headingLeft = LEFT + (headingIcons ? HEADING_ICON_SPACE : 0);
+            rows.add(new Row(headingIcons ? SKILL_ICON : 0, left(message(HudMsgId.P_5676), headingLeft, RIGHT, Palette.GOLD),
                     right(message(HudMsgId.P_5678), RIGHT - 20, RIGHT, Palette.GRAY)));
             for (SkillCooldownHudEntry skill : equippedSkills.stream().limit(SkillCooldownHudEntry.MAX_ENTRIES).toList()) {
                 rows.add(skillRow(skill, text));
@@ -126,22 +139,33 @@ final class LocationHudGlyphs {
 
     /** ワールド名、エリア・金色のLv、任意の性能情報を右端に揃えます。 */
     private static List<Row> locationRows(@Nullable String world, @Nullable String area, int level,
-            @Nullable Performance performance, HudOverlayGlyphs.Typeface text) {
+            @Nullable Performance performance, HudOverlayGlyphs.Typeface text, boolean headingIcons) {
         String unknown = message(HudMsgId.P_5673);
-        List<Row> rows = new ArrayList<>(4);
+        List<Row> rows = new ArrayList<>(5);
+        int headingLeft = LEFT + (headingIcons ? HEADING_ICON_SPACE : 0);
         if (world != null) {
             String worldName = ColorCodeUtil.toPlainText(world, unknown).strip();
-            int split = text.prefixEnd(worldName, RIGHT - LEFT);
-            rows.add(new Row(right(worldName.substring(0, split).stripTrailing(), LEFT, RIGHT, Palette.WHITE)));
+            int split = text.prefixEnd(worldName, RIGHT - headingLeft);
+            rows.add(new Row(headingIcons ? WORLD_ICON : 0,
+                    right(worldName.substring(0, split).stripTrailing(), headingLeft, RIGHT, Palette.WHITE)));
             if (split < worldName.length()) {
-                rows.add(new Row(right(worldName.substring(split).stripLeading(), LEFT, RIGHT, Palette.WHITE)));
+                String remaining = worldName.substring(split).stripLeading();
+                if (headingIcons) {
+                    int continuationEnd = text.prefixEnd(remaining, RIGHT - LEFT);
+                    if (continuationEnd < remaining.length()) {
+                        rows.add(new Row(right(remaining.substring(0, continuationEnd).stripTrailing(), LEFT, RIGHT, Palette.WHITE)));
+                        remaining = remaining.substring(continuationEnd).stripLeading();
+                    }
+                }
+                rows.add(new Row(right(remaining, LEFT, RIGHT, Palette.WHITE)));
             }
         }
         if (area != null) {
             String areaName = ColorCodeUtil.toPlainText(area, unknown).strip();
             String levelText = "Lv." + Math.max(0, level);
             int levelLeft = RIGHT - text.width(levelText);
-            rows.add(new Row(right(areaName, LEFT, levelLeft - 6, Palette.SECONDARY),
+            rows.add(new Row(headingIcons ? AREA_ICON : 0,
+                    right(areaName, headingLeft, levelLeft - 6, Palette.SECONDARY),
                     right(levelText, levelLeft, RIGHT, Palette.GOLD)));
         }
 
@@ -283,7 +307,7 @@ final class LocationHudGlyphs {
         }
         var text = format.text();
         TextComponent.Builder foreground = HudOverlayGlyphs.builder();
-        TextComponent.Builder background = format == Format.PIXEL_V6 ? HudOverlayGlyphs.builder() : null;
+        TextComponent.Builder background = format.usesPixelText() ? HudOverlayGlyphs.builder() : null;
         int textMarker = (expanded ? (rows.size() - 1) / 2 : rows.size() - 1) * 8;
         int rowCountFlag = expanded ? ((rows.size() - 1) & 1) * 128 : 0;
         int paletteOffset = expanded ? 64 : PERFORMANCE_PALETTE_OFFSET;
@@ -292,11 +316,11 @@ final class LocationHudGlyphs {
             Row row = rows.get(rowIndex);
             int inkLeft = Integer.MAX_VALUE;
             int inkRight = Integer.MIN_VALUE;
-            if (row.icon() != 0) {
-                appendGlyph(foreground, ICON_FONT, row.icon(), BuffHudIcons.ICON_ADVANCE,
-                        textMarker + Palette.ICON.ordinal(), LEFT, rowCountFlag + rowIndex);
+            int encodedIconRow = rowCountFlag + rowIndex;
+            if (row.icon() != 0 && !row.inlineIcon()) {
+                appendIcon(foreground, row.icon(), LEFT, textMarker, encodedIconRow);
                 inkLeft = LEFT;
-                inkRight = LEFT + BuffHudIcons.ICON_ADVANCE - 1;
+                inkRight = LEFT + ICON_WIDTH;
             }
             for (Label label : row.labels()) {
                 List<Integer> glyphs = text.fit(label.text(), label.right() - label.left());
@@ -317,12 +341,21 @@ final class LocationHudGlyphs {
                 }
             }
             if (background != null && inkLeft < inkRight) {
+                if (row.inlineIcon()) {
+                    inkLeft -= HEADING_ICON_SPACE;
+                    appendIcon(foreground, row.icon(), inkLeft, textMarker, encodedIconRow);
+                }
                 appendBackground(background, rows.size(), rowIndex, inkLeft - BACKGROUND_PADDING,
                         inkRight + BACKGROUND_PADDING);
             }
         }
         Component glyphs = foreground.build();
         return background == null ? glyphs : background.append(glyphs.children()).build();
+    }
+
+    private static void appendIcon(TextComponent.Builder result, int glyph, int x, int textMarker, int encodedRow) {
+        appendGlyph(result, ICON_FONT, glyph, BuffHudIcons.ICON_ADVANCE,
+                textMarker + Palette.ICON.ordinal(), x, encodedRow);
     }
 
     /** 行の左右端を、シェーダーで展開する2のべき乗幅のタイルに変換します。 */
@@ -403,7 +436,15 @@ final class LocationHudGlyphs {
         }
     }
 
-    record Row(List<Label> labels, int icon) {
+    record Row(List<Label> labels, int icon, boolean inlineIcon) {
+        Row(List<Label> labels, int icon) {
+            this(labels, icon, false);
+        }
+
+        private Row(int icon, Label... labels) {
+            this(List.of(labels), icon, icon != 0);
+        }
+
         private Row(Label... labels) {
             this(List.of(labels), 0);
         }

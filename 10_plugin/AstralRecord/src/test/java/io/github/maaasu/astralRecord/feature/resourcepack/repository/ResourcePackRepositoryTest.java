@@ -17,7 +17,9 @@ class ResourcePackRepositoryTest {
         assertEquals(5, ResourcePackRepository.locationHudVersion(new JsonPrimitive("5")));
         assertEquals(6, ResourcePackRepository.locationHudVersion(new JsonPrimitive("6")));
         assertEquals(0, ResourcePackRepository.locationHudVersion(new JsonPrimitive(6)));
-        assertEquals(0, ResourcePackRepository.locationHudVersion(new JsonPrimitive("7")));
+        assertEquals(7, ResourcePackRepository.locationHudVersion(new JsonPrimitive("7")));
+        assertEquals(0, ResourcePackRepository.locationHudVersion(new JsonPrimitive(7)));
+        assertEquals(0, ResourcePackRepository.locationHudVersion(new JsonPrimitive("8")));
     }
 
     @Test

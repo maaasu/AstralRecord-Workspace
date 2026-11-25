@@ -1,5 +1,8 @@
 package io.github.maaasu.astralRecord.feature.hud.view;
 
+import io.github.maaasu.astralRecord.feature.buff.model.ActiveBuff;
+import io.github.maaasu.astralRecord.feature.buff.model.BuffType;
+import io.github.maaasu.astralRecord.feature.dungeon.model.DungeonSidebarInfo;
 import io.github.maaasu.astralRecord.feature.hud.model.SidebarBuffPageState;
 import io.github.maaasu.astralRecord.feature.hud.view.LocationHudGlyphs.Format;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillCooldownHudEntry;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -21,13 +25,16 @@ class ScreenHudLayoutTest {
     private static final Key LEGACY_LOCATION_FONT = Key.key("astralrecord", "location_hud_text");
     private static final Key PIXEL_LOCATION_FONT = Key.key("astralrecord", "quest_hud_pixel_text");
     private static final Key SPACE_FONT = Key.key("astralrecord", "quest_hud_space");
+    private static final Key LOCATION_ICON_FONT = Key.key("astralrecord", "location_hud_icons");
 
     // HUD design 10-hud: visibility filters do not reserve disabled display rows.
     @Test
     void hidingEveryOrdinaryRowProducesNoOverlay() {
-        var rows = layout(null, null, null, List.of());
-        assertEquals(List.of(), rows);
-        assertEquals(Component.empty(), LocationHudGlyphs.render(rows, Format.PIXEL_V6));
+        for (var format : Format.values()) {
+            var rows = layout(null, null, null, List.of(), format);
+            assertEquals(List.of(), rows);
+            assertEquals(Component.empty(), LocationHudGlyphs.render(rows, format));
+        }
     }
 
     @Test
@@ -56,7 +63,7 @@ class ScreenHudLayoutTest {
     }
 
     @Test
-    void onlyVersionSixUsesTheQuestPixelWidthsForLayoutAndCursorCancellation() {
+    void pixelVersionsUseTheQuestPixelWidthsForLayoutAndCursorCancellation() {
         String world = "i".repeat(60);
         for (int version : List.of(4, 5)) {
             var format = Format.forPack(version);
@@ -66,13 +73,15 @@ class ScreenHudLayoutTest {
                     .filter(child -> !SPACE_FONT.equals(child.font())).toList();
             assertTrue(letters.stream().allMatch(child -> LEGACY_LOCATION_FONT.equals(child.font())));
         }
-        var format = Format.forPack(6);
-        var rows = layout(world, null, null, List.of(), format);
-        assertEquals(1, rows.size());
-        var children = LocationHudGlyphs.render(rows, format).children();
-        var first = children.stream().filter(child -> PIXEL_LOCATION_FONT.equals(child.font())).findFirst().orElseThrow();
-        assertEquals(TextColor.color(0, 46, 0), first.color());
-        assertEquals("\uE002", ((TextComponent) children.get(children.indexOf(first) + 1)).content());
+        for (int version : List.of(6, 7)) {
+            var format = Format.forPack(version);
+            var rows = layout(world, null, null, List.of(), format);
+            assertEquals(1, rows.size());
+            var children = LocationHudGlyphs.render(rows, format).children();
+            var first = children.stream().filter(child -> PIXEL_LOCATION_FONT.equals(child.font())).findFirst().orElseThrow();
+            assertEquals(TextColor.color(0, 46, 0), first.color());
+            assertEquals("\uE002", ((TextComponent) children.get(children.indexOf(first) + 1)).content());
+        }
     }
 
     @Test
@@ -80,7 +89,10 @@ class ScreenHudLayoutTest {
         var world = layout("i W", null, null, List.of(), Format.PIXEL_V6).getFirst();
         var blank = new LocationHudGlyphs.Row(List.of(), 0);
         var icon = new LocationHudGlyphs.Row(List.of(), 0xEA00);
-        var children = LocationHudGlyphs.render(List.of(world, blank, icon), Format.PIXEL_V6).children().stream()
+        var rows = List.of(world, blank, icon);
+        var legacy = LocationHudGlyphs.render(rows, Format.PIXEL_V6);
+        assertEquals(legacy, LocationHudGlyphs.render(rows, Format.PIXEL_ICONS_V7));
+        var children = legacy.children().stream()
                 .filter(child -> !SPACE_FONT.equals(child.font())).toList();
         assertEquals(List.of(
                 TextColor.color(130, 152, 96), TextColor.color(130, 160, 64),
@@ -90,6 +102,102 @@ class ScreenHudLayoutTest {
         assertTrue(children.subList(0, 7).stream().allMatch(child -> ((TextComponent) child).content().equals("\uE010")));
         assertEquals(List.of(TextColor.color(8, 154, 0), TextColor.color(8, 160, 0), TextColor.color(15, 10, 2)),
                 children.subList(7, children.size()).stream().map(Component::color).toList());
+    }
+
+    @Test
+    void versionSevenAnchorsHeadingIconsAndBackgroundsToTheFirstVisibleGlyph() {
+        var skills = List.of(new SkillCooldownHudEntry(3, "Skill", 30, SkillCooldownHudEntry.State.COOLDOWN));
+        for (int version : List.of(4, 5, 6, 7)) {
+            var format = Format.forPack(version);
+            var rows = layout("World", "Area", null, skills, format);
+            var children = LocationHudGlyphs.render(rows, format).children();
+            var icons = children.stream().filter(child -> LOCATION_ICON_FONT.equals(child.font())).toList();
+            if (version < 7) {
+                assertEquals(List.of(), icons);
+                continue;
+            }
+            assertEquals(List.of("\uEB00", "\uEB01", "\uEB02"), icons.stream().map(ScreenHudLayoutTest::glyph).toList());
+            assertEquals(List.of(0, 1, 3), icons.stream().map(ScreenHudLayoutTest::rowIndex).toList());
+            for (Component icon : icons) {
+                int row = rowIndex(icon);
+                int firstText = children.stream().filter(child -> PIXEL_LOCATION_FONT.equals(child.font())
+                                && rowIndex(child) == row)
+                        .mapToInt(child -> child.color().green()).min().orElseThrow();
+                int backgroundLeft = children.stream().filter(child -> glyph(child).equals("\uE010") && rowIndex(child) == row)
+                        .mapToInt(child -> child.color().green()).min().orElseThrow();
+                assertEquals(firstText - 12, icon.color().green());
+                assertEquals(icon.color().green() - 2, backgroundLeft);
+                assertEquals("\uE00B", glyph(children.get(children.indexOf(icon) + 1)));
+            }
+            assertTrue(children.stream().noneMatch(child -> glyph(child).equals("\uE010") && rowIndex(child) == 2));
+        }
+    }
+
+    @Test
+    void reservesIconSpaceForLongNamesAndDrawsTheCompassOnlyOnTheFirstLine() {
+        String world = "i".repeat(75);
+        String area = "W".repeat(40);
+        assertEquals(2, layout(world, area, null, List.of(), Format.PIXEL_V6).size());
+        var format = Format.PIXEL_ICONS_V7;
+        var rows = layout(world, area, null, List.of(), format);
+        assertEquals(3, rows.size());
+        var children = LocationHudGlyphs.render(rows, format).children();
+        var icons = children.stream().filter(child -> LOCATION_ICON_FONT.equals(child.font())).toList();
+        assertEquals(List.of("\uEB00", "\uEB01"), icons.stream().map(ScreenHudLayoutTest::glyph).toList());
+        assertEquals(List.of(0, 2), icons.stream().map(ScreenHudLayoutTest::rowIndex).toList());
+        assertEquals(10, icons.getFirst().color().green());
+        assertTrue(icons.stream().allMatch(icon -> icon.color().green() >= 10));
+        assertTrue(children.stream().anyMatch(child -> glyph(child).equals("…") && rowIndex(child) == 2));
+    }
+
+    @Test
+    void wrapsIntoAThirdWorldLineOnlyWhenTheFirstTwoLinesAreFull() {
+        var format = Format.PIXEL_ICONS_V7;
+        assertEquals(1, layout("W".repeat(24), null, null, List.of(), format).size());
+        assertEquals(2, layout("W".repeat(25), null, null, List.of(), format).size());
+        assertEquals(2, layout("W".repeat(50), null, null, List.of(), format).size());
+        String world = "W".repeat(51);
+        var rows = layout(world, null, null, List.of(), format);
+        assertEquals(3, rows.size());
+        var glyphs = LocationHudGlyphs.render(rows, format).children();
+        assertEquals(51, glyphs.stream().filter(child -> PIXEL_LOCATION_FONT.equals(child.font())
+                && glyph(child).equals("W")).count());
+        assertEquals(List.of(0), glyphs.stream().filter(child -> LOCATION_ICON_FONT.equals(child.font()))
+                .map(ScreenHudLayoutTest::rowIndex).toList());
+        assertEquals(2, layout(world, null, null, List.of(), Format.PIXEL_V6).size());
+
+        var longerRows = layout("W".repeat(77), null, null, List.of(), format);
+        assertEquals(3, longerRows.size());
+        assertEquals(List.of(2), LocationHudGlyphs.render(longerRows, format).children().stream()
+                .filter(child -> PIXEL_LOCATION_FONT.equals(child.font()) && glyph(child).equals("…"))
+                .map(ScreenHudLayoutTest::rowIndex).toList());
+    }
+
+    @Test
+    void thirdWorldLineKeepsTheCombinedHudWithinTheThirtyTwoRowLimit() {
+        var format = Format.PIXEL_ICONS_V7;
+        var skills = IntStream.range(0, SkillCooldownHudEntry.MAX_ENTRIES)
+                .mapToObj(slot -> new SkillCooldownHudEntry(slot, "Skill", 30, SkillCooldownHudEntry.State.COOLDOWN)).toList();
+        var participants = IntStream.range(0, 6).mapToObj(index -> "W".repeat(16) + index).toList();
+        var dungeon = new DungeonSidebarInfo("Dungeon", 0, 3, 0, 3, participants, -1);
+        var now = LocalDateTime.of(2026, 11, 16, 0, 0);
+        var buffs = IntStream.range(0, 6).mapToObj(index -> {
+            var type = new BuffType("buff" + index, "BUFF", "Buff", 200, true, false, null, List.of());
+            return new ActiveBuff(type, now, now.plusMinutes(1));
+        }).toList();
+        var rows = LocationHudGlyphs.layout("W".repeat(51), "Area", 10, perf(true, true), null, dungeon,
+                new SidebarBuffPageState(), buffs, true, new BuffHudIcons(), now, skills, format);
+        assertEquals(32, rows.size());
+        assertTrue(LocationHudGlyphs.render(rows, format).children().stream()
+                .anyMatch(child -> glyph(child).equals("\uE010") && child.color().red() == 159 && rowIndex(child) == 31));
+    }
+
+    private static String glyph(Component component) {
+        return ((TextComponent) component).content();
+    }
+
+    private static int rowIndex(Component glyph) {
+        return glyph.color().blue() & 31;
     }
 
     private static LocationHudGlyphs.Performance perf(boolean mspt, boolean ping) {

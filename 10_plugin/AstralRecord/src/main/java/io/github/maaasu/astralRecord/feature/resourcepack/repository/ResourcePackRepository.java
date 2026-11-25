@@ -47,6 +47,7 @@ public final class ResourcePackRepository {
             case "4" -> 4;
             case "5" -> 5;
             case "6" -> 6;
+            case "7" -> 7;
             default -> 0;
         };
     }
