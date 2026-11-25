@@ -43,7 +43,24 @@ public final class ResourcePackRepository {
                 seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation,
                 itemTooltips, skillTooltips, weaponAttackProjectiles, profileHud, skillEffects, combatRewardPlaque,
                 questHudVersion, receptionDisplay, locationHudVersion, wornHelmetModels, fishingRodTip,
-                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, false, false);
+                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, false);
+        }
+
+        /** 既存のダンジョン生成素材に対応した配布情報を、挑戦開始の新表示を未確認として受け取ります。 */
+        public JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
+                        boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2,
+                        boolean seleneaPresentation, boolean mossZombiePresentation, boolean archmagePhoenixPresentation,
+                        boolean nyxeronPresentation, boolean itemTooltips, boolean skillTooltips,
+                        boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
+                        boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay, int locationHudVersion,
+                        Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
+                        boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery,
+                        boolean dungeonGeneration) {
+            this(sha1, actionRingPanel, guiTheme, hasGameplaySounds, sunbirdPresentation, sunbirdPresentationV2,
+                seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation,
+                itemTooltips, skillTooltips, weaponAttackProjectiles, profileHud, skillEffects, combatRewardPlaque,
+                questHudVersion, receptionDisplay, locationHudVersion, wornHelmetModels, fishingRodTip,
+                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, dungeonGeneration, false);
         }
     }
 
