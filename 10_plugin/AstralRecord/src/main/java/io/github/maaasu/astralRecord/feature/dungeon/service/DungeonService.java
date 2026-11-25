@@ -128,6 +128,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -160,7 +161,7 @@ public final class DungeonService {
     private static final Material ACTIVE_ROOM_GATE_MATERIAL = Material.GLASS;
     private static final String REWARD_SOURCE = "dungeon_clear";
     private static final Title.Times ENTRY_TITLE_TIMES = Title.Times.times(
-            Duration.ZERO, Duration.ofMillis(1_100L), Duration.ofMillis(100L));
+            Duration.ZERO, Duration.ofSeconds(3L), Duration.ofMillis(100L));
     private static final Title.Times COUNTDOWN_TITLE_TIMES = Title.Times.times(
             Duration.ofMillis(100L), Duration.ofMillis(900L), Duration.ofMillis(100L));
     private final AstralRecord plugin;
@@ -1681,6 +1682,12 @@ public final class DungeonService {
         session.roomStates.put(session.layout.startRoomId(), DungeonMapRoomState.AVAILABLE);
     }
 
+    /**
+     * 完成したワールドへ参加者を転送し、離脱中を除く全員の到着後に読み込み猶予へ移ります。
+     *
+     * @param session 生成中のセッション
+     * @param instance 生成済みの一時ワールド
+     */
     private void handleWorldReady(
             @NotNull Session session,
             @NotNull DungeonInstanceWorldService.InstanceWorld instance
@@ -1700,7 +1707,7 @@ public final class DungeonService {
         DungeonBlockPlan.Position spawn = session.blockPlan.playerSpawn();
         Location target = new Location(instance.world(), spawn.x() + 0.5D, spawn.y(), spawn.z() + 0.5D);
         long transferGeneration = session.transferGeneration;
-        List<CompletableFuture<Boolean>> transfers = new ArrayList<>();
+        Map<UUID, CompletableFuture<Boolean>> transfers = new LinkedHashMap<>();
         for (UUID playerId : session.participants) {
             Player player = Bukkit.getPlayer(playerId);
             if (player != null && player.isOnline()) {
@@ -1709,17 +1716,19 @@ public final class DungeonService {
                         playerId,
                         worldService.teleportPlayerAsync(player, target.clone(), null)
                 );
-                transfers.add(transfer);
+                transfers.put(playerId, transfer);
             }
         }
-        CompletableFuture.allOf(transfers.toArray(CompletableFuture[]::new))
-                .whenComplete((ignored, transferFailure) -> runMain(() -> {
+        CompletableFuture.allOf(transfers.values().toArray(CompletableFuture[]::new))
+                .whenComplete((ignored, ignoredFailure) -> runMain(() -> {
                     if (!isActiveTransferCallback(session, transferGeneration)) {
                         return;
                     }
-                    boolean allTransferred = transferFailure == null
-                            && transfers.stream().allMatch(future -> Boolean.TRUE.equals(future.join()));
-                    if (!allTransferred || activePlayersInWorld(session).size() != session.participants.size()) {
+                    // 全体の完了結果には離脱済みの失敗も含まれるため、参加者ごとに照合します。
+                    Set<UUID> arrived = activePlayersInWorld(session).stream()
+                            .map(Player::getUniqueId).collect(Collectors.toSet());
+                    if (!DungeonEntryPreparation.allRemainingParticipantsArrived(
+                            session.participants, session.departingParticipants, transfers, arrived)) {
                         completeSession(session, EndReason.TRANSFER_FAILED, false);
                         return;
                     }
@@ -1895,7 +1904,7 @@ public final class DungeonService {
                 return;
             }
             stopEntryStart(session);
-            session.startedParticipantCount = session.participants.size();
+            session.startedParticipantCount = players.size();
             session.combatStarted = true;
             markMovementObservationStarted(session);
             resetChallengeBuffs(players);

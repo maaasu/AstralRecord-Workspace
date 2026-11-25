@@ -4,8 +4,13 @@ import io.github.maaasu.astralRecord.shared.challenge.ChallengeStartCountdown;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -100,5 +105,35 @@ class DungeonEntryPreparationTest {
             assertTrue(preparation.frame() >= previous && preparation.frame() <= previous + 1);
         }
         assertEquals(11, preparation.frame());
+    }
+
+    /** 離脱中と離脱済みの転送失敗は、残る参加者の入場を妨げません。 */
+    @Test
+    void excludesDepartingAndRemovedParticipantsFromTransferCheck() {
+        UUID remaining = new UUID(0L, 1L);
+        UUID departing = new UUID(0L, 2L);
+        UUID removed = new UUID(0L, 3L);
+        Map<UUID, CompletableFuture<Boolean>> transfers = Map.of(
+                remaining, CompletableFuture.completedFuture(true),
+                departing, CompletableFuture.failedFuture(new IllegalStateException()),
+                removed, CompletableFuture.completedFuture(false));
+
+        assertTrue(DungeonEntryPreparation.allRemainingParticipantsArrived(
+                Set.of(remaining, departing), Set.of(departing), transfers, Set.of(remaining)));
+        assertFalse(DungeonEntryPreparation.allRemainingParticipantsArrived(
+                Set.of(departing), Set.of(departing), transfers, Set.of()));
+    }
+
+    /** 残る参加者が転送に失敗した場合や、成功結果に反して実際には不在の場合は開始しません。 */
+    @Test
+    void rejectsFailedTransferOrMissingArrivalForRemainingParticipant() {
+        UUID participant = new UUID(0L, 1L);
+        Set<UUID> participants = Set.of(participant);
+        assertFalse(DungeonEntryPreparation.allRemainingParticipantsArrived(participants, Set.of(),
+                Map.of(participant, CompletableFuture.completedFuture(false)), participants));
+        assertFalse(DungeonEntryPreparation.allRemainingParticipantsArrived(participants, Set.of(),
+                Map.of(participant, CompletableFuture.failedFuture(new IllegalStateException())), participants));
+        assertFalse(DungeonEntryPreparation.allRemainingParticipantsArrived(participants, Set.of(),
+                Map.of(participant, CompletableFuture.completedFuture(true)), Set.of()));
     }
 }
