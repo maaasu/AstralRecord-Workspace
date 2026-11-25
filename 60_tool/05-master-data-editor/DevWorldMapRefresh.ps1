@@ -38,7 +38,7 @@ function Assert-DevWorldMapPrerequisites($Settings, [string]$SourceWorld) {
     if ($LASTEXITCODE -ne 0 -or $version -notmatch '(?m)^(?:openjdk|java) version "(\d+)' -or [int]$Matches[1] -lt 21) {
         throw '地図更新設定の javaPath に Java 21 以上を指定してください。'
     }
-    if (!(Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue)) {
+    if (!(Test-Path -LiteralPath (Join-Path $PSHOME 'pwsh.exe') -PathType Leaf)) {
         throw '地図のコピーに必要な PowerShell 7 (pwsh) が見つかりません。'
     }
     if (!(Test-Path -LiteralPath (Join-Path $SourceWorld 'region') -PathType Container) -or
@@ -186,9 +186,14 @@ function Get-DevWorldMapRefreshPlan([string]$WorkspaceRoot, $Request) {
 
 function Invoke-DevWorldMapPython($Settings, [string]$Command, [string]$Snapshot, [string[]]$Arguments) {
     $PSNativeCommandUseErrorActionPreference = $false
-    & $Settings.Python -B (Join-Path $Settings.PlannerRoot 'refresh_world_map.py') $Command `
-        --world-id $Settings.WorldId --filebase $Settings.Filebase --snapshot-root $Snapshot @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "地図更新の $Command が失敗しました（終了コード $LASTEXITCODE）。" }
+    $previousPath = $env:PATH
+    try {
+        # The desktop bootstrap can find PowerShell 7 via local settings even if it is absent from PATH.
+        $env:PATH = $PSHOME + [IO.Path]::PathSeparator + $previousPath
+        & $Settings.Python -B (Join-Path $Settings.PlannerRoot 'refresh_world_map.py') $Command `
+            --world-id $Settings.WorldId --filebase $Settings.Filebase --snapshot-root $Snapshot @Arguments
+        if ($LASTEXITCODE -ne 0) { throw "地図更新の $Command が失敗しました（終了コード $LASTEXITCODE）。" }
+    } finally { $env:PATH = $previousPath }
 }
 
 function Wait-DevWorldMapRuntime($Settings, [DateTimeOffset]$RequestedAt) {
