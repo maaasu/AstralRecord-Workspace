@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -174,6 +175,41 @@ class ScreenHudLayoutTest {
     }
 
     @Test
+    void worldClockKeepsItsWidthOnTheHeadingRowWhenTheNameWraps() {
+        String world = "W".repeat(45);
+        String time = "06:00";
+        for (int version : List.of(4, 5, 6, 7)) {
+            var format = Format.forPack(version);
+            var rows = LocationHudGlyphs.layout(world, time, null, 0, null, null, null, new SidebarBuffPageState(),
+                    List.of(), false, null, LocalDateTime.of(2026, 11, 16, 0, 0), List.of(), format);
+            assertTrue(rows.size() > 1);
+            var children = LocationHudGlyphs.render(rows, format).children();
+            Key font = version < 6 ? LEGACY_LOCATION_FONT : PIXEL_LOCATION_FONT;
+            var glyphs = children.stream().filter(child -> font.equals(child.font())).toList();
+            var clock = glyphs.stream().filter(child -> time.contains(glyph(child))).toList();
+            assertEquals(time, clock.stream().map(ScreenHudLayoutTest::glyph).collect(Collectors.joining()));
+            assertTrue(clock.stream().allMatch(child -> rowIndex(child) == 0));
+            int lastNameGlyph = glyphs.stream().filter(child -> rowIndex(child) == 0 && glyph(child).equals("W"))
+                    .mapToInt(child -> child.color().green()).max().orElseThrow();
+            assertTrue(lastNameGlyph < clock.getFirst().color().green());
+            assertTrue(glyphs.stream().anyMatch(child -> rowIndex(child) > 0 && glyph(child).equals("W")));
+            assertEquals(version == 7 ? List.of(0) : List.of(), children.stream()
+                    .filter(child -> LOCATION_ICON_FONT.equals(child.font())).map(ScreenHudLayoutTest::rowIndex).toList());
+        }
+    }
+
+    @Test
+    void worldClockFormatsMinecraftTimeAcrossMidnightAndDawn() {
+        assertEquals("06:00", PlayerHudView.formatWorldTime(0L));
+        assertEquals("12:00", PlayerHudView.formatWorldTime(6_000L));
+        assertEquals("18:00", PlayerHudView.formatWorldTime(12_000L));
+        assertEquals("23:59", PlayerHudView.formatWorldTime(17_999L));
+        assertEquals("00:00", PlayerHudView.formatWorldTime(18_000L));
+        assertEquals("05:59", PlayerHudView.formatWorldTime(23_999L));
+        assertEquals("06:00", PlayerHudView.formatWorldTime(24_000L));
+    }
+
+    @Test
     void thirdWorldLineKeepsTheCombinedHudWithinTheThirtyTwoRowLimit() {
         var format = Format.PIXEL_ICONS_V7;
         var skills = IntStream.range(0, SkillCooldownHudEntry.MAX_ENTRIES)
@@ -185,7 +221,7 @@ class ScreenHudLayoutTest {
             var type = new BuffType("buff" + index, "BUFF", "Buff", 200, true, false, null, List.of());
             return new ActiveBuff(type, now, now.plusMinutes(1));
         }).toList();
-        var rows = LocationHudGlyphs.layout("W".repeat(51), "Area", 10, perf(true, true), null, dungeon,
+        var rows = LocationHudGlyphs.layout("W".repeat(51), null, "Area", 10, perf(true, true), null, dungeon,
                 new SidebarBuffPageState(), buffs, true, new BuffHudIcons(), now, skills, format);
         assertEquals(32, rows.size());
         assertTrue(LocationHudGlyphs.render(rows, format).children().stream()
@@ -211,7 +247,7 @@ class ScreenHudLayoutTest {
 
     private static List<LocationHudGlyphs.Row> layout(String world, String area, LocationHudGlyphs.Performance performance,
             List<SkillCooldownHudEntry> skills, Format format) {
-        return LocationHudGlyphs.layout(world, area, 10, performance, null, null, new SidebarBuffPageState(), List.of(),
+        return LocationHudGlyphs.layout(world, null, area, 10, performance, null, null, new SidebarBuffPageState(), List.of(),
                 false, null, LocalDateTime.of(2026, 11, 16, 0, 0), skills, format);
     }
 }

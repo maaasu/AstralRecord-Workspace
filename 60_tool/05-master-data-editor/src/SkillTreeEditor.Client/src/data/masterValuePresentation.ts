@@ -36,6 +36,7 @@ const enumNames: Record<string, Readonly<Record<string, string>>> = {
   role: { TANK: 'タンク', DEALER: '攻撃役', HEALER: '回復役', SUPPORT: '支援役' },
   rankBasis: { CURRENT: '現在のランク', TARGET: '到達先のランク' },
   landscape: { INDOOR: '屋内', PLAINS: '平原' },
+  timeOfDay: { DAY: '昼', NIGHT: '夜' },
   enchantOperation: {
     OVERWRITE_RANDOM: 'ランダム上書き', FILL_ONE_EMPTY: '空き枠を1つ埋める', FILL_ALL_EMPTY: '空き枠をすべて埋める',
     REROLL_VALUE_RANDOM: 'ランダムな数値再抽選', REMOVE_RANDOM: 'ランダム削除', LOCK_FIRST: '先頭を固定',

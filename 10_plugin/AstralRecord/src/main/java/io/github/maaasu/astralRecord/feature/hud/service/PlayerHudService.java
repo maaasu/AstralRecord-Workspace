@@ -552,7 +552,7 @@ public class PlayerHudService {
     }
 
     /**
-     * 個人情報、現在地、挑戦情報、効果ページを接続に対応した経路へ描画します。
+     * 個人情報、現在地と時刻、挑戦情報、効果ページを接続に対応した経路へ描画します。
      * @param astPlayer 表示対象
      * @param mspt 現在のMSPT
      * @return 現在地をActionBarへ合成する場合はtrue
@@ -599,18 +599,23 @@ public class PlayerHudService {
         );
         String worldName = isHudEnabled(astPlayer, PlayerSettingKey.WORLD_NAME_DISPLAY)
                 ? worldService.resolveDisplayName(player.getWorld()) : null;
+        UUID playerId = player.getUniqueId();
+        boolean javaLocationHud = overlay && resourcePackService.hasJavaLocationHud(playerId);
+        boolean clockPackReady = javaLocationHud || (astPlayer.isBedrock() && resourcePackService.hasBedrockQuestHud(playerId));
+        String worldTime = worldName != null && clockPackReady && worldService.isDaylightCycleEnabled(player.getWorld())
+                ? PlayerHudView.formatWorldTime(worldService.resolveWorldTime(player.getWorld())) : null;
         int regionLevel = resolveRegionLevel(astPlayer, worldType, bossInfo);
         var activeBuffs = statusService.getActiveBuffs(astPlayer);
-        if (overlay && resourcePackService.hasJavaLocationHud(player.getUniqueId())) {
-            playerHudView.renderJavaLocationHud(player, worldName, regionName, regionLevel, showMspt, showPing,
+        if (javaLocationHud) {
+            playerHudView.renderJavaLocationHud(player, worldName, worldTime, regionName, regionLevel, showMspt, showPing,
                     mspt, bossInfo, dungeonInfo, showBuffInfo, activeBuffs,
-                    resourcePackService.hasJavaSkillCooldownHud(player.getUniqueId())
+                    resourcePackService.hasJavaSkillCooldownHud(playerId)
                             && isHudEnabled(astPlayer, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)
                             ? skillCooldownProvider.apply(astPlayer) : List.of());
             return true;
         }
 
-        playerHudView.clearJavaLocationHud(player.getUniqueId());
+        playerHudView.clearJavaLocationHud(playerId);
         playerHudView.renderSidebar(
             player,
             mspt,
@@ -626,6 +631,7 @@ public class PlayerHudService {
             availableClassPoints,
             availablePassivePoints,
             worldName,
+            worldTime,
             regionName,
             regionLevel,
             showMspt,

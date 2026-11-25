@@ -13,6 +13,7 @@ maxPlayers: 100
 allowBlockBreak: false
 allowBlockPlace: false
 allowMobSpawn: true
+daylightCycleEnabled: true
 showSpawnParticle: true
 spawnLocation:
   x: -1149.5

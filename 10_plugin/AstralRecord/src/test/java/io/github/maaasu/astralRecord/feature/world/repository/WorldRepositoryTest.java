@@ -83,6 +83,12 @@ class WorldRepositoryTest {
             var result = repository.resolveListPayload(detailed);
             assertEquals(1, result.size());
             assertEquals("plugins/AstralRecord/worlds/hub/skill_tree", result.getFirst().baseWorldPath());
+            assertFalse(result.getFirst().daylightCycleEnabled());
+
+            detailed.get(0).getAsJsonObject().addProperty("daylightCycleEnabled", true);
+            assertTrue(repository.resolveListPayload(detailed).getFirst().daylightCycleEnabled());
+            detailed.get(0).getAsJsonObject().addProperty("daylightCycleEnabled", false);
+            assertFalse(repository.resolveListPayload(detailed).getFirst().daylightCycleEnabled());
         }
     }
 

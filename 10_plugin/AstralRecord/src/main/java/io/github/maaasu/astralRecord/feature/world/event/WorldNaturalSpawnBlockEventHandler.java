@@ -16,6 +16,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.TimeSkipEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
@@ -109,15 +110,33 @@ public class WorldNaturalSpawnBlockEventHandler extends AbstractEventHandler {
         event.getDrops().clear();
     }
 
+    /**
+     * ロードされた管理ワールドに標準ルールと共通の昼夜時刻を適用し、バニラ Mob を削除します。
+     *
+     * @param event ワールドロードイベント
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     public void onWorldLoad(WorldLoadEvent event) {
         World world = event.getWorld();
+        worldService.registerLoadedDaylightCycleWorld(world);
         if (!isManagedWorld(world)) {
             return;
         }
 
         worldService.applyRpgGameRules(world);
         removeUnmanagedMobs(world);
+    }
+
+    /**
+     * サーバー共通時計の対象ワールドで、外部操作による時間のスキップを防ぎます。
+     *
+     * @param event ワールドの時刻スキップイベント
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onTimeSkip(TimeSkipEvent event) {
+        if (worldService.shouldBlockDaylightTimeSkip(event.getWorld())) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)

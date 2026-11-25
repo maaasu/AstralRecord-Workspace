@@ -162,7 +162,7 @@ public class WorldRepository {
     }
 
     /**
-     * API の World 詳細を変換し、省略された必要アイテム消費設定を非消費として扱います。
+     * API の World 詳細を変換し、省略されたアイテム消費・昼夜サイクル設定を無効として扱います。
      * @param obj API の詳細 JSON
      * @return 正規化したワールド定義。ID がない場合は {@code null}
      */
@@ -194,7 +194,9 @@ public class WorldRepository {
                 parseOverworldTeleportGui(obj),
                 parseRequiredItemId(obj),
                 obj.has("consumeRequiredItem") && !obj.get("consumeRequiredItem").isJsonNull()
-                        && obj.get("consumeRequiredItem").getAsBoolean()
+                        && obj.get("consumeRequiredItem").getAsBoolean(),
+                obj.has("daylightCycleEnabled") && !obj.get("daylightCycleEnabled").isJsonNull()
+                        && obj.get("daylightCycleEnabled").getAsBoolean()
         );
     }
 

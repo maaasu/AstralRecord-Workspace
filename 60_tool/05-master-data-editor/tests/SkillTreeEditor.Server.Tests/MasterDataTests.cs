@@ -260,6 +260,62 @@ public sealed class MasterDataTests : IDisposable
     }
 
     [Fact]
+    public async Task SpawnerTimeOfDayIsOptionalAndValidatesOnlyDocumentedChoices()
+    {
+        const string category = "41.features.mob.spawner";
+        const string path = category + "/v1.test.yml";
+        Write(category + "/docs.spawner.YAMLスキーマ定義.md", """
+            | キー | 型 | 必須 | デフォルト | 説明 |
+            | --- | --- | --- | --- | --- |
+            | `spawnMobs[].timeOfDay` | String | × | 終日 | モブ別の出現時間帯 |
+            """);
+        var field = Assert.Single((await _catalog.GetAsync(category, default)).Fields);
+        Assert.Equal("/spawnMobs/*/timeOfDay", field.Path);
+        Assert.False(field.Required);
+        Assert.Equal(new[] { "DAY", "NIGHT" }, field.Enum!.Select(value => value!.GetValue<string>()));
+
+        const string original = "id: test\nspawnMobs: [{}]\n";
+        Write(path, original);
+        var document = await _service.ReadAsync(path, default);
+        Assert.True((await _validation.ValidateAsync(path, original, default)).IsValid);
+        const string timeField = "id: test\nspawnMobs:\n  - timeOfDay: ";
+        var saved = await _service.SaveAsync(new(path, timeField + "NIGHT\n", document.Revision), default);
+        Assert.Equal("NIGHT", saved.Content!["spawnMobs"]![0]!["timeOfDay"]!.GetValue<string>());
+
+        foreach (var invalidValue in new[] { "EVENING", "day", "null" })
+        {
+            var invalid = await _validation.ValidateAsync(path, timeField + invalidValue + "\n", default);
+            Assert.Contains(invalid.Issues, issue => issue.Path == "/spawnMobs/0/timeOfDay" && issue.Code == "SPAWNER_TIME_OF_DAY");
+        }
+    }
+
+    [Fact]
+    public async Task WorldDaylightCycleUsesAnOptionalBooleanFromTheSchemaDocument()
+    {
+        const string category = "60.features.world";
+        const string path = category + "/v1.test.yml";
+        Write(category + "/docs.world.YAMLスキーマ定義.md", """
+            ```yaml
+            daylightCycleEnabled: boolean
+            ```
+            | Key | Required | Description |
+            | --- | --- | --- |
+            | `daylightCycleEnabled` | no | 昼夜サイクル |
+            """);
+        var field = Assert.Single((await _catalog.GetAsync(category, default)).Fields);
+        Assert.Equal("/daylightCycleEnabled", field.Path);
+        Assert.Equal("Boolean", field.Type);
+        Assert.False(field.Required);
+        Assert.True((await _validation.ValidateAsync(path, "id: test\n", default)).IsValid);
+        Assert.True((await _validation.ValidateAsync(path, "id: test\ndaylightCycleEnabled: true\n", default)).IsValid);
+        foreach (var invalidValue in new[] { "'true'", "null" })
+        {
+            var invalid = await _validation.ValidateAsync(path, $"id: test\ndaylightCycleEnabled: {invalidValue}\n", default);
+            Assert.Contains(invalid.Issues, issue => issue.Path == "/daylightCycleEnabled" && issue.Code == "FIELD_TYPE");
+        }
+    }
+
+    [Fact]
     public async Task CatalogDistinguishesSpawnerFoldersAndListsResourcePackIconMetadata()
     {
         Write("41.features.mob.spawner/v1.forest.yml", "id: forest\n");

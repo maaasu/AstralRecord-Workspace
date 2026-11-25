@@ -82,4 +82,25 @@ public record MobSpawnerDefinition(
     public boolean canSpawnAt(long time) {
         return timeWindows.stream().anyMatch(window -> window.contains(time));
     }
+
+    /**
+     * 共通のスポーン可能時間帯と、オーバーワールドでの Mob ごとの昼夜条件を適用します。
+     *
+     * @param time Minecraft ワールド時刻
+     * @param overworld オーバーワールドの配置の場合は true
+     * @return 現在抽選対象にできる Mob の一覧
+     */
+    @NotNull
+    public List<MobSpawnerEntry> spawnCandidatesAt(long time, boolean overworld) {
+        if (!canSpawnAt(time)) {
+            return List.of();
+        }
+        if (!overworld) {
+            return spawnMobs;
+        }
+        MobSpawnerTimeOfDay timeOfDay = MobSpawnerTimeOfDay.fromTime(time);
+        return spawnMobs.stream()
+                .filter(entry -> entry.timeOfDay() == null || entry.timeOfDay() == timeOfDay)
+                .toList();
+    }
 }

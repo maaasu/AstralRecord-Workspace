@@ -20,6 +20,7 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
     internal const string BuffHudIconFieldPath = "/hudIconTexture";
     internal const string MobHeadIconFieldPath = "/iconModel";
     internal const string MobLevelHeadIconFieldPath = "/levels/*/iconModel";
+    internal const string MobSpawnTimeOfDayFieldKey = "spawnMobs[].timeOfDay";
 
     private static readonly Dictionary<string, string> Labels = new(StringComparer.Ordinal)
     {
@@ -39,6 +40,8 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         ["defenseEligible"] = "防衛戦への参加を許可",
         ["consumeRequiredItem"] = "転送時に必要アイテムを消費",
         ["spawnGroundMaterials"] = "スポーンできる地面ブロック",
+        ["daylightCycleEnabled"] = "昼夜サイクルを有効にする",
+        ["timeOfDay"] = "スポーンする時間帯",
         ["iconGlint"] = "アイコンのエンチャントエフェクト", ["chargeSaleValue"] = "売却額分のGoldを消費",
         ["rankBasis"] = "状態変化のランク判定基準",
         ["enchantOperation"] = "エンチャント操作", ["enchantMasterId"] = "エンチャント候補マスタ",
@@ -345,6 +348,8 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
                             JsonValue.Create("REROLL_VALUE_RANDOM"), JsonValue.Create("REMOVE_RANDOM"), JsonValue.Create("LOCK_FIRST")),
                         "theme.landscape" when category.Equals("65.features.dungeon", MasterDataPaths.Comparison)
                             => new JsonArray(JsonValue.Create("INDOOR"), JsonValue.Create("PLAINS")),
+                        MobSpawnTimeOfDayFieldKey when category.Equals("41.features.mob.spawner", MasterDataPaths.Comparison)
+                            => new JsonArray(JsonValue.Create("DAY"), JsonValue.Create("NIGHT")),
                         _ => null
                     };
                     yield return new(pointer, scopedKey, label, type, Cell("必須") is "○" or "〇" or "必須" or "yes" or "true", description,

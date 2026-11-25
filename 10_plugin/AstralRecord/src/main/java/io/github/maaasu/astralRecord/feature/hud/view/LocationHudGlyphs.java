@@ -77,15 +77,19 @@ final class LocationHudGlyphs {
         }
     }
 
-    /** 現在地と該当する挑戦を整形し、空き行数に合わせて効果を一度だけ選びます。 */
-    static List<Row> layout(@Nullable String world, @Nullable String area, int level, @Nullable Performance performance,
+    /**
+     * 現在地と該当する挑戦を整形し、空き行数に合わせて効果を一度だけ選びます。
+     * @param worldTime ワールド名と並べる時刻。表示しない場合はnull
+     */
+    static List<Row> layout(@Nullable String world, @Nullable String worldTime, @Nullable String area, int level,
+                             @Nullable Performance performance,
                              @Nullable BossChallengeSidebarInfo boss, @Nullable DungeonSidebarInfo dungeon,
                              SidebarBuffPageState pageState, List<ActiveBuff> activeBuffs, boolean showBuffs,
                              BuffHudIcons icons, LocalDateTime now,
                              List<SkillCooldownHudEntry> equippedSkills, Format format) {
         var text = format.text();
         boolean headingIcons = format == Format.PIXEL_ICONS_V7;
-        List<Row> rows = locationRows(world, area, level, performance, text, headingIcons);
+        List<Row> rows = locationRows(world, worldTime, area, level, performance, text, headingIcons);
         if (format.expanded() && !equippedSkills.isEmpty()) {
             if (!rows.isEmpty()) rows.add(new Row(List.of(), 0));
             int headingLeft = LEFT + (headingIcons ? HEADING_ICON_SPACE : 0);
@@ -137,17 +141,21 @@ final class LocationHudGlyphs {
         return tenths / 10 + "." + tenths % 10 + "s";
     }
 
-    /** ワールド名、エリア・金色のLv、任意の性能情報を右端に揃えます。 */
-    private static List<Row> locationRows(@Nullable String world, @Nullable String area, int level,
+    /** 時刻の幅を確保してワールド名を折り返し、エリア・金色のLv・性能情報も右端に揃えます。 */
+    private static List<Row> locationRows(@Nullable String world, @Nullable String worldTime, @Nullable String area, int level,
             @Nullable Performance performance, HudOverlayGlyphs.Typeface text, boolean headingIcons) {
         String unknown = message(HudMsgId.P_5673);
         List<Row> rows = new ArrayList<>(5);
         int headingLeft = LEFT + (headingIcons ? HEADING_ICON_SPACE : 0);
         if (world != null) {
             String worldName = ColorCodeUtil.toPlainText(world, unknown).strip();
-            int split = text.prefixEnd(worldName, RIGHT - headingLeft);
-            rows.add(new Row(headingIcons ? WORLD_ICON : 0,
-                    right(worldName.substring(0, split).stripTrailing(), headingLeft, RIGHT, Palette.WHITE)));
+            int timeLeft = worldTime == null ? RIGHT : RIGHT - text.width(worldTime);
+            int worldRight = worldTime == null ? RIGHT : timeLeft - 6;
+            int split = text.prefixEnd(worldName, worldRight - headingLeft);
+            int icon = headingIcons ? WORLD_ICON : 0;
+            Label name = right(worldName.substring(0, split).stripTrailing(), headingLeft, worldRight, Palette.WHITE);
+            rows.add(worldTime == null ? new Row(icon, name)
+                    : new Row(icon, name, right(worldTime, timeLeft, RIGHT, Palette.SECONDARY)));
             if (split < worldName.length()) {
                 String remaining = worldName.substring(split).stripLeading();
                 if (headingIcons) {

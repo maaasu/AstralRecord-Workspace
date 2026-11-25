@@ -17,6 +17,7 @@ maxPlayers: integer
 allowBlockBreak: boolean
 allowBlockPlace: boolean
 allowMobSpawn: boolean
+daylightCycleEnabled: boolean
 showSpawnParticle: boolean
 spawnLocation:
   x: number
@@ -54,6 +55,7 @@ overworldTeleportGui:
 | `allowBlockBreak` | yes | ブロック破壊許可。 |
 | `allowBlockPlace` | yes | ブロック設置許可。 |
 | `allowMobSpawn` | yes | 互換用フィールド。Plugin は RPG マップ保護を優先し、管理ワールドでは値にかかわらずバニラ Mob スポーンを抑止し、AstralRecord が生成した Mob 以外の Bukkit `Mob` を削除する。 |
+| `daylightCycleEnabled` | no | `true` で Plugin が管理するサーバー共通の昼夜サイクルを、時刻が可変の Bukkit 通常ディメンションに適用する。未指定または `false` のときは固定時刻。天候は固定。 |
 | `showSpawnParticle` | yes | ワールドスポーン地点の常時リングパーティクルとスニーク導線 TextDisplay を表示するか。`false` の場合も `spawnLocation` 自体は維持し、演出のみ非表示にする。 |
 | `spawnLocation` | yes | ワールド既定スポーン地点。`x` `y` `z` `yaw` `pitch` を持つ。 |
 | `description` | yes | 説明。複数行は YAML のブロック形式（`|-` など）で記述でき、オーバーワールド転送 GUI では改行ごとに lore の別行として表示する。 |

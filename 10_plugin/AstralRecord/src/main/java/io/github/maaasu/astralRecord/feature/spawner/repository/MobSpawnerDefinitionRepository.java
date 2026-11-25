@@ -2,6 +2,7 @@ package io.github.maaasu.astralRecord.feature.spawner.repository;
 
 import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerDefinition;
 import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerEntry;
+import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerTimeOfDay;
 import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerTimeWindow;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseRepository;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseSnapshot;
@@ -85,7 +86,7 @@ public class MobSpawnerDefinitionRepository {
      *
      * @param yaml 読み込み対象 YAML
      * @param path 読み込み元の相対パス
-     * @return スポナー定義。ID または接地条件が不正な場合は {@code null}
+     * @return スポナー定義。ID、接地条件、または Mob の昼夜条件が不正な場合は {@code null}
      */
     @Nullable
     private MobSpawnerDefinition parse(@NotNull YamlConfiguration yaml, @NotNull String path) {
@@ -100,12 +101,18 @@ public class MobSpawnerDefinitionRepository {
             return null;
         }
 
+        List<MobSpawnerEntry> spawnMobs = parseSpawnMobs(yaml);
+        if (spawnMobs == null) {
+            Logger.log(LogId.W_5710, path, id);
+            return null;
+        }
+
         return new MobSpawnerDefinition(
                 id,
                 yaml.getString("region"),
                 yaml.getDouble("radiusMeters", 16.0D),
                 groundMaterials,
-                parseSpawnMobs(yaml),
+                spawnMobs,
                 parseTimeWindows(yaml),
                 resolveMaterial(yaml.getString("itemMaterial")),
                 yaml.getLong("spawnIntervalTicks", 100L),
@@ -140,7 +147,13 @@ public class MobSpawnerDefinitionRepository {
         return materials;
     }
 
-    @NotNull
+    /**
+     * 出現対象を読み込みます。昼夜条件は省略可能で、指定時は列挙値と完全に一致する必要があります。
+     *
+     * @param yaml 読み込み対象 YAML
+     * @return 出現対象一覧。昼夜条件の型または値が不正な場合は {@code null}
+     */
+    @Nullable
     private List<MobSpawnerEntry> parseSpawnMobs(@NotNull YamlConfiguration yaml) {
         List<MobSpawnerEntry> entries = new ArrayList<>();
         for (var map : yaml.getMapList("spawnMobs")) {
@@ -154,7 +167,18 @@ public class MobSpawnerDefinitionRepository {
             }
             int weight = parseInt(map.get("weight"), 1);
             Integer level = parseNullableInt(map.get("level"));
-            entries.add(new MobSpawnerEntry(mobId, level, weight));
+            MobSpawnerTimeOfDay timeOfDay = null;
+            if (map.containsKey("timeOfDay")) {
+                if (!(map.get("timeOfDay") instanceof String name)) {
+                    return null;
+                }
+                try {
+                    timeOfDay = MobSpawnerTimeOfDay.valueOf(name);
+                } catch (IllegalArgumentException ignored) {
+                    return null;
+                }
+            }
+            entries.add(new MobSpawnerEntry(mobId, level, weight, timeOfDay));
         }
         return entries;
     }
