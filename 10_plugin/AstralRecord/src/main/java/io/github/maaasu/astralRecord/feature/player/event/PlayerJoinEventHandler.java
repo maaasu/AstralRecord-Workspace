@@ -1108,12 +1108,21 @@ public class PlayerJoinEventHandler extends AbstractEventHandler {
     }
 
     /**
-     * ログインで読み込んだ依頼の状態から、未保存のガイド進行を補完します。
+     * ログインで読み込んだ両討伐依頼の状態から、未保存のガイド進行を補完します。
      *
      * @param player クエスト状態を適用済みのプレイヤー
      */
     private void reconcileQuestGuideProgress(@NotNull AstPlayer player) {
-        String questId = GuideService.GRASSBOAR_QUEST_ID;
+        reconcileQuestGuideProgress(player, GuideService.GRASSBOAR_QUEST_ID);
+        reconcileQuestGuideProgress(player, GuideService.NIGHTBONE_QUEST_ID);
+    }
+
+    /**
+     * 対象の依頼について、受注と報告の済んだ手順を通知せずに記録します。
+     * @param player クエスト状態を適用済みのプレイヤー
+     * @param questId 照合する依頼の ID
+     */
+    private void reconcileQuestGuideProgress(@NotNull AstPlayer player, String questId) {
         var quest = questService.findQuest(questId);
         if (quest == null) {
             return;

@@ -14,8 +14,12 @@ spawnGroundMaterials:
 spawnMobs:
   - mobId: mob:midgard_grassboar
     level: 3
-    weight: 100
+    weight: 50
     timeOfDay: DAY
+  - mobId: mob:arneria_nightbone
+    level: 3
+    weight: 50
+    timeOfDay: NIGHT
 
 spawnTimes:
   - startTick: 0

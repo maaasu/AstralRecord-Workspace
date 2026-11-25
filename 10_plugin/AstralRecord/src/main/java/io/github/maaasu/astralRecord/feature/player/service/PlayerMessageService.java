@@ -148,10 +148,18 @@ public final class PlayerMessageService {
      * @param message 本文Component
      */
     public void sendComponent(@NotNull Player player, @NotNull Component message) {
-        if (!player.isOnline()) {
-            return;
+        sendUnprefixedComponent(player, systemPrefix().append(message));
+    }
+
+    /**
+     * 独自の見出しを持つチャプター案内などを、組み立て済みの体裁で送信します。
+     * @param player オンラインの送信先プレイヤー
+     * @param message 見出しやクリック操作を含む本文コンポーネント
+     */
+    public void sendUnprefixedComponent(@NotNull Player player, @NotNull Component message) {
+        if (player.isOnline()) {
+            player.sendMessage(message);
         }
-        player.sendMessage(systemPrefix().append(message));
     }
 
     /**

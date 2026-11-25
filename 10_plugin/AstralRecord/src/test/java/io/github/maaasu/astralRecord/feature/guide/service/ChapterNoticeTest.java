@@ -15,6 +15,7 @@ class ChapterNoticeTest {
     @Test
     void sendsClickableCommandOnlyBeforeFirstViewAndUsesShortCurrentStepInTheCenter() {
         Player player = mock(Player.class);
+        when(player.isOnline()).thenReturn(true);
         new ChapterNotice(2, 6, "グラスボアを1体倒そう", "メールの贈り物を受け取る",
             true, true, false, false, true).send(player, false);
         var message = ArgumentCaptor.forClass(Component.class);
@@ -26,6 +27,7 @@ class ChapterNoticeTest {
         assertTrue(plain(message.getValue()).contains("/guide"));
         assertTrue(message.getValue().children().stream().anyMatch(c -> ClickEvent.runCommand("/guide").equals(c.clickEvent())));
         Player returning = mock(Player.class);
+        when(returning.isOnline()).thenReturn(true);
         new ChapterNotice(0, 6, "グラスボアを1体倒そう", "", true, true, false, false, false).send(returning, false);
         verify(returning).sendMessage(message.capture());
         verify(returning).showTitle(title.capture());
@@ -36,6 +38,7 @@ class ChapterNoticeTest {
     @Test
     void deferringTitleSendsChatImmediatelyAndUsesOnlyCurrentStepWhenDisplayIsFree() {
         Player player = mock(Player.class);
+        when(player.isOnline()).thenReturn(true);
         new ChapterNotice(2, 6, "冒険", "メールを受け取る", true, false, false, false, false).send(player, false);
         new ChapterNotice(3, 6, "冒険", "バンドルを開ける", true, false, false, false, false).send(player, false);
         verify(player, never()).showTitle(any(Title.class));

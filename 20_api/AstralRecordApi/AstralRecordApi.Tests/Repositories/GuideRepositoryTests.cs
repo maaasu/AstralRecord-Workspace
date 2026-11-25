@@ -11,17 +11,18 @@ namespace AstralRecordApi.Tests.Repositories;
 public class GuideRepositoryTests
 {
     [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(true, true, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, true)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, true)]
-    [InlineData(false, false, false)]
+    [InlineData(true, 4, true)]
+    [InlineData(true, 4, false)]
+    [InlineData(true, 0, true)]
+    [InlineData(true, 0, false)]
+    [InlineData(false, 4, true)]
+    [InlineData(false, 4, false)]
+    [InlineData(false, 0, true)]
+    [InlineData(false, 0, false)]
+    [InlineData(true, 2, true)]
     public async Task ListsOnlyPublishedChaptersInChapterOrder(
         bool currentChapterOne,
-        bool currentChapterTwo,
+        int publishedChapterTwoStepCount,
         bool currentChapterThree)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -33,9 +34,13 @@ public class GuideRepositoryTests
             ? ["open_menu", "receive_welcome_mail", "open_initial_bundle", "buy_starter_weapon",
                "equip_starter_weapon", "defeat_grassboar"]
             : ["login", "open_guide", "defeat_grassboar"];
-        string[] chapterTwoSteps = currentChapterTwo
-            ? ["accept_grassboar_quest", "report_grassboar_quest"]
-            : ["report_grassboar_quest", "accept_grassboar_quest"];
+        bool currentChapterTwo = publishedChapterTwoStepCount > 0;
+        string[] chapterTwoSteps = publishedChapterTwoStepCount switch
+        {
+            4 => ["accept_grassboar_quest", "report_grassboar_quest", "accept_nightbone_quest", "report_nightbone_quest"],
+            2 => ["accept_grassboar_quest", "report_grassboar_quest"],
+            _ => ["report_grassboar_quest", "accept_grassboar_quest"],
+        };
         string[] chapterThreeSteps = currentChapterThree
             ? ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"]
             : ["learn_astral_edge", "cast_astral_edge", "bind_astral_edge"];

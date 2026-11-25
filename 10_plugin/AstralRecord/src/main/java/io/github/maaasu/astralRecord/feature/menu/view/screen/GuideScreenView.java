@@ -6,6 +6,8 @@ import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
 import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.menu.view.MenuInventoryHolder;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.infrastructure.util.MaterialNameResolver;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
@@ -36,7 +38,6 @@ public final class GuideScreenView extends BaseMenuScreenView {
     public static final String TUTORIAL_UNAVAILABLE = TUTORIAL_PREFIX + "unavailable";
     public static final String TUTORIAL_COMPLETE = TUTORIAL_PREFIX + "complete";
 
-    private static final String CHAPTER_TITLE = "グラスボアを1体倒そう";
     private static final int SUMMARY_SLOT = 4;
     private static final int REWARD_INFO_SLOT = 51;
     private static final int FIRST_STEP_SLOT = 28;
@@ -107,9 +108,18 @@ public final class GuideScreenView extends BaseMenuScreenView {
         }
     }
 
+    /**
+     * 第1章の画面見出しを、ガイドマスターの章名と表示中の進行から組み立てます。
+     * @param overview 概要の見出しを表示する場合は true
+     * @param contentId 表示中の手順または読み込み状況
+     * @param completed 達成済みの手順数。取得できない場合は -1
+     * @param chapter 第1章の定義。読み込み前は null
+     * @return インベントリに表示する見出し
+     */
     public static @NotNull String title(boolean overview, @NotNull String contentId, int completed, @Nullable GuideEntry chapter) {
         if (completed < 0) return overview ? "チャプター一覧" : "第1章";
-        if (overview) return "第1章 " + CHAPTER_TITLE + " " + completed + "/6";
+        if (overview) return chapter == null ? "第1章"
+            : "第1章 " + ColorCodeUtil.toPlainText(chapter.title(), "") + " " + completed + "/6";
         if (TUTORIAL_COMPLETE.equals(contentId)) return "第1章 6/6 チャプター完了";
         for (int i = 0; chapter != null && i < chapter.steps().size(); i++) {
             if (contentId.equals(TUTORIAL_PREFIX + chapter.steps().get(i).id())) {
@@ -126,7 +136,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
             case TUTORIAL_PREFIX + "open_initial_bundle" -> "支給箱を開ける";
             case TUTORIAL_PREFIX + "buy_starter_weapon" -> "ミナで武器を買う";
             case TUTORIAL_PREFIX + "equip_starter_weapon" -> "武器を装備する";
-            case TUTORIAL_PREFIX + "defeat_grassboar" -> "グラスボアを倒す";
+            case TUTORIAL_PREFIX + "defeat_grassboar" -> PlayerMsgResource.getMessage(PlayerMsgId.P_5197.getId());
             default -> "進行を確認";
         };
     }
@@ -153,7 +163,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
         boolean complete = TUTORIAL_COMPLETE.equals(contentId);
         String status = complete ? "チャプター完了" : "達成した手順 " + completed + "/6";
         ItemStack book = GuiResourcePackIcons.apply(item(Material.KNOWLEDGE_BOOK,
-            "第1章 " + CHAPTER_TITLE, NamedTextColor.GOLD, status,
+            "第1章 " + ColorCodeUtil.toPlainText(chapter.title(), ""), NamedTextColor.GOLD, status,
             overview ? "選ぶと手順を表示" : "番号は手順の順番です"), "guide");
 
         inventory.setItem(overview ? TUTORIAL_ACTION_SLOT : SUMMARY_SLOT, book);
@@ -356,8 +366,8 @@ public final class GuideScreenView extends BaseMenuScreenView {
                 "選ぶとミナの場所を表示", "簡素な武器は20ゴールド");
             case TUTORIAL_PREFIX + "equip_starter_weapon" -> item(Material.WOODEN_SWORD, "装備を開く", NamedTextColor.GOLD,
                 "下のバッグにある", "「簡素な武器」を選ぼう");
-            case TUTORIAL_PREFIX + "defeat_grassboar" -> item(Material.STONE_SWORD, "グラスボアの場所", NamedTextColor.GOLD,
-                "選ぶと狩り場を案内", "グラスボアを1体倒そう");
+            case TUTORIAL_PREFIX + "defeat_grassboar" -> item(Material.STONE_SWORD,
+                PlayerMsgResource.getMessage(PlayerMsgId.P_5198.getId()), NamedTextColor.GOLD);
             case TUTORIAL_COMPLETE -> item(Material.EMERALD, "チャプター完了", NamedTextColor.GREEN,
                 "第1章の6手順を達成しました");
             case TUTORIAL_LOADING -> item(Material.CLOCK, "読み込み中", NamedTextColor.GRAY, "進行を確認しています");

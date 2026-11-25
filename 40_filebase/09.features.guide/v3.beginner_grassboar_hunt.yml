@@ -5,14 +5,15 @@ schemaVersion: 3
 id: beginner_grassboar_hunt
 category: beginner
 displayOrder: 20
-title: "村長の討伐依頼を達成しよう"
+title: "村長の討伐依頼を両方達成しよう"
 iconMaterial: COMPASS
-summary: "&7グラスボアの討伐依頼を受け、村長マルクスに報告する。"
+summary: "&7昼のグラスボアと夜のナイトボーンの討伐依頼を受け、両方を村長マルクスに報告する。"
 steps:
   - id: accept_grassboar_quest
     text: "&fグラスボア討伐依頼を受ける"
     details:
       - "&7村長マルクスに話しかけ、&eグラスボア討伐依頼&7を受ける。"
+      - "&7依頼は両方を同時に受注でき、どちらから進めてもよい。"
     action:
       type: NAVIGATE_NPC
       npcId: village_elder
@@ -23,7 +24,7 @@ steps:
   - id: report_grassboar_quest
     text: "&fグラスボアを10体倒して報告する"
     details:
-      - "&7アルネリア始まりの島で&eグラスボア&7を10体倒す。"
+      - "&7受注後、昼のアルネリア始まりの島で&eグラスボア&7を10体倒す。"
       - "&7残りの討伐数はクエストの進捗で確認する。"
       - "&7討伐を終えたら村長マルクスに報告する。"
       - "&7依頼を破棄した場合は村長から受け直す。"
@@ -34,3 +35,29 @@ steps:
     condition:
       type: QUEST_COMPLETED
       targetId: arneria_grassboar_hunt
+  - id: accept_nightbone_quest
+    text: "&fナイトボーン討伐依頼を受ける"
+    details:
+      - "&7村長マルクスに話しかけ、&eナイトボーン討伐依頼&7を受ける。"
+      - "&7依頼は両方を同時に受注でき、どちらから進めてもよい。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: village_elder
+      description: "&dクリックで村長マルクスの場所を表示する。"
+    condition:
+      type: QUEST_ACCEPTED
+      targetId: arneria_nightbone_hunt
+  - id: report_nightbone_quest
+    text: "&fナイトボーンを10体倒して報告する"
+    details:
+      - "&7受注後、夜のアルネリア始まりの島で&eナイトボーン&7を10体倒す。"
+      - "&7残りの討伐数はクエストの進捗で確認する。"
+      - "&7討伐を終えたら村長マルクスに報告する。"
+      - "&7依頼を破棄した場合は村長から受け直す。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: village_elder
+      description: "&dクリックで村長マルクスの場所を表示する。"
+    condition:
+      type: QUEST_COMPLETED
+      targetId: arneria_nightbone_hunt

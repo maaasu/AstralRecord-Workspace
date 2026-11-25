@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.playersetting.model.PlayerSettingChangeRequest;
 import io.github.maaasu.astralRecord.feature.playersetting.model.PlayerSettingKey;
 import io.github.maaasu.astralRecord.feature.mob.model.MobInstance;
+import io.github.maaasu.astralRecord.feature.mob.model.MobState;
 import io.github.maaasu.astralRecord.feature.mob.model.MobTemplate;
 import io.github.maaasu.astralRecord.feature.mob.service.MobService;
 import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
@@ -721,19 +722,19 @@ public class MobSpawnerService {
             return false;
         }
         List<MobSpawnerEntry> candidates = resolveSpawnCandidates(definition, origin.getWorld());
+        String locationKey = spawnerLocation.locationKey();
+        removeOutOfTimeMobs(locationKey, definition, candidates);
+        int alive = cleanupTracked(locationKey);
         if (candidates.isEmpty()) {
-            cleanupTracked(spawnerLocation.locationKey());
             return false;
         }
 
         int nearbyPlayers = countNearbyGameplayPlayers(origin, definition.radiusMeters(), MAX_PLAYER_SCALE);
         if (nearbyPlayers <= 0) {
-            cleanupTracked(spawnerLocation.locationKey());
             return false;
         }
 
         int desired = definition.desiredAliveCount(Math.min(MAX_PLAYER_SCALE, nearbyPlayers));
-        int alive = cleanupTracked(spawnerLocation.locationKey());
         if (alive >= desired || countNearbyMobs(origin, definition.radiusMeters(), definition.maxNearbyMobs()) >= definition.maxNearbyMobs()) {
             return false;
         }
@@ -765,8 +766,7 @@ public class MobSpawnerService {
         }
         MobInstance instance = mobService.spawn(entry.mobId(), entry.level(), spawnLocation);
         if (instance != null) {
-            spawnedByLocation.computeIfAbsent(spawnerLocation.locationKey(), key -> new HashSet<>())
-                    .add(instance.instanceId());
+            spawnedByLocation.computeIfAbsent(locationKey, key -> new HashSet<>()).add(instance.instanceId());
         }
         return false;
     }
@@ -847,6 +847,34 @@ public class MobSpawnerService {
             }
         }
         return count;
+    }
+
+    /**
+     * 昼夜の候補が交代する狩場で、前の時間帯の Mob を除去します。
+     * ダメージを受けて交戦中の個体は残します。
+     *
+     * @param locationKey スポナーの配置キー
+     * @param definition スポナーの定義
+     * @param candidates 現在の出現候補
+     */
+    private void removeOutOfTimeMobs(@NotNull String locationKey, @NotNull MobSpawnerDefinition definition,
+                                    @NotNull List<MobSpawnerEntry> candidates) {
+        if (candidates.size() == definition.spawnMobs().size()
+                || candidates.stream().noneMatch(entry -> entry.timeOfDay() != null)) {
+            return;
+        }
+        for (UUID id : spawnedByLocation.getOrDefault(locationKey, Set.of())) {
+            MobInstance instance = mobService.getInstance(id);
+            if (instance == null) continue;
+            MobState state = instance.state();
+            if ((state == MobState.COMBAT || state == MobState.AGGRO)
+                    && instance.currentHealth() < instance.maxHealth()) continue;
+            String mobId = instance.template().id();
+            if (definition.spawnMobs().stream().anyMatch(entry -> entry.mobId().equals(mobId))
+                    && candidates.stream().noneMatch(entry -> entry.mobId().equals(mobId))) {
+                mobService.destroy(id);
+            }
+        }
     }
 
     private int cleanupTracked(@NotNull String locationKey) {

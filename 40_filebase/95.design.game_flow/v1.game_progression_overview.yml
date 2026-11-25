@@ -6,19 +6,19 @@ type: "GAME_FLOW"
 id: "game_progression_overview"
 name: "ゲーム進行の全体フロー"
 icon: "MAP"
-description: "横の主線は初心者ガイドの案内順。枝はその時期に出会う敵や獲得しうる品・報酬を示す。第1章の6手順は順不同で、第2章の依頼も案内前に進められる。"
+description: "横の主線は初心者ガイドの案内順。枝はその時期に出会う敵や獲得しうる品・報酬を示す。第1章の6手順は順不同。第2章の昼と夜の討伐依頼は、案内前でも好きな順で進められる。"
 nodes:
   - { id: action, role: action, label: "ゲーム開始", x: 0, y: 0 }
   - id: chapter_1_clear
     ref: game_flow:beginner_onboarding_chapter_1
     label: "第1章クリア"
-    note: "ガイドの6手順を達成した直後。主手に簡素な武器を装備済み。バンドルの中身は消費状況による。章の達成報酬はメールで届き、この時点では未受取。"
+    note: "昼のグラスボアか夜のナイトボーンを1体倒し、ガイドの全6手順を達成した直後。主手に簡素な武器を装備済み。バンドルの中身は消費状況による。章の達成報酬はメールで届き、この時点では未受取。"
     x: 740
     y: 0
   - id: chapter_2_clear
     ref: game_flow:beginner_onboarding_chapter_2
     label: "第2章クリア"
-    note: "受注後にグラスボアを10体討伐し、依頼報酬を受取済み。討伐ドロップは抽選。第1章の達成報酬の受取は任意。"
+    note: "受注後にグラスボアとナイトボーンを各10体討伐し、両方の依頼報酬を受取済み。討伐ドロップは抽選。第1章の達成報酬の受取は任意。"
     x: 1180
     y: 0
   - id: chapter_3_clear
@@ -34,12 +34,12 @@ nodes:
     y: -210
   - id: chapter_2_build
     ref: progression_preset:adventurer_chapter_2_clear
-    note: "冒険者。Lv.1のグラスボアを単独で討伐した場合の想定はプレイヤーLv.1・職業Lv.4。主手は簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
+    note: "冒険者。両依頼をLv.1の敵で単独達成した場合の想定はプレイヤーLv.1・職業Lv.6。主手は簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
     x: 1180
     y: -210
   - id: chapter_3_build
     ref: progression_preset:adventurer_chapter_3_clear
-    note: "第2章から追加討伐なしの想定は、冒険者でプレイヤーLv.1・職業Lv.4。主手に簡素な武器を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
+    note: "第2章から追加討伐なしの想定は、冒険者でプレイヤーLv.1・職業Lv.6。主手に簡素な武器を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
     x: 1540
     y: -210
 
@@ -67,6 +67,12 @@ nodes:
     label: "アルネリア・グラスボア"
     note: "アルネリア始まりの島で昼に出現する。討伐経験値の基礎値はLv.1～3で順に8・16・24。素材3種は個別の抽選で、幸運とドロップ率増加の補正がかかる。共通ドロップは強化・支援の各枠を抽選する。各品の％は設定値。"
     x: 450
+    y: 210
+  - id: nightbone
+    ref: "mob:arneria_nightbone"
+    label: "アルネリア・ナイトボーン"
+    note: "アルネリア始まりの島で夜に出現する。剣で攻撃するスケルトン。討伐経験値の基礎値はLv.1～3で順に8・16・24。共通ドロップはグラスボアと同じ強化・支援の各枠を抽選する。"
+    x: 715
     y: 210
   - { id: grassboar_fur, ref: "item:10a00002", label: "グラスボアの毛皮 ×1（35%）", x: 0, y: 435 }
   - { id: grassboar_meat, ref: "item:10a00001", label: "グラスボア肉 ×2～3（80%）", x: 185, y: 435 }
@@ -103,7 +109,7 @@ nodes:
   - { id: chapter_1_mana_potions, ref: "item:30a00035", label: "ヴェルディアMP回復ポーション【中】 ×10", x: 1300, y: -430 }
 
   # 第2章の依頼報酬
-  - { id: chapter_2_currency, label: "75ゴールド・基礎経験値120", note: "グラスボア討伐依頼の確定報酬。", x: 1000, y: 243, width: 160 }
+  - { id: chapter_2_currency, label: "150ゴールド・基礎経験値240", note: "各討伐依頼の確定報酬を合算。どちらも75ゴールドと基礎経験値120。", x: 1000, y: 243, width: 168 }
   - { id: chapter_2_health_potions, ref: "item:30a00002", label: "回復ポーション【小】 ×2", x: 1180, y: 210 }
   - { id: chapter_2_mana_potions, ref: "item:30a00003", label: "マナポーション【小】 ×1", x: 1360, y: 210 }
   - { id: chapter_2_boar_skewers, ref: "item:30a00005", label: "夜香草のグラスボア串 ×2", x: 1540, y: 210 }
@@ -112,7 +118,7 @@ nodes:
   - id: astral_edge
     ref: skill:adventurer_astral_edge
     label: "アストラルエッジ Lv.1"
-    note: "初回習得でスキルジェムの原石(無印)を1個使う。習得・設定は解放前に済ませても達成。解放後の発動成功でクリアする。グラスボアは発動練習の目安。"
+    note: "初回習得でスキルジェムの原石(無印)を1個使う。習得・設定は解放前に済ませても達成。解放後の発動成功でクリアする。昼はグラスボア、夜はナイトボーンを相手に発動を練習できる。"
     x: 1360
     y: -210
 edges:
@@ -139,13 +145,17 @@ edges:
   - { from: login_bonus, to: friday_freya_orbs, fromPort: bottom, toPort: top, label: "金曜の追加報酬" }
 
   - { from: action, to: starter_weapon, fromPort: bottom, toPort: top, label: "雑貨店で20G" }
-  - { from: starter_weapon, to: grassboar, fromPort: right, toPort: left, label: "第1章中に1体", note: "ガイドが示す装備と討伐の流れ。第1章の手順は順不同で達成できる。" }
-  - { from: chapter_1_clear, to: grassboar, fromPort: bottom, toPort: right, label: "第2章中に10体", note: "討伐依頼の受注後からカウントする。" }
+  - { from: starter_weapon, to: grassboar, fromPort: right, toPort: left, label: "昼に1体", note: "第1章では昼・夜のうちどちらか1体を討伐する。ガイドの6手順は順不同。" }
+  - { from: starter_weapon, to: nightbone, fromPort: bottom, toPort: left, label: "夜に1体", note: "第1章では昼・夜のうちどちらか1体を討伐する。" }
+  - { from: chapter_1_clear, to: grassboar, fromPort: bottom, toPort: right, label: "第2章で昼に10体", note: "討伐依頼の受注後からカウントする。" }
+  - { from: chapter_1_clear, to: nightbone, fromPort: bottom, toPort: top, label: "第2章で夜に10体", note: "討伐依頼の受注後からカウントする。" }
   - { from: grassboar, to: grassboar_fur, fromPort: bottom, toPort: top }
   - { from: grassboar, to: grassboar_meat, fromPort: bottom, toPort: top, label: "素材ドロップ（抽選）" }
   - { from: grassboar, to: boar_fang, fromPort: bottom, toPort: top }
   - { from: grassboar, to: enhancement_drops, fromPort: bottom, toPort: top }
   - { from: grassboar, to: support_drops, fromPort: bottom, toPort: top }
+  - { from: nightbone, to: enhancement_drops, fromPort: bottom, toPort: top }
+  - { from: nightbone, to: support_drops, fromPort: bottom, toPort: top }
   - { from: enhancement_drops, to: drop_tyr_orb, fromPort: bottom, toPort: top }
   - { from: enhancement_drops, to: drop_aegis_orb, fromPort: bottom, toPort: top }
   - { from: enhancement_drops, to: drop_freya_orb, fromPort: bottom, toPort: top }
@@ -159,7 +169,7 @@ edges:
   - { from: chapter_1_rewards, to: chapter_1_mana_potions, fromPort: top, toPort: bottom }
 
   - { from: chapter_2_clear, to: chapter_2_currency, fromPort: bottom, toPort: top }
-  - { from: chapter_2_clear, to: chapter_2_health_potions, fromPort: bottom, toPort: top, label: "討伐依頼の報酬" }
+  - { from: chapter_2_clear, to: chapter_2_health_potions, fromPort: bottom, toPort: top, label: "グラスボア討伐報酬" }
   - { from: chapter_2_clear, to: chapter_2_mana_potions, fromPort: bottom, toPort: top }
   - { from: chapter_2_clear, to: chapter_2_boar_skewers, fromPort: bottom, toPort: top }
 

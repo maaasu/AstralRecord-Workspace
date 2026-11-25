@@ -568,7 +568,7 @@ class GuideServiceTest {
         fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, "quest");
         assertTrue(fixture.service.isStepCompleted(accountId, secondChapter.id(), "accept"));
         verifyNoInteractions(fixture.messages);
-        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_grassboar");
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, GuideService.NIGHTBONE_MOB_ID);
         assertEquals(1, fixture.service.tutorialCompletedStepCount(accountId));
         assertEquals("open_menu", fixture.service.tutorialStep(accountId));
         fixture.service.recordCondition(player, GuideConditionType.SHOP_PURCHASED, "nox_weapon");
@@ -627,6 +627,8 @@ class GuideServiceTest {
 
         fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, GuideService.GRASSBOAR_QUEST_ID);
         fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID);
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, GuideService.NIGHTBONE_QUEST_ID);
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.NIGHTBONE_QUEST_ID);
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
         fixture.asyncTasks.getFirst().run();
 
@@ -667,6 +669,10 @@ class GuideServiceTest {
         fixture.service.reconcileThirdChapterSkillProgress(player, true);
         assertEquals(0, fixture.service.completedStepCount(accountId, third));
 
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, GuideService.NIGHTBONE_QUEST_ID);
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.NIGHTBONE_QUEST_ID);
+        assertFalse(fixture.service.isThirdChapterUnlocked(accountId));
+        assertEquals(0, fixture.service.completedStepCount(accountId, third));
         fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID);
         fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID);
 
@@ -676,6 +682,30 @@ class GuideServiceTest {
             "/guide", "Third", "cast_astral_edge");
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
         assertTrue(fixture.service.isGuideCompleted(accountId, third));
+    }
+
+    /** 前の版ですでに始めた章は、手前の章に手順が増えた場合も続けられます。 */
+    @Test
+    void savedProgressKeepsAnAlreadyStartedChapterUnlockedWhenPrecedingStepsAreAdded() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        String skillId = "adventurer_astral_edge";
+        GuideEntry second = secondChapter();
+        GuideEntry third = thirdChapter(skillId);
+        fixture.service.replaceEntrySnapshot(List.of(second, third));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(Set.of(
+            new GuideStepKey(second.id(), "accept_grassboar_quest"),
+            new GuideStepKey(second.id(), "report_grassboar_quest"),
+            new GuideStepKey(third.id(), "learn_astral_edge")
+        ));
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+
+        assertFalse(fixture.service.isGuideCompleted(accountId, second));
+        assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
+        fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
+        assertTrue(fixture.service.isStepCompleted(accountId, third.id(), "cast_astral_edge"));
     }
 
     /** 実リング枠に大文字の習得個体IDを登録したプリセットを選択した時だけ、登録手順が進みます。 */
@@ -1250,7 +1280,9 @@ class GuideServiceTest {
                 tutorialStep("open_initial_bundle", GuideConditionType.BUNDLE_OPENED, "50a00001"),
                 tutorialStep("buy_starter_weapon", GuideConditionType.SHOP_PURCHASED, "nox_weapon"),
                 tutorialStep("equip_starter_weapon", GuideConditionType.ITEM_EQUIPPED, "20a00001"),
-                tutorialStep("defeat_grassboar", GuideConditionType.MOB_DEFEATED, "midgard_grassboar")
+                new GuideStep("defeat_grassboar", "defeat_grassboar", List.of(),
+                    new GuideCondition(GuideConditionType.MOB_DEFEATED, null,
+                        List.of(GuideService.GRASSBOAR_MOB_ID, GuideService.NIGHTBONE_MOB_ID), null), null)
             ));
     }
 
@@ -1262,7 +1294,9 @@ class GuideServiceTest {
     private static GuideEntry secondChapter() {
         return new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 20, "Second", null, null, List.of(
             tutorialStep("accept_grassboar_quest", GuideConditionType.QUEST_ACCEPTED, GuideService.GRASSBOAR_QUEST_ID),
-            tutorialStep("report_grassboar_quest", GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID)
+            tutorialStep("report_grassboar_quest", GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID),
+            tutorialStep("accept_nightbone_quest", GuideConditionType.QUEST_ACCEPTED, GuideService.NIGHTBONE_QUEST_ID),
+            tutorialStep("report_nightbone_quest", GuideConditionType.QUEST_COMPLETED, GuideService.NIGHTBONE_QUEST_ID)
         ));
     }
 

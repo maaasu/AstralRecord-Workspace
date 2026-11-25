@@ -4,51 +4,80 @@
 schemaVersion: 1
 type: GAME_FLOW
 id: beginner_onboarding_chapter_2
-name: "第2章 村長の討伐依頼を達成しよう"
+name: "第2章 村長の討伐依頼を両方達成しよう"
 icon: COMPASS
-description: "第1章後の案内順。ガイドは受注と報告を記録し、討伐数はクエストの進捗で確認する。"
+description: "昼と夜の討伐依頼は同時に受注でき、進める順番は自由。ガイドは各依頼の受注と報告を記録し、討伐数はクエストの進捗に表示する。"
 nodes:
   - id: visit_village_elder
     ref: mob:village_elder
     label: "村長マルクス（NPC）"
     note: "ガイドの受注手順から場所を表示できる。村長に話しかけると「村長の依頼」が開く。"
     x: 0
-    y: 0
+    y: 112
   - id: accept_grassboar_quest
     icon: COMPASS
     role: action
     label: "グラスボア討伐依頼を受ける"
-    note: "掲示されている依頼を受ける。受注が完了するとガイドの最初の手順を達成する。"
+    note: "掲示されている依頼を受ける。受注が完了するとガイドに記録する。"
     x: 232
     y: 0
   - id: defeat_grassboars
     ref: mob:midgard_grassboar
     label: "グラスボアを10体倒す"
-    note: "アルネリア始まりの島で、受注後の討伐が数えられる。クエストの進捗で残りの討伐数を確認する。"
+    note: "昼のアルネリア始まりの島に出現する。受注後の討伐が数えられる。クエストの進捗で残りの討伐数を確認する。"
     x: 464
     y: 0
   - id: report_grassboar_quest
     ref: mob:village_elder
     label: "村長マルクスに報告する"
     note: "10体の討伐後、ガイドから村長の場所を確認し、村長に報告する。"
+    x: 696
+    y: 0
+  - id: accept_nightbone_quest
+    icon: SKELETON_SKULL
+    role: action
+    label: "ナイトボーン討伐依頼を受ける"
+    note: "村長の依頼から受ける。グラスボア討伐依頼と同時に受注できる。"
+    x: 232
+    y: 224
+  - id: defeat_nightbones
+    ref: mob:arneria_nightbone
+    label: "ナイトボーンを10体倒す"
+    note: "夜のアルネリア始まりの島に出現する。受注後の討伐が数えられる。"
     x: 464
-    y: 172
+    y: 224
+  - id: report_nightbone_quest
+    ref: mob:village_elder
+    label: "村長マルクスに報告する"
+    note: "10体の討伐後、村長にナイトボーン討伐依頼を報告する。"
+    x: 696
+    y: 224
   - id: chapter_clear
     ref: guide:beginner_grassboar_hunt
     label: "第2章クリア"
-    note: "報告とクエスト報酬の付与が完了するとガイドの2手順が揃う。"
-    x: 232
-    y: 172
+    note: "両方の依頼を報告して報酬を受け取ると、ガイドの4手順がそろう。"
+    x: 928
+    y: 112
   - id: quest_rewards
     icon: CHEST
-    label: "クエスト報酬"
+    label: "グラスボア討伐報酬"
     note: "経験値120、75ゴールド、回復ポーション【小】2個、マナポーション【小】1個、夜香草のグラスボア串2個。"
-    x: 232
-    y: 344
+    x: 696
+    y: -172
+  - id: nightbone_quest_rewards
+    icon: CHEST
+    label: "ナイトボーン討伐報酬"
+    note: "経験値120、75ゴールド。"
+    x: 696
+    y: 396
 edges:
   - from: visit_village_elder
     to: accept_grassboar_quest
-    fromPort: right
+    fromPort: top
+    toPort: left
+  - from: visit_village_elder
+    to: accept_nightbone_quest
+    fromPort: bottom
     toPort: left
   - from: accept_grassboar_quest
     to: defeat_grassboars
@@ -56,13 +85,29 @@ edges:
     toPort: left
   - from: defeat_grassboars
     to: report_grassboar_quest
-    fromPort: bottom
-    toPort: top
+    fromPort: right
+    toPort: left
+  - from: accept_nightbone_quest
+    to: defeat_nightbones
+    fromPort: right
+    toPort: left
+  - from: defeat_nightbones
+    to: report_nightbone_quest
+    fromPort: right
+    toPort: left
   - from: report_grassboar_quest
     to: chapter_clear
-    fromPort: left
-    toPort: right
-  - from: quest_rewards
+    fromPort: right
+    toPort: top
+  - from: report_nightbone_quest
     to: chapter_clear
+    fromPort: right
+    toPort: bottom
+  - from: report_grassboar_quest
+    to: quest_rewards
     fromPort: top
     toPort: bottom
+  - from: report_nightbone_quest
+    to: nightbone_quest_rewards
+    fromPort: bottom
+    toPort: top
