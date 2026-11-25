@@ -11,7 +11,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * ワールド切り替え時に現在ワールド名のタイトル表示を行います。
+ * ワールド切り替え時のタイトル表示とプレイヤー地域の同期を担当します。
  */
 public final class WorldChangeTitleEventHandler extends AbstractEventHandler {
 
@@ -33,7 +33,7 @@ public final class WorldChangeTitleEventHandler extends AbstractEventHandler {
     }
 
     /**
-     * ワールド移動タイトルを表示し、プレイヤー地域を移動先ワールド種別へ同期します。
+     * 移動先に応じてタイトル表示を処理し、挑戦インスタンスに入った場合もプレイヤー地域を同期します。
      *
      * @param event ワールド移動イベント
      */
