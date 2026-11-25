@@ -98,8 +98,7 @@ public final class ChallengeCountdownPresentation implements Listener {
         TextColor color = TextColor.color(boss ? 0xF3C970 : 0x71E1DA);
         Component title;
         Component subtitle = Component.text(normalizedName, color);
-        boolean mapReady = mapFrame != null && !Component.empty().equals(mapFrame);
-        boolean entryVisible = javaPack && entryPack && (boss || seconds == 0 || mapReady);
+        boolean entryVisible = javaPack && entryPack;
         if (entryVisible) {
             title = entryTitle(boss, seconds, mapFrame);
             subtitle = Component.text(fontName(normalizedName), color).font(JAVA_NAME_FONT);
@@ -136,7 +135,7 @@ public final class ChallengeCountdownPresentation implements Listener {
         int glyph = (boss ? ENTRY_BOSS_BASE : ENTRY_DUNGEON_BASE) + seconds;
         Component plaque = Component.text(Character.toString(glyph), NamedTextColor.WHITE)
                 .font(ENTRY_FONT).shadowColor(ShadowColor.none());
-        if (!boss && seconds > 0 && mapFrame != null) {
+        if (!boss && seconds > 0 && mapFrame != null && !Component.empty().equals(mapFrame)) {
             return plaque.append(MAP_LEFT).append(mapFrame.font(ENTRY_MAP_FONT)).append(MAP_RIGHT);
         }
         return plaque.append(PLAQUE_RIGHT);

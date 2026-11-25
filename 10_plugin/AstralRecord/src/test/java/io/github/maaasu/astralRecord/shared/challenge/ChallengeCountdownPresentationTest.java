@@ -65,10 +65,10 @@ class ChallengeCountdownPresentationTest {
     }
 
     /**
-     * 対応済みのJava版は一回のタイトルで図を送り、未準備・旧版・統合版では既存の字形を使う。
+     * 対応済みのJava版は一回のタイトルで図を送り、図が未準備の場合は数字の位置を保つ。
      */
     @Test
-    void gatesCombinedTitleOnJavaEntryAndAReadyMap() {
+    void usesTheSamePlaqueWithOrWithoutTheMapOnSupportedJava() {
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.getLocation()).thenReturn(new Location(null, 0, 0, 0));
@@ -91,8 +91,16 @@ class ChallengeCountdownPresentationTest {
         clearInvocations(player);
         ChallengeCountdownPresentation.show(player, "石の遺跡", false, 3, true, false, true, null);
         verify(player).showTitle(shown.capture());
-        assertEquals(Key.key("astralrecord:challenge_countdown"), shown.getValue().title().font());
-        assertEquals(Duration.ofSeconds(1), shown.getValue().times().stay());
+        Title noMap = shown.getValue();
+        assertEquals(title.title().children(java.util.List.of()), noMap.title().children(java.util.List.of()));
+        assertEquals(1, noMap.title().children().size());
+        assertEquals(title.subtitle(), noMap.subtitle());
+        assertEquals(title.times(), noMap.times());
+
+        clearInvocations(player);
+        ChallengeCountdownPresentation.show(player, "石の遺跡", false, 3, true, false, true, Component.empty());
+        verify(player).showTitle(shown.capture());
+        assertEquals(noMap, shown.getValue());
 
         clearInvocations(player);
         ChallengeCountdownPresentation.show(player, "石の遺跡", false, 3, true, false, false, map);
