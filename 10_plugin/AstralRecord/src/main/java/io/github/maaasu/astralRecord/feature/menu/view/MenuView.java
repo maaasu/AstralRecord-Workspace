@@ -451,7 +451,7 @@ public class MenuView {
         if (chapterList && astPlayer != null && guideService.isThirdChapterUnlocked(accountId)) {
             guideService.reconcileThirdChapterSkillProgress(astPlayer, false);
         }
-        String holderId = chapterList ? GuideScreenView.CHAPTER_LIST : overview && completed >= 0 ? null : contentId;
+        String holderId = chapterList ? GuideScreenView.CHAPTER_LIST : contentId;
         String title = chapterList ? "チャプター一覧"
             : GuideScreenView.title(overview, contentId, completed, guideService.getById(GuideService.INITIAL_GUIDE_ID));
         Inventory inventory = Bukkit.createInventory(
