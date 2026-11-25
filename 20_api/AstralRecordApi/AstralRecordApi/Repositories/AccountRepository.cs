@@ -258,10 +258,11 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             throw new AccountCloneConflictException("TARGET_CHANGED", "The target account no longer exists.");
         if (target is not null) await EnsureAuditProjectedBeforeDeleteAsync(target.Uuid);
 
-        var sourceGuideReward = await dbContext.AccountGuideCompletionRewards.AsNoTracking()
-            .SingleOrDefaultAsync(reward => reward.AccountId == source.Uuid);
-        var targetGuideReward = target is null ? null : await dbContext.AccountGuideCompletionRewards.AsNoTracking()
-            .SingleOrDefaultAsync(reward => reward.AccountId == target.Uuid);
+        var sourceAndTargetIds = target is null ? new[] { source.Uuid } : new[] { source.Uuid, target.Uuid };
+        var guideRewards = await dbContext.AccountGuideCompletionRewards.AsNoTracking()
+            .Where(reward => sourceAndTargetIds.Contains(reward.AccountId))
+            .OrderByDescending(reward => reward.AccountId == source.Uuid)
+            .ToListAsync();
 
         var now = DateTime.UtcNow;
         var targetWasActive = target?.IsActive == true;
@@ -311,16 +312,16 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
 
         await dbContext.Accounts.AddAsync(clonedAccount);
         await CloneOwnedPlayerDataAsync(source, clonedAccount, now, request.CreatedBy);
-        var inheritedGuideReward = sourceGuideReward ?? targetGuideReward;
-        if (inheritedGuideReward is not null)
+        foreach (var inheritedGuideReward in guideRewards.DistinctBy(reward => reward.GuideId))
         {
             dbContext.AccountGuideCompletionRewards.Add(new AccountGuideCompletionRewardEntity
             {
                 AccountId = clonedAccount.Uuid,
+                GuideId = inheritedGuideReward.GuideId,
                 MailId = null,
                 ClaimedAt = inheritedGuideReward.ClaimedAt,
                 ClaimedBy = inheritedGuideReward.ClaimedBy,
-                InheritedFromAccountId = sourceGuideReward is not null ? source.Uuid : target!.Uuid,
+                InheritedFromAccountId = inheritedGuideReward.AccountId,
             });
         }
 

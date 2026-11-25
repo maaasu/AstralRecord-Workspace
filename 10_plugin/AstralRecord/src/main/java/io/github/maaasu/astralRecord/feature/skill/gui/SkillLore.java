@@ -112,7 +112,7 @@ public final class SkillLore {
     ) {
         Integer variant = itemId == null ? null : GEM_VARIANTS.get(itemId);
         return row(Component.text(BULLET, LABEL).insertion(
-            variant == null ? MATERIAL_MARKER : GEM_MARKER + variant
+            variant != null ? GEM_MARKER + variant : itemId == null ? MATERIAL_MARKER : MATERIAL_MARKER + ":" + itemId
         ), label, value);
     }
 
@@ -170,7 +170,7 @@ public final class SkillLore {
     ) {
         String marker = line.insertion();
         Component selected = null;
-        if (MATERIAL_MARKER.equals(marker)) {
+        if (MATERIAL_MARKER.equals(marker) || marker != null && marker.startsWith(MATERIAL_MARKER + ":")) {
             selected = materialGlyph;
         } else if (marker != null && marker.startsWith(GEM_MARKER)
             && marker.length() == GEM_MARKER.length() + 1) {

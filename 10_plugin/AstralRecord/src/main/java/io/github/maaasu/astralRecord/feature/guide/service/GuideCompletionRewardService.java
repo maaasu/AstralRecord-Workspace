@@ -2,6 +2,7 @@ package io.github.maaasu.astralRecord.feature.guide.service;
 
 import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideCompletionRewardStatus;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideRewards;
 import io.github.maaasu.astralRecord.feature.guide.repository.GuideCompletionRewardRepository;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventorySaveCoordinator;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
@@ -12,6 +13,10 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.concurrent.CompletionException;
@@ -20,20 +25,20 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** 保存済みガイド進捗を使って、全達成報酬の表示と一度だけの受取を調整します。 */
+/** 保存済みガイド進捗を使って、章ごとの達成報酬の表示と一度だけの受取を調整します。 */
 public final class GuideCompletionRewardService {
     private final AstralRecord plugin;
     private final GuideService guideService;
     private final InventorySaveCoordinator saveCoordinator;
     private final GuideCompletionRewardRepository repository;
     private final PlayerMessageService messages;
-    private final ConcurrentMap<UUID, GuideCompletionRewardStatus> statuses = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, Map<String, GuideCompletionRewardStatus>> statuses = new ConcurrentHashMap<>();
     private final ConcurrentMap<UUID, CopyOnWriteArrayList<Runnable>> refreshCallbacks = new ConcurrentHashMap<>();
     private final ConcurrentMap<UUID, Object> refreshInFlight = new ConcurrentHashMap<>();
     private final ConcurrentMap<UUID, Object> claimInFlight = new ConcurrentHashMap<>();
-    private final ConcurrentMap<UUID, UUID> unresolvedRewardBoundaries = new ConcurrentHashMap<>();
-    private final java.util.Set<UUID> announcementRequested = ConcurrentHashMap.newKeySet();
-    private final java.util.Set<UUID> announced = ConcurrentHashMap.newKeySet();
+    private final ConcurrentMap<UUID, RewardBoundary> unresolvedRewardBoundaries = new ConcurrentHashMap<>();
+    private final Set<UUID> announcementRequested = ConcurrentHashMap.newKeySet();
+    private final ConcurrentMap<UUID, Set<String>> announced = new ConcurrentHashMap<>();
     private Consumer<UUID> rewardMailCreatedListener = accountId -> { };
 
     /**
@@ -70,84 +75,116 @@ public final class GuideCompletionRewardService {
     public void refresh(@NotNull Player player, boolean announce, @NotNull Runnable onChanged) {
         AstPlayer session = AstPlayerCache.get(player);
         UUID accountId = session == null ? null : session.getAccount().getUuid();
-        if (accountId == null || !guideService.isProgressLoaded(accountId)
-            || !guideService.isFirstChapterCompleted(accountId)) {
-            if (accountId != null) statuses.remove(accountId);
+        if (accountId == null || !guideService.isProgressLoaded(accountId)) {
+            onChanged.run();
+            return;
+        }
+        List<String> guideIds = completedRewardGuides(accountId);
+        RewardBoundary recovery = unresolvedRewardBoundaries.get(accountId);
+        if (guideIds.isEmpty() && recovery == null) {
+            statuses.remove(accountId);
             onChanged.run();
             return;
         }
         refreshCallbacks.computeIfAbsent(accountId, ignored -> new CopyOnWriteArrayList<>()).add(onChanged);
         if (announce) announcementRequested.add(accountId);
-        // A claim already owns the account lane. Its result will satisfy the queued redraws.
         if (claimInFlight.containsKey(accountId)) return;
         Object token = new Object();
         if (refreshInFlight.putIfAbsent(accountId, token) != null) return;
-        UUID recoveryToken = unresolvedRewardBoundaries.get(accountId);
-        UUID operationId = recoveryToken == null ? UUID.randomUUID() : recoveryToken;
+
+        RewardBoundary boundary = recovery == null ? new RewardBoundary(UUID.randomUUID(), List.of()) : recovery;
         AtomicBoolean operationStarted = new AtomicBoolean();
-        if (recoveryToken == null) unresolvedRewardBoundaries.put(accountId, operationId);
-        var lookup = recoveryToken == null
-            ? saveCoordinator.executeExclusiveAfterSave(accountId, operationId, ignored -> {
+        if (recovery == null) unresolvedRewardBoundaries.put(accountId, boundary);
+        var lookup = recovery == null
+            ? saveCoordinator.executeExclusiveAfterSave(accountId, boundary.operationId(), ignored -> {
                 operationStarted.set(true);
-                // A failed GET cannot change player state and must not strand an external boundary.
-                try {
-                    return repository.find(accountId);
-                } catch (RuntimeException failure) {
-                    return null;
-                }
+                return findStatuses(accountId, guideIds, List.of());
             })
-            : saveCoordinator.executeExclusiveAfterSaveRecovery(accountId, recoveryToken, ignored -> {
+            : saveCoordinator.executeExclusiveAfterSaveRecovery(accountId, boundary.operationId(), ignored -> {
                 operationStarted.set(true);
-                return repository.find(accountId);
+                return findStatuses(accountId, guideIds, boundary.guideIds());
             });
-        lookup
-            .whenComplete((status, error) -> plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (!refreshInFlight.remove(accountId, token)) return;
-                if (error == null || !operationStarted.get()) {
-                    unresolvedRewardBoundaries.remove(accountId, operationId);
+        lookup.whenComplete((found, error) -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!refreshInFlight.remove(accountId, token)) return;
+            if (error == null || recovery == null && !operationStarted.get()) {
+                unresolvedRewardBoundaries.remove(accountId, boundary);
+            }
+            if (error == null && sameSession(player, session, accountId)) {
+                statuses.put(accountId, found);
+                // 照会中に別の章をクリアした場合は、保存後にその章も照会する。
+                if (!guideIds.containsAll(completedRewardGuides(accountId))) {
+                    refresh(player, false, () -> { });
+                    return;
                 }
-                if (error == null && status != null && sameSession(player, session, accountId)
-                    && guideService.isFirstChapterCompleted(accountId)) {
-                    statuses.put(accountId, status);
-                    if (announcementRequested.remove(accountId) && canClaim(status)
-                        && announced.add(accountId)) {
-                        messages.send(player, PlayerMsgId.P_5220);
-                    }
-                } else {
-                    statuses.remove(accountId);
-                    announcementRequested.remove(accountId);
+                if (announcementRequested.remove(accountId)) {
+                    Set<String> sent = announced.computeIfAbsent(accountId, ignored -> ConcurrentHashMap.newKeySet());
+                    found.forEach((guideId, status) -> {
+                        if (canClaim(status) && sent.add(guideId)) messages.send(player, PlayerMsgId.P_5220);
+                    });
                 }
-                var callbacks = refreshCallbacks.remove(accountId);
-                if (callbacks != null) callbacks.forEach(Runnable::run);
-            }));
+            } else {
+                statuses.remove(accountId);
+                announcementRequested.remove(accountId);
+            }
+            redrawWaiting(accountId);
+        }));
+    }
+
+    private @NotNull List<String> completedRewardGuides(@NotNull UUID accountId) {
+        return guideService.getAll().stream()
+            .filter(guide -> guide.rewards().configured() && guideService.isGuideCompleted(accountId, guide))
+            .map(guide -> guide.id()).toList();
+    }
+
+    private @NotNull Map<String, GuideCompletionRewardStatus> findStatuses(
+        @NotNull UUID accountId, @NotNull List<String> guideIds, @NotNull List<String> recoveryGuides
+    ) {
+        Map<String, GuideCompletionRewardStatus> found = new HashMap<>();
+        for (String guideId : recoveryGuides) found.put(guideId, repository.find(accountId, guideId));
+        for (String guideId : guideIds) {
+            if (found.containsKey(guideId)) continue;
+            try {
+                found.put(guideId, repository.find(accountId, guideId));
+            } catch (RuntimeException ignored) {
+                // GET の失敗で、アカウントの保存境界や他の章の表示を待たせない。
+            }
+        }
+        return Map.copyOf(found);
+    }
+
+    private void redrawWaiting(@NotNull UUID accountId) {
+        var callbacks = refreshCallbacks.remove(accountId);
+        if (callbacks != null) callbacks.forEach(Runnable::run);
     }
 
     /**
-     * 第1章が完了し、未受取で請求できる状態か確認します。
+     * 対象の章の永続化済み進捗と受取状態を確認します。
      *
      * @param accountId 対象アカウント
+     * @param guideId ガイド ID
      * @return ボタンを表示してよい場合 true
      */
-    public boolean canClaim(@Nullable UUID accountId) {
-        return accountId != null && guideService.isProgressLoaded(accountId)
-            && guideService.isFirstChapterCompleted(accountId)
-            && canClaim(statuses.get(accountId)) && !claimInFlight.containsKey(accountId)
-            && !refreshInFlight.containsKey(accountId) && !unresolvedRewardBoundaries.containsKey(accountId);
+    public boolean canClaim(@Nullable UUID accountId, @NotNull String guideId) {
+        var guide = guideService.getById(guideId);
+        return accountId != null && guide != null && guide.rewards().configured()
+            && guideService.isProgressLoaded(accountId) && guideService.isGuideCompleted(accountId, guide)
+            && canClaim(getCachedStatus(accountId, guideId));
     }
 
     /**
-     * 受取処理中や未解決境界を除き、取得済みの報酬状態だけを返します。通信は行いません。
+     * 受取処理中や未解決境界を除き、取得済みの章の報酬状態だけを返します。通信は行いません。
      *
      * @param accountId 対象アカウントUUID
+     * @param guideId ガイド ID
      * @return 表示に使える報酬状態。未取得・処理中の場合はnull
      */
-    public @Nullable GuideCompletionRewardStatus getCachedStatus(@NotNull UUID accountId) {
+    public @Nullable GuideCompletionRewardStatus getCachedStatus(@NotNull UUID accountId, @NotNull String guideId) {
         return claimInFlight.containsKey(accountId) || refreshInFlight.containsKey(accountId)
-            || unresolvedRewardBoundaries.containsKey(accountId) ? null : statuses.get(accountId);
+            || unresolvedRewardBoundaries.containsKey(accountId) ? null : statuses.getOrDefault(accountId, Map.of()).get(guideId);
     }
 
     /**
-     * 第1章の達成報酬メール発行時の表示キャッシュ無効化先を設定します。
+     * 章の達成報酬メール発行時の表示キャッシュ無効化先を設定します。
      *
      * @param listener 発行されたメールを所有するアカウントUUIDを受け取る処理
      */
@@ -161,22 +198,25 @@ public final class GuideCompletionRewardService {
      * {@code onChanged} は主スレッドで呼びます。
      *
      * @param player 対象プレイヤー
+     * @param guideId 受け取る報酬のガイド ID
+     * @param expectedRewards プレイヤーに表示した報酬内容
      * @param onChanged 状態更新後の再描画
      */
-    public void claim(@NotNull Player player, @NotNull Runnable onChanged) {
+    public void claim(@NotNull Player player, @NotNull String guideId,
+                      @NotNull GuideRewards expectedRewards, @NotNull Runnable onChanged) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         UUID accountId = astPlayer == null ? null : astPlayer.getAccount().getUuid();
-        if (accountId == null || !canClaim(accountId)) return;
+        if (accountId == null || !canClaim(accountId, guideId)) return;
         Object token = new Object();
         if (claimInFlight.putIfAbsent(accountId, token) != null) return;
         UUID updatedBy = astPlayer.getUser().getUuid();
-        UUID operationId = UUID.randomUUID();
+        RewardBoundary boundary = new RewardBoundary(UUID.randomUUID(), List.of(guideId));
         AtomicBoolean operationStarted = new AtomicBoolean();
-        unresolvedRewardBoundaries.put(accountId, operationId);
-        saveCoordinator.executeExclusiveAfterSave(accountId, operationId, ignored -> {
+        unresolvedRewardBoundaries.put(accountId, boundary);
+        saveCoordinator.executeExclusiveAfterSave(accountId, boundary.operationId(), ignored -> {
             operationStarted.set(true);
             try {
-                return new ClaimOutcome(repository.claim(accountId, updatedBy), null);
+                return new ClaimOutcome(repository.claim(accountId, guideId, updatedBy, expectedRewards), null);
             } catch (RuntimeException failure) {
                 // The API only records the mail claim; it does not mutate the player-state snapshot.
                 return new ClaimOutcome(null, failure);
@@ -185,26 +225,34 @@ public final class GuideCompletionRewardService {
                 if (!claimInFlight.remove(accountId, token)
                     || !sameSession(player, astPlayer, accountId)) return;
                 if (error == null || !operationStarted.get()) {
-                    unresolvedRewardBoundaries.remove(accountId, operationId);
+                    unresolvedRewardBoundaries.remove(accountId, boundary);
                 }
                 if (error == null && outcome != null && outcome.status() != null && outcome.status().claimed()) {
-                    statuses.put(accountId, outcome.status());
+                    statuses.compute(accountId, (ignored, previous) -> {
+                        var updated = new HashMap<>(previous == null ? Map.<String, GuideCompletionRewardStatus>of() : previous);
+                        updated.put(guideId, outcome.status());
+                        return Map.copyOf(updated);
+                    });
                     rewardMailCreatedListener.accept(accountId);
                     messages.send(player, PlayerMsgId.P_5221);
                     onChanged.run();
-                    var callbacks = refreshCallbacks.remove(accountId);
-                    if (callbacks != null) callbacks.forEach(Runnable::run);
+                    if (refreshCallbacks.containsKey(accountId)
+                        && !statuses.getOrDefault(accountId, Map.of()).keySet().containsAll(completedRewardGuides(accountId))) {
+                        refresh(player, false, () -> { });
+                    } else {
+                        redrawWaiting(accountId);
+                    }
                     return;
                 }
                 Throwable cause = error instanceof CompletionException completion ? completion.getCause() : error;
                 if (cause == null && outcome != null) cause = outcome.failure();
                 statuses.remove(accountId);
-                if (cause instanceof GuideCompletionRewardRepository.RewardUnavailableException) {
-                    messages.send(player, PlayerMsgId.P_5223);
+                if (cause instanceof GuideCompletionRewardRepository.RewardUnavailableException unavailable) {
+                    messages.send(player, unavailable.rewardsChanged() ? PlayerMsgId.P_5224 : PlayerMsgId.P_5223);
                     refresh(player, false, onChanged);
                 } else {
                     refresh(player, false, () -> {
-                        GuideCompletionRewardStatus checked = statuses.get(accountId);
+                        GuideCompletionRewardStatus checked = getCachedStatus(accountId, guideId);
                         if (checked != null && checked.claimed()) rewardMailCreatedListener.accept(accountId);
                         messages.send(player, checked != null && checked.claimed()
                             ? PlayerMsgId.P_5221 : PlayerMsgId.P_5222);
@@ -232,6 +280,9 @@ public final class GuideCompletionRewardService {
     private static boolean canClaim(@Nullable GuideCompletionRewardStatus status) {
         return status != null && status.configured() && status.allCompleted()
             && !status.claimed() && status.canClaim();
+    }
+
+    private record RewardBoundary(UUID operationId, List<String> guideIds) {
     }
 
     private record ClaimOutcome(

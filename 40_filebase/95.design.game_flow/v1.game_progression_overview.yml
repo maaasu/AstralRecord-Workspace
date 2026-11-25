@@ -94,7 +94,7 @@ nodes:
     ref: guide:beginner_onboarding
     icon: CHEST
     label: "ガイド達成報酬"
-    note: "第1章クリア後、報酬設定が有効なら1回だけ請求できる。図の報酬はAPI標準設定のメール添付品。"
+    note: "第1章クリア後に1回だけ請求できる。第1章ガイドで定義されたゴールドと3種類のアイテムがメールで届く。"
     x: 940
     y: -210
   - { id: chapter_1_gold, label: "3,000ゴールド", x: 760, y: -414 }

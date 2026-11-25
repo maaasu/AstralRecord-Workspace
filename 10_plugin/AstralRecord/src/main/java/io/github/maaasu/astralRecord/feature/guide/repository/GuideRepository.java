@@ -10,6 +10,7 @@ import io.github.maaasu.astralRecord.feature.guide.model.GuideActionType;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideCondition;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideRewards;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
 import io.github.maaasu.astralRecord.infrastructure.util.ApiRequestUtil;
@@ -131,8 +132,24 @@ public class GuideRepository {
             stringValue(obj, "title", id),
             nullableString(obj, "iconMaterial"),
             nullableString(obj, "summary"),
-            steps
+            steps,
+            rewards(obj)
         );
+    }
+
+    private @NotNull GuideRewards rewards(@NotNull JsonObject guide) {
+        JsonElement element = guide.get("rewards");
+        if (element == null || element.isJsonNull()) {
+            return GuideRewards.EMPTY;
+        }
+        JsonObject rewards = element.getAsJsonObject();
+        List<GuideRewards.Item> items = new ArrayList<>();
+        for (JsonElement entry : rewards.getAsJsonArray("items")) {
+            JsonObject item = entry.getAsJsonObject();
+            items.add(new GuideRewards.Item(item.get("itemId").getAsString(),
+                item.get("category").getAsString(), item.get("amount").getAsInt()));
+        }
+        return new GuideRewards(rewards.get("gold").getAsLong(), items);
     }
 
     private @NotNull List<GuideStep> steps(@NotNull JsonObject obj) {

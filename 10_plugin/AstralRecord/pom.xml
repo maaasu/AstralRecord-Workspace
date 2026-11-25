@@ -172,6 +172,11 @@
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
             </resource>
+            <resource>
+                <directory>${project.basedir}/../../50_resourcepack</directory>
+                <includes><include>item-models.json</include></includes>
+                <filtering>false</filtering>
+            </resource>
         </resources>
     </build>
 

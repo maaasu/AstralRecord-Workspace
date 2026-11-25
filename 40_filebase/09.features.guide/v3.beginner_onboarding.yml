@@ -8,11 +8,23 @@ displayOrder: 10
 title: "グラスボアを1体倒そう"
 iconMaterial: NETHER_STAR
 summary: "&7武器を用意して、アルネリア始まりの島でグラスボアを1体倒す。"
+rewards:
+  gold: 3000
+  items:
+    - itemId: { ref: "item:40a00011" }
+      category: orb
+      amount: 10
+    - itemId: { ref: "item:30a00032" }
+      category: consumable
+      amount: 10
+    - itemId: { ref: "item:30a00035" }
+      category: consumable
+      amount: 10
 steps:
   - id: open_menu
     text: "&fメインメニューを開く"
     details:
-      - "&7案内具を使ってメインメニューを開く。"
+      - "&7{item:20a00013}&7を使ってメインメニューを開く。"
     condition:
       type: MAIN_MENU_OPENED
   - id: receive_welcome_mail
@@ -27,17 +39,17 @@ steps:
       type: MAIL_RECEIVED
       targetId: welcome_mail
   - id: open_initial_bundle
-    text: "&e初ログインバンドル&fを開封する"
+    text: "&e{item:50a00001}&fを開封する"
     details:
-      - "&7持ち物の&e初ログインバンドル&7を選び、ホットバーに割り当てる。"
+      - "&7持ち物の&e{item:50a00001}&7を選び、ホットバーに割り当てる。"
       - "&7その枠を手に持ち、画面を閉じて「使う」操作（Java版は右クリック）で開封する。"
     condition:
       type: BUNDLE_OPENED
       targetId: 50a00001
   - id: buy_starter_weapon
-    text: "&e簡素な武器&fを購入する"
+    text: "&e{item:20a00001}&fを購入する"
     details:
-      - "&7雑貨商ミナに会い、店で&e簡素な武器&7を購入する。"
+      - "&7雑貨商ミナに会い、店で&e{item:20a00001}&7を購入する。"
     action:
       type: NAVIGATE_NPC
       npcId: general_goods_merchant
@@ -46,9 +58,9 @@ steps:
       type: SHOP_PURCHASED
       targetId: nox_weapon
   - id: equip_starter_weapon
-    text: "&e簡素な武器&fを装備する"
+    text: "&e{item:20a00001}&fを装備する"
     details:
-      - "&7装備画面でバッグの&e簡素な武器&7を選び、主手に装備する。"
+      - "&7装備画面でバッグの&e{item:20a00001}&7を選び、主手に装備する。"
     action:
       type: OPEN_MENU
       menuId: equipment

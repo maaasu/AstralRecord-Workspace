@@ -3,6 +3,8 @@ package io.github.maaasu.astralRecord.feature.guide.service;
 import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.account.model.AccountModel;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideCompletionRewardStatus;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideRewards;
 import io.github.maaasu.astralRecord.feature.guide.repository.GuideCompletionRewardRepository;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventorySaveCoordinator;
 import io.github.maaasu.astralRecord.feature.inventory.state.InventoryPersistence;
@@ -42,6 +44,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GuideCompletionRewardServiceTest {
+    private static final String FIRST = GuideEntry.FIRST_CHAPTER_ID;
+    private static final String SECOND = GuideEntry.SECOND_CHAPTER_ID;
+    private static final GuideRewards DISPLAYED = new GuideRewards(3000,
+        List.of(new GuideRewards.Item("40a00011", "orb", 10)));
     @AfterEach
     void clearPlayers() {
         AstPlayerCache.clear();
@@ -54,14 +60,14 @@ class GuideCompletionRewardServiceTest {
     void unloadedOrIncompleteProgressNeverQueriesReward() {
         Fixture fixture = new Fixture();
         fixture.service.refresh(fixture.player, true, () -> { });
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         assertTrue(fixture.pending.isEmpty());
 
         when(fixture.guideService.isProgressLoaded(fixture.accountId)).thenReturn(true);
         fixture.service.refresh(fixture.player, true, () -> { });
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         assertTrue(fixture.pending.isEmpty());
-        verify(fixture.repository, never()).find(fixture.accountId);
+        verify(fixture.repository, never()).find(fixture.accountId, FIRST);
     }
 
     /**
@@ -71,24 +77,24 @@ class GuideCompletionRewardServiceTest {
     void statusAfterSaveControlsButtonAndOneTimeAnnouncement() {
         Fixture fixture = new Fixture();
         fixture.completedLocally();
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenReturn(fixture.status(false, true, false, false))
             .thenReturn(fixture.status(true, true, true, false))
             .thenReturn(fixture.status(true, true, false, true));
 
         fixture.service.refresh(fixture.player, true, () -> { });
-        verify(fixture.repository, never()).find(fixture.accountId);
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        verify(fixture.repository, never()).find(fixture.accountId, FIRST);
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         fixture.completeNext();
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
 
         fixture.service.refresh(fixture.player, true, () -> { });
         fixture.completeNext();
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
 
         fixture.service.refresh(fixture.player, true, () -> { });
         fixture.completeNext();
-        assertTrue(fixture.service.canClaim(fixture.accountId));
+        assertTrue(fixture.service.canClaim(fixture.accountId, FIRST));
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5220);
 
         fixture.service.refresh(fixture.player, true, () -> { });
@@ -103,17 +109,17 @@ class GuideCompletionRewardServiceTest {
     void doubleClickClaimsOnlyOnceAfterSave() {
         Fixture fixture = new Fixture();
         fixture.ready();
-        when(fixture.repository.claim(fixture.accountId, fixture.userId))
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
             .thenReturn(fixture.status(true, true, true, false));
 
-        fixture.service.claim(fixture.player, () -> { });
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         assertEquals(1, fixture.pending.size());
-        verify(fixture.repository, never()).claim(fixture.accountId, fixture.userId);
+        verify(fixture.repository, never()).claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED);
         fixture.completeNext();
 
-        verify(fixture.repository).claim(fixture.accountId, fixture.userId);
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        verify(fixture.repository).claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED);
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5221);
     }
 
@@ -124,9 +130,9 @@ class GuideCompletionRewardServiceTest {
     void saveFailureNeverPostsClaim() {
         Fixture fixture = new Fixture();
         fixture.ready();
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         fixture.failNext();
-        verify(fixture.repository, never()).claim(fixture.accountId, fixture.userId);
+        verify(fixture.repository, never()).claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED);
         assertEquals(1, fixture.pending.size());
         fixture.completeNext();
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5222);
@@ -139,16 +145,16 @@ class GuideCompletionRewardServiceTest {
     void unknownClaimOutcomeReconcilesByGet() {
         Fixture fixture = new Fixture();
         fixture.ready();
-        when(fixture.repository.claim(fixture.accountId, fixture.userId))
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
             .thenThrow(new IllegalStateException("response lost"));
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenReturn(fixture.status(true, true, true, false));
 
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         fixture.completeNext();
         assertEquals(1, fixture.pending.size());
         fixture.completeNext();
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5221);
     }
 
@@ -159,7 +165,7 @@ class GuideCompletionRewardServiceTest {
     void oldSessionResponseIsDiscarded() {
         Fixture fixture = new Fixture();
         fixture.completedLocally();
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenReturn(fixture.status(true, true, false, true));
         fixture.service.refresh(fixture.player, true, () -> { });
         fixture.service.discardAccountState(fixture.accountId);
@@ -170,10 +176,10 @@ class GuideCompletionRewardServiceTest {
         fixture.service.refresh(fixture.player, true, () -> { });
         assertEquals(2, fixture.pending.size());
         fixture.completeNext();
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         verify(fixture.messages, never()).send(fixture.player, PlayerMsgId.P_5220);
         fixture.completeNext();
-        assertTrue(fixture.service.canClaim(fixture.accountId));
+        assertTrue(fixture.service.canClaim(fixture.accountId, FIRST));
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5220);
     }
 
@@ -184,14 +190,14 @@ class GuideCompletionRewardServiceTest {
     void failedGetDoesNotStrandRealCoordinatorBoundary() {
         Fixture fixture = new Fixture(true);
         fixture.completedLocally();
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenThrow(new IllegalStateException("GET failed"))
             .thenReturn(fixture.status(true, true, false, true));
 
         fixture.service.refresh(fixture.player, false, () -> { });
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
         fixture.service.refresh(fixture.player, false, () -> { });
-        assertTrue(fixture.service.canClaim(fixture.accountId));
+        assertTrue(fixture.service.canClaim(fixture.accountId, FIRST));
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
     }
 
@@ -202,17 +208,17 @@ class GuideCompletionRewardServiceTest {
     void unknownPostAndUnclaimedGetPermitRetryWithRealCoordinator() {
         Fixture fixture = new Fixture(true);
         fixture.ready();
-        when(fixture.repository.claim(fixture.accountId, fixture.userId))
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
             .thenThrow(new IllegalStateException("POST response lost"))
             .thenReturn(fixture.status(true, true, true, false));
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenReturn(fixture.status(true, true, false, true));
 
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
-        assertTrue(fixture.service.canClaim(fixture.accountId));
-        fixture.service.claim(fixture.player, () -> { });
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertTrue(fixture.service.canClaim(fixture.accountId, FIRST));
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5221);
     }
@@ -224,15 +230,15 @@ class GuideCompletionRewardServiceTest {
     void postSaveFailureRecoversOwnedBoundaryWithRealCoordinator() {
         Fixture fixture = new Fixture(true);
         fixture.ready();
-        when(fixture.repository.claim(fixture.accountId, fixture.userId))
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
             .thenReturn(fixture.status(true, true, true, false));
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenReturn(fixture.status(true, true, true, false));
         fixture.failNextPostSave.set(true);
 
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5221);
     }
 
@@ -243,7 +249,7 @@ class GuideCompletionRewardServiceTest {
     void getPostSaveFailureRecoversOwnedBoundaryWithRealCoordinator() {
         Fixture fixture = new Fixture(true);
         fixture.completedLocally();
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenReturn(fixture.status(true, true, false, true));
         fixture.failNextPostSave.set(true);
 
@@ -251,7 +257,7 @@ class GuideCompletionRewardServiceTest {
         assertTrue(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
         fixture.service.refresh(fixture.player, false, () -> { });
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
-        assertTrue(fixture.service.canClaim(fixture.accountId));
+        assertTrue(fixture.service.canClaim(fixture.accountId, FIRST));
     }
 
     /**
@@ -261,22 +267,22 @@ class GuideCompletionRewardServiceTest {
     void failedRecoveryGetCanRetryWithRealCoordinator() {
         Fixture fixture = new Fixture(true);
         fixture.ready();
-        when(fixture.repository.claim(fixture.accountId, fixture.userId))
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
             .thenReturn(fixture.status(true, true, true, false));
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenThrow(new IllegalStateException("recovery GET failed"))
             .thenReturn(fixture.status(true, true, true, false));
         fixture.failNextPostSave.set(true);
 
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         assertTrue(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         fixture.service.refresh(fixture.player, false, () -> { });
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
         verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5222);
-        verify(fixture.repository, times(3)).find(fixture.accountId);
-        verify(fixture.repository, times(1)).claim(fixture.accountId, fixture.userId);
+        verify(fixture.repository, times(3)).find(fixture.accountId, FIRST);
+        verify(fixture.repository, times(1)).claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED);
     }
 
     /**
@@ -286,20 +292,20 @@ class GuideCompletionRewardServiceTest {
     void reopeningGuideDuringClaimWaitsForClaimResult() {
         Fixture fixture = new Fixture(true, true);
         fixture.ready();
-        when(fixture.repository.claim(fixture.accountId, fixture.userId))
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
             .thenReturn(fixture.status(true, true, true, false));
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenThrow(new IllegalStateException("unexpected overlapping GET"));
         AtomicInteger redraws = new AtomicInteger();
 
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         fixture.service.refresh(fixture.player, false, redraws::incrementAndGet);
-        verify(fixture.repository, times(1)).find(fixture.accountId);
+        verify(fixture.repository, times(1)).find(fixture.accountId, FIRST);
         fixture.runNextMainTask();
 
         assertEquals(1, redraws.get());
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
-        assertFalse(fixture.service.canClaim(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
     }
 
     /**
@@ -309,15 +315,15 @@ class GuideCompletionRewardServiceTest {
     void staleClaimCallbackDoesNotEraseNewSessionRecoveryToken() {
         Fixture fixture = new Fixture(true, true);
         fixture.ready();
-        when(fixture.repository.claim(fixture.accountId, fixture.userId))
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
             .thenReturn(fixture.status(true, true, true, false));
-        fixture.service.claim(fixture.player, () -> { });
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
         fixture.service.discardAccountState(fixture.accountId);
         AstPlayer nextSession = mock(AstPlayer.class);
         when(nextSession.getBukkit()).thenReturn(fixture.player);
         when(nextSession.getAccount()).thenReturn(fixture.account);
         AstPlayerCache.put(nextSession);
-        when(fixture.repository.find(fixture.accountId))
+        when(fixture.repository.find(fixture.accountId, FIRST))
             .thenThrow(new IllegalStateException("recovery GET failed"))
             .thenReturn(fixture.status(true, true, true, false));
 
@@ -328,7 +334,88 @@ class GuideCompletionRewardServiceTest {
         fixture.service.refresh(fixture.player, false, () -> { });
         fixture.runNextMainTask();
         assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
-        verify(fixture.repository, times(3)).find(fixture.accountId);
+        verify(fixture.repository, times(3)).find(fixture.accountId, FIRST);
+    }
+
+    @Test
+    void claimsEachGuideSeparatelyAndRetainsOtherGuideStatus() {
+        Fixture fixture = new Fixture();
+        fixture.completedLocally();
+        GuideEntry first = fixture.guideService.getById(FIRST);
+        GuideEntry second = rewardGuide(SECOND);
+        when(fixture.guideService.getById(SECOND)).thenReturn(second);
+        when(fixture.guideService.getAll()).thenReturn(List.of(first, second));
+        when(fixture.guideService.isGuideCompleted(fixture.accountId, second)).thenReturn(true);
+        when(fixture.repository.find(fixture.accountId, FIRST)).thenReturn(fixture.status(true, true, false, true));
+        when(fixture.repository.find(fixture.accountId, SECOND))
+            .thenReturn(new GuideCompletionRewardStatus(fixture.accountId, SECOND, true, true, false, true, null));
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
+            .thenReturn(fixture.status(true, true, true, false));
+        when(fixture.repository.claim(fixture.accountId, SECOND, fixture.userId, DISPLAYED))
+            .thenReturn(new GuideCompletionRewardStatus(fixture.accountId, SECOND, true, true, true, false, "second-mail"));
+
+        fixture.service.refresh(fixture.player, false, () -> { });
+        assertEquals(1, fixture.pending.size());
+        fixture.completeNext();
+        assertTrue(fixture.service.canClaim(fixture.accountId, FIRST));
+        assertTrue(fixture.service.canClaim(fixture.accountId, SECOND));
+
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, () -> { });
+        fixture.service.claim(fixture.player, SECOND, DISPLAYED, () -> { });
+        assertEquals(1, fixture.pending.size());
+        fixture.completeNext();
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
+        assertTrue(fixture.service.canClaim(fixture.accountId, SECOND));
+
+        fixture.service.claim(fixture.player, SECOND, DISPLAYED, () -> { });
+        fixture.completeNext();
+        assertFalse(fixture.service.canClaim(fixture.accountId, SECOND));
+        verify(fixture.repository).claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED);
+        verify(fixture.repository).claim(fixture.accountId, SECOND, fixture.userId, DISPLAYED);
+    }
+
+    @Test
+    void changedRewardStopsTheClaimAndWaitsForAnotherClick() {
+        Fixture fixture = new Fixture();
+        fixture.ready();
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED))
+            .thenThrow(new GuideCompletionRewardRepository.RewardUnavailableException(true));
+        AtomicInteger redraws = new AtomicInteger();
+
+        fixture.service.claim(fixture.player, FIRST, DISPLAYED, redraws::incrementAndGet);
+        fixture.completeNext();
+        fixture.completeNext();
+        verify(fixture.messages).send(fixture.player, PlayerMsgId.P_5224);
+        verify(fixture.repository, times(1)).claim(fixture.accountId, FIRST, fixture.userId, DISPLAYED);
+        assertEquals(1, redraws.get());
+        assertTrue(fixture.service.canClaim(fixture.accountId, FIRST));
+
+        GuideRewards updated = new GuideRewards(5000, List.of());
+        when(fixture.repository.claim(fixture.accountId, FIRST, fixture.userId, updated))
+            .thenReturn(fixture.status(true, true, true, false));
+        fixture.service.claim(fixture.player, FIRST, updated, redraws::incrementAndGet);
+        fixture.completeNext();
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
+    }
+
+    @Test
+    void readOnlyBoundaryCanRecoverEvenWhenRewardLookupFails() {
+        Fixture fixture = new Fixture(true);
+        fixture.completedLocally();
+        when(fixture.repository.find(fixture.accountId, FIRST))
+            .thenReturn(fixture.status(true, true, false, true))
+            .thenThrow(new IllegalStateException("GET failed"));
+        fixture.failNextPostSave.set(true);
+        fixture.service.refresh(fixture.player, false, () -> { });
+        assertTrue(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
+
+        fixture.service.refresh(fixture.player, false, () -> { });
+        assertFalse(fixture.coordinator.hasUnresolvedExternalOperation(fixture.accountId));
+        assertFalse(fixture.service.canClaim(fixture.accountId, FIRST));
+    }
+
+    private static GuideEntry rewardGuide(String id) {
+        return new GuideEntry(3, id, "beginner", 0, id, null, null, List.of(), new GuideRewards(1, List.of()));
     }
 
     private static final class Fixture {
@@ -417,22 +504,25 @@ class GuideCompletionRewardServiceTest {
 
         private void completedLocally() {
             when(guideService.isProgressLoaded(accountId)).thenReturn(true);
-            when(guideService.isFirstChapterCompleted(accountId)).thenReturn(true);
+            GuideEntry guide = rewardGuide(FIRST);
+            when(guideService.getById(FIRST)).thenReturn(guide);
+            when(guideService.getAll()).thenReturn(List.of(guide));
+            when(guideService.isGuideCompleted(accountId, guide)).thenReturn(true);
         }
 
         private GuideCompletionRewardStatus status(boolean configured, boolean allCompleted,
             boolean claimed, boolean canClaim) {
-            return new GuideCompletionRewardStatus(accountId, configured, allCompleted, claimed, canClaim,
+            return new GuideCompletionRewardStatus(accountId, FIRST, configured, allCompleted, claimed, canClaim,
                 claimed ? "guide-completion-mail" : null);
         }
 
         private void ready() {
             completedLocally();
-            when(repository.find(accountId)).thenReturn(status(true, true, false, true));
+            when(repository.find(accountId, FIRST)).thenReturn(status(true, true, false, true));
             service.refresh(player, false, () -> { });
             if (!realCoordinator) completeNext();
             if (deferMainThread) runNextMainTask();
-            assertTrue(service.canClaim(accountId));
+            assertTrue(service.canClaim(accountId, FIRST));
         }
 
         private void runNextMainTask() {

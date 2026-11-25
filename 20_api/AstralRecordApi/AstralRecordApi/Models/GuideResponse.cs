@@ -18,6 +18,35 @@ public class GuideResponse
     public string? Summary { get; init; }
 
     public IReadOnlyList<GuideStepResponse> Steps { get; init; } = [];
+
+    public GuideRewardsResponse? Rewards { get; init; }
+}
+
+/// <summary>ガイドの達成報酬です。</summary>
+public sealed class GuideRewardsResponse
+{
+    public int Gold { get; init; }
+    public IReadOnlyList<GuideRewardItemResponse> Items { get; init; } = [];
+}
+
+/// <summary>ガイドの達成報酬に含まれるアイテムです。</summary>
+public sealed class GuideRewardItemResponse
+{
+    public required string ItemId
+    {
+        get;
+        init
+        {
+            const string itemPrefix = "item:";
+            var itemId = value?.Trim() ?? string.Empty;
+            field = itemId.StartsWith(itemPrefix, StringComparison.OrdinalIgnoreCase)
+                ? itemId[itemPrefix.Length..].Trim()
+                : itemId;
+        }
+    }
+
+    public required string Category { get; init; }
+    public int Amount { get; init; }
 }
 
 /// <summary>ゲーム内ガイドに表示する手順です。</summary>

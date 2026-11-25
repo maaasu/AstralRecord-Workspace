@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.skill.gui;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
@@ -1129,7 +1130,7 @@ public final class SkillBindGui {
             return;
         }
         lore.add(Component.text("  スロット " + (slotIndex + 1) + ": ", NamedTextColor.GRAY).append(
-            SkillPresentationUtil.itemNameComponent(item, "未登録のシジル", NamedTextColor.WHITE)
+            ItemLoreReference.name(item.getId(), SkillPresentationUtil.itemNameComponent(item, "未登録のシジル", NamedTextColor.WHITE))
         ));
         for (ItemSigilModifier modifier : item.getSigil().getModifiers()) {
             StatusType status = StatusType.fromId(modifier.getStatus());
@@ -1183,7 +1184,7 @@ public final class SkillBindGui {
 
     private void appendPendingSigilLore(List<Component> lore, int slotIndex, ItemModel sigil) {
         lore.add(Component.text("  スロット " + (slotIndex + 1) + ": ", NamedTextColor.GREEN).append(
-            SkillPresentationUtil.itemNameComponent(sigil, "未登録のシジル", NamedTextColor.WHITE)
+            ItemLoreReference.name(sigil.getId(), SkillPresentationUtil.itemNameComponent(sigil, "未登録のシジル", NamedTextColor.WHITE))
         ).append(Component.text("（今回装着）", NamedTextColor.GREEN)));
         appendSigilModifierLore(lore, sigil);
         for (Component description : SkillPresentationUtil.itemLoreComponents(sigil, NamedTextColor.GRAY)) {

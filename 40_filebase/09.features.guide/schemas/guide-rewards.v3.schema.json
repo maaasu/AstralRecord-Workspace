@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ガイドの達成報酬",
+  "type": "object",
+  "properties": {
+    "rewards": {
+      "title": "達成報酬",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gold": {
+          "title": "ゴールド",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "items": {
+          "title": "添付アイテム",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "itemId",
+              "category",
+              "amount"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "itemId": {
+                "title": "アイテム",
+                "type": "object",
+                "required": [
+                  "ref"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "title": "アイテム参照",
+                    "type": "string",
+                    "pattern": "^item:[a-zA-Z0-9_-]+$"
+                  }
+                }
+              },
+              "category": {
+                "title": "アイテムカテゴリ",
+                "type": "string",
+                "minLength": 1,
+                "not": {
+                  "enum": [
+                    "pet",
+                    "pet_egg"
+                  ]
+                }
+              },
+              "amount": {
+                "title": "個数",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

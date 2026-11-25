@@ -16,6 +16,7 @@ import java.util.List;
  * @param iconMaterial GUI アイコン Material 名
  * @param summary 一覧用の短い説明
  * @param steps 表示順に並んだ達成手順。達成判定は各 step の条件を個別に評価する
+ * @param rewards 章の達成報酬
  */
 public record GuideEntry(
     int schemaVersion,
@@ -25,11 +26,18 @@ public record GuideEntry(
     @NotNull String title,
     @Nullable String iconMaterial,
     @Nullable String summary,
-    @NotNull List<GuideStep> steps
+    @NotNull List<GuideStep> steps,
+    @NotNull GuideRewards rewards
 ) {
     public static final String FIRST_CHAPTER_ID = "beginner_onboarding";
     public static final String SECOND_CHAPTER_ID = "beginner_grassboar_hunt";
     public static final String THIRD_CHAPTER_ID = "beginner_astral_edge";
+
+    public GuideEntry(int schemaVersion, @NotNull String id, @NotNull String category, int displayOrder,
+                      @NotNull String title, @Nullable String iconMaterial, @Nullable String summary,
+                      @NotNull List<GuideStep> steps) {
+        this(schemaVersion, id, category, displayOrder, title, iconMaterial, summary, steps, GuideRewards.EMPTY);
+    }
 
     public GuideEntry {
         steps = List.copyOf(steps);

@@ -13,11 +13,12 @@ internal static class GoldCurrencyBalanceSupport
     private const string GameProfile = "GAME";
 
     internal const string MarketCurrencyId = "gold";
+    internal const string BaseGoldItemId = "99a00001";
 
     private static readonly IReadOnlyDictionary<string, long> GoldValues =
         new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
         {
-            ["99a00001"] = 1L,
+            [BaseGoldItemId] = 1L,
             ["99a00002"] = 10L,
             ["99a00003"] = 100L,
             ["99a00004"] = 1_000L,
@@ -42,7 +43,7 @@ internal static class GoldCurrencyBalanceSupport
         ("99a00004", 1_000L),
         ("99a00003", 100L),
         ("99a00002", 10L),
-        ("99a00001", 1L),
+        (BaseGoldItemId, 1L),
     ];
 
     /// <summary>Plugin が組み込みで提供する正規の Gold 額面 ID かを判定します。</summary>

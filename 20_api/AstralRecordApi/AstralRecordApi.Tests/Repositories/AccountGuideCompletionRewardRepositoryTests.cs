@@ -5,7 +5,6 @@ using AstralRecordApi.Models;
 using AstralRecordApi.Repositories;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace AstralRecordApi.Tests.Repositories;
@@ -23,12 +22,12 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         await using var context = fixture.NewContext();
         var repository = NewRepository(context, [Guide(ChapterOneId, "step-a")], configured: false);
 
-        var status = await repository.GetAsync(fixture.AccountId);
+        var status = await repository.GetAsync(fixture.AccountId, ChapterOneId);
         Assert.True(status.AllCompleted);
         Assert.False(status.Configured);
         Assert.False(status.CanClaim);
         await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
-            () => repository.ClaimAsync(fixture.AccountId, fixture.UserId));
+            () => repository.ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId));
         Assert.Empty(await context.AccountGuideCompletionRewards.ToListAsync());
         Assert.Empty(await context.PlayerMailDeliveries.ToListAsync());
     }
@@ -48,11 +47,11 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         await fixture.CompleteAsync(ChapterOneId, "step-a");
         await using var context = fixture.NewContext();
         var repository = NewRepository(context, [Guide(ChapterOneId, "step-a")],
-            itemId: itemId, category: category, amount: amount);
+            itemId: itemId, category: category, amount: int.Parse(amount));
 
-        Assert.False((await repository.GetAsync(fixture.AccountId)).Configured);
+        Assert.False((await repository.GetAsync(fixture.AccountId, ChapterOneId)).Configured);
         await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
-            () => repository.ClaimAsync(fixture.AccountId, fixture.UserId));
+            () => repository.ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId));
         Assert.Empty(await context.AccountGuideCompletionRewards.ToListAsync());
         Assert.Empty(await context.PlayerMailDeliveries.ToListAsync());
     }
@@ -67,16 +66,16 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         var chapterTwo = Guide(ChapterTwoId, "step-b");
         var repository = NewRepository(context, [Guide(ChapterOneId, "step-a", "step-b"), chapterTwo]);
 
-        Assert.False((await repository.GetAsync(fixture.AccountId)).AllCompleted);
+        Assert.False((await repository.GetAsync(fixture.AccountId, ChapterOneId)).AllCompleted);
         await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
-            () => repository.ClaimAsync(fixture.AccountId, fixture.UserId));
+            () => repository.ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId));
         Assert.False((await NewRepository(context, [chapterTwo])
-            .GetAsync(fixture.AccountId)).AllCompleted);
+            .GetAsync(fixture.AccountId, ChapterOneId)).AllCompleted);
         Assert.False((await NewRepository(context, [Guide(ChapterOneId)])
-            .GetAsync(fixture.AccountId)).AllCompleted);
+            .GetAsync(fixture.AccountId, ChapterOneId)).AllCompleted);
 
         await fixture.CompleteAsync(ChapterOneId, "step-b");
-        Assert.True((await repository.GetAsync(fixture.AccountId)).CanClaim);
+        Assert.True((await repository.GetAsync(fixture.AccountId, ChapterOneId)).CanClaim);
     }
 
     [Fact]
@@ -87,7 +86,7 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         await using (var firstContext = fixture.NewContext())
         {
             var first = await NewRepository(firstContext, [Guide(ChapterOneId, "step-a")])
-                .ClaimAsync(fixture.AccountId, fixture.UserId);
+                .ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId);
             Assert.True(first.Claimed);
             Assert.False(first.CanClaim);
             Assert.Equal($"guide-completion-{fixture.AccountId:N}", first.MailId);
@@ -96,7 +95,7 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         await using (var retryContext = fixture.NewContext())
         {
             var retry = await NewRepository(retryContext, [Guide(ChapterOneId, "step-a")])
-                .ClaimAsync(fixture.AccountId, fixture.UserId);
+                .ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId);
             Assert.True(retry.Claimed);
         }
 
@@ -110,7 +109,7 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         // Publishing Chapter 2 leaves the Chapter 1 completion and receipt usable.
         var afterAddition = await NewRepository(verification,
             [Guide(ChapterOneId, "step-a"), Guide(ChapterTwoId, "step-new")])
-            .GetAsync(fixture.AccountId);
+            .GetAsync(fixture.AccountId, ChapterOneId);
         Assert.True(afterAddition.AllCompleted);
         Assert.True(afterAddition.Claimed);
         Assert.False(afterAddition.CanClaim);
@@ -137,7 +136,7 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         {
             var repository = NewRepository(context, [Guide(ChapterOneId, "step-a")]);
             await Assert.ThrowsAsync<DbUpdateException>(
-                () => repository.ClaimAsync(fixture.AccountId, fixture.UserId));
+                () => repository.ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId));
         }
         await using (var verify = fixture.NewContext())
         {
@@ -147,92 +146,159 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
         await using (var retry = fixture.NewContext())
         {
             Assert.True((await NewRepository(retry, [Guide(ChapterOneId, "step-a")])
-                .ClaimAsync(fixture.AccountId, fixture.UserId)).Claimed);
+                .ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId)).Claimed);
         }
     }
 
     [Fact]
-    public async Task EnabledDefaultRewardDeliversExactFourRowsOnceWithoutChapterTwoProgress()
+    public async Task MasterRewardsDeliverExactAmountsAndClaimsAreIndependentByGuide()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var guides = new[] { Guide(ChapterOneId, "step-a", "step-b"), Guide(ChapterTwoId, "step-new") };
+        var chapterOneRewards = new GuideRewardsResponse
+        {
+            Gold = 3000,
+            Items =
+            [
+                new GuideRewardItemResponse { ItemId = "40a00011", Category = "orb", Amount = 10 },
+                new GuideRewardItemResponse { ItemId = "30a00032", Category = "consumable", Amount = 10 },
+                new GuideRewardItemResponse { ItemId = "30a00035", Category = "consumable", Amount = 10 },
+            ],
+        };
+        var guides = new[]
+        {
+            GuideWithRewards(ChapterOneId, chapterOneRewards, "step-a", "step-b"),
+            GuideWithRewards(ChapterTwoId, new GuideRewardsResponse { Gold = 125 }, "step-new"),
+        };
         await fixture.CompleteAsync(ChapterOneId, "step-a");
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(AppContext.BaseDirectory).AddJsonFile("appsettings.json").Build();
-        var expected = new[]
+        await using (var partialContext = fixture.NewContext())
+        {
+            var repository = new AccountGuideCompletionRewardRepository(partialContext, new FixedGuideRepository(guides),
+                new FixedItemRepository());
+            var status = await repository.GetAsync(fixture.AccountId, ChapterOneId);
+            Assert.True(status.Configured);
+            Assert.False(status.CanClaim);
+            await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
+                () => repository.ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId));
+        }
+
+        await fixture.CompleteAsync(ChapterOneId, "step-b");
+        await using var context = fixture.NewContext();
+        var claims = new AccountGuideCompletionRewardRepository(context, new FixedGuideRepository(guides),
+            new FixedItemRepository());
+        var first = await claims.ClaimAsync(fixture.AccountId, ChapterOneId, fixture.UserId);
+        Assert.Equal(ChapterOneId, first.GuideId);
+        Assert.True(first.Claimed);
+        Assert.Equal($"guide-completion-{fixture.AccountId:N}", first.MailId);
+        Assert.False((await claims.GetAsync(fixture.AccountId, ChapterTwoId)).AllCompleted);
+        await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
+            () => claims.ClaimAsync(fixture.AccountId, ChapterTwoId, fixture.UserId));
+
+        await fixture.CompleteAsync(ChapterTwoId, "step-new");
+        Assert.True((await claims.GetAsync(fixture.AccountId, ChapterTwoId)).CanClaim);
+        var second = await claims.ClaimAsync(fixture.AccountId, ChapterTwoId, fixture.UserId);
+        Assert.Equal(ChapterTwoId, second.GuideId);
+        Assert.True(second.Claimed);
+        Assert.NotNull(second.MailId);
+        Assert.NotEqual(first.MailId, second.MailId);
+        Assert.InRange(second.MailId.Length, 1, 128);
+        Assert.Equal(second.MailId, (await claims.ClaimAsync(fixture.AccountId, ChapterTwoId, fixture.UserId)).MailId);
+
+        var deliveries = await context.PlayerMailDeliveries.ToDictionaryAsync(delivery => delivery.MailId);
+        Assert.Equal(2, deliveries.Count);
+        var firstMail = JsonSerializer.Deserialize<MailResponse>(deliveries[first.MailId!].PayloadJson, MasterDataPayloadJson.Options)!;
+        var secondMail = JsonSerializer.Deserialize<MailResponse>(deliveries[second.MailId].PayloadJson, MasterDataPayloadJson.Options)!;
+        Assert.Equal(new[]
         {
             ("99a00001", "currency", 3000),
             ("40a00011", "orb", 10),
             ("30a00032", "consumable", 10),
             ("30a00035", "consumable", 10),
+        }, firstMail.Rewards.Select(reward => (reward.ItemId, reward.Category, reward.Amount)));
+        Assert.All(firstMail.Rewards, reward => Assert.Null(reward.InstanceId));
+        var gold = Assert.Single(secondMail.Rewards);
+        Assert.Equal(("99a00001", "currency", 125), (gold.ItemId, gold.Category, gold.Amount));
+        var receipts = await context.AccountGuideCompletionRewards.ToDictionaryAsync(receipt => receipt.GuideId);
+        Assert.Equal(first.MailId, receipts[ChapterOneId].MailId);
+        Assert.Equal(second.MailId, receipts[ChapterTwoId].MailId);
+    }
+
+    [Theory]
+    [InlineData(2999, "40a00011", "orb", 10, true)]
+    [InlineData(3000, "40a00001", "orb", 10, true)]
+    [InlineData(3000, "40a00011", "consumable", 10, true)]
+    [InlineData(3000, "40a00011", "orb", 9, true)]
+    [InlineData(3000, "40a00011", "orb", 10, false)]
+    public async Task StaleExpectedRewardsDoNotCreateMailOrReceipt(
+        int gold, string itemId, string category, int amount, bool includeItem)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.CompleteAsync(ChapterTwoId, "step-a");
+        await using var context = fixture.NewContext();
+        var currentRewards = new GuideRewardsResponse
+        {
+            Gold = 3000,
+            Items = [new GuideRewardItemResponse { ItemId = "40a00011", Category = "orb", Amount = 10 }],
         };
-        var settings = configuration.GetSection("GuideCompletionReward")
-            .Get<AccountGuideCompletionRewardOptions>()!;
-        Assert.Equal(expected, settings.Rewards.Select(reward => (reward.ItemId, reward.Category, reward.Amount)));
-        Assert.DoesNotContain(new FixedItemRepository().GetAllSummaries(), item => item.Id == "99a00001");
+        var expectedRewards = new GuideRewardsResponse
+        {
+            Gold = gold,
+            Items = includeItem ? [new GuideRewardItemResponse { ItemId = itemId, Category = category, Amount = amount }] : [],
+        };
+        var repository = new AccountGuideCompletionRewardRepository(context,
+            new FixedGuideRepository([GuideWithRewards(ChapterTwoId, currentRewards, "step-a")]), new FixedItemRepository());
 
-        await using (var context = fixture.NewContext())
-        {
-            var enabled = new AccountGuideCompletionRewardRepository(
-                context, new FixedGuideRepository(guides), new FixedItemRepository(), configuration);
-            Assert.True((await enabled.GetAsync(fixture.AccountId)).Configured);
-            Assert.False((await enabled.GetAsync(fixture.AccountId)).CanClaim);
-            await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
-                () => enabled.ClaimAsync(fixture.AccountId, fixture.UserId));
-        }
-        await fixture.CompleteAsync(ChapterOneId, "step-b");
-        await using (var context = fixture.NewContext())
-        {
-            var disabled = NewRepository(context, guides, configured: false);
-            Assert.False((await disabled.GetAsync(fixture.AccountId)).CanClaim);
-            await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
-                () => disabled.ClaimAsync(fixture.AccountId, fixture.UserId));
-            Assert.Empty(await context.AccountGuideCompletionRewards.ToListAsync());
-            Assert.Empty(await context.PlayerMailDeliveries.ToListAsync());
-            var enabled = new AccountGuideCompletionRewardRepository(
-                context, new FixedGuideRepository(guides), new FixedItemRepository(), configuration);
-            Assert.True((await enabled.GetAsync(fixture.AccountId)).CanClaim);
-            Assert.True((await enabled.ClaimAsync(fixture.AccountId, fixture.UserId)).Claimed);
-        }
+        var rejected = await Assert.ThrowsAsync<AccountGuideCompletionRewardUnavailableException>(
+            () => repository.ClaimAsync(fixture.AccountId, ChapterTwoId, fixture.UserId, expectedRewards));
+        Assert.Equal("Guide completion rewards have changed.", rejected.Message);
+        Assert.Empty(await context.PlayerMailDeliveries.ToListAsync());
+        Assert.Empty(await context.AccountGuideCompletionRewards.ToListAsync());
+        Assert.True((await repository.GetAsync(fixture.AccountId, ChapterTwoId)).CanClaim);
+    }
 
-        // A fresh context models a reload/relogin; repeated delivery and later guides do not reset the receipt.
-        await using (var reloaded = fixture.NewContext())
+    [Fact]
+    public async Task MatchingRewardsAreIssuedAndRetryReturnsReceiptEvenAfterDefinitionChanges()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.CompleteAsync(ChapterTwoId, "step-a");
+        await using var context = fixture.NewContext();
+        var displayedRewards = new GuideRewardsResponse
         {
-            var repository = new AccountGuideCompletionRewardRepository(
-                reloaded, new FixedGuideRepository(guides), new FixedItemRepository(), configuration);
-            Assert.False((await repository.GetAsync(fixture.AccountId)).CanClaim);
-            Assert.True((await repository.ClaimAsync(fixture.AccountId, fixture.UserId)).Claimed);
-            var delivery = Assert.Single(await reloaded.PlayerMailDeliveries.ToListAsync());
-            var mail = JsonSerializer.Deserialize<MailResponse>(delivery.PayloadJson, MasterDataPayloadJson.Options)!;
-            Assert.Equal(expected, mail.Rewards.Select(reward => (reward.ItemId, reward.Category, reward.Amount)));
-            Assert.All(mail.Rewards, reward => Assert.Null(reward.InstanceId));
-            var currency = mail.Rewards.Single(reward => reward.Category == "currency");
-            Assert.Equal(3000L, GoldCurrencyBalanceSupport.TotalGold([
-                new InventoryEntryEntity { ItemId = currency.ItemId, Quantity = currency.Amount },
-            ]));
-            Assert.Single(await reloaded.AccountGuideCompletionRewards.ToListAsync());
-        }
+            Gold = 125,
+            Items = [new GuideRewardItemResponse { ItemId = "40a00011", Category = "orb", Amount = 10 }],
+        };
+        var repository = new AccountGuideCompletionRewardRepository(context,
+            new FixedGuideRepository([GuideWithRewards(ChapterTwoId, displayedRewards, "step-a")]), new FixedItemRepository());
+        var claim = await repository.ClaimAsync(fixture.AccountId, ChapterTwoId, fixture.UserId, displayedRewards);
+
+        var changedRepository = new AccountGuideCompletionRewardRepository(context,
+            new FixedGuideRepository([GuideWithRewards(ChapterTwoId, new GuideRewardsResponse { Gold = 450 }, "step-a")]),
+            new FixedItemRepository());
+        var retry = await changedRepository.ClaimAsync(fixture.AccountId, ChapterTwoId, fixture.UserId, displayedRewards);
+        Assert.Equal(claim, retry);
+        Assert.True(retry.Claimed);
+        Assert.Single(await context.PlayerMailDeliveries.ToListAsync());
+        Assert.Single(await context.AccountGuideCompletionRewards.ToListAsync());
     }
 
     private static AccountGuideCompletionRewardRepository NewRepository(
         AstralRecordDbContext context, IReadOnlyList<GuideResponse> guides, bool configured = true,
-        string itemId = "reward-item", string category = "MATERIAL", string amount = "1")
+        string itemId = "reward-item", string category = "MATERIAL", int amount = 1)
     {
-        var settings = new Dictionary<string, string?>();
-        if (configured)
+        var rewards = configured ? new GuideRewardsResponse
         {
-            settings["GuideCompletionReward:Rewards:0:ItemId"] = itemId;
-            settings["GuideCompletionReward:Rewards:0:Category"] = category;
-            settings["GuideCompletionReward:Rewards:0:Amount"] = amount;
-        }
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new AccountGuideCompletionRewardRepository(context, new FixedGuideRepository(guides),
-            new FixedItemRepository(), configuration);
+            Items = [new GuideRewardItemResponse { ItemId = itemId, Category = category, Amount = amount }],
+        } : null;
+        var withRewards = guides.Select(guide => GuideWithRewards(guide.Id, rewards,
+            guide.Steps.Select(step => step.Id).ToArray())).ToArray();
+        return new AccountGuideCompletionRewardRepository(context, new FixedGuideRepository(withRewards),
+            new FixedItemRepository());
     }
 
-    private static GuideResponse Guide(string id, params string[] steps) => new()
+    private static GuideResponse Guide(string id, params string[] steps) => GuideWithRewards(id, null, steps);
+
+    private static GuideResponse GuideWithRewards(string id, GuideRewardsResponse? rewards, params string[] steps) => new()
     {
-        SchemaVersion = 1,
+        SchemaVersion = 3,
         Id = id,
         Category = "beginner",
         Title = id,
@@ -242,6 +308,7 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
             Text = step,
             Condition = new GuideConditionResponse { Type = "manual" },
         }).ToArray(),
+        Rewards = rewards,
     };
 
     private sealed class FixedGuideRepository(IReadOnlyList<GuideResponse> guides) : IGuideRepository
@@ -291,9 +358,9 @@ public sealed class AccountGuideCompletionRewardRepositoryTests
                     account_id TEXT NOT NULL, guide_id TEXT NOT NULL, step_id TEXT NOT NULL,
                     completed_at TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL);
                 CREATE TABLE account_guide_completion_reward (
-                    account_id TEXT NOT NULL PRIMARY KEY, mail_id TEXT NULL UNIQUE,
+                    account_id TEXT NOT NULL, guide_id TEXT NOT NULL, mail_id TEXT NULL UNIQUE,
                     claimed_at TEXT NOT NULL, claimed_by TEXT NOT NULL,
-                    inherited_from_account_id TEXT NULL);
+                    inherited_from_account_id TEXT NULL, PRIMARY KEY (account_id, guide_id));
                 CREATE TABLE player_mail_delivery (
                     player_mail_delivery_id TEXT NOT NULL PRIMARY KEY, account_id TEXT NOT NULL,
                     mail_id TEXT NOT NULL, payload_json TEXT NOT NULL, version INTEGER NOT NULL,

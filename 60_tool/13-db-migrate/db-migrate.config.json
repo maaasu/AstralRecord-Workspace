@@ -2113,6 +2113,28 @@
           ]
         }
       ]
+    },
+    {
+      "id": "20261125_guide_rewards_per_chapter",
+      "fileName": "20261125_guide_rewards_per_chapter.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_guide_completion_reward",
+        "primaryKey": "PK_account_guide_completion_reward",
+        "columns": [
+          { "name": "account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+          { "name": "guide_id", "sqlType": "nvarchar", "maxLengthBytes": 200, "isNullable": false },
+          { "name": "mail_id", "sqlType": "nvarchar", "maxLengthBytes": 256, "isNullable": true }
+        ],
+        "indexes": [
+          "PK_account_guide_completion_reward",
+          "UX_account_guide_completion_reward_mail"
+        ],
+        "indexDefinitions": [
+          { "name": "PK_account_guide_completion_reward", "columns": [ "account_id", "guide_id" ], "isUnique": true },
+          { "name": "UX_account_guide_completion_reward_mail", "columns": [ "mail_id" ], "isUnique": true }
+        ]
+      }
     }
   ]
 }

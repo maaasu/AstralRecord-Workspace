@@ -1,14 +1,31 @@
 package io.github.maaasu.astralRecord.feature.menu.view.screen;
 
+import io.github.maaasu.astralRecord.feature.guide.model.GuideCompletionRewardStatus;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideCondition;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideRewards;
+import io.github.maaasu.astralRecord.feature.guide.service.GuideCompletionRewardService;
+import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
+import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
+import io.github.maaasu.astralRecord.feature.menu.view.MenuInventoryHolder;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
-import java.util.List;
+import io.github.maaasu.astralRecord.shared.gui.GuiItems;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Material;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class GuideScreenViewTest {
     @Test
@@ -40,6 +57,53 @@ class GuideScreenViewTest {
         }
         assertNull(DetailChapter.fromContentId(active));
         assertNull(DetailChapter.fromListSlot(GuideScreenView.FIRST_CHAPTER_SLOT));
+    }
+
+    @Test
+    void rewardButtonsResolveOnlyTheirOwnChapter() {
+        String list = GuideScreenView.CHAPTER_LIST;
+        assertEquals(GuideEntry.FIRST_CHAPTER_ID, GuideScreenView.rewardGuideId(29, list));
+        assertEquals(GuideEntry.SECOND_CHAPTER_ID, GuideScreenView.rewardGuideId(33, list));
+        assertEquals(GuideEntry.THIRD_CHAPTER_ID, GuideScreenView.rewardGuideId(40, list));
+        assertNull(GuideScreenView.rewardGuideId(51, list));
+        assertEquals(GuideEntry.THIRD_CHAPTER_ID,
+            GuideScreenView.rewardGuideId(51, DetailChapter.THIRD.contentId(null)));
+        assertNull(GuideScreenView.rewardGuideId(51, GuideScreenView.TUTORIAL_LOAD_FAILED));
+    }
+
+    @Test
+    void previewsRewardsBeforeCompletionAndDistinguishesConfirmedUnavailability() {
+        var accountId = UUID.randomUUID();
+        var chapter = new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 20, "第2章", null, null,
+            List.of(), new GuideRewards(800, List.of(new GuideRewards.Item("40a00011", "orb", 2))));
+        var guide = mock(GuideService.class);
+        var rewards = mock(GuideCompletionRewardService.class);
+        var inventory = mock(Inventory.class);
+        var holder = new MenuInventoryHolder(MenuScreen.GUIDE, -1, 0, DetailChapter.SECOND.contentId(null));
+        when(inventory.getHolder()).thenReturn(holder);
+        var chest = mock(ItemStack.class);
+        var lore = new AtomicReference<List<String>>();
+        var plain = PlainTextComponentSerializer.plainText();
+        when(guide.resolveGuiText("{item:40a00011}", NamedTextColor.WHITE)).thenReturn(Component.text("シンドリのオーブ"));
+        var screen = new GuideScreenView();
+
+        try (var items = mockStatic(GuiItems.class)) {
+            items.when(() -> GuiItems.create(eq(Material.CHEST), any(Component.class), anyList())).thenAnswer(call -> {
+                List<Component> lines = call.getArgument(2);
+                lore.set(lines.stream().map(plain::serialize).toList());
+                return chest;
+            });
+            screen.drawReward(inventory, 51, chapter, guide, accountId, rewards);
+            verify(inventory).setItem(51, chest);
+            assertSame(chapter.rewards(), holder.displayedGuideRewards().get(chapter.id()));
+            assertEquals(List.of("800 ゴールド", "シンドリのオーブ ×2", "", "チャプター完了後に受け取れます"), lore.get());
+
+            when(guide.isGuideCompleted(accountId, chapter)).thenReturn(true);
+            when(rewards.getCachedStatus(accountId, chapter.id()))
+                .thenReturn(new GuideCompletionRewardStatus(accountId, chapter.id(), false, true, false, false, null));
+            screen.drawReward(inventory, 51, chapter, guide, accountId, rewards);
+            assertEquals("現在この報酬を受け取れません", lore.get().getLast());
+        }
     }
 
     @Test
