@@ -9,7 +9,7 @@ title: "グラスボアを1体倒そう"
 iconMaterial: NETHER_STAR
 summary: "&7武器を用意して、アルネリア始まりの島でグラスボアを1体倒す。"
 rewards:
-  gold: 3000
+  gold: 1500
   items:
     - itemId: { ref: "item:40a00011" }
       category: orb
