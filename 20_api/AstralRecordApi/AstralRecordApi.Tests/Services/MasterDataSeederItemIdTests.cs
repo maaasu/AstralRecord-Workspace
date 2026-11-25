@@ -8,7 +8,7 @@ namespace AstralRecordApi.Tests.Services;
 public class MasterDataSeederItemIdTests
 {
     /**
-     * 設計入力: 00_docs/50_Filebase設計書/feature/10-item.md
+     * 設計入力: 00_docs/10_AIパーソナライズ/ファイルベース/feature/10-item.md
      * 章・見出し: # Item 設計 > ## IDとファイル名
      * 検証契約: 採番済みカテゴリディレクトリは論理カテゴリへ正規化され、v<schemaVersion>.<id>.<slug>.yml のIDとYAML categoryが一致するファイルを受け付ける。
      */
@@ -23,7 +23,7 @@ public class MasterDataSeederItemIdTests
     }
 
     /**
-     * 設計入力: 00_docs/50_Filebase設計書/feature/10-item.md
+     * 設計入力: 00_docs/10_AIパーソナライズ/ファイルベース/feature/10-item.md
      * 章・見出し: # Item 設計 > ## IDとファイル名
      * 検証契約: 番号なしカテゴリディレクトリやYAML IDと不一致のファイル名はSeederが拒否する。
      */
@@ -42,7 +42,7 @@ public class MasterDataSeederItemIdTests
     }
 
     /**
-     * 設計入力: 00_docs/50_Filebase設計書/feature/10-item.md
+     * 設計入力: 00_docs/10_AIパーソナライズ/ファイルベース/feature/10-item.md
      * 章・見出し: # Item 設計 > ## IDとファイル名
      * 検証契約: z は debug_ slug 専用で、通常アイテムの採番には使用できない。
      */

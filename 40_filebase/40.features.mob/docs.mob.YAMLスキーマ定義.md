@@ -45,7 +45,7 @@ AI（行動ロジック）もプラグイン独自実装であり、本スキー
 `ENEMY` / `BOSS` は討伐記録で使う頭を指定します。バニラの頭は `icon: SKELETON_SKULL` のように指定します。
 配布パックの頭は [GUI 台帳](../../50_resourcepack/gui-icons.json) に `minecraft:paper` で登録された役割名を `iconModel` に指定します。
 例えばブタの頭は `iconModel: mob_head_pig` を使用し、`icon: PIG_SPAWN_EGG` はエディターで PNG を取得できない場合の代替素材になります。
-`NPC` のアイコンは機能・用途に合った素材を指定します。詳細は [Mob 設計のアイコン方針](../../00_docs/50_Filebase設計書/feature/40-mob.md#アイコンの指定) を参照してください。
+`NPC` のアイコンは機能・用途に合った素材を指定します。詳細は [Mob 設計のアイコン方針](../../00_docs/10_AIパーソナライズ/ファイルベース/feature/40-mob.md#アイコンの指定) を参照してください。
 
 ### levels（レベルプロファイル）
 

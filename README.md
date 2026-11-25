@@ -43,8 +43,7 @@ AstralRecord のモノレポです。この README はプロジェクトと資�
 
 ## AstralRecord Filebase
 
-- [Filebase作業ルール](00_docs/10_AIパーソナライズ/ファイルベース/作業ルール.md): 対象資料の選択と関連実装への影響確認。
-- [Filebase設計書](00_docs/50_Filebase設計書/README.md): カテゴリ別仕様・スキーマ・作成時チェックリスト。
+- [ファイルベースの作業ガイド](00_docs/10_AIパーソナライズ/ファイルベース/README.md)から、作業に合うカテゴリ別設計、スキーマ、作成・確認手順を参照できます。
 - [型・定数の生成手順](60_tool/README.md): 共有ステータス・タグカタログ変更後の再生成と検証。
 
 フォルダ直下のスキーマMarkdownは `docs.<name>.YAMLスキーマ定義.md` とします。Obsidianで非表示になる `.` 始まりの名前は使いません。SQL Serverの定義は [Database設計書](00_docs/40_Database設計書/README.md) で管理します。

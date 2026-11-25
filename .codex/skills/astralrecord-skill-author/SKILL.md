@@ -59,7 +59,7 @@ Minecraft 内のゲームスキルを扱う。Codex 自体のスキル作成に�
 ## 手順
 
 1. 通常は `$astralrecord-code-version-commit-develop` の作業ツリー / 品質ゲートを使う。すでに準備済みの作業ツリーではこのスキルを担当として実行する。
-2. `AGENTS.md`、`PLUGIN_GUIDE.md`、`$astralrecord-code` の `references/plugin-code.md`、[ファイルベースの作業ルール](../../../00_docs/10_AIパーソナライズ/ファイルベース/作業ルール.md)、関連する既存スキル / ジェム / ショップ YAML を読む。
+2. `AGENTS.md`、`PLUGIN_GUIDE.md`、`$astralrecord-code` の `references/plugin-code.md`、関連する既存スキル / ジェム / ショップ YAML を読む。Filebase を変更する場合は [ファイルベースの作業ガイド](../../../00_docs/10_AIパーソナライズ/ファイルベース/README.md) から作業に合う資料を選ぶ。
 3. 上流案を受け取った場合は、固定条件・提案内容・Codex 確定範囲・未決事項を分解してから、近い既存スキルを確認する。ID、実行処理、発動判定、ダメージ計算、パーティクル / サウンド、管理者公開、ジェムとショップ、テストの既存パターンを再利用する。
 4. 最小の一貫した変更を実装する。
    - スキル YAML、職業登録、必要な管理者登録、入手用ジェム・ショップを追加または更新する。
