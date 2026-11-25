@@ -768,11 +768,11 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($locationEntry.Open())
             try { $locationHud = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($locationHud -cnotin @('1', '2', '3', '4', '5', '6') -or $questTrackingHud -cnotin @('2', '3', '4')) {
-                throw 'Location HUD requires version 1 through 6 and Quest HUD assets version 2 through 4.'
+            if ($locationHud -cnotin @('1', '2', '3', '4', '5', '6', '7') -or $questTrackingHud -cnotin @('2', '3', '4')) {
+                throw 'Location HUD requires version 1 through 7 and Quest HUD assets version 2 through 4.'
             }
-            if ($locationHud -ceq '6' -and $questTrackingHud -cne '4') {
-                throw 'Location HUD version 6 requires Quest HUD assets version 4.'
+            if ($locationHud -cin @('6', '7') -and $questTrackingHud -cne '4') {
+                throw "Location HUD version $locationHud requires Quest HUD assets version 4."
             }
             $reader = [IO.StreamReader]::new($archive.GetEntry('assets/astralrecord/font/quest_hud_space.json').Open())
             try { $spaceFont = $reader.ReadToEnd() | ConvertFrom-Json }
@@ -789,7 +789,7 @@ function Publish-ResourcePacks {
                 'assets/astralrecord/font/location_hud_icons.json'
                 'assets/astralrecord/textures/font/buff_hud.png'
             )
-            if ($locationHud -cin @('2', '3', '4', '5', '6')) {
+            if ($locationHud -cin @('2', '3', '4', '5', '6', '7')) {
                 $locationAssets += @(
                     'assets/astralrecord/font/location_hud_text.json'
                     'assets/astralrecord/textures/font/location_hud_text.png'
@@ -804,14 +804,20 @@ function Publish-ResourcePacks {
                     }
                 }
             }
-            if ($locationHud -cin @('3', '4', '5', '6')) {
+            if ($locationHud -cin @('3', '4', '5', '6', '7')) {
                 $locationAssets += 'location-hud-atlas.sha256'
+            }
+            if ($locationHud -ceq '7') {
+                $locationAssets += @(
+                    'location-hud-adventure-icons.sha256'
+                    'assets/astralrecord/textures/font/location_hud_adventure_icons.png'
+                )
             }
             foreach ($asset in $locationAssets) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Location HUD asset in Java pack: $asset" }
             }
-            if ($locationHud -cin @('3', '4', '5', '6')) {
+            if ($locationHud -cin @('3', '4', '5', '6', '7')) {
                 $reader = [IO.StreamReader]::new($archive.GetEntry('location-hud-atlas.sha256').Open())
                 try { $locationAtlasRevision = $reader.ReadToEnd() }
                 finally { $reader.Dispose() }
@@ -821,6 +827,18 @@ function Publish-ResourcePacks {
                 if ($locationAtlasHash -cne $locationAtlasRevision) {
                     throw 'Location HUD atlas SHA-256 differs in Java pack.'
                 }
+            }
+            if ($locationHud -ceq '7') {
+                . (Join-Path $scriptDir '../../50_resourcepack/scripts/location-hud-adventure-icons.ps1')
+                $reader = [IO.StreamReader]::new($archive.GetEntry('assets/astralrecord/font/location_hud_icons.json').Open())
+                try { $adventureIconFont = $reader.ReadToEnd() | ConvertFrom-Json }
+                finally { $reader.Dispose() }
+                $reader = [IO.StreamReader]::new($archive.GetEntry('location-hud-adventure-icons.sha256').Open())
+                try { $adventureIconHash = $reader.ReadToEnd() }
+                finally { $reader.Dispose() }
+                $adventureAtlas = $archive.GetEntry('assets/astralrecord/textures/font/location_hud_adventure_icons.png').Open()
+                try { Assert-LocationHudAdventureIcons $adventureIconFont.providers $adventureAtlas $adventureIconHash }
+                finally { $adventureAtlas.Dispose() }
             }
         }
         $helmetEntry = $archive.GetEntry('worn-helmet-models.json')

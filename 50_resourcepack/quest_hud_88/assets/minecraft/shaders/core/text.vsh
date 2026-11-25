@@ -134,7 +134,7 @@ void main() {
     }
 #endif
     // END ASTRALRECORD QUEST HUD
-    // BEGIN ASTRALRECORD LOCATION HUD V6
+    // BEGIN ASTRALRECORD LOCATION HUD V7
 #if defined(IS_GUI)
     // Shares Quest's pixel and legacy negative-ascent windows with disjoint RGB markers.
     // Red encodes row-count pairs and palette, green is x.
@@ -187,7 +187,7 @@ void main() {
         vec4 tint;
         if (locationBackground) {
             size = vec2(float(locationTileWidth), 12.0);
-            tint = vec4(vec3(0.03921569, 0.05098039, 0.06274510), 0.50196078);
+            tint = vec4(vec3(0.03921569, 0.05098039, 0.06274510), 0.34901961);
         } else {
             origin += locationShadow ? vec2(1.0) : vec2(0.0);
             origin.y += locationIcon || locationPixelAscent ? 1.0 : 0.0;
@@ -207,7 +207,7 @@ void main() {
         vertexColor = vec4(tint.rgb, tint.a * Color.a);
     }
 #endif
-    // END ASTRALRECORD LOCATION HUD V6
+    // END ASTRALRECORD LOCATION HUD V7
     // BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD
 #if defined(IS_GUI)
     // Red=ring, green=actual slot, blue=plate or numeral column.

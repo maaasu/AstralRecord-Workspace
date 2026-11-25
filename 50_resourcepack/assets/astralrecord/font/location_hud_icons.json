@@ -8,6 +8,15 @@
       "chars": [
         "\uea00\uea01\uea02\uea03\uea04\uea05\uea06\uea07\uea08\uea09\uea0a\uea0b\uea0c\uea0d\uea0e"
       ]
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/location_hud_adventure_icons.png",
+      "height": 79,
+      "ascent": -4096,
+      "chars": [
+        "\ueb00\ueb01\ueb02"
+      ]
     }
   ]
 }
