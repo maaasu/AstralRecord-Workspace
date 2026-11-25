@@ -48,20 +48,24 @@ public sealed class ResourcePacksControllerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData("null", null)]
-    [InlineData("\"1\"", "1")]
-    [InlineData("\"99\"", "99")]
-    public async Task ManifestRoundTripsOptionalActionRingCooldownHudCapability(string? capabilityJson, string? expected)
+    [InlineData("actionRingCooldownHud", null, null)]
+    [InlineData("actionRingCooldownHud", "null", null)]
+    [InlineData("actionRingCooldownHud", "\"1\"", "1")]
+    [InlineData("actionRingCooldownHud", "\"99\"", "99")]
+    [InlineData("campfireRecovery", null, null)]
+    [InlineData("campfireRecovery", "null", null)]
+    [InlineData("campfireRecovery", "\"1\"", "1")]
+    [InlineData("campfireRecovery", "\"99\"", "99")]
+    public async Task ManifestRoundTripsOptionalJavaCapability(string capability, string? capabilityJson, string? expected)
     {
-        var option = capabilityJson is null ? "" : ",\"actionRingCooldownHud\":" + capabilityJson;
+        var option = capabilityJson is null ? "" : $",\"{capability}\":{capabilityJson}";
         await WriteManifest("{\"sha1\":\"0123456789abcdef0123456789abcdef01234567\"" + option + "}");
 
         var result = await Controller().GetManifest(CancellationToken.None);
         Assert.NotNull(result.Value);
         using var response = JsonDocument.Parse(JsonSerializer.Serialize(result.Value, WebJson));
-        Assert.Equal(expected, response.RootElement.GetProperty("java").GetProperty("actionRingCooldownHud").GetString());
-        Assert.False(response.RootElement.GetProperty("bedrock").TryGetProperty("actionRingCooldownHud", out _));
+        Assert.Equal(expected, response.RootElement.GetProperty("java").GetProperty(capability).GetString());
+        Assert.False(response.RootElement.GetProperty("bedrock").TryGetProperty(capability, out _));
     }
 
     private async Task WriteManifest(string java)

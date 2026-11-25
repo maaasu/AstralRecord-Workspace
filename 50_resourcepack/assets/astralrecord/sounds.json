@@ -319,5 +319,10 @@
     "sounds": [
       "astralrecord:boss/nyxeron/ritual_fail"
     ]
+  },
+  "campfire.recover": {
+    "sounds": [
+      "astralrecord:campfire/recover"
+    ]
   }
 }

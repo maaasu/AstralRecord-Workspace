@@ -26,7 +26,7 @@ public final class ResourcePackRepository {
                            boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
                            boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay,
                            boolean locationHud, Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean skillCooldownHud, boolean challengeCountdown,
-                           boolean dungeonClearSound, boolean actionRingCooldownHud) {
+                           boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery) {
     }
 
     /** 対応を確認した文字列マーカーだけを受け入れます。 */
@@ -114,6 +114,9 @@ public final class ResourcePackRepository {
                 JsonElement dungeonClear = java.get("dungeonClearSound");
                 boolean dungeonClearSound = dungeonClear != null && dungeonClear.isJsonPrimitive()
                     && dungeonClear.getAsJsonPrimitive().isString() && "1".equals(dungeonClear.getAsString());
+                JsonElement campfire = java.get("campfireRecovery");
+                boolean campfireRecovery = campfire != null && campfire.isJsonPrimitive()
+                    && campfire.getAsJsonPrimitive().isString() && "1".equals(campfire.getAsString());
                 JsonElement actionRingCooldown = java.get("actionRingCooldownHud");
                 boolean actionRingCooldownHud = actionRingCooldown != null && actionRingCooldown.isJsonPrimitive()
                     && actionRingCooldown.getAsJsonPrimitive().isString() && "1".equals(actionRingCooldown.getAsString());
@@ -148,7 +151,7 @@ public final class ResourcePackRepository {
                     skillEffects, combatRewardPlaque,
                     questHudVersion(java.get("questTrackingHud")), receptionDisplay, locationHud,
                     parseWornHelmetModels(java.get("wornHelmetModels")), fishingRodTip, skillCooldownHud, challengeCountdown,
-                    dungeonClearSound, actionRingCooldownHud);
+                    dungeonClearSound, actionRingCooldownHud, campfireRecovery);
             }
         } catch (RuntimeException exception) {
             throw new IOException("Invalid resource pack manifest", exception);

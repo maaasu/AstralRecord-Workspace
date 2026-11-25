@@ -428,6 +428,7 @@ function Publish-ResourcePacks {
     $receptionDisplay = $null
     $challengeCountdown = $null
     $dungeonClearSound = $null
+    $campfireRecovery = $null
     $profileHud = $null
     $questTrackingHud = $null
     $actionRingCooldownHud = $null
@@ -488,6 +489,19 @@ function Publish-ResourcePacks {
             $dungeonClearOgg = $archive.GetEntry('assets/astralrecord/sounds/dungeon/clear.ogg')
             if ($null -eq $dungeonClearOgg -or $dungeonClearOgg.Length -eq 0) {
                 throw 'Missing dungeon clear sound in Java pack.'
+            }
+        }
+        $campfireEntry = $archive.GetEntry('campfire-recovery-version.txt')
+        if ($null -ne $campfireEntry) {
+            if ($campfireEntry.Length -ne 1) { throw 'Invalid campfire recovery version marker.' }
+            $reader = [IO.StreamReader]::new($campfireEntry.Open())
+            try { $campfireRecovery = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($campfireRecovery -cne '1') { throw 'Unsupported campfire recovery version.' }
+            foreach ($path in @('assets/astralrecord/font/campfire_recovery.json',
+                'assets/astralrecord/textures/font/campfire_recovery.png',
+                'assets/astralrecord/sounds/campfire/recover.ogg')) {
+                $asset = $archive.GetEntry($path)
+                if ($null -eq $asset -or $asset.Length -eq 0) { throw "Missing campfire recovery asset in Java pack: $path" }
             }
         }
         if ($null -ne $countdownEntry) {
@@ -1004,6 +1018,7 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $challengeCountdown) { $javaManifest.challengeCountdown = $challengeCountdown }
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
+    if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
     if ($null -ne $receptionDisplay) {
         $javaManifest.receptionDisplay = $receptionDisplay
     }

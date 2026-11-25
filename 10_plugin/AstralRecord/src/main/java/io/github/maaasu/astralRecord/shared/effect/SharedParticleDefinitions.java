@@ -24,6 +24,10 @@ public final class SharedParticleDefinitions {
     public static final SharedParticleDefinition TUTORIAL_WAYPOINT =
         new SharedParticleDefinition("tutorial_waypoint", Particle.END_ROD, 1, 0, 0, 0, 0);
 
+    /** 焚き火による実回復を知らせる粒子です。 */
+    public static final SharedParticleDefinition CAMPFIRE_RECOVERY_HEART =
+        new SharedParticleDefinition("campfire_recovery_heart", Particle.HEART, 3, 0.18, 0.14, 0.18, 0);
+
     public static final SharedParticleDefinition BEDROCK_WARNING =
         new SharedParticleDefinition("bedrock_warning", Particle.DUST, 1, 0, 0, 0, 0,
             new Particle.DustOptions(Color.fromRGB(255, 155, 45), 1.0F));

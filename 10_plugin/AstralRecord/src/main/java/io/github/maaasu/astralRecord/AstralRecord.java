@@ -393,6 +393,7 @@ import io.github.maaasu.astralRecord.feature.shop.gui.ShopGui;
 import io.github.maaasu.astralRecord.feature.shop.repository.ShopRecipeRepository;
 import io.github.maaasu.astralRecord.feature.shop.repository.ShopRepository;
 import io.github.maaasu.astralRecord.feature.shop.service.ShopService;
+import io.github.maaasu.astralRecord.feature.status.service.CampfireRecoveryEffects;
 import io.github.maaasu.astralRecord.feature.status.service.StatusRegenTask;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.feature.storage.service.StorageService;
@@ -530,6 +531,7 @@ public final class AstralRecord extends JavaPlugin {
     private RebirthService rebirthService;
     private StatusService statusService;
     private StatusRegenTask statusRegenTask;
+    private CampfireRecoveryEffects campfireRecoveryEffects;
     private DodgeService dodgeService;
     private AirActionService airActionService;
     private PlayerHudService playerHudService;
@@ -1135,6 +1137,9 @@ public final class AstralRecord extends JavaPlugin {
         if (statusRegenTask != null) {
             statusRegenTask.stop();
         }
+        if (campfireRecoveryEffects != null) {
+            campfireRecoveryEffects.stop();
+        }
         if (overheadDisplayService != null) {
             overheadDisplayService.stop();
         }
@@ -1680,7 +1685,10 @@ public final class AstralRecord extends JavaPlugin {
             buffAcquisitionDisplayService,
             particleDisplayService
         );
-        statusRegenTask = new StatusRegenTask(statusService);
+        campfireRecoveryEffects = new CampfireRecoveryEffects(
+            this, resourcePackService, particleDisplayService, playerSettingService
+        );
+        statusRegenTask = new StatusRegenTask(statusService, campfireRecoveryEffects::show);
         overheadDisplayService = new OverheadDisplayService(
                 displayTextService,
                 statusService,
