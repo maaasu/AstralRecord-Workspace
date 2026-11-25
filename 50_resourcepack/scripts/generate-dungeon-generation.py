@@ -27,23 +27,34 @@ TILE_HEIGHT = ASCENT - TILE_TOP
 SPACE_CENTER, BOARD_BASE, TILE_BASE = 0xE100, 0xE200, 0xE300
 
 
-def phase_labels():
-    font = json.loads((ROOT / "assets/astralrecord/font/quest_hud_pixel_text.json").read_text(encoding="utf-8"))
-    font_map = next(provider for provider in font["providers"] if provider.get("file", "").endswith("quest_hud_pixel_text.png"))
-    with Image.open(ROOT / "assets/astralrecord/textures/font/quest_hud_pixel_text.png") as source:
-        atlas = source.convert("RGBA").getchannel("A")
-    rows = font_map["chars"]
+def intro_inscription():
+    title = "DUNGEON ATLAS"
+    assets = ROOT / "assets/astralrecord"
+    font = json.loads((assets / "font/location_hud_text.json").read_text(encoding="utf-8"))
+    bitmap = next(provider for provider in font["providers"]
+                  if provider.get("file") == "astralrecord:font/location_hud_text.png")
+    rows = bitmap["chars"]
+    positions = {char: (x, y) for y, row in enumerate(rows) for x, char in enumerate(row) if char in title}
+    with Image.open(assets / "textures" / bitmap["file"].split(":", 1)[1]) as source:
+        atlas = source.getchannel("A")
     cell_width, cell_height = atlas.width // len(rows[0]), atlas.height // len(rows)
-    positions = {char: (x, y) for y, line in enumerate(rows) for x, char in enumerate(line) if char != "\0"}
-    labels = []
-    for label, color in (("地形生成", "#e8d3b9"), ("区画接続", "#e8d3b9"), ("構造確定", "#ffd99c")):
-        image = Image.new("RGBA", ((cell_width + 1) * len(label) - 1, cell_height))
-        for index, char in enumerate(label):
-            x, y = positions[char]
-            mask = atlas.crop((x * cell_width, y * cell_height, (x + 1) * cell_width, (y + 1) * cell_height))
-            image.paste(color, (index * (cell_width + 1), 0, index * (cell_width + 1) + cell_width, cell_height), mask)
-        labels.append(image)
-    return labels
+    height = bitmap["height"]
+    width = round(cell_width * height / cell_height)
+    mask = Image.new("L", (len(title) * (width + 2), height))
+    cursor = 0
+    for char in title:
+        if char == " ":
+            cursor += 4
+            continue
+        x, y = positions[char]
+        glyph = atlas.crop((x * cell_width, y * cell_height, (x + 1) * cell_width, (y + 1) * cell_height))
+        glyph = glyph.resize((width, height), Image.Resampling.NEAREST)
+        mask.paste(glyph, (cursor, 0))
+        cursor += glyph.getbbox()[2] + 2
+    mask = mask.crop(mask.getbbox())
+    ink = Image.new("RGBA", mask.size, "#e0c797")
+    ink.putalpha(mask)
+    return ink
 
 
 PALETTE = ("#302e35", "#353239", "#39363d", "#343138", "#3c383e")
@@ -121,7 +132,7 @@ def brick(draw, x, y, width, height, shade, light, shadow, chip=0):
         draw.point((x + 2, y + height - 2), fill=shadow)
 
 
-def board_art(frame, labels):
+def board_art(frame, inscription):
     image = Image.new("RGBA", (WIDTH * ART_SCALE, HEIGHT * ART_SCALE))
     draw = ImageDraw.Draw(image)
     outline = [(7, 0), (208, 0), (215, 7), (215, 136), (208, 143), (7, 143), (0, 136), (0, 7)]
@@ -141,22 +152,25 @@ def board_art(frame, labels):
             draw.rectangle((x - 3, y - 2, x + 3, y + 2), fill="#514138")
             draw.rectangle((x - 1, y - 1, x + 1, y + 1), fill="#be8a63")
             draw.point((x - 1, y - 1), fill="#ecd1a0")
-    draw.line((31, 12, 65, 12), fill="#664d3e")
-    draw.line((150, 12, 184, 12), fill="#664d3e")
-    draw.point((65, 12), fill="#bc875b")
-    draw.point((150, 12), fill="#bc875b")
+    rule_end = (image.width - inscription.width) // 2 - 7 if frame == 0 else 94
+    for start, end in ((31, rule_end), (184, image.width - 1 - rule_end)):
+        draw.line((start, 12, end, 12), fill="#664d3e")
+        draw.point((end, 12), fill="#bc875b")
 
     if frame == 0:
         intro_art(draw)
+        image.alpha_composite(inscription, ((image.width - inscription.width) // 2, 12 - inscription.height // 2))
     else:
+        # 門と同じ菱形の印章を銅枠に刻み、完成時だけ芯を琥珀色に灯す。
+        draw.polygon([(107, 5), (114, 12), (107, 19), (100, 12)], outline="#805c42", fill="#30272a")
+        draw.line((103, 12, 107, 8, 110, 11), fill="#bc9168")
+        draw.line((107, 10, 107, 14), fill="#ffd99c" if frame == FRAMES else "#bd9670")
         # 奥へ続く道に合わせ、卓の縁を照らす角灯が順に点る。
         for x, y, offset in ((24, 12, 0), (191, 12, 3), (35, 133, 6), (180, 133, 9)):
             lantern(draw, x, y, frame, offset)
         for x, direction in ((61, -1), (154, 1)):
             color = "#9b6748" if frame == FRAMES else "#544139"
             draw.line((x, 135, x + 12 * direction, 135, x + 14 * direction, 133), fill=color)
-    label = labels[2 if frame == FRAMES else 1 if frame > 4 else 0]
-    image.alpha_composite(label, ((image.width - label.width) // 2, 4))
     return image
 
 
@@ -419,12 +433,12 @@ def png_bytes(image):
 
 
 def make_assets():
-    labels = phase_labels()
+    inscription = intro_inscription()
     columns = 4
     rows = math.ceil((FRAMES + 1) / columns)
     boards = Image.new("RGBA", (WIDTH * ART_SCALE * columns, HEIGHT * ART_SCALE * rows))
     for frame in range(FRAMES + 1):
-        board = board_art(frame, labels)
+        board = board_art(frame, inscription)
         boards.paste(board, (frame % columns * board.width, frame // columns * board.height))
     providers = [bitmap(BOARD, HEIGHT, ASCENT, BOARD_BASE, FRAMES + 1, columns)]
     providers.extend(bitmap(TILES, TILE_HEIGHT, ASCENT - (TILE_TOP + STRIDE * row),
