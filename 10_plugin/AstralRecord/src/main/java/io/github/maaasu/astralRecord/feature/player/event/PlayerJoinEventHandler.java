@@ -15,6 +15,7 @@ import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerSessionTransitionGuard;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerService;
+import io.github.maaasu.astralRecord.feature.quest.model.QuestDisplayState;
 import io.github.maaasu.astralRecord.feature.quest.service.QuestService;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillBindPreset;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillBindPresetService;
@@ -1059,6 +1060,7 @@ public class PlayerJoinEventHandler extends AbstractEventHandler {
                 CompletableFuture<Boolean> guideProgressLoad =
                     guideService.loadProgressAsync(joinData.account().getUuid());
                 if (appliedPlayer != null) {
+                    reconcileQuestGuideProgress(appliedPlayer);
                     scheduleGuideStateReconciliationAfterProgressLoad(appliedPlayer, guideProgressLoad);
                 }
                 if (appliedPlayer != null && completionListener == null) {
@@ -1102,6 +1104,27 @@ public class PlayerJoinEventHandler extends AbstractEventHandler {
                 ),
                 JOIN_STEP_DELAY_TICKS
             );
+        }
+    }
+
+    /**
+     * ログインで読み込んだ依頼の状態から、未保存のガイド進行を補完します。
+     *
+     * @param player クエスト状態を適用済みのプレイヤー
+     */
+    private void reconcileQuestGuideProgress(@NotNull AstPlayer player) {
+        String questId = GuideService.GRASSBOAR_QUEST_ID;
+        var quest = questService.findQuest(questId);
+        if (quest == null) {
+            return;
+        }
+        QuestDisplayState status = questService.displayState(player, quest);
+        if (status == QuestDisplayState.IN_PROGRESS || status == QuestDisplayState.READY_TO_TURN_IN
+            || status == QuestDisplayState.COMPLETED) {
+            guideService.recordConditionSilently(player, GuideConditionType.QUEST_ACCEPTED, questId);
+        }
+        if (status == QuestDisplayState.COMPLETED) {
+            guideService.recordConditionSilently(player, GuideConditionType.QUEST_COMPLETED, questId);
         }
     }
 
