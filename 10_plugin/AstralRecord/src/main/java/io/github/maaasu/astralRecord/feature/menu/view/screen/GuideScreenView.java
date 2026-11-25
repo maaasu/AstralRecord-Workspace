@@ -26,10 +26,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
     public static final int TUTORIAL_ACTION_SLOT = 22;
     public static final int ALL_GUIDES_SLOT = 45;
     public static final int FIRST_CHAPTER_SLOT = 20;
-    public static final int SECOND_CHAPTER_SLOT = 24;
     public static final String CHAPTER_LIST = "$chapters";
-    public static final String SECOND_CHAPTER_PREFIX = "$chapter2:";
-    public static final String SECOND_CHAPTER_COMPLETE = SECOND_CHAPTER_PREFIX + "complete";
     public static final String TUTORIAL_PREFIX = "$tutorial:";
     public static final String TUTORIAL_LOADING = TUTORIAL_PREFIX + "loading";
     public static final String TUTORIAL_LOAD_FAILED = TUTORIAL_PREFIX + "load_failed";
@@ -39,6 +36,79 @@ public final class GuideScreenView extends BaseMenuScreenView {
     private static final String CHAPTER_TITLE = "グラスボアを1体倒そう";
     private static final int SUMMARY_SLOT = 4;
     private static final int FIRST_STEP_SLOT = 28;
+
+    /** 第1章専用パネル以降の、ガイドマスターに沿って表示する章です。 */
+    public enum DetailChapter {
+        SECOND(2, GuideEntry.SECOND_CHAPTER_ID, 24),
+        THIRD(3, GuideEntry.THIRD_CHAPTER_ID, 31);
+
+        private final int number;
+        private final String guideId;
+        private final int listSlot;
+        private final String contentPrefix;
+
+        /** 章の表示番号、マスター ID、一覧内のスロットを保持します。 */
+        DetailChapter(int number, String guideId, int listSlot) {
+            this.number = number;
+            this.guideId = guideId;
+            this.listSlot = listSlot;
+            this.contentPrefix = "$chapter" + number + ":";
+        }
+
+        /** @return 画面に表示する章番号 */
+        public int number() {
+            return number;
+        }
+
+        /** @return 章のガイドマスター ID */
+        public String guideId() {
+            return guideId;
+        }
+
+        /** @return 手順が変わっても同じ章として扱う履歴用 ID */
+        public String navigationContentId() {
+            return contentPrefix;
+        }
+
+        /** @return 章一覧で該当するボタンの物理スロット */
+        public int listSlot() {
+            return listSlot;
+        }
+
+        /**
+         * 次の手順を含む画面 ID を返します。
+         * @param next 次の手順。章完了時は null
+         * @return この章と手順、または章完了を表す画面 ID
+         */
+        public String contentId(@Nullable GuideStep next) {
+            return contentPrefix + (next == null ? "complete" : next.id());
+        }
+
+        /**
+         * 画面 ID が第2章または第3章の詳細を表すか判定します。
+         * @param contentId 表示中の画面 ID
+         * @return 対応する章。該当しない場合は null
+         */
+        public static @Nullable DetailChapter fromContentId(@Nullable String contentId) {
+            if (contentId == null) return null;
+            for (DetailChapter chapter : values()) {
+                if (contentId.startsWith(chapter.contentPrefix)) return chapter;
+            }
+            return null;
+        }
+
+        /**
+         * 章一覧のスロットから詳細画面の章を特定します。
+         * @param slot クリックした物理スロット
+         * @return 対応する章。該当しない場合は null
+         */
+        public static @Nullable DetailChapter fromListSlot(int slot) {
+            for (DetailChapter chapter : values()) {
+                if (slot == chapter.listSlot) return chapter;
+            }
+            return null;
+        }
+    }
 
     public static @NotNull String title(boolean overview, @NotNull String contentId, int completed, @Nullable GuideEntry chapter) {
         if (completed < 0) return overview ? "チャプター一覧" : "第1章";
@@ -102,38 +172,46 @@ public final class GuideScreenView extends BaseMenuScreenView {
     }
 
     /**
-     * 第1章と第2章が利用可能な場合の一覧を描画します。
+     * 第1章、第2章と解放済みの第3章を一覧に描画します。
      * @param inventory 一覧インベントリ
      * @param first 第1章
      * @param second 第2章
+     * @param third 第3章。未解放または定義なしの場合は null
      * @param service 保存済み手順と参照テキストを解決するサービス
      * @param accountId 表示対象のアカウント ID
      * @param rewardClaimable 第1章の報酬を請求できる場合は true
      */
     public void renderChapterList(Inventory inventory, GuideEntry first, GuideEntry second,
-                                  GuideService service, UUID accountId, boolean rewardClaimable) {
+                                  @Nullable GuideEntry third, GuideService service, UUID accountId,
+                                  boolean rewardClaimable) {
         inventory.clear();
         inventory.setItem(BACK_SLOT, backItem());
         inventory.setItem(FIRST_CHAPTER_SLOT, chapterBook(1, first, service, accountId, "選ぶと手順を表示"));
-        inventory.setItem(SECOND_CHAPTER_SLOT, chapterBook(2, second, service, accountId, "選ぶと手順を表示"));
+        inventory.setItem(DetailChapter.SECOND.listSlot(), chapterBook(DetailChapter.SECOND.number(),
+            second, service, accountId, "選ぶと手順を表示"));
+        if (third != null) {
+            inventory.setItem(DetailChapter.THIRD.listSlot(), chapterBook(DetailChapter.THIRD.number(),
+                third, service, accountId, "選ぶと手順を表示"));
+        }
         drawReward(inventory, rewardClaimable);
     }
 
     /**
-     * 第2章の詳細と、その時点の案内アクションを描画します。
+     * 章の詳細と、その時点の案内アクションを描画します。
      * @param inventory 詳細インベントリ
-     * @param chapter 第2章
+     * @param number 表示する章番号
+     * @param chapter 表示するガイドマスター
      * @param service 保存済み手順と参照テキストを解決するサービス
      * @param accountId 表示対象のアカウント ID
      * @param next 次の手順。完了時は null
      */
-    public void renderSecondChapter(Inventory inventory, GuideEntry chapter, GuideService service,
+    public void renderChapterDetail(Inventory inventory, int number, GuideEntry chapter, GuideService service,
                                     UUID accountId, @Nullable GuideStep next) {
         inventory.clear();
         inventory.setItem(BACK_SLOT, backItem());
         inventory.setItem(ALL_GUIDES_SLOT, GuiResourcePackIcons.apply(item(
             Material.KNOWLEDGE_BOOK, "チャプター一覧", NamedTextColor.AQUA, "一覧に戻る"), "guide"));
-        inventory.setItem(SUMMARY_SLOT, chapterBook(2, chapter, service, accountId, null));
+        inventory.setItem(SUMMARY_SLOT, chapterBook(number, chapter, service, accountId, null));
         if (next == null) {
             inventory.setItem(TUTORIAL_ACTION_SLOT, item(Material.EMERALD, "チャプター完了", NamedTextColor.GREEN));
         } else {
@@ -196,7 +274,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
      */
     public static int panelControlSlot(int rawSlot, @Nullable String contentId) {
         if (rawSlot < 0 || rawSlot >= SIZE || CHAPTER_LIST.equals(contentId)
-            || (contentId != null && contentId.startsWith(SECOND_CHAPTER_PREFIX))) return rawSlot;
+            || DetailChapter.fromContentId(contentId) != null) return rawSlot;
         boolean overview = contentId == null;
         if (!overview && (TUTORIAL_LOADING.equals(contentId) || TUTORIAL_LOAD_FAILED.equals(contentId)
             || TUTORIAL_UNAVAILABLE.equals(contentId))) return rawSlot;
@@ -215,13 +293,13 @@ public final class GuideScreenView extends BaseMenuScreenView {
     }
 
     /**
-     * 第2章の選択枠が現在の手順を指しているか判定します。
+     * 章詳細の選択枠が現在の手順を指しているか判定します。
      * @param slot 選択されたスロット番号
-     * @param chapter 第2章
+     * @param chapter 表示中のガイドマスター
      * @param next 現在の手順
      * @return 現在の手順を表示する枠の場合 true
      */
-    public static boolean isSecondChapterStepSlot(int slot, GuideEntry chapter, GuideStep next) {
+    public static boolean isDetailStepSlot(int slot, GuideEntry chapter, GuideStep next) {
         int index = chapter.steps().indexOf(next);
         return index >= 0 && slot == FIRST_STEP_SLOT + index;
     }

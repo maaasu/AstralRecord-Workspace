@@ -2,6 +2,7 @@ package io.github.maaasu.astralRecord.feature.menu.view;
 
 import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuIconDefinition;
+import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.ItemProtectionScreenView;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
@@ -72,9 +73,15 @@ public record MenuInventoryHolder(
         return screen;
     }
 
+    /**
+     * GUI の履歴上の識別子を返します。第3章詳細は次の手順が変わっても同じ画面として扱います。
+     * @return 戻る履歴の画面 ID
+     */
     @Override
     public @NotNull String getNavigationId() {
-        String detailId = contentId == null ? "" : ":" + contentId;
+        String navigationContent = screen == MenuScreen.GUIDE && DetailChapter.fromContentId(contentId) == DetailChapter.THIRD
+            ? DetailChapter.THIRD.navigationContentId() : contentId;
+        String detailId = navigationContent == null ? "" : ":" + navigationContent;
         String equipmentTarget = equipmentTargetId == null ? "" : ":target=" + equipmentTargetId;
         String readOnly = equipmentReadOnly ? ":readonly" : "";
         return "menu:" + screen.name() + detailId + equipmentTarget + readOnly;

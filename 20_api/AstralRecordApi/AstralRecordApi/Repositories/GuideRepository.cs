@@ -10,6 +10,7 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
     private const string MasterTypeGuide = "guide";
     internal const string ChapterOneId = "beginner_onboarding";
     private const string ChapterTwoId = "beginner_grassboar_hunt";
+    private const string ChapterThreeId = "beginner_astral_edge";
 
     private static readonly string[] ChapterOneSteps =
     [
@@ -19,8 +20,10 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
 
     private static readonly string[] ChapterTwoSteps = ["accept_grassboar_quest", "report_grassboar_quest"];
 
+    private static readonly string[] ChapterThreeSteps = ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"];
+
     public IReadOnlyList<GuideResponse> GetAll() =>
-        new[] { GetById(ChapterOneId), GetById(ChapterTwoId) }.OfType<GuideResponse>().ToArray();
+        new[] { GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId) }.OfType<GuideResponse>().ToArray();
 
     public GuideResponse? GetById(string guideId)
     {
@@ -28,6 +31,7 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         {
             ChapterOneId => ChapterOneSteps,
             ChapterTwoId => ChapterTwoSteps,
+            ChapterThreeId => ChapterThreeSteps,
             _ => null,
         };
         if (expectedSteps is null) return null;

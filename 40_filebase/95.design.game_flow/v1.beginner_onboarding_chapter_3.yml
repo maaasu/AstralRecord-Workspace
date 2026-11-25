@@ -1,0 +1,87 @@
+# design:
+#   motif: "進行設計 / 星術の斬撃"
+#   progression: 0
+schemaVersion: 1
+type: GAME_FLOW
+id: beginner_onboarding_chapter_3
+name: "第3章 アストラルエッジを使って戦おう"
+icon: IRON_SWORD
+description: "第2章クリア後に解放する。矢印はガイドの案内順。"
+nodes:
+  - id: chapter_2_clear
+    ref: game_flow:beginner_onboarding_chapter_2
+    label: "第2章クリア"
+    note: "村長マルクスに報告し、依頼報酬を受け取る。"
+    x: 0
+    y: 0
+  - id: open_chapter_3
+    role: action
+    icon: BOOK
+    label: "第3章を解放"
+    note: "ガイド一覧とJava版のHUDから、次の未達成手順を確認する。"
+    x: 0
+    y: 172
+  - id: learn_astral_edge
+    ref: skill:adventurer_astral_edge
+    label: "アストラルエッジを習得"
+    note: "スキルマネージャーで、初ログインバンドルに入っていたスキルジェムの原石(無印)を1個使って習得する。"
+    x: 0
+    y: 344
+  - id: bind_astral_edge
+    role: action
+    icon: COMPASS
+    label: "アクションリングに設定"
+    note: "スキルマネージャーで、使用中のプリセットのアクションリング枠に入れて保存する。"
+    x: 0
+    y: 516
+  - id: cast_astral_edge
+    role: action
+    icon: IRON_SWORD
+    label: "アストラルエッジを発動"
+    note: "簡素な武器を持ち、アルネリア始まりの島のグラスボアに向けて使う。達成条件は第3章の解放後の発動成功。"
+    x: 0
+    y: 688
+  - id: chapter_3_clear
+    ref: guide:beginner_astral_edge
+    label: "第3章クリア"
+    note: "習得・設定・解放後の発動の3手順がそろうとクリア。"
+    x: 0
+    y: 860
+  - id: learned_note
+    label: "習得済みなら次の手順へ"
+    x: 232
+    y: 344
+  - id: bound_note
+    label: "使用中のリングに設定済みなら発動へ"
+    x: 232
+    y: 516
+    width: 192
+edges:
+  - from: chapter_2_clear
+    to: open_chapter_3
+    fromPort: bottom
+    toPort: top
+  - from: open_chapter_3
+    to: learn_astral_edge
+    fromPort: bottom
+    toPort: top
+  - from: learn_astral_edge
+    to: bind_astral_edge
+    fromPort: bottom
+    toPort: top
+  - from: bind_astral_edge
+    to: cast_astral_edge
+    fromPort: bottom
+    toPort: top
+  - from: cast_astral_edge
+    to: chapter_3_clear
+    fromPort: bottom
+    toPort: top
+  - from: learn_astral_edge
+    to: learned_note
+    fromPort: right
+    toPort: left
+  - from: bind_astral_edge
+    to: bound_note
+    fromPort: right
+    toPort: left

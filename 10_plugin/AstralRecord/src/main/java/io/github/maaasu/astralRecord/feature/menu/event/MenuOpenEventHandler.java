@@ -6,8 +6,10 @@ import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
 import io.github.maaasu.astralRecord.feature.currency.service.CurrencyService;
 import io.github.maaasu.astralRecord.feature.currency.event.CurrencyExchangeGuiEventHandler;
 import io.github.maaasu.astralRecord.feature.currency.view.CurrencyGuiView;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideActionType;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.BuffScreenView;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView;
+import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.ItemProtectionScreenView;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryClickGuard;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
@@ -37,6 +39,7 @@ import io.github.maaasu.astralRecord.feature.storage.service.StorageService;
 import io.github.maaasu.astralRecord.feature.trade.gui.TradeGui;
 import io.github.maaasu.astralRecord.feature.world.service.ReturnToBaseService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport;
 import io.github.maaasu.astralRecord.shared.gui.GuiPagination;
 import io.github.maaasu.astralRecord.shared.gui.confirm.ConfirmDialogView;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutClickSupport;
@@ -250,6 +253,10 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         }, LogId.E_5600, playerName);
     }
 
+    /**
+     * GUI の表示に必要な所持品描画と、ガイド履歴から戻った場合の再描画を予約します。
+     * @param event インベントリ表示イベント
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryOpen(InventoryOpenEvent event) {
         runSafely(() -> {
@@ -257,8 +264,32 @@ public class MenuOpenEventHandler extends AbstractEventHandler
                 scheduleCraftShortcutRender(player);
                 applyHotbarShortcutMode(player, event.getInventory(), event.getView().getType());
                 menuGuiTransitionService.applyPlayerInventoryDummy(player, event.getInventory(), event.getView().getType());
+                refreshThirdChapterAfterOpen(player, event.getInventory());
             }
         }, LogId.E_5600, event.getPlayer().getName());
+    }
+
+    /**
+     * 戻る履歴から古い第3章詳細を開いた場合、現在の手順を表示します。
+     * @param player 表示対象プレイヤー
+     * @param inventory 表示イベントを受け取ったインベントリ
+     */
+    private void refreshThirdChapterAfterOpen(@NotNull Player player, @NotNull Inventory inventory) {
+        if (menuView.getMenuScreen(inventory) != MenuScreen.GUIDE) return;
+        String contentId = menuView.getContentId(inventory);
+        if (DetailChapter.fromContentId(contentId) != DetailChapter.THIRD
+            || menuView.isChapterDetailCurrent(player, DetailChapter.THIRD, contentId)) return;
+        AstPlayer session = AstPlayerCache.get(player);
+        if (session == null) return;
+        UUID accountId = session.getAccount().getUuid();
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline() || AstPlayerCache.get(player) != session
+                || !accountId.equals(session.getAccount().getUuid())
+                || player.getOpenInventory().getTopInventory() != inventory
+                || GuiOpenSupport.hasPendingTransition(player.getUniqueId())
+                || menuView.isChapterDetailCurrent(player, DetailChapter.THIRD, contentId)) return;
+            switchGuiWithoutInventoryReload(player, () -> menuView.openChapterDetail(player, DetailChapter.THIRD));
+        });
     }
 
     private void applyHotbarShortcutMode(
@@ -873,19 +904,27 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         });
     }
 
-    /** 第2章の現在の手順に設定されたアクションを実行します。 */
-    private void handleSecondChapterClick(Player player, Inventory inventory, int slot, String contentId) {
+    /**
+     * 章詳細の現在の手順に設定されたアクションを実行します。
+     * @param player 操作したプレイヤー
+     * @param inventory 表示中のインベントリ
+     * @param detail 表示中の章の詳細
+     * @param slot 選択された物理スロット
+     * @param contentId 画面を開いた時の手順を含む画面 ID
+     */
+    private void handleChapterDetailClick(Player player, Inventory inventory, DetailChapter detail,
+                                          int slot, String contentId) {
         if (slot == GuideScreenView.ALL_GUIDES_SLOT) {
             GuiSound.SELECT.play(player);
             switchGuiWithoutInventoryReload(player, () -> menuView.openChapterList(player));
             return;
         }
-        if (!menuView.isSecondChapterContentCurrent(player, contentId)) {
-            switchGuiWithoutInventoryReload(player, () -> menuView.openSecondChapterGuide(player));
+        if (!menuView.isChapterDetailCurrent(player, detail, contentId)) {
+            switchGuiWithoutInventoryReload(player, () -> menuView.openChapterDetail(player, detail));
             return;
         }
         var actionService = plugin.getGuideActionService();
-        if (actionService == null || menuView.secondChapterAction(player, slot, contentId) == null) {
+        if (actionService == null || menuView.chapterDetailAction(player, detail, slot, contentId) == null) {
             GuiSound.DENY.play(player);
             return;
         }
@@ -895,18 +934,25 @@ public class MenuOpenEventHandler extends AbstractEventHandler
             if (!player.isOnline() || AstPlayerCache.get(player) != session || accountId == null
                 || !accountId.equals(session.getAccount().getUuid())
                 || player.getOpenInventory().getTopInventory() != inventory) return;
-            var action = menuView.secondChapterAction(player, slot, contentId);
+            var action = menuView.chapterDetailAction(player, detail, slot, contentId);
             if (action == null) {
-                menuView.openSecondChapterGuide(player);
+                menuView.openChapterDetail(player, detail);
                 return;
             }
             GuiSound.SELECT.play(player);
-            player.closeInventory();
+            if (action.type() == GuideActionType.NAVIGATE_NPC) {
+                player.closeInventory();
+            }
+            // メニューを開くアクションは共通 GUI 遷移に任せ、戻る履歴を保持します。
             actionService.execute(player, action);
         });
     }
 
-    /** 表示中のガイド一覧または詳細のクリックを処理します。 */
+    /**
+     * 表示中のガイド一覧または詳細のクリックを処理します。
+     * @param event インベントリクリック
+     * @param player 操作したプレイヤー
+     */
     private void handleGuideClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
         int rawSlot = event.getRawSlot();
         Inventory inventory = event.getView().getTopInventory();
@@ -916,10 +962,11 @@ public class MenuOpenEventHandler extends AbstractEventHandler
             rawSlot = GuideScreenView.panelControlSlot(rawSlot, contentId);
         }
 
+        DetailChapter detail = DetailChapter.fromContentId(contentId);
         if (rawSlot == MenuView.BACK_SLOT) {
             navigateBack(player);
-        } else if (contentId != null && contentId.startsWith(GuideScreenView.SECOND_CHAPTER_PREFIX)) {
-            handleSecondChapterClick(player, inventory, rawSlot, contentId);
+        } else if (detail != null) {
+            handleChapterDetailClick(player, inventory, detail, rawSlot, contentId);
         } else if (rawSlot == GuideScreenView.REWARD_SLOT && menuView.canClaimGuideReward(player)) {
             GuiSound.SELECT.play(player);
             menuView.claimGuideReward(player);
@@ -927,11 +974,14 @@ public class MenuOpenEventHandler extends AbstractEventHandler
             if (rawSlot == GuideScreenView.FIRST_CHAPTER_SLOT) {
                 GuiSound.SELECT.play(player);
                 switchGuiWithoutInventoryReload(player, () -> menuView.openTutorialGuide(player));
-            } else if (rawSlot == GuideScreenView.SECOND_CHAPTER_SLOT) {
-                GuiSound.SELECT.play(player);
-                switchGuiWithoutInventoryReload(player, () -> menuView.openSecondChapterGuide(player));
             } else {
-                GuiSound.DENY.play(player);
+                DetailChapter selected = DetailChapter.fromListSlot(rawSlot);
+                if (selected == null || event.getCurrentItem() == null) {
+                    GuiSound.DENY.play(player);
+                    return;
+                }
+                GuiSound.SELECT.play(player);
+                switchGuiWithoutInventoryReload(player, () -> menuView.openChapterDetail(player, selected));
             }
         } else if (contentId == null && rawSlot == GuideScreenView.TUTORIAL_ACTION_SLOT) {
             GuiSound.SELECT.play(player);
