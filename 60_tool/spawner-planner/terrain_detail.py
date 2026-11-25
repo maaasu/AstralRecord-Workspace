@@ -140,6 +140,8 @@ def read_region_chunks(path: Path):
     region_x, region_z = map(int, match.groups())
     with path.open("rb") as source:
         locations = source.read(4096)
+        if not locations:
+            return
         if len(locations) != 4096:
             raise ValueError(f"truncated MCA header: {path}")
         for index in range(1024):

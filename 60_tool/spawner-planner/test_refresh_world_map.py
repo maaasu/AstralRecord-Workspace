@@ -1,12 +1,16 @@
 import json
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
 from argparse import Namespace
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
-from refresh_world_map import publish, sha256
+from refresh_world_map import SCAN_ERROR_FILENAME, publish, sha256
 from test_terrain_detail import chunk_nbt
 
 
@@ -83,6 +87,142 @@ class RefreshWorldMapTests(unittest.TestCase):
             publish(args)
         self.assertEqual(pointer.read_text().strip(), revision)
         self.assertEqual({entry.name for entry in world_cache.iterdir()}, {"current.txt", revision})
+
+    def prepare_scan(self, args, terrain):
+        snapshot = args.snapshot_root
+        scanner = snapshot / "plugins" / "region-terrain-scanner.jar"
+        scanner.parent.mkdir()
+        scanner.write_bytes(b"fixture scanner")
+        receipt = terrain.parent / "snapshot-receipt.json"
+        details = json.loads(receipt.read_text(encoding="utf-8"))
+        receipt.write_text(json.dumps({**details, "scannerSha256": sha256(scanner), "scanMode": "continent"}),
+                           encoding="utf-8")
+        (snapshot / "server.properties").write_text(f"server-ip=127.0.0.1\nlevel-name={args.world_id}\n", encoding="utf-8")
+        original = terrain.read_text(encoding="utf-8")
+        terrain.unlink()
+        (snapshot / "logs").mkdir()
+        args.java = sys.executable
+        args.scan_timeout_seconds = 2
+        return original
+
+    @contextmanager
+    def fake_scanner(self, args, source):
+        popen = subprocess.Popen
+        launched = []
+
+        def launch(command, **options):
+            self.assertEqual(command[-3:], ["-jar", "server.jar", "nogui"])
+            self.assertEqual(options["cwd"], args.snapshot_root)
+            child = popen([sys.executable, "-c", source], **options)
+            self.addCleanup(child.wait)
+            self.addCleanup(child.kill)
+            launched.append(child)
+            return child
+
+        with (patch("refresh_world_map.subprocess.Popen", side_effect=launch),
+              patch("refresh_world_map.SCAN_POLL_SECONDS", 0.02),
+              patch("refresh_world_map.SCAN_SHUTDOWN_GRACE_SECONDS", 0.05)):
+            yield launched
+
+    def test_exited_scan_reports_marker_and_keeps_previous_generation(self):
+        args, terrain, world_cache = self.fixture("verdia")
+        publish(args)
+        pointer = world_cache / "current.txt"
+        previous = pointer.read_bytes()
+        previous_files = {item.name for item in world_cache.iterdir()}
+        self.prepare_scan(args, terrain)
+        marker = f"analysis/{SCAN_ERROR_FILENAME}"
+        reason = (r"Terrain scanner could not start: java.io.IOException: "
+                  r"Truncated MCA location header (1/4096 bytes): C:\snapshot\r.-1.1.mca")
+        child_code = f"from pathlib import Path; Path({marker!r}).write_text({reason!r}, encoding='utf-8')"
+
+        with self.fake_scanner(args, child_code), self.assertRaisesRegex(ValueError, r"ヘッダー.*1/4096 バイト.*r\.-1\.1\.mca"):
+            publish(args)
+
+        self.assertEqual(pointer.read_bytes(), previous)
+        self.assertEqual({item.name for item in world_cache.iterdir()}, previous_files)
+        self.assertTrue((terrain.parent / SCAN_ERROR_FILENAME).is_file())
+        self.assertFalse(terrain.with_name(".scan.lock").exists())
+
+    def test_failed_scan_ends_owned_server_when_it_remains_running(self):
+        log_prefix = "[23:41:13] [Server thread/ERROR]: [RegionTerrainScanner] "
+        for world, output, error_file_contents, expected_reason in (
+            ("verdia", f"analysis/{SCAN_ERROR_FILENAME}", "明示的な解析エラー", "明示的な解析エラー"),
+            ("skyhaven_isle", "logs/latest.log",
+             log_prefix + "Terrain scan aborted; existing output retained: test scan failure\n", "test scan failure"),
+            ("midgard_greenfields", "logs/latest.log",
+             log_prefix + "Terrain scan failed at chunk -3,4: test chunk failure\n", "test chunk failure"),
+        ):
+            with self.subTest(output=output):
+                args, terrain, world_cache = self.fixture(world)
+                self.prepare_scan(args, terrain)
+                if output == "logs/latest.log":
+                    (args.snapshot_root / output).write_text("previous log; " * 40, encoding="utf-8")
+                child_code = (
+                    "from pathlib import Path; import time; "
+                    f"Path({output!r}).write_text({error_file_contents!r}, encoding='utf-8'); "
+                    "time.sleep(60)"
+                )
+                with self.fake_scanner(args, child_code) as launched:
+                    with self.assertRaisesRegex(ValueError, f"地形解析に失敗しました.*{expected_reason}"):
+                        publish(args)
+                self.assertEqual(len(launched), 1)
+                self.assertNotEqual(launched[0].poll(), 0)
+                self.assertIsNotNone(launched[0].returncode)
+                self.assertFalse(terrain.with_name(".scan.lock").exists())
+                self.assertFalse(world_cache.exists())
+
+    def test_scan_ignores_stale_marker_and_preexisting_legacy_log(self):
+        args, terrain, world_cache = self.fixture("verdia")
+        original = self.prepare_scan(args, terrain)
+        marker = terrain.parent / SCAN_ERROR_FILENAME
+        marker.write_text("error from the previous attempt", encoding="utf-8")
+        previous_log = "[23:41:13] [Server thread/ERROR]: [RegionTerrainScanner] Terrain scanner could not start: stale\n"
+        (args.snapshot_root / "logs" / "latest.log").write_text(previous_log, encoding="utf-8")
+        child_code = (
+            "from pathlib import Path\nimport time\n"
+            "with open('logs/latest.log', 'a', encoding='utf-8') as log:\n    log.write('unrelated line\\n')\n"
+            f"time.sleep(0.1); Path('analysis/{terrain.name}').write_text({original!r}, encoding='utf-8')"
+        )
+        with self.fake_scanner(args, child_code):
+            publish(args)
+        self.assertTrue((world_cache / "current.txt").is_file())
+        self.assertFalse(marker.exists())
+        self.assertFalse(terrain.with_name(".scan.lock").exists())
+
+    def test_scan_failure_discards_new_terrain_and_the_next_attempt_scans_again(self):
+        args, terrain, world_cache = self.fixture("verdia")
+        publish(args)
+        pointer = world_cache / "current.txt"
+        previous = pointer.read_bytes()
+        terrain_json = self.prepare_scan(args, terrain)
+        new_terrain = terrain_json.replace("2026-11-07", "2026-11-08")
+        failure = (
+            f"from pathlib import Path; Path('analysis/{terrain.name}').write_text({new_terrain!r}, encoding='utf-8'); "
+            f"Path('analysis/{SCAN_ERROR_FILENAME}').write_text('failed after writing terrain', encoding='utf-8')"
+        )
+        with self.fake_scanner(args, failure), self.assertRaisesRegex(ValueError, "failed after writing terrain"):
+            publish(args)
+        self.assertFalse(terrain.exists())
+        self.assertFalse(terrain.with_name(".scan.lock").exists())
+        self.assertEqual(pointer.read_bytes(), previous)
+        self.assertEqual({item.name for item in world_cache.iterdir()}, {"current.txt", previous.decode("ascii").strip()})
+
+        retry = f"from pathlib import Path; Path('analysis/{terrain.name}').write_text({new_terrain!r}, encoding='utf-8')"
+        with self.fake_scanner(args, retry) as launched:
+            publish(args)
+        self.assertEqual(len(launched), 1)
+        self.assertNotEqual(pointer.read_bytes(), previous)
+
+    def test_timed_out_scan_reaps_owned_process_and_releases_lock(self):
+        args, terrain, _ = self.fixture("verdia")
+        self.prepare_scan(args, terrain)
+        args.scan_timeout_seconds = 0.2
+        with self.fake_scanner(args, "import time; time.sleep(60)") as launched:
+            with self.assertRaisesRegex(ValueError, "制限時間"):
+                publish(args)
+        self.assertIsNotNone(launched[0].returncode)
+        self.assertFalse(terrain.with_name(".scan.lock").exists())
 
     def test_legacy_receipt_rejects_publishing_inside_source_server(self):
         args, terrain, _ = self.fixture("verdia")

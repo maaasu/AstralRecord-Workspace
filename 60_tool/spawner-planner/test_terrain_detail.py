@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from terrain_detail import render, render_chunk, unpack_index
+from terrain_detail import read_region_chunks, render, render_chunk, unpack_index
 
 
 def packed(values, bits):
@@ -85,6 +85,7 @@ class TerrainDetailTests(unittest.TestCase):
             header = bytearray(8192)
             header[:4] = bytes((0, 0, 2, sectors))
             (region / "r.0.0.mca").write_bytes(header + blob + b"\0" * (sectors * 4096 - len(blob)))
+            (region / "r.1.0.mca").touch()
             terrain = base / "terrain.json"
             terrain.write_text(json.dumps({"world": "testworld", "minX": 0, "minZ": 0,
                                            "width": 32, "height": 16, "cellSize": 16,
@@ -104,6 +105,13 @@ class TerrainDetailTests(unittest.TestCase):
             saved = json.loads((output / "terrain-detail.json").read_text())
             self.assertEqual(saved["terrainFingerprint"], metadata["terrainFingerprint"])
             self.assertEqual(saved["imageSha256"], metadata["imageSha256"])
+
+    def test_rejects_nonempty_truncated_location_header(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            region = Path(temporary) / "r.0.0.mca"
+            region.write_bytes(b"\0")
+            with self.assertRaisesRegex(ValueError, "truncated MCA header"):
+                list(read_region_chunks(region))
 
 
 if __name__ == "__main__":
