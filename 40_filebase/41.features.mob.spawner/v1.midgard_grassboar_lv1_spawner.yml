@@ -9,6 +9,7 @@ radiusMeters: 18
 spawnGroundMaterials:
   - GRASS_BLOCK
   - MOSS_BLOCK
+  - ROOTED_DIRT
 
 spawnMobs:
   - mobId: mob:midgard_grassboar
