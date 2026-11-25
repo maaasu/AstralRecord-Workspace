@@ -15,6 +15,9 @@ TEXTURE_ROOT = "assets/astralrecord/textures/"
 ENTRY_FONT, MAP_FONT, NAME_FONT = "challenge_entry", "challenge_entry_map", "challenge_countdown_name"
 ATLAS_PATH = TEXTURE_ROOT + "font/challenge_entry.png"
 WIDTH, HEIGHT, COLUMNS = 288, 128, 3
+# Javaのフォントテクスチャは256×256のページに字形を載せる。表示寸法は変更せずに原寸を収める。
+GLYPH_PAGE_SIZE = 256
+CELL_SIZE = (WIDTH * 3 // 4, HEIGHT * 3 // 4)
 DUNGEON_BASE, BOSS_BASE = 0xEC00, 0xEC10
 # ChallengeCountdownPresentation と同じ字送りと文字番号。
 LEFT, RIGHT, STANDALONE = "\uec30", "\uec31", "\uec32"
@@ -184,17 +187,32 @@ def bitmap(chars, ascent):
             "chars": [padded[i:i + COLUMNS] for i in range(0, len(padded), COLUMNS)]}
 
 
+def glyph_cell_size(image_size, rows, label):
+    columns = len(rows[0])
+    width, height = image_size
+    if width % columns or height % len(rows) or any(len(row) != columns for row in rows):
+        raise ValueError(f"字形グリッドと画像の寸法が一致しません: {label}")
+    cell = width // columns, height // len(rows)
+    if not all(0 < size <= GLYPH_PAGE_SIZE for size in cell):
+        raise ValueError(f"フォントテクスチャのページに収まらない字形です: {label} {cell}")
+    return cell
+
+
 def font_assets():
     frames = [(boss, seconds) for boss in (False, True) for seconds in range(11)]
-    atlas = Image.new("RGBA", (COLUMNS * WIDTH, math.ceil(len(frames) / COLUMNS) * HEIGHT))
+    cell_width, cell_height = CELL_SIZE
+    atlas = Image.new("RGBA", (COLUMNS * cell_width, math.ceil(len(frames) / COLUMNS) * cell_height))
     top, center = "", ""
     for index, (boss, seconds) in enumerate(frames):
         char = chr((BOSS_BASE if boss else DUNGEON_BASE) + seconds)
         combined = not boss and seconds > 0
         top += char if combined else "\0"
         center += "\0" if combined else char
-        atlas.paste(plaque(seconds, boss), ((index % COLUMNS) * WIDTH, (index // COLUMNS) * HEIGHT))
+        sprite = plaque(seconds, boss).resize(CELL_SIZE, Image.Resampling.BOX)
+        atlas.paste(sprite, ((index % COLUMNS) * cell_width, (index // COLUMNS) * cell_height))
     badge = [bitmap(top, 24), bitmap(center, 17), {"type": "space", "advances": ADVANCES}]
+    for provider in badge[:2]:
+        glyph_cell_size(atlas.size, provider["chars"], ATLAS_PATH)
 
     # 既存の地図を同じコードポイントと画像で引き、配置倍率と基準線だけを調整する。
     map_providers = assets_json("dungeon_generation")["providers"]
@@ -205,6 +223,13 @@ def font_assets():
         else:
             provider["ascent"] = MAP_ASCENT - round((source_ascent - provider["ascent"]) * MAP_SCALE)
             provider["height"] = round(provider["height"] * MAP_SCALE)
+    # 地図と挑戦名は既存画像を参照するので、再生成時にも参照先のセル寸法を検査する。
+    for providers in (map_providers, assets_json(NAME_FONT)["providers"]):
+        for provider in providers:
+            if provider["type"] == "bitmap":
+                texture = provider["file"].split(":", 1)[1]
+                with Image.open(ROOT / TEXTURE_ROOT / texture) as image:
+                    glyph_cell_size(image.size, provider["chars"], texture)
     content = io.BytesIO()
     atlas.save(content, format="PNG", optimize=True)
     return {
@@ -230,7 +255,7 @@ def load_font(read, name, used):
         texture = provider["file"].split(":", 1)[1]
         with Image.open(io.BytesIO(read(TEXTURE_ROOT + texture))) as raw:
             image = raw.convert("RGBA")
-        width, height = image.width // len(rows[0]), image.height // len(rows)
+        width, height = glyph_cell_size(image.size, rows, texture)
         scale = provider["height"] / height
         for y, line in enumerate(rows):
             for x, char in enumerate(line):
