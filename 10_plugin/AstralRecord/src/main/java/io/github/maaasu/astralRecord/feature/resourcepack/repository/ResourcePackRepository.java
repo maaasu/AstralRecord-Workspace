@@ -2,6 +2,7 @@ package io.github.maaasu.astralRecord.feature.resourcepack.repository;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import io.github.maaasu.astralRecord.infrastructure.util.ApiRequestUtil;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,6 +18,7 @@ public final class ResourcePackRepository {
     private static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern PANEL_REVISION = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern MODEL_ID = Pattern.compile("[1-9][0-9]{0,7}");
+    private static final JsonPrimitive DUNGEON_GENERATION_V1 = new JsonPrimitive("1");
 
     /** 配布物のハッシュと演出機能の互換情報を識別します。 */
     public record JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
@@ -26,7 +28,23 @@ public final class ResourcePackRepository {
                            boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
                            boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay,
                            int locationHudVersion, Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
-                           boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery) {
+                           boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery,
+                           boolean dungeonGeneration) {
+        /** 従来の配布情報では、ダンジョン生成用フォントは未確認として扱います。 */
+        public JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
+                        boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2,
+                        boolean seleneaPresentation, boolean mossZombiePresentation, boolean archmagePhoenixPresentation,
+                        boolean nyxeronPresentation, boolean itemTooltips, boolean skillTooltips,
+                        boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
+                        boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay, int locationHudVersion,
+                        Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
+                        boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery) {
+            this(sha1, actionRingPanel, guiTheme, hasGameplaySounds, sunbirdPresentation, sunbirdPresentationV2,
+                seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation,
+                itemTooltips, skillTooltips, weaponAttackProjectiles, profileHud, skillEffects, combatRewardPlaque,
+                questHudVersion, receptionDisplay, locationHudVersion, wornHelmetModels, fishingRodTip,
+                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, false);
+        }
     }
 
     /** 対応を確認した文字列マーカーだけを受け入れます。 */
@@ -72,8 +90,17 @@ public final class ResourcePackRepository {
         if (response.statusCode() != 200) {
             throw new IOException("HTTP " + response.statusCode());
         }
+        return parseJavaPack(response.body());
+    }
+
+    /**
+     * @param manifest APIから受け取った両版の配布情報
+     * @return ハッシュと機能マーカーの形式を検証したJava版の配布情報
+     * @throws IOException 配布情報またはハッシュが不正な場合
+     */
+    static JavaPack parseJavaPack(String manifest) throws IOException {
         try {
-            var java = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("java");
+            var java = JsonParser.parseString(manifest).getAsJsonObject().getAsJsonObject("java");
             JsonElement sha1 = java.get("sha1");
             if (sha1 != null && sha1.isJsonPrimitive() && sha1.getAsJsonPrimitive().isString()
                     && SHA1.matcher(sha1.getAsString()).matches()) {
@@ -158,7 +185,8 @@ public final class ResourcePackRepository {
                     skillEffects, combatRewardPlaque,
                     questHudVersion(java.get("questTrackingHud")), receptionDisplay, locationHudVersion(java.get("locationHud")),
                     parseWornHelmetModels(java.get("wornHelmetModels")), fishingRodTip, challengeCountdown,
-                    dungeonClearSound, actionRingCooldownHud, campfireRecovery);
+                    dungeonClearSound, actionRingCooldownHud, campfireRecovery,
+                    DUNGEON_GENERATION_V1.equals(java.get("dungeonGeneration")));
             }
         } catch (RuntimeException exception) {
             throw new IOException("Invalid resource pack manifest", exception);

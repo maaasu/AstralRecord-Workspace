@@ -1191,6 +1191,7 @@ public enum LogId {
     E_7004(7004),
     E_7005(7005),
     E_7006(7006),
+    W_7000(7000),
     // endregion
 
     // region /feature/skilltree/ 9000-9009

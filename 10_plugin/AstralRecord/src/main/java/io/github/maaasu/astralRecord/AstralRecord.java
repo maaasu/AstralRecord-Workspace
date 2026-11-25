@@ -1879,6 +1879,7 @@ public final class AstralRecord extends JavaPlugin {
         );
         dungeonService.setInvulnerabilityVisualService(invulnerabilityVisualService);
         dungeonService.setStatusService(statusService);
+        dungeonService.setResourcePackService(resourcePackService);
         dungeonService.setAfkService(afkService);
         dungeonService.setClearListener((player, dungeonId) ->
             guideService.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, dungeonId)

@@ -392,6 +392,12 @@ RPG Plugin の `resourcePack.bedrockNamePrefixes` は、Velocity の Floodgate �
 
 Bedrock Title factory はGeyserの先頭 `§r` を除いた `arcd1:b:0..10` / `arcd1:d:0..10` の完全一致だけを画像表示し、その他のTitleはバニラ定義をそのまま継承する。専用音は `astralrecord:challenge.countdown.{tick,three,two,one,start}`。各秒をサーバーから独立送信し、中断時は停止する。
 
+## ダンジョン生成カットイン
+
+Java 版の対応パックでは、ダンジョン参加時に製図盤を表示します。計画された X/Z 座標と通路の中心線を盤面に縮約し、入口から通路と部屋が現れます。フォントは `astralrecord:dungeon_generation`、互換版は `dungeon-generation-version.txt` の `1` です。
+
+`50_resourcepack/` から `python scripts/generate-dungeon-generation.py --check` で再生成結果を照合できます（Pillow が必要）。`--preview <PNG または GIF>` で導入を描画できます。進行を確認する場合は、Java 側で `DungeonGenerationCutin.intro()` と `frame(i)` の `TextComponent.content()` を順番に UTF-8 の JSON 文字列配列へ書き出し、`--glyphs <JSON>` を指定します。`--pack <Java ZIP>` を追加するとビルド済みパックの定義とテクスチャで描画します。既定の描画倍率はタイトルと同じ 4 倍です。
+
 ## Bedrock reward and world-display compatibility
 
 Combat reward text, time, and item rows are rendered together as a Geyser nametag.

@@ -28,6 +28,7 @@ import io.github.maaasu.astralRecord.feature.dungeon.gui.DungeonRewardGui;
 import io.github.maaasu.astralRecord.feature.dungeon.repository.DungeonDefinitionRepository;
 import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonCancelController;
 import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonEntryText;
+import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonGenerationCutin;
 import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonRoomStatusText;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
@@ -58,6 +59,7 @@ import io.github.maaasu.astralRecord.feature.player.afk.service.AfkService;
 import io.github.maaasu.astralRecord.feature.player.death.PlayerDeathService;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
+import io.github.maaasu.astralRecord.feature.resourcepack.service.ResourcePackService;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.feature.world.model.WorldMasterData;
 import io.github.maaasu.astralRecord.feature.world.model.WorldSpawnLocation;
@@ -100,6 +102,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.BoundingBox;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -125,6 +128,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -142,6 +146,7 @@ public final class DungeonService {
     }
     private static final String INSTANCE_ROOT_PATH = "plugins/AstralRecord/_world_instances/dungeon";
     private static final long ENTRY_VISUAL_PERIOD_TICKS = 10L;
+    private static final long ENTRY_START_PERIOD_TICKS = 20L;
     private static final long PLAYER_ROOM_ENTRY_INVULNERABILITY_TICKS = InvulnerabilityVisualService.THREE_SECONDS_TICKS;
     private static final long DUNGEON_MOB_POSITION_CHECK_PERIOD_TICKS = 1L;
     private static final long CARTOGRAPH_MAP_UPDATE_PERIOD_TICKS = 4L;
@@ -155,6 +160,8 @@ public final class DungeonService {
     private static final double RETURN_GATE_RADIUS_SQUARED = 2.25D * 2.25D;
     private static final Material ACTIVE_ROOM_GATE_MATERIAL = Material.GLASS;
     private static final String REWARD_SOURCE = "dungeon_clear";
+    private static final Title.Times ENTRY_TITLE_TIMES = Title.Times.times(
+            Duration.ZERO, Duration.ofSeconds(3L), Duration.ofMillis(100L));
     private static final Title.Times COUNTDOWN_TITLE_TIMES = Title.Times.times(
             Duration.ofMillis(100L), Duration.ofMillis(900L), Duration.ofMillis(100L));
     private final AstralRecord plugin;
@@ -194,6 +201,7 @@ public final class DungeonService {
     private final String hubWorldId;
     private @Nullable InvulnerabilityVisualService invulnerabilityVisualService;
     private @Nullable StatusService statusService;
+    private @Nullable ResourcePackService resourcePackService;
     private AfkService afkService;
     private @NotNull BiConsumer<AstPlayer, String> clearListener = (player, dungeonId) -> { };
     private @NotNull BiConsumer<AstPlayer, String> cartographTeleportListener = (player, dungeonId) -> { };
@@ -537,6 +545,15 @@ public final class DungeonService {
      */
     public void setStatusService(@NotNull StatusService statusService) {
         this.statusService = statusService;
+    }
+
+    /**
+     * 生成図を表示できる接続を判定するサービスを起動時に設定します。
+     *
+     * @param resourcePackService リソースパックの適用状態を保持するサービス
+     */
+    public void setResourcePackService(@NotNull ResourcePackService resourcePackService) {
+        this.resourcePackService = resourcePackService;
     }
 
     /**
@@ -1523,12 +1540,13 @@ public final class DungeonService {
             completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
             return false;
         }
-        retainEligiblePreparingParticipants(session, hubData);
-        if (session.participants.size() < session.loaded.definition().partySize().min()) {
+        World hubWorld = worldService.resolveLoadedWorld(hubData);
+        retainEligiblePreparingParticipants(session, hubWorld);
+        if (hubWorld == null || session.participants.size() < session.loaded.definition().partySize().min()) {
             completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
             return false;
         }
-        clearQueueTitles(session.participants);
+        beginEntryStart(session, hubWorld.getUID());
         prepareAsync(session);
         return true;
     }
@@ -1558,9 +1576,16 @@ public final class DungeonService {
         CompletableFuture<PreparedPlan> preparation = new CompletableFuture<>();
         CompletableFuture<Void> preparationLifecycle = new CompletableFuture<>();
         session.preparationLifecycle = preparationLifecycle;
+        boolean canUseJavaCutin = resourcePackService != null && onlinePlayers(session.participants).stream()
+                .map(AstPlayerCache::get)
+                .anyMatch(player -> player == null || !player.isBedrock());
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
                 DungeonLayout layout = layoutPlanner.plan(session.loaded.definition(), session.seed);
+                if (canUseJavaCutin) {
+                    DungeonGenerationCutin cutin = buildGenerationCutin(session, layout);
+                    runMain(() -> acceptGenerationCutin(session, cutin));
+                }
                 DungeonBlockPlan blocks = blockPlanner.plan(session.loaded.definition(), layout);
                 preparation.complete(new PreparedPlan(layout, blocks));
             } catch (Throwable failure) {
@@ -1580,11 +1605,15 @@ public final class DungeonService {
             session.layout = prepared.layout();
             session.blockPlan = prepared.blocks();
             initializeRoomStates(session);
+            if (canUseJavaCutin) {
+                session.entryBlockProgress = new DungeonInstanceWorldService.BlockApplicationProgress();
+            }
             instanceWorldService.create(
                     session.id,
                     session.loaded.definition(),
                     session.loaded.instanceWorldData(),
-                    prepared.blocks()
+                    prepared.blocks(),
+                    session.entryBlockProgress
             ).whenComplete((instance, worldFailure) -> runMain(() -> {
                 if (session.ending || stopping || sessionsById.get(session.id) != session) {
                     if (instance != null) {
@@ -1607,6 +1636,40 @@ public final class DungeonService {
     }
 
     /**
+     * 確定した配置から全員共通の生成図を一度だけ作ります。描画できない場合は文字を使います。
+     *
+     * @param session 準備中のセッション
+     * @param layout 同じセッションのブロック計画に渡す配置
+     * @return 生成図。作成に失敗した場合は {@code null}
+     */
+    private @Nullable DungeonGenerationCutin buildGenerationCutin(
+            @NotNull Session session,
+            @NotNull DungeonLayout layout
+    ) {
+        try {
+            return DungeonGenerationCutin.create(layout);
+        } catch (RuntimeException failure) {
+            Logger.log(LogId.W_7000, failure, session.id.toString(), session.loaded.definition().id());
+            return null;
+        }
+    }
+
+    /**
+     * ブロック計画の作成中から、メインスレッドで生成図の先頭を表示します。
+     *
+     * @param session 準備中のセッション
+     * @param cutin 共有する生成図。文字へ切り替える場合は {@code null}
+     */
+    private void acceptGenerationCutin(@NotNull Session session, @Nullable DungeonGenerationCutin cutin) {
+        if (session.ending || stopping || sessionsById.get(session.id) != session || session.generationHubId == null) {
+            return;
+        }
+        session.entryPreparation.layoutReady();
+        session.generationCutin = cutin;
+        showGenerationPresentation(session, onlinePlayers(session.participants));
+    }
+
+    /**
      * 全室を未開放で初期化し、STARTだけを開始待ち状態にします。
      *
      * @param session 配置計画を保持する準備中セッション
@@ -1619,6 +1682,12 @@ public final class DungeonService {
         session.roomStates.put(session.layout.startRoomId(), DungeonMapRoomState.AVAILABLE);
     }
 
+    /**
+     * 完成したワールドへ参加者を転送し、離脱中を除く全員の到着後に読み込み猶予へ移ります。
+     *
+     * @param session 生成中のセッション
+     * @param instance 生成済みの一時ワールド
+     */
     private void handleWorldReady(
             @NotNull Session session,
             @NotNull DungeonInstanceWorldService.InstanceWorld instance
@@ -1630,7 +1699,7 @@ public final class DungeonService {
             completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
             return;
         }
-        retainEligiblePreparingParticipants(session, hubData);
+        retainEligiblePreparingParticipants(session, worldService.resolveLoadedWorld(hubData));
         if (session.participants.size() < session.loaded.definition().partySize().min()) {
             completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
             return;
@@ -1638,7 +1707,7 @@ public final class DungeonService {
         DungeonBlockPlan.Position spawn = session.blockPlan.playerSpawn();
         Location target = new Location(instance.world(), spawn.x() + 0.5D, spawn.y(), spawn.z() + 0.5D);
         long transferGeneration = session.transferGeneration;
-        List<CompletableFuture<Boolean>> transfers = new ArrayList<>();
+        Map<UUID, CompletableFuture<Boolean>> transfers = new LinkedHashMap<>();
         for (UUID playerId : session.participants) {
             Player player = Bukkit.getPlayer(playerId);
             if (player != null && player.isOnline()) {
@@ -1647,24 +1716,27 @@ public final class DungeonService {
                         playerId,
                         worldService.teleportPlayerAsync(player, target.clone(), null)
                 );
-                transfers.add(transfer);
+                transfers.put(playerId, transfer);
             }
         }
-        CompletableFuture.allOf(transfers.toArray(CompletableFuture[]::new))
-                .whenComplete((ignored, transferFailure) -> runMain(() -> {
+        CompletableFuture.allOf(transfers.values().toArray(CompletableFuture[]::new))
+                .whenComplete((ignored, ignoredFailure) -> runMain(() -> {
                     if (!isActiveTransferCallback(session, transferGeneration)) {
                         return;
                     }
-                    boolean allTransferred = transferFailure == null
-                            && transfers.stream().allMatch(future -> Boolean.TRUE.equals(future.join()));
-                    if (!allTransferred) {
+                    // 全体の完了結果には離脱済みの失敗も含まれるため、参加者ごとに照合します。
+                    Set<UUID> arrived = activePlayersInWorld(session).stream()
+                            .map(Player::getUniqueId).collect(Collectors.toSet());
+                    if (!DungeonEntryPreparation.allRemainingParticipantsArrived(
+                            session.participants, session.departingParticipants, transfers, arrived)) {
                         completeSession(session, EndReason.TRANSFER_FAILED, false);
                         return;
                     }
                     Logger.log(LogId.I_7002, session.id.toString(), instance.world().getName());
                     try {
                         createSessionControls(session, target);
-                        beginStartCountdown(session);
+                        session.entryPreparation.completeTransfers(System.nanoTime());
+                        session.entryBlockProgress = null;
                     } catch (RuntimeException ex) {
                         Logger.log(LogId.E_7000, ex, session.id.toString(), session.loaded.definition().id());
                         completeSession(session, EndReason.PREPARATION_FAILED, false);
@@ -1782,51 +1854,119 @@ public final class DungeonService {
     }
 
     /**
-     * 初回転送後の10秒間はMobを生成せず、完了時に攻略開始人数を確定して、
-     * STARTを安全完了し最初の攻略先を解放します。
+     * 待機列から生成へ切り替え、生成演出から戦闘開始までを一つの周期タスクで進めます。
      *
-     * @param session 初回転送を完了した稼働セッション
+     * @param session 生成枠を確保したセッション
+     * @param hubId 転送前に表示する待機ハブの UUID
      */
-    private void beginStartCountdown(@NotNull Session session) {
-        ChallengeStartCountdown countdown = new ChallengeStartCountdown();
-        BukkitTask[] taskRef = new BukkitTask[1];
-        taskRef[0] = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            try {
-                if (session.ending || sessionsById.get(session.id) != session || session.instanceWorld == null) {
-                    taskRef[0].cancel();
-                    session.startCountdownTask = null;
-                    return;
-                }
-                List<Player> inWorld = activePlayersInWorld(session);
-                if (inWorld.isEmpty()) {
-                    taskRef[0].cancel();
-                    session.startCountdownTask = null;
-                    completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
-                    return;
-                }
-                ChallengeStartCountdown.Tick tick = countdown.advance();
-                if (tick.phase() == ChallengeStartCountdown.Phase.COUNTDOWN) {
-                    showDungeonCountdown(inWorld, session.loaded.definition().displayName(), tick.remainingSeconds());
-                    return;
-                }
-                taskRef[0].cancel();
-                session.startCountdownTask = null;
-                session.startedParticipantCount = session.participants.size();
-                session.combatStarted = true;
-                markMovementObservationStarted(session);
-                resetChallengeBuffs(inWorld);
-                showDungeonStart(inWorld, session.loaded.definition().displayName());
-                session.startedAtMs = System.currentTimeMillis();
-                startChallengeTimeLimit(session);
-                completeSafeStartRoom(session);
-            } catch (RuntimeException failure) {
-                if (taskRef[0] != null) taskRef[0].cancel();
-                session.startCountdownTask = null;
-                Logger.log(LogId.E_7000, failure, session.id.toString(), session.loaded.definition().id());
-                completeSession(session, EndReason.SPAWN_FAILED, false);
+    private void beginEntryStart(@NotNull Session session, @NotNull UUID hubId) {
+        session.generationHubId = hubId;
+        session.entryPreparation = new DungeonEntryPreparation(DungeonGenerationCutin.FRAME_COUNT);
+        showGenerationPresentation(session, onlinePlayers(session.participants));
+        session.entryStartTask = Bukkit.getScheduler().runTaskTimer(plugin,
+                () -> tickEntryStart(session), ENTRY_START_PERIOD_TICKS, ENTRY_START_PERIOD_TICKS);
+    }
+
+    /**
+     * 読み込み猶予と共通カウントダウンの完了時だけ、制限時間と最初の戦闘への進行を開始します。
+     *
+     * @param session 生成または初回入場を進めているセッション
+     */
+    private void tickEntryStart(@NotNull Session session) {
+        if (session.ending || stopping || sessionsById.get(session.id) != session) {
+            stopEntryStart(session);
+            return;
+        }
+        try {
+            DungeonEntryPreparation preparation = session.entryPreparation;
+            boolean transferred = preparation.transfersCompleted();
+            List<Player> players = transferred
+                    ? activePlayersInWorld(session).stream()
+                            .filter(player -> !session.departingParticipants.contains(player.getUniqueId())).toList()
+                    : onlinePlayers(session.participants);
+            if (transferred && players.isEmpty()) {
+                completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
+                return;
             }
-        }, 0L, 20L);
-        session.startCountdownTask = taskRef[0];
+            DungeonInstanceWorldService.BlockApplicationProgress progress = session.entryBlockProgress;
+            ChallengeStartCountdown.Tick tick = preparation.advance(System.nanoTime(),
+                    progress == null ? 0 : progress.appliedPlacements(),
+                    progress == null ? 0 : progress.totalPlacements());
+            if (tick == null) {
+                showGenerationPresentation(session, players);
+                return;
+            }
+            if (session.generationHubId != null) {
+                dismissGenerationPresentation(session);
+            }
+            if (tick.phase() == ChallengeStartCountdown.Phase.COUNTDOWN) {
+                showDungeonCountdown(players, session.loaded.definition().displayName(), tick.remainingSeconds());
+                return;
+            }
+            stopEntryStart(session);
+            session.startedParticipantCount = players.size();
+            session.combatStarted = true;
+            markMovementObservationStarted(session);
+            resetChallengeBuffs(players);
+            showDungeonStart(players, session.loaded.definition().displayName());
+            session.startedAtMs = System.currentTimeMillis();
+            startChallengeTimeLimit(session);
+            completeSafeStartRoom(session);
+        } catch (RuntimeException failure) {
+            Logger.log(LogId.E_7000, failure, session.id.toString(), session.loaded.definition().id());
+            completeSession(session, EndReason.SPAWN_FAILED, false);
+        }
+    }
+
+    /**
+     * 同じフレームを対応 Java 版へ送ります。ほかの閲覧者には居場所に応じた日本語を表示します。
+     *
+     * @param session 表示元のセッション
+     * @param players 現在オンラインの参加者
+     */
+    private void showGenerationPresentation(@NotNull Session session, @NotNull List<Player> players) {
+        DungeonEntryPreparation preparation = session.entryPreparation;
+        UUID destinationId = session.instanceWorld == null ? null : session.instanceWorld.world().getUID();
+        Component graphic = preparation.frame() == DungeonEntryPreparation.INTRO ? DungeonGenerationCutin.intro()
+                : session.generationCutin == null ? null : session.generationCutin.frame(preparation.frame());
+        Title graphicTitle = graphic == null ? null : Title.title(graphic, Component.empty(), ENTRY_TITLE_TIMES);
+        Title generating = Title.title(PlayerMsgResource.getComponent(PlayerMsgId.P_7230.getId()),
+                Component.empty(), ENTRY_TITLE_TIMES);
+        Title loading = Title.title(PlayerMsgResource.getComponent(PlayerMsgId.P_7231.getId()),
+                Component.empty(), ENTRY_TITLE_TIMES);
+        for (Player player : players) {
+            UUID playerId = player.getUniqueId();
+            UUID worldId = player.getWorld().getUID();
+            boolean arrived = worldId.equals(destinationId);
+            if (session.departingParticipants.contains(playerId)
+                    || (!arrived && (preparation.transfersCompleted() || !worldId.equals(session.generationHubId)))) {
+                continue;
+            }
+            boolean useGraphic = graphicTitle != null && resourcePackService != null
+                    && resourcePackService.hasJavaDungeonGeneration(playerId);
+            player.showTitle(useGraphic ? graphicTitle : arrived ? loading : generating);
+        }
+    }
+
+    /**
+     * 短いタイトルの再送を終了して自然に消し、他のタイトルを上書きせずに共有フレームを解放します。
+     *
+     * @param session 生成演出を終了するセッション
+     */
+    private void dismissGenerationPresentation(@NotNull Session session) {
+        session.generationCutin = null;
+        session.generationHubId = null;
+        session.entryBlockProgress = null;
+    }
+
+    /** @param session 生成演出と開始待機の周期タスクを終了するセッション */
+    private void stopEntryStart(@NotNull Session session) {
+        if (session.entryStartTask != null) {
+            session.entryStartTask.cancel();
+            session.entryStartTask = null;
+        }
+        dismissGenerationPresentation(session);
+        session.entryPreparation = null;
     }
 
     /** 対応パックへ秒tickと同期した挑戦演出を表示します。 */
@@ -4468,9 +4608,10 @@ public final class DungeonService {
         if (session.ending) {
             return;
         }
-        if (session.creationQueueTicketId != null) {
-            creationQueue.cancelWaiting(session.creationQueueTicketId);
-            clearQueueTitles(session.originalParticipants);
+        InstanceCreationQueue.Ticket ticket = waitingTicket(session);
+        if (ticket != null) {
+            creationQueue.cancelWaiting(ticket.id());
+            clearQueueTitles(ticket.participantIds());
         }
         session.ending = true;
         levelConfirmation.dismiss(session.id);
@@ -4626,12 +4767,12 @@ public final class DungeonService {
     }
 
     private void cancelSessionTasks(@NotNull Session session) {
-        if (session.startCountdownTask != null) {
-            BukkitTask task = session.startCountdownTask;
-            session.startCountdownTask = null;
-            cleanupSafely(session, "start_countdown_task", task::cancel);
+        if (session.entryStartTask != null) {
+            if (session.entryPreparation.countdownStarted()) {
+                session.participants.forEach(ChallengeCountdownPresentation::clear);
+            }
+            cleanupSafely(session, "entry_start_task", () -> stopEntryStart(session));
         }
-        session.originalParticipants.forEach(ChallengeCountdownPresentation::clear);
         if (session.clearReturnTask != null) {
             BukkitTask task = session.clearReturnTask;
             session.clearReturnTask = null;
@@ -5194,13 +5335,12 @@ public final class DungeonService {
      * 除外した参加者がハブ内に残っている場合だけ受付前 Location への非同期転送を試みます。
      *
      * @param session 準備中セッション
-     * @param hubData 待機 HUB World 定義
+     * @param hubWorld 待機ハブ。ロード済みのワールドがない場合は {@code null}
      */
     private void retainEligiblePreparingParticipants(
             @NotNull Session session,
-            @NotNull WorldMasterData hubData
+            @Nullable World hubWorld
     ) {
-        World hubWorld = worldService.resolveLoadedWorld(hubData);
         for (UUID participantId : List.copyOf(session.participants)) {
             Player player = Bukkit.getPlayer(participantId);
             AstPlayer astPlayer = player == null ? null : AstPlayerCache.get(player);
@@ -5632,7 +5772,11 @@ public final class DungeonService {
         private final List<DisplayTextService.ManagedTextDisplay> resultDisplays = new ArrayList<>();
         private final Map<UUID, RewardResult> bossDropResults = new HashMap<>();
         private Location lastMobDeathLocation;
-        private BukkitTask startCountdownTask;
+        private UUID generationHubId;
+        private DungeonGenerationCutin generationCutin;
+        private DungeonInstanceWorldService.BlockApplicationProgress entryBlockProgress;
+        private DungeonEntryPreparation entryPreparation;
+        private BukkitTask entryStartTask;
         private BukkitTask clearReturnTask;
         private BukkitTask challengeTimeLimitTask;
         private long clearReturnEndsAtMs;
