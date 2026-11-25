@@ -13,7 +13,6 @@ import java.util.concurrent.CompletableFuture;
 final class DungeonEntryPreparation {
     static final int INTRO = -1;
     static final int HIDDEN = -2;
-    private static final long FINAL_FRAME_MIN_NANOS = Duration.ofMillis(200L).toNanos();
     private static final long TITLE_KEEPALIVE_NANOS = Duration.ofSeconds(2L).toNanos();
     private static final int LOADING_GRACE_SECONDS = 15;
     private static final long LOADING_GRACE_NANOS = Duration.ofSeconds(LOADING_GRACE_SECONDS).toNanos();
@@ -21,7 +20,6 @@ final class DungeonEntryPreparation {
     private final int lastFrame;
     private final ChallengeStartCountdown countdown = new ChallengeStartCountdown();
     private int frame = INTRO;
-    private long completedGenerationAtNanos;
     private int loadingIntervals = -1;
     private long transfersCompletedAtNanos;
     private boolean transfersCompleted;
@@ -42,7 +40,6 @@ final class DungeonEntryPreparation {
 
     /**
      * チャンク準備中は確定済みの配置図の前半を1回に1段進め、反映開始後は配置件数で後半を進めます。
-     * 完成図はワールド生成完了時に表示します。
      *
      * @param appliedPlacements 最後のバッチ境界で反映済みの件数
      * @param totalPlacements ブロック計画の総件数。配置開始前は0
@@ -50,37 +47,16 @@ final class DungeonEntryPreparation {
      */
     int sampleGeneration(int appliedPlacements, int totalPlacements) {
         if (frame >= 0 && frame < lastFrame) {
-            int lastPlacementFrame = lastFrame - 1;
-            int lastPreparationFrame = lastPlacementFrame / 2;
+            int lastPreparationFrame = (lastFrame - 1) / 2;
+            int placementFrames = lastFrame - lastPreparationFrame + 1;
             int sampled = totalPlacements == 0
                     ? Math.min(frame + 1, lastPreparationFrame)
-                    : lastPreparationFrame
-                            + (int) ((long) appliedPlacements * (lastPlacementFrame - lastPreparationFrame) / totalPlacements);
-            frame = Math.max(frame, sampled);
+                    : lastPreparationFrame + (int) ((long) appliedPlacements * placementFrames / totalPlacements);
+            // 初回の配置サンプルで完成図へ飛ばさず、すでに表示が進んでいれば反映の終盤で完成図まで見せます。
+            int frameLimit = frame == 0 ? lastFrame - 1 : lastFrame;
+            frame = Math.max(frame, Math.min(sampled, frameLimit));
         }
         return frame;
-    }
-
-    /** @param nowNanos 完成図をハブで表示する時点の単調時計 */
-    void completeGeneration(long nowNanos) {
-        if (frame != HIDDEN) {
-            frame = lastFrame;
-            completedGenerationAtNanos = nowNanos;
-        }
-    }
-
-    /** @return 完成図を送った時点から転送までの区間なら {@code true} */
-    boolean generationCompleted() {
-        return frame == lastFrame;
-    }
-
-    /**
-     * 完成図を次元転送と同じタイミングで消さないため、短い描画時間を確保します。
-     * @param nowNanos 現在の単調時計
-     * @return 完成図を表示してから転送へ進める場合に {@code true}
-     */
-    boolean readyToTransfer(long nowNanos) {
-        return generationCompleted() && nowNanos - completedGenerationAtNanos >= FINAL_FRAME_MIN_NANOS;
     }
 
     /** 転送要求や中断時に、生成図の再送を無効にします。 */
@@ -123,21 +99,19 @@ final class DungeonEntryPreparation {
         private static final int TEXT = -3;
 
         /**
-         * 送信先が表示できる内容に合わせ、差分・維持・完成図に必要な送信だけを返します。
+         * 送信先が表示できる内容に合わせ、差分と維持に必要な送信だけを返します。
          * @param previous 同じ閲覧者へ直前に送ったタイトル。初回は {@code null}
          * @param frame 見せたい生成フレームまたは非表示・導入
          * @param graphicAvailable 現在のフレームと対応パックの両方が使える場合は {@code true}
-         * @param complete 転送前の短時間タイトルへ切り替える場合は {@code true}
          * @param nowNanos 現在の単調時計
          * @return 今回送る状態。送信不要の場合は {@code null}
          */
-        static @Nullable SentTitle next(@Nullable SentTitle previous, int frame, boolean graphicAvailable,
-                                        boolean complete, long nowNanos) {
+        static @Nullable SentTitle next(@Nullable SentTitle previous, int frame, boolean graphicAvailable, long nowNanos) {
             if (frame == HIDDEN) {
                 return null;
             }
             int displayed = graphicAvailable ? frame : TEXT;
-            if (!complete && previous != null && previous.frame == displayed
+            if (previous != null && previous.frame == displayed
                     && nowNanos - previous.sentAtNanos < TITLE_KEEPALIVE_NANOS) {
                 return null;
             }
@@ -147,6 +121,16 @@ final class DungeonEntryPreparation {
         /** @return 代替タイトルの代わりに生成図を送る場合は {@code true} */
         boolean usesGraphic() {
             return frame != TEXT;
+        }
+
+        /**
+         * @param nowNanos 現在の単調時計
+         * @param lifetimeNanos 送信タイトルの表示時間
+         * @return 送信したタイトルが表示時間内であれば {@code true}
+         */
+        boolean mayStillBeVisible(long nowNanos, long lifetimeNanos) {
+            long elapsed = nowNanos - sentAtNanos;
+            return elapsed >= 0 && elapsed < lifetimeNanos;
         }
     }
 
