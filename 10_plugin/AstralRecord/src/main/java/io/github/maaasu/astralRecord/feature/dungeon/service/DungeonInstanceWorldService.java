@@ -23,6 +23,7 @@ import org.bukkit.block.data.type.Leaves;
 import org.bukkit.block.data.type.Stairs;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -72,6 +73,26 @@ public final class DungeonInstanceWorldService {
             @NotNull DungeonDefinition definition,
             @NotNull WorldMasterData worldData,
             @NotNull DungeonBlockPlan blockPlan
+    ) {
+        return create(sessionId, definition, worldData, blockPlan, null);
+    }
+
+    /**
+     * 一時ワールドを生成し、指定された場合はメインスレッドで分割反映済み件数を記録します。
+     *
+     * @param sessionId セッション ID
+     * @param definition ダンジョン定義
+     * @param worldData DUNGEON World マスタ
+     * @param blockPlan ブロック計画
+     * @param progress この作成だけの件数格納先。不要なら {@code null}
+     * @return 完全に生成済みのインスタンスワールド
+     */
+    @NotNull CompletableFuture<InstanceWorld> create(
+            @NotNull UUID sessionId,
+            @NotNull DungeonDefinition definition,
+            @NotNull WorldMasterData worldData,
+            @NotNull DungeonBlockPlan blockPlan,
+            @Nullable BlockApplicationProgress progress
     ) {
         requireMainThread();
         CompletableFuture<InstanceWorld> result = new CompletableFuture<>();
@@ -137,30 +158,48 @@ public final class DungeonInstanceWorldService {
                     for (CompletableFuture<Chunk> future : chunkFutures) {
                         future.join().addPluginChunkTicket(plugin);
                     }
-                    applyBlocks(createdWorld, target, chunks, blockPlan, result);
+                    applyBlocks(createdWorld, target, chunks, blockPlan, result, progress);
                 }));
         return result;
     }
 
+    /**
+     * 既存のバッチ境界で反映件数を更新し、完了した一時ワールドを返します。
+     *
+     * @param world 候補チャンクを準備済みのワールド
+     * @param target ワールドフォルダ
+     * @param chunks 作成中に確保したチャンク
+     * @param blockPlan 反映するブロック計画
+     * @param result ワールド作成結果
+     * @param progress 反映件数の格納先。不要なら {@code null}
+     */
     private void applyBlocks(
             @NotNull World world,
             @NotNull Path target,
             @NotNull Set<ChunkCoordinate> chunks,
             @NotNull DungeonBlockPlan blockPlan,
-            @NotNull CompletableFuture<InstanceWorld> result
+            @NotNull CompletableFuture<InstanceWorld> result,
+            @Nullable BlockApplicationProgress progress
     ) {
         List<DungeonBlockPlan.Placement> placements = blockPlan.placements();
+        int totalPlacements = placements.size();
+        if (progress != null) {
+            progress.totalPlacements = totalPlacements;
+        }
         new BukkitRunnable() {
             private int index;
 
             @Override
             public void run() {
                 try {
-                    int end = Math.min(placements.size(), index + BLOCKS_PER_TICK);
+                    int end = Math.min(totalPlacements, index + BLOCKS_PER_TICK);
                     while (index < end) {
                         apply(world, placements.get(index++));
                     }
-                    if (index >= placements.size()) {
+                    if (progress != null) {
+                        progress.appliedPlacements = index;
+                    }
+                    if (index >= totalPlacements) {
                         cancel();
                         InstanceWorld completed = new InstanceWorld(world, target, chunks);
                         trackedInstances.put(world.getUID(), completed);
@@ -172,6 +211,22 @@ public final class DungeonInstanceWorldService {
                 }
             }
         }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    /** メインスレッド内で共有する、1インスタンス分のブロック反映件数です。 */
+    static final class BlockApplicationProgress {
+        private int totalPlacements;
+        private int appliedPlacements;
+
+        /** @return 反映する総件数。チャンク準備中は0 */
+        int totalPlacements() {
+            return totalPlacements;
+        }
+
+        /** @return バッチ境界までに反映済みの件数 */
+        int appliedPlacements() {
+            return appliedPlacements;
+        }
     }
 
     /**

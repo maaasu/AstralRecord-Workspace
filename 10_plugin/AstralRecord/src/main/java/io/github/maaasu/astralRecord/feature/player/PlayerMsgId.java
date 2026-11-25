@@ -2228,6 +2228,12 @@ public enum PlayerMsgId {
     /** ダンジョンボス部屋のHPバー。{0}: ボス表示名、{1}: 現在HP、{2}: 最大HP */
     P_7221(7221),
     // endregion
+    // region /feature/dungeon/service/DungeonService.java 7230-7239
+    /** ダンジョン生成中のタイトル。 */
+    P_7230(7230),
+    /** ダンジョン転送後の読み込み中タイトル。 */
+    P_7231(7231),
+    // endregion
     // region /feature/account/command 7400-7419
     /** 管理者によるアカウント作成成功。{0}: 対象名、{1}: スロット、{2}: アカウント表示名 */
     P_7400(7400),
