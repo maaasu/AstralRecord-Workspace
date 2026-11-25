@@ -29,6 +29,7 @@ public record GuideEntry(
 ) {
     public static final String FIRST_CHAPTER_ID = "beginner_onboarding";
     public static final String SECOND_CHAPTER_ID = "beginner_grassboar_hunt";
+    public static final String THIRD_CHAPTER_ID = "beginner_astral_edge";
 
     public GuideEntry {
         steps = List.copyOf(steps);

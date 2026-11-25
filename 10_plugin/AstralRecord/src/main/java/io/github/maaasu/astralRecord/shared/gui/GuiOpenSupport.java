@@ -30,6 +30,15 @@ public final class GuiOpenSupport {
     }
 
     /**
+     * 表示前の画面遷移が予約されているか確認します。
+     * @param playerId 確認対象のプレイヤー UUID
+     * @return 画面遷移が予約済みなら true
+     */
+    public static boolean hasPendingTransition(@NotNull UUID playerId) {
+        return PENDING_TRANSITIONS.containsKey(playerId);
+    }
+
+    /**
      * 対象プレイヤーの保留中の画面遷移を取り消し、取消コールバックを一度だけ通知します。
      * メインスレッドで呼び出し、既に表示済みの画面には影響しません。
      * @param playerId 遷移を取り消すプレイヤー UUID

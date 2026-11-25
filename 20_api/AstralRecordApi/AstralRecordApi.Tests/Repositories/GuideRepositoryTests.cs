@@ -11,11 +11,18 @@ namespace AstralRecordApi.Tests.Repositories;
 public class GuideRepositoryTests
 {
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    public async Task ListsOnlyPublishedChaptersInChapterOrder(bool currentChapterOne, bool currentChapterTwo)
+    [InlineData(true, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, false, false)]
+    public async Task ListsOnlyPublishedChaptersInChapterOrder(
+        bool currentChapterOne,
+        bool currentChapterTwo,
+        bool currentChapterThree)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -29,6 +36,11 @@ public class GuideRepositoryTests
         string[] chapterTwoSteps = currentChapterTwo
             ? ["accept_grassboar_quest", "report_grassboar_quest"]
             : ["report_grassboar_quest", "accept_grassboar_quest"];
+        string[] chapterThreeSteps = currentChapterThree
+            ? ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"]
+            : ["learn_astral_edge", "cast_astral_edge", "bind_astral_edge"];
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db,
+            Payload("beginner_astral_edge", chapterThreeSteps), "guide", null);
         await MasterDataTestSeed.SeedInlinePayloadAsync(db,
             Payload("beginner_grassboar_hunt", chapterTwoSteps), "guide", null);
         await MasterDataTestSeed.SeedInlinePayloadAsync(db, Payload("first_weapon_upgrade", ["buy"]), "guide", null);
@@ -39,6 +51,7 @@ public class GuideRepositoryTests
         var expectedIds = new List<string>();
         if (currentChapterOne) expectedIds.Add("beginner_onboarding");
         if (currentChapterTwo) expectedIds.Add("beginner_grassboar_hunt");
+        if (currentChapterThree) expectedIds.Add("beginner_astral_edge");
         Assert.Equal(expectedIds, repository.GetAll().Select(chapter => chapter.Id));
         Assert.Null(repository.GetById("first_weapon_upgrade"));
 
@@ -49,6 +62,10 @@ public class GuideRepositoryTests
         var chapterTwo = repository.GetById("beginner_grassboar_hunt");
         if (currentChapterTwo) Assert.Equal(chapterTwoSteps, chapterTwo!.Steps.Select(step => step.Id));
         else Assert.Null(chapterTwo);
+
+        var chapterThree = repository.GetById("beginner_astral_edge");
+        if (currentChapterThree) Assert.Equal(chapterThreeSteps, chapterThree!.Steps.Select(step => step.Id));
+        else Assert.Null(chapterThree);
     }
 
     private static string Payload(string id, string[] steps) => JsonSerializer.Serialize(new

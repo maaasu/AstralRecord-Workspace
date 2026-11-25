@@ -68,6 +68,7 @@ import io.github.maaasu.astralRecord.feature.guide.repository.GuideRepository;
 import io.github.maaasu.astralRecord.feature.guide.repository.GuideProgressRepository;
 import io.github.maaasu.astralRecord.feature.guide.repository.GuideCompletionRewardRepository;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideActionService;
 import io.github.maaasu.astralRecord.feature.guide.event.GuideHighlightEventHandler;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
@@ -2520,6 +2521,7 @@ public final class AstralRecord extends JavaPlugin {
         bossMechanicService.setTemporarySkillEffectService(temporarySkillEffectService);
         skillService.registerBuiltInDefinitions(BuiltInWeaponAttackDefinitions.definitions());
         learnedSkillService = new LearnedSkillService(this, new LearnedSkillRepository(), inventoryService);
+        guideService.setThirdChapterSkillServices(learnedSkillService, skillBindPresetService);
         skillOwnershipService = new SkillOwnershipService(learnedSkillService);
         inventoryService.setCastDiskHotbarIconService(new CastDiskHotbarIconService(
             skillBindPresetService,
@@ -3255,9 +3257,10 @@ public final class AstralRecord extends JavaPlugin {
             passiveSkillService,
             inventoryService
         );
-        skillBindGuiEventHandler.setSkillBoundListener((player, skillId) ->
-            guideService.recordConditionSilently(player, GuideConditionType.SKILL_BOUND, skillId)
-        );
+        skillBindGuiEventHandler.setSkillBoundListener((player, skillId) -> {
+            guideService.recordConditionSilently(player, GuideConditionType.SKILL_BOUND, skillId);
+            guideService.reconcileThirdChapterSkillProgress(player, true);
+        });
         eventManager.registerHandler(
             skillBindGuiEventHandler,
             getServer().getPluginManager()
@@ -4028,6 +4031,12 @@ public final class AstralRecord extends JavaPlugin {
         var guideSnapshot = guideService.loadEntrySnapshot();
         loaded += guideSnapshot.size();
         publications.add(() -> guideService.replaceEntrySnapshot(guideSnapshot));
+        if (guideService.getById(GuideEntry.THIRD_CHAPTER_ID) == null
+            && guideSnapshot.stream().anyMatch(guide -> GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()))) {
+            activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
+                .filter(player -> player.getBukkit().isOnline())
+                .forEach(player -> guideService.reconcileThirdChapterSkillProgress(player, false))));
+        }
 
         var mobSnapshot = mobService.loadTemplateSnapshot();
         localMasterOverlay.validateMobDependencies(

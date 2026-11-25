@@ -35,6 +35,17 @@ nodes:
   note: "冒険者。Lv.1のグラスボアを単独で討伐した場合の想定はプレイヤーLv.1・職業Lv.4。主手は簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
   x: 230
   y: -180
+- id: "chapter_3_clear"
+  ref: "game_flow:beginner_onboarding_chapter_3"
+  label: "第3章クリア"
+  note: "第2章クリア後にスキルの習得・設定・発動を達成。主手は簡素な武器。初ログインバンドルのスキルジェムの原石(無印)4個のうち、初回習得で1個を使うため、他の消費がなければ3個残る。第2章の依頼報酬は受取済みで、消耗品の残数は使用状況による。"
+  x: 460
+  y: 0
+- id: "chapter_3_build"
+  ref: "progression_preset:adventurer_chapter_3_clear"
+  note: "第2章から追加討伐なしの想定は、冒険者でプレイヤーLv.1・職業Lv.4。主手に簡素な武器を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
+  x: 460
+  y: -180
 edges:
 - from: "action"
   to: "chapter_1_clear"
@@ -54,3 +65,12 @@ edges:
   fromPort: "top"
   toPort: "bottom"
   label: "第2章クリア時点のビルド"
+- from: "chapter_2_clear"
+  to: "chapter_3_clear"
+  fromPort: "right"
+  toPort: "left"
+- from: "chapter_3_clear"
+  to: "chapter_3_build"
+  fromPort: "top"
+  toPort: "bottom"
+  label: "第3章クリア時点のビルド"

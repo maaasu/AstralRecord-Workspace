@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.feature.guide.model.GuideCondition;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
+import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -30,9 +31,15 @@ class GuideScreenViewTest {
         assertEquals(54, GuideScreenView.panelControlSlot(54, active));
         assertEquals(GuideScreenView.FIRST_CHAPTER_SLOT,
             GuideScreenView.panelControlSlot(GuideScreenView.FIRST_CHAPTER_SLOT, GuideScreenView.CHAPTER_LIST));
-        assertEquals(GuideScreenView.SECOND_CHAPTER_SLOT,
-            GuideScreenView.panelControlSlot(GuideScreenView.SECOND_CHAPTER_SLOT, GuideScreenView.CHAPTER_LIST));
-        assertEquals(24, GuideScreenView.panelControlSlot(24, GuideScreenView.SECOND_CHAPTER_PREFIX + "step"));
+        for (DetailChapter chapter : DetailChapter.values()) {
+            int chapterSlot = chapter.listSlot();
+            assertEquals(chapterSlot, GuideScreenView.panelControlSlot(chapterSlot, GuideScreenView.CHAPTER_LIST));
+            assertEquals(chapter, DetailChapter.fromListSlot(chapterSlot));
+            assertEquals(chapter, DetailChapter.fromContentId(chapter.contentId(null)));
+            assertEquals(24, GuideScreenView.panelControlSlot(24, chapter.contentId(null)));
+        }
+        assertNull(DetailChapter.fromContentId(active));
+        assertNull(DetailChapter.fromListSlot(GuideScreenView.FIRST_CHAPTER_SLOT));
     }
 
     @Test

@@ -29,7 +29,8 @@ public record MasterDataReloadResult(int loadedCount, @NotNull List<ActivationTa
         PET("pet", PlayerMsgId.P_5090),
         NPC("npc", PlayerMsgId.P_5091),
         GATHERING("gathering", PlayerMsgId.P_5092),
-        WORLD("world", PlayerMsgId.P_5093);
+        WORLD("world", PlayerMsgId.P_5093),
+        GUIDE("guide", PlayerMsgId.P_5094);
 
         private final String logName;
         private final PlayerMsgId messageId;

@@ -173,6 +173,8 @@ public enum PlayerMsgId {
     P_5092(5092),
     /** ワールドの反映失敗。 */
     P_5093(5093),
+    /** 再読込で公開されたガイドの進捗補完が失敗した時の対象名。 */
+    P_5094(5094),
     /**
      * マスターデータの再読込を開始しました。完了までお待ちください。
      */
@@ -526,7 +528,7 @@ public enum PlayerMsgId {
     P_5313(5313),
     // endregion
 
-    // region /feature/guide 5180-5189
+    // region /feature/guide 5180-5190
     /** ガイド手順達成通知。{0}: 手順本文 */
     P_5180(5180),
     /** ガイド全体達成通知。{0}: ガイド名 */
@@ -544,6 +546,8 @@ public enum PlayerMsgId {
     P_5188(5188),
     /** NPC が案内可能な別ワールドにいる時の案内。 */
     P_5189(5189),
+    /** 第2章完了後の第3章案内。 */
+    P_5190(5190),
     // endregion
 
     // region /feature/guide/completion-reward 5220-5229

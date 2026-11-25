@@ -1,0 +1,46 @@
+# design:
+#   motif: "星術 / 斬撃"
+#   progression: 1
+schemaVersion: 3
+id: beginner_astral_edge
+category: beginner
+displayOrder: 30
+title: "アストラルエッジを使って戦おう"
+iconMaterial: IRON_SWORD
+summary: "&7アストラルエッジを習得し、アクションリングに設定して発動する。"
+steps:
+  - id: learn_astral_edge
+    text: "&fアストラルエッジを習得する"
+    details:
+      - "&7スキルマネージャーで&eアストラルエッジ&7を選んで習得する。"
+      - "&7初ログインバンドルに入っていた&eスキルジェムの原石(無印)&71個を使う。"
+    action:
+      type: OPEN_MENU
+      menuId: skill_bind
+      description: "&dクリックでスキルマネージャーを開く。"
+    condition:
+      type: SKILL_LEARNED
+      targetId: adventurer_astral_edge
+  - id: bind_astral_edge
+    text: "&fアクションリングに設定する"
+    details:
+      - "&7スキルマネージャーで&eアストラルエッジ&7を選ぶ。"
+      - "&7使用中のプリセットのアクションリング枠に入れて保存する。"
+    action:
+      type: OPEN_MENU
+      menuId: skill_bind
+      description: "&dクリックでスキルマネージャーを開く。"
+    condition:
+      type: SKILL_BOUND
+      targetId: adventurer_astral_edge
+  - id: cast_astral_edge
+    text: "&fアストラルエッジを発動する"
+    details:
+      - "&7簡素な武器を持ち、アルネリア始まりの島でグラスボアに向けて使う。"
+      - "&7Java版は右クリック。スキルが1つならその場で発動する。"
+      - "&7複数なら視点で選び、攻撃で確定し、もう一度攻撃して発動する。"
+      - "&7統合版は「使う」でホットバーを開き、スキルを選んで「攻撃」。"
+      - "&7第3章の解放後に&e発動&7すると達成する。"
+    condition:
+      type: SKILL_CAST
+      targetId: adventurer_astral_edge

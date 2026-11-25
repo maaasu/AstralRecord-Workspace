@@ -159,7 +159,12 @@ public class PlayerHudService {
         bedrockQuestHudSender = sender;
     }
 
-    /** 第1章、または第1章クリア後は第2章の次の操作を描画します。 */
+    /**
+     * 解放済みの最初の未完了章の進行数と次の操作を描画します。
+     * @param player 表示対象。セッションなしの場合は null
+     * @param format Java 版の適用パックに応じたフォント形式
+     * @return ガイドの行。案内対象がない場合は空
+     */
     private List<QuestHudLayout.Row> visibleGuideRows(@Nullable AstPlayer player, QuestHudGlyphs.Format format) {
         if (guideService == null || player == null || player.isBedrock() || player.getBukkit().isDead()
             || !player.getAccount().getMode().shouldProcessGameplay() || !guideService.isGuideDisplayEnabled(player)
@@ -174,6 +179,11 @@ public class PlayerHudService {
             chapterNumber = 2;
             chapter = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
             var step = chapter == null ? null : guideService.nextIncompleteStep(account, chapter);
+            if (step == null && guideService.isThirdChapterUnlocked(account)) {
+                chapterNumber = 3;
+                chapter = guideService.getById(GuideEntry.THIRD_CHAPTER_ID);
+                step = chapter == null ? null : guideService.nextIncompleteStep(account, chapter);
+            }
             if (step == null) {
                 return guideService.isInitialGuideOpened(account) ? List.of() : List.of(guideCommandRow());
             }
