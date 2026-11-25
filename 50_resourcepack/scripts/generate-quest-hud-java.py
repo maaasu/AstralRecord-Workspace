@@ -42,8 +42,6 @@ RING_OFFHAND_WIDTH = 30
 RING_HUD_GAP = 8
 RING_COMPACT_SIZE = 32
 RING_WIDE_CENTER_FROM_BOTTOM = 48
-RING_SLOT_OFFSETS = ((0, -1), (2**-.5, -2**-.5), (1, 0), (2**-.5, 2**-.5),
-                     (0, 1), (-2**-.5, 2**-.5), (-1, 0), (-2**-.5, -2**-.5))
 WIDTH = 172
 ROW_HEIGHT = 13
 PADDING = 3
@@ -325,12 +323,14 @@ def ring_injection(version):
     guard = '#if defined(IS_GUI)' if version in ('26.2', '26.3') else '#if 1'
     vertex = 'gl_VertexIndex' if version == '26.3' else 'gl_VertexID'
     fog = '' if version in ('26.2', '26.3') else '        sphericalVertexDistance = 0.0;\n        cylindricalVertexDistance = 0.0;\n'
-    offsets = ', '.join(f'vec2({x:.8f}, {y:.8f})' for x, y in RING_SLOT_OFFSETS)
     return RING_START + f'''{guard}
-    // Red=ring, green=actual slot, blue=plate or numeral column.
+    // Green packs the empty-slot count and the compacted ordinal. 8 is the hub.
+    int ringCount = 8 - (questCode.g >> 4);
+    int ringSlot = questCode.g & 15;
+    bool ringHub = questCode.g == 8;
     // Keep the marker separate from Quest, Location and ordinary text.
-    if (questProjection && questType == {RING_MARKER} && questCode.g >= 0 && questCode.g <= 8
-            && questCode.b >= 0 && (questCode.g == 8 ? questCode.b == 0 : questCode.b <= 5)
+    if (questProjection && questType == {RING_MARKER}
+            && (ringHub ? questCode.b == 0 : ringSlot < ringCount && questCode.b >= 0 && questCode.b <= 5)
             && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {{
         vec2 viewportSize = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
         float hotbarRight = viewportSize.x * 0.5 + {RING_HOTBAR_HALF}.0;
@@ -355,10 +355,10 @@ def ring_injection(version):
             questHeight - (wide ? {RING_WIDE_CENTER_FROM_BOTTOM}.0 : width * 0.5 + {EDGE_MARGIN}.0));
         float ringTop = center.y - width * 0.5;
         bool fits = width >= 28.0 && ringTop >= {EDGE_MARGIN}.0;
-        const vec2 offsets[8] = vec2[8]({offsets});
-        float size = (questCode.g == 8 ? {RING_SIZE}.0 : {RING_SLOT}.0) * scale;
-        if (questCode.g < 8) {{
-            center += offsets[questCode.g] * {RING_RADIUS}.0 * scale;
+        float size = (ringHub ? {RING_SIZE}.0 : {RING_SLOT}.0) * scale;
+        if (!ringHub) {{
+            float angle = 6.28318530718 * float(ringSlot) / float(ringCount);
+            center += vec2(sin(angle), -cos(angle)) * {RING_RADIUS}.0 * scale;
             float column = questCode.b == 2 ? -2.5 : questCode.b == 3 ? 2.5
                 : questCode.b == 4 ? -4.0 : questCode.b == 5 ? 4.0 : 0.0;
             center.x += column * scale;
@@ -377,8 +377,11 @@ def ring_injection(version):
 
 
 def ring_geometry(marker, width, height):
-    red, slot, layer = marker
-    if red != RING_MARKER or not 0 <= slot <= 8 or not 0 <= layer <= (0 if slot == 8 else 5):
+    red, encoded_slot, layer = marker
+    count = 8 - (encoded_slot >> 4)
+    slot = encoded_slot & 15
+    hub = encoded_slot == 8
+    if red != RING_MARKER or not (layer == 0 if hub else 0 <= slot < count and 0 <= layer <= 5):
         return None
     profile_right = width * .5 + PROFILE_HALF_WIDTH
     combat_right = profile_right + RING_HUD_GAP
@@ -397,8 +400,9 @@ def ring_geometry(marker, width, height):
     cx, cy = left + size * .5, height - (RING_WIDE_CENTER_FROM_BOTTOM if wide else size * .5 + EDGE_MARGIN)
     ring_top = cy - size * .5
     fits = size >= 28 and ring_top >= EDGE_MARGIN
-    if slot != 8:
-        dx, dy = RING_SLOT_OFFSETS[slot]
+    if not hub:
+        angle = math.tau * slot / count
+        dx, dy = math.sin(angle), -math.cos(angle)
         cx += (dx * RING_RADIUS + (0, 0, -2.5, 2.5, -4, 4)[layer]) * scale
         cy += dy * RING_RADIUS * scale
         size = RING_SLOT * scale
@@ -421,6 +425,14 @@ def verify_ring_geometry():
         for rows in range(1, LOCATION_MAX_ROWS + 1):
             lx, ly, lscale = location_placement(width, height, rows)
             assert left + size <= lx + 1e-8 or top >= ly + LOCATION_ROW_HEIGHT * rows * lscale
+        for count in range(1, 9):
+            for ordinal in range(count):
+                slot = ((8 - count) << 4) | ordinal
+                rect, _ = ring_geometry((RING_MARKER, slot, 0), width, height)
+                dx = rect[0] + rect[2] / 2 - (left + size / 2)
+                dy = rect[1] + rect[3] / 2 - (top + size / 2)
+                angle = math.atan2(dx, -dy)
+                assert abs(math.remainder(angle - math.tau * ordinal / count, math.tau)) < 1e-8
         for slot in range(8):
             base, _ = ring_geometry((RING_MARKER, slot, 0), width, height)
             digit_l, _ = ring_geometry((RING_MARKER, slot, 2), width, height)
@@ -1029,6 +1041,7 @@ def gpu_check(clients):
                            (RING_MARKER, 0, 0), (RING_MARKER, 1, 1), (RING_MARKER, 2, 2),
                            (RING_MARKER, 3, 3), (RING_MARKER, 4, 4), (RING_MARKER, 5, 5),
                            (RING_MARKER, 8, 0), (RING_MARKER, 8, 1), (RING_MARKER, 9, 0),
+                           (RING_MARKER, 97, 2), (RING_MARKER, 81, 0), (RING_MARKER, 82, 5),
                            (64, 150, 32), (65, 150, 40), (66, 150, 56), (122, 156, 63),
                            (123, 10, 32), (120, 10, 64),
                            (128, 3, 9), (143, 3, 9), (145, 30, 9), (146, 10, 0), (161, 156, 15),

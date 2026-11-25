@@ -27,24 +27,32 @@ public final class ActionRingCooldownGlyphs {
     }
 
     /**
-     * 有効な装備枠だけを元の角度で描画する文字列を組み立てます。
+     * 装備枠をプリセット順に詰め、設定数に合わせて等角度に描画する文字列を組み立てます。
      * 管理パックの専用版が適用されていると確認できた接続にのみ送信します。
      *
      * @param entries 装備済みのリング枠と、1 tick単位で得た残り時間
      * @return 既存のActionBarの幅を変えないオーバーレイ
      */
     public static @NotNull Component render(@NotNull List<ActionRingCooldownEntry> entries) {
-        TextComponent.Builder result = HudOverlayGlyphs.builder();
-        int seen = 0;
+        ActionRingCooldownEntry[] byBinding = new ActionRingCooldownEntry[SkillBindPreset.ACTION_RING_SLOT_COUNT];
+        int count = 0;
         for (ActionRingCooldownEntry entry : entries) {
-            int slot = entry.index();
-            if (slot < 0 || slot >= SkillBindPreset.ACTION_RING_SLOT_COUNT || (seen & (1 << slot)) != 0) {
-                continue;
+            int index = entry.index();
+            if (index >= 0 && index < byBinding.length && byBinding[index] == null) {
+                byBinding[index] = entry;
+                count++;
             }
-            if (seen == 0) {
-                append(result, HUB_GLYPH, END_OF_RING, 0);
-            }
-            seen |= 1 << slot;
+        }
+        if (count == 0) return Component.empty();
+
+        TextComponent.Builder result = HudOverlayGlyphs.builder();
+        append(result, HUB_GLYPH, END_OF_RING, 0);
+        // 緑の上位4ビットは空き枠数、下位4ビットは詰めた後の表示順。8枠時は従来と同じ符号です。
+        int layout = (byBinding.length - count) << 4;
+        int ordinal = 0;
+        for (ActionRingCooldownEntry entry : byBinding) {
+            if (entry == null) continue;
+            int slot = layout | ordinal++;
             if (entry.remainingTicks() <= 0) {
                 append(result, entry.available() ? READY_GLYPH : 0, slot, 0);
                 continue;
@@ -67,7 +75,7 @@ public final class ActionRingCooldownGlyphs {
                 append(result, FIRST_DIGIT + (int) seconds, slot, 1);
             }
         }
-        return seen == 0 ? Component.empty() : result.build();
+        return result.build();
     }
 
     /**
@@ -75,7 +83,7 @@ public final class ActionRingCooldownGlyphs {
      *
      * @param result 描画文字列
      * @param glyph フォント内の字形番号
-     * @param slot 上から時計回りの枠。8は中央飾り
+     * @param slot 配置と表示順を含む符号。8は中央飾り
      * @param layer 台座または数字の位置
      */
     private static void append(TextComponent.Builder result, int glyph, int slot, int layer) {

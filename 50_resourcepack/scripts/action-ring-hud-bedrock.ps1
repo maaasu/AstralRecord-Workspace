@@ -53,6 +53,62 @@ function New-RingHudLabelControl {
     }
 }
 
+function Get-RingHudDirection {
+    param([int] $Slot, [int] $Count)
+
+    # Share each direction's artwork between layouts that have the same angle.
+    if (($Slot * 8) % $Count -eq 0) {
+        return [string]($Slot * 8 / $Count)
+    }
+    $divisor = [int][System.Numerics.BigInteger]::GreatestCommonDivisor($Slot, $Count)
+    return 'n{0}_{1}' -f ($Count / $divisor), ($Slot / $divisor)
+}
+
+function Get-RingHudOpeningTexture {
+    param([int] $Count, [int] $Frame)
+
+    if ($Count -eq 8) { return "opening_$Frame" }
+    return "opening_n${Count}_$Frame"
+}
+
+function New-RingHudIconControl {
+    param([int] $Slot, [array] $Size, [array] $Offset, [string] $IconRoot, [array] $DimmedStates)
+
+    # Geyser may prepend a reset code. Skip the marker and preceding three-digit IDs.
+    $ringPayload = "(#ring_payload - '$([char]0x00A7)r')"
+    $idOffset = 5 + 3 * $Slot
+    $icon = [ordered]@{
+        type = 'image'
+        anchor_from = 'center'
+        anchor_to = 'center'
+        size = $Size
+        offset = $Offset
+        layer = 5
+        texture = '#texture'
+        bindings = @(
+            [ordered]@{
+                binding_type = 'view'
+                source_control_name = 'ring_payload'
+                resolve_sibling_scope = $true
+                source_property_name = "('$IconRoot/' + ('%.3s' * ($ringPayload - ('%.${idOffset}s' * $ringPayload))))"
+                target_property_name = '#texture'
+            }
+        )
+    }
+    if ($DimmedStates) {
+        $dimmed = @(foreach ($code in $DimmedStates) { Get-RingHudTokenCondition "|s$Slot$code|" })
+        $icon.alpha = '$ring_icon_alpha'
+        $icon['$ring_icon_alpha'] = 1
+        $icon.variables = @(
+            [ordered]@{
+                requires = '({0})' -f ($dimmed -join ' or ')
+                '$ring_icon_alpha' = 0.64
+            }
+        )
+    }
+    [ordered]@{ "icon_$Slot" = $icon }
+}
+
 function Add-ActionRingHudBedrockEntries {
     param($Bedrock, $SkillIcons)
 
@@ -72,20 +128,20 @@ function Add-ActionRingHudBedrockEntries {
     }
     $sourceRoot = Join-Path $PSScriptRoot '../action-ring-hud'
     $textureNames = @(
-        foreach ($frame in 0..7) {
-            "opening_$frame"
-            "confirmed_$frame"
-            "selected_$frame"
-            foreach ($pulse in 0..2) { "selected_${frame}_$pulse" }
-            "cooldown_$frame"
-            "mana_$frame"
-            "energy_$frame"
-            "blocked_$frame"
-            foreach ($step in 1..10) { "gauge_${frame}_$step" }
+        foreach ($count in 1..8) {
+            foreach ($frame in 0..7) { Get-RingHudOpeningTexture $count $frame }
+            for ($slot = 0; $slot -lt $count; $slot++) {
+                $direction = Get-RingHudDirection $slot $count
+                "selected_$direction"
+                foreach ($pulse in 0..2) { "selected_${direction}_$pulse" }
+                foreach ($status in 'cooldown', 'mana', 'energy', 'blocked') { "${status}_$direction" }
+                foreach ($step in 1..10) { "gauge_${direction}_$step" }
+            }
         }
+        foreach ($frame in 0..7) { "confirmed_$frame" }
         foreach ($step in 0..24) { "timer_$step" }
     )
-    foreach ($name in $textureNames) {
+    foreach ($name in ($textureNames | Sort-Object -Unique)) {
         $Bedrock.Add("$textureRoot/$name.png", [IO.File]::ReadAllBytes((Join-Path $sourceRoot "$name.png")))
     }
 
@@ -100,18 +156,15 @@ function Add-ActionRingHudBedrockEntries {
     $focusSettled = '(not ({0}))' -f ($focusPulses -join ' or ')
     $artSize = @(96, 96)
     $controls = [Collections.Generic.List[object]]::new()
-    $controls.Add(@{
+    $payloadControl = @{
         ring_payload = [ordered]@{
             type = 'panel'
             size = @(0, 0)
             property_bag = @{ '#ring_payload' = '$astralrecord_actionbar_payload' }
         }
-    })
-    $controls.Add((New-RingHudTextureControl 'rim' 1 $artSize @(0, 0) $aiming @(
-        foreach ($step in 0..5) {
-            @{ Condition = Get-RingHudTokenCondition "|p$step|"; Texture = "$textureRoot/opening_$($openingFrames[$step])" }
-        }
-    )))
+    }
+    $controls.Add($payloadControl)
+    $controls.Add((New-RingHudIconControl 8 @(22, 22) @(0, -8) $iconRoot))
     $controls.Add((New-RingHudTextureControl 'confirmed' 1 $artSize @(0, 0) $armed @(
         foreach ($step in 0..7) {
             @{ Condition = Get-RingHudTokenCondition "|q$step|"; Texture = "$textureRoot/confirmed_$step" }
@@ -123,66 +176,48 @@ function Add-ActionRingHudBedrockEntries {
         }
     )))
     $statusArt = [ordered]@{ c = 'cooldown'; m = 'mana'; e = 'energy'; b = 'blocked'; u = 'blocked' }
-    # Geyser may prepend a reset code when converting the ActionBar text.
-    $ringPayload = "(#ring_payload - '$([char]0x00A7)r')"
-    for ($slot = 0; $slot -le 8; $slot++) {
-        $position = @(0, -8)
-        $iconSize = @(22, 22)
-        if ($slot -lt 8) {
-            $angle = [Math]::PI * $slot / 4
+    foreach ($count in 1..8) {
+        # The ActionBar factory creates only the layout matching this frame.
+        $layout = [Collections.Generic.List[object]]::new()
+        $layout.Add($payloadControl)
+        $layout.Add((New-RingHudTextureControl 'rim' 1 $artSize @(0, 0) $aiming @(
+            foreach ($step in 0..5) {
+                $opening = Get-RingHudOpeningTexture $count $openingFrames[$step]
+                @{ Condition = Get-RingHudTokenCondition "|p$step|"; Texture = "$textureRoot/$opening" }
+            }
+        )))
+        for ($slot = 0; $slot -lt $count; $slot++) {
+            $direction = Get-RingHudDirection $slot $count
+            $angle = 2 * [Math]::PI * $slot / $count
             $position = @([int][Math]::Round(30 * [Math]::Sin($angle)), [int][Math]::Round(-30 * [Math]::Cos($angle)))
-            $iconSize = @(18, 18)
+            $layout.Add((New-RingHudIconControl $slot @(18, 18) $position $iconRoot $statusArt.Keys))
             $focus = Get-RingHudTokenCondition "|f$slot|"
-            $controls.Add((New-RingHudTextureControl "selected_$slot" 4 $artSize @(0, 0) $aiming @(
-                @{ Condition = "($focus and $focusSettled)"; Texture = "$textureRoot/selected_$slot" }
+            $layout.Add((New-RingHudTextureControl "selected_$slot" 4 $artSize @(0, 0) $aiming @(
+                @{ Condition = "($focus and $focusSettled)"; Texture = "$textureRoot/selected_$direction" }
                 foreach ($pulse in 0..2) {
-                    @{ Condition = "($focus and $($focusPulses[$pulse]))"; Texture = "$textureRoot/selected_${slot}_$pulse" }
+                    @{ Condition = "($focus and $($focusPulses[$pulse]))"; Texture = "$textureRoot/selected_${direction}_$pulse" }
                 }
             )))
-            $controls.Add((New-RingHudTextureControl "status_$slot" 6 $artSize @(0, 0) $aiming @(
+            $layout.Add((New-RingHudTextureControl "status_$slot" 6 $artSize @(0, 0) $aiming @(
                 foreach ($code in $statusArt.Keys) {
-                    @{ Condition = Get-RingHudTokenCondition "|s$slot$code|"; Texture = "$textureRoot/$($statusArt[$code])_$slot" }
+                    @{ Condition = Get-RingHudTokenCondition "|s$slot$code|"; Texture = "$textureRoot/$($statusArt[$code])_$direction" }
                 }
             )))
-            $controls.Add((New-RingHudTextureControl "gauge_$slot" 5 $artSize @(0, 0) $aiming @(
+            $layout.Add((New-RingHudTextureControl "gauge_$slot" 5 $artSize @(0, 0) $aiming @(
                 foreach ($step in 1..10) {
-                    @{ Condition = Get-RingHudTokenCondition ('|g{0}{1:00}|' -f $slot, $step); Texture = "$textureRoot/gauge_${slot}_$step" }
+                    @{ Condition = Get-RingHudTokenCondition ('|g{0}{1:00}|' -f $slot, $step); Texture = "$textureRoot/gauge_${direction}_$step" }
                 }
             )))
         }
-        # arw2| is followed by nine three-digit IDs. Drop the prefix up to this
-        # slot and take the first three characters from the remaining string.
-        $idOffset = 5 + 3 * $slot
-        $icon = [ordered]@{
-            type = 'image'
-            anchor_from = 'center'
-            anchor_to = 'center'
-            size = $iconSize
-            offset = $position
-            layer = 5
-            texture = '#texture'
-            bindings = @(
-                [ordered]@{
-                    binding_type = 'view'
-                    source_control_name = 'ring_payload'
-                    resolve_sibling_scope = $true
-                    source_property_name = "('$iconRoot/' + ('%.3s' * ($ringPayload - ('%.${idOffset}s' * $ringPayload))))"
-                    target_property_name = '#texture'
-                }
-            )
-        }
-        if ($slot -lt 8) {
-            $dimmed = @(foreach ($code in $statusArt.Keys) { Get-RingHudTokenCondition "|s$slot$code|" })
-            $icon.alpha = '$ring_icon_alpha'
-            $icon['$ring_icon_alpha'] = 1
-            $icon.variables = @(
-                [ordered]@{
-                    requires = '({0})' -f ($dimmed -join ' or ')
-                    '$ring_icon_alpha' = 0.64
-                }
-            )
-        }
-        $controls.Add([ordered]@{ "icon_$slot" = $icon })
+        $hasCount = Get-RingHudTokenCondition "|n$count|"
+        $controls.Add([ordered]@{
+            "layout_$count" = [ordered]@{
+                type = 'panel'
+                size = $artSize
+                ignored = "($armed or (not $hasCount))"
+                controls = $layout.ToArray()
+            }
+        })
     }
 
     $hintColor = @(0.84, 0.92, 0.98)

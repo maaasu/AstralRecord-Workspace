@@ -23,10 +23,19 @@ function Add-ActionRingHudJavaEntries {
         $sha256.Dispose()
     }
 
-    $font = [IO.File]::ReadAllText((Join-Path $source 'action_ring_hud.json'), $utf8).Replace("`r`n", "`n")
     $texturePrefix = 'assets/astralrecord/textures/font/action_ring_hud'
-    foreach ($atlas in @('ring') + @(0..8 | ForEach-Object { "skills_$_" })) {
-        $Entries.Add("$texturePrefix/$atlas.png", [IO.File]::ReadAllBytes((Join-Path $source "$atlas.png")))
+    $atlases = [Collections.Generic.HashSet[string]]::new()
+    foreach ($count in 1..8) {
+        $name = if ($count -eq 8) { 'action_ring_hud' } else { "action_ring_hud_$count" }
+        $font = [IO.File]::ReadAllText((Join-Path $source "$name.json"), $utf8).Replace("`r`n", "`n")
+        foreach ($provider in (ConvertFrom-Json $font).providers) {
+            if ($provider.type -eq 'bitmap') {
+                $atlas = $provider.file.Split('/')[-1]
+                if ($atlases.Add($atlas)) {
+                    $Entries.Add("$texturePrefix/$atlas", [IO.File]::ReadAllBytes((Join-Path $source $atlas)))
+                }
+            }
+        }
+        $Entries.Add("assets/astralrecord/font/$name.json", $utf8.GetBytes($font))
     }
-    $Entries.Add('assets/astralrecord/font/action_ring_hud.json', $utf8.GetBytes($font))
 }

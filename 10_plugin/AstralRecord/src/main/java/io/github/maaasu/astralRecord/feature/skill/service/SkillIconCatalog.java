@@ -105,9 +105,9 @@ public final class SkillIconCatalog {
             );
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             String revision = HexFormat.of().formatHex(digest.digest(json.getBytes(StandardCharsets.UTF_8)));
-            String hudRevision = HexFormat.of().formatHex(digest.digest(("action-ring-hud-v1\n" + json)
+            String hudRevision = HexFormat.of().formatHex(digest.digest(("action-ring-hud-v2\n" + json)
                 .getBytes(StandardCharsets.UTF_8)));
-            String bedrockHudRevision = HexFormat.of().formatHex(digest.digest(("action-ring-hud-bedrock-v2\n" + json)
+            String bedrockHudRevision = HexFormat.of().formatHex(digest.digest(("action-ring-hud-bedrock-v3\n" + json)
                 .getBytes(StandardCharsets.UTF_8)));
             return new SkillIconCatalog(Map.copyOf(icons), revision, hudRevision, bedrockHudRevision);
         } catch (IOException | NoSuchAlgorithmException exception) {
