@@ -12,17 +12,16 @@ import java.util.concurrent.CompletableFuture;
 /** 生成図の進行と、転送後に共通の開始カウントダウンへ切り替える時点を管理します。 */
 final class DungeonEntryPreparation {
     static final int INTRO = -1;
-    private static final int LAST_FRAME_BEFORE_PLACEMENT = 2;
-    private static final int PLACEMENT_REVEAL_STEPS = 4;
-    private static final int LOADING_HOLD_INTERVALS = 3;
-    private static final int LOADING_REVEAL_INTERVALS = 11;
+    static final int HIDDEN = -2;
+    private static final long FINAL_FRAME_MIN_NANOS = Duration.ofMillis(200L).toNanos();
+    private static final long TITLE_KEEPALIVE_NANOS = Duration.ofSeconds(2L).toNanos();
     private static final int LOADING_GRACE_SECONDS = 15;
     private static final long LOADING_GRACE_NANOS = Duration.ofSeconds(LOADING_GRACE_SECONDS).toNanos();
 
     private final int lastFrame;
     private final ChallengeStartCountdown countdown = new ChallengeStartCountdown();
     private int frame = INTRO;
-    private int frameAtTransfer;
+    private long completedGenerationAtNanos;
     private int loadingIntervals = -1;
     private long transfersCompletedAtNanos;
     private boolean transfersCompleted;
@@ -33,15 +32,60 @@ final class DungeonEntryPreparation {
         lastFrame = frameCount - 1;
     }
 
-    /** 配置が確定した時点で先頭のフレームへ切り替えます。 */
-    void layoutReady() {
-        frame = 0;
+    /** @return 配置が確定した時点で表示するフレーム */
+    int layoutReady() {
+        if (frame == INTRO) {
+            frame = 0;
+        }
+        return frame;
+    }
+
+    /**
+     * ハブで観測した配置件数をフレームへ変換します。完成図はワールド生成完了時まで留保します。
+     *
+     * @param appliedPlacements 最後のバッチ境界で反映済みの件数
+     * @param totalPlacements ブロック計画の総件数。配置開始前は0
+     * @return 今回表示するフレーム、または {@link #INTRO}、{@link #HIDDEN}
+     */
+    int sampleGeneration(int appliedPlacements, int totalPlacements) {
+        if (frame >= 0 && frame < lastFrame && totalPlacements > 0) {
+            int sampled = (int) ((long) appliedPlacements * (lastFrame - 1) / totalPlacements);
+            frame = Math.max(frame, sampled);
+        }
+        return frame;
+    }
+
+    /** @param nowNanos 完成図をハブで表示する時点の単調時計 */
+    void completeGeneration(long nowNanos) {
+        if (frame != HIDDEN) {
+            frame = lastFrame;
+            completedGenerationAtNanos = nowNanos;
+        }
+    }
+
+    /** @return 完成図を送った時点から転送までの区間なら {@code true} */
+    boolean generationCompleted() {
+        return frame == lastFrame;
+    }
+
+    /**
+     * 完成図を次元転送と同じタイミングで消さないため、短い描画時間を確保します。
+     * @param nowNanos 現在の単調時計
+     * @return 完成図を表示してから転送へ進める場合に {@code true}
+     */
+    boolean readyToTransfer(long nowNanos) {
+        return generationCompleted() && nowNanos - completedGenerationAtNanos >= FINAL_FRAME_MIN_NANOS;
+    }
+
+    /** 転送要求や中断時に、生成図の再送を無効にします。 */
+    void hideGeneration() {
+        frame = HIDDEN;
     }
 
     /** @param nowNanos 全員の初回転送が成功した時点の単調時計 */
     void completeTransfers(long nowNanos) {
+        hideGeneration();
         transfersCompletedAtNanos = nowNanos;
-        frameAtTransfer = frame;
         transfersCompleted = true;
     }
 
@@ -49,48 +93,55 @@ final class DungeonEntryPreparation {
      * 20 tick ごとに一段進めます。転送後の15周期と実時間15秒の両方を満たしてから開始を数えます。
      *
      * @param nowNanos 現在の単調時計
-     * @param appliedPlacements 最後のバッチ境界で反映済みの件数
-     * @param totalPlacements ブロック計画の総件数。配置開始前は0
-     * @return 共通の開始進行。生成中・読み込み中は {@code null}
+     * @return 共通の開始進行。読み込み猶予が終わるまでは {@code null}
      */
-    @Nullable ChallengeStartCountdown.Tick advance(long nowNanos, int appliedPlacements, int totalPlacements) {
+    @Nullable ChallengeStartCountdown.Tick advanceCountdown(long nowNanos) {
         if (!transfersCompleted) {
-            if (frame != INTRO) {
-                // 最初のバッチと後続の節目で、次に表示できるフレームの上限を広げます。
-                int unlocked = totalPlacements == 0 ? 0 : (int) (
-                        ((long) appliedPlacements * PLACEMENT_REVEAL_STEPS + totalPlacements - 1) / totalPlacements);
-                int frameLimit = Math.min(lastFrame, LAST_FRAME_BEFORE_PLACEMENT + unlocked);
-                frame = Math.min(frame + 1, frameLimit);
-            }
             return null;
         }
         if (!countdownStarted) {
             loadingIntervals = Math.min(loadingIntervals + 1, LOADING_GRACE_SECONDS);
-            if (loadingIntervals >= LOADING_HOLD_INTERVALS) {
-                // 転送時に残っているフレームを猶予の間に配分し、最後の図を留めます。
-                int interval = Math.min(loadingIntervals - LOADING_HOLD_INTERVALS + 1, LOADING_REVEAL_INTERVALS);
-                int frameLimit = frameAtTransfer + (lastFrame - frameAtTransfer) * interval / LOADING_REVEAL_INTERVALS;
-                frame = Math.min(frame + 1, frameLimit);
-            }
             countdownStarted = loadingIntervals == LOADING_GRACE_SECONDS
                     && nowNanos - transfersCompletedAtNanos >= LOADING_GRACE_NANOS;
         }
         return countdownStarted ? countdown.advance() : null;
     }
 
-    /** @return 現在の共通フレーム。配置が未確定なら {@link #INTRO} */
-    int frame() {
-        return frame;
-    }
-
-    /** @return 全員の初回転送が成功済みなら {@code true} */
-    boolean transfersCompleted() {
-        return transfersCompleted;
-    }
-
     /** @return 共通開始カウントダウンへ引き渡し済みなら {@code true} */
     boolean countdownStarted() {
         return countdownStarted;
+    }
+
+    /** 閲覧者ごとに実際に送った表示と、再送の判定に使う送信時刻です。 */
+    record SentTitle(int frame, long sentAtNanos) {
+        private static final int TEXT = -3;
+
+        /**
+         * 送信先が表示できる内容に合わせ、差分・維持・完成図に必要な送信だけを返します。
+         * @param previous 同じ閲覧者へ直前に送ったタイトル。初回は {@code null}
+         * @param frame 見せたい生成フレームまたは非表示・導入
+         * @param graphicAvailable 現在のフレームと対応パックの両方が使える場合は {@code true}
+         * @param complete 転送前の短時間タイトルへ切り替える場合は {@code true}
+         * @param nowNanos 現在の単調時計
+         * @return 今回送る状態。送信不要の場合は {@code null}
+         */
+        static @Nullable SentTitle next(@Nullable SentTitle previous, int frame, boolean graphicAvailable,
+                                        boolean complete, long nowNanos) {
+            if (frame == HIDDEN) {
+                return null;
+            }
+            int displayed = graphicAvailable ? frame : TEXT;
+            if (!complete && previous != null && previous.frame == displayed
+                    && nowNanos - previous.sentAtNanos < TITLE_KEEPALIVE_NANOS) {
+                return null;
+            }
+            return new SentTitle(displayed, nowNanos);
+        }
+
+        /** @return 代替タイトルの代わりに生成図を送る場合は {@code true} */
+        boolean usesGraphic() {
+            return frame != TEXT;
+        }
     }
 
     /**
