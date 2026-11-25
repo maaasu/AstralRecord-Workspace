@@ -26,5 +26,6 @@ public sealed record JavaResourcePack(
     string? ActionRingCooldownHud = null,
     string? SkillTooltips = null,
     string? CampfireRecovery = null,
-    string? DungeonGeneration = null);
+    string? DungeonGeneration = null,
+    string? ChallengeEntry = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);
