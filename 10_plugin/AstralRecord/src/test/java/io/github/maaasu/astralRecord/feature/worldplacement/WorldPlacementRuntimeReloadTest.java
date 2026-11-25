@@ -10,6 +10,7 @@ import io.github.maaasu.astralRecord.feature.spawner.model.MobSpawnerLocation;
 import io.github.maaasu.astralRecord.feature.spawner.repository.MobSpawnerDefinitionRepository;
 import io.github.maaasu.astralRecord.feature.spawner.repository.MobSpawnerLocationRepository;
 import io.github.maaasu.astralRecord.feature.spawner.service.MobSpawnerService;
+import io.github.maaasu.astralRecord.feature.world.service.WorldService;
 import io.github.maaasu.astralRecord.feature.teleporter.model.WaystoneDefinition;
 import io.github.maaasu.astralRecord.feature.teleporter.repository.AccountWaystoneRepository;
 import io.github.maaasu.astralRecord.feature.teleporter.repository.WaystoneDefinitionRepository;
@@ -42,7 +43,8 @@ class WorldPlacementRuntimeReloadTest {
         Plugin plugin = mockPlugin();
         MobService mobs = mock(MobService.class);
         MobSpawnerService service = new MobSpawnerService(plugin, mobs, mock(PlayerRegionService.class),
-            mock(MobSpawnerDefinitionRepository.class), mock(MobSpawnerLocationRepository.class));
+            mock(MobSpawnerDefinitionRepository.class), mock(MobSpawnerLocationRepository.class),
+            mock(WorldService.class));
         MobSpawnerLocation location = new MobSpawnerLocation("wolf", "world", 1, 64, 2);
         service.replaceMasterDataSnapshot(new MobSpawnerService.MasterDataSnapshot(List.of(), List.of(location)));
         UUID aliveId = UUID.randomUUID();
@@ -82,7 +84,7 @@ class WorldPlacementRuntimeReloadTest {
         MobSpawnerDefinitionRepository definitionRepository = mock(MobSpawnerDefinitionRepository.class);
         when(definitionRepository.findAll()).thenReturn(List.of());
         MobSpawnerService spawners = new MobSpawnerService(plugin, mobs, mock(PlayerRegionService.class),
-            definitionRepository, spawnerRepository);
+            definitionRepository, spawnerRepository, mock(WorldService.class));
         NpcPlacementService npcs = new NpcPlacementService(plugin, mobs, npcRepository);
         TeleporterService waystones = new TeleporterService(plugin, waystoneRepository,
             mock(AccountWaystoneRepository.class));

@@ -290,9 +290,17 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
     {
         if (index == segments.Length)
         {
+            if (field.Key == MasterDataCatalog.MobSpawnTimeOfDayFieldKey && field.Enum is { } times
+                && !times.Any(time => JsonNode.DeepEquals(time, current)))
+            {
+                issues.Add(new("error", "SPAWNER_TIME_OF_DAY", pointer, "スポーンする時間帯は DAY（昼）または NIGHT（夜）を指定してください。"));
+                return;
+            }
             if (current is null)
             {
                 if (field.Required) issues.Add(new("error", "FIELD_REQUIRED", pointer, $"{field.Label} ({field.Key}) は null にできません。"));
+                else if (field.Key == "daylightCycleEnabled")
+                    issues.Add(new("error", "FIELD_TYPE", pointer, $"{field.Label} ({field.Key}) は true または false で記載してください。"));
                 return;
             }
             if (!MatchesType(current, field))

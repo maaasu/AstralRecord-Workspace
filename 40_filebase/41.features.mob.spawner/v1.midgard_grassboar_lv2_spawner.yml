@@ -15,6 +15,7 @@ spawnMobs:
   - mobId: mob:midgard_grassboar
     level: 2
     weight: 100
+    timeOfDay: DAY
 
 spawnTimes:
   - startTick: 0

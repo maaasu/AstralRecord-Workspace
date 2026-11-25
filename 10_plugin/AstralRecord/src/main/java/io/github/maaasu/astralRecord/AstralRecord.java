@@ -768,7 +768,8 @@ public final class AstralRecord extends JavaPlugin {
                 mobService,
                 playerRegionService,
                 new MobSpawnerDefinitionRepository(localMasterOverlay),
-                new MobSpawnerLocationRepository(this)
+                new MobSpawnerLocationRepository(this),
+                worldService
         );
         gatheringService = new GatheringService(
                 this,
@@ -1248,6 +1249,9 @@ public final class AstralRecord extends JavaPlugin {
         }
         if (mobSpawnerService != null) {
             mobSpawnerService.stop();
+        }
+        if (worldService != null) {
+            worldService.stopDaylightCycle();
         }
         if (gatheringSpawnerService != null) {
             gatheringSpawnerService.stop();
@@ -3450,6 +3454,7 @@ public final class AstralRecord extends JavaPlugin {
             new PartyQuitEventHandler(partyService),
             getServer().getPluginManager()
         );
+        worldService.startDaylightCycle(this);
         playerHudService.start(this);
         afkService.start(this);
         skillCooldownBossBarService.start(this);

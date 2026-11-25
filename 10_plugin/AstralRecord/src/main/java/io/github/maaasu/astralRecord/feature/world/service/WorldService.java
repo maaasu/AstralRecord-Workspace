@@ -21,6 +21,8 @@ import org.bukkit.WorldCreator;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,6 +54,8 @@ public class WorldService {
 
     private static final long TELEPORT_PREPARE_DELAY_TICKS = 2L;
     private static final long TELEPORT_RESUME_DELAY_TICKS = 10L;
+    private static final long DAYLIGHT_SYNC_INTERVAL_TICKS = 20L;
+    private static final long TICKS_PER_DAY = 24_000L;
     private static final Title.Times WORLD_CHANGE_TITLE_TIMES =
             Title.Times.times(Duration.ofMillis(150L), Duration.ofMillis(1800L), Duration.ofMillis(250L));
 
@@ -65,6 +69,9 @@ public class WorldService {
     private final Map<UUID, String> worldIdByBukkitWorldId = new LinkedHashMap<>();
     private final Map<UUID, RuntimeWorldRegistration> runtimeWorldByBukkitWorldId = new LinkedHashMap<>();
     private final Map<String, RuntimeWorldRegistration> pendingWorldByName = new LinkedHashMap<>();
+    private BukkitTask daylightCycleTask;
+    private long daylightClockTicks;
+    private org.bukkit.World daylightTimeUpdate;
 
     /**
      * WorldService を初期化します。
@@ -420,6 +427,104 @@ public class WorldService {
             registration = pendingWorldByName.get(normalizeWorldPath(world.getName()));
         }
         return registration == null ? null : registration.worldType();
+    }
+
+    /**
+     * ワールドがサーバー共通の昼夜サイクルを使用するかを返します。
+     *
+     * @param world 判定対象の Bukkit ワールド
+     * @return サイクル設定が有効で、時刻が可変の通常ディメンションの場合は true
+     */
+    public synchronized boolean isDaylightCycleEnabled(@NotNull org.bukkit.World world) {
+        WorldMasterData data = findByBukkitWorld(world);
+        return data != null && data.daylightCycleEnabled()
+                && world.getEnvironment() == org.bukkit.World.Environment.NORMAL && !world.isFixedTime();
+    }
+
+    /**
+     * ワールドの昼夜判定と表示に使用する時刻を返します。メインスレッドから呼び出してください。
+     *
+     * @param world 時刻を取得する Bukkit ワールド
+     * @return 共通時計または固定ワールドの時刻（0～23999 tick）
+     */
+    public synchronized long resolveWorldTime(@NotNull org.bukkit.World world) {
+        return isDaylightCycleEnabled(world) ? daylightClockTicks % TICKS_PER_DAY : world.getTime();
+    }
+
+    /**
+     * 外部からロードされた昼夜サイクル対象ワールドをマスターに対応付けます。
+     * プラグイン自身が準備したワールドは既存の登録を使用します。
+     *
+     * @param world ロードイベントで受け取った Bukkit ワールド
+     */
+    public synchronized void registerLoadedDaylightCycleWorld(@NotNull org.bukkit.World world) {
+        if (world.getEnvironment() != org.bukkit.World.Environment.NORMAL || findByBukkitWorld(world) != null) {
+            return;
+        }
+        for (WorldMasterData data : loadedWorlds.values()) {
+            if (data.daylightCycleEnabled() && matchesWorldDefinition(world, data, resolveWorldFolderCandidates(
+                    normalizeWorldPath(data.baseWorldPath())))) {
+                cacheResolvedWorld(data, world);
+                return;
+            }
+        }
+    }
+
+    /**
+     * サーバーの共通時計を一定の tick 間隔で進め、対象ワールドへ反映します。
+     * メインスレッドから呼び出してください。
+     *
+     * @param plugin 同期タスクを登録するプラグイン
+     */
+    public void startDaylightCycle(@NotNull Plugin plugin) {
+        if (daylightCycleTask == null) {
+            daylightCycleTask = plugin.getServer().getScheduler().runTaskTimer(
+                    plugin, this::tickDaylightCycle, DAYLIGHT_SYNC_INTERVAL_TICKS, DAYLIGHT_SYNC_INTERVAL_TICKS);
+        }
+    }
+
+    /** サーバー共通時計の同期タスクをメインスレッドで停止します。 */
+    public void stopDaylightCycle() {
+        if (daylightCycleTask != null) {
+            daylightCycleTask.cancel();
+            daylightCycleTask = null;
+        }
+    }
+
+    /**
+     * サイクル対象で時計の同期以外の時刻スキップを拒否するかを返します。
+     *
+     * @param world 時刻スキップが発生した Bukkit ワールド
+     * @return 外部操作によるスキップを拒否する場合は true
+     */
+    public synchronized boolean shouldBlockDaylightTimeSkip(@NotNull org.bukkit.World world) {
+        return world != daylightTimeUpdate && isDaylightCycleEnabled(world);
+    }
+
+    /** 共有時刻を進め、その時点でロード済みの対象ワールドに同じ時刻を適用します。 */
+    synchronized void tickDaylightCycle() {
+        daylightClockTicks += DAYLIGHT_SYNC_INTERVAL_TICKS;
+        for (org.bukkit.World world : bukkitWorldsSupplier.get()) {
+            applyDaylightTime(world);
+        }
+    }
+
+    /**
+     * 対象ワールドの時刻が共通時計と異なる場合にだけ、時刻を同期します。
+     *
+     * @param world 同期対象の Bukkit ワールド
+     */
+    private synchronized void applyDaylightTime(@NotNull org.bukkit.World world) {
+        if (!isDaylightCycleEnabled(world) || world.getFullTime() == daylightClockTicks) {
+            return;
+        }
+        org.bukkit.World previousUpdate = daylightTimeUpdate;
+        daylightTimeUpdate = world;
+        try {
+            world.setFullTime(daylightClockTicks);
+        } finally {
+            daylightTimeUpdate = previousUpdate;
+        }
     }
 
     /**
@@ -900,12 +1005,20 @@ public class WorldService {
         return world.getName();
     }
 
+    /**
+     * 自動ロード対象を読み込み、既に開いているサイクル対象のワールドにも設定を適用します。
+     *
+     * @param worlds 公開済みのワールドマスター
+     */
     private void loadRegisteredBukkitWorlds(@NotNull Collection<WorldMasterData> worlds) {
         int loadedCount = 0;
         for (WorldMasterData world : worlds) {
             try {
                 if (!world.autoLoad()) {
-                    resolveLoadedWorld(world);
+                    org.bukkit.World loaded = resolveLoadedWorld(world);
+                    if (loaded != null && isDaylightCycleEnabled(loaded)) {
+                        applyRpgGameRules(loaded);
+                    }
                     continue;
                 }
                 org.bukkit.World loaded = loadBukkitWorld(world);
@@ -1217,7 +1330,7 @@ public class WorldService {
     }
 
     /**
-     * RPG マップとして扱う Bukkit ワールドへ標準のゲームルールを適用します。
+     * RPG ワールドへ標準のゲームルールを適用し、昼夜サイクルが有効なら時刻を同期します。
      *
      * @param world 適用対象の Bukkit ワールド
      */
@@ -1240,5 +1353,6 @@ public class WorldService {
         world.setGameRule(GameRules.NATURAL_HEALTH_REGENERATION, false);
         world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
         world.setGameRule(GameRules.SEND_COMMAND_FEEDBACK, false);
+        applyDaylightTime(world);
     }
 }

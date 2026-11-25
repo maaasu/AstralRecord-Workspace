@@ -27,6 +27,9 @@ public class WorldResponse
 
     public bool AllowMobSpawn { get; init; }
 
+    /// <summary>サーバー共通の昼夜サイクルを適用するか。省略時は固定時刻です。</summary>
+    public bool DaylightCycleEnabled { get; init; }
+
     public bool ShowSpawnParticle { get; init; }
 
     public required WorldSpawnLocationResponse SpawnLocation { get; init; }

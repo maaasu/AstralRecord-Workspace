@@ -169,6 +169,7 @@ public class PlayerHudView {
      * 対応パックのJava接続へ、次のActionBarで合成する現在地情報を準備します。
      * @param player 表示対象
      * @param worldName 現在のワールド名
+     * @param worldTime ワールド名の右に表示する時刻。表示しない場合はnull
      * @param areaName 現在のエリア名
      * @param areaLevel 現在のエリアレベル
      * @param showMspt whether to show MSPT
@@ -180,7 +181,8 @@ public class PlayerHudView {
      * @param activeBuffs 現在有効な効果
      * @param equippedSkills 現在装備している発動スキルのCT一覧
      */
-    public void renderJavaLocationHud(Player player, @Nullable String worldName, @Nullable String areaName, int areaLevel,
+    public void renderJavaLocationHud(Player player, @Nullable String worldName, @Nullable String worldTime,
+            @Nullable String areaName, int areaLevel,
             boolean showMspt, boolean showPing, double mspt, @Nullable BossChallengeSidebarInfo bossInfo,
             @Nullable DungeonSidebarInfo dungeonInfo, boolean showBuffInfo, List<ActiveBuff> activeBuffs,
             List<SkillCooldownHudEntry> equippedSkills) {
@@ -191,13 +193,23 @@ public class PlayerHudView {
                 : null;
         var page = buffPages.computeIfAbsent(playerId, ignored -> new SidebarBuffPageState());
         var format = LocationHudGlyphs.Format.forPack(resourcePackService.javaLocationHudVersion(playerId));
-        var rows = LocationHudGlyphs.layout(worldName, areaName, areaLevel, performance, bossInfo, dungeonInfo,
+        var rows = LocationHudGlyphs.layout(worldName, worldTime, areaName, areaLevel, performance, bossInfo, dungeonInfo,
                 page, activeBuffs, showBuffInfo, buffHudIcons, LocalDateTime.now(), equippedSkills, format);
         JavaLocationHud previous = javaLocations.get(playerId);
         if (previous == null || previous.format() != format || !previous.rows().equals(rows)) {
             javaLocations.put(playerId, new JavaLocationHud(rows, LocationHudGlyphs.render(rows, format), format));
         }
         removeSidebar(player);
+    }
+
+    /**
+     * Minecraftの時刻を、0 tickを06:00とする24時間表記へ変換します。
+     * @param worldTicks ワールド時刻のtick
+     * @return 時と分を二桁ずつ表した時刻
+     */
+    public static String formatWorldTime(long worldTicks) {
+        long minutes = (Math.floorMod(worldTicks, 24_000L) * 60L / 1_000L + 360L) % 1_440L;
+        return String.format(Locale.ROOT, "%02d:%02d", minutes / 60L, minutes % 60L);
     }
 
     /**
@@ -632,6 +644,7 @@ public class PlayerHudView {
      * @param availableClassPoints スキルツリーワールドで表示する現在クラスの未使用 CP
      * @param availablePassivePoints スキルツリーワールドで表示する未使用 PP
      * @param worldName 現在のワールド表示名
+     * @param worldTime ワールド名の右に表示する時刻。表示しない場合はnull
      * @param regionName 現在の地域表示名
      * @param regionLevel 現在の地域レベル
      * @param showMspt whether to show MSPT
@@ -657,6 +670,7 @@ public class PlayerHudView {
         int availableClassPoints,
         int availablePassivePoints,
         @Nullable String worldName,
+        @Nullable String worldTime,
         @Nullable String regionName,
         int regionLevel,
         boolean showMspt,
@@ -702,7 +716,8 @@ public class PlayerHudView {
         }
         if (worldName != null) {
             lines.add(ColorCodeUtil.BLUE + "ワールド" + ColorCodeUtil.GRAY + ": "
-                    + ColorCodeUtil.toLegacyText(worldName, "不明"));
+                    + ColorCodeUtil.toLegacyText(worldName, "不明")
+                    + (worldTime == null ? "" : ColorCodeUtil.GRAY + " " + worldTime));
         }
         if (regionName != null) {
             lines.add(ColorCodeUtil.GREEN + "エリア" + ColorCodeUtil.GRAY + ": "

@@ -21,6 +21,8 @@ import io.github.maaasu.astralRecord.feature.network.NetworkAuthorityRegistry;
 import io.github.maaasu.astralRecord.feature.network.NetworkChannelAccessRegistry;
 import io.github.maaasu.astralRecord.feature.user.model.UserPermission;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerRegionService;
+import io.github.maaasu.astralRecord.feature.world.model.WorldType;
+import io.github.maaasu.astralRecord.feature.world.service.WorldService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
 import net.kyori.adventure.text.Component;
@@ -66,6 +68,7 @@ public class MobSpawnerService {
     private final PlayerRegionService playerRegionService;
     private final MobSpawnerDefinitionRepository definitionRepository;
     private final MobSpawnerLocationRepository locationRepository;
+    private final WorldService worldService;
     private final NamespacedKey spawnerIdKey;
 
     private final Map<String, MobSpawnerDefinition> definitions = new LinkedHashMap<>();
@@ -89,19 +92,22 @@ public class MobSpawnerService {
      * @param playerRegionService  プレイヤー地域サービス
      * @param definitionRepository スポナーマスタリポジトリ
      * @param locationRepository   スポナー座標リポジトリ
+     * @param worldService          配置先のワールド種別と時刻を解決するサービス
      */
     public MobSpawnerService(
             @NotNull Plugin plugin,
             @NotNull MobService mobService,
             @NotNull PlayerRegionService playerRegionService,
             @NotNull MobSpawnerDefinitionRepository definitionRepository,
-            @NotNull MobSpawnerLocationRepository locationRepository
+            @NotNull MobSpawnerLocationRepository locationRepository,
+            @NotNull WorldService worldService
     ) {
         this.plugin = plugin;
         this.mobService = mobService;
         this.playerRegionService = playerRegionService;
         this.definitionRepository = definitionRepository;
         this.locationRepository = locationRepository;
+        this.worldService = worldService;
         this.spawnerIdKey = new NamespacedKey(plugin, "mob_spawner_id");
     }
 
@@ -321,6 +327,12 @@ public class MobSpawnerService {
         return itemStack;
     }
 
+    /**
+     * 管理者用アイテムに共通条件と出現対象ごとの条件を表示します。
+     *
+     * @param definition スポナー定義
+     * @return 色を適用した説明行
+     */
     @NotNull
     private List<Component> buildSpawnerLore(@NotNull MobSpawnerDefinition definition) {
         List<String> lore = new ArrayList<>();
@@ -346,8 +358,9 @@ public class MobSpawnerService {
         } else {
             for (MobSpawnerEntry entry : definition.spawnMobs()) {
                 String level = entry.level() == null ? "最低レベル" : "Lv." + entry.level();
+                String timeOfDay = entry.timeOfDay() == null ? "" : ", " + entry.timeOfDay().displayName();
                 lore.add("&7 - &f" + resolveMobDisplayName(entry.mobId(), entry.level())
-                        + " &7(" + level + ", 重み " + entry.weight() + ")");
+                        + " &7(" + level + ", 重み " + entry.weight() + timeOfDay + ")");
             }
         }
         lore.add("");
@@ -587,7 +600,8 @@ public class MobSpawnerService {
     }
 
     /**
-     * 地域・出現周期は1秒ごとに判定し、待機中の探索を毎 tick 1配置ずつ進めます。
+     * 地域・出現周期は1秒ごとに判定し、現在時刻で出現対象がある配置を待機列に追加します。
+     * 待機中の探索は毎 tick 1配置ずつ進めます。
      * 1 tick の空間判定を32回、Mob生成を最大1体に制限します。
      */
     private void tick() {
@@ -599,7 +613,7 @@ public class MobSpawnerService {
                 if (definition != null && tick % definition.spawnIntervalTicks() == 0L) {
                     Location origin = location.toLocation();
                     if (origin != null && origin.getWorld() != null
-                            && definition.canSpawnAt(origin.getWorld().getTime())
+                            && !resolveSpawnCandidates(definition, origin.getWorld()).isEmpty()
                             && countNearbyGameplayPlayers(origin, definition.radiusMeters(), 1) > 0) {
                         pendingSpawns.computeIfAbsent(location.locationKey(), ignored -> new SpawnAttempt(location));
                     }
@@ -693,7 +707,7 @@ public class MobSpawnerService {
     }
 
     /**
-     * 待機中の配置の条件を再検証し、探索予算分だけ処理します。
+     * 待機中の配置の条件と現在時刻の出現対象を再検証し、探索予算分だけ処理します。
      *
      * @param attempt 処理する配置と継続中の探索
      * @return 次の tick 以降も探索を継続する場合は true
@@ -706,7 +720,8 @@ public class MobSpawnerService {
                 || definition == null || origin == null || origin.getWorld() == null) {
             return false;
         }
-        if (!definition.canSpawnAt(origin.getWorld().getTime())) {
+        List<MobSpawnerEntry> candidates = resolveSpawnCandidates(definition, origin.getWorld());
+        if (candidates.isEmpty()) {
             cleanupTracked(spawnerLocation.locationKey());
             return false;
         }
@@ -738,7 +753,7 @@ public class MobSpawnerService {
         if (spawnLocation == null) {
             return !attempt.search.isFinished();
         }
-        MobSpawnerEntry entry = choose(definition.spawnMobs());
+        MobSpawnerEntry entry = choose(candidates);
         if (entry == null) {
             return false;
         }
@@ -754,6 +769,22 @@ public class MobSpawnerService {
                     .add(instance.instanceId());
         }
         return false;
+    }
+
+    /**
+     * 配置先のワールド種別と現在時刻から抽選対象を解決します。
+     *
+     * @param definition スポナー定義
+     * @param world 配置先ワールド
+     * @return 現在の抽選対象
+     */
+    @NotNull
+    private List<MobSpawnerEntry> resolveSpawnCandidates(
+            @NotNull MobSpawnerDefinition definition, @NotNull World world
+    ) {
+        return definition.spawnCandidatesAt(
+                worldService.resolveWorldTime(world), worldService.resolveWorldType(world) == WorldType.OVERWORLD
+        );
     }
 
     /** 1配置につき1件だけ保持し、削除・再読込・停止時に破棄するスポーン待機状態です。 */

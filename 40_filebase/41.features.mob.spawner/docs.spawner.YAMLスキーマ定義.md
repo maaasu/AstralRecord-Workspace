@@ -19,7 +19,8 @@ Mob スポナーの静的マスタ定義です。
 | `spawnMobs[]` | List | ○ | - | スポーン対象 Mob と抽選重み |
 | `spawnMobs[].mobId` | String | ○ | - | スポーン対象 Mob ID（`mob:` 参照） |
 | `spawnMobs[].level` | Integer | × | Mobの最小レベル | 使用する Mob のレベルプロファイル。未指定時は同一Mobマスタ内の最小レベル |
-| `spawnMobs[].weight` | Integer | ○ | - | 抽選重み。全 weight の比率で抽選します |
+| `spawnMobs[].weight` | Integer | ○ | - | 抽選重み。出現条件を満たした候補の重みの比率で抽選します |
+| `spawnMobs[].timeOfDay` | String | × | 終日 | オーバーワールドでのモブ別出現条件。`DAY` は 06:00〜17:59（0〜11999 tick）、`NIGHT` は 18:00〜05:59（12000〜23999 tick）。`spawnTimes` と併用する場合は両方を満たすと出現します |
 | `spawnTimes[]` | List | × | 終日 | スポーン可能な Minecraft ワールド時間帯 |
 | `spawnTimes[].startTick` | Long | ○ | - | 開始 tick（0-23999） |
 | `spawnTimes[].endTick` | Long | ○ | - | 終了 tick（0-23999）。開始より小さい場合は日跨ぎ |
@@ -49,6 +50,7 @@ spawnMobs:
   - mobId: mob:midgard_grassboar
     level: 1
     weight: 100
+    timeOfDay: DAY
 
 spawnTimes:
   - startTick: 0
