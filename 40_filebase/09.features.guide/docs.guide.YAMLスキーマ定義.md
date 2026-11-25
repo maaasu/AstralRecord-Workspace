@@ -2,7 +2,7 @@
 
 ゲーム内ガイド GUI に表示する手順、達成条件、操作方法、クリック時の案内アクションを定義します。手順の表示順と達成判定の順序は独立し、プレイヤーが条件を満たした step は記載順に関係なく達成します。GUI の物理スロット配置、条件判定、プレイヤーごとの達成状態は Plugin 側で制御します。
 
-公開チャプターは `beginner_onboarding` の第1章「グラスボアを1体倒そう」、`beginner_grassboar_hunt` の第2章「村長の討伐依頼を達成しよう」、`beginner_astral_edge` の第3章「アストラルエッジを使って戦おう」です。達成数は各章の現行手順の保存済みIDを数えます。第1章の宝箱は第1章の全手順を達成すると請求できます。廃止したガイドの過去記録は引き継ぎます。
+公開チャプターは `beginner_onboarding` の第1章「グラスボアを1体倒そう」、`beginner_grassboar_hunt` の第2章「村長の討伐依頼を達成しよう」、`beginner_astral_edge` の第3章「アストラルエッジを使って戦おう」です。達成数は各章の現行手順の保存済みIDを数えます。報酬のあるガイドは、全手順を達成した後にアカウントごとに一度だけ宝箱から請求できます。廃止したガイドの過去記録は引き継ぎます。
 
 ## スキーマ定義
 
@@ -14,6 +14,12 @@ displayOrder: 10
 title: string
 iconMaterial: WRITABLE_BOOK
 summary: string
+rewards:
+  gold: 3000
+  items:
+    - itemId: { ref: "item:40a00011" }
+      category: orb
+      amount: 10
 steps:
   - id: string
     text: string
@@ -40,6 +46,12 @@ steps:
 | `title` | yes | GUI 一覧と詳細画面のタイトル。 |
 | `iconMaterial` | no | Bukkit `Material` 名。未指定または不正な場合は `WRITABLE_BOOK` にフォールバックする。 |
 | `summary` | no | 一覧 lore の短い説明。 |
+| `rewards` | no | このガイドの達成報酬。報酬のないガイドでは省略する。 |
+| `rewards.gold` | no | メールで受け取るゴールド。0以上の整数。 |
+| `rewards.items[]` | no | 報酬メールの添付品。 |
+| `rewards.items[].itemId.ref` | yes when item exists | `item:<ID>` 形式のアイテムマスター参照。 |
+| `rewards.items[].category` | yes when item exists | アイテムマスターと同じカテゴリ。既存の個体IDを必要とするペット・ペット卵は対象外。 |
+| `rewards.items[].amount` | yes when item exists | 配る個数。1以上の整数。 |
 | `steps[]` | yes | GUI に表示する手順。1件以上必要。配列順は表示順だけを決め、達成順を強制しない。 |
 | `steps[].id` | yes | Guide 内で一意な手順 ID。公開後は意味を変更せず、別手順には新しい ID を使用する。 |
 | `steps[].text` | yes | 白色で表示する短い手順名。敬語ではなく「～する」の形式を基本とする。 |
@@ -113,7 +125,9 @@ Plugin が許可したゲーム内メニューを開きます。`mail` はメー
 
 本文と details では `{item:starter_sword}` のような参照プレースホルダーを使用できます。Plugin は表示時にロード済みマスター名へ解決し、未解決の参照はプレイヤー向け画面へ内部 ID として出さないよう、汎用表示へフォールバックします。
 
-初期対応する参照種別:
+Java版では説明欄の `{item:ID}` にアイコンとアイテム名を表示します。統合版ではアイテム名で案内します。
+
+使用できる参照種別
 
 | Prefix | Description |
 |---|---|

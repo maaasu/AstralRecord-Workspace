@@ -753,8 +753,9 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
         modelBuilder.Entity<AccountGuideCompletionRewardEntity>(entity =>
         {
             entity.ToTable("account_guide_completion_reward", "dbo");
-            entity.HasKey(reward => reward.AccountId);
+            entity.HasKey(reward => new { reward.AccountId, reward.GuideId });
             entity.Property(reward => reward.AccountId).HasColumnName("account_id");
+            entity.Property(reward => reward.GuideId).HasColumnName("guide_id").HasMaxLength(100);
             entity.Property(reward => reward.MailId).HasColumnName("mail_id").HasMaxLength(128);
             entity.Property(reward => reward.ClaimedAt).HasColumnName("claimed_at");
             entity.Property(reward => reward.ClaimedBy).HasColumnName("claimed_by");

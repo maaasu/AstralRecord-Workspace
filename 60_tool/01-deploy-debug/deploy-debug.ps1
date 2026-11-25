@@ -1220,6 +1220,10 @@ function Build-Plugin {
     try {
         Copy-Item -LiteralPath (Join-Path $projectRoot 'pom.xml') -Destination $buildRoot
         Copy-Item -LiteralPath (Join-Path $projectRoot 'src') -Destination $buildRoot -Recurse
+        $modelRegistry = Join-Path $projectRoot '../../50_resourcepack/item-models.json'
+        if (Test-Path -LiteralPath $modelRegistry) {
+            Copy-Item -LiteralPath $modelRegistry -Destination (Join-Path $buildRoot 'src/main/resources/item-models.json')
+        }
         $mavenConfig = Join-Path $projectRoot '.mvn'
         if (Test-Path -LiteralPath $mavenConfig) {
             Copy-Item -LiteralPath $mavenConfig -Destination $buildRoot -Recurse

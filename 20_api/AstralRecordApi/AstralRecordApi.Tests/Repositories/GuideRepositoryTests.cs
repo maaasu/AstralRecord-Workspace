@@ -56,11 +56,24 @@ public class GuideRepositoryTests
         Assert.Null(repository.GetById("first_weapon_upgrade"));
 
         var chapterOne = repository.GetById("beginner_onboarding");
-        if (currentChapterOne) Assert.Equal(chapterOneSteps, chapterOne!.Steps.Select(step => step.Id));
+        if (currentChapterOne)
+        {
+            Assert.Equal(chapterOneSteps, chapterOne!.Steps.Select(step => step.Id));
+            var rewards = Assert.IsType<AstralRecordApi.Models.GuideRewardsResponse>(chapterOne.Rewards);
+            Assert.Equal(3000, rewards.Gold);
+            var item = Assert.Single(rewards.Items);
+            Assert.Equal(("40a00011", "orb", 10), (item.ItemId, item.Category, item.Amount));
+            using var serialized = JsonDocument.Parse(JsonSerializer.Serialize(chapterOne, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            Assert.Equal("40a00011", serialized.RootElement.GetProperty("rewards").GetProperty("items")[0].GetProperty("itemId").GetString());
+        }
         else Assert.Null(chapterOne);
 
         var chapterTwo = repository.GetById("beginner_grassboar_hunt");
-        if (currentChapterTwo) Assert.Equal(chapterTwoSteps, chapterTwo!.Steps.Select(step => step.Id));
+        if (currentChapterTwo)
+        {
+            Assert.Equal(chapterTwoSteps, chapterTwo!.Steps.Select(step => step.Id));
+            Assert.Null(chapterTwo.Rewards);
+        }
         else Assert.Null(chapterTwo);
 
         var chapterThree = repository.GetById("beginner_astral_edge");
@@ -71,6 +84,10 @@ public class GuideRepositoryTests
     private static string Payload(string id, string[] steps) => JsonSerializer.Serialize(new
     {
         id, schemaVersion = 3, category = "beginner", title = id,
+        rewards = id == "beginner_onboarding" ? new
+        {
+            gold = 3000, items = new[] { new { itemId = new { @ref = "item:40a00011" }, category = "orb", amount = 10 } },
+        } : null,
         steps = steps.Select(step => new { id = step, text = step, condition = new { type = "TEST" } })
     });
 }

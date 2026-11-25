@@ -963,13 +963,18 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         }
 
         DetailChapter detail = DetailChapter.fromContentId(contentId);
+        String rewardGuideId = GuideScreenView.rewardGuideId(rawSlot, contentId);
         if (rawSlot == MenuView.BACK_SLOT) {
             navigateBack(player);
+        } else if (rewardGuideId != null) {
+            if (event.getCurrentItem() != null && menuView.canClaimGuideReward(player, rewardGuideId)) {
+                GuiSound.SELECT.play(player);
+                menuView.claimGuideReward(player, rewardGuideId);
+            } else {
+                GuiSound.DENY.play(player);
+            }
         } else if (detail != null) {
             handleChapterDetailClick(player, inventory, detail, rawSlot, contentId);
-        } else if (rawSlot == GuideScreenView.REWARD_SLOT && menuView.canClaimGuideReward(player)) {
-            GuiSound.SELECT.play(player);
-            menuView.claimGuideReward(player);
         } else if (GuideScreenView.CHAPTER_LIST.equals(contentId)) {
             if (rawSlot == GuideScreenView.FIRST_CHAPTER_SLOT) {
                 GuiSound.SELECT.play(player);

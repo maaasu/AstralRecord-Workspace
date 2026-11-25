@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.adventurerecord.gui;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.adventurerecord.model.AdventureRecordListType;
 import io.github.maaasu.astralRecord.feature.adventurerecord.service.AdventureRecordDropVisibility;
 import io.github.maaasu.astralRecord.feature.adventurerecord.service.AdventureRecordService;
@@ -901,7 +902,7 @@ public class AdventureRecordGui {
      */
     private @NotNull Component itemName(@NotNull String itemId) {
         ItemModel item = itemService.findLoadedById(itemId);
-        return ColorCodeUtil.toComponent(item == null ? null : item.getName(), "未登録のアイテム", NamedTextColor.WHITE);
+        return ItemLoreReference.name(itemId, ColorCodeUtil.toComponent(item == null ? null : item.getName(), "未登録のアイテム", NamedTextColor.WHITE));
     }
 
     private @NotNull Set<String> selectedItemIds(@NotNull List<ItemStack> items) {

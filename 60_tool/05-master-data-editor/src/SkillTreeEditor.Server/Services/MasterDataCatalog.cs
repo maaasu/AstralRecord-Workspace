@@ -187,7 +187,7 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
             }
             catch (System.Text.Json.JsonException) { /* malformed schema remains available in the file list */ }
         }
-        if (category == "55.features.pet" || category is "44.features.fishing.fish" or "46.features.fishing.area" or "47.features.fishing.rules" or ProgressionPresetValidation.Category or GameFlowValidation.Category)
+        if (category is "09.features.guide" or "55.features.pet" or "44.features.fishing.fish" or "46.features.fishing.area" or "47.features.fishing.rules" or ProgressionPresetValidation.Category or GameFlowValidation.Category)
             foreach (var schema in schemas)
                 foreach (var field in SchemaFields(schema.Schema, schema.Path)) fields[field.Path] = field;
         var templates = new List<MasterDataTemplate>();

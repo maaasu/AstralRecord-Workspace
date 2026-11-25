@@ -357,6 +357,15 @@ function Add-JavaItemDispatch {
 function Add-ItemModelEntries {
     param($JavaEntries, $BedrockEntries, $SkillIcons)
 
+    # Chest item models render an entity. Extract their front panels as inline item sprites.
+    $chestTextures = [ordered]@{ chest='normal'; ender_chest='ender'; copper_chest='copper'
+        exposed_copper_chest='copper_exposed'; weathered_copper_chest='copper_weathered'
+        oxidized_copper_chest='copper_oxidized' }
+    $sources = foreach ($name in $chestTextures.Keys) {
+        [ordered]@{ type='minecraft:unstitch'; resource="minecraft:entity/chest/$($chestTextures[$name])"
+            divisor_x=64; divisor_y=64; regions=@([ordered]@{ sprite="astralrecord:item/lore/$name"; x=14; y=33; width=14; height=10 }) }
+    }
+    Add-PackJson $JavaEntries 'assets/minecraft/atlases/items.json' ([ordered]@{ sources=@($sources) })
     $models = Get-ItemModelRegistry
     $armorItems = @{}
     foreach ($armor in (Get-ArmorAssetRegistry)) { $armorItems.Add($armor.id, $armor) }

@@ -185,6 +185,13 @@ public sealed class GameFlowTests : IDisposable
     [Fact]
     public async Task ContextLinksMastersInFlowDirection()
     {
+        Write("09.features.guide/v3.beginner.yml", """
+            id: beginner
+            rewards:
+              gold: 75
+              items:
+                - { itemId: { ref: item:sword }, category: equipment, amount: 1 }
+            """);
         Write("10.features.item/10.material/v1.pelt.yml", "id: pelt\nname: \"毛皮\"\ncategory: material\n");
         Write("40.features.mob/enemy/v1.boar.yml", """
             id: boar
@@ -219,6 +226,7 @@ public sealed class GameFlowTests : IDisposable
         var links = (await CreateService().ReadContextAsync(CancellationToken.None)).Links
             .Select(link => $"{link.From} -> {link.To} {link.Label}").ToArray();
 
+        Assert.Contains("guide:beginner -> item:sword ガイド達成報酬", links);
         Assert.Contains("mob:boar -> item:pelt ドロップ", links);
         Assert.Contains("world:field -> dungeon:cave 入場", links);
         Assert.Contains("dungeon:cave -> mob:boar 出現", links);

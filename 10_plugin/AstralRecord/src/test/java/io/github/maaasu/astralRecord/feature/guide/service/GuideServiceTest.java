@@ -516,7 +516,7 @@ class GuideServiceTest {
         List<AstPlayer> tutorialCompletions = new ArrayList<>();
         List<AstPlayer> rewardCompletions = new ArrayList<>();
         fixture.service.setTutorialCompletedListener(tutorialCompletions::add);
-        fixture.service.setFirstChapterRewardListener(rewardCompletions::add);
+        fixture.service.setGuideRewardListener(rewardCompletions::add);
         var secondChapter = new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 2, "Second", null, null,
             List.of(tutorialStep("accept", GuideConditionType.QUEST_ACCEPTED, "quest"),
                 tutorialStep("report", GuideConditionType.QUEST_COMPLETED, "quest")));
@@ -853,7 +853,7 @@ class GuideServiceTest {
         List<AstPlayer> tutorialCompletions = new ArrayList<>();
         List<AstPlayer> rewardCompletions = new ArrayList<>();
         welcome.fixture.service.setTutorialCompletedListener(tutorialCompletions::add);
-        welcome.fixture.service.setFirstChapterRewardListener(rewardCompletions::add);
+        welcome.fixture.service.setGuideRewardListener(rewardCompletions::add);
 
         try (MockedStatic<AstPlayerCache> cache = welcome.mockCurrentPlayer()) {
             welcome.start();

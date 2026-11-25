@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.pet.gui;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import com.google.gson.*;
 import io.github.maaasu.astralRecord.feature.pet.model.*;
 import io.github.maaasu.astralRecord.feature.pet.service.PetService;
@@ -157,17 +158,17 @@ public final class PetGui implements Listener {
         if(holder.mode==Mode.HATCH){
             JsonArray materials=chosen==null?new JsonArray():array(pets.master().species(chosen.speciesId()),"hatchMaterials");
             showMaterials(holder,materials);
-            view.setItem(50,button(chosen==null?Material.GRAY_DYE:Material.EGG,"選択した魔法の卵を孵化する",
-                chosen==null?List.of("まず上の一覧から魔法の卵を選んでください"):materialLore(holder.accountId,materials)));
+            view.setItem(50,materialButton(chosen==null?Material.GRAY_DYE:Material.EGG,"選択した魔法の卵を孵化する",
+                chosen==null?List.of(Component.text("まず上の一覧から魔法の卵を選んでください")):materialLore(holder.accountId,materials)));
         }
         if(holder.mode==Mode.BREED){
             view.setItem(47,parent(holder,"オスの親",holder.male));view.setItem(48,parent(holder,"メスの親",holder.female));
             showMaterials(holder,array(pets.master().rules(),"breedMaterials"));
-            view.setItem(51,button(Material.WHEAT,"配合して魔法の卵を作る",materialLore(holder.accountId,array(pets.master().rules(),"breedMaterials"))));
+            view.setItem(51,materialButton(Material.WHEAT,"配合して魔法の卵を作る",materialLore(holder.accountId,array(pets.master().rules(),"breedMaterials"))));
         }
         if(holder.mode==Mode.REVIVE){
             if(holder.orbEntry==null)showMaterials(holder,array(pets.master().rules(),"reviveMaterials"));
-            view.setItem(52,button(Material.GHAST_TEAR,"選択したペットを復活する",holder.orbEntry==null?materialLore(holder.accountId,array(pets.master().rules(),"reviveMaterials")):List.of("復活オーブを1個消費")));
+            view.setItem(52,materialButton(Material.GHAST_TEAR,"選択したペットを復活する",holder.orbEntry==null?materialLore(holder.accountId,array(pets.master().rules(),"reviveMaterials")):List.of(ItemLoreReference.name(PetMaster.itemId(text(pets.master().rules(),"reviveOrbItemId","")), Component.text("復活オーブを1個消費")))));
         }
     }
     /** 施設内の操作用途を切り替えるタブと現在の選択状態を描画します。 */
@@ -190,16 +191,19 @@ public final class PetGui implements Listener {
         meta.lore(lore);stack.setItemMeta(meta);return stack;
     }
     /** APIと同じバッグ集計から必要数・所持数・不足数を表示します。予約量は含む所持数です。 */
-    private List<String> materialLore(UUID accountId,JsonArray materials){
-        List<String> result=new ArrayList<>();result.add("必要素材（バッグ所持数 / 必要数）");
+    private List<Component> materialLore(UUID accountId,JsonArray materials){
+        List<Component> result = new ArrayList<>();
+        result.add(Component.text("必要素材（バッグ所持数 / 必要数）"));
         var entries=PetBagAccess.entries(inventory.getStateRegistry().get(accountId));
         for(var cost:payments(materials).entrySet()){
             var master=items.findLoadedById(cost.getKey());long owned=PetBagAccess.materialAmount(entries,cost.getKey());
-            result.add((master==null?"未登録の素材":ColorCodeUtil.toLegacyText(master.getName(),"未登録の素材"))+"&r &f"+owned+" / "+cost.getValue());
-            if(master==null)result.add("&c素材情報を確認できません");
-            else result.add(owned<cost.getValue()?"&c不足: "+(cost.getValue()-owned)+"個":"&a必要数を所持しています");
+            result.add(ItemLoreReference.name(cost.getKey(), ColorCodeUtil.toComponent(master == null ? null : master.getName(), "未登録の素材"))
+                .append(Component.text(" " + owned + " / " + cost.getValue(), NamedTextColor.WHITE)));
+            if(master==null)result.add(Component.text("素材情報を確認できません", NamedTextColor.RED));
+            else result.add(owned < cost.getValue() ? Component.text("不足: "+(cost.getValue()-owned)+"個", NamedTextColor.RED)
+                : Component.text("必要数を所持しています", NamedTextColor.GREEN));
         }
-        result.add("&7ホットバー・倉庫の素材は使えません");
+        result.add(Component.text("ホットバー・倉庫の素材は使えません", NamedTextColor.GRAY));
         return result;
     }
     /** 重複素材を合算し、選択した操作の素材を個別アイコンでも表示します。 */
@@ -211,10 +215,14 @@ public final class PetGui implements Listener {
             JsonArray single=new JsonArray();single.add(row);
             var master=items.findLoadedById(cost.getKey());
             ItemStack stack=master==null?new ItemStack(Material.BARRIER):factory.create(master,1);
-            var meta=stack.getItemMeta();meta.lore(materialLore(holder.accountId,single).stream().map(line->ColorCodeUtil.toComponent(line,"").decoration(TextDecoration.ITALIC,false)).toList());
+            var meta=stack.getItemMeta();meta.lore(materialLore(holder.accountId,single).stream().map(line->line.decoration(TextDecoration.ITALIC,false)).toList());
             stack.setItemMeta(meta);holder.inventory.setItem(slot++,stack);
         }
     }
+    private static ItemStack materialButton(Material material, String name, List<Component> lore) {
+        return GuiItems.create(material, Component.text(name, NamedTextColor.YELLOW), lore);
+    }
+
     private static ItemStack button(Material material,String name,List<String> lore){
         return GuiItems.create(material,Component.text(name,NamedTextColor.YELLOW),lore.stream().map(line->ColorCodeUtil.toComponent(line,"")).toList());
     }

@@ -559,6 +559,8 @@ public enum PlayerMsgId {
     P_5222(5222),
     /** 報酬の受取条件が満たされていない通知。 */
     P_5223(5223),
+    /** 表示後に章の報酬が更新された場合の再確認案内。 */
+    P_5224(5224),
     // endregion
 
     // region /feature/playersetting 5320-5329

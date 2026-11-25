@@ -75,7 +75,7 @@ nodes:
   - id: reward_conditions
     icon: TRIPWIRE_HOOK
     label: "報酬の請求は1回限り"
-    note: "第1章の全手順が達成済みとして保存され、有効な報酬設定がある場合、アカウントにつき一度だけ請求できる。"
+    note: "第1章の全手順を達成すると、ガイドに定義された報酬をアカウントにつき一度だけ請求できる。"
     x: -176
     y: 344
   - id: guide_order

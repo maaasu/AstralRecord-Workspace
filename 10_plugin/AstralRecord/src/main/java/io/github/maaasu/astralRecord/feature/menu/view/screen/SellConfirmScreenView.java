@@ -1,5 +1,7 @@
 package io.github.maaasu.astralRecord.feature.menu.view.screen;
 
+import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.service.ItemReferenceResolver;
 import io.github.maaasu.astralRecord.feature.item.service.ItemService;
@@ -70,7 +72,7 @@ public final class SellConfirmScreenView extends BaseMenuScreenView {
         lore.add(Component.text("\u58f2\u5374\u3059\u308b\u30a2\u30a4\u30c6\u30e0:", NamedTextColor.YELLOW));
         for (AggregatedSellItem aggregatedItem : aggregateSellItems(items)) {
             lore.add(Component.text("\u30fb ", NamedTextColor.GRAY)
-                .append(displayName(aggregatedItem.itemStack()))
+                .append(ItemLoreReference.name(ItemStackFactory.getAstralItemId(aggregatedItem.itemStack()), displayName(aggregatedItem.itemStack())))
                 .append(Component.text(" \u00d7" + aggregatedItem.amount(), NamedTextColor.GRAY))
                 .append(Component.text(" (" + aggregatedItem.totalSaleValue() + GOLD_SUFFIX + ")", NamedTextColor.GOLD)));
         }

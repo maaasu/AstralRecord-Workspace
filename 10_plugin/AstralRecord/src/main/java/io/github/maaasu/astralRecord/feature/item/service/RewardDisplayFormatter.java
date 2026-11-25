@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.item.service;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import net.kyori.adventure.text.Component;
@@ -53,7 +54,7 @@ public final class RewardDisplayFormatter {
 
     private static @NotNull Component displayName(@Nullable ItemModel model, @NotNull String fallback) {
         String translated = ColorCodeUtil.toLegacyText(resolveName(model, fallback), fallback);
-        return LEGACY.deserialize(translated).decoration(TextDecoration.ITALIC, false);
+        return ItemLoreReference.name(model == null ? null : model.getId(), LEGACY.deserialize(translated)).decoration(TextDecoration.ITALIC, false);
     }
 
     private static @NotNull String resolveName(@Nullable ItemModel model, @NotNull String fallback) {

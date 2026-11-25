@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.skill.service;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.shared.gui.GuiResourcePackTitle;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryEntryModel;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
@@ -725,7 +726,7 @@ public final class SkillSigilOrbService {
 
         if (selected != null) {
             SkillLore.section(lore, "選択したシジル", NamedTextColor.LIGHT_PURPLE);
-            lore.add(SkillPresentationUtil.itemNameComponent(selected, "未登録のシジル", NamedTextColor.WHITE));
+            lore.add(ItemLoreReference.name(selected.getId(), SkillPresentationUtil.itemNameComponent(selected, "未登録のシジル", NamedTextColor.WHITE)));
             for (String effect : selected.getLore()) {
                 if (!effect.isBlank()) lore.add(SkillPresentationUtil.masterTextComponent(effect, "", NamedTextColor.GRAY));
             }
@@ -738,8 +739,8 @@ public final class SkillSigilOrbService {
             appendRequiredMaterial(lore, session, selected.getId(), "シジル");
         } else if (!attaching && session.selectedLearnedSkillSigilId != null) {
             SkillLore.section(lore, "返却", NamedTextColor.GREEN);
-            lore.add(SkillLore.row("所持品へ1個返却", SkillPresentationUtil.itemNameComponent(
-                selected, "装着中のシジル", NamedTextColor.WHITE)));
+            lore.add(SkillLore.row("所持品へ1個返却", ItemLoreReference.name(selected.getId(), SkillPresentationUtil.itemNameComponent(
+                selected, "装着中のシジル", NamedTextColor.WHITE))));
         }
 
         SkillLore.section(lore, "確定", ready ? NamedTextColor.GREEN : NamedTextColor.RED);
@@ -831,7 +832,7 @@ public final class SkillSigilOrbService {
         ItemModel item = itemService.findLoadedById(itemId);
         long amount = inventoryService.getSpendableNormalItemAmount(session.accountId, itemId);
         Component name = SkillPresentationUtil.itemNameComponent(item, fallback, NamedTextColor.WHITE);
-        lore.add(SkillLore.materialRow("", name));
+        lore.add(SkillLore.materialRow(itemId, "", name));
         lore.add(SkillLore.row("必要 1個 / 所持", Component.text(amount, amount > 0 ? NamedTextColor.WHITE : NamedTextColor.RED)));
     }
 

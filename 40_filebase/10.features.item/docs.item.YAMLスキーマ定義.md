@@ -17,7 +17,7 @@ ITEMの基本的なスキーマ定義。
 | `saleValue`       | Integer      | ×  | 0         | 売却した際に得られるお金                                           |
 | `customModelData` | Integer      | ×  | Null      | リソースパックのカスタムモデルID。省略時は `icon` の通常表示 |
 | `appearance`      | Map          | ×  | Null      | 同じ `icon` Material 内のバニラ外見差分を固定する設定。革装備色、ポーション色/種別などに使用する |
-| `lore`            | List<String> | ×  | emptyList | アイテムの説明文（§または、&を使用した色コード利用可能）                          |
+| `lore`            | List<String> | ×  | emptyList | 説明文。色コードと `{item:アイテムID}` が使える。参照は表示名に解決し、Java版ではアイコンを添える。                          |
 | `unTradeable`     | Boolean      | ×  | false     | trueでトレード不可                                            |
 | `unSellable`      | Boolean      | ×  | false     | trueで売却不可                                              |
 

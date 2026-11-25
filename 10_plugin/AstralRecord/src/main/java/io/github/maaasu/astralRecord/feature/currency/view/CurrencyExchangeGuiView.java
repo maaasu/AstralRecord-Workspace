@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.currency.view;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.currency.model.GoldDenomination;
 import io.github.maaasu.astralRecord.feature.currency.service.CurrencyService;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
@@ -100,17 +101,15 @@ public final class CurrencyExchangeGuiView {
         lore.add(Component.text("所持: " + format(amount) + " 個", NamedTextColor.WHITE));
         lore.add(Component.empty());
         if (denomination.higher() != null) {
-            lore.add(Component.text(
-                "左クリック: " + denomination.higher().displayName() + "へまとめる",
-                NamedTextColor.GREEN
-            ));
+            lore.add(Component.text("左クリック: ", NamedTextColor.GREEN)
+                .append(ItemLoreReference.name(denomination.higher().itemId(), Component.text(denomination.higher().displayName())))
+                .append(Component.text("へまとめる")));
             lore.add(Component.text("Shift+左クリック: 可能な分をすべて", NamedTextColor.DARK_GREEN));
         }
         if (denomination.lower() != null) {
-            lore.add(Component.text(
-                "右クリック: " + denomination.lower().displayName() + "へ崩す",
-                NamedTextColor.AQUA
-            ));
+            lore.add(Component.text("右クリック: ", NamedTextColor.AQUA)
+                .append(ItemLoreReference.name(denomination.lower().itemId(), Component.text(denomination.lower().displayName())))
+                .append(Component.text("へ崩す")));
             lore.add(Component.text("Shift+右クリック: 所持分をすべて", NamedTextColor.DARK_AQUA));
         }
         return GuiItems.create(

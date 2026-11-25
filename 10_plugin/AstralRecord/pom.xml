@@ -6,7 +6,7 @@
 
     <groupId>io.github.maaasu</groupId>
     <artifactId>AstralRecord</artifactId>
-    <version>21.15.0</version>
+    <version>21.16.0</version>
     <packaging>jar</packaging>
 
     <name>AstralRecord</name>
@@ -171,6 +171,11 @@
             <resource>
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../../50_resourcepack</directory>
+                <includes><include>item-models.json</include></includes>
+                <filtering>false</filtering>
             </resource>
         </resources>
     </build>

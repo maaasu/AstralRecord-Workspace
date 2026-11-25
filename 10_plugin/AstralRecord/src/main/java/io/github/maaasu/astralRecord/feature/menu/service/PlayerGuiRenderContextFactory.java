@@ -1,5 +1,7 @@
 package io.github.maaasu.astralRecord.feature.menu.service;
 
+import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.currency.service.CurrencyService;
 import io.github.maaasu.astralRecord.feature.currency.model.GoldDenomination;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
@@ -144,14 +146,22 @@ public final class PlayerGuiRenderContextFactory {
     private @NotNull GuideMenuStatus guideMenuStatus(@NotNull UUID accountId) {
         if (guideService == null || !guideService.isProgressLoaded(accountId)) return GuideMenuStatus.UNKNOWN;
         if (guideService.getAll().isEmpty()) return GuideMenuStatus.NO_GUIDES;
-        if (guideCompletionRewardService != null && guideCompletionRewardService.canClaim(accountId)) {
+        var rewardedGuides = guideService.getAll().stream()
+            .filter(guide -> guide.rewards().configured() && guideService.isGuideCompleted(accountId, guide))
+            .toList();
+        if (guideCompletionRewardService != null && rewardedGuides.stream()
+            .anyMatch(guide -> guideCompletionRewardService.canClaim(accountId, guide.id()))) {
             return GuideMenuStatus.REWARD_CLAIMABLE;
         }
         if (guideService.hasIncompleteGuide(accountId)) return GuideMenuStatus.INCOMPLETE;
-        var status = guideCompletionRewardService == null ? null : guideCompletionRewardService.getCachedStatus(accountId);
-        if (status != null && status.claimed()) return GuideMenuStatus.REWARD_CLAIMED;
-        if (status == null) return GuideMenuStatus.REWARD_UNCONFIRMED;
-        return status.configured() ? GuideMenuStatus.REWARD_UNCONFIRMED : GuideMenuStatus.COMPLETED;
+        if (rewardedGuides.isEmpty()) return GuideMenuStatus.COMPLETED;
+        if (guideCompletionRewardService == null) return GuideMenuStatus.REWARD_UNCONFIRMED;
+        var statuses = rewardedGuides.stream()
+            .map(guide -> guideCompletionRewardService.getCachedStatus(accountId, guide.id())).toList();
+        if (statuses.stream().anyMatch(status -> status == null || (status.configured() && !status.claimed()))) {
+            return GuideMenuStatus.REWARD_UNCONFIRMED;
+        }
+        return statuses.stream().anyMatch(status -> status.claimed()) ? GuideMenuStatus.REWARD_CLAIMED : GuideMenuStatus.COMPLETED;
     }
 
     private @NotNull List<CurrencyDisplayEntry> captureCurrencyBalances(@NotNull UUID accountId) {
@@ -167,7 +177,7 @@ public final class PlayerGuiRenderContextFactory {
             Component displayName = denomination == GoldDenomination.GOLD
                 ? Component.text(GoldDenomination.GOLD.displayName(), NamedTextColor.GOLD)
                 : displayName(itemStack);
-            displayNamesById.putIfAbsent(canonicalId, displayName);
+            displayNamesById.putIfAbsent(canonicalId, ItemLoreReference.name(canonicalId, displayName));
         }
         for (Map.Entry<String, Component> entry : displayNamesById.entrySet()) {
             long amount = currencyService.getDisplayCurrencyAmount(accountId, entry.getKey());
@@ -202,7 +212,7 @@ public final class PlayerGuiRenderContextFactory {
         }
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null && meta.hasDisplayName() && meta.displayName() != null) {
-            return meta.displayName();
+            return ItemLoreReference.name(ItemStackFactory.getAstralItemId(itemStack), meta.displayName());
         }
         return Component.text(itemStack.getType().name(), NamedTextColor.WHITE);
     }

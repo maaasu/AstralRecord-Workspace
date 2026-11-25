@@ -65,6 +65,10 @@ public sealed class GameFlowService(FilebaseSnapshotCache snapshots, Progression
             refs[document.Path] = self;
             switch (kind)
             {
+                case "guide" when root["rewards"] is JsonObject guideRewards:
+                    foreach (var row in (guideRewards["items"] as JsonArray ?? []).OfType<JsonObject>())
+                        Link(self, Reference("item", row["itemId"]), "ガイド達成報酬");
+                    break;
                 case "shop":
                     var items = new List<string>();
                     foreach (var entry in (root["items"] as JsonArray ?? []).OfType<JsonObject>())

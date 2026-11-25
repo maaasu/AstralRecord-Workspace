@@ -14,6 +14,7 @@ import io.github.maaasu.astralRecord.feature.guide.repository.GuideRepository;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.service.ItemService;
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.mutation.model.PlayerStateSection;
 import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
@@ -29,7 +30,10 @@ import io.github.maaasu.astralRecord.feature.world.model.WorldMasterData;
 import io.github.maaasu.astralRecord.feature.world.service.WorldService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
+import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.inventory.EquipmentSlot;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -142,7 +146,7 @@ public class GuideService {
     /** 進行キャッシュの公開・解放とロード前イベントの登録を同じロックで扱います。 */
     private final Map<UUID, List<GuideConditionEvent>> pendingConditionsByAccount = new ConcurrentHashMap<>();
     private final Set<UUID> initialGuideOpenedAccounts = ConcurrentHashMap.newKeySet();
-    private volatile Consumer<AstPlayer> firstChapterRewardListener = ignored -> { };
+    private volatile Consumer<AstPlayer> guideRewardListener = ignored -> { };
     private volatile Consumer<AstPlayer> tutorialCompletedListener = ignored -> { };
     private Consumer<AstPlayer> tutorialStepChangedListener = ignored -> { };
     private Predicate<AstPlayer> guideDisplayEnabled = player -> true;
@@ -682,12 +686,12 @@ public class GuideService {
     }
 
     /**
-     * 第1章完了後の報酬確認処理を登録します。第1章の最終手順を新規達成した時に呼びます。
+     * いずれかの章の最終手順を新規達成した時に呼ぶ報酬確認処理を登録します。
      *
      * @param listener 完了したプレイヤーを受け取るリスナー
      */
-    public void setFirstChapterRewardListener(@NotNull Consumer<AstPlayer> listener) {
-        firstChapterRewardListener = Objects.requireNonNull(listener);
+    public void setGuideRewardListener(@NotNull Consumer<AstPlayer> listener) {
+        guideRewardListener = Objects.requireNonNull(listener);
     }
 
     /**
@@ -944,8 +948,11 @@ public class GuideService {
         }
         if (opened || !newlyCompleted.isEmpty()) inventoryService.queueLocalPlayerSave(accountId);
         if (!newlyCompleted.isEmpty()) {
+            if (tutorialCompleted || newlyCompleted.stream().map(CompletedStep::guide).distinct()
+                .anyMatch(guide -> guide.rewards().configured() && isGuideCompleted(accountId, guide))) {
+                guideRewardListener.accept(player);
+            }
             if (tutorialCompleted) {
-                firstChapterRewardListener.accept(player);
                 if (notifyPlayer) {
                     tutorialCompletedListener.accept(player);
                     announceNextChapter(player, accountId, GuideEntry.SECOND_CHAPTER_ID, PlayerMsgId.P_5188);
@@ -1124,7 +1131,7 @@ public class GuideService {
 
         inventoryService.queueLocalPlayerSave(accountId);
         if (isFirstChapterCompleted(accountId)) {
-            firstChapterRewardListener.accept(player);
+            guideRewardListener.accept(player);
         }
     }
 
@@ -1251,10 +1258,21 @@ public class GuideService {
     }
 
     public @NotNull String resolveText(@NotNull String text) {
+        return resolveText(text, false);
+    }
+
+    /** GUI の説明ではアイテム参照をクライアントの表示方式に合わせて描画します。 */
+    public @NotNull Component resolveGuiText(@NotNull String text, @NotNull NamedTextColor color) {
+        return ItemLoreReference.resolveText(ColorCodeUtil.toComponent(resolveText(text, true), "", color),
+            itemService::findLoadedById);
+    }
+
+    private @NotNull String resolveText(@NotNull String text, boolean preserveItemReferences) {
         Matcher matcher = REFERENCE_PATTERN.matcher(text);
         StringBuilder resolved = new StringBuilder();
         while (matcher.find()) {
-            String replacement = resolveReference(matcher.group(1), matcher.group(2));
+            String replacement = preserveItemReferences && "item".equalsIgnoreCase(matcher.group(1))
+                ? "{item:" + matcher.group(2).trim() + "}" : resolveReference(matcher.group(1), matcher.group(2));
             matcher.appendReplacement(resolved, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(resolved);

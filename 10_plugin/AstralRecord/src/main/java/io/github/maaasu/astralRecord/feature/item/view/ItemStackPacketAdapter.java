@@ -811,7 +811,14 @@ public class ItemStackPacketAdapter {
 
         String skillTooltipId = tooltip == null ? null : SkillLore.styleId(itemData);
         boolean decorateTooltip = tooltip != null && (itemId != null || skillTooltipId != null);
-        if (!decorateTooltip && !virtualWeapon
+        List<Component> referenceLore = null;
+        var lore = original.getData(DataComponentTypes.LORE);
+        if (lore != null) {
+            List<Component> lines = lore.lines();
+            List<Component> rendered = ItemLoreReference.render(lines, itemService::findLoadedById, !bedrockViewer, tooltip != null);
+            if (rendered != lines) referenceLore = rendered;
+        }
+        if (referenceLore == null && !decorateTooltip && !virtualWeapon
             && iconName == null
             && iconTexture == null
             && customModelData == null
@@ -852,6 +859,12 @@ public class ItemStackPacketAdapter {
 
         modified |= applyHookshotChargedIcon(replaced, hookshotLoaded);
         modified |= ItemStackFactory.hideBundleContentsTooltip(replaced);
+        if (referenceLore != null) {
+            var meta = replaced.getItemMeta();
+            meta.lore(referenceLore);
+            replaced.setItemMeta(meta);
+            modified = true;
+        }
         if (decorateTooltip) {
             modified |= skillTooltipId == null
                 ? tooltip.apply(replaced, itemMaster)

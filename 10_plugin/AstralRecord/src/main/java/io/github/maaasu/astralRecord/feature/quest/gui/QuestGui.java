@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.quest.gui;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.quest.model.QuestBoardDefinition;
@@ -363,8 +364,10 @@ public final class QuestGui {
         lore.add(Component.empty());
         lore.add(Component.text("受領条件", NamedTextColor.AQUA, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false));
         for (QuestRequirementDefinition requirement : quest.requirements()) {
-            lore.add(Component.text("- " + questService.resolveItemDisplayName(requirement.item()) + " ×" + requirement.item().amount()
-                + (requirement.consume() ? "（受領時に消費）" : "（受領時に必要・消費なし）"), NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("- ", NamedTextColor.GRAY)
+                .append(ItemLoreReference.name(requirement.item().itemId(), questService.resolveItemDisplayComponent(requirement.item())))
+                .append(Component.text(" ×" + requirement.item().amount()
+                + (requirement.consume() ? "（受領時に消費）" : "（受領時に必要・消費なし）"), NamedTextColor.GRAY)).decoration(TextDecoration.ITALIC, false));
         }
     }
 
@@ -384,7 +387,7 @@ public final class QuestGui {
         for (var item : rewards.items()) {
             Component rewardLine = Component.text("- ", NamedTextColor.WHITE)
                 .decoration(TextDecoration.ITALIC, false)
-                .append(questService.resolveItemDisplayComponent(item).decoration(TextDecoration.ITALIC, false))
+                .append(ItemLoreReference.name(item.itemId(), questService.resolveItemDisplayComponent(item)).decoration(TextDecoration.ITALIC, false))
                 .append(Component.text(" ×" + item.amount(), NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
             lore.add(rewardLine);
         }

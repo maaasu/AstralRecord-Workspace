@@ -489,11 +489,12 @@ GO
 
 CREATE TABLE [dbo].[account_guide_completion_reward] (
     [account_id] UNIQUEIDENTIFIER NOT NULL,
+    [guide_id] NVARCHAR(100) NOT NULL CONSTRAINT [DF_account_guide_completion_reward_guide_id] DEFAULT (N'beginner_onboarding'),
     [mail_id] NVARCHAR(128) NULL,
     [claimed_at] DATETIME2(3) NOT NULL,
     [claimed_by] UNIQUEIDENTIFIER NOT NULL,
     [inherited_from_account_id] UNIQUEIDENTIFIER NULL,
-    CONSTRAINT [PK_account_guide_completion_reward] PRIMARY KEY CLUSTERED ([account_id]),
+    CONSTRAINT [PK_account_guide_completion_reward] PRIMARY KEY CLUSTERED ([account_id], [guide_id]),
     CONSTRAINT [FK_account_guide_completion_reward_account] FOREIGN KEY ([account_id])
         REFERENCES [dbo].[account] ([uuid]) ON DELETE NO ACTION ON UPDATE NO ACTION,
     CONSTRAINT [CK_account_guide_completion_reward_mail] CHECK ([mail_id] IS NULL OR LEN(LTRIM(RTRIM([mail_id]))) > 0),

@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.menu.view;
 
+import io.github.maaasu.astralRecord.feature.guide.model.GuideRewards;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuIconDefinition;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
@@ -12,6 +13,8 @@ import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -23,7 +26,8 @@ public record MenuInventoryHolder(
     int pageIndex,
     @Nullable String contentId,
     @Nullable UUID equipmentTargetId,
-    boolean equipmentReadOnly
+    boolean equipmentReadOnly,
+    Map<String, GuideRewards> displayedGuideRewards
 ) implements HotbarShortcutGuiHolder {
     MenuInventoryHolder(@NotNull MenuScreen screen) {
         this(screen, -1, 0, null, null, false);
@@ -59,12 +63,8 @@ public record MenuInventoryHolder(
         @Nullable UUID equipmentTargetId,
         boolean equipmentReadOnly
     ) {
-        this.screen = screen;
-        this.shortcutSlotIndex = shortcutSlotIndex;
-        this.pageIndex = pageIndex;
-        this.contentId = contentId;
-        this.equipmentTargetId = equipmentTargetId;
-        this.equipmentReadOnly = equipmentReadOnly;
+        this(screen, shortcutSlotIndex, pageIndex, contentId, equipmentTargetId, equipmentReadOnly,
+            screen == MenuScreen.GUIDE ? new HashMap<>() : Map.of());
     }
 
     @Override

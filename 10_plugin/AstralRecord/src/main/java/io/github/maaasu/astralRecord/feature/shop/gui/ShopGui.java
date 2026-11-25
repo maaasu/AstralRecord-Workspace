@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.shop.gui;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
@@ -352,7 +353,7 @@ public final class ShopGui {
         lore.add(Component.text(exchange ? "◆ 両替確認 ◆" : "◆ 購入確認 ◆", NamedTextColor.GOLD, TextDecoration.BOLD)
             .decoration(TextDecoration.ITALIC, false));
         lore.add(Component.text(exchange ? "受取通貨: " : "購入品: ", NamedTextColor.GRAY)
-            .append(Component.text(shopService.resolveItemDisplayName(entry), NamedTextColor.WHITE))
+            .append(ItemLoreReference.name(entry.itemId(), Component.text(shopService.resolveItemDisplayName(entry), NamedTextColor.WHITE)))
             .append(Component.text(
                 " " + quantityText(Math.max(1, entry.amount()) * preview.quantity()),
                 NamedTextColor.AQUA
@@ -558,7 +559,7 @@ public final class ShopGui {
         }
         for (ShopCostItem material : materials) {
             lore.add(Component.text("• ", accentColor)
-                .append(Component.text(shopService.resolveItemDisplayName(material), NamedTextColor.WHITE))
+                .append(ItemLoreReference.name(material.itemId(), Component.text(shopService.resolveItemDisplayName(material), NamedTextColor.WHITE)))
                 .append(Component.text(" " + quantityText(material.amount()), accentColor))
                 .decoration(TextDecoration.ITALIC, false));
         }
@@ -576,7 +577,7 @@ public final class ShopGui {
             long owned = astPlayer == null ? 0L
                 : shopService.getOwnedCostAmount(astPlayer.getAccount().getUuid(), required);
             lore.add(Component.text("• ", NamedTextColor.AQUA)
-                .append(Component.text(shopService.resolveItemDisplayName(required), NamedTextColor.WHITE))
+                .append(ItemLoreReference.name(required.itemId(), Component.text(shopService.resolveItemDisplayName(required), NamedTextColor.WHITE)))
                 .append(Component.text(quantityText(required.amount()), NamedTextColor.AQUA))
                 .append(Component.text(" （所持: " + owned + "）", NamedTextColor.GRAY))
                 .decoration(TextDecoration.ITALIC, false));

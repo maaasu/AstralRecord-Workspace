@@ -389,8 +389,14 @@ public class MenuView {
             new MenuInventoryHolder(MenuScreen.GUIDE, -1, 0, detail.contentId(next)), SIZE,
             Component.text("第" + detail.number() + "章 " + name, NamedTextColor.GOLD)
         );
-        guideScreenView.renderChapterDetail(inventory, detail.number(), chapter, guideService, accountId, next);
-        io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
+        guideScreenView.renderChapterDetail(inventory, detail.number(), chapter, guideService, accountId, next,
+            completionRewardService);
+        io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory, () -> {
+            if (astPlayer != null && AstPlayerCache.get(player) == astPlayer
+                && accountId.equals(astPlayer.getAccount().getUuid())) {
+                completionRewardService.refresh(player, false, () -> redrawChapterReward(player, inventory));
+            }
+        });
     }
 
     /**
@@ -470,26 +476,26 @@ public class MenuView {
             }
             if (GuideScreenView.TUTORIAL_LOADING.equals(contentId)) {
                 refreshChapterAfterLoad(player, inventory, overview);
-            } else if (accountId != null && completed == 6) {
+            } else if (astPlayer != null && accountId != null && completed >= 0
+                && AstPlayerCache.get(player) == astPlayer && accountId.equals(astPlayer.getAccount().getUuid())) {
                 completionRewardService.refresh(player, false, () -> redrawChapterReward(player, inventory));
             }
         });
     }
 
-    /** 第1章またはチャプター一覧を描画し、第1章の宝箱を反映します。 */
+    /** 第1章またはチャプター一覧を描画し、各章の報酬を反映します。 */
     private void drawChapter(Inventory inventory, boolean overview, boolean multiChapterList,
                              UUID accountId, String contentId, int completed) {
         GuideEntry first = guideService.getById(GuideService.INITIAL_GUIDE_ID);
-        boolean rewardClaimable = completed == 6 && completionRewardService.canClaim(accountId);
         if (multiChapterList) {
             GuideEntry second = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
             if (first != null && second != null && accountId != null) {
                 GuideEntry third = viewableChapter(accountId, DetailChapter.THIRD);
-                guideScreenView.renderChapterList(inventory, first, second, third, guideService, accountId, rewardClaimable);
+                guideScreenView.renderChapterList(inventory, first, second, third, guideService, accountId, completionRewardService);
                 return;
             }
         }
-        guideScreenView.renderChapter(inventory, overview, contentId, first, guideService, accountId, completed, rewardClaimable);
+        guideScreenView.renderChapter(inventory, overview, contentId, first, guideService, accountId, completed, completionRewardService);
     }
 
     private void refreshChapterAfterLoad(@NotNull Player player, @NotNull Inventory inventory, boolean overview) {
@@ -515,14 +521,22 @@ public class MenuView {
         return GuideScreenView.isCurrentStepSlot(slot, guideService.getById(GuideService.INITIAL_GUIDE_ID), contentId);
     }
 
-    public void claimGuideReward(@NotNull Player player) {
+    public void claimGuideReward(@NotNull Player player, @NotNull String guideId) {
         Inventory inventory = player.getOpenInventory().getTopInventory();
-        completionRewardService.claim(player, () -> redrawChapterReward(player, inventory));
+        if (inventory.getHolder() instanceof MenuInventoryHolder holder && holder.screen() == MenuScreen.GUIDE) {
+            var displayed = holder.displayedGuideRewards().get(guideId);
+            if (displayed != null) {
+                completionRewardService.claim(player, guideId, displayed, () -> redrawChapterReward(player, inventory));
+            }
+        }
     }
 
-    public boolean canClaimGuideReward(@NotNull Player player) {
+    public boolean canClaimGuideReward(@NotNull Player player, @NotNull String guideId) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
-        return astPlayer != null && completionRewardService.canClaim(astPlayer.getAccount().getUuid());
+        if (astPlayer == null) return false;
+        UUID accountId = astPlayer.getAccount().getUuid();
+        return (!GuideEntry.THIRD_CHAPTER_ID.equals(guideId) || viewableChapter(accountId, DetailChapter.THIRD) != null)
+            && completionRewardService.canClaim(accountId, guideId);
     }
 
     private void redrawChapterReward(@NotNull Player player, @NotNull Inventory inventory) {
@@ -531,6 +545,13 @@ public class MenuView {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         if (astPlayer == null) return;
         UUID accountId = astPlayer.getAccount().getUuid();
+        DetailChapter detail = DetailChapter.fromContentId(holder.contentId());
+        if (detail != null) {
+            GuideEntry chapter = viewableChapter(accountId, detail);
+            if (chapter != null) guideScreenView.drawReward(inventory, GuideScreenView.REWARD_SLOT, chapter,
+                guideService, accountId, completionRewardService);
+            return;
+        }
         boolean multiChapterList = GuideScreenView.CHAPTER_LIST.equals(holder.contentId());
         drawChapter(inventory, holder.contentId() == null || multiChapterList, multiChapterList, accountId,
             getTutorialContentId(player), guideService.tutorialCompletedStepCount(accountId));

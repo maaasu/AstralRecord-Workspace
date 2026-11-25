@@ -949,17 +949,31 @@ public class AccountRepositoryTests
                 CreateAccount(sourceId, sourceUserId, 0, true, now),
                 CreateAccount(targetId, targetUserId, 1, true, now));
             if (sourceClaimed)
+            {
                 setup.AccountGuideCompletionRewards.Add(new AccountGuideCompletionRewardEntity
                 {
-                    AccountId = sourceId, ClaimedAt = now, ClaimedBy = sourceUserId,
+                    AccountId = sourceId, GuideId = "beginner_onboarding", ClaimedAt = now, ClaimedBy = sourceUserId,
                     InheritedFromAccountId = Guid.NewGuid(),
                 });
+                setup.AccountGuideCompletionRewards.Add(new AccountGuideCompletionRewardEntity
+                {
+                    AccountId = sourceId, GuideId = "beginner_grassboar_hunt", ClaimedAt = now, ClaimedBy = sourceUserId,
+                    InheritedFromAccountId = Guid.NewGuid(),
+                });
+            }
             if (targetClaimed)
+            {
                 setup.AccountGuideCompletionRewards.Add(new AccountGuideCompletionRewardEntity
                 {
-                    AccountId = targetId, ClaimedAt = now, ClaimedBy = targetUserId,
+                    AccountId = targetId, GuideId = "beginner_onboarding", ClaimedAt = now, ClaimedBy = targetUserId,
                     InheritedFromAccountId = Guid.NewGuid(),
                 });
+                setup.AccountGuideCompletionRewards.Add(new AccountGuideCompletionRewardEntity
+                {
+                    AccountId = targetId, GuideId = "beginner_astral_edge", ClaimedAt = now, ClaimedBy = targetUserId,
+                    InheritedFromAccountId = Guid.NewGuid(),
+                });
+            }
             await setup.SaveChangesAsync();
         }
 
@@ -972,13 +986,19 @@ public class AccountRepositoryTests
 
         Assert.NotNull(cloned);
         var inherited = await dbContext.AccountGuideCompletionRewards.AsNoTracking()
-            .SingleOrDefaultAsync(reward => reward.AccountId == cloned!.Account.Uuid);
-        Assert.Equal(sourceClaimed || targetClaimed, inherited is not null);
-        if (inherited is not null)
-        {
-            Assert.Null(inherited.MailId);
-            Assert.Equal(sourceClaimed ? sourceId : targetId, inherited.InheritedFromAccountId);
-        }
+            .Where(reward => reward.AccountId == cloned!.Account.Uuid)
+            .ToDictionaryAsync(reward => reward.GuideId);
+        var expectedOrigins = new Dictionary<string, Guid>();
+        if (sourceClaimed || targetClaimed)
+            expectedOrigins["beginner_onboarding"] = sourceClaimed ? sourceId : targetId;
+        if (sourceClaimed)
+            expectedOrigins["beginner_grassboar_hunt"] = sourceId;
+        if (targetClaimed)
+            expectedOrigins["beginner_astral_edge"] = targetId;
+        Assert.Equal(expectedOrigins.Keys.Order(), inherited.Keys.Order());
+        foreach (var (guideId, accountId) in expectedOrigins)
+            Assert.Equal(accountId, inherited[guideId].InheritedFromAccountId);
+        Assert.All(inherited.Values, reward => Assert.Null(reward.MailId));
         Assert.Empty(await dbContext.PlayerMailDeliveries.ToListAsync());
     }
 

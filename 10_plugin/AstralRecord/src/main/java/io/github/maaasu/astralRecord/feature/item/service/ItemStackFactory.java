@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.item.service;
 
+import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.buff.model.BuffModifier;
 import io.github.maaasu.astralRecord.feature.buff.model.BuffType;
 import io.github.maaasu.astralRecord.feature.buff.repository.BuffRepository;
@@ -161,6 +162,7 @@ public class ItemStackFactory {
     private static final String TOOLTIP_SECTION_DIVIDER = ColorCodeUtil.DARK_GRAY + DisplaySeparators.SECTION;
     private static final String STATUS_VALUE_COLOR = ColorCodeUtil.WHITE + ColorCodeUtil.BOLD;
     /** 範囲行を通常の説明文と区別する内部マーカー。表示文字列には含めません。 */
+    private static final String ITEM_REFERENCE_MARKER = "astralrecord:ref/";
     private static final String RANDOM_STATUS_RANGE_MARKER = "astralrecord:random_status_range";
     private static final int DURABILITY_BAR_LENGTH = 20;
     private static final String DURABILITY_BAR_CHAR = "|";
@@ -251,7 +253,7 @@ public class ItemStackFactory {
         ItemMeta meta = item.getItemMeta();
         if (meta != null && model.getEquipment() != null) {
             meta.lore(buildLore(model, true).stream()
-                    .map(ItemStackFactory::toLoreComponent)
+                    .map(this::toLoreComponent)
                     .toList());
             item.setItemMeta(meta);
         }
@@ -436,7 +438,7 @@ public class ItemStackFactory {
         var loreStrings = buildLoreForEquipmentInstance(
                 model, instance, hookshotLoaded, metadataJson, equippedSetCounts);
         meta.lore(loreStrings.stream()
-                .map(ItemStackFactory::toLoreComponent)
+                .map(this::toLoreComponent)
                 .toList());
 
         if (model.getCustomModelData() != null) {
@@ -741,7 +743,7 @@ public class ItemStackFactory {
         // --- Lore 構築 ---
         var loreStrings = buildLore(model);
         meta.lore(loreStrings.stream()
-                .map(ItemStackFactory::toLoreComponent)
+                .map(this::toLoreComponent)
                 .toList());
 
         // --- custom_model_data（リソースパック側のモデル切り替え用） ---
@@ -1285,7 +1287,7 @@ public class ItemStackFactory {
             String weightText = entry.getWeight() >= 100.0
                     ? ""
                     : ColorCodeUtil.DARK_GRAY + " / " + String.format("%.1f%%", entry.getWeight());
-            lore.add(ColorCodeUtil.DARK_GRAY + " ▹ "
+            lore.add(ITEM_REFERENCE_MARKER + entry.getItemId() + "/" + ColorCodeUtil.DARK_GRAY + " ▹ "
                     + ColorCodeUtil.WHITE + resolveBundleLootDisplayName(entry.getItemId())
                     + ColorCodeUtil.GRAY + " ×" + amountText
                     + weightText);
@@ -1519,7 +1521,7 @@ public class ItemStackFactory {
                         ItemModel runeModel = itemService.findLoadedById(rune.getItemId());
                         String runeName = runeModel == null || runeModel.getName() == null || runeModel.getName().isBlank()
                             ? "不明なルーン" : runeModel.getName();
-                        lore.add(ColorCodeUtil.GREEN + " ● " + ColorCodeUtil.WHITE + runeName);
+                        lore.add(ITEM_REFERENCE_MARKER + rune.getItemId() + "/" + ColorCodeUtil.GREEN + " ● " + ColorCodeUtil.WHITE + runeName);
                         if (runeModel != null && runeModel.getRune() != null) {
                             for (ItemEquipmentStat stat : runeModel.getRune().getStats()) {
                                 ItemEquipmentStatType statType = stat.getType();
@@ -1772,11 +1774,20 @@ public class ItemStackFactory {
     }
 
     /** 明示された書式を保持し、既定の斜体を解除します。範囲行は insertion 属性で識別します。 */
-    private static @NotNull Component toLoreComponent(@NotNull String line) {
+    private @NotNull Component toLoreComponent(@NotNull String line) {
+        if (line.startsWith(ITEM_REFERENCE_MARKER)) {
+            int end = line.indexOf('/', ITEM_REFERENCE_MARKER.length());
+            if (end > ITEM_REFERENCE_MARKER.length()) {
+                return ItemLoreReference.name(line.substring(ITEM_REFERENCE_MARKER.length(), end),
+                        LEGACY_SERIALIZER.deserialize(ColorCodeUtil.translateAlternateColorCodes(line.substring(end + 1)))
+                                .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
+            }
+        }
         boolean randomRange = line.startsWith(RANDOM_STATUS_RANGE_MARKER);
         String visibleLine = randomRange ? line.substring(RANDOM_STATUS_RANGE_MARKER.length()) : line;
         Component component = LEGACY_SERIALIZER.deserialize(ColorCodeUtil.translateAlternateColorCodes(visibleLine))
                 .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        if (visibleLine.contains("{")) component = ItemLoreReference.resolveText(component, itemService::findLoadedById);
         return randomRange ? component.insertion(RANDOM_STATUS_RANGE_MARKER) : component;
     }
 
