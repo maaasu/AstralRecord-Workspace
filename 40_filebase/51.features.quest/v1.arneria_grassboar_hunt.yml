@@ -2,28 +2,26 @@
 #   motif: "北欧神話 / ミッドガルズの草原"
 #   progression: 1
 schemaVersion: 1
-id: midgard_grassboar_hunt
+id: arneria_grassboar_hunt
 type: QUEST
 name: "&aグラスボア討伐依頼"
 description:
-  - "&7アルネリア・グラスボアを10体討伐する依頼。"
+  - "&7アルネリア始まりの島でグラスボアを10体倒す。"
+  - "&7討伐を終えたら村長マルクスに報告する。"
 icon: COMPASS
 repeat:
-  mode: COOLDOWN
-  cooldownSeconds: 600
+  mode: ONCE
 completion:
   mode: NPC
   turnInNpcId:
     ref: mob:village_elder
 objectives:
-  - id: defeat_midgard_grassboar
+  - id: defeat_grassboar
     type: KILL_MOB
     targetId:
       ref: mob:midgard_grassboar
-    label: "アルネリア・グラスボア"
+    label: "グラスボア"
     amount: 10
-acceptRequirements:
-  items: []
 rewards:
   exp: 120
   gold: 75
