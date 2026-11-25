@@ -67,6 +67,7 @@ public class ResourcePackService {
     private final Set<UUID> requestedJavaChallengeCountdown = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockChallengeCountdown = ConcurrentHashMap.newKeySet();
     private final Set<UUID> requestedJavaDungeonClearSound = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> requestedJavaCampfireRecovery = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockDungeonClearSound = ConcurrentHashMap.newKeySet();
     private final Set<UUID> requestedJavaReceptionDisplay = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaque = ConcurrentHashMap.newKeySet();
@@ -124,6 +125,7 @@ public class ResourcePackService {
         requestedJavaReceptionDisplay.remove(player.getUniqueId());
         requestedJavaChallengeCountdown.remove(player.getUniqueId());
         requestedJavaDungeonClearSound.remove(player.getUniqueId());
+        requestedJavaCampfireRecovery.remove(player.getUniqueId());
         if (configProperties.isResourcePackManagedEnabled() && !isBedrock(player.getName())) {
             pendingViewers.put(player.getUniqueId(), player);
             if (!manifestLoading) {
@@ -229,6 +231,7 @@ public class ResourcePackService {
                     }
                     if (pack.challengeCountdown()) requestedJavaChallengeCountdown.add(viewer);
                     if (pack.dungeonClearSound()) requestedJavaDungeonClearSound.add(viewer);
+                    if (pack.campfireRecovery()) requestedJavaCampfireRecovery.add(viewer);
                     if (pack.receptionDisplay()) {
                         requestedJavaReceptionDisplay.add(viewer);
                     }
@@ -367,6 +370,7 @@ public class ResourcePackService {
                     requestedJavaReceptionDisplay.remove(viewer);
                     requestedJavaChallengeCountdown.remove(viewer);
                     requestedJavaDungeonClearSound.remove(viewer);
+                    requestedJavaCampfireRecovery.remove(viewer);
                 }
                 default -> { }
             }
@@ -453,6 +457,21 @@ public class ResourcePackService {
         UUID viewer = player.getUniqueId();
         return readyBedrockGameplaySounds.contains(viewer)
                 || (hasManagedJavaPack(viewer) && requestedGameplaySounds.contains(viewer));
+    }
+
+    /**
+     * 焚き火回復の字形と効果音を含む管理パックが適用済みか確認します。
+     *
+     * @param player 現在の接続
+     * @return 対応パックを適用済みのJava版接続ならtrue
+     */
+    public boolean hasJavaCampfireRecovery(Player player) {
+        UUID viewer = player.getUniqueId();
+        if (!hasManagedJavaPack(viewer) || !requestedJavaCampfireRecovery.contains(viewer)) {
+            return false;
+        }
+        var astPlayer = AstPlayerCache.get(player);
+        return astPlayer == null ? !isBedrock(player.getName()) : !astPlayer.isBedrock();
     }
 
     /**
@@ -951,6 +970,7 @@ public class ResourcePackService {
         requestedJavaReceptionDisplay.remove(playerId);
         requestedJavaChallengeCountdown.remove(playerId);
         requestedJavaDungeonClearSound.remove(playerId);
+        requestedJavaCampfireRecovery.remove(playerId);
         readyBedrockCombatRewardPlaque.remove(playerId);
         readyBedrockCombatRewardPlaqueTiming.remove(playerId);
         readyBedrockCombatRewardPlaqueWidth.remove(playerId);

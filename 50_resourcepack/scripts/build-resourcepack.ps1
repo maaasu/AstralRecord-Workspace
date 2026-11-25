@@ -823,12 +823,30 @@ foreach ($kind in @('boss', 'dungeon')) {
     }
 }
 
-# Derive the Bedrock event list and package only the Ogg files referenced by Java.
+# Package Java-only recovery assets before deriving the shared sound list.
 $javaSoundPath = 'assets/astralrecord/sounds.json'
 Add-PackEntries $java $root @($javaSoundPath)
 $javaSounds = ConvertFrom-Json -InputObject ($utf8.GetString($java[$javaSoundPath]))
+$campfireEvent = 'campfire.recover'
+$campfireSounds = $javaSounds.$campfireEvent.sounds
+if (@($campfireSounds).Count -ne 1 -or $campfireSounds[0] -cne 'astralrecord:campfire/recover') {
+    throw 'Invalid campfire recovery sound event.'
+}
+Add-PackEntries $java $root @(
+    'campfire-recovery-version.txt'
+    'assets/astralrecord/font/campfire_recovery.json'
+    'assets/astralrecord/textures/font/campfire_recovery.png'
+    'assets/astralrecord/sounds/campfire/recover.ogg'
+)
+if ($utf8.GetString($java['campfire-recovery-version.txt']) -cne '1') {
+    throw 'Invalid campfire recovery version marker.'
+}
+
 $bedrockSounds = [ordered]@{}
 foreach ($event in $javaSounds.PSObject.Properties) {
+    if ($event.Name -ceq $campfireEvent) {
+        continue
+    }
     if ($event.Name -cnotmatch '^gui\.[a-z_]+$|^combat\.attack\.[a-z_]+$|^challenge\.countdown\.[a-z_]+$|^boss\.nyxeron\.[a-z_]+$|^dungeon\.clear$' -or !$event.Value.sounds) {
         throw "Invalid gameplay sound event: $($event.Name)"
     }

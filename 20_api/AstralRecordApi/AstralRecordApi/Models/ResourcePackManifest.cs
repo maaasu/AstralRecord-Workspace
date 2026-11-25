@@ -24,5 +24,6 @@ public sealed record JavaResourcePack(
     string? NyxeronPresentation = null,
     string? MossZombiePresentation = null,
     string? ActionRingCooldownHud = null,
-    string? SkillTooltips = null);
+    string? SkillTooltips = null,
+    string? CampfireRecovery = null);
 public sealed record BedrockResourcePack(string Sha256, Guid Uuid);

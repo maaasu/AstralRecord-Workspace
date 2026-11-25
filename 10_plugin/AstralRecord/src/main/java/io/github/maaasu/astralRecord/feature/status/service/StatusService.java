@@ -840,6 +840,24 @@ public class StatusService {
         double amount,
         @Nullable HealthRecoveryContext context
     ) {
+        return recoverHp(player, amount, context, 1.0D);
+    }
+
+    /**
+     * 共通のHP回復補正を処理し、上限を適用する直前に回復倍率を掛けます。
+     *
+     * @param player 回復対象
+     * @param amount 支援力適用前の回復量（0以下は無視）
+     * @param context 回復元と回復手段。通知を省略する場合は {@code null}
+     * @param recoveryMultiplier 既存の回復補正をすべて適用した後に掛ける倍率
+     * @return 更新後のステータススナップショット
+     */
+    @NotNull StatusSnapshot recoverHp(
+        @NotNull AstPlayer player,
+        double amount,
+        @Nullable HealthRecoveryContext context,
+        double recoveryMultiplier
+    ) {
         StatusSnapshot snapshot = getStatus(player);
         if (amount <= 0.0D || isHealingBlocked(player)) {
             return snapshot;
@@ -861,7 +879,7 @@ public class StatusService {
             recovered *= 0.5D;
         }
         StatusSnapshot updated = snapshot.withCurrentValues(
-            snapshot.getCurrentHp() + recovered,
+            snapshot.getCurrentHp() + recovered * recoveryMultiplier,
             snapshot.getCurrentMp()
         );
         player.setStatusSnapshot(updated);
@@ -1901,7 +1919,13 @@ public class StatusService {
         }
     }
 
-    private boolean isHealingBlocked(@NotNull AstPlayer player) {
+    /**
+     * 対象プレイヤーの回復が状態異常で禁止されているかを判定します。
+     *
+     * @param player 回復対象プレイヤー
+     * @return 回復禁止中なら {@code true}
+     */
+    boolean isHealingBlocked(@NotNull AstPlayer player) {
         return conditionService != null && conditionService.isHealingBlocked(AstEntity.player(player));
     }
 
