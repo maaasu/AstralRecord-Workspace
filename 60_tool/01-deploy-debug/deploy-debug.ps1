@@ -693,8 +693,10 @@ function Publish-ResourcePacks {
                 try { $pixelProviders = ($reader.ReadToEnd() | ConvertFrom-Json -AsHashtable)['providers'] }
                 finally { $reader.Dispose() }
                 foreach ($sheet in @('minecraft:font/ascii.png', 'astralrecord:font/quest_hud_pixel_text.png')) {
-                    if (-not ($pixelProviders | Where-Object { $_['type'] -ceq 'bitmap' -and $_['file'] -ceq $sheet })) {
-                        throw "Missing pixel text font provider in Java quest HUD pack: $sheet"
+                    if (-not ($pixelProviders | Where-Object {
+                        $_['type'] -ceq 'bitmap' -and $_['file'] -ceq $sheet -and $_['height'] -eq 8 -and $_['ascent'] -eq -3840
+                    })) {
+                        throw "Missing or invalid pixel text font provider in Java quest HUD pack: $sheet"
                     }
                 }
                 $questAssets += 'assets/astralrecord/textures/font/quest_hud_pixel_text.png'
@@ -766,8 +768,11 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($locationEntry.Open())
             try { $locationHud = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($locationHud -cnotin @('1', '2', '3', '4', '5') -or $questTrackingHud -cnotin @('2', '3', '4')) {
-                throw 'Location HUD requires version 1, 2, 3, 4 or 5 and Quest HUD assets version 2 or 3.'
+            if ($locationHud -cnotin @('1', '2', '3', '4', '5', '6') -or $questTrackingHud -cnotin @('2', '3', '4')) {
+                throw 'Location HUD requires version 1 through 6 and Quest HUD assets version 2 through 4.'
+            }
+            if ($locationHud -ceq '6' -and $questTrackingHud -cne '4') {
+                throw 'Location HUD version 6 requires Quest HUD assets version 4.'
             }
             $reader = [IO.StreamReader]::new($archive.GetEntry('assets/astralrecord/font/quest_hud_space.json').Open())
             try { $spaceFont = $reader.ReadToEnd() | ConvertFrom-Json }
@@ -784,7 +789,7 @@ function Publish-ResourcePacks {
                 'assets/astralrecord/font/location_hud_icons.json'
                 'assets/astralrecord/textures/font/buff_hud.png'
             )
-            if ($locationHud -cin @('2', '3', '4', '5')) {
+            if ($locationHud -cin @('2', '3', '4', '5', '6')) {
                 $locationAssets += @(
                     'assets/astralrecord/font/location_hud_text.json'
                     'assets/astralrecord/textures/font/location_hud_text.png'
@@ -799,14 +804,14 @@ function Publish-ResourcePacks {
                     }
                 }
             }
-            if ($locationHud -cin @('3', '4', '5')) {
+            if ($locationHud -cin @('3', '4', '5', '6')) {
                 $locationAssets += 'location-hud-atlas.sha256'
             }
             foreach ($asset in $locationAssets) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Location HUD asset in Java pack: $asset" }
             }
-            if ($locationHud -cin @('3', '4', '5')) {
+            if ($locationHud -cin @('3', '4', '5', '6')) {
                 $reader = [IO.StreamReader]::new($archive.GetEntry('location-hud-atlas.sha256').Open())
                 try { $locationAtlasRevision = $reader.ReadToEnd() }
                 finally { $reader.Dispose() }

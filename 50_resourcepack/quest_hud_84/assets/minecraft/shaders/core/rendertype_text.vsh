@@ -125,20 +125,29 @@ void main() {
     }
 #endif
     // END ASTRALRECORD QUEST HUD
-    // BEGIN ASTRALRECORD LOCATION HUD V5
+    // BEGIN ASTRALRECORD LOCATION HUD V6
 #if 1
-    // Shares the Quest negative-ascent window with a disjoint RGB marker range.
+    // Shares Quest's pixel and legacy negative-ascent windows with disjoint RGB markers.
     // Red encodes row-count pairs and palette, green is x.
     // Blue: row bits 0-4, shadow bit 5, performance palette bit 6, row-count parity bit 7.
-    int locationRows = (questType / 8) * 2 + 1 + (questCode.b >> 7);
+    bool locationLegacyAscent = questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0;
+    bool locationPixelAscent = questScreen.y > questHeight + 3744.0 && questScreen.y < questHeight + 3864.0;
     int locationStyle = (questType & 7) + ((questCode.b & 64) >> 3);
     int locationRow = questCode.b & 31;
     bool locationShadow = (questCode.b & 32) != 0;
     bool locationIcon = locationStyle == 7;
-    if (questProjection && questType < 128 && questCode.g < 172 && questCode.b < 256
-            && locationStyle < 11 && locationRow < locationRows
-            && !(locationShadow && locationIcon)
-            && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {
+    // A SOLID_PIXEL background tile uses red for row count, green for x, blue for row and log2(width).
+    bool locationBackground = questType >= 128
+        && questType < 160;
+    int locationRows = locationBackground ? questType - 128 + 1
+        : (questType / 8) * 2 + 1 + (questCode.b >> 7);
+    int locationTileWidth = 1 << (questCode.b >> 5);
+    bool locationTextMarker = questType < 128 && locationStyle < 11
+        && !(locationShadow && locationIcon) && (locationLegacyAscent || (locationPixelAscent && !locationIcon));
+    bool locationBackgroundMarker = locationBackground && locationLegacyAscent
+        && questCode.g + locationTileWidth <= 172;
+    if (questProjection && questCode.g < 172 && locationRow < locationRows
+            && (locationTextMarker || locationBackgroundMarker)) {
         const ivec3 palette[11] = ivec3[11](
             ivec3(242, 244, 246),
             ivec3(178, 183, 181),
@@ -165,20 +174,33 @@ void main() {
         vec2 windowOrigin = vec2(right - 172.0 * scale,
             clamp(limit - height * scale, 4.0, 48.0));
         vec2 origin = vec2(float(questCode.g), float(12 * locationRow));
-        origin += locationShadow ? vec2(1.0) : vec2(0.0, locationIcon ? 1.0 : 0.0);
-        // The buff bitmap has 10 ink pixels at the top of a 79-pixel cell.
-        vec2 size = locationIcon ? vec2(10.0, 79.0) : vec2(9.0, 11.0);
-        ivec3 tint = palette[locationStyle];
+        vec2 size;
+        vec4 tint;
+        if (locationBackground) {
+            size = vec2(float(locationTileWidth), 12.0);
+            tint = vec4(vec3(0.03921569, 0.05098039, 0.06274510), 0.50196078);
+        } else {
+            origin += locationShadow ? vec2(1.0) : vec2(0.0);
+            origin.y += locationIcon || locationPixelAscent ? 1.0 : 0.0;
+            // The buff bitmap has 10 ink pixels at the top of a 79-pixel cell.
+            size = locationIcon ? vec2(10.0, 79.0)
+                : locationPixelAscent ? vec2(8.0) : vec2(9.0, 11.0);
+            ivec3 ink = palette[locationStyle];
+            if (locationShadow) {
+                ink = locationPixelAscent ? ivec3(0) : ink / 4;
+            }
+            tint = vec4(vec3(ink) / 255.0, 1.0);
+        }
         int corner = gl_VertexID & 3;
         vec2 pixel = windowOrigin + (origin + size * vec2(corner >= 2 ? 1.0 : 0.0,
             corner == 1 || corner == 2 ? 1.0 : 0.0)) * scale;
         gl_Position.xy = (vec2(-1.0, 1.0) + pixel / screen * vec2(2.0, -2.0)) * gl_Position.w;
-        vertexColor = vec4(vec3(locationShadow ? tint / 4 : tint) / 255.0, Color.a);
+        vertexColor = vec4(tint.rgb, tint.a * Color.a);
         sphericalVertexDistance = 0.0;
         cylindricalVertexDistance = 0.0;
     }
 #endif
-    // END ASTRALRECORD LOCATION HUD V5
+    // END ASTRALRECORD LOCATION HUD V6
     // BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD
 #if 1
     // Red=ring, green=actual slot, blue=plate or numeral column.

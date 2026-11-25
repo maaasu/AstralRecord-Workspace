@@ -77,7 +77,9 @@ public class PlayerHudView {
     public void sendComposedActionBar(Player player, Component text) {
         UUID playerId = player.getUniqueId();
         JavaLocationHud location = javaLocations.get(playerId);
-        Component overlay = location != null && resourcePackService.hasJavaLocationHud(playerId)
+        int locationVersion = location == null ? 0 : resourcePackService.javaLocationHudVersion(playerId);
+        Component overlay = location != null && locationVersion != 0
+                && location.format() == LocationHudGlyphs.Format.forPack(locationVersion)
                 ? location.component() : Component.empty();
         player.sendActionBar(text.append(questHudRenderer.apply(player)).append(overlay)
                 .append(actionRingCooldown(player, playerId)));
@@ -188,12 +190,12 @@ public class PlayerHudView {
                 ? new LocationHudGlyphs.Performance(mspt, ping, msptTextColor(mspt), pingTextColor(ping), showMspt, showPing)
                 : null;
         var page = buffPages.computeIfAbsent(playerId, ignored -> new SidebarBuffPageState());
-        boolean expanded = resourcePackService.hasJavaSkillCooldownHud(playerId);
+        var format = LocationHudGlyphs.Format.forPack(resourcePackService.javaLocationHudVersion(playerId));
         var rows = LocationHudGlyphs.layout(worldName, areaName, areaLevel, performance, bossInfo, dungeonInfo,
-                page, activeBuffs, showBuffInfo, buffHudIcons, LocalDateTime.now(), equippedSkills, expanded);
+                page, activeBuffs, showBuffInfo, buffHudIcons, LocalDateTime.now(), equippedSkills, format);
         JavaLocationHud previous = javaLocations.get(playerId);
-        if (previous == null || previous.expanded() != expanded || !previous.rows().equals(rows)) {
-            javaLocations.put(playerId, new JavaLocationHud(rows, LocationHudGlyphs.render(rows, expanded), expanded));
+        if (previous == null || previous.format() != format || !previous.rows().equals(rows)) {
+            javaLocations.put(playerId, new JavaLocationHud(rows, LocationHudGlyphs.render(rows, format), format));
         }
         removeSidebar(player);
     }
@@ -207,7 +209,7 @@ public class PlayerHudView {
         return javaLocations.remove(playerId) != null;
     }
 
-    private record JavaLocationHud(List<LocationHudGlyphs.Row> rows, Component component, boolean expanded) {
+    private record JavaLocationHud(List<LocationHudGlyphs.Row> rows, Component component, LocationHudGlyphs.Format format) {
     }
 
     /**

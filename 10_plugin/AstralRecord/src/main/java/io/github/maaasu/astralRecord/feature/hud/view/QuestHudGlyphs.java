@@ -39,9 +39,9 @@ public final class QuestHudGlyphs {
     private static final int SHADOW_BIT = 32;
     private static final Map<Integer, Integer> PIXEL_ADVANCES =
         ClassNameGlyphs.loadAdvances("/quest-hud-pixel-advances.txt");
-    private static final boolean PIXEL_FONT_AVAILABLE =
+    static final boolean PIXEL_FONT_AVAILABLE =
         PIXEL_ADVANCES.containsKey((int) '?') && PIXEL_ADVANCES.containsKey((int) '…');
-    private static final HudOverlayGlyphs.Typeface PIXEL_TEXT = new HudOverlayGlyphs.Typeface(
+    static final HudOverlayGlyphs.Typeface PIXEL_TEXT = new HudOverlayGlyphs.Typeface(
         Key.key("astralrecord", "quest_hud_pixel_text"), code -> PIXEL_ADVANCES.getOrDefault(code, 0), 11);
 
     /** 実際に適用されたパックに合わせ、行の折り返し・描画・相殺に同じフォントを使います。 */
