@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode, useState, type ComponentProps, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SpawnerPlanningWorkspace } from './SpawnerPlanningWorkspace'
 import { spawnerPlanningApi } from '../api/spawnerPlanningApi'
 import { gatheringSpawnerApi, type GatheringSpawnerMarker } from '../api/gatheringSpawnerApi'
+import { masterDataApi } from '../api/masterDataApi'
+import { toolJobApi, type ToolPlan, type ToolRun } from '../api/toolJobApi'
 import type { SpawnerPlanningMap } from './SpawnerPlanningMap'
 import type { PlacementCatalog } from './WorldPlacementEditor'
 import type { WorldPlacement } from '../api/worldPlacementApi'
@@ -16,6 +18,11 @@ async function openProposals() {
 
 vi.mock('../api/spawnerPlanningApi', () => ({ spawnerPlanningApi: { snapshot: vi.fn(), plan: vi.fn(), worlds: vi.fn() } }))
 vi.mock('../api/gatheringSpawnerApi', () => ({ gatheringSpawnerApi: { list: vi.fn() } }))
+vi.mock('../api/toolJobApi', async importOriginal => ({
+  ...await importOriginal<typeof import('../api/toolJobApi')>(),
+  toolJobApi: { runs: vi.fn(), plan: vi.fn(), run: vi.fn(), start: vi.fn() },
+}))
+vi.mock('../api/masterDataApi', () => ({ masterDataApi: { files: vi.fn() } }))
 vi.mock('./SpawnerPlanningMap', () => ({
   SpawnerPlanningMap: ({ onCell, layer, focus, radii, onRadiiChange, gatheringSpawners }: ComponentProps<typeof SpawnerPlanningMap>) => <>
     {onRadiiChange && <label><input type="checkbox" checked={radii} onChange={event => onRadiiChange(event.target.checked)} />すべての出現範囲を表示</label>}
@@ -40,9 +47,107 @@ const snapshot: PlanningSnapshot = {
 }
 const plan: PlanningPlan = { ...identity, previewOnly: true, radiusMeters: 64, proposals: [{ proposalId: 'proposal', spawnerId: 'draft-sand', x: 8, y: 70, z: 8, radiusMeters: 64, originalRadiusMeters: null, masterUpdateRequired: true, definitionStatus: 'draft', regionId: 'east-dry', regionName: '東部乾燥地', habitat: 'dry', level: 38, spawnMobs: [{ mobId: 'sand-gecko', name: '砂ヤモリ', level: 38, weight: 100 }], reason: '乾燥地の実在Lv38を選定', newCoveredCells: 1, coveredCellIndices: [0] }], reasonCodes: ['covered', 'failed', 'absent'], counts: { covered: 1, failed: 1, absent: 1 }, targetCells: 1, coveredCells: 1, uncoveredCells: 0, coveragePercent: 100 }
 const terrainOnly: PlanningSnapshot = { ...snapshot, manifest: { ...snapshot.manifest, worldId: 'other', worldName: '第二ワールド', radiusOptions: [] }, regions: [] }
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(spawnerPlanningApi.snapshot).mockResolvedValue(snapshot); vi.mocked(spawnerPlanningApi.plan).mockResolvedValue(plan); vi.mocked(spawnerPlanningApi.worlds).mockResolvedValue([]) })
+const toolCapabilities = { enabled: true, reason: null, workspaceRoot: 'C:/AstralRecord', activeRunId: null }
+const mapPlan: ToolPlan = {
+  toolId: 'world-map', worldId: 'other', id: 'map-plan', workspaceRoot: toolCapabilities.workspaceRoot,
+  configurationPath: null, filebaseSource: null, workspaceMismatch: false, canRun: true,
+  warnings: [], summary: [], paths: [], confirmations: [{ id: 'restartDev', label: 'Dev の再起動を確認' }],
+  expiresAtUtc: '2026-11-25T10:00:00Z',
+}
+const mapRun: ToolRun = {
+  toolId: 'world-map', id: 'map-run', plan: mapPlan, status: 'running', prompt: null,
+  startedAtUtc: '2026-11-25T09:00:00Z', finishedAtUtc: null, exitCode: null,
+}
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(spawnerPlanningApi.snapshot).mockResolvedValue(snapshot)
+  vi.mocked(spawnerPlanningApi.plan).mockResolvedValue(plan)
+  vi.mocked(spawnerPlanningApi.worlds).mockResolvedValue([])
+  vi.mocked(masterDataApi.files).mockResolvedValue([])
+  vi.mocked(toolJobApi.runs).mockResolvedValue([])
+})
 
 describe('マスタエディタ内の配置計画', () => {
+  it('既定のワールドを確認ダイアログに表示し、取り消すと地図更新を開始しない', async () => {
+    vi.mocked(spawnerPlanningApi.worlds).mockResolvedValue([{ id: 'test', name: 'テスト大陸' }])
+    render(<SpawnerPlanningWorkspace active toolCapabilities={toolCapabilities} />)
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '表示ワールド' })).toHaveValue('test'))
+    fireEvent.click(screen.getByRole('button', { name: 'Dev の地図を更新' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Dev の地図を更新' })
+    expect(dialog).toHaveTextContent('Dev サーバーの再起動が必要です')
+    expect(within(dialog).getByRole('combobox', { name: '更新するワールド' })).toHaveValue('test')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
+    expect(screen.queryByRole('dialog', { name: 'Dev の地図を更新' })).not.toBeInTheDocument()
+    expect(toolJobApi.plan).not.toHaveBeenCalled()
+    expect(toolJobApi.start).not.toHaveBeenCalled()
+  })
+
+  it('未取り込みワールドの更新を一度だけ実行し、原稿の編集中は新しい地図への切替を待つ', async () => {
+    vi.mocked(spawnerPlanningApi.worlds).mockResolvedValueOnce([{ id: 'test', name: 'テスト大陸' }])
+      .mockResolvedValue([{ id: 'test', name: 'テスト大陸' }, { id: 'other', name: '第二ワールド' }])
+    vi.mocked(spawnerPlanningApi.snapshot).mockImplementation(async (_signal, id) => id === 'other' ? terrainOnly : snapshot)
+    vi.mocked(masterDataApi.files).mockResolvedValue([
+      { id: 'other', name: '第二ワールド', path: '60.features.world/v1.other.yml', category: '60.features.world', format: 'yml',
+        size: 120, revision: '1', modifiedUtc: '2026-11-25T09:00:00Z' },
+    ])
+    vi.mocked(toolJobApi.plan).mockResolvedValue(mapPlan)
+    vi.mocked(toolJobApi.start).mockResolvedValue(mapRun)
+    let reportSuccess!: (run: ToolRun) => void
+    vi.mocked(toolJobApi.run).mockReturnValue(new Promise(resolve => { reportSuccess = resolve }))
+    const onOpenToolHistory = vi.fn()
+    render(<SpawnerPlanningWorkspace active toolCapabilities={toolCapabilities} onOpenToolHistory={onOpenToolHistory} />)
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '表示ワールド' })).toHaveValue('test'))
+    fireEvent.click(screen.getByRole('button', { name: 'Dev の地図を更新' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Dev の地図を更新' })
+    await within(dialog).findByRole('option', { name: '第二ワールド (other)' })
+    fireEvent.change(within(dialog).getByRole('combobox', { name: '更新するワールド' }), { target: { value: 'other' } })
+    const execute = within(dialog).getByRole('button', { name: '実行する' })
+    fireEvent.click(execute)
+    fireEvent.click(execute)
+    expect(await screen.findByText('第二ワールドの地図を更新中…')).toBeVisible()
+    expect(toolJobApi.plan).toHaveBeenCalledExactlyOnceWith({ toolId: 'world-map', worldId: 'other' })
+    expect(toolJobApi.start).toHaveBeenCalledExactlyOnceWith('map-plan', ['restartDev'])
+    expect(screen.getByRole('button', { name: 'Dev の地図を更新' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '実行履歴を見る' }))
+    expect(onOpenToolHistory).toHaveBeenCalledWith('map-run')
+    fireEvent.click(await screen.findByRole('button', { name: '編集する' }))
+    await act(async () => reportSuccess({ ...mapRun, status: 'succeeded', exitCode: 0 }))
+    expect(await screen.findByText('編集や保存が終わると、更新した地図を表示します。')).toBeVisible()
+    expect(spawnerPlanningApi.snapshot).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: '編集を破棄する' }))
+    await waitFor(() => expect(spawnerPlanningApi.snapshot).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'other'))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('第二ワールド'))
+    expect(screen.getByRole('combobox', { name: '表示ワールド' })).toHaveValue('other')
+  })
+
+  it('実行条件を満たさないときは設定の問題を表示し、Dev を停止しない', async () => {
+    vi.mocked(spawnerPlanningApi.worlds).mockResolvedValue([{ id: 'test', name: 'テスト大陸' }])
+    vi.mocked(toolJobApi.plan).mockResolvedValue({ ...mapPlan, canRun: false, warnings: ['スキャナーの設定を確認してください。'] })
+    render(<SpawnerPlanningWorkspace active toolCapabilities={toolCapabilities} />)
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '表示ワールド' })).toHaveValue('test'))
+    fireEvent.click(screen.getByRole('button', { name: 'Dev の地図を更新' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Dev の地図を更新' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '実行する' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('スキャナーの設定を確認してください。')
+    expect(toolJobApi.start).not.toHaveBeenCalled()
+  })
+
+  it('実行中の更新を復元し、失敗した場合は古い地図を保持する', async () => {
+    vi.mocked(spawnerPlanningApi.worlds).mockResolvedValue([{ id: 'test', name: 'テスト大陸' }])
+    vi.mocked(toolJobApi.runs).mockResolvedValue([mapRun])
+    vi.mocked(toolJobApi.run).mockResolvedValue({ ...mapRun, status: 'failed', exitCode: 1 })
+    render(<SpawnerPlanningWorkspace active toolCapabilities={toolCapabilities} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('otherの地図の更新が完了しませんでした。')
+    expect(toolJobApi.run).toHaveBeenCalledWith('map-run', expect.any(AbortSignal))
+    expect(toolJobApi.start).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: '表示ワールド' })).toHaveValue('test')
+    expect(spawnerPlanningApi.snapshot).toHaveBeenCalledTimes(1)
+  })
+
   it('採集スポナーをオンにしたワールドで読み、切替前の応答を破棄して再読込できる', async () => {
     vi.mocked(spawnerPlanningApi.worlds).mockResolvedValue([{ id: 'test', name: 'テスト大陸' }, { id: 'other', name: '第二ワールド' }])
     vi.mocked(spawnerPlanningApi.snapshot).mockImplementation(async (_signal, id) => id === 'other' ? terrainOnly : snapshot)

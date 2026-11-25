@@ -33,6 +33,21 @@ const maintenanceCatalog: MaintenanceDistributionOptions = {
 
 afterEach(() => vi.restoreAllMocks())
 
+it('Dev の地図更新を実行履歴に表示し、対象ワールドと結果を開ける', async () => {
+  const mapPlan = availablePlan({ toolId: 'world-map', worldId: 'arneria_island' })
+  vi.spyOn(toolJobApi, 'runs').mockResolvedValue([{
+    id: 'world-map-run', toolId: 'world-map', plan: mapPlan, status: 'succeeded',
+    startedAtUtc: new Date().toISOString(), finishedAtUtc: new Date().toISOString(), exitCode: 0, prompt: null,
+  }])
+  vi.spyOn(toolJobApi, 'logs').mockResolvedValue({ lines: [], next: 0 })
+  render(<DesktopToolWorkspace {...props} page="history" />)
+
+  const row = await screen.findByRole('row', { name: /Dev の地図を更新/ })
+  fireEvent.click(within(row).getByRole('button', { name: '詳細を表示' }))
+  expect(screen.getByRole('heading', { name: '実行結果' })).toBeVisible()
+  expect(screen.getByText('arneria_island')).toBeVisible()
+})
+
 it.each([
   { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
   { toolId: '01', pluginTestMode: 'All', recovery: 'Auto' },

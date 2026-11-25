@@ -1,4 +1,4 @@
-import type { ToolId } from '../api/toolJobApi'
+import type { ToolId, ToolJobId } from '../api/toolJobApi'
 
 export const toolSpecs = {
   '03': {
@@ -34,3 +34,7 @@ export const toolSpecs = {
 } satisfies Record<ToolId, { label: string; description: string; action: string; steps: string[] }>
 
 export const toolIds: readonly ToolId[] = ['01', '03', '09', '12', '16']
+
+export function toolJobLabel(id: ToolJobId) {
+  return id === 'world-map' ? 'Dev の地図を更新' : toolSpecs[id].label
+}

@@ -2,13 +2,16 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using SkillTreeEditor.Server.Models;
 
 namespace SkillTreeEditor.Server.Services;
 
-public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration configuration)
+public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration configuration, SpawnerPlanningService spawnerPlanning)
 {
+    private const string WorldMapToolId = "world-map";
+    private const string RestartDevConfirmation = "restartDev";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan PlanLifetime = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan BootstrapGrace = TimeSpan.FromSeconds(20);
@@ -92,7 +95,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         if (request.RequestId == Guid.Empty || request.Settings is null)
             throw new ToolJobException(400, "実行するツールと設定を指定してください。");
         if (request.Settings.ToolId is not ("01" or "03" or "12"))
-            throw new ToolJobException(400, "直接実行できるツールを指定してください。AstralArchitect とメンテナンス配布は実行計画の確認が必要です。");
+            throw new ToolJobException(400, "直接実行できるツールを指定してください。Dev の地図更新、AstralArchitect、メンテナンス配布は実行計画の確認が必要です。");
 
         var options = Normalize(request.Settings);
         using var launch = AcquireToolLaunchLock(options.ToolId);
@@ -127,7 +130,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
     {
         var plan = new ToolJobPlan(Guid.NewGuid(), options.ToolId, workspace.WorkspaceRoot,
             details.ConfigurationPath, details.FilebaseSource, details.WorkspaceMismatch, details.CanRun, details.Warnings,
-            details.Summary, details.Paths, details.Confirmations, now + PlanLifetime);
+            details.Summary, details.Paths, details.Confirmations, now + PlanLifetime, options.WorldId);
         return new PreparedPlan(plan, options, details.Fingerprint);
     }
 
@@ -151,8 +154,8 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         var directory = RunDirectory(run.Id);
         run = run with { LogPath = Path.Combine(directory, "log.jsonl") };
         Directory.CreateDirectory(directory);
-        WriteJson(Path.Combine(directory, "request.json"), new ExecutionRequest(prepared.Request, prepared.Fingerprint,
-            Direct: directRequestId.HasValue));
+        WriteJson(Path.Combine(directory, "request.json"), CreateExecutionRequest(prepared.Request, prepared.Fingerprint,
+            direct: directRequestId.HasValue));
         WriteState(run);
         if (directRequestId is null) plans.TryRemove(prepared.Plan.Id, out _);
 
@@ -254,7 +257,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
     internal static ToolJobPlanRequest Normalize(ToolJobPlanRequest request)
     {
-        if (request.ToolId is not ("01" or "03" or "09" or "12" or "16"))
+        if (request.ToolId is not ("01" or "03" or "09" or "12" or "16" or WorldMapToolId))
             throw new ToolJobException(400, "対応する運用ツールを選択してください。");
         var selection = request.DistributionSelection;
         var digest = request.DistributionConfigurationDigest;
@@ -264,7 +267,8 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.ToolId != "03" && request.ServerAlreadyRunning
             || request.ToolId != "01" && (request.PluginTestMode is not null || request.PluginTests is not null)
             || request.ToolId != "09" && request.ArchitectMode is not null
-            || request.ToolId is ("09" or "12") && request.Recovery is not null)
+            || request.ToolId is ("09" or "12" or WorldMapToolId) && request.Recovery is not null
+            || request.ToolId != WorldMapToolId && request.WorldId is not null)
             throw new ToolJobException(400, "選択したツールで使用できる項目を指定してください。");
 
         if (request.NetworkTarget is not (null or "All" or "Lobby" or "Proxy" or "Extension")
@@ -278,6 +282,13 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.PluginTests?.Length > 1000
             || (request.PluginTestMode == "Selected") != (request.PluginTests is not null))
             throw new ToolJobException(400, "実行条件に無効な値があります。");
+
+        // Match the restricted Filebase identifiers accepted by refresh_world_map.py.
+        if (request.ToolId == WorldMapToolId &&
+            (request.WorldId is not { Length: > 0 and <= 128 } worldId
+                || !Regex.IsMatch(worldId, @"\A[a-z0-9_]+\z")
+                || Regex.IsMatch(worldId, @"\A(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\z")))
+            throw new ToolJobException(400, "地図を更新するワールド ID が不正です。");
 
         if ((selection is null) != (digest is null)
             || digest is not null && !Regex.IsMatch(digest, @"\A[0-9a-fA-F]{64}\z")
@@ -293,13 +304,22 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             NetworkPlugins = request.ToolId == "16" && selection is null ? request.NetworkPlugins ?? "Skip" : null,
             DistributionSelection = selection?.Order(StringComparer.Ordinal).ToArray(),
             DistributionConfigurationDigest = digest?.ToUpperInvariant(),
-            Recovery = request.ToolId is ("09" or "12") ? null : request.Recovery ?? "Auto",
+            Recovery = request.ToolId is ("09" or "12" or WorldMapToolId) ? null : request.Recovery ?? "Auto",
             ArchitectMode = request.ToolId == "09" ? request.ArchitectMode ?? "BuildOnly" : null
         };
     }
 
-    private Task<ToolJobPlanDetails> ReadPlanAsync(ToolJobPlanRequest request, CancellationToken token)
-        => ReadWorkerAsync<ToolJobPlanDetails>("Plan", "plan.json", request, token);
+    private async Task<ToolJobPlanDetails> ReadPlanAsync(ToolJobPlanRequest request, CancellationToken token)
+    {
+        var details = await ReadWorkerAsync<ToolJobPlanDetails>("Plan", "plan.json", request, token);
+        if (request.ToolId == WorldMapToolId && details.CanRun
+            && details.Confirmations is not [{ Id: RestartDevConfirmation }])
+            throw new ToolJobException(422, "Dev の再起動を確認できる地図更新計画を作成できませんでした。");
+        return details;
+    }
+
+    private ExecutionRequest CreateExecutionRequest(ToolJobPlanRequest request, string? fingerprint = null, bool direct = false)
+        => new(request, fingerprint, direct, request.ToolId == WorldMapToolId ? spawnerPlanning.ResolveDataDirectory() : null);
 
     private async Task<T> ReadWorkerAsync<T>(
         string mode, string resultFile, ToolJobPlanRequest? request, CancellationToken token) where T : class
@@ -310,7 +330,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         try
         {
             if (request is not null)
-                WriteJson(Path.Combine(directory, "request.json"), new ExecutionRequest(request, null));
+                WriteJson(Path.Combine(directory, "request.json"), CreateExecutionRequest(request));
             using var process = Process.Start(StartInfo(mode, directory, redirect: true))
                 ?? throw new ToolJobException(503, "PowerShell を起動できません。");
             var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
@@ -524,7 +544,8 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
     private static bool IsActive(ToolJobRun run) => run.Status is "starting" or "running" or "waitingForInput";
     private static ToolJobException Conflict(string message) => new(409, message);
     private sealed record PreparedPlan(ToolJobPlan Plan, ToolJobPlanRequest Request, string Fingerprint);
-    private sealed record ExecutionRequest(ToolJobPlanRequest Options, string? Fingerprint, bool Direct = false);
+    private sealed record ExecutionRequest(ToolJobPlanRequest Options, string? Fingerprint, bool Direct,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpawnerPlanningDataDirectory);
     private sealed record PlanningFailure(string Message);
     private sealed record ProcessIdentity(int Pid, long StartedAtTicks);
 }

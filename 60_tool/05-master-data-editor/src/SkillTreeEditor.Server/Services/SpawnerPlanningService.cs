@@ -334,7 +334,7 @@ public sealed class SpawnerPlanningService(IOptions<EditorOptions> options, Work
         }
     }
 
-    private string ResolveDataDirectory()
+    internal string ResolveDataDirectory()
     {
         var configured = options.Value.SpawnerPlanningDataDirectory;
         if (!string.IsNullOrWhiteSpace(configured)

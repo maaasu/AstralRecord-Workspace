@@ -96,7 +96,8 @@ $global:LASTEXITCODE=0
     if (!(Test-Path -LiteralPath $context.LeaseFile)) { throw 'Child removed the parent lease.' }
     if (@(Complete-ControlGate $context 'run-1').Count) { throw 'Gate release leaked CLI output.' }
     $lines=@(Get-Content -Encoding UTF8 -LiteralPath $env:MOCK_GATE_LOG)
-    if (@($lines | Where-Object { $_ -like 'gate|release|*' }).Count -ne 1) { throw 'Expected one release.' }
+    if (@($lines | Where-Object { $_ -like 'gate|release|*' }).Count -ne 1 -or
+        !($lines -like 'gate|release|*|--outcome|Succeeded|*')) { throw 'Expected one successful release by default.' }
     $auto=$config.Clone(); $auto.controlGate=$config.controlGate.Clone(); $auto.controlGate.bindings=$config.controlGate.bindings.Clone()
     $auto.api=@{enabled=$true}; $auto.fileDatabase=@{enabled=$true}
     $auto.controlGate.sharedApiRuntimeServerIds=@('Dev','Build','Channel1','Channel2')
@@ -120,7 +121,9 @@ $global:LASTEXITCODE=0
     $backendTargets=@(Get-DeploymentGateRuntimeServerIds $auto @('Dev'))
     $backend=Enter-ControlGate $auto '01' $backendTargets $paths 'Stopped' -RunReference 'run-dev-only'
     if ($backend.Owner -or $backend.LeaseFile -cne $devOnly.LeaseFile) { throw 'The backend must inherit the same Dev-only reservation.' }
-    Complete-ControlGate $devOnly 'run-dev-only'
+    Complete-ControlGate $devOnly 'run-dev-only' -Outcome 'Failed'
+    $lines=@(Get-Content -Encoding UTF8 -LiteralPath $env:MOCK_GATE_LOG)
+    if (!($lines -like 'gate|release|*|--outcome|Failed|--run-reference|run-dev-only|*')) { throw 'Expected the requested failed outcome.' }
     $running=Enter-ControlGate $config '03' @('dev') @($path) 'Running' -RunReference 'run-03' -InitialStep 'Seed'
     $request=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $temp 'request.json') | ConvertFrom-Json
     if ($request.adapterId -cne '03' -or $request.serverConditions[0].requiredState -cne 'Running') { throw '03 running reload gate condition is wrong.' }

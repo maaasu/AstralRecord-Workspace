@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isRunning, toolJobApi, type MaintenanceDistributionSelection, type ToolCapabilities, type ToolId, type ToolPage, type ToolPlan, type ToolRun, type ToolSettings } from '../api/toolJobApi'
-import { toolIds, toolSpecs } from '../data/desktopTools'
+import { toolIds, toolJobLabel, toolSpecs } from '../data/desktopTools'
 import { displayToolDate, RunStatus, ToolPlanDetails, ToolRunDetails, toolError } from './ToolRunDetails'
 import { defaultToolSettings, ToolSettingsFields, type MaintenanceScope } from './ToolSettingsFields'
 import './desktopTools.css'
 
-function useRunHistory(enabled: boolean, visible: boolean) {
+function useRunHistory(enabled: boolean, visible: boolean, externalRevision = 0) {
   const [runs, setRuns] = useState<ToolRun[]>()
   const [error, setError] = useState('')
   const [selectedRunId, selectRun] = useState('')
@@ -34,7 +34,7 @@ function useRunHistory(enabled: boolean, visible: boolean) {
     }
     void update()
     return () => { controller.abort(); clearTimeout(retry) }
-  }, [enabled, refreshKey, visible])
+  }, [enabled, refreshKey, visible, externalRevision])
 
   return { runs, error, selectedRunId, selectRun, refresh, onStarted: (run: ToolRun) => {
     setRuns(current => [run, ...(current ?? []).filter(entry => entry.id !== run.id)])
@@ -44,8 +44,8 @@ function useRunHistory(enabled: boolean, visible: boolean) {
 
 const RunHistoryContext = createContext<ReturnType<typeof useRunHistory> | undefined>(undefined)
 
-export function DesktopToolRunHistoryProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
-  const history = useRunHistory(enabled, true)
+export function DesktopToolRunHistoryProvider({ enabled, externalRevision, children }: { enabled: boolean; externalRevision?: number; children: ReactNode }) {
+  const history = useRunHistory(enabled, true, externalRevision)
   return <RunHistoryContext.Provider value={history}>{children}</RunHistoryContext.Provider>
 }
 
@@ -112,7 +112,7 @@ export function DesktopToolWorkspace({ page, visible, capabilities, capabilities
           <thead><tr><th scope="col">開始日時</th><th scope="col">処理</th><th scope="col">結果</th><th scope="col">詳細</th></tr></thead>
           <tbody>{runs.map(run => <tr key={run.id}>
             <td><time dateTime={run.startedAtUtc}>{displayToolDate(run.startedAtUtc)}</time></td>
-            <td>{run.toolId} {toolSpecs[run.toolId].label}</td>
+            <td>{run.toolId !== 'world-map' && `${run.toolId} `}{toolJobLabel(run.toolId)}</td>
             <td><RunStatus status={run.status} /></td>
             <td><button type="button" className="text-button" aria-expanded={selected?.id === run.id}
               onClick={() => selectHistory(current => current === run.id ? '' : run.id)}>{selected?.id === run.id ? '詳細を閉じる' : '詳細を表示'}</button></td>
@@ -255,7 +255,7 @@ function ToolOperation({ id, ready, hasUnsavedSource, latestRun, activeRuns, vis
     {hasUnsavedSource && (id === '03' || id === '01') && <p className="tool-note warning">未保存のマスタ編集があります。実行には保存済みのファイルを使用します。</p>}
     {otherRuns.length > 0 && <ul className="tool-note tool-active-runs" aria-label="ほかの実行中の処理">
       {otherRuns.map(run => <li key={run.id}>
-        <button type="button" className="text-button" onClick={() => onOpenHistory(run.id)}>{toolSpecs[run.toolId].label}の実行履歴を表示</button>
+        <button type="button" className="text-button" onClick={() => onOpenHistory(run.id)}>{toolJobLabel(run.toolId)}の実行履歴を表示</button>
         <RunStatus status={run.status} />
       </li>)}
     </ul>}
