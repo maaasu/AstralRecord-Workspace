@@ -427,6 +427,7 @@ function Publish-ResourcePacks {
     $combatRewardPlaque = $null
     $receptionDisplay = $null
     $challengeCountdown = $null
+    $challengeEntry = $null
     $dungeonGeneration = $null
     $dungeonClearSound = $null
     $campfireRecovery = $null
@@ -537,6 +538,22 @@ function Publish-ResourcePacks {
             foreach ($asset in $countdownAssets) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing countdown asset: $asset" }
+            }
+        }
+        $challengeEntryMarker = $archive.GetEntry('challenge-entry-version.txt')
+        if ($null -ne $challengeEntryMarker) {
+            if ($null -eq $challengeCountdown -or $null -eq $dungeonGeneration) {
+                throw 'The challenge entry presentation requires the countdown and dungeon generation assets.'
+            }
+            if ($challengeEntryMarker.Length -ne 1) { throw 'Invalid challenge entry version marker.' }
+            $reader = [IO.StreamReader]::new($challengeEntryMarker.Open())
+            try { $challengeEntry = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($challengeEntry -cne '1') { throw 'Unsupported challenge entry version.' }
+            foreach ($path in @('assets/astralrecord/font/challenge_entry.json',
+                    'assets/astralrecord/font/challenge_entry_map.json',
+                    'assets/astralrecord/textures/font/challenge_entry.png')) {
+                $entry = $archive.GetEntry($path)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing challenge entry asset in Java pack: $path" }
             }
         }
 
@@ -1056,6 +1073,7 @@ function Publish-ResourcePacks {
         $javaManifest.combatRewardPlaque = $combatRewardPlaque
     }
     if ($null -ne $challengeCountdown) { $javaManifest.challengeCountdown = $challengeCountdown }
+    if ($null -ne $challengeEntry) { $javaManifest.challengeEntry = $challengeEntry }
     if ($null -ne $dungeonGeneration) { $javaManifest.dungeonGeneration = $dungeonGeneration }
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }

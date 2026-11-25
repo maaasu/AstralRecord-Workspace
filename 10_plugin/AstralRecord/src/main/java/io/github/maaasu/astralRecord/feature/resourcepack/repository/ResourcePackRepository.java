@@ -18,7 +18,7 @@ public final class ResourcePackRepository {
     private static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern PANEL_REVISION = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern MODEL_ID = Pattern.compile("[1-9][0-9]{0,7}");
-    private static final JsonPrimitive DUNGEON_GENERATION_V1 = new JsonPrimitive("1");
+    private static final JsonPrimitive VERSION_ONE = new JsonPrimitive("1");
 
     /** 配布物のハッシュと演出機能の互換情報を識別します。 */
     public record JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
@@ -29,7 +29,7 @@ public final class ResourcePackRepository {
                            boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay,
                            int locationHudVersion, Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
                            boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery,
-                           boolean dungeonGeneration) {
+                           boolean dungeonGeneration, boolean challengeEntry) {
         /** 従来の配布情報では、ダンジョン生成用フォントは未確認として扱います。 */
         public JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
                         boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2,
@@ -44,6 +44,23 @@ public final class ResourcePackRepository {
                 itemTooltips, skillTooltips, weaponAttackProjectiles, profileHud, skillEffects, combatRewardPlaque,
                 questHudVersion, receptionDisplay, locationHudVersion, wornHelmetModels, fishingRodTip,
                 challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, false);
+        }
+
+        /** 既存のダンジョン生成素材に対応した配布情報を、挑戦開始の新表示を未確認として受け取ります。 */
+        public JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
+                        boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2,
+                        boolean seleneaPresentation, boolean mossZombiePresentation, boolean archmagePhoenixPresentation,
+                        boolean nyxeronPresentation, boolean itemTooltips, boolean skillTooltips,
+                        boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
+                        boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay, int locationHudVersion,
+                        Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
+                        boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery,
+                        boolean dungeonGeneration) {
+            this(sha1, actionRingPanel, guiTheme, hasGameplaySounds, sunbirdPresentation, sunbirdPresentationV2,
+                seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation,
+                itemTooltips, skillTooltips, weaponAttackProjectiles, profileHud, skillEffects, combatRewardPlaque,
+                questHudVersion, receptionDisplay, locationHudVersion, wornHelmetModels, fishingRodTip,
+                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, dungeonGeneration, false);
         }
     }
 
@@ -179,6 +196,9 @@ public final class ResourcePackRepository {
                     case "6" -> new ProfileHud(wideCombatMeter, 6);
                     default -> null;
                 };
+                boolean dungeonGeneration = VERSION_ONE.equals(java.get("dungeonGeneration"));
+                boolean challengeEntry = challengeCountdown && dungeonGeneration
+                        && VERSION_ONE.equals(java.get("challengeEntry"));
                 return new JavaPack(sha1.getAsString(), panel, guiTheme, hasGameplaySounds, sunbirdPresentation, sunbirdPresentationV2,
                     seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation, itemTooltips, skillTooltips,
                     weaponAttackProjectiles, profileHud,
@@ -186,7 +206,7 @@ public final class ResourcePackRepository {
                     questHudVersion(java.get("questTrackingHud")), receptionDisplay, locationHudVersion(java.get("locationHud")),
                     parseWornHelmetModels(java.get("wornHelmetModels")), fishingRodTip, challengeCountdown,
                     dungeonClearSound, actionRingCooldownHud, campfireRecovery,
-                    DUNGEON_GENERATION_V1.equals(java.get("dungeonGeneration")));
+                    dungeonGeneration, challengeEntry);
             }
         } catch (RuntimeException exception) {
             throw new IOException("Invalid resource pack manifest", exception);

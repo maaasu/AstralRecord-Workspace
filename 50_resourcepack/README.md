@@ -392,6 +392,12 @@ RPG Plugin の `resourcePack.bedrockNamePrefixes` は、Velocity の Floodgate �
 
 Bedrock Title factory はGeyserの先頭 `§r` を除いた `arcd1:b:0..10` / `arcd1:d:0..10` の完全一致だけを画像表示し、その他のTitleはバニラ定義をそのまま継承する。専用音は `astralrecord:challenge.countdown.{tick,three,two,one,start}`。各秒をサーバーから独立送信し、中断時は停止する。
 
+### Java版の挑戦開始と地図
+
+Java配布パックの `challenge-entry-version.txt` が `1` の場合、`challengeEntry: "1"` の互換情報を使います。既存の挑戦カウントとダンジョン生成の互換情報も揃い、パックの適用に成功した接続で、新しい石造札を表示します。ダンジョンでは残り10〜4秒で実際の区画と通路が現れ、3秒で両脇の封印が点灯し、完成図を1秒まで表示します。0秒は `ENTER` を表示します。ボス戦では冠紋と `ENGAGE` を表示します。地図が未準備の秒は同じ位置に数字と挑戦名を表示し、準備できた地図は次の通知から加わります。
+
+`python scripts/generate-challenge-entry.py --check` はPillowで描画素材の再生成結果を照合します。`--glyphs <地図のJSON文字列配列> --preview <PNGまたはGIF>` でJava版の320×240 GUIに配置した進行を描画します。地図のJSONは「ダンジョン生成カットイン」節と同じ形式です。`--boss` でボス戦、`--name <挑戦名>` で名前、`--seconds 10 4 3 1 0` で確認したい秒、`--pack <Java ZIP>` で配布版素材を指定できます。
+
 ## ダンジョン生成カットイン
 
 Java 版の対応パックでは、ダンジョン参加時に坑道の石門と探索卓を表示します。計画された X/Z 座標と通路の中心線を探索卓に縮約し、角灯が点る中で入口から石畳と部屋が現れます。方形・円形の区画とボス部屋の封印扉を描き分けています。フォントは `astralrecord:dungeon_generation`、互換版は `dungeon-generation-version.txt` の `1` です。

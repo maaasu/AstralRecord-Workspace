@@ -79,6 +79,7 @@ public final class PlayerRegionService {
     /**
      * ワールド移動後の地域をワールド種別の既定値へ更新します。
      * 既存のワールド移動タイトルと競合しないよう、地域タイトルは遅延して表示します。
+     * 挑戦インスタンスへの移動では保留中の表示を解除し、地域とレベルだけを同期します。
      * 遅延中にスポナー地域へ切り替わった場合は、その最終地域だけを表示します。
      * 既定のオーバーワールド地域と、同じプレイヤーに表示してから60秒未満の地域は表示しません。
      *
@@ -87,19 +88,24 @@ public final class PlayerRegionService {
     public void handleWorldChange(@NotNull AstPlayer astPlayer) {
         UUID playerId = astPlayer.getBukkit().getUniqueId();
         cancelPendingTitle(playerId);
-        String region = resolveDefaultRegion(astPlayer.getBukkit().getWorld());
+        World destination = astPlayer.getBukkit().getWorld();
+        String region = resolveDefaultRegion(destination);
         astPlayer.setCurrentRegionLevel(0);
-        if (!setCurrentRegion(astPlayer, region)) {
+        if (!setCurrentRegion(astPlayer, region) || worldService.isChallengeInstance(destination)) {
             return;
         }
 
         BukkitTask task = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             pendingWorldChangeTitles.remove(playerId);
             AstPlayer current = AstPlayerCache.get(playerId);
-            if (current == null || !current.getBukkit().isOnline() || current.getCurrentRegion() == null) {
+            if (current == null || !current.getBukkit().isOnline()
+                    || worldService.isChallengeInstance(current.getBukkit().getWorld())) {
                 return;
             }
-            displayRegionTitleIfAllowed(current.getBukkit(), current.getCurrentRegion());
+            String currentRegion = current.getCurrentRegion();
+            if (currentRegion != null) {
+                displayRegionTitleIfAllowed(current.getBukkit(), currentRegion);
+            }
         }, WORLD_CHANGE_TITLE_DELAY_TICKS);
         pendingWorldChangeTitles.put(playerId, task);
     }
