@@ -534,7 +534,7 @@ public final class QuestService {
             return false;
         }
         int maxActive = maxActiveQuests(player);
-        if (state.activeQuests().size() >= maxActive) {
+        if (state.countActiveQuests(quests.keySet()) >= maxActive) {
             send(player, PlayerMsgId.P_6601);
             return false;
         }
@@ -549,7 +549,7 @@ public final class QuestService {
             synchronized (this) {
                 QuestPlayerState current = states.get(accountId);
                 if (current != state || current.activeQuests().containsKey(quest.id())
-                    || current.activeQuests().size() >= maxActive) {
+                    || current.countActiveQuests(quests.keySet()) >= maxActive) {
                     throw new QuestAcceptRejectedException(false);
                 }
                 questBefore = captureQuestMutation(accountId, current);

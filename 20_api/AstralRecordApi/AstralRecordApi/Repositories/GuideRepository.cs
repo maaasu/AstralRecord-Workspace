@@ -8,7 +8,8 @@ namespace AstralRecordApi.Repositories;
 public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
 {
     private const string MasterTypeGuide = "guide";
-    private const string ChapterOneId = "beginner_onboarding";
+    internal const string ChapterOneId = "beginner_onboarding";
+    private const string ChapterTwoId = "beginner_grassboar_hunt";
 
     private static readonly string[] ChapterOneSteps =
     [
@@ -16,15 +17,20 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         "buy_starter_weapon", "equip_starter_weapon", "defeat_grassboar",
     ];
 
-    public IReadOnlyList<GuideResponse> GetAll()
-    {
-        var chapter = GetById(ChapterOneId);
-        return chapter is null ? [] : [chapter];
-    }
+    private static readonly string[] ChapterTwoSteps = ["accept_grassboar_quest", "report_grassboar_quest"];
+
+    public IReadOnlyList<GuideResponse> GetAll() =>
+        new[] { GetById(ChapterOneId), GetById(ChapterTwoId) }.OfType<GuideResponse>().ToArray();
 
     public GuideResponse? GetById(string guideId)
     {
-        if (guideId != ChapterOneId) return null;
+        var expectedSteps = guideId switch
+        {
+            ChapterOneId => ChapterOneSteps,
+            ChapterTwoId => ChapterTwoSteps,
+            _ => null,
+        };
+        if (expectedSteps is null) return null;
 
         var payload = dbContext.Entries
             .AsNoTracking()
@@ -35,7 +41,8 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
             .FirstOrDefault();
 
         var chapter = payload is null ? null : MasterDataPayloadJson.Deserialize<GuideResponse>(payload);
-        return chapter is { SchemaVersion: 3, Id: ChapterOneId }
-            && chapter.Steps.Select(step => step.Id).SequenceEqual(ChapterOneSteps) ? chapter : null;
+        return chapter is { SchemaVersion: 3, Steps: not null }
+            && chapter.Id == guideId
+            && chapter.Steps.Select(step => step.Id).SequenceEqual(expectedSteps) ? chapter : null;
     }
 }

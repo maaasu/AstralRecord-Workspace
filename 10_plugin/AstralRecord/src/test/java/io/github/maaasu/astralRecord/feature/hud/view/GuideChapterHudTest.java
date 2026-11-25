@@ -22,6 +22,8 @@ class GuideChapterHudTest {
             new Row(Kind.GUIDE_CONTINUATION, "バンドルをホットバーへ", "", -1)), rows);
         assertTrue(QuestHudGlyphs.guideRows("章", -1, 6, 1, "操作").isEmpty());
         assertTrue(QuestHudGlyphs.guideRows("章", 6, 6, 6, "操作").isEmpty());
+        var nextChapter = QuestHudGlyphs.guideRows(2, "章", 1, 2, 2, "操作", QuestHudGlyphs.Format.CHAPTER_V3);
+        assertEquals(new Row(Kind.GUIDE_TITLE, "第2章 章", "1/2", -1), nextChapter.getFirst());
     }
 
     @Test

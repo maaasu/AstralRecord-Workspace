@@ -540,6 +540,10 @@ public enum PlayerMsgId {
     P_5185(5185),
     P_5186(5186),
     P_5187(5187),
+    /** 第1章完了後の第2章案内。 */
+    P_5188(5188),
+    /** NPC が案内可能な別ワールドにいる時の案内。 */
+    P_5189(5189),
     // endregion
 
     // region /feature/guide/completion-reward 5220-5229

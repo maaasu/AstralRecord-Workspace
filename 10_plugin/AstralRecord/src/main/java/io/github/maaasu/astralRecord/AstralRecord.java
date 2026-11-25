@@ -1978,7 +1978,7 @@ public final class AstralRecord extends JavaPlugin {
             this, guideService, inventorySaveCoordinator,
             new GuideCompletionRewardRepository(), playerMessageService
         );
-        guideService.setAllGuidesCompletedListener(player ->
+        guideService.setFirstChapterRewardListener(player ->
             guideCompletionRewardService.refresh(player.getBukkit(), true, () -> { })
         );
         teleporterService.setTeleportSuccessListener((player, waystoneId) ->

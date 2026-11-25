@@ -144,12 +144,13 @@ public final class PlayerGuiRenderContextFactory {
     private @NotNull GuideMenuStatus guideMenuStatus(@NotNull UUID accountId) {
         if (guideService == null || !guideService.isProgressLoaded(accountId)) return GuideMenuStatus.UNKNOWN;
         if (guideService.getAll().isEmpty()) return GuideMenuStatus.NO_GUIDES;
+        if (guideCompletionRewardService != null && guideCompletionRewardService.canClaim(accountId)) {
+            return GuideMenuStatus.REWARD_CLAIMABLE;
+        }
         if (guideService.hasIncompleteGuide(accountId)) return GuideMenuStatus.INCOMPLETE;
-        if (guideCompletionRewardService == null) return GuideMenuStatus.REWARD_UNCONFIRMED;
-        if (guideCompletionRewardService.canClaim(accountId)) return GuideMenuStatus.REWARD_CLAIMABLE;
-        var status = guideCompletionRewardService.getCachedStatus(accountId);
+        var status = guideCompletionRewardService == null ? null : guideCompletionRewardService.getCachedStatus(accountId);
+        if (status != null && status.claimed()) return GuideMenuStatus.REWARD_CLAIMED;
         if (status == null) return GuideMenuStatus.REWARD_UNCONFIRMED;
-        if (status.claimed()) return GuideMenuStatus.REWARD_CLAIMED;
         return status.configured() ? GuideMenuStatus.REWARD_UNCONFIRMED : GuideMenuStatus.COMPLETED;
     }
 

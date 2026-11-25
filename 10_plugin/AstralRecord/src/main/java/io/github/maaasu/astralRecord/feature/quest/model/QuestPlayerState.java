@@ -4,6 +4,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class QuestPlayerState {
@@ -42,6 +43,16 @@ public final class QuestPlayerState {
 
     public @NotNull Map<String, QuestProgress> activeQuests() {
         return activeQuests;
+    }
+
+    /**
+     * 現在公開されている受領中クエストだけを受領枠として数えます。
+     *
+     * @param publishedQuestIds 公開中のクエストID
+     * @return 受領枠を使うクエスト数
+     */
+    public long countActiveQuests(@NotNull Set<String> publishedQuestIds) {
+        return activeQuests.keySet().stream().filter(publishedQuestIds::contains).count();
     }
 
     public @NotNull Map<String, Long> completedAt() {

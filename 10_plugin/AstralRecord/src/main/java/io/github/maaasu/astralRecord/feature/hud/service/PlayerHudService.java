@@ -1,6 +1,7 @@
 package io.github.maaasu.astralRecord.feature.hud.service;
 
 import io.github.maaasu.astralRecord.AstralRecord;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
 import io.github.maaasu.astralRecord.feature.hud.model.QuestHudLayout;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
@@ -10,7 +11,6 @@ import io.github.maaasu.astralRecord.feature.hud.view.PlayerHudView;
 import io.github.maaasu.astralRecord.feature.hud.view.QuestHudGlyphs;
 import io.github.maaasu.astralRecord.feature.quest.service.QuestService;
 import io.github.maaasu.astralRecord.feature.hud.view.ProfileHudText;
-import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.feature.resourcepack.service.ResourcePackService;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
@@ -159,6 +159,7 @@ public class PlayerHudService {
         bedrockQuestHudSender = sender;
     }
 
+    /** 第1章、または第1章クリア後は第2章の次の操作を描画します。 */
     private List<QuestHudLayout.Row> visibleGuideRows(@Nullable AstPlayer player, QuestHudGlyphs.Format format) {
         if (guideService == null || player == null || player.isBedrock() || player.getBukkit().isDead()
             || !player.getAccount().getMode().shouldProcessGameplay() || !guideService.isGuideDisplayEnabled(player)
@@ -166,19 +167,27 @@ public class PlayerHudService {
             || (dungeonService != null && dungeonService.isDungeonWorld(player.getBukkit().getWorld()))) return List.of();
         UUID account = player.getAccount().getUuid();
         String stepId = guideService.tutorialStep(account);
+        int chapterNumber = 1;
+        var chapter = guideService.getById(GuideEntry.FIRST_CHAPTER_ID);
         if (stepId == null) {
-            return !guideService.isInitialGuideOpened(account) && guideService.tutorialCompletedStepCount(account) == 6
-                ? List.of(guideCommandRow()) : List.of();
+            if (!guideService.isFirstChapterCompleted(account)) return List.of();
+            chapterNumber = 2;
+            chapter = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
+            var step = chapter == null ? null : guideService.nextIncompleteStep(account, chapter);
+            if (step == null) {
+                return guideService.isInitialGuideOpened(account) ? List.of() : List.of(guideCommandRow());
+            }
+            stepId = step.id();
         }
-        var chapter = guideService.getById(GuideService.INITIAL_GUIDE_ID);
         if (chapter == null) return List.of();
-        int completed = guideService.tutorialCompletedStepCount(account);
+        int completed = guideService.completedStepCount(account, chapter);
         for (int i = 0; i < chapter.steps().size(); i++) {
             var step = chapter.steps().get(i);
             if (!step.id().equals(stepId)) continue;
-            String hint = guideInstruction.apply(player, stepId);
+            String hint = chapterNumber == 1 ? guideInstruction.apply(player, stepId) : null;
             if (hint == null) hint = ColorCodeUtil.toPlainText(guideService.resolveText(step.text()), "");
-            var rows = QuestHudGlyphs.guideRows(ColorCodeUtil.toPlainText(guideService.resolveText(chapter.title()), ""),
+            var rows = QuestHudGlyphs.guideRows(chapterNumber,
+                ColorCodeUtil.toPlainText(guideService.resolveText(chapter.title()), ""),
                 completed, chapter.steps().size(), i + 1, hint, format);
             if (rows.isEmpty() || guideService.isInitialGuideOpened(account)) return rows;
             var withHint = new ArrayList<>(rows);

@@ -873,6 +873,40 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         });
     }
 
+    /** 第2章の現在の手順に設定されたアクションを実行します。 */
+    private void handleSecondChapterClick(Player player, Inventory inventory, int slot, String contentId) {
+        if (slot == GuideScreenView.ALL_GUIDES_SLOT) {
+            GuiSound.SELECT.play(player);
+            switchGuiWithoutInventoryReload(player, () -> menuView.openChapterList(player));
+            return;
+        }
+        if (!menuView.isSecondChapterContentCurrent(player, contentId)) {
+            switchGuiWithoutInventoryReload(player, () -> menuView.openSecondChapterGuide(player));
+            return;
+        }
+        var actionService = plugin.getGuideActionService();
+        if (actionService == null || menuView.secondChapterAction(player, slot, contentId) == null) {
+            GuiSound.DENY.play(player);
+            return;
+        }
+        AstPlayer session = AstPlayerCache.get(player);
+        UUID accountId = session == null ? null : session.getAccount().getUuid();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline() || AstPlayerCache.get(player) != session || accountId == null
+                || !accountId.equals(session.getAccount().getUuid())
+                || player.getOpenInventory().getTopInventory() != inventory) return;
+            var action = menuView.secondChapterAction(player, slot, contentId);
+            if (action == null) {
+                menuView.openSecondChapterGuide(player);
+                return;
+            }
+            GuiSound.SELECT.play(player);
+            player.closeInventory();
+            actionService.execute(player, action);
+        });
+    }
+
+    /** 表示中のガイド一覧または詳細のクリックを処理します。 */
     private void handleGuideClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
         int rawSlot = event.getRawSlot();
         Inventory inventory = event.getView().getTopInventory();
@@ -884,9 +918,21 @@ public class MenuOpenEventHandler extends AbstractEventHandler
 
         if (rawSlot == MenuView.BACK_SLOT) {
             navigateBack(player);
+        } else if (contentId != null && contentId.startsWith(GuideScreenView.SECOND_CHAPTER_PREFIX)) {
+            handleSecondChapterClick(player, inventory, rawSlot, contentId);
         } else if (rawSlot == GuideScreenView.REWARD_SLOT && menuView.canClaimGuideReward(player)) {
             GuiSound.SELECT.play(player);
             menuView.claimGuideReward(player);
+        } else if (GuideScreenView.CHAPTER_LIST.equals(contentId)) {
+            if (rawSlot == GuideScreenView.FIRST_CHAPTER_SLOT) {
+                GuiSound.SELECT.play(player);
+                switchGuiWithoutInventoryReload(player, () -> menuView.openTutorialGuide(player));
+            } else if (rawSlot == GuideScreenView.SECOND_CHAPTER_SLOT) {
+                GuiSound.SELECT.play(player);
+                switchGuiWithoutInventoryReload(player, () -> menuView.openSecondChapterGuide(player));
+            } else {
+                GuiSound.DENY.play(player);
+            }
         } else if (contentId == null && rawSlot == GuideScreenView.TUTORIAL_ACTION_SLOT) {
             GuiSound.SELECT.play(player);
             switchGuiWithoutInventoryReload(player, () -> menuView.openTutorialGuide(player));

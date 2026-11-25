@@ -5,6 +5,9 @@ import io.github.maaasu.astralRecord.feature.currency.view.CurrencyGuiView;
 import io.github.maaasu.astralRecord.feature.account.service.AccountDisplayNameFormatter;
 import io.github.maaasu.astralRecord.feature.buff.model.ActiveBuff;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideAction;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
+import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideCompletionRewardService;
@@ -366,17 +369,80 @@ public class MenuView {
         showChapter(player, true, getTutorialContentId(player));
     }
 
+    /**
+     * 現在のアカウント進行を使って第2章の詳細を開きます。
+     * @param player ガイドを閲覧するプレイヤー
+     */
+    public void openSecondChapterGuide(@NotNull Player player) {
+        AstPlayer astPlayer = AstPlayerCache.get(player);
+        GuideEntry chapter = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
+        if (astPlayer == null || chapter == null || !guideService.isProgressLoaded(astPlayer.getAccount().getUuid())) {
+            openChapterList(player);
+            return;
+        }
+        UUID accountId = astPlayer.getAccount().getUuid();
+        GuideStep next = guideService.nextIncompleteStep(accountId, chapter);
+        String name = ColorCodeUtil.toPlainText(guideService.resolveText(chapter.title()), "チャプター");
+        Inventory inventory = Bukkit.createInventory(
+            new MenuInventoryHolder(MenuScreen.GUIDE, -1, 0, secondChapterContentId(next)), SIZE,
+            Component.text("第2章 " + name, NamedTextColor.GOLD)
+        );
+        guideScreenView.renderSecondChapter(inventory, chapter, guideService, accountId, next);
+        io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
+    }
+
+    /**
+     * 第2章の詳細を開いている時、選択位置で実行できるアクションを返します。
+     * @param player 操作するアカウントのプレイヤー
+     * @param slot 選択位置
+     * @param contentId 画面を開いた時の手順
+     * @return 現在の手順に一致するアクション。手順が変更済みまたはアクションがなければ null
+     */
+    public @Nullable GuideAction secondChapterAction(@NotNull Player player, int slot, @NotNull String contentId) {
+        AstPlayer astPlayer = AstPlayerCache.get(player);
+        GuideEntry chapter = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
+        if (astPlayer == null || chapter == null) return null;
+        GuideStep next = guideService.nextIncompleteStep(astPlayer.getAccount().getUuid(), chapter);
+        if (next == null || !contentId.equals(secondChapterContentId(next))) return null;
+        return slot == GuideScreenView.TUTORIAL_ACTION_SLOT || GuideScreenView.isSecondChapterStepSlot(slot, chapter, next)
+            ? next.action() : null;
+    }
+
+    /**
+     * 表示中の第2章が現在の進行を示しているか確認します。
+     * @param player 進行を確認するプレイヤー
+     * @param contentId 表示中の手順または完了を表す画面 ID
+     * @return 画面と現在の進行が一致すれば true
+     */
+    public boolean isSecondChapterContentCurrent(@NotNull Player player, @NotNull String contentId) {
+        AstPlayer astPlayer = AstPlayerCache.get(player);
+        GuideEntry chapter = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
+        if (astPlayer == null || chapter == null) return false;
+        UUID accountId = astPlayer.getAccount().getUuid();
+        return guideService.isProgressLoaded(accountId)
+            && contentId.equals(secondChapterContentId(guideService.nextIncompleteStep(accountId, chapter)));
+    }
+
+    /** 現在の手順またはクリアを識別する第2章詳細の画面 ID を返します。 */
+    private static String secondChapterContentId(@Nullable GuideStep step) {
+        return step == null ? GuideScreenView.SECOND_CHAPTER_COMPLETE : GuideScreenView.SECOND_CHAPTER_PREFIX + step.id();
+    }
+
+    /** 第1章詳細と、読み込み中を含むガイド一覧の共通表示処理です。 */
     private void showChapter(@NotNull Player player, boolean overview, @NotNull String contentId) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         UUID accountId = astPlayer == null ? null : astPlayer.getAccount().getUuid();
         int completed = guideService.tutorialCompletedStepCount(accountId);
         // 読込・失敗画面は専用のcontentIdを保持し、再試行を通常の章選択と区別します。
-        String holderId = overview && completed >= 0 ? null : contentId;
+        boolean multiChapterList = overview && completed >= 0 && guideService.getById(GuideEntry.SECOND_CHAPTER_ID) != null;
+        String holderId = multiChapterList ? GuideScreenView.CHAPTER_LIST : overview && completed >= 0 ? null : contentId;
+        String title = multiChapterList ? "チャプター一覧"
+            : GuideScreenView.title(overview, contentId, completed, guideService.getById(GuideService.INITIAL_GUIDE_ID));
         Inventory inventory = Bukkit.createInventory(
             new MenuInventoryHolder(MenuScreen.GUIDE, -1, 0, holderId), SIZE,
-            Component.text(GuideScreenView.title(overview, contentId, completed, guideService.getById(GuideService.INITIAL_GUIDE_ID)), NamedTextColor.GOLD)
+            Component.text(title, NamedTextColor.GOLD)
         );
-        drawChapter(inventory, overview, accountId, contentId, completed);
+        drawChapter(inventory, overview, multiChapterList, accountId, contentId, completed);
         io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory, () -> {
             if (completed >= 0 && !GuideScreenView.TUTORIAL_LOADING.equals(contentId)
                 && !GuideScreenView.TUTORIAL_LOAD_FAILED.equals(contentId) && !GuideScreenView.TUTORIAL_UNAVAILABLE.equals(contentId)
@@ -395,9 +461,19 @@ public class MenuView {
         });
     }
 
-    private void drawChapter(Inventory inventory, boolean overview, UUID accountId, String contentId, int completed) {
-        guideScreenView.renderChapter(inventory, overview, contentId, guideService.getById(GuideService.INITIAL_GUIDE_ID),
-            guideService, accountId, completed, completed == 6 && completionRewardService.canClaim(accountId));
+    /** 第1章またはチャプター一覧を描画し、第1章の宝箱を反映します。 */
+    private void drawChapter(Inventory inventory, boolean overview, boolean multiChapterList,
+                             UUID accountId, String contentId, int completed) {
+        GuideEntry first = guideService.getById(GuideService.INITIAL_GUIDE_ID);
+        boolean rewardClaimable = completed == 6 && completionRewardService.canClaim(accountId);
+        if (multiChapterList) {
+            GuideEntry second = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
+            if (first != null && second != null && accountId != null) {
+                guideScreenView.renderChapterList(inventory, first, second, guideService, accountId, rewardClaimable);
+                return;
+            }
+        }
+        guideScreenView.renderChapter(inventory, overview, contentId, first, guideService, accountId, completed, rewardClaimable);
     }
 
     private void refreshChapterAfterLoad(@NotNull Player player, @NotNull Inventory inventory, boolean overview) {
@@ -439,8 +515,9 @@ public class MenuView {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         if (astPlayer == null) return;
         UUID accountId = astPlayer.getAccount().getUuid();
-        drawChapter(inventory, holder.contentId() == null, accountId, getTutorialContentId(player),
-            guideService.tutorialCompletedStepCount(accountId));
+        boolean multiChapterList = GuideScreenView.CHAPTER_LIST.equals(holder.contentId());
+        drawChapter(inventory, holder.contentId() == null || multiChapterList, multiChapterList, accountId,
+            getTutorialContentId(player), guideService.tutorialCompletedStepCount(accountId));
     }
 
     public void openTrash(@NotNull Player player, @NotNull List<ItemStack> trashItems, int pageIndex) {

@@ -5,6 +5,7 @@ import io.github.maaasu.astralRecord.feature.quest.model.QuestProgress;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -77,6 +78,17 @@ class QuestServicePersistenceTest {
         assertNotNull(loaded);
         assertEquals(1, loads.get());
         assertNull(loaded.activeQuests().get("alpha"));
+    }
+
+    /** 廃止クエストの履歴が残っていても受領枠を消費しない。 */
+    @Test
+    void retiredQuestsDoNotUseActiveSlots() {
+        QuestPlayerState state = emptyState(UUID.randomUUID());
+        state.activeQuests().put("retired", new QuestProgress("retired", 1L, null, Map.of(), false));
+        state.activeQuests().put("published", new QuestProgress("published", 2L, null, Map.of(), false));
+
+        assertEquals(1, state.countActiveQuests(Set.of("published", "available")));
+        assertNotNull(state.activeQuests().get("retired"));
     }
 
     private static QuestPlayerState emptyState(UUID accountId) {
