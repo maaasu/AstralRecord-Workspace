@@ -9,6 +9,7 @@ import net.kyori.adventure.title.Title;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import java.time.Duration;
 import java.util.UUID;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -80,23 +81,30 @@ class ChallengeCountdownPresentationTest {
         assertEquals(Key.key("astralrecord:challenge_entry"), title.title().font());
         assertEquals(map.font(Key.key("astralrecord:challenge_entry_map")), title.title().children().get(1));
         assertEquals(Key.key("astralrecord:challenge_countdown_name"), title.subtitle().font());
+        assertEquals(Duration.ZERO, title.times().fadeIn());
+        assertEquals(Duration.ofMillis(2750), title.times().stay());
         verify(player, times(1)).playSound(any(Location.class), eq("astralrecord:challenge.countdown.three"),
                 eq(SoundCategory.PLAYERS), eq(.8F), eq(1F));
+        ChallengeCountdownPresentation.clear(player);
+        verify(player, times(1)).clearTitle();
 
         clearInvocations(player);
         ChallengeCountdownPresentation.show(player, "石の遺跡", false, 3, true, false, true, null);
         verify(player).showTitle(shown.capture());
         assertEquals(Key.key("astralrecord:challenge_countdown"), shown.getValue().title().font());
+        assertEquals(Duration.ofSeconds(1), shown.getValue().times().stay());
 
         clearInvocations(player);
         ChallengeCountdownPresentation.show(player, "石の遺跡", false, 3, true, false, false, map);
         verify(player).showTitle(shown.capture());
         assertEquals(Key.key("astralrecord:challenge_countdown"), shown.getValue().title().font());
+        assertEquals(Duration.ofSeconds(1), shown.getValue().times().stay());
 
         clearInvocations(player);
         ChallengeCountdownPresentation.show(player, "石の遺跡", false, 3, false, true, false, map);
         verify(player).showTitle(shown.capture());
         assertEquals("arcd1:d:3", PlainTextComponentSerializer.plainText().serialize(shown.getValue().title()));
+        assertEquals(Duration.ofSeconds(1), shown.getValue().times().stay());
         ChallengeCountdownPresentation.clear(player);
     }
 
@@ -122,6 +130,7 @@ class ChallengeCountdownPresentationTest {
         assertEquals(Key.key("astralrecord:challenge_entry"), shown.getValue().title().font());
         assertEquals(1, shown.getValue().title().children().size());
         assertEquals("石の遺跡", PlainTextComponentSerializer.plainText().serialize(shown.getValue().subtitle()));
+        assertEquals(Duration.ofSeconds(1), shown.getValue().times().stay());
         verify(player, times(1)).playSound(any(Location.class), eq("astralrecord:challenge.countdown.start"),
                 eq(SoundCategory.PLAYERS), eq(.8F), eq(1F));
         ChallengeCountdownPresentation.clear(player);

@@ -39,6 +39,9 @@ public final class ChallengeCountdownPresentation implements Listener {
     private static final Component PLAQUE_RIGHT = Component.text("\uEC32").font(ENTRY_FONT);
     private static final String[] CUES = {"tick", "three", "two", "one", "start"};
     private static final Title.Times TIMES = Title.Times.times(Duration.ZERO, Duration.ofMillis(1000), Duration.ofMillis(150));
+    // 秒通知が遅れたときも札を維持し、通常どおり次の秒のタイトルで上書きする。
+    private static final Title.Times ENTRY_COUNTING_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(2750), Duration.ofMillis(150));
     private static final Map<UUID, Long> VISIBLE_UNTIL = new HashMap<>();
     private static ResourcePackService packs;
     private static ChallengeCountdownPresentation listener;
@@ -96,7 +99,8 @@ public final class ChallengeCountdownPresentation implements Listener {
         Component title;
         Component subtitle = Component.text(normalizedName, color);
         boolean mapReady = mapFrame != null && !Component.empty().equals(mapFrame);
-        if (javaPack && entryPack && (boss || seconds == 0 || mapReady)) {
+        boolean entryVisible = javaPack && entryPack && (boss || seconds == 0 || mapReady);
+        if (entryVisible) {
             title = entryTitle(boss, seconds, mapFrame);
             subtitle = Component.text(fontName(normalizedName), color).font(JAVA_NAME_FONT);
         } else if (javaPack || bedrockPack) {
@@ -114,8 +118,10 @@ public final class ChallengeCountdownPresentation implements Listener {
                     .plainText().serialize(legacyStart), color);
             subtitle = PlayerMsgResource.getComponent((boss ? PlayerMsgId.P_6532 : PlayerMsgId.P_7023).getId());
         }
-        player.showTitle(Title.title(title, subtitle, TIMES));
-        VISIBLE_UNTIL.put(player.getUniqueId(), System.currentTimeMillis() + 1150L);
+        Title.Times times = entryVisible && seconds > 0 ? ENTRY_COUNTING_TIMES : TIMES;
+        player.showTitle(Title.title(title, subtitle, times));
+        long visibleMillis = times.fadeIn().plus(times.stay()).plus(times.fadeOut()).toMillis();
+        VISIBLE_UNTIL.put(player.getUniqueId(), System.currentTimeMillis() + visibleMillis);
         if (javaPack || bedrockPack) {
             String cue = seconds == 0 ? "start" : seconds == 3 ? "three" : seconds == 2 ? "two" : seconds == 1 ? "one" : "tick";
             player.playSound(player.getLocation(), "astralrecord:challenge.countdown." + cue, SoundCategory.PLAYERS, .8F, 1F);
