@@ -1,12 +1,38 @@
 package io.github.maaasu.astralRecord.feature.resourcepack.repository;
 
 import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResourcePackRepositoryTest {
+    @Test
+    void onlyExactJavaCapabilityEnablesDungeonGeneration() throws IOException {
+        JsonObject javaPack = new JsonObject();
+        javaPack.addProperty("sha1", "0123456789abcdef0123456789abcdef01234567");
+        JsonObject bedrock = new JsonObject();
+        bedrock.addProperty("dungeonGeneration", "1");
+        JsonObject manifest = new JsonObject();
+        manifest.add("java", javaPack);
+        manifest.add("bedrock", bedrock);
+
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dungeonGeneration());
+        javaPack.add("dungeonGeneration", JsonNull.INSTANCE);
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dungeonGeneration());
+        javaPack.addProperty("dungeonGeneration", 1);
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dungeonGeneration());
+        javaPack.addProperty("dungeonGeneration", "2");
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dungeonGeneration());
+        javaPack.addProperty("dungeonGeneration", "1");
+        assertTrue(ResourcePackRepository.parseJavaPack(manifest.toString()).dungeonGeneration());
+    }
+
     @Test
     void recognizesOnlySupportedStringVersionsOfLocationHud() {
         assertEquals(0, ResourcePackRepository.locationHudVersion(null));

@@ -65,6 +65,7 @@ public class ResourcePackService {
     private final Set<UUID> readyBedrockSkillEffects = ConcurrentHashMap.newKeySet();
     private final Set<UUID> requestedJavaCombatRewardPlaque = ConcurrentHashMap.newKeySet();
     private final Set<UUID> requestedJavaChallengeCountdown = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> requestedJavaDungeonGeneration = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockChallengeCountdown = ConcurrentHashMap.newKeySet();
     private final Set<UUID> requestedJavaDungeonClearSound = ConcurrentHashMap.newKeySet();
     private final Set<UUID> requestedJavaCampfireRecovery = ConcurrentHashMap.newKeySet();
@@ -123,6 +124,7 @@ public class ResourcePackService {
         requestedJavaCombatRewardPlaque.remove(player.getUniqueId());
         requestedJavaReceptionDisplay.remove(player.getUniqueId());
         requestedJavaChallengeCountdown.remove(player.getUniqueId());
+        requestedJavaDungeonGeneration.remove(player.getUniqueId());
         requestedJavaDungeonClearSound.remove(player.getUniqueId());
         requestedJavaCampfireRecovery.remove(player.getUniqueId());
         if (configProperties.isResourcePackManagedEnabled() && !isBedrock(player.getName())) {
@@ -239,6 +241,7 @@ public class ResourcePackService {
                     if (pack.sunbirdPresentationV2()) requestedSunbirdPresentationV2.add(viewer);
                     player.addResourcePack(MANAGED_JAVA_PACK_ID, url, HexFormat.of().parseHex(pack.sha1()),
                             blankToNull(configProperties.getResourcePackPrompt()), configProperties.isResourcePackForce());
+                    if (pack.dungeonGeneration()) requestedJavaDungeonGeneration.add(viewer);
                     if (!pack.wornHelmetModels().isEmpty()) {
                         requestedJavaWornHelmetModels.put(viewer, pack.wornHelmetModels());
                     }
@@ -324,7 +327,7 @@ public class ResourcePackService {
     }
 
     /**
-     * リソースパックのクライアント側ステータスを処理します。
+     * 現在の接続から届いたリソースパックのステータスを処理します。
      *
      * @param player 通知元プレイヤー
      * @param packId 要求時のパックID
@@ -333,6 +336,7 @@ public class ResourcePackService {
     public void handleStatus(Player player, UUID packId, PlayerResourcePackStatusEvent.Status status) {
         if (MANAGED_JAVA_PACK_ID.equals(packId)) {
             UUID viewer = player.getUniqueId();
+            if (plugin.getServer().getPlayer(viewer) != player) return;
             boolean hadItemTooltips = hasJavaItemTooltips(viewer);
             Set<Integer> previousHelmetModels = wornHelmetModels(viewer);
             switch (status) {
@@ -366,6 +370,7 @@ public class ResourcePackService {
                     requestedJavaCombatRewardPlaque.remove(viewer);
                     requestedJavaReceptionDisplay.remove(viewer);
                     requestedJavaChallengeCountdown.remove(viewer);
+                    requestedJavaDungeonGeneration.remove(viewer);
                     requestedJavaDungeonClearSound.remove(viewer);
                     requestedJavaCampfireRecovery.remove(viewer);
                 }
@@ -839,6 +844,16 @@ public class ResourcePackService {
         return hasManagedJavaPack(playerId) && requestedJavaChallengeCountdown.contains(playerId);
     }
 
+    /**
+     * @param playerId 表示先の接続UUID
+     * @return ダンジョン生成演出v1を含む管理パックの適用に成功したJava版接続ならtrue
+     */
+    public boolean hasJavaDungeonGeneration(UUID playerId) {
+        if (!hasManagedJavaPack(playerId) || !requestedJavaDungeonGeneration.contains(playerId)) return false;
+        var astPlayer = AstPlayerCache.get(playerId);
+        return astPlayer == null || !astPlayer.isBedrock();
+    }
+
     /** @param playerId 閲覧者UUID @return 現在の統合版接続が挑戦演出v1に対応する場合true */
     public boolean hasBedrockChallengeCountdown(UUID playerId) {
         return readyBedrockChallengeCountdown.contains(playerId);
@@ -974,6 +989,7 @@ public class ResourcePackService {
         requestedJavaCombatRewardPlaque.remove(playerId);
         requestedJavaReceptionDisplay.remove(playerId);
         requestedJavaChallengeCountdown.remove(playerId);
+        requestedJavaDungeonGeneration.remove(playerId);
         requestedJavaDungeonClearSound.remove(playerId);
         requestedJavaCampfireRecovery.remove(playerId);
         readyBedrockCombatRewardPlaque.remove(playerId);

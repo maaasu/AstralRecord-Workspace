@@ -427,6 +427,7 @@ function Publish-ResourcePacks {
     $combatRewardPlaque = $null
     $receptionDisplay = $null
     $challengeCountdown = $null
+    $dungeonGeneration = $null
     $dungeonClearSound = $null
     $campfireRecovery = $null
     $profileHud = $null
@@ -479,6 +480,21 @@ function Publish-ResourcePacks {
             }
         }
 
+        $generationEntry = $archive.GetEntry('dungeon-generation-version.txt')
+        if ($null -ne $generationEntry) {
+            if ($generationEntry.Length -ne 1) { throw 'Invalid dungeon generation version marker.' }
+            $reader = [IO.StreamReader]::new($generationEntry.Open())
+            try { $dungeonGeneration = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($dungeonGeneration -cne '1') { throw 'Unsupported dungeon generation version.' }
+            foreach ($path in @(
+                'assets/astralrecord/font/dungeon_generation.json'
+                'assets/astralrecord/textures/font/dungeon_generation_board.png'
+                'assets/astralrecord/textures/font/dungeon_generation_tiles.png'
+            )) {
+                $entry = $archive.GetEntry($path)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing dungeon generation asset in Java pack: $path" }
+            }
+        }
         $countdownEntry = $archive.GetEntry('challenge-countdown-version.txt')
         $dungeonClearEntry = $archive.GetEntry('dungeon-clear-sound-version.txt')
         if ($null -ne $dungeonClearEntry) {
@@ -1040,6 +1056,7 @@ function Publish-ResourcePacks {
         $javaManifest.combatRewardPlaque = $combatRewardPlaque
     }
     if ($null -ne $challengeCountdown) { $javaManifest.challengeCountdown = $challengeCountdown }
+    if ($null -ne $dungeonGeneration) { $javaManifest.dungeonGeneration = $dungeonGeneration }
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
     if ($null -ne $receptionDisplay) {
