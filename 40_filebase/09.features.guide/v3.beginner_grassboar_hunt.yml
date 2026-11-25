@@ -21,7 +21,7 @@ steps:
       type: QUEST_ACCEPTED
       targetId: arneria_grassboar_hunt
   - id: report_grassboar_quest
-    text: "&f村長マルクスに報告する"
+    text: "&fグラスボアを10体倒して報告する"
     details:
       - "&7アルネリア始まりの島で&eグラスボア&7を10体倒す。"
       - "&7残りの討伐数はクエストの進捗で確認する。"
