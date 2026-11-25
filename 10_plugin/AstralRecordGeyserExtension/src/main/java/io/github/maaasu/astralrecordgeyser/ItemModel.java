@@ -8,13 +8,17 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomItemsEvent;
@@ -30,11 +34,16 @@ record ItemModel(String id, String baseItem, int customModelData, boolean genera
     private static final String ATLAS = "textures/item_texture.json";
     private static final String HELD_ATTACHABLE = "attachables/trident.entity.json";
     private static final String HELD_CONTROLLERS = "render_controllers/held_weapon.render_controllers.json";
-    private static final int MAX_JSON_BYTES = 64 * 1024;
     private static final int MAX_CATALOG_BYTES = 128 * 1024;
     private static final String PAPER = "minecraft:paper";
     private static final String POTION = "minecraft:potion";
     private static final int MAX_HELD_ASSET_BYTES = 4 * 1024 * 1024;
+    private static final String VALIDATION_LIMITS_RESOURCE = "/bedrock-pack-validation.properties";
+    private static final String ATLAS_LIMIT_KEY = "itemTextureAtlasMaxBytes";
+    private static final Pattern ATLAS_LIMIT_LINE = Pattern.compile(
+        "^[ \\t\\f]*" + ATLAS_LIMIT_KEY + "(?:[ \\t\\f=:]|$)");
+    private static final Pattern ATLAS_LIMIT_ASSIGNMENT = Pattern.compile(
+        "[ \\t\\f]*" + ATLAS_LIMIT_KEY + "[ \\t\\f]*=[ \\t\\f]*([0-9]+)[ \\t\\f]*");
 
     record Catalog(Set<ItemModel> models, Set<Integer> heldWeaponModels) {}
 
@@ -98,7 +107,7 @@ record ItemModel(String id, String baseItem, int customModelData, boolean genera
     }
 
     private static void validateAssets(ZipFile zip, Set<ItemModel> models) throws IOException {
-        var atlas = parseObject(readJson(zip, ATLAS));
+        var atlas = parseObject(readJson(zip, ATLAS, readAtlasLimit()));
         if (!(atlas.get("texture_data") instanceof JsonObject textureData)) {
             throw new IOException("Bedrock item texture atlas has no texture_data object");
         }
@@ -136,8 +145,50 @@ record ItemModel(String id, String baseItem, int customModelData, boolean genera
         return entry != null && !entry.isDirectory() && entry.getSize() > 0;
     }
 
-    private static String readJson(ZipFile zip, String path) throws IOException {
-        return readJson(zip, path, MAX_JSON_BYTES);
+    /**
+     * パック生成時の検証と共通の、アイテムテクスチャ一覧の展開後サイズ上限を読み取ります。
+     *
+     * @return サイズ上限（バイト）
+     * @throws IOException 共通の設定を読み取れないか、上限が不正な場合
+     */
+    private static int readAtlasLimit() throws IOException {
+        var input = ItemModel.class.getResourceAsStream(VALIDATION_LIMITS_RESOURCE);
+        if (input == null) {
+            throw new IOException("Missing Bedrock pack validation resource: " + VALIDATION_LIMITS_RESOURCE);
+        }
+        return readAtlasLimit(input);
+    }
+
+    /**
+     * 共通設定を UTF-8 として読み、先頭の BOM があれば取り除きます。
+     *
+     * @param input 共通設定の入力。読み取り後に閉じます。
+     * @return サイズ上限（バイト）
+     * @throws IOException 設定を読み取れないか、上限が不正な場合
+     */
+    static int readAtlasLimit(InputStream input) throws IOException {
+        String invalidLimit = "Expected one " + ATLAS_LIMIT_KEY + " value between 1 and "
+            + (Integer.MAX_VALUE - 1) + " in " + VALIDATION_LIMITS_RESOURCE;
+        String value = null;
+        try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+            reader.mark(1);
+            if (reader.read() != '\uFEFF') reader.reset();
+            for (String line; (line = reader.readLine()) != null;) {
+                if (!ATLAS_LIMIT_LINE.matcher(line).find()) continue;
+                var assignment = ATLAS_LIMIT_ASSIGNMENT.matcher(line);
+                if (value != null || !assignment.matches()) throw new IOException(invalidLimit);
+                value = assignment.group(1);
+            }
+        }
+
+        int limit;
+        try {
+            limit = Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            throw new IOException(invalidLimit, exception);
+        }
+        if (limit <= 0 || limit == Integer.MAX_VALUE) throw new IOException(invalidLimit);
+        return limit;
     }
 
     private static String readJson(ZipFile zip, String path, int maxBytes) throws IOException {

@@ -875,6 +875,36 @@ $clearSoundVersion = $utf8.GetBytes('1')
 $java.Add('dungeon-clear-sound-version.txt', $clearSoundVersion)
 $bedrock.Add('dungeon-clear-sound-version.txt', $clearSoundVersion)
 
+$validationLimitsPath = Join-Path $root '../10_plugin/AstralRecordGeyserExtension/src/main/resources/bedrock-pack-validation.properties'
+if (-not (Test-Path -LiteralPath $validationLimitsPath -PathType Leaf)) {
+    throw "Missing Geyser resource pack validation limits: $validationLimitsPath"
+}
+$limitsEncoding = [System.Text.UTF8Encoding]::new($false, $true)
+try {
+    $validationLimits = $limitsEncoding.GetString([IO.File]::ReadAllBytes($validationLimitsPath))
+}
+catch {
+    throw "Cannot read Geyser resource pack validation limits as UTF-8 from ${validationLimitsPath}: $($_.Exception.Message)"
+}
+if ($validationLimits.StartsWith([string][char] 0xFEFF, [StringComparison]::Ordinal)) {
+    $validationLimits = $validationLimits.Substring(1)
+}
+$atlasLimitLines = @($validationLimits -split '\r\n?|\n' |
+    Where-Object { $_ -cmatch '^[ \t\f]*itemTextureAtlasMaxBytes(?:[ \t\f=:]|$)' })
+$atlasMaxBytes = 0
+if ($atlasLimitLines.Count -ne 1 -or $atlasLimitLines[0] -cnotmatch '^[ \t\f]*itemTextureAtlasMaxBytes[ \t\f]*=[ \t\f]*([0-9]+)[ \t\f]*$' -or
+    -not [int]::TryParse($Matches[1], [ref] $atlasMaxBytes) -or $atlasMaxBytes -le 0 -or $atlasMaxBytes -eq [int]::MaxValue) {
+    throw "Expected one itemTextureAtlasMaxBytes value between 1 and $([int]::MaxValue - 1) in $validationLimitsPath"
+}
+$atlasPath = 'textures/item_texture.json'
+$atlasSize = $bedrock[$atlasPath].Length
+if ($atlasSize -eq 0) {
+    throw "Missing or empty Bedrock pack entry: $atlasPath"
+}
+if ($atlasSize -gt $atlasMaxBytes) {
+    throw "Bedrock pack entry ${atlasPath} is $atlasSize bytes, exceeding the Geyser validation limit of $atlasMaxBytes bytes."
+}
+
 # Include the template and file names in the fingerprint. Any distributed
 # Bedrock asset change results in a new pack ID, bypassing client pack caching.
 $sha256 = [System.Security.Cryptography.SHA256]::Create()

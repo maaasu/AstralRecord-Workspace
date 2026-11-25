@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +29,19 @@ class ItemModelTest {
           {"id":"nox_sword","base_item":"minecraft:wooden_sword","custom_model_data":21001}
         ]}
         """;
+    private static final String ATLAS_PATH = "textures/item_texture.json";
+    private static final Map<String, String> COMPLETE_PACK = Map.of(
+        "manifest.json", "{}",
+        "astralrecord_item_models.json", CATALOG,
+        ATLAS_PATH, """
+            {"texture_data":{"astralrecord.nox_sword":{"textures":"textures/items/nox_sword"}}}
+            """,
+        "attachables/nox_sword.json", "{}",
+        "models/entity/items/nox_sword.geo.json", "{}",
+        "animations/nox_sword.animation.json", "{}",
+        "textures/entity/items/nox_sword.png", "texture",
+        "textures/items/nox_sword.png", "icon"
+    );
 
     @Test
     void readsCatalogAndRejectsAmbiguousOrInexactSelectors() throws IOException {
@@ -110,38 +124,71 @@ class ItemModelTest {
 
     @Test
     void acceptsCompletePacksAndRejectsMissingAssets(@TempDir Path directory) throws IOException {
-        String atlas = """
-            {"texture_data":{"astralrecord.nox_sword":{"textures":"textures/items/nox_sword"}}}
-            """;
-        var entries = Map.of(
-            "manifest.json", "{}",
-            "astralrecord_item_models.json", CATALOG,
-            "textures/item_texture.json", atlas,
-            "attachables/nox_sword.json", "{}",
-            "models/entity/items/nox_sword.geo.json", "{}",
-            "animations/nox_sword.animation.json", "{}",
-            "textures/entity/items/nox_sword.png", "texture",
-            "textures/items/nox_sword.png", "icon"
-        );
         Path pack = directory.resolve("test.mcpack");
-        writePack(pack, entries);
+        writePack(pack, COMPLETE_PACK);
         try (var zip = new ZipFile(pack.toFile())) {
             assertEquals(Set.of(new ItemModel("nox_sword", "minecraft:wooden_sword", 21001)), ItemModel.read(zip).models());
         }
-        for (String path : entries.keySet()) {
+        for (String path : COMPLETE_PACK.keySet()) {
             if (path.equals("manifest.json") || path.equals("astralrecord_item_models.json")) continue;
-            var incomplete = new HashMap<>(entries);
+            var incomplete = new HashMap<>(COMPLETE_PACK);
             incomplete.remove(path);
             writePack(pack, incomplete);
             try (var zip = new ZipFile(pack.toFile())) {
                 assertThrows(IOException.class, () -> ItemModel.read(zip), path);
             }
         }
-        var wrongAtlas = new HashMap<>(entries);
-        wrongAtlas.put("textures/item_texture.json", atlas.replace("textures/items/nox_sword", "textures/items/other"));
+        var wrongAtlas = new HashMap<>(COMPLETE_PACK);
+        wrongAtlas.put(ATLAS_PATH, COMPLETE_PACK.get(ATLAS_PATH).replace("textures/items/nox_sword", "textures/items/other"));
         writePack(pack, wrongAtlas);
         try (var zip = new ZipFile(pack.toFile())) {
             assertThrows(IOException.class, () -> ItemModel.read(zip));
+        }
+    }
+
+    @Test
+    void acceptsPreviouslyRejectedAtlasAndEnforcesExpandedByteLimit(@TempDir Path directory) throws IOException {
+        Path pack = directory.resolve("atlas-limit.mcpack");
+        var entries = new HashMap<>(COMPLETE_PACK);
+        String atlas = entries.get(ATLAS_PATH);
+        int originalSize = atlas.getBytes(StandardCharsets.UTF_8).length;
+        int maxBytes = 131_072;
+
+        // 65,842バイトは旧上限で配布に失敗した実パックの展開後サイズです。
+        for (int size : List.of(65_842, maxBytes)) {
+            entries.put(ATLAS_PATH, atlas + " ".repeat(size - originalSize));
+            writePack(pack, entries);
+            try (var zip = new ZipFile(pack.toFile())) {
+                assertEquals(Set.of(new ItemModel("nox_sword", "minecraft:wooden_sword", 21001)),
+                    ItemModel.read(zip).models());
+            }
+        }
+
+        entries.put(ATLAS_PATH, atlas + " ".repeat(maxBytes + 1 - originalSize));
+        writePack(pack, entries);
+        try (var zip = new ZipFile(pack.toFile())) {
+            var failure = assertThrows(IOException.class, () -> ItemModel.read(zip));
+            assertEquals("Bedrock pack JSON is too large: " + ATLAS_PATH, failure.getMessage());
+        }
+    }
+
+    @Test
+    void readsOneUtf8AtlasLimitWithOptionalBom() throws IOException {
+        String assignment = "itemTextureAtlasMaxBytes = 131072\t";
+        for (String prefix : List.of("", "\uFEFF")) {
+            byte[] input = (prefix + "# 展開後のサイズ上限\r\n\r\n  " + assignment + "\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+            assertEquals(131_072, ItemModel.readAtlasLimit(new ByteArrayInputStream(input)));
+        }
+        for (String invalid : List.of(
+            "# 上限が未定義",
+            assignment + "\n" + assignment,
+            "itemTextureAtlasMaxBytes: 131072",
+            "itemTextureAtlasMaxBytes=0",
+            "itemTextureAtlasMaxBytes=2147483647"
+        )) {
+            var input = new ByteArrayInputStream(invalid.getBytes(StandardCharsets.UTF_8));
+            assertThrows(IOException.class, () -> ItemModel.readAtlasLimit(input));
         }
     }
 

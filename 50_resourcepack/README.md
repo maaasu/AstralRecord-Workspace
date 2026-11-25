@@ -334,6 +334,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-resourcepack.p
 
 `dist/AstralRecordResourcePack.zip`（Java）と `dist/AstralRecordResourcePack.mcpack`（Bedrock）を生成します。出力先は `-OutputDirectory <dir>` で指定できます。同じ入力ファイルからは同じバイト列を生成し、Bedrock の配布内容が変わるとパック UUID も変わります。生成したアーカイブはコミットしません。
 
+生成した統合版の `textures/item_texture.json` は、[Geyser 拡張と共通の設定](../10_plugin/AstralRecordGeyserExtension/src/main/resources/bedrock-pack-validation.properties) にあるバイト数の上限で検査します。上限を超えると、配布用 ZIP と MCPACK の書き出し前にビルドが停止します。
+
 字形の修正時は `scripts/generate-damage-number-assets.py` を Python で実行し、両版の PNG と関連 JSON を再生成します。通常のパックビルドに Python は不要です。
 
 固定 HUD の原画と Java 版の字形は `scripts/generate-action-ring-hud.py` で再生成します。編集と描画確認には Pillow を使います。 `python scripts/generate-action-ring-hud.py --check --preview <PNGパス>` で生成済みアセットとプレビューを確認できます。従来のワールド表示の輪郭は `scripts/generate-action-ring-assets.py` で再生成します。
