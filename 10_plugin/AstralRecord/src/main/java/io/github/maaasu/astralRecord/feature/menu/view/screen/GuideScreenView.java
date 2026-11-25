@@ -3,6 +3,8 @@ package io.github.maaasu.astralRecord.feature.menu.view.screen;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
+import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
+import io.github.maaasu.astralRecord.infrastructure.util.MaterialNameResolver;
 import io.github.maaasu.astralRecord.shared.gui.GuiResourcePackIcons;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -13,14 +15,21 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
-/** 第1章の一覧・詳細。6つの小枠は表示順、進行度は保存済み手順数を表す。 */
+/** チャプター一覧と詳細の表示を担当します。 */
 public final class GuideScreenView extends BaseMenuScreenView {
     public static final int REWARD_SLOT = 51;
     public static final int TUTORIAL_ACTION_SLOT = 22;
     public static final int ALL_GUIDES_SLOT = 45;
+    public static final int FIRST_CHAPTER_SLOT = 20;
+    public static final int SECOND_CHAPTER_SLOT = 24;
+    public static final String CHAPTER_LIST = "$chapters";
+    public static final String SECOND_CHAPTER_PREFIX = "$chapter2:";
+    public static final String SECOND_CHAPTER_COMPLETE = SECOND_CHAPTER_PREFIX + "complete";
     public static final String TUTORIAL_PREFIX = "$tutorial:";
     public static final String TUTORIAL_LOADING = TUTORIAL_PREFIX + "loading";
     public static final String TUTORIAL_LOAD_FAILED = TUTORIAL_PREFIX + "load_failed";
@@ -89,8 +98,91 @@ public final class GuideScreenView extends BaseMenuScreenView {
                 inventory.setItem(FIRST_STEP_SLOT + i, marker);
             }
         }
+        drawReward(inventory, rewardClaimable);
+    }
+
+    /**
+     * 第1章と第2章が利用可能な場合の一覧を描画します。
+     * @param inventory 一覧インベントリ
+     * @param first 第1章
+     * @param second 第2章
+     * @param service 保存済み手順と参照テキストを解決するサービス
+     * @param accountId 表示対象のアカウント ID
+     * @param rewardClaimable 第1章の報酬を請求できる場合は true
+     */
+    public void renderChapterList(Inventory inventory, GuideEntry first, GuideEntry second,
+                                  GuideService service, UUID accountId, boolean rewardClaimable) {
+        inventory.clear();
+        inventory.setItem(BACK_SLOT, backItem());
+        inventory.setItem(FIRST_CHAPTER_SLOT, chapterBook(1, first, service, accountId, "選ぶと手順を表示"));
+        inventory.setItem(SECOND_CHAPTER_SLOT, chapterBook(2, second, service, accountId, "選ぶと手順を表示"));
+        drawReward(inventory, rewardClaimable);
+    }
+
+    /**
+     * 第2章の詳細と、その時点の案内アクションを描画します。
+     * @param inventory 詳細インベントリ
+     * @param chapter 第2章
+     * @param service 保存済み手順と参照テキストを解決するサービス
+     * @param accountId 表示対象のアカウント ID
+     * @param next 次の手順。完了時は null
+     */
+    public void renderSecondChapter(Inventory inventory, GuideEntry chapter, GuideService service,
+                                    UUID accountId, @Nullable GuideStep next) {
+        inventory.clear();
+        inventory.setItem(BACK_SLOT, backItem());
+        inventory.setItem(ALL_GUIDES_SLOT, GuiResourcePackIcons.apply(item(
+            Material.KNOWLEDGE_BOOK, "チャプター一覧", NamedTextColor.AQUA, "一覧に戻る"), "guide"));
+        inventory.setItem(SUMMARY_SLOT, chapterBook(2, chapter, service, accountId, null));
+        if (next == null) {
+            inventory.setItem(TUTORIAL_ACTION_SLOT, item(Material.EMERALD, "チャプター完了", NamedTextColor.GREEN));
+        } else {
+            List<Component> details = new ArrayList<>();
+            for (String line : next.details()) {
+                details.add(ColorCodeUtil.toComponent(service.resolveText(line), "", NamedTextColor.GRAY));
+            }
+            if (next.action() != null && !next.action().description().isBlank()) {
+                details.add(ColorCodeUtil.toComponent(service.resolveText(next.action().description()), "", NamedTextColor.AQUA));
+            }
+            inventory.setItem(TUTORIAL_ACTION_SLOT, createItem(Material.COMPASS,
+                ColorCodeUtil.toComponent(service.resolveText(next.text()), "次の手順", NamedTextColor.GOLD), details));
+        }
+        for (int i = 0; i < chapter.steps().size(); i++) {
+            GuideStep step = chapter.steps().get(i);
+            boolean done = service.isStepCompleted(accountId, chapter.id(), step.id());
+            boolean current = step.equals(next);
+            String state = done ? "✓ 完了" : current ? "▶ 現在" : "◇ 今後";
+            String label = ColorCodeUtil.toPlainText(service.resolveText(step.text()), "手順");
+            ItemStack marker = item(done ? Material.LIME_DYE : current ? Material.NETHER_STAR : Material.GRAY_DYE,
+                state + " " + (i + 1) + ". " + label,
+                done ? NamedTextColor.GREEN : current ? NamedTextColor.GOLD : NamedTextColor.GRAY);
+            marker.setAmount(i + 1);
+            inventory.setItem(FIRST_STEP_SLOT + i, marker);
+        }
+    }
+
+    /** 章名、マスターの説明と保存済みの進行度を一覧と詳細で共通表示します。 */
+    private ItemStack chapterBook(int number, GuideEntry chapter, GuideService service, UUID accountId,
+                                  @Nullable String hint) {
+        String chapterName = ColorCodeUtil.toPlainText(service.resolveText(chapter.title()), "チャプター");
+        int completed = service.completedStepCount(accountId, chapter);
+        int total = chapter.steps().size();
+        List<Component> lore = new ArrayList<>();
+        if (chapter.summary() != null && !chapter.summary().isBlank()) {
+            lore.add(ColorCodeUtil.toComponent(service.resolveText(chapter.summary()), "", NamedTextColor.GRAY));
+        }
+        lore.add(Component.text(completed == total ? "チャプター完了" : "達成した手順 " + completed + "/" + total,
+            completed == total ? NamedTextColor.GREEN : NamedTextColor.GRAY));
+        if (hint != null) lore.add(Component.text(hint, NamedTextColor.GRAY));
+        Material icon = MaterialNameResolver.match(chapter.iconMaterial());
+        return createItem(icon == null ? Material.WRITABLE_BOOK : icon,
+            Component.text("第" + number + "章 " + chapterName, NamedTextColor.GOLD, TextDecoration.BOLD), lore);
+    }
+
+    /** 第1章報酬の受取ボタンを表示します。 */
+    private void drawReward(Inventory inventory, boolean rewardClaimable) {
         if (rewardClaimable) {
-            inventory.setItem(REWARD_SLOT, item(Material.CHEST, "達成報酬を受け取る",
+            inventory.setItem(REWARD_SLOT, item(Material.CHEST, "第1章の達成報酬を受け取る",
                 NamedTextColor.GOLD, "選ぶと報酬がメールに届きます"));
         }
     }
@@ -103,7 +195,8 @@ public final class GuideScreenView extends BaseMenuScreenView {
      * @return 対応する操作スロット番号。割り当てがない場合は元の番号
      */
     public static int panelControlSlot(int rawSlot, @Nullable String contentId) {
-        if (rawSlot < 0 || rawSlot >= SIZE) return rawSlot;
+        if (rawSlot < 0 || rawSlot >= SIZE || CHAPTER_LIST.equals(contentId)
+            || (contentId != null && contentId.startsWith(SECOND_CHAPTER_PREFIX))) return rawSlot;
         boolean overview = contentId == null;
         if (!overview && (TUTORIAL_LOADING.equals(contentId) || TUTORIAL_LOAD_FAILED.equals(contentId)
             || TUTORIAL_UNAVAILABLE.equals(contentId))) return rawSlot;
@@ -119,6 +212,18 @@ public final class GuideScreenView extends BaseMenuScreenView {
         int index = slot - FIRST_STEP_SLOT;
         return chapter != null && index >= 0 && index < chapter.steps().size()
             && contentId.equals(TUTORIAL_PREFIX + chapter.steps().get(index).id());
+    }
+
+    /**
+     * 第2章の選択枠が現在の手順を指しているか判定します。
+     * @param slot 選択されたスロット番号
+     * @param chapter 第2章
+     * @param next 現在の手順
+     * @return 現在の手順を表示する枠の場合 true
+     */
+    public static boolean isSecondChapterStepSlot(int slot, GuideEntry chapter, GuideStep next) {
+        int index = chapter.steps().indexOf(next);
+        return index >= 0 && slot == FIRST_STEP_SLOT + index;
     }
 
     private @NotNull ItemStack action(@NotNull String contentId) {

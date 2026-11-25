@@ -496,9 +496,9 @@ class GuideServiceTest {
         verify(fixture.inventoryService, times(1)).queueLocalPlayerSave(accountId);
     }
 
-    /** 手順は順不同で記録し、導入の完了通知と全ガイド完了報酬を各達成時に一度だけ発行します。 */
+    /** 次章の進行にかかわらず、第1章の完了と報酬確認を一度だけ通知します。 */
     @Test
-    void tutorialCompletesOutOfOrderWithoutAdvancingAllGuidesReward() {
+    void firstChapterRewardRemainsAvailableWhileTheSecondChapterIsIncomplete() {
         Fixture fixture = new Fixture();
         UUID accountId = UUID.randomUUID();
         AstPlayer player = fixture.player(accountId);
@@ -507,15 +507,21 @@ class GuideServiceTest {
         when(fixture.inventoryService.getOwnedItemModelAtBukkitSlot(player, 8)).thenReturn(weapon);
         when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(Set.of());
         List<AstPlayer> tutorialCompletions = new ArrayList<>();
-        List<AstPlayer> allCompletions = new ArrayList<>();
+        List<AstPlayer> rewardCompletions = new ArrayList<>();
         fixture.service.setTutorialCompletedListener(tutorialCompletions::add);
-        fixture.service.setAllGuidesCompletedListener(allCompletions::add);
-        fixture.service.replaceEntrySnapshot(List.of(tutorialGuide(),
-            guide("skills", "Skills", "Unlock a skill", GuideConditionType.SKILLTREE_NODE_UNLOCKED, 2)));
+        fixture.service.setFirstChapterRewardListener(rewardCompletions::add);
+        var secondChapter = new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 2, "Second", null, null,
+            List.of(tutorialStep("accept", GuideConditionType.QUEST_ACCEPTED, "quest"),
+                tutorialStep("report", GuideConditionType.QUEST_COMPLETED, "quest")));
+        fixture.service.replaceEntrySnapshot(List.of(tutorialGuide(), secondChapter));
         fixture.service.loadProgressAsync(accountId);
         fixture.asyncTasks.getFirst().run();
 
         assertEquals(0, fixture.service.tutorialCompletedStepCount(accountId));
+        assertFalse(fixture.service.isFirstChapterCompleted(accountId));
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, "quest");
+        assertTrue(fixture.service.isStepCompleted(accountId, secondChapter.id(), "accept"));
+        verifyNoInteractions(fixture.messages);
         fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_grassboar");
         assertEquals(1, fixture.service.tutorialCompletedStepCount(accountId));
         assertEquals("open_menu", fixture.service.tutorialStep(accountId));
@@ -537,7 +543,7 @@ class GuideServiceTest {
 
         assertEquals("open_menu", fixture.service.tutorialStep(accountId));
         assertTrue(tutorialCompletions.isEmpty());
-        assertTrue(allCompletions.isEmpty());
+        assertTrue(rewardCompletions.isEmpty());
 
         fixture.service.recordTutorialMenuOpened(player);
         fixture.service.recordTutorialMenuOpened(player);
@@ -545,13 +551,14 @@ class GuideServiceTest {
         assertEquals(6, fixture.service.tutorialCompletedStepCount(accountId));
         assertEquals(List.of(player), tutorialCompletions);
         assertFalse(fixture.service.areAllGuidesCompleted(accountId));
-        assertTrue(allCompletions.isEmpty());
-        verify(fixture.messages, never()).send(player, PlayerMsgId.P_5186, "Unlock a skill");
+        assertTrue(fixture.service.isFirstChapterCompleted(accountId));
+        assertEquals(List.of(player), rewardCompletions);
+        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5188, "/guide", "Second", "report");
 
-        fixture.service.recordCondition(player, GuideConditionType.SKILLTREE_NODE_UNLOCKED, "1047");
-        fixture.service.recordCondition(player, GuideConditionType.SKILLTREE_NODE_UNLOCKED, "1047");
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "quest");
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "quest");
         assertTrue(fixture.service.areAllGuidesCompleted(accountId));
-        assertEquals(List.of(player), allCompletions);
+        assertEquals(List.of(player), rewardCompletions);
         assertEquals(List.of(player), tutorialCompletions);
     }
 
@@ -713,7 +720,7 @@ class GuideServiceTest {
     }
 
     @Test
-    void receivedWelcomeMailWithoutBundleUsesOnlyTheAllGuidesCompletionListener() {
+    void receivedWelcomeMailWithoutBundleUsesOnlyTheFirstChapterRewardListener() {
         Set<GuideStepKey> saved = new HashSet<>();
         for (GuideStep step : tutorialGuide().steps()) {
             if (!List.of("receive_welcome_mail", "open_initial_bundle").contains(step.id())) {
@@ -722,9 +729,9 @@ class GuideServiceTest {
         }
         WelcomeMailFixture welcome = new WelcomeMailFixture(WelcomeTutorialStatus.RECEIVED, saved);
         List<AstPlayer> tutorialCompletions = new ArrayList<>();
-        List<AstPlayer> allCompletions = new ArrayList<>();
+        List<AstPlayer> rewardCompletions = new ArrayList<>();
         welcome.fixture.service.setTutorialCompletedListener(tutorialCompletions::add);
-        welcome.fixture.service.setAllGuidesCompletedListener(allCompletions::add);
+        welcome.fixture.service.setFirstChapterRewardListener(rewardCompletions::add);
 
         try (MockedStatic<AstPlayerCache> cache = welcome.mockCurrentPlayer()) {
             welcome.start();
@@ -733,7 +740,7 @@ class GuideServiceTest {
 
         assertTrue(welcome.completed("open_initial_bundle"));
         assertTrue(welcome.fixture.service.areAllGuidesCompleted(welcome.accountId));
-        assertEquals(List.of(welcome.player), allCompletions);
+        assertEquals(List.of(welcome.player), rewardCompletions);
         assertTrue(tutorialCompletions.isEmpty());
         verifyNoInteractions(welcome.fixture.messages);
         verify(welcome.fixture.inventoryService, times(1)).queueLocalPlayerSave(welcome.accountId);

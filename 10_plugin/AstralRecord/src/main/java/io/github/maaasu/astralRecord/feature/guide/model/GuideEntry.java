@@ -28,6 +28,7 @@ public record GuideEntry(
     @NotNull List<GuideStep> steps
 ) {
     public static final String FIRST_CHAPTER_ID = "beginner_onboarding";
+    public static final String SECOND_CHAPTER_ID = "beginner_grassboar_hunt";
 
     public GuideEntry {
         steps = List.copyOf(steps);

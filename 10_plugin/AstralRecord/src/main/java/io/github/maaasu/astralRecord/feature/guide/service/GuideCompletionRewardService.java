@@ -71,7 +71,7 @@ public final class GuideCompletionRewardService {
         AstPlayer session = AstPlayerCache.get(player);
         UUID accountId = session == null ? null : session.getAccount().getUuid();
         if (accountId == null || !guideService.isProgressLoaded(accountId)
-            || !guideService.areAllGuidesCompleted(accountId)) {
+            || !guideService.isFirstChapterCompleted(accountId)) {
             if (accountId != null) statuses.remove(accountId);
             onChanged.run();
             return;
@@ -107,7 +107,7 @@ public final class GuideCompletionRewardService {
                     unresolvedRewardBoundaries.remove(accountId, operationId);
                 }
                 if (error == null && status != null && sameSession(player, session, accountId)
-                    && guideService.areAllGuidesCompleted(accountId)) {
+                    && guideService.isFirstChapterCompleted(accountId)) {
                     statuses.put(accountId, status);
                     if (announcementRequested.remove(accountId) && canClaim(status)
                         && announced.add(accountId)) {
@@ -123,14 +123,14 @@ public final class GuideCompletionRewardService {
     }
 
     /**
-     * 未受取かつ全ガイド完了の表示可能な状態を返します。
+     * 第1章が完了し、未受取で請求できる状態か確認します。
      *
      * @param accountId 対象アカウント
      * @return ボタンを表示してよい場合 true
      */
     public boolean canClaim(@Nullable UUID accountId) {
         return accountId != null && guideService.isProgressLoaded(accountId)
-            && guideService.areAllGuidesCompleted(accountId)
+            && guideService.isFirstChapterCompleted(accountId)
             && canClaim(statuses.get(accountId)) && !claimInFlight.containsKey(accountId)
             && !refreshInFlight.containsKey(accountId) && !unresolvedRewardBoundaries.containsKey(accountId);
     }
@@ -147,7 +147,7 @@ public final class GuideCompletionRewardService {
     }
 
     /**
-     * 全達成報酬メール発行時の表示キャッシュ無効化先を設定します。
+     * 第1章の達成報酬メール発行時の表示キャッシュ無効化先を設定します。
      *
      * @param listener 発行されたメールを所有するアカウントUUIDを受け取る処理
      */

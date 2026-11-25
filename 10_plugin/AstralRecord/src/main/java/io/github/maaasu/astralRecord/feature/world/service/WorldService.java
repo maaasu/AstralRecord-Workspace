@@ -293,6 +293,28 @@ public class WorldService {
     }
 
     /**
+     * 配置に保存された Bukkit ワールド名に対応する基底ワールドを、ロードせずに解決します。
+     * @param worldName 配置が保存したワールド名。パス形式にも対応
+     * @return 同じフォルダ候補を持つ定義が一意の場合はその定義。未解決または重複時は null
+     */
+    public synchronized @Nullable WorldMasterData findByBaseWorldName(@NotNull String worldName) {
+        String normalizedName = normalizeWorldPath(worldName);
+        if (normalizedName.isBlank()) return null;
+        List<File> placementFolders = resolveWorldFolderCandidates(normalizedName);
+        WorldMasterData match = null;
+        for (WorldMasterData data : loadedWorlds.values()) {
+            if (isTemporaryWorld(data) || data.baseWorldPath().isBlank()) continue;
+            List<File> baseFolders = resolveWorldFolderCandidates(normalizeWorldPath(data.baseWorldPath()));
+            boolean sameFolder = baseFolders.stream().anyMatch(base ->
+                placementFolders.stream().anyMatch(placement -> sameNormalizedPath(base, placement)));
+            if (!sameFolder) continue;
+            if (match != null) return null;
+            match = data;
+        }
+        return match;
+    }
+
+    /**
      * 定義に対応する Bukkit ロード済みワールドを解決します。
      *
      * @param data WorldMasterData

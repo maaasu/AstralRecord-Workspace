@@ -16,6 +16,7 @@ import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService
 import io.github.maaasu.astralRecord.feature.skill.event.SkillBindGuiEventHandler;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
+import io.github.maaasu.astralRecord.feature.world.model.WorldMasterData;
 import io.github.maaasu.astralRecord.feature.world.model.WorldType;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
@@ -100,7 +101,7 @@ public final class GuideActionService {
     }
 
     private boolean navigateTutorialMerchant(Player player) {
-        boolean found = navigateNpc(player, "general_goods_merchant");
+        boolean found = navigateNpc(player, "general_goods_merchant", false);
         if (!found) {
             var world = plugin.getWorldService().findByBukkitWorld(player.getWorld());
             if (world == null || world.worldType() != WorldType.BASE) {
@@ -150,7 +151,7 @@ public final class GuideActionService {
      */
     public boolean execute(@NotNull Player player, @NotNull GuideAction action) {
         return switch (action.type()) {
-            case NAVIGATE_NPC -> navigateNpc(player, action.npcId());
+            case NAVIGATE_NPC -> navigateNpc(player, action.npcId(), true);
             case OPEN_MENU -> openMenu(player, action.menuId());
         };
     }
@@ -160,9 +161,10 @@ public final class GuideActionService {
      *
      * @param player 操作したプレイヤー。メインスレッド上で呼び出す
      * @param npcId 案内対象の NPC 定義 ID。null の場合は汎用エラーを通知する
-     * @return 案内先の座標を解決できた場合は true
+     * @param allowOtherWorld 同じワールドにいない場合、登録済みの別ワールドも案内するか
+     * @return 案内先の座標または移動先を解決できた場合は true
      */
-    private boolean navigateNpc(@NotNull Player player, @Nullable String npcId) {
+    private boolean navigateNpc(@NotNull Player player, @Nullable String npcId, boolean allowOtherWorld) {
         if (npcId == null) {
             clearHighlight(player.getUniqueId());
             playerMessageService.send(player, PlayerMsgId.P_5184);
@@ -170,6 +172,7 @@ public final class GuideActionService {
         }
         NavigationTarget target = pointAtNpc(player, npcId);
         if (target == null) {
+            if (allowOtherWorld && showNpcWorld(player, npcId)) return true;
             playerMessageService.send(player, PlayerMsgId.P_5183);
             return false;
         }
@@ -185,6 +188,27 @@ public final class GuideActionService {
             location.getBlockZ()
         );
         return true;
+    }
+
+    /** 登録済みの別ワールドの表示名を案内します。ワールドの読み込みや転送は行いません。 */
+    private boolean showNpcWorld(Player player, String npcId) {
+        var worldService = plugin.getWorldService();
+        if (worldService == null) return false;
+        for (NpcPlacement placement : npcPlacementService.getPlacements()) {
+            if (!placement.npcId().equalsIgnoreCase(npcId)
+                || placement.worldName().equals(player.getWorld().getName())) continue;
+            Location location = placement.toLocation();
+            WorldMasterData world = location == null ? null : worldService.findByBukkitWorld(location.getWorld());
+            if (world == null) world = worldService.findByBaseWorldName(placement.worldName());
+            if (world == null || world.worldType() == WorldType.TEMP) continue;
+            String worldName = ColorCodeUtil.toPlainText(world.displayName(), "");
+            if (worldName.isBlank() || worldName.equalsIgnoreCase(world.id())) continue;
+            MobTemplate template = mobService.findLoadedTemplate(npcId);
+            String npcName = template == null ? "案内対象NPC" : displayName(template);
+            playerMessageService.send(player, PlayerMsgId.P_5189, npcName, worldName);
+            return true;
+        }
+        return false;
     }
 
     private @Nullable NavigationTarget pointAtNpc(Player player, String npcId) {
