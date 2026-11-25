@@ -54,6 +54,7 @@ it('keeps the folder, list, and editor panes available while pinning tabs and ed
   expect(screen.getByRole('separator', { name: 'フォルダと検索結果の幅を変更' })).toBeVisible()
   expect(screen.getByRole('separator', { name: 'ファイル一覧と編集領域の幅を変更' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Android接続' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Git 管理' })).not.toBeInTheDocument()
   expect(screen.queryByText('AIアシスト')).not.toBeInTheDocument()
   expect(editorApi.metadata).not.toHaveBeenCalled()
   expect(toolJobApi.capabilities).not.toHaveBeenCalled()

@@ -20,6 +20,7 @@ const SkillTreeWorkspace = lazy(() => import('./components/SkillTreeWorkspace').
 const SpawnerPlanningWorkspace = lazy(() => import('./components/SpawnerPlanningWorkspace').then((module) => ({ default: module.SpawnerPlanningWorkspace })))
 const GameFlowWorkspace = lazy(() => import('./components/GameFlowWorkspace').then((module) => ({ default: module.GameFlowWorkspace })))
 const ProgressionDesignWorkspace = lazy(() => import('./components/ProgressionDesignWorkspace').then((module) => ({ default: module.ProgressionDesignWorkspace })))
+const GitWorkspace = lazy(() => import('./components/GitWorkspace').then(module => ({ default: module.GitWorkspace })))
 
 function AppIcon({ path }: { path: string }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>
@@ -134,6 +135,7 @@ function WorkspaceViews({ workspaceRoot, desktop }: { workspaceRoot: string; des
     analytics: false,
     flow: flowDirty,
     spawner: placementDirty,
+    git: false,
   }
   const dirty = masterDirty || treeDirty || designDirty || placementDirty || flowDirty
   useLayoutEffect(() => {
@@ -194,6 +196,11 @@ function WorkspaceViews({ workspaceRoot, desktop }: { workspaceRoot: string; des
     {visited.has('skilltree') && <DockPanelContent id="skilltree"><div className="master-app-content"><Suspense fallback={<div className="loading-screen">スキルツリーを読み込んでいます…</div>}><SkillTreeWorkspace active={visible.has('skilltree')} onDirtyChange={setTreeDirty} /></Suspense></div></DockPanelContent>}
     {visited.has('analytics') && <DockPanelContent id="analytics"><div className="master-app-content"><Suspense fallback={<div className="loading-screen">比較データを読み込んでいます…</div>}><MasterAnalytics /></Suspense></div></DockPanelContent>}
     {visited.has('spawner') && <DockPanelContent id="spawner"><div className="master-app-content"><Suspense fallback={<div className="loading-screen">ワールド配置・編集を読み込んでいます…</div>}><SpawnerPlanningWorkspace active={visible.has('spawner')} onDirtyChange={setPlacementDirty} /></Suspense></div></DockPanelContent>}
+    {visited.has('git') && <DockPanelContent id="git"><div className="master-app-content">
+      <Suspense fallback={<div className="loading-screen" role="status">Git 管理を読み込んでいます…</div>}>
+        <GitWorkspace active={visible.has('git')} hasUnsavedChanges={dirty} />
+      </Suspense>
+    </div></DockPanelContent>}
     <DesktopToolRunHistoryProvider enabled={capabilities?.enabled === true && [...visited].some(isToolPage)}>
       {[...visited].filter(isToolPage).map(tool => <DockPanelContent key={tool} id={tool}><div className="master-app-content">
         <DesktopToolWorkspace page={tool} visible={visible.has(tool)} capabilities={capabilities} capabilitiesError={capabilitiesError} onRetryCapabilities={retryCapabilities} hasUnsavedSource={masterDirty || treeDirty || designDirty || flowDirty} historyRunId={tool === 'history' ? historyRunId : undefined} onOpenHistory={id => { setHistoryRunId(id); show('history') }} />
