@@ -829,6 +829,17 @@ foreach ($kind in @('boss', 'dungeon')) {
     }
 }
 
+# Dungeon generation uses a Java title font. Bedrock keeps the platform fallback.
+Add-PackEntries $java $root @(
+    'dungeon-generation-version.txt'
+    'assets/astralrecord/font/dungeon_generation.json'
+    'assets/astralrecord/textures/font/dungeon_generation_board.png'
+    'assets/astralrecord/textures/font/dungeon_generation_tiles.png'
+)
+if ($utf8.GetString($java['dungeon-generation-version.txt']) -cne '1') {
+    throw 'Invalid dungeon generation version marker.'
+}
+
 # Package Java-only recovery assets before deriving the shared sound list.
 $javaSoundPath = 'assets/astralrecord/sounds.json'
 Add-PackEntries $java $root @($javaSoundPath)
