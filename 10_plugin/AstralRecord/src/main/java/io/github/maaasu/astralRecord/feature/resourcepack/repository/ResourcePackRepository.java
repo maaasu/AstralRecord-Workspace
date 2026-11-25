@@ -25,7 +25,7 @@ public final class ResourcePackRepository {
                            boolean archmagePhoenixPresentation, boolean nyxeronPresentation, boolean itemTooltips, boolean skillTooltips,
                            boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
                            boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay,
-                           boolean locationHud, Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean skillCooldownHud, boolean challengeCountdown,
+                           int locationHudVersion, Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
                            boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery) {
     }
 
@@ -36,6 +36,17 @@ public final class ResourcePackRepository {
             case "2" -> 2;
             case "3" -> 3;
             case "4" -> 4;
+            default -> 0;
+        };
+    }
+
+    /** 現在地HUDの対応を確認した文字列マーカーだけを受け入れます。 */
+    static int locationHudVersion(@Nullable JsonElement value) {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) return 0;
+        return switch (value.getAsString()) {
+            case "4" -> 4;
+            case "5" -> 5;
+            case "6" -> 6;
             default -> 0;
         };
     }
@@ -126,11 +137,6 @@ public final class ResourcePackRepository {
                 JsonElement rodTip = java.get("fishingRodTip");
                 boolean fishingRodTip = rodTip != null && rodTip.isJsonPrimitive()
                     && rodTip.getAsJsonPrimitive().isString() && "1".equals(rodTip.getAsString());
-                JsonElement location = java.get("locationHud");
-                boolean locationHud = location != null && location.isJsonPrimitive()
-                    && location.getAsJsonPrimitive().isString()
-                    && ("4".equals(location.getAsString()) || "5".equals(location.getAsString()));
-                boolean skillCooldownHud = locationHud && "5".equals(location.getAsString());
                 JsonElement profile = java.get("profileHud");
                 String profileVersion = profile != null && profile.isJsonPrimitive()
                     && profile.getAsJsonPrimitive().isString() ? profile.getAsString() : "";
@@ -149,8 +155,8 @@ public final class ResourcePackRepository {
                     seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation, itemTooltips, skillTooltips,
                     weaponAttackProjectiles, profileHud,
                     skillEffects, combatRewardPlaque,
-                    questHudVersion(java.get("questTrackingHud")), receptionDisplay, locationHud,
-                    parseWornHelmetModels(java.get("wornHelmetModels")), fishingRodTip, skillCooldownHud, challengeCountdown,
+                    questHudVersion(java.get("questTrackingHud")), receptionDisplay, locationHudVersion(java.get("locationHud")),
+                    parseWornHelmetModels(java.get("wornHelmetModels")), fishingRodTip, challengeCountdown,
                     dungeonClearSound, actionRingCooldownHud, campfireRecovery);
             }
         } catch (RuntimeException exception) {

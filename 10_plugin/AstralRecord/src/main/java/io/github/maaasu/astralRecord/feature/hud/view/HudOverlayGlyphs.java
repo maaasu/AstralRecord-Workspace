@@ -55,6 +55,11 @@ final class HudOverlayGlyphs {
             .font(SPACE_FONT).color(TextColor.color(0xFFFFFF)).shadowColor(ShadowColor.none()));
     }
 
+    /** 描画せず字送りだけに使う空白を除きます。 */
+    static boolean hasInk(int codePoint) {
+        return codePoint != ' ' && codePoint != 0x3000;
+    }
+
     record Typeface(Key font, IntUnaryOperator advances, int maxAdvance) {
         Typeface(Key font, IntUnaryOperator advances) {
             this(font, advances, 10);
@@ -63,7 +68,7 @@ final class HudOverlayGlyphs {
         void appendLine(TextComponent.Builder result, List<Integer> text, int x, int row, int marker, int shadowRowOffset) {
             for (int codePoint : text) {
                 int advance = advances.applyAsInt(codePoint);
-                if (codePoint != ' ' && codePoint != 0x3000) {
+                if (hasInk(codePoint)) {
                     ShadowColor shadow = shadowRowOffset == 0 ? ShadowColor.none()
                             : ShadowColor.shadowColor(0xFF000000 | (marker << 16) | (x << 8) | (row + shadowRowOffset));
                     appendGlyph(result, font, codePoint, advance, marker, x, row, shadow);
@@ -126,6 +131,11 @@ final class HudOverlayGlyphs {
         /** @return 小型フォントでの字送りの合計 */
         int width(List<Integer> text) {
             return text.stream().mapToInt(advances::applyAsInt).sum();
+        }
+
+        /** @return 省略前の字送り */
+        int width(String text) {
+            return width(fit(text, Integer.MAX_VALUE));
         }
     }
 }

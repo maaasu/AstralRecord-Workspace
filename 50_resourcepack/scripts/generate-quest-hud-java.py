@@ -29,8 +29,8 @@ VARIANTS = [
 ]
 START = '    // BEGIN ASTRALRECORD QUEST HUD\n'
 END = '    // END ASTRALRECORD QUEST HUD\n'
-LOCATION_START = '    // BEGIN ASTRALRECORD LOCATION HUD V5\n'
-LOCATION_END = '    // END ASTRALRECORD LOCATION HUD V5\n'
+LOCATION_START = '    // BEGIN ASTRALRECORD LOCATION HUD V6\n'
+LOCATION_END = '    // END ASTRALRECORD LOCATION HUD V6\n'
 RING_START = '    // BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD\n'
 RING_END = '    // END ASTRALRECORD ACTION RING COOLDOWN HUD\n'
 RING_MARKER = 226
@@ -70,6 +70,8 @@ LOCATION_MAX_ROWS = 32
 LOCATION_ROW_HEIGHT = 12
 LOCATION_TEXT_WIDTH = 9
 LOCATION_TEXT_HEIGHT = 11
+LOCATION_BACKGROUND_MARKER = 128
+LOCATION_BACKGROUND_COLOR = (10, 13, 16, 128)
 HUD_GAP = 8
 ASSETS = PACK / 'assets/astralrecord'
 PIXEL_TEXTURE = ASSETS / 'textures/font/quest_hud_pixel.png'
@@ -194,18 +196,27 @@ def location_injection(version):
     fog = '' if version in ('26.2', '26.3') else '        sphericalVertexDistance = 0.0;\n        cylindricalVertexDistance = 0.0;\n'
     palette = ',\n            '.join(f'ivec3({r}, {g}, {b})' for r, g, b in LOCATION_TEXT_COLORS)
     return LOCATION_START + f'''{guard}
-    // Shares the Quest negative-ascent window with a disjoint RGB marker range.
+    // Shares Quest's pixel and legacy negative-ascent windows with disjoint RGB markers.
     // Red encodes row-count pairs and palette, green is x.
     // Blue: row bits 0-4, shadow bit 5, performance palette bit 6, row-count parity bit 7.
-    int locationRows = (questType / 8) * 2 + 1 + (questCode.b >> 7);
+    bool locationLegacyAscent = questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0;
+    bool locationPixelAscent = questScreen.y > questHeight + 3744.0 && questScreen.y < questHeight + 3864.0;
     int locationStyle = (questType & 7) + ((questCode.b & 64) >> 3);
     int locationRow = questCode.b & 31;
     bool locationShadow = (questCode.b & 32) != 0;
     bool locationIcon = locationStyle == 7;
-    if (questProjection && questType < 128 && questCode.g < {WIDTH} && questCode.b < 256
-            && locationStyle < {len(LOCATION_TEXT_COLORS)} && locationRow < locationRows
-            && !(locationShadow && locationIcon)
-            && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {{
+    // A SOLID_PIXEL background tile uses red for row count, green for x, blue for row and log2(width).
+    bool locationBackground = questType >= {LOCATION_BACKGROUND_MARKER}
+        && questType < {LOCATION_BACKGROUND_MARKER + LOCATION_MAX_ROWS};
+    int locationRows = locationBackground ? questType - {LOCATION_BACKGROUND_MARKER} + 1
+        : (questType / 8) * 2 + 1 + (questCode.b >> 7);
+    int locationTileWidth = 1 << (questCode.b >> 5);
+    bool locationTextMarker = questType < {LOCATION_BACKGROUND_MARKER} && locationStyle < {len(LOCATION_TEXT_COLORS)}
+        && !(locationShadow && locationIcon) && (locationLegacyAscent || (locationPixelAscent && !locationIcon));
+    bool locationBackgroundMarker = locationBackground && locationLegacyAscent
+        && questCode.g + locationTileWidth <= {WIDTH};
+    if (questProjection && questCode.g < {WIDTH} && locationRow < locationRows
+            && (locationTextMarker || locationBackgroundMarker)) {{
         const ivec3 palette[{len(LOCATION_TEXT_COLORS)}] = ivec3[{len(LOCATION_TEXT_COLORS)}](
             {palette});
         vec2 screen = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
@@ -222,15 +233,28 @@ def location_injection(version):
         vec2 windowOrigin = vec2(right - {WIDTH}.0 * scale,
             clamp(limit - height * scale, {EDGE_MARGIN}.0, {TOP}.0));
         vec2 origin = vec2(float(questCode.g), float({LOCATION_ROW_HEIGHT} * locationRow));
-        origin += locationShadow ? vec2(1.0) : vec2(0.0, locationIcon ? 1.0 : 0.0);
-        // The buff bitmap has 10 ink pixels at the top of a 79-pixel cell.
-        vec2 size = locationIcon ? vec2(10.0, 79.0) : vec2({LOCATION_TEXT_WIDTH}.0, {LOCATION_TEXT_HEIGHT}.0);
-        ivec3 tint = palette[locationStyle];
+        vec2 size;
+        vec4 tint;
+        if (locationBackground) {{
+            size = vec2(float(locationTileWidth), {LOCATION_ROW_HEIGHT}.0);
+            tint = vec4({shader_color(LOCATION_BACKGROUND_COLOR[:3])}, {LOCATION_BACKGROUND_COLOR[3] / 255:.8f});
+        }} else {{
+            origin += locationShadow ? vec2(1.0) : vec2(0.0);
+            origin.y += locationIcon || locationPixelAscent ? 1.0 : 0.0;
+            // The buff bitmap has 10 ink pixels at the top of a 79-pixel cell.
+            size = locationIcon ? vec2(10.0, 79.0)
+                : locationPixelAscent ? vec2(8.0) : vec2({LOCATION_TEXT_WIDTH}.0, {LOCATION_TEXT_HEIGHT}.0);
+            ivec3 ink = palette[locationStyle];
+            if (locationShadow) {{
+                ink = locationPixelAscent ? ivec3(0) : ink / 4;
+            }}
+            tint = vec4(vec3(ink) / 255.0, 1.0);
+        }}
         int corner = {vertex} & 3;
         vec2 pixel = windowOrigin + (origin + size * vec2(corner >= 2 ? 1.0 : 0.0,
             corner == 1 || corner == 2 ? 1.0 : 0.0)) * scale;
         gl_Position.xy = (vec2(-1.0, 1.0) + pixel / screen * vec2(2.0, -2.0)) * gl_Position.w;
-        vertexColor = vec4(vec3(locationShadow ? tint / 4 : tint) / 255.0, Color.a);
+        vertexColor = vec4(tint.rgb, tint.a * Color.a);
 {fog}    }}
 #endif
 ''' + LOCATION_END
@@ -554,25 +578,36 @@ def location_placement(width, height, rows):
     return right - WIDTH * scale, min(TOP, max(EDGE_MARGIN, limit - window_height * scale)), scale
 
 
-def location_geometry(marker, width, height):
+def location_geometry(marker, width, height, pixel_font=False):
     red, green, blue = marker
-    if not (0 <= red < 128 and 0 <= green < WIDTH and 0 <= blue < 256):
+    if not (0 <= red < LOCATION_BACKGROUND_MARKER + LOCATION_MAX_ROWS
+            and 0 <= green < WIDTH and 0 <= blue < 256):
         return None
-    rows = (red // 8) * 2 + 1 + (blue >> 7)
-    style = (red & 7) + (8 if blue & 64 else 0)
     row = blue & 31
-    shadow = bool(blue & 32)
-    icon = style == 7
-    if style >= len(LOCATION_TEXT_COLORS) or row >= rows or (shadow and icon):
-        return None
+    x = green
+    y = row * LOCATION_ROW_HEIGHT
+    if red >= LOCATION_BACKGROUND_MARKER:
+        rows = red - LOCATION_BACKGROUND_MARKER + 1
+        w, h = 1 << (blue >> 5), LOCATION_ROW_HEIGHT
+        if pixel_font or x + w > WIDTH or row >= rows:
+            return None
+        tint = LOCATION_BACKGROUND_COLOR
+    else:
+        rows = (red // 8) * 2 + 1 + (blue >> 7)
+        style = (red & 7) + (8 if blue & 64 else 0)
+        shadow = bool(blue & 32)
+        icon = style == 7
+        if style >= len(LOCATION_TEXT_COLORS) or row >= rows or (icon and (pixel_font or shadow)):
+            return None
+        x += int(shadow)
+        y += int(shadow) + int(icon or pixel_font)
+        w, h = (10, 79) if icon else (8, 8) if pixel_font else (LOCATION_TEXT_WIDTH, LOCATION_TEXT_HEIGHT)
+        color = LOCATION_TEXT_COLORS[style]
+        if shadow:
+            color = (0, 0, 0) if pixel_font else tuple(channel // 4 for channel in color)
+        tint = (*color, 255)
     left, top, scale = location_placement(width, height, rows)
-    x = green + int(shadow)
-    y = row * LOCATION_ROW_HEIGHT + int(shadow or icon)
-    w, h = (10, 79) if icon else (LOCATION_TEXT_WIDTH, LOCATION_TEXT_HEIGHT)
-    color = LOCATION_TEXT_COLORS[style]
-    if shadow:
-        color = tuple(channel // 4 for channel in color)
-    return (left + x * scale, top + y * scale, w * scale, h * scale), (*color, 255)
+    return (left + x * scale, top + y * scale, w * scale, h * scale), tint
 
 
 def verify_location_geometry():
@@ -581,6 +616,8 @@ def verify_location_geometry():
         for offset in (68, 72):
             y = height - offset + 7 + 4096
             assert height + 4000 < y and y + 79 < height + 4120
+            y = height - offset + 7 + 3840
+            assert height + 3744 < y and y + 9 < height + 3864
     for width, height in GUI_SIZES:
         for rows in range(1, LOCATION_MAX_ROWS + 1):
             left, top, scale = location_placement(width, height, rows)
@@ -605,6 +642,7 @@ def verify_location_geometry():
                         assert shadow is None and math.isclose(y, row_top + scale)
                         assert math.isclose(w, 10 * scale) and math.isclose(h, 79 * scale)
                         assert y + 10 * scale <= row_bottom
+                        assert location_geometry((red, 10, blue), width, height, pixel_font=True) is None
                     else:
                         assert math.isclose(y, row_top) and math.isclose(h, LOCATION_TEXT_HEIGHT * scale)
                         assert math.isclose(w, LOCATION_TEXT_WIDTH * scale)
@@ -612,11 +650,35 @@ def verify_location_geometry():
                         assert math.isclose(sx, x + scale) and math.isclose(sy, y + scale)
                         assert (sw, sh) == (w, h) and math.isclose(sy + sh, row_bottom)
                         assert shade == (*(channel // 4 for channel in color), 255)
+                        (px, py, pw, ph), pixel_tint = location_geometry(
+                            (red, 10, blue), width, height, pixel_font=True)
+                        (psx, psy, psw, psh), pixel_shadow = location_geometry(
+                            (red, 10, blue + 32), width, height, pixel_font=True)
+                        assert math.isclose(px, x) and math.isclose(py, row_top + scale)
+                        assert pw == ph == 8 * scale and pixel_tint == tint
+                        assert math.isclose(psx, px + scale) and math.isclose(psy, py + scale)
+                        assert psw == psh == ph and pixel_shadow == (0, 0, 0, 255)
+                        assert math.isclose(psy + psh, row_bottom - 2 * scale)
+                # A right-aligned row of mixed tile sizes has contiguous edges at every viewport scale.
+                tile_widths = (128, 32, 8, 2, 1)
+                start = WIDTH - sum(tile_widths)
+                right_edge = left + start * scale
+                for tile_width in tile_widths:
+                    marker = (LOCATION_BACKGROUND_MARKER + rows - 1, start,
+                              row + ((tile_width.bit_length() - 1) << 5))
+                    (x, y, w, h), tint = location_geometry(marker, width, height)
+                    assert math.isclose(x, right_edge) and math.isclose(y, row_top)
+                    assert w == tile_width * scale and h == LOCATION_ROW_HEIGHT * scale
+                    assert tint == LOCATION_BACKGROUND_COLOR
+                    assert location_geometry(marker, width, height, pixel_font=True) is None
+                    right_edge = x + w
+                    start += tile_width
+                assert math.isclose(right_edge, right)
     assert location_placement(640, 360, 9) == (460, 48, 1)
     for marker in ((0, 172, 0), (0, 10, 1), (0, 10, 33), (123, 10, 64), (120, 10, 256), (127, 10, 32),
-                   (128, 15, 2), (143, 1, 4), (145, 23, 3), (146, 10, 0), (161, 10, 15), (180, 10, 0)):
+                   (128, 15, 2), (128, 171, 32), (158, 0, 255), (160, 10, 15), (180, 10, 0)):
         assert location_geometry(marker, 640, 360) is None
-    print('Location HUD marker bounds, row spacing, shadows and Quest/Profile separation passed.')
+    print('Location HUD marker bounds, legacy and pixel shadows, background tiles and HUD separation passed.')
 
 
 def verify_geometry():
@@ -881,7 +943,8 @@ def gpu_check(clients):
                            (RING_MARKER, 8, 0), (RING_MARKER, 8, 1), (RING_MARKER, 9, 0),
                            (64, 150, 32), (65, 150, 40), (66, 150, 56), (122, 156, 63),
                            (123, 10, 32), (120, 10, 64),
-                           (128, 3, 9), (143, 3, 9), (145, 30, 9), (146, 10, 0), (161, 156, 15)]
+                           (128, 3, 9), (143, 3, 9), (145, 30, 9), (146, 10, 0), (161, 156, 15),
+                           (159, 44, 255), (159, 45, 255), (159, 171, 31), (159, 171, 63), (159, 0, 223)]
                 alpha = 204 / 255
                 for marker in markers:
                     for mode in ('quest', 'pixel', 'normal_y', 'wrong_ascent'):
@@ -892,8 +955,8 @@ def gpu_check(clients):
                                 else location_geometry(marker, width, height) or ring_geometry(marker, width, height))
                         elif mode == 'pixel':
                             pixel = marker_geometry(marker, width, height, pixel_font=True)
-                            if pixel:
-                                geometry = (pixel[0], (*pixel[1], 255))
+                            geometry = ((pixel[0], (*pixel[1], 255)) if pixel
+                                else location_geometry(marker, width, height, pixel_font=True))
                         if marker[0] < 128 and marker[0] % 8 == 7:
                             quad_width, quad_height = 10, 79
                         elif marker[0] < 128:

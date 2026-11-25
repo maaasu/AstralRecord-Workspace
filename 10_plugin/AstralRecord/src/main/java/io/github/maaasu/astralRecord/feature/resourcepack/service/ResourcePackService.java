@@ -74,8 +74,7 @@ public class ResourcePackService {
     private final Set<UUID> readyBedrockCombatRewardPlaqueTiming = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaqueWidth = ConcurrentHashMap.newKeySet();
     private final Map<UUID, ResourcePackRepository.ProfileHud> requestedJavaProfileHud = new ConcurrentHashMap<>();
-    private final Set<UUID> requestedJavaLocationHud = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaSkillCooldownHud = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Integer> requestedJavaLocationHud = new ConcurrentHashMap<>();
     private final Set<UUID> requestedJavaFishingRodTip = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Integer> requestedJavaQuestHud = new ConcurrentHashMap<>();
     private final Set<UUID> requestedJavaActionRingCooldownHud = ConcurrentHashMap.newKeySet();
@@ -178,7 +177,6 @@ public class ResourcePackService {
                     requestedJavaSkillTooltips.remove(viewer);
                     requestedJavaProfileHud.remove(viewer);
                     requestedJavaLocationHud.remove(viewer);
-                    requestedJavaSkillCooldownHud.remove(viewer);
                     requestedJavaFishingRodTip.remove(viewer);
                     requestedJavaQuestHud.remove(viewer);
                     requestedJavaActionRingCooldownHud.remove(viewer);
@@ -192,8 +190,7 @@ public class ResourcePackService {
                     requestedGameplaySounds.remove(viewer);
                     requestedJavaWeaponAttackProjectiles.remove(viewer);
                     requestedJavaSkillEffects.remove(viewer);
-                    if (pack.locationHud()) requestedJavaLocationHud.add(viewer);
-                    if (pack.skillCooldownHud()) requestedJavaSkillCooldownHud.add(viewer);
+                    if (pack.locationHudVersion() != 0) requestedJavaLocationHud.put(viewer, pack.locationHudVersion());
                     if (pack.fishingRodTip()) requestedJavaFishingRodTip.add(viewer);
                     if (pack.questHudVersion() >= 2) requestedJavaQuestHud.put(viewer, pack.questHudVersion());
                     if (pack.actionRingCooldownHud()) requestedJavaActionRingCooldownHud.add(viewer);
@@ -545,10 +542,10 @@ public class ResourcePackService {
 
     /**
      * @param playerId 対象接続UUID
-     * @return 32行のCT一覧に対応する互換版5の管理パック適用済みならtrue
+     * @return 32行のCT一覧に対応する管理パック適用済みならtrue
      */
     public boolean hasJavaSkillCooldownHud(UUID playerId) {
-        return hasJavaLocationHud(playerId) && requestedJavaSkillCooldownHud.contains(playerId);
+        return javaLocationHudVersion(playerId) >= 5;
     }
 
     /**
@@ -556,7 +553,15 @@ public class ResourcePackService {
      * @return 現在地HUDを含む管理配布パックの適用に成功した場合true
      */
     public boolean hasJavaLocationHud(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaLocationHud.contains(playerId);
+        return javaLocationHudVersion(playerId) != 0;
+    }
+
+    /**
+     * @param playerId 表示対象の接続UUID
+     * @return 適用済み管理パックの現在地HUD互換版。未適用または未対応の場合は0
+     */
+    public int javaLocationHudVersion(UUID playerId) {
+        return hasManagedJavaPack(playerId) ? requestedJavaLocationHud.getOrDefault(playerId, 0) : 0;
     }
 
     /**
@@ -976,7 +981,6 @@ public class ResourcePackService {
         readyBedrockCombatRewardPlaqueWidth.remove(playerId);
         requestedJavaProfileHud.remove(playerId);
         requestedJavaLocationHud.remove(playerId);
-        requestedJavaSkillCooldownHud.remove(playerId);
         requestedJavaFishingRodTip.remove(playerId);
         requestedJavaQuestHud.remove(playerId);
         requestedJavaActionRingCooldownHud.remove(playerId);
