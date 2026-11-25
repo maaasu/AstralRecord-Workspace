@@ -163,10 +163,12 @@ public final class DungeonService {
     private static final String REWARD_SOURCE = "dungeon_clear";
     private static final Title.Times GENERATION_TITLE_TIMES = Title.Times.times(
             Duration.ZERO, Duration.ofSeconds(3L), Duration.ofMillis(100L));
+    private static final long GENERATION_TITLE_LIFETIME_NANOS = GENERATION_TITLE_TIMES.fadeIn()
+            .plus(GENERATION_TITLE_TIMES.stay()).plus(GENERATION_TITLE_TIMES.fadeOut()).toNanos();
     private static final Title.Times HUB_TRANSFER_INTRO_TIMES = Title.Times.times(
+            Duration.ofMillis(100L), Duration.ofMillis(300L), Duration.ofMillis(100L));
+    private static final Title.Times HUB_TRANSFER_TEXT_TIMES = Title.Times.times(
             Duration.ZERO, Duration.ofMillis(500L), Duration.ZERO);
-    private static final Title.Times GENERATION_COMPLETE_TITLE_TIMES = Title.Times.times(
-            Duration.ZERO, Duration.ofMillis(300L), Duration.ZERO);
     private static final Title.Times COUNTDOWN_TITLE_TIMES = Title.Times.times(
             Duration.ofMillis(100L), Duration.ofMillis(900L), Duration.ofMillis(100L));
     private final AstralRecord plugin;
@@ -1146,7 +1148,7 @@ public final class DungeonService {
         try {
             hubIntroSent = worldService.resolveLoadedWorld(hubData) == null;
             if (hubIntroSent) {
-                showHubTransferIntro(leader);
+                showHubTransferIntro(leader, sessionId, dungeonId);
                 if (worldService.resolveOrLoadWorld(hubData) == null) {
                     return StartRequestResult.of(StartStatus.HUB_UNAVAILABLE);
                 }
@@ -1205,7 +1207,7 @@ public final class DungeonService {
         Logger.log(LogId.I_7001, sessionId.toString(), dungeonId, seed, participantCount);
         message(participants, PlayerMsgId.P_7008, loaded.definition().displayName());
         if (!hubIntroSent) {
-            showHubTransferIntro(leader);
+            showHubTransferIntro(leader, sessionId, dungeonId);
         }
         transferToHubAndPrepare(session, leader, hubData);
         return StartRequestResult.of(StartStatus.ACCEPTED);
@@ -1509,7 +1511,7 @@ public final class DungeonService {
             return StartRequestResult.of(StartStatus.HUB_UNAVAILABLE);
         }
         if (!session.entryTransfers.containsKey(playerId)) {
-            showHubTransferIntro(player);
+            showHubTransferIntro(player, session.id, session.loaded.definition().id());
             transferToHubAndPrepare(session, player, hubData);
         }
         return StartRequestResult.of(StartStatus.ACCEPTED);
@@ -1585,8 +1587,10 @@ public final class DungeonService {
             completeSession(session, EndReason.PARTICIPANT_REQUIREMENT_NOT_MET, false);
             return false;
         }
-        beginGenerationPresentation(session, hubWorld.getUID());
+        session.entryPreparation = new DungeonEntryPreparation(DungeonGenerationCutin.FRAME_COUNT);
+        session.generationHubId = hubWorld.getUID();
         prepareAsync(session);
+        beginGenerationPresentation(session);
         return true;
     }
 
@@ -1615,15 +1619,16 @@ public final class DungeonService {
         CompletableFuture<PreparedPlan> preparation = new CompletableFuture<>();
         CompletableFuture<Void> preparationLifecycle = new CompletableFuture<>();
         session.preparationLifecycle = preparationLifecycle;
-        boolean canUseJavaCutin = resourcePackService != null && onlinePlayers(session.participants).stream()
+        boolean canUseJavaCutin = session.generationHubId != null && resourcePackService != null
+                && onlinePlayers(session.participants).stream()
                 .map(AstPlayerCache::get)
                 .anyMatch(player -> player == null || !player.isBedrock());
+        long transferGeneration = session.transferGeneration;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
                 DungeonLayout layout = layoutPlanner.plan(session.loaded.definition(), session.seed);
                 if (canUseJavaCutin) {
-                    DungeonGenerationCutin cutin = buildGenerationCutin(session, layout);
-                    runMain(() -> acceptGenerationCutin(session, cutin));
+                    buildGenerationCutinAsync(session, transferGeneration, layout);
                 }
                 DungeonBlockPlan blocks = blockPlanner.plan(session.loaded.definition(), layout);
                 preparation.complete(new PreparedPlan(layout, blocks));
@@ -1644,7 +1649,7 @@ public final class DungeonService {
             session.layout = prepared.layout();
             session.blockPlan = prepared.blocks();
             initializeRoomStates(session);
-            if (canUseJavaCutin) {
+            if (canUseJavaCutin && session.generationHubId != null) {
                 session.entryBlockProgress = new DungeonInstanceWorldService.BlockApplicationProgress();
             }
             instanceWorldService.create(
@@ -1653,7 +1658,7 @@ public final class DungeonService {
                     session.loaded.instanceWorldData(),
                     prepared.blocks(),
                     session.entryBlockProgress
-            ).whenComplete((instance, worldFailure) -> runMain(() -> {
+            ).whenComplete((instance, worldFailure) -> runMainNowOrSchedule(() -> {
                 if (session.ending || stopping || sessionsById.get(session.id) != session) {
                     if (instance != null) {
                         instanceWorldService.destroyAsync(instance)
@@ -1680,21 +1685,35 @@ public final class DungeonService {
     }
 
     /**
-     * 確定した配置から全員共通の生成図を一度だけ作ります。描画できない場合は文字を使います。
+     * 確定した配置から、ブロック計画と別の非同期タスクで共有図を一度だけ作ります。
      *
      * @param session 準備中のセッション
+     * @param transferGeneration 図を受け取れるセッション世代
      * @param layout 同じセッションのブロック計画に渡す配置
-     * @return 生成図。作成に失敗した場合は {@code null}
      */
-    private @Nullable DungeonGenerationCutin buildGenerationCutin(
+    private void buildGenerationCutinAsync(
             @NotNull Session session,
+            long transferGeneration,
             @NotNull DungeonLayout layout
     ) {
         try {
-            return DungeonGenerationCutin.create(layout);
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                DungeonGenerationCutin cutin;
+                try {
+                    cutin = DungeonGenerationCutin.create(layout);
+                } catch (RuntimeException failure) {
+                    logGenerationPresentationFailure(session.id, session.loaded.definition().id(), failure);
+                    cutin = null;
+                }
+                DungeonGenerationCutin result = cutin;
+                try {
+                    runMain(() -> acceptGenerationCutin(session, transferGeneration, result));
+                } catch (RuntimeException failure) {
+                    logGenerationPresentationFailure(session.id, session.loaded.definition().id(), failure);
+                }
+            });
         } catch (RuntimeException failure) {
-            Logger.log(LogId.W_7000, failure, session.id.toString(), session.loaded.definition().id());
-            return null;
+            logGenerationPresentationFailure(session.id, session.loaded.definition().id(), failure);
         }
     }
 
@@ -1702,16 +1721,18 @@ public final class DungeonService {
      * ブロック計画の作成中から、メインスレッドで生成図の先頭を表示します。
      *
      * @param session 準備中のセッション
+     * @param transferGeneration 図を作り始めたセッション世代
      * @param cutin 共有する生成図。文字へ切り替える場合は {@code null}
      */
-    private void acceptGenerationCutin(@NotNull Session session, @Nullable DungeonGenerationCutin cutin) {
-        if (session.ending || stopping || sessionsById.get(session.id) != session || session.generationHubId == null) {
+    private void acceptGenerationCutin(@NotNull Session session, long transferGeneration,
+                                       @Nullable DungeonGenerationCutin cutin) {
+        if (session.generationHubId == null || stopping || !isActiveTransferCallback(session, transferGeneration)) {
             return;
         }
         int frame = session.entryPreparation.layoutReady();
         session.generationCutin = cutin;
         if (cutin != null) {
-            showGenerationPresentation(session, frame, System.nanoTime(), false);
+            showGenerationPresentationSafely(session, frame, System.nanoTime());
         }
     }
 
@@ -1729,7 +1750,7 @@ public final class DungeonService {
     }
 
     /**
-     * 生成済みのワールドを記録し、ハブに残る参加者へ完成図を一度だけ送ります。
+     * 生成済みのワールドを記録し、同じtickで転送条件を検証して転送を要求します。
      *
      * @param session 生成中のセッション
      * @param instance 生成済みの一時ワールド
@@ -1740,12 +1761,7 @@ public final class DungeonService {
     ) {
         session.instanceWorld = instance;
         sessionIdByWorld.put(instance.world().getUID(), session.id);
-        long nowNanos = System.nanoTime();
-        boolean sent = showGenerationPresentation(session, DungeonGenerationCutin.FRAME_COUNT - 1, nowNanos, true);
-        session.entryPreparation.completeGeneration(System.nanoTime());
-        if (!sent) {
-            transferIntoInstance(session, instance);
-        }
+        transferIntoInstance(session, instance);
     }
 
     /**
@@ -1759,7 +1775,6 @@ public final class DungeonService {
             @NotNull Session session,
             @NotNull DungeonInstanceWorldService.InstanceWorld instance
     ) {
-        cancelEntryStartTask(session);
         dismissGenerationPresentation(session);
         WorldMasterData hubData = worldService.getById(hubWorldId);
         if (hubData == null) {
@@ -1928,18 +1943,20 @@ public final class DungeonService {
      * 生成枠を取得したらハブで導入を再表示し、転送するまでの生成状況をサンプルします。
      *
      * @param session 生成枠を確保したセッション
-     * @param hubId 転送前に表示する待機ハブの UUID
      */
-    private void beginGenerationPresentation(@NotNull Session session, @NotNull UUID hubId) {
-        session.generationHubId = hubId;
-        session.entryPreparation = new DungeonEntryPreparation(DungeonGenerationCutin.FRAME_COUNT);
-        showGenerationPresentation(session, DungeonEntryPreparation.INTRO, System.nanoTime(), false);
-        session.entryStartTask = Bukkit.getScheduler().runTaskTimer(plugin,
-                () -> tickGenerationPresentation(session), GENERATION_SAMPLE_PERIOD_TICKS, GENERATION_SAMPLE_PERIOD_TICKS);
+    private void beginGenerationPresentation(@NotNull Session session) {
+        try {
+            session.generationTask = Bukkit.getScheduler().runTaskTimer(plugin,
+                    () -> tickGenerationPresentation(session), GENERATION_SAMPLE_PERIOD_TICKS, GENERATION_SAMPLE_PERIOD_TICKS);
+        } catch (RuntimeException failure) {
+            disableGenerationPresentation(session, failure);
+            return;
+        }
+        showGenerationPresentationSafely(session, DungeonEntryPreparation.INTRO, System.nanoTime());
     }
 
     /**
-     * 配置の既存カウンタから表示を更新し、完成図を見せる短い間隔を経て転送を始めます。
+     * ハブで配置の既存カウンタを観測し、生成図の表示だけを更新します。
      *
      * @param session 生成中のセッション
      */
@@ -1948,25 +1965,13 @@ public final class DungeonService {
             return;
         }
         if (session.ending || stopping || sessionsById.get(session.id) != session) {
-            stopEntryStart(session);
+            dismissGenerationPresentation(session);
             return;
         }
-        try {
-            DungeonEntryPreparation preparation = session.entryPreparation;
-            long nowNanos = System.nanoTime();
-            if (preparation.generationCompleted()) {
-                if (preparation.readyToTransfer(nowNanos)) {
-                    transferIntoInstance(session, session.instanceWorld);
-                }
-                return;
-            }
-            DungeonInstanceWorldService.BlockApplicationProgress progress = session.entryBlockProgress;
-            int frame = preparation.sampleGeneration(progress == null ? 0 : progress.appliedPlacements(),
-                    progress == null ? 0 : progress.totalPlacements());
-            showGenerationPresentation(session, frame, nowNanos, false);
-        } catch (RuntimeException failure) {
-            failPreparation(session, failure);
-        }
+        DungeonInstanceWorldService.BlockApplicationProgress progress = session.entryBlockProgress;
+        int frame = session.entryPreparation.sampleGeneration(progress == null ? 0 : progress.appliedPlacements(),
+                progress == null ? 0 : progress.totalPlacements());
+        showGenerationPresentationSafely(session, frame, System.nanoTime());
     }
 
     /**
@@ -2013,11 +2018,54 @@ public final class DungeonService {
      * 確定した本人へハブ転送を要求する前の導入を一度だけ出します。
      *
      * @param player 受付確定者
+     * @param sessionId 受付セッションの ID
+     * @param dungeonId ダンジョン定義の ID
      */
-    private void showHubTransferIntro(@NotNull Player player) {
-        Component intro = canViewGenerationGraphic(player.getUniqueId()) ? DungeonGenerationCutin.intro()
-                : PlayerMsgResource.getComponent(PlayerMsgId.P_7007.getId());
-        player.showTitle(Title.title(intro, Component.empty(), HUB_TRANSFER_INTRO_TIMES));
+    private void showHubTransferIntro(@NotNull Player player, @NotNull UUID sessionId, @NotNull String dungeonId) {
+        try {
+            boolean usesGraphic = canViewGenerationGraphic(player.getUniqueId());
+            Component intro = usesGraphic ? DungeonGenerationCutin.intro()
+                    : PlayerMsgResource.getComponent(PlayerMsgId.P_7007.getId());
+            Title.Times times = usesGraphic ? HUB_TRANSFER_INTRO_TIMES : HUB_TRANSFER_TEXT_TIMES;
+            player.showTitle(Title.title(intro, Component.empty(), times));
+        } catch (RuntimeException failure) {
+            logGenerationPresentationFailure(sessionId, dungeonId, failure);
+        }
+    }
+
+    /**
+     * 生成演出の表示を試み、失敗した場合は演出側の周期タスクだけを終了します。
+     * @param session 表示元のセッション
+     * @param frame 共通フレーム番号または導入
+     * @param nowNanos 再送判定に使う単調時計
+     */
+    private void showGenerationPresentationSafely(@NotNull Session session, int frame, long nowNanos) {
+        try {
+            showGenerationPresentation(session, frame, nowNanos);
+        } catch (RuntimeException failure) {
+            disableGenerationPresentation(session, failure);
+        }
+    }
+
+    /**
+     * 生成演出の障害を記録して表示を止めます。
+     * @param session 表示元のセッション
+     * @param failure 生成演出で起きた例外
+     */
+    private void disableGenerationPresentation(@NotNull Session session, @NotNull RuntimeException failure) {
+        dismissGenerationPresentation(session);
+        logGenerationPresentationFailure(session.id, session.loaded.definition().id(), failure);
+    }
+
+    /**
+     * 生成演出の準備または表示で起きた例外を記録します。
+     * @param sessionId 受付セッションの ID
+     * @param dungeonId ダンジョン定義の ID
+     * @param failure 生成演出で起きた例外
+     */
+    private void logGenerationPresentationFailure(@NotNull UUID sessionId, @NotNull String dungeonId,
+                                                  @NotNull RuntimeException failure) {
+        Logger.log(LogId.W_7000, failure, sessionId.toString(), dungeonId);
     }
 
     /**
@@ -2026,19 +2074,16 @@ public final class DungeonService {
      * @param session 表示元のセッション
      * @param frame 共通フレーム番号または導入
      * @param nowNanos 再送判定に使う単調時計
-     * @param complete 転送直前に短時間のタイトルとして必ず更新する場合は {@code true}
-     * @return 閲覧者へ実際にタイトルを送信した場合は {@code true}
      */
-    private boolean showGenerationPresentation(@NotNull Session session, int frame, long nowNanos, boolean complete) {
+    private void showGenerationPresentation(@NotNull Session session, int frame, long nowNanos) {
         if (session.generationHubId == null || frame == DungeonEntryPreparation.HIDDEN) {
-            return false;
+            return;
         }
         Component graphic = frame == DungeonEntryPreparation.INTRO ? DungeonGenerationCutin.intro()
                 : session.generationCutin == null ? null : session.generationCutin.frame(frame);
-        Title.Times times = complete ? GENERATION_COMPLETE_TITLE_TIMES : GENERATION_TITLE_TIMES;
-        Title graphicTitle = graphic == null ? null : Title.title(graphic, Component.empty(), times);
-        Title generating = Title.title(PlayerMsgResource.getComponent(PlayerMsgId.P_7230.getId()), Component.empty(), times);
-        boolean sent = false;
+        Title graphicTitle = graphic == null ? null : Title.title(graphic, Component.empty(), GENERATION_TITLE_TIMES);
+        Title generating = Title.title(PlayerMsgResource.getComponent(PlayerMsgId.P_7230.getId()),
+                Component.empty(), GENERATION_TITLE_TIMES);
         for (UUID playerId : session.participants) {
             Player player = Bukkit.getPlayer(playerId);
             if (player == null || !player.isOnline() || session.departingParticipants.contains(playerId)
@@ -2048,15 +2093,13 @@ public final class DungeonService {
             }
             DungeonEntryPreparation.SentTitle update = DungeonEntryPreparation.SentTitle.next(
                     session.generationTitles.get(playerId), frame,
-                    graphicTitle != null && canViewGenerationGraphic(playerId), complete, nowNanos);
+                    graphicTitle != null && canViewGenerationGraphic(playerId), nowNanos);
             if (update == null) {
                 continue;
             }
             player.showTitle(update.usesGraphic() ? graphicTitle : generating);
             session.generationTitles.put(playerId, update);
-            sent = true;
         }
-        return sent;
     }
 
     /** @param playerId 確認する接続 @return 描画用パックを適用済みの Java 版なら {@code true} */
@@ -2065,18 +2108,60 @@ public final class DungeonService {
     }
 
     /**
-     * 短いタイトルの再送を終了して自然に消し、他のタイトルを上書きせずに共有フレームを解放します。
+     * 生成図の再送を終了し、同じハブに残る参加者の表示を転送前に回収します。
      *
      * @param session 生成演出を終了するセッション
      */
     private void dismissGenerationPresentation(@NotNull Session session) {
+        UUID hubId = session.generationHubId;
         if (session.entryPreparation != null) {
             session.entryPreparation.hideGeneration();
         }
         session.generationCutin = null;
         session.generationHubId = null;
         session.entryBlockProgress = null;
+        Map<UUID, DungeonEntryPreparation.SentTitle> sentTitles = Map.copyOf(session.generationTitles);
         session.generationTitles.clear();
+        if (session.generationTask != null) {
+            BukkitTask task = session.generationTask;
+            session.generationTask = null;
+            cleanupSafely(session, "generation_task", task::cancel);
+        }
+        sentTitles.forEach((playerId, sentTitle) -> clearGenerationTitle(session, hubId, playerId, sentTitle));
+    }
+
+    /**
+     * 離脱者の送信記録を一度だけ消費して、ハブにいる間に生成タイトルを回収します。
+     * @param session 表示元のセッション
+     * @param playerId 離脱する参加者の ID
+     */
+    private void clearParticipantGenerationTitle(@NotNull Session session, @NotNull UUID playerId) {
+        DungeonEntryPreparation.SentTitle sentTitle = session.generationTitles.remove(playerId);
+        clearGenerationTitle(session, session.generationHubId, playerId, sentTitle);
+    }
+
+    /**
+     * 表示期限内かつ同じハブとセッションにいる場合だけ、消費済みの生成タイトルを消去します。
+     * @param session 表示元のセッション
+     * @param hubId 表示したハブの ID
+     * @param playerId 表示した参加者の ID
+     * @param sentTitle 消費した送信記録
+     */
+    private void clearGenerationTitle(@NotNull Session session, @Nullable UUID hubId, @NotNull UUID playerId,
+                                      @Nullable DungeonEntryPreparation.SentTitle sentTitle) {
+        if (hubId == null || sentTitle == null
+                || !sentTitle.mayStillBeVisible(System.nanoTime(), GENERATION_TITLE_LIFETIME_NANOS)
+                || !session.id.equals(sessionIdByParticipant.get(playerId))) {
+            return;
+        }
+        try {
+            Player player = Bukkit.getPlayer(playerId);
+            if (player != null && player.isOnline() && hubId.equals(player.getWorld().getUID())) {
+                player.clearTitle();
+            }
+        } catch (RuntimeException failure) {
+            logGenerationPresentationFailure(session.id, session.loaded.definition().id(), failure);
+        }
     }
 
     /** @param session 進行中の周期タスクを止めるセッション */
@@ -2087,10 +2172,9 @@ public final class DungeonService {
         }
     }
 
-    /** @param session 生成演出と開始待機を終了するセッション */
+    /** @param session 開始待機を終了するセッション */
     private void stopEntryStart(@NotNull Session session) {
         cancelEntryStartTask(session);
-        dismissGenerationPresentation(session);
         session.entryPreparation = null;
     }
 
@@ -4472,6 +4556,7 @@ public final class DungeonService {
         if (!session.departingParticipants.add(playerId)) {
             return;
         }
+        clearParticipantGenerationTitle(session, playerId);
         CompletableFuture<Boolean> entryTransfer = session.entryTransfers.get(playerId);
         CompletableFuture<Boolean> cartographTransfer = session.cartographTransfers.get(playerId);
         if (entryTransfer == null && cartographTransfer == null) {
@@ -4551,6 +4636,7 @@ public final class DungeonService {
         if (!session.participants.remove(playerId)) {
             return;
         }
+        clearParticipantGenerationTitle(session, playerId);
         session.departingParticipants.remove(playerId);
         sessionIdByParticipant.remove(playerId, session.id);
         cartographBindings.removeParticipant(playerId, session.id);
@@ -4894,6 +4980,7 @@ public final class DungeonService {
     }
 
     private void cancelSessionTasks(@NotNull Session session) {
+        dismissGenerationPresentation(session);
         if (session.entryPreparation != null) {
             if (session.entryPreparation.countdownStarted()) {
                 session.participants.forEach(ChallengeCountdownPresentation::clear);
@@ -5761,6 +5848,18 @@ public final class DungeonService {
         Bukkit.getScheduler().runTask(plugin, action);
     }
 
+    /**
+     * ワールド生成がメインスレッドで完了した場合は同じtickで引き渡します。
+     * @param action ワールドとセッションの引き渡し処理
+     */
+    private void runMainNowOrSchedule(@NotNull Runnable action) {
+        if (Bukkit.isPrimaryThread() && plugin.isEnabled()) {
+            action.run();
+        } else {
+            runMain(action);
+        }
+    }
+
     private void requireMainThread() {
         if (!Bukkit.isPrimaryThread()) {
             throw new IllegalStateException("Dungeon session mutation must run on the main thread");
@@ -5905,6 +6004,7 @@ public final class DungeonService {
         private final Map<UUID, DungeonEntryPreparation.SentTitle> generationTitles = new HashMap<>();
         private DungeonInstanceWorldService.BlockApplicationProgress entryBlockProgress;
         private DungeonEntryPreparation entryPreparation;
+        private BukkitTask generationTask;
         private BukkitTask entryStartTask;
         private BukkitTask clearReturnTask;
         private BukkitTask challengeTimeLimitTask;
