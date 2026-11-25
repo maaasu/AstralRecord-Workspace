@@ -36,7 +36,7 @@ def phase_labels():
     cell_width, cell_height = atlas.width // len(rows[0]), atlas.height // len(rows)
     positions = {char: (x, y) for y, line in enumerate(rows) for x, char in enumerate(line) if char != "\0"}
     labels = []
-    for label, color in (("地形生成", "#c8e8df"), ("区画接続", "#c8e8df"), ("構造確定", "#f1e8c6")):
+    for label, color in (("地形生成", "#e8d3b9"), ("区画接続", "#e8d3b9"), ("構造確定", "#ffd99c")):
         image = Image.new("RGBA", ((cell_width + 1) * len(label) - 1, cell_height))
         for index, char in enumerate(label):
             x, y = positions[char]
@@ -46,80 +46,220 @@ def phase_labels():
     return labels
 
 
+PALETTE = ("#302e35", "#353239", "#39363d", "#343138", "#3c383e")
+MOSS = ("#4c583c", "#63704a", "#768052")
+
+
+def masonry(draw, box, palette=PALETTE, seam="#2a282f"):
+    """石板に段違いの目地と欠けを入れます。"""
+    x1, y1, x2, y2 = box
+    draw.rectangle(box, fill=seam)
+    for row, y in enumerate(range(y1, y2, 11)):
+        x = x1
+        column = 0
+        while x < x2:
+            span = (16, 25, 19, 23)[(row + column * 3) % 4]
+            if not column and row % 2:
+                span -= 9
+            end_x, end_y = min(x + span - 1, x2), min(y + 9, y2)
+            shade = palette[(row * 3 + column * 4) % len(palette)]
+            draw.rectangle((x, y, end_x, end_y), fill=shade)
+            if end_x - x > 7 and end_y - y > 4:
+                draw.line((x + 2, y + 1, end_x - 3, y + 1), fill=palette[(row + column + 1) % len(palette)])
+                if (row + column) % 3 == 0:
+                    draw.line((end_x - 6, end_y - 3, end_x - 4, end_y - 3, end_x - 4, end_y - 1), fill=seam)
+            x = end_x + 2
+            column += 1
+
+
+def moss(draw, x, y, width, seed):
+    """石の割れ目に沿った角ばった苔の形を重ねます。"""
+    for step in range(0, width, 3):
+        run = (seed + step * 5) % 7 + 2
+        shade = MOSS[(seed + step) % len(MOSS)]
+        draw.rectangle((x + step, y + (step % 2), x + step + 2, y + run), fill=shade)
+        if run > 4:
+            draw.point((x + step, y + 1), fill="#879060")
+
+
+def flame(draw, x, y, sway):
+    """下端に芯がある、暖色の松明の炎です。"""
+    draw.polygon([(x - 4, y + 7), (x - 4, y + 3), (x - 2, y + 1),
+                  (x + sway, y - 4), (x + 1, y + 1), (x + 4, y + 3),
+                  (x + 4, y + 7), (x + 2, y + 9), (x - 2, y + 9)], fill="#793b32")
+    draw.polygon([(x - 3, y + 7), (x - 3, y + 3), (x - 1, y + 2),
+                  (x + sway, y - 2), (x + 1, y + 3), (x + 3, y + 4),
+                  (x + 2, y + 7), (x, y + 8)], fill="#ed924a")
+    draw.polygon([(x - 2, y + 6), (x, y + 2), (x + 2, y + 5), (x + 1, y + 7), (x - 1, y + 7)], fill="#ffe4a3")
+    draw.point((x + sway * 2, y - 8), fill="#d88b54")
+
+
+def lantern(draw, x, y, frame, offset):
+    """鉄枠の小さな角灯を卓の縁に配置します。"""
+    lit = frame > offset
+    draw.line((x - 2, y - 3, x - 2, y - 5, x + 2, y - 5, x + 2, y - 3), fill="#84705a")
+    draw.polygon([(x - 4, y - 1), (x - 2, y - 3), (x + 2, y - 3),
+                  (x + 4, y - 1), (x + 3, y + 6), (x - 3, y + 6)], fill="#211d25")
+    draw.rectangle((x - 2, y, x + 2, y + 4), fill="#cd7947" if lit else "#584638")
+    draw.line((x - 1, y, x - 1, y + 3), fill="#ffdb8d" if lit else "#967452")
+    if lit:
+        draw.point((x + frame % 2, y + 1), fill="#fff3c6")
+    draw.line((x - 3, y + 5, x + 3, y + 5), fill="#8f684a")
+
+
+def brick(draw, x, y, width, height, shade, light, shadow, chip=0):
+    draw.rectangle((x, y, x + width - 1, y + height - 1), fill=shade)
+    draw.line((x, y, x + width - 2, y), fill=light)
+    draw.line((x, y + 1, x, y + height - 2), fill=light)
+    draw.line((x + 1, y + height - 1, x + width - 1, y + height - 1), fill=shadow)
+    draw.line((x + width - 1, y + 1, x + width - 1, y + height - 2), fill=shadow)
+    if chip:
+        cx = x + 3 + (chip * 3) % (width - 5)
+        cy = y + 3 + chip % (height - 4)
+        draw.line((cx - 2, cy, cx, cy, cx, cy + 1, cx + 2, cy + 1), fill=shadow)
+        draw.line((cx - 1, cy + 2, cx + 1, cy + 2), fill=light)
+        draw.point((x + 2, y + height - 2), fill=shadow)
+
+
 def board_art(frame, labels):
-    image = Image.new("RGBA", (WIDTH, HEIGHT))
+    image = Image.new("RGBA", (WIDTH * ART_SCALE, HEIGHT * ART_SCALE))
     draw = ImageDraw.Draw(image)
-    draw.polygon([(2, 0), (69, 0), (71, 2), (71, 45), (69, 47), (2, 47), (0, 45), (0, 2)],
-                 fill=(30, 56, 70, 241))
-    draw.polygon([(2, 1), (69, 1), (70, 2), (70, 45), (68, 46), (3, 46), (1, 44), (1, 3)],
-                 fill=(11, 22, 36, 232))
-    draw.rectangle((3, 8, 68, 42), fill=(15, 31, 47, 229))
-    draw.line((4, 7, 67, 7), fill=(47, 82, 95, 225))
-    draw.line((4, 42, 67, 42), fill=(39, 68, 80, 220))
-
-    for x in (16, 28, 40, 52, 64):
-        draw.line((x, 8, x, 41), fill=(24, 45, 59, 210))
-    for y in (15, 27, 39):
-        draw.line((4, y, 67, y), fill=(24, 45, 59, 210))
-    for y in range(11, 43, 4):
-        for x in range(8, 68, 4):
-            draw.point((x, y), fill=(36, 61, 73, 222))
-
-    draw.line((4, 4, 15, 4), fill="#719a9f")
-    draw.line((56, 4, 67, 4), fill="#426777")
-    draw.point((17, 4), fill="#a6d6cd")
-    draw.point((54, 4), fill="#688b94")
-    draw.line((2, 10, 2, 15), fill="#7dadad")
-    draw.line((69, 35, 69, 40), fill="#648c96")
-    draw.line((4, 41, 4, 39), fill="#517a85")
-    draw.line((67, 8, 67, 10), fill="#517a85")
-    draw.point((5, 44), fill="#678b96")
-    draw.point((66, 44), fill="#678b96")
-    for index in range(FRAMES):
-        x = 7 + index * 5
-        color = "#31505e"
-        if index < frame:
-            color = "#69c6b2"
-        if index == frame - 1:
-            color = "#e7dcb1" if frame == FRAMES else "#c1f0d7"
-        draw.line((x, 44, x + 2, 44), fill=color)
+    outline = [(7, 0), (208, 0), (215, 7), (215, 136), (208, 143), (7, 143), (0, 136), (0, 7)]
+    draw.polygon(outline, fill=(28, 25, 32, 246))
+    draw.line(outline + [outline[0]], fill="#574739", width=2)
+    draw.line((7, 2, 208, 2), fill="#8c674c")
+    draw.line((8, 140, 207, 140), fill="#6a4d3d")
+    draw.line((8, 142, 207, 142), fill="#332931")
+    draw.rectangle((6, 23, 209, 129), fill="#161620")
+    masonry(draw, (8, 25, 207, 127))
+    draw.line((8, 25, 207, 25), fill="#26252c")
+    draw.line((8, 128, 207, 128), fill="#54494b")
+    for x, y, width, seed in ((9, 28, 15, 3), (190, 26, 15, 8), (182, 119, 20, 3), (10, 118, 14, 7)):
+        moss(draw, x, y, width, seed)
+    for x in (8, 207):
+        for y in (9, 134):
+            draw.rectangle((x - 3, y - 2, x + 3, y + 2), fill="#514138")
+            draw.rectangle((x - 1, y - 1, x + 1, y + 1), fill="#be8a63")
+            draw.point((x - 1, y - 1), fill="#ecd1a0")
+    draw.line((31, 12, 65, 12), fill="#664d3e")
+    draw.line((150, 12, 184, 12), fill="#664d3e")
+    draw.point((65, 12), fill="#bc875b")
+    draw.point((150, 12), fill="#bc875b")
 
     if frame == 0:
         intro_art(draw)
-    elif frame < FRAMES:
-        x = 7 + (frame - 1) * 5
-        draw.line((x - 1, 8, x - 1, 41), fill=(29, 66, 75, 217))
-        draw.line((x, 8, x, 41), fill=(43, 99, 100, 217))
-        draw.point((x, 7), fill="#b7ece1")
-        draw.point((x, 42), fill="#82c7bd")
     else:
-        draw.line((4, 4, 15, 4), fill="#a7d9cd")
-        draw.line((56, 4, 67, 4), fill="#a7d9cd")
-
-    image = image.resize((WIDTH * ART_SCALE, HEIGHT * ART_SCALE), Image.Resampling.NEAREST)
+        # 奥へ続く道に合わせ、卓の縁を照らす角灯が順に点る。
+        for x, y, offset in ((24, 12, 0), (191, 12, 3), (35, 133, 6), (180, 133, 9)):
+            lantern(draw, x, y, frame, offset)
+        for x, direction in ((61, -1), (154, 1)):
+            color = "#9b6748" if frame == FRAMES else "#544139"
+            draw.line((x, 135, x + 12 * direction, 135, x + 14 * direction, 133), fill=color)
     label = labels[2 if frame == FRAMES else 1 if frame > 4 else 0]
     image.alpha_composite(label, ((image.width - label.width) // 2, 4))
     return image
 
 
 def intro_art(draw):
-    for x, y, side in ((21, 14, 1), (50, 14, -1), (21, 34, 1), (50, 34, -1)):
-        draw.line((x, y, x + 4 * side, y), fill="#719e9d")
-        draw.point((x, y + (1 if y == 14 else -1)), fill="#94ccc4")
-    draw.line((16, 24, 55, 24), fill="#365763")
-    draw.point((18, 24), fill="#8ac9bf")
-    draw.point((53, 24), fill="#8ac9bf")
-    for x, y, colors in (
-        (29, 23, ("#658e97", "#355564", "#28434f")),
-        (42, 24, ("#6c9e9b", "#416f74", "#2d515e")),
-        (35, 18, ("#bde8d3", "#5ea99c", "#3b777b")),
-    ):
-        draw.polygon([(x - 5, y), (x, y + 3), (x, y + 9), (x - 5, y + 6)], fill=colors[1])
-        draw.polygon([(x + 5, y), (x, y + 3), (x, y + 9), (x + 5, y + 6)], fill=colors[2])
-        draw.polygon([(x - 5, y), (x, y - 3), (x + 5, y), (x, y + 3)], fill=colors[0])
-        draw.line((x - 3, y, x, y - 2), fill="#d4ede0")
-    draw.point((35, 12), fill="#c1eddd")
-    draw.point((35, 36), fill="#8bbdb8")
+    """三段の石床と焚火が手前にある、封印された石窟門を描きます。"""
+    draw.rectangle((8, 24, 207, 127), fill="#201d29")
+    for x, direction in ((8, 1), (207, -1)):
+        for width, height, top, color in (
+            (26, 48, 29, "#302d37"), (39, 39, 40, "#292631"), (46, 23, 63, "#25232e"),
+        ):
+            edge = x + width * direction
+            draw.polygon([(x, top), (edge - 5 * direction, top), (edge, top + 8),
+                          (edge, top + height), (x, top + height + 8)], fill=color)
+    draw.polygon([(8, 108), (40, 100), (81, 92), (133, 92), (175, 100), (207, 108),
+                  (207, 127), (8, 127)], fill="#3c3438")
+    draw.polygon([(63, 115), (82, 95), (135, 95), (152, 115), (163, 127), (51, 127)], fill="#27252e")
+    for x, sign in ((36, 1), (178, -1)):
+        draw.polygon([(x - 15, 106), (x - 9, 94), (x + 9, 93), (x + 20 * sign, 103),
+                      (x + 15, 114), (x - 15, 114)], fill="#503837")
+        draw.line((x - 13, 113, x + 12, 113), fill="#785043")
+    for x, y in ((15, 119), (26, 72), (38, 63), (51, 117), (166, 116),
+                 (179, 67), (186, 79), (195, 116)):
+        draw.line((x, y, x + 5, y, x + 6, y + 1), fill="#635052")
+        draw.line((x + 1, y + 2, x + 6, y + 2), fill="#2b242a")
+
+    # 門の奥行きと段違いの石積み。
+    draw.polygon([(52, 107), (52, 70), (63, 70), (63, 55), (75, 55),
+                  (75, 43), (88, 43), (88, 34), (132, 34), (142, 39),
+                  (158, 49), (169, 67), (169, 105), (153, 116), (69, 116)], fill="#17151e")
+    draw.polygon([(131, 34), (144, 39), (144, 49), (155, 49), (155, 60), (167, 65),
+                  (167, 79), (177, 88), (177, 107), (158, 113), (158, 73),
+                  (145, 67), (145, 53), (133, 53)], fill="#38323d")
+    draw.line((134, 36, 144, 41, 144, 48, 155, 50, 155, 60, 165, 65), fill="#595057")
+    draw.line((158, 89, 174, 94), fill="#57464a")
+    draw.line((158, 103, 176, 105), fill="#544447")
+    draw.polygon([(77, 106), (77, 70), (87, 70), (87, 59), (97, 59), (97, 51),
+                  (120, 51), (120, 59), (130, 59), (130, 70), (140, 70), (140, 106)], fill="#2b222e")
+    draw.polygon([(84, 104), (84, 73), (93, 73), (93, 63), (122, 63), (122, 74), (132, 74),
+                  (132, 104)], fill="#17151f")
+    for x in (92, 101, 111, 120):
+        draw.rectangle((x, 73, x + 5, 101), fill="#30252f")
+        draw.line((x, 74, x, 98), fill="#4e333e")
+    draw.line((91, 86, 125, 86), fill="#65413f", width=3)
+    draw.line((92, 95, 124, 95), fill="#483137", width=2)
+
+    stones = (
+        (55, 90, 21, 19), (56, 74, 19, 15), (63, 60, 20, 13), (72, 48, 19, 11),
+        (84, 38, 16, 12), (101, 34, 17, 14), (119, 38, 16, 12), (130, 48, 19, 11),
+        (138, 60, 20, 13), (146, 74, 17, 15), (144, 90, 22, 19),
+        (76, 78, 9, 21), (80, 62, 11, 15), (88, 52, 13, 13),
+        (101, 49, 17, 13), (118, 52, 13, 13), (128, 62, 11, 15), (136, 78, 9, 21),
+    )
+    shades = (
+        ("#756b65", "#918474", "#504750"), ("#665c5c", "#8a7a6a", "#483e48"),
+        ("#85786b", "#a49782", "#5a5255"), ("#746a68", "#968675", "#504650"),
+    )
+    for index, (x, y, width, height) in enumerate(stones[:11]):
+        draw.polygon([(x, y), (x + 4, y - 3), (x + width + 3, y - 3),
+                      (x + width - 1, y)], fill="#a2907c" if 2 <= index <= 8 else "#937968")
+        draw.polygon([(x + width - 1, y), (x + width + 3, y - 3),
+                      (x + width + 3, y + height - 3), (x + width - 1, y + height - 1)], fill="#4b3f47")
+    for index, rect in enumerate(stones):
+        brick(draw, *rect, *shades[(index * 5) % len(shades)], index % 4)
+    draw.line((58, 103, 70, 103), fill="#c18b63")
+    draw.line((149, 103, 162, 103), fill="#ba855f")
+    draw.line((57, 92, 57, 98), fill="#aa835f")
+    draw.line((146, 93, 146, 98), fill="#aa835f")
+    draw.line((85, 46, 95, 46), fill="#a1a084")
+    draw.line((105, 36, 114, 36), fill="#c8b198")
+
+    # 封印紋の周りに赤銅色の反射を落とす。
+    draw.polygon([(109, 74), (118, 81), (118, 89), (109, 96), (100, 89), (100, 81)], fill="#4d303c")
+    draw.line((109, 70, 121, 83, 109, 98, 97, 83, 109, 70), fill="#7b4b44", width=2)
+    draw.line((109, 73, 118, 83, 109, 95, 100, 83, 109, 73), fill="#e5a46a", width=2)
+    draw.line((109, 78, 109, 90), fill="#f8c181", width=2)
+    draw.point((109, 84), fill="#fff1c0")
+    draw.point((96, 84), fill="#a87059")
+    draw.point((122, 84), fill="#a87059")
+
+    for front, left, right, level in ((105, 83, 135, 0), (114, 74, 144, 1), (124, 64, 155, 2)):
+        draw.polygon([(left + 8, front - 6), (right - 8, front - 6), (right, front),
+                      (left, front)], fill=("#897866", "#736459", "#6a5a54")[level])
+        draw.polygon([(left, front), (right, front), (right, front + 4), (left, front + 4)], fill="#4b4044")
+        draw.line((left + 3, front, right - 3, front), fill="#ad926f")
+        for x in (left + 14, (left + right) // 2, right - 14):
+            draw.line((x + level - 1, front - 4, x, front + 3), fill="#57494a")
+
+    for x, y in ((36, 92), (178, 92)):
+        draw.polygon([(x - 12, y + 14), (x, y + 10), (x + 12, y + 14),
+                      (x + 9, y + 17), (x - 9, y + 17)], fill="#573b38")
+        brick(draw, x - 7, y + 10, 14, 5, "#65514a", "#987051", "#402f36", 0)
+        draw.line((x - 5, y + 9, x + 5, y + 5), fill="#b77650", width=2)
+        draw.line((x - 5, y + 5, x + 5, y + 9), fill="#c98b58", width=2)
+        flame(draw, x, y, -2 if x < 100 else 2)
+        draw.point((x - 6, y - 4), fill="#a4684e")
+        draw.point((x + 6, y - 12), fill="#c68255")
+    for x, y in ((17, 119), (31, 121), (50, 111), (164, 112), (184, 121), (194, 118)):
+        brick(draw, x, y, 8, 4, "#655251", "#856a5d", "#423338")
+    for x, y, width, seed in ((52, 79, 9, 3), (64, 60, 12, 1), (129, 48, 9, 7),
+                               (155, 88, 12, 9), (29, 118, 18, 3), (168, 117, 15, 5)):
+        moss(draw, x, y, width, seed)
+    draw.line((15, 131, 48, 131, 52, 134, 70, 134), fill="#815b48")
+    draw.line((145, 134, 163, 134, 167, 131, 200, 131), fill="#815b48")
 
 
 def tile_image():
@@ -132,56 +272,74 @@ def route_art(mask, active):
     endpoints = [(10, 0), (20, 10), (10, 20), (0, 10)]
     edges = [point for index, point in enumerate(endpoints) if mask & (1 << index)]
     for x, y in edges:
-        draw.line((10, 12, x, min(20, y + 2)), fill="#101e2e", width=7)
+        draw.line((10, 12, x, min(20, y + 2)), fill="#221d25", width=9)
+        draw.line((10, 12, x, min(20, y + 2)), fill="#785e52" if active else "#514850", width=7)
     for x, y in edges:
-        draw.line((10, 10, x, y), fill="#447478" if active else "#25464e", width=5)
+        draw.line((10, 10, x, y), fill="#ab926e" if active else "#7c7474", width=7)
     for x, y in edges:
-        draw.line((10, 11, x, min(20, y + 1)), fill="#74b4a8" if active else "#396b70", width=3)
-        draw.line((10, 9, x, max(0, y - 1)), fill="#b5e7ca" if active else "#69a6a1", width=2)
-    draw.point((10, 9), fill="#e1f5d7" if active else "#82bcb1")
+        draw.line((10, 10, x, y), fill="#e1b985" if active else "#ada2a0", width=3)
+        mortar = "#81654f" if active else "#5e555b"
+        edge = "#ecd19a" if active else "#bab0aa"
+        if x == 10:
+            joint = 4 if y < 10 else 16
+            draw.line((7, joint, 10, joint, 11, joint + 1, 13, joint + 1), fill=mortar)
+            draw.line((8, joint + 1, 9, joint + 1), fill=edge)
+        else:
+            joint = 4 if x < 10 else 16
+            draw.line((joint, 7, joint, 10, joint + 1, 11, joint + 1, 13), fill=mortar)
+            draw.line((joint + 1, 8, joint + 1, 9), fill=edge)
+    draw.point((10, 9), fill="#ffe7aa" if active else "#ddd1bf")
     return image
 
 
 def foundation(draw, round_room=False, highlight=False):
-    rim = "#dbecce" if highlight else "#aabeb5"
+    rim = "#c9b28d" if highlight else "#9e9494"
     if round_room:
-        draw.ellipse((2, 8, 18, 20), fill="#233d4b")
-        draw.ellipse((2, 6, 18, 17), fill=rim)
-        draw.ellipse((4, 8, 16, 15), fill="#4b7474")
-        draw.arc((2, 6, 18, 17), 194, 291, fill="#f0efcf")
+        draw.polygon([(2, 9), (6, 5), (14, 5), (18, 9), (18, 15), (14, 19),
+                      (6, 19), (2, 15)], fill="#332b32")
+        draw.polygon([(2, 8), (6, 4), (14, 4), (18, 8), (18, 13), (14, 17),
+                      (6, 17), (2, 13)], fill=rim)
+        draw.polygon([(5, 9), (7, 7), (13, 7), (15, 9), (15, 12), (13, 14),
+                      (7, 14), (5, 12)], fill="#56494d")
+        draw.line((2, 8, 6, 4, 14, 4), fill="#c9bab0")
+        draw.polygon([(2, 13), (6, 17), (6, 19), (2, 15)], fill="#786a6d")
+        draw.polygon([(6, 17), (14, 17), (14, 19), (6, 19)], fill="#5d5059")
+        draw.polygon([(14, 17), (18, 13), (18, 15), (14, 19)], fill="#4c404a")
     else:
-        draw.polygon([(2, 10), (10, 6), (18, 10), (18, 15), (10, 20), (2, 15)], fill="#203847")
-        draw.polygon([(2, 10), (10, 5), (18, 10), (10, 15)], fill=rim)
-        draw.polygon([(4, 10), (10, 7), (16, 10), (10, 13)], fill="#4b7474")
-        draw.line((2, 10, 10, 15, 18, 10), fill="#6d9391")
-        draw.line((3, 9, 10, 5), fill="#f3f0ca")
+        draw.polygon([(1, 8), (6, 4), (19, 4), (19, 15), (15, 19), (1, 19)], fill="#332b32")
+        draw.polygon([(1, 8), (6, 4), (19, 4), (19, 12), (15, 16), (1, 16)], fill=rim)
+        draw.polygon([(4, 9), (7, 7), (16, 7), (16, 11), (14, 13), (4, 13)], fill="#56494d")
+        draw.line((1, 8, 6, 4, 19, 4), fill="#cebeaf")
+        draw.polygon([(1, 16), (15, 16), (15, 19), (1, 19)], fill="#71646a")
+        draw.polygon([(15, 16), (19, 12), (19, 15), (15, 19)], fill="#4e424b")
+        draw.line((1, 16, 15, 16, 19, 12), fill="#ab9993")
+        draw.line((6, 17, 6, 19), fill="#4c424a")
+        draw.line((11, 17, 11, 19), fill="#50454d")
 
 
 def chamber(round_room=False, rising=False):
     image = tile_image()
     draw = ImageDraw.Draw(image)
     foundation(draw, round_room, rising)
-    light, mid, dark = "#ebefd4", "#97b8af", "#577e81"
     if round_room:
-        draw.arc((2, 4, 18, 15), 180, 359, fill=light, width=2)
-        draw.arc((2, 4, 18, 15), 0, 179, fill=mid, width=2)
-        draw.arc((3, 6, 17, 18), 2, 178, fill=dark, width=2)
-        draw.line((2, 10, 2, 13), fill=mid)
-        draw.line((18, 10, 18, 13), fill=dark)
-        draw.line((6, 15, 6, 17), fill="#bdd2c0")
-        draw.line((14, 15, 14, 17), fill="#bdd2c0")
+        draw.line((2, 8, 2, 11, 6, 15, 14, 15, 18, 11, 18, 8), fill="#76696b", width=2)
+        draw.line((2, 8, 6, 4, 14, 4, 18, 8), fill="#c9bab0", width=2)
+        for x, y in ((6, 5), (14, 5), (6, 15), (14, 15)):
+            draw.point((x, y), fill="#8d7f78")
+        draw.line((7, 10, 13, 10), fill="#82736b")
+        draw.point((10, 10), fill="#db9c5a")
     else:
-        draw.polygon([(2, 8), (10, 13), (10, 18), (2, 13)], fill="#739b98")
-        draw.polygon([(18, 8), (10, 13), (10, 18), (18, 13)], fill=dark)
-        draw.polygon([(2, 8), (10, 3), (18, 8), (10, 13)], fill=mid)
-        draw.polygon([(5, 8), (10, 5), (15, 8), (10, 11)], fill="#365766")
-        draw.line((2, 8, 10, 3, 18, 8), fill=light)
-        draw.line((10, 13, 10, 18), fill="#779593")
-        draw.line((4, 11, 7, 13), fill="#c1ceba")
-        draw.line((13, 14, 16, 12), fill="#7ba4a0")
+        draw.line((1, 8, 1, 13, 14, 13, 18, 9, 18, 5), fill="#6c6066", width=3)
+        draw.line((1, 8, 6, 4, 18, 4), fill="#c9bab0", width=2)
+        draw.line((2, 10, 2, 15, 12, 15), fill="#93837e")
+        for x, y in ((3, 13), (9, 13), (14, 12), (9, 4), (15, 4)):
+            draw.point((x, y), fill="#544854")
+        draw.line((5, 9, 9, 9, 9, 11, 14, 11), fill="#887972")
+        draw.point((6, 8), fill="#dfa35f")
     if rising:
-        draw.line((6, 2, 10, 0, 14, 2), fill="#e0f8dc")
-        draw.point((10, 4), fill="#e0f8dc")
+        draw.point((7, 3), fill="#fff0bc")
+        draw.point((15, 1), fill="#db9b64")
+        draw.line((10, 0, 10, 2), fill="#e5ab70")
     return image
 
 
@@ -189,17 +347,22 @@ def entrance_art(rising):
     image = tile_image()
     draw = ImageDraw.Draw(image)
     foundation(draw, highlight=rising)
-    draw.polygon([(3, 8), (6, 3), (12, 1), (16, 3), (18, 8), (18, 14), (15, 17), (3, 15)],
-                 fill="#294957")
-    draw.polygon([(5, 14), (5, 7), (8, 4), (12, 4), (15, 7), (15, 14), (10, 16)], fill="#397e81")
-    draw.polygon([(7, 13), (7, 8), (9, 6), (12, 6), (13, 8), (13, 13), (10, 15)],
-                 fill="#74ddbc" if rising else "#4bae9f")
-    draw.line((5, 13, 5, 7, 8, 3, 12, 3, 15, 7, 15, 13), fill="#adf1ca", width=2)
-    draw.line((7, 14, 10, 16, 13, 14), fill="#d6fae0")
-    draw.line((10, 8, 10, 12), fill="#def9e4" if rising else "#8be8c0")
+    draw.polygon([(2, 15), (2, 8), (4, 8), (4, 5), (6, 5), (6, 3), (14, 3), (14, 5),
+                  (16, 5), (16, 8), (18, 8), (18, 15)], fill="#a59d96")
+    draw.polygon([(6, 14), (6, 8), (8, 8), (8, 6), (12, 6), (12, 8), (14, 8), (14, 14)],
+                 fill="#263d41")
+    draw.line((7, 13, 7, 9, 9, 7, 11, 7), fill="#466d62")
+    draw.line((2, 8, 4, 8, 4, 5, 6, 5, 6, 3, 14, 3), fill="#e0cbb6")
+    draw.line((18, 8, 18, 15, 15, 17), fill="#594953")
+    draw.line((2, 11, 5, 11), fill="#6b5d60")
+    draw.line((15, 11, 17, 11), fill="#6b5d60")
+    draw.line((6, 14, 14, 14), fill="#78b6a0")
+    draw.point((3, 10), fill="#d0ebce")
+    draw.point((17, 10), fill="#9acbb1")
+    draw.line((10, 9, 10, 12), fill="#a2ebc9" if rising else "#86cfb2")
     if rising:
-        draw.point((3, 3), fill="#def9e4")
-        draw.point((17, 3), fill="#def9e4")
+        draw.line((9, 11, 11, 11), fill="#d4f6d7")
+        draw.point((10, 1), fill="#c4e8ce")
     return image
 
 
@@ -207,18 +370,19 @@ def boss_art(rising):
     image = tile_image()
     draw = ImageDraw.Draw(image)
     foundation(draw, highlight=rising)
-    draw.polygon([(3, 13), (10, 9), (17, 13), (17, 16), (10, 20), (3, 16)], fill="#634d40")
-    draw.polygon([(3, 13), (10, 9), (17, 13), (10, 17)], fill="#a98054")
-    draw.line((5, 13, 10, 16, 15, 13), fill="#e4bd7c")
-    draw.polygon([(6, 6), (10, 0), (14, 6), (14, 13), (10, 16), (6, 13)], fill="#ad7650")
-    draw.polygon([(6, 6), (10, 0), (10, 16), (6, 13)], fill="#d7a665")
-    draw.polygon([(7, 6), (10, 2), (13, 6), (10, 8)], fill="#ffedb3" if rising else "#f5d398")
-    draw.line((10, 8, 10, 13), fill="#ffe4ad")
-    draw.point((10, 14), fill="#e7b86d")
-    if rising:
-        draw.point((4, 4), fill="#fff1ce")
-        draw.point((16, 4), fill="#fff1ce")
-        draw.point((10, 1), fill="#fff1ce")
+    draw.polygon([(1, 16), (1, 6), (4, 6), (4, 3), (16, 3), (16, 6), (19, 6), (19, 16),
+                  (16, 19), (4, 19)], fill="#55404a")
+    draw.rectangle((4, 5, 16, 15), fill="#a36e51")
+    draw.line((4, 5, 16, 5, 16, 14), fill="#eab77e")
+    draw.line((4, 6, 4, 14), fill="#d79157")
+    draw.rectangle((6, 7, 14, 15), fill="#713f46")
+    draw.line((6, 7, 14, 7), fill="#9c5754")
+    draw.line((10, 7, 10, 15), fill="#51333b")
+    draw.line((4, 17, 16, 17), fill="#80624e")
+    draw.line((10, 8, 13, 11, 10, 14, 7, 11, 10, 8), fill="#ffe2aa" if rising else "#edb879")
+    draw.point((10, 11), fill="#fff5cd")
+    draw.line((3, 9, 3, 11), fill="#fbd998")
+    draw.line((17, 9, 17, 11), fill="#edb574")
     return image
 
 
