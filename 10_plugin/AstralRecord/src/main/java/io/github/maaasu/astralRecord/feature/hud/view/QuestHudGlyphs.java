@@ -151,20 +151,38 @@ public final class QuestHudGlyphs {
 
     /** 章名・進捗・次の操作を実フォント幅で配置します。操作文の最終行は長すぎれば描画時に省略します。 */
     public static List<Row> guideRows(String chapterTitle, int completed, int total, int nextNumber, String nextAction) {
-        return guideRows(chapterTitle, completed, total, nextNumber, nextAction, Format.CHAPTER_V3);
+        return guideRows(1, chapterTitle, completed, total, nextNumber, nextAction, Format.CHAPTER_V3);
     }
 
+    /** 第1章の章名・進捗・次の操作を指定のフォントで配置します。 */
     public static List<Row> guideRows(String chapterTitle, int completed, int total, int nextNumber,
                                       String nextAction, Format format) {
+        return guideRows(1, chapterTitle, completed, total, nextNumber, nextAction, format);
+    }
+
+    /**
+     * 章名・進捗・次の操作を接続先のフォント幅で配置します。
+     * @param chapterNumber 1 始まりの章番号
+     * @param chapterTitle 章のタイトル
+     * @param completed 達成済み手順数
+     * @param total 全手順数
+     * @param nextNumber 案内する手順番号
+     * @param nextAction 次に行う操作の説明
+     * @param format 接続先で使用する描画形式
+     * @return 描画する各行。不正または完了済みの進行では空
+     */
+    public static List<Row> guideRows(int chapterNumber, String chapterTitle, int completed, int total,
+                                      int nextNumber, String nextAction, Format format) {
         var text = format.text();
         if (completed < 0 || completed >= total || nextNumber < 1 || nextNumber > total || nextAction.isBlank()) return List.of();
         var rows = new ArrayList<Row>(5);
         String progress = completed + "/" + total;
-        String title = "第1章 " + chapterTitle;
+        String chapterLabel = "第" + chapterNumber + "章";
+        String title = chapterLabel + " " + chapterTitle;
         int headerWidth = TEXT_RIGHT - LABEL_X - GUIDE_VALUE_GAP - text.width(text.fit(progress, VALUE_MAX_WIDTH));
         int end = text.prefixEnd(title, headerWidth);
         boolean singleTitle = end == title.length();
-        rows.add(new Row(QuestHudLayout.Kind.GUIDE_TITLE, singleTitle ? title : "第1章", progress, -1));
+        rows.add(new Row(QuestHudLayout.Kind.GUIDE_TITLE, singleTitle ? title : chapterLabel, progress, -1));
         if (!singleTitle) rows.add(new Row(QuestHudLayout.Kind.GUIDE_CONTINUATION, chapterTitle, "", -1));
         rows.add(new Row(QuestHudLayout.Kind.GUIDE_ACTION, "次のステップ " + nextNumber, "", -1));
         String action = nextAction.strip();

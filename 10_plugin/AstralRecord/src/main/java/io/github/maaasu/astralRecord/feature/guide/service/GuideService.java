@@ -55,6 +55,8 @@ public class GuideService {
 
     /** 初参加者へ案内する導入ガイドの ID。 */
     public static final String INITIAL_GUIDE_ID = GuideEntry.FIRST_CHAPTER_ID;
+    /** 第2章で案内するグラスボア討伐依頼の ID。 */
+    public static final String GRASSBOAR_QUEST_ID = "arneria_grassboar_hunt";
     /** 導入ガイドを初めて開いたことを記録する step ID。 */
     public static final String INITIAL_GUIDE_OPEN_STEP_ID = "open_guide";
     private static final GuideStepKey GUIDE_OPENED_KEY = new GuideStepKey(INITIAL_GUIDE_ID, INITIAL_GUIDE_OPEN_STEP_ID);
@@ -106,6 +108,11 @@ public class GuideService {
     private static final String REPAIR_NOTICE_STEP_ID = "notice_broken_equipment";
     private static final String REPAIR_USE_STEP_ID = "repair_with_sindri";
 
+    private static final List<TutorialRequirement> SECOND_CHAPTER_REQUIREMENTS = List.of(
+        new TutorialRequirement("accept_grassboar_quest", GuideConditionType.QUEST_ACCEPTED, GRASSBOAR_QUEST_ID),
+        new TutorialRequirement("report_grassboar_quest", GuideConditionType.QUEST_COMPLETED, GRASSBOAR_QUEST_ID)
+    );
+
     private final AstralRecord plugin;
     private final GuideRepository repository;
     private final GuideProgressRepository progressRepository;
@@ -121,7 +128,7 @@ public class GuideService {
     /** 進行キャッシュの公開・解放とロード前イベントの登録を同じロックで扱います。 */
     private final Map<UUID, List<GuideConditionEvent>> pendingConditionsByAccount = new ConcurrentHashMap<>();
     private final Set<UUID> initialGuideOpenedAccounts = ConcurrentHashMap.newKeySet();
-    private volatile Consumer<AstPlayer> allGuidesCompletedListener = ignored -> { };
+    private volatile Consumer<AstPlayer> firstChapterRewardListener = ignored -> { };
     private volatile Consumer<AstPlayer> tutorialCompletedListener = ignored -> { };
     private Consumer<AstPlayer> tutorialStepChangedListener = ignored -> { };
     private Predicate<AstPlayer> guideDisplayEnabled = player -> true;
@@ -175,7 +182,8 @@ public class GuideService {
     public @NotNull List<GuideEntry> loadEntrySnapshot() {
         try {
             return repository.findAll().stream()
-                .filter(GuideService::isProductionTutorial)
+                .filter(guide -> isProductionTutorial(guide)
+                    || matchesChapter(guide, GuideEntry.SECOND_CHAPTER_ID, SECOND_CHAPTER_REQUIREMENTS))
                 .sorted(Comparator
                     .comparingInt((GuideEntry guide) -> categoryOrder(guide.category()))
                     .thenComparingInt(GuideEntry::displayOrder)
@@ -413,9 +421,19 @@ public class GuideService {
 
     /** 第1章の保存済み手順数。マスターまたは進行を利用できない場合は -1 を返します。 */
     public int tutorialCompletedStepCount(@Nullable UUID accountId) {
-        ProgressState state = accountId == null ? null : progressByAccount.get(accountId);
         GuideEntry chapter = getById(INITIAL_GUIDE_ID);
-        if (state == null || !isProductionTutorial(chapter)) {
+        return isProductionTutorial(chapter) ? completedStepCount(accountId, chapter) : -1;
+    }
+
+    /**
+     * 指定した章の保存済み手順数を取得します。
+     * @param accountId 対象アカウント ID。未ロード時は null 可
+     * @param chapter 対象の章
+     * @return 達成手順数。進行を利用できない場合は -1
+     */
+    public int completedStepCount(@Nullable UUID accountId, @NotNull GuideEntry chapter) {
+        ProgressState state = accountId == null ? null : progressByAccount.get(accountId);
+        if (state == null) {
             return -1;
         }
         synchronized (state) {
@@ -425,6 +443,31 @@ public class GuideService {
             return (int) chapter.steps().stream()
                 .filter(step -> state.completed.contains(new GuideStepKey(chapter.id(), step.id())))
                 .count();
+        }
+    }
+
+    /**
+     * 現行の第1章が完了したかを確認します。第2章の進行にかかわらず報酬の判定に利用します。
+     * @param accountId 対象アカウント ID
+     * @return 第1章の全手順が達成済みであれば true
+     */
+    public boolean isFirstChapterCompleted(@NotNull UUID accountId) {
+        return tutorialCompletedStepCount(accountId) == TUTORIAL_REQUIREMENTS.size();
+    }
+
+    /**
+     * 指定した章の次に案内する未達成手順を返します。
+     * @param accountId 対象アカウント ID
+     * @param chapter 対象の章
+     * @return 最初の未達成手順。達成済みまたは進行未ロードの場合は null
+     */
+    public @Nullable GuideStep nextIncompleteStep(@NotNull UUID accountId, @NotNull GuideEntry chapter) {
+        ProgressState state = progressByAccount.get(accountId);
+        if (state == null) {
+            return null;
+        }
+        synchronized (state) {
+            return state.released ? null : firstIncompleteStep(chapter, state.completed);
         }
     }
 
@@ -515,12 +558,12 @@ public class GuideService {
     }
 
     /**
-     * 全ガイド完了後の通知処理を登録します。手順の新規達成時に呼びます。
+     * 第1章完了後の報酬確認処理を登録します。第1章の最終手順を新規達成した時に呼びます。
      *
      * @param listener 完了したプレイヤーを受け取るリスナー
      */
-    public void setAllGuidesCompletedListener(@NotNull Consumer<AstPlayer> listener) {
-        allGuidesCompletedListener = Objects.requireNonNull(listener);
+    public void setFirstChapterRewardListener(@NotNull Consumer<AstPlayer> listener) {
+        firstChapterRewardListener = Objects.requireNonNull(listener);
     }
 
     /**
@@ -758,11 +801,12 @@ public class GuideService {
         }
         if (opened || !newlyCompleted.isEmpty()) inventoryService.queueLocalPlayerSave(accountId);
         if (!newlyCompleted.isEmpty()) {
-            if (areAllGuidesCompleted(accountId)) {
-                allGuidesCompletedListener.accept(player);
-            }
-            if (notifyPlayer && tutorialCompleted) {
-                tutorialCompletedListener.accept(player);
+            if (tutorialCompleted) {
+                firstChapterRewardListener.accept(player);
+                if (notifyPlayer) {
+                    tutorialCompletedListener.accept(player);
+                    announceSecondChapter(player, accountId);
+                }
             } else if (notifyPlayer && tutorialAdvanced) {
                 tutorialStepChangedListener.accept(player);
             }
@@ -796,6 +840,9 @@ public class GuideService {
         UUID accountId = player.getAccount().getUuid();
         Set<String> completedGuideIds = new LinkedHashSet<>();
         for (CompletedStep completed : completedSteps) {
+            if (GuideEntry.SECOND_CHAPTER_ID.equals(completed.guide().id()) && !isFirstChapterCompleted(accountId)) {
+                continue;
+            }
             playerMessageService.send(player, PlayerMsgId.P_5180, resolveText(completed.step().text()));
             stepSoundPlayer.accept(player);
             completedGuideIds.add(completed.guide().id());
@@ -810,9 +857,20 @@ public class GuideService {
             }
         }
 
-        if (!tutorialCompleted && !isProductionTutorial(completedSteps.getLast().guide())) {
+        if (!tutorialCompleted && !completedGuideIds.isEmpty() && !isProductionTutorial(completedSteps.getLast().guide())) {
             sendNextStepHint(player, completedSteps.getLast().guide());
         }
+    }
+
+    /** 第1章を新規達成し、第2章が途中の場合にチャットから案内します。 */
+    private void announceSecondChapter(AstPlayer player, UUID accountId) {
+        if (!isGuideDisplayEnabled(player)) return;
+        GuideEntry secondChapter = getById(GuideEntry.SECOND_CHAPTER_ID);
+        if (secondChapter == null) return;
+        GuideStep next = nextIncompleteStep(accountId, secondChapter);
+        if (next == null) return;
+        playerMessageService.sendClickable(player.getBukkit(), PlayerMsgId.P_5188, "/guide",
+            resolveText(secondChapter.title()), resolveText(next.text()));
     }
 
     /**
@@ -845,10 +903,16 @@ public class GuideService {
             }
             completed = Set.copyOf(state.completed);
         }
-        GuideStep nextStep = preferredGuide == null ? null : firstIncompleteStep(preferredGuide, completed);
+        boolean firstChapterCompleted = isFirstChapterCompleted(accountId);
+        GuideStep nextStep = preferredGuide == null
+            || (GuideEntry.SECOND_CHAPTER_ID.equals(preferredGuide.id()) && !firstChapterCompleted)
+            ? null : firstIncompleteStep(preferredGuide, completed);
         GuideEntry nextGuide = nextStep == null ? null : preferredGuide;
         if (nextStep == null) {
             for (GuideEntry guide : getAll()) {
+                if (GuideEntry.SECOND_CHAPTER_ID.equals(guide.id()) && !firstChapterCompleted) {
+                    continue;
+                }
                 if (REPAIR_GUIDE_ID.equals(guide.id())
                     && !completed.contains(new GuideStepKey(REPAIR_GUIDE_ID, REPAIR_NOTICE_STEP_ID))) {
                     continue;
@@ -861,7 +925,8 @@ public class GuideService {
             }
         }
         if (nextGuide != null && nextStep != null
-            && !(INITIAL_GUIDE_ID.equals(nextGuide.id()) && usesJavaGuideHud(player))) {
+            && !((INITIAL_GUIDE_ID.equals(nextGuide.id()) || GuideEntry.SECOND_CHAPTER_ID.equals(nextGuide.id()))
+                && usesJavaGuideHud(player))) {
             playerMessageService.send(player, PlayerMsgId.P_5185, resolveText(nextGuide.title()));
             playerMessageService.send(player, PlayerMsgId.P_5186, resolveText(nextStep.text()));
         }
@@ -909,18 +974,22 @@ public class GuideService {
         }
 
         inventoryService.queueLocalPlayerSave(accountId);
-        if (areAllGuidesCompleted(accountId)) {
-            allGuidesCompletedListener.accept(player);
+        if (isFirstChapterCompleted(accountId)) {
+            firstChapterRewardListener.accept(player);
         }
     }
 
     private static boolean isProductionTutorial(@Nullable GuideEntry guide) {
-        if (guide == null || !INITIAL_GUIDE_ID.equals(guide.id())
-            || guide.steps().size() != TUTORIAL_REQUIREMENTS.size()) {
+        return matchesChapter(guide, INITIAL_GUIDE_ID, TUTORIAL_REQUIREMENTS);
+    }
+
+    /** 章の ID、手順順、条件を現行の定義と照合します。 */
+    private static boolean matchesChapter(@Nullable GuideEntry guide, String chapterId, List<TutorialRequirement> requirements) {
+        if (guide == null || !chapterId.equals(guide.id()) || guide.steps().size() != requirements.size()) {
             return false;
         }
-        for (int index = 0; index < TUTORIAL_REQUIREMENTS.size(); index++) {
-            TutorialRequirement requirement = TUTORIAL_REQUIREMENTS.get(index);
+        for (int index = 0; index < requirements.size(); index++) {
+            TutorialRequirement requirement = requirements.get(index);
             GuideStep step = guide.steps().get(index);
             GuideCondition condition = step.condition();
             if (!requirement.stepId().equals(step.id()) || condition == null

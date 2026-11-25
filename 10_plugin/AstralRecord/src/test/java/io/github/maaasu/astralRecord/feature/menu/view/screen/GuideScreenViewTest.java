@@ -28,6 +28,11 @@ class GuideScreenViewTest {
         assertEquals(38, GuideScreenView.panelControlSlot(38, active));
         assertEquals(19, GuideScreenView.panelControlSlot(19, GuideScreenView.TUTORIAL_LOADING));
         assertEquals(54, GuideScreenView.panelControlSlot(54, active));
+        assertEquals(GuideScreenView.FIRST_CHAPTER_SLOT,
+            GuideScreenView.panelControlSlot(GuideScreenView.FIRST_CHAPTER_SLOT, GuideScreenView.CHAPTER_LIST));
+        assertEquals(GuideScreenView.SECOND_CHAPTER_SLOT,
+            GuideScreenView.panelControlSlot(GuideScreenView.SECOND_CHAPTER_SLOT, GuideScreenView.CHAPTER_LIST));
+        assertEquals(24, GuideScreenView.panelControlSlot(24, GuideScreenView.SECOND_CHAPTER_PREFIX + "step"));
     }
 
     @Test

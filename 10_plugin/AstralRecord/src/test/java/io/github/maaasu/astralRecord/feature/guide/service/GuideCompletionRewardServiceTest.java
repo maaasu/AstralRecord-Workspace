@@ -417,7 +417,7 @@ class GuideCompletionRewardServiceTest {
 
         private void completedLocally() {
             when(guideService.isProgressLoaded(accountId)).thenReturn(true);
-            when(guideService.areAllGuidesCompleted(accountId)).thenReturn(true);
+            when(guideService.isFirstChapterCompleted(accountId)).thenReturn(true);
         }
 
         private GuideCompletionRewardStatus status(boolean configured, boolean allCompleted,

@@ -81,8 +81,31 @@ class WorldSpawnLocationSnapshotTest {
         }
     }
 
+    /** 目的地が未ロードでも配置のパスから解決でき、曖昧な配置名では候補を返さない。 */
+    @Test
+    void resolvesAnUnloadedBaseWorldOnlyForAnUnambiguousPlacementPath() {
+        try (MockedStatic<Logger> ignored = mockStatic(Logger.class)) {
+            Fixture fixture = new Fixture();
+            var world = data("first", "plugins/example/worlds/base", 2.5);
+            fixture.publish(world);
+
+            assertSame(world, fixture.service.findByBaseWorldName("./plugins//example//worlds/base"));
+            assertNull(fixture.service.findByBaseWorldName("base"));
+
+            var other = data("other", world.baseWorldPath(), 2.5);
+            fixture.service.replaceDefinitionSnapshot(
+                new WorldService.DefinitionSnapshot(List.of(world, other), Map.of(world.id(), world, other.id(), other))
+            );
+            assertNull(fixture.service.findByBaseWorldName(world.baseWorldPath()));
+        }
+    }
+
     private static WorldMasterData data(String path, double x) {
-        return new WorldMasterData(1, "join_base", "Base", WorldType.BASE, path, "", false, false,
+        return data("join_base", path, x);
+    }
+
+    private static WorldMasterData data(String id, String path, double x) {
+        return new WorldMasterData(1, id, "Base", WorldType.BASE, path, "", false, false,
                 0, false, false, false, false, new WorldSpawnLocation(x, 72, -4.5, 0, 0), "",
                 null, null, null, null);
     }
