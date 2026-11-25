@@ -580,7 +580,7 @@ try {
         Write-JobJson @{pid=$PID;startedAtTicks=$process.StartTime.ToUniversalTime().Ticks} (Join-Path $JobDirectory 'worker.json')
         $editorJobContext.Log = [IO.File]::Open((Join-Path $JobDirectory 'log.jsonl'), 'Append', 'Write', 'Read')
         $toolId = $editorJobContext.Run.toolId
-        if ($toolId -cnotin @('01', '03', '09', '12', '16')) { throw '対応する運用ツールを選択してください。' }
+        if ($toolId -cnotin @('01', '03', '09', '12', '16', 'world-map')) { throw '対応する運用ツールを選択してください。' }
         try { $toolLock = [IO.File]::Open((Join-Path $root "active-$toolId.lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
         catch [IO.IOException] { throw "$toolId は実行中です。完了後に再実行してください。" }
         $editorJobContext.Run.status = 'running'
@@ -590,9 +590,12 @@ try {
 
     $request = Read-JobJson (Join-Path $JobDirectory 'request.json')
     if ($Mode -ceq 'Run' -and $toolId -cne $request.options.toolId) { throw '実行設定と記録のツールが一致しません。' }
-    $plan = Get-RequiredJobPlan $request.options
+    $isWorldMap = $request.options.toolId -ceq 'world-map'
+    if ($isWorldMap) { . (Join-Path $toolRoot '05-master-data-editor/DevWorldMapRefresh.ps1') }
+    $plan = if ($isWorldMap) { Get-DevWorldMapRefreshPlan $workspace $request }
+        else { Get-RequiredJobPlan $request.options }
     if ($Mode -ceq 'Plan') {
-        if ($plan.Details.canRun) { Invoke-JobPlan $plan $request.options.toolId }
+        if ($plan.Details.canRun -and !$isWorldMap) { Invoke-JobPlan $plan $request.options.toolId }
         Write-JobJson $plan.Details (Join-Path $JobDirectory 'plan.json')
         exit 0
     }
@@ -608,19 +611,29 @@ try {
     }
 
     # Keep the config stable while the original workflow and its children read it.
-    $configLock = if ($plan.ConfigPath) { [IO.File]::Open($plan.ConfigPath, 'Open', 'Read', 'Read') } else { $null }
+    $configLock = $null
+    $deploymentConfigLock = $null
     try {
-        $current = Get-RequiredJobPlan $request.options
+        if ($plan.ConfigPath) { $configLock = [IO.File]::Open($plan.ConfigPath, 'Open', 'Read', 'Read') }
+        if ($isWorldMap) { $deploymentConfigLock = [IO.File]::Open($plan.DeploymentConfigPath, 'Open', 'Read', 'Read') }
+        $current = if ($isWorldMap) { Get-DevWorldMapRefreshPlan $workspace $request }
+            else { Get-RequiredJobPlan $request.options }
         if (!$current.Details.canRun -or $current.Details.fingerprint -cne $request.fingerprint) {
             throw '実行直前に計画または設定が変わりました。計画を作り直してください。'
         }
         Add-JobLog "$($request.options.toolId) の既存実行フローを開始します。"
         $arguments = $current.Invoke
         $global:LASTEXITCODE = 0
-        & $current.Entry @arguments *>&1 | ForEach-Object { Add-JobOutput $_ }
-        $result = $LASTEXITCODE
+        if ($isWorldMap) {
+            Invoke-DevWorldMapRefresh $arguments $JobDirectory *>&1 | ForEach-Object { Add-JobOutput $_ }
+            $result = 0
+        } else {
+            & $current.Entry @arguments *>&1 | ForEach-Object { Add-JobOutput $_ }
+            $result = $LASTEXITCODE
+        }
         Add-JobLog "実行終了 (exit code $result)"
     } finally {
+        if ($deploymentConfigLock) { $deploymentConfigLock.Dispose() }
         if ($configLock) { $configLock.Dispose() }
     }
 } catch {

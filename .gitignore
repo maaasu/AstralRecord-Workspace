@@ -42,6 +42,7 @@ local.settings.json
 appsettings.Development.json
 appsettings.Local.json
 60_tool/05-master-data-editor/src/SkillTreeEditor.Server/appsettings.local.json
+60_tool/05-master-data-editor/world-map-refresh.local.json
 token.txt
 60_tool/16-maintenance/*.local.json
 60_tool/17-player-patch-migration/*.local.json

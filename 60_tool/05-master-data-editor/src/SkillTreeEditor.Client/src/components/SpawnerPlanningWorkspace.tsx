@@ -11,6 +11,8 @@ import type { PlanningLayer } from './SpawnerPlanningMap'
 import { WorldPlacementEditor, type PlacementCatalog, type PlacementPoint, type WorldPlacementEditorHandle } from './WorldPlacementEditor'
 import { ChallengeLocationEditor, type ChallengeLocationEditorHandle } from './ChallengeLocationEditor'
 import { TeleporterList } from './TeleporterList'
+import { DevWorldMapRefresh } from './DevWorldMapRefresh'
+import type { ToolCapabilities } from '../api/toolJobApi'
 import type { WorldPlacement } from '../api/worldPlacementApi'
 import './spawnerPlanning.css'
 import { placementSearchText, placementSearchWords } from '../data/placementSearch'
@@ -19,7 +21,18 @@ import { stripMinecraftFormatting } from '../utils/minecraft'
 const number = (value: number) => value.toLocaleString('ja-JP')
 const proposalPageSize = 40
 type WorkspaceMode = 'placements' | 'proposals' | 'challenge'
-export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: boolean; onDirtyChange?: (dirty: boolean) => void }) {
+interface Props {
+  active: boolean
+  onDirtyChange?: (dirty: boolean) => void
+  toolCapabilities?: ToolCapabilities
+  toolCapabilitiesError?: string
+  onMapUpdateStarted?: () => void
+  onOpenToolHistory?: (id: string) => void
+}
+
+export function SpawnerPlanningWorkspace({
+  active, onDirtyChange, toolCapabilities, toolCapabilitiesError, onMapUpdateStarted, onOpenToolHistory,
+}: Props) {
   const [sidebarWidth, setSidebarWidth] = usePanelSize('planning-sidebar', 330, 260, 700)
   const searchHelpId = useId()
   const proposalListId = useId()
@@ -33,6 +46,7 @@ export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: bo
   const [worldId, setWorldId] = useState<string | null>(null)
   const [plan, setPlan] = useState<PlanningPlan | null>(null)
   const [reload, setReload] = useState(0)
+  const [publishedWorld, setPublishedWorld] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [planning, setPlanning] = useState(false)
   const [error, setError] = useState('')
@@ -96,6 +110,7 @@ export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: bo
   const challengeMap = challengeEntries?.worldId === mapWorld ? challengeEntries : null
   const gatheringMap = showGatheringSpawners && gatheringLayer?.worldId === mapWorld && gatheringLayer?.reload === reload ? gatheringLayer : null
   const pickingPoint = !loading && ((editing && (placing || moving) && !placementBusy) || (editingChallenge && challengePicking && !challengeBusy))
+  const publishReloadLocked = loading || dirty || editorBusy || teleporterBusy || pickingPoint
   const focusActiveProposalMode = useCallback((element: HTMLButtonElement | null) => { element?.focus() }, [])
   const refreshChallengeEntries = useCallback(() => setChallengeRevision(value => value + 1), [])
   const resetWorldView = useCallback(() => {
@@ -109,6 +124,20 @@ export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: bo
     setQuery(''); setProposalPage(0); listFocus.current = null
   }, [])
   useEffect(() => { onDirtyChange?.(dirty) }, [onDirtyChange, dirty])
+  useEffect(() => {
+    if (!publishedWorld || publishReloadLocked) return
+    setPublishedWorld(null)
+    setLoading(true)
+    if (publishedWorld !== worldId) {
+      if (publishedWorld !== mapWorld) {
+        displayedWorld.current = null
+        setSnapshot(null)
+        resetWorldView()
+      }
+      setWorldId(publishedWorld)
+    }
+    setReload(value => value + 1)
+  }, [publishedWorld, publishReloadLocked, worldId, mapWorld, resetWorldView])
   useEffect(() => {
     if (!challengeDirty && !teleporterDirty) return
     const listener = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
@@ -307,13 +336,16 @@ export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: bo
   return <section className={`sp-workspace ${showingTeleporters ? 'sp-teleporter-workspace' : editing ? 'sp-editing-workspace' : ''}`} aria-label="ワールド配置・編集">
     <header className="sp-heading">
       <h1>{showingTeleporters ? 'ワールド配置・編集' : snapshot?.manifest.worldName ?? listedWorld?.name ?? 'ワールド地図'}</h1>
-      {!showingTeleporters && <div className="sp-header-actions">
+      <div className="sp-header-actions" hidden={showingTeleporters}>
         <label className="sp-world-select">表示ワールド<select value={worldId ?? ''} disabled={switchLocked || worlds.length === 0} onChange={event => selectWorld(event.target.value)}>
           {!listedWorld && <option value={worldId ?? ''}>{snapshot?.manifest.worldName ?? (loading ? '読み込み中…' : '取り込み済みの地図なし')}</option>}
           {worlds.map(world => <option key={world.id} value={world.id}>{world.name}</option>)}
         </select></label>
         <button className="button" onClick={reloadAnalysis} disabled={reloadLocked}>地図を再読込</button>
-      </div>}
+        <DevWorldMapRefresh active={active && !showingTeleporters} capabilities={toolCapabilities} capabilitiesError={toolCapabilitiesError}
+          worlds={worlds} selectedWorld={listedWorld ?? (snapshot ? { id: snapshot.manifest.worldId, name: snapshot.manifest.worldName } : undefined)}
+          onPublished={setPublishedWorld} onStarted={onMapUpdateStarted} onOpenHistory={onOpenToolHistory} />
+      </div>
     </header>
     <div className="sp-workspace-actions">
       <div className="sp-mode-switch" aria-label="編集内容">
@@ -335,6 +367,7 @@ export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: bo
         <summary>地図の追加・更新</summary>
         <div className="sp-import-steps">
           <p>ワールド一覧には取り込み済みの地図が並びます。</p>
+          <p>Windows デスクトップ版では「Dev の地図を更新」から、初回の取り込みと更新を実行できます。手動で取り込む手順は以下のとおりです。</p>
           <ol>
             <li>Dev の停止中に <code>refresh_world_map.py capture</code> で対象ワールドをコピーします。</li>
             <li>Dev の再開後、<code>refresh_world_map.py publish</code> で地図を生成します。</li>
@@ -356,10 +389,11 @@ export function SpawnerPlanningWorkspace({ active, onDirtyChange }: { active: bo
         }} />
     </div>}
     {!showingTeleporters && <>
+    {publishedWorld && publishReloadLocked && !loading && <p className="sp-muted" role="status">編集や保存が終わると、更新した地図を表示します。</p>}
     {dirty && (worlds.length > 1 || !worldId || !snapshot) && <p className="sp-muted" role="status">編集内容を保存するか取り消すと、地図を切り替えられます。</p>}
 
     {showingPlans && <p className="sp-intro">{road ? `${levelStep ? `開始地点からの${road.terrainExtension ? '地形経路距離' : '道路距離'}${number(levelStep)}mごとにレベルを一段階上げます。` : '開始地点につながる道の距離でレベルを決めます。'}配置の上限はLv.45で、未到達の距離帯は配置しません。北東のLv.100超予定地を含む後続地域は未配置です。金色の線は16m区画で検出した道路網です。${road.terrainExtension ? '水色の点線は水域・斜面・足場を調べて延長した推定経路です。周辺のレベルも地表をたどる距離で決めています。実際の歩行可能性は未検証です。' : ''}` : '既存の配置を使わず、ブロック・バイオームとマスタの実レベルから作る全大陸の再配置案です。地域名と進行レベルは計画用の提案です。'}</p>}
-    {error && (worldId || snapshot || !editingChallenge) && <div className="sp-error" role="alert"><strong>地図を読み込めません</strong><p>{error}</p><p>未取り込みのワールドは「地図の追加・更新」から手順を確認できます。</p></div>}
+    {error && (worldId || snapshot || !editingChallenge) && <div className="sp-error" role="alert"><strong>地図を読み込めません</strong><p>{error}</p><p>{toolCapabilities?.enabled ? '未取り込みのワールドは「Dev の地図を更新」から追加できます。' : '未取り込みのワールドは「地図の追加・更新」から手順を確認できます。'}</p></div>}
     {showingPlans && planningError && <div className="sp-error" role="alert"><strong>配置案を表示できません</strong><p>{planningError}</p></div>}
     {challengeMap?.error && <p className="sp-muted" role="status">{challengeMap.error} 「地図を再読込」で再取得できます。</p>}
     {snapshot && showGatheringSpawners && !gatheringMap?.markers.length && <p className="sp-muted" role="status">

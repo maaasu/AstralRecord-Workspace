@@ -4,6 +4,7 @@
 
 ## 操作
 
+- Windows デスクトップ版の「Dev の地図を更新」で対象ワールドを選び、再起動の確認ダイアログで「実行する」を押します。Dev を正常停止してワールドをコピーし、Dev を再起動してから隔離したコピーを解析します。完了すると新しい地図を読み込みます。進捗・失敗の詳細は実行履歴でも確認できます。
 - 表示ワールドに設定されているボスとダンジョンの受付地点は、マスターを選ぶ前から地図にアイコンで表示されます。アイコンを選ぶと「ボス・ダンジョン受付」で対応するマスターを開きます。
 - 「ボス・ダンジョン受付」でマスターを選び、ワールド、X、Z、「高さ (Y)」を入力します。地図が未取り込みでも手入力で設定できます。地図で地点を指定するときは、表示ワールドを受付先に合わせます。受付先を別のワールドへ移すときはフォームでワールドを選び直します。「地図で受付地点を選択」では区画内で計測した候補地点の足元の Y を入力します。候補が未計測なら Y は空欄になり、手入力するまで保存できません。いずれの値も編集でき、「詳細設定」で向きを指定できます。保存先はダンジョンの `entry` とボスの `challenge.entryLocation` です。ゲーム内では保存した Y を受付判定と受付への転送に使います。保存したマスターの Dev への反映は通常のマスター反映手順に従います。
 - 「地図を再読込」は公開済みの地形を取り直します。配置編集の「再読込・反映方法」にある「Dev を再読込」は Dev API から保存済み配置とカタログを取り直します。
@@ -147,6 +148,12 @@ python 60_tool/spawner-planner/continent.py --terrain C:/server/AstralRecord-Cod
 別の出力先を読む場合は、ASP.NETの `SkillTreeEditor:SpawnerPlanningDataDirectory` に絶対パスまたはワークスペース相対パスを設定します。環境変数なら `SkillTreeEditor__SpawnerPlanningDataDirectory` です。実行例のワールド位置や認証情報をソースの設定に埋め込みません。
 
 ### Dev の地形をワールド別に更新する
+
+デスクトップ版のボタンで更新する場合は、エディタの `world-map-refresh.example.json` を同じフォルダーの `world-map-refresh.local.json` にコピーし、解析用の Python、Java、スキャナーの JAR、スナップショット先を指定します。Dev のワールド保存先と停止・起動には `60_tool/01-deploy-debug/deploy-debug.local.json` の既存の Dev・Control 設定を使います。地図の出力先はエディタの `SkillTreeEditor:SpawnerPlanningDataDirectory` と同じです。
+
+Control の履歴では Dev の停止からコピーと再起動確認まで追跡できます。再起動後に行う地形解析の結果は、エディタの実行履歴で確認できます。
+
+手動で更新する場合は、次の手順を使います。
 
 Python の `requirements.txt` と `requirements-detail.txt` を導入し、PowerShell 7、[スキャナーの JAR](../../spawner-planner/scanner/README.md)、Java 21 を用意します。Dev の正常停止中に `capture` で対象ワールドを新しい隔離先へコピーします。コピー後は Dev を再開でき、`publish` は隔離先で解析します。次はアルネリア始まりの島を更新する例です。`$devRoot`、`$snapshotRoot`、`$scannerJar`、`$javaExe` には、それぞれの絶対パスを設定します。設定で解析データのディレクトリを変更している場合は、同じ場所を `--cache-root` に指定します。
 

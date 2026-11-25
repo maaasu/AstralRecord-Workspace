@@ -15,7 +15,8 @@ public sealed record ToolJobPlanRequest(
     string? Recovery = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ArchitectMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? DistributionSelection = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DistributionConfigurationDigest = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DistributionConfigurationDigest = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorldId = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ToolJobStartRequest(Guid PlanId, string[] Confirmations);
@@ -51,7 +52,8 @@ public sealed record ToolJobPlan(
     string[] Summary,
     ToolJobPath[] Paths,
     ToolJobConfirmation[] Confirmations,
-    DateTimeOffset ExpiresAtUtc);
+    DateTimeOffset ExpiresAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WorldId = null);
 
 public sealed record ToolJobPromptChoice(string Value, string Label);
 public sealed record ToolJobPrompt(Guid Id, string Message, ToolJobPromptChoice[] Choices);

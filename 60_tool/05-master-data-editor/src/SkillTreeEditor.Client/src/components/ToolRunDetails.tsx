@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { isRunning, toolJobApi, type ToolLogLine, type ToolPlan, type ToolRun, type ToolRunStatus } from '../api/toolJobApi'
-import { toolSpecs } from '../data/desktopTools'
+import { toolJobLabel } from '../data/desktopTools'
 
 const statusLabels: Record<ToolRunStatus, string> = {
   starting: '起動中',
@@ -23,8 +23,9 @@ export function ToolPlanDetails({ plan, heading = '計画の詳細' }: { plan: T
     <h2>{heading}</h2>
     <dl className="tool-plan-settings">
       <dt>作業ルート</dt><dd><code>{plan.workspaceRoot}</code></dd>
+      {plan.worldId && <><dt>対象ワールド</dt><dd><code>{plan.worldId}</code></dd></>}
       {plan.configurationPath && <><dt>使用する設定</dt><dd><code>{plan.configurationPath}</code></dd></>}
-      {plan.filebaseSource && <><dt>Filebase 同期元</dt><dd><code>{plan.filebaseSource}</code></dd></>}
+      {plan.filebaseSource && <><dt>{plan.toolId === 'world-map' ? '参照する Filebase' : 'Filebase 同期元'}</dt><dd><code>{plan.filebaseSource}</code></dd></>}
     </dl>
     {plan.paths.length > 0 && <div className="tool-table-wrap"><table className="tool-table">
       <thead><tr><th scope="col">対象</th><th scope="col">入力元</th><th scope="col">出力先・配布先</th></tr></thead>
@@ -122,7 +123,7 @@ export function ToolRunDetails({ run, onRefresh, onOpenHistory }: {
   const running = isRunning(run)
   return <section className="tool-panel tool-run-details">
     <div className="tool-heading">
-      <div><h2>{running ? '実行ログ' : '実行結果'}</h2><p className="tool-muted">{toolSpecs[run.toolId].label} · {displayToolDate(run.startedAtUtc)}</p></div>
+      <div><h2>{running ? '実行ログ' : '実行結果'}</h2><p className="tool-muted">{toolJobLabel(run.toolId)} · {displayToolDate(run.startedAtUtc)}</p></div>
       <div role="status"><RunStatus status={run.status} /></div>
     </div>
     {onOpenHistory && run.toolId !== '16' && run.plan.warnings.length > 0 && <ul className="tool-note warning">

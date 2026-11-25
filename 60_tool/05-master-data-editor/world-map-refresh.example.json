@@ -1,0 +1,6 @@
+{
+  "pythonPath": "C:/path/to/venv/Scripts/python.exe",
+  "javaPath": "C:/path/to/jdk-21/bin/java.exe",
+  "scannerJar": "60_tool/spawner-planner/scanner/target/region-terrain-scanner-1.0.0.jar",
+  "snapshotRoot": "C:/server/MapSnapshots"
+}

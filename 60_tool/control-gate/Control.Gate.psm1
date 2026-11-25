@@ -300,7 +300,7 @@ function Assert-ControlGateStep {
 }
 
 function Complete-ControlGate {
-    param($Context, [Parameter(Mandatory)][string]$RunReference)
+    param($Context, [Parameter(Mandatory)][string]$RunReference, [ValidateSet('Succeeded','Failed')][string]$Outcome='Succeeded')
     if ($Context.Mode -ne 'Managed' -or !$Context.Owner) { return }
     if ([string]::IsNullOrWhiteSpace($RunReference)) { throw 'Managed gate release requires a run reference.' }
     if ($RunReference -cne $Context.RunReference) { throw 'Control gate release run reference differs from its reservation.' }
@@ -308,7 +308,7 @@ function Complete-ControlGate {
         $Context.ReservationId $Context.AdapterId $RunReference $Context.ResourceKeys
     if ($remote.status -cne 'Released') {
         if ($remote.status -cne 'Prepared' -and $remote.status -cne 'Releasing') { throw 'Control gate release requires manual recovery.' }
-        $null=Invoke-ControlGateCli $Context.CliPath @('gate','release','--lease-file',$Context.LeaseFile,'--outcome','Succeeded','--run-reference',$RunReference,'--expected-server-url',$Context.ServerUrl)
+        $null=Invoke-ControlGateCli $Context.CliPath @('gate','release','--lease-file',$Context.LeaseFile,'--outcome',$Outcome,'--run-reference',$RunReference,'--expected-server-url',$Context.ServerUrl)
         $remote=Get-ControlGateInspectedLease $Context.CliPath $Context.LeaseFile $Context.ServerUrl $Context.WorkflowId `
             $Context.ReservationId $Context.AdapterId $RunReference $Context.ResourceKeys
     }

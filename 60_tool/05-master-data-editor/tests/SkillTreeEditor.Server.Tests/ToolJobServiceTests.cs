@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using SkillTreeEditor.Server.Models;
+using SkillTreeEditor.Server.Options;
 using SkillTreeEditor.Server.Services;
 
 namespace SkillTreeEditor.Server.Tests;
@@ -21,15 +22,45 @@ public sealed class ToolJobServiceTests
         Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("12", ArchitectMode: "Deploy")));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("ARneria")]
+    [InlineData("../arneria")]
+    [InlineData("-arneria")]
+    [InlineData("アルネリア")]
+    [InlineData("arneria\n")]
+    [InlineData("nul")]
+    [InlineData("com1")]
+    public void WorldMapRefreshRequiresAFilebaseWorldId(string? worldId)
+    {
+        var error = Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("world-map", WorldId: worldId)));
+        Assert.Equal(400, error.StatusCode);
+    }
+
+    [Fact]
+    public void WorldMapOptionsAreScopedToWorldMapRefresh()
+    {
+        var request = new ToolJobPlanRequest("world-map", WorldId: "arneria_island");
+        var options = ToolJobService.Normalize(request);
+        Assert.Equal("arneria_island", options.WorldId);
+        Assert.Null(options.Recovery);
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { ToolId = "01" }));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(request with { Recovery = "Restart" }));
+    }
+
     [Fact]
     public async Task BrowserHostDoesNotExposeOperationHistoryOrMaintenanceOptions()
     {
         var workspace = new WorkspacePaths(Path.GetTempPath());
-        var service = new ToolJobService(workspace, new ConfigurationBuilder().Build());
+        var service = CreateService(workspace, new ConfigurationBuilder().Build());
         Assert.False(service.GetCapabilities().Enabled);
         Assert.Null(service.GetCapabilities().ActiveRunId);
         var denied = await Assert.ThrowsAsync<ToolJobException>(async () => await service.GetMaintenanceOptionsAsync(default));
         Assert.Equal(404, denied.StatusCode);
+        var refreshDenied = await Assert.ThrowsAsync<ToolJobException>(() => service.CreatePlanAsync(
+            new ToolJobPlanRequest("world-map", WorldId: "arneria_island"), default));
+        Assert.Equal(404, refreshDenied.StatusCode);
     }
 
     [Fact]
@@ -109,14 +140,14 @@ public sealed class ToolJobServiceTests
 
             // A recycled PID must not give old work an active lease in the editor.
             WriteRun(jobs, orphan, process.Id, startedAtTicks - 1);
-            var service = new ToolJobService(workspace, configuration);
+            var service = CreateService(workspace, configuration);
             Assert.Equal(live.Id, service.GetCapabilities().ActiveRunId);
             var reconciled = service.GetRun(orphan.Id);
             Assert.Equal("interrupted", reconciled.Status);
             Assert.NotNull(reconciled.FinishedAtUtc);
             Assert.Null(reconciled.Prompt);
 
-            var reopened = new ToolJobService(workspace, configuration);
+            var reopened = CreateService(workspace, configuration);
             Assert.Equal(reconciled.FinishedAtUtc, reopened.GetRun(orphan.Id).FinishedAtUtc);
             var first = reopened.GetLogs(live.Id, 0);
             var item = Assert.Single(first.Lines);
@@ -181,6 +212,59 @@ public sealed class ToolJobServiceTests
                 while (service.GetRun(startedRun.Id).Status is "starting" or "running")
                     await Task.Delay(100, cleanup.Token);
                 await WaitForLauncherExitAsync(startedRun, cleanup.Token);
+            }
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WorldMapRefreshRequiresRestartConfirmationAndPassesTheEditorMapDirectory()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("editor-tool-world-map-");
+        var settingsPath = Path.Combine(root.FullName, "fixture.json");
+        var path = Path.Combine("maps", "current");
+        var service = CreateService(root, path);
+        ToolJobRun? launched = null;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+        var token = deadline.Token;
+        try
+        {
+            WriteBootstrap(root);
+            var options = new ToolJobPlanRequest("world-map", WorldId: "arneria_island");
+            var direct = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
+                new ToolJobDirectStartRequest(Guid.NewGuid(), options), token));
+            Assert.Equal(400, direct.StatusCode);
+
+            File.WriteAllText(settingsPath, "{\"skipRestartConfirmation\":true}");
+            var noRestart = await Assert.ThrowsAsync<ToolJobException>(() => service.CreatePlanAsync(options, token));
+            Assert.Equal(422, noRestart.StatusCode);
+
+            File.WriteAllText(settingsPath, "{}");
+            var plan = await service.CreatePlanAsync(options, token);
+            Assert.Equal("arneria_island", plan.WorldId);
+            Assert.Equal("restartDev", Assert.Single(plan.Confirmations).Id);
+            Assert.Equal(Path.Combine(root.FullName, path), Assert.Single(plan.Summary));
+            var unconfirmed = await Assert.ThrowsAsync<ToolJobException>(() => service.StartAsync(new(plan.Id, []), token));
+            Assert.Equal(409, unconfirmed.StatusCode);
+            Assert.Empty(service.GetRuns());
+
+            launched = await service.StartAsync(new(plan.Id, ["restartDev"]), token);
+            Assert.Equal("arneria_island", service.GetRun(launched.Id).Plan.WorldId);
+            var requestPath = Path.Combine(Path.GetDirectoryName(launched.LogPath)!, "request.json");
+            using var request = JsonDocument.Parse(File.ReadAllText(requestPath));
+            Assert.Equal(Path.Combine(root.FullName, path),
+                request.RootElement.GetProperty("spawnerPlanningDataDirectory").GetString());
+        }
+        finally
+        {
+            if (launched is not null)
+            {
+                File.WriteAllText(Path.Combine(root.FullName, "finish"), "");
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(22));
+                while (service.GetRun(launched.Id).Status is "starting" or "running")
+                    await Task.Delay(100, cleanup.Token);
+                await WaitForLauncherExitAsync(launched, cleanup.Token);
             }
             root.Delete(recursive: true);
         }
@@ -302,13 +386,21 @@ public sealed class ToolJobServiceTests
         catch (InvalidOperationException) { }
     }
 
-    private static ToolJobService CreateService(DirectoryInfo root)
-        => new(new WorkspacePaths(root.FullName), new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["SkillTreeEditor:DesktopSessionToken"] = "fixture-token"
-            })
-            .Build());
+    private static ToolJobService CreateService(DirectoryInfo root, string? mapDirectory = null)
+    {
+        var workspace = new WorkspacePaths(root.FullName);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["SkillTreeEditor:DesktopSessionToken"] = "fixture-token"
+        }).Build();
+        return CreateService(workspace, configuration, mapDirectory);
+    }
+
+    private static ToolJobService CreateService(WorkspacePaths workspace, IConfiguration configuration, string? mapDirectory = null)
+    {
+        var options = Microsoft.Extensions.Options.Options.Create(new EditorOptions { SpawnerPlanningDataDirectory = mapDirectory });
+        return new ToolJobService(workspace, configuration, new SpawnerPlanningService(options, workspace));
+    }
 
     private static void WriteBootstrap(DirectoryInfo root)
     {
@@ -332,8 +424,14 @@ public sealed class ToolJobServiceTests
                 $settings = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
                 $warnings = @()
                 if ($settings.blocked) { $warnings = @('Fixture deployment is blocked.') }
+                $summary = @('Fixture plan')
+                $confirmations = @(@{id='build';label='Build'})
+                if ($request.options.toolId -eq 'world-map') {
+                    $summary = @($request.spawnerPlanningDataDirectory)
+                    if (!$settings.skipRestartConfirmation) { $confirmations = @(@{id='restartDev';label='Restart Dev'}) }
+                }
                 Save-Json (Join-Path $Job 'plan.json') @{ canRun=!$settings.blocked; workspaceMismatch=$true;
-                    warnings=$warnings; summary=@('Fixture plan'); paths=@(); confirmations=@(@{id='build';label='Build'});
+                    warnings=$warnings; summary=$summary; paths=@(); confirmations=$confirmations;
                     fingerprint=(Get-FileHash -LiteralPath $configPath).Hash }
                 exit 0
             }

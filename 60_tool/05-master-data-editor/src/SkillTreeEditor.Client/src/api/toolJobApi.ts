@@ -1,6 +1,7 @@
 import { request } from './editorApi'
 
 export type ToolId = '03' | '01' | '09' | '12' | '16'
+export type ToolJobId = ToolId | 'world-map'
 export type ToolPage = ToolId | 'history'
 export type PluginTestMode = 'All' | 'Selected' | 'Skip'
 export type NetworkTarget = 'All' | 'Lobby' | 'Proxy' | 'Extension'
@@ -21,6 +22,7 @@ export interface MaintenanceDistributionSelection {
 }
 
 export type ToolPlanSettings = ToolSettings | ({ toolId: '16'; recovery: RecoveryMode } & MaintenanceDistributionSelection)
+  | { toolId: 'world-map'; worldId: string }
 
 export interface MaintenanceDistributionOption {
   id: string
@@ -46,7 +48,8 @@ export interface ToolCapabilities {
 
 export interface ToolPlan {
   id: string
-  toolId: ToolId
+  toolId: ToolJobId
+  worldId?: string
   workspaceRoot: string
   configurationPath: string | null
   filebaseSource: string | null
@@ -63,7 +66,7 @@ export type ToolRunStatus = 'starting' | 'running' | 'waitingForInput' | 'succee
 
 export interface ToolRun {
   id: string
-  toolId: ToolId
+  toolId: ToolJobId
   plan: ToolPlan
   status: ToolRunStatus
   startedAtUtc: string
@@ -96,6 +99,7 @@ export const toolJobApi = {
   startDirect: (requestId: string, settings: DirectToolSettings) =>
     request<ToolRun>(`${base}/runs/direct`, post({ requestId, settings })),
   runs: (signal?: AbortSignal) => request<ToolRun[]>(`${base}/runs`, { signal }),
+  run: (id: string, signal: AbortSignal) => request<ToolRun>(runUrl(id), { signal }),
   logs: (id: string, after: number, signal?: AbortSignal) =>
     request<{ lines: ToolLogLine[]; next: number }>(`${runUrl(id)}/logs?after=${after}`, { signal }),
   input: (id: string, promptId: string, value: string) => request<void>(`${runUrl(id)}/input`, post({ promptId, value })),

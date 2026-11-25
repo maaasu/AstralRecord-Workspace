@@ -128,6 +128,7 @@ function WorkspaceViews({ workspaceRoot, desktop }: { workspaceRoot: string; des
   const [capabilitiesError, setCapabilitiesError] = useState('')
   const [capabilitiesRequest, setCapabilitiesRequest] = useState(0)
   const [historyRunId, setHistoryRunId] = useState<string>()
+  const [toolHistoryRevision, setToolHistoryRevision] = useState(0)
   const dirtyByPage: Record<EditorPage, boolean> = {
     master: masterDirty,
     design: designDirty,
@@ -158,6 +159,7 @@ function WorkspaceViews({ workspaceRoot, desktop }: { workspaceRoot: string; des
     show(next)
   }
   const retryCapabilities = () => { setCapabilitiesError(''); setCapabilitiesRequest(value => value + 1) }
+  const openToolHistory = (id: string) => { setHistoryRunId(id); show('history') }
   const displayRoot = workspaceRoot || capabilities?.workspaceRoot
   return <>
     <EditorCommandBar desktop={desktop} workspaceRoot={displayRoot} branch={capabilities?.workspaceBranch ?? undefined} page={page} selectPage={selectPage} onOpenMaster={path => {
@@ -195,15 +197,21 @@ function WorkspaceViews({ workspaceRoot, desktop }: { workspaceRoot: string; des
     {visited.has('flow') && <DockPanelContent id="flow"><div className="master-app-content"><Suspense fallback={<div className="loading-screen">ゲーム進行フローを読み込んでいます…</div>}><GameFlowWorkspace active={visible.has('flow')} onDirtyChange={setFlowDirty} onOpenMaster={path => { setMasterRequest({ path, pointer: '', requestId: Date.now() }); show('master') }} /></Suspense></div></DockPanelContent>}
     {visited.has('skilltree') && <DockPanelContent id="skilltree"><div className="master-app-content"><Suspense fallback={<div className="loading-screen">スキルツリーを読み込んでいます…</div>}><SkillTreeWorkspace active={visible.has('skilltree')} onDirtyChange={setTreeDirty} /></Suspense></div></DockPanelContent>}
     {visited.has('analytics') && <DockPanelContent id="analytics"><div className="master-app-content"><Suspense fallback={<div className="loading-screen">比較データを読み込んでいます…</div>}><MasterAnalytics /></Suspense></div></DockPanelContent>}
-    {visited.has('spawner') && <DockPanelContent id="spawner"><div className="master-app-content"><Suspense fallback={<div className="loading-screen">ワールド配置・編集を読み込んでいます…</div>}><SpawnerPlanningWorkspace active={visible.has('spawner')} onDirtyChange={setPlacementDirty} /></Suspense></div></DockPanelContent>}
+    {visited.has('spawner') && <DockPanelContent id="spawner"><div className="master-app-content">
+      <Suspense fallback={<div className="loading-screen">ワールド配置・編集を読み込んでいます…</div>}>
+        <SpawnerPlanningWorkspace active={visible.has('spawner')} onDirtyChange={setPlacementDirty}
+          toolCapabilities={capabilities} toolCapabilitiesError={capabilitiesError}
+          onMapUpdateStarted={() => setToolHistoryRevision(value => value + 1)} onOpenToolHistory={openToolHistory} />
+      </Suspense>
+    </div></DockPanelContent>}
     {visited.has('git') && <DockPanelContent id="git"><div className="master-app-content">
       <Suspense fallback={<div className="loading-screen" role="status">Git 管理を読み込んでいます…</div>}>
         <GitWorkspace active={visible.has('git')} hasUnsavedChanges={dirty} />
       </Suspense>
     </div></DockPanelContent>}
-    <DesktopToolRunHistoryProvider enabled={capabilities?.enabled === true && [...visited].some(isToolPage)}>
+    <DesktopToolRunHistoryProvider enabled={capabilities?.enabled === true && [...visited].some(isToolPage)} externalRevision={toolHistoryRevision}>
       {[...visited].filter(isToolPage).map(tool => <DockPanelContent key={tool} id={tool}><div className="master-app-content">
-        <DesktopToolWorkspace page={tool} visible={visible.has(tool)} capabilities={capabilities} capabilitiesError={capabilitiesError} onRetryCapabilities={retryCapabilities} hasUnsavedSource={masterDirty || treeDirty || designDirty || flowDirty} historyRunId={tool === 'history' ? historyRunId : undefined} onOpenHistory={id => { setHistoryRunId(id); show('history') }} />
+        <DesktopToolWorkspace page={tool} visible={visible.has(tool)} capabilities={capabilities} capabilitiesError={capabilitiesError} onRetryCapabilities={retryCapabilities} hasUnsavedSource={masterDirty || treeDirty || designDirty || flowDirty} historyRunId={tool === 'history' ? historyRunId : undefined} onOpenHistory={openToolHistory} />
       </div></DockPanelContent>)}
     </DesktopToolRunHistoryProvider>
   </>
