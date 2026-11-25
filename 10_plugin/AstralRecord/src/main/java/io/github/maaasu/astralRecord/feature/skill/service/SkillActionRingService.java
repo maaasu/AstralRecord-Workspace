@@ -70,7 +70,6 @@ public final class SkillActionRingService {
     private static final double OUTLINE_DEPTH = 0.14D;
     private static final double SELECTION_DEAD_ZONE_SQUARED = Math.pow(Math.sin(Math.toRadians(4.0D)), 2);
     private static final double SELECTION_RELEASE_ZONE_SQUARED = Math.pow(Math.sin(Math.toRadians(3.0D)), 2);
-    private static final double SELECTION_BOUNDARY_MARGIN = Math.toRadians(3.0D);
     private static final double BEDROCK_HUD_FOCUS_DEGREES = 3.0D;
     private static final double BEDROCK_HUD_RELEASE_DEGREES = 2.0D;
     private static final double VIEW_FOLLOW_DEAD_ZONE_DEGREES = 30.0D;
@@ -212,7 +211,8 @@ public final class SkillActionRingService {
             return;
         }
         List<String> bindings = ringBindings(astPlayer);
-        int configuredCount = configuredCount(bindings);
+        List<String> configuredBindings = ActionRingLayout.configuredBindings(bindings);
+        int configuredCount = configuredBindings.size();
         if (configuredCount == 0) {
             GuiSound.DENY.play(player);
             PlayerMessageService.getInstance().sendClickable(player, PlayerMsgId.P_5856, "/skill gui");
@@ -224,14 +224,13 @@ public final class SkillActionRingService {
         }
 
         PlayerSkillCaster caster = new PlayerSkillCaster(astPlayer);
-        List<SlotView> slots = resolveSlots(astPlayer, caster, bindings);
-        if (progressionPresetSelections.remove(playerId) && slots.getFirst().configured()) {
+        List<SlotView> slots = resolveSlots(astPlayer, caster, configuredBindings);
+        if (progressionPresetSelections.remove(playerId) && bindings.getFirst() != null) {
             castSlot(astPlayer, slots.getFirst().skillId(), 1, configuredCount);
             return;
         }
         if (configuredCount == 1) {
-            SlotView onlySlot = slots.stream().filter(SlotView::configured).findFirst().orElseThrow();
-            castSlot(astPlayer, onlySlot.skillId(), 1, 1);
+            castSlot(astPlayer, slots.getFirst().skillId(), 1, 1);
             return;
         }
         open(astPlayer, PlayerMsgId.P_5854, slots, caster);
@@ -266,8 +265,8 @@ public final class SkillActionRingService {
             return false;
         }
 
-        List<String> bindings = ringBindings(astPlayer);
-        if (configuredCount(bindings) < 2) {
+        List<String> bindings = ActionRingLayout.configuredBindings(ringBindings(astPlayer));
+        if (bindings.size() < 2) {
             return false;
         }
         PlayerSkillCaster caster = new PlayerSkillCaster(astPlayer);
@@ -286,7 +285,9 @@ public final class SkillActionRingService {
         if (sessions.containsKey(playerId)) {
             return false;
         }
-        // 統合版は呼び出し元でフォームへ振り分けます。
+        // 旧パックの一体型モデルは8方向固定です。少数の枠は個別の表示で描きます。
+        boolean fullRing = slots.size() == SLOT_COUNT;
+        // 統合版は呼び出し元でホットバーへ振り分けます。
         boolean bedrock = false;
         actionRingHud.closeImmediately(player);
         SkillActionRingHud.View hud = hasScreenHud(playerId, bedrock) ? actionRingHud.open(astPlayer, bedrock) : null;
@@ -298,9 +299,9 @@ public final class SkillActionRingService {
                 actionRingDisplay,
                 skillService,
                 caster,
-                bedrock || resourcePackService.hasManagedJavaPack(playerId),
+                fullRing && (bedrock || resourcePackService.hasManagedJavaPack(playerId)),
                 bedrock,
-                !bedrock && resourcePackService.hasActionRingPanel(playerId, SkillIconCatalog.revision()),
+                fullRing && !bedrock && resourcePackService.hasActionRingPanel(playerId, SkillIconCatalog.revision()),
                 hud,
                 selectionInstruction
             );
@@ -1540,7 +1541,7 @@ public final class SkillActionRingService {
             for (int index = 0; index < slots.size(); index++) {
                 SlotView slot = slots.get(index);
                 Location location = iconLocation(center, index);
-                boolean separateIcon = slot.configured() && (!javaPanel || spriteAt(index) == 0);
+                boolean separateIcon = !javaPanel || spriteAt(index) == 0;
                 ItemStack item = separateIcon ? createIconItemStack(slot) : null;
                 iconItemStacks.add(item);
                 SkillActionRingDisplay.DisplayEntity icon = item != null ? actionRingDisplay.item(
@@ -1556,7 +1557,7 @@ public final class SkillActionRingService {
                 outline.syncBedrockIcons(player);
             }
             if (bedrock || outline == null) {
-                for (int index = 0; index < SLOT_COUNT; index++) {
+                for (int index = 0; index < slots.size(); index++) {
                     var dot = actionRingDisplay.text(fallbackRimLocation(center, index),
                         fallbackSlotMarker(index), scaledTextScale(RIM_TEXT_SCALE),
                         outline == null ? null : outline.fallbackUuid(index));
@@ -1727,11 +1728,11 @@ public final class SkillActionRingService {
             for (int index = 0; index < slots.size(); index++) {
                 SlotView slot = slots.get(index);
                 int sprite = spriteAt(index);
-                if (sprite == 0 && slot.configured()) {
+                if (sprite == 0) {
                     sprite = SkillIconCatalog.sprite("__unavailable__");
                 }
                 CooldownView cooldown = cooldownViews[index];
-                frameSlots.add(new SkillActionRingHud.Slot(sprite, slot.configured() ? slot.availability().hudCode : 'x',
+                frameSlots.add(new SkillActionRingHud.Slot(sprite, slot.availability().hudCode,
                     cooldown == null ? 0 : cooldown.filled()));
             }
             CooldownView cooldown = focusedIndex < 0 ? null : cooldownViews[focusedIndex];
@@ -1978,10 +1979,8 @@ public final class SkillActionRingService {
                 scale = collisionFreeBoxScale(eye, centerOffset, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, scale);
             } else {
                 for (int index = 0; index < slots.size(); index++) {
-                    if (slots.get(index).configured()) {
-                        Vector iconOffset = centerOffset.clone().add(slotOffset(index));
-                        scale = collisionFreeBoxScale(eye, iconOffset, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, scale);
-                    }
+                    Vector iconOffset = centerOffset.clone().add(slotOffset(index));
+                    scale = collisionFreeBoxScale(eye, iconOffset, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, scale);
                 }
                 if (!javaPanel) {
                     Vector timerPosition = centerOffset.clone().subtract(up.clone().multiply(0.30D));
@@ -2078,7 +2077,7 @@ public final class SkillActionRingService {
             if (projected.lengthSquared() < deadZone) {
                 return -1;
             }
-            return resolveFocusSector(Math.atan2(projected.dot(right), projected.dot(up)));
+            return ActionRingLayout.focus(Math.atan2(projected.dot(right), projected.dot(up)), slots.size(), focusedIndex);
         }
 
         /** 固定 HUD では上下を大きく向いても、水平入力を枠の選択に使います。 */
@@ -2093,24 +2092,12 @@ public final class SkillActionRingService {
                 bedrockHudPitch -= vertical * shift / distance;
             }
             double deadZone = focusedIndex >= 0 ? BEDROCK_HUD_RELEASE_DEGREES : BEDROCK_HUD_FOCUS_DEGREES;
-            return distance < deadZone ? -1 : resolveFocusSector(Math.atan2(horizontal, vertical));
-        }
-
-        private int resolveFocusSector(double angle) {
-            double unit = (Math.PI * 2.0D) / slots.size();
-            if (focusedIndex >= 0) {
-                double offset = Math.IEEEremainder(angle - focusedIndex * unit, 2.0D * Math.PI);
-                if (Math.abs(offset) <= unit / 2.0D + SELECTION_BOUNDARY_MARGIN) {
-                    return focusedIndex;
-                }
-            }
-            int index = (int) Math.round(angle / unit);
-            int resolved = Math.floorMod(index, slots.size());
-            return slots.get(resolved).configured() ? resolved : -1;
+            return distance < deadZone ? -1
+                : ActionRingLayout.focus(Math.atan2(horizontal, vertical), slots.size(), focusedIndex);
         }
 
         private @NotNull Vector slotOffset(int index) {
-            double angle = ((Math.PI * 2.0D) / slots.size()) * index;
+            double angle = ActionRingLayout.angle(index, slots.size());
             return up.clone().multiply(Math.cos(angle) * RING_RADIUS)
                 .add(right.clone().multiply(Math.sin(angle) * RING_RADIUS));
         }
@@ -2189,7 +2176,7 @@ public final class SkillActionRingService {
             if (selectedIndex == index) {
                 return Component.text("◆", NamedTextColor.GOLD);
             }
-            return Component.text(slot.configured() ? "◆" : "◇",
+            return Component.text("◆",
                 slot.availability() == SlotAvailability.AVAILABLE ? NamedTextColor.AQUA : NamedTextColor.GRAY);
         }
 
@@ -2224,7 +2211,7 @@ public final class SkillActionRingService {
             if (phase == RingPhase.SELECTING) {
                 for (int index = 0; index < slots.size(); index++) {
                     SlotView slot = slots.get(index);
-                    if (slot.configured() && slot.availability() != SlotAvailability.AVAILABLE) {
+                    if (slot.availability() != SlotAvailability.AVAILABLE) {
                         dimmedSlots |= 1 << index;
                     }
                     CooldownView view = cooldownViews[index];
@@ -2249,7 +2236,7 @@ public final class SkillActionRingService {
         }
 
         private Location fallbackRimLocation(Location center, int index) {
-            double angle = 2 * Math.PI * index / SLOT_COUNT;
+            double angle = ActionRingLayout.angle(index, slots.size());
             return center.clone()
                 .add(up.clone().multiply(Math.cos(angle) * OUTLINE_RADIUS * layoutScale))
                 .add(right.clone().multiply(Math.sin(angle) * OUTLINE_RADIUS * layoutScale));

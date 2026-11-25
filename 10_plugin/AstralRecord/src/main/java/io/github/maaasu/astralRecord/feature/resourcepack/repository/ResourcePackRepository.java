@@ -158,7 +158,7 @@ public final class ResourcePackRepository {
                     && campfire.getAsJsonPrimitive().isString() && "1".equals(campfire.getAsString());
                 JsonElement actionRingCooldown = java.get("actionRingCooldownHud");
                 boolean actionRingCooldownHud = actionRingCooldown != null && actionRingCooldown.isJsonPrimitive()
-                    && actionRingCooldown.getAsJsonPrimitive().isString() && "1".equals(actionRingCooldown.getAsString());
+                    && actionRingCooldown.getAsJsonPrimitive().isString() && "2".equals(actionRingCooldown.getAsString());
                 JsonElement reception = java.get("receptionDisplay");
                 boolean receptionDisplay = reception != null && reception.isJsonPrimitive()
                     && reception.getAsJsonPrimitive().isString() && "1".equals(reception.getAsString());

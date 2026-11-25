@@ -7,6 +7,7 @@ from io import BytesIO
 import json
 import math
 from pathlib import Path
+from fractions import Fraction
 
 from PIL import Image, ImageDraw
 
@@ -28,8 +29,15 @@ STATES = {
 }
 
 
-def point(slot, radius):
-    angle = math.tau * slot / SLOTS
+def direction_name(slot, count):
+    turn = Fraction(slot, count)
+    if SLOTS % turn.denominator == 0:
+        return str(int(turn * SLOTS))
+    return f"n{turn.denominator}_{turn.numerator}"
+
+
+def point(slot, radius, count):
+    angle = math.tau * slot / count
     return CENTER + math.sin(angle) * radius, CENTER - math.cos(angle) * radius
 
 
@@ -72,7 +80,7 @@ def cut_square(x, y, r, cut):
             (x+r-cut,y+r), (x-r+cut,y+r), (x-r,y+r-cut), (x-r,y-r+cut)]
 
 
-def opening(frame):
+def opening(frame, count):
     art = Canvas()
     progress = (frame + 1) / 8
     ease = 1 - (1-progress)**2
@@ -82,17 +90,17 @@ def opening(frame):
     art.ellipse(CENTER, CENTER, 22 * ease, (7, 17, 29, round(36*ease)),
                 (57, 112, 132, round(125*ease)))
     art.ellipse(CENTER, CENTER, radius-2, None, (13, 35, 57, round(195*ease)))
-    for slot in range(SLOTS):
-        angle = slot * 45 - 90
+    for slot in range(count):
+        angle = slot * 360 / count - 90
         extent = 7 + 13 * ease
         art.arc(CENTER, CENTER, radius, angle-extent, angle+extent, (13, 30, 47, fade), 2.4)
         art.arc(CENTER, CENTER, radius-0.4, angle-extent, angle+extent, (77, 144, 170, fade))
         art.arc(CENTER, CENTER, radius-0.4, angle-9*ease, angle+9*ease, (153, 219, 239, fade))
-        x, y = point(slot, 14 + 16 * ease)
+        x, y = point(slot, 14 + 16 * ease, count)
         border = (60, 113, 141, round(219 * ease))
         art.polygon(cut_square(x,y,10.4*ease,3.2*ease), (8,17,30,round(100*ease)), border)
         art.polygon(cut_square(x,y,8.7*ease,2.6*ease), (13,26,42,round(108*ease)))
-        dx, dy = point(slot, radius)
+        dx, dy = point(slot, radius, count)
         art.polygon(diamond(dx,dy,2.1*ease), (151,225,242,fade))
     return art.image96()
 
@@ -114,15 +122,15 @@ def confirmed(frame):
     return art.image96()
 
 
-def selected(slot, flash=None):
+def selected(slot, count, flash=None):
     art = Canvas()
-    x, y = point(slot, 30)
-    angle = slot * 45 - 90
+    x, y = point(slot, 30, count)
+    angle = slot * 360 / count - 90
     art.arc(CENTER,CENTER,43,angle-19,angle+19,(98,55,31,255),3.3)
     art.arc(CENTER,CENTER,43,angle-16,angle+16,GOLD,1.6)
     art.polygon(cut_square(x,y,11.2,3.4), (50,34,27,104), GOLD)
     art.polygon(cut_square(x,y,9.3,2.6), (26,28,42,112))
-    dx, dy = point(slot,43)
+    dx, dy = point(slot,43,count)
     art.polygon(diamond(dx,dy,3.5), (96,53,31,255), GOLD)
     art.polygon(diamond(dx,dy,1.7), (255,239,190,255))
     if flash is not None:
@@ -132,10 +140,10 @@ def selected(slot, flash=None):
     return art.image96()
 
 
-def status(slot, name):
+def status(slot, name, count):
     art = Canvas()
     color, symbol = STATES[name]
-    x, y = point(slot, 41)
+    x, y = point(slot, 41, count)
     art.polygon(diamond(x,y,5.5), (7,15,26,255), color)
     if symbol == "clock":
         art.ellipse(x,y,2.7,None,color,0.8)
@@ -160,26 +168,28 @@ def gauge(x, y, width, fraction, color):
     return art.image96()
 
 
-def layers():
+def layers(count):
+    prefix = "opening" if count == SLOTS else f"opening_n{count}"
     for frame in range(8):
-        yield f"opening_{frame}", 0xe401+frame, opening(frame)
+        yield f"{prefix}_{frame}", 0xe401+frame, opening(frame, count)
         yield f"confirmed_{frame}", 0xe409+frame, confirmed(frame)
-    for slot in range(SLOTS):
-        yield f"selected_{slot}", 0xe420+slot, selected(slot)
+    for slot in range(count):
+        direction = direction_name(slot, count)
+        yield f"selected_{direction}", 0xe420+slot, selected(slot, count)
         for frame in range(3):
-            yield f"selected_{slot}_{frame}", 0xe4d0+slot*3+frame, selected(slot,frame)
+            yield f"selected_{direction}_{frame}", 0xe4d0+slot*3+frame, selected(slot,count,frame)
         for index, name in enumerate(STATES):
-            yield f"{name}_{slot}", 0xe428+index*8+slot, status(slot,name)
-        x, y = point(slot, 17)
+            yield f"{name}_{direction}", 0xe428+index*8+slot, status(slot,name,count)
+        x, y = point(slot, 17, count)
         for step in range(1,11):
-            yield f"gauge_{slot}_{step}", 0xe470+slot*10+step-1, gauge(x,y,11,step/10,GOLD)
+            yield f"gauge_{direction}_{step}", 0xe470+slot*10+step-1, gauge(x,y,11,step/10,GOLD)
     for step in range(25):
         yield f"timer_{step}", 0xe450+step, gauge(CENTER,50,20,step/24,TIMER)
 
 
-def skill_layer(tile, slot):
-    x, y = (CENTER, 40) if slot == 8 else point(slot, 30)
-    size = 22 if slot == 8 else 18
+def skill_layer(tile, slot, count):
+    x, y = (CENTER, 40) if slot == SLOTS else point(slot, 30, count)
+    size = 22 if slot == SLOTS else 18
     cell = Image.new("RGBA", (SIZE, SIZE))
     cell.alpha_composite(tile.resize((size,size),Image.Resampling.LANCZOS),
                          (round(x-size/2),round(y-size/2)))
@@ -215,22 +225,44 @@ def outputs():
     tiles = json.loads((ROOT/"bedrock/action-ring-icon-tiles.json").read_bytes())
     skills = {int(key):base64.b64decode(value) for key,value in tiles.items()}
     skill_images = {key: Image.open(BytesIO(data)).convert("RGBA") for key,data in skills.items()}
-    shared = list(layers())
-    artifacts = {ART/f"{name}.png":png(image) for name, _, image in shared}
-    providers = [{"type":"space","advances":{"\ue400":-49}}]
+    artifacts = {}
+    default_layers = {}
 
-    def add_atlas(name, cells):
+    def atlas_provider(name, cells):
         image, chars = atlas(cells)
-        artifacts[ART/"java"/f"{name}.png"] = png(image)
-        providers.append({"type":"bitmap","file":f"astralrecord:font/action_ring_hud/{name}.png",
-                          "height":48,"ascent":24,"chars":chars})
+        path = ART/"java"/f"{name}.png"
+        if path not in artifacts:
+            artifacts[path] = png(image)
+        return {"type":"bitmap", "file":f"astralrecord:font/action_ring_hud/{name}.png",
+                "height":48, "ascent":24, "chars":chars}
 
-    add_atlas("ring", [(code, image) for _, code, image in shared])
-    for slot in range(9):
-        add_atlas(f"skills_{slot}", [(0xe800+slot*256+key,skill_layer(image,slot))
-                                    for key,image in sorted(skill_images.items())])
-    artifacts[ART/"java/action_ring_hud.json"] = (
-        json.dumps({"providers":providers},indent=2)+"\n").encode()
+    # Smaller layouts inherit the shared timer, confirmation, and top slot.
+    # Different layouts with the same direction also share one skill texture.
+    for count in [SLOTS, *range(1, SLOTS)]:
+        suffix = "" if count == SLOTS else f"_{count}"
+        providers = []
+        if count == SLOTS:
+            providers.append({"type":"space","advances":{"\ue400":-49}})
+        cells = []
+        for name, code, image in layers(count):
+            path = ART/f"{name}.png"
+            if path not in artifacts:
+                artifacts[path] = png(image)
+            if default_layers.get(code) != name:
+                cells.append((code, image))
+            if count == SLOTS:
+                default_layers[code] = name
+        providers.append(atlas_provider(f"ring{suffix}", cells))
+        slots = range(SLOTS + 1) if count == SLOTS else range(1, count)
+        for slot in slots:
+            direction = str(SLOTS) if slot == SLOTS else direction_name(slot, count)
+            icons = [(0xe800+slot*256+key, skill_layer(image,slot,count))
+                     for key,image in sorted(skill_images.items())]
+            providers.append(atlas_provider(f"skills_{direction}", icons))
+        if count != SLOTS:
+            providers.append({"type":"reference", "id":"astralrecord:action_ring_hud"})
+        artifacts[ART/"java"/f"action_ring_hud{suffix}.json"] = (
+            json.dumps({"providers":providers},indent=2)+"\n").encode()
     artifacts[ART/"java/skill_tiles.sha256.json"] = (
         json.dumps({key:sha256(data).hexdigest() for key,data in sorted(skills.items())},indent=2)+"\n").encode()
     return artifacts
@@ -238,29 +270,29 @@ def outputs():
 
 def preview(path):
     tiles = json.loads((ROOT/"bedrock/action-ring-icon-tiles.json").read_bytes())
-    shared = {name:image for name, _, image in layers()}
-    sheet = Image.new("RGB",(784,224),(18,27,37))
+    sheet = Image.new("RGB",(784,448),(18,27,37))
     draw = ImageDraw.Draw(sheet)
-    for col, name in enumerate(("Opening / 3","Selecting","Confirmed / 2","Confirmed / 7")):
-        x = 8 + col*194
-        draw.text((x+3,8), name, fill=(203,224,236))
-        if col == 0:
-            image = shared["opening_2"].copy()
-        elif col == 1:
-            image = shared["opening_7"].copy()
-            for slot,key in enumerate((5,6,7,8,9,10,11,1)):
-                tile=Image.open(BytesIO(base64.b64decode(tiles[str(key)]))).convert("RGBA")
-                if slot == 1:
-                    image.alpha_composite(shared["selected_1_1"])
-                image.alpha_composite(skill_layer(tile,slot))
-            for layer in ("cooldown_2","mana_4","energy_6","blocked_7","gauge_2_6","timer_18"):
-                image.alpha_composite(shared[layer])
+    for index, count in enumerate([2, 3, 4, 5, 6, 7, 8, 0]):
+        x = 8 + (index % 4)*194
+        y = (index // 4)*224
+        draw.text((x+3,y+8), str(count) if count else "OK", fill=(203,224,236))
+        if count:
+            image = opening(7,count)
+            image.alpha_composite(selected(1,count,1))
+            for slot in range(count):
+                key = str((5,6,7,8,9,10,11,1)[slot])
+                tile=Image.open(BytesIO(base64.b64decode(tiles[key]))).convert("RGBA")
+                image.alpha_composite(skill_layer(tile,slot,count))
+            if count >= 5:
+                image.alpha_composite(status(2,"cooldown",count))
+                image.alpha_composite(gauge(*point(2,17,count),11,0.6,GOLD))
+            image.alpha_composite(gauge(CENTER,50,20,0.75,TIMER))
         else:
-            image = shared["confirmed_1" if col == 2 else "confirmed_6"].copy()
+            image = confirmed(6)
             tile=Image.open(BytesIO(base64.b64decode(tiles["6"]))).convert("RGBA")
-            image.alpha_composite(skill_layer(tile,8))
+            image.alpha_composite(skill_layer(tile,SLOTS,SLOTS))
         image = image.resize((192,192), Image.Resampling.NEAREST)
-        sheet.paste(image,(x,25),image)
+        sheet.paste(image,(x,y+25),image)
     path.parent.mkdir(parents=True,exist_ok=True)
     sheet.save(path)
 
@@ -271,12 +303,18 @@ def main():
     parser.add_argument("--preview", type=Path)
     args = parser.parse_args()
     for path, data in outputs().items():
+        actual = path.read_bytes() if path.exists() else b""
+        if path.suffix == ".json":
+            actual = actual.replace(b"\r\n",b"\n")
+        if actual == data:
+            continue
+        # PNG compression varies with the local zlib build; check the pixels.
+        if actual and path.suffix == ".png":
+            with Image.open(BytesIO(actual)) as old, Image.open(BytesIO(data)) as new:
+                if old.mode == new.mode and old.size == new.size and old.tobytes() == new.tobytes():
+                    continue
         if args.check:
-            actual = path.read_bytes() if path.exists() else b""
-            if path.suffix == ".json":
-                actual = actual.replace(b"\r\n",b"\n")
-            if actual != data:
-                parser.exit(1, f"Generated output differs: {path}\n")
+            parser.exit(1, f"Generated output differs: {path}\n")
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)

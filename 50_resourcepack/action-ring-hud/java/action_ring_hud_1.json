@@ -1,0 +1,17 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/action_ring_hud/ring_1.png",
+      "height": 48,
+      "ascent": 24,
+      "chars": [
+        "\ue401\ue402\ue403\ue404\ue405\ue406\ue407\ue408\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+      ]
+    },
+    {
+      "type": "reference",
+      "id": "astralrecord:action_ring_hud"
+    }
+  ]
+}

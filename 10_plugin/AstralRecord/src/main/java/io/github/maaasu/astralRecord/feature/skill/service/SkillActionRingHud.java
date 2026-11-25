@@ -241,9 +241,11 @@ final class SkillActionRingHud {
         }
     }
 
-    /** 選択面・アイコン・ゲージの字形を同じ画面座標に重ねます。 */
+    /** 設定枠数に対応するフォントで選択面・アイコン・ゲージの字形を同じ画面座標に重ねます。 */
     private static Component javaFrame(Frame frame, int intro, int opacity) {
-        TextComponent.Builder output = Component.text();
+        int count = frame.slots().size();
+        Key font = count == SkillBindPreset.ACTION_RING_SLOT_COUNT ? FONT : Key.key(FONT.namespace(), FONT.value() + "_" + count);
+        TextComponent.Builder output = Component.text().font(font);
         if (frame.confirmed() >= 0) {
             int confirmation = Math.min(frame.confirmation(), opacity * 2 - 1);
             TextColor fade = opacity >= 5 ? null : TextColor.color(51 * opacity, 51 * opacity, 51 * opacity);
@@ -290,10 +292,10 @@ final class SkillActionRingHud {
 
     private static void appendGlyph(TextComponent.Builder output, int code, TextColor color, boolean overlay) {
         String glyph = String.valueOf((char) code);
-        output.append(Component.text(overlay ? REWIND + glyph : glyph).font(FONT).color(color));
+        output.append(Component.text(overlay ? REWIND + glyph : glyph).color(color));
     }
 
-    /** 統合版 UI に固定幅の9個の画像番号と、表示状態のトークンを送ります。 */
+    /** 統合版 UI に固定幅の9個の画像番号と、実際に使う枠数・表示状態のトークンを送ります。 */
     private static String bedrockFrame(Frame frame, int opacity) {
         StringBuilder output = new StringBuilder(BEDROCK_MARKER);
         if (frame.confirmed() >= 0) {
@@ -303,9 +305,9 @@ final class SkillActionRingHud {
             for (Slot slot : frame.slots()) {
                 appendSprite(output, slot.sprite());
             }
-            output.append(EMPTY_BEDROCK_SLOT);
+            output.append(EMPTY_BEDROCK_SLOT.repeat(SkillBindPreset.ACTION_RING_SLOT_COUNT - frame.slots().size() + 1));
         }
-        output.append("|p").append(opacity).append('|');
+        output.append("|p").append(opacity).append("||n").append(frame.slots().size()).append('|');
         if (frame.confirmed() >= 0) {
             return output.append("|a||q").append(frame.confirmation()).append('|').toString();
         }

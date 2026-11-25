@@ -754,7 +754,7 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($ringHudEntry.Open())
             try { $actionRingCooldownHud = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($actionRingCooldownHud -cne '1') { throw 'Invalid action ring cooldown HUD version marker.' }
+            if ($actionRingCooldownHud -cnotin @('1', '2')) { throw 'Invalid action ring cooldown HUD version marker.' }
             foreach ($asset in @(
                 'assets/astralrecord/font/action_ring_cooldown.json'
                 'assets/astralrecord/textures/font/action_ring_cooldown.png'

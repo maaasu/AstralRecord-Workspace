@@ -271,8 +271,8 @@ function Get-ActionRingIcons {
     }
     $hasher = [Security.Cryptography.SHA256]::Create()
     try {
-        $hudRevision = [BitConverter]::ToString($hasher.ComputeHash($utf8.GetBytes("action-ring-hud-v1`n" + $catalogText))).Replace('-', '').ToLowerInvariant()
-        $bedrockHudRevision = [BitConverter]::ToString($hasher.ComputeHash($utf8.GetBytes("action-ring-hud-bedrock-v2`n" + $catalogText))).Replace('-', '').ToLowerInvariant()
+        $hudRevision = [BitConverter]::ToString($hasher.ComputeHash($utf8.GetBytes("action-ring-hud-v2`n" + $catalogText))).Replace('-', '').ToLowerInvariant()
+        $bedrockHudRevision = [BitConverter]::ToString($hasher.ComputeHash($utf8.GetBytes("action-ring-hud-bedrock-v3`n" + $catalogText))).Replace('-', '').ToLowerInvariant()
     } finally {
         $hasher.Dispose()
     }

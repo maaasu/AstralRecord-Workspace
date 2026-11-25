@@ -203,10 +203,13 @@ void main() {
     // END ASTRALRECORD LOCATION HUD V7
     // BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD
 #if 1
-    // Red=ring, green=actual slot, blue=plate or numeral column.
+    // Green packs the empty-slot count and the compacted ordinal. 8 is the hub.
+    int ringCount = 8 - (questCode.g >> 4);
+    int ringSlot = questCode.g & 15;
+    bool ringHub = questCode.g == 8;
     // Keep the marker separate from Quest, Location and ordinary text.
-    if (questProjection && questType == 226 && questCode.g >= 0 && questCode.g <= 8
-            && questCode.b >= 0 && (questCode.g == 8 ? questCode.b == 0 : questCode.b <= 5)
+    if (questProjection && questType == 226
+            && (ringHub ? questCode.b == 0 : ringSlot < ringCount && questCode.b >= 0 && questCode.b <= 5)
             && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {
         vec2 viewportSize = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
         float hotbarRight = viewportSize.x * 0.5 + 91.0;
@@ -231,10 +234,10 @@ void main() {
             questHeight - (wide ? 48.0 : width * 0.5 + 4.0));
         float ringTop = center.y - width * 0.5;
         bool fits = width >= 28.0 && ringTop >= 4.0;
-        const vec2 offsets[8] = vec2[8](vec2(0.00000000, -1.00000000), vec2(0.70710678, -0.70710678), vec2(1.00000000, 0.00000000), vec2(0.70710678, 0.70710678), vec2(0.00000000, 1.00000000), vec2(-0.70710678, 0.70710678), vec2(-1.00000000, 0.00000000), vec2(-0.70710678, -0.70710678));
-        float size = (questCode.g == 8 ? 56.0 : 14.0) * scale;
-        if (questCode.g < 8) {
-            center += offsets[questCode.g] * 21.0 * scale;
+        float size = (ringHub ? 56.0 : 14.0) * scale;
+        if (!ringHub) {
+            float angle = 6.28318530718 * float(ringSlot) / float(ringCount);
+            center += vec2(sin(angle), -cos(angle)) * 21.0 * scale;
             float column = questCode.b == 2 ? -2.5 : questCode.b == 3 ? 2.5
                 : questCode.b == 4 ? -4.0 : questCode.b == 5 ? 4.0 : 0.0;
             center.x += column * scale;
