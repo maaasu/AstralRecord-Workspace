@@ -257,12 +257,13 @@ public class GuideService {
                     resumed = cached.released;
                     cached.released = false;
                 }
-                if (resumed && isThirdChapterUnlocked(accountId)) {
+                boolean hasRestoredReward = resumed && hasCompletedRewardGuide(accountId);
+                if (resumed && (hasRestoredReward || isThirdChapterUnlocked(accountId))) {
                     long generation = progressGenerations.getOrDefault(accountId, 0L);
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
                         if (progressGenerations.getOrDefault(accountId, 0L) == generation
                             && progressByAccount.get(accountId) == cached) {
-                            reconcileThirdChapterForOnlineAccount(accountId);
+                            reconcileRestoredProgress(accountId, hasRestoredReward);
                         }
                     });
                 }
@@ -334,7 +335,8 @@ public class GuideService {
             return;
         }
 
-        if ((pending != null && !pending.isEmpty()) || isThirdChapterUnlocked(accountId)) {
+        boolean hasRestoredReward = hasCompletedRewardGuide(accountId);
+        if ((pending != null && !pending.isEmpty()) || hasRestoredReward || isThirdChapterUnlocked(accountId)) {
             // ロード完了の通知で画面の再描画が予約される前に、保留イベントと状態補完を予約する。
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (progressGenerations.getOrDefault(accountId, 0L) != generation
@@ -350,7 +352,7 @@ public class GuideService {
                         }
                     }
                 }
-                reconcileThirdChapterForOnlineAccount(accountId);
+                reconcileRestoredProgress(accountId, hasRestoredReward);
             });
         }
         completeProgressLoad(accountId, future, true);
@@ -370,11 +372,18 @@ public class GuideService {
         }
     }
 
+    private boolean hasCompletedRewardGuide(UUID accountId) {
+        return getAll().stream().anyMatch(guide -> guide.rewards().configured() && isGuideCompleted(accountId, guide));
+    }
+
     /** ガイド進行のロードまたはキャッシュ復帰後、メインスレッドで現在のセッションを補完します。 */
-    private void reconcileThirdChapterForOnlineAccount(UUID accountId) {
+    private void reconcileRestoredProgress(UUID accountId, boolean hasRestoredReward) {
         AstPlayer current = AstPlayerCache.getByAccount(accountId);
-        if (current != null && current.getBukkit().isOnline()) {
+        if (current != null && current.getBukkit().isOnline() && isProgressLoaded(accountId)) {
             reconcileThirdChapterSkillProgress(current, false);
+            if (hasRestoredReward) {
+                guideRewardListener.accept(current);
+            }
         }
     }
 
@@ -648,6 +657,9 @@ public class GuideService {
             markProgressDirty(state);
         }
         inventoryService.queueLocalPlayerSave(accountId);
+        if (chapter.rewards().configured() && isGuideCompleted(accountId, chapter)) {
+            guideRewardListener.accept(player);
+        }
         if (notifyPlayer) {
             notifyCompletedSteps(player, newlyCompleted, false);
         }
@@ -686,7 +698,7 @@ public class GuideService {
     }
 
     /**
-     * いずれかの章の最終手順を新規達成した時に呼ぶ報酬確認処理を登録します。
+     * 章を達成した時と保存済み進行を復元した時に呼ぶ報酬配信処理を登録します。
      *
      * @param listener 完了したプレイヤーを受け取るリスナー
      */

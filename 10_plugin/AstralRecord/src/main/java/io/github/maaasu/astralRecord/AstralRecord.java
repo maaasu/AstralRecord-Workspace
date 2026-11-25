@@ -1988,13 +1988,6 @@ public final class AstralRecord extends JavaPlugin {
         petRuntimeService.setFollowStartedListener(player ->
             guideService.recordCondition(player, GuideConditionType.PET_FOLLOW_STARTED, null)
         );
-        guideCompletionRewardService = new GuideCompletionRewardService(
-            this, guideService, inventorySaveCoordinator,
-            new GuideCompletionRewardRepository(), playerMessageService
-        );
-        guideService.setGuideRewardListener(player ->
-            guideCompletionRewardService.refresh(player.getBukkit(), true, () -> { })
-        );
         teleporterService.setTeleportSuccessListener((player, waystoneId) ->
             guideService.recordCondition(player, GuideConditionType.WAYSTONE_TELEPORTED, waystoneId)
         );
@@ -2012,7 +2005,7 @@ public final class AstralRecord extends JavaPlugin {
         // menu
         guiSessionTransitionService = new GuiSessionTransitionService();
         guiNavigationService = new GuiNavigationService(this);
-        menuView = new MenuView(this, guideService, guideCompletionRewardService);
+        menuView = new MenuView(this, guideService);
         menuGuiTransitionService =
             new MenuGuiTransitionService(this, menuView, inventoryService);
         trashService = new TrashService(this, menuView, inventoryService, menuGuiTransitionService);
@@ -2069,10 +2062,14 @@ public final class AstralRecord extends JavaPlugin {
         inventoryPersistence.registerStateParticipant(loginBonusService::snapshotPlayerState);
         partyMemberActionGui = new PartyMemberActionGui();
         mailService = new MailService(this, new MailRepository(), itemService, inventoryService);
-        guideCompletionRewardService.setRewardMailCreatedListener(mailService::invalidateUnreadCount);
+        guideCompletionRewardService = new GuideCompletionRewardService(
+            this, guideService, inventorySaveCoordinator,
+            new GuideCompletionRewardRepository(), mailService::invalidateUnreadCount
+        );
+        guideService.setGuideRewardListener(guideCompletionRewardService::deliverPending);
         playerGuiRenderContextFactory = new PlayerGuiRenderContextFactory(
             currencyService, statusService, skillTreeService,
-            mailService, guideService, guideCompletionRewardService
+            mailService, guideService
         );
         donationNotificationService = new DonationNotificationService(this, new DonationNotificationRepository());
         accountBenefitsService = new io.github.maaasu.astralRecord.feature.vip.service.AccountBenefitsService(

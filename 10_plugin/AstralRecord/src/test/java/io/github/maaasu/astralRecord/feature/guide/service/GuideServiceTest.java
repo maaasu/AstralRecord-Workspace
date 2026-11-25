@@ -9,6 +9,7 @@ import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideCondition;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideRewards;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideStepKey;
 import io.github.maaasu.astralRecord.feature.guide.repository.GuideProgressRepository;
@@ -501,6 +502,44 @@ class GuideServiceTest {
         assertNull(fixture.service.snapshotPlayerState(accountId));
         assertTrue(notifications.isEmpty());
         verify(fixture.inventoryService, times(1)).queueLocalPlayerSave(accountId);
+    }
+
+    @Test
+    void retryAfterInitialProgressLoadFailureDeliversPreviouslyCompletedChapter() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        GuideEntry guide = new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 2, "Second", null, null,
+            List.of(tutorialStep("report", GuideConditionType.QUEST_COMPLETED, "quest")),
+            new GuideRewards(100, List.of()));
+        fixture.service.replaceEntrySnapshot(List.of(guide));
+        when(fixture.progressRepository.findByAccountId(accountId))
+            .thenThrow(new IllegalStateException("progress load failed"))
+            .thenReturn(Set.of(new GuideStepKey(guide.id(), "report")));
+        List<AstPlayer> rewardChecks = new ArrayList<>();
+        fixture.service.setGuideRewardListener(rewardChecks::add);
+
+        var initial = fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.removeFirst().run();
+        assertFalse(initial.join());
+        assertTrue(fixture.syncTasks.isEmpty());
+        assertTrue(rewardChecks.isEmpty());
+
+        var retried = fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.removeFirst().run();
+        assertTrue(retried.join());
+        assertTrue(rewardChecks.isEmpty());
+        when(player.getBukkit().isOnline()).thenReturn(true);
+        try (MockedStatic<AstPlayerCache> cache = mockStatic(AstPlayerCache.class)) {
+            cache.when(() -> AstPlayerCache.getByAccount(accountId)).thenReturn(player);
+            fixture.syncTasks.removeFirst().run();
+        }
+
+        assertTrue(fixture.service.isGuideCompleted(accountId, guide));
+        fixture.service.reconcileLoadedAccount(player, false);
+        assertTrue(fixture.service.loadProgressAsync(accountId).join());
+        assertTrue(fixture.syncTasks.isEmpty());
+        assertEquals(List.of(player), rewardChecks);
     }
 
     /** 次章の進行にかかわらず、第1章の完了と報酬確認を一度だけ通知します。 */
