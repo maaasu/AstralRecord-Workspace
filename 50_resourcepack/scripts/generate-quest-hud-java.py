@@ -66,6 +66,7 @@ QUEST_OFFSET = 3
 LOCATION_TEXT_COLORS = ((242, 244, 246), (178, 183, 181), (246, 216, 160), (216, 219, 217),
                         (251, 174, 179), (215, 198, 248), (249, 230, 149), (255, 255, 255),
                         (120, 237, 172), (255, 117, 125), (255, 224, 107))
+LOCATION_PIXEL_GRAY_COLOR = (213, 218, 216)
 LOCATION_MAX_ROWS = 32
 LOCATION_ROW_HEIGHT = 12
 LOCATION_TEXT_WIDTH = 9
@@ -253,6 +254,7 @@ def location_injection(version):
     vertex = 'gl_VertexIndex' if version == '26.3' else 'gl_VertexID'
     fog = '' if version in ('26.2', '26.3') else '        sphericalVertexDistance = 0.0;\n        cylindricalVertexDistance = 0.0;\n'
     palette = ',\n            '.join(f'ivec3({r}, {g}, {b})' for r, g, b in LOCATION_TEXT_COLORS)
+    pixel_gray = ', '.join(map(str, LOCATION_PIXEL_GRAY_COLOR))
     return LOCATION_START + f'''{guard}
     // Shares Quest's pixel and legacy negative-ascent windows with disjoint RGB markers.
     // Red encodes row-count pairs and palette, green is x.
@@ -302,7 +304,8 @@ def location_injection(version):
             // The buff bitmap has 10 ink pixels at the top of a 79-pixel cell.
             size = locationIcon ? vec2(10.0, 79.0)
                 : locationPixelAscent ? vec2(8.0) : vec2({LOCATION_TEXT_WIDTH}.0, {LOCATION_TEXT_HEIGHT}.0);
-            ivec3 ink = palette[locationStyle];
+            ivec3 ink = locationPixelAscent && locationStyle == 1
+                ? ivec3({pixel_gray}) : palette[locationStyle];
             if (locationShadow) {{
                 ink = locationPixelAscent ? ivec3(0) : ink / 4;
             }}
@@ -686,7 +689,7 @@ def location_geometry(marker, width, height, pixel_font=False):
         x += int(shadow)
         y += int(shadow) + int(icon or pixel_font)
         w, h = (10, 79) if icon else (8, 8) if pixel_font else (LOCATION_TEXT_WIDTH, LOCATION_TEXT_HEIGHT)
-        color = LOCATION_TEXT_COLORS[style]
+        color = LOCATION_PIXEL_GRAY_COLOR if pixel_font and style == 1 else LOCATION_TEXT_COLORS[style]
         if shadow:
             color = (0, 0, 0) if pixel_font else tuple(channel // 4 for channel in color)
         tint = (*color, 255)
@@ -739,7 +742,8 @@ def verify_location_geometry():
                         (psx, psy, psw, psh), pixel_shadow = location_geometry(
                             (red, 10, blue + 32), width, height, pixel_font=True)
                         assert math.isclose(px, x) and math.isclose(py, row_top + scale)
-                        assert pw == ph == 8 * scale and pixel_tint == tint
+                        pixel_color = LOCATION_PIXEL_GRAY_COLOR if style == 1 else color
+                        assert pw == ph == 8 * scale and pixel_tint == (*pixel_color, 255)
                         assert math.isclose(psx, px + scale) and math.isclose(psy, py + scale)
                         assert psw == psh == ph and pixel_shadow == (0, 0, 0, 255)
                         assert math.isclose(psy + psh, row_bottom - 2 * scale)

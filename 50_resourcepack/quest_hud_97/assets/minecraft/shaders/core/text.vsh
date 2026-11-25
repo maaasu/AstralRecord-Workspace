@@ -195,7 +195,8 @@ void main() {
             // The buff bitmap has 10 ink pixels at the top of a 79-pixel cell.
             size = locationIcon ? vec2(10.0, 79.0)
                 : locationPixelAscent ? vec2(8.0) : vec2(9.0, 11.0);
-            ivec3 ink = palette[locationStyle];
+            ivec3 ink = locationPixelAscent && locationStyle == 1
+                ? ivec3(213, 218, 216) : palette[locationStyle];
             if (locationShadow) {
                 ink = locationPixelAscent ? ivec3(0) : ink / 4;
             }
