@@ -34,6 +34,7 @@ final class BedrockSkillHotbarSession {
     private final @Nullable String equipmentInstanceId;
     private final List<String> bindings;
     private final List<ItemStack> skillIcons;
+    private final List<String> skillNames;
     private volatile List<ItemStack> projection;
     private int selectedSlot = WEAPON_SLOT;
     private boolean inventoryDismissalPending;
@@ -42,9 +43,22 @@ final class BedrockSkillHotbarSession {
     private int pendingSlotInputs;
     private volatile boolean invalidSlotInput;
 
+    /**
+     * 選択開始時のホットバーと表示名を記録します。
+     *
+     * @param accountId プレイヤーのアカウント ID
+     * @param worldId 選択開始時のワールド ID
+     * @param actualWeaponSlot 実際に武器を装備している枠
+     * @param weaponId 武器のアイテム ID
+     * @param equipmentInstanceId 武器の装備インスタンス ID。保持していない場合は null
+     * @param bindings スキル枠順の割り当て
+     * @param skillIcons スキル枠順の表示アイコン
+     * @param skillNames スキル枠順の表示名。案内に出せる名前がない枠は空文字
+     * @param weapon 選択開始時の武器
+     */
     BedrockSkillHotbarSession(UUID accountId, UUID worldId, int actualWeaponSlot, String weaponId,
                               @Nullable String equipmentInstanceId, List<String> bindings,
-                              List<ItemStack> skillIcons, ItemStack weapon) {
+                              List<ItemStack> skillIcons, List<String> skillNames, ItemStack weapon) {
         this.accountId = accountId;
         this.worldId = worldId;
         this.actualWeaponSlot = actualWeaponSlot;
@@ -52,6 +66,7 @@ final class BedrockSkillHotbarSession {
         this.equipmentInstanceId = equipmentInstanceId;
         this.bindings = Collections.unmodifiableList(new ArrayList<>(bindings));
         this.skillIcons = List.copyOf(skillIcons);
+        this.skillNames = List.copyOf(skillNames);
         List<ItemStack> initial = new ArrayList<>(skillIcons);
         initial.add(weapon.clone());
         projection = List.copyOf(initial);
@@ -71,10 +86,27 @@ final class BedrockSkillHotbarSession {
         return selectedSlot;
     }
 
-    void select(int slot) {
-        if (slot >= 0 && slot <= WEAPON_SLOT) {
-            selectedSlot = slot;
+    /**
+     * クールタイム表示でアイコンが変わっていても、選択枠の元の名前を返します。
+     *
+     * @return 選択中のスキル名。武器枠または案内に出せる名前がない枠では空文字
+     */
+    String selectedSkillName() {
+        return selectedSlot == WEAPON_SLOT ? "" : skillNames.get(selectedSlot);
+    }
+
+    /**
+     * ホットバー上の選択位置を更新します。
+     *
+     * @param slot 0 から始まるホットバーの枠番号
+     * @return 選択が別の枠へ移った場合は true
+     */
+    boolean select(int slot) {
+        if (slot < 0 || slot > WEAPON_SLOT || slot == selectedSlot) {
+            return false;
         }
+        selectedSlot = slot;
+        return true;
     }
 
     synchronized boolean beginSlotInput() {

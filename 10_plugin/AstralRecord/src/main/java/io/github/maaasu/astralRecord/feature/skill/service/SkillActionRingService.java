@@ -112,7 +112,7 @@ public final class SkillActionRingService {
     private final SkillActionRingDisplay actionRingDisplay;
     private final SkillActionRingHud actionRingHud;
     private final PlayerHudService playerHudService;
-    private final Function<AstPlayer, Component> bedrockHotbarHint = ignored -> bedrockText(PlayerMsgId.P_5894);
+    private final Function<AstPlayer, Component> bedrockHotbarHint = this::renderBedrockHotbarHint;
     private final @Nullable BedrockSkillHotbarPacketQueue bedrockPacketQueue;
     private final Map<UUID, RingSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, BedrockSkillHotbarSession> bedrockHotbars = new ConcurrentHashMap<>();
@@ -471,7 +471,7 @@ public final class SkillActionRingService {
     }
 
     /**
-     * 持ち替えを攻撃パケットと同じ列へ入れ、サーバー処理時点の選択状態に適用します。
+     * 持ち替えを攻撃パケットと同じ列へ入れ、サーバーで選択状態と操作案内を更新します。
      *
      * @param player 入力元の統合版プレイヤー
      * @param packet 通常の持ち替えパケット
@@ -494,8 +494,12 @@ public final class SkillActionRingService {
             bedrockPacketQueue.enqueue(player, packet.getHandle(), () -> {
                 try {
                     // 終了済み画面への選択入力も通常の持ち替えへ流しません。
-                    if (bedrockHotbars.get(playerId) == session && !session.hasInvalidSlotInput()) {
-                        session.select(slot);
+                    if (bedrockHotbars.get(playerId) == session && !session.hasInvalidSlotInput()
+                        && session.select(slot)) {
+                        AstPlayer astPlayer = AstPlayerCache.get(playerId);
+                        if (astPlayer != null) {
+                            playerHudService.refreshActionBar(astPlayer);
+                        }
                     }
                 } finally {
                     session.endSlotInput();
@@ -579,12 +583,17 @@ public final class SkillActionRingService {
         }
 
         List<ItemStack> icons = new ArrayList<>(SLOT_COUNT);
+        List<String> skillNames = new ArrayList<>(SLOT_COUNT);
         for (SlotView slot : resolveSlots(astPlayer, new PlayerSkillCaster(astPlayer), bindings)) {
             icons.add(bedrockSlotIcon(slot));
+            boolean hasDisplayName = slot.owned()
+                && (SkillBindPreset.WEAPON_NORMAL_ATTACK_BINDING_ID.equals(slot.skillId())
+                    || !SkillPresentationUtil.plainName(slot.definition(), "").isBlank());
+            skillNames.add(hasDisplayName ? slot.name() : "");
         }
         BedrockSkillHotbarSession session = new BedrockSkillHotbarSession(
             astPlayer.getAccount().getUuid(), player.getWorld().getUID(), player.getInventory().getHeldItemSlot(),
-            itemId, ItemStackFactory.getEquipmentInstanceId(weapon), bindings, icons, weapon
+            itemId, ItemStackFactory.getEquipmentInstanceId(weapon), bindings, icons, skillNames, weapon
         );
         session.refresh(weapon, cooldownHudSnapshot(astPlayer));
         bedrockHotbars.put(player.getUniqueId(), session);
@@ -593,6 +602,26 @@ public final class SkillActionRingService {
         playerHudService.setPrimaryActionBarRendererIfAbsent(player.getUniqueId(), bedrockHotbarHint);
         playerHudService.refreshActionBar(astPlayer);
         openListener.accept(astPlayer);
+    }
+
+    /**
+     * 統合版のホットバーで選択している枠に応じた操作案内を返します。
+     *
+     * @param astPlayer 表示先のプレイヤー
+     * @return 選択中の操作案内。選択表示を閉じている場合は null
+     */
+    private @Nullable Component renderBedrockHotbarHint(AstPlayer astPlayer) {
+        BedrockSkillHotbarSession session = bedrockHotbars.get(astPlayer.getBukkit().getUniqueId());
+        if (session == null) {
+            return null;
+        }
+        if (session.selectedSlot() == BedrockSkillHotbarSession.WEAPON_SLOT) {
+            return bedrockText(PlayerMsgId.P_5894);
+        }
+        String skillName = session.selectedSkillName();
+        return skillName.isBlank()
+            ? bedrockText(PlayerMsgId.P_5899)
+            : bedrockText(PlayerMsgId.P_5898, skillName);
     }
 
     private static @NotNull ItemStack bedrockSlotIcon(SlotView slot) {
