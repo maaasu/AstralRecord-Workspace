@@ -6,7 +6,7 @@ id: morgras
 type: MOB
 category: BOSS
 name: "&2&l苔骸の墓守 モルグラス"
-title: "&8-- ミドルアースの遺跡の番人 --"
+title: "&8-- モス・トゥームの地下遺跡の番人 --"
 level: 5
 entityType: ZOMBIE
 variant:
@@ -24,13 +24,13 @@ baseStats:
   - status: MAX_HEALTH
     value: 3200
   - status: ATTACK
-    value: 104
+    value: 55
   - status: DEFENSE
-    value: 105
+    value: 24
   - status: ACCURACY
     value: 95
   - status: EVASION
-    value: 3
+    value: 5
   - status: MOVEMENT_SPEED
     value: 88
 shield:

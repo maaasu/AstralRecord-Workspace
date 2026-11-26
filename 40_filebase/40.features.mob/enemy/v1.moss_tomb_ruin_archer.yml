@@ -1,0 +1,59 @@
+# design:
+#   motif: "建築 / 地下墓所の白骨の射手"
+#   progression: 5
+schemaVersion: 1
+id: moss_tomb_ruin_archer
+type: MOB
+category: ENEMY
+name: "&fルイン・アーチャー"
+level: 5
+entityType: SKELETON
+icon: SKELETON_SKULL
+lore:
+  - "&7石柱の間から弓を構え、侵入者へ矢を放つ白骨の射手。"
+tags:
+  - midgard
+  - undead
+  - skeleton
+  - ranged
+baseStats:
+  - status: MAX_HEALTH
+    value: 480
+  - status: RANGED_ATTACK
+    value: 45
+  - status: DEFENSE
+    value: 19.5
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 3
+  - status: MOVEMENT_SPEED
+    value: 98
+equipment:
+  mainHand: BOW
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 10
+    speed: 0.9
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 24
+    deaggroRange: 30
+    leashRange: 32
+  combat:
+    style: RANGED
+    preferredRange: 12
+    skills:
+      - id: mob_skeleton_bow_shot
+        activationRange: 16
+        cooldownTicks: 36
+        castTimeTicks: 12
+        params:
+          damageRatio: 0.85
+          projectileSpeed: 1.25
+          projectileHitRadius: 0.20
+drops:
+  exp: 45
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

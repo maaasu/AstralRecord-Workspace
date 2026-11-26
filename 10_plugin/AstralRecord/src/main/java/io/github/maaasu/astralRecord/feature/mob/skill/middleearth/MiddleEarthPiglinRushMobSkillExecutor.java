@@ -8,6 +8,7 @@ import io.github.maaasu.astralRecord.feature.mob.skill.MobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.service.MobService;
 import org.bukkit.Sound;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Husk;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Map;
@@ -48,7 +49,8 @@ public final class MiddleEarthPiglinRushMobSkillExecutor implements MobSkillExec
         }
         context.mob().scriptedAction(true);
         entity.setVelocity(entity.getVelocity().zero());
-        entity.getWorld().playSound(entity.getLocation(), Sound.ENTITY_PIGLIN_ANGRY, 0.9F, 0.8F);
+        Sound activationSound = entity instanceof Husk ? Sound.ENTITY_HUSK_AMBIENT : Sound.ENTITY_PIGLIN_ANGRY;
+        entity.getWorld().playSound(entity.getLocation(), activationSound, 0.9F, 0.8F);
         var targetSnapshot = context.origin().clone().add(context.direction())
                 .subtract(0.0D, context.target().getEyeHeight(), 0.0D);
         MiddleEarthRushMotion.start(

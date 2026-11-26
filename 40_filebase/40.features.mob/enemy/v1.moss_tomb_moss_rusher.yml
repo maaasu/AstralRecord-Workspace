@@ -1,0 +1,65 @@
+# design:
+#   motif: "建築 / 地下墓所の苔むした亡者"
+#   progression: 6
+schemaVersion: 1
+id: moss_tomb_moss_rusher
+type: MOB
+category: ENEMY
+name: "&2モス・ラッシャー"
+level: 6
+entityType: HUSK
+icon: HUSK_SPAWN_EGG
+iconModel: mob_head_husk
+lore:
+  - "&7苔をまとった亡者。約1.5秒身構え、狙った位置へ一直線に突進する。"
+tags:
+  - midgard
+  - undead
+  - melee
+baseStats:
+  - status: MAX_HEALTH
+    value: 820
+  - status: ATTACK
+    value: 55
+  - status: DEFENSE
+    value: 23.5
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 3
+  - status: MOVEMENT_SPEED
+    value: 88
+equipment:
+  helmet: MOSS_BLOCK
+  chestplate: LEATHER_CHESTPLATE
+  trim:
+    material: EMERALD
+    pattern: WILD
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 10
+    speed: 0.8
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 20
+    deaggroRange: 28
+    leashRange: 30
+  combat:
+    style: MELEE
+    preferredRange: 3
+    normalAttack:
+      range: 2
+      intervalTicks: 30
+    skills:
+      - id: mob_middle_earth_piglin_rush
+        activationRange: 8
+        cooldownTicks: 100
+        castTimeTicks: 30
+        params:
+          speed: 1.10
+          damageRatio: 0.90
+drops:
+  exp: 65
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1

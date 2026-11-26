@@ -1,0 +1,53 @@
+# design:
+#   motif: "建築 / 地下墓所の白骨の衛兵"
+#   progression: 5
+schemaVersion: 1
+id: moss_tomb_ruin_guard
+type: MOB
+category: ENEMY
+name: "&fルイン・ガード"
+level: 5
+entityType: SKELETON
+icon: SKELETON_SKULL
+lore:
+  - "&7苔むした石室を巡回し、侵入者へ剣を振るう白骨の衛兵。"
+tags:
+  - midgard
+  - undead
+  - skeleton
+  - melee
+baseStats:
+  - status: MAX_HEALTH
+    value: 640
+  - status: ATTACK
+    value: 48
+  - status: DEFENSE
+    value: 19.5
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 3
+  - status: MOVEMENT_SPEED
+    value: 92
+equipment:
+  mainHand: IRON_SWORD
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 10
+    speed: 0.8
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 20
+    deaggroRange: 28
+    leashRange: 30
+  combat:
+    style: MELEE
+    preferredRange: 2
+    normalAttack:
+      range: 2
+      intervalTicks: 30
+drops:
+  exp: 45
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1
