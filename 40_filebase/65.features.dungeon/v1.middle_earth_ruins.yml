@@ -1,9 +1,9 @@
 # design:
-#   motif: "中つ国 / 緑野に眠る古代遺跡"
+#   motif: "建築 / 苔むした地下墓所"
 #   progression: 5
 schemaVersion: 1
 id: middle_earth_ruins
-displayName: "ミドルアースの遺跡"
+displayName: "モス・トゥームの地下遺跡"
 recommendedLevel: 5
 entry:
   worldRef: world:arneria_island
@@ -88,44 +88,54 @@ generation:
       weight: 2
 theme:
   floor:
-    - material: STONE_BRICKS
-      weight: 3
     - material: MOSSY_STONE_BRICKS
+      weight: 7
+    - material: STONE_BRICKS
       weight: 2
     - material: CRACKED_STONE_BRICKS
       weight: 1
+    - material: MOSS_BLOCK
+      weight: 2
   wall:
+    - material: MOSSY_STONE_BRICKS
+      weight: 8
     - material: STONE_BRICKS
       weight: 3
-    - material: MOSSY_STONE_BRICKS
-      weight: 2
     - material: CRACKED_STONE_BRICKS
+      weight: 1
+    - material: MOSS_BLOCK
       weight: 1
   ceiling:
+    - material: MOSSY_STONE_BRICKS
+      weight: 6
     - material: STONE_BRICKS
-      weight: 3
+      weight: 4
     - material: COBBLESTONE
       weight: 1
   corridor:
-    - material: COBBLESTONE
-      weight: 3
+    - material: MOSSY_STONE_BRICKS
+      weight: 5
     - material: MOSSY_COBBLESTONE
-      weight: 1
+      weight: 3
+    - material: COBBLESTONE
+      weight: 2
   gateMaterial: IRON_BARS
   lightMaterial: SOUL_LANTERN
   pillar:
     enabled: true
     chance: 0.25
-    material: CHISELED_STONE_BRICKS
-    stairMaterial: STONE_BRICK_STAIRS
+    material: MOSSY_STONE_BRICKS
+    stairMaterial: MOSSY_STONE_BRICK_STAIRS
   decorations:
-    supportMaterial: OAK_LOG
-    beamMaterial: STRIPPED_OAK_LOG
+    supportMaterial: CHISELED_STONE_BRICKS
+    beamMaterial: MOSSY_STONE_BRICKS
     rubble:
-      - material: COBBLESTONE
-        weight: 3
+      - material: MOSS_BLOCK
+        weight: 5
       - material: MOSSY_COBBLESTONE
-        weight: 2
+        weight: 3
+      - material: COBBLESTONE
+        weight: 1
       - material: GRAVEL
         weight: 1
     accent:
@@ -137,11 +147,14 @@ theme:
         weight: 1
 encounter:
   normalMobPool:
-    - mobId: mob:middle_earth_ruins_skeleton
+    - mobId: mob:moss_tomb_ruin_guard
       weight: 5
-    - mobId: mob:middle_earth_ruins_skeleton_archer
+    - mobId: mob:moss_tomb_ruin_archer
       weight: 3
-    - mobId: mob:middle_earth_ruins_piglin_charger
+    - mobId: mob:moss_tomb_moss_rusher
       weight: 2
+  mobsPerRoom:
+    min: 2
+    max: 3
   firstCombatRoomMaxMobLevel: 5
   bossMobId: mob:morgras
