@@ -87,7 +87,11 @@ public final class SkillTreePlayerState {
     }
 
     public boolean unlock(@NotNull String nodeId, @Nullable String consumedClassId) {
-        return unlockedNodes.putIfAbsent(nodeId, new SkillTreeUnlockedNode(nodeId, consumedClassId)) == null;
+        return unlock(nodeId, consumedClassId, null);
+    }
+
+    public boolean unlock(@NotNull String nodeId, @Nullable String consumedClassId, @Nullable String selectedStatus) {
+        return unlockedNodes.putIfAbsent(nodeId, new SkillTreeUnlockedNode(nodeId, consumedClassId, selectedStatus)) == null;
     }
 
     public boolean relock(@NotNull String nodeId) {

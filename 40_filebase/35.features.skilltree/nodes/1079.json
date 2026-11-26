@@ -2,36 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1079",
-  "name": "&d蒼泉の連星",
-  "icon": "AMETHYST_SHARD",
+  "name": "&dマインド／テクニック",
+  "icon": "CYAN_DYE",
   "tags": [
     "status",
     "primary",
     "intelligence",
-    "resource",
-    "mana",
-    "azure"
+    "dexterity"
   ],
   "pointType": "PP",
   "pointCost": 1,
-  "effects": [
-    {
-      "type": "status",
-      "status": "INTELLIGENCE",
-      "modifierType": "FLAT",
-      "value": 4
-    },
-    {
-      "type": "status",
-      "status": "MAX_MANA",
-      "modifierType": "FLAT",
-      "value": 29
-    },
-    {
-      "type": "status",
-      "status": "MP_REGEN",
-      "modifierType": "FLAT",
-      "value": 1
-    }
-  ]
+  "effects": [],
+  "statusChoice": {
+    "modifierType": "FLAT",
+    "value": 1,
+    "options": [
+      {
+        "status": "INTELLIGENCE",
+        "icon": "ENCHANTED_BOOK"
+      },
+      {
+        "status": "DEXTERITY",
+        "icon": "ARROW"
+      }
+    ]
+  }
 }

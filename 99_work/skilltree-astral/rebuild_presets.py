@@ -1,4 +1,4 @@
-"""星脈の経路設計から進行プリセットの購入ノードと技能使用許可を再計算する。"""
+"""スキルツリーの経路設計から進行プリセットの購入ノードと技能使用許可を再計算する。"""
 import argparse
 from collections import Counter, deque
 from functools import cache

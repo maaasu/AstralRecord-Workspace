@@ -2,29 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2495",
-  "name": "&d銀矢の連星",
-  "icon": "ARROW",
+  "name": "&dエナジーリジェネ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
-    "primary",
-    "dexterity",
-    "agility",
-    "wind"
+    "energy"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEXTERITY",
+      "status": "ENERGY_REGEN",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "AGILITY",
-      "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ]
 }

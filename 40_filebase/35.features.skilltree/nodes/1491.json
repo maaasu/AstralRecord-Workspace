@@ -2,36 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1491",
-  "name": "&d玄岩の連星",
-  "icon": "OBSIDIAN",
+  "name": "&dクイックキャスト",
+  "icon": "WRITABLE_BOOK",
   "tags": [
     "status",
-    "primary",
-    "durability",
-    "defense",
-    "health",
-    "stone"
+    "intelligence",
+    "mana"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "DEFENSE",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 20
+      "value": 0.2
     }
   ]
 }

@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5136",
-  "name": "&d剣息の星脈",
+  "name": "&dエナジーセーブII",
   "icon": "HONEY_BOTTLE",
   "tags": [
     "status",

@@ -2135,6 +2135,28 @@
           { "name": "UX_account_guide_completion_reward_mail", "columns": [ "mail_id" ], "isUnique": true }
         ]
       }
+    },
+    {
+      "id": "20261126_skilltree_selected_status",
+      "fileName": "20261126_skilltree_selected_status.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "account_skilltree_unlocked_node",
+        "primaryKey": "PK_account_skilltree_unlocked_node",
+        "columns": [
+          { "name": "selected_status", "sqlType": "nvarchar", "maxLengthBytes": 128, "isNullable": true }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "skilltree_operation",
+          "primaryKey": "PK_skilltree_operation",
+          "columns": [
+            { "name": "selected_status", "sqlType": "nvarchar", "maxLengthBytes": 128, "isNullable": true }
+          ]
+        }
+      ]
     }
   ]
 }

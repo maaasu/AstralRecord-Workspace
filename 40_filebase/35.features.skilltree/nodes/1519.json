@@ -2,36 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1519",
-  "name": "&d玄岩の連星",
-  "icon": "OBSIDIAN",
+  "name": "&dタフネス／ラック",
+  "icon": "YELLOW_DYE",
   "tags": [
     "status",
     "primary",
     "durability",
-    "defense",
-    "health",
-    "stone"
+    "luck"
   ],
   "pointType": "PP",
   "pointCost": 1,
-  "effects": [
-    {
-      "type": "status",
-      "status": "VITALITY",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "DEFENSE",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 20
-    }
-  ]
+  "effects": [],
+  "statusChoice": {
+    "modifierType": "FLAT",
+    "value": 1,
+    "options": [
+      {
+        "status": "VITALITY",
+        "icon": "OAK_SAPLING"
+      },
+      {
+        "status": "LUCK",
+        "icon": "GOLD_NUGGET"
+      }
+    ]
+  }
 }

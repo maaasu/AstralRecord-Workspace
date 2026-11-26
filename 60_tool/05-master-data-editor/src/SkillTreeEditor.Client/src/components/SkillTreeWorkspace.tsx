@@ -421,6 +421,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
   const openNewNode = () => {
     const selectedSchema = defaultSchema(nodeSchemas)
     const schemaDefault = selectedSchema ? defaultFromSchema(selectedSchema.content) : null
+    if (schemaDefault && typeof schemaDefault === 'object' && !Array.isArray(schemaDefault)) delete schemaDefault.statusChoice
     const template: JsonObject = schemaDefault && typeof schemaDefault === 'object' && !Array.isArray(schemaDefault)
       ? schemaDefault
       : {

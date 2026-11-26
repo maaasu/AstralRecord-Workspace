@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4518",
-  "name": "&d電荷の星脈",
+  "name": "&dショック",
   "icon": "LIGHTNING_ROD",
   "tags": [
     "status",

@@ -1,6 +1,10 @@
 package io.github.maaasu.astralRecord.feature.item.service;
 
+import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.account.model.AccountModel;
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement;
+import io.github.maaasu.astralRecord.feature.status.model.StatusType;
+import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipment;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentSlot;
@@ -14,6 +18,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -78,6 +84,31 @@ class ItemWeaponAttackServiceTest {
         ItemWeaponAttackService service = new ItemWeaponAttackService(inventoryService, mock(SkillService.class));
 
         assertFalse(service.hasUsableMainHandWeapon(player));
+    }
+
+    @Test
+    void mainHandWeaponRequiresTheEquipmentFreeValue() {
+        InventoryService inventory = mock(InventoryService.class);
+        AstPlayer player = mock(AstPlayer.class);
+        AccountModel account = mock(AccountModel.class);
+        ItemModel weapon = weaponModel();
+        when(player.getAccount()).thenReturn(account);
+        when(account.getLevel()).thenReturn(1);
+        when(inventory.getItemModelInHand(player, EquipmentSlot.HAND)).thenReturn(weapon);
+        when(weapon.getEquipment().getRequiredStatuses()).thenReturn(
+            List.of(new StatusRequirement(StatusType.STRENGTH, 8)));
+
+        AstralRecord plugin = mock(AstralRecord.class);
+        StatusService statuses = mock(StatusService.class);
+        when(plugin.getStatusService()).thenReturn(statuses);
+        when(statuses.getEquipmentRequirementStatuses(player)).thenReturn(
+            Map.of(StatusType.STRENGTH, 7.0D), Map.of(StatusType.STRENGTH, 8.0D));
+        ItemWeaponAttackService service = new ItemWeaponAttackService(inventory, mock(SkillService.class));
+        try (var singleton = mockStatic(AstralRecord.class)) {
+            singleton.when(AstralRecord::getInstance).thenReturn(plugin);
+            assertFalse(service.hasUsableMainHandWeapon(player));
+            assertTrue(service.hasUsableMainHandWeapon(player));
+        }
     }
 
     /**

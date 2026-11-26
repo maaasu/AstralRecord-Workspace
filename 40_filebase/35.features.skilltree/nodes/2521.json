@@ -2,29 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2521",
-  "name": "&d大樹の連星",
-  "icon": "OAK_SAPLING",
+  "name": "&dガード",
+  "icon": "OBSIDIAN",
   "tags": [
     "status",
-    "primary",
-    "resource",
-    "health",
-    "durability"
+    "defense",
+    "durability",
+    "stone"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "DEFENSE",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 25
+      "value": 1
     }
   ]
 }

@@ -378,7 +378,7 @@ public class InventoryEquipmentGuiEventHandler extends AbstractEventHandler {
             return;
         }
 
-        ItemStack cursor = event.getCursor();
+        ItemStack cursor = io.github.maaasu.astralRecord.shared.gui.GuiItemState.restoreEquipment(event.getCursor());
         int rawSlot = event.getRawSlot();
         EquipmentType equipmentType = menuView.getEquipmentTypeAtSlot(rawSlot);
         AccessorySlotType accessorySlotType = menuView.getAccessorySlotTypeAtSlot(rawSlot);
@@ -440,7 +440,8 @@ public class InventoryEquipmentGuiEventHandler extends AbstractEventHandler {
         @Nullable ItemStack current,
         boolean hasCurrent
     ) {
-        topInventory.setItem(event.getRawSlot(), event.getCursor().clone());
+        ItemStack cursor = io.github.maaasu.astralRecord.shared.gui.GuiItemState.restoreEquipment(event.getCursor());
+        topInventory.setItem(event.getRawSlot(), cursor.clone());
         player.setItemOnCursor(hasCurrent ? current : new ItemStack(Material.AIR));
         GuiSound.EQUIP.play(player);
     }
@@ -467,7 +468,7 @@ public class InventoryEquipmentGuiEventHandler extends AbstractEventHandler {
             return;
         }
 
-        ItemStack clickedItem = event.getCurrentItem();
+        ItemStack clickedItem = io.github.maaasu.astralRecord.shared.gui.GuiItemState.restoreEquipment(event.getCurrentItem());
         if (clickedItem == null || clickedItem.getType() == Material.AIR) {
             GuiSound.DENY.play(player);
             return;
@@ -530,6 +531,13 @@ public class InventoryEquipmentGuiEventHandler extends AbstractEventHandler {
             }
 
             PlayerInventory playerInventory = player.getInventory();
+            var model = inventoryService.getOwnedItemModelAtBukkitSlot(astPlayer, selected);
+            if (model != null && model.getEquipment() != null
+                && !io.github.maaasu.astralRecord.feature.item.service.EquipmentRequirementService
+                    .checkAndNotify(astPlayer, model.getEquipment())) {
+                GuiSound.DENY.play(player);
+                return;
+            }
             playerInventory.setHeldItemSlot(selected);
             menuView.updateEquipmentMainHandItem(topInventory, playerInventory.getItem(selected));
             refreshStatusAfterEquipmentChange(astPlayer);
@@ -799,8 +807,8 @@ public class InventoryEquipmentGuiEventHandler extends AbstractEventHandler {
             return false;
         }
 
-        ItemStack current = event.getCurrentItem();
-        ItemStack cursor = event.getCursor();
+        ItemStack current = io.github.maaasu.astralRecord.shared.gui.GuiItemState.restoreEquipment(event.getCurrentItem());
+        ItemStack cursor = io.github.maaasu.astralRecord.shared.gui.GuiItemState.restoreEquipment(event.getCursor());
         boolean hasCurrent = current != null && current.getType() != Material.AIR;
         boolean hasCursor = cursor.getType() != Material.AIR;
 

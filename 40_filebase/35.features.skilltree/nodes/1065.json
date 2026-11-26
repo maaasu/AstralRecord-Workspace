@@ -2,29 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1065",
-  "name": "&d銀矢の連星",
-  "icon": "ARROW",
+  "name": "&dライフII",
+  "icon": "HEART_OF_THE_SEA",
   "tags": [
     "status",
-    "primary",
-    "dexterity",
-    "agility",
-    "wind"
+    "resource",
+    "health",
+    "starlight"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEXTERITY",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "AGILITY",
-      "modifierType": "FLAT",
-      "value": 2
+      "value": 10
     }
   ]
 }

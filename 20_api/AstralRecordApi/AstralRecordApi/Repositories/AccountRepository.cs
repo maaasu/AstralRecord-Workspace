@@ -558,7 +558,7 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             {
                 AccountSkillTreeUnlockedNodeId = Guid.NewGuid(),
                 AccountSkillTreeStateId = skillTreeStateIds[state.AccountSkillTreeStateId], NodeId = node.NodeId,
-                ConsumedClassId = node.ConsumedClassId, CreatedAt = now, UpdatedAt = now,
+                ConsumedClassId = node.ConsumedClassId, SelectedStatus = node.SelectedStatus, CreatedAt = now, UpdatedAt = now,
                 CreatedBy = actorId, UpdatedBy = actorId,
             }));
 

@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4522",
-  "name": "&d早太刀の星脈",
+  "name": "&dアタックスピード",
   "icon": "FEATHER",
   "tags": [
     "status",

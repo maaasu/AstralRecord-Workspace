@@ -2,29 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2538",
-  "name": "&d大樹の連星",
-  "icon": "OAK_SAPLING",
+  "name": "&dマインド／テクニック",
+  "icon": "CYAN_DYE",
   "tags": [
     "status",
     "primary",
-    "resource",
-    "health",
-    "durability"
+    "intelligence",
+    "dexterity"
   ],
   "pointType": "PP",
   "pointCost": 1,
-  "effects": [
-    {
-      "type": "status",
-      "status": "VITALITY",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 25
-    }
-  ]
+  "effects": [],
+  "statusChoice": {
+    "modifierType": "FLAT",
+    "value": 1,
+    "options": [
+      {
+        "status": "INTELLIGENCE",
+        "icon": "ENCHANTED_BOOK"
+      },
+      {
+        "status": "DEXTERITY",
+        "icon": "ARROW"
+      }
+    ]
+  }
 }

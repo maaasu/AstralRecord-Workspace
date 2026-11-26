@@ -71,6 +71,10 @@
           }
         ]
       }
+    },
+    "statusChoice": {
+      "$ref": "#/$defs/statusChoice",
+      "title": "能力値の選択"
     }
   },
   "$defs": {
@@ -141,6 +145,138 @@
         "value": {
           "type": "number"
         }
+      }
+    },
+    "statusChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modifierType",
+        "value",
+        "options"
+      ],
+      "properties": {
+        "modifierType": {
+          "const": "FLAT"
+        },
+        "value": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "options": {
+          "title": "候補",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/statusChoiceOption"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "properties": {
+                  "status": {
+                    "const": "STRENGTH"
+                  }
+                }
+              },
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "status": {
+                    "const": "DEXTERITY"
+                  }
+                }
+              },
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "status": {
+                    "const": "INTELLIGENCE"
+                  }
+                }
+              },
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "status": {
+                    "const": "VITALITY"
+                  }
+                }
+              },
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "status": {
+                    "const": "AGILITY"
+                  }
+                }
+              },
+              "minContains": 0,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "status": {
+                    "const": "LUCK"
+                  }
+                }
+              },
+              "minContains": 0,
+              "maxContains": 1
+            }
+          ]
+        }
+      }
+    },
+    "statusChoiceOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "icon"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "STRENGTH",
+            "DEXTERITY",
+            "INTELLIGENCE",
+            "VITALITY",
+            "AGILITY",
+            "LUCK"
+          ],
+          "description": "75.shared.status共有カタログのPRIMARYステータスID"
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": ".*\\S.*"
+        }
+      }
+    }
+  },
+  "if": {
+    "required": [
+      "statusChoice"
+    ]
+  },
+  "then": {
+    "properties": {
+      "effects": {
+        "maxItems": 0
       }
     }
   }

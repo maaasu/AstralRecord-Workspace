@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4970",
-  "name": "&d影縫の星脈",
+  "name": "&dウィークネス",
   "icon": "COBWEB",
   "tags": [
     "status",

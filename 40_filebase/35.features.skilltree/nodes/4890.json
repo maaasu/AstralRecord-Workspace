@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4890",
-  "name": "&d夜帳の星脈",
+  "name": "&dブラインド",
   "icon": "INK_SAC",
   "tags": [
     "status",

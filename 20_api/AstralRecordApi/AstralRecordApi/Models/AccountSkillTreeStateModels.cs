@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace AstralRecordApi.Models;
 
 public class AccountSkillTreeStateResponse
@@ -46,4 +48,6 @@ public class AccountSkillTreeUnlockedNodeModel
 {
     public required string NodeId { get; init; }
     public string? ConsumedClassId { get; init; }
+    [StringLength(64)]
+    public string? SelectedStatus { get; init; }
 }

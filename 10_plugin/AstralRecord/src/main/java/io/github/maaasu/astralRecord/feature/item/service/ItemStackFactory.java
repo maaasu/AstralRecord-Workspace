@@ -35,6 +35,7 @@ import io.github.maaasu.astralRecord.feature.loot.model.LootModel;
 import io.github.maaasu.astralRecord.feature.loot.service.LootService;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement;
 import io.github.maaasu.astralRecord.feature.playerclass.PlayerClassService;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
@@ -948,6 +949,53 @@ public class ItemStackFactory {
         if (!equipment.getRequiredClasses().isEmpty()) {
             lore.add(formatTooltipRow("必要クラス", ColorCodeUtil.WHITE + formatRequiredClasses(equipment)));
         }
+        for (StatusRequirement requirement : equipment.getRequiredStatuses()) {
+            lore.add(equipmentStatusRequirementLine(requirement, null));
+        }
+        if (!equipment.getRequiredStatuses().isEmpty()) {
+            lore.add(ColorCodeUtil.DARK_GRAY + "装備を除いた能力値で判定");
+        }
+    }
+
+    /** 装備条件の一行を、閲覧者の現在値が分かる場合は達成色付きで組み立てます。 */
+    private static String equipmentStatusRequirementLine(StatusRequirement requirement, @Nullable Double current) {
+        String color = current != null && !(current >= requirement.value()) ? ColorCodeUtil.RED : ColorCodeUtil.WHITE;
+        String value = requirement.status().getDisplayName() + " " + StatusRequirement.format(requirement.value());
+        if (current != null) value += "（現在 " + StatusRequirement.format(current) + "）";
+        return formatTooltipRow("必要能力値", color + value);
+    }
+
+    /**
+     * 受信者が分かる表示用コピーの能力値条件を、現在値と達成色で更新します。
+     * @param item 定義値が入った表示用スタック。変更しません
+     * @param equipment 装備の定義
+     * @param current 装備を除外して計算した基本能力値
+     * @return 能力値条件だけを更新したコピー
+     */
+    public @NotNull ItemStack withEquipmentRequirementLore(ItemStack item, ItemEquipment equipment,
+                                                           Map<StatusType, Double> current) {
+        if (equipment.getRequiredStatuses().isEmpty()) return item;
+        ItemMeta meta = item.getItemMeta();
+        List<Component> original = meta == null ? null : meta.lore();
+        if (original == null) return item;
+        var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        List<Component> lore = new ArrayList<>(original);
+        boolean changed = false;
+        for (StatusRequirement requirement : equipment.getRequiredStatuses()) {
+            String label = plain.serialize(toLoreComponent(equipmentStatusRequirementLine(requirement, null)));
+            for (int index = 0; index < lore.size(); index++) {
+                if (!plain.serialize(lore.get(index)).equals(label)) continue;
+                lore.set(index, toLoreComponent(equipmentStatusRequirementLine(requirement,
+                    current.getOrDefault(requirement.status(), 0.0D))));
+                changed = true;
+                break;
+            }
+        }
+        if (!changed) return item;
+        ItemStack updated = item.clone();
+        meta.lore(lore);
+        updated.setItemMeta(meta);
+        return updated;
     }
 
     /**

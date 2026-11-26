@@ -109,6 +109,43 @@ public sealed class SkillTreeAtomicSnapshotTests
         }
     }
 
+    [Fact]
+    public async Task SelectedStatusSurvivesSnapshotReplacementAndIsRemovedOnRelock()
+    {
+        await using var f = await SkillTreeOperationRepositoryTests.Fixture.CreateAsync();
+        var snapshots = new PlayerStateSnapshotRepository(f.Db, f.Repository);
+        var states = new AccountSkillTreeStateRepository(f.Db);
+
+        async Task Save(int version, IReadOnlyList<AccountSkillTreeUnlockedNodeModel> nodes)
+        {
+            var result = await snapshots.SaveAsync(new PlayerStateSnapshotSaveRequest
+            {
+                SnapshotId = Guid.NewGuid(), AccountId = f.Account, UpdatedBy = f.Account,
+                SkillTree = JsonSerializer.SerializeToElement(new PlayerStateSkillTreeSection
+                {
+                    AccountId = f.Account, ClientRevision = version + 1, ExpectedVersion = version,
+                    TargetVersion = version + 1, DefinitionGenerationId = f.Generation, ServerId = f.Server,
+                    ServerSessionId = f.Boot, AccountSessionId = f.Session, AccountLeaseToken = f.Token,
+                    UnlockedNodes = nodes,
+                }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            });
+            Assert.True(result.Succeeded, result.Detail);
+            f.Db.ChangeTracker.Clear();
+        }
+
+        await Save(1, [new() { NodeId = "root" }, new() { NodeId = "gain", SelectedStatus = "VITALITY" }]);
+        var saved = await states.GetByAccountIdAsync(f.Account);
+        Assert.Equal("VITALITY", saved.UnlockedNodes.Single(node => node.NodeId == "gain").SelectedStatus);
+        Assert.Null(saved.UnlockedNodes.Single(node => node.NodeId == "root").SelectedStatus);
+
+        await Save(2, [.. saved.UnlockedNodes, new() { NodeId = "other" }]);
+        var afterOtherUnlock = await states.GetByAccountIdAsync(f.Account);
+        Assert.Equal("VITALITY", afterOtherUnlock.UnlockedNodes.Single(node => node.NodeId == "gain").SelectedStatus);
+
+        await Save(3, afterOtherUnlock.UnlockedNodes.Where(node => node.NodeId != "gain").ToArray());
+        Assert.DoesNotContain((await states.GetByAccountIdAsync(f.Account)).UnlockedNodes, node => node.NodeId == "gain");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

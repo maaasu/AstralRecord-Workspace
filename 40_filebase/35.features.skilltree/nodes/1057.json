@@ -2,29 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1057",
-  "name": "&d銀矢の連星",
-  "icon": "ARROW",
+  "name": "&dアタック",
+  "icon": "IRON_SWORD",
   "tags": [
     "status",
-    "primary",
-    "dexterity",
-    "agility",
-    "wind"
+    "offense"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEXTERITY",
+      "status": "ATTACK",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "AGILITY",
-      "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ]
 }

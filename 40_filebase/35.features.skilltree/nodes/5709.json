@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5709",
-  "name": "&d魔導の星脈",
+  "name": "&d魔法アタック",
   "icon": "BLAZE_ROD",
   "tags": [
     "status",

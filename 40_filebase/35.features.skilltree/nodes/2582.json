@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2582",
-  "name": "&d風渡りの星脈",
+  "name": "&dアジリティ",
   "icon": "FEATHER",
   "tags": [
     "status",

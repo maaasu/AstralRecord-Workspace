@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2937",
-  "name": "&d明鏡の星環",
+  "name": "&dエイム",
   "icon": "SPYGLASS",
   "tags": [
     "status",

@@ -199,7 +199,7 @@ export function SchemaForm({
   const providedSuggestions = suggestionsForPath(suggestionsByPath, path)
   const referenceKind = masterValueReferenceKind(path)
   const suggestions = providedSuggestions.length ? providedSuggestions : referenceKind === 'status' ? masterStatusSuggestions : referenceKind === 'tag' ? masterTagSuggestions : []
-  if (path === '/icon') return <MaterialIconInput value={typeof value === 'string' ? value : ''} onChange={onChange}
+  if (path === '/icon' || /^\/statusChoice\/options\/\d+\/icon$/.test(path)) return <MaterialIconInput value={typeof value === 'string' ? value : ''} onChange={onChange}
     disabled={disabledPaths.has(path)} suggestions={suggestions.length ? suggestions.filter((suggestion): suggestion is string => typeof suggestion === 'string') : undefined}
     placeholder={resolved.description ? String(resolved.description) : undefined} />
   const labeledSuggestions = suggestions.filter(isLabeledSuggestion)

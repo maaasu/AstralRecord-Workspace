@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6264",
-  "name": "&d聖盾修繕の星脈",
+  "name": "&dクイックリチャージ",
   "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",

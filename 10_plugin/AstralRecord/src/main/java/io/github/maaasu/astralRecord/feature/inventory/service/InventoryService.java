@@ -1,8 +1,12 @@
 package io.github.maaasu.astralRecord.feature.inventory.service;
 
+import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
+import io.github.maaasu.astralRecord.feature.status.model.StatusType;
+import io.github.maaasu.astralRecord.shared.gui.EquipmentRequirementDisplay;
+import io.github.maaasu.astralRecord.shared.gui.GuiItemState;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -131,6 +135,7 @@ public class InventoryService {
     private final ItemStackFactory itemStackFactory;
     private final ItemReferenceResolver itemReferenceResolver;
     private final InventoryItemStackResolver itemStackResolver;
+    private final Map<UUID, Map<StatusType, Double>> equipmentRequirementDisplayValues = new ConcurrentHashMap<>();
     private io.github.maaasu.astralRecord.feature.pet.service.PetService petService;
     private final InventorySnapshotCodec snapshotCodec;
     private final HotbarRenderer hotbarRenderer;
@@ -191,6 +196,11 @@ public class InventoryService {
         this.stateRegistry = stateRegistry;
         this.persistence = persistence;
         this.saveCoordinator = saveCoordinator;
+        AstralRecord plugin = AstralRecord.getInstance();
+        if (plugin != null) {
+            EquipmentRequirementDisplay.register(
+                plugin, itemService, itemStackFactory, NormalInventoryLayout::isManagedGuiSlot);
+        }
     }
 
     /**
@@ -2548,10 +2558,12 @@ public class InventoryService {
      *
      * @param astPlayer 対象プレイヤー
      * @param equippedSetCounts セット ID ごとの有効装備数
+     * @param requirementValues 装備を除いた基本能力値
      */
     public void updateEquippedSetEffectDisplayCounts(
         @NotNull AstPlayer astPlayer,
-        @NotNull Map<String, Integer> equippedSetCounts
+        @NotNull Map<String, Integer> equippedSetCounts,
+        @NotNull Map<StatusType, Double> requirementValues
     ) {
         UUID accountId = astPlayer.getAccount().getUuid();
         Map<String, Integer> normalized = Map.copyOf(equippedSetCounts);
@@ -2560,7 +2572,9 @@ public class InventoryService {
         Integer previousHeldDbSlot = equippedMainHandSlotByAccount.put(accountId, heldDbSlot);
         boolean countsChanged = !normalized.equals(previousCounts);
         boolean heldSlotChanged = !Objects.equals(heldDbSlot, previousHeldDbSlot);
-        if (!countsChanged && !heldSlotChanged) {
+        boolean requirementsChanged = !requirementValues.equals(
+            equipmentRequirementDisplayValues.put(accountId, Map.copyOf(requirementValues)));
+        if (!countsChanged && !heldSlotChanged && !requirementsChanged) {
             return;
         }
         if (!astPlayer.getAccount().getMode().shouldReflectInventoryToGui()) {
@@ -2572,7 +2586,7 @@ public class InventoryService {
                 applyAccessorySlotInventoryToGui(astPlayer);
             }
         }
-        renderHotbarInventory(astPlayer);
+        if (countsChanged || heldSlotChanged) renderHotbarInventory(astPlayer);
         astPlayer.getBukkit().updateInventory();
     }
 
@@ -2588,6 +2602,7 @@ public class InventoryService {
     public void clearEquippedSetEffectDisplayCounts(@NotNull UUID accountId) {
         equippedSetCountsByAccount.remove(accountId);
         equippedMainHandSlotByAccount.remove(accountId);
+        equipmentRequirementDisplayValues.remove(accountId);
     }
 
     /**
@@ -6077,12 +6092,22 @@ public class InventoryService {
      * @return 選択中のメインハンドが両手武器の場合は true
      */
     public boolean hasTwoHandedMainHand(@Nullable AstPlayer astPlayer) {
+        return hasTwoHandedMainHand(astPlayer, null);
+    }
+
+    /**
+     * 装備集計で確定した基本能力値を再利用して、選択中の両手武器の効力を判定します。
+     * @param astPlayer 対象プレイヤー
+     * @param current 装備を除いた基本能力値。未計算なら null
+     * @return 選択中の両手武器が補助装備を無効化する場合は true
+     */
+    public boolean hasTwoHandedMainHand(@Nullable AstPlayer astPlayer, @Nullable Map<StatusType, Double> current) {
         if (!AccountModeGuard.isGameplayPlayer(astPlayer)) {
             return false;
         }
         Player player = astPlayer.getBukkit();
         if (!PlayerInventoryOverlaySupport.isActive(player.getOpenInventory().getTopInventory())) {
-            return isTwoHandedWeapon(player.getInventory().getItemInMainHand());
+            return isUsableTwoHandedWeapon(astPlayer, resolveLoadedEquipment(player.getInventory().getItemInMainHand()), current);
         }
 
         InventoryEntryModel entry = getHotbarEntryInHand(astPlayer, EquipmentSlot.HAND);
@@ -6095,7 +6120,18 @@ public class InventoryService {
             itemId = instance == null ? null : instance.getItemId();
         }
         ItemModel model = itemId == null ? null : itemService.findLoadedById(itemId);
-        return model != null && model.getEquipment() != null && model.getEquipment().isTwoHandedWeapon();
+        return isUsableTwoHandedWeapon(astPlayer, model == null ? null : model.getEquipment(), current);
+    }
+
+    /** 必要能力値を失った両手武器のために補助装備を無効化しません。 */
+    private boolean isUsableTwoHandedWeapon(AstPlayer player, @Nullable ItemEquipment equipment,
+                                           @Nullable Map<StatusType, Double> current) {
+        if (equipment == null || !equipment.isTwoHandedWeapon()) return false;
+        if (equipment.getRequiredStatuses().isEmpty()) return true;
+        if (current != null) return EquipmentRequirementService.check(player, equipment, current).allowed();
+        if (org.bukkit.Bukkit.isPrimaryThread()) return EquipmentRequirementService.check(player, equipment).allowed();
+        Map<StatusType, Double> published = equipmentRequirementDisplayValues.getOrDefault(player.getAccount().getUuid(), Map.of());
+        return EquipmentRequirementService.check(player, equipment, published).allowed();
     }
 
     /**
@@ -7020,9 +7056,7 @@ public class InventoryService {
                 return false;
             }
             ItemEquipmentSlot itemSlot = model.getEquipment().getSlot();
-            if (itemSlot != ItemEquipmentSlot.WEAPON
-                && itemSlot != ItemEquipmentSlot.TOOL
-                && !EquipmentRequirementService.checkAndNotify(astPlayer, model.getEquipment())) {
+            if (!EquipmentRequirementService.checkAndNotify(astPlayer, model.getEquipment())) {
                 return false;
             }
             if (itemSlot == ItemEquipmentSlot.HEAD || itemSlot == ItemEquipmentSlot.CHEST
@@ -8254,7 +8288,8 @@ public class InventoryService {
         if (itemStack == null || itemStack.getType() == Material.AIR) {
             return null;
         }
-        return returnResolvedItemToOwnedInventory(astPlayer, itemReferenceResolver.resolve(itemStack), itemStack.getAmount());
+        ItemStack original = GuiItemState.restoreEquipment(itemStack);
+        return returnResolvedItemToOwnedInventory(astPlayer, itemReferenceResolver.resolve(original), original.getAmount());
     }
 
     /**
@@ -9619,11 +9654,10 @@ public class InventoryService {
         return io.github.maaasu.astralRecord.shared.gui.GuiResourcePackIcons.apply(itemStack, "inventory");
     }
 
+    /** 実スロットや保存へ渡す際に、装備の表示用コピーがあれば復元します。 */
     private @NotNull ItemStack itemOrAir(@Nullable ItemStack itemStack) {
-        if (itemStack == null || itemStack.getType() == Material.AIR) {
-            return new ItemStack(Material.AIR);
-        }
-        return itemStack;
+        ItemStack original = GuiItemState.restoreEquipment(itemStack);
+        return original == null || original.getType() == Material.AIR ? new ItemStack(Material.AIR) : original;
     }
 
     private @Nullable UUID readEquipmentInstanceId(@Nullable ItemStack itemStack) {

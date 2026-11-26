@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4140",
-  "name": "&d電光の星脈",
+  "name": "&dサンダーダメージ",
   "icon": "LIGHTNING_ROD",
   "tags": [
     "status",

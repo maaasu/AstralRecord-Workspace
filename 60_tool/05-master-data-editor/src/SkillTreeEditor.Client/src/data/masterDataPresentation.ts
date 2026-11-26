@@ -21,7 +21,7 @@ const fieldLabels: Record<string, string> = {
   tag: 'タグID', role: '職業ロール', description: '説明', lore: '説明文',
   category: 'カテゴリ', rarity: 'レアリティ', slot: '装備スロット', handType: '持ち方', equipmentTag: '装備タグ',
   equipment: '装備設定', maxStack: '最大スタック数', saleValue: '売却額',
-  requiredLevel: '必要なプレイヤーレベル', requiredClasses: '装備に必要なクラス',
+  requiredStatuses: '必要能力値', requiredLevel: '必要なプレイヤーレベル', requiredClasses: '装備に必要なクラス',
   enhance: '強化設定', enchant: 'エンチャント設定', durability: '耐久設定', transcendence: '超越設定',
   unTradeable: 'トレード禁止', unSellable: '売却禁止', setId: '装備セットID',
   structureId: '構造ID', rootNodeId: '起点ノードID', nodes: 'ノード配置', edges: '接続',

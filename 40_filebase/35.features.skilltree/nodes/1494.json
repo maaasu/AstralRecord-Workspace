@@ -2,29 +2,28 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1494",
-  "name": "&d銀矢の連星",
-  "icon": "ARROW",
+  "name": "&6集中の心得",
+  "icon": "SUNFLOWER",
   "tags": [
     "status",
-    "primary",
-    "dexterity",
-    "agility",
-    "wind"
+    "notable",
+    "accuracy",
+    "energy"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEXTERITY",
+      "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 2
     },
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "ENERGY_REGEN",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ]
 }

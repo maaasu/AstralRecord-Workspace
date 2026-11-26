@@ -412,7 +412,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
         if (view == SkillInfoView.SKILL_LIST) {
             pagedGuiView.render(
                 inventory,
-                entries.stream().map(this::skillInformationItem).toList(),
+                entries.stream().map(entry -> skillInformationItem(target, entry)).toList(),
                 normalizedPage
             );
         } else {
@@ -705,13 +705,14 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
     /**
      * 統合スキル情報を読み取り専用アイテムへ変換します。
      *
+     * @param target 表示対象プレイヤー
      * @param entry 表示対象の統合スキル情報
      * @return GUIへ配置するアイテム
      */
-    private @NotNull ItemStack skillInformationItem(@NotNull SkillInformationEntry entry) {
+    private @NotNull ItemStack skillInformationItem(@NotNull AstPlayer target, @NotNull SkillInformationEntry entry) {
         if (skillBindGui != null) {
             return skillBindGui.createReadOnlySkillInformationItem(
-                entry.definition(), entry.resolved(), entry.permitted(), entry.permittedSkillIds()
+                target, entry.definition(), entry.resolved(), entry.permitted(), entry.permittedSkillIds()
             );
         }
         List<Component> lore = List.of(
@@ -724,7 +725,8 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
             Material.BOOK,
             SkillPresentationUtil.skillNameComponent(entry.definition(), "未登録のスキル", NamedTextColor.WHITE),
             lore
-        ), entry.definition().getId());
+        ), entry.definition().getId(), SkillIconCatalog.presentation(entry.definition(), target,
+            entry.resolved() != null, entry.permitted()));
     }
 
     /**

@@ -64,6 +64,8 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
                     issues.Add(new("error", "BUFF_HUD_ICON_TEXTURE", MasterDataCatalog.BuffHudIconFieldPath,
                         "Java版HUDのアイコンは登録済みのテクスチャから選んでください。"));
             }
+            if (content is JsonObject document && (category is MasterDataCatalog.EquipmentCategory or MasterDataCatalog.SkillCategory))
+                await ValidateStatusRequirementsAsync(document, category, issues, token);
             await ValidateSchemaAsync(path, content, metadata, issues, token);
             if (path != "config.yml" && !ProgressionPresetValidation.IsPreset(path))
                 await ValidateReferencesAsync(path, content, issues, token);
@@ -192,6 +194,49 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
         if (name.Equals("CHAIN", StringComparison.OrdinalIgnoreCase)) name = "IRON_CHAIN";
         if (name.StartsWith("minecraft:", StringComparison.OrdinalIgnoreCase)) name = name["minecraft:".Length..];
         return SpawnGroundMaterials.Value.Contains(name);
+    }
+
+    /// <summary>必要能力値の形状、基本能力値の種別、下限値と重複を検証します。</summary>
+    private async Task ValidateStatusRequirementsAsync(JsonObject document, string category,
+        List<MasterDataIssue> issues, CancellationToken token)
+    {
+        var equipment = category == MasterDataCatalog.EquipmentCategory;
+        var owner = equipment ? document["equipment"] as JsonObject : document;
+        if (owner is null || !owner.TryGetPropertyValue(MasterDataCatalog.RequiredStatusesField, out var raw)) return;
+        var pointer = equipment ? "/equipment/requiredStatuses" : "/requiredStatuses";
+        if (!equipment && document["passive"] is JsonObject)
+            issues.Add(new("error", "STATUS_REQUIREMENT_PASSIVE", pointer,
+                "パッシブスキルには必要能力値を指定できません。"));
+        if (raw is not JsonArray requirements)
+        {
+            issues.Add(new("error", "STATUS_REQUIREMENT_LIST", pointer, "必要能力値は配列で指定してください。"));
+            return;
+        }
+
+        if (requirements.Count == 0) return;
+        var primary = (await catalog.ReadPrimaryStatusIdsAsync(token)).ToHashSet(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < requirements.Count; index++)
+        {
+            var itemPath = $"{pointer}/{index}";
+            if (requirements[index] is not JsonObject requirement)
+            {
+                issues.Add(new("error", "STATUS_REQUIREMENT_ENTRY", itemPath, "能力値IDと下限値を持つ項目を指定してください。"));
+                continue;
+            }
+            var status = JsonValueReader.String(requirement["status"]);
+            if (status is null || !primary.Contains(status))
+                issues.Add(new("error", "STATUS_REQUIREMENT_PRIMARY", itemPath + "/status",
+                    "共有ステータスの基本能力値（PRIMARY）を指定してください。"));
+            else if (!seen.Add(status))
+                issues.Add(new("error", "STATUS_REQUIREMENT_DUPLICATE", itemPath + "/status", "同じ基本能力値が重複しています。"));
+
+            var value = requirement["value"];
+            if (value is null || value.GetValueKind() != JsonValueKind.Number
+                || !double.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var threshold)
+                || !double.IsFinite(threshold) || threshold <= 0)
+                issues.Add(new("error", "STATUS_REQUIREMENT_MINIMUM", itemPath + "/value", "下限値は有限の正数で指定してください。"));
+        }
     }
 
     private async Task ValidateReferencesAsync(string path, JsonNode? content, List<MasterDataIssue> issues, CancellationToken token)

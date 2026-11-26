@@ -49,6 +49,18 @@ describe('nodeEffectPresentation', () => {
     expect(nodeTooltip(node, effects)).toContain('会心率 +5.0%')
   })
 
+  it('shows status choices together as alternatives', () => {
+    const [choice] = describeNodeEffects({
+      ...node, effects: [],
+      statusChoice: { modifierType: 'FLAT', value: 1, options: [
+        { status: 'STRENGTH', icon: 'BLAZE_POWDER' }, { status: 'VITALITY', icon: 'OAK_SAPLING' },
+      ] },
+    }, [])
+    expect(choice.kind).toBe('statusChoice')
+    expect(choice.title).toBe('解放時に1つ選ぶ: 筋力 +1 / 体力 +1')
+    expect(choice.searchText).toContain('VITALITY')
+  })
+
   it('includes the unlock class in class point cost presentations', () => {
     const classNode: NodeMaster = {
       ...node,

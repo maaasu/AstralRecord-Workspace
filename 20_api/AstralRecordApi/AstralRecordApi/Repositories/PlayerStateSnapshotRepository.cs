@@ -1726,6 +1726,7 @@ public sealed class PlayerStateSnapshotRepository(
         {
             AccountSkillTreeUnlockedNodeId = Guid.NewGuid(), AccountSkillTreeStateId = state.AccountSkillTreeStateId,
             NodeId = node.NodeId.Trim(), ConsumedClassId = string.IsNullOrWhiteSpace(node.ConsumedClassId) ? null : node.ConsumedClassId.Trim(),
+            SelectedStatus = node.SelectedStatus?.Trim(),
             CreatedAt = now, UpdatedAt = now, CreatedBy = request.UpdatedBy, UpdatedBy = request.UpdatedBy,
         }));
         return new
@@ -2319,7 +2320,8 @@ public sealed class PlayerStateSnapshotRepository(
             if (section is null || section.AccountId != request.AccountId || section.ClientRevision < 0
                 || section.ExpectedVersion is < 0 || section.TargetVersion is < 1 || section.UnlockedNodes is null
                 || section.UnlockedNodes.Any(n => n is null || !ValidText(n.NodeId, 100)
-                    || (n.ConsumedClassId is not null && !ValidText(n.ConsumedClassId, 100)))
+                    || (n.ConsumedClassId is not null && !ValidText(n.ConsumedClassId, 100))
+                    || (n.SelectedStatus is not null && !ValidText(n.SelectedStatus, 64)))
                 || HasDuplicates(section.UnlockedNodes.Select(n => n.NodeId.Trim().ToUpperInvariant())))
                 return false;
         }

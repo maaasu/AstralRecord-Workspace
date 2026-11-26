@@ -2,36 +2,28 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1514",
-  "name": "&d蒼泉の連星",
-  "icon": "AMETHYST_SHARD",
+  "name": "&6闘志の心得",
+  "icon": "GOLDEN_HORSE_ARMOR",
   "tags": [
     "status",
-    "primary",
-    "intelligence",
-    "resource",
-    "mana",
-    "azure"
+    "notable",
+    "offense",
+    "energy"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "INTELLIGENCE",
+      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 2
     },
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 29
-    },
-    {
-      "type": "status",
-      "status": "MP_REGEN",
-      "modifierType": "FLAT",
-      "value": 1
+      "value": 10
     }
   ]
 }

@@ -119,6 +119,8 @@ public class ItemEquipmentResponse
 
     public IReadOnlyList<ItemEquipmentRequiredClassResponse> RequiredClasses { get; init; } = [];
 
+    public IReadOnlyList<StatusRequirementResponse> RequiredStatuses { get; init; } = [];
+
     public IReadOnlyList<string> UsableSkills { get; init; } = [];
 
     public string? SetId { get; init; }

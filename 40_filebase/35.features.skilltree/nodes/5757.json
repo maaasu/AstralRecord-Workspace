@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5757",
-  "name": "&d余光の星脈",
+  "name": "&dバフタイム",
   "icon": "GLOWSTONE_DUST",
   "tags": [
     "status",

@@ -178,8 +178,9 @@ public final class EquipmentMenuScreenView extends BaseMenuScreenView {
         return getEquipmentTypeAtSlot(rawSlot) != null || isExtendedAccessorySlot(rawSlot);
     }
 
+    /** 移動・保存は使用状態を描画する前の装備スタックを使います。 */
     public @Nullable ItemStack getEquipmentGuiItem(@NotNull Inventory inventory, int slot) {
-        ItemStack itemStack = inventory.getItem(slot);
+        ItemStack itemStack = io.github.maaasu.astralRecord.shared.gui.GuiItemState.restoreEquipment(inventory.getItem(slot));
         if (itemStack == null || itemStack.getType() == Material.AIR || isEquipmentPlaceholder(itemStack)) {
             return null;
         }

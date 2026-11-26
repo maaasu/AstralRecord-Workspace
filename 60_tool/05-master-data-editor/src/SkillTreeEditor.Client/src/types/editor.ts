@@ -13,6 +13,7 @@ export interface NodeMaster extends JsonObject {
   pointCost: number
   unlockCondition?: JsonObject
   effects: JsonValue[]
+  statusChoice?: JsonObject
 }
 
 export interface StructurePlacement extends JsonObject {

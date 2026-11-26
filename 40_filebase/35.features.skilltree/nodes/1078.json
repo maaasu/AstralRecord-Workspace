@@ -2,36 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1078",
-  "name": "&d玄岩の連星",
-  "icon": "OBSIDIAN",
+  "name": "&dマナリジェネ",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
-    "primary",
-    "durability",
-    "defense",
-    "health",
-    "stone"
+    "resource",
+    "mana",
+    "azure"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "MP_REGEN",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "DEFENSE",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 20
+      "value": 1
     }
   ]
 }

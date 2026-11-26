@@ -13,6 +13,7 @@ import io.github.maaasu.astralRecord.feature.skill.model.SkillSigilSlotDefinitio
 import io.github.maaasu.astralRecord.feature.skill.model.SkillRequiredItemDefinition
 import io.github.maaasu.astralRecord.feature.skill.model.SkillStatusModifierDefinition
 import io.github.maaasu.astralRecord.feature.skill.model.SkillSummary
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger
 import io.github.maaasu.astralRecord.infrastructure.util.ApiRequestUtil
@@ -95,10 +96,7 @@ class SkillRepository {
                 val request = ApiRequestUtil.buildRequestBuilder(path).GET().build()
                 val response = client.send(request, HttpResponse.BodyHandlers.ofString())
                 return when (response.statusCode()) {
-                    200 -> {
-                        val definition = toDefinition(JsonParser.parseString(response.body()).asJsonObject)
-                        definition
-                    }
+                    200 -> toDefinition(JsonParser.parseString(response.body()).asJsonObject)
                     404 -> {
                         Logger.log(LogId.W_5800, skillId)
                         null
@@ -127,6 +125,11 @@ class SkillRepository {
         val onCastObj = parseObjectOrNull(obj, "onCast")
         val onCastSound = onCastObj?.get("sound")?.takeIf { !it.isJsonNull }?.asString
         val params = parseParams(parseObjectOrNull(obj, "params"))
+        val passive = parseObjectOrNull(obj, "passive")
+        val requiredStatuses = StatusRequirement.parse(obj.get("requiredStatuses"))
+        require(requiredStatuses.isEmpty() || passive == null) {
+            "requiredStatuses はパッシブスキルに指定できません"
+        }
 
         return SkillDefinition(
             id = obj.get("id").asString,
@@ -140,10 +143,11 @@ class SkillRepository {
             manaCost = obj.get("manaCost")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0,
             castTimeTicks = obj.get("castTimeTicks")?.takeIf { !it.isJsonNull }?.asLong ?: 0L,
             requiredLevel = obj.get("requiredLevel")?.takeIf { !it.isJsonNull }?.asInt ?: 1,
+            requiredStatuses = requiredStatuses,
             onCastSound = onCastSound,
             params = params,
             tags = parseStringList(obj.getAsJsonArray("tags")),
-            passiveBindRequired = parsePassiveBindRequired(parseObjectOrNull(obj, "passive")),
+            passiveBindRequired = parsePassiveBindRequired(passive),
             resourceType = parseResourceTypeOrNull(obj.get("resourceType")),
             resourceCost = parseResourceCostOrNull(obj.get("resourceCost")),
             cooldownId = obj.get("cooldownId")?.takeIf { !it.isJsonNull }?.asString,

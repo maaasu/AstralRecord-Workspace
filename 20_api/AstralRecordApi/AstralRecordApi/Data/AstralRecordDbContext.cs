@@ -337,6 +337,7 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(x => x.Action).HasColumnName("action").HasMaxLength(16);
             entity.Property(x => x.NodeId).HasColumnName("node_id").HasMaxLength(200);
             entity.Property(x => x.SourceClassId).HasColumnName("source_class_id").HasMaxLength(100);
+            entity.Property(x => x.SelectedStatus).HasColumnName("selected_status").HasMaxLength(64);
             entity.Property(x => x.Status).HasColumnName("status").HasMaxLength(32);
             entity.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(500);
             entity.Property(x => x.ClaimedServerSessionId).HasColumnName("claimed_server_session_id");
@@ -697,6 +698,7 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(node => node.AccountSkillTreeStateId).HasColumnName("account_skilltree_state_id");
             entity.Property(node => node.NodeId).HasColumnName("node_id").HasMaxLength(100);
             entity.Property(node => node.ConsumedClassId).HasColumnName("consumed_class_id").HasMaxLength(100);
+            entity.Property(node => node.SelectedStatus).HasColumnName("selected_status").HasMaxLength(64);
             entity.Property(node => node.CreatedAt).HasColumnName("created_at");
             entity.Property(node => node.UpdatedAt).HasColumnName("updated_at");
             entity.Property(node => node.CreatedBy).HasColumnName("created_by");

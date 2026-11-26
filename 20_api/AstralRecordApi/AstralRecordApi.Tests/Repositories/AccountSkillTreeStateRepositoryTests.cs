@@ -107,7 +107,7 @@ public class AccountSkillTreeStateRepositoryTests
             {
                 UnlockedNodes =
                 [
-                    new() { NodeId = " starter_power ", ConsumedClassId = " Adventurer " },
+                    new() { NodeId = " starter_power ", ConsumedClassId = " Adventurer ", SelectedStatus = "VITALITY" },
                     new() { NodeId = "", ConsumedClassId = "hunter" },
                     new() { NodeId = "starter_vital" },
                     new() { NodeId = "starter_power", ConsumedClassId = "hunter" },
@@ -123,11 +123,13 @@ public class AccountSkillTreeStateRepositoryTests
                 {
                     Assert.Equal("starter_power", node.NodeId);
                     Assert.Equal("adventurer", node.ConsumedClassId);
+                    Assert.Equal("VITALITY", node.SelectedStatus);
                 },
                 node =>
                 {
                     Assert.Equal("starter_vital", node.NodeId);
                     Assert.Null(node.ConsumedClassId);
+                    Assert.Null(node.SelectedStatus);
                 });
         }
 
@@ -291,6 +293,7 @@ public class AccountSkillTreeStateRepositoryTests
                 account_skilltree_state_id TEXT NOT NULL,
                 node_id TEXT NOT NULL,
                 consumed_class_id TEXT NULL,
+                selected_status TEXT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 created_by TEXT NOT NULL,

@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4261",
-  "name": "&d緋晶の星脈",
+  "name": "&dパワーII",
   "icon": "REDSTONE",
   "tags": [
     "status",

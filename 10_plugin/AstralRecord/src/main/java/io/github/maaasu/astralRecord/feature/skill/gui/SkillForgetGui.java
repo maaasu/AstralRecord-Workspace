@@ -5,6 +5,8 @@ import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillForgetInventoryHolder;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillForgetScreen;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillManagerEntry;
+import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
+import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillIconCatalog;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillPresentationUtil;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
@@ -69,8 +71,9 @@ public final class SkillForgetGui {
 
         int start = GuiPagination.pageStart(page, CONTENT_SLOT_COUNT);
         int end = GuiPagination.pageEnd(page, entries.size(), CONTENT_SLOT_COUNT);
+        AstPlayer owner = AstPlayerCache.get(player);
         for (int index = start; index < end; index++) {
-            inventory.setItem(index - start, createSkillItem(entries.get(index), permittedSkillIds));
+            inventory.setItem(index - start, createSkillItem(owner, entries.get(index), permittedSkillIds));
         }
         inventory.setItem(PREVIOUS_PAGE_SLOT, pageItem("前のページ", page, pages, page > 0));
         inventory.setItem(NEXT_PAGE_SLOT, pageItem("次のページ", page + 2, pages, page + 1 < pages));
@@ -125,7 +128,8 @@ public final class SkillForgetGui {
         ItemStack message = inventory.getItem(ConfirmDialogView.MESSAGE_SLOT);
         if (message != null) {
             inventory.setItem(ConfirmDialogView.MESSAGE_SLOT,
-                SkillIconCatalog.apply(message, entry.definition().getId()));
+                SkillIconCatalog.apply(message, entry.definition().getId(),
+                    presentation(AstPlayerCache.get(player), entry, permittedSkillIds)));
         }
         inventory.setItem(PAID_CONFIRM_SLOT, paidButton(paidOption));
         io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
@@ -203,8 +207,9 @@ public final class SkillForgetGui {
             .append(Component.text(" Lv." + entry.learnedSkill().getLevel(), NamedTextColor.GOLD));
     }
 
+    /** 忘却の対象を、現在の使用状態に対応するカードとして描画します。 */
     private @NotNull ItemStack createSkillItem(
-        @NotNull SkillManagerEntry entry,
+        @Nullable AstPlayer owner, @NotNull SkillManagerEntry entry,
         @NotNull java.util.Set<String> permittedSkillIds
     ) {
         List<Component> lore = skillLore(entry, permittedSkillIds);
@@ -214,11 +219,18 @@ public final class SkillForgetGui {
             skillName(entry),
             SkillLore.finish(lore),
             entry.definition().getIconTexture()
-        ), entry.definition().getId());
+        ), entry.definition().getId(), presentation(owner, entry, permittedSkillIds));
         ItemMeta meta = item.getItemMeta();
         meta.getPersistentDataContainer().set(learnedSkillIdKey, PersistentDataType.STRING, entry.bindingId());
         item.setItemMeta(meta);
         return item;
+    }
+
+    /** 忘却画面が取得した使用許可と、対象者の現在能力値で表示状態を決めます。 */
+    private SkillIconCatalog.Presentation presentation(@Nullable AstPlayer owner, SkillManagerEntry entry,
+                                                       java.util.Set<String> permittedSkillIds) {
+        return SkillIconCatalog.presentation(entry.definition(), owner, true,
+            permittedSkillIds.contains(entry.definition().getId()));
     }
 
     private @NotNull ItemStack pageItem(@NotNull String name, int page, int pages, boolean enabled) {

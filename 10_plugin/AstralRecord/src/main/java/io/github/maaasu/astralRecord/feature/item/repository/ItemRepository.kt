@@ -49,6 +49,7 @@ import io.github.maaasu.astralRecord.feature.item.model.EnchantEntry
 import io.github.maaasu.astralRecord.feature.item.model.EnchantEquipmentType
 import io.github.maaasu.astralRecord.feature.item.model.EnchantMaster
 import io.github.maaasu.astralRecord.feature.item.model.EnchantTarget
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger
 import io.github.maaasu.astralRecord.infrastructure.util.ApiRequestUtil
@@ -493,6 +494,7 @@ class ItemRepository {
             tag = parseStringOrNull(equipmentObj, "tag"),
             requiredLevel = equipmentObj.get("requiredLevel")?.asInt ?: 0,
             requiredClasses = parseEquipmentClassRequirements(equipmentObj.getAsJsonArray("requiredClasses")),
+            requiredStatuses = StatusRequirement.parse(equipmentObj.get("requiredStatuses")),
             usableSkills = parseStringList(equipmentObj.getAsJsonArray("usableSkills")),
             setId = parseStringOrNull(equipmentObj, "setId"),
             stats = stats,

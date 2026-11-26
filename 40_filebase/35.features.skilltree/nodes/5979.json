@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5979",
-  "name": "&d白星の星脈",
+  "name": "&d無属性ダメージ",
   "icon": "QUARTZ",
   "tags": [
     "status",

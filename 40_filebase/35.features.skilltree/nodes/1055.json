@@ -2,48 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1055",
-  "name": "&d活風の起点",
-  "icon": "ENDER_PEARL",
+  "name": "&dタフネス",
+  "icon": "OAK_SAPLING",
   "tags": [
     "status",
     "primary",
-    "resource",
-    "energy",
-    "agility",
-    "wind"
+    "durability"
   ],
   "pointType": "PP",
   "pointCost": 0,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
-      "modifierType": "FLAT",
-      "value": 4
-    },
-    {
-      "type": "status",
-      "status": "MAX_ENERGY",
-      "modifierType": "FLAT",
-      "value": 20
-    },
-    {
-      "type": "status",
-      "status": "ENERGY_REGEN",
+      "status": "VITALITY",
       "modifierType": "FLAT",
       "value": 1
-    },
-    {
-      "type": "status",
-      "status": "ATTACK_SPEED",
-      "modifierType": "FLAT",
-      "value": 2
-    },
-    {
-      "type": "status",
-      "status": "MOVEMENT_SPEED",
-      "modifierType": "FLAT",
-      "value": 2
     }
   ]
 }

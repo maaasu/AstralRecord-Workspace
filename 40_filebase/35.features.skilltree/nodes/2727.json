@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2727",
-  "name": "&d紅蓮の星脈",
+  "name": "&dパワー",
   "icon": "BLAZE_POWDER",
   "tags": [
     "status",

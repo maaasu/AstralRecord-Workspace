@@ -79,6 +79,9 @@ public sealed class WebSkillTreeNodeProfileResponse
     public JsonElement? UnlockCondition { get; init; }
     public IReadOnlyList<JsonElement> Effects { get; init; } = [];
     public IReadOnlyList<string> DisplayEffects { get; init; } = [];
+    public JsonElement? StatusChoice { get; init; }
+    public string? SelectedStatus { get; init; }
+    public string? UnselectedIcon { get; init; }
     public required double X { get; init; }
     public required double Y { get; init; }
     public required double Z { get; init; }

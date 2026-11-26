@@ -8,6 +8,7 @@ import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeNodeEffect
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeSkillEffect;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeStatusEffect;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeStatusChoice;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockCondition;
 import io.github.maaasu.astralRecord.feature.status.model.StatusModifierType;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
@@ -16,6 +17,7 @@ import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseSnapshot;
 import io.github.maaasu.astralRecord.infrastructure.util.MaterialNameResolver;
 import org.bukkit.Material;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,7 +34,7 @@ public class SkillTreeNodeRepository {
     private static final String SCHEMA_REFERENCE = "../schemas/node.v1.schema.json";
     private static final Set<String> NODE_KEYS = Set.of(
             "$schema", "schemaVersion", "nodeId", "name", "icon", "tags",
-            "pointType", "pointCost", "unlockCondition", "effects"
+            "pointType", "pointCost", "unlockCondition", "effects", "statusChoice"
     );
     private static final Set<String> UNLOCK_CONDITION_KEYS = Set.of("classId", "playerLevel");
     private static final Set<String> SKILL_EFFECT_KEYS = Set.of("type", "skillId");
@@ -142,6 +144,11 @@ public class SkillTreeNodeRepository {
         if (pointCost < 0) {
             throw SkillTreeJsonReader.invalid(file, "node.pointCost must be zero or greater");
         }
+        List<SkillTreeNodeEffect> effects = parseEffects(node, file);
+        SkillTreeStatusChoice statusChoice = parseStatusChoice(node, file);
+        if (statusChoice != null && !effects.isEmpty()) {
+            throw SkillTreeJsonReader.invalid(file, "node.effects must be empty when statusChoice is present");
+        }
         return new SkillTreeNodeDefinition(
                 nodeId,
                 name,
@@ -150,8 +157,46 @@ public class SkillTreeNodeRepository {
                 pointType,
                 pointCost,
                 parseUnlockCondition(node, file),
-                parseEffects(node, file)
+                effects,
+                statusChoice
         );
+    }
+
+    private @Nullable SkillTreeStatusChoice parseStatusChoice(JsonObject node, String file) {
+        if (!node.has("statusChoice")) {
+            return null;
+        }
+        String path = "node.statusChoice";
+        JsonObject choice = SkillTreeJsonReader.requiredObject(node.get("statusChoice"), file, path);
+        SkillTreeJsonReader.requireOnlyKeys(choice, Set.of("modifierType", "value", "options"), file, path);
+        double value = SkillTreeJsonReader.requiredDouble(choice, "value", file, path);
+        if (!"FLAT".equals(SkillTreeJsonReader.requiredString(choice, "modifierType", file, path)) || value <= 0) {
+            throw SkillTreeJsonReader.invalid(file, path + " requires FLAT and a positive value");
+        }
+        JsonArray choices = SkillTreeJsonReader.requiredArray(choice, "options", file, path);
+        if (choices.size() < 2) {
+            throw SkillTreeJsonReader.invalid(file, path + ".options requires at least two statuses");
+        }
+        List<SkillTreeStatusChoice.Option> options = new ArrayList<>();
+        Set<StatusType> seen = java.util.EnumSet.noneOf(StatusType.class);
+        for (int index = 0; index < choices.size(); index++) {
+            String optionPath = path + ".options[" + index + "]";
+            JsonObject option = SkillTreeJsonReader.requiredObject(choices.get(index), file, optionPath);
+            SkillTreeJsonReader.requireOnlyKeys(option, Set.of("status", "icon"), file, optionPath);
+            String id = SkillTreeJsonReader.requiredString(option, "status", file, optionPath);
+            StatusType status;
+            try {
+                status = StatusType.valueOf(id);
+            } catch (IllegalArgumentException e) {
+                throw SkillTreeJsonReader.invalid(file, optionPath + " contains an unknown status");
+            }
+            if (status.getCategory() != StatusType.Category.PRIMARY || !seen.add(status)) {
+                throw SkillTreeJsonReader.invalid(file, optionPath + " requires a distinct PRIMARY status");
+            }
+            Material icon = parseMaterial(SkillTreeJsonReader.requiredString(option, "icon", file, optionPath), file);
+            options.add(new SkillTreeStatusChoice.Option(status, icon));
+        }
+        return new SkillTreeStatusChoice(value, options);
     }
 
     private @NotNull SkillTreeUnlockCondition parseUnlockCondition(@NotNull JsonObject node, @NotNull String file) {

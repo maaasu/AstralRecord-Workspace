@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.feature.item.model
 
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement
 import java.math.BigDecimal
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.math.nextUp
@@ -28,6 +29,7 @@ data class ItemEquipment @JvmOverloads constructor(
     val transcendence: List<ItemEquipmentTranscendence> = emptyList(),
     /** 装備中に使用を許可するスキル参照。 */
     val usableSkills: List<String> = emptyList(),
+    val requiredStatuses: List<StatusRequirement> = emptyList(),
 ) {
     /** メインハンドに装備すると補助装備の使用を無効にする両手武器の場合は true を返します。 */
     fun isTwoHandedWeapon(): Boolean =

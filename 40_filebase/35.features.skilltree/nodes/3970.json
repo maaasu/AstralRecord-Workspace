@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3970",
-  "name": "&d鏨刃の星脈",
+  "name": "&d近接ピアス",
   "icon": "FLINT",
   "tags": [
     "status",

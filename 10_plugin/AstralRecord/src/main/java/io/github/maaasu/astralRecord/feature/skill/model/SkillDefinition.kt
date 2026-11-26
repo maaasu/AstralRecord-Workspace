@@ -1,5 +1,7 @@
 package io.github.maaasu.astralRecord.feature.skill.model
 
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement
+
 /**
  * API `SkillResponse` を Plugin 側で利用しやすい形へ正規化したスキル定義モデル。
  * 共通制御で参照する数値・テキストと、`implementationId` ごとの実装に委ねる
@@ -48,6 +50,7 @@ data class SkillDefinition @JvmOverloads constructor(
     val levelUpRequiredItems: List<SkillRequiredItemDefinition> = emptyList(),
     val iconTexture: String? = null,
     val conditionalLore: List<SkillConditionalLoreDefinition> = emptyList(),
+    val requiredStatuses: List<StatusRequirement> = emptyList(),
 )
 
 /** 特定スキルの使用許可を持つ閲覧者だけへ表示する説明行です。 */

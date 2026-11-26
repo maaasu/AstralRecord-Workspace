@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2967",
-  "name": "&d会心の星環",
+  "name": "&dクリティカル",
   "icon": "QUARTZ",
   "tags": [
     "status",

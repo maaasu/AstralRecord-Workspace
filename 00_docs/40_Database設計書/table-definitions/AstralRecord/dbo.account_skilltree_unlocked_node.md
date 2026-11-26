@@ -11,6 +11,7 @@
 | `account_skilltree_state_id` | UNIQUEIDENTIFIER | 不可 | - | `dbo.account_skilltree_state.account_skilltree_state_id` |
 | `node_id` | NVARCHAR(100) | 不可 | - | filebase `skilltree` ノード ID |
 | `consumed_class_id` | NVARCHAR(100) | 可 | `NULL` | CP ノードの消費元クラス ID。PP ノードは `NULL` |
+| `selected_status` | NVARCHAR(64) | 可 | `NULL` | 解放時に選んだ基本能力値の ID |
 | `created_at` | DATETIME2(3) | 不可 | - | 作成日時 |
 | `updated_at` | DATETIME2(3) | 不可 | - | 更新日時 |
 | `created_by` | UNIQUEIDENTIFIER | 不可 | - | 作成者 |
@@ -30,4 +31,6 @@
 - 配置・接続構造は `40_filebase/35.features.skilltree/structures/*.json` に保持し、DB には保存しない。
 - CP 条件付きノードでは条件クラスを `consumed_class_id` に保存する。クラス条件のない CP ノードでは解放時にプレイヤーが選択した消費元クラスを保存する。
 - PP ノードでは `consumed_class_id` を `NULL` にする。
+- 選択ノードの旧データが `NULL` の場合、ノード定義の先頭候補を適用する。選択効果のないノードは `NULL` を保存する。解除すると選択値を含む行を削除する。
+- `20261126_skilltree_selected_status.sql` は単体の Web 解放要求を保持する `dbo.skilltree_operation` にも `selected_status` を追加する。BATCH の各選択値は既存の変更 JSON に含める。
 - 座標情報やポイント残高は保持しない。

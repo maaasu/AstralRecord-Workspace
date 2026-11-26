@@ -2,36 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2509",
-  "name": "&d玄岩の連星",
-  "icon": "OBSIDIAN",
+  "name": "&dノックバックガード",
+  "icon": "IRON_BOOTS",
   "tags": [
     "status",
-    "primary",
-    "durability",
     "defense",
-    "health",
-    "stone"
+    "durability"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "DEFENSE",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 20
+      "value": 1
     }
   ]
 }

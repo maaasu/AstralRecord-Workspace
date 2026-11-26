@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4636",
-  "name": "&d燠火の星脈",
+  "name": "&dファイアダメージ",
   "icon": "CHARCOAL",
   "tags": [
     "status",

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AstralRecordApi.Models;
 
@@ -63,9 +64,18 @@ public sealed class SkillTreeOperationCreateRequest
     public required string Action { get; init; }
     public required string NodeId { get; init; }
     public string? SourceClassId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SelectedStatus { get; init; }
     public IReadOnlyList<SkillTreeOperationChange>? Changes { get; init; }
 }
-public sealed class SkillTreeOperationChange { public required string Action { get; init; } public required string NodeId { get; init; } public string? SourceClassId { get; init; } }
+public sealed class SkillTreeOperationChange
+{
+    public required string Action { get; init; }
+    public required string NodeId { get; init; }
+    public string? SourceClassId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SelectedStatus { get; init; }
+}
 
 /// <summary>
 /// 実際にロード済みの Plugin が評価した表示情報。Web はこの値から変更案を見積もり、確定時には Plugin が既存条件・費用を再検証します。
@@ -98,6 +108,7 @@ public sealed class SkillTreeOperationResponse
     public required string Action { get; init; }
     public required string NodeId { get; init; }
     public string? SourceClassId { get; init; }
+    public string? SelectedStatus { get; init; }
     public IReadOnlyList<SkillTreeOperationChange>? Changes { get; init; }
     public required string Status { get; init; }
     public string? Reason { get; init; }

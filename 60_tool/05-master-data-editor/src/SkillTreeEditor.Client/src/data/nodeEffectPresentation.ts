@@ -3,7 +3,7 @@ import { stripMinecraftFormatting } from '../utils/minecraft'
 import type { ClassMasterSummary, JsonObject, JsonValue, NodeMaster, SkillMasterSummary } from '../types/editor'
 
 export interface NodeEffectPresentation {
-  kind: 'status' | 'skill' | 'unknown'
+  kind: 'status' | 'statusChoice' | 'skill' | 'unknown'
   title: string
   detail: string
   searchText: string
@@ -45,7 +45,20 @@ export function describeNodeEffects(
   skills: readonly SkillMasterSummary[],
 ): NodeEffectPresentation[] {
   const skillMap = new Map(skills.map((skill) => [skill.id, skill]))
-  return (node.effects ?? []).map((rawEffect) => describeEffect(rawEffect, skillMap))
+  const effects = (node.effects ?? []).map((rawEffect) => describeEffect(rawEffect, skillMap))
+  const choice = asObject(node.statusChoice)
+  if (choice && Array.isArray(choice.options)) {
+    const value = numberValue(choice.value)
+    const ids = choice.options.map((option) => stringValue(asObject(option)?.status))
+    const titles = ids.map((id) => {
+      const status = isStatusTypeId(id) ? STATUS_TYPE_BY_ID.get(id) : undefined
+      return `${status?.displayName ?? id} ${value === null ? '値未設定' : '+' + value}`
+    })
+    const title = `解放時に1つ選ぶ: ${titles.join(' / ')}`
+    const detail = ids.join(' · ')
+    effects.push({ kind: 'statusChoice', title, detail, searchText: `${title} ${detail}` })
+  }
+  return effects
 }
 
 export function nodeTooltip(

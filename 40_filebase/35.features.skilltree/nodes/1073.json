@@ -2,36 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1073",
-  "name": "&d蒼穹の連星",
-  "icon": "ENDER_PEARL",
+  "name": "&dテクニック／アジリティ",
+  "icon": "LIME_DYE",
   "tags": [
     "status",
     "primary",
-    "resource",
-    "energy",
-    "agility",
-    "wind"
+    "dexterity",
+    "agility"
   ],
   "pointType": "PP",
   "pointCost": 1,
-  "effects": [
-    {
-      "type": "status",
-      "status": "AGILITY",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_ENERGY",
-      "modifierType": "FLAT",
-      "value": 10
-    },
-    {
-      "type": "status",
-      "status": "ENERGY_REGEN",
-      "modifierType": "FLAT",
-      "value": 1
-    }
-  ]
+  "effects": [],
+  "statusChoice": {
+    "modifierType": "FLAT",
+    "value": 1,
+    "options": [
+      {
+        "status": "DEXTERITY",
+        "icon": "ARROW"
+      },
+      {
+        "status": "AGILITY",
+        "icon": "FEATHER"
+      }
+    ]
+  }
 }

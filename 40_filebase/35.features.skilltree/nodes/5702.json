@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5702",
-  "name": "&d湧水の星脈",
+  "name": "&dマナ",
   "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",

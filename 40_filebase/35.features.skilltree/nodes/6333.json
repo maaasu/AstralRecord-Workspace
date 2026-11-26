@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6333",
-  "name": "&6星環の胸板",
+  "name": "&6シールドプレート",
   "icon": "SHIELD",
   "tags": [
     "status",

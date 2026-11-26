@@ -2,36 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2526",
-  "name": "&d玄岩の連星",
-  "icon": "OBSIDIAN",
+  "name": "&dマインド／テクニック",
+  "icon": "CYAN_DYE",
   "tags": [
     "status",
     "primary",
-    "durability",
-    "defense",
-    "health",
-    "stone"
+    "intelligence",
+    "dexterity"
   ],
   "pointType": "PP",
   "pointCost": 1,
-  "effects": [
-    {
-      "type": "status",
-      "status": "VITALITY",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "DEFENSE",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 20
-    }
-  ]
+  "effects": [],
+  "statusChoice": {
+    "modifierType": "FLAT",
+    "value": 1,
+    "options": [
+      {
+        "status": "INTELLIGENCE",
+        "icon": "ENCHANTED_BOOK"
+      },
+      {
+        "status": "DEXTERITY",
+        "icon": "ARROW"
+      }
+    ]
+  }
 }

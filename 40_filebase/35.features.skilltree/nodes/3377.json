@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3377",
-  "name": "&d微風の星脈",
+  "name": "&dエナジー",
   "icon": "STRING",
   "tags": [
     "status",

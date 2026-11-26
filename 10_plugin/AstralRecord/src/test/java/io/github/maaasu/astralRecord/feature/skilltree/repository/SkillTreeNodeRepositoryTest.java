@@ -2,6 +2,7 @@ package io.github.maaasu.astralRecord.feature.skilltree.repository;
 
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeSkillEffect;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeStatusEffect;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockedNode;
 import io.github.maaasu.astralRecord.feature.status.model.StatusModifierType;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseSnapshot;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -170,6 +172,56 @@ class SkillTreeNodeRepositoryTest {
 
         assertEquals("hunter", node.unlockCondition().classId());
         assertEquals(25, node.unlockCondition().playerLevel());
+    }
+
+    @Test
+    void loadsOrderedStatusChoicesAndRequiresAnExplicitCandidateForNewUnlocks() {
+        writeNode("1000.json", withChoice("[]", """
+                [{"status":"STRENGTH","icon":"BLAZE_POWDER"},{"status":"VITALITY","icon":"OAK_SAPLING"}]
+                """));
+        var node = repository().findAll().getFirst();
+
+        assertEquals(1, node.statusChoice().value());
+        assertEquals(StatusType.STRENGTH, node.selectedOption(new SkillTreeUnlockedNode("1000", null)).status());
+        var selected = node.selectedOption(new SkillTreeUnlockedNode("1000", null, "VITALITY"));
+        assertEquals(StatusType.VITALITY, selected.status());
+        assertEquals(Material.OAK_SAPLING, selected.icon());
+        assertTrue(node.acceptsStatusSelection("VITALITY"));
+        assertFalse(node.acceptsStatusSelection(null));
+        assertFalse(node.acceptsStatusSelection("LUCK"));
+    }
+
+    @Test
+    void rejectsUnknownNonPrimaryAndDuplicateCandidates() {
+        for (String invalid : List.of("UNKNOWN", "ATTACK", "STRENGTH")) {
+            entries.clear();
+            writeNode("1000.json", withChoice("[]", """
+                    [{"status":"STRENGTH","icon":"BLAZE_POWDER"},{"status":"%s","icon":"OAK_SAPLING"}]
+                    """.formatted(invalid)));
+            assertThrows(IllegalStateException.class, repository()::findAll, invalid);
+        }
+    }
+
+    @Test
+    void rejectsTooFewCandidatesAndAnAdditionalFixedEffect() {
+        writeNode("1000.json", withChoice("[]", """
+                [{"status":"STRENGTH","icon":"BLAZE_POWDER"}]
+                """));
+        assertThrows(IllegalStateException.class, repository()::findAll);
+        entries.clear();
+        writeNode("1000.json", withChoice("""
+                [{"type":"status","status":"ATTACK","modifierType":"FLAT","value":1}]
+                """, """
+                [{"status":"STRENGTH","icon":"BLAZE_POWDER"},{"status":"VITALITY","icon":"OAK_SAPLING"}]
+                """));
+        assertThrows(IllegalStateException.class, repository()::findAll);
+    }
+
+    private String withChoice(String effects, String options) {
+        return nodeJson("1000", effects).replaceFirst("}\\s*$", """
+                , "statusChoice": {"modifierType":"FLAT","value":1,"options":%s}
+                }
+                """.formatted(options));
     }
 
     private void writeNode(String fileName, String json) {

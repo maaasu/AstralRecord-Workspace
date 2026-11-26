@@ -36,6 +36,28 @@ public sealed class SkillTreeBatchTests
         Assert.NotNull(claim); Assert.Equal(2, claim.Operation.Changes!.Count);
         Assert.Single(await f.Db.SkillTreeOperations.ToListAsync());
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectedStatusReachesPluginClaim(bool batch)
+    {
+        await using var f = await SkillTreeOperationRepositoryTests.Fixture.CreateAsync();
+        await Upgrade(f);
+        var request = batch
+            ? Request(f, changes: [new() { Action = "UNLOCK", NodeId = "gain", SelectedStatus = "AGILITY" }])
+            : new SkillTreeOperationCreateRequest
+            {
+                OperationId = Guid.NewGuid(), ActorUserId = f.User, TargetServerId = f.Server,
+                ExpectedDefinitionGenerationId = f.Generation, ExpectedPlayerStateVersion = 1,
+                Action = "UNLOCK", NodeId = "gain", SelectedStatus = "AGILITY",
+            };
+
+        Assert.NotNull(await f.Repository.CreateAsync(f.Account, request));
+        var claim = await f.Repository.ClaimAsync(f.Server, request.OperationId, f.Claim());
+        Assert.NotNull(claim);
+        Assert.Equal("AGILITY", batch ? Assert.Single(claim.Operation.Changes!).SelectedStatus : claim.Operation.SelectedStatus);
+    }
+
     [Fact]
     public async Task BatchRejectsDuplicatesNullEntriesEmptyAndExcessiveChanges()
     {

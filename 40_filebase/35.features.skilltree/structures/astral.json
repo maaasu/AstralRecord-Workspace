@@ -2,7 +2,7 @@
   "$schema": "../schemas/structure.v1.schema.json",
   "schemaVersion": 1,
   "structureId": "astral",
-  "name": "星脈スキルツリー",
+  "name": "スキルツリー",
   "rootNodeId": "1047",
   "nodes": [
     {

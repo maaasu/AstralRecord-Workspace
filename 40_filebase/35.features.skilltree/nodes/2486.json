@@ -2,29 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2486",
-  "name": "&d紅蓮の連星",
-  "icon": "BLAZE_POWDER",
+  "name": "&dテクニック／アジリティ",
+  "icon": "LIME_DYE",
   "tags": [
     "status",
-    "offense",
     "primary",
-    "strength",
-    "ember"
+    "dexterity",
+    "agility"
   ],
   "pointType": "PP",
   "pointCost": 1,
-  "effects": [
-    {
-      "type": "status",
-      "status": "ATTACK",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "STRENGTH",
-      "modifierType": "FLAT",
-      "value": 2
-    }
-  ]
+  "effects": [],
+  "statusChoice": {
+    "modifierType": "FLAT",
+    "value": 1,
+    "options": [
+      {
+        "status": "DEXTERITY",
+        "icon": "ARROW"
+      },
+      {
+        "status": "AGILITY",
+        "icon": "FEATHER"
+      }
+    ]
+  }
 }

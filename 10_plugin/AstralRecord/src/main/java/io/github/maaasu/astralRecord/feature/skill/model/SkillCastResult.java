@@ -4,6 +4,8 @@ import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * 共通制御と個別ロジックの境界で返すスキル実行結果。
  * <p>
@@ -16,14 +18,26 @@ import org.jetbrains.annotations.Nullable;
  * @param success   発動成功フラグ
  * @param messageId プレイヤー向け通知 ID。不要なら {@code null}
  * @param cooldownTicksOverride 成功時に採用するクールダウンtick。通常は {@code null}
+ * @param messageArguments 通知に渡す置換値
  * @param consumeResourcesAndCooldown 失敗時にも定義済みリソースとクールダウンを適用するか
  */
 public record SkillCastResult(
         boolean success,
         @Nullable PlayerMsgId messageId,
         @Nullable Long cooldownTicksOverride,
-        boolean consumeResourcesAndCooldown
+        boolean consumeResourcesAndCooldown,
+        @NotNull List<Object> messageArguments
 ) {
+    /** 置換値を持たない既存の発動結果を生成します。 */
+    public SkillCastResult(boolean success, @Nullable PlayerMsgId messageId, @Nullable Long cooldownTicksOverride,
+                           boolean consumeResourcesAndCooldown) {
+        this(success, messageId, cooldownTicksOverride, consumeResourcesAndCooldown, List.of());
+    }
+
+    /** 指定した通知と置換値を持つ失敗結果を生成します。 */
+    public static @NotNull SkillCastResult failure(@NotNull PlayerMsgId messageId, Object... arguments) {
+        return new SkillCastResult(false, messageId, null, false, List.of(arguments));
+    }
 
     /** 既存の成功・失敗結果形式から初期化します。 */
     public SkillCastResult(

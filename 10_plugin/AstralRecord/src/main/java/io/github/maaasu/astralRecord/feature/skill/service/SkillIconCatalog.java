@@ -1,6 +1,13 @@
 package io.github.maaasu.astralRecord.feature.skill.service;
 
 import com.google.gson.JsonParser;
+import io.github.maaasu.astralRecord.AstralRecord;
+import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.feature.skill.model.SkillDefinition;
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement;
+import io.github.maaasu.astralRecord.shared.gui.GuiItemState;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import io.github.maaasu.astralRecord.feature.skill.gui.SkillLore;
 import io.github.maaasu.astralRecord.infrastructure.util.CustomModelDataComponentUtil;
 import org.bukkit.Material;
@@ -13,7 +20,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.HexFormat;
 import java.util.Map;
 
@@ -78,6 +87,68 @@ public final class SkillIconCatalog {
         icon.setItemMeta(meta);
         return SkillLore.style(icon, skillId);
     }
+
+    /**
+     * 対象者の習得・使用許可と恒常的な発動条件を、スキルカードの表示へ変換します。
+     * @param skill 定義を解決できなければ null
+     * @param owner プレイヤー状態が分かればその対象者
+     * @param learned 習得済みか
+     * @param permitted 現在使用許可があるか
+     * @return 素材、使用できない理由、必要能力値の説明
+     */
+    public static @NotNull Presentation presentation(@Nullable SkillDefinition skill, @Nullable AstPlayer owner,
+                                                      boolean learned, boolean permitted) {
+        List<Component> requirements = new ArrayList<>();
+        boolean levelMet = skill == null || owner == null || owner.getAccount().getLevel() >= skill.getRequiredLevel();
+        boolean statusesMet = true;
+        if (skill != null && !skill.getRequiredStatuses().isEmpty()) {
+            var plugin = AstralRecord.getInstance();
+            var statusService = plugin == null ? null : plugin.getStatusService();
+            var current = owner == null ? null
+                : statusService == null ? owner.getStatusSnapshot() : statusService.getStatus(owner);
+            for (StatusRequirement requirement : skill.getRequiredStatuses()) {
+                String text = requirement.status().getDisplayName() + " " + StatusRequirement.format(requirement.value());
+                boolean met = true;
+                if (current != null) {
+                    double actual = current.getMaxValue(requirement.status());
+                    met = actual >= requirement.value();
+                    text += "（現在 " + StatusRequirement.format(actual) + "）";
+                }
+                if (!met) statusesMet = false;
+                requirements.add(SkillLore.row("必要能力値", Component.text(text,
+                    met ? NamedTextColor.WHITE : NamedTextColor.RED)));
+            }
+        }
+
+        GuiItemState state = GuiItemState.skill(learned, permitted, levelMet && statusesMet);
+        Component reason = state != GuiItemState.UNAVAILABLE ? null
+            : Component.text(!permitted ? "使用許可がありません"
+                : !levelMet ? "必要レベルが不足しています" : "必要能力値が不足しています", NamedTextColor.RED);
+        return new Presentation(state, reason, List.copyOf(requirements));
+    }
+
+    /**
+     * 対象者の状態を反映したスキルアイコンを生成します。
+     * @param fallback 名前や操作用 PDC を持つ表示元
+     * @param skillId スキル ID。絵柄未登録の場合は元の素材を利用
+     * @param presentation 対象者の表示状態と条件
+     * @return 状態を反映したアイコン
+     */
+    public static @NotNull ItemStack apply(@NotNull ItemStack fallback, @Nullable String skillId,
+                                           @NotNull Presentation presentation) {
+        if (!presentation.requirements().isEmpty()) {
+            ItemMeta meta = fallback.getItemMeta();
+            List<Component> lore = meta.lore() == null ? new ArrayList<>() : new ArrayList<>(meta.lore());
+            lore.addAll(presentation.requirements());
+            meta.lore(SkillLore.finish(lore));
+            fallback.setItemMeta(meta);
+        }
+        return presentation.state() == GuiItemState.AVAILABLE ? apply(fallback, skillId)
+            : SkillLore.style(presentation.state().render(fallback, presentation.reason()), skillId);
+    }
+
+    /** スキルカードに付与する状態、理由、能力値の表示行です。 */
+    public record Presentation(GuiItemState state, @Nullable Component reason, List<Component> requirements) {}
 
     static String revision() {
         return INSTANCE.revision;

@@ -2,29 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2511",
-  "name": "&d紅蓮の連星",
-  "icon": "BLAZE_POWDER",
+  "name": "&dライフII",
+  "icon": "HEART_OF_THE_SEA",
   "tags": [
     "status",
-    "offense",
-    "primary",
-    "strength",
-    "ember"
+    "resource",
+    "health",
+    "starlight"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "STRENGTH",
-      "modifierType": "FLAT",
-      "value": 2
+      "value": 10
     }
   ]
 }

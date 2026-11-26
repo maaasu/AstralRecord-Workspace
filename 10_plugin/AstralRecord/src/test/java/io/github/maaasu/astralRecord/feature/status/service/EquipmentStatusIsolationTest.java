@@ -1,6 +1,18 @@
 package io.github.maaasu.astralRecord.feature.status.service;
 
+import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
+import io.github.maaasu.astralRecord.feature.buff.model.ActiveBuff;
+import io.github.maaasu.astralRecord.feature.buff.model.BuffModifier;
+import io.github.maaasu.astralRecord.feature.buff.model.BuffModifierType;
+import io.github.maaasu.astralRecord.feature.buff.model.BuffType;
+import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.item.model.EquipmentInstance;
+import io.github.maaasu.astralRecord.feature.item.model.ItemReference;
+import io.github.maaasu.astralRecord.feature.item.model.SetEffect;
+import io.github.maaasu.astralRecord.feature.item.model.SetEffectPiece;
+import io.github.maaasu.astralRecord.feature.item.service.EquipmentRequirementService;
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement;
+import io.github.maaasu.astralRecord.support.DesignTestFixtures;
 import io.github.maaasu.astralRecord.feature.item.model.EquipmentStatRoll;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipment;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentStat;
@@ -11,9 +23,14 @@ import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -86,6 +103,49 @@ class EquipmentStatusIsolationTest {
         when(fixture.equipment.getRequiredLevel()).thenReturn(2);
         assertEquals(0, fixture.service.getEquipmentStatus(fixture.player, fixture.model, fixture.instance,
             StatusType.FISHING_LEVEL).getMaxValue());
+    }
+
+    @Test
+    void equipmentCannotSupplyItsOwnRequirementsAndDropsFromSetWhenBuffEnds() {
+        Fixture fixture = fixture();
+        InventoryService inventory = mock(InventoryService.class);
+        AstPlayer player = fixture.player;
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        when(player.getAccount().getUuid()).thenReturn(UUID.randomUUID());
+        when(player.getBukkit().getUniqueId()).thenReturn(UUID.randomUUID());
+        when(player.getStatusSnapshot()).thenReturn(DesignTestFixtures.statusSnapshot(
+            Map.of(StatusType.STRENGTH, 25.0D), 10.0D, 0.0D, 0.0D));
+        var activeBuffs = new ArrayList<ActiveBuff>();
+        when(player.getActiveBuffs()).thenReturn(activeBuffs);
+        when(fixture.equipment.getRequiredStatuses()).thenReturn(List.of(new StatusRequirement(StatusType.STRENGTH, 8)));
+        when(fixture.equipment.getSetId()).thenReturn("test_set");
+        when(fixture.instance.getStatRolls()).thenReturn(List.of(
+            new EquipmentStatRoll("strength", StatusType.STRENGTH.getId(), "10", "10", 0)));
+        when(fixture.items.findLoadedById("tool")).thenReturn(fixture.model);
+        when(fixture.items.findEquipmentInstanceById("equipped")).thenReturn(fixture.instance);
+        when(fixture.items.findSetEffectById("test_set")).thenReturn(
+            new SetEffect("test_set", "セット", List.of(new SetEffectPiece(1, List.of()))));
+        when(inventory.getEquippedItemReferences(player)).thenReturn(List.of(new ItemReference("tool", "equipment", "equipped")));
+
+        var service = new StatusService(fixture.items, inventory);
+        assertEquals(5.0D, service.getEquipmentRequirementStatuses(player).get(StatusType.STRENGTH));
+        assertEquals(EquipmentRequirementService.Failure.STATUS, EquipmentRequirementService.check(
+            player, fixture.equipment, service.getEquipmentRequirementStatuses(player)).failure());
+        assertEquals(5.0D, service.getValueExcludingPassiveSkills(player, StatusType.STRENGTH));
+        assertTrue(service.getActiveSetEffects(player).isEmpty());
+        assertEquals(0.0D, service.getEquipmentStatus(player, fixture.model, fixture.instance, StatusType.STRENGTH).getMaxValue());
+
+        var now = LocalDateTime.now();
+        var buff = new BuffType("strength_test", "BUFF", "検証バフ", 20, false, false, null,
+            List.of(new BuffModifier(StatusType.STRENGTH, BuffModifierType.FLAT, 3.0D)));
+        activeBuffs.add(new ActiveBuff(buff, now, now.plusHours(1)));
+        assertEquals(8.0D, service.getEquipmentRequirementStatuses(player).get(StatusType.STRENGTH));
+        assertEquals(18.0D, service.getValueExcludingPassiveSkills(player, StatusType.STRENGTH));
+        assertEquals(1, service.getActiveSetEffects(player).getFirst().equippedCount());
+
+        activeBuffs.set(0, new ActiveBuff(buff, now.minusHours(1), now.minusMinutes(1)));
+        assertEquals(5.0D, service.getValueExcludingPassiveSkills(player, StatusType.STRENGTH));
+        assertTrue(service.getActiveSetEffects(player).isEmpty());
     }
 
     private Fixture fixture() {
