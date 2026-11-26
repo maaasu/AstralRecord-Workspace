@@ -42,8 +42,8 @@ nodes:
     y: 172
   - id: equip_starter_weapon
     ref: item:20a00001
-    label: "武器を主手に装備"
-    note: "装備画面でバッグの簡素な武器を選び、主手に装備する。"
+    label: "武器をメインハンドに装備"
+    note: "装備画面でバッグの簡素な武器をクリックし、メインハンドに装備する。"
     x: 464
     y: 172
   - id: defeat_grassboar
