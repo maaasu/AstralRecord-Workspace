@@ -54,8 +54,8 @@ steps:
 | `rewards.items[].amount` | yes when item exists | 配る個数。1以上の整数。 |
 | `steps[]` | yes | GUI に表示する手順。1件以上必要。配列順は表示順だけを決め、達成順を強制しない。 |
 | `steps[].id` | yes | Guide 内で一意な手順 ID。公開後は意味を変更せず、別手順には新しい ID を使用する。 |
-| `steps[].text` | yes | 白色で表示する短い手順名。敬語ではなく「～する」の形式を基本とする。 |
-| `steps[].details` | no | 手順の具体的な操作方法。複数行を指定し、Plugin は灰色で表示する。 |
+| `steps[].text` | yes | 白色で表示する手順名。敬語ではなく「～する」の形式を基本とする。手順名だけで対象が分かるよう、倒すモブ・使うアイテム・話すNPCを名指しする（例: 「グラスボア（昼）かナイトボーン（夜）を1体倒す」）。「昼か夜の敵」のような総称や条件だけの表現は使わず、具体的になるなら長くなってもよい。 |
+| `steps[].details` | no | 手順の具体的な操作方法。複数行を指定し、Plugin は灰色で表示する。場所・時間帯・画面名・入力操作を、実際のGUIの表記に合わせて書く。書き方とレビュー項目は [プレイヤー向け表示文](../../00_docs/10_AIパーソナライズ/共通/プレイヤー向け表示文.md) に従う。 |
 | `steps[].action` | no | 詳細画面の手順 item をクリックしたときの型付き案内動作。 |
 | `steps[].action.type` | yes when action exists | `NAVIGATE_NPC` または `OPEN_MENU`。未知の値は読み込みエラーとする。 |
 | `steps[].action.npcId` | yes for `NAVIGATE_NPC` | 案内対象の NPC マスタ ID。画面には ID を表示しない。 |

@@ -7,7 +7,7 @@ category: beginner
 displayOrder: 10
 title: "初めての討伐に挑もう"
 iconMaterial: NETHER_STAR
-summary: "&7武器を用意して、アルネリア始まりの島で最初の1体を倒す。"
+summary: "&7武器を用意して、アルネリア始まりの島でグラスボアかナイトボーンを1体倒す。"
 rewards:
   gold: 1500
   items:
@@ -24,13 +24,14 @@ steps:
   - id: open_menu
     text: "&fメインメニューを開く"
     details:
-      - "&7{item:20a00013}&7を使ってメインメニューを開く。"
+      - "&7{item:20a00013}&7を手に持つ。"
+      - "&7「使う」操作（Java版は右クリック）でメインメニューを開く。"
     condition:
       type: MAIN_MENU_OPENED
   - id: receive_welcome_mail
     text: "&fメールの贈り物を受け取る"
     details:
-      - "&7メールを開き、&e初ログイン記念の贈り物&7を選んで受け取る。"
+      - "&7メインメニューの「メール」を開き、&e初ログイン記念の贈り物&7を選んで受け取る。"
     action:
       type: OPEN_MENU
       menuId: mail
@@ -60,7 +61,8 @@ steps:
   - id: equip_starter_weapon
     text: "&e{item:20a00001}&fを装備する"
     details:
-      - "&7装備画面でバッグの&e{item:20a00001}&7を選び、主手に装備する。"
+      - "&7装備画面でバッグの&e{item:20a00001}&7をクリックする。"
+      - "&7クリックするとメインハンドに装備される。"
     action:
       type: OPEN_MENU
       menuId: equipment
@@ -69,10 +71,10 @@ steps:
       type: ITEM_EQUIPPED
       targetId: 20a00001
   - id: defeat_grassboar
-    text: "&f昼か夜の敵を1体倒す"
+    text: "&fグラスボア（昼）かナイトボーン（夜）を1体倒す"
     details:
-      - "&7アルネリア始まりの島で次のどちらかを1体倒す。"
-      - "&7昼は&eグラスボア&7、夜は&eナイトボーン&7が出現する。"
+      - "&7アルネリア始まりの島で、&eグラスボア&7か&eナイトボーン&7のどちらかを1体倒す。"
+      - "&7グラスボアは昼、ナイトボーンは夜に出現する。"
       - "&7村長の討伐依頼を受けていなくても達成できる。"
     condition:
       type: MOB_DEFEATED
