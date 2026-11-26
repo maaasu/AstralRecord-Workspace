@@ -6,6 +6,7 @@ import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.rebirth.view.RebirthLevelDisplay;
 import io.github.maaasu.astralRecord.feature.world.service.WorldService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
@@ -86,18 +87,18 @@ public final class PlayerListGui {
     }
 
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
     public @Nullable PlayerListPurpose getPurpose(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.purpose();
         }
         return null;
     }
 
     public int getPageIndex(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.pageIndex();
         }
         return 0;
@@ -108,14 +109,14 @@ public final class PlayerListGui {
     }
 
     public boolean hasNextPage(@Nullable Inventory inventory) {
-        if (!(inventory != null && inventory.getHolder() instanceof Holder holder)) {
+        if (!(BedrockMenuInventory.holder(inventory) instanceof Holder holder)) {
             return false;
         }
         return pagedGuiView.hasNextPage(holder.pageIndex(), holder.playerIds().size());
     }
 
     public @Nullable UUID getPlayerId(@Nullable Inventory inventory, int rawSlot) {
-        if (!(inventory != null && inventory.getHolder() instanceof Holder holder)) {
+        if (!(BedrockMenuInventory.holder(inventory) instanceof Holder holder)) {
             return null;
         }
         if (rawSlot < 0 || rawSlot >= CONTENT_SLOT_COUNT) {
@@ -210,7 +211,7 @@ public final class PlayerListGui {
         @NotNull PlayerListPurpose purpose,
         int pageIndex,
         @NotNull List<UUID> playerIds
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         private Holder {
             playerIds = List.copyOf(playerIds);
         }

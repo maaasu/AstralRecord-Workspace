@@ -5,6 +5,7 @@ import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.core.event.AbstractEventHandler;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.feature.player.event.PlayerRuntimeDiscardEvent;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiCloseSoundHolder;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
 import org.bukkit.entity.Player;
@@ -84,7 +85,7 @@ public final class GuiSessionTransitionEventHandler extends AbstractEventHandler
     }
 
     /**
-     * close を終了候補として登録し、次 tick にセッション終了か別 GUI 遷移かを確定します。
+     * close 時の統合版メニューの表示内容を保存し、次 tick にセッション終了か別 GUI 遷移かを確定します。
      *
      * @param event Bukkit のインベントリ close イベント
      */
@@ -94,8 +95,10 @@ public final class GuiSessionTransitionEventHandler extends AbstractEventHandler
             if (!(event.getPlayer() instanceof Player player)) {
                 return;
             }
+            Inventory inventory = event.getInventory();
+            BedrockMenuInventory.saveDisplayedContents(inventory);
             GuiSessionTransitionService.CloseToken closeToken = transitionService.beginClose(
-                player.getUniqueId(), event.getInventory()
+                player.getUniqueId(), inventory
             );
             if (closeToken == null) {
                 return;
@@ -177,6 +180,13 @@ public final class GuiSessionTransitionEventHandler extends AbstractEventHandler
         completeSessionClose(player, closedInventory, GuiSessionEndReason.MANUAL_CLOSE);
     }
 
+    /**
+     * 確定した終了について、表示されていた論理ページの設定で音を再生し、共有イベントを発行します。
+     *
+     * @param player 終了したプレイヤー
+     * @param closedInventory 閉じた上段。終了の確定がなければ null
+     * @param reason 終了理由
+     */
     private void completeSessionClose(
         @NotNull Player player,
         @Nullable Inventory closedInventory,
@@ -187,7 +197,7 @@ public final class GuiSessionTransitionEventHandler extends AbstractEventHandler
         }
         if (reason.isCloseSoundEnabled()
             && player.isOnline()
-            && closedInventory.getHolder() instanceof GuiCloseSoundHolder) {
+            && BedrockMenuInventory.holder(closedInventory) instanceof GuiCloseSoundHolder) {
             GuiSound.CLOSE.play(player);
         }
         plugin.getServer().getPluginManager().callEvent(new GuiSessionEndEvent(player, closedInventory, reason));

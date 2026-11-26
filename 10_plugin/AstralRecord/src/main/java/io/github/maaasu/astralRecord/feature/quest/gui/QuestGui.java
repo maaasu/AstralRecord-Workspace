@@ -15,6 +15,7 @@ import io.github.maaasu.astralRecord.feature.quest.model.QuestRewardDefinition;
 import io.github.maaasu.astralRecord.feature.quest.service.QuestService;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
@@ -115,7 +116,7 @@ public final class QuestGui {
         @NotNull String expectedBoardId
     ) {
         Inventory inventory = player.getOpenInventory().getTopInventory();
-        if (!(inventory.getHolder() instanceof BoardHolder holder)
+        if (!(BedrockMenuInventory.holder(inventory) instanceof BoardHolder holder)
             || !expectedBoardId.equals(holder.boardId())) {
             return false;
         }
@@ -175,7 +176,7 @@ public final class QuestGui {
      */
     public boolean refreshList(@NotNull Player player, @NotNull AstPlayer astPlayer) {
         Inventory inventory = player.getOpenInventory().getTopInventory();
-        if (!(inventory.getHolder() instanceof ListHolder)) {
+        if (!isListInventory(inventory)) {
             return false;
         }
         renderList(inventory, astPlayer);
@@ -192,31 +193,36 @@ public final class QuestGui {
      * @param inventory メインスレッドで描画済みのInventory個体
      */
     private void preloadItemNames(@NotNull Player player, @NotNull AstPlayer astPlayer, @NotNull Inventory inventory) {
-        List<QuestDefinition> displayed = new ArrayList<>();
+        Inventory page = BedrockMenuInventory.page(inventory);
+        List<QuestDefinition> displayedQuests = new ArrayList<>();
         for (ItemStack item : inventory.getContents()) {
             String questId = getQuestId(item);
             QuestDefinition quest = questId == null ? null : questService.findQuest(questId);
             if (quest != null) {
-                displayed.add(quest);
+                displayedQuests.add(quest);
             }
         }
-        questService.preloadItemDisplayNames(displayed).thenAccept(loaded -> {
+        questService.preloadItemDisplayNames(displayedQuests).thenAccept(loaded -> {
             if (!loaded || !plugin.isEnabled()) {
                 return;
             }
             try {
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    if (!plugin.isEnabled() || !player.isOnline() || AstPlayerCache.get(player) != astPlayer
-                        || player.getOpenInventory().getTopInventory() != inventory) {
+                    if (!plugin.isEnabled() || !player.isOnline() || AstPlayerCache.get(player) != astPlayer) {
                         return;
                     }
-                    if (inventory.getHolder() instanceof BoardHolder holder) {
+                    Inventory displayed = BedrockMenuInventory.displayed(player, page);
+                    if (displayed == null) {
+                        return;
+                    }
+                    var pageHolder = BedrockMenuInventory.holder(displayed);
+                    if (pageHolder instanceof BoardHolder holder) {
                         QuestBoardDefinition board = questService.findBoard(holder.boardId());
                         if (board != null) {
-                            renderBoard(inventory, astPlayer, board, normalizeBoardPage(board, holder.pageIndex()));
+                            renderBoard(displayed, astPlayer, board, normalizeBoardPage(board, holder.pageIndex()));
                         }
-                    } else if (inventory.getHolder() instanceof ListHolder) {
-                        renderList(inventory, astPlayer);
+                    } else if (pageHolder instanceof ListHolder) {
+                        renderList(displayed, astPlayer);
                     }
                 });
             } catch (IllegalPluginAccessException ignored) {
@@ -226,10 +232,11 @@ public final class QuestGui {
     }
 
     private void renderList(@NotNull Inventory inventory, @NotNull AstPlayer astPlayer) {
+        ItemStack navigationButton = BedrockMenuInventory.page(inventory) == inventory
+            ? GuiItems.backButton(new GuiNavigationDestination(Material.MAP, "クエスト"))
+            : inventory.getItem(BACK_SLOT);
         fillFrame(inventory);
-        inventory.setItem(BACK_SLOT, GuiItems.backButton(
-            new GuiNavigationDestination(Material.MAP, "クエスト")
-        ));
+        inventory.setItem(BACK_SLOT, navigationButton);
         List<QuestDefinition> active = questService.activeQuests(astPlayer);
         for (int index = 0; index < Math.min(MAX_LOGICAL_SLOT + 1, active.size()); index++) {
             inventory.setItem(listSlot(index), questItem(astPlayer, active.get(index), true));
@@ -253,11 +260,11 @@ public final class QuestGui {
     }
 
     public boolean isBoardInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof BoardHolder;
+        return BedrockMenuInventory.holder(inventory) instanceof BoardHolder;
     }
 
     public boolean isListInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof ListHolder;
+        return BedrockMenuInventory.holder(inventory) instanceof ListHolder;
     }
 
     public @Nullable String getQuestId(@Nullable ItemStack itemStack) {
@@ -268,15 +275,15 @@ public final class QuestGui {
     }
 
     public @Nullable String getBoardId(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof BoardHolder holder ? holder.boardId() : null;
+        return BedrockMenuInventory.holder(inventory) instanceof BoardHolder holder ? holder.boardId() : null;
     }
 
     public @Nullable String getNpcId(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof BoardHolder holder ? holder.npcId() : null;
+        return BedrockMenuInventory.holder(inventory) instanceof BoardHolder holder ? holder.npcId() : null;
     }
 
     public int getPageIndex(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof BoardHolder holder ? holder.pageIndex() : 0;
+        return BedrockMenuInventory.holder(inventory) instanceof BoardHolder holder ? holder.pageIndex() : 0;
     }
 
     public boolean hasPreviousPage(int pageIndex) {
@@ -552,7 +559,11 @@ public final class QuestGui {
         return (index / 7 + 1) * 9 + index % 7 + 1;
     }
 
-    public record BoardHolder(@NotNull String boardId, @Nullable String npcId, int pageIndex) implements HotbarShortcutGuiHolder {
+    public record BoardHolder(
+        @NotNull String boardId,
+        @Nullable String npcId,
+        int pageIndex
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.WRITABLE_BOOK, "クエスト掲示板");
@@ -564,7 +575,7 @@ public final class QuestGui {
         }
     }
 
-    public record ListHolder() implements HotbarShortcutGuiHolder {
+    public record ListHolder() implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.MAP, "クエスト");

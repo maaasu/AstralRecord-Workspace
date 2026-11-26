@@ -11,6 +11,7 @@ import io.github.maaasu.astralRecord.feature.quest.model.QuestDefinition;
 import io.github.maaasu.astralRecord.feature.quest.model.QuestDisplayState;
 import io.github.maaasu.astralRecord.feature.quest.service.QuestService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutClickSupport;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
 import org.bukkit.entity.Player;
@@ -86,20 +87,21 @@ public final class QuestGuiEventHandler extends AbstractEventHandler {
             return;
         }
         AstPlayer astPlayer = AstPlayerCache.get(player);
-        String boardId = questGui.getBoardId(event.getView().getTopInventory());
+        Inventory inventory = event.getView().getTopInventory();
+        String boardId = questGui.getBoardId(inventory);
         QuestBoardDefinition board = boardId == null ? null : questService.findBoard(boardId);
         if (astPlayer == null || board == null) {
             GuiSound.DENY.play(player);
             return;
         }
-        int pageIndex = questGui.getPageIndex(event.getView().getTopInventory());
+        int pageIndex = questGui.getPageIndex(inventory);
         if (event.getRawSlot() == QuestGui.PREVIOUS_PAGE_SLOT && questGui.hasPreviousPage(pageIndex)) {
-            questGui.openBoard(player, astPlayer, board, questGui.getNpcId(event.getView().getTopInventory()), pageIndex - 1);
+            questGui.openBoard(player, astPlayer, board, questGui.getNpcId(inventory), pageIndex - 1);
             GuiSound.PAGE.play(player);
             return;
         }
         if (event.getRawSlot() == QuestGui.NEXT_PAGE_SLOT && questGui.hasNextPage(board, pageIndex)) {
-            questGui.openBoard(player, astPlayer, board, questGui.getNpcId(event.getView().getTopInventory()), pageIndex + 1);
+            questGui.openBoard(player, astPlayer, board, questGui.getNpcId(inventory), pageIndex + 1);
             GuiSound.PAGE.play(player);
             return;
         }
@@ -109,25 +111,18 @@ public final class QuestGuiEventHandler extends AbstractEventHandler {
             GuiSound.DENY.play(player);
             return;
         }
-        String npcId = questGui.getNpcId(event.getView().getTopInventory());
+        String npcId = questGui.getNpcId(inventory);
+        Inventory page = BedrockMenuInventory.page(inventory);
+        Inventory expectedBedrockPage = page == inventory ? null : page;
+        Runnable refresh = () -> refreshBoardIfCurrent(player, astPlayer, board.id(), expectedBedrockPage);
         QuestDisplayState state = questService.displayState(astPlayer, quest);
         boolean changed = switch (state) {
-            case AVAILABLE -> questService.accept(
-                astPlayer,
-                quest,
-                npcId,
-                () -> refreshBoardIfCurrent(player, astPlayer, board.id())
-            );
-            case READY_TO_TURN_IN -> questService.turnIn(
-                astPlayer,
-                quest,
-                npcId,
-                () -> refreshBoardIfCurrent(player, astPlayer, board.id())
-            );
+            case AVAILABLE -> questService.accept(astPlayer, quest, npcId, refresh);
+            case READY_TO_TURN_IN -> questService.turnIn(astPlayer, quest, npcId, refresh);
             default -> false;
         };
         if (state != QuestDisplayState.AVAILABLE) {
-            refreshBoardIfCurrent(player, astPlayer, board.id());
+            refresh.run();
         }
         if (!changed) {
             GuiSound.DENY.play(player);
@@ -156,15 +151,25 @@ public final class QuestGuiEventHandler extends AbstractEventHandler {
         GuiSound.SELECT.play(player);
     }
 
+    /**
+     * 同じ掲示板が表示されている場合に、受領・報告後の状態を描画します。
+     * @param player 操作したプレイヤー
+     * @param astPlayer 操作開始時のプレイヤーセッション
+     * @param expectedBoardId 操作を開始した掲示板 ID
+     * @param expectedBedrockPage 統合版の論理ページ。通常のインベントリの場合は null
+     */
     private void refreshBoardIfCurrent(
         @NotNull Player player,
         @NotNull AstPlayer astPlayer,
-        @NotNull String expectedBoardId
+        @NotNull String expectedBoardId,
+        @Nullable Inventory expectedBedrockPage
     ) {
         if (!player.isOnline()) {
             return;
         }
-        Inventory inventory = player.getOpenInventory().getTopInventory();
+        Inventory inventory = expectedBedrockPage == null
+            ? player.getOpenInventory().getTopInventory()
+            : BedrockMenuInventory.displayed(player, expectedBedrockPage);
         if (!questGui.isBoardInventory(inventory)
             || !expectedBoardId.equals(questGui.getBoardId(inventory))) {
             return;

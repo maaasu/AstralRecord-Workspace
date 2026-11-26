@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.feature.account.service.AccountDisplayNameF
 import io.github.maaasu.astralRecord.feature.menu.view.screen.BaseMenuScreenView;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import net.kyori.adventure.text.Component;
@@ -14,7 +15,6 @@ import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -45,12 +45,22 @@ public final class PartyMemberActionGui extends BaseMenuScreenView {
         io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(viewer, inventory);
     }
 
+    /**
+     * 論理ページまたは表示中の上段がパーティーメンバー操作画面かを判定します。
+     * @param inventory 判定対象。未指定の場合は null
+     * @return パーティーメンバー操作画面の場合は true
+     */
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
+    /**
+     * パーティーメンバー操作画面の操作対象を返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @return 操作対象のプレイヤー ID。対象外の画面では null
+     */
     public @Nullable UUID getTargetId(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.targetId();
         }
         return null;
@@ -113,7 +123,7 @@ public final class PartyMemberActionGui extends BaseMenuScreenView {
         return Component.text(displayName, NamedTextColor.WHITE);
     }
 
-    private record Holder(@NotNull UUID targetId) implements HotbarShortcutGuiHolder {
+    private record Holder(@NotNull UUID targetId) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.PLAYER_HEAD, "パーティーメンバー操作");

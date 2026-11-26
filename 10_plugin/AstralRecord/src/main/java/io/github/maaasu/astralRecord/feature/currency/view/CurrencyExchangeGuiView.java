@@ -3,6 +3,7 @@ package io.github.maaasu.astralRecord.feature.currency.view;
 import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.currency.model.GoldDenomination;
 import io.github.maaasu.astralRecord.feature.currency.service.CurrencyService;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
@@ -73,7 +74,7 @@ public final class CurrencyExchangeGuiView {
      * @return 両替GUIの場合はtrue
      */
     public boolean isExchangeInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
     /**
@@ -137,7 +138,7 @@ public final class CurrencyExchangeGuiView {
     /**
      * 両替GUIを識別するholderです。
      */
-    public static final class Holder implements HotbarShortcutGuiHolder {
+    public static final class Holder implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.EMERALD, "ゴールド両替");

@@ -14,6 +14,7 @@ import io.github.maaasu.astralRecord.feature.shop.model.ShopMode;
 import io.github.maaasu.astralRecord.feature.shop.model.ShopPurchasePreview;
 import io.github.maaasu.astralRecord.feature.shop.service.ShopService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
@@ -202,35 +203,33 @@ public final class ShopGui {
     }
 
     public boolean isListInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof ListHolder;
+        return BedrockMenuInventory.holder(inventory) instanceof ListHolder;
     }
 
     public boolean isConfirmInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof ConfirmHolder;
+        return BedrockMenuInventory.holder(inventory) instanceof ConfirmHolder;
     }
 
     public @Nullable String getShopId(@Nullable Inventory inventory) {
-        if (inventory == null) {
-            return null;
+        var holder = BedrockMenuInventory.holder(inventory);
+        if (holder instanceof ListHolder list) {
+            return list.shopId();
         }
-        if (inventory.getHolder() instanceof ListHolder holder) {
-            return holder.shopId();
-        }
-        if (inventory.getHolder() instanceof ConfirmHolder holder) {
-            return holder.shopId();
+        if (holder instanceof ConfirmHolder confirm) {
+            return confirm.shopId();
         }
         return null;
     }
 
     public @Nullable String getEntryId(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof ConfirmHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof ConfirmHolder holder) {
             return holder.entryId();
         }
         return null;
     }
 
     public int getQuantity(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof ConfirmHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof ConfirmHolder holder) {
             return holder.quantity();
         }
         return 1;
@@ -243,14 +242,12 @@ public final class ShopGui {
      * @return 商品一覧ページ。対象外または未保持の場合は `0`
      */
     public int getPageIndex(@Nullable Inventory inventory) {
-        if (inventory == null) {
-            return 0;
+        var holder = BedrockMenuInventory.holder(inventory);
+        if (holder instanceof ListHolder list) {
+            return list.pageIndex();
         }
-        if (inventory.getHolder() instanceof ListHolder holder) {
-            return holder.pageIndex();
-        }
-        if (inventory.getHolder() instanceof ConfirmHolder holder) {
-            return holder.returnPageIndex();
+        if (holder instanceof ConfirmHolder confirm) {
+            return confirm.returnPageIndex();
         }
         return 0;
     }
@@ -261,7 +258,7 @@ public final class ShopGui {
      * @param inventory 更新対象のショップ購入確認 inventory
      */
     public void showPurchaseProcessing(@NotNull Inventory inventory) {
-        if (inventory.getHolder() instanceof ConfirmHolder) {
+        if (isConfirmInventory(inventory)) {
             inventory.setItem(BUY_SLOT, GuiItems.processingItem());
         }
     }
@@ -702,7 +699,7 @@ public final class ShopGui {
         return shop.mode() == ShopMode.EXCHANGE;
     }
 
-    public record ListHolder(@NotNull String shopId, int pageIndex) implements HotbarShortcutGuiHolder {
+    public record ListHolder(@NotNull String shopId, int pageIndex) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.EMERALD, "ショップ");
@@ -719,7 +716,7 @@ public final class ShopGui {
         @NotNull String entryId,
         int quantity,
         int returnPageIndex
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.EMERALD, "購入確認");

@@ -13,6 +13,8 @@ import io.github.maaasu.astralRecord.feature.mail.model.MailFilter;
 import io.github.maaasu.astralRecord.feature.menu.service.MenuToolJoinGrantService;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.MainMenuScreenView;
 import io.github.maaasu.astralRecord.feature.menu.view.MenuInventoryHolder;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuPageChangeEvent;
 import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.shop.gui.ShopGui;
@@ -158,6 +160,19 @@ public final class TutorialGuiMarker implements Listener {
             if (session != null) {
                 session.resetWindow(null);
             }
+        }
+    }
+
+    /**
+     * 統合版のページ切替時は同じウィンドウ ID を保持し、以前のページ用の案内を無効にします。
+     * @param event 統合版のページ変更イベント
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onBedrockMenuPageChange(BedrockMenuPageChangeEvent event) {
+        Session session = sessionFor(event.getPlayer());
+        if (session != null) {
+            session.presentation.updateAndGet(previous ->
+                new Presentation(previous.windowId(), null, previous.needsRestore()));
         }
     }
 
@@ -404,7 +419,7 @@ public final class TutorialGuiMarker implements Listener {
             return null;
         }
 
-        InventoryHolder holder = view.getTopInventory().getHolder();
+        InventoryHolder holder = BedrockMenuInventory.holder(view.getTopInventory());
         if (holder instanceof MenuInventoryHolder menu) {
             return switch (menu.screen()) {
                 case MAIN -> switch (step) {

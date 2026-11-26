@@ -9,6 +9,8 @@ import io.github.maaasu.astralRecord.feature.mail.service.MailService;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuPageChangeEvent;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutClickSupport;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
 import org.bukkit.entity.Player;
@@ -58,7 +60,7 @@ public final class MailGuiEventHandler extends AbstractEventHandler {
         UUID accountId = astPlayer.getAccount().getUuid();
         PendingOpenRequest request = new PendingOpenRequest(
             UUID.randomUUID(),
-            player.getOpenInventory().getTopInventory()
+            BedrockMenuInventory.page(player.getOpenInventory().getTopInventory())
         );
         openRequests.put(playerId, request);
         mailService.listAsync(
@@ -72,14 +74,14 @@ public final class MailGuiEventHandler extends AbstractEventHandler {
                 var current = online == null ? null : AstPlayerCache.get(online);
                 if (online == null || !online.isOnline() || current == null
                     || !current.getAccount().getUuid().equals(accountId)
-                    || online.getOpenInventory().getTopInventory() != request.expectedInventory()) {
+                    || BedrockMenuInventory.displayed(online, request.expectedInventory()) == null) {
                     return;
                 }
                 mailGuiView.open(online, mails, filter, pageIndex);
             },
             () -> {
                 if (openRequests.remove(playerId, request) && player.isOnline()
-                    && player.getOpenInventory().getTopInventory() == request.expectedInventory()) {
+                    && BedrockMenuInventory.displayed(player, request.expectedInventory()) != null) {
                     GuiSound.DENY.play(player);
                 }
             }
@@ -130,12 +132,25 @@ public final class MailGuiEventHandler extends AbstractEventHandler {
             if (!(event.getPlayer() instanceof Player player)) {
                 return;
             }
-            UUID playerId = player.getUniqueId();
-            PendingOpenRequest pending = openRequests.get(playerId);
-            if (pending != null && pending.expectedInventory() == event.getInventory()) {
-                openRequests.remove(playerId, pending);
-            }
+            cancelPendingOpen(player.getUniqueId(), BedrockMenuInventory.page(event.getInventory()));
         }, LogId.E_5601, event.getPlayer().getName(), "mail_gui_close");
+    }
+
+    /**
+     * 表示が切り替わった場合、元ページで始めたメール一覧取得の表示予約を取り消します。
+     *
+     * @param event 統合版メニューのページ切り替え
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBedrockMenuPageChange(@NotNull BedrockMenuPageChangeEvent event) {
+        cancelPendingOpen(event.getPlayer().getUniqueId(), event.getPreviousPage());
+    }
+
+    private void cancelPendingOpen(@NotNull UUID playerId, @NotNull Inventory sourcePage) {
+        PendingOpenRequest pending = openRequests.get(playerId);
+        if (pending != null && pending.expectedInventory() == sourcePage) {
+            openRequests.remove(playerId, pending);
+        }
     }
 
     private void handleClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
@@ -192,19 +207,20 @@ public final class MailGuiEventHandler extends AbstractEventHandler {
             GuiSound.DENY.play(player);
             return;
         }
+        Inventory page = BedrockMenuInventory.page(topInventory);
         switch (event.getClick()) {
             case DROP, CONTROL_DROP -> {
                 mailService.delete(
                     astPlayer,
                     mail,
-                    success -> finishMutation(player, topInventory, filter, pageIndex, success, false)
+                    success -> finishMutation(player, page, filter, pageIndex, success, false)
                 );
             }
             case LEFT, SHIFT_LEFT -> {
                 mailService.readAndReceive(astPlayer, mail, result ->
                     finishMutation(
                         player,
-                        topInventory,
+                        page,
                         filter,
                         pageIndex,
                         result.success(),
@@ -228,7 +244,7 @@ public final class MailGuiEventHandler extends AbstractEventHandler {
         boolean rewardReceived
     ) {
         if (!player.isOnline()
-            || player.getOpenInventory().getTopInventory() != expectedInventory
+            || BedrockMenuInventory.displayed(player, expectedInventory) == null
             || !mailGuiView.isInventory(expectedInventory)) {
             return;
         }

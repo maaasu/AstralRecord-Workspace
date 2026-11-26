@@ -34,6 +34,7 @@ import io.github.maaasu.astralRecord.feature.sell.view.SellScreenView;
 import io.github.maaasu.astralRecord.feature.storage.model.StorageViewEntry;
 import io.github.maaasu.astralRecord.feature.storage.model.StorageViewOptions;
 import io.github.maaasu.astralRecord.feature.storage.view.StorageScreenView;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -166,7 +167,7 @@ public class MenuView {
     }
 
     /**
-     * メインメニューを開き、表示完了後だけ期限切れの未読状態を非同期更新します。
+     * メインメニューを開き、未読状態の取得後も同じページが表示中なら表示を更新します。
      *
      * @param astPlayer 現在ログイン中のプレイヤー
      * @param context 同じアカウントの不変な描画値
@@ -182,12 +183,13 @@ public class MenuView {
             if (factory == null) return;
             factory.refreshMenuNotifications(accountId, () -> {
                 if (!player.isOnline() || AstPlayerCache.get(player) != astPlayer
-                    || !accountId.equals(astPlayer.getAccount().getUuid())
-                    || player.getOpenInventory().getTopInventory() != inventory) return;
+                    || !accountId.equals(astPlayer.getAccount().getUuid())) return;
+                Inventory displayed = BedrockMenuInventory.displayed(player, inventory);
+                if (displayed == null) return;
                 var updated = factory.refreshNotificationSnapshot(context);
-                inventory.setItem(MainMenuScreenView.MAIL_SLOT,
+                displayed.setItem(MainMenuScreenView.MAIL_SLOT,
                     MenuIconFactory.create(MenuIconDefinition.MAIL, MenuIconFactory.mailDetails(updated)));
-                inventory.setItem(MainMenuScreenView.GUIDE_SLOT,
+                displayed.setItem(MainMenuScreenView.GUIDE_SLOT,
                     MenuIconFactory.create(MenuIconDefinition.GUIDE, MenuIconFactory.guideDetails(updated)));
             });
         });
@@ -442,7 +444,12 @@ public class MenuView {
         return guideService.getById(detail.guideId());
     }
 
-    /** 第1章詳細と、読み込み中を含むガイド一覧の共通表示処理です。 */
+    /**
+     * 第1章詳細またはガイド一覧を開き、同じページの表示成功を確認してガイド閲覧を記録します。
+     * @param player ガイドを閲覧するプレイヤー
+     * @param overview ガイド一覧を表示する場合は true
+     * @param contentId 第1章の手順または進行の読込状態を示す画面 ID
+     */
     private void showChapter(@NotNull Player player, boolean overview, @NotNull String contentId) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         UUID accountId = astPlayer == null ? null : astPlayer.getAccount().getUuid();
@@ -465,7 +472,7 @@ public class MenuView {
                 && !GuideScreenView.TUTORIAL_LOAD_FAILED.equals(contentId) && !GuideScreenView.TUTORIAL_UNAVAILABLE.equals(contentId)
                 && astPlayer != null && accountId.equals(astPlayer.getAccount().getUuid())
                 && AstPlayerCache.get(player) == astPlayer && player.isOnline()
-                && player.getOpenInventory().getTopInventory() == inventory
+                && BedrockMenuInventory.displayed(player, inventory) != null
                 && !guideService.isInitialGuideOpened(accountId)) {
                 guideService.recordCondition(astPlayer, GuideConditionType.GUIDE_OPENED, null);
                 plugin.refreshQuestHud(astPlayer);
@@ -492,6 +499,12 @@ public class MenuView {
         guideScreenView.renderChapter(inventory, overview, contentId, first, guideService, accountId, completed);
     }
 
+    /**
+     * 進行の読み込み結果が届いた時点で同じ論理ページが表示中なら、ガイド画面を更新します。
+     * @param player ガイドを閲覧するプレイヤー
+     * @param inventory 読み込み中の論理ページ
+     * @param overview 読み込み後にガイド一覧を表示する場合は true
+     */
     private void refreshChapterAfterLoad(@NotNull Player player, @NotNull Inventory inventory, boolean overview) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         if (astPlayer == null) return;
@@ -500,7 +513,7 @@ public class MenuView {
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (!player.isOnline() || AstPlayerCache.get(player) != astPlayer
                     || !accountId.equals(astPlayer.getAccount().getUuid())
-                    || player.getOpenInventory().getTopInventory() != inventory) return;
+                    || BedrockMenuInventory.displayed(player, inventory) == null) return;
                 String current = getTutorialContentId(player);
                 if (!GuideScreenView.TUTORIAL_LOADING.equals(current)) {
                     showChapter(player, overview, current);
@@ -683,39 +696,59 @@ public class MenuView {
         return craftShortcutView.isCraftShortcutIcon(itemStack);
     }
 
+    /**
+     * 論理ページまたは表示中の上段がメニュー画面かを判定します。
+     * @param inventory 判定対象。未指定の場合は null
+     * @return メニュー画面の場合は true
+     */
     public boolean isMenuInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof MenuInventoryHolder;
+        return inventory != null && BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder;
     }
 
+    /**
+     * 論理ページまたは表示中の上段からメニュー画面種別を返します。
+     * @param inventory 照会対象。未指定の場合は null
+     * @return メニュー画面種別。メニュー画面でなければ null
+     */
     public @Nullable MenuScreen getMenuScreen(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof MenuInventoryHolder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder) {
             return holder.screen();
         }
         return null;
     }
 
+    /**
+     * 論理ページまたは表示中の上段からメニューのページ番号を返します。
+     * @param inventory 照会対象。未指定の場合は null
+     * @return 0 始まりのページ番号。メニュー画面でなければ 0
+     */
     public int getPageIndex(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof MenuInventoryHolder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder) {
             return holder.pageIndex();
         }
         return 0;
     }
 
+    /**
+     * 論理ページまたは表示中の上段からメニュー固有の画面 ID を返します。
+     * @param inventory 照会対象。未指定の場合は null
+     * @return 画面 ID。メニュー画面以外または未設定の場合は null
+     */
     public @Nullable String getContentId(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof MenuInventoryHolder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder) {
             return holder.contentId();
         }
         return null;
     }
 
     /**
-     * 装備画面に表示している対象プレイヤー ID を返します。
+     * 論理ページまたは表示中の上段から装備の表示対象プレイヤー ID を返します。
      *
      * @param inventory 判定対象の inventory
      * @return 装備対象プレイヤー ID。装備画面以外または未設定の場合は null
      */
     public @Nullable UUID getEquipmentTargetId(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof MenuInventoryHolder holder
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder
             && holder.screen() == MenuScreen.EQUIPMENT_GUI) {
             return holder.equipmentTargetId();
         }
@@ -723,14 +756,14 @@ public class MenuView {
     }
 
     /**
-     * 装備画面が参照専用か判定します。
+     * 論理ページまたは表示中の上段が装備の参照専用画面か判定します。
      *
      * @param inventory 判定対象の inventory
      * @return 他プレイヤー装備の参照専用画面なら true
      */
     public boolean isEquipmentReadOnly(@Nullable Inventory inventory) {
         return inventory != null
-            && inventory.getHolder() instanceof MenuInventoryHolder holder
+            && BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder
             && holder.screen() == MenuScreen.EQUIPMENT_GUI
             && holder.equipmentReadOnly();
     }
@@ -740,10 +773,10 @@ public class MenuView {
      * @param player 操作した本人。他者の参照画面は更新しません
      */
     public void refreshPetEquipmentSlot(@NotNull Player player) {
-        Inventory inventory=player.getOpenInventory().getTopInventory();
-        if(inventory.getHolder() instanceof MenuInventoryHolder holder
-            && holder.screen()==MenuScreen.EQUIPMENT_GUI && !holder.equipmentReadOnly()){
-            equipmentMenuScreenView.renderPetSlot(inventory,player);
+        Inventory inventory = player.getOpenInventory().getTopInventory();
+        if (BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder
+            && holder.screen() == MenuScreen.EQUIPMENT_GUI && !holder.equipmentReadOnly()) {
+            equipmentMenuScreenView.renderPetSlot(inventory, player);
         }
     }
 

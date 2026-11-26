@@ -9,6 +9,7 @@ import io.github.maaasu.astralRecord.feature.playerclass.PlayerClassService;
 import io.github.maaasu.astralRecord.feature.playerclass.view.ClassLevelDisplay;
 import io.github.maaasu.astralRecord.feature.rebirth.view.RebirthLevelDisplay;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
@@ -86,22 +87,22 @@ public final class PartyBoardGui {
     /**
      * 対象インベントリがパーティー掲示板GUIか判定します。
      *
-     * @param inventory 判定対象
+     * @param inventory 論理ページまたは表示中の上段
      * @return 掲示板GUIなら {@code true}
      */
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
     /**
      * クリックされた表示枠に対応するパーティーIDを返します。
      *
-     * @param inventory 掲示板インベントリ
+     * @param inventory 掲示板の論理ページまたは表示中の上段
      * @param rawSlot クリックされたraw slot
      * @return 対応するパーティーID。項目外なら {@code null}
      */
     public @Nullable UUID getPartyId(@Nullable Inventory inventory, int rawSlot) {
-        if (!(inventory != null && inventory.getHolder() instanceof Holder holder)
+        if (!(inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder)
             || rawSlot < 0 || rawSlot >= holder.visiblePartyIds().size()) {
             return null;
         }
@@ -111,11 +112,11 @@ public final class PartyBoardGui {
     /**
      * 表示中のページ番号を返します。
      *
-     * @param inventory 掲示板インベントリ
+     * @param inventory 掲示板の論理ページまたは表示中の上段
      * @return 0始まりのページ番号。対象外なら0
      */
     public int getPageIndex(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder holder ? holder.pageIndex() : 0;
+        return inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder ? holder.pageIndex() : 0;
     }
 
     /**
@@ -215,7 +216,7 @@ public final class PartyBoardGui {
         @NotNull UUID viewerId,
         int pageIndex,
         @NotNull List<UUID> visiblePartyIds
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         private Holder {
             visiblePartyIds = List.copyOf(visiblePartyIds);
         }

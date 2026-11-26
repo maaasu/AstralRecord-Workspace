@@ -1,11 +1,17 @@
 package io.github.maaasu.astralRecord.shared.gui;
 
 import io.github.maaasu.astralRecord.shared.gui.session.GuiSessionTransitionService;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,6 +45,96 @@ class GuiOpenSupportTransitionTest {
             assertTrue(f.open(f.target));
             verify(f.player, times(1)).closeInventory(InventoryCloseEvent.Reason.OPEN_NEW);
             assertNull(sessions.finishClose(f.player.getUniqueId(), close.get()));
+        }
+    }
+
+    /**
+     * 統合版の対応メニューは一度だけ開き、ページを切り替えても同じ上段に表示します。
+     */
+    @Test
+    void bedrockMenuPagesKeepTheSameContainerAndTheirOwnState() {
+        Fixture f = new Fixture(true, true);
+        ItemStack editedItem = mock(ItemStack.class);
+        ItemStack nextItem = mock(ItemStack.class);
+        when(editedItem.clone()).thenReturn(editedItem);
+        when(nextItem.clone()).thenReturn(nextItem);
+        ItemStack[] firstItems = new ItemStack[54];
+        ItemStack[] secondItems = new ItemStack[27];
+        secondItems[1] = nextItem;
+        Inventory first = menuPage(firstItems);
+        Inventory second = menuPage(secondItems);
+        Inventory displayed = mock(Inventory.class);
+        PluginManager plugins = mock(PluginManager.class);
+        AtomicReference<InventoryHolder> displayHolder = new AtomicReference<>();
+        AtomicReference<ItemStack[]> displayItems = new AtomicReference<>();
+        when(displayed.getSize()).thenReturn(54);
+        when(displayed.getHolder()).thenAnswer(call -> displayHolder.get());
+        when(displayed.getHolder(false)).thenAnswer(call -> displayHolder.get());
+        when(displayed.getContents()).thenAnswer(call -> displayItems.get().clone());
+        doAnswer(call -> {
+            displayItems.set(call.getArgument(0));
+            return null;
+        }).when(displayed).setContents(any(ItemStack[].class));
+        when(f.player.openInventory(displayed)).thenAnswer(call -> {
+            f.current.set(displayed);
+            return f.view;
+        });
+
+        try (var bukkit = mockStatic(Bukkit.class); var title = mockStatic(GuiResourcePackTitle.class)) {
+            bukkit.when(() -> Bukkit.createInventory(any(InventoryHolder.class), eq(54), any(Component.class)))
+                .thenAnswer(call -> {
+                    displayHolder.set(call.getArgument(0));
+                    return displayed;
+                });
+            bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
+
+            assertTrue(f.open(first));
+            assertSame(displayed, BedrockMenuInventory.displayed(f.player, first));
+            displayItems.get()[53] = editedItem;
+
+            assertTrue(GuiOpenSupport.openIfSourceIsCurrent(f.player, displayed, second, true, ignored -> false, gui -> gui == second));
+
+            assertSame(displayed, f.current.get());
+            assertSame(second, BedrockMenuInventory.page(displayed));
+            assertSame(second.getHolder(), BedrockMenuInventory.holder(displayed));
+            assertNull(BedrockMenuInventory.displayed(f.player, first));
+            assertSame(displayed, BedrockMenuInventory.displayed(f.player, second));
+            assertSame(nextItem, displayItems.get()[1]);
+            assertNull(displayItems.get()[53]);
+            var savedPage = ArgumentCaptor.forClass(ItemStack[].class);
+            verify(first).setContents(savedPage.capture());
+            assertSame(editedItem, savedPage.getValue()[53]);
+            var pageChange = ArgumentCaptor.forClass(BedrockMenuPageChangeEvent.class);
+            verify(plugins).callEvent(pageChange.capture());
+            assertSame(first, pageChange.getValue().getPreviousPage());
+            assertSame(displayed, pageChange.getValue().getInventory());
+
+            verify(f.player).openInventory(any(Inventory.class));
+            verify(f.player, never()).closeInventory(any(InventoryCloseEvent.Reason.class));
+            verify(f.player, never()).updateInventory();
+            title.verifyNoInteractions();
+        }
+    }
+
+    /**
+     * Java 版は対応メニューでも元の Inventory をそのまま表示します。
+     */
+    @Test
+    void javaMenuPageUsesTheOriginalInventory() {
+        Fixture f = new Fixture(false, false);
+        Inventory page = menuPage(new ItemStack[27]);
+        try (var bukkit = mockStatic(Bukkit.class); var title = mockStatic(GuiResourcePackTitle.class)) {
+            title.when(() -> GuiResourcePackTitle.open(f.player, page)).thenAnswer(call -> {
+                f.current.set(page);
+                return f.view;
+            });
+
+            assertTrue(f.open(page));
+
+            assertSame(page, f.current.get());
+            title.verify(() -> GuiResourcePackTitle.open(f.player, page));
+            bukkit.verifyNoInteractions();
+            verify(f.player, never()).closeInventory(any(InventoryCloseEvent.Reason.class));
         }
     }
 
@@ -150,6 +246,16 @@ class GuiOpenSupportTransitionTest {
         }
     }
 
+    private static Inventory menuPage(ItemStack[] items) {
+        Inventory inventory = mock(Inventory.class);
+        BedrockMenuInventory.Page holder = mock(BedrockMenuInventory.Page.class);
+        when(inventory.getHolder()).thenReturn(holder);
+        when(inventory.getHolder(false)).thenReturn(holder);
+        when(inventory.getSize()).thenReturn(items.length);
+        when(inventory.getContents()).thenReturn(items);
+        return inventory;
+    }
+
     private static void assertOpensWithoutClose(Fixture f) {
         try (var title = mockStatic(GuiResourcePackTitle.class)) {
             title.when(() -> GuiResourcePackTitle.open(f.player, f.target)).thenAnswer(call -> {
@@ -188,7 +294,8 @@ class GuiOpenSupportTransitionTest {
 
         private boolean open(Inventory destination) {
             return GuiOpenSupport.openIfSourceIsCurrent(player, source, destination, bedrock,
-                inventory -> inventory == neutral || (inventory == source && playerInventory));
+                inventory -> inventory == neutral || (inventory == source && playerInventory),
+                inventory -> inventory.getHolder() instanceof BedrockMenuInventory.Page);
         }
     }
 }

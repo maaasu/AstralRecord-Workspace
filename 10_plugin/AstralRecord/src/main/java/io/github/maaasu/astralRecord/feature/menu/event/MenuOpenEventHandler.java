@@ -41,6 +41,8 @@ import io.github.maaasu.astralRecord.feature.storage.service.StorageService;
 import io.github.maaasu.astralRecord.feature.trade.gui.TradeGui;
 import io.github.maaasu.astralRecord.feature.world.service.ReturnToBaseService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuPageChangeEvent;
 import io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport;
 import io.github.maaasu.astralRecord.shared.gui.GuiPagination;
 import io.github.maaasu.astralRecord.shared.gui.confirm.ConfirmDialogView;
@@ -264,21 +266,35 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         runSafely(() -> {
             if (event.getPlayer() instanceof Player player) {
                 scheduleCraftShortcutRender(player);
-                applyHotbarShortcutMode(player, event.getInventory(), event.getView().getType());
+                applyHotbarShortcutMode(player, event.getInventory());
                 menuGuiTransitionService.applyPlayerInventoryDummy(player, event.getInventory(), event.getView().getType());
-                refreshChapterDetailAfterOpen(player, event.getInventory());
+                refreshChapterDetailAfterOpen(player, BedrockMenuInventory.page(event.getInventory()));
             }
         }, LogId.E_5600, event.getPlayer().getName());
     }
 
     /**
-     * 戻る履歴から古い第3章以降の詳細を開いた場合、現在の手順を表示します。
-     * @param player 表示対象プレイヤー
-     * @param inventory 表示イベントを受け取ったインベントリ
+     * 統合版の同じチェストでページを切り替えたときに、切替先のホットバーとガイド履歴を更新します。
+     * @param event 物理チェストの内容を差し替えた後のイベント
      */
-    private void refreshChapterDetailAfterOpen(@NotNull Player player, @NotNull Inventory inventory) {
-        if (menuView.getMenuScreen(inventory) != MenuScreen.GUIDE) return;
-        String contentId = menuView.getContentId(inventory);
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBedrockMenuPageChange(@NotNull BedrockMenuPageChangeEvent event) {
+        Player player = event.getPlayer();
+        runSafely(() -> {
+            Inventory inventory = event.getInventory();
+            applyHotbarShortcutMode(player, inventory);
+            refreshChapterDetailAfterOpen(player, BedrockMenuInventory.page(inventory));
+        }, LogId.E_5600, player.getName());
+    }
+
+    /**
+     * 戻る履歴から古い第3章以降の詳細を開いた場合、同じ論理ページの表示中に現在の手順へ更新します。
+     * @param player 表示対象プレイヤー
+     * @param page 表示先の論理ページ
+     */
+    private void refreshChapterDetailAfterOpen(@NotNull Player player, @NotNull Inventory page) {
+        if (menuView.getMenuScreen(page) != MenuScreen.GUIDE) return;
+        String contentId = menuView.getContentId(page);
         DetailChapter chapter = DetailChapter.fromContentId(contentId);
         if ((chapter != DetailChapter.THIRD && chapter != DetailChapter.FOURTH)
             || menuView.isChapterDetailCurrent(player, chapter, contentId)) return;
@@ -288,18 +304,19 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || AstPlayerCache.get(player) != session
                 || !accountId.equals(session.getAccount().getUuid())
-                || player.getOpenInventory().getTopInventory() != inventory
+                || BedrockMenuInventory.displayed(player, page) == null
                 || GuiOpenSupport.hasPendingTransition(player.getUniqueId())
                 || menuView.isChapterDetailCurrent(player, chapter, contentId)) return;
             switchGuiWithoutInventoryReload(player, () -> menuView.openChapterDetail(player, chapter));
         });
     }
 
-    private void applyHotbarShortcutMode(
-        @NotNull Player player,
-        @NotNull Inventory openedInventory,
-        @NotNull org.bukkit.event.inventory.InventoryType viewType
-    ) {
+    /**
+     * ホットバーショートカット対応の GUI を表示するプレイヤーのショートカットモードを有効にします。
+     * @param player 表示対象プレイヤー
+     * @param openedInventory 開かれた上段インベントリ
+     */
+    private void applyHotbarShortcutMode(@NotNull Player player, @NotNull Inventory openedInventory) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         if (astPlayer == null || !astPlayer.getAccount().getMode().shouldReflectInventoryToGui()) {
             return;
@@ -823,9 +840,16 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         return event.getClick() == ClickType.LEFT || event.getClick() == ClickType.RIGHT;
     }
 
+    /**
+     * 第1章のクリックを処理し、手順に応じて画面遷移や案内を開始します。
+     * @param player 操作したプレイヤー
+     * @param page クリック時の論理ページ
+     * @param rawSlot 選択された物理スロット
+     * @param contentId 表示中の第1章の手順 ID
+     */
     private void handleTutorialGuideClick(
         @NotNull Player player,
-        @NotNull Inventory inventory,
+        @NotNull Inventory page,
         int rawSlot,
         @NotNull String contentId
     ) {
@@ -861,7 +885,7 @@ public class MenuOpenEventHandler extends AbstractEventHandler
             case GuideScreenView.TUTORIAL_PREFIX + "open_initial_bundle",
                 GuideScreenView.TUTORIAL_PREFIX + "buy_starter_weapon",
                 GuideScreenView.TUTORIAL_PREFIX + "defeat_grassboar" ->
-                leaveTutorialGuide(player, inventory, contentId);
+                leaveTutorialGuide(player, page, contentId);
             case GuideScreenView.TUTORIAL_PREFIX + "equip_starter_weapon" -> {
                 GuiSound.SELECT.play(player);
                 openEquipmentGui(player);
@@ -871,9 +895,15 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         }
     }
 
+    /**
+     * クリックした論理ページがまだ表示中なら、ガイドを閉じて現在の手順を案内します。
+     * @param player 操作したプレイヤー
+     * @param page クリック時の論理ページ
+     * @param contentId 第1章の手順 ID
+     */
     private void leaveTutorialGuide(
         @NotNull Player player,
-        @NotNull Inventory inventory,
+        @NotNull Inventory page,
         @NotNull String contentId
     ) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
@@ -886,7 +916,7 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || AstPlayerCache.get(player) != astPlayer
                 || !accountId.equals(astPlayer.getAccount().getUuid())
-                || player.getOpenInventory().getTopInventory() != inventory) {
+                || BedrockMenuInventory.displayed(player, page) == null) {
                 return;
             }
             if (!contentId.equals(menuView.getTutorialContentId(player))) {
@@ -910,12 +940,12 @@ public class MenuOpenEventHandler extends AbstractEventHandler
     /**
      * 章詳細の現在の手順に設定されたアクションを実行します。
      * @param player 操作したプレイヤー
-     * @param inventory 表示中のインベントリ
+     * @param page クリック時の論理ページ
      * @param detail 表示中の章の詳細
      * @param slot 選択された物理スロット
      * @param contentId 画面を開いた時の手順を含む画面 ID
      */
-    private void handleChapterDetailClick(Player player, Inventory inventory, DetailChapter detail,
+    private void handleChapterDetailClick(Player player, Inventory page, DetailChapter detail,
                                           int slot, String contentId) {
         if (slot == GuideScreenView.ALL_GUIDES_SLOT) {
             GuiSound.SELECT.play(player);
@@ -936,7 +966,7 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || AstPlayerCache.get(player) != session || accountId == null
                 || !accountId.equals(session.getAccount().getUuid())
-                || player.getOpenInventory().getTopInventory() != inventory) return;
+                || BedrockMenuInventory.displayed(player, page) == null) return;
             var action = menuView.chapterDetailAction(player, detail, slot, contentId);
             if (action == null) {
                 menuView.openChapterDetail(player, detail);
@@ -952,14 +982,14 @@ public class MenuOpenEventHandler extends AbstractEventHandler
     }
 
     /**
-     * 表示中のガイド一覧または詳細のクリックを処理します。
+     * クリック時の論理ページを特定し、表示中のガイド一覧または詳細のクリックを処理します。
      * @param event インベントリクリック
      * @param player 操作したプレイヤー
      */
     private void handleGuideClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
         int rawSlot = event.getRawSlot();
-        Inventory inventory = event.getView().getTopInventory();
-        String contentId = menuView.getContentId(inventory);
+        Inventory page = BedrockMenuInventory.page(event.getView().getTopInventory());
+        String contentId = menuView.getContentId(page);
 
         if (GuiResourcePackTitle.supportsChapterPanel(player)) {
             rawSlot = GuideScreenView.panelControlSlot(rawSlot, contentId);
@@ -969,9 +999,9 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         if (rawSlot == MenuView.BACK_SLOT) {
             navigateBack(player);
         } else if (detail != null) {
-            handleChapterDetailClick(player, inventory, detail, rawSlot, contentId);
+            handleChapterDetailClick(player, page, detail, rawSlot, contentId);
         } else if (GuideScreenView.CHAPTER_LIST.equals(contentId)) {
-            String guideId = inventory.getHolder() instanceof MenuInventoryHolder holder
+            String guideId = BedrockMenuInventory.holder(page) instanceof MenuInventoryHolder holder
                 ? holder.chapterGuideId(rawSlot) : null;
             if (GuideEntry.FIRST_CHAPTER_ID.equals(guideId)) {
                 GuiSound.SELECT.play(player);
@@ -993,7 +1023,7 @@ public class MenuOpenEventHandler extends AbstractEventHandler
             GuiSound.SELECT.play(player);
             switchGuiWithoutInventoryReload(player, () -> menuView.openChapterList(player));
         } else if (contentId != null) {
-            handleTutorialGuideClick(player, inventory, rawSlot, contentId);
+            handleTutorialGuideClick(player, page, rawSlot, contentId);
         } else {
             GuiSound.DENY.play(player);
         }

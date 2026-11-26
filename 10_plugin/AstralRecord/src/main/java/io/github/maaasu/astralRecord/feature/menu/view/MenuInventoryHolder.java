@@ -6,6 +6,7 @@ import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.ItemProtectionScreenView;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Bukkit インベントリをメニュー画面として識別するための Holder。
+ * Bukkit インベントリをメニュー画面として識別し、統合版の共通チェストでのページ表示を有効にします。
  */
 public record MenuInventoryHolder(
     MenuScreen screen,
@@ -28,7 +29,7 @@ public record MenuInventoryHolder(
     @Nullable UUID equipmentTargetId,
     boolean equipmentReadOnly,
     List<String> chapterGuideIds
-) implements HotbarShortcutGuiHolder {
+) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
     MenuInventoryHolder(@NotNull MenuScreen screen) {
         this(screen, -1, 0, null, null, false);
     }

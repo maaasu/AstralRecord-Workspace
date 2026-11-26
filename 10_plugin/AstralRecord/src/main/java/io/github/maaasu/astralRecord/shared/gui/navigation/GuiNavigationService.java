@@ -3,6 +3,7 @@ package io.github.maaasu.astralRecord.shared.gui.navigation;
 import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport;
 import org.bukkit.entity.Player;
@@ -26,10 +27,10 @@ public final class GuiNavigationService {
     }
 
     /**
-     * 開かれた GUI を現在位置として記録し、戻り先がなければ戻るボタンを除去します。
+     * 表示された論理ページを現在位置として記録し、実表示枠の戻るボタンを更新します。
      *
      * @param player 対象プレイヤー
-     * @param inventory 開かれた GUI
+     * @param inventory 表示されている上段 GUI
      */
     public void registerOpen(@NotNull Player player, @NotNull Inventory inventory) {
         GuiNavigationHolder holder = navigationHolder(inventory);
@@ -38,12 +39,13 @@ public final class GuiNavigationService {
             return;
         }
 
+        Inventory page = BedrockMenuInventory.page(inventory);
         GuiNavigationState state = astPlayer.getGuiNavigationState();
-        if (!state.completeBack(inventory)) {
+        if (!state.completeBack(page)) {
             Inventory current = state.getCurrentGui();
             boolean replaceCurrent = current != null
                 && navigationId(current).equals(holder.getNavigationId());
-            state.recordOpen(inventory, replaceCurrent);
+            state.recordOpen(page, replaceCurrent);
         }
         updateNavigationButton(inventory, holder, state.getPreviousGui());
     }
@@ -210,8 +212,12 @@ public final class GuiNavigationService {
         return holder == null ? "" : holder.getNavigationId();
     }
 
+    /**
+     * @param inventory 実表示枠または論理ページ
+     * @return 論理ページのナビゲーション holder。非対応の場合は null
+     */
     private GuiNavigationHolder navigationHolder(@NotNull Inventory inventory) {
-        InventoryHolder holder = inventory.getHolder();
+        InventoryHolder holder = BedrockMenuInventory.holder(inventory);
         return holder instanceof GuiNavigationHolder navigationHolder ? navigationHolder : null;
     }
 }

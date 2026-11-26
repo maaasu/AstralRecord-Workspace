@@ -17,6 +17,7 @@ import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
 import io.github.maaasu.astralRecord.feature.menu.view.MenuInventoryHolder;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.EquipmentMenuScreenView;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.HeadTextureItemStackSupport;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
@@ -417,6 +418,7 @@ public class ItemStackPacketAdapter {
     /**
      * 持ち替え後のオフハンド表示を次の tick で再同期します。
      * プレイヤーインベントリ以外を表示中は、閉じた直後に本人のインベントリを再送します。
+     * 統合版では表示中の論理ページを使って装備画面を判定します。
      *
      * @param player 表示対象プレイヤー
      * @param astPlayer ロード済みのプレイヤー状態
@@ -443,7 +445,7 @@ public class ItemStackPacketAdapter {
             return false;
         }
         Inventory top = player.getOpenInventory().getTopInventory();
-        return top.getHolder(false) instanceof MenuInventoryHolder holder
+        return BedrockMenuInventory.holder(top, false) instanceof MenuInventoryHolder holder
             && holder.screen() == MenuScreen.EQUIPMENT_GUI && !holder.equipmentReadOnly()
             && inventoryService.isOffhandEquipment(top.getItem(EquipmentMenuScreenView.EQUIPMENT_OFF_HAND_SLOT));
     }
@@ -455,7 +457,12 @@ public class ItemStackPacketAdapter {
             : twoHandedMainHandSnapshots.contains(viewer.getUniqueId());
     }
 
-    /** パケットに含まれる無効表示の対象位置を返します。対象外の window は -1 です。 */
+    /**
+     * 通常のプレイヤーインベントリまたは表示中の論理装備ページで、オフハンドの無効表示位置を返します。
+     * @param viewer パケットを受信するプレイヤー
+     * @param packet 判定対象のパケット
+     * @return パケット上のスロット位置。対象外の場合は -1
+     */
     private int disabledOffhandSlot(@NotNull Player viewer, @NotNull PacketContainer packet) {
         Integer windowId = packet.getIntegers().readSafely(0);
         if (windowId == null) {
@@ -471,7 +478,7 @@ public class ItemStackPacketAdapter {
             return -1;
         }
         Inventory top = viewer.getOpenInventory().getTopInventory();
-        if (!(top.getHolder(false) instanceof MenuInventoryHolder holder) || holder.screen() != MenuScreen.EQUIPMENT_GUI) {
+        if (!(BedrockMenuInventory.holder(top, false) instanceof MenuInventoryHolder holder) || holder.screen() != MenuScreen.EQUIPMENT_GUI) {
             return -1;
         }
         boolean twoHanded = holder.equipmentReadOnly()

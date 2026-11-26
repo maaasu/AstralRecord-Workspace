@@ -16,6 +16,7 @@ import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.sell.view.SellScreenView;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiPagination;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
 import org.bukkit.Material;
@@ -329,12 +330,13 @@ public final class SellService {
                 menuGuiTransitionService.restorePlayerInventory(player);
                 return;
             }
+            Inventory confirmPage = BedrockMenuInventory.page(topInventory);
             menuGuiTransitionService.switchGuiWithInventoryRestore(
                 player,
                 () -> plugin.getGuiNavigationService().openPrevious(
                     player,
                     () -> clearReturnedSellScreen(player),
-                    () -> closeReturnedSellConfirmScreen(player, topInventory)
+                    () -> closeReturnedSellConfirmScreen(player, confirmPage)
                 )
             );
             return;
@@ -363,14 +365,14 @@ public final class SellService {
      * <p>別の GUI がすでに開かれている場合は、その GUI を閉じないよう何もしません。</p>
      *
      * @param player 対象プレイヤー
-     * @param returnedConfirmInventory 返却処理を開始した確認画面 inventory
+     * @param returnedConfirmInventory 返却処理を開始した確認画面の論理ページ
      */
     private void closeReturnedSellConfirmScreen(
         @NotNull Player player,
         @NotNull Inventory returnedConfirmInventory
     ) {
         Inventory inventory = player.getOpenInventory().getTopInventory();
-        if (inventory == returnedConfirmInventory
+        if (BedrockMenuInventory.page(inventory) == returnedConfirmInventory
             && menuView.getMenuScreen(inventory) == MenuScreen.SELL_CONFIRM) {
             player.closeInventory();
         }

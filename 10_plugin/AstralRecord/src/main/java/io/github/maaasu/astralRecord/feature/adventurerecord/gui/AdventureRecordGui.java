@@ -19,6 +19,7 @@ import io.github.maaasu.astralRecord.feature.menu.view.screen.BaseMenuScreenView
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.shared.display.DisplaySeparators;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
@@ -30,7 +31,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -290,40 +290,70 @@ public class AdventureRecordGui {
         io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
     }
 
+    /**
+     * 論理ページまたは表示中の上段が冒険記録画面かを判定します。
+     * @param inventory 判定対象。未指定の場合は null
+     * @return 冒険記録画面の場合は true
+     */
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
+    /**
+     * 冒険記録の画面種別を返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @return 画面種別。冒険記録画面以外の場合は null
+     */
     public @Nullable Screen getScreen(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.screen();
         }
         return null;
     }
 
+    /**
+     * 冒険記録の一覧種別を返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @return 一覧種別。未設定または対象外の場合は null
+     */
     public @Nullable AdventureRecordListType getListType(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.listType();
         }
         return null;
     }
 
+    /**
+     * 冒険記録のページ番号を返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @return 0 始まりのページ番号。対象外の場合は 0
+     */
     public int getPageIndex(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.pageIndex();
         }
         return 0;
     }
 
+    /**
+     * 冒険記録の検索条件に指定されたアイテム ID を返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @return 検索条件。未指定または対象外の場合は空集合
+     */
     public @NotNull Set<String> getSearchItemIds(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.searchItemIds();
         }
         return Set.of();
     }
 
+    /**
+     * 冒険記録の一覧が保持する項目を返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @return 一覧の項目。対象外の場合は空リスト
+     */
     public @NotNull List<AdventureRecordService.Entry> getEntries(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.entries();
         }
         return List.of();
@@ -332,7 +362,7 @@ public class AdventureRecordGui {
     /**
      * Mob 一覧のクリック位置に対応する entry を返します。
      *
-     * @param inventory 判定対象の一覧 GUI
+     * @param inventory 一覧 GUI の論理ページまたは表示中の上段
      * @param rawSlot クリックされた raw slot
      * @return 対応する entry。対象外または空 slot の場合は null
      */
@@ -343,7 +373,7 @@ public class AdventureRecordGui {
         if (inventory == null || rawSlot < 0 || rawSlot >= PagedGuiView.CONTENT_SLOT_COUNT) {
             return null;
         }
-        if (!(inventory.getHolder() instanceof Holder holder) || holder.screen() != Screen.MOB_LIST) {
+        if (!(BedrockMenuInventory.holder(inventory) instanceof Holder holder) || holder.screen() != Screen.MOB_LIST) {
             return null;
         }
         int entryIndex = holder.pageIndex() * PagedGuiView.CONTENT_SLOT_COUNT + rawSlot;
@@ -355,11 +385,11 @@ public class AdventureRecordGui {
     /**
      * Mob 詳細 GUI が保持する entry を返します。
      *
-     * @param inventory 判定対象の GUI
+     * @param inventory 論理ページまたは表示中の上段
      * @return 詳細表示中の entry。対象外の場合は null
      */
     public @Nullable AdventureRecordService.Entry getMobEntry(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder
             && (holder.screen() == Screen.MOB_DETAIL || holder.screen() == Screen.MOB_LEVEL_SELECT
             || holder.screen() == Screen.MOB_STATUS_DETAIL)) {
             return holder.mobEntry();
@@ -370,11 +400,11 @@ public class AdventureRecordGui {
     /**
      * Mob 詳細系 GUI が保持する選択レベルを返します。
      *
-     * @param inventory 判定対象の GUI
+     * @param inventory 論理ページまたは表示中の上段
      * @return 選択レベル。対象外の場合は 0
      */
     public int getSelectedMobLevel(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder
             && holder.mobEntry() != null) {
             return holder.selectedMobLevel();
         }
@@ -384,11 +414,11 @@ public class AdventureRecordGui {
     /**
      * Mob ステータス詳細 GUI が表示しているカテゴリを返します。
      *
-     * @param inventory 判定対象の GUI
+     * @param inventory 論理ページまたは表示中の上段
      * @return 表示中のカテゴリ。対象外の場合は null
      */
     public @Nullable StatusType.Category getMobStatusCategory(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder
+        if (inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder
             && holder.screen() == Screen.MOB_STATUS_DETAIL) {
             return holder.statusCategory();
         }
@@ -417,13 +447,13 @@ public class AdventureRecordGui {
     /**
      * レベル選択 GUI のクリック位置に対応する Mob レベルを返します。
      *
-     * @param inventory 判定対象のレベル選択 GUI
+     * @param inventory レベル選択 GUI の論理ページまたは表示中の上段
      * @param rawSlot クリックされた raw slot
      * @return 選択可能な Mob レベル。対象外の場合は null
      */
     public @Nullable Integer getMobLevelAtSlot(@Nullable Inventory inventory, int rawSlot) {
         if (inventory == null || rawSlot < 0 || rawSlot >= PagedGuiView.CONTENT_SLOT_COUNT
-            || !(inventory.getHolder() instanceof Holder holder)
+            || !(BedrockMenuInventory.holder(inventory) instanceof Holder holder)
             || holder.screen() != Screen.MOB_LEVEL_SELECT || holder.mobEntry() == null) {
             return null;
         }
@@ -435,11 +465,11 @@ public class AdventureRecordGui {
     /**
      * Mob ステータス詳細 GUI の表示項目数を返します。
      *
-     * @param inventory 判定対象のステータス詳細 GUI
+     * @param inventory ステータス詳細 GUI の論理ページまたは表示中の上段
      * @return 現在カテゴリに属する非ゼロ基礎ステータス数
      */
     public int getMobStatusDetailItemCount(@Nullable Inventory inventory) {
-        if (inventory == null || !(inventory.getHolder() instanceof Holder holder)
+        if (inventory == null || !(BedrockMenuInventory.holder(inventory) instanceof Holder holder)
             || holder.screen() != Screen.MOB_STATUS_DETAIL
             || holder.mobEntry() == null || holder.statusCategory() == null) {
             return 0;
@@ -461,9 +491,14 @@ public class AdventureRecordGui {
         return rawSlot >= 0 && rawSlot < options.size() ? options.get(rawSlot) : null;
     }
 
+    /**
+     * 冒険記録の一覧が管理者向け表示かを判定します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @return 管理者向け表示の場合は true
+     */
     public boolean isSuperMode(@Nullable Inventory inventory) {
         return inventory != null
-            && inventory.getHolder() instanceof Holder holder
+            && BedrockMenuInventory.holder(inventory) instanceof Holder holder
             && holder.superMode();
     }
 
@@ -966,7 +1001,7 @@ public class AdventureRecordGui {
         @Nullable AdventureRecordService.Entry mobEntry,
         int selectedMobLevel,
         @Nullable StatusType.Category statusCategory
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.SPYGLASS, "冒険記録");

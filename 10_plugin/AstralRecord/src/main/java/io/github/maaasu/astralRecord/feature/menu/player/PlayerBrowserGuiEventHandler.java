@@ -20,6 +20,7 @@ import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.feature.trade.service.TradeService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutClickSupport;
 import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
@@ -587,7 +588,7 @@ public final class PlayerBrowserGuiEventHandler extends AbstractEventHandler {
             goldAmount,
             classDisplayName,
             classProgresses,
-            inventory -> {
+            page -> {
                 if (AstPlayerCache.get(viewer) != viewerSession
                     || AstPlayerCache.get(target.getBukkit()) != target
                     || !accountId.equals(target.getAccount().getUuid())) return;
@@ -595,12 +596,15 @@ public final class PlayerBrowserGuiEventHandler extends AbstractEventHandler {
                     if (failure != null) Logger.error(LogId.E_5151, failure, accountId);
                     if (!plugin.isEnabled()) return;
                     Bukkit.getScheduler().runTask(plugin, () -> {
-                        if (!viewer.isOnline() || viewer.getOpenInventory().getTopInventory() != inventory
+                        if (!viewer.isOnline()
                             || AstPlayerCache.get(viewer) != viewerSession
                             || AstPlayerCache.get(target.getBukkit()) != target
                             || !accountId.equals(target.getAccount().getUuid())) return;
-                        playerDetailGui.updatePlayTime(inventory, target, goldAmount, classDisplayName,
-                            failure == null ? seconds : null);
+                        var displayed = BedrockMenuInventory.displayed(viewer, page);
+                        if (displayed != null) {
+                            playerDetailGui.updatePlayTime(displayed, target, goldAmount, classDisplayName,
+                                failure == null ? seconds : null);
+                        }
                     });
                 });
             }

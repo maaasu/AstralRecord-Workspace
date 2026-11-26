@@ -12,6 +12,7 @@ import io.github.maaasu.astralRecord.feature.item.service.OrbService;
 import io.github.maaasu.astralRecord.feature.menu.event.MenuOpenEventHandler;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
 import io.github.maaasu.astralRecord.feature.menu.service.MenuGuiTransitionService;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuPageChangeEvent;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutClickSupport;
 import io.github.maaasu.astralRecord.feature.menu.view.MenuView;
@@ -152,6 +153,21 @@ public class InventoryEquipmentGuiEventHandler extends AbstractEventHandler {
             }
             saveEquipmentMenuSnapshot(player, event.getInventory());
         }, LogId.E_5601, event.getPlayer().getName(), "equipment_gui_close");
+    }
+
+    /**
+     * 統合版の同じチェストから装備ページを離れたとき、切替前の装備スナップショットを保存します。
+     * @param event 切替前の論理ページに表示内容を保存済みのページ変更イベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBedrockMenuPageChange(@NotNull BedrockMenuPageChangeEvent event) {
+        Player player = event.getPlayer();
+        runSafely(() -> {
+            Inventory previousPage = event.getPreviousPage();
+            if (isEquipmentMenu(previousPage)) {
+                saveEquipmentMenuSnapshot(player, previousPage);
+            }
+        }, LogId.E_5601, player.getName(), "equipment_gui_close");
     }
 
     /**
