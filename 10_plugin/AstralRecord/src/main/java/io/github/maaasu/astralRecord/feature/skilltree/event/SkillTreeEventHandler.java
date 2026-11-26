@@ -451,7 +451,8 @@ public class SkillTreeEventHandler extends AbstractEventHandler
             var option = choice.options().get(slot);
             inventory.setItem(slot, createSelectionItem(option.icon(), service.statusChoiceOptionText(choice, option),
                     NamedTextColor.AQUA, List.of(PlayerMsgResource.formatComponent(PlayerMsgId.P_9057.getId(),
-                            service.currentChoiceStatus(astPlayer, option.status())).color(NamedTextColor.GRAY))));
+                            service.currentChoiceStatus(astPlayer, option.status())).color(NamedTextColor.GRAY),
+                            PlayerMsgResource.formatComponent(PlayerMsgId.P_9059.getId()).color(NamedTextColor.YELLOW))));
         }
         inventory.setItem(STATUS_CHOICE_CANCEL_SLOT, createSelectionItem(Material.RED_CONCRETE,
                 PlayerMsgResource.getMessage(PlayerMsgId.P_9058.getId()), NamedTextColor.RED, List.of()));

@@ -64,7 +64,7 @@ class EquipmentRequirementPlacementTest {
             plugins.when(AstralRecord::getInstance).thenReturn(plugin);
             messageServices.when(PlayerMessageService::getInstance).thenReturn(messages);
             assertFalse(inventory.canPlaceInEquipmentGuiSlot(player, entry, EquipmentType.HEAD, null));
-            verify(messages).send(bukkit, PlayerMsgId.P_5898, "体力", "10", "8");
+            verify(messages).send(bukkit, PlayerMsgId.P_5275, "体力", "10", "8");
             assertTrue(inventory.canPlaceInEquipmentGuiSlot(player, entry, EquipmentType.HEAD, null));
         }
     }

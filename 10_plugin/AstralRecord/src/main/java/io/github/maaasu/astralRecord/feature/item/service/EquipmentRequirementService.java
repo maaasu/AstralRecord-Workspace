@@ -157,7 +157,7 @@ public final class EquipmentRequirementService {
             );
             case STATUS -> {
                 var shortfall = java.util.Objects.requireNonNull(result.shortfall());
-                PlayerMessageService.getInstance().send(player.getBukkit(), PlayerMsgId.P_5898,
+                PlayerMessageService.getInstance().send(player.getBukkit(), PlayerMsgId.P_5275,
                     shortfall.requirement().status().getDisplayName(),
                     StatusRequirement.format(shortfall.requirement().value()),
                     StatusRequirement.format(shortfall.current()));
