@@ -20,6 +20,25 @@ tags:
   - melee
   - moss
 
+levels:
+  - level: 1
+    baseStats:
+      - status: MAX_HEALTH
+        value: 200
+      - status: ATTACK
+        value: 20
+      - status: DEFENSE
+        value: 30
+      - status: ACCURACY
+        value: 95
+      - status: EVASION
+        value: 3
+      - status: MOVEMENT_SPEED
+        value: 78
+    drops:
+      exp: 9
+  - level: 2
+
 baseStats:
   - status: MAX_HEALTH
     value: 300
