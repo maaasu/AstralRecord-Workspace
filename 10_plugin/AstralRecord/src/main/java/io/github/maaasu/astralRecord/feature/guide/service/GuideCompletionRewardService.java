@@ -75,8 +75,7 @@ public final class GuideCompletionRewardService {
 
         Set<String> confirmed = state.confirmed;
         List<GuideEntry> pending = guideService.getAll().stream()
-            .filter(guide -> guide.rewards().configured() && !confirmed.contains(guide.id())
-                && guideService.isGuideCompleted(accountId, guide))
+            .filter(guide -> !confirmed.contains(guide.id()) && guideService.isRewardGuideComplete(accountId, guide))
             .toList();
         if (!pending.isEmpty()) {
             startDelivery(accountId, state, pending);

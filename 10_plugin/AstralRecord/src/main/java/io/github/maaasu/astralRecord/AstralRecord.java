@@ -2025,9 +2025,7 @@ public final class AstralRecord extends JavaPlugin {
             itemStackFactory
         );
         orbService.setStatusService(statusService);
-        orbService.setUseSuccessListener((player, orbItemId) ->
-            guideService.recordCondition(player, GuideConditionType.ORB_USED, orbItemId)
-        );
+        orbService.setUseSuccessListener(guideService::recordEquipmentOrbUse);
         equipmentDurabilityService = new EquipmentDurabilityService(inventoryService, itemService);
         equipmentDurabilityService.setStatusService(statusService);
         equipmentDurabilityService.setEquipmentBrokenListener((player, itemId) ->
@@ -4047,6 +4045,13 @@ public final class AstralRecord extends JavaPlugin {
             activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
                 .filter(player -> player.getBukkit().isOnline())
                 .forEach(player -> guideService.reconcileThirdChapterSkillProgress(player, false))));
+        }
+
+        if (guideService.getById(GuideEntry.FOURTH_CHAPTER_ID) == null
+            && guideSnapshot.stream().anyMatch(guide -> GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()))) {
+            activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
+                .filter(player -> player.getBukkit().isOnline())
+                .forEach(guideService::reconcileFourthChapterEquipmentProgress)));
         }
 
         var mobSnapshot = mobService.loadTemplateSnapshot();

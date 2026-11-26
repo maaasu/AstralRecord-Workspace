@@ -33,7 +33,7 @@ import static org.mockito.Mockito.*;
 
 class GuideChapterHudTest {
     @Test
-    void hudAdvancesFromChapterTwoToTheFirstIncompleteStepOfTheUnlockedThirdChapter() {
+    void hudAdvancesToTheFirstIncompleteStepOfEachUnlockedChapter() {
         var guide = mock(GuideService.class);
         var pack = mock(ResourcePackService.class);
         var player = mock(Player.class);
@@ -58,8 +58,14 @@ class GuideChapterHudTest {
             new GuideCondition(GuideConditionType.SKILL_CAST, null), null);
         var third = new GuideEntry(3, GuideEntry.THIRD_CHAPTER_ID, "beginner", 30, "アストラルエッジを使って戦おう",
             null, null, List.of(learn, bind, cast));
+        var enhance = new GuideStep("enhance", "武器を強化する", List.of(),
+            new GuideCondition(GuideConditionType.ORB_USED, null), null);
+        var fourth = new GuideEntry(3, GuideEntry.FOURTH_CHAPTER_ID, "beginner", 40, "武器を強化しよう",
+            null, null, List.of(enhance));
         when(guide.getById(second.id())).thenReturn(second);
         when(guide.getById(third.id())).thenReturn(third);
+        when(guide.getById(fourth.id())).thenReturn(fourth);
+        when(guide.nextIncompleteStep(account, fourth)).thenReturn(enhance);
         when(guide.nextIncompleteStep(account, second)).thenReturn(report);
         when(guide.nextIncompleteStep(account, third)).thenReturn(cast);
         when(guide.completedStepCount(account, third)).thenReturn(2);
@@ -84,6 +90,9 @@ class GuideChapterHudTest {
 
             when(guide.nextIncompleteStep(account, third)).thenReturn(null);
             assertEquals(Component.empty(), renderer.getValue().apply(player));
+            when(guide.isFourthChapterUnlocked(account)).thenReturn(true);
+            var fourthHud = QuestHudGlyphs.render(QuestHudGlyphs.guideRows(4, fourth.title(), 0, 1, 1, enhance.text(), format), format);
+            assertEquals(fourthHud, renderer.getValue().apply(player));
         }
     }
 

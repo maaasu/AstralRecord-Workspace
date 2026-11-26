@@ -720,6 +720,23 @@ public class ItemService {
     }
 
     /**
+     * ロード済みの所有装備に指定アイテムと強化値の個体があるか確認します。
+     * @param accountId 装備の所有者
+     * @param itemId 装備のアイテム ID
+     * @param enhanceLevel 照合する強化値
+     * @return 一致する所有装備があれば true
+     */
+    public boolean hasLoadedEnhancedEquipment(@NotNull UUID accountId, @NotNull String itemId, int enhanceLevel) {
+        String ownerId = accountId.toString();
+        synchronized (equipmentStateMutex) {
+            return loadedEquipmentInstances.values().stream().anyMatch(instance ->
+                ownerId.equalsIgnoreCase(instance.getAccountId())
+                    && itemId.equals(instance.getItemId())
+                    && instance.getEnhanceLevel() == enhanceLevel);
+        }
+    }
+
+    /**
      * APIを待たずに確定した装備状態をキャッシュへ反映します。
      * <p>
      * 完全スナップショット保存の対象として記録します。耐久だけの変更も同じdirty集合で

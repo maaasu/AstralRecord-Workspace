@@ -184,6 +184,11 @@ public class PlayerHudService {
                 chapter = guideService.getById(GuideEntry.THIRD_CHAPTER_ID);
                 step = chapter == null ? null : guideService.nextIncompleteStep(account, chapter);
             }
+            if (step == null && guideService.isFourthChapterUnlocked(account)) {
+                chapterNumber = 4;
+                chapter = guideService.getById(GuideEntry.FOURTH_CHAPTER_ID);
+                step = chapter == null ? null : guideService.nextIncompleteStep(account, chapter);
+            }
             if (step == null) {
                 return guideService.isInitialGuideOpened(account) ? List.of() : List.of(guideCommandRow());
             }

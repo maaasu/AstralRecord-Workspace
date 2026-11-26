@@ -242,7 +242,7 @@ class GuideCompletionRewardServiceTest {
             when(guideService.isProgressLoaded(accountId)).thenReturn(true);
             when(guideService.getAll()).thenReturn(List.of(guides));
             for (GuideEntry guide : guides) {
-                when(guideService.isGuideCompleted(accountId, guide)).thenReturn(true);
+                when(guideService.isRewardGuideComplete(accountId, guide)).thenReturn(guide.rewards().configured());
                 when(repository.claim(accountId, guide.id(), userId, REWARDS)).thenReturn(receipt(guide));
             }
         }

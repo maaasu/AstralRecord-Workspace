@@ -266,21 +266,22 @@ public class MenuOpenEventHandler extends AbstractEventHandler
                 scheduleCraftShortcutRender(player);
                 applyHotbarShortcutMode(player, event.getInventory(), event.getView().getType());
                 menuGuiTransitionService.applyPlayerInventoryDummy(player, event.getInventory(), event.getView().getType());
-                refreshThirdChapterAfterOpen(player, event.getInventory());
+                refreshChapterDetailAfterOpen(player, event.getInventory());
             }
         }, LogId.E_5600, event.getPlayer().getName());
     }
 
     /**
-     * 戻る履歴から古い第3章詳細を開いた場合、現在の手順を表示します。
+     * 戻る履歴から古い第3章以降の詳細を開いた場合、現在の手順を表示します。
      * @param player 表示対象プレイヤー
      * @param inventory 表示イベントを受け取ったインベントリ
      */
-    private void refreshThirdChapterAfterOpen(@NotNull Player player, @NotNull Inventory inventory) {
+    private void refreshChapterDetailAfterOpen(@NotNull Player player, @NotNull Inventory inventory) {
         if (menuView.getMenuScreen(inventory) != MenuScreen.GUIDE) return;
         String contentId = menuView.getContentId(inventory);
-        if (DetailChapter.fromContentId(contentId) != DetailChapter.THIRD
-            || menuView.isChapterDetailCurrent(player, DetailChapter.THIRD, contentId)) return;
+        DetailChapter chapter = DetailChapter.fromContentId(contentId);
+        if ((chapter != DetailChapter.THIRD && chapter != DetailChapter.FOURTH)
+            || menuView.isChapterDetailCurrent(player, chapter, contentId)) return;
         AstPlayer session = AstPlayerCache.get(player);
         if (session == null) return;
         UUID accountId = session.getAccount().getUuid();
@@ -289,8 +290,8 @@ public class MenuOpenEventHandler extends AbstractEventHandler
                 || !accountId.equals(session.getAccount().getUuid())
                 || player.getOpenInventory().getTopInventory() != inventory
                 || GuiOpenSupport.hasPendingTransition(player.getUniqueId())
-                || menuView.isChapterDetailCurrent(player, DetailChapter.THIRD, contentId)) return;
-            switchGuiWithoutInventoryReload(player, () -> menuView.openChapterDetail(player, DetailChapter.THIRD));
+                || menuView.isChapterDetailCurrent(player, chapter, contentId)) return;
+            switchGuiWithoutInventoryReload(player, () -> menuView.openChapterDetail(player, chapter));
         });
     }
 
