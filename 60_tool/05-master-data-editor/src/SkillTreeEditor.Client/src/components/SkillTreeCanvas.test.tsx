@@ -91,6 +91,21 @@ function savedPositions() {
 }
 
 describe('SkillTreeCanvas', () => {
+  it('同じ相対座標のノードに重なりを表示し、片方だけを表示すると件数を隠す', async () => {
+    const initial = { ...structure, nodes: [structure.nodes[0], { ...structure.nodes[1], x: 0 }] }
+    render(<CanvasWithHistory initial={initial} nodeSize={32} />)
+    const first = await screen.findByTestId('rf__node-1000')
+    const second = screen.getByTestId('rf__node-1001')
+    expect(nodeCenter(first)).toEqual({ x: 0, z: 0 })
+    expect(nodeCenter(second)).toEqual(nodeCenter(first))
+    expect(within(first).getByText('重なり 2')).toBeInTheDocument()
+    expect(within(second).getByText('重なり 2')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '表示対象を変更' }))
+    await waitFor(() => expect(screen.queryByTestId('rf__node-1001')).not.toBeInTheDocument())
+    expect(within(screen.getByTestId('rf__node-1000')).queryByText('重なり 2')).not.toBeInTheDocument()
+  })
+
   it('複数ドラッグで1ブロックの差分を両方に適用し、Undoで元のX/Zへ戻す', async () => {
     const initial = { ...structure, nodes: [structure.nodes[0], { ...structure.nodes[1], x: 6.1 }] }
     render(<CanvasWithHistory initial={initial} nodeSize={32} />)

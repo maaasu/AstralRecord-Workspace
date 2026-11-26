@@ -18,11 +18,6 @@ public record SkillTreePosition(
         double y,
         double z
 ) {
-    @NotNull
-    public String locationKey() {
-        return worldName + ":" + x + ":" + y + ":" + z;
-    }
-
     @Nullable
     public Location toLocation() {
         World world = Bukkit.getWorld(worldName);

@@ -21,7 +21,7 @@ public record SkillTreePluginConfig(
         @NotNull Center center
 ) {
     public static final String DEFAULT_WORLD_NAME = "plugins/AstralRecord/worlds/hub/skill_tree";
-    public static final String DEFAULT_STRUCTURE_ID = "starter";
+    public static final String DEFAULT_STRUCTURE_ID = "astral";
     public static final Center DEFAULT_CENTER = new Center(1000, 65, 1000);
 
     public SkillTreePluginConfig {

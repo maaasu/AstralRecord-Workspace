@@ -7,19 +7,27 @@ const node: NodeMaster = { $schema: '', schemaVersion: 1, nodeId: '1001', name: 
 const structure: StructureDocument = { $schema: '', schemaVersion: 1, structureId: 'main', name: 'メイン', rootNodeId: '1000', nodes: [{ nodeId: '1000', x: 0, y: 0, z: 0 }], edges: [] }
 afterEach(() => vi.restoreAllMocks())
 
-it('rejects occupied coordinates and submits exact tenth-block coordinates', () => {
+it('submits exact tenth-block coordinates', () => {
   const place = vi.fn().mockReturnValue(true)
   const close = vi.fn()
   render(<NodePlacementDialog node={node} structure={structure} disabled={false} onPlace={place} onClose={close} onDirtyChange={vi.fn()} />)
   expect(screen.getByLabelText('配置先 X')).toHaveValue('2')
-  fireEvent.change(screen.getByLabelText('配置先 X'), { target: { value: '0' } })
-  expect(screen.getByRole('button', { name: '構造へ配置' })).toBeDisabled()
-  expect(screen.getByRole('alert')).toHaveTextContent('同じ座標')
   fireEvent.change(screen.getByLabelText('配置先 X'), { target: { value: '-1.2' } })
   fireEvent.change(screen.getByLabelText('配置先 Y'), { target: { value: '2147483647' } })
   fireEvent.change(screen.getByLabelText('配置先 Z'), { target: { value: '-2147483648' } })
   fireEvent.click(screen.getByRole('button', { name: '構造へ配置' }))
   expect(place).toHaveBeenCalledExactlyOnceWith({ nodeId: '1001', x: -1.2, y: 2147483647, z: -2147483648 })
+  expect(close).toHaveBeenCalledOnce()
+})
+
+it('submits the coordinates of an already placed node', () => {
+  const place = vi.fn().mockReturnValue(true)
+  const close = vi.fn()
+  render(<NodePlacementDialog node={node} structure={structure} disabled={false} onPlace={place} onClose={close} onDirtyChange={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText('配置先 X'), { target: { value: '0' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '構造へ配置' }))
+  expect(place).toHaveBeenCalledExactlyOnceWith({ nodeId: '1001', x: 0, y: 0, z: 0 })
   expect(close).toHaveBeenCalledOnce()
 })
 

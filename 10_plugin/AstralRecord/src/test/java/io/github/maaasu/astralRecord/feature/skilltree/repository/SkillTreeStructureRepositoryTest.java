@@ -1,6 +1,7 @@
 package io.github.maaasu.astralRecord.feature.skilltree.repository;
 
 import io.github.maaasu.astralRecord.feature.skilltree.config.SkillTreePluginConfig;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePosition;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseSnapshot;
 import org.junit.jupiter.api.Test;
 
@@ -66,20 +67,27 @@ class SkillTreeStructureRepositoryTest {
     }
 
     /**
-     * 重複node座標をstructure load失敗にする。
+     * 同じ相対座標に配置された別々のノードを、両方読み込めます。
      */
     @Test
-    void rejectsDuplicateCoordinates() {
-        assertInvalid(
+    void loadsBothNodesAtTheSameCoordinates() {
+        writeStructure(structureJson(
+                "1000",
                 """
                         [
                           {"nodeId": "1000", "x": 0, "y": 0, "z": 0},
                           {"nodeId": "1001", "x": 0, "y": 0, "z": 0}
                         ]
                         """,
-                "[{\"sourceNodeId\": \"1000\", \"targetNodeId\": \"1001\"}]",
-                "duplicate node coordinate"
-        );
+                "[{\"sourceNodeId\": \"1000\", \"targetNodeId\": \"1001\"}]"
+        ));
+
+        var snapshot = repository().load(config());
+
+        assertEquals(List.of(
+                new SkillTreePosition("1000", "skill_tree", 100, 64, -20),
+                new SkillTreePosition("1001", "skill_tree", 100, 64, -20)
+        ), snapshot.positions());
     }
 
     /**

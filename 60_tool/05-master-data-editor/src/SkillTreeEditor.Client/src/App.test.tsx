@@ -59,7 +59,7 @@ describe('画面の保存元の版', () => {
     expect(editorApi.saveStructure).not.toHaveBeenCalled()
   })
 
-  it('一覧から座標配置し、幅変更でもInspector入力を保持して構造の履歴へ記録する', async () => {
+  it('一覧から同じ座標へ配置し、幅変更でもInspector入力を保持して構造の履歴へ記録する', async () => {
     const next = { ...node, nodeId: '1001', name: '追加ノード' }
     vi.mocked(editorApi.listNodes).mockResolvedValue([{ fileName: '1000.json', content: node, revision: 'first' }, { fileName: '1001.json', content: next, revision: 'second' }])
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -69,12 +69,12 @@ describe('画面の保存元の版', () => {
       fireEvent.click(screen.getByRole('button', { name: '最初のノードを選択' }))
       fireEvent.change(screen.getByLabelText('名前'), { target: { value: '保持する下書き' } })
       fireEvent.click(screen.getByRole('button', { name: 'ノード #1001 を座標配置' }))
-      fireEvent.change(screen.getByLabelText('配置先 X'), { target: { value: '3.1' } })
+      fireEvent.change(screen.getByLabelText('配置先 X'), { target: { value: '0' } })
       vi.stubGlobal('innerWidth', 1400)
       fireEvent(window, new Event('resize'))
-      expect(screen.getByLabelText('配置先 X')).toHaveValue('3.1')
+      expect(screen.getByLabelText('配置先 X')).toHaveValue('0')
       fireEvent.click(screen.getByRole('button', { name: '構造へ配置' }))
-      expect(screen.getByLabelText('構造の配置')).toHaveTextContent('"nodeId":"1001","x":3.1,"y":0,"z":0')
+      expect(screen.getByLabelText('構造の配置')).toHaveTextContent('"nodeId":"1001","x":0,"y":0,"z":0')
       expect(screen.getByLabelText('名前')).toHaveValue('保持する下書き')
       expect(confirm).not.toHaveBeenCalled()
       expect(editorApi.saveStructure).not.toHaveBeenCalled()

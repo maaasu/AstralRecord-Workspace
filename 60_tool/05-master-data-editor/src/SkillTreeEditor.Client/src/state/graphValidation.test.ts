@@ -17,8 +17,14 @@ const structure = (overrides: Partial<StructureDocument> = {}): StructureDocumen
 })
 
 describe('validateGraph', () => {
-  it('accepts a connected graph', () => {
-    expect(validateGraph(structure(), new Set(['1000', '1001']))).toEqual([])
+  it('accepts a connected graph with coincident nodes', () => {
+    const value = structure({
+      nodes: [
+        { nodeId: '1000', x: 0, y: 0, z: 0 },
+        { nodeId: '1001', x: 0, y: 0, z: 0 },
+      ],
+    })
+    expect(validateGraph(value, new Set(['1000', '1001']))).toEqual([])
   })
 
   it('detects duplicate undirected edges and unreachable nodes', () => {

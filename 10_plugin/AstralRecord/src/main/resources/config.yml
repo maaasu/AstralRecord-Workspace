@@ -40,7 +40,7 @@ playerJoin:
 
 skilltree:
   worldName: "plugins/AstralRecord/worlds/hub/skill_tree"
-  structureId: "starter"
+  structureId: "astral"
   center:
     x: 1000
     y: 65

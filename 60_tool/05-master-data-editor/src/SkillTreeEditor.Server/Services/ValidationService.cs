@@ -340,7 +340,6 @@ public sealed class ValidationService(
         }
 
         var placementIds = new HashSet<string>(StringComparer.Ordinal);
-        var coordinateKeys = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < placements.Count; index++)
         {
             if (placements[index] is not JsonObject placement)
@@ -369,10 +368,6 @@ public sealed class ValidationService(
                 report.AddError("COORDINATE_INVALID", "x・y・z は32ビットの座標範囲内で、0.1ブロック刻みの数値を指定してください。", fileName, $"/nodes/{index}");
                 continue;
             }
-
-            var coordinateKey = string.Join("|", x.Value.ToString("R", CultureInfo.InvariantCulture), y.Value.ToString("R", CultureInfo.InvariantCulture), z.Value.ToString("R", CultureInfo.InvariantCulture));
-            if (!coordinateKeys.Add(coordinateKey))
-                report.AddError("DUPLICATE_COORDINATE", $"座標 ({x}, {y}, {z}) が重複しています。", fileName, $"/nodes/{index}");
 
             if (displaySettings is not null
                 && string.Equals(displaySettings.StructureId, structureId, StringComparison.Ordinal)

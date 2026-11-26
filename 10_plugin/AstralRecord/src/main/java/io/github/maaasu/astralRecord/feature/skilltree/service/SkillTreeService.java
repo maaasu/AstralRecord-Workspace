@@ -3136,7 +3136,8 @@ public class SkillTreeService {
 
     /**
      * 入力イベントが直接示すノード hitbox を優先し、視線上のスキルツリー位置を返します。
-     * Interaction entity に紐づく位置は、イベント自体を命中根拠として再 ray trace せず解決します。
+     * 有効な Interaction entity に紐づく表示中のノードは、イベント自体を命中根拠として解決します。
+     * entity が無効、位置が未登録、またはノードが非表示の場合は、視線上の表示中ノードを判定します。
      * スキルツリーはバリア等の遮蔽ブロック越しに操作するため、遮蔽距離では候補を除外しません。
      *
      * @param snapshot 判定対象の入力 snapshot
@@ -3148,14 +3149,15 @@ public class SkillTreeService {
     ) {
         Entity targetEntity = snapshot.targetEntity();
         if (targetEntity instanceof Interaction
+                && targetEntity.isValid()
                 && targetEntity.getScoreboardTags().contains(NODE_INTERACTION_TAG)) {
             String nodeId = targetEntity.getPersistentDataContainer().get(
                     nodeInteractionKey,
                     PersistentDataType.STRING
             );
             SkillTreePosition position = nodeId == null ? null : positionsByNodeId.get(nodeId);
-            if (position == null || !targetEntity.isValid() || !isNodeVisibleToPlayer(snapshot.player(), nodeId)) {
-                return Optional.empty();
+            if (position == null || !isNodeVisibleToPlayer(snapshot.player(), nodeId)) {
+                return findTargetedPositionHit(snapshot.player(), snapshot.ray());
             }
             Double hitDistance = snapshot.hitDistance(targetEntity);
             if (hitDistance == null) {

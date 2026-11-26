@@ -754,8 +754,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
       />
 
       {placementNode && <NodePlacementDialog key={`${selectedStructureId}-${placementNode.nodeId}`} node={placementNode} structure={currentStructure} disabled={saving || !inspectorInputValid} onDirtyChange={setPlacementDirty} onClose={() => setPlacementNode(null)} onPlace={(placement) => {
-        if (saving || !inspectorInputValid || !selectedStructureId || !nodes.some((node) => node.nodeId === placement.nodeId) || placedIds.has(placement.nodeId)
-          || currentStructure.nodes.some((node) => node.x === placement.x && node.y === placement.y && node.z === placement.z)) return false
+        if (saving || !inspectorInputValid || !selectedStructureId || !nodes.some((node) => node.nodeId === placement.nodeId) || placedIds.has(placement.nodeId)) return false
         history.record({ ...currentStructure, rootNodeId: currentStructure.rootNodeId || placement.nodeId, nodes: [...currentStructure.nodes, placement] })
         setNotice(`ノード #${placement.nodeId} を配置しました。キャンバスで接続や位置を調整できます。`)
         return true
