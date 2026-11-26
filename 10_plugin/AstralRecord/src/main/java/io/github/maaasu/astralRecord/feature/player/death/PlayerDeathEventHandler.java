@@ -11,6 +11,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.jetbrains.annotations.NotNull;
 
@@ -49,6 +50,20 @@ public final class PlayerDeathEventHandler extends AbstractEventHandler {
                 deathService.startDeath(astPlayer, event.getEntity().getLocation());
             }
         }, LogId.E_3002, "player_death:" + event.getEntity().getName());
+    }
+
+    /**
+     * Bukkit の死亡リスポーン時にもドッジチャージを補充します。
+     *
+     * @param event プレイヤーリスポーンイベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerRespawn(@NotNull PlayerRespawnEvent event) {
+        if (event.getRespawnReason() != PlayerRespawnEvent.RespawnReason.DEATH) {
+            return;
+        }
+        runSafely(() -> deathService.handleRespawn(event.getPlayer()), LogId.E_3002,
+            "death_respawn:" + event.getPlayer().getName());
     }
 
     /**

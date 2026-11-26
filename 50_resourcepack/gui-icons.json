@@ -1254,6 +1254,12 @@
       "role": "setting_screen_hud",
       "base_item": "minecraft:comparator",
       "custom_model_data": 910209
+    },
+    {
+      "id": "gui_setting_dodge_charge_feather",
+      "role": "setting_dodge_charge",
+      "base_item": "minecraft:feather",
+      "custom_model_data": 910210
     }
   ]
 }

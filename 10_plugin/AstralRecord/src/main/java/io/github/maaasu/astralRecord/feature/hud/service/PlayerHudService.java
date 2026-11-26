@@ -7,6 +7,7 @@ import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.feature.skill.model.ActionRingCooldownEntry;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillCooldownHudEntry;
+import io.github.maaasu.astralRecord.feature.hud.view.DodgeChargeGlyphs;
 import io.github.maaasu.astralRecord.feature.hud.view.PlayerHudView;
 import io.github.maaasu.astralRecord.feature.hud.view.QuestHudGlyphs;
 import io.github.maaasu.astralRecord.feature.quest.service.QuestService;
@@ -296,6 +297,24 @@ public class PlayerHudService {
         this.skillTreeService = skillTreeService;
         this.resourcePackService = resourcePackService;
         this.playerHudView = new PlayerHudView(resourcePackService);
+        this.playerHudView.setDodgeChargeRenderer(this::dodgeChargeHud);
+    }
+
+    /**
+     * @param connection 現在の表示先接続
+     * @return Java版で対応パックを適用し、ゲーム処理と設定が有効な場合のチャージ表示
+     */
+    private @Nullable DodgeChargeGlyphs.Display dodgeChargeHud(Player connection) {
+        if (!resourcePackService.hasJavaDodgeChargesHud(connection.getUniqueId())) return null;
+        AstPlayer player = AstPlayerCache.get(connection);
+        if (player == null || player.isBedrock() || !connection.isOnline() || connection.isDead()
+                || !player.getAccount().getMode().shouldProcessGameplay()
+                || !playerSettingService.isDodgeChargeDisplayEnabled(player.getUser().getUuid())) {
+            return null;
+        }
+        long nowMs = System.currentTimeMillis();
+        return DodgeChargeGlyphs.render(player.getDodgeCharges().snapshot(nowMs), nowMs, connection.getMainHand(),
+                !connection.getInventory().getItemInOffHand().isEmpty());
     }
 
     public void setCombatDpsTrackerService(@NotNull CombatDpsTrackerService combatDpsTrackerService) {
@@ -407,10 +426,19 @@ public class PlayerHudService {
      * @param astPlayer 対象プレイヤー
      */
     public void restoreStatusActionBar(AstPlayer astPlayer) {
+        clearActionBarOverride(astPlayer);
+        refreshActionBar(astPlayer);
+    }
+
+    /**
+     * 一時表示の期限と更新タスクを解除します。呼び出し元は状態更新後に再描画します。
+     *
+     * @param astPlayer 対象プレイヤー
+     */
+    public void clearActionBarOverride(AstPlayer astPlayer) {
         cancelActionBarOverrideTask(astPlayer.getBukkit().getUniqueId());
         astPlayer.setSneakDodgeWindowExpiresAtMs(0L);
         astPlayer.setWallClingExpiresAtMs(0L);
-        refreshActionBar(astPlayer);
     }
 
     /**
@@ -681,7 +709,7 @@ public class PlayerHudService {
         Player player = astPlayer.getBukkit();
         UUID playerId = player.getUniqueId();
         if (astPlayer.isBedrock() || !resourcePackService.hasJavaHudV4(playerId)) {
-            clearJavaHud(player);
+            clearJavaProfileHud(player);
             return false;
         }
 
@@ -689,7 +717,7 @@ public class PlayerHudService {
                 classLevel, classLevelMax, classProgress, showPoints, classPoints, passivePoints,
                 resourcePackService.hasJavaHudV6(playerId));
         if (profile == null) {
-            clearJavaHud(player);
+            clearJavaProfileHud(player);
             return false;
         }
         playerHudView.setJavaProfile(playerId, profile);
@@ -697,16 +725,30 @@ public class PlayerHudService {
     }
 
     /**
-     * 退出、復旧、モードやワールドの切替で個人情報と現在地HUDを解除します。
+     * 退出、復旧、モードやワールドの切替で個人情報・現在地・ドッジチャージHUDを解除します。
      * @param player 表示対象
      */
     public void clearJavaHud(@NotNull Player player) {
-        UUID playerId = player.getUniqueId();
-        boolean hadProfile = playerHudView.setJavaProfile(playerId, null);
-        boolean hadLocation = playerHudView.clearJavaLocationHud(playerId);
-        if ((hadProfile || hadLocation) && player.isOnline()) {
+        playerHudView.clearComposedActionBar(player, clearJavaProfileLayers(player.getUniqueId()));
+    }
+
+    /**
+     * @param player 個人情報と現在地の表示を終了する接続
+     */
+    private void clearJavaProfileHud(Player player) {
+        if (clearJavaProfileLayers(player.getUniqueId()) && player.isOnline()) {
             playerHudView.sendComposedActionBar(player, Component.empty());
         }
+    }
+
+    /**
+     * @param playerId 表示先の接続UUID
+     * @return 個人情報または現在地のレイヤーを解除した場合はtrue
+     */
+    private boolean clearJavaProfileLayers(UUID playerId) {
+        boolean hadProfile = playerHudView.setJavaProfile(playerId, null);
+        boolean hadLocation = playerHudView.clearJavaLocationHud(playerId);
+        return hadProfile || hadLocation;
     }
 
     /**

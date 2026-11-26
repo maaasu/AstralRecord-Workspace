@@ -91,7 +91,8 @@ public final class PlayerSettingGui extends BaseMenuScreenView {
         )),
         new SettingGroup(19, Material.CYAN_BANNER, NamedTextColor.AQUA, PlayerSettingMsgId.P_6821, List.of(
             new SettingItem(21, PlayerSettingKey.WORLD_NAME_DISPLAY, Material.FILLED_MAP, "setting_world_name"),
-            new SettingItem(22, PlayerSettingKey.AREA_NAME_DISPLAY, Material.COMPASS, "setting_area_name")
+            new SettingItem(22, PlayerSettingKey.AREA_NAME_DISPLAY, Material.COMPASS, "setting_area_name"),
+            new SettingItem(23, PlayerSettingKey.DODGE_CHARGE_DISPLAY, Material.FEATHER, "setting_dodge_charge")
         )),
         new SettingGroup(28, Material.YELLOW_BANNER, NamedTextColor.YELLOW, PlayerSettingMsgId.P_6822, List.of(
             new SettingItem(30, PlayerSettingKey.MSPT_DISPLAY, Material.CLOCK, "setting_performance"),

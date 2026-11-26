@@ -434,6 +434,7 @@ function Publish-ResourcePacks {
     $profileHud = $null
     $questTrackingHud = $null
     $actionRingCooldownHud = $null
+    $dodgeChargesHud = $null
     $locationHud = $null
     $fishingRodTip = $null
     $wideCombatMeter = $null
@@ -795,6 +796,36 @@ function Publish-ResourcePacks {
                 }
             }
         }
+        $dodgeHudEntry = $archive.GetEntry('dodge-charges-hud-version.txt')
+        if ($null -ne $dodgeHudEntry) {
+            if ($dodgeHudEntry.Length -ne 1) { throw 'Invalid dodge charges HUD version marker.' }
+            $reader = [IO.StreamReader]::new($dodgeHudEntry.Open())
+            try { $dodgeChargesHud = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($dodgeChargesHud -cnotin @('1', '2')) { throw 'Unsupported dodge charges HUD version.' }
+            foreach ($asset in @(
+                'assets/astralrecord/font/dodge_charges.json'
+                'assets/astralrecord/textures/font/dodge_charges.png'
+            )) {
+                $entry = $archive.GetEntry($asset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing dodge charges HUD asset: $asset" }
+            }
+            foreach ($asset in @(
+                'assets/minecraft/shaders/core/rendertype_text.vsh'
+                'quest_hud_84/assets/minecraft/shaders/core/rendertype_text.vsh'
+                'quest_hud_88/assets/minecraft/shaders/core/text.vsh'
+                'quest_hud_97/assets/minecraft/shaders/core/text.vsh'
+            )) {
+                $entry = $archive.GetEntry($asset)
+                if ($null -eq $entry) { throw "Missing dodge charges HUD shader: $asset" }
+                $reader = [IO.StreamReader]::new($entry.Open())
+                try { $shader = $reader.ReadToEnd() }
+                finally { $reader.Dispose() }
+                if (!$shader.Contains("// BEGIN ASTRALRECORD DODGE CHARGES HUD V$dodgeChargesHud")) {
+                    throw "Missing dodge charges HUD shader block: $asset"
+                }
+            }
+        }
         $locationEntry = $archive.GetEntry('location-hud-version.txt')
         if ($null -ne $locationEntry) {
             if ($locationEntry.Length -ne 1) { throw 'Invalid Location HUD version marker.' }
@@ -1115,6 +1146,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $actionRingCooldownHud) {
         $javaManifest.actionRingCooldownHud = $actionRingCooldownHud
+    }
+    if ($null -ne $dodgeChargesHud) {
+        $javaManifest.dodgeChargesHud = $dodgeChargesHud
     }
     if ($null -ne $fishingRodTip) {
         $javaManifest.fishingRodTip = $fishingRodTip

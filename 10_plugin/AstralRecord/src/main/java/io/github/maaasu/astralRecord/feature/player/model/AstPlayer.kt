@@ -148,6 +148,9 @@ data class AstPlayer(
      */
     var isDodging: Boolean = false
 
+    /** このセッションで共有するドッジチャージ。サーバーのメインスレッドで操作する。 */
+    val dodgeCharges = DodgeCharges()
+
     /** スキル詠唱が終了する予定時刻（System.currentTimeMillis ベース）。 */
     var skillCastingUntilMs: Long = 0L
 

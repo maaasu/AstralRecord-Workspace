@@ -1,0 +1,19 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        "\ue127": -13
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "astralrecord:font/dodge_charges.png",
+      "height": 12,
+      "ascent": -4096,
+      "chars": [
+        "\ue120\ue121\ue122\ue123\ue124\ue125\ue126"
+      ]
+    }
+  ]
+}

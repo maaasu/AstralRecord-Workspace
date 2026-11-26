@@ -236,6 +236,14 @@ public final class PlayerSettingService {
         return cachedBooleanSetting(userId, PlayerSettingKey.QUEST_HUD_DISPLAY, true);
     }
 
+    /**
+     * @param userId 設定を所有するユーザーUUID
+     * @return ロード済み設定でドッジチャージを表示する場合はtrue。未設定ならtrue
+     */
+    public boolean isDodgeChargeDisplayEnabled(@NotNull UUID userId) {
+        return isHudDisplayEnabled(userId, PlayerSettingKey.DODGE_CHARGE_DISPLAY);
+    }
+
     /** 次のステップの自動表示を有効にしているか、ユーザーの設定キャッシュから返します。 */
     public boolean isGuideDisplayEnabled(@NotNull UUID userId) {
         return isHudDisplayEnabled(userId, PlayerSettingKey.GUIDE_DISPLAY);

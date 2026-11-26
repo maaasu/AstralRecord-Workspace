@@ -59,6 +59,28 @@ class ResourcePackRepositoryTest {
         assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).challengeEntry());
     }
 
+    /** パック非対応とみなす型・版を確認し、対応するJava宣言だけで表示を許可します。 */
+    @Test
+    void onlyExactJavaCapabilityEnablesDodgeChargesHud() throws IOException {
+        JsonObject javaPack = new JsonObject();
+        javaPack.addProperty("sha1", "0123456789abcdef0123456789abcdef01234567");
+        JsonObject bedrock = new JsonObject();
+        bedrock.addProperty("dodgeChargesHud", "2");
+        JsonObject manifest = new JsonObject();
+        manifest.add("java", javaPack);
+        manifest.add("bedrock", bedrock);
+
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dodgeChargesHud());
+        javaPack.add("dodgeChargesHud", JsonNull.INSTANCE);
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dodgeChargesHud());
+        javaPack.addProperty("dodgeChargesHud", 2);
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dodgeChargesHud());
+        javaPack.addProperty("dodgeChargesHud", "1");
+        assertFalse(ResourcePackRepository.parseJavaPack(manifest.toString()).dodgeChargesHud());
+        javaPack.addProperty("dodgeChargesHud", "2");
+        assertTrue(ResourcePackRepository.parseJavaPack(manifest.toString()).dodgeChargesHud());
+    }
+
     @Test
     void recognizesOnlySupportedStringVersionsOfLocationHud() {
         assertEquals(0, ResourcePackRepository.locationHudVersion(null));

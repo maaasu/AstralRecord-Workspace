@@ -208,6 +208,12 @@ public class StatusService {
         }
 
         player.setStatusSnapshot(merged);
+        double dodgeCount = merged.getMaxValue(StatusType.DODGE_COUNT);
+        if (previous.getValues().isEmpty()) {
+            player.getDodgeCharges().reset(dodgeCount);
+        } else {
+            player.getDodgeCharges().updateMaximum(dodgeCount, System.currentTimeMillis());
+        }
         double maxShield = merged.getMaxValue(StatusType.MAX_SHIELD);
         double previousMaxShield = previous.getMaxValue(StatusType.MAX_SHIELD);
         if (!shieldActivationEnabled) {

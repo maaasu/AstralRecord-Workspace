@@ -8,6 +8,7 @@ import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.status.model.HealthRecoveryContext;
+import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.feature.world.service.WorldService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
@@ -359,6 +360,18 @@ public final class PlayerDeathService {
         showCountdownTitle(player, state.remainingSeconds(System.currentTimeMillis()));
     }
 
+    /**
+     * Bukkit の死亡リスポーンを完了したプレイヤーのドッジチャージを補充します。
+     *
+     * @param player リスポーンした Bukkit プレイヤー
+     */
+    public void handleRespawn(@NotNull Player player) {
+        AstPlayer astPlayer = AstPlayerCache.get(player);
+        if (astPlayer != null) {
+            astPlayer.getDodgeCharges().reset(statusService.getStatus(astPlayer).getMaxValue(StatusType.DODGE_COUNT));
+        }
+    }
+
     private void finishDeath(@NotNull Player player, @NotNull DeathState state) {
         completeDeath(player, state, true);
     }
@@ -373,7 +386,8 @@ public final class PlayerDeathService {
         }
         destroyVisuals(state);
         setPlayerInvulnerable(player, false);
-        statusService.restoreAll(astPlayer, HealthRecoveryContext.self("死亡復帰"));
+        var restored = statusService.restoreAll(astPlayer, HealthRecoveryContext.self("死亡復帰"));
+        astPlayer.getDodgeCharges().reset(restored.getMaxValue(StatusType.DODGE_COUNT));
         showToOtherPlayers(player);
         player.resetTitle();
         if (!runRecovery) {

@@ -100,6 +100,7 @@ enum class StatusType(
     HP_REGEN("HP_REGEN", "HP回復力", "時間経過などでHPを回復する量。", Category.UTILITY, "", 1, true),
     MP_REGEN("MP_REGEN", "MP回復力", "時間経過などでMPを回復する量。", Category.UTILITY, "", 1, true),
     ENERGY_REGEN("ENERGY_REGEN", "ENG回復力", "時間経過などでENGを回復する量。", Category.UTILITY, "", 0, true),
+    DODGE_COUNT("DODGE_COUNT", "ドッジ回数", "ドッジを連続で使える追加回数。1以上でドッジをその回数分スタックできる。", Category.UTILITY, "", 0, false),
     MOVEMENT_SPEED("MOVEMENT_SPEED", "移動速度", "フィールド上を移動する速さ。", Category.UTILITY, "", 0, true),
     MOVEMENT_SPEED_CAP("MOVEMENT_SPEED_CAP", "移動速度上限", "通常状態で適用できる移動速度の上限。", Category.UTILITY, "", 0, false),
     CONSUMABLE_USE_MOVEMENT_ALLOWANCE("CONSUMABLE_USE_MOVEMENT_ALLOWANCE", "消耗品使用時移動許容距離", "消耗品の使用待機中にキャンセルされず移動できる距離。1ポイントにつき1ブロック。0の場合は従来どおり0.2ブロックを超える移動でキャンセルされる。", Category.UTILITY, "ブロック", 1, false),

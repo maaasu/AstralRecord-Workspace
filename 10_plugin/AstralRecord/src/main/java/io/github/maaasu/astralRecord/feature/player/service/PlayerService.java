@@ -13,6 +13,7 @@ import io.github.maaasu.astralRecord.feature.player.GameModeChangeGuard;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.player.save.PlayerSaveCoordinator;
 import io.github.maaasu.astralRecord.feature.player.save.PlayerSaveTrigger;
+import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.feature.user.model.UserModel;
 import io.github.maaasu.astralRecord.feature.user.service.UserService;
@@ -302,7 +303,8 @@ public class PlayerService {
             } else if (isToolInventoryMode(joinAccount.getMode())) {
                 inventoryService.applyToolInventoryToGui(application.astPlayer);
             }
-            statusService.refreshStatus(application.astPlayer);
+            var refreshed = statusService.refreshStatus(application.astPlayer);
+            application.astPlayer.getDodgeCharges().reset(refreshed.getMaxValue(StatusType.DODGE_COUNT));
             return application;
         } catch (RuntimeException | Error failure) {
             rollbackPlayerJoin(application);
