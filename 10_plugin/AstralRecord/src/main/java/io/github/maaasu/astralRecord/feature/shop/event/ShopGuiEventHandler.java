@@ -16,6 +16,7 @@ import io.github.maaasu.astralRecord.feature.shop.model.ShopPurchasePreview;
 import io.github.maaasu.astralRecord.feature.shop.service.ShopService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.util.AsyncTaskUtil;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutClickSupport;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
 import org.bukkit.entity.Player;
@@ -190,8 +191,9 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
         if (handleHotbarShortcutClick(event, player)) {
             return;
         }
-        String shopId = shopGui.getShopId(event.getView().getTopInventory());
-        String entryId = shopGui.getEntryId(event.getView().getTopInventory());
+        var topInventory = event.getView().getTopInventory();
+        String shopId = shopGui.getShopId(topInventory);
+        String entryId = shopGui.getEntryId(topInventory);
         ShopDefinition shop = shopId == null ? null : shopService.findById(shopId);
         ShopEntry entry = shop == null || entryId == null ? null : shop.findEntry(entryId);
         var astPlayer = AstPlayerCache.get(player);
@@ -199,8 +201,8 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
             GuiSound.DENY.play(player);
             return;
         }
-        int quantity = shopGui.getQuantity(event.getView().getTopInventory());
-        int pageIndex = shopGui.getPageIndex(event.getView().getTopInventory());
+        int quantity = shopGui.getQuantity(topInventory);
+        int pageIndex = shopGui.getPageIndex(topInventory);
         var preview = shopService.preview(astPlayer, entry, quantity);
         if (event.getRawSlot() == ShopGui.CONFIRM_BACK_SLOT) {
             AstralRecord.getInstance().getGuiNavigationService().openPrevious(player);
@@ -238,15 +240,15 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
             GuiSound.DENY.play(player);
             return;
         }
-        var purchaseInventory = event.getView().getTopInventory();
-        shopGui.showPurchaseProcessing(purchaseInventory);
+        var purchasePage = BedrockMenuInventory.page(topInventory);
+        shopGui.showPurchaseProcessing(topInventory);
         try {
             shopService.purchase(astPlayer, entry, quantity).whenComplete((purchased, failure) ->
                 AsyncTaskUtil.runSyncEventually(AstralRecord.getInstance(), () -> {
                     purchasesInFlight.remove(playerId);
                     AstPlayer current = AstPlayerCache.get(player);
                     if (current == null || !player.isOnline()) return;
-                    boolean refreshConfirm = player.getOpenInventory().getTopInventory() == purchaseInventory;
+                    boolean refreshConfirm = BedrockMenuInventory.displayed(player, purchasePage) != null;
                     if (failure != null || !Boolean.TRUE.equals(purchased)) {
                         inventoryService.applyInventoriesToGui(current);
                         ShopPurchasePreview currentPreview = shopService.preview(current, entry, quantity);

@@ -2,6 +2,7 @@ package io.github.maaasu.astralRecord.feature.party.gui;
 
 import io.github.maaasu.astralRecord.feature.party.model.Party;
 import io.github.maaasu.astralRecord.feature.party.service.PartyService;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
@@ -63,11 +64,11 @@ public final class PartyRecruitmentSettingsGui {
     /**
      * 対象インベントリが募集設定GUIか判定します。
      *
-     * @param inventory 判定対象
+     * @param inventory 論理ページまたは表示中の上段
      * @return 募集設定GUIなら {@code true}
      */
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
     private void render(@NotNull Inventory inventory, @NotNull Party party) {
@@ -123,7 +124,7 @@ public final class PartyRecruitmentSettingsGui {
         ));
     }
 
-    private record Holder(@NotNull UUID viewerId) implements HotbarShortcutGuiHolder {
+    private record Holder(@NotNull UUID viewerId) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.IRON_CHAIN, "パーティー募集設定");

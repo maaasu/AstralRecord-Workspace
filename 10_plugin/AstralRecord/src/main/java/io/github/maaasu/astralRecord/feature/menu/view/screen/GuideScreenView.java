@@ -6,6 +6,7 @@ import io.github.maaasu.astralRecord.feature.guide.model.GuideStep;
 import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
 import io.github.maaasu.astralRecord.feature.item.view.ItemLoreReference;
 import io.github.maaasu.astralRecord.feature.menu.view.MenuInventoryHolder;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
@@ -215,7 +216,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
             inventory.setItem(guideIds.size(), chapterBook(i + 1, chapter, service, accountId, "選ぶと手順を表示"));
             guideIds.add(chapter.id());
         }
-        if (inventory.getHolder() instanceof MenuInventoryHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder) {
             holder.chapterGuideIds().clear();
             holder.chapterGuideIds().addAll(guideIds);
         }

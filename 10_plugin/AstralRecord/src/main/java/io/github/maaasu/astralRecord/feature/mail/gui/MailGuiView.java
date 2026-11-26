@@ -7,6 +7,7 @@ import io.github.maaasu.astralRecord.feature.item.service.RewardDisplayFormatter
 import io.github.maaasu.astralRecord.feature.mail.model.MailEntry;
 import io.github.maaasu.astralRecord.feature.mail.model.MailFilter;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.HeadTextureItemStackSupport;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
@@ -19,7 +20,6 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -71,25 +71,25 @@ public final class MailGuiView {
     }
 
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
     public int getPageIndex(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.pageIndex();
         }
         return 0;
     }
 
     public @NotNull MailFilter getFilter(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.filter();
         }
         return MailFilter.ALL;
     }
 
     public @NotNull List<MailEntry> getMails(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.mails();
         }
         return List.of();
@@ -209,7 +209,7 @@ public final class MailGuiView {
         int pageIndex,
         @NotNull MailFilter filter,
         @NotNull List<MailEntry> mails
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.CHEST, "メール");

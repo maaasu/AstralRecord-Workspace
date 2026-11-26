@@ -10,6 +10,8 @@ import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuPageChangeEvent;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutClickSupport;
 import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
@@ -39,7 +41,7 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
     private final AdventureRecordGui gui;
     private final AdventureRecordService adventureRecordService;
     private final InventoryService inventoryService;
-    private final Map<UUID, UUID> listRequestIds = new ConcurrentHashMap<>();
+    private final Map<UUID, ListRequest> listRequests = new ConcurrentHashMap<>();
 
     public AdventureRecordGuiEventHandler(
         @NotNull AdventureRecordGui gui,
@@ -61,6 +63,11 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
         openList(player, AdventureRecordListType.ALL, 0, Set.of(), false);
     }
 
+    /**
+     * 論理ページまたは表示中の上段が冒険記録画面かを判定します。
+     * @param inventory 判定対象。未指定の場合は null
+     * @return 冒険記録画面の場合は true
+     */
     public boolean isInventory(@Nullable Inventory inventory) {
         return gui.isInventory(inventory);
     }
@@ -119,6 +126,10 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
         }, LogId.E_5601, event.getWhoClicked().getName(), "adventure_record_gui_drag");
     }
 
+    /**
+     * 冒険記録のインベントリを閉じたとき、保留中の一覧要求を破棄し、ホットバーを元に戻します。
+     * @param event Bukkit のインベントリクローズイベント
+     */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInventoryClose(@NotNull InventoryCloseEvent event) {
         runSafely(() -> {
@@ -126,10 +137,21 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
                 return;
             }
             if (event.getPlayer() instanceof Player player) {
-                listRequestIds.remove(player.getUniqueId());
+                listRequests.remove(player.getUniqueId());
                 setHotbarShortcutMode(player, false);
             }
         }, LogId.E_5601, event.getPlayer().getName(), "adventure_record_gui_close");
+    }
+
+    /**
+     * 統合版で論理ページを離れたとき、そのページを起点とする一覧要求を破棄します。
+     * @param event 切替前と切替後のページを保持するイベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBedrockMenuPageChange(@NotNull BedrockMenuPageChangeEvent event) {
+        Inventory previousPage = event.getPreviousPage();
+        listRequests.computeIfPresent(event.getPlayer().getUniqueId(),
+            (ignored, request) -> request.sourcePage() == previousPage ? null : request);
     }
 
     private void handleMobListClick(@NotNull Player player, @NotNull Inventory inventory, int rawSlot) {
@@ -353,6 +375,14 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
         openList(player, listType, pageIndex, searchItemIds, true);
     }
 
+    /**
+     * 一覧を非同期に取得し、同じ起点ページからの最新要求である間だけ表示します。
+     * @param player 表示対象プレイヤー
+     * @param listType 表示する一覧の種別
+     * @param pageIndex 表示する0始まりのページ番号
+     * @param searchItemIds 検索条件に含めるアイテム ID
+     * @param playSelectSound 一覧要求時に選択音を鳴らす場合は true
+     */
     private void openList(
         @NotNull Player player,
         @NotNull AdventureRecordListType listType,
@@ -367,9 +397,9 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
         }
         UUID playerId = player.getUniqueId();
         UUID accountId = astPlayer.getAccount().getUuid();
-        Inventory sourceInventory = player.getOpenInventory().getTopInventory();
-        UUID requestId = UUID.randomUUID();
-        listRequestIds.put(playerId, requestId);
+        Inventory sourcePage = BedrockMenuInventory.page(player.getOpenInventory().getTopInventory());
+        ListRequest request = new ListRequest(sourcePage, UUID.randomUUID());
+        listRequests.put(playerId, request);
         if (playSelectSound) {
             GuiSound.SELECT.play(player);
         }
@@ -378,14 +408,14 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
             listType,
             searchItemIds,
             result -> {
-                if (!listRequestIds.remove(playerId, requestId)) {
+                if (!listRequests.remove(playerId, request)) {
                     return;
                 }
                 Player online = org.bukkit.Bukkit.getPlayer(playerId);
                 AstPlayer current = online == null ? null : AstPlayerCache.get(online);
                 if (online == null || !online.isOnline() || current == null
                     || !current.getAccount().getUuid().equals(accountId)
-                    || online.getOpenInventory().getTopInventory() != sourceInventory) {
+                    || BedrockMenuInventory.displayed(online, request.sourcePage()) == null) {
                     return;
                 }
                 gui.openMobList(
@@ -398,11 +428,15 @@ public class AdventureRecordGuiEventHandler extends AbstractEventHandler {
                 );
             },
             () -> {
-                if (listRequestIds.remove(playerId, requestId) && player.isOnline()) {
+                if (listRequests.remove(playerId, request) && player.isOnline()) {
                     GuiSound.DENY.play(player);
                 }
             }
         );
+    }
+
+    /** 一覧要求を識別し、再描画を開始した論理ページを保持します。 */
+    private record ListRequest(@NotNull Inventory sourcePage, @NotNull UUID id) {
     }
 
     private void setHotbarShortcutMode(@NotNull Player player, boolean enabled) {

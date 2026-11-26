@@ -7,6 +7,7 @@ import io.github.maaasu.astralRecord.feature.party.model.PartyInvite;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.party.service.PartyService;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import net.kyori.adventure.text.Component;
@@ -17,7 +18,6 @@ import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -70,12 +70,23 @@ public final class PartyGui extends BaseMenuScreenView {
         io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
     }
 
+    /**
+     * 論理ページまたは表示中の上段がパーティー画面かを判定します。
+     * @param inventory 判定対象。未指定の場合は null
+     * @return パーティー画面の場合は true
+     */
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
+    /**
+     * パーティー画面の選択枠に表示された招待元のリーダーを返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @param rawSlot 選択した表示枠
+     * @return 招待元プレイヤー ID。対応する招待がなければ null
+     */
     public @Nullable UUID getInviteLeaderId(@Nullable Inventory inventory, int rawSlot) {
-        if (!(inventory != null && inventory.getHolder() instanceof Holder holder)) {
+        if (!(inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder)) {
             return null;
         }
         for (int index = 0; index < INVITE_SLOTS.length && index < holder.inviteLeaderIds().size(); index++) {
@@ -98,8 +109,14 @@ public final class PartyGui extends BaseMenuScreenView {
         return false;
     }
 
+    /**
+     * パーティー画面の選択枠に表示されたメンバーを返します。
+     * @param inventory 論理ページまたは表示中の上段
+     * @param rawSlot 選択した表示枠
+     * @return メンバーのプレイヤー ID。対応するメンバーがいなければ null
+     */
     public @Nullable UUID getMemberId(@Nullable Inventory inventory, int rawSlot) {
-        if (!(inventory != null && inventory.getHolder() instanceof Holder holder)) {
+        if (!(inventory != null && BedrockMenuInventory.holder(inventory) instanceof Holder holder)) {
             return null;
         }
         if (rawSlot == LEADER_SLOT) {
@@ -274,7 +291,7 @@ public final class PartyGui extends BaseMenuScreenView {
         @NotNull UUID viewerId,
         @NotNull List<UUID> inviteLeaderIds,
         @NotNull List<UUID> partyMembers
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         private Holder {
             inviteLeaderIds = List.copyOf(inviteLeaderIds);
             partyMembers = List.copyOf(partyMembers);

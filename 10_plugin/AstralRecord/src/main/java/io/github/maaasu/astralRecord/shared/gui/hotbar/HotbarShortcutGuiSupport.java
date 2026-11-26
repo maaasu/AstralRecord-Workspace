@@ -1,5 +1,6 @@
 package io.github.maaasu.astralRecord.shared.gui.hotbar;
 
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.Nullable;
 
@@ -12,12 +13,12 @@ public final class HotbarShortcutGuiSupport {
     }
 
     /**
-     * 指定 inventory が共通ホットバーショートカット対象 GUI かを返します。
+     * 指定 inventory に表示されているページが共通ホットバーショートカット対象かを返します。
      *
      * @param inventory 判定対象 inventory
      * @return 対象 GUI の場合は true
      */
     public static boolean isManagedGui(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof HotbarShortcutGuiHolder;
+        return BedrockMenuInventory.holder(inventory) instanceof HotbarShortcutGuiHolder;
     }
 }

@@ -31,6 +31,7 @@ import io.github.maaasu.astralRecord.feature.menu.view.MenuIconFactory;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.BaseMenuScreenView;
 import io.github.maaasu.astralRecord.feature.world.service.WorldService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
@@ -248,7 +249,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @param goldAmount 対象アカウントの所持Gold
      * @param classDisplayName クラス表示名
      * @param classProgresses 全クラスの進行度
-     * @param onOpened 実際に開いたinventoryを受け取る表示完了処理
+     * @param onOpened 表示に成功した論理ページの inventory を受け取る処理
      */
     public void open(
         @NotNull Player viewer,
@@ -270,7 +271,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
     }
 
     public boolean isInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof Holder;
+        return BedrockMenuInventory.holder(inventory) instanceof Holder;
     }
 
     /**
@@ -280,7 +281,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return ステータス詳細 GUI の場合は {@code true}
      */
     public boolean isStatusDetailInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof StatusDetailHolder;
+        return BedrockMenuInventory.holder(inventory) instanceof StatusDetailHolder;
     }
 
     /**
@@ -290,7 +291,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return 統合スキル情報 GUI なら true
      */
     public boolean isSkillInfoInventory(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof SkillInfoHolder;
+        return BedrockMenuInventory.holder(inventory) instanceof SkillInfoHolder;
     }
 
     /**
@@ -300,7 +301,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return 対象プレイヤー ID。対象外なら null
      */
     public @Nullable UUID getSkillInfoTargetId(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof SkillInfoHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof SkillInfoHolder holder) {
             return holder.targetId();
         }
         return null;
@@ -313,7 +314,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return 表示種別。対象外なら null
      */
     public @Nullable SkillInfoView getSkillInfoView(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof SkillInfoHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof SkillInfoHolder holder) {
             return holder.view();
         }
         return null;
@@ -326,7 +327,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return ページ番号。対象外なら 0
      */
     public int getSkillListPageIndex(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof SkillInfoHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof SkillInfoHolder holder) {
             return holder.pageIndex();
         }
         return 0;
@@ -339,7 +340,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return 対象外なら 0、対象画面なら現在の先頭 index
      */
     public int getPassiveBindOffset(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof SkillInfoHolder holder
+        return BedrockMenuInventory.holder(inventory) instanceof SkillInfoHolder holder
             ? holder.passiveOffset() : 0;
     }
 
@@ -350,7 +351,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return 対象外なら 0、対象画面なら現在の先頭 index
      */
     public int getActiveBindOffset(@Nullable Inventory inventory) {
-        return inventory != null && inventory.getHolder() instanceof SkillInfoHolder holder
+        return BedrockMenuInventory.holder(inventory) instanceof SkillInfoHolder holder
             ? holder.activeOffset() : 0;
     }
 
@@ -428,7 +429,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return カテゴリ、対象外の場合は {@code null}
      */
     public @Nullable StatusType.Category getStatusDetailCategory(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof StatusDetailHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof StatusDetailHolder holder) {
             return holder.category();
         }
         return null;
@@ -441,7 +442,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return ページ番号、対象外の場合は {@code 0}
      */
     public int getStatusDetailPageIndex(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof StatusDetailHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof StatusDetailHolder holder) {
             return holder.pageIndex();
         }
         return 0;
@@ -495,7 +496,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
     }
 
     public @Nullable UUID getTargetId(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof Holder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof Holder holder) {
             return holder.targetId();
         }
         return null;
@@ -532,7 +533,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
      * @return 対象プレイヤー ID、対象外の場合は {@code null}
      */
     public @Nullable UUID getStatusDetailTargetId(@Nullable Inventory inventory) {
-        if (inventory != null && inventory.getHolder() instanceof StatusDetailHolder holder) {
+        if (BedrockMenuInventory.holder(inventory) instanceof StatusDetailHolder holder) {
             return holder.targetId();
         }
         return null;
@@ -1268,7 +1269,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
         return String.format(Locale.US, "%,d", value);
     }
 
-    private record Holder(@NotNull UUID targetId) implements HotbarShortcutGuiHolder {
+    private record Holder(@NotNull UUID targetId) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.PLAYER_HEAD, "プレイヤー情報");
@@ -1294,7 +1295,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
         @NotNull UUID targetId,
         @NotNull StatusType.Category category,
         int pageIndex
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.REDSTONE, "ステータス詳細");
@@ -1336,7 +1337,7 @@ public final class PlayerDetailGui extends BaseMenuScreenView {
         int pageIndex,
         int passiveOffset,
         int activeOffset
-    ) implements HotbarShortcutGuiHolder {
+    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(

@@ -175,7 +175,8 @@ public final class GuiOpenSupport {
 
     /**
      * 遷移元 GUI が引き続き開かれている場合だけ内部画面遷移を実行します。
-     * 統合版のコンテナ置換は明示的な OPEN_NEW close を先に送り、Geyser の終了 ACK 待機へ委ねます。
+     * 統合版の対応ページは同じチェスト内で切り替えます。コンテナを置き換えるときは
+     * 明示的な OPEN_NEW close を先に送り、Geyser の終了 ACK 待機へ委ねます。
      * close 中に新しい遷移や別 GUI が開かれた場合は、その画面を上書きしません。
      *
      * @param player 対象プレイヤー
@@ -190,25 +191,32 @@ public final class GuiOpenSupport {
     ) {
         var astPlayer = AstPlayerCache.get(player);
         return openIfSourceIsCurrent(player, source, target, astPlayer != null && astPlayer.isBedrock(),
-            inventory -> inventory.getType() == InventoryType.CRAFTING);
+            inventory -> inventory.getType() == InventoryType.CRAFTING,
+            inventory -> inventory.getType() == InventoryType.CHEST);
     }
 
     /**
-     * 版の判定と Paper の inventory 種別判定を境界に置き、共通の遷移順序を実行します。
+     * 版と Paper の inventory 種別に応じ、同一ビューのページ切替またはコンテナの置換を実行します。
      * メインスレッドでのみ呼び出します。
      * @param player 対象プレイヤー
      * @param source 予約時の遷移元
      * @param target 遷移先
      * @param bedrock 統合版接続の場合 true
      * @param isPlayerInventory 通常のプレイヤーインベントリかを判定する処理
+     * @param isChest チェスト型のインベントリかを判定する処理
      * @return 遷移先を実際に表示できた場合 true
      */
     static boolean openIfSourceIsCurrent(
         Player player, Inventory source, Inventory target, boolean bedrock,
-        Predicate<Inventory> isPlayerInventory
+        Predicate<Inventory> isPlayerInventory, Predicate<Inventory> isChest
     ) {
         if (!isSourceCurrent(player, source)) {
             return false;
+        }
+        boolean useBedrockMenu = bedrock
+            && target.getHolder() instanceof BedrockMenuInventory.Page && isChest.test(target);
+        if (useBedrockMenu && BedrockMenuInventory.changePage(player, source, target)) {
+            return player.isOnline() && BedrockMenuInventory.displayed(player, target) == source;
         }
         if (bedrock && source != target && !isPlayerInventory.test(source)) {
             // openInventory による暗黙の置換だけでは、Geyser が同じ Bedrock コンテナを再利用する場合があります。
@@ -221,8 +229,14 @@ public final class GuiOpenSupport {
                 return false;
             }
         }
-        GuiResourcePackTitle.open(player, target);
-        if (player.getOpenInventory().getTopInventory() != target) {
+        Inventory display = target;
+        if (useBedrockMenu) {
+            display = BedrockMenuInventory.createDisplay(target);
+            player.openInventory(display);
+        } else {
+            GuiResourcePackTitle.open(player, target);
+        }
+        if (player.getOpenInventory().getTopInventory() != display) {
             return false;
         }
         io.github.maaasu.astralRecord.shared.gui.playerinventory.PlayerInventoryOverlaySupport.afterOpen(player, source);

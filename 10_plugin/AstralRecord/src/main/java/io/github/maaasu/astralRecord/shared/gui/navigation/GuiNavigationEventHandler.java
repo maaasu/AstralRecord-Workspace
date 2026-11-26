@@ -2,6 +2,7 @@ package io.github.maaasu.astralRecord.shared.gui.navigation;
 
 import io.github.maaasu.astralRecord.core.event.AbstractEventHandler;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.github.maaasu.astralRecord.shared.gui.BedrockMenuPageChangeEvent;
 import io.github.maaasu.astralRecord.shared.gui.session.GuiSessionEndEvent;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
 import org.bukkit.entity.Player;
@@ -32,6 +33,18 @@ public final class GuiNavigationEventHandler extends AbstractEventHandler {
             if (event.getPlayer() instanceof Player player) {
                 navigationService.registerOpen(player, event.getInventory());
             }
+        }, LogId.E_5601, event.getPlayer().getName(), "gui_navigation_open");
+    }
+
+    /**
+     * 同じチェスト内で表示が切り替わった論理ページを戻る履歴に反映します。
+     *
+     * @param event 統合版メニューのページ切替イベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBedrockMenuPageChange(@NotNull BedrockMenuPageChangeEvent event) {
+        runSafely(() -> {
+            navigationService.registerOpen(event.getPlayer(), event.getInventory());
         }, LogId.E_5601, event.getPlayer().getName(), "gui_navigation_open");
     }
 
