@@ -2,30 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1498",
-  "name": "&d星詠みの連星",
-  "icon": "ENCHANTED_BOOK",
+  "name": "&dエイム",
+  "icon": "SPYGLASS",
   "tags": [
     "status",
-    "primary",
-    "intelligence",
-    "resource",
-    "mana",
-    "astral"
+    "offense",
+    "agility"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "INTELLIGENCE",
+      "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_MANA",
-      "modifierType": "FLAT",
-      "value": 25
+      "value": 0.5
     }
   ]
 }

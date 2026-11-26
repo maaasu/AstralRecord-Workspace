@@ -2,52 +2,19 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1054",
-  "name": "&d循環の起点",
-  "icon": "END_CRYSTAL",
+  "name": "&dラック",
+  "icon": "GOLD_NUGGET",
   "tags": [
     "status",
-    "resource",
-    "health",
-    "mana",
-    "energy",
-    "azure"
+    "primary",
+    "luck"
   ],
   "pointType": "PP",
   "pointCost": 0,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 19
-    },
-    {
-      "type": "status",
-      "status": "MAX_MANA",
-      "modifierType": "FLAT",
-      "value": 29
-    },
-    {
-      "type": "status",
-      "status": "MAX_ENERGY",
-      "modifierType": "FLAT",
-      "value": 5
-    },
-    {
-      "type": "status",
-      "status": "HP_REGEN",
-      "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
-      "status": "MP_REGEN",
-      "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
-      "status": "ENERGY_REGEN",
+      "status": "LUCK",
       "modifierType": "FLAT",
       "value": 1
     }

@@ -155,7 +155,9 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
             OperationId = request.OperationId, AccountId = accountId, ActorUserId = request.ActorUserId, RequestHash = hash,
             TargetServerId = request.TargetServerId, ExpectedDefinitionGenerationId = request.ExpectedDefinitionGenerationId,
             ExpectedPlayerStateVersion = request.ExpectedPlayerStateVersion, ExpectedEvaluationFingerprint = view.EvaluationFingerprint,
-            Action = request.Action, NodeId = request.NodeId.Trim(), SourceClassId = BlankToNull(request.SourceClassId), ChangesJson = request.Changes is null ? null : JsonSerializer.Serialize(request.Changes),
+            Action = request.Action, NodeId = request.NodeId.Trim(), SourceClassId = BlankToNull(request.SourceClassId),
+            SelectedStatus = request.SelectedStatus,
+            ChangesJson = request.Changes is null ? null : JsonSerializer.Serialize(request.Changes),
             Status = editor.Connection.Status == "online" ? SkillTreeOperationStatuses.PendingOnline : SkillTreeOperationStatuses.PendingOffline,
             CreatedAtUtc = now, ExpiresAtUtc = now + OperationTtl,
         };
@@ -395,9 +397,27 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
         if (string.IsNullOrWhiteSpace(json) || json.Length > 4 * 1024 * 1024 || id != Hash(json)) return false;
         try { using var doc = JsonDocument.Parse(json); return doc.RootElement.ValueKind == JsonValueKind.Object; } catch (JsonException) { return false; }
     }
-    private static bool ValidOperation(SkillTreeOperationCreateRequest x) => x.OperationId != Guid.Empty && x.ActorUserId != Guid.Empty
-        && ValidServer(x.TargetServerId) && ValidHash(x.ExpectedDefinitionGenerationId) && x.ExpectedPlayerStateVersion >= 0
-        && (x.Action is "UNLOCK" or "RELOCK" && x.Changes is null && !string.IsNullOrWhiteSpace(x.NodeId) && x.NodeId.Trim().Length <= 200 || x.Action == "BATCH" && x.NodeId == "batch" && x.Changes is { Count: >= 1 and <= 512 } && x.Changes.All(c => c is not null && c.Action is "UNLOCK" or "RELOCK" && !string.IsNullOrWhiteSpace(c.NodeId) && c.NodeId.Trim().Length <= 200 && c.SourceClassId?.Length is not > 100) && x.Changes.Select(c => c.NodeId.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == x.Changes.Count) && x.SourceClassId?.Length is not > 100;
+    private static bool ValidOperation(SkillTreeOperationCreateRequest request)
+    {
+        if (request.OperationId == Guid.Empty || request.ActorUserId == Guid.Empty
+            || !ValidServer(request.TargetServerId) || !ValidHash(request.ExpectedDefinitionGenerationId)
+            || request.ExpectedPlayerStateVersion < 0 || request.SourceClassId?.Length > 100
+            || !ValidSelectedStatus(request.Action, request.SelectedStatus))
+            return false;
+
+        if (request.Action != "BATCH")
+            return (request.Action is "UNLOCK" or "RELOCK") && request.Changes is null
+                && !string.IsNullOrWhiteSpace(request.NodeId) && request.NodeId.Trim().Length <= 200;
+
+        return request.NodeId == "batch" && request.Changes is { Count: >= 1 and <= 512 } changes
+            && changes.All(change => change is not null && (change.Action is "UNLOCK" or "RELOCK")
+                && !string.IsNullOrWhiteSpace(change.NodeId) && change.NodeId.Trim().Length <= 200
+                && change.SourceClassId?.Length is not > 100 && ValidSelectedStatus(change.Action, change.SelectedStatus))
+            && changes.Select(change => change.NodeId.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == changes.Count;
+    }
+
+    private static bool ValidSelectedStatus(string action, string? status) =>
+        status is null || action == "UNLOCK" && status.Length is > 0 and <= 64 && status == status.Trim();
     private static bool IsValidView(SkillTreePlayerViewRegistrationRequest x) => x.ServerSessionId != Guid.Empty && ValidHash(x.DefinitionGenerationId)
         && ValidHash(x.EvaluationFingerprint) && x.PlayerStateVersion >= 0 && IsViewPayload(x.View);
     private static bool IsViewPayload(JsonElement x) => x.ValueKind == JsonValueKind.Object && x.GetRawText().Length <= MaxViewJsonLength
@@ -406,7 +426,7 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
     private static bool FixedEquals(string? left, string right) => left is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(left), Encoding.UTF8.GetBytes(right));
     private static string? BlankToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static SkillTreeServerRuntimeResponse Runtime(SkillTreeServerRuntimeEntity x) => new() { ServerId = x.ServerId, ServerSessionId = x.ServerSessionId, ServerStartedAtUtc = DateTime.SpecifyKind(x.ServerStartedAtUtc, DateTimeKind.Utc), PublicationRevision = x.PublicationRevision, DefinitionGenerationId = x.DefinitionGenerationId, Ready = x.Ready, LastSeenUtc = x.LastSeenUtc };
-    private static SkillTreeOperationResponse Map(SkillTreeOperationEntity x) => new() { OperationId = x.OperationId, AccountId = x.AccountId, TargetServerId = x.TargetServerId, ExpectedDefinitionGenerationId = x.ExpectedDefinitionGenerationId, ExpectedPlayerStateVersion = x.ExpectedPlayerStateVersion, ExpectedEvaluationFingerprint = x.ExpectedEvaluationFingerprint, Action = x.Action, NodeId = x.NodeId, SourceClassId = x.SourceClassId, Changes = x.ChangesJson is null ? null : JsonSerializer.Deserialize<SkillTreeOperationChange[]>(x.ChangesJson), Status = x.Status, Reason = x.Reason, CreatedAtUtc = x.CreatedAtUtc, ExpiresAtUtc = x.ExpiresAtUtc, CompletedAtUtc = x.CompletedAtUtc };
+    private static SkillTreeOperationResponse Map(SkillTreeOperationEntity x) => new() { OperationId = x.OperationId, AccountId = x.AccountId, TargetServerId = x.TargetServerId, ExpectedDefinitionGenerationId = x.ExpectedDefinitionGenerationId, ExpectedPlayerStateVersion = x.ExpectedPlayerStateVersion, ExpectedEvaluationFingerprint = x.ExpectedEvaluationFingerprint, Action = x.Action, NodeId = x.NodeId, SourceClassId = x.SourceClassId, SelectedStatus = x.SelectedStatus, Changes = x.ChangesJson is null ? null : JsonSerializer.Deserialize<SkillTreeOperationChange[]>(x.ChangesJson), Status = x.Status, Reason = x.Reason, CreatedAtUtc = x.CreatedAtUtc, ExpiresAtUtc = x.ExpiresAtUtc, CompletedAtUtc = x.CompletedAtUtc };
     private static JsonElement? GetProperty(string? json, string name) { if (json is null) return null; try { using var doc = JsonDocument.Parse(json); return doc.RootElement.TryGetProperty(name, out var value) ? value.Clone() : null; } catch (JsonException) { return null; } }
     private static decimal? GetDecimalProperty(string? json, string name) { var value = GetProperty(json, name); return value is { ValueKind: JsonValueKind.Number } && value.Value.TryGetDecimal(out var result) ? result : null; }
     private static string? GetStringProperty(string? json, string name) { var value = GetProperty(json, name); return value is { ValueKind: JsonValueKind.String } ? value.Value.GetString() : null; }

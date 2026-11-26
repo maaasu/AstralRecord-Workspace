@@ -44,6 +44,7 @@ public final class SkillTreeRuntimeRepository {
             @NotNull String action,
             @NotNull String nodeId,
             @Nullable String sourceClassId,
+            @Nullable String selectedStatus,
             @NotNull String status,
             @Nullable String expectedEvaluationFingerprint,
             @NotNull List<Change> changes
@@ -51,7 +52,9 @@ public final class SkillTreeRuntimeRepository {
     }
 
     /** BATCH 要求に含まれる順序付きノード変更です。 */
-    public record Change(@NotNull String action, @NotNull String nodeId, @Nullable String sourceClassId) {
+    public record Change(
+            @NotNull String action, @NotNull String nodeId, @Nullable String sourceClassId, @Nullable String selectedStatus
+    ) {
     }
 
     /** sessionでfenceされた操作処理権限です。 */
@@ -128,7 +131,9 @@ public final class SkillTreeRuntimeRepository {
                         JsonObject change = changeElement.getAsJsonObject();
                         changes.add(new Change(change.get("action").getAsString(), change.get("nodeId").getAsString(),
                                 change.has("sourceClassId") && !change.get("sourceClassId").isJsonNull()
-                                        ? change.get("sourceClassId").getAsString() : null));
+                                        ? change.get("sourceClassId").getAsString() : null,
+                                change.has("selectedStatus") && !change.get("selectedStatus").isJsonNull()
+                                        ? change.get("selectedStatus").getAsString() : null));
                     }
                 }
                 result.add(new Operation(
@@ -140,6 +145,8 @@ public final class SkillTreeRuntimeRepository {
                         value.get("nodeId").getAsString(),
                         value.has("sourceClassId") && !value.get("sourceClassId").isJsonNull()
                                 ? value.get("sourceClassId").getAsString() : null,
+                        value.has("selectedStatus") && !value.get("selectedStatus").isJsonNull()
+                                ? value.get("selectedStatus").getAsString() : null,
                         value.has("status") && !value.get("status").isJsonNull()
                                 ? value.get("status").getAsString() : "PENDING",
                         value.has("expectedEvaluationFingerprint") && !value.get("expectedEvaluationFingerprint").isJsonNull()

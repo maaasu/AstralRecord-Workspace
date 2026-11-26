@@ -9,7 +9,7 @@ function startEditor(editor) {
     let state = JSON.parse(editor.querySelector('[data-editor-state]').textContent);
     let viewer = editor.querySelector('[data-skilltree-viewer]');
     if (!viewer) return;
-    let selectedId = viewer.getViewState?.().selectedId, sourceClassId = '';
+    let selectedId = viewer.getViewState?.().selectedId, sourceClassId = '', selectedStatus = '';
     let submitting = false, refreshing = false, lastRead = Date.now(), needsReview = false;
     let changes = [], draft = createDraft(state), baseline = draftContext(state), confirmation = null, draftOperationId = null;
     let operation = state.pendingOperation ?? null, unknownSubmission = null;
@@ -137,6 +137,7 @@ function startEditor(editor) {
     const renderSelection = () => {
         const node = draft.tree.nodes.find(n => n.nodeId === selectedId);
         const source = q('[data-editor-source]');
+        const status = q('[data-editor-status]');
         const contextAction = q('[data-editor-node-action]');
         const mapAction = q('[data-editor-map-action]');
         if (!node) {
@@ -146,6 +147,8 @@ function startEditor(editor) {
             text('[data-editor-node-balance]', '所持ポイントを確認できません');
             q('[data-editor-source-label]').hidden = true;
             source.disabled = true;
+            q('[data-editor-status-label]').hidden = true;
+            status.disabled = true;
             text('[data-editor-consumed]', '');
             text('[data-editor-preview]', '');
             text('[data-editor-operation-reason]', unavailable);
@@ -179,8 +182,18 @@ function startEditor(editor) {
         source.value = sourceClassId;
         }
         source.disabled = !fresh || busy();
+        const statusOptions = node.statusChoice?.options ?? [];
+        q('[data-editor-status-label]').hidden = !fresh || !statusOptions.length || node.isUnlocked || staged;
+        const statusKey = JSON.stringify([node.nodeId, statusOptions]);
+        if (status.dataset.optionsKey !== statusKey) {
+            status.dataset.optionsKey = statusKey;
+            status.replaceChildren(new Option('能力値を選択', ''),
+                ...statusOptions.map(option => new Option(option.label, option.status)));
+        }
+        status.value = selectedStatus;
+        status.disabled = !fresh || busy();
         renderNodeBalance(node);
-        const change = { action: node.isUnlocked ? 'RELOCK' : 'UNLOCK', nodeId: node.nodeId, sourceClassId: node.requiresCpSourceSelection ? sourceClassId || null : null };
+        const change = { action: node.isUnlocked ? 'RELOCK' : 'UNLOCK', nodeId: node.nodeId, sourceClassId: node.requiresCpSourceSelection ? sourceClassId || null : null, selectedStatus: node.isUnlocked ? null : selectedStatus || null };
         const error = staged ? '' : draft.check(change);
         text('[data-editor-consumed]', node.isUnlocked && node.pointType === 'CP' ? node.pointCost === 0 ? '消費なし（0 CP）' : `消費元：${node.consumedClassName || '確認が必要'}` : '');
         text('[data-editor-preview]', staged ? 'このノードは変更案に入っています。まだ適用されていません。' : node.isUnlocked
@@ -194,12 +207,14 @@ function startEditor(editor) {
         q('[data-editor-submit]').disabled = Boolean(blocked || error);
         const chooseSource = !blocked && !staged && !node.isUnlocked && node.requiresCpSourceSelection
             && node.pointCost > 0 && !sourceClassId && node.canUnlock;
-        contextAction.dataset.chooseSource = String(chooseSource);
-        contextAction.disabled = Boolean(blocked || error && !chooseSource);
+        const chooseStatus = !blocked && !staged && !node.isUnlocked && statusOptions.length
+            && !selectedStatus && node.canUnlock;
+        contextAction.dataset.choice = chooseSource ? 'source' : chooseStatus ? 'status' : '';
+        contextAction.disabled = Boolean(blocked || error && !chooseSource && !chooseStatus);
         text('[data-editor-node-actions-title]', node.name);
         const actionReason = blocked || error || q('[data-editor-preview]').textContent;
         text('[data-editor-node-actions-reason]', actionReason);
-        text('[data-editor-node-action]', chooseSource ? '消費元クラスを選ぶ' : actionLabel);
+        text('[data-editor-node-action]', chooseSource ? '消費元クラスを選ぶ' : chooseStatus ? '能力値を選ぶ' : actionLabel);
         const mapLabel = staged ? '変更案から外す' : node.isUnlocked ? '解除' : '解放';
         mapAction.disabled = contextAction.disabled;
         mapAction.title = actionReason;
@@ -305,7 +320,8 @@ function startEditor(editor) {
         const list = q('[data-editor-confirm-list]'); list.replaceChildren();
         for (const change of changes) {
             const node = state.tree.nodes.find(n => n.nodeId === change.nodeId), row = document.createElement('li');
-            row.textContent = `${change.action === 'UNLOCK' ? '解放' : '解除'}：${node?.name || '再確認が必要なノード'}${change.sourceClassId ? ' ／ ' + (node?.cpSources ?? []).find(c => c.classId === change.sourceClassId)?.className : ''}`;
+            const statusLabel = node?.statusChoice?.options.find(option => option.status === change.selectedStatus)?.label;
+            row.textContent = `${change.action === 'UNLOCK' ? '解放' : '解除'}：${node?.name || '再確認が必要なノード'}${change.sourceClassId ? ' ／ ' + (node?.cpSources ?? []).find(c => c.classId === change.sourceClassId)?.className : ''}${statusLabel ? ' ／ ' + statusLabel : ''}`;
             list.append(row);
         }
         q('[data-editor-confirm]').showModal();
@@ -325,7 +341,14 @@ function startEditor(editor) {
         draftInputKey = '';
         rebuildDraft(); renderPreferences(); render();
     });
-    editor.addEventListener('skilltree:select', event => { if (selectedId !== event.detail.nodeId) sourceClassId = ''; selectedId = event.detail.nodeId; renderSelection(); });
+    editor.addEventListener('skilltree:select', event => {
+        if (selectedId !== event.detail.nodeId) {
+            sourceClassId = '';
+            selectedStatus = '';
+        }
+        selectedId = event.detail.nodeId;
+        renderSelection();
+    });
     const runNodeAction = requestedAction => {
         renderSelection();
         const node = draft.tree.nodes.find(n => n.nodeId === selectedId);
@@ -338,12 +361,12 @@ function startEditor(editor) {
             sound.play('error');
             return;
         }
-        if (button.dataset.chooseSource === 'true') {
+        if (button.dataset.choice) {
             viewer.openDetails?.();
-            q('[data-editor-source]').focus();
+            q(`[data-editor-${button.dataset.choice}]`).focus();
             return;
         }
-        const next = directNodeChanges(changes, node, action, sourceClassId || null);
+        const next = directNodeChanges(changes, node, action, sourceClassId || null, selectedStatus || null);
         if (next !== changes) applyChanges(next, next.length < changes.length ? 'undo' : action === 'UNLOCK' ? 'unlock' : 'relock');
     };
     editor.addEventListener('skilltree:activate', event => {
@@ -355,7 +378,12 @@ function startEditor(editor) {
         const menu = q('[data-editor-node-actions]');
         if (!menu.open) menu.showModal();
     });
-    editor.addEventListener('change', event => { if (event.target.matches('[data-editor-source]')) { sourceClassId = event.target.value; renderSelection(); } });
+    editor.addEventListener('change', event => {
+        if (event.target.matches('[data-editor-source]')) sourceClassId = event.target.value;
+        else if (event.target.matches('[data-editor-status]')) selectedStatus = event.target.value;
+        else return;
+        renderSelection();
+    });
     editor.addEventListener('click', async event => {
         const button = event.target.closest('button'); if (!button || button.disabled) return;
         if (button.matches('[data-editor-refresh]')) { await refresh(true); await pollOperation(); }

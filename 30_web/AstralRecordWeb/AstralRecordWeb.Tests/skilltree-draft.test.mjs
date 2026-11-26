@@ -34,6 +34,29 @@ test('direct actions still require CP choice, connected routes and sufficient fu
     assert.equal(createDraft(before, directNodeChanges([], before.tree.nodes[1], 'UNLOCK')).error, '解放に必要なCPを持つクラスがありません。');
     assert.ok(createDraft(before, directNodeChanges([], before.tree.nodes[1], 'UNLOCK', 'swordsman')).error);
 });
+test('status choice is required in the batch and updates the preview only', () => {
+    const before = state();
+    const choiceNode = before.tree.nodes[1];
+    choiceNode.icon = choiceNode.unselectedIcon = 'RED_DYE';
+    choiceNode.statusChoice = { options: [
+        { status: 'STRENGTH', label: '筋力 +1', icon: 'BLAZE_POWDER' },
+        { status: 'VITALITY', label: '体力 +1', icon: 'OAK_SAPLING' }
+    ] };
+    assert.ok(createDraft(before, directNodeChanges([], choiceNode, 'UNLOCK')).error);
+    assert.ok(createDraft(before, directNodeChanges([], choiceNode, 'UNLOCK', null, 'LUCK')).error);
+    const valid = directNodeChanges([], choiceNode, 'UNLOCK', null, 'VITALITY');
+    assert.equal(valid[0].selectedStatus, 'VITALITY');
+    const draft = createDraft(before, valid);
+    assert.equal(draft.error, '');
+    assert.equal(draft.tree.nodes[1].selectedStatus, 'VITALITY');
+    assert.equal(draft.tree.nodes[1].icon, 'OAK_SAPLING');
+    assert.deepEqual(draft.tree.nodes[1].displayEffects, ['選択: 体力 +1']);
+    assert.equal(choiceNode.icon, 'RED_DYE');
+    const applied = { ...before, tree: draft.tree };
+    const relock = createDraft(applied, [{ action: 'RELOCK', nodeId: 'a' }]);
+    assert.equal(relock.tree.nodes[1].selectedStatus, null);
+    assert.equal(relock.tree.nodes[1].icon, 'RED_DYE');
+});
 test('ordered multi-node draft uses preceding unlock and keeps confirmed state unchanged', () => {
     const before = state(), original = structuredClone(before);
     const draft = createDraft(before, [{ action: 'UNLOCK', nodeId: 'a' }, { action: 'UNLOCK', nodeId: 'b' }]);

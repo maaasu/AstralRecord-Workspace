@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeEdge;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeNodeDefinition;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeStatusChoice;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePosition;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
@@ -427,7 +428,10 @@ final class SkillTreeVisualizer {
                             statusFilter(player.getUniqueId())
                     )
                     : NodeBeamState.HIDDEN;
-            visual.updateViewer(player, visible, nodeState, labelDetail, beamState);
+            SkillTreeStatusChoice.Option selected = visible && visual.node().statusChoice() != null
+                    ? visual.node().selectedOption(context.nodePresentationSnapshot().state().unlockedNode(visual.node().nodeId()))
+                    : null;
+            visual.updateViewer(player, visible, nodeState, labelDetail, beamState, selected);
         }
         for (EdgeVisual visual : edgeVisuals.values()) {
             if (partialNodeRefresh
@@ -734,6 +738,9 @@ final class SkillTreeVisualizer {
         if (!statusFilter.isEmpty()) {
             Set<StatusType> nodeStatusTypes = new HashSet<>();
             node.statusEffects().forEach(effect -> nodeStatusTypes.add(effect.statusType()));
+            if (node.statusChoice() != null) {
+                node.statusChoice().options().forEach(option -> nodeStatusTypes.add(option.status()));
+            }
             if (nodeStatusTypes.stream().anyMatch(statusFilter::contains)) {
                 return statusFilter.size() > 1 && nodeStatusTypes.containsAll(statusFilter)
                         ? NodeBeamState.FILTER_ALL
@@ -1135,6 +1142,7 @@ final class SkillTreeVisualizer {
         private final SkillTreePacketDisplay.PacketEntity lockedItem;
         private final SkillTreePacketDisplay.PacketEntity unlockedItem;
         private final SkillTreePacketDisplay.PacketEntity beam;
+        private final Map<NodeSelectedItemKey, SkillTreePacketDisplay.PacketEntity> selectedItems = new HashMap<>();
         private final Map<NodeLabelKey, SkillTreePacketDisplay.PacketEntity> labels = new HashMap<>();
         private final Map<UUID, NodeRenderState> viewerStates = new HashMap<>();
         private final Map<UUID, NodeBeamState> beamViewerStates = new HashMap<>();
@@ -1167,6 +1175,7 @@ final class SkillTreeVisualizer {
             Location nodeTextLocation = nodeTextLocation(location);
             lockedItem.move(itemLocation);
             unlockedItem.move(itemLocation);
+            selectedItems.values().forEach(item -> item.move(itemLocation));
             packetDisplay.moveBeam(beam, nodeBeamLocation(location), NodeBeamState.SKILL.material, nodeBeamTransform());
             labels.values().forEach(label -> label.move(nodeTextLocation));
             showCurrentViewers();
@@ -1180,16 +1189,18 @@ final class SkillTreeVisualizer {
          * @param nodePresentationState 解放・条件の表示状態
          * @param labelDetail ラベルの表示段階
          * @param nextBeamState 強調ビームの表示状態
+         * @param selected 解放済みノードの選択結果
          */
         private void updateViewer(
                 @NotNull Player player,
                 boolean visible,
                 @NotNull SkillTreeService.NodePresentationState nodePresentationState,
                 @NotNull SkillTreeService.NodeLabelDetail labelDetail,
-                @NotNull NodeBeamState nextBeamState
+                @NotNull NodeBeamState nextBeamState,
+                @Nullable SkillTreeStatusChoice.Option selected
         ) {
             NodeRenderState nextState = visible
-                    ? new NodeRenderState(true, nodePresentationState, labelDetail)
+                    ? new NodeRenderState(true, nodePresentationState, labelDetail, selected)
                     : NodeRenderState.HIDDEN;
             UUID playerId = player.getUniqueId();
             NodeRenderState previousState = viewerStates.getOrDefault(playerId, NodeRenderState.HIDDEN);
@@ -1219,7 +1230,7 @@ final class SkillTreeVisualizer {
             }
             SkillTreeService.NodeLabelDetail detail = SkillTreeService.nodeLabelDetail(viewerLocation, baseLocation, true);
             if (previousState.labelDetail() != detail) {
-                NodeRenderState nextState = new NodeRenderState(true, previousState.presentationState(), detail);
+                NodeRenderState nextState = new NodeRenderState(true, previousState.presentationState(), detail, previousState.selected());
                 viewerStates.put(playerId, nextState);
                 updateState(player, previousState, nextState);
             }
@@ -1233,8 +1244,8 @@ final class SkillTreeVisualizer {
          * @param nextState 反映する表示状態
          */
         private void updateState(@NotNull Player player, @NotNull NodeRenderState previousState, @NotNull NodeRenderState nextState) {
-            SkillTreePacketDisplay.PacketEntity previousItem = previousState.hidden() ? null : resolveItem(previousState.presentationState());
-            SkillTreePacketDisplay.PacketEntity nextItem = nextState.hidden() ? null : resolveItem(nextState.presentationState());
+            SkillTreePacketDisplay.PacketEntity previousItem = previousState.hidden() ? null : resolveItem(previousState);
+            SkillTreePacketDisplay.PacketEntity nextItem = nextState.hidden() ? null : resolveItem(nextState);
             if (previousItem != nextItem) {
                 if (previousItem != null) {
                     previousItem.destroy(player);
@@ -1259,7 +1270,7 @@ final class SkillTreeVisualizer {
             if (state.hidden()) {
                 return;
             }
-            SkillTreePacketDisplay.PacketEntity item = resolveItem(state.presentationState());
+            SkillTreePacketDisplay.PacketEntity item = resolveItem(state);
             SkillTreePacketDisplay.PacketEntity label = resolveLabel(state);
             if (label == null) {
                 destroy(player, item);
@@ -1272,7 +1283,7 @@ final class SkillTreeVisualizer {
             if (state.hidden()) {
                 return;
             }
-            SkillTreePacketDisplay.PacketEntity item = resolveItem(state.presentationState());
+            SkillTreePacketDisplay.PacketEntity item = resolveItem(state);
             SkillTreePacketDisplay.PacketEntity label = resolveLabel(state);
             if (label == null) {
                 spawn(player, item);
@@ -1282,9 +1293,15 @@ final class SkillTreeVisualizer {
         }
 
         private @NotNull SkillTreePacketDisplay.PacketEntity resolveItem(
-                @NotNull SkillTreeService.NodePresentationState presentationState
+                @NotNull NodeRenderState state
         ) {
-            return presentationState == SkillTreeService.NodePresentationState.UNLOCKED ? unlockedItem : lockedItem;
+            boolean active = state.presentationState() == SkillTreeService.NodePresentationState.UNLOCKED;
+            if (state.selected() != null) {
+                return selectedItems.computeIfAbsent(new NodeSelectedItemKey(state.selected(), active), key -> packetItemDisplay(
+                        baseLocation, service.createSelectedNodeDisplayItem(node, key.option(), key.active()),
+                        NODE_ITEM_SCALE, NODE_ITEM_Y_OFFSET, key.active()));
+            }
+            return active ? unlockedItem : lockedItem;
         }
 
         /**
@@ -1297,8 +1314,8 @@ final class SkillTreeVisualizer {
             if (state.labelDetail() == SkillTreeService.NodeLabelDetail.HIDDEN) {
                 return null;
             }
-            return labels.computeIfAbsent(new NodeLabelKey(state.presentationState(), state.labelDetail()), key ->
-                    packetNodeTextDisplay(baseLocation, service.nodeFieldLabel(node, key.presentationState(), key.labelDetail()),
+            return labels.computeIfAbsent(new NodeLabelKey(state.presentationState(), state.labelDetail(), state.selected()), key ->
+                    packetNodeTextDisplay(baseLocation, service.nodeFieldLabel(node, key.presentationState(), key.labelDetail(), key.selected()),
                             key.labelDetail() == SkillTreeService.NodeLabelDetail.DETAILED ? NODE_TEXT_SCALE : NODE_TEXT_COMPACT_SCALE));
         }
 
@@ -1423,19 +1440,24 @@ final class SkillTreeVisualizer {
         });
     }
 
+    private record NodeSelectedItemKey(@NotNull SkillTreeStatusChoice.Option option, boolean active) {
+    }
+
     private record NodeLabelKey(
             @NotNull SkillTreeService.NodePresentationState presentationState,
-            @NotNull SkillTreeService.NodeLabelDetail labelDetail
+            @NotNull SkillTreeService.NodeLabelDetail labelDetail,
+            @Nullable SkillTreeStatusChoice.Option selected
     ) {
     }
 
     private record NodeRenderState(
             boolean visible,
             @NotNull SkillTreeService.NodePresentationState presentationState,
-            @NotNull SkillTreeService.NodeLabelDetail labelDetail
+            @NotNull SkillTreeService.NodeLabelDetail labelDetail,
+            @Nullable SkillTreeStatusChoice.Option selected
     ) {
         private static final NodeRenderState HIDDEN =
-                new NodeRenderState(false, SkillTreeService.NodePresentationState.BLOCKED, SkillTreeService.NodeLabelDetail.HIDDEN);
+                new NodeRenderState(false, SkillTreeService.NodePresentationState.BLOCKED, SkillTreeService.NodeLabelDetail.HIDDEN, null);
 
         /** ラベル段階とは独立したノード本体の非表示状態を返します。 */
         private boolean hidden() {

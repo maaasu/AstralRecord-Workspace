@@ -2,29 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1521",
-  "name": "&d紅蓮の連星",
-  "icon": "BLAZE_POWDER",
+  "name": "&6魔力の心得",
+  "icon": "COPPER_BULB",
   "tags": [
     "status",
-    "offense",
-    "primary",
-    "strength",
-    "ember"
+    "notable",
+    "astral",
+    "mana",
+    "offense"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 2
     },
     {
       "type": "status",
-      "status": "STRENGTH",
+      "status": "MP_REGEN",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ]
 }

@@ -123,7 +123,9 @@ public class SkillTreePlayerStateRepository {
                         ? value.get("consumedClassId").getAsString()
                         : null;
                 if (!nodeId.isEmpty()) {
-                    unlockedNodes.add(new SkillTreeUnlockedNode(nodeId, consumedClassId));
+                    String selectedStatus = value.has("selectedStatus") && !value.get("selectedStatus").isJsonNull()
+                            ? value.get("selectedStatus").getAsString() : null;
+                    unlockedNodes.add(new SkillTreeUnlockedNode(nodeId, consumedClassId, selectedStatus));
                 }
             }
         }

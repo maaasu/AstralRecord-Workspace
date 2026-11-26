@@ -6,6 +6,60 @@ namespace SkillTreeEditor.Server.Tests;
 
 public sealed class ValidationServiceTests
 {
+    [Theory]
+    [InlineData("valid", true)]
+    [InlineData("unknown", false)]
+    [InlineData("non-primary", false)]
+    [InlineData("duplicate", false)]
+    [InlineData("one-option", false)]
+    [InlineData("alongside-effect", false)]
+    [InlineData("scalar", false)]
+    [InlineData("zero", false)]
+    public async Task StatusChoiceUsesNodeSchemaAndEditorValidation(string variant, bool valid)
+    {
+        var paths = new WorkspacePaths(WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory));
+        var candidate = JsonNode.Parse("""
+            {
+              "$schema": "../schemas/node.v1.schema.json",
+              "schemaVersion": 1,
+              "nodeId": "1000",
+              "name": "テストノード",
+              "icon": "RED_DYE",
+              "pointType": "PP",
+              "pointCost": 1,
+              "tags": [],
+              "effects": [],
+              "statusChoice": {
+                "modifierType": "FLAT", "value": 1,
+                "options": [
+                  { "status": "STRENGTH", "icon": "BLAZE_POWDER" },
+                  { "status": "VITALITY", "icon": "OAK_SAPLING" }
+                ]
+              }
+            }
+            """)!.AsObject();
+        var choice = candidate["statusChoice"]!.AsObject();
+        var options = choice["options"]!.AsArray();
+        switch (variant)
+        {
+            case "unknown": options[1]!["status"] = "UNKNOWN"; break;
+            case "non-primary": options[1]!["status"] = "ATTACK"; break;
+            case "duplicate": options[1]!["status"] = "STRENGTH"; break;
+            case "one-option": options.RemoveAt(1); break;
+            case "alongside-effect": candidate["effects"]!.AsArray().Add(
+                JsonNode.Parse("""{"type":"status","status":"STRENGTH","modifierType":"FLAT","value":1}""")); break;
+            case "scalar": choice["modifierType"] = "SCALAR"; break;
+            case "zero": choice["value"] = 0; break;
+        }
+
+        var schemaIssues = await new SchemaCatalog(paths).ValidateAsync("node", candidate, "1000.json", CancellationToken.None);
+        Assert.Equal(valid, schemaIssues.Count == 0);
+        var report = new ValidationReport();
+        report.Merge(schemaIssues);
+        ValidationService.ValidateNodeShape(candidate, "1000.json", report);
+        Assert.Equal(valid, report.IsValid);
+    }
+
     [Fact]
     public void StructureValidationDetectsGraphAndReferenceErrors()
     {

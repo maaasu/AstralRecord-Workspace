@@ -2,48 +2,35 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1082",
-  "name": "&d不壊の極星",
-  "icon": "ENCHANTED_GOLDEN_APPLE",
+  "name": "&6前衛の心得",
+  "icon": "HEAVY_CORE",
   "tags": [
     "status",
-    "primary",
+    "notable",
+    "shield",
     "durability",
-    "defense",
-    "health",
-    "stone"
+    "health"
   ],
   "pointType": "PP",
   "pointCost": 2,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 8
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "KNOCKBACK_RESISTANCE",
+      "modifierType": "FLAT",
+      "value": 5
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 75
-    },
-    {
-      "type": "status",
-      "status": "DEFENSE",
-      "modifierType": "FLAT",
-      "value": 7
-    },
-    {
-      "type": "status",
-      "status": "MAGIC_DEFENSE",
-      "modifierType": "FLAT",
-      "value": 7
-    },
-    {
-      "type": "status",
-      "status": "HP_REGEN",
-      "modifierType": "FLAT",
-      "value": 1
+      "value": 20
     }
   ]
 }

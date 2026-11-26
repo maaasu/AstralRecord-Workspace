@@ -7,6 +7,32 @@ const schemas: LoadedSchema[] = [{ summary: { fileName: 'node.v1.schema.json', e
   content: { type: 'object', properties: { icon: { type: 'string' }, name: { type: 'string' } } } }]
 
 describe('NodeEditor material edit protection', () => {
+  it('creates or removes the optional choice without leaving fixed effects beside it', () => {
+    const choiceSchemas: LoadedSchema[] = [{
+      summary: schemas[0].summary,
+      content: { type: 'object', properties: {
+        effects: { type: 'array' },
+        statusChoice: { type: 'object', properties: { value: { type: 'number', exclusiveMinimum: 0 } } },
+      } },
+    }]
+    const onSave = vi.fn()
+    render(<NodeEditor node={{ $schema: '../schemas/node.v1.schema.json', nodeId: '1000', effects: [{ type: 'skill', skillId: 'old' }] }}
+      schemas={choiceSchemas} isNew={false} saving={false} onSave={onSave} onCancel={vi.fn()} />)
+    const checkbox = screen.getByRole('checkbox', { name: /解放時に基本能力値を選ぶ/ })
+    fireEvent.click(checkbox)
+    fireEvent.change(screen.getByRole('textbox', { name: '/statusChoice/value' }), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'ノードを保存' }))
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({
+      effects: [],
+      statusChoice: { modifierType: 'FLAT', value: 2, options: [
+        { status: 'STRENGTH', icon: 'BLAZE_POWDER' }, { status: 'VITALITY', icon: 'OAK_SAPLING' },
+      ] },
+    }))
+    fireEvent.click(checkbox)
+    fireEvent.click(screen.getByRole('button', { name: 'ノードを保存' }))
+    expect(onSave.mock.calls.at(-1)?.[0]).not.toHaveProperty('statusChoice')
+  })
+
   it.each([-1, null])('blocks an initially invalid numeric value %s', (pointCost) => {
     const numericSchemas: LoadedSchema[] = [{ summary: { fileName: 'node.v1.schema.json', entityKind: 'node', isDefault: true }, content: { type: 'object', properties: { pointCost: { type: 'integer', minimum: 0 } } } }]
     render(<NodeEditor node={{ $schema: '../schemas/node.v1.schema.json', nodeId: '1000', pointCost }} schemas={numericSchemas} isNew={false} saving={false} onSave={vi.fn()} onCancel={vi.fn()} />)

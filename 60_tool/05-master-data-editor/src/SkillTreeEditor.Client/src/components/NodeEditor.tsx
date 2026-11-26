@@ -49,6 +49,13 @@ export function NodeEditor({ node, schemas, isNew, saving, errorMessage, onDirty
   const title = isNew ? 'ノードを新規作成' : `${String(draft.name || '名称未設定')} #${String(draft.nodeId)}`
   const disabledPaths = useMemo(() => new Set(['/nodeId']), [])
   const selectedSchema = schemaForDocument(draft, schemas)
+  const hasStatusChoice = Object.hasOwn(draft, 'statusChoice')
+  const properties = selectedSchema?.content.properties as JsonObject | undefined
+  const canEditStatusChoice = Boolean(properties?.statusChoice)
+  const formSchema = selectedSchema && { ...selectedSchema.content, properties: { ...properties } }
+  if (formSchema && !hasStatusChoice) delete formSchema.properties.statusChoice
+  if (formSchema && hasStatusChoice && Array.isArray(draft.effects) && draft.effects.length === 0)
+    delete formSchema.properties.effects
 
   const updateDraft = (value: JsonValue) => {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return
@@ -84,6 +91,21 @@ export function NodeEditor({ node, schemas, isNew, saving, errorMessage, onDirty
       ...generated,
       $schema: `../schemas/${selected.summary.fileName}`,
       nodeId: '',
+    }
+    delete next.statusChoice
+    updateDraft(next)
+  }
+
+  const toggleStatusChoice = (enabled: boolean) => {
+    const next = { ...draft }
+    if (enabled) {
+      next.statusChoice = {
+        modifierType: 'FLAT', value: 1,
+        options: [{ status: 'STRENGTH', icon: 'BLAZE_POWDER' }, { status: 'VITALITY', icon: 'OAK_SAPLING' }],
+      }
+      next.effects = []
+    } else {
+      delete next.statusChoice
     }
     updateDraft(next)
   }
@@ -122,10 +144,17 @@ export function NodeEditor({ node, schemas, isNew, saving, errorMessage, onDirty
               ))}
             </select>
           </label>
-          {mode === 'form' && selectedSchema && (
+          {mode === 'form' && canEditStatusChoice && (
+            <label>
+              <input type="checkbox" checked={hasStatusChoice} disabled={invalidNumbers}
+                onChange={(event) => toggleStatusChoice(event.target.checked)} />
+              解放時に基本能力値を選ぶ（固定効果を置き換える）
+            </label>
+          )}
+          {mode === 'form' && formSchema && (
             <SchemaForm
               key={JSON.stringify(node)}
-              schema={selectedSchema.content}
+              schema={formSchema}
               value={draft}
               onChange={updateDraft}
               disabledPaths={disabledPaths}

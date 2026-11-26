@@ -5,6 +5,7 @@ import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.core.event.AbstractEventHandler;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.event.PlayerRuntimeDiscardEvent;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
@@ -61,6 +62,7 @@ import java.util.UUID;
 public class SkillTreeEventHandler extends AbstractEventHandler
         implements PlayerInputResolver<PlayerInteractionSnapshot> {
     private static final double NODE_BEACON_TELEPORT_MIN_DISTANCE = 5.0D;
+    private static final int STATUS_CHOICE_CANCEL_SLOT = 8;
     private static final int RELOCK_CONFIRMATION_SIZE = 27;
     private static final int RELOCK_CONFIRM_SLOT = 11;
     private static final int RELOCK_CONFIRMATION_OPTION_SLOT = 13;
@@ -237,18 +239,22 @@ public class SkillTreeEventHandler extends AbstractEventHandler
             openCpSourceSelection(player, astPlayer, node);
             return;
         }
-        completeUnlock(player, astPlayer, node, null);
+        selectStatusOrUnlock(player, astPlayer, node, node.unlockCondition().classId());
     }
 
     private void completeUnlock(
             @NotNull Player player,
             @NotNull AstPlayer astPlayer,
             @NotNull SkillTreeNodeDefinition node,
-            String consumedClassId
+            String consumedClassId,
+            String selectedStatus
     ) {
-        boolean canUnlock = consumedClassId == null
-                ? service.canUnlockNode(astPlayer, node)
-                : service.canUnlockNode(astPlayer, node, consumedClassId);
+        if (node.pointType() != SkillTreePointType.CLASS_POINT) {
+            consumedClassId = null;
+        }
+        final String source = consumedClassId;
+        boolean canUnlock = service.canUnlockNode(astPlayer, node, source)
+                && node.acceptsStatusSelection(selectedStatus);
         if (!canUnlock) {
             playDenied(player, 0.75F);
             PlayerMessageService.getInstance().send(player, PlayerMsgId.P_5825);
@@ -260,9 +266,7 @@ public class SkillTreeEventHandler extends AbstractEventHandler
             PlayerMessageService.getInstance().send(player, PlayerMsgId.P_5825);
             return;
         }
-        (consumedClassId == null
-                ? service.unlockNodeAsync(astPlayer, node)
-                : service.unlockNodeAsync(astPlayer, node, consumedClassId))
+        service.unlockNodeAsync(astPlayer, node, source, selectedStatus)
                 .whenComplete((mutation, failure) -> runOnMainThread(() -> {
                     pendingNodeMutations.remove(accountId);
                     if (failure != null || mutation == null || !mutation.changed()) {
@@ -275,7 +279,7 @@ public class SkillTreeEventHandler extends AbstractEventHandler
                         return;
                     }
                     playUnlock(player);
-                    sendUnlockSuccess(player, astPlayer, node, consumedClassId);
+                    sendUnlockSuccess(player, astPlayer, node, source);
                 }));
     }
 
@@ -411,7 +415,12 @@ public class SkillTreeEventHandler extends AbstractEventHandler
         }
         GuiSound.CONFIRM.play(player);
         player.closeInventory();
-        completeUnlock(player, astPlayer, node, classId);
+        if (node.statusChoice() == null) {
+            completeUnlock(player, astPlayer, node, classId, null);
+        } else {
+            Bukkit.getScheduler().runTask(AstralRecord.getInstance(),
+                    () -> selectStatusOrUnlock(player, astPlayer, node, classId));
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -421,6 +430,78 @@ public class SkillTreeEventHandler extends AbstractEventHandler
         }
         int topSize = event.getView().getTopInventory().getSize();
         if (event.getRawSlots().stream().anyMatch(slot -> slot < topSize)) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void selectStatusOrUnlock(Player player, AstPlayer astPlayer, SkillTreeNodeDefinition node, String source) {
+        var choice = node.statusChoice();
+        if (choice == null) {
+            completeUnlock(player, astPlayer, node, source, null);
+            return;
+        }
+        if (!player.isOnline() || !service.isPlayerModeSkillTree(player) || service.getNode(node.nodeId()) != node) {
+            return;
+        }
+        var holder = new StatusChoiceHolder(astPlayer.getAccount().getUuid(), node, source);
+        Inventory inventory = Bukkit.createInventory(holder, 9,
+                PlayerMsgResource.formatComponent(PlayerMsgId.P_9054.getId()).color(NamedTextColor.DARK_AQUA));
+        holder.inventory = inventory;
+        for (int slot = 0; slot < choice.options().size(); slot++) {
+            var option = choice.options().get(slot);
+            inventory.setItem(slot, createSelectionItem(option.icon(), service.statusChoiceOptionText(choice, option),
+                    NamedTextColor.AQUA, List.of(PlayerMsgResource.formatComponent(PlayerMsgId.P_9057.getId(),
+                            service.currentChoiceStatus(astPlayer, option.status())).color(NamedTextColor.GRAY))));
+        }
+        inventory.setItem(STATUS_CHOICE_CANCEL_SLOT, createSelectionItem(Material.RED_CONCRETE,
+                PlayerMsgResource.getMessage(PlayerMsgId.P_9058.getId()), NamedTextColor.RED, List.of()));
+        GuiSound.OPEN.play(player);
+        GuiResourcePackTitle.open(player, inventory);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onStatusChoiceClick(@NotNull InventoryClickEvent event) {
+        if (!(event.getView().getTopInventory().getHolder() instanceof StatusChoiceHolder holder)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        int slot = event.getRawSlot();
+        if (slot == STATUS_CHOICE_CANCEL_SLOT) {
+            Bukkit.getScheduler().runTask(AstralRecord.getInstance(), () -> {
+                if (player.getOpenInventory().getTopInventory().getHolder() == holder) {
+                    player.closeInventory();
+                }
+            });
+            return;
+        }
+        var options = holder.node.statusChoice().options();
+        if (slot < 0 || slot >= options.size()) {
+            return;
+        }
+        String selectedStatus = options.get(slot).status().getId();
+        Bukkit.getScheduler().runTask(AstralRecord.getInstance(), () -> {
+            AstPlayer astPlayer = AstPlayerCache.get(player);
+            if (astPlayer == null || !holder.accountId.equals(astPlayer.getAccount().getUuid())
+                    || player.getOpenInventory().getTopInventory().getHolder() != holder
+                    || !service.isPlayerModeSkillTree(player) || !service.isStateReady(astPlayer)
+                    || service.getNode(holder.node.nodeId()) != holder.node
+                    || !holder.node.acceptsStatusSelection(selectedStatus)) {
+                playDenied(player, 0.75F);
+                return;
+            }
+            GuiSound.CONFIRM.play(player);
+            player.closeInventory();
+            completeUnlock(player, astPlayer, holder.node, holder.sourceClassId, selectedStatus);
+        });
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onStatusChoiceDrag(@NotNull InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof StatusChoiceHolder
+                && event.getRawSlots().stream().anyMatch(slot -> slot < event.getView().getTopInventory().getSize())) {
             event.setCancelled(true);
         }
     }
@@ -508,7 +589,7 @@ public class SkillTreeEventHandler extends AbstractEventHandler
             @NotNull SkillTreeNodeDefinition node,
             boolean dontAskAgain
     ) {
-        inventory.setItem(RELOCK_CONFIRM_SLOT, createRelockConfirmationItem(
+        inventory.setItem(RELOCK_CONFIRM_SLOT, createSelectionItem(
                 Material.GREEN_CONCRETE,
                 "解除する",
                 NamedTextColor.GREEN,
@@ -518,7 +599,7 @@ public class SkillTreeEventHandler extends AbstractEventHandler
                         Component.text(node.name(), NamedTextColor.GRAY)
                 )
         ));
-        inventory.setItem(RELOCK_CONFIRMATION_OPTION_SLOT, createRelockConfirmationItem(
+        inventory.setItem(RELOCK_CONFIRMATION_OPTION_SLOT, createSelectionItem(
                 dontAskAgain ? Material.LIME_DYE : Material.GRAY_DYE,
                 dontAskAgain ? "確認GUIを表示しない: ON" : "確認GUIを表示しない: OFF",
                 dontAskAgain ? NamedTextColor.GREEN : NamedTextColor.GRAY,
@@ -527,7 +608,7 @@ public class SkillTreeEventHandler extends AbstractEventHandler
                         NamedTextColor.DARK_GRAY
                 ))
         ));
-        inventory.setItem(RELOCK_CANCEL_SLOT, createRelockConfirmationItem(
+        inventory.setItem(RELOCK_CANCEL_SLOT, createSelectionItem(
                 Material.RED_CONCRETE,
                 "キャンセル",
                 NamedTextColor.RED,
@@ -535,7 +616,7 @@ public class SkillTreeEventHandler extends AbstractEventHandler
         ));
     }
 
-    private ItemStack createRelockConfirmationItem(
+    private ItemStack createSelectionItem(
             @NotNull Material material,
             @NotNull String name,
             @NotNull NamedTextColor color,
@@ -716,6 +797,24 @@ public class SkillTreeEventHandler extends AbstractEventHandler
     private boolean shouldRefreshSkillTreeVisuals(@NotNull Player player) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         return service.isAdminMode(astPlayer) || service.isPlayerModeSkillTree(player);
+    }
+
+    private static final class StatusChoiceHolder implements InventoryHolder {
+        private final UUID accountId;
+        private final SkillTreeNodeDefinition node;
+        private final String sourceClassId;
+        private Inventory inventory;
+
+        private StatusChoiceHolder(UUID accountId, SkillTreeNodeDefinition node, String sourceClassId) {
+            this.accountId = accountId;
+            this.node = node;
+            this.sourceClassId = sourceClassId;
+        }
+
+        @Override
+        public @NotNull Inventory getInventory() {
+            return inventory;
+        }
     }
 
     private static final class CpSourceSelectionHolder implements InventoryHolder {

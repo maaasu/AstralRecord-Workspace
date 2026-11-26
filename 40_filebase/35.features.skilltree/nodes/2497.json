@@ -2,30 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2497",
-  "name": "&d星詠みの連星",
-  "icon": "ENCHANTED_BOOK",
+  "name": "&dエナジーセーブ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
-    "primary",
-    "intelligence",
     "resource",
-    "mana",
-    "astral"
+    "energy"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "INTELLIGENCE",
+      "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_MANA",
-      "modifierType": "FLAT",
-      "value": 25
+      "value": 0.2
     }
   ]
 }

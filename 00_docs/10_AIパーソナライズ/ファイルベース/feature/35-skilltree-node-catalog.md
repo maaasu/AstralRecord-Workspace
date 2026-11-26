@@ -23,19 +23,25 @@ node JSONの契約には`lore`を定義しません。Pluginとエディター�
 | カタログ ID | 効果 | 表示名 | アイコン | タグ |
 |---|---|---|---|---|
 | `skill-adventurer-meditation` | `skill` / `adventurer_meditation` | `&dメディテーション` | `CAMPFIRE` | `root`, `shared`, `core`, `early` |
-| `status-strength-flat-1` | `STRENGTH` / `FLAT` / `1` | `&d紅蓮の星脈` | `BLAZE_POWDER` | `status`, `primary`, `strength`, `ember` |
-| `status-dexterity-flat-1` | `DEXTERITY` / `FLAT` / `1` | `&d銀矢の星脈` | `ARROW` | `status`, `primary`, `dexterity` |
-| `status-intelligence-flat-1` | `INTELLIGENCE` / `FLAT` / `1` | `&d星詠みの星脈` | `ENCHANTED_BOOK` | `status`, `primary`, `intelligence`, `astral` |
-| `status-vitality-flat-1` | `VITALITY` / `FLAT` / `1` | `&d大樹の星脈` | `OAK_SAPLING` | `status`, `primary`, `durability` |
-| `status-agility-flat-1` | `AGILITY` / `FLAT` / `1` | `&d風渡りの星脈` | `FEATHER` | `status`, `primary`, `agility`, `wind` |
-| `status-attack-flat-1` | `ATTACK` / `FLAT` / `1` | `&d暁刃の星脈` | `IRON_SWORD` | `status`, `offense` |
-| `status-defense-flat-1` | `DEFENSE` / `FLAT` / `1` | `&d玄岩の星脈` | `OBSIDIAN` | `status`, `defense`, `durability`, `stone` |
-| `status-magic-defense-flat-1` | `MAGIC_DEFENSE` / `FLAT` / `1` | `&d星衣の星脈` | `ENCHANTED_GOLDEN_APPLE` | `status`, `defense`, `astral` |
-| `status-max-health-flat-10` | `MAX_HEALTH` / `FLAT` / `10` | `&d灯火の星脈` | `HEART_OF_THE_SEA` | `status`, `resource`, `health`, `starlight` |
-| `status-max-mana-flat-10` | `MAX_MANA` / `FLAT` / `10` | `&d蒼泉の星脈` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
-| `status-max-energy-flat-5` | `MAX_ENERGY` / `FLAT` / `5` | `&d蒼穹の星脈` | `ENDER_PEARL` | `status`, `resource`, `energy` |
-| `status-movement-speed-flat-1` | `MOVEMENT_SPEED` / `FLAT` / `1` | `&d迅風の星脈` | `SUGAR` | `status`, `agility`, `wind` |
-| `status-mp-regen-flat-1` | `MP_REGEN` / `FLAT` / `1` | `&d還流の星脈` | `PRISMARINE_CRYSTALS` | `status`, `resource`, `mana`, `azure` |
+| `status-strength-flat-1` | `STRENGTH` / `FLAT` / `1` | `&dパワー` | `BLAZE_POWDER` | `status`, `primary`, `strength`, `ember` |
+| `status-dexterity-flat-1` | `DEXTERITY` / `FLAT` / `1` | `&dテクニック` | `ARROW` | `status`, `primary`, `dexterity` |
+| `status-intelligence-flat-1` | `INTELLIGENCE` / `FLAT` / `1` | `&dマインド` | `ENCHANTED_BOOK` | `status`, `primary`, `intelligence`, `astral` |
+| `status-vitality-flat-1` | `VITALITY` / `FLAT` / `1` | `&dタフネス` | `OAK_SAPLING` | `status`, `primary`, `durability` |
+| `status-agility-flat-1` | `AGILITY` / `FLAT` / `1` | `&dアジリティ` | `FEATHER` | `status`, `primary`, `agility`, `wind` |
+| `status-luck-flat-1` | `LUCK` / `FLAT` / `1` | `&dラック` | `GOLD_NUGGET` | `status`, `primary`, `luck` |
+| `status-energy-regen-flat-1` | `ENERGY_REGEN` / `FLAT` / `1` | `&dエナジーリジェネ` | `BAMBOO` | `status`, `energy` |
+| `status-energy-cost-reduction-flat-0-2` | `ENERGY_COST_REDUCTION` / `FLAT` / `0.2` | `&dエナジーセーブ` | `BAMBOO` | `status`, `resource`, `energy` |
+| `status-cooldown-reduction-flat-0-2` | `COOLDOWN_REDUCTION` / `FLAT` / `0.2` | `&dクールダウン` | `CLOCK` | `status`, `resource` |
+| `status-mana-cost-reduction-flat-0-2` | `MANA_COST_REDUCTION` / `FLAT` / `0.2` | `&dマナセーブ` | `INK_SAC` | `status`, `resource`, `mana` |
+| `status-cast-time-reduction-flat-0-2` | `CAST_TIME_REDUCTION` / `FLAT` / `0.2` | `&dクイックキャスト` | `WRITABLE_BOOK` | `status`, `intelligence`, `mana` |
+| `status-attack-flat-1` | `ATTACK` / `FLAT` / `1` | `&dアタック` | `IRON_SWORD` | `status`, `offense` |
+| `status-defense-flat-1` | `DEFENSE` / `FLAT` / `1` | `&dガード` | `OBSIDIAN` | `status`, `defense`, `durability`, `stone` |
+| `status-magic-defense-flat-1` | `MAGIC_DEFENSE` / `FLAT` / `1` | `&d魔法ガード` | `ENCHANTED_GOLDEN_APPLE` | `status`, `defense`, `astral` |
+| `status-max-health-flat-10` | `MAX_HEALTH` / `FLAT` / `10` | `&dライフII` | `HEART_OF_THE_SEA` | `status`, `resource`, `health`, `starlight` |
+| `status-max-mana-flat-10` | `MAX_MANA` / `FLAT` / `10` | `&dマナII` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
+| `status-max-energy-flat-5` | `MAX_ENERGY` / `FLAT` / `5` | `&dエナジーII` | `ENDER_PEARL` | `status`, `resource`, `energy` |
+| `status-movement-speed-flat-1` | `MOVEMENT_SPEED` / `FLAT` / `1` | `&dムーブスピード` | `SUGAR` | `status`, `agility`, `wind` |
+| `status-mp-regen-flat-1` | `MP_REGEN` / `FLAT` / `1` | `&dマナリジェネ` | `PRISMARINE_CRYSTALS` | `status`, `resource`, `mana`, `azure` |
 | `skill-administrator-shield-recharge` | `skill` / `administrator_shield_recharge` | `&bシールドリチャージ` | `SHIELD` | `defense` |
 | `skill-swordsman-shield-drain` | `skill` / `swordsman_shield_drain` | `&bシールドドレイン` | `TUBE_CORAL` | `offense` |
 | `skill-swordsman-flame-rush` | `skill` / `swordsman_flame_rush` | `&6フレイムラッシュ` | `CRIMSON_ROOTS` | `fire` |
@@ -56,10 +62,10 @@ node JSONの契約には`lore`を定義しません。Pluginとエディター�
 | `skill-mage-frost-blizzard` | `skill` / `mage_frost_blizzard` | `&bフロストブリザード` | `DIAMOND_NAUTILUS_ARMOR` | `ice`, `azure` |
 | `skill-mage-frost-ball` | `skill` / `mage_frost_ball` | `&bフロストボール` | `SNOWBALL` | `ice`, `azure` |
 | `skill-administrator-just-dodge` | `skill` / `administrator_just_dodge` | `&eジャスト回避` | `RABBIT_FOOT` | `defense`, `agility`, `wind` |
-| `status-normal-attack-damage-increase-flat-0-5` | `NORMAL_ATTACK_DAMAGE_INCREASE` / `FLAT` / `0.5` | `&d剛撃の星脈` | `STONE_SWORD` | `status`, `offense`, `strength` |
-| `status-accuracy-flat-0-5` | `ACCURACY` / `FLAT` / `0.5` | `&d明鏡の星環` | `SPYGLASS` | `status`, `offense`, `agility` |
-| `status-skill-damage-increase-flat-0-5` | `SKILL_DAMAGE_INCREASE` / `FLAT` / `0.5` | `&d術理の星脈` | `BOOK` | `status`, `offense`, `intelligence`, `astral` |
-| `status-three-element-resistance-flat-0-5` | `FIRE_RESISTANCE` / `FLAT` / `0.5` + `ICE_RESISTANCE` / `FLAT` / `0.5` + `LIGHTNING_RESISTANCE` / `FLAT` / `0.5` | `&d三元の星脈` | `PRISMARINE_SHARD` | `status`, `defense`, `element` |
+| `status-normal-attack-damage-increase-flat-0-5` | `NORMAL_ATTACK_DAMAGE_INCREASE` / `FLAT` / `0.5` | `&dノーマルダメージ` | `STONE_SWORD` | `status`, `offense`, `strength` |
+| `status-accuracy-flat-0-5` | `ACCURACY` / `FLAT` / `0.5` | `&dエイム` | `SPYGLASS` | `status`, `offense`, `agility` |
+| `status-skill-damage-increase-flat-0-5` | `SKILL_DAMAGE_INCREASE` / `FLAT` / `0.5` | `&dスキルダメージ` | `BOOK` | `status`, `offense`, `intelligence`, `astral` |
+| `status-three-element-resistance-flat-0-5` | `FIRE_RESISTANCE` / `FLAT` / `0.5` + `ICE_RESISTANCE` / `FLAT` / `0.5` + `LIGHTNING_RESISTANCE` / `FLAT` / `0.5` | `&dエレメントガード` | `PRISMARINE_SHARD` | `status`, `defense`, `element` |
 | `status-adventurer-strength-notable` | `STRENGTH` / `FLAT` / `2` + `ATTACK` / `FLAT` / `1` | `&6剛腕` | `IRON_AXE` | `status`, `notable`, `strength`, `offense` |
 | `status-adventurer-steadfast-notable` | `MAX_HEALTH` / `FLAT` / `10` + `DEFENSE` / `FLAT` / `1` + `KNOCKBACK_RESISTANCE` / `FLAT` / `3` | `&6不動の構え` | `SHIELD` | `status`, `notable`, `strength`, `defense`, `durability` |
 | `status-adventurer-heavy-strike-notable` | `NORMAL_ATTACK_DAMAGE_INCREASE` / `FLAT` / `1.5` + `SHIELD_BREAK` / `FLAT` / `1` | `&6重撃` | `NETHERITE_SWORD` | `status`, `notable`, `strength`, `offense` |
@@ -80,14 +86,14 @@ node JSONの契約には`lore`を定義しません。Pluginとエディター�
 | `status-adventurer-star-blessing-notable` | `FIRE_RESISTANCE` / `FLAT` / `1.5` + `ICE_RESISTANCE` / `FLAT` / `1.5` + `LIGHTNING_RESISTANCE` / `FLAT` / `1.5` + `NONE_RESISTANCE` / `FLAT` / `1` | `&6星の加護` | `TOTEM_OF_UNDYING` | `status`, `notable`, `durability`, `defense`, `element` |
 | `status-adventurer-unyielding-keystone` | `DAMAGE_REDUCTION_RATE` / `FLAT` / `3` + `MAX_HEALTH` / `FLAT` / `20` + `FINAL_DAMAGE_MULTIPLIER` / `FLAT` / `-3` | `&c不屈` | `RESPAWN_ANCHOR` | `status`, `keystone`, `durability`, `defense`, `health` |
 | `status-adventurer-great-tree-gateway` | `ATTACK` / `FLAT` / `1` + `MAX_HEALTH` / `FLAT` / `5` | `&b大樹の道標` | `BELL` | `status`, `gateway`, `durability`, `health`, `offense` |
-| `status-max-health-flat-5` | `MAX_HEALTH` / `FLAT` / `5` | `&d灯芯の星脈` | `RED_CANDLE` | `status`, `resource`, `health` |
-| `status-max-mana-flat-5` | `MAX_MANA` / `FLAT` / `5` | `&d湧水の星脈` | `LIGHT_BLUE_DYE` | `status`, `resource`, `mana` |
-| `status-max-energy-flat-3` | `MAX_ENERGY` / `FLAT` / `3` | `&d微風の星脈` | `STRING` | `status`, `resource`, `energy` |
-| `status-critical-damage-flat-1` | `CRITICAL_DAMAGE` / `FLAT` / `1` | `&d鋭刃の星環` | `FLINT` | `status`, `offense` |
-| `status-super-critical-damage-flat-1` | `SUPER_CRITICAL_DAMAGE` / `FLAT` / `1` | `&d超星刃の星環` | `AMETHYST_CLUSTER` | `status`, `offense`, `astral` |
-| `status-shield-recharge-reduction-flat-0-5` | `SHIELD_RECHARGE_REDUCTION` / `FLAT` / `0.5` | `&b再起の星環` | `NAUTILUS_SHELL` | `status`, `defense`, `shield` |
-| `status-knockback-resistance-flat-1` | `KNOCKBACK_RESISTANCE` / `FLAT` / `1` | `&d踏堅の星脈` | `IRON_BOOTS` | `status`, `defense`, `durability` |
-| `status-melee-defense-flat-1` | `MELEE_DEFENSE` / `FLAT` / `1` | `&d鉄甲の星脈` | `IRON_CHESTPLATE` | `status`, `defense` |
+| `status-max-health-flat-5` | `MAX_HEALTH` / `FLAT` / `5` | `&dライフ` | `RED_CANDLE` | `status`, `resource`, `health` |
+| `status-max-mana-flat-5` | `MAX_MANA` / `FLAT` / `5` | `&dマナ` | `LIGHT_BLUE_DYE` | `status`, `resource`, `mana` |
+| `status-max-energy-flat-3` | `MAX_ENERGY` / `FLAT` / `3` | `&dエナジー` | `STRING` | `status`, `resource`, `energy` |
+| `status-critical-damage-flat-1` | `CRITICAL_DAMAGE` / `FLAT` / `1` | `&dクリティカルダメージ` | `FLINT` | `status`, `offense` |
+| `status-super-critical-damage-flat-1` | `SUPER_CRITICAL_DAMAGE` / `FLAT` / `1` | `&d超星ダメージ` | `AMETHYST_CLUSTER` | `status`, `offense`, `astral` |
+| `status-shield-recharge-reduction-flat-0-5` | `SHIELD_RECHARGE_REDUCTION` / `FLAT` / `0.5` | `&bクイックリチャージII` | `NAUTILUS_SHELL` | `status`, `defense`, `shield` |
+| `status-knockback-resistance-flat-1` | `KNOCKBACK_RESISTANCE` / `FLAT` / `1` | `&dノックバックガード` | `IRON_BOOTS` | `status`, `defense`, `durability` |
+| `status-melee-defense-flat-1` | `MELEE_DEFENSE` / `FLAT` / `1` | `&d近接ガード` | `IRON_CHESTPLATE` | `status`, `defense` |
 | `status-swordsman-honed-blade-notable` | `STRENGTH` / `FLAT` / `1` + `CRITICAL_RATE` / `FLAT` / `1` | `&6研ぎ澄ます刃` | `GRINDSTONE` | `status`, `notable`, `strength`, `offense` |
 | `status-swordsman-critical-stance-notable` | `CRITICAL_RATE` / `FLAT` / `1` + `CRITICAL_DAMAGE` / `FLAT` / `2` | `&6会心の構え` | `DIAMOND_SWORD` | `status`, `notable`, `offense` |
 | `status-swordsman-iron-cutter-notable` | `NORMAL_ATTACK_DAMAGE_INCREASE` / `FLAT` / `1` + `CRITICAL_DAMAGE` / `FLAT` / `1` | `&6斬鉄` | `SHEARS` | `status`, `notable`, `offense` |
@@ -123,47 +129,56 @@ node JSONの契約には`lore`を定義しません。Pluginとエディター�
 
 表の表示名には JSON に保存する Legacy color code を含めます。同じ能力を追加するときは、表の表示名、`icon`、タグをすべて同一にします。`administrator_just_dodge` は冒険者 `1350` とハンター `1355` で同じ表現を再利用します。各配置済みノードには、従来どおり一意の `nodeId` を割り当てます。
 
-## PPステータスパッケージ
+## PPノードの選択効果・強ノード
 
-PPノードは、1PPあたりの選択価値を確保するため、次の複数statusを一組として定義します。表の効果はすべて `FLAT` です。同じパッケージを複数の配置へ置く場合は、表示名・アイコン・タグを完全に一致させます。
+### 選択ノード
 
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
+各1PPです。候補は左から定義順で、選んだ基本能力値だけに `FLAT +1` を適用します。解放後のアイコンは選んだ候補の素材を使用します。
+
+| 方向・種類 | 表示名 | 未解放アイコン | 候補と解放後アイコン | タグ |
+|---|---|---|---|---|
+| 北 X | `&dパワー／タフネス` | `RED_DYE` | `STRENGTH`（`BLAZE_POWDER`） / `VITALITY`（`OAK_SAPLING`） | `status`, `primary`, `strength`, `durability` |
+| 北 Y | `&dパワー／アジリティ` | `ORANGE_DYE` | `STRENGTH`（`BLAZE_POWDER`） / `AGILITY`（`FEATHER`） | `status`, `primary`, `strength`, `agility` |
+| 東 X | `&dテクニック／アジリティ` | `LIME_DYE` | `DEXTERITY`（`ARROW`） / `AGILITY`（`FEATHER`） | `status`, `primary`, `dexterity`, `agility` |
+| 東 Y | `&dテクニック／パワー` | `GREEN_DYE` | `DEXTERITY`（`ARROW`） / `STRENGTH`（`BLAZE_POWDER`） | `status`, `primary`, `dexterity`, `strength` |
+| 南 X | `&dタフネス／マインド` | `BROWN_DYE` | `VITALITY`（`OAK_SAPLING`） / `INTELLIGENCE`（`ENCHANTED_BOOK`） | `status`, `primary`, `durability`, `intelligence` |
+| 南 Y | `&dタフネス／ラック` | `YELLOW_DYE` | `VITALITY`（`OAK_SAPLING`） / `LUCK`（`GOLD_NUGGET`） | `status`, `primary`, `durability`, `luck` |
+| 西 X | `&dマインド／テクニック` | `CYAN_DYE` | `INTELLIGENCE`（`ENCHANTED_BOOK`） / `DEXTERITY`（`ARROW`） | `status`, `primary`, `intelligence`, `dexterity` |
+| 西 Y | `&dマインド／ラック` | `PURPLE_DYE` | `INTELLIGENCE`（`ENCHANTED_BOOK`） / `LUCK`（`GOLD_NUGGET`） | `status`, `primary`, `intelligence`, `luck` |
+
+### 強ノード
+
+効果はすべて `FLAT` です。
+
+| 位置・主に使うビルド | nodeId | PP | 表示名 | アイコン | 効果 | タグ |
+|---|---|---|---|---|---|---|
+| 北 主要・射撃 | `1084` | 2 | `&6狙撃の心得` | `FLETCHING_TABLE` | `ACCURACY` +3、`NORMAL_ATTACK_DAMAGE_INCREASE` +2 | `status`, `notable`, `accuracy`, `offense` |
+| 東 主要・魔法 | `1081` | 2 | `&6詠唱の心得` | `ENCHANTING_TABLE` | `CAST_TIME_REDUCTION` +2、`MANA_COST_REDUCTION` +2、`MAX_MANA` +20 | `status`, `notable`, `astral`, `mana` |
+| 南 主要・近接 | `1082` | 2 | `&6前衛の心得` | `HEAVY_CORE` | `SHIELD_BREAK` +1、`KNOCKBACK_RESISTANCE` +5、`MAX_HEALTH` +20 | `status`, `notable`, `shield`, `durability`, `health` |
+| 西 主要・耐久 | `1083` | 2 | `&6守護の心得` | `NETHERITE_HELMET` | `MAGIC_DEFENSE` +4、`HP_REGEN` +1、`SUPPORT_POWER` +2 | `status`, `notable`, `defense`, `health`, `astral` |
+| 北 出口・耐久 | `1501` | 1 | `&6頑丈の心得` | `DIAMOND_BLOCK` | `MAX_HEALTH` +30、`DEFENSE` +2 | `status`, `notable`, `health`, `defense`, `durability` |
+| 東 出口・近接 | `1514` | 1 | `&6闘志の心得` | `GOLDEN_HORSE_ARMOR` | `NORMAL_ATTACK_DAMAGE_INCREASE` +2、`MAX_ENERGY` +10 | `status`, `notable`, `offense`, `energy` |
+| 南 出口・魔法 | `1521` | 1 | `&6魔力の心得` | `COPPER_BULB` | `SKILL_DAMAGE_INCREASE` +2、`MP_REGEN` +1 | `status`, `notable`, `astral`, `mana`, `offense` |
+| 西 出口・射撃 | `1494` | 1 | `&6集中の心得` | `SUNFLOWER` | `ACCURACY` +2、`ENERGY_REGEN` +1 | `status`, `notable`, `accuracy`, `energy` |
+
+### 無料列のラック
+
+| nodeId | PP | 効果 | 表示名 | アイコン | タグ |
 |---|---|---|---|---|---|
-| `status-pp-foundation-attributes` | `1048` | `STRENGTH / DEXTERITY / INTELLIGENCE / VITALITY / AGILITY / LUCK` を各 `FLAT / 1` | `&d六環の起点` | `NETHER_STAR` | `status`, `primary`, `strength`, `dexterity`, `intelligence`, `durability`, `agility`, `luck` |
-| `status-pp-foundation-offense` | `1049` | `ATTACK / FLAT / 4` + `STRENGTH / DEXTERITY / INTELLIGENCE` を各 `FLAT / 1` | `&d闘志の起点` | `IRON_SWORD` | `status`, `offense`, `primary`, `strength`, `dexterity`, `intelligence`, `ember` |
-| `status-pp-foundation-defense` | `1050` | `VITALITY / FLAT / 2` + `DEFENSE / FLAT / 3` + `MAGIC_DEFENSE / FLAT / 3` | `&d守護の起点` | `SHIELD` | `status`, `primary`, `defense`, `durability`, `astral` |
-| `status-pp-foundation-life-mana` | `1052` | `INTELLIGENCE / FLAT / 2` + `VITALITY / FLAT / 2` + `MAX_HEALTH / FLAT / 44` + `MAX_MANA / FLAT / 34` + `MP_REGEN / FLAT / 1` + `HP_REGEN / FLAT / 1` | `&d命脈の起点` | `HEART_OF_THE_SEA` | `status`, `primary`, `resource`, `intelligence`, `mana`, `health`, `durability`, `azure` |
-| `status-pp-foundation-resources` | `1054` | `MAX_HEALTH / FLAT / 19` + `MAX_MANA / FLAT / 29` + `MAX_ENERGY / FLAT / 5` + `HP_REGEN / FLAT / 1` + `MP_REGEN / FLAT / 1` + `ENERGY_REGEN / FLAT / 1` | `&d循環の起点` | `END_CRYSTAL` | `status`, `resource`, `health`, `mana`, `energy`, `azure` |
-| `status-pp-foundation-energy-mobility` | `1055` | `AGILITY / FLAT / 4` + `MAX_ENERGY / FLAT / 20` + `ENERGY_REGEN / FLAT / 1` + `ATTACK_SPEED / FLAT / 2` + `MOVEMENT_SPEED / FLAT / 2` | `&d活風の起点` | `ENDER_PEARL` | `status`, `primary`, `resource`, `energy`, `agility`, `wind` |
-| `status-pp-north-ember` | `1056`, `1060`, `1064`, `1068` | `ATTACK / FLAT / 3` + `STRENGTH / FLAT / 2` | `&d紅蓮の連星` | `BLAZE_POWDER` | `status`, `offense`, `primary`, `strength`, `ember` |
-| `status-pp-combat-major` | `1072`, `1076` | `ATTACK / FLAT / 5` + `STRENGTH / DEXTERITY / INTELLIGENCE` を各 `FLAT / 2` | `&d闘志の連星` | `FIRE_CHARGE` | `status`, `offense`, `primary`, `strength`, `dexterity`, `intelligence`, `ember` |
-| `status-pp-offense-notable` | `1084` | `ATTACK / FLAT / 10` + `STRENGTH / DEXTERITY / INTELLIGENCE` を各 `FLAT / 4` | `&d征戦の極星` | `NETHERITE_SWORD` | `status`, `offense`, `primary`, `strength`, `dexterity`, `intelligence`, `ember` |
-| `status-pp-east-arrow` | `1057`, `1061`, `1065`, `1069` | `DEXTERITY / FLAT / 3` + `AGILITY / FLAT / 2` | `&d銀矢の連星` | `ARROW` | `status`, `primary`, `dexterity`, `agility`, `wind` |
-| `status-pp-energy-major` | `1073`, `1077` | `AGILITY / FLAT / 3` + `MAX_ENERGY / FLAT / 10` + `ENERGY_REGEN / FLAT / 1` | `&d蒼穹の連星` | `ENDER_PEARL` | `status`, `primary`, `resource`, `energy`, `agility`, `wind` |
-| `status-pp-mobility-notable` | `1081` | `AGILITY / FLAT / 6` + `MAX_ENERGY / FLAT / 20` + `ENERGY_REGEN / FLAT / 2` + `ATTACK / FLAT / 4` | `&d疾駆の極星` | `ELYTRA` | `status`, `primary`, `resource`, `energy`, `agility`, `wind` |
-| `status-pp-south-grove` | `1058`, `1062`, `1066`, `1070` | `VITALITY / FLAT / 3` + `MAX_HEALTH / FLAT / 25` | `&d大樹の連星` | `OAK_SAPLING` | `status`, `primary`, `resource`, `health`, `durability` |
-| `status-pp-south-stone` | `1074`, `1078` | `VITALITY / FLAT / 3` + `DEFENSE / FLAT / 3` + `MAX_HEALTH / FLAT / 20` | `&d玄岩の連星` | `OBSIDIAN` | `status`, `primary`, `durability`, `defense`, `health`, `stone` |
-| `status-pp-defense-notable` | `1082` | `VITALITY / FLAT / 8` + `MAX_HEALTH / FLAT / 75` + `DEFENSE / FLAT / 7` + `MAGIC_DEFENSE / FLAT / 7` + `HP_REGEN / FLAT / 1` | `&d不壊の極星` | `ENCHANTED_GOLDEN_APPLE` | `status`, `primary`, `durability`, `defense`, `health`, `stone` |
-| `status-pp-west-astral` | `1059`, `1063`, `1067`, `1071` | `INTELLIGENCE / FLAT / 3` + `MAX_MANA / FLAT / 25` | `&d星詠みの連星` | `ENCHANTED_BOOK` | `status`, `primary`, `intelligence`, `resource`, `mana`, `astral` |
-| `status-pp-west-azure` | `1075`, `1079` | `INTELLIGENCE / FLAT / 4` + `MAX_MANA / FLAT / 29` + `MP_REGEN / FLAT / 1` | `&d蒼泉の連星` | `AMETHYST_SHARD` | `status`, `primary`, `intelligence`, `resource`, `mana`, `azure` |
-| `status-pp-resource-notable` | `1083` | `MAX_HEALTH / FLAT / 40` + `MAX_MANA / FLAT / 60` + `MAX_ENERGY / FLAT / 20` + `HP_REGEN / FLAT / 1` + `MP_REGEN / FLAT / 1` + `ENERGY_REGEN / FLAT / 2` | `&d循環の極星` | `END_CRYSTAL` | `status`, `resource`, `health`, `mana`, `energy`, `azure` |
-
-PPの通常・強化パッケージは1PP、各方向のnotableは2PPとします。通常・強化・notableに `playerLevel` 条件は設定せず、接続経路とPP残高で進行を制御します。ノード固有の `lore` は定義しません。
-
-外周PP `1488`〜`1504`、`1511`〜`1521` と直線延長PP `2468`〜`2539` は、上表の紅蓮（`1056`）、銀矢（`1057`）、大樹（`1058`）、星詠み（`1059`）、闘志（`1072`）、蒼穹（`1073`）、玄岩（`1074`）、蒼泉（`1075`）をこの順で循環して再利用します。各方向25nodeの先頭は北が紅蓮、東が銀矢、南が大樹、西が星詠みです。いずれも1PPで表示名・アイコン・タグ・効果を元パッケージと一致させ、職業・プレイヤーレベル条件を持ちません。PP全体は135node・132PPです。循環の極星のHP/MP自然回復は、共有statusの整数表示で`+0`にならないよう各`+1`とします。
+| `1054` | 0 | `LUCK / FLAT / 1` | `&dラック` | `GOLD_NUGGET` | `status`, `primary`, `luck` |
 
 ## 現存する職業ノードの共通表現
 
-代表IDは星脈スキルツリーの配置から選びます。
+代表IDはスキルツリーの配置から選びます。
 
 | カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
 |---|---|---|---|---|---|
-| `status-swordsman-critical-ring` | `2674` | `CRITICAL_RATE / FLAT / 0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
-| `status-swordsman-super-critical-ring` | `2678` | `SUPER_CRITICAL_RATE / FLAT / 0.5` | `&d超星の星環` | `AMETHYST_SHARD` | `status`, `offense`, `astral` |
-| `status-swordsman-max-shield-ring` | `2784` | `MAX_SHIELD / FLAT / 2` | `&b堅盾の星環` | `IRON_INGOT` | `status`, `defense`, `shield` |
-| `status-ranged-attack-flat-1` | `2904` | `RANGED_ATTACK / FLAT / 1` | `&d遠矢の星脈` | `BOW` | `status`, `offense`, `wind` |
-| `status-hunter-shield-break-ring` | `2664` | `SHIELD_BREAK / FLAT / 0.25` | `&b砕盾の星環` | `PRISMARINE_CRYSTALS` | `status`, `offense`, `shield` |
-| `status-magic-attack-flat-1` | `3150` | `MAGIC_ATTACK / FLAT / 1` | `&d魔導の星脈` | `BLAZE_ROD` | `status`, `offense`, `astral` |
+| `status-swordsman-critical-ring` | `2674` | `CRITICAL_RATE / FLAT / 0.5` | `&dクリティカル` | `QUARTZ` | `status`, `offense` |
+| `status-swordsman-super-critical-ring` | `2678` | `SUPER_CRITICAL_RATE / FLAT / 0.5` | `&d超星クリティカル` | `AMETHYST_SHARD` | `status`, `offense`, `astral` |
+| `status-swordsman-max-shield-ring` | `2784` | `MAX_SHIELD / FLAT / 2` | `&bシールド` | `IRON_INGOT` | `status`, `defense`, `shield` |
+| `status-ranged-attack-flat-1` | `2904` | `RANGED_ATTACK / FLAT / 1` | `&d射撃アタック` | `BOW` | `status`, `offense`, `wind` |
+| `status-hunter-shield-break-ring` | `2664` | `SHIELD_BREAK / FLAT / 0.25` | `&bシールドブレイク` | `PRISMARINE_CRYSTALS` | `status`, `offense`, `shield` |
+| `status-magic-attack-flat-1` | `3150` | `MAGIC_ATTACK / FLAT / 1` | `&d魔法アタック` | `BLAZE_ROD` | `status`, `offense`, `astral` |
 | `skill-wizard-meteor` | `2260` | `skill` / `wizard_meteor` | `&cメテオ` | `GILDED_BLACKSTONE` | `offense`, `fire`, `ember` |
 | `skill-wizard-self-heal` | `2261` | `skill` / `wizard_self_heal` | `&dセルフヒール` | `APPLE` | `defense` |
 | `skill-wizard-elemental-prism` | `2262` | `skill` / `wizard_elemental_prism` | `&dエレメンタルプリズム` | `END_CRYSTAL` | `offense`, `element`, `fire`, `ice`, `lightning` |
@@ -172,7 +187,7 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `skill-wizard-burn-meteor-strike` | `2265` | `skill` / `wizard_burn_meteor_strike` | `&cバーンメテオストライク` | `MAGMA_BLOCK` | `offense`, `fire`, `ember` |
 | `skill-wizard-emulate-spark` | `2266` | `skill` / `wizard_emulate_spark` | `&eイミュレートスパーク` | `WHEAT` | `offense`, `lightning`, `shocked` |
 | `skill-wizard-lightning-strike` | `2267` | `skill` / `wizard_lightning_strike` | `&eライトニングストライク` | `YELLOW_CANDLE` | `offense`, `lightning`, `shocked` |
-| `status-paladin-holy-mana` | `3431` | MAX_MANA `FLAT +15` | `&b聖泉の星環` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
+| `status-paladin-holy-mana` | `3431` | MAX_MANA `FLAT +15` | `&bマナIII` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
 | `skill-paladin-defense-conversion` | `1522` | `skill / paladin_defense_conversion` | `&dディフェンスコンバージョン` | `WARDEN_SPAWN_EGG` | `defense` |
 | `skill-paladin-holy-smite` | `1523` | `skill / paladin_holy_smite` | `&fホーリースマイト` | `WAXED_OXIDIZED_COPPER_LANTERN` | `weakness` |
 | `skill-paladin-holy-field` | `1524` | `skill / paladin_holy_field` | `&fホーリーフィールド` | `IRON_TRAPDOOR` | `defense` |
@@ -203,8 +218,8 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `skill-swordmaster-mirage-retreat` | `2416` | `skill` / `swordmaster_mirage_retreat` | `&bミラージュリトリート` | `LIGHT_GRAY_STAINED_GLASS_PANE` | `offense` |
 | `skill-swordmaster-overdrive` | `2417` | `skill` / `swordmaster_overdrive` | `&cオーバードライブ` | `LAVA_BUCKET` | `offense` |
 | `skill-swordmaster-revenge-accel` | `2418` | `skill` / `swordmaster_revenge_accel` | `&eリヴェンジアクセル` | `RAISER_ARMOR_TRIM_SMITHING_TEMPLATE` | `offense` |
-| `status-swordmaster-common-accuracy` | `2577` | ACCURACY `FLAT +0.5` | `&d明鏡の星環` | `SPYGLASS` | `status`, `offense`, `agility` |
-| `status-swordmaster-sword-dance-critical` | `2674` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
+| `status-swordmaster-common-accuracy` | `2577` | ACCURACY `FLAT +0.5` | `&dエイム` | `SPYGLASS` | `status`, `offense`, `agility` |
+| `status-swordmaster-sword-dance-critical` | `2674` | CRITICAL_RATE `FLAT +0.5` | `&dクリティカル` | `QUARTZ` | `status`, `offense` |
 | `skill-sharpshooter-inheritance-mastery` | `2240` | `skill` / `sharpshooter_inheritance_mastery` | `&a継承の心得` | `SPECTRAL_ARROW` | `offense`, `wind` |
 | `skill-sharpshooter-fire-arrow` | `2241` | `skill` / `sharpshooter_fire_arrow` | `&6ファイアアロー` | `FIRE_CORAL` | `offense`, `fire`, `burning` |
 | `skill-sharpshooter-ice-arrow` | `2242` | `skill` / `sharpshooter_ice_arrow` | `&bアイスアロー` | `LIGHT_BLUE_DYE` | `offense`, `ice`, `frozen` |
@@ -217,9 +232,9 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `skill-archmage-clear-circle` | `2393` | `skill` / `archmage_clear_circle` | `&bクリアサークル` | `WILDFLOWERS` | `condition` |
 | `skill-archmage-astral-ray` | `2394` | `skill` / `archmage_astral_ray` | `&bアストラルレイ` | `PLAYER_HEAD` | `astral` |
 | `skill-archmage-reborn-protect-circle` | `2395` | `skill` / `archmage_reborn_protect_circle` | `&6リボーンプロテクトサークル` | `TOTEM_OF_UNDYING` | `health` |
-| `status-archmage-07-normal`（支援） | `2611` | MP_REGEN `FLAT +1` | `&d還流の星脈` | `PRISMARINE_CRYSTALS` | `status`, `resource`, `mana`, `azure` |
-| `status-archmage-14-normal`（攻撃） | `2674` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
-| `status-archmage-18-normal`（攻撃） | `2674` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
+| `status-archmage-07-normal`（支援） | `2611` | MP_REGEN `FLAT +1` | `&dマナリジェネ` | `PRISMARINE_CRYSTALS` | `status`, `resource`, `mana`, `azure` |
+| `status-archmage-14-normal`（攻撃） | `2674` | CRITICAL_RATE `FLAT +0.5` | `&dクリティカル` | `QUARTZ` | `status`, `offense` |
+| `status-archmage-18-normal`（攻撃） | `2674` | CRITICAL_RATE `FLAT +0.5` | `&dクリティカル` | `QUARTZ` | `status`, `offense` |
 
 ## ファントムアーチャーの技能
 
@@ -247,7 +262,7 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 
 | nodeId | 効果 | 表示名 | アイコン | タグ |
 |:--|:--|:--|:--|:--|
-| `2566` | MAX_ENERGY `FLAT +5` | `&d蒼穹の星脈` | `ENDER_PEARL` | `status`, `resource`, `energy` |
+| `2566` | MAX_ENERGY `FLAT +5` | `&dエナジーII` | `ENDER_PEARL` | `status`, `resource`, `energy` |
 
 ## カタログの更新規約
 
@@ -290,7 +305,7 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `2466` | アークメイジ | オービタルヴォレー | `archmage_orbital_volley` | `OPEN_EYEBLOSSOM` |
 | `2467` | アークメイジ | グラビティノヴァ | `archmage_gravity_nova` | `CHISELED_DEEPSLATE` |
 
-## 星脈スキルツリーのハンター・メイジ
+## スキルツリーのハンター・メイジ
 
 同じ効果の小ノードはソードマンを含む採用済みの表現を共有します。以下は今回追加した表示です。道標は各象限の2つの出口に同じ表示を使います。
 
@@ -298,17 +313,17 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 
 | 役割 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
 |---|---|---|---|---|---|
-| 小 | 2901, 2914, 2917, 2934, 2936, 2954 | RANGED_DEFENSE_PENETRATION_RATE +0.2 | `&d細鏃の星脈` | `FLINT` | `status`, `offense`, `accuracy` |
-| 小 | 3021, 3034, 3037, 3054, 3056, 3074, 3090, 3098, 3111, 3121, 3130 | ENERGY_COST_REDUCTION +0.2 | `&d息継ぎの星脈` | `BAMBOO` | `status`, `resource`, `energy` |
-| 小 | 3027, 3036, 3048, 3049, 3064, 3159, 3164, 3183, 3191, 3219, 3224, 3243, 3251, 3267, 3276, 3288, 3289, 3304, 3339, 3344, 3363, 3371 | MANA_COST_REDUCTION +0.2 | `&d墨滴の星脈` | `INK_SAC` | `status`, `resource`, `mana` |
-| 小 | 3081, 3094, 3097, 3114, 3116, 3134 | EVASION +0.2 | `&d葉隠れの星脈` | `FERN` | `status`, `agility`, `wind` |
-| 小 | 3141, 3154, 3157, 3174, 3176, 3194 | FIRE_DAMAGE_INCREASE +0.2 | `&d燠火の星脈` | `CHARCOAL` | `status`, `offense`, `fire` |
-| 小 | 3144, 3155, 3162, 3163, 3180, 3195, 3204, 3215, 3222, 3223, 3240, 3255, 3261, 3274, 3277, 3287, 3294, 3296, 3314, 3324, 3335, 3342, 3343, 3360, 3375 | CAST_TIME_REDUCTION +0.2 | `&d早筆の星脈` | `WRITABLE_BOOK` | `status`, `intelligence`, `mana` |
-| 小 | 3147, 3156, 3168, 3169, 3184 | FIRE_PENETRATION +0.1 | `&d燠火穿ちの星脈` | `BLAZE_POWDER` | `status`, `offense`, `fire` |
-| 小 | 3201, 3214, 3217, 3234, 3236, 3254 | LIGHTNING_DAMAGE_INCREASE +0.2 | `&d電光の星脈` | `LIGHTNING_ROD` | `status`, `offense`, `lightning` |
-| 小 | 3207, 3216, 3228, 3229, 3244 | LIGHTNING_PENETRATION +0.1 | `&d電光穿ちの星脈` | `COPPER_INGOT` | `status`, `offense`, `lightning` |
-| 小 | 3321, 3334, 3337, 3354, 3356, 3374 | ICE_DAMAGE_INCREASE +0.2 | `&d薄氷の星脈` | `ICE` | `status`, `offense`, `ice` |
-| 小 | 3327, 3336, 3348, 3349, 3364 | ICE_PENETRATION +0.1 | `&d薄氷穿ちの星脈` | `PRISMARINE_SHARD` | `status`, `offense`, `ice` |
+| 小 | 2901, 2914, 2917, 2934, 2936, 2954 | RANGED_DEFENSE_PENETRATION_RATE +0.2 | `&d射撃ピアスII` | `FLINT` | `status`, `offense`, `accuracy` |
+| 小 | 3021, 3034, 3037, 3054, 3056, 3074, 3090, 3098, 3111, 3121, 3130 | ENERGY_COST_REDUCTION +0.2 | `&dエナジーセーブ` | `BAMBOO` | `status`, `resource`, `energy` |
+| 小 | 3027, 3036, 3048, 3049, 3064, 3159, 3164, 3183, 3191, 3219, 3224, 3243, 3251, 3267, 3276, 3288, 3289, 3304, 3339, 3344, 3363, 3371 | MANA_COST_REDUCTION +0.2 | `&dマナセーブ` | `INK_SAC` | `status`, `resource`, `mana` |
+| 小 | 3081, 3094, 3097, 3114, 3116, 3134 | EVASION +0.2 | `&dドッジ` | `FERN` | `status`, `agility`, `wind` |
+| 小 | 3141, 3154, 3157, 3174, 3176, 3194 | FIRE_DAMAGE_INCREASE +0.2 | `&dファイアダメージ` | `CHARCOAL` | `status`, `offense`, `fire` |
+| 小 | 3144, 3155, 3162, 3163, 3180, 3195, 3204, 3215, 3222, 3223, 3240, 3255, 3261, 3274, 3277, 3287, 3294, 3296, 3314, 3324, 3335, 3342, 3343, 3360, 3375 | CAST_TIME_REDUCTION +0.2 | `&dクイックキャスト` | `WRITABLE_BOOK` | `status`, `intelligence`, `mana` |
+| 小 | 3147, 3156, 3168, 3169, 3184 | FIRE_PENETRATION +0.1 | `&dファイアピアス` | `BLAZE_POWDER` | `status`, `offense`, `fire` |
+| 小 | 3201, 3214, 3217, 3234, 3236, 3254 | LIGHTNING_DAMAGE_INCREASE +0.2 | `&dサンダーダメージ` | `LIGHTNING_ROD` | `status`, `offense`, `lightning` |
+| 小 | 3207, 3216, 3228, 3229, 3244 | LIGHTNING_PENETRATION +0.1 | `&dサンダーピアス` | `COPPER_INGOT` | `status`, `offense`, `lightning` |
+| 小 | 3321, 3334, 3337, 3354, 3356, 3374 | ICE_DAMAGE_INCREASE +0.2 | `&dアイスダメージ` | `ICE` | `status`, `offense`, `ice` |
+| 小 | 3327, 3336, 3348, 3349, 3364 | ICE_PENETRATION +0.1 | `&dアイスピアス` | `PRISMARINE_SHARD` | `status`, `offense`, `ice` |
 
 ### ハンターの主要ノード・キーストーン・道標
 
@@ -384,7 +399,7 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | SE K | 3376 | ICE_DAMAGE_INCREASE +1、ICE_PENETRATION +0.3、MOVEMENT_SPEED -2 | `&c銀氷の繭` | `PRISMARINE_CRYSTALS` | `status`, `keystone`, `ice`, `element` |
 | SE G | 3378, 3380 | ICE_PENETRATION +0.1、MAX_MANA +3 | `&b霜壁の道標` | `LIGHT_BLUE_BANNER` | `status`, `gateway`, `ice`, `element` |
 
-## 星脈スキルツリーの二次職
+## スキルツリーの二次職
 
 効果はすべて `status / FLAT`、各1CPです。小ノードは全効果と数値が一致する既存表示を再利用します。共通の新規表示は代表IDを1つ挙げ、全割り当ては各職の設計JSONに収録しています。特殊ノードは象限内のスロット名で配置を照合できます。
 
@@ -392,36 +407,36 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 
 | 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
 |---|---|---|---|---|---|
-| 小（代表） | 3386 | STRENGTH +2 | `&d緋晶の星脈` | `REDSTONE` | status、strength |
-| 小（代表） | 3387 | AGILITY +2 | `&d燕足の星脈` | `FEATHER` | status、agility |
-| 小（代表） | 3389 | MAX_ENERGY +8 | `&d暖気の星脈` | `HONEY_BOTTLE` | status、energy |
-| 小（代表） | 3390 | MELEE_DEFENSE_PENETRATION_RATE +0.2 | `&d鏨刃の星脈` | `FLINT` | status、offense |
-| 小（代表） | 3397 | HP_REGEN +0.5 | `&d朝露の星脈` | `GLOW_BERRIES` | status、health |
-| 小（代表） | 3398 | VITALITY +2 | `&d樹皮の星脈` | `OAK_LOG` | status、durability |
-| 小（代表） | 3403 | ENERGY_REGEN +1 | `&d息吹の星脈` | `BAMBOO` | status、energy |
-| 小（代表） | 3478 | MELEE_ATTACK +1 | `&d剣芯の星脈` | `IRON_SWORD` | status、strength |
-| 小（代表） | 3506 | SHIELD_BREAK +0.5 | `&d破城の星砂` | `BRICK` | status、shield |
-| 小（代表） | 3632 | MAX_SHIELD +4 | `&d銀環の星脈` | `SHIELD` | status、shield |
-| 小（代表） | 3634 | SUPPORT_POWER +1 | `&d聖歌の星脈` | `BELL` | status、light |
-| 小（代表） | 3647 | SHIELD_RECHARGE_REDUCTION +0.2 | `&d聖盾修繕の星脈` | `PRISMARINE_CRYSTALS` | status、shield |
-| 小（代表） | 3656 | HEALING_INCREASE +0.5 | `&d白露の星脈` | `GHAST_TEAR` | status、health |
-| 小（代表） | 3748 | BUFF_DURATION_INCREASE +0.4 | `&d余光の星脈` | `GLOWSTONE_DUST` | status、light |
-| 小（代表） | 3768 | DAMAGE_REDUCTION_RATE +0.2 | `&d耐衝の星脈` | `IRON_BLOCK` | status、defense |
-| 小（代表） | 4007 | ATTACK_SPEED +2 | `&d早太刀の星脈` | `FEATHER` | status、agility |
-| 小（代表） | 4014 | ENERGY_COST_REDUCTION +0.5 | `&d剣息の星脈` | `HONEY_BOTTLE` | status、energy |
-| 小（代表） | 4109 | COOLDOWN_REDUCTION +0.2 | `&d跳拍の星脈` | `CLOCK` | status、resource |
-| 小（代表） | 4384 | DEXTERITY +2 | `&d彫金の星脈` | `SHEARS` | status、dexterity |
-| 小（代表） | 4387 | RANGED_DEFENSE_PENETRATION_RATE +0.1 | `&d通矢の星脈` | `SPECTRAL_ARROW` | status、accuracy |
-| 小（代表） | 4518 | SHOCKED_APPLY_CHANCE +0.1 | `&d電荷の星脈` | `LIGHTNING_ROD` | status、shocked |
-| 小（代表） | 4640 | MANA_COST_REDUCTION +0.3 | `&d澄滴の星脈` | `LAPIS_LAZULI` | status、mana |
-| 小（代表） | 4890 | BLINDNESS_APPLY_CHANCE +0.1 | `&d夜帳の星脈` | `INK_SAC` | status、blindness |
-| 小（代表） | 4891 | CONDITION_DURATION_INCREASE +0.1 | `&d残響の星脈` | `ECHO_SHARD` | status、condition |
-| 小（代表） | 4894 | WEAKNESS_APPLY_CHANCE +0.1 | `&d影縫の星脈` | `COBWEB` | status、weakness |
-| 小（代表） | 5382 | CAST_TIME_REDUCTION +0.3 | `&d速唱の星脈` | `WRITABLE_BOOK` | status、mana |
-| 小（代表） | 5384 | INTELLIGENCE +2 | `&d碩学の星脈` | `BOOK` | status、intelligence |
-| 小（代表） | 5385 | MAGIC_DEFENSE_PENETRATION_RATE +0.1 | `&d透晶の星脈` | `AMETHYST_SHARD` | status、intelligence |
-| 小（代表） | 5890 | NONE_DAMAGE_INCREASE +0.2 | `&d白星の星脈` | `QUARTZ` | status、starlight |
-| 小（代表） | 6026 | RANGED_DEFENSE +1 | `&d矢除の星脈` | `SHIELD` | status、defense |
+| 小（代表） | 3386 | STRENGTH +2 | `&dパワーII` | `REDSTONE` | status、strength |
+| 小（代表） | 3387 | AGILITY +2 | `&dアジリティII` | `FEATHER` | status、agility |
+| 小（代表） | 3389 | MAX_ENERGY +8 | `&dエナジーIII` | `HONEY_BOTTLE` | status、energy |
+| 小（代表） | 3390 | MELEE_DEFENSE_PENETRATION_RATE +0.2 | `&d近接ピアス` | `FLINT` | status、offense |
+| 小（代表） | 3397 | HP_REGEN +0.5 | `&dライフリジェネ` | `GLOW_BERRIES` | status、health |
+| 小（代表） | 3398 | VITALITY +2 | `&dタフネスII` | `OAK_LOG` | status、durability |
+| 小（代表） | 3403 | ENERGY_REGEN +1 | `&dエナジーリジェネ` | `BAMBOO` | status、energy |
+| 小（代表） | 3478 | MELEE_ATTACK +1 | `&d近接アタック` | `IRON_SWORD` | status、strength |
+| 小（代表） | 3506 | SHIELD_BREAK +0.5 | `&dシールドブレイクII` | `BRICK` | status、shield |
+| 小（代表） | 3632 | MAX_SHIELD +4 | `&dシールドII` | `SHIELD` | status、shield |
+| 小（代表） | 3634 | SUPPORT_POWER +1 | `&dサポートパワー` | `BELL` | status、light |
+| 小（代表） | 3647 | SHIELD_RECHARGE_REDUCTION +0.2 | `&dクイックリチャージ` | `PRISMARINE_CRYSTALS` | status、shield |
+| 小（代表） | 3656 | HEALING_INCREASE +0.5 | `&dヒールパワー` | `GHAST_TEAR` | status、health |
+| 小（代表） | 3748 | BUFF_DURATION_INCREASE +0.4 | `&dバフタイム` | `GLOWSTONE_DUST` | status、light |
+| 小（代表） | 3768 | DAMAGE_REDUCTION_RATE +0.2 | `&dダメージカット` | `IRON_BLOCK` | status、defense |
+| 小（代表） | 4007 | ATTACK_SPEED +2 | `&dアタックスピード` | `FEATHER` | status、agility |
+| 小（代表） | 4014 | ENERGY_COST_REDUCTION +0.5 | `&dエナジーセーブII` | `HONEY_BOTTLE` | status、energy |
+| 小（代表） | 4109 | COOLDOWN_REDUCTION +0.2 | `&dクールダウン` | `CLOCK` | status、resource |
+| 小（代表） | 4384 | DEXTERITY +2 | `&dテクニックII` | `SHEARS` | status、dexterity |
+| 小（代表） | 4387 | RANGED_DEFENSE_PENETRATION_RATE +0.1 | `&d射撃ピアス` | `SPECTRAL_ARROW` | status、accuracy |
+| 小（代表） | 4518 | SHOCKED_APPLY_CHANCE +0.1 | `&dショック` | `LIGHTNING_ROD` | status、shocked |
+| 小（代表） | 4640 | MANA_COST_REDUCTION +0.3 | `&dマナセーブII` | `LAPIS_LAZULI` | status、mana |
+| 小（代表） | 4890 | BLINDNESS_APPLY_CHANCE +0.1 | `&dブラインド` | `INK_SAC` | status、blindness |
+| 小（代表） | 4891 | CONDITION_DURATION_INCREASE +0.1 | `&dデバフタイム` | `ECHO_SHARD` | status、condition |
+| 小（代表） | 4894 | WEAKNESS_APPLY_CHANCE +0.1 | `&dウィークネス` | `COBWEB` | status、weakness |
+| 小（代表） | 5382 | CAST_TIME_REDUCTION +0.3 | `&dクイックキャストII` | `WRITABLE_BOOK` | status、mana |
+| 小（代表） | 5384 | INTELLIGENCE +2 | `&dマインドII` | `BOOK` | status、intelligence |
+| 小（代表） | 5385 | MAGIC_DEFENSE_PENETRATION_RATE +0.1 | `&d魔法ピアス` | `AMETHYST_SHARD` | status、intelligence |
+| 小（代表） | 5890 | NONE_DAMAGE_INCREASE +0.2 | `&d無属性ダメージ` | `QUARTZ` | status、starlight |
+| 小（代表） | 6026 | RANGED_DEFENSE +1 | `&d射撃ガード` | `SHIELD` | status、defense |
 
 ### パラディンの主要・キーストーン・道標
 
@@ -781,7 +796,7 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | SE O21 | 6304 | BUFF_DURATION_INCREASE +0.7、DAMAGE_REDUCTION_RATE +0.3 | `&6夜明けの護符` | `IRON_BLOCK` | status、notable、defense |
 | SE W1_3 | 6315 | KNOCKBACK_RESISTANCE +1、RANGED_DEFENSE +1 | `&6避雷の外郭` | `SHIELD` | status、notable、defense |
 | SE W2_3 | 6324 | DAMAGE_REDUCTION_RATE +0.3、MAX_HEALTH +5 | `&6防陣の杭` | `IRON_BLOCK` | status、notable、defense |
-| SE W3_3 | 6333 | MAGIC_DEFENSE +1、MAX_SHIELD +3 | `&6星環の胸板` | `SHIELD` | status、notable、shield |
+| SE W3_3 | 6333 | MAGIC_DEFENSE +1、MAX_SHIELD +3 | `&6シールドプレート` | `SHIELD` | status、notable、shield |
 | SE W4_3 | 6342 | BUFF_DURATION_INCREASE +0.9、DAMAGE_REDUCTION_RATE +0.2 | `&6反照の鏡面` | `GLOWSTONE_DUST` | status、notable、light |
 | SE W5_3 | 6351 | MAX_MANA +7、SHIELD_RECHARGE_REDUCTION +0.3 | `&6盾座の留金` | `PRISMARINE_CRYSTALS` | status、notable、shield |
 | SE GL | 6374 | MAX_MANA +5、MAX_SHIELD +4 | `&b盾座の門` | `WARPED_FENCE_GATE` | status、gateway、shield |

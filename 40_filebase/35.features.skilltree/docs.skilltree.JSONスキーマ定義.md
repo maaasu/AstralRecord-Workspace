@@ -50,7 +50,8 @@ SkillTree のノード定義と配置・接続構造は、`40_filebase/35.featur
 | `unlockCondition` | Object | 任意 | ノードを表示・有効化する条件。省略時は条件なし。CPは条件未達時に非表示、PPは条件表示のため表示を維持する |
 | `unlockCondition.classId` | String | 任意 | 現在クラスまたはその祖先として必要なクラス ID。1 職だけ指定可能 |
 | `unlockCondition.playerLevel` | Integer | 任意 | 必要プレイヤーレベル。1 以上 |
-| `effects` | List\<Effect\> | 必須 | 解放時に有効になる効果 |
+| `effects` | List\<Effect\> | 必須 | 解放時に有効になる固定効果。空配列可 |
+| `statusChoice` | Object | 任意 | 解放時に候補から1つ選んで適用する基本能力値補正 |
 
 `nodeId` はエディターが `node-id-sequence.json` の `lastIssuedNodeId` の次から自動採番し、初回は `1000` から開始します。作成後は変更せず、ノードを削除しても `lastIssuedNodeId` を戻さないため、削除済み ID は再利用しません。採番の欠番は許容します。ファイル名は `<nodeId>.json` と一致させます。
 
@@ -109,6 +110,29 @@ SkillTree のノード定義と配置・接続構造は、`40_filebase/35.featur
 | `value` | Number | 必須 | 補正値。`SCALAR` は `0.10` を 10% として扱う |
 
 旧 `skillIds` と `statuses` は受理せず、すべて `effects[]` へ定義します。将来効果種別を追加するときは、node schema の `oneOf` と Plugin の effect parser を同時に拡張します。
+
+### statusChoice
+
+```json
+{
+  "modifierType": "FLAT",
+  "value": 1,
+  "options": [
+    { "status": "STRENGTH", "icon": "BLAZE_POWDER" },
+    { "status": "VITALITY", "icon": "OAK_SAPLING" }
+  ]
+}
+```
+
+| キー | 型 | 説明 |
+| --- | --- | --- |
+| `modifierType` | String | `FLAT` 固定 |
+| `value` | Number | 選んだ1候補に加える正の数 |
+| `options` | List | 異なる `status` を2つ以上指定する。順序に意味がある |
+| `options[].status` | String | 共有ステータスカタログの `PRIMARY`。筋力・器用さ・知力・体力・敏捷性・幸運から選ぶ |
+| `options[].icon` | String | 候補の選択画面と解放後の表示に使用する Bukkit `Material` 名 |
+
+`statusChoice` を指定したノードの `effects` は `[]` とします。`options` の先頭は選択値が未保存の既存行と進行プリセットに適用します。ゲーム内とWebからの新規解放には候補のIDが必要です。
 
 ## 構造定義
 
@@ -182,4 +206,4 @@ JSON Schema による型・必須項目検証に加え、エディターのバ�
 - エディターが更新する Plugin 設定はリポジトリ上の `10_plugin/AstralRecord/src/main/resources/config.yml` とし、稼働環境の `plugins/AstralRecord/config.yml` へ直接書き込まない。filebase は API の `FileDatabase:RootPath` 配下へ配置し、Plugin 設定を稼働環境へ反映した後、`/masterdata reload` で取得する。各 Minecraft サーバーへの filebase 配布は不要とする。
 - Plugin は API から取得した node/structure JSON をメモリ上で読み取り専用で使用し、ゲーム内操作から構造ファイルを書き換えない。
 - Plugin の `/masterdata reload` は API から node/structure JSON を再取得し、他の移行対象マスタとともに検証済みスナップショットを一括反映する。失敗時は旧スナップショットを維持する。
-- プレイヤー別の解放ノードと CP 消費元クラスは `account-skilltree` API/DB に保存し、構造 JSON や Plugin ローカルファイルには保存しない。
+- プレイヤー別の解放ノード・CP 消費元クラス・選んだ基本能力値は `account-skilltree` API/DB に保存し、構造 JSON や Plugin ローカルファイルには保存しない。

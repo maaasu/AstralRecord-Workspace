@@ -7,7 +7,7 @@ namespace SkillTreeEditor.Server.Services;
 public static class StableJson
 {
     private static readonly string[] NodeOrder =
-        ["$schema", "schemaVersion", "nodeId", "name", "icon", "tags", "pointType", "pointCost", "effects"];
+        ["$schema", "schemaVersion", "nodeId", "name", "icon", "tags", "pointType", "pointCost", "effects", "statusChoice"];
     private static readonly string[] StructureOrder =
         ["$schema", "schemaVersion", "structureId", "name", "rootNodeId", "nodes", "edges"];
     private static readonly string[] SequenceOrder = ["$schema", "schemaVersion", "lastIssuedNodeId"];
@@ -15,6 +15,8 @@ public static class StableJson
     private static readonly string[] EdgeOrder = ["sourceNodeId", "targetNodeId"];
     private static readonly string[] SkillEffectOrder = ["type", "skillId"];
     private static readonly string[] StatusEffectOrder = ["type", "status", "modifierType", "value"];
+    private static readonly string[] StatusChoiceOrder = ["modifierType", "value", "options"];
+    private static readonly string[] StatusChoiceOptionOrder = ["status", "icon"];
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         WriteIndented = true,
@@ -72,6 +74,10 @@ public static class StableJson
             return SkillEffectOrder;
         if (string.Equals(JsonValueReader.String(value["type"]), "status", StringComparison.Ordinal))
             return StatusEffectOrder;
+        if (value.ContainsKey("modifierType") && value.ContainsKey("options"))
+            return StatusChoiceOrder;
+        if (value.ContainsKey("status") && value.ContainsKey("icon"))
+            return StatusChoiceOptionOrder;
         return [];
     }
 }

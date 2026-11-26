@@ -10,7 +10,7 @@ from astral_common import (
     graph, read_json, read_node, report_costs, report_quadrant, require, tenths,
 )
 from generate_adventurer import JUST_DODGE_ID, QUADRANTS, SLOTS, build_adventurer
-from generate_pp import ARMS, build_pp
+from generate_pp import ARMS, build_pp, build_pp_nodes
 from generate_tier2 import build_tier2, designs as tier2_designs, quadrant_ids
 from profession import SPECIAL, build, slot_ids
 
@@ -25,15 +25,31 @@ def matches(value, rule, defs):
         return value == rule["const"] and type(value) is type(rule["const"])
     if "enum" in rule:
         return value in rule["enum"]
-    match rule["type"]:
+    if rule.get("type") == "array" and not isinstance(value, list):
+        return False
+    if "allOf" in rule and not all(matches(value, part, defs) for part in rule["allOf"]):
+        return False
+    if "if" in rule and matches(value, rule["if"], defs) and not matches(value, rule["then"], defs):
+        return False
+    kind = rule.get("type")
+    if kind is None:
+        if "contains" in rule:
+            count = sum(matches(item, rule["contains"], defs) for item in value)
+            return rule.get("minContains", 1) <= count <= rule.get("maxContains", len(value))
+        if "maxItems" in rule:
+            return isinstance(value, list) and len(value) <= rule["maxItems"]
+        if "properties" in rule or "required" in rule:
+            kind = "object"
+    match kind:
         case "object":
-            props = rule["properties"]
+            props = rule.get("properties", {})
             return (isinstance(value, dict) and len(value) >= rule.get("minProperties", 0)
                     and value.keys() >= set(rule.get("required", []))
                     and (rule.get("additionalProperties", True) or value.keys() <= props.keys())
                     and all(matches(value[k], props[k], defs) for k in props.keys() & value.keys()))
         case "array":
-            return (isinstance(value, list) and all(matches(item, rule["items"], defs) for item in value)
+            return (isinstance(value, list) and len(value) >= rule.get("minItems", 0)
+                    and all(matches(item, rule["items"], defs) for item in value)
                     and (not rule.get("uniqueItems") or len(set(value)) == len(value)))
         case "string":
             return (isinstance(value, str) and rule.get("minLength", 0) <= len(value) <= rule.get("maxLength", len(value))
@@ -41,7 +57,8 @@ def matches(value, rule, defs):
         case "integer":
             return type(value) is int and rule["minimum"] <= value <= rule["maximum"]
         case "number":
-            return type(value) in (int, float) and Decimal(str(value)).is_finite()
+            return (type(value) in (int, float) and Decimal(str(value)).is_finite()
+                    and value > rule.get("exclusiveMinimum", -float("inf")))
     raise ValueError(f"未対応のスキーマ制約 {rule}")
 
 
@@ -54,10 +71,13 @@ def load_catalogs():
             tags.add(tag)
     source = (FILEBASE / "75.shared.status/v1.status_types.yml").read_text(encoding="utf-8").split("\nstatuses:\n")[1]
     precision = {}
+    primary = set()
     for key, entry in re.findall(r"^  - \{ id: (\w+),(.*)\}", source, re.M):
         digits = re.search(r"decimalPlaces: (\d+)", entry)
         precision[key] = int(digits[1]) if digits else 0
-    return tags, precision
+        if re.search(r"category: PRIMARY\s*(?:,|$)", entry):
+            primary.add(key)
+    return tags, precision, primary
 
 
 def class_parents():
@@ -92,6 +112,27 @@ def check_pp(nodes, positions, edges, neighbors):
     require(pp == points.keys() | {ROOT_ID} and len(pp) == 135, "PPノードの集合が異なる")
     require(all(not nodes[n].get("unlockCondition") for n in pp), "PPに解放条件がある")
     check_region(positions, edges, points, expected, [ROOT_ID])
+    expected_nodes = build_pp_nodes()
+    require(expected_nodes.keys() == pp - {ROOT_ID}, "PP生成定義のID集合が異なる")
+    for n, definition in expected_nodes.items():
+        require(nodes[n] == definition, f"PP {n} の定義が設計と異なる")
+    root = nodes[ROOT_ID]
+    require(root["name"] == "&dメディテーション" and root["pointCost"] == 0 and not root.get("statusChoice")
+            and root["effects"] == [{"type": "skill", "skillId": "adventurer_meditation"}], "rootの効果または費用が異なる")
+    _, _, primary = load_catalogs()
+    maxima = Counter()
+    for n in pp:
+        node = nodes[n]
+        for effect in node["effects"]:
+            if effect.get("status") in primary:
+                require(effect["modifierType"] == "FLAT", f"PP {n} の基本能力値に倍率がある")
+                maxima[effect["status"]] += effect["value"]
+        if choice := node.get("statusChoice"):
+            for option in choice["options"]:
+                maxima[option["status"]] += choice["value"]
+    require(maxima == dict(STRENGTH=25, DEXTERITY=25, INTELLIGENCE=25, VITALITY=25, AGILITY=17, LUCK=17),
+            f"PPの基本能力値上限が異なる {maxima}")
+    print("PPの基本能力値上限　筋力25、器用さ25、知力25、体力25、敏捷性17、幸運17")
     cost = {ROOT_ID: 0}
     queue = [(0, ROOT_ID)]
     while queue:
@@ -105,15 +146,25 @@ def check_pp(nodes, positions, edges, neighbors):
                     cost[other] = total
                     heappush(queue, (total, other))
     require(sum(nodes[n]["pointCost"] for n in pp) == 132, "全取得PPが132と異なる")
-    for direction, _, _, _, _, major, _, first in ARMS:
+    print(f"PP 全{len(pp)}ノード・全取得 {sum(nodes[n]['pointCost'] for n in pp)}PP")
+    for direction, _, free, route_a, route_b, major, outer, first in ARMS:
         end = first + 17
-        require((cost[major], cost[end]) == (5, 29), f"{direction}の最短PPが設計と異なる")
-        print(f"PP {direction}　主要 {major} は {cost[major]}PP、末端 {end} は {cost[end]}PP")
+        exit_id = outer[-1]
+        ids = [*route_a, *route_b, major, *outer, *range(first, end + 1)]
+        chosen = sum("statusChoice" in nodes[n] for n in ids)
+        strong = sum("notable" in nodes[n]["tags"] for n in ids)
+        fixed = sum("statusChoice" not in nodes[n] and len(nodes[n]["effects"]) == 1 for n in ids)
+        require((chosen, fixed, strong) == (16, 14, 2), f"{direction}のPP内訳が設計と異なる")
+        require((cost[major], cost[exit_id], cost[end]) == (5, 11, 29), f"{direction}の最短PPが設計と異なる")
+        print(f"PP {direction}　選択{chosen}・固定{fixed}・強{strong}・無料{len(free)}、"
+              f"主要 {major} は {cost[major]}PP、出口 {exit_id} は {cost[exit_id]}PP、末端 {end} は {cost[end]}PP")
 
 
 def check_nodes(nodes, positions):
     schema = read_json(TREE / "schemas/node.v1.schema.json")
-    tags, precision = load_catalogs()
+    tags, precision, primary = load_catalogs()
+    choice_statuses = schema["$defs"]["statusChoiceOption"]["properties"]["status"]["enum"]
+    require(set(choice_statuses) == primary, "選択候補のスキーマが共有PRIMARYカタログと不一致")
     classes = {}
     for n, node in nodes.items():
         require(matches(node, schema, schema["$defs"]) and node["nodeId"] == str(n), f"{n} がノードスキーマと不整合")
@@ -345,7 +396,7 @@ def check_tier2(nodes, positions, edges, neighbors, classes, parents):
 def main():
     structure = read_json(STRUCTURE)
     require((structure["structureId"], structure["name"], structure["rootNodeId"]) ==
-            ("astral", "星脈スキルツリー", str(ROOT_ID)), "構造の識別情報が異なる")
+            ("astral", "スキルツリー", str(ROOT_ID)), "構造の識別情報が異なる")
     positions = {int(p["nodeId"]): (tenths(p["x"]), tenths(p["z"])) for p in structure["nodes"]}
     require(len(positions) == len(structure["nodes"]), "配置IDが重複")
     require(all(p["y"] == 0 for p in structure["nodes"]) and positions[ROOT_ID] == (0, 0), "中心または高さが不正")
@@ -357,7 +408,7 @@ def main():
     high_water = int(read_json(TREE / "node-id-sequence.json")["lastIssuedNodeId"])
     require(high_water >= max(nodes), "採番の高水位が配置IDを下回る")
     classes = check_nodes(nodes, positions)
-    print(f"星脈スキルツリー　全体 {len(nodes)}ノード・{len(edges)}接続")
+    print(f"スキルツリー　全体 {len(nodes)}ノード・{len(edges)}接続")
     parents = class_parents()
     check_lineages(positions, edges, neighbors, classes, parents)
     check_pp(nodes, positions, edges, neighbors)

@@ -35,6 +35,9 @@ export function createDraft(state, changes = []) {
         }
         if (unlocked.has(node.nodeId)) return 'すでに解放されています。';
         if (!unlocked.size ? node.nodeId !== tree.rootNodeId : !(neighbors.get(node.nodeId) ?? []).some(id => active.has(id))) return '接続するノードを先に解放案へ追加してください。';
+        if (node.statusChoice && !node.statusChoice.options.some(option => option.status === change.selectedStatus))
+            return '解放時に上げる能力値を選択してください。';
+        if (!node.statusChoice && change.selectedStatus != null) return '能力値の選択を再確認してください。';
         if (node.pointType === 'PP') return points.pp === null || node.pointCost > 0 && points.pp < node.pointCost ? 'PPが不足しています。' : '';
         if (node.pointType !== 'CP') return 'ポイント種別を確認できません。';
         if (!node.pointCost) return '';
@@ -63,6 +66,13 @@ export function createDraft(state, changes = []) {
         node.isUnlocked = !relock;
         node.consumedClassId = relock ? null : sourceId;
         node.consumedClassName = relock ? null : balances.get(sourceId)?.className;
+        if (node.statusChoice) {
+            const options = node.statusChoice.options;
+            const selected = relock ? null : options.find(option => option.status === change.selectedStatus);
+            node.selectedStatus = selected?.status ?? null;
+            node.icon = selected?.icon ?? node.unselectedIcon ?? node.icon;
+            node.displayEffects = [selected ? `選択: ${selected.label}` : `解放時に1つ選ぶ: ${options.map(option => option.label).join(' / ')}`];
+        }
         node.draftAction = change.action;
         node.stateText = relock ? '解除予定' : '解放予定';
         for (const candidate of nodes.values()) {
@@ -72,7 +82,7 @@ export function createDraft(state, changes = []) {
         }
     }
     for (const node of nodes.values()) {
-        node.canUnlock = !check({ action: 'UNLOCK', nodeId: node.nodeId, sourceClassId: node.requiresCpSourceSelection ? node.cpSources?.find(c => balances.get(c.classId)?.availableCp >= node.pointCost)?.classId : null });
+        node.canUnlock = !check({ action: 'UNLOCK', nodeId: node.nodeId, selectedStatus: node.statusChoice?.options[0]?.status, sourceClassId: node.requiresCpSourceSelection ? node.cpSources?.find(c => balances.get(c.classId)?.availableCp >= node.pointCost)?.classId : null });
         node.canRelock = !check({ action: 'RELOCK', nodeId: node.nodeId });
         if (!node.draftAction) node.stateText = node.isUnlocked ? nodeStateText(node) : node.canUnlock ? '解放可能' : node.isConditionMet === false ? '未解放・条件不足' : '未解放';
         node.cpSources = (node.cpSources ?? []).map(c => ({ ...c, availableCp: balances.get(c.classId)?.availableCp ?? c.availableCp }));
@@ -83,7 +93,7 @@ function nodeStateText(node) { return node.isConditionMet === false ? '解放済
 export function draftContext(state) {
     return JSON.stringify([state.generationId, state.stateRevision, state.connection?.serverId, state.canEdit,
         state.connection?.status, state.connection?.canEdit, state.relockGoldCost, state.points,
-        (state.tree?.nodes ?? []).map(n => [n.nodeId, n.isUnlocked, n.isConditionMet, n.isEffectiveUnlocked, n.pointCost, n.cpSourceClassId, n.consumedClassId])]);
+        (state.tree?.nodes ?? []).map(n => [n.nodeId, n.isUnlocked, n.isConditionMet, n.isEffectiveUnlocked, n.pointCost, n.cpSourceClassId, n.consumedClassId, n.selectedStatus])]);
 }
 export function searchNodes(nodes, query, mode = 'all') {
     const terms = String(query).normalize('NFKC').toLocaleLowerCase('ja-JP').trim().split(/\s+/).filter(Boolean);
@@ -102,9 +112,11 @@ export function settleDraft(changes, draftOperationId, result) {
 }
 
 // A repeated directional click is a no-op; the opposite direction removes an unsent change.
-export function directNodeChanges(changes, node, action, sourceClassId = null) {
+export function directNodeChanges(changes, node, action, sourceClassId = null, selectedStatus = null) {
     if (!node || !['UNLOCK', 'RELOCK'].includes(action)) return changes;
     if (Boolean(node.isUnlocked) === (action === 'UNLOCK')) return changes;
     if (changes.some(change => change.nodeId === node.nodeId)) return changes.filter(change => change.nodeId !== node.nodeId);
-    return [...changes, { action, nodeId: node.nodeId, sourceClassId: action === 'UNLOCK' && node.requiresCpSourceSelection ? sourceClassId : null }];
+    const change = { action, nodeId: node.nodeId, sourceClassId: action === 'UNLOCK' && node.requiresCpSourceSelection ? sourceClassId : null };
+    if (action === 'UNLOCK' && node.statusChoice) change.selectedStatus = selectedStatus;
+    return [...changes, change];
 }

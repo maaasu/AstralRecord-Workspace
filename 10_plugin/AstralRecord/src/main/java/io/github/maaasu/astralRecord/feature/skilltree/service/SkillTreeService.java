@@ -29,6 +29,7 @@ import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePlayerStat
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePosition;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeSkillEffect;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeStatusChoice;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeStatusEffect;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockedNode;
 import io.github.maaasu.astralRecord.feature.status.model.StatusModifierType;
@@ -703,6 +704,9 @@ public class SkillTreeService {
                 effects.add(effectValue);
             }
             value.add("effects", effects);
+            if (node.statusChoice() != null) {
+                value.add("statusChoice", statusChoiceView(node.statusChoice()));
+            }
             nodes.add(value);
         });
         root.add("nodes", nodes);
@@ -1047,8 +1051,18 @@ public class SkillTreeService {
             for (Component line : skillLines) {
                 displayEffects.add(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(line));
             }
-            nodeView.add("displayEffects", displayEffects);
             SkillTreeUnlockedNode unlockedNode = state.unlockedNode(node.nodeId());
+            if (node.statusChoice() != null) {
+                SkillTreeStatusChoice.Option selected = node.selectedOption(unlockedNode);
+                nodeView.add("statusChoice", statusChoiceView(node.statusChoice()));
+                nodeView.addProperty("unselectedIcon", node.icon().name());
+                if (selected != null) {
+                    nodeView.addProperty("selectedStatus", selected.status().getId());
+                    nodeView.addProperty("icon", selected.icon().name());
+                }
+                displayEffects.add(statusChoiceText(node.statusChoice(), selected));
+            }
+            nodeView.add("displayEffects", displayEffects);
             String actualSource = unlockedNode != null && node.pointType() == SkillTreePointType.CLASS_POINT
                     ? resolvedConsumedClassId(unlockedNode, node) : null;
             if (actualSource == null) {
@@ -1257,7 +1271,7 @@ public class SkillTreeService {
                 rejectRuntimeOperation(claimed, astPlayer, "RECONFIRMATION_REQUIRED");
                 return;
             }
-            mutation = unlockNodeAsync(astPlayer, node, operation.sourceClassId(), runtimeGuard);
+            mutation = unlockNodeAsync(astPlayer, node, operation.sourceClassId(), operation.selectedStatus(), runtimeGuard);
         } else if ("RELOCK".equalsIgnoreCase(operation.action())) {
             mutation = relockNodeAsync(astPlayer, node, runtimeGuard);
         } else {
@@ -2137,7 +2151,8 @@ public class SkillTreeService {
                     return null;
                 }
             }
-            result.add(new SkillTreeUnlockedNode(nodeId, source));
+            String selectedStatus = node.statusChoice() == null ? null : node.statusChoice().options().getFirst().status().getId();
+            result.add(new SkillTreeUnlockedNode(nodeId, source, selectedStatus));
         }
         SkillTreePlayerState proposed = new SkillTreePlayerState(player.getAccount().getUuid(), result);
         return playerStateValidationSnapshot.isStructurallyValid(proposed) ? List.copyOf(result) : null;
@@ -2181,6 +2196,11 @@ public class SkillTreeService {
                 if (!skill.skillId().isBlank()) {
                     unlockedSkillIds.add(skill.skillId());
                 }
+            }
+            SkillTreeStatusChoice.Option selected = node.selectedOption(state.unlockedNode(nodeId));
+            if (selected != null) {
+                statusBonuses.merge(selected.status(), new StatusBonusTotals(node.statusChoice().value(), 0),
+                        (current, added) -> new StatusBonusTotals(current.flat() + added.flat(), current.scalar()));
             }
             for (SkillTreeStatusEffect status : node.statusEffects()) {
                 StatusBonusTotals current = statusBonuses.getOrDefault(status.statusType(), StatusBonusTotals.ZERO);
@@ -2455,7 +2475,7 @@ public class SkillTreeService {
         addedSkillIds.removeAll(previousSkillIds);
         Set<String> removedSkillIds = new LinkedHashSet<>(previousSkillIds);
         removedSkillIds.removeAll(currentSkillIds);
-        boolean statusAffected = !changedNode.statusEffects().isEmpty()
+        boolean statusAffected = changedNode.hasStatusEffect()
                 || !addedSkillIds.isEmpty()
                 || !removedSkillIds.isEmpty();
         refreshDerivedState(astPlayer, addedSkillIds, removedSkillIds, statusAffected);
@@ -2641,11 +2661,29 @@ public class SkillTreeService {
         return unlockNodeAsync(astPlayer, node, consumedClassId, null);
     }
 
+    /**
+     * 選択した基本能力値と消費元を現在の定義で照合して解放します。
+     * @param astPlayer 解放するプレイヤー
+     * @param node 対象ノード
+     * @param consumedClassId CPの消費元。PPの場合はnull
+     * @param selectedStatus 選んだ基本能力値ID。固定ノードではnull
+     * @return 保存成功後の変更結果。定義や選択値が不正な場合は拒否されます
+     */
+    public @NotNull CompletableFuture<SkillTreeMutationResult> unlockNodeAsync(
+            @NotNull AstPlayer astPlayer,
+            @NotNull SkillTreeNodeDefinition node,
+            @Nullable String consumedClassId,
+            @Nullable String selectedStatus
+    ) {
+        return unlockNodeAsync(astPlayer, node, consumedClassId, selectedStatus, null);
+    }
+
     /** Web claim の世代・現在地文脈を保存lane内でも再検証して解放します。 */
     private @NotNull CompletableFuture<SkillTreeMutationResult> unlockNodeAsync(
             @NotNull AstPlayer astPlayer,
             @NotNull SkillTreeNodeDefinition node,
             @Nullable String consumedClassId,
+            @Nullable String selectedStatus,
             @Nullable RuntimeMutationGuard runtimeGuard
     ) {
         InventoryService persistence = inventoryService;
@@ -2673,8 +2711,8 @@ public class SkillTreeService {
                     String normalizedSource = node.pointType() == SkillTreePointType.CLASS_POINT && consumedClassId != null
                             ? normalizeClassId(consumedClassId)
                             : null;
-                    if (!applyNodeMutationLocked(persistence, accountId, state, node, "UNLOCK", normalizedSource)) {
-                        throw new IllegalStateException("Skill tree node is already unlocked.");
+                    if (!applyNodeMutationLocked(persistence, accountId, state, node, "UNLOCK", normalizedSource, selectedStatus)) {
+                        throw new IllegalStateException("Skill tree node is already unlocked or the status selection is invalid.");
                     }
                     boolean migrateLegacyState = state.definitionGenerationId() == null;
                     SkillTreePlayerState boundState = bindCurrentDefinitionGeneration(state);
@@ -2754,7 +2792,7 @@ public class SkillTreeService {
                             }
                             String source = node.pointType() == SkillTreePointType.CLASS_POINT && change.sourceClassId() != null
                                     ? normalizeClassId(change.sourceClassId()) : null;
-                            if (!applyNodeMutationLocked(persistence, accountId, state, node, action, source)) {
+                            if (!applyNodeMutationLocked(persistence, accountId, state, node, action, source, change.selectedStatus())) {
                                 throw new IllegalStateException("Skill tree unlock failed.");
                             }
                             unlockedNodes.add(node);
@@ -2762,7 +2800,7 @@ public class SkillTreeService {
                             if (!canRelockNode(astPlayer, node)) {
                                 throw new IllegalStateException("Skill tree node cannot be relocked.");
                             }
-                            if (!applyNodeMutationLocked(persistence, accountId, state, node, action, null)) {
+                            if (!applyNodeMutationLocked(persistence, accountId, state, node, action, null, null)) {
                                 throw new IllegalStateException("Skill tree relock failed.");
                             }
                         } else {
@@ -2818,7 +2856,7 @@ public class SkillTreeService {
         Set<String> removed = new LinkedHashSet<>(batch.previousSkillIds());
         removed.removeAll(next.unlockedSkillIds());
         refreshDerivedState(astPlayer, added, removed, !added.isEmpty() || !removed.isEmpty()
-                || batch.changedNodes().stream().anyMatch(node -> !node.statusEffects().isEmpty()));
+                || batch.changedNodes().stream().anyMatch(SkillTreeNodeDefinition::hasStatusEffect));
         if (visualizer != null) visualizer.markViewerDirty(astPlayer.getBukkit().getUniqueId());
         for (SkillTreeNodeDefinition node : batch.unlockedNodes()) nodeUnlockListener.accept(astPlayer, node.nodeId());
     }
@@ -2851,7 +2889,7 @@ public class SkillTreeService {
                     SkillTreePlayerState state = state(astPlayer);
                     Set<String> previousSkillIds = derivedState(astPlayer, state).unlockedSkillIds();
                     checkpoint = captureMutationCheckpoint(accountId, state);
-                    if (!applyNodeMutationLocked(persistence, accountId, state, node, "RELOCK", null)) {
+                    if (!applyNodeMutationLocked(persistence, accountId, state, node, "RELOCK", null, null)) {
                         throw new IllegalStateException("Skill tree node cannot be relocked.");
                     }
                     boolean migrateLegacyState = state.definitionGenerationId() == null;
@@ -2933,12 +2971,16 @@ public class SkillTreeService {
             @NotNull SkillTreePlayerState state,
             @NotNull SkillTreeNodeDefinition node,
             @NotNull String action,
-            @Nullable String consumedClassId
+            @Nullable String consumedClassId,
+            @Nullable String selectedStatus
     ) {
         if ("UNLOCK".equals(action)) {
+            if (!node.acceptsStatusSelection(selectedStatus)) {
+                return false;
+            }
             String source = node.pointType() == SkillTreePointType.CLASS_POINT
                     ? consumedClassId != null ? consumedClassId : node.unlockCondition().classId() : null;
-            return state.unlock(node.nodeId(), source == null ? null : normalizeClassId(source));
+            return state.unlock(node.nodeId(), source == null ? null : normalizeClassId(source), selectedStatus);
         }
         return "RELOCK".equals(action)
                 && persistence.consumeGold(accountId, RELOCK_GOLD_COST)
@@ -3525,6 +3567,7 @@ public class SkillTreeService {
             } else {
                 value.addProperty("consumedClassId", node.consumedClassId());
             }
+            value.addProperty("selectedStatus", node.selectedStatus());
             nodes.add(value);
         }
         payload.add("unlockedNodes", nodes);
@@ -3584,11 +3627,16 @@ public class SkillTreeService {
         boolean unlocked = state.isUnlocked(node.nodeId());
         boolean inactive = unlocked && derivedState(astPlayer, state).inactiveUnlockedNodeIds().contains(node.nodeId());
         boolean canUnlock = canUnlockNode(astPlayer, node);
-        ItemStack itemStack = createNodeDisplayItem(node, unlocked);
+        SkillTreeStatusChoice.Option selected = node.selectedOption(state.unlockedNode(node.nodeId()));
+        ItemStack itemStack = selected == null
+                ? createNodeDisplayItem(node, unlocked) : createSelectedNodeDisplayItem(node, selected, true);
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
             var lore = new java.util.ArrayList<Component>();
             appendNodeStatusInfo(lore, node);
+            if (node.statusChoice() != null) {
+                lore.add(component((selected == null ? "&7" : "&a") + statusChoiceText(node.statusChoice(), selected)));
+            }
             appendNodePassiveInfo(lore, node);
             if (!lore.isEmpty()) {
                 lore.add(component(""));
@@ -3729,6 +3777,63 @@ public class SkillTreeService {
         }
     }
 
+    /**
+     * 選択ボタンに表示する現在の基本能力値を返します。
+     * @param player 表示対象のプレイヤー
+     * @param status 候補の基本能力値
+     * @return 現在値の表示文字列
+     */
+    public @NotNull String currentChoiceStatus(AstPlayer player, StatusType status) {
+        return statusService == null ? "—" : formatStatusValue(statusService.getStatus(player).getMaxValue(status));
+    }
+
+    /**
+     * 選択肢の基本能力値名と補正を表示します。
+     * @param choice 選択ノードの補正定義
+     * @param option 表示する候補
+     * @return 候補の表示名と加算値
+     */
+    public @NotNull String statusChoiceOptionText(SkillTreeStatusChoice choice, SkillTreeStatusChoice.Option option) {
+        return option.status().getDisplayName() + " +" + java.math.BigDecimal.valueOf(choice.value()).stripTrailingZeros().toPlainString();
+    }
+
+    Component nodeFieldLabel(
+            SkillTreeNodeDefinition node, NodePresentationState state, NodeLabelDetail detail,
+            @Nullable SkillTreeStatusChoice.Option selected
+    ) {
+        Component label = nodeFieldLabel(node, state, detail);
+        if (node.statusChoice() == null || detail == NodeLabelDetail.HIDDEN) {
+            return label;
+        }
+        return label.append(Component.newline()).append(component(
+                (selected == null ? "&7" : "&a") + statusChoiceText(node.statusChoice(), selected)));
+    }
+
+    private String statusChoiceText(SkillTreeStatusChoice choice, @Nullable SkillTreeStatusChoice.Option selected) {
+        if (selected != null) {
+            return PlayerMsgResource.format(PlayerMsgId.P_9056.getId(), statusChoiceOptionText(choice, selected));
+        }
+        String options = choice.options().stream().map(option -> statusChoiceOptionText(choice, option))
+                .collect(java.util.stream.Collectors.joining(" / "));
+        return PlayerMsgResource.format(PlayerMsgId.P_9055.getId(), options);
+    }
+
+    private JsonObject statusChoiceView(SkillTreeStatusChoice choice) {
+        JsonObject result = new JsonObject();
+        result.addProperty("modifierType", StatusModifierType.FLAT.name());
+        result.addProperty("value", choice.value());
+        JsonArray options = new JsonArray();
+        for (SkillTreeStatusChoice.Option option : choice.options()) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("status", option.status().getId());
+            entry.addProperty("icon", option.icon().name());
+            entry.addProperty("label", statusChoiceOptionText(choice, option));
+            options.add(entry);
+        }
+        result.add("options", options);
+        return result;
+    }
+
     private @NotNull String formatNodeStatusModifier(@NotNull SkillTreeStatusEffect status) {
         if (status.modifierType() == StatusModifierType.SCALAR) {
             double displayValue = status.value() * 100.0D;
@@ -3817,12 +3922,27 @@ public class SkillTreeService {
         inactiveConditionNodeFieldLabels.put(node.nodeId(), createNodeLabelSet(node, NodePresentationState.INACTIVE_CONDITION));
     }
 
+    ItemStack createSelectedNodeDisplayItem(SkillTreeNodeDefinition node, SkillTreeStatusChoice.Option selected, boolean active) {
+        return createNodeDisplayItem(node, active, selected);
+    }
+
     private @NotNull ItemStack createCachedNodeDisplayItem(@NotNull SkillTreeNodeDefinition node, boolean unlocked) {
-        ItemStack itemStack = new ItemStack(node.icon());
-        HeadTextureItemStackSupport.apply(itemStack, resolveNodeIconTexture(node));
+        return createNodeDisplayItem(node, unlocked, null);
+    }
+
+    private @NotNull ItemStack createNodeDisplayItem(
+            SkillTreeNodeDefinition node, boolean unlocked, @Nullable SkillTreeStatusChoice.Option selected
+    ) {
+        ItemStack itemStack = new ItemStack(selected == null ? node.icon() : selected.icon());
+        if (selected == null) {
+            HeadTextureItemStackSupport.apply(itemStack, resolveNodeIconTexture(node));
+        }
         ItemMeta meta = itemStack.getItemMeta();
         if (meta != null) {
             meta.displayName(component(resolveNodeDisplayName(node, unlocked)));
+            if (node.statusChoice() != null) {
+                meta.lore(List.of(component((selected == null ? "&7" : "&a") + statusChoiceText(node.statusChoice(), selected))));
+            }
             if (!node.skillEffects().isEmpty()) {
                 var lore = new ArrayList<Component>();
                 appendDetailedNodeRequirements(lore, node);

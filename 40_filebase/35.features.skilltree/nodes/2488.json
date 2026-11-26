@@ -2,29 +2,29 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2488",
-  "name": "&d大樹の連星",
-  "icon": "OAK_SAPLING",
+  "name": "&dテクニック／パワー",
+  "icon": "GREEN_DYE",
   "tags": [
     "status",
     "primary",
-    "resource",
-    "health",
-    "durability"
+    "dexterity",
+    "strength"
   ],
   "pointType": "PP",
   "pointCost": 1,
-  "effects": [
-    {
-      "type": "status",
-      "status": "VITALITY",
-      "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 25
-    }
-  ]
+  "effects": [],
+  "statusChoice": {
+    "modifierType": "FLAT",
+    "value": 1,
+    "options": [
+      {
+        "status": "DEXTERITY",
+        "icon": "ARROW"
+      },
+      {
+        "status": "STRENGTH",
+        "icon": "BLAZE_POWDER"
+      }
+    ]
+  }
 }

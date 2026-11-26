@@ -2,42 +2,23 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1083",
-  "name": "&d循環の極星",
-  "icon": "END_CRYSTAL",
+  "name": "&6守護の心得",
+  "icon": "NETHERITE_HELMET",
   "tags": [
     "status",
-    "resource",
+    "notable",
+    "defense",
     "health",
-    "mana",
-    "energy",
-    "azure"
+    "astral"
   ],
   "pointType": "PP",
   "pointCost": 2,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
+      "status": "MAGIC_DEFENSE",
       "modifierType": "FLAT",
-      "value": 40
-    },
-    {
-      "type": "status",
-      "status": "MAX_MANA",
-      "modifierType": "FLAT",
-      "value": 60
-    },
-    {
-      "type": "status",
-      "status": "MP_REGEN",
-      "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
-      "status": "MAX_ENERGY",
-      "modifierType": "FLAT",
-      "value": 20
+      "value": 4
     },
     {
       "type": "status",
@@ -47,7 +28,7 @@
     },
     {
       "type": "status",
-      "status": "ENERGY_REGEN",
+      "status": "SUPPORT_POWER",
       "modifierType": "FLAT",
       "value": 2
     }

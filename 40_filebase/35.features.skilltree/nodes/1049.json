@@ -2,15 +2,12 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1049",
-  "name": "&d闘志の起点",
-  "icon": "IRON_SWORD",
+  "name": "&dパワー",
+  "icon": "BLAZE_POWDER",
   "tags": [
     "status",
-    "offense",
     "primary",
     "strength",
-    "dexterity",
-    "intelligence",
     "ember"
   ],
   "pointType": "PP",
@@ -18,25 +15,7 @@
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
-      "modifierType": "FLAT",
-      "value": 4
-    },
-    {
-      "type": "status",
       "status": "STRENGTH",
-      "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
-      "status": "DEXTERITY",
-      "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
-      "status": "INTELLIGENCE",
       "modifierType": "FLAT",
       "value": 1
     }

@@ -269,6 +269,35 @@ public sealed class ValidationService(
         if (pointCost < 0)
             report.AddError("POINT_COST_INVALID", "pointCost に負の値は指定できません。", fileName, "/pointCost");
         RequireArray(node, "effects", fileName, report);
+        if (!node.ContainsKey("statusChoice"))
+            return;
+
+        if (node["effects"] is JsonArray { Count: > 0 })
+            report.AddError("STATUS_CHOICE_EFFECTS", "能力値の選択があるノードでは効果を空にしてください。", fileName, "/effects");
+        if (node["statusChoice"] is not JsonObject choice)
+        {
+            report.AddError("STATUS_CHOICE_INVALID", "能力値の選択はオブジェクトで指定してください。", fileName, "/statusChoice");
+            return;
+        }
+
+        var value = JsonValueReader.Number(choice["value"]);
+        if (JsonValueReader.String(choice["modifierType"]) != "FLAT"
+            || value is null || !double.IsFinite(value.Value) || value <= 0)
+            report.AddError("STATUS_CHOICE_VALUE", "能力値の選択には FLAT と正の値を指定してください。", fileName, "/statusChoice");
+        if (choice["options"] is not JsonArray { Count: >= 2 } options)
+        {
+            report.AddError("STATUS_CHOICE_OPTIONS", "基本能力値の候補を2つ以上指定してください。", fileName, "/statusChoice/options");
+            return;
+        }
+
+        // 候補の共有IDはノードスキーマのPRIMARY列挙で検証する。
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < options.Count; index++)
+        {
+            if (options[index] is not JsonObject option || JsonValueReader.String(option["status"]) is not { } status
+                || !seen.Add(status))
+                report.AddError("STATUS_CHOICE_OPTION_INVALID", "候補には重複しない基本能力値を指定してください。", fileName, $"/statusChoice/options/{index}/status");
+        }
     }
 
     private static void ValidateNodeTags(

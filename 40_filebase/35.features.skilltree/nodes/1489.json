@@ -2,43 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1489",
-  "name": "&d闘志の連星",
-  "icon": "FIRE_CHARGE",
+  "name": "&dマナセーブ",
+  "icon": "INK_SAC",
   "tags": [
     "status",
-    "offense",
-    "primary",
-    "strength",
-    "dexterity",
-    "intelligence",
-    "ember"
+    "resource",
+    "mana"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 5
-    },
-    {
-      "type": "status",
-      "status": "STRENGTH",
-      "modifierType": "FLAT",
-      "value": 2
-    },
-    {
-      "type": "status",
-      "status": "DEXTERITY",
-      "modifierType": "FLAT",
-      "value": 2
-    },
-    {
-      "type": "status",
-      "status": "INTELLIGENCE",
-      "modifierType": "FLAT",
-      "value": 2
+      "value": 0.2
     }
   ]
 }

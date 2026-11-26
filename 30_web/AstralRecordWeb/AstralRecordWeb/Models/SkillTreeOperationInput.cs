@@ -12,6 +12,7 @@ public sealed class SkillTreeOperationInput : IValidatableObject
     [Required, RegularExpression("UNLOCK|RELOCK|BATCH")] public string Action { get; set; } = "";
     [Required, StringLength(128)] public string NodeId { get; set; } = "";
     [StringLength(128)] public string? SourceClassId { get; set; }
+    [StringLength(64)] public string? SelectedStatus { get; set; }
     [MaxLength(512)] public IReadOnlyList<SkillTreeOperationChangeInput>? Changes { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -30,4 +31,5 @@ public sealed class SkillTreeOperationChangeInput
     [Required, RegularExpression("UNLOCK|RELOCK")] public string Action { get; set; } = "";
     [Required, StringLength(128)] public string NodeId { get; set; } = "";
     [StringLength(128)] public string? SourceClassId { get; set; }
+    [StringLength(64)] public string? SelectedStatus { get; set; }
 }

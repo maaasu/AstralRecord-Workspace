@@ -147,6 +147,7 @@ public class AccountSkillTreeStateRepository(AstralRecordDbContext dbContext) : 
             {
                 NodeId = node.NodeId,
                 ConsumedClassId = node.ConsumedClassId,
+                SelectedStatus = node.SelectedStatus,
             })
             .ToList(),
         IsSaved = true,
@@ -169,6 +170,7 @@ public class AccountSkillTreeStateRepository(AstralRecordDbContext dbContext) : 
                 ConsumedClassId = string.IsNullOrWhiteSpace(node.ConsumedClassId)
                     ? null
                     : node.ConsumedClassId.Trim().ToLowerInvariant(),
+                SelectedStatus = string.IsNullOrWhiteSpace(node.SelectedStatus) ? null : node.SelectedStatus.Trim(),
             })
             .GroupBy(node => node.NodeId, StringComparer.Ordinal)
             .Select(group => group.First())
@@ -239,6 +241,7 @@ public class AccountSkillTreeStateRepository(AstralRecordDbContext dbContext) : 
             AccountSkillTreeStateId = stateId,
             NodeId = node.NodeId,
             ConsumedClassId = node.ConsumedClassId,
+            SelectedStatus = node.SelectedStatus,
             CreatedAt = now,
             UpdatedAt = now,
             CreatedBy = updatedBy,

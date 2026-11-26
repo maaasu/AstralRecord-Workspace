@@ -2,29 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1493",
-  "name": "&d紅蓮の連星",
-  "icon": "BLAZE_POWDER",
+  "name": "&dクイックキャスト",
+  "icon": "WRITABLE_BOOK",
   "tags": [
     "status",
-    "offense",
-    "primary",
-    "strength",
-    "ember"
+    "intelligence",
+    "mana"
   ],
   "pointType": "PP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 3
-    },
-    {
-      "type": "status",
-      "status": "STRENGTH",
-      "modifierType": "FLAT",
-      "value": 2
+      "value": 0.2
     }
   ]
 }

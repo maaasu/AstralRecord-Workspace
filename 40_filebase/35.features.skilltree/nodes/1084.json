@@ -2,43 +2,28 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "1084",
-  "name": "&d征戦の極星",
-  "icon": "NETHERITE_SWORD",
+  "name": "&6狙撃の心得",
+  "icon": "FLETCHING_TABLE",
   "tags": [
     "status",
-    "offense",
-    "primary",
-    "strength",
-    "dexterity",
-    "intelligence",
-    "ember"
+    "notable",
+    "accuracy",
+    "offense"
   ],
   "pointType": "PP",
   "pointCost": 2,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 10
+      "value": 3
     },
     {
       "type": "status",
-      "status": "STRENGTH",
+      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 4
-    },
-    {
-      "type": "status",
-      "status": "DEXTERITY",
-      "modifierType": "FLAT",
-      "value": 4
-    },
-    {
-      "type": "status",
-      "status": "INTELLIGENCE",
-      "modifierType": "FLAT",
-      "value": 4
+      "value": 2
     }
   ]
 }
