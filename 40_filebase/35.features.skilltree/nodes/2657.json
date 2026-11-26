@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2657",
-  "name": "&d暁刃の星脈",
+  "name": "&dアタック",
   "icon": "IRON_SWORD",
   "tags": [
     "status",

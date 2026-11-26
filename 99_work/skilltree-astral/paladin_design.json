@@ -5,7 +5,7 @@
   "firstId": 3381,
   "packages": {
     "str": {
-      "name": "&d緋晶の星脈",
+      "name": "&dパワーII",
       "icon": "REDSTONE",
       "tags": [
         "status",
@@ -16,7 +16,7 @@
       }
     },
     "agi": {
-      "name": "&d燕足の星脈",
+      "name": "&dアジリティII",
       "icon": "FEATHER",
       "tags": [
         "status",
@@ -27,7 +27,7 @@
       }
     },
     "vit": {
-      "name": "&d樹皮の星脈",
+      "name": "&dタフネスII",
       "icon": "OAK_LOG",
       "tags": [
         "status",
@@ -38,7 +38,7 @@
       }
     },
     "atk": {
-      "name": "&d暁刃の星脈",
+      "name": "&dアタック",
       "icon": "IRON_SWORD",
       "tags": [
         "status",
@@ -49,7 +49,7 @@
       }
     },
     "def": {
-      "name": "&d玄岩の星脈",
+      "name": "&dガード",
       "icon": "OBSIDIAN",
       "tags": [
         "status",
@@ -62,7 +62,7 @@
       }
     },
     "mdef": {
-      "name": "&d星衣の星脈",
+      "name": "&d魔法ガード",
       "icon": "ENCHANTED_GOLDEN_APPLE",
       "tags": [
         "status",
@@ -74,7 +74,7 @@
       }
     },
     "hp": {
-      "name": "&d灯火の星脈",
+      "name": "&dライフII",
       "icon": "HEART_OF_THE_SEA",
       "tags": [
         "status",
@@ -87,7 +87,7 @@
       }
     },
     "mp": {
-      "name": "&b聖泉の星環",
+      "name": "&bマナIII",
       "icon": "AMETHYST_SHARD",
       "tags": [
         "status",
@@ -100,7 +100,7 @@
       }
     },
     "en": {
-      "name": "&d暖気の星脈",
+      "name": "&dエナジーIII",
       "icon": "HONEY_BOTTLE",
       "tags": [
         "status",
@@ -111,7 +111,7 @@
       }
     },
     "acc": {
-      "name": "&d明鏡の星環",
+      "name": "&dエイム",
       "icon": "SPYGLASS",
       "tags": [
         "status",
@@ -123,7 +123,7 @@
       }
     },
     "hr": {
-      "name": "&d朝露の星脈",
+      "name": "&dライフリジェネ",
       "icon": "GLOW_BERRIES",
       "tags": [
         "status",
@@ -134,7 +134,7 @@
       }
     },
     "mr": {
-      "name": "&d還流の星脈",
+      "name": "&dマナリジェネ",
       "icon": "PRISMARINE_CRYSTALS",
       "tags": [
         "status",
@@ -147,7 +147,7 @@
       }
     },
     "er": {
-      "name": "&d息吹の星脈",
+      "name": "&dエナジーリジェネ",
       "icon": "BAMBOO",
       "tags": [
         "status",
@@ -158,7 +158,7 @@
       }
     },
     "skill": {
-      "name": "&d術理の星脈",
+      "name": "&dスキルダメージ",
       "icon": "BOOK",
       "tags": [
         "status",
@@ -171,7 +171,7 @@
       }
     },
     "pen": {
-      "name": "&d鏨刃の星脈",
+      "name": "&d近接ピアス",
       "icon": "FLINT",
       "tags": [
         "status",
@@ -182,7 +182,7 @@
       }
     },
     "crit": {
-      "name": "&d会心の星環",
+      "name": "&dクリティカル",
       "icon": "QUARTZ",
       "tags": [
         "status",
@@ -193,7 +193,7 @@
       }
     },
     "cd": {
-      "name": "&d鋭刃の星環",
+      "name": "&dクリティカルダメージ",
       "icon": "FLINT",
       "tags": [
         "status",
@@ -388,7 +388,7 @@
       }
     },
     "brk": {
-      "name": "&d破城の星砂",
+      "name": "&dシールドブレイクII",
       "icon": "BRICK",
       "tags": [
         "status",
@@ -399,7 +399,7 @@
       }
     },
     "kb": {
-      "name": "&d踏堅の星脈",
+      "name": "&dノックバックガード",
       "icon": "IRON_BOOTS",
       "tags": [
         "status",
@@ -411,7 +411,7 @@
       }
     },
     "melee": {
-      "name": "&d鉄甲の星脈",
+      "name": "&d近接ガード",
       "icon": "IRON_CHESTPLATE",
       "tags": [
         "status",
@@ -422,7 +422,7 @@
       }
     },
     "normal": {
-      "name": "&d剛撃の星脈",
+      "name": "&dノーマルダメージ",
       "icon": "STONE_SWORD",
       "tags": [
         "status",
@@ -618,7 +618,7 @@
       }
     },
     "sh": {
-      "name": "&d銀環の星脈",
+      "name": "&dシールドII",
       "icon": "SHIELD",
       "tags": [
         "status",
@@ -629,7 +629,7 @@
       }
     },
     "sup": {
-      "name": "&d聖歌の星脈",
+      "name": "&dサポートパワー",
       "icon": "BELL",
       "tags": [
         "status",
@@ -640,7 +640,7 @@
       }
     },
     "heal": {
-      "name": "&d白露の星脈",
+      "name": "&dヒールパワー",
       "icon": "GHAST_TEAR",
       "tags": [
         "status",
@@ -651,7 +651,7 @@
       }
     },
     "recharge": {
-      "name": "&d聖盾修繕の星脈",
+      "name": "&dクイックリチャージ",
       "icon": "PRISMARINE_CRYSTALS",
       "tags": [
         "status",
@@ -846,7 +846,7 @@
       }
     },
     "red": {
-      "name": "&d耐衝の星脈",
+      "name": "&dダメージカット",
       "icon": "IRON_BLOCK",
       "tags": [
         "status",
@@ -1041,7 +1041,7 @@
       }
     },
     "hp5": {
-      "name": "&d灯芯の星脈",
+      "name": "&dライフ",
       "icon": "RED_CANDLE",
       "tags": [
         "status",
@@ -1053,7 +1053,7 @@
       }
     },
     "mp5": {
-      "name": "&d湧水の星脈",
+      "name": "&dマナ",
       "icon": "LIGHT_BLUE_DYE",
       "tags": [
         "status",
@@ -1065,7 +1065,7 @@
       }
     },
     "slash": {
-      "name": "&d剣芯の星脈",
+      "name": "&d近接アタック",
       "icon": "IRON_SWORD",
       "tags": [
         "status",
@@ -1076,7 +1076,7 @@
       }
     },
     "buff": {
-      "name": "&d余光の星脈",
+      "name": "&dバフタイム",
       "icon": "GLOWSTONE_DUST",
       "tags": [
         "status",

@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4288",
-  "name": "&d鉄甲の星脈",
+  "name": "&d近接ガード",
   "icon": "IRON_CHESTPLATE",
   "tags": [
     "status",

@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2745",
-  "name": "&d超星刃の星環",
+  "name": "&d超星ダメージ",
   "icon": "AMETHYST_CLUSTER",
   "tags": [
     "status",

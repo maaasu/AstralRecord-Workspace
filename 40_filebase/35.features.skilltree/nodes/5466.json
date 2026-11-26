@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5466",
-  "name": "&d透晶の星脈",
+  "name": "&d魔法ピアス",
   "icon": "AMETHYST_SHARD",
   "tags": [
     "status",

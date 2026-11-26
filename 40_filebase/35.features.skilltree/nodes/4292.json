@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4292",
-  "name": "&d白露の星脈",
+  "name": "&dヒールパワー",
   "icon": "GHAST_TEAR",
   "tags": [
     "status",

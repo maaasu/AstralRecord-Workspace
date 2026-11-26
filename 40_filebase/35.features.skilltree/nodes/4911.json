@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4911",
-  "name": "&d灯芯の星脈",
+  "name": "&dライフ",
   "icon": "RED_CANDLE",
   "tags": [
     "status",

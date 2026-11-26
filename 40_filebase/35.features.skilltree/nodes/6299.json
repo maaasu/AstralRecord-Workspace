@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6299",
-  "name": "&d暖気の星脈",
+  "name": "&dエナジーIII",
   "icon": "HONEY_BOTTLE",
   "tags": [
     "status",

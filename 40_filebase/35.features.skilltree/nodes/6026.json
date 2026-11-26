@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6026",
-  "name": "&d矢除の星脈",
+  "name": "&d射撃ガード",
   "icon": "SHIELD",
   "tags": [
     "status",

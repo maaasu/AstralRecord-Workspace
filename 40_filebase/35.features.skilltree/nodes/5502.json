@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5502",
-  "name": "&d速唱の星脈",
+  "name": "&dクイックキャストII",
   "icon": "WRITABLE_BOOK",
   "tags": [
     "status",

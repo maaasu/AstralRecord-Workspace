@@ -1,4 +1,4 @@
-"""星脈スキルツリーの入出力・グラフ・幾何・集計。座標の内部単位は0.1ブロック。"""
+"""スキルツリーの入出力・グラフ・幾何・集計。座標の内部単位は0.1ブロック。"""
 from collections import Counter, deque
 from decimal import Decimal
 from itertools import combinations
@@ -68,7 +68,7 @@ def save_region(nodes, positions, edges, anchors):
     """入口の親側は anchors。次の領域から自分の道標への接続はその領域が所有する。"""
     structure = read_json(STRUCTURE) if STRUCTURE.exists() else {
         "$schema": "../schemas/structure.v1.schema.json", "schemaVersion": 1,
-        "structureId": "astral", "name": "星脈スキルツリー", "rootNodeId": str(ROOT_ID),
+        "structureId": "astral", "name": "スキルツリー", "rootNodeId": str(ROOT_ID),
         "nodes": [], "edges": [],
     }
     placed = {int(p["nodeId"]) for p in structure["nodes"]} | positions.keys()

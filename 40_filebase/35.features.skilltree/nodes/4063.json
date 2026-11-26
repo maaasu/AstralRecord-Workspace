@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4063",
-  "name": "&d剛撃の星脈",
+  "name": "&dノーマルダメージ",
   "icon": "STONE_SWORD",
   "tags": [
     "status",

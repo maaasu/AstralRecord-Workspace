@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2803",
-  "name": "&b再起の星環",
+  "name": "&bクイックリチャージII",
   "icon": "NAUTILUS_SHELL",
   "tags": [
     "status",

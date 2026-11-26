@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3889",
-  "name": "&d鋭刃の星環",
+  "name": "&dクリティカルダメージ",
   "icon": "FLINT",
   "tags": [
     "status",

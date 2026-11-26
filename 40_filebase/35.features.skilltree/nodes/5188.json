@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5188",
-  "name": "&d跳拍の星脈",
+  "name": "&dクールダウン",
   "icon": "CLOCK",
   "tags": [
     "status",

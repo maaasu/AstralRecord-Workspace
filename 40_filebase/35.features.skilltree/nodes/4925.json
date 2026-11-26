@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4925",
-  "name": "&d通矢の星脈",
+  "name": "&d射撃ピアス",
   "icon": "SPECTRAL_ARROW",
   "tags": [
     "status",

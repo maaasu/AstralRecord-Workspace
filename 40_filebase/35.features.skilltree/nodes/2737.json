@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2737",
-  "name": "&b砕盾の星環",
+  "name": "&bシールドブレイク",
   "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",

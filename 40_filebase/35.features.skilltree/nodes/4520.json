@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4520",
-  "name": "&d玄岩の星脈",
+  "name": "&dガード",
   "icon": "OBSIDIAN",
   "tags": [
     "status",

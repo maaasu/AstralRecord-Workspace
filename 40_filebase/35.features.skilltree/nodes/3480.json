@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3480",
-  "name": "&d術理の星脈",
+  "name": "&dスキルダメージ",
   "icon": "BOOK",
   "tags": [
     "status",

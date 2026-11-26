@@ -5,7 +5,7 @@
   "firstId": 5381,
   "packages": {
     "mp": {
-      "name": "&b聖泉の星環",
+      "name": "&bマナIII",
       "icon": "AMETHYST_SHARD",
       "tags": [
         "status",
@@ -18,7 +18,7 @@
       }
     },
     "cast": {
-      "name": "&d速唱の星脈",
+      "name": "&dクイックキャストII",
       "icon": "WRITABLE_BOOK",
       "tags": [
         "status",
@@ -29,7 +29,7 @@
       }
     },
     "acc": {
-      "name": "&d明鏡の星環",
+      "name": "&dエイム",
       "icon": "SPYGLASS",
       "tags": [
         "status",
@@ -41,7 +41,7 @@
       }
     },
     "int": {
-      "name": "&d碩学の星脈",
+      "name": "&dマインドII",
       "icon": "BOOK",
       "tags": [
         "status",
@@ -52,7 +52,7 @@
       }
     },
     "mpen": {
-      "name": "&d透晶の星脈",
+      "name": "&d魔法ピアス",
       "icon": "AMETHYST_SHARD",
       "tags": [
         "status",
@@ -63,7 +63,7 @@
       }
     },
     "agi": {
-      "name": "&d燕足の星脈",
+      "name": "&dアジリティII",
       "icon": "FEATHER",
       "tags": [
         "status",
@@ -74,7 +74,7 @@
       }
     },
     "en": {
-      "name": "&d暖気の星脈",
+      "name": "&dエナジーIII",
       "icon": "HONEY_BOTTLE",
       "tags": [
         "status",
@@ -85,7 +85,7 @@
       }
     },
     "mr": {
-      "name": "&d還流の星脈",
+      "name": "&dマナリジェネ",
       "icon": "PRISMARINE_CRYSTALS",
       "tags": [
         "status",
@@ -98,7 +98,7 @@
       }
     },
     "manaeco": {
-      "name": "&d澄滴の星脈",
+      "name": "&dマナセーブII",
       "icon": "LAPIS_LAZULI",
       "tags": [
         "status",
@@ -109,7 +109,7 @@
       }
     },
     "mdef": {
-      "name": "&d星衣の星脈",
+      "name": "&d魔法ガード",
       "icon": "ENCHANTED_GOLDEN_APPLE",
       "tags": [
         "status",
@@ -121,7 +121,7 @@
       }
     },
     "skill": {
-      "name": "&d術理の星脈",
+      "name": "&dスキルダメージ",
       "icon": "BOOK",
       "tags": [
         "status",
@@ -134,7 +134,7 @@
       }
     },
     "hp": {
-      "name": "&d灯火の星脈",
+      "name": "&dライフII",
       "icon": "HEART_OF_THE_SEA",
       "tags": [
         "status",
@@ -147,7 +147,7 @@
       }
     },
     "def": {
-      "name": "&d玄岩の星脈",
+      "name": "&dガード",
       "icon": "OBSIDIAN",
       "tags": [
         "status",
@@ -160,7 +160,7 @@
       }
     },
     "hr": {
-      "name": "&d朝露の星脈",
+      "name": "&dライフリジェネ",
       "icon": "GLOW_BERRIES",
       "tags": [
         "status",
@@ -171,7 +171,7 @@
       }
     },
     "spell": {
-      "name": "&d魔導の星脈",
+      "name": "&d魔法アタック",
       "icon": "BLAZE_ROD",
       "tags": [
         "status",
@@ -183,7 +183,7 @@
       }
     },
     "vit": {
-      "name": "&d樹皮の星脈",
+      "name": "&dタフネスII",
       "icon": "OAK_LOG",
       "tags": [
         "status",
@@ -194,7 +194,7 @@
       }
     },
     "er": {
-      "name": "&d息吹の星脈",
+      "name": "&dエナジーリジェネ",
       "icon": "BAMBOO",
       "tags": [
         "status",
@@ -205,7 +205,7 @@
       }
     },
     "atk": {
-      "name": "&d暁刃の星脈",
+      "name": "&dアタック",
       "icon": "IRON_SWORD",
       "tags": [
         "status",
@@ -216,7 +216,7 @@
       }
     },
     "hp5": {
-      "name": "&d灯芯の星脈",
+      "name": "&dライフ",
       "icon": "RED_CANDLE",
       "tags": [
         "status",
@@ -412,7 +412,7 @@
       }
     },
     "bolt": {
-      "name": "&d電光の星脈",
+      "name": "&dサンダーダメージ",
       "icon": "LIGHTNING_ROD",
       "tags": [
         "status",
@@ -424,7 +424,7 @@
       }
     },
     "fire": {
-      "name": "&d燠火の星脈",
+      "name": "&dファイアダメージ",
       "icon": "CHARCOAL",
       "tags": [
         "status",
@@ -436,7 +436,7 @@
       }
     },
     "ice": {
-      "name": "&d薄氷の星脈",
+      "name": "&dアイスダメージ",
       "icon": "ICE",
       "tags": [
         "status",
@@ -448,7 +448,7 @@
       }
     },
     "mp5": {
-      "name": "&d湧水の星脈",
+      "name": "&dマナ",
       "icon": "LIGHT_BLUE_DYE",
       "tags": [
         "status",
@@ -460,7 +460,7 @@
       }
     },
     "firepen": {
-      "name": "&d燠火穿ちの星脈",
+      "name": "&dファイアピアス",
       "icon": "BLAZE_POWDER",
       "tags": [
         "status",
@@ -472,7 +472,7 @@
       }
     },
     "icepen": {
-      "name": "&d薄氷穿ちの星脈",
+      "name": "&dアイスピアス",
       "icon": "PRISMARINE_SHARD",
       "tags": [
         "status",
@@ -484,7 +484,7 @@
       }
     },
     "lightpen": {
-      "name": "&d電光穿ちの星脈",
+      "name": "&dサンダーピアス",
       "icon": "COPPER_INGOT",
       "tags": [
         "status",
@@ -869,7 +869,7 @@
       }
     },
     "buff": {
-      "name": "&d余光の星脈",
+      "name": "&dバフタイム",
       "icon": "GLOWSTONE_DUST",
       "tags": [
         "status",
@@ -880,7 +880,7 @@
       }
     },
     "heal": {
-      "name": "&d白露の星脈",
+      "name": "&dヒールパワー",
       "icon": "GHAST_TEAR",
       "tags": [
         "status",
@@ -891,7 +891,7 @@
       }
     },
     "sh": {
-      "name": "&d銀環の星脈",
+      "name": "&dシールドII",
       "icon": "SHIELD",
       "tags": [
         "status",

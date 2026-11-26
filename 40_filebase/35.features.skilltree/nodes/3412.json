@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3412",
-  "name": "&d星衣の星脈",
+  "name": "&d魔法ガード",
   "icon": "ENCHANTED_GOLDEN_APPLE",
   "tags": [
     "status",

@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6280",
-  "name": "&d銀環の星脈",
+  "name": "&dシールドII",
   "icon": "SHIELD",
   "tags": [
     "status",

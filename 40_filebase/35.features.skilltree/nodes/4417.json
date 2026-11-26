@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4417",
-  "name": "&d彫金の星脈",
+  "name": "&dテクニックII",
   "icon": "SHEARS",
   "tags": [
     "status",

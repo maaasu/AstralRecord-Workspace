@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5866",
-  "name": "&d灯火の星脈",
+  "name": "&dライフII",
   "icon": "HEART_OF_THE_SEA",
   "tags": [
     "status",

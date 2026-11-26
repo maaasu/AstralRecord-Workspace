@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4966",
-  "name": "&d残響の星脈",
+  "name": "&dデバフタイム",
   "icon": "ECHO_SHARD",
   "tags": [
     "status",
