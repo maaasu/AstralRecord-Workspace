@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4755",
+  "name": "&c氷鏡の弦契",
+  "icon": "NETHER_STAR",
+  "tags": [
+    "status",
+    "keystone",
+    "ice"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "ICE_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.9
+    },
+    {
+      "type": "status",
+      "status": "ICE_PENETRATION",
+      "modifierType": "FLAT",
+      "value": 0.3
+    },
+    {
+      "type": "status",
+      "status": "MAX_HEALTH",
+      "modifierType": "FLAT",
+      "value": -9
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5575",
+  "name": "&d燠火の星脈",
+  "icon": "CHARCOAL",
+  "tags": [
+    "status",
+    "offense",
+    "fire"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "FIRE_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.2
+    }
+  ],
+  "unlockCondition": {
+    "classId": "wizard"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6199",
+  "name": "&6治癒の光輪",
+  "icon": "GHAST_TEAR",
+  "tags": [
+    "status",
+    "notable",
+    "health"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "HEALING_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "BUFF_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

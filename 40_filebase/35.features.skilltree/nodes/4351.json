@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4351",
+  "name": "&6剣先の予兆",
+  "icon": "ENDER_EYE",
+  "tags": [
+    "status",
+    "notable",
+    "defense"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "EVASION",
+      "modifierType": "FLAT",
+      "value": 0.4
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.7
+    }
+  ],
+  "unlockCondition": {
+    "classId": "swordmaster"
+  }
+}

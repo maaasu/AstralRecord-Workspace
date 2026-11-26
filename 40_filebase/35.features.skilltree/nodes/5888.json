@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5888",
+  "name": "&6星条の照準",
+  "icon": "QUARTZ",
+  "tags": [
+    "status",
+    "notable",
+    "starlight"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "NONE_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.4
+    },
+    {
+      "type": "status",
+      "status": "MAGIC_ATTACK",
+      "modifierType": "FLAT",
+      "value": 1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "3245",
+  "name": "&6帯電の瞑想",
+  "icon": "END_ROD",
+  "tags": [
+    "status",
+    "notable",
+    "lightning",
+    "element"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "LIGHTNING_RESISTANCE",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "MANA_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.2
+    }
+  ],
+  "unlockCondition": {
+    "classId": "mage"
+  }
+}

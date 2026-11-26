@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6226",
+  "name": "&6清めの水鏡",
+  "icon": "BELL",
+  "tags": [
+    "status",
+    "notable",
+    "light"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "SUPPORT_POWER",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "CAST_TIME_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

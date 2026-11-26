@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4342",
+  "name": "&6止水の呼吸",
+  "icon": "LILY_PAD",
+  "tags": [
+    "status",
+    "notable",
+    "defense"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "HEALING_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.8
+    },
+    {
+      "type": "status",
+      "status": "ENERGY_REGEN",
+      "modifierType": "FLAT",
+      "value": 1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "swordmaster"
+  }
+}

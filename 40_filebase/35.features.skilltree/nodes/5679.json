@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5679",
+  "name": "&6結句の魔環",
+  "icon": "BLAZE_ROD",
+  "tags": [
+    "status",
+    "notable",
+    "astral"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MAGIC_ATTACK",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 9
+    }
+  ],
+  "unlockCondition": {
+    "classId": "wizard"
+  }
+}

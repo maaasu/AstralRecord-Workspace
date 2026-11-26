@@ -1,0 +1,1590 @@
+{
+  "note": "ハンター領域の正規座標(u,v)・接続・スロット割り当て。x=sx*u, z=sz*v。aG3L/aG3H は同じ象限の冒険者道標。SK1/SK2 はスキルを割り当てた象限だけ配置する。",
+  "slotOrder": [
+    "EL",
+    "IL1",
+    "IL2",
+    "IL3",
+    "IL4",
+    "IL5",
+    "EH",
+    "IH1",
+    "IH2",
+    "IH3",
+    "IH4",
+    "IH5",
+    "NI",
+    "SL",
+    "SM",
+    "SH",
+    "WL0",
+    "WL1",
+    "WL2",
+    "WL3",
+    "WL4",
+    "WL5",
+    "WM0",
+    "WM1",
+    "WM2",
+    "WM3",
+    "WM4",
+    "WM5",
+    "WH0",
+    "WH1",
+    "WH2",
+    "WH3",
+    "WH4",
+    "WH5",
+    "O0",
+    "O1",
+    "O2",
+    "O3",
+    "O4",
+    "O5",
+    "O6",
+    "O7",
+    "O8",
+    "O9",
+    "O10",
+    "O11",
+    "O12",
+    "O13",
+    "O14",
+    "XL",
+    "XH",
+    "YL",
+    "YH",
+    "KS1",
+    "KS2",
+    "KY",
+    "GL1",
+    "GL2",
+    "GH1",
+    "GH2"
+  ],
+  "coords": {
+    "EL": [
+      22.0,
+      3.1
+    ],
+    "IL1": [
+      22.8,
+      5.7
+    ],
+    "IL2": [
+      22.1,
+      8.0
+    ],
+    "IL3": [
+      21.1,
+      10.3
+    ],
+    "IL4": [
+      19.9,
+      12.5
+    ],
+    "IL5": [
+      18.5,
+      14.5
+    ],
+    "EH": [
+      3.1,
+      22.0
+    ],
+    "IH1": [
+      5.7,
+      22.8
+    ],
+    "IH2": [
+      8.0,
+      22.1
+    ],
+    "IH3": [
+      10.3,
+      21.1
+    ],
+    "IH4": [
+      12.5,
+      19.9
+    ],
+    "IH5": [
+      14.5,
+      18.5
+    ],
+    "NI": [
+      17.0,
+      17.0
+    ],
+    "SL": [
+      23.8,
+      8.7
+    ],
+    "SM": [
+      18.5,
+      18.5
+    ],
+    "SH": [
+      8.7,
+      23.8
+    ],
+    "WL0": [
+      25.5,
+      9.3
+    ],
+    "WL1": [
+      27.1,
+      8.0
+    ],
+    "WL2": [
+      28.9,
+      8.7
+    ],
+    "WL3": [
+      29.3,
+      10.7
+    ],
+    "WL4": [
+      27.7,
+      12.0
+    ],
+    "WL5": [
+      25.9,
+      11.3
+    ],
+    "WM0": [
+      20.0,
+      20.0
+    ],
+    "WM1": [
+      21.9,
+      19.5
+    ],
+    "WM2": [
+      23.3,
+      20.9
+    ],
+    "WM3": [
+      22.8,
+      22.8
+    ],
+    "WM4": [
+      20.9,
+      23.3
+    ],
+    "WM5": [
+      19.5,
+      21.9
+    ],
+    "WH0": [
+      9.3,
+      25.5
+    ],
+    "WH1": [
+      8.0,
+      27.1
+    ],
+    "WH2": [
+      8.7,
+      28.9
+    ],
+    "WH3": [
+      10.7,
+      29.3
+    ],
+    "WH4": [
+      12.0,
+      27.7
+    ],
+    "WH5": [
+      11.3,
+      25.9
+    ],
+    "O0": [
+      34.3,
+      4.2
+    ],
+    "O1": [
+      33.8,
+      7.4
+    ],
+    "O2": [
+      32.9,
+      10.6
+    ],
+    "O3": [
+      31.8,
+      13.7
+    ],
+    "O4": [
+      30.3,
+      16.6
+    ],
+    "O5": [
+      28.6,
+      19.4
+    ],
+    "O6": [
+      26.7,
+      22.0
+    ],
+    "O7": [
+      24.5,
+      24.5
+    ],
+    "O8": [
+      22.0,
+      26.7
+    ],
+    "O9": [
+      19.4,
+      28.6
+    ],
+    "O10": [
+      16.6,
+      30.3
+    ],
+    "O11": [
+      13.7,
+      31.8
+    ],
+    "O12": [
+      10.6,
+      32.9
+    ],
+    "O13": [
+      7.4,
+      33.8
+    ],
+    "O14": [
+      4.2,
+      34.3
+    ],
+    "XL": [
+      29.8,
+      12.8
+    ],
+    "XH": [
+      12.8,
+      29.8
+    ],
+    "YL": [
+      26.0,
+      20.1
+    ],
+    "YH": [
+      20.1,
+      26.0
+    ],
+    "KS1": [
+      26.1,
+      26.1
+    ],
+    "KS2": [
+      27.6,
+      27.6
+    ],
+    "KY": [
+      29.3,
+      29.3
+    ],
+    "GL1": [
+      36.8,
+      3.9
+    ],
+    "GL2": [
+      39.2,
+      3.7
+    ],
+    "GH1": [
+      3.9,
+      36.8
+    ],
+    "GH2": [
+      3.7,
+      39.2
+    ],
+    "SK1": [
+      32.8,
+      18.0
+    ],
+    "SK2": [
+      18.0,
+      32.8
+    ]
+  },
+  "edges": [
+    [
+      "aG3L",
+      "EL"
+    ],
+    [
+      "EL",
+      "IL1"
+    ],
+    [
+      "IL1",
+      "IL2"
+    ],
+    [
+      "IL2",
+      "IL3"
+    ],
+    [
+      "IL3",
+      "IL4"
+    ],
+    [
+      "IL4",
+      "IL5"
+    ],
+    [
+      "IL5",
+      "NI"
+    ],
+    [
+      "aG3H",
+      "EH"
+    ],
+    [
+      "EH",
+      "IH1"
+    ],
+    [
+      "IH1",
+      "IH2"
+    ],
+    [
+      "IH2",
+      "IH3"
+    ],
+    [
+      "IH3",
+      "IH4"
+    ],
+    [
+      "IH4",
+      "IH5"
+    ],
+    [
+      "IH5",
+      "NI"
+    ],
+    [
+      "WL0",
+      "WL1"
+    ],
+    [
+      "WL1",
+      "WL2"
+    ],
+    [
+      "WL2",
+      "WL3"
+    ],
+    [
+      "WL3",
+      "WL4"
+    ],
+    [
+      "WL4",
+      "WL5"
+    ],
+    [
+      "WL5",
+      "WL0"
+    ],
+    [
+      "WM0",
+      "WM1"
+    ],
+    [
+      "WM1",
+      "WM2"
+    ],
+    [
+      "WM2",
+      "WM3"
+    ],
+    [
+      "WM3",
+      "WM4"
+    ],
+    [
+      "WM4",
+      "WM5"
+    ],
+    [
+      "WM5",
+      "WM0"
+    ],
+    [
+      "WH0",
+      "WH1"
+    ],
+    [
+      "WH1",
+      "WH2"
+    ],
+    [
+      "WH2",
+      "WH3"
+    ],
+    [
+      "WH3",
+      "WH4"
+    ],
+    [
+      "WH4",
+      "WH5"
+    ],
+    [
+      "WH5",
+      "WH0"
+    ],
+    [
+      "IL2",
+      "SL"
+    ],
+    [
+      "SL",
+      "WL0"
+    ],
+    [
+      "IH2",
+      "SH"
+    ],
+    [
+      "SH",
+      "WH0"
+    ],
+    [
+      "NI",
+      "SM"
+    ],
+    [
+      "SM",
+      "WM0"
+    ],
+    [
+      "O0",
+      "O1"
+    ],
+    [
+      "O1",
+      "O2"
+    ],
+    [
+      "O2",
+      "O3"
+    ],
+    [
+      "O3",
+      "O4"
+    ],
+    [
+      "O4",
+      "O5"
+    ],
+    [
+      "O5",
+      "O6"
+    ],
+    [
+      "O6",
+      "O7"
+    ],
+    [
+      "O7",
+      "O8"
+    ],
+    [
+      "O8",
+      "O9"
+    ],
+    [
+      "O9",
+      "O10"
+    ],
+    [
+      "O10",
+      "O11"
+    ],
+    [
+      "O11",
+      "O12"
+    ],
+    [
+      "O12",
+      "O13"
+    ],
+    [
+      "O13",
+      "O14"
+    ],
+    [
+      "O7",
+      "KS1"
+    ],
+    [
+      "KS1",
+      "KS2"
+    ],
+    [
+      "KS2",
+      "KY"
+    ],
+    [
+      "O0",
+      "GL1"
+    ],
+    [
+      "GL1",
+      "GL2"
+    ],
+    [
+      "O14",
+      "GH1"
+    ],
+    [
+      "GH1",
+      "GH2"
+    ],
+    [
+      "WL3",
+      "O2"
+    ],
+    [
+      "WL4",
+      "XL"
+    ],
+    [
+      "XL",
+      "O3"
+    ],
+    [
+      "WM3",
+      "O7"
+    ],
+    [
+      "WM2",
+      "YL"
+    ],
+    [
+      "YL",
+      "O5"
+    ],
+    [
+      "WM4",
+      "YH"
+    ],
+    [
+      "YH",
+      "O9"
+    ],
+    [
+      "WH3",
+      "O12"
+    ],
+    [
+      "WH4",
+      "XH"
+    ],
+    [
+      "XH",
+      "O11"
+    ],
+    [
+      "O4",
+      "SK1"
+    ],
+    [
+      "O10",
+      "SK2"
+    ]
+  ],
+  "quadrants": {
+    "NW": {
+      "sx": -1,
+      "sz": -1,
+      "firstId": 2901,
+      "adventurerGate": {
+        "aG3L": "2560",
+        "aG3H": "2570"
+      },
+      "skills": {
+        "SK1": "1282"
+      },
+      "road": "穿甲の道",
+      "theme": "シールド破壊"
+    },
+    "NE": {
+      "sx": 1,
+      "sz": -1,
+      "firstId": 2961,
+      "adventurerGate": {
+        "aG3L": "2590",
+        "aG3H": "2600"
+      },
+      "skills": {
+        "SK1": "1353"
+      },
+      "road": "鷹羽の道",
+      "theme": "間接攻撃・器用さ・命中・会心"
+    },
+    "SW": {
+      "sx": -1,
+      "sz": 1,
+      "firstId": 3021,
+      "adventurerGate": {
+        "aG3L": "2620",
+        "aG3H": "2630"
+      },
+      "skills": {
+        "SK1": "1284"
+      },
+      "road": "深息の道",
+      "theme": "ENG効率・支援射撃"
+    },
+    "SE": {
+      "sx": 1,
+      "sz": 1,
+      "firstId": 3081,
+      "adventurerGate": {
+        "aG3L": "2650",
+        "aG3H": "2660"
+      },
+      "skills": {
+        "SK1": "1283",
+        "SK2": "1355"
+      },
+      "road": "風避の道",
+      "theme": "機動・敏捷性・回避"
+    }
+  },
+  "assign": {
+    "NW": {
+      "EL": "PEN",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "BOW",
+      "IL4": "MP5",
+      "IL5": "DEF1",
+      "EH": "SB025",
+      "IH1": "ENG3",
+      "IH2": "MDEF1",
+      "IH3": "NADMG05",
+      "IH4": "MP5",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "PEN",
+      "SM": "BOW",
+      "SH": "SB025",
+      "WL0": "PEN",
+      "WL1": "NADMG05",
+      "WL2": "KB1",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "BOW",
+      "WM0": "BOW",
+      "WM1": "KB1",
+      "WM2": "DEX",
+      "WM3": "N3",
+      "WM4": "MP5",
+      "WM5": "SB025",
+      "WH0": "SB025",
+      "WH1": "AGI1",
+      "WH2": "NADMG05",
+      "WH3": "N4",
+      "WH4": "ENG3",
+      "WH5": "PEN",
+      "O0": "HP5",
+      "O1": "PEN",
+      "O2": "ACC05",
+      "O3": "MP5",
+      "O4": "N5",
+      "O5": "BOW",
+      "O6": "NADMG05",
+      "O7": "VIT1",
+      "O8": "KB1",
+      "O9": "SB025",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "DEX",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "NADMG05",
+      "XH": "KB1",
+      "YL": "VIT1",
+      "YH": "MP5",
+      "KS1": "PEN",
+      "KS2": "BOW",
+      "KY": "K",
+      "GL1": "ENG3",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    },
+    "NE": {
+      "EL": "ACC05",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "CD1",
+      "IL4": "MP5",
+      "IL5": "DEF1",
+      "EH": "CR05",
+      "IH1": "ENG3",
+      "IH2": "MDEF1",
+      "IH3": "BOW",
+      "IH4": "MP5",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "ACC05",
+      "SM": "CD1",
+      "SH": "CR05",
+      "WL0": "ACC05",
+      "WL1": "BOW",
+      "WL2": "NADMG05",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "CD1",
+      "WM0": "CD1",
+      "WM1": "NADMG05",
+      "WM2": "DEX",
+      "WM3": "N3",
+      "WM4": "MP5",
+      "WM5": "CR05",
+      "WH0": "CR05",
+      "WH1": "DEX",
+      "WH2": "BOW",
+      "WH3": "N4",
+      "WH4": "ENG3",
+      "WH5": "ACC05",
+      "O0": "HP5",
+      "O1": "ACC05",
+      "O2": "ACC05",
+      "O3": "MP5",
+      "O4": "N5",
+      "O5": "CD1",
+      "O6": "BOW",
+      "O7": "VIT1",
+      "O8": "NADMG05",
+      "O9": "CR05",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "DEX",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "BOW",
+      "XH": "NADMG05",
+      "YL": "VIT1",
+      "YH": "MP5",
+      "KS1": "ACC05",
+      "KS2": "CD1",
+      "KY": "K",
+      "GL1": "ENG3",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    },
+    "SW": {
+      "EL": "SAVE",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "DEF1",
+      "IL4": "MP5",
+      "IL5": "DEF1",
+      "EH": "MANA",
+      "IH1": "AGI1",
+      "IH2": "MDEF1",
+      "IH3": "SKILL",
+      "IH4": "MP5",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "SAVE",
+      "SM": "ENG3",
+      "SH": "MANA",
+      "WL0": "SAVE",
+      "WL1": "SKILL",
+      "WL2": "ACC05",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "ENG3",
+      "WM0": "ENG3",
+      "WM1": "ACC05",
+      "WM2": "DEX",
+      "WM3": "N3",
+      "WM4": "MP5",
+      "WM5": "MANA",
+      "WH0": "MANA",
+      "WH1": "AGI1",
+      "WH2": "SKILL",
+      "WH3": "N4",
+      "WH4": "NADMG05",
+      "WH5": "SAVE",
+      "O0": "HP5",
+      "O1": "SAVE",
+      "O2": "ACC05",
+      "O3": "MP5",
+      "O4": "N5",
+      "O5": "MDEF1",
+      "O6": "SKILL",
+      "O7": "VIT1",
+      "O8": "ACC05",
+      "O9": "MANA",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "DEX",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "SKILL",
+      "XH": "ACC05",
+      "YL": "VIT1",
+      "YH": "MP5",
+      "KS1": "SAVE",
+      "KS2": "VIT1",
+      "KY": "K",
+      "GL1": "ATK1",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    },
+    "SE": {
+      "EL": "EV",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "ACC05",
+      "IL4": "MP5",
+      "IL5": "DEF1",
+      "EH": "MOVE",
+      "IH1": "ENG3",
+      "IH2": "MDEF1",
+      "IH3": "SAVE",
+      "IH4": "MP5",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "EV",
+      "SM": "ACC05",
+      "SH": "MOVE",
+      "WL0": "EV",
+      "WL1": "SAVE",
+      "WL2": "NADMG05",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "ACC05",
+      "WM0": "ACC05",
+      "WM1": "NADMG05",
+      "WM2": "AGI1",
+      "WM3": "N3",
+      "WM4": "MP5",
+      "WM5": "MOVE",
+      "WH0": "MOVE",
+      "WH1": "AGI1",
+      "WH2": "SAVE",
+      "WH3": "N4",
+      "WH4": "ENG3",
+      "WH5": "EV",
+      "O0": "HP5",
+      "O1": "EV",
+      "O2": "ACC05",
+      "O3": "MP5",
+      "O4": "N5",
+      "O5": "ACC05",
+      "O6": "SAVE",
+      "O7": "VIT1",
+      "O8": "NADMG05",
+      "O9": "MOVE",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "AGI1",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "SAVE",
+      "XH": "NADMG05",
+      "YL": "AGI1",
+      "YH": "MP5",
+      "KS1": "EV",
+      "KS2": "ACC05",
+      "KY": "K",
+      "GL1": "ENG3",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    }
+  },
+  "smallPackages": {
+    "PEN": {
+      "RANGED_DEFENSE_PENETRATION_RATE": 0.2
+    },
+    "HP5": {
+      "MAX_HEALTH": 5
+    },
+    "ACC05": {
+      "ACCURACY": 0.5
+    },
+    "BOW": {
+      "RANGED_ATTACK": 1
+    },
+    "MP5": {
+      "MAX_MANA": 5
+    },
+    "DEF1": {
+      "DEFENSE": 1
+    },
+    "SB025": {
+      "SHIELD_BREAK": 0.25
+    },
+    "ENG3": {
+      "MAX_ENERGY": 3
+    },
+    "MDEF1": {
+      "MAGIC_DEFENSE": 1
+    },
+    "NADMG05": {
+      "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5
+    },
+    "AGI1": {
+      "AGILITY": 1
+    },
+    "KB1": {
+      "KNOCKBACK_RESISTANCE": 1
+    },
+    "DEX": {
+      "DEXTERITY": 1
+    },
+    "VIT1": {
+      "VITALITY": 1
+    },
+    "CD1": {
+      "CRITICAL_DAMAGE": 1
+    },
+    "CR05": {
+      "CRITICAL_RATE": 0.5
+    },
+    "SAVE": {
+      "ENERGY_COST_REDUCTION": 0.2
+    },
+    "MANA": {
+      "MANA_COST_REDUCTION": 0.2
+    },
+    "SKILL": {
+      "SKILL_DAMAGE_INCREASE": 0.5
+    },
+    "EV": {
+      "EVASION": 0.2
+    },
+    "MOVE": {
+      "MOVEMENT_SPEED": 1
+    },
+    "ATK1": {
+      "ATTACK": 1
+    }
+  },
+  "specialEffects": {
+    "NW": {
+      "N1": {
+        "SHIELD_BREAK": 0.25,
+        "ACCURACY": 0.4
+      },
+      "N2": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.6,
+        "ACCURACY": 0.5
+      },
+      "N3": {
+        "RANGED_ATTACK": 1,
+        "SHIELD_BREAK": 0.25
+      },
+      "N4": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
+        "MAX_ENERGY": 3
+      },
+      "N5": {
+        "SHIELD_BREAK": 0.25,
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.4
+      },
+      "N6": {
+        "KNOCKBACK_RESISTANCE": 1,
+        "ACCURACY": 0.3
+      },
+      "K": {
+        "SHIELD_BREAK": 0.5,
+        "RANGED_DEFENSE_PENETRATION_RATE": 1,
+        "MOVEMENT_SPEED": -2
+      },
+      "G": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.3,
+        "MAX_ENERGY": 2
+      }
+    },
+    "NE": {
+      "N1": {
+        "DEXTERITY": 1,
+        "ACCURACY": 0.6
+      },
+      "N2": {
+        "RANGED_ATTACK": 1,
+        "CRITICAL_RATE": 0.7
+      },
+      "N3": {
+        "CRITICAL_DAMAGE": 2,
+        "ACCURACY": 0.4
+      },
+      "N4": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
+        "ACCURACY": 0.7
+      },
+      "N5": {
+        "CRITICAL_RATE": 1,
+        "CRITICAL_DAMAGE": 2.5
+      },
+      "N6": {
+        "RANGED_ATTACK": 1,
+        "MAX_ENERGY": 3
+      },
+      "K": {
+        "CRITICAL_RATE": 2,
+        "CRITICAL_DAMAGE": 3,
+        "MOVEMENT_SPEED": -3
+      },
+      "G": {
+        "ACCURACY": 0.4,
+        "MAX_MANA": 3
+      }
+    },
+    "SW": {
+      "N1": {
+        "ENERGY_COST_REDUCTION": 0.5,
+        "MAX_ENERGY": 2
+      },
+      "N2": {
+        "MAX_ENERGY": 3,
+        "MAX_HEALTH": 5
+      },
+      "N3": {
+        "SUPPORT_POWER": 1,
+        "ENERGY_COST_REDUCTION": 0.3
+      },
+      "N4": {
+        "ENERGY_REGEN": 1,
+        "MAX_MANA": 3
+      },
+      "N5": {
+        "ENERGY_COST_REDUCTION": 0.6,
+        "RANGED_ATTACK": 1
+      },
+      "N6": {
+        "MANA_COST_REDUCTION": 0.3,
+        "MAX_ENERGY": 3
+      },
+      "K": {
+        "ENERGY_REGEN": 1,
+        "ENERGY_COST_REDUCTION": 1.2,
+        "CRITICAL_RATE": -1
+      },
+      "G": {
+        "ENERGY_COST_REDUCTION": 0.3,
+        "MAX_HEALTH": 3
+      }
+    },
+    "SE": {
+      "N1": {
+        "MOVEMENT_SPEED": 1,
+        "EVASION": 0.4
+      },
+      "N2": {
+        "EVASION": 0.3,
+        "MAX_ENERGY": 2
+      },
+      "N3": {
+        "MOVEMENT_SPEED": 1,
+        "ACCURACY": 0.4
+      },
+      "N4": {
+        "EVASION": 0.4,
+        "MAGIC_DEFENSE": 1
+      },
+      "N5": {
+        "EVASION": 0.5,
+        "ENERGY_COST_REDUCTION": 0.4
+      },
+      "N6": {
+        "MAX_ENERGY": 3,
+        "KNOCKBACK_RESISTANCE": 1
+      },
+      "K": {
+        "MOVEMENT_SPEED": 2,
+        "EVASION": 1,
+        "MAX_HEALTH": -10
+      },
+      "G": {
+        "MOVEMENT_SPEED": 1,
+        "MAX_MANA": 3
+      }
+    }
+  },
+  "smallDisplays": {
+    "PEN": [
+      "&d細鏃の星脈",
+      "FLINT",
+      [
+        "status",
+        "offense",
+        "accuracy"
+      ]
+    ],
+    "HP5": [
+      "&d灯芯の星脈",
+      "RED_CANDLE",
+      [
+        "status",
+        "resource",
+        "health"
+      ]
+    ],
+    "ACC05": [
+      "&d明鏡の星環",
+      "SPYGLASS",
+      [
+        "status",
+        "offense",
+        "agility"
+      ]
+    ],
+    "BOW": [
+      "&d遠矢の星脈",
+      "BOW",
+      [
+        "status",
+        "offense",
+        "wind"
+      ]
+    ],
+    "MP5": [
+      "&d湧水の星脈",
+      "LIGHT_BLUE_DYE",
+      [
+        "status",
+        "resource",
+        "mana"
+      ]
+    ],
+    "DEF1": [
+      "&d玄岩の星脈",
+      "OBSIDIAN",
+      [
+        "status",
+        "defense",
+        "durability",
+        "stone"
+      ]
+    ],
+    "SB025": [
+      "&b砕盾の星環",
+      "PRISMARINE_CRYSTALS",
+      [
+        "status",
+        "offense",
+        "shield"
+      ]
+    ],
+    "ENG3": [
+      "&d微風の星脈",
+      "STRING",
+      [
+        "status",
+        "resource",
+        "energy"
+      ]
+    ],
+    "MDEF1": [
+      "&d星衣の星脈",
+      "ENCHANTED_GOLDEN_APPLE",
+      [
+        "status",
+        "defense",
+        "astral"
+      ]
+    ],
+    "NADMG05": [
+      "&d剛撃の星脈",
+      "STONE_SWORD",
+      [
+        "status",
+        "offense",
+        "strength"
+      ]
+    ],
+    "AGI1": [
+      "&d風渡りの星脈",
+      "FEATHER",
+      [
+        "status",
+        "primary",
+        "agility",
+        "wind"
+      ]
+    ],
+    "KB1": [
+      "&d踏堅の星脈",
+      "IRON_BOOTS",
+      [
+        "status",
+        "defense",
+        "durability"
+      ]
+    ],
+    "DEX": [
+      "&d銀矢の星脈",
+      "ARROW",
+      [
+        "status",
+        "primary",
+        "dexterity"
+      ]
+    ],
+    "VIT1": [
+      "&d大樹の星脈",
+      "OAK_SAPLING",
+      [
+        "status",
+        "primary",
+        "durability"
+      ]
+    ],
+    "CD1": [
+      "&d鋭刃の星環",
+      "FLINT",
+      [
+        "status",
+        "offense"
+      ]
+    ],
+    "CR05": [
+      "&d会心の星環",
+      "QUARTZ",
+      [
+        "status",
+        "offense"
+      ]
+    ],
+    "SAVE": [
+      "&d息継ぎの星脈",
+      "BAMBOO",
+      [
+        "status",
+        "resource",
+        "energy"
+      ]
+    ],
+    "MANA": [
+      "&d墨滴の星脈",
+      "INK_SAC",
+      [
+        "status",
+        "resource",
+        "mana"
+      ]
+    ],
+    "SKILL": [
+      "&d術理の星脈",
+      "BOOK",
+      [
+        "status",
+        "offense",
+        "intelligence",
+        "astral"
+      ]
+    ],
+    "EV": [
+      "&d葉隠れの星脈",
+      "FERN",
+      [
+        "status",
+        "agility",
+        "wind"
+      ]
+    ],
+    "MOVE": [
+      "&d迅風の星脈",
+      "SUGAR",
+      [
+        "status",
+        "agility",
+        "wind"
+      ]
+    ],
+    "ATK1": [
+      "&d暁刃の星脈",
+      "IRON_SWORD",
+      [
+        "status",
+        "offense"
+      ]
+    ]
+  },
+  "specialDisplays": {
+    "NW": {
+      "N1": [
+        "盾縫い",
+        "SPECTRAL_ARROW",
+        [
+          "shield",
+          "offense"
+        ]
+      ],
+      "N2": [
+        "継ぎ目狙い",
+        "SPYGLASS",
+        [
+          "shield",
+          "offense"
+        ]
+      ],
+      "N3": [
+        "返しの矢尻",
+        "FLINT",
+        [
+          "shield",
+          "offense"
+        ]
+      ],
+      "N4": [
+        "弦の張力",
+        "STRING",
+        [
+          "shield",
+          "offense"
+        ]
+      ],
+      "N5": [
+        "甲割りの矢",
+        "CROSSBOW",
+        [
+          "shield",
+          "offense"
+        ]
+      ],
+      "N6": [
+        "残心の構え",
+        "TRIPWIRE_HOOK",
+        [
+          "shield",
+          "offense"
+        ]
+      ],
+      "K": [
+        "重鏃の代償",
+        "IRON_NUGGET",
+        [
+          "shield",
+          "offense"
+        ]
+      ],
+      "G": [
+        "穿甲の道標",
+        "GRAY_BANNER",
+        [
+          "shield",
+          "offense"
+        ]
+      ]
+    },
+    "NE": {
+      "N1": [
+        "鷹羽の照準",
+        "SPYGLASS",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ],
+      "N2": [
+        "弦音の呼吸",
+        "BOW",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ],
+      "N3": [
+        "矢羽研ぎ",
+        "FEATHER",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ],
+      "N4": [
+        "静止射撃",
+        "ARROW",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ],
+      "N5": [
+        "急所射ち",
+        "SPECTRAL_ARROW",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ],
+      "N6": [
+        "追い矢",
+        "CROSSBOW",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ],
+      "K": [
+        "狙い澄ます静寂",
+        "TARGET",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ],
+      "G": [
+        "鷹羽の道標",
+        "WHITE_BANNER",
+        [
+          "dexterity",
+          "accuracy"
+        ]
+      ]
+    },
+    "SW": {
+      "N1": [
+        "息を整える",
+        "BAMBOO",
+        [
+          "energy",
+          "resource"
+        ]
+      ],
+      "N2": [
+        "矢筒の備え",
+        "BUNDLE",
+        [
+          "energy",
+          "resource"
+        ]
+      ],
+      "N3": [
+        "余息の手当",
+        "HONEY_BOTTLE",
+        [
+          "energy",
+          "resource"
+        ]
+      ],
+      "N4": [
+        "静かな脈動",
+        "HEART_OF_THE_SEA",
+        [
+          "energy",
+          "resource"
+        ]
+      ],
+      "N5": [
+        "長弓の呼吸",
+        "BOW",
+        [
+          "energy",
+          "resource"
+        ]
+      ],
+      "N6": [
+        "旅人の水筒",
+        "GLASS_BOTTLE",
+        [
+          "energy",
+          "resource"
+        ]
+      ],
+      "K": [
+        "深呼の誓い",
+        "NAUTILUS_SHELL",
+        [
+          "energy",
+          "resource"
+        ]
+      ],
+      "G": [
+        "深息の道標",
+        "CYAN_BANNER",
+        [
+          "energy",
+          "resource"
+        ]
+      ]
+    },
+    "SE": {
+      "N1": [
+        "軽足の構え",
+        "LEATHER_BOOTS",
+        [
+          "agility",
+          "wind"
+        ]
+      ],
+      "N2": [
+        "踵返し",
+        "RABBIT_FOOT",
+        [
+          "agility",
+          "wind"
+        ]
+      ],
+      "N3": [
+        "横風の歩法",
+        "FEATHER",
+        [
+          "agility",
+          "wind"
+        ]
+      ],
+      "N4": [
+        "伏せ身",
+        "FERN",
+        [
+          "agility",
+          "wind"
+        ]
+      ],
+      "N5": [
+        "跳び退き",
+        "SLIME_BALL",
+        [
+          "agility",
+          "wind"
+        ]
+      ],
+      "N6": [
+        "着地の呼吸",
+        "HAY_BLOCK",
+        [
+          "agility",
+          "wind"
+        ]
+      ],
+      "K": [
+        "身軽な狩装",
+        "ELYTRA",
+        [
+          "agility",
+          "wind"
+        ]
+      ],
+      "G": [
+        "風避の道標",
+        "LIME_BANNER",
+        [
+          "agility",
+          "wind"
+        ]
+      ]
+    }
+  }
+}

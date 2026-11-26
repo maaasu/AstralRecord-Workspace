@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6304",
+  "name": "&6夜明けの護符",
+  "icon": "IRON_BLOCK",
+  "tags": [
+    "status",
+    "notable",
+    "defense"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "DAMAGE_REDUCTION_RATE",
+      "modifierType": "FLAT",
+      "value": 0.3
+    },
+    {
+      "type": "status",
+      "status": "BUFF_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.7
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "2913",
+  "name": "&6盾縫い",
+  "icon": "SPECTRAL_ARROW",
+  "tags": [
+    "status",
+    "notable",
+    "shield",
+    "offense"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "SHIELD_BREAK",
+      "modifierType": "FLAT",
+      "value": 0.25
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.4
+    }
+  ],
+  "unlockCondition": {
+    "classId": "hunter"
+  }
+}

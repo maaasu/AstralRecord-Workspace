@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "3340",
+  "name": "&6氷晶の文様",
+  "icon": "ICE",
+  "tags": [
+    "status",
+    "notable",
+    "ice",
+    "element"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "ICE_PENETRATION",
+      "modifierType": "FLAT",
+      "value": 0.2
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.2
+    }
+  ],
+  "unlockCondition": {
+    "classId": "mage"
+  }
+}

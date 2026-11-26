@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6172",
+  "name": "&6星辰の薬杯",
+  "icon": "GHAST_TEAR",
+  "tags": [
+    "status",
+    "notable",
+    "health"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "HEALING_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.8
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
+      "value": 0.4
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

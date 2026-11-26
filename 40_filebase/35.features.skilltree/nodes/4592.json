@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4592",
+  "name": "&6電弧の矢羽",
+  "icon": "LIGHTNING_ROD",
+  "tags": [
+    "status",
+    "notable",
+    "shocked"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "SHOCKED_APPLY_CHANCE",
+      "modifierType": "FLAT",
+      "value": 0.2
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.8
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

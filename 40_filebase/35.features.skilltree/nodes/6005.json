@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6005",
+  "name": "&c星核の放射",
+  "icon": "NETHER_STAR",
+  "tags": [
+    "status",
+    "keystone",
+    "intelligence"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MAGIC_DEFENSE_PENETRATION_RATE",
+      "modifierType": "FLAT",
+      "value": 0.5
+    },
+    {
+      "type": "status",
+      "status": "SKILL_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 1.8
+    },
+    {
+      "type": "status",
+      "status": "DEFENSE",
+      "modifierType": "FLAT",
+      "value": -2
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

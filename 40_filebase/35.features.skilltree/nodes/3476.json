@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "3476",
+  "name": "&6断罪の切先",
+  "icon": "DIAMOND_SWORD",
+  "tags": [
+    "status",
+    "notable",
+    "light"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MELEE_DEFENSE_PENETRATION_RATE",
+      "modifierType": "FLAT",
+      "value": 0.4
+    },
+    {
+      "type": "status",
+      "status": "STRENGTH",
+      "modifierType": "FLAT",
+      "value": 1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "paladin"
+  }
+}

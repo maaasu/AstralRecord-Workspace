@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5255",
+  "name": "&c幻身の弦契",
+  "icon": "NETHER_STAR",
+  "tags": [
+    "status",
+    "keystone",
+    "mana"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MANA_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 1.5
+    },
+    {
+      "type": "status",
+      "status": "ENERGY_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 1.5
+    },
+    {
+      "type": "status",
+      "status": "MAX_HEALTH",
+      "modifierType": "FLAT",
+      "value": -10
+    }
+  ],
+  "unlockCondition": {
+    "classId": "phantom_archer"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4690",
+  "name": "&6炭火の矢尻",
+  "icon": "BLAZE_POWDER",
+  "tags": [
+    "status",
+    "notable",
+    "fire"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "FIRE_PENETRATION",
+      "modifierType": "FLAT",
+      "value": 0.1
+    },
+    {
+      "type": "status",
+      "status": "RANGED_ATTACK",
+      "modifierType": "FLAT",
+      "value": 1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

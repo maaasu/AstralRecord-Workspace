@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6065",
+  "name": "&6引力の鎖環",
+  "icon": "BOOK",
+  "tags": [
+    "status",
+    "notable",
+    "astral"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "SKILL_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "CONDITION_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

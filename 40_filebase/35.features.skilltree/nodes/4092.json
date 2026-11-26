@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4092",
+  "name": "&6飛燕の踵",
+  "icon": "LEATHER_BOOTS",
+  "tags": [
+    "status",
+    "notable",
+    "agility"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "ATTACK_SPEED",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "swordmaster"
+  }
+}

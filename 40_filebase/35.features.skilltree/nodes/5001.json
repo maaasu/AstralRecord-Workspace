@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5001",
+  "name": "&b幽弦の門",
+  "icon": "SPRUCE_FENCE_GATE",
+  "tags": [
+    "status",
+    "gateway",
+    "blindness"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "BLINDNESS_APPLY_CHANCE",
+      "modifierType": "FLAT",
+      "value": 0.1
+    },
+    {
+      "type": "status",
+      "status": "CONDITION_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.1
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 5
+    }
+  ],
+  "unlockCondition": {
+    "classId": "phantom_archer"
+  }
+}

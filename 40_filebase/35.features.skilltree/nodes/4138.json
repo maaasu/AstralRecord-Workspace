@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4138",
+  "name": "&6雷紋の鍔",
+  "icon": "LIGHTNING_ROD",
+  "tags": [
+    "status",
+    "notable",
+    "element"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "LIGHTNING_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.8
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "swordmaster"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5777",
+  "name": "&6還流の泉脈",
+  "icon": "LAPIS_LAZULI",
+  "tags": [
+    "status",
+    "notable",
+    "mana"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MANA_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "wizard"
+  }
+}

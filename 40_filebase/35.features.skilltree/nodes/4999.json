@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4999",
+  "name": "&b影針の門",
+  "icon": "SPRUCE_FENCE_GATE",
+  "tags": [
+    "status",
+    "gateway",
+    "weakness"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "WEAKNESS_APPLY_CHANCE",
+      "modifierType": "FLAT",
+      "value": 0.1
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 5
+    }
+  ],
+  "unlockCondition": {
+    "classId": "phantom_archer"
+  }
+}

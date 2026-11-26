@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "2926",
+  "name": "&6返しの矢尻",
+  "icon": "FLINT",
+  "tags": [
+    "status",
+    "notable",
+    "shield",
+    "offense"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "RANGED_ATTACK",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "SHIELD_BREAK",
+      "modifierType": "FLAT",
+      "value": 0.25
+    }
+  ],
+  "unlockCondition": {
+    "classId": "hunter"
+  }
+}

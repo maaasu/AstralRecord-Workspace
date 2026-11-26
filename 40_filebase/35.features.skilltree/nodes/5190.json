@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5190",
+  "name": "&6写し身の手甲",
+  "icon": "HONEY_BOTTLE",
+  "tags": [
+    "status",
+    "notable",
+    "energy"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "ENERGY_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.6
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "phantom_archer"
+  }
+}

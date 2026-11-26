@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5003",
+  "name": "&c黒糸の契り",
+  "icon": "NETHER_STAR",
+  "tags": [
+    "status",
+    "keystone",
+    "weakness"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "WEAKNESS_APPLY_CHANCE",
+      "modifierType": "FLAT",
+      "value": 0.4
+    },
+    {
+      "type": "status",
+      "status": "SKILL_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 1.5
+    },
+    {
+      "type": "status",
+      "status": "MAX_HEALTH",
+      "modifierType": "FLAT",
+      "value": -9
+    }
+  ],
+  "unlockCondition": {
+    "classId": "phantom_archer"
+  }
+}

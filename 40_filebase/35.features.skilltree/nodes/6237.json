@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6237",
+  "name": "&d速唱の星脈",
+  "icon": "WRITABLE_BOOK",
+  "tags": [
+    "status",
+    "mana"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "CAST_TIME_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.3
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

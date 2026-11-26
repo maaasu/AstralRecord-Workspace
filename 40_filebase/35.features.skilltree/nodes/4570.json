@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4570",
+  "name": "&d電荷の星脈",
+  "icon": "LIGHTNING_ROD",
+  "tags": [
+    "status",
+    "shocked"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "SHOCKED_APPLY_CHANCE",
+      "modifierType": "FLAT",
+      "value": 0.1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

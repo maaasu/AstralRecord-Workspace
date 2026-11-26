@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4833",
+  "name": "&6追い矢の姿勢",
+  "icon": "STONE_SWORD",
+  "tags": [
+    "status",
+    "notable",
+    "strength"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.9
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5592",
+  "name": "&6青雷の分光器",
+  "icon": "COPPER_INGOT",
+  "tags": [
+    "status",
+    "notable",
+    "lightning"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "LIGHTNING_PENETRATION",
+      "modifierType": "FLAT",
+      "value": 0.2
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.8
+    }
+  ],
+  "unlockCondition": {
+    "classId": "wizard"
+  }
+}

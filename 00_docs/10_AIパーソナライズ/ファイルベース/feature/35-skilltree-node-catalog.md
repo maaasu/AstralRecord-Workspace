@@ -28,20 +28,14 @@ node JSONの契約には`lore`を定義しません。Pluginとエディター�
 | `status-intelligence-flat-1` | `INTELLIGENCE` / `FLAT` / `1` | `&d星詠みの星脈` | `ENCHANTED_BOOK` | `status`, `primary`, `intelligence`, `astral` |
 | `status-vitality-flat-1` | `VITALITY` / `FLAT` / `1` | `&d大樹の星脈` | `OAK_SAPLING` | `status`, `primary`, `durability` |
 | `status-agility-flat-1` | `AGILITY` / `FLAT` / `1` | `&d風渡りの星脈` | `FEATHER` | `status`, `primary`, `agility`, `wind` |
-| `status-luck-flat-1` | `LUCK` / `FLAT` / `1` | `&d巡星の星脈` | `EMERALD` | `status`, `primary`, `luck` |
 | `status-attack-flat-1` | `ATTACK` / `FLAT` / `1` | `&d暁刃の星脈` | `IRON_SWORD` | `status`, `offense` |
 | `status-defense-flat-1` | `DEFENSE` / `FLAT` / `1` | `&d玄岩の星脈` | `OBSIDIAN` | `status`, `defense`, `durability`, `stone` |
 | `status-magic-defense-flat-1` | `MAGIC_DEFENSE` / `FLAT` / `1` | `&d星衣の星脈` | `ENCHANTED_GOLDEN_APPLE` | `status`, `defense`, `astral` |
-| `status-magic-defense-energy-regen-flat-1` | `MAGIC_DEFENSE` / `FLAT` / `1` + `ENERGY_REGEN` / `FLAT` / `1` | `&d星衣の循環` | `BEACON` | `status`, `defense`, `resource`, `energy`, `astral` |
 | `status-max-health-flat-10` | `MAX_HEALTH` / `FLAT` / `10` | `&d灯火の星脈` | `HEART_OF_THE_SEA` | `status`, `resource`, `health`, `starlight` |
 | `status-max-mana-flat-10` | `MAX_MANA` / `FLAT` / `10` | `&d蒼泉の星脈` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
 | `status-max-energy-flat-5` | `MAX_ENERGY` / `FLAT` / `5` | `&d蒼穹の星脈` | `ENDER_PEARL` | `status`, `resource`, `energy` |
 | `status-movement-speed-flat-1` | `MOVEMENT_SPEED` / `FLAT` / `1` | `&d迅風の星脈` | `SUGAR` | `status`, `agility`, `wind` |
 | `status-mp-regen-flat-1` | `MP_REGEN` / `FLAT` / `1` | `&d還流の星脈` | `PRISMARINE_CRYSTALS` | `status`, `resource`, `mana`, `azure` |
-| `status-max-energy-mp-regen-flat` | `MAX_ENERGY` / `FLAT` / `5` + `MP_REGEN` / `FLAT` / `1` | `&d蒼穹の還流` | `ENDER_PEARL` | `status`, `resource`, `energy`, `mana`, `azure` |
-| `status-max-energy-energy-regen-flat` | `MAX_ENERGY` / `FLAT` / `5` + `ENERGY_REGEN` / `FLAT` / `1` | `&d蒼穹の循環` | `ENDER_PEARL` | `status`, `resource`, `energy`, `wind` |
-| `status-max-energy-dual-regen-flat` | `MAX_ENERGY` / `FLAT` / `5` + `MP_REGEN` / `FLAT` / `1` + `ENERGY_REGEN` / `FLAT` / `1` | `&d双環の星脈` | `END_CRYSTAL` | `status`, `resource`, `energy`, `mana`, `azure` |
-| `status-max-mana-mp-regen-flat` | `MAX_MANA` / `FLAT` / `6` + `MP_REGEN` / `FLAT` / `1` | `&d蒼泉の還流` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
 | `skill-administrator-shield-recharge` | `skill` / `administrator_shield_recharge` | `&bシールドリチャージ` | `SHIELD` | `defense` |
 | `skill-swordsman-shield-drain` | `skill` / `swordsman_shield_drain` | `&bシールドドレイン` | `TUBE_CORAL` | `offense` |
 | `skill-swordsman-flame-rush` | `skill` / `swordsman_flame_rush` | `&6フレイムラッシュ` | `CRIMSON_ROOTS` | `fire` |
@@ -158,79 +152,18 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 
 外周PP `1488`〜`1504`、`1511`〜`1521` と直線延長PP `2468`〜`2539` は、上表の紅蓮（`1056`）、銀矢（`1057`）、大樹（`1058`）、星詠み（`1059`）、闘志（`1072`）、蒼穹（`1073`）、玄岩（`1074`）、蒼泉（`1075`）をこの順で循環して再利用します。各方向25nodeの先頭は北が紅蓮、東が銀矢、南が大樹、西が星詠みです。いずれも1PPで表示名・アイコン・タグ・効果を元パッケージと一致させ、職業・プレイヤーレベル条件を持ちません。PP全体は135node・132PPです。循環の極星のHP/MP自然回復は、共有statusの整数表示で`+0`にならないよう各`+1`とします。
 
-## ソードマン専門円環
+## 現存する職業ノードの共通表現
 
-ソードマン専門円環は、汎用基礎幹から分岐する1CPの小nodeと、2CPのnotableで構成します。同じ効果の小nodeは表示名・アイコン・タグを完全に共通化します。
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|---|---|---|---|---|---|
-| `status-swordsman-critical-ring` | `1215`～`1218` | `CRITICAL_RATE / FLAT / 0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
-| `status-swordsman-critical-notable` | `1219` | `CRITICAL_RATE / FLAT / 3` + `CRITICAL_DAMAGE / FLAT / 10` | `&6会心剣の極星` | `NETHERITE_SWORD` | `status`, `offense` |
-| `status-swordsman-super-critical-ring` | `1220`～`1223` | `SUPER_CRITICAL_RATE / FLAT / 0.5` | `&d超星の星環` | `AMETHYST_SHARD` | `status`, `offense`, `astral` |
-| `status-swordsman-super-critical-notable` | `1224` | `SUPER_CRITICAL_RATE / FLAT / 2` + `SUPER_CRITICAL_DAMAGE / FLAT / 10` | `&6超星剣の極星` | `NETHER_STAR` | `status`, `offense`, `astral` |
-| `status-swordsman-max-shield-ring` | `1225`～`1228` | `MAX_SHIELD / FLAT / 2` | `&b堅盾の星環` | `IRON_INGOT` | `status`, `defense`, `shield` |
-| `status-swordsman-max-shield-notable` | `1229` | `MAX_SHIELD / FLAT / 12` + `DEFENSE / FLAT / 2` | `&6不落の極星` | `SHIELD` | `status`, `defense`, `shield`, `durability` |
-| `status-swordsman-shield-recharge-ring` | `1230`～`1233` | `SHIELD_RECHARGE_REDUCTION / FLAT / 2.5` | `&b再生障壁の星環` | `PRISMARINE_CRYSTALS` | `status`, `defense`, `shield`, `resource` |
-| `status-swordsman-shield-recharge-notable` | `1234` | `SHIELD_RECHARGE_REDUCTION / FLAT / 10` + `MAX_SHIELD / FLAT / 5` | `&6瞬復城塞の極星` | `RECOVERY_COMPASS` | `status`, `defense`, `shield`, `resource` |
-| `status-swordsman-shield-break-speed-ring` | `1356`～`1359` | `SHIELD_BREAK / FLAT / 1` + `ATTACK_SPEED / FLAT / 1` | `&b破盾疾走の星環` | `PRISMARINE_CRYSTALS` | `status`, `offense`, `shield`, `agility` |
-| `status-swordsman-shield-break-speed-notable` | `1360` | `SHIELD_BREAK / FLAT / 4` + `ATTACK_SPEED / FLAT / 4` | `&6破盾迅刃の極星` | `NETHERITE_SWORD` | `status`, `offense`, `shield`, `agility` |
-
-5円環を全取得した場合は、`CRITICAL_RATE +5`、`CRITICAL_DAMAGE +10`、`SUPER_CRITICAL_RATE +4`、`SUPER_CRITICAL_DAMAGE +10`、`MAX_SHIELD +25`、`DEFENSE +2`、`SHIELD_RECHARGE_REDUCTION +20`、`SHIELD_BREAK +8`、`ATTACK_SPEED +8` となります。率と短縮の `FLAT` 値はパーセントポイントです。超星会心は主撃に加えて7個の追尾弾を生成するため、通常会心より遠い専門選択として扱い、最終値はプレイテスト対象とします。
-
-## ハンター専門円環
+代表IDは星脈スキルツリーの配置から選びます。
 
 | カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
 |---|---|---|---|---|---|
-| `status-ranged-attack-flat-1` | `1236`, `1239`, `1244`, `1248`, `1251`, `1255`, `1260`, `1262`～`1265` | `RANGED_ATTACK / FLAT / 1` | `&d遠矢の星脈` | `BOW` | `status`, `offense`, `wind` |
-| `status-accuracy-flat-1` | `1238`, `1246`, `1254` | `ACCURACY / FLAT / 1` | `&d照準の星脈` | `SPYGLASS` | `status`, `offense`, `accuracy` |
-| `status-ranged-accuracy-flat-1` | `1241` | `RANGED_ATTACK / FLAT / 1` + `ACCURACY / FLAT / 1` | `&d狙撃の連星` | `CROSSBOW` | `status`, `offense`, `accuracy`, `wind` |
-| `status-hunter-ranged-notable` | `1266` | `RANGED_ATTACK / FLAT / 5` + `ACCURACY / FLAT / 3` | `&6天穹射の極星` | `CROSSBOW` | `status`, `offense`, `accuracy`, `wind` |
-| `status-hunter-shield-break-ring` | `1267`～`1270` | `SHIELD_BREAK / FLAT / 0.25` | `&b砕盾の星環` | `PRISMARINE_CRYSTALS` | `status`, `offense`, `shield` |
-| `status-hunter-shield-break-notable` | `1271` | `SHIELD_BREAK / FLAT / 1` + `RANGED_DEFENSE_PENETRATION_RATE / FLAT / 5` | `&6砕盾の極星` | `SPECTRAL_ARROW` | `status`, `offense`, `shield` |
-| `status-hunter-movement-notable` | `1276` | `MOVEMENT_SPEED / FLAT / 5` + `EVASION / FLAT / 2` | `&6風歩の極星` | `ELYTRA` | `status`, `agility`, `defense`, `wind` |
-| `status-hunter-energy-cost-ring` | `1277`～`1280` | `ENERGY_COST_REDUCTION / FLAT / 1` | `&b節気の星環` | `HONEY_BOTTLE` | `status`, `resource`, `energy`, `azure` |
-| `status-hunter-energy-notable` | `1281` | `ENERGY_COST_REDUCTION / FLAT / 4` + `ENERGY_REGEN / FLAT / 2` | `&6蒼穹の極星` | `NETHER_STAR` | `status`, `resource`, `energy`, `azure` |
-
-4円環を含むハンター地域の全取得は55ハンターCPです。専門円環の合計は `RANGED_ATTACK +9`、`ACCURACY +3`、`SHIELD_BREAK +2`、`RANGED_DEFENSE_PENETRATION_RATE +5`、`MOVEMENT_SPEED +9`、`EVASION +2`、`ENERGY_COST_REDUCTION +8`、`ENERGY_REGEN +2` です。skill解放4nodeは関連する小nodeから独立分岐します。
-
-## メイジ専門円環
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|---|---|---|---|---|---|
-| `status-magic-attack-flat-1` | `1301`, `1303`, `1305`, `1312`, `1321`, `1327`～`1330` | `MAGIC_ATTACK / FLAT / 1` | `&d魔導の星脈` | `BLAZE_ROD` | `status`, `offense`, `astral` |
-| `status-mana-cost-reduction-flat-2-5` | `1313` | `MANA_COST_REDUCTION / FLAT / 2.5` | `&d節魔の星脈` | `LAPIS_LAZULI` | `status`, `resource`, `mana`, `azure` |
-| `status-cast-time-reduction-flat-2-5` | `1325` | `CAST_TIME_REDUCTION / FLAT / 2.5` | `&d詠唱の星脈` | `CLOCK` | `status`, `mana`, `astral` |
-| `status-mage-arcane-notable` | `1331` | `MAGIC_ATTACK / FLAT / 4` + `MAGIC_DEFENSE_PENETRATION_RATE / FLAT / 6` | `&6大魔導の極星` | `ENCHANTED_BOOK` | `status`, `offense`, `astral` |
-| `status-mage-fire-ring` | `1332`～`1335` | `FIRE_DAMAGE_INCREASE / FLAT / 2` | `&c紅炎の星環` | `FIRE_CHARGE` | `status`, `offense`, `fire`, `ember` |
-| `status-mage-fire-notable` | `1336` | `FIRE_DAMAGE_INCREASE / FLAT / 8` + `FIRE_PENETRATION / FLAT / 6` | `&6灼炎の極星` | `MAGMA_CREAM` | `status`, `offense`, `fire`, `ember` |
-| `status-mage-lightning-ring` | `1337`～`1340` | `LIGHTNING_DAMAGE_INCREASE / FLAT / 2` | `&e雷鳴の星環` | `LIGHTNING_ROD` | `status`, `offense`, `lightning`, `shocked` |
-| `status-mage-lightning-notable` | `1341` | `LIGHTNING_DAMAGE_INCREASE / FLAT / 8` + `SHOCKED_APPLY_CHANCE / FLAT / 20` | `&6轟雷の極星` | `LIGHTNING_ROD` | `status`, `offense`, `lightning`, `shocked` |
-| `status-mage-ice-ring` | `1342`～`1345` | `ICE_DAMAGE_INCREASE / FLAT / 2` | `&b氷紋の星環` | `BLUE_ICE` | `status`, `offense`, `ice`, `azure` |
-| `status-mage-ice-notable` | `1346` | `ICE_DAMAGE_INCREASE / FLAT / 8` + `COOLDOWN_REDUCTION / FLAT / 6` | `&6白嵐の極星` | `DIAMOND_NAUTILUS_ARMOR` | `status`, `offense`, `ice`, `azure` |
-
-4円環を含むメイジ地域の全取得は55メイジCPです。全取得時は `MAGIC_ATTACK +13`、`MAGIC_DEFENSE_PENETRATION_RATE +6`、火・雷・氷の各ダメージ増加 `+16`、`FIRE_PENETRATION +6`、`SHOCKED_APPLY_CHANCE +20`、`COOLDOWN_REDUCTION +6` を得ます。skill解放4nodeは関連する小nodeから独立分岐します。
-
-## 将来skill予約枠の暫定表現
-
-予約枠は能力カタログには含めません。現行schemaで通常非表示のleafを確保するため、全予約枠で次の表示と空効果を共通利用します。
-
-| 項目 | 値 |
-|:--|:--|
-| `effects` | `[]` |
-| 表示名 | `&8未定の星座` |
-| アイコン | `GRAY_DYE` |
-| タグ | `[]` |
-| コスト | 地域に応じた `pointType` / `pointCost: 0` |
-| 条件 | 地域に応じた `classId` / `playerLevel: 2147483647` |
-
-`playerLevel: 2147483647` は絶対ロックではなく、専用ロック項目がない現行schema内の暫定表現です。予約枠は後続nodeを持たないleafとし、実skill IDは追加しません。
-
-## ウィザード専門枝
-
-ウィザードの配置領域は共通魔導24node、エレメンタル48node、アーケイン48nodeのstatus nodeだけで構成する。全配置nodeは1CPで、`unlockCondition.classId: wizard`を持つ。メテオの使用許可node `2260`、セルフヒールの使用許可node `2261`、エレメンタルプリズムの使用許可node `2262`、エレメンタルボールの使用許可node `2263`、プリズムコンディションの使用許可node `2264`、バーンメテオストライクの使用許可node `2265`、イミュレートスパークの使用許可node `2266`、ライトニングストライクの使用許可node `2267` は同じ条件で定義するが、現行の構造には配置しない。
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
+| `status-swordsman-critical-ring` | `2674` | `CRITICAL_RATE / FLAT / 0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
+| `status-swordsman-super-critical-ring` | `2678` | `SUPER_CRITICAL_RATE / FLAT / 0.5` | `&d超星の星環` | `AMETHYST_SHARD` | `status`, `offense`, `astral` |
+| `status-swordsman-max-shield-ring` | `2784` | `MAX_SHIELD / FLAT / 2` | `&b堅盾の星環` | `IRON_INGOT` | `status`, `defense`, `shield` |
+| `status-ranged-attack-flat-1` | `2904` | `RANGED_ATTACK / FLAT / 1` | `&d遠矢の星脈` | `BOW` | `status`, `offense`, `wind` |
+| `status-hunter-shield-break-ring` | `2664` | `SHIELD_BREAK / FLAT / 0.25` | `&b砕盾の星環` | `PRISMARINE_CRYSTALS` | `status`, `offense`, `shield` |
+| `status-magic-attack-flat-1` | `3150` | `MAGIC_ATTACK / FLAT / 1` | `&d魔導の星脈` | `BLAZE_ROD` | `status`, `offense`, `astral` |
 | `skill-wizard-meteor` | `2260` | `skill` / `wizard_meteor` | `&cメテオ` | `GILDED_BLACKSTONE` | `offense`, `fire`, `ember` |
 | `skill-wizard-self-heal` | `2261` | `skill` / `wizard_self_heal` | `&dセルフヒール` | `APPLE` | `defense` |
 | `skill-wizard-elemental-prism` | `2262` | `skill` / `wizard_elemental_prism` | `&dエレメンタルプリズム` | `END_CRYSTAL` | `offense`, `element`, `fire`, `ice`, `lightning` |
@@ -239,111 +172,7 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `skill-wizard-burn-meteor-strike` | `2265` | `skill` / `wizard_burn_meteor_strike` | `&cバーンメテオストライク` | `MAGMA_BLOCK` | `offense`, `fire`, `ember` |
 | `skill-wizard-emulate-spark` | `2266` | `skill` / `wizard_emulate_spark` | `&eイミュレートスパーク` | `WHEAT` | `offense`, `lightning`, `shocked` |
 | `skill-wizard-lightning-strike` | `2267` | `skill` / `wizard_lightning_strike` | `&eライトニングストライク` | `YELLOW_CANDLE` | `offense`, `lightning`, `shocked` |
-
-### 共通魔導パッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-wizard-common-path` | `1535`, `1536`, `1543`, `1544`, `1551`, `1552` | MAGIC_ATTACK / INTELLIGENCE `SCALAR +0.003`、MAX_MANA `FLAT +5` | `&d秘奥の星路` | `BLAZE_ROD` | `status`, `offense`, `resource`, `mana`, `astral` |
-| `status-wizard-common-magic` | `1537`〜`1541` | MAGIC_ATTACK `SCALAR +0.01` | `&d魔導の星環` | `AMETHYST_SHARD` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-common-magic-notable` | `1542` | MAGIC_ATTACK `SCALAR +0.03`、MAGIC_DEFENSE_PENETRATION_RATE `FLAT +3` | `&6大魔導の極星` | `ENCHANTING_TABLE` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-common-intelligence` | `1545`〜`1549` | INTELLIGENCE `SCALAR +0.01` | `&d叡智の星環` | `BOOK` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-common-intelligence-notable` | `1550` | INTELLIGENCE `SCALAR +0.03`、CAST_TIME_REDUCTION `FLAT +3` | `&6星界叡智の極星` | `KNOWLEDGE_BOOK` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-common-mana` | `1553`〜`1557` | MAX_MANA `FLAT +12` | `&b蒼泉の星環` | `LAPIS_LAZULI` | `status`, `resource`, `mana`, `azure` |
-| `status-wizard-common-mana-notable` | `1558` | MAX_MANA `FLAT +35`、MP_REGEN `FLAT +1.5` | `&6深蒼泉の極星` | `CONDUIT` | `status`, `resource`, `mana`, `azure`, `astral` |
-
-### エレメンタルパッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-wizard-elemental-path` | `1559`〜`1570` | FIRE / ICE / LIGHTNING_DAMAGE_INCREASE `FLAT +0.5` | `&d三相の星路` | `PRISMARINE_SHARD` | `status`, `offense`, `element`, `fire`, `ice`, `lightning` |
-| `status-wizard-elemental-fire` | `1571`〜`1575` | FIRE_DAMAGE_INCREASE `FLAT +2` | `&c紅蓮の星環` | `BLAZE_POWDER` | `status`, `offense`, `element`, `fire` |
-| `status-wizard-elemental-fire-notable` | `1576` | FIRE_DAMAGE_INCREASE `FLAT +6` | `&6灼天の極星` | `BLAZE_ROD` | `status`, `offense`, `element`, `fire` |
-| `status-wizard-elemental-fire-penetration` | `1577`〜`1581` | FIRE_PENETRATION `FLAT +1` | `&c灼穿の星環` | `MAGMA_CREAM` | `status`, `offense`, `element`, `fire` |
-| `status-wizard-elemental-fire-penetration-notable` | `1582` | FIRE_PENETRATION `FLAT +4` | `&6炎界穿孔の極星` | `FIRE_CHARGE` | `status`, `offense`, `element`, `fire` |
-| `status-wizard-elemental-ice` | `1583`〜`1587` | ICE_DAMAGE_INCREASE `FLAT +2` | `&b氷晶の星環` | `PACKED_ICE` | `status`, `offense`, `element`, `ice`, `azure` |
-| `status-wizard-elemental-ice-notable` | `1588` | ICE_DAMAGE_INCREASE `FLAT +6` | `&6凍天の極星` | `BLUE_ICE` | `status`, `offense`, `element`, `ice`, `azure` |
-| `status-wizard-elemental-ice-penetration` | `1589`〜`1593` | ICE_PENETRATION `FLAT +1` | `&b氷穿の星環` | `PRISMARINE_CRYSTALS` | `status`, `offense`, `element`, `ice`, `azure` |
-| `status-wizard-elemental-ice-penetration-notable` | `1594` | ICE_PENETRATION `FLAT +4` | `&6氷界穿孔の極星` | `HEART_OF_THE_SEA` | `status`, `offense`, `element`, `ice`, `azure` |
-| `status-wizard-elemental-lightning` | `1595`〜`1599` | LIGHTNING_DAMAGE_INCREASE `FLAT +2` | `&e雷光の星環` | `LIGHTNING_ROD` | `status`, `offense`, `element`, `lightning` |
-| `status-wizard-elemental-lightning-notable` | `1600` | LIGHTNING_DAMAGE_INCREASE `FLAT +6` | `&6轟天の極星` | `AMETHYST_BLOCK` | `status`, `offense`, `element`, `lightning` |
-| `status-wizard-elemental-lightning-penetration` | `1601`〜`1605` | LIGHTNING_PENETRATION `FLAT +1` | `&e雷穿の星環` | `COPPER_INGOT` | `status`, `offense`, `element`, `lightning` |
-| `status-wizard-elemental-lightning-penetration-notable` | `1606` | LIGHTNING_PENETRATION `FLAT +4` | `&6雷界穿孔の極星` | `END_ROD` | `status`, `offense`, `element`, `lightning` |
-
-### アーケインパッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-wizard-arcane-path` | `1607`〜`1618` | MAX_MANA `FLAT +8`、MAGIC_ATTACK `SCALAR +0.003`、SKILL_DAMAGE_INCREASE `FLAT +0.3` | `&5星界魔力の星路` | `ENDER_EYE` | `status`, `offense`, `resource`, `mana`, `astral` |
-| `status-wizard-arcane-mana` | `1619`〜`1623` | MAX_MANA `FLAT +20` | `&b深淵魔泉の星環` | `LAPIS_BLOCK` | `status`, `resource`, `mana`, `astral` |
-| `status-wizard-arcane-mana-notable` | `1624` | MAX_MANA `FLAT +60` | `&6無尽魔泉の極星` | `CONDUIT` | `status`, `resource`, `mana`, `astral` |
-| `status-wizard-arcane-magic` | `1625`〜`1629` | MAGIC_ATTACK `SCALAR +0.015` | `&5純魔の星環` | `AMETHYST_SHARD` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-magic-notable` | `1630` | MAGIC_ATTACK `SCALAR +0.05` | `&6純魔奔流の極星` | `END_CRYSTAL` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-intelligence` | `1631`〜`1635` | INTELLIGENCE `SCALAR +0.015` | `&5叡智昇華の星環` | `BOOK` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-intelligence-notable` | `1636` | INTELLIGENCE `SCALAR +0.05` | `&6叡智超越の極星` | `KNOWLEDGE_BOOK` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-skill-damage` | `1637`〜`1641` | SKILL_DAMAGE_INCREASE `FLAT +1.2` | `&d魔力炸裂の星環` | `FIREWORK_STAR` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-skill-damage-notable` | `1642` | SKILL_DAMAGE_INCREASE `FLAT +5` | `&6魔力崩星の極星` | `NETHER_STAR` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-penetration` | `1643`〜`1647` | MAGIC_DEFENSE_PENETRATION_RATE `FLAT +1.2` | `&5魔障穿孔の星環` | `ENDER_PEARL` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-penetration-notable` | `1648` | MAGIC_DEFENSE_PENETRATION_RATE `FLAT +5` | `&6虚空穿孔の極星` | `RESPAWN_ANCHOR` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-cast` | `1649`〜`1653` | CAST_TIME_REDUCTION `FLAT +1.5` | `&d高速詠唱の星環` | `CLOCK` | `status`, `offense`, `mana`, `astral` |
-| `status-wizard-arcane-cast-notable` | `1654` | CAST_TIME_REDUCTION `FLAT +6` | `&6無詠唱境界の極星` | `ENCHANTED_BOOK` | `status`, `offense`, `mana`, `astral` |
-
-## パラディン専門枝
-
-パラディンは共通防御24node、Holy 48node、Guardian 48nodeを使う。全120 status nodeは `pointCost: 1`、`unlockCondition.classId: paladin` である。`SCALAR` は基礎値へ加算する割合、`FLAT` は表示単位の実数加算として使い分ける。削除済み ID `1378`、`1396`、`1417`、`1435`、`1456`、`1474` は再利用しない。
-
-### 共通防御パッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-paladin-common-path` | `1362`, `1363`, `1370`, `1371`, `1379`, `1380` | DEFENSE / MAGIC_DEFENSE `SCALAR +0.005`、MAX_HEALTH `FLAT +10` | `&d鉄祷の星路` | `CHAIN` | `status`, `defense`, `durability` |
-| `status-paladin-common-defense` | `1364`〜`1368` | DEFENSE `SCALAR +0.015` | `&d聖鋼の星環` | `IRON_CHESTPLATE` | `status`, `defense`, `durability` |
-| `status-paladin-common-defense-notable` | `1369` | DEFENSE `SCALAR +0.04` | `&6鉄壁の極星` | `NETHERITE_CHESTPLATE` | `status`, `defense`, `durability` |
-| `status-paladin-common-magic-defense` | `1372`〜`1376` | MAGIC_DEFENSE `SCALAR +0.015` | `&d魔護の星環` | `AMETHYST_SHARD` | `status`, `defense`, `astral` |
-| `status-paladin-common-magic-defense-notable` | `1377` | MAGIC_DEFENSE `SCALAR +0.04` | `&6星衣の極星` | `ENCHANTED_GOLDEN_APPLE` | `status`, `defense`, `astral` |
-| `status-paladin-common-health` | `1381`〜`1385` | MAX_HEALTH `FLAT +25`、VITALITY `SCALAR +0.01` | `&d生命の星環` | `HEART_OF_THE_SEA` | `status`, `resource`, `health`, `durability` |
-| `status-paladin-common-health-notable` | `1386` | MAX_HEALTH `FLAT +75`、VITALITY `SCALAR +0.03`、DEFENSE / MAGIC_DEFENSE `SCALAR +0.02` | `&6不屈の極星` | `TOTEM_OF_UNDYING` | `status`, `defense`, `resource`, `health`, `durability` |
-
-### Holyパッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-paladin-holy-path` | `1387`, `1388`, `1395`, `1397`, `1404`, `1405`, `1412`, `1413`, `1421`, `1422`, `1429`, `1430` | MAX_SHIELD `FLAT +3`、SUPPORT_POWER `FLAT +1` | `&b聖光の星路` | `SEA_LANTERN` | `status`, `defense`, `shield`, `light` |
-| `status-paladin-holy-shield` | `1389`〜`1393` | MAX_SHIELD `FLAT +10` | `&b聖盾の星環` | `IRON_INGOT` | `status`, `defense`, `shield` |
-| `status-paladin-holy-shield-notable` | `1394` | MAX_SHIELD `FLAT +30` | `&6大聖盾の極星` | `SHIELD` | `status`, `defense`, `shield` |
-| `status-paladin-holy-recharge` | `1398`〜`1402` | SHIELD_RECHARGE_REDUCTION `FLAT +2` | `&b再生聖盾の星環` | `PRISMARINE_CRYSTALS` | `status`, `defense`, `shield`, `resource` |
-| `status-paladin-holy-recharge-notable` | `1403` | SHIELD_RECHARGE_REDUCTION `FLAT +8` | `&6瞬光城塞の極星` | `RECOVERY_COMPASS` | `status`, `defense`, `shield`, `resource` |
-| `status-paladin-holy-support` | `1406`〜`1410` | SUPPORT_POWER `FLAT +2` | `&a祝祷の星環` | `GLOW_BERRIES` | `status`, `light` |
-| `status-paladin-holy-support-notable` | `1411` | SUPPORT_POWER `FLAT +6` | `&6大祝祷の極星` | `BEACON` | `status`, `light` |
-| `status-paladin-holy-mana` | `1414`〜`1416`, `1418`, `1419` | MAX_MANA `FLAT +15` | `&b聖泉の星環` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
-| `status-paladin-holy-mana-notable` | `1420` | MAX_MANA `FLAT +40`、MP_REGEN `FLAT +1.5` | `&6尽きぬ聖泉の極星` | `CONDUIT` | `status`, `resource`, `mana`, `azure` |
-| `status-paladin-holy-offense` | `1423`〜`1427` | ATTACK / STRENGTH `SCALAR +0.01`、SKILL_DAMAGE_INCREASE `FLAT +0.8` | `&f断罪の星環` | `IRON_SWORD` | `status`, `offense`, `strength`, `light` |
-| `status-paladin-holy-offense-notable` | `1428` | ATTACK / STRENGTH `SCALAR +0.03`、SKILL_DAMAGE_INCREASE / DEFENSE_PENETRATION_RATE `FLAT +3` | `&6審判の極星` | `GOLDEN_SWORD` | `status`, `offense`, `strength`, `light` |
-| `status-paladin-holy-bastion` | `1431`〜`1434`, `1436` | DEFENSE / MAGIC_DEFENSE `SCALAR +0.01`、MAX_SHIELD `FLAT +8` | `&b聖域の星環` | `SHIELD` | `status`, `defense`, `shield`, `light` |
-| `status-paladin-holy-bastion-notable` | `1437` | DEFENSE / MAGIC_DEFENSE `SCALAR +0.03`、MAX_SHIELD `FLAT +30`、SUPPORT_POWER `FLAT +5` | `&6天上城塞の極星` | `NETHER_STAR` | `status`, `defense`, `shield`, `light`, `astral` |
-
-### Guardianパッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-paladin-guardian-path` | `1438`, `1439`, `1446`, `1447`, `1454`, `1455`, `1463`, `1464`, `1471`, `1472`, `1480`, `1481` | MAX_HEALTH `FLAT +15`、DEFENSE / MAGIC_DEFENSE `SCALAR +0.003` | `&8血鉄の星路` | `CHAIN` | `status`, `defense`, `resource`, `health`, `durability` |
-| `status-paladin-guardian-defense` | `1440`〜`1444` | DEFENSE `SCALAR +0.015` | `&8重鎧の星環` | `NETHERITE_CHESTPLATE` | `status`, `defense`, `durability`, `stone` |
-| `status-paladin-guardian-defense-notable` | `1445` | DEFENSE `SCALAR +0.04` | `&6不動城壁の極星` | `ANVIL` | `status`, `defense`, `durability`, `stone` |
-| `status-paladin-guardian-magic-defense` | `1448`〜`1452` | MAGIC_DEFENSE `SCALAR +0.015` | `&8黒曜護符の星環` | `CRYING_OBSIDIAN` | `status`, `defense`, `durability`, `astral` |
-| `status-paladin-guardian-magic-defense-notable` | `1453` | MAGIC_DEFENSE `SCALAR +0.04` | `&6魔断城壁の極星` | `OBSIDIAN` | `status`, `defense`, `durability`, `astral` |
-| `status-paladin-guardian-health` | `1457`〜`1461` | MAX_HEALTH `FLAT +45` | `&c巨躯の星環` | `HEART_OF_THE_SEA` | `status`, `resource`, `health`, `durability` |
-| `status-paladin-guardian-health-notable` | `1462` | MAX_HEALTH `FLAT +120` | `&6巨神の極星` | `TOTEM_OF_UNDYING` | `status`, `resource`, `health`, `durability` |
-| `status-paladin-guardian-life-steal` | `1465`〜`1469` | LIFE_STEAL `FLAT +0.6` | `&c血啜りの星環` | `WITHER_ROSE` | `status`, `offense`, `health` |
-| `status-paladin-guardian-life-steal-notable` | `1470` | LIFE_STEAL `FLAT +2` | `&6血盟の極星` | `FERMENTED_SPIDER_EYE` | `status`, `offense`, `health` |
-| `status-paladin-guardian-offense` | `1473`, `1475`〜`1478` | ATTACK / STRENGTH `SCALAR +0.01` | `&c反攻の星環` | `IRON_AXE` | `status`, `offense`, `strength`, `ember` |
-| `status-paladin-guardian-offense-notable` | `1479` | ATTACK / STRENGTH `SCALAR +0.03` | `&6報復の極星` | `NETHERITE_AXE` | `status`, `offense`, `strength`, `ember` |
-| `status-paladin-guardian-recovery` | `1482`〜`1486` | MAX_HEALTH `FLAT +35`、VITALITY `SCALAR +0.01`、HEALING_INCREASE `FLAT +1.5`、HP_REGEN `FLAT +1` | `&c血潮の星環` | `GLISTERING_MELON_SLICE` | `status`, `resource`, `health`, `durability` |
-| `status-paladin-guardian-recovery-notable` | `1487` | MAX_HEALTH `FLAT +100`、VITALITY `SCALAR +0.03`、HEALING_INCREASE `FLAT +5`、HP_REGEN `FLAT +2` | `&6不滅の極星` | `ENCHANTED_GOLDEN_APPLE` | `status`, `defense`, `resource`, `health`, `durability` |
-
-### パラディンskill解放
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
+| `status-paladin-holy-mana` | `3431` | MAX_MANA `FLAT +15` | `&b聖泉の星環` | `AMETHYST_SHARD` | `status`, `resource`, `mana`, `azure` |
 | `skill-paladin-defense-conversion` | `1522` | `skill / paladin_defense_conversion` | `&dディフェンスコンバージョン` | `WARDEN_SPAWN_EGG` | `defense` |
 | `skill-paladin-holy-smite` | `1523` | `skill / paladin_holy_smite` | `&fホーリースマイト` | `WAXED_OXIDIZED_COPPER_LANTERN` | `weakness` |
 | `skill-paladin-holy-field` | `1524` | `skill / paladin_holy_field` | `&fホーリーフィールド` | `IRON_TRAPDOOR` | `defense` |
@@ -357,13 +186,6 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `skill-paladin-fortress` | `1532` | `skill / paladin_fortress` | `&3フォートレス` | `REINFORCED_DEEPSLATE` | `defense` |
 | `skill-paladin-guardian-protect` | `1533` | `skill / paladin_guardian_protect` | `&bガーディアンプロテクト` | `GLOBE_BANNER_PATTERN` | `defense` |
 | `skill-paladin-guardian-chain` | `1534` | `skill / paladin_guardian_chain` | `&3ガーディアンチェイン` | `LEAD` | `defense` |
-
-## ソードマスター専門枝
-
-ソードマスターは共通剣技24node、剣聖48node、剣舞48nodeを使う。全120 status node、静寂一閃skill node `2402`、配置済みのskill node `2403`〜`2418` は `pointCost: 1`、`unlockCondition.classId: swordmaster` である。
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
 | `skill-swordmaster-seijaku-issen` | `2402` | `skill` / `swordmaster_seijaku_issen` | `&b静寂一閃` | `DIAMOND_SWORD` | `offense`, `defense` |
 | `skill-swordmaster-gale-reaper` | `2403` | `skill` / `swordmaster_gale_reaper` | `&b疾風抜刀` | `NETHERITE_HOE` | `offense` |
 | `skill-swordmaster-crimson-drive` | `2404` | `skill` / `swordmaster_crimson_drive` | `&c紅蓮疾駆` | `FLINT_AND_STEEL` | `offense` |
@@ -381,63 +203,25 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `skill-swordmaster-mirage-retreat` | `2416` | `skill` / `swordmaster_mirage_retreat` | `&bミラージュリトリート` | `LIGHT_GRAY_STAINED_GLASS_PANE` | `offense` |
 | `skill-swordmaster-overdrive` | `2417` | `skill` / `swordmaster_overdrive` | `&cオーバードライブ` | `LAVA_BUCKET` | `offense` |
 | `skill-swordmaster-revenge-accel` | `2418` | `skill` / `swordmaster_revenge_accel` | `&eリヴェンジアクセル` | `RAISER_ARMOR_TRIM_SMITHING_TEMPLATE` | `offense` |
+| `status-swordmaster-common-accuracy` | `2577` | ACCURACY `FLAT +0.5` | `&d明鏡の星環` | `SPYGLASS` | `status`, `offense`, `agility` |
+| `status-swordmaster-sword-dance-critical` | `2674` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
+| `skill-sharpshooter-inheritance-mastery` | `2240` | `skill` / `sharpshooter_inheritance_mastery` | `&a継承の心得` | `SPECTRAL_ARROW` | `offense`, `wind` |
+| `skill-sharpshooter-fire-arrow` | `2241` | `skill` / `sharpshooter_fire_arrow` | `&6ファイアアロー` | `FIRE_CORAL` | `offense`, `fire`, `burning` |
+| `skill-sharpshooter-ice-arrow` | `2242` | `skill` / `sharpshooter_ice_arrow` | `&bアイスアロー` | `LIGHT_BLUE_DYE` | `offense`, `ice`, `frozen` |
+| `skill-sharpshooter-heal-arrow-alpha` | `2255` | `skill` / `archer_heal_arrow_alpha` | `&aヒールアローα` | `GLOW_BERRIES` | `light` |
+| `skill-sharpshooter-spreading-ambition` | `2257` | `skill` / `sharpshooter_spreading_ambition` | `&a拡散する野望` | `TORCHFLOWER_SEEDS` | `offense` |
+| `skill-sharpshooter-phantom-shot` | `2258` | `skill` / `sharpshooter_phantom_shot` | `&5ファントムショット` | `GLOW_INK_SAC` | `offense`, `dark`, `astral` |
+| `skill-archmage-celestial-circle` | `2389` | `skill` / `archmage_celestial_circle` | `&bセレスティアルサークル` | `LIGHT_BLUE_GLAZED_TERRACOTTA` | `astral` |
+| `skill-archmage-heal-circle` | `2391` | `skill` / `archmage_heal_circle` | `&aヒールサークル` | `CACTUS_FLOWER` | `health` |
+| `skill-archmage-bind-circle` | `2392` | `skill` / `archmage_bind_circle` | `&dバインドサークル` | `NETHER_WART_BLOCK` | `condition` |
+| `skill-archmage-clear-circle` | `2393` | `skill` / `archmage_clear_circle` | `&bクリアサークル` | `WILDFLOWERS` | `condition` |
+| `skill-archmage-astral-ray` | `2394` | `skill` / `archmage_astral_ray` | `&bアストラルレイ` | `PLAYER_HEAD` | `astral` |
+| `skill-archmage-reborn-protect-circle` | `2395` | `skill` / `archmage_reborn_protect_circle` | `&6リボーンプロテクトサークル` | `TOTEM_OF_UNDYING` | `health` |
+| `status-archmage-07-normal`（支援） | `2611` | MP_REGEN `FLAT +1` | `&d還流の星脈` | `PRISMARINE_CRYSTALS` | `status`, `resource`, `mana`, `azure` |
+| `status-archmage-14-normal`（攻撃） | `2674` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
+| `status-archmage-18-normal`（攻撃） | `2674` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
 
-### 共通剣技パッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-swordmaster-common-path` | `1655`, `1656`, `1663`, `1664`, `1671`, `1672` | ATTACK / STRENGTH `SCALAR +0.005`、DEFENSE / MAGIC_DEFENSE `SCALAR +0.003` | `&d剣理の星路` | `IRON_SWORD` | `status`, `offense`, `defense`, `strength` |
-| `status-swordmaster-common-offense` | `1657`〜`1661` | ATTACK / STRENGTH `SCALAR +0.01` | `&d剣気の星環` | `IRON_SWORD` | `status`, `offense`, `strength` |
-| `status-swordmaster-common-offense-notable` | `1662` | ATTACK / STRENGTH `SCALAR +0.03` | `&6剣豪の極星` | `NETHERITE_SWORD` | `status`, `offense`, `strength` |
-| `status-swordmaster-common-accuracy` | `1665`〜`1669` | ACCURACY `FLAT +0.5` | `&d明鏡の星環` | `SPYGLASS` | `status`, `offense`, `agility` |
-| `status-swordmaster-common-accuracy-notable` | `1670` | ACCURACY `FLAT +2.5`、CRITICAL_RATE `FLAT +1.5` | `&6無明断ちの極星` | `ENDER_EYE` | `status`, `offense`, `agility` |
-| `status-swordmaster-common-defense` | `1673`〜`1677` | MAX_HEALTH `FLAT +20`、DEFENSE / MAGIC_DEFENSE `SCALAR +0.005` | `&d護身の星環` | `CHAINMAIL_CHESTPLATE` | `status`, `defense`, `health`, `durability` |
-| `status-swordmaster-common-defense-notable` | `1678` | MAX_HEALTH `FLAT +60`、DEFENSE / MAGIC_DEFENSE `SCALAR +0.02` | `&6金剛身の極星` | `TOTEM_OF_UNDYING` | `status`, `defense`, `health`, `durability` |
-
-### 剣聖パッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-swordmaster-sword-saint-path` | `1679`, `1680`, `1687`, `1688`, `1695`, `1696`, `1703`, `1704`, `1711`, `1712`, `1719`, `1720` | SKILL_DAMAGE_INCREASE `FLAT +0.4`、COOLDOWN_REDUCTION `FLAT +0.2` | `&f一閃の星路` | `LIGHTNING_ROD` | `status`, `offense`, `strength` |
-| `status-swordmaster-sword-saint-strike` | `1681`〜`1685` | MELEE_ATTACK `FLAT +2`、SKILL_DAMAGE_INCREASE `FLAT +0.5` | `&f必殺の星環` | `IRON_SWORD` | `status`, `offense`, `strength` |
-| `status-swordmaster-sword-saint-strike-notable` | `1686` | MELEE_ATTACK `FLAT +8`、SKILL_DAMAGE_INCREASE `FLAT +3` | `&6一刀両断の極星` | `NETHERITE_SWORD` | `status`, `offense`, `strength` |
-| `status-swordmaster-sword-saint-critical` | `1689`〜`1693` | CRITICAL_DAMAGE `FLAT +3` | `&f会心の星環` | `QUARTZ` | `status`, `offense`, `astral` |
-| `status-swordmaster-sword-saint-critical-notable` | `1694` | CRITICAL_RATE `FLAT +3`、CRITICAL_DAMAGE `FLAT +10` | `&6天剣の極星` | `NETHER_STAR` | `status`, `offense`, `astral` |
-| `status-swordmaster-sword-saint-penetration` | `1697`〜`1701` | MELEE_DEFENSE_PENETRATION_RATE `FLAT +1` | `&f破甲の星環` | `FLINT` | `status`, `offense`, `strength` |
-| `status-swordmaster-sword-saint-penetration-notable` | `1702` | MELEE_DEFENSE_PENETRATION_RATE `FLAT +5`、DEFENSE_PENETRATION_RATE `FLAT +2` | `&6無鎧の極星` | `DIAMOND_SWORD` | `status`, `offense`, `strength` |
-| `status-swordmaster-sword-saint-parry` | `1705`〜`1709` | DEFENSE / MAGIC_DEFENSE `SCALAR +0.005` | `&b受流しの星環` | `SHIELD` | `status`, `defense`, `durability` |
-| `status-swordmaster-sword-saint-parry-notable` | `1710` | DEFENSE / MAGIC_DEFENSE `SCALAR +0.02`、EVASION `FLAT +2` | `&6不動剣の極星` | `TOTEM_OF_UNDYING` | `status`, `defense`, `durability` |
-| `status-swordmaster-sword-saint-foresight` | `1713`〜`1717` | ACCURACY `FLAT +0.5`、EVASION `FLAT +0.25` | `&b見切りの星環` | `SPYGLASS` | `status`, `offense`, `defense`, `agility` |
-| `status-swordmaster-sword-saint-foresight-notable` | `1718` | ACCURACY `FLAT +2.5`、EVASION `FLAT +1.25`、CRITICAL_RATE `FLAT +2` | `&6明鏡止水の極星` | `ENDER_EYE` | `status`, `offense`, `defense`, `agility` |
-| `status-swordmaster-sword-saint-cooldown` | `1721`〜`1725` | COOLDOWN_REDUCTION `FLAT +0.8` | `&f残心の星環` | `CLOCK` | `status`, `offense`, `resource`, `energy` |
-| `status-swordmaster-sword-saint-cooldown-notable` | `1726` | COOLDOWN_REDUCTION `FLAT +4`、ENERGY_COST_REDUCTION `FLAT +5` | `&6刹那輪廻の極星` | `RECOVERY_COMPASS` | `status`, `offense`, `resource`, `energy` |
-
-### 剣舞パッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-swordmaster-sword-dance-path` | `1727`, `1728`, `1735`, `1736`, `1743`, `1744`, `1751`, `1752`, `1759`, `1760`, `1767`, `1768` | ATTACK_SPEED `FLAT +0.5`、MAX_ENERGY `FLAT +2` | `&c連舞の星路` | `FEATHER` | `status`, `offense`, `resource`, `energy`, `agility` |
-| `status-swordmaster-sword-dance-speed` | `1729`〜`1733` | ATTACK_SPEED `FLAT +1` | `&c疾風の星環` | `FEATHER` | `status`, `offense`, `agility` |
-| `status-swordmaster-sword-dance-speed-notable` | `1734` | ATTACK_SPEED `FLAT +4`、MOVEMENT_SPEED `FLAT +4` | `&6神速の極星` | `RABBIT_FOOT` | `status`, `offense`, `agility` |
-| `status-swordmaster-sword-dance-combo` | `1737`〜`1741` | MELEE_ATTACK `FLAT +1`、ATTACK `SCALAR +0.005` | `&c連斬の星環` | `IRON_SWORD` | `status`, `offense`, `strength` |
-| `status-swordmaster-sword-dance-combo-notable` | `1742` | MELEE_ATTACK `FLAT +5`、ATTACK `SCALAR +0.025` | `&6千刃の極星` | `DIAMOND_SWORD` | `status`, `offense`, `strength` |
-| `status-swordmaster-sword-dance-energy` | `1745`〜`1749` | ENERGY_COST_REDUCTION `FLAT +1` | `&b節気の星環` | `HONEY_BOTTLE` | `status`, `resource`, `energy`, `azure` |
-| `status-swordmaster-sword-dance-energy-notable` | `1750` | ENERGY_COST_REDUCTION `FLAT +5`、ENERGY_REGEN `FLAT +2` | `&6無窮の極星` | `BEACON` | `status`, `resource`, `energy` |
-| `status-swordmaster-sword-dance-sustain` | `1753`〜`1757` | MAX_HEALTH `FLAT +20`、LIFE_STEAL `FLAT +0.2` | `&c不倒の星環` | `GLOW_BERRIES` | `status`, `offense`, `resource`, `health`, `durability` |
-| `status-swordmaster-sword-dance-sustain-notable` | `1758` | MAX_HEALTH `FLAT +60`、LIFE_STEAL `FLAT +1.5` | `&6血華の極星` | `ENCHANTED_GOLDEN_APPLE` | `status`, `offense`, `resource`, `health`, `durability` |
-| `status-swordmaster-sword-dance-critical` | `1761`〜`1765` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
-| `status-swordmaster-sword-dance-critical-notable` | `1766` | CRITICAL_RATE `FLAT +2.5`、CRITICAL_DAMAGE `FLAT +8` | `&6乱舞の極星` | `NETHER_STAR` | `status`, `offense`, `agility` |
-| `status-swordmaster-sword-dance-finale` | `1769`〜`1773` | ATTACK_SPEED `FLAT +1`、SKILL_DAMAGE_INCREASE `FLAT +0.5` | `&c剣舞の星環` | `REDSTONE` | `status`, `offense`, `agility` |
-| `status-swordmaster-sword-dance-finale-notable` | `1774` | ATTACK_SPEED `FLAT +4`、SKILL_DAMAGE_INCREASE `FLAT +3`、MOVEMENT_SPEED `FLAT +3` | `&6終演の極星` | `NETHERITE_SWORD` | `status`, `offense`, `agility` |
-
-
-## ファントムアーチャー専門枝
-
-共通24node、Shadow 48node、Specter 48node、skill 17nodeを `starter` に配置する。全nodeは `pointCost: 1`、`unlockCondition.classId: phantom_archer`。スキル許可はskillだけの独立leafへ分け、status nodeへ混載しない。配置・接続は [[35-skilltree#ファントムアーチャー専門枝]] を参照する。
-
-### スキル解放
-
-同一skillの既存nodeがある場合は表示定義を流用する。
+## ファントムアーチャーの技能
 
 | nodeId | スキルID | 表示名 | アイコン | タグ |
 |:--|:--|:--|:--|:--|
@@ -459,139 +243,11 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 | `2256` | `archer_heal_arrow_alpha` | `&aヒールアローα` | `GLOW_BERRIES` | `light` |
 | `2259` | `sharpshooter_phantom_shot` | `&5ファントムショット` | `GLOW_INK_SAC` | `offense`, `dark`, `astral` |
 
-### 共通パッケージ
+### 現存する共通効果
 
 | nodeId | 効果 | 表示名 | アイコン | タグ |
 |:--|:--|:--|:--|:--|
-| `2000`, `2001`, `2008`, `2009`, `2016`, `2017` | RANGED_ATTACK `SCALAR +0.005`、DEXTERITY `SCALAR +0.005`、MAX_ENERGY `FLAT +5` | `&5幽弓の星路` | `SPECTRAL_ARROW` | `status`, `offense`, `resource`, `dexterity`, `energy`, `dark` |
-| `2002`, `2003`, `2004`, `2006`, `2007` | RANGED_ATTACK `SCALAR +0.015` | `&5霊矢の星環` | `SPECTRAL_ARROW` | `status`, `offense`, `dark` |
-| `2005` | RANGED_ATTACK `SCALAR +0.04`、ACCURACY `FLAT +3` | `&6幽弓の極星` | `CROSSBOW` | `status`, `offense`, `accuracy`, `dark` |
-| `2010`, `2011`, `2012`, `2014`, `2015` | AGILITY `SCALAR +0.015` | `&5幻歩の星環` | `PHANTOM_MEMBRANE` | `status`, `agility`, `defense`, `dark` |
-| `2013` | AGILITY `SCALAR +0.04`、MOVEMENT_SPEED `FLAT +5`、EVASION `FLAT +2` | `&6虚歩の極星` | `ECHO_SHARD` | `status`, `agility`, `defense`, `dark` |
-| `2018`, `2019`, `2020`, `2022`, `2023` | MAX_ENERGY `FLAT +5` | `&5霊脈の星環` | `SOUL_LANTERN` | `status`, `resource`, `energy`, `dark` |
-| `2021` | MAX_ENERGY `FLAT +20`、ENERGY_REGEN `FLAT +2`、ENERGY_COST_REDUCTION `FLAT +3` | `&6冥脈の極星` | `RECOVERY_COMPASS` | `status`, `resource`, `energy`, `dark` |
-
-全取得値: ACCURACY `FLAT +3`、AGILITY `SCALAR +0.115`、DEXTERITY `SCALAR +0.03`、ENERGY_COST_REDUCTION `FLAT +3`、ENERGY_REGEN `FLAT +2`、EVASION `FLAT +2`、MAX_ENERGY `FLAT +75`、MOVEMENT_SPEED `FLAT +5`、RANGED_ATTACK `SCALAR +0.145`。
-
-### Shadowパッケージ
-
-| nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|
-| `2024`, `2025`, `2032`, `2033`, `2040`, `2041`, `2048`, `2049`, `2056`, `2057`, `2064`, `2065` | RANGED_ATTACK `SCALAR +0.005`、DEXTERITY `SCALAR +0.003`、CONDITION_DURATION_INCREASE `FLAT +1` | `&8影縫いの星路` | `BLACK_DYE` | `status`, `offense`, `condition`, `dexterity`, `dark` |
-| `2026`, `2027`, `2028`, `2030`, `2031` | WEAKNESS_APPLY_CHANCE `FLAT +3` | `&8衰印の星環` | `WITHER_ROSE` | `status`, `offense`, `condition`, `weakness`, `dark` |
-| `2029` | WEAKNESS_APPLY_CHANCE `FLAT +10`、CONDITION_DURATION_INCREASE `FLAT +4` | `&6蝕印の極星` | `WITHER_SKELETON_SKULL` | `status`, `offense`, `condition`, `weakness`, `dark` |
-| `2034`, `2035`, `2036`, `2038`, `2039` | BLINDNESS_APPLY_CHANCE `FLAT +3` | `&8盲印の星環` | `INK_SAC` | `status`, `offense`, `condition`, `blindness`, `dark` |
-| `2037` | BLINDNESS_APPLY_CHANCE `FLAT +10`、CONDITION_DURATION_INCREASE `FLAT +4` | `&6闇幕の極星` | `SCULK_CATALYST` | `status`, `offense`, `condition`, `blindness`, `dark` |
-| `2042`, `2043`, `2044`, `2046`, `2047` | CONDITION_DURATION_INCREASE `FLAT +2` | `&8永影の星環` | `CLOCK` | `status`, `condition`, `dark` |
-| `2045` | CONDITION_DURATION_INCREASE `FLAT +8`、SKILL_DAMAGE_INCREASE `FLAT +2` | `&6長夜の極星` | `ECHO_SHARD` | `status`, `offense`, `condition`, `dark` |
-| `2050`, `2051`, `2052`, `2054`, `2055` | SKILL_DAMAGE_INCREASE `FLAT +1` | `&8影撃の星環` | `SPECTRAL_ARROW` | `status`, `offense`, `dark` |
-| `2053` | SKILL_DAMAGE_INCREASE `FLAT +4`、COOLDOWN_REDUCTION `FLAT +3` | `&6連影の極星` | `END_CRYSTAL` | `status`, `offense`, `dark` |
-| `2058`, `2059`, `2060`, `2062`, `2063` | RANGED_DEFENSE_PENETRATION_RATE `FLAT +1` | `&8破防の星環` | `TIPPED_ARROW` | `status`, `offense`, `accuracy`, `dark` |
-| `2061` | RANGED_DEFENSE_PENETRATION_RATE `FLAT +4`、ACCURACY `FLAT +2` | `&6影穿の極星` | `NETHERITE_PICKAXE` | `status`, `offense`, `accuracy`, `dark` |
-| `2066`, `2067`, `2068`, `2070`, `2071` | CRITICAL_RATE `FLAT +0.6`、CRITICAL_DAMAGE `FLAT +2` | `&8狩印の星環` | `QUARTZ` | `status`, `offense`, `luck`, `dark` |
-| `2069` | CRITICAL_RATE `FLAT +2`、CRITICAL_DAMAGE `FLAT +10`、SKILL_DAMAGE_INCREASE `FLAT +2` | `&6影狩の極星` | `ENDER_EYE` | `status`, `offense`, `luck`, `dark` |
-
-全取得値: ACCURACY `FLAT +2`、BLINDNESS_APPLY_CHANCE `FLAT +25`、CONDITION_DURATION_INCREASE `FLAT +38`、COOLDOWN_REDUCTION `FLAT +3`、CRITICAL_DAMAGE `FLAT +20`、CRITICAL_RATE `FLAT +5`、DEXTERITY `SCALAR +0.036`、RANGED_ATTACK `SCALAR +0.06`、RANGED_DEFENSE_PENETRATION_RATE `FLAT +9`、SKILL_DAMAGE_INCREASE `FLAT +13`、WEAKNESS_APPLY_CHANCE `FLAT +25`。
-
-### Specterパッケージ
-
-| nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|
-| `2072`, `2073`, `2080`, `2081`, `2088`, `2089`, `2096`, `2097`, `2104`, `2105`, `2112`, `2113` | SKILL_DAMAGE_INCREASE `FLAT +0.5`、MAX_MANA `FLAT +5`、AGILITY `SCALAR +0.003` | `&d幻影の星路` | `AMETHYST_SHARD` | `status`, `offense`, `resource`, `mana`, `agility`, `astral`, `dark` |
-| `2074`, `2075`, `2076`, `2078`, `2079` | COOLDOWN_REDUCTION `FLAT +1.5` | `&d霊招の星環` | `CLOCK` | `status`, `resource`, `energy`, `astral`, `dark` |
-| `2077` | COOLDOWN_REDUCTION `FLAT +5`、ENERGY_COST_REDUCTION `FLAT +2` | `&6百鬼招来の極星` | `RECOVERY_COMPASS` | `status`, `resource`, `energy`, `astral`, `dark` |
-| `2082`, `2083`, `2084`, `2086`, `2087` | SKILL_DAMAGE_INCREASE `FLAT +1` | `&d幻撃の星環` | `GHAST_TEAR` | `status`, `offense`, `astral`, `dark` |
-| `2085` | SKILL_DAMAGE_INCREASE `FLAT +4`、RANGED_ATTACK `SCALAR +0.03` | `&6幻軍の極星` | `NETHER_STAR` | `status`, `offense`, `astral`, `dark` |
-| `2090`, `2091`, `2092`, `2094`, `2095` | MAX_MANA `FLAT +12` | `&d霊泉の星環` | `SOUL_LANTERN` | `status`, `resource`, `mana`, `astral`, `dark` |
-| `2093` | MAX_MANA `FLAT +30`、MP_REGEN `FLAT +2` | `&6幽泉の極星` | `CONDUIT` | `status`, `resource`, `mana`, `astral`, `dark` |
-| `2098`, `2099`, `2100`, `2102`, `2103` | ENERGY_COST_REDUCTION `FLAT +1.5` | `&d省霊の星環` | `HONEY_BOTTLE` | `status`, `resource`, `energy`, `astral`, `dark` |
-| `2101` | ENERGY_COST_REDUCTION `FLAT +5`、ENERGY_REGEN `FLAT +2` | `&6霊環の極星` | `ECHO_SHARD` | `status`, `resource`, `energy`, `astral`, `dark` |
-| `2106`, `2107`, `2108`, `2110`, `2111` | DEXTERITY `SCALAR +0.01`、MANA_COST_REDUCTION `FLAT +1.5` | `&d霊弓循環の星環` | `AMETHYST_CLUSTER` | `status`, `primary`, `dexterity`, `resource`, `mana`, `astral`, `dark` |
-| `2109` | DEXTERITY `SCALAR +0.03`、MANA_COST_REDUCTION `FLAT +5` | `&6幽弓循環の極星` | `RESPAWN_ANCHOR` | `status`, `primary`, `dexterity`, `resource`, `mana`, `astral`, `dark` |
-| `2114`, `2115`, `2116`, `2118`, `2119` | AGILITY `SCALAR +0.01`、MOVEMENT_SPEED `FLAT +1` | `&d霊渡りの星環` | `PHANTOM_MEMBRANE` | `status`, `agility`, `defense`, `astral`, `dark` |
-| `2117` | AGILITY `SCALAR +0.03`、MOVEMENT_SPEED `FLAT +5`、EVASION `FLAT +3` | `&6幽界渡りの極星` | `ELYTRA` | `status`, `agility`, `defense`, `astral`, `dark` |
-
-全取得値: AGILITY `SCALAR +0.116`、COOLDOWN_REDUCTION `FLAT +12.5`、DEXTERITY `SCALAR +0.08`、ENERGY_COST_REDUCTION `FLAT +14.5`、ENERGY_REGEN `FLAT +2`、EVASION `FLAT +3`、MANA_COST_REDUCTION `FLAT +12.5`、MAX_MANA `FLAT +150`、MOVEMENT_SPEED `FLAT +10`、MP_REGEN `FLAT +2`、RANGED_ATTACK `SCALAR +0.03`、SKILL_DAMAGE_INCREASE `FLAT +15`。
-
-
-## シャープシューター専門枝
-
-シャープシューターは共通射撃24、Sniper48、Rapid48、属性矢強化12の計132status nodeと、共用ヒールアローαを含む10skill nodeを配置する。全nodeは1CP、職業条件sharpshooter。追加4技能は末尾のTier2追加表に記載する。既存skill node `2240`、`2241`、`2242`、`2255`、`2257`、`2258`も配置済みとする。
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `skill-sharpshooter-inheritance-mastery` | `2240` | `skill` / `sharpshooter_inheritance_mastery` | `&a継承の心得` | `SPECTRAL_ARROW` | `offense`, `wind` |
-| `skill-sharpshooter-fire-arrow` | `2241` | `skill` / `sharpshooter_fire_arrow` | `&6ファイアアロー` | `FIRE_CORAL` | `offense`, `fire`, `burning` |
-| `skill-sharpshooter-ice-arrow` | `2242` | `skill` / `sharpshooter_ice_arrow` | `&bアイスアロー` | `LIGHT_BLUE_DYE` | `offense`, `ice`, `frozen` |
-| `skill-sharpshooter-heal-arrow-alpha` | `2255` | `skill` / `archer_heal_arrow_alpha` | `&aヒールアローα` | `GLOW_BERRIES` | `light` |
-| `skill-sharpshooter-spreading-ambition` | `2257` | `skill` / `sharpshooter_spreading_ambition` | `&a拡散する野望` | `TORCHFLOWER_SEEDS` | `offense` |
-| `skill-sharpshooter-phantom-shot` | `2258` | `skill` / `sharpshooter_phantom_shot` | `&5ファントムショット` | `GLOW_INK_SAC` | `offense`, `dark`, `astral` |
-
-### 共通射撃パッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-sharpshooter-common-path` | `2120`, `2121`, `2128`, `2129`, `2136`, `2137` | RANGED_ATTACK `FLAT +1`、ACCURACY `FLAT +0.5` | `&d銀矢の星路` | `ARROW` | `status`, `offense`, `accuracy`, `wind` |
-| `status-sharpshooter-common-power` | `2122`〜`2126` | RANGED_ATTACK `FLAT +1`、DEXTERITY `SCALAR +0.005` | `&d遠矢の星環` | `BOW` | `status`, `offense`, `dexterity`, `wind` |
-| `status-sharpshooter-common-power-notable` | `2127` | RANGED_ATTACK `FLAT +4`、DEXTERITY `SCALAR +0.005` | `&6天穹射の極星` | `CROSSBOW` | `status`, `offense`, `dexterity`, `wind` |
-| `status-sharpshooter-common-evasion` | `2130`〜`2134` | EVASION `FLAT +0.5`、MOVEMENT_SPEED `FLAT +1` | `&d風避の星環` | `FEATHER` | `status`, `agility`, `defense`, `wind` |
-| `status-sharpshooter-common-evasion-notable` | `2135` | EVASION `FLAT +1.5`、MOVEMENT_SPEED `FLAT +4` | `&6空走の極星` | `ELYTRA` | `status`, `agility`, `defense`, `wind` |
-| `status-sharpshooter-common-resource` | `2138`〜`2142` | ACCURACY `FLAT +1`、MAX_ENERGY `FLAT +5` | `&d狩気の星環` | `ENDER_PEARL` | `status`, `resource`, `energy`, `accuracy` |
-| `status-sharpshooter-common-resource-notable` | `2143` | ACCURACY `FLAT +3`、MAX_ENERGY `FLAT +40`、ENERGY_REGEN `FLAT +3`、SUPER_CRITICAL_RATE `FLAT +0.2`、SUPER_CRITICAL_DAMAGE `FLAT +5` | `&6星狩の極星` | `NETHER_STAR` | `status`, `resource`, `energy`, `accuracy`, `astral` |
-
-### Sniperパッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-sharpshooter-sniper-path` | `2144`, `2145`, `2152`, `2153`, `2160`, `2161`, `2168`, `2169`, `2176`, `2177`, `2184`, `2185` | RANGED_ATTACK `FLAT +1`、NORMAL_ATTACK_DAMAGE_INCREASE `FLAT +0.75` | `&b精密射の星路` | `SPECTRAL_ARROW` | `status`, `offense`, `accuracy`, `wind` |
-| `status-sharpshooter-sniper-power` | `2146`〜`2150` | RANGED_ATTACK `FLAT +2`、DEXTERITY `SCALAR +0.01` | `&b剛弓の星環` | `BOW` | `status`, `offense`, `dexterity`, `wind` |
-| `status-sharpshooter-sniper-power-notable` | `2151` | RANGED_ATTACK `FLAT +6`、DEXTERITY `SCALAR +0.03` | `&6破城弓の極星` | `CROSSBOW` | `status`, `offense`, `dexterity`, `wind` |
-| `status-sharpshooter-sniper-accuracy` | `2154`〜`2158` | ACCURACY `FLAT +2.5` | `&b照準の星環` | `SPYGLASS` | `status`, `offense`, `accuracy` |
-| `status-sharpshooter-sniper-accuracy-notable` | `2159` | ACCURACY `FLAT +5.5`、RANGED_DEFENSE_PENETRATION_RATE `FLAT +6` | `&6必中の極星` | `TARGET` | `status`, `offense`, `accuracy` |
-| `status-sharpshooter-sniper-critical` | `2162`〜`2166` | CRITICAL_RATE `FLAT +0.5`、CRITICAL_DAMAGE `FLAT +1` | `&b会心の星環` | `AMETHYST_SHARD` | `status`, `offense`, `astral` |
-| `status-sharpshooter-sniper-critical-notable` | `2167` | CRITICAL_RATE `FLAT +1.5`、CRITICAL_DAMAGE `FLAT +10` | `&6致命射の極星` | `RECOVERY_COMPASS` | `status`, `offense`, `astral` |
-| `status-sharpshooter-sniper-super-critical` | `2170`〜`2174` | SUPER_CRITICAL_RATE `FLAT +0.1`、SUPER_CRITICAL_DAMAGE `FLAT +1` | `&d超星狙撃の星環` | `ECHO_SHARD` | `status`, `offense`, `astral` |
-| `status-sharpshooter-sniper-super-critical-notable` | `2175` | SUPER_CRITICAL_RATE `FLAT +0.3`、SUPER_CRITICAL_DAMAGE `FLAT +10` | `&6超星穿の極星` | `NETHER_STAR` | `status`, `offense`, `astral` |
-| `status-sharpshooter-sniper-lightning` | `2178`〜`2182` | LIGHTNING_DAMAGE_INCREASE `FLAT +2`、SKILL_DAMAGE_INCREASE `FLAT +1.5` | `&e雷矢の星環` | `LIGHTNING_ROD` | `status`, `offense`, `lightning`, `shocked` |
-| `status-sharpshooter-sniper-lightning-notable` | `2183` | LIGHTNING_DAMAGE_INCREASE `FLAT +8`、LIGHTNING_PENETRATION `FLAT +6`、SKILL_DAMAGE_INCREASE `FLAT +5` | `&6天雷の極星` | `LIGHTNING_ROD` | `status`, `offense`, `lightning`, `shocked` |
-| `status-sharpshooter-ice-arrow` | `2243`〜`2247` | ICE_DAMAGE_INCREASE `FLAT +2`、SKILL_DAMAGE_INCREASE `FLAT +1.5` | `&b氷矢の星環` | `PACKED_ICE` | `status`, `offense`, `ice`, `frozen`, `azure` |
-| `status-sharpshooter-ice-arrow-notable` | `2248` | ICE_DAMAGE_INCREASE `FLAT +8`、ICE_PENETRATION `FLAT +6`、SKILL_DAMAGE_INCREASE `FLAT +5` | `&6凍穿の極星` | `BLUE_ICE` | `status`, `offense`, `ice`, `frozen`, `azure`, `astral` |
-| `status-sharpshooter-fire-arrow` | `2249`〜`2253` | FIRE_DAMAGE_INCREASE `FLAT +2`、SKILL_DAMAGE_INCREASE `FLAT +1.5` | `&c炎矢の星環` | `BLAZE_POWDER` | `status`, `offense`, `fire`, `burning`, `ember` |
-| `status-sharpshooter-fire-arrow-notable` | `2254` | FIRE_DAMAGE_INCREASE `FLAT +8`、FIRE_PENETRATION `FLAT +6`、SKILL_DAMAGE_INCREASE `FLAT +5` | `&6炎穿の極星` | `FIRE_CHARGE` | `status`, `offense`, `fire`, `burning`, `ember`, `astral` |
-| `status-sharpshooter-sniper-evasion` | `2186`〜`2190` | EVASION `FLAT +0.5`、MOVEMENT_SPEED `FLAT +1` | `&b残影の星環` | `RABBIT_FOOT` | `status`, `agility`, `defense`, `wind` |
-| `status-sharpshooter-sniper-evasion-notable` | `2191` | EVASION `FLAT +1.5`、MOVEMENT_SPEED `FLAT +4` | `&6幻走の極星` | `ELYTRA` | `status`, `agility`, `defense`, `wind` |
-
-### Rapidパッケージ
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `status-sharpshooter-rapid-path` | `2192`, `2193`, `2200`, `2201`, `2208`, `2209`, `2216`, `2217`, `2224`, `2225`, `2232`, `2233` | RANGED_ATTACK `FLAT +1`、MAX_ENERGY `FLAT +5` | `&a連射の星路` | `TIPPED_ARROW` | `status`, `offense`, `resource`, `energy`, `wind` |
-| `status-sharpshooter-rapid-power` | `2194`〜`2198` | RANGED_ATTACK `FLAT +2`、DEXTERITY `SCALAR +0.01` | `&a連弓の星環` | `BOW` | `status`, `offense`, `dexterity`, `wind` |
-| `status-sharpshooter-rapid-power-notable` | `2199` | RANGED_ATTACK `FLAT +6`、DEXTERITY `SCALAR +0.03` | `&6連弩の極星` | `CROSSBOW` | `status`, `offense`, `dexterity`, `wind` |
-| `status-sharpshooter-rapid-speed` | `2202`〜`2206` | ATTACK_SPEED `FLAT +2`、AGILITY `SCALAR +0.01` | `&a速射の星環` | `CLOCK` | `status`, `offense`, `agility`, `wind` |
-| `status-sharpshooter-rapid-speed-notable` | `2207` | ATTACK_SPEED `FLAT +8`、AGILITY `SCALAR +0.03`、CRITICAL_RATE `FLAT +3`、CRITICAL_DAMAGE `FLAT +10` | `&6疾風連射の極星` | `ELYTRA` | `status`, `offense`, `agility`, `wind`, `astral` |
-| `status-sharpshooter-rapid-normal` | `2210`〜`2214` | NORMAL_ATTACK_DAMAGE_INCREASE `FLAT +2`、NORMAL_ATTACK_DEGRADATION_DELAY `FLAT +0.5` | `&a連矢の星環` | `ARROW` | `status`, `offense`, `wind` |
-| `status-sharpshooter-rapid-normal-notable` | `2215` | NORMAL_ATTACK_DAMAGE_INCREASE `FLAT +8`、NORMAL_ATTACK_DEGRADATION_DELAY `FLAT +2.5` | `&6無窮連矢の極星` | `SPECTRAL_ARROW` | `status`, `offense`, `wind`, `astral` |
-| `status-sharpshooter-rapid-sustain` | `2218`〜`2222` | ENERGY_COST_REDUCTION `FLAT +1` | `&a循環の星環` | `ENDER_PEARL` | `status`, `resource`, `energy` |
-| `status-sharpshooter-rapid-sustain-notable` | `2223` | ENERGY_COST_REDUCTION / ENERGY_REGEN `FLAT +4` | `&6不息の極星` | `BEACON` | `status`, `resource`, `energy`, `astral` |
-| `status-sharpshooter-rapid-lightning` | `2226`〜`2230` | LIGHTNING_DAMAGE_INCREASE / SHOCKED_APPLY_CHANCE `FLAT +2`、NORMAL_ATTACK_DAMAGE_INCREASE `FLAT +1` | `&e電導の星環` | `LIGHTNING_ROD` | `status`, `offense`, `lightning`, `shocked` |
-| `status-sharpshooter-rapid-lightning-notable` | `2231` | LIGHTNING_DAMAGE_INCREASE `FLAT +8`、SHOCKED_APPLY_CHANCE `FLAT +10`、NORMAL_ATTACK_DAMAGE_INCREASE `FLAT +4` | `&6雷群の極星` | `LIGHTNING_ROD` | `status`, `offense`, `lightning`, `shocked`, `astral` |
-| `status-sharpshooter-rapid-evasion` | `2234`〜`2238` | EVASION `FLAT +0.5`、MOVEMENT_SPEED `FLAT +1` | `&a疾駆の星環` | `FEATHER` | `status`, `agility`, `defense`, `wind` |
-| `status-sharpshooter-rapid-evasion-notable` | `2239` | EVASION `FLAT +1.5`、MOVEMENT_SPEED `FLAT +4` | `&6風翔の極星` | `ELYTRA` | `status`, `agility`, `defense`, `wind` |
-
-
-## アークメイジのスキルノード
-
-既存アークメイジskill node `2389`、`2391`〜`2395`は1CPでstarterへ配置済み。不死鳥との共鳴はスキルブック経由であり、削除済みnode `2268`を定義済みとして扱わない。追加10技能は末尾のTier2追加表に記載する。
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|:--|:--|:--|:--|:--|:--|
-| `skill-archmage-celestial-circle` | `2389` | `skill` / `archmage_celestial_circle` | `&bセレスティアルサークル` | `LIGHT_BLUE_GLAZED_TERRACOTTA` | `astral` |
-| `skill-archmage-heal-circle` | `2391` | `skill` / `archmage_heal_circle` | `&aヒールサークル` | `CACTUS_FLOWER` | `health` |
-| `skill-archmage-bind-circle` | `2392` | `skill` / `archmage_bind_circle` | `&dバインドサークル` | `NETHER_WART_BLOCK` | `condition` |
-| `skill-archmage-clear-circle` | `2393` | `skill` / `archmage_clear_circle` | `&bクリアサークル` | `WILDFLOWERS` | `condition` |
-| `skill-archmage-astral-ray` | `2394` | `skill` / `archmage_astral_ray` | `&bアストラルレイ` | `PLAYER_HEAD` | `astral` |
-| `skill-archmage-reborn-protect-circle` | `2395` | `skill` / `archmage_reborn_protect_circle` | `&6リボーンプロテクトサークル` | `TOTEM_OF_UNDYING` | `health` |
+| `2566` | MAX_ENERGY `FLAT +5` | `&d蒼穹の星脈` | `ENDER_PEARL` | `status`, `resource`, `energy` |
 
 ## カタログの更新規約
 
@@ -600,60 +256,9 @@ PPの通常・強化パッケージは1PP、各方向のnotableは2PPとしま�
 - 同じ能力を職業別ノードへ置く場合も、このカタログの表現を使います。プレイヤーへ提示する役割、職業条件、配置構造の違いだけを理由に別の名称・アイコン・タグを作りません。
 - このカタログは地域や座標を管理しません。地域・配置構造の方針は [[35-skilltree]]、最終座標と edge は `structures/*.json` を正本とします。
 
-## アークメイジ専門枝
-
-`2269`〜`2388`、`2396`〜`2401` はアークメイジ専用の126 status node。各6node群は通常5nodeと強化1nodeで構成し、いずれも1CPとする。表示定義が既存nodeと同じ効果では既存の名前・アイコン・タグを再利用する。現行構造JSONへは配置しない。
-
-| カタログ ID | nodeId | 効果 | 表示名 | アイコン | タグ |
-|---|---|---|---|---|---|
-| `status-archmage-01-normal`（共通） | `2269`〜`2273` | SUPPORT_POWER `FLAT +2` | `&a祝祷の星環` | `GLOW_BERRIES` | `status`, `light` |
-| `status-archmage-01-notable`（共通） | `2274` | SUPPORT_POWER `FLAT +6` | `&6大祝祷の極星` | `BEACON` | `status`, `light` |
-| `status-archmage-02-normal`（共通） | `2275`〜`2279` | MAX_HEALTH `FLAT +12` | `&d命灯の星環` | `HEART_OF_THE_SEA` | `status`, `resource`, `health` |
-| `status-archmage-02-notable`（共通） | `2280` | MAX_HEALTH `FLAT +35` + HP_REGEN `FLAT +1` | `&6命灯の極星` | `ENCHANTED_GOLDEN_APPLE` | `status`, `resource`, `health` |
-| `status-archmage-03-normal`（共通） | `2281`〜`2285` | MAX_MANA `FLAT +12` | `&b蒼泉の星環` | `LAPIS_LAZULI` | `status`, `resource`, `mana`, `azure` |
-| `status-archmage-03-notable`（共通） | `2286` | MAX_MANA `FLAT +35` + MP_REGEN `FLAT +1.5` | `&6深蒼泉の極星` | `CONDUIT` | `status`, `resource`, `mana`, `azure`, `astral` |
-| `status-archmage-04-normal`（共通） | `2287`〜`2291` | ENERGY_COST_REDUCTION `FLAT +4` | `&b瞬歩の星環` | `ENDER_PEARL` | `status`, `resource`, `energy`, `astral` |
-| `status-archmage-04-notable`（共通） | `2292` | ENERGY_COST_REDUCTION `FLAT +10` + MAX_ENERGY `FLAT +10` | `&6空渡りの極星` | `RECOVERY_COMPASS` | `status`, `resource`, `energy`, `astral` |
-| `status-archmage-05-normal`（支援） | `2293`〜`2297` | BUFF_DURATION_INCREASE `FLAT +5` | `&d永唱の星環` | `CLOCK` | `status`, `astral` |
-| `status-archmage-05-notable`（支援） | `2298` | BUFF_DURATION_INCREASE `FLAT +15` | `&6永唱の極星` | `BEACON` | `status`, `astral` |
-| `status-archmage-06-normal`（支援） | `2299`〜`2303` | SUPPORT_POWER `FLAT +3` | `&a祝福の星環` | `GLOW_BERRIES` | `status`, `astral` |
-| `status-archmage-06-notable`（支援） | `2304` | SUPPORT_POWER `FLAT +8` | `&6大祝福の極星` | `ENCHANTING_TABLE` | `status`, `astral` |
-| `status-archmage-07-normal`（支援） | `2305`〜`2309` | MP_REGEN `FLAT +1` | `&d還流の星脈` | `PRISMARINE_CRYSTALS` | `status`, `resource`, `mana`, `azure` |
-| `status-archmage-07-notable`（支援） | `2310` | MP_REGEN `FLAT +3` + MAX_MANA `FLAT +25` | `&6魔脈の極星` | `CONDUIT` | `status`, `resource`, `mana`, `azure` |
-| `status-archmage-08-normal`（支援） | `2311`〜`2315` | HP_REGEN `FLAT +1` | `&d旅人の回復` | `GLISTERING_MELON_SLICE` | `status`, `shared`, `core` |
-| `status-archmage-08-notable`（支援） | `2316` | HP_REGEN `FLAT +3` + MAX_HEALTH `FLAT +30` | `&6生命循環の極星` | `HEART_OF_THE_SEA` | `status`, `resource`, `health` |
-| `status-archmage-09-normal`（支援） | `2317`〜`2321` | CONDITION_DURATION_INCREASE `FLAT +3` | `&5鈍化の星環` | `FERMENTED_SPIDER_EYE` | `status`, `astral` |
-| `status-archmage-09-notable`（支援） | `2322` | CONDITION_DURATION_INCREASE `FLAT +10` | `&6長呪の極星` | `ECHO_SHARD` | `status`, `astral` |
-| `status-archmage-10-normal`（支援） | `2323`〜`2327` | HEALING_INCREASE `FLAT +2` | `&a癒術の星環` | `GHAST_TEAR` | `status`, `resource`, `health`, `astral` |
-| `status-archmage-10-notable`（支援） | `2328` | HEALING_INCREASE `FLAT +6` + SUPPORT_POWER `FLAT +3` | `&6癒術の極星` | `BEACON` | `status`, `resource`, `health`, `astral` |
-| `status-archmage-11-normal`（支援） | `2329`〜`2333` | WEAKNESS_APPLY_CHANCE `FLAT +1` + HEALING_INHIBITION_APPLY_CHANCE `FLAT +1` | `&5侵蝕の星環` | `SPIDER_EYE` | `status`, `offense`, `astral` |
-| `status-archmage-11-notable`（支援） | `2334` | WEAKNESS_APPLY_CHANCE `FLAT +5` + HEALING_INHIBITION_APPLY_CHANCE `FLAT +5` | `&6侵蝕の極星` | `ECHO_SHARD` | `status`, `offense`, `astral` |
-| `status-archmage-12-normal`（支援） | `2335`〜`2339` | BUFF_DURATION_INCREASE `FLAT +5` | `&d永唱の星環` | `CLOCK` | `status`, `astral` |
-| `status-archmage-12-notable`（支援） | `2340` | BUFF_DURATION_INCREASE `FLAT +15` | `&6永唱の極星` | `BEACON` | `status`, `astral` |
-| `status-archmage-13-normal`（攻撃） | `2341`〜`2345` | MAGIC_ATTACK `SCALAR +0.01` | `&d魔導の星環` | `AMETHYST_SHARD` | `status`, `offense`, `mana`, `astral` |
-| `status-archmage-13-notable`（攻撃） | `2346` | MAGIC_ATTACK `SCALAR +0.03` | `&6大魔導の極星` | `ENCHANTING_TABLE` | `status`, `offense`, `mana`, `astral` |
-| `status-archmage-14-normal`（攻撃） | `2347`〜`2351` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
-| `status-archmage-14-notable`（攻撃） | `2352` | CRITICAL_RATE `FLAT +2` + CRITICAL_DAMAGE `FLAT +6` | `&6星雨の極星` | `NETHER_STAR` | `status`, `offense`, `astral` |
-| `status-archmage-15-normal`（攻撃） | `2353`〜`2357` | CRITICAL_DAMAGE `FLAT +2` | `&5会心魔撃の星環` | `FIREWORK_STAR` | `status`, `offense`, `astral` |
-| `status-archmage-15-notable`（攻撃） | `2358` | CRITICAL_DAMAGE `FLAT +8` | `&6会心魔撃の極星` | `END_CRYSTAL` | `status`, `offense`, `astral` |
-| `status-archmage-16-normal`（攻撃） | `2359`〜`2363` | NONE_DAMAGE_INCREASE `FLAT +2` | `&d無相の星環` | `END_ROD` | `status`, `offense`, `element`, `astral` |
-| `status-archmage-16-notable`（攻撃） | `2364` | NONE_DAMAGE_INCREASE `FLAT +6` | `&6無相の極星` | `ENDER_EYE` | `status`, `offense`, `element`, `astral` |
-| `status-archmage-17-normal`（攻撃） | `2365`〜`2369` | MAGIC_ATTACK `SCALAR +0.01` | `&d魔導の星環` | `AMETHYST_SHARD` | `status`, `offense`, `mana`, `astral` |
-| `status-archmage-17-notable`（攻撃） | `2370` | MAGIC_ATTACK `SCALAR +0.04` | `&6深奥魔導の極星` | `END_CRYSTAL` | `status`, `offense`, `mana`, `astral` |
-| `status-archmage-18-normal`（攻撃） | `2371`〜`2375` | CRITICAL_RATE `FLAT +0.5` | `&d会心の星環` | `QUARTZ` | `status`, `offense` |
-| `status-archmage-18-notable`（攻撃） | `2376` | CRITICAL_RATE `FLAT +2.5` | `&6星降の極星` | `NETHER_STAR` | `status`, `offense`, `astral` |
-| `status-archmage-19-normal`（攻撃） | `2377`〜`2381` | SKILL_DAMAGE_INCREASE `FLAT +1.2` | `&d魔力炸裂の星環` | `FIREWORK_STAR` | `status`, `offense`, `mana`, `astral` |
-| `status-archmage-19-notable`（攻撃） | `2382` | SKILL_DAMAGE_INCREASE `FLAT +4` | `&6魔力奔流の極星` | `BEACON` | `status`, `offense`, `mana`, `astral` |
-| `status-archmage-20-normal`（攻撃） | `2383`〜`2387` | NONE_DAMAGE_INCREASE `FLAT +2` | `&d無相の星環` | `END_ROD` | `status`, `offense`, `element`, `astral` |
-| `status-archmage-20-notable`（攻撃） | `2388` | NONE_DAMAGE_INCREASE `FLAT +6` + CRITICAL_DAMAGE `FLAT +5` | `&6星屑の極星` | `NETHER_STAR` | `status`, `offense`, `element`, `astral` |
-| `status-archmage-21-normal`（攻撃） | `2396`〜`2400` | ATTACK_SPEED `FLAT +10` + CRITICAL_RATE `FLAT +2` | `&d鳳翼の星環` | `FEATHER` | `status`, `offense`, `agility`, `fire` |
-| `status-archmage-21-notable`（攻撃） | `2401` | PHOENIX_EXTRA_ATTACK_COUNT `FLAT +2` + CRITICAL_RATE `FLAT +2` | `&6鳳凰連撃の極星` | `FIRE_CHARGE` | `status`, `offense`, `fire`, `astral` |
-
-ENG消費軽減群 `2287`〜`2292` は全取得で30%軽減となり、基礎ENG消費20のブリンクは14となる。バフ持続群 `2293`〜`2298` と `2335`〜`2340` は全取得で80%増加。`2396`〜`2400` は全取得で攻撃速度+50%・会心率+10ポイント、`2401` は不死鳥の追加攻撃回数+2回・会心率+2ポイントとなる。クリティカルと無属性ダメージは後半の攻撃群にまとめ、会心時のメテオ発動効果そのものは定義しない。
-
 ## Tier2職の追加ビルド技能
 
-既存職業枝から接続する27個のskill node。各1CPで、職業条件とskill masterの習得素材を維持する。
+各職の象限に配置した27個のskill node。各1CPで、職業条件とskill masterの習得素材を維持する。
 
 | nodeId | 職業 | スキル | skill ID | icon |
 |:--|:--|:--|:--|:--|
@@ -684,3 +289,502 @@ ENG消費軽減群 `2287`〜`2292` は全取得で30%軽減となり、基礎ENG
 | `2465` | アークメイジ | アストラルスピア | `archmage_astral_spear` | `LARGE_AMETHYST_BUD` |
 | `2466` | アークメイジ | オービタルヴォレー | `archmage_orbital_volley` | `OPEN_EYEBLOSSOM` |
 | `2467` | アークメイジ | グラビティノヴァ | `archmage_gravity_nova` | `CHISELED_DEEPSLATE` |
+
+## 星脈スキルツリーのハンター・メイジ
+
+同じ効果の小ノードはソードマンを含む採用済みの表現を共有します。以下は今回追加した表示です。道標は各象限の2つの出口に同じ表示を使います。
+
+### 共通・専門の小ノード
+
+| 役割 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| 小 | 2901, 2914, 2917, 2934, 2936, 2954 | RANGED_DEFENSE_PENETRATION_RATE +0.2 | `&d細鏃の星脈` | `FLINT` | `status`, `offense`, `accuracy` |
+| 小 | 3021, 3034, 3037, 3054, 3056, 3074, 3090, 3098, 3111, 3121, 3130 | ENERGY_COST_REDUCTION +0.2 | `&d息継ぎの星脈` | `BAMBOO` | `status`, `resource`, `energy` |
+| 小 | 3027, 3036, 3048, 3049, 3064, 3159, 3164, 3183, 3191, 3219, 3224, 3243, 3251, 3267, 3276, 3288, 3289, 3304, 3339, 3344, 3363, 3371 | MANA_COST_REDUCTION +0.2 | `&d墨滴の星脈` | `INK_SAC` | `status`, `resource`, `mana` |
+| 小 | 3081, 3094, 3097, 3114, 3116, 3134 | EVASION +0.2 | `&d葉隠れの星脈` | `FERN` | `status`, `agility`, `wind` |
+| 小 | 3141, 3154, 3157, 3174, 3176, 3194 | FIRE_DAMAGE_INCREASE +0.2 | `&d燠火の星脈` | `CHARCOAL` | `status`, `offense`, `fire` |
+| 小 | 3144, 3155, 3162, 3163, 3180, 3195, 3204, 3215, 3222, 3223, 3240, 3255, 3261, 3274, 3277, 3287, 3294, 3296, 3314, 3324, 3335, 3342, 3343, 3360, 3375 | CAST_TIME_REDUCTION +0.2 | `&d早筆の星脈` | `WRITABLE_BOOK` | `status`, `intelligence`, `mana` |
+| 小 | 3147, 3156, 3168, 3169, 3184 | FIRE_PENETRATION +0.1 | `&d燠火穿ちの星脈` | `BLAZE_POWDER` | `status`, `offense`, `fire` |
+| 小 | 3201, 3214, 3217, 3234, 3236, 3254 | LIGHTNING_DAMAGE_INCREASE +0.2 | `&d電光の星脈` | `LIGHTNING_ROD` | `status`, `offense`, `lightning` |
+| 小 | 3207, 3216, 3228, 3229, 3244 | LIGHTNING_PENETRATION +0.1 | `&d電光穿ちの星脈` | `COPPER_INGOT` | `status`, `offense`, `lightning` |
+| 小 | 3321, 3334, 3337, 3354, 3356, 3374 | ICE_DAMAGE_INCREASE +0.2 | `&d薄氷の星脈` | `ICE` | `status`, `offense`, `ice` |
+| 小 | 3327, 3336, 3348, 3349, 3364 | ICE_PENETRATION +0.1 | `&d薄氷穿ちの星脈` | `PRISMARINE_SHARD` | `status`, `offense`, `ice` |
+
+### ハンターの主要ノード・キーストーン・道標
+
+| 役割 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW N1 | 2913 | ACCURACY +0.4、SHIELD_BREAK +0.25 | `&6盾縫い` | `SPECTRAL_ARROW` | `status`, `notable`, `shield`, `offense` |
+| NW N2 | 2920 | ACCURACY +0.5、RANGED_DEFENSE_PENETRATION_RATE +0.6 | `&6継ぎ目狙い` | `SPYGLASS` | `status`, `notable`, `shield`, `offense` |
+| NW N3 | 2926 | RANGED_ATTACK +1、SHIELD_BREAK +0.25 | `&6返しの矢尻` | `FLINT` | `status`, `notable`, `shield`, `offense` |
+| NW N4 | 2932 | MAX_ENERGY +3、NORMAL_ATTACK_DAMAGE_INCREASE +0.5 | `&6弦の張力` | `STRING` | `status`, `notable`, `shield`, `offense` |
+| NW N5 | 2939 | RANGED_DEFENSE_PENETRATION_RATE +0.4、SHIELD_BREAK +0.25 | `&6甲割りの矢` | `CROSSBOW` | `status`, `notable`, `shield`, `offense` |
+| NW N6 | 2945 | ACCURACY +0.3、KNOCKBACK_RESISTANCE +1 | `&6残心の構え` | `TRIPWIRE_HOOK` | `status`, `notable`, `shield`, `offense` |
+| NW K | 2956 | MOVEMENT_SPEED -2、RANGED_DEFENSE_PENETRATION_RATE +1、SHIELD_BREAK +0.5 | `&c重鏃の代償` | `IRON_NUGGET` | `status`, `keystone`, `shield`, `offense` |
+| NW G | 2958, 2960 | MAX_ENERGY +2、RANGED_DEFENSE_PENETRATION_RATE +0.3 | `&b穿甲の道標` | `GRAY_BANNER` | `status`, `gateway`, `shield`, `offense` |
+| NE N1 | 2973 | ACCURACY +0.6、DEXTERITY +1 | `&6鷹羽の照準` | `SPYGLASS` | `status`, `notable`, `dexterity`, `accuracy` |
+| NE N2 | 2980 | CRITICAL_RATE +0.7、RANGED_ATTACK +1 | `&6弦音の呼吸` | `BOW` | `status`, `notable`, `dexterity`, `accuracy` |
+| NE N3 | 2986 | ACCURACY +0.4、CRITICAL_DAMAGE +2 | `&6矢羽研ぎ` | `FEATHER` | `status`, `notable`, `dexterity`, `accuracy` |
+| NE N4 | 2992 | ACCURACY +0.7、NORMAL_ATTACK_DAMAGE_INCREASE +0.5 | `&6静止射撃` | `ARROW` | `status`, `notable`, `dexterity`, `accuracy` |
+| NE N5 | 2999 | CRITICAL_DAMAGE +2.5、CRITICAL_RATE +1 | `&6急所射ち` | `SPECTRAL_ARROW` | `status`, `notable`, `dexterity`, `accuracy` |
+| NE N6 | 3005 | MAX_ENERGY +3、RANGED_ATTACK +1 | `&6追い矢` | `CROSSBOW` | `status`, `notable`, `dexterity`, `accuracy` |
+| NE K | 3016 | CRITICAL_DAMAGE +3、CRITICAL_RATE +2、MOVEMENT_SPEED -3 | `&c狙い澄ます静寂` | `TARGET` | `status`, `keystone`, `dexterity`, `accuracy` |
+| NE G | 3018, 3020 | ACCURACY +0.4、MAX_MANA +3 | `&b鷹羽の道標` | `WHITE_BANNER` | `status`, `gateway`, `dexterity`, `accuracy` |
+| SW N1 | 3033 | ENERGY_COST_REDUCTION +0.5、MAX_ENERGY +2 | `&6息を整える` | `BAMBOO` | `status`, `notable`, `energy`, `resource` |
+| SW N2 | 3040 | MAX_ENERGY +3、MAX_HEALTH +5 | `&6矢筒の備え` | `BUNDLE` | `status`, `notable`, `energy`, `resource` |
+| SW N3 | 3046 | ENERGY_COST_REDUCTION +0.3、SUPPORT_POWER +1 | `&6余息の手当` | `HONEY_BOTTLE` | `status`, `notable`, `energy`, `resource` |
+| SW N4 | 3052 | ENERGY_REGEN +1、MAX_MANA +3 | `&6静かな脈動` | `HEART_OF_THE_SEA` | `status`, `notable`, `energy`, `resource` |
+| SW N5 | 3059 | ENERGY_COST_REDUCTION +0.6、RANGED_ATTACK +1 | `&6長弓の呼吸` | `BOW` | `status`, `notable`, `energy`, `resource` |
+| SW N6 | 3065 | MANA_COST_REDUCTION +0.3、MAX_ENERGY +3 | `&6旅人の水筒` | `GLASS_BOTTLE` | `status`, `notable`, `energy`, `resource` |
+| SW K | 3076 | CRITICAL_RATE -1、ENERGY_COST_REDUCTION +1.2、ENERGY_REGEN +1 | `&c深呼の誓い` | `NAUTILUS_SHELL` | `status`, `keystone`, `energy`, `resource` |
+| SW G | 3078, 3080 | ENERGY_COST_REDUCTION +0.3、MAX_HEALTH +3 | `&b深息の道標` | `CYAN_BANNER` | `status`, `gateway`, `energy`, `resource` |
+| SE N1 | 3093 | EVASION +0.4、MOVEMENT_SPEED +1 | `&6軽足の構え` | `LEATHER_BOOTS` | `status`, `notable`, `agility`, `wind` |
+| SE N2 | 3100 | EVASION +0.3、MAX_ENERGY +2 | `&6踵返し` | `RABBIT_FOOT` | `status`, `notable`, `agility`, `wind` |
+| SE N3 | 3106 | ACCURACY +0.4、MOVEMENT_SPEED +1 | `&6横風の歩法` | `FEATHER` | `status`, `notable`, `agility`, `wind` |
+| SE N4 | 3112 | EVASION +0.4、MAGIC_DEFENSE +1 | `&6伏せ身` | `FERN` | `status`, `notable`, `agility`, `wind` |
+| SE N5 | 3119 | ENERGY_COST_REDUCTION +0.4、EVASION +0.5 | `&6跳び退き` | `SLIME_BALL` | `status`, `notable`, `agility`, `wind` |
+| SE N6 | 3125 | KNOCKBACK_RESISTANCE +1、MAX_ENERGY +3 | `&6着地の呼吸` | `HAY_BLOCK` | `status`, `notable`, `agility`, `wind` |
+| SE K | 3136 | EVASION +1、MAX_HEALTH -10、MOVEMENT_SPEED +2 | `&c身軽な狩装` | `ELYTRA` | `status`, `keystone`, `agility`, `wind` |
+| SE G | 3138, 3140 | MAX_MANA +3、MOVEMENT_SPEED +1 | `&b風避の道標` | `LIME_BANNER` | `status`, `gateway`, `agility`, `wind` |
+
+### メイジの主要ノード・キーストーン・道標
+
+| 役割 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW N1 | 3153 | FIRE_DAMAGE_INCREASE +0.3、MAX_MANA +3 | `&6火種拾い` | `FIRE_CHARGE` | `status`, `notable`, `fire`, `element` |
+| NW N2 | 3160 | ACCURACY +0.2、FIRE_PENETRATION +0.2 | `&6赤熱の文様` | `CHARCOAL` | `status`, `notable`, `fire`, `element` |
+| NW N3 | 3166 | FIRE_DAMAGE_INCREASE +0.3、MAGIC_ATTACK +1 | `&6燃えさしの杖` | `BLAZE_POWDER` | `status`, `notable`, `fire`, `element` |
+| NW N4 | 3172 | CAST_TIME_REDUCTION +0.3、FIRE_DAMAGE_INCREASE +0.2 | `&6焔の綴り` | `MAGMA_CREAM` | `status`, `notable`, `fire`, `element` |
+| NW N5 | 3179 | FIRE_PENETRATION +0.3、FIRE_RESISTANCE +1 | `&6余燼の輪` | `CAMPFIRE` | `status`, `notable`, `fire`, `element` |
+| NW N6 | 3185 | FIRE_RESISTANCE +1、MANA_COST_REDUCTION +0.2 | `&6炭火の瞑想` | `BLAZE_ROD` | `status`, `notable`, `fire`, `element` |
+| NW K | 3196 | FIRE_DAMAGE_INCREASE +1、FIRE_PENETRATION +0.3、MAX_HEALTH -10 | `&c焼命の炉` | `LAVA_BUCKET` | `status`, `keystone`, `fire`, `element` |
+| NW G | 3198, 3200 | FIRE_PENETRATION +0.1、MAX_MANA +3 | `&b残火の道標` | `RED_BANNER` | `status`, `gateway`, `fire`, `element` |
+| NE N1 | 3213 | LIGHTNING_DAMAGE_INCREASE +0.3、MAX_MANA +3 | `&6導雷の印` | `LIGHTNING_ROD` | `status`, `notable`, `lightning`, `element` |
+| NE N2 | 3220 | ACCURACY +0.2、LIGHTNING_PENETRATION +0.2 | `&6銅線の術式` | `COPPER_INGOT` | `status`, `notable`, `lightning`, `element` |
+| NE N3 | 3226 | LIGHTNING_DAMAGE_INCREASE +0.3、MAGIC_ATTACK +1 | `&6閃光の杖` | `GLOWSTONE_DUST` | `status`, `notable`, `lightning`, `element` |
+| NE N4 | 3232 | CAST_TIME_REDUCTION +0.5、LIGHTNING_DAMAGE_INCREASE +0.2 | `&6瞬刻の詠唱` | `CLOCK` | `status`, `notable`, `lightning`, `element` |
+| NE N5 | 3239 | LIGHTNING_PENETRATION +0.3、LIGHTNING_RESISTANCE +1 | `&6雷光の輪` | `GLOWSTONE` | `status`, `notable`, `lightning`, `element` |
+| NE N6 | 3245 | LIGHTNING_RESISTANCE +1、MANA_COST_REDUCTION +0.2 | `&6帯電の瞑想` | `END_ROD` | `status`, `notable`, `lightning`, `element` |
+| NE K | 3256 | LIGHTNING_DAMAGE_INCREASE +1、LIGHTNING_PENETRATION +0.3、MAX_HEALTH -10 | `&c奔雷の契り` | `COPPER_BLOCK` | `status`, `keystone`, `lightning`, `element` |
+| NE G | 3258, 3260 | LIGHTNING_PENETRATION +0.1、MAX_MANA +3 | `&b走雷の道標` | `YELLOW_BANNER` | `status`, `gateway`, `lightning`, `element` |
+| SW N1 | 3273 | INTELLIGENCE +1、MAX_MANA +3 | `&6星図の読解` | `BOOK` | `status`, `notable`, `intelligence`, `mana` |
+| SW N2 | 3280 | MAGIC_ATTACK +1、MANA_COST_REDUCTION +0.3 | `&6余白の術式` | `PAPER` | `status`, `notable`, `intelligence`, `mana` |
+| SW N3 | 3286 | CAST_TIME_REDUCTION +0.5、SKILL_DAMAGE_INCREASE +0.3 | `&6二重筆記` | `WRITABLE_BOOK` | `status`, `notable`, `intelligence`, `mana` |
+| SW N4 | 3292 | CAST_TIME_REDUCTION +0.2、MP_REGEN +1 | `&6流れる魔墨` | `INK_SAC` | `status`, `notable`, `intelligence`, `mana` |
+| SW N5 | 3299 | MAGIC_ATTACK +1、SKILL_DAMAGE_INCREASE +0.4 | `&6術式の推敲` | `ENCHANTED_BOOK` | `status`, `notable`, `intelligence`, `mana` |
+| SW N6 | 3305 | MAGIC_DEFENSE +1、MAX_MANA +4 | `&6静夜の書見` | `LANTERN` | `status`, `notable`, `intelligence`, `mana` |
+| SW K | 3316 | CAST_TIME_REDUCTION +1、MAGIC_ATTACK +2、MAX_HEALTH -10 | `&c身を削る魔筆` | `FEATHER` | `status`, `keystone`, `intelligence`, `mana` |
+| SW G | 3318, 3320 | CAST_TIME_REDUCTION +0.2、MAX_MANA +3 | `&b星筆の道標` | `PURPLE_BANNER` | `status`, `gateway`, `intelligence`, `mana` |
+| SE N1 | 3333 | ICE_DAMAGE_INCREASE +0.3、MAX_MANA +3 | `&6霜花の印` | `SNOWBALL` | `status`, `notable`, `ice`, `element` |
+| SE N2 | 3340 | ACCURACY +0.2、ICE_PENETRATION +0.2 | `&6氷晶の文様` | `ICE` | `status`, `notable`, `ice`, `element` |
+| SE N3 | 3346 | ICE_DAMAGE_INCREASE +0.3、MAGIC_ATTACK +1 | `&6薄明の氷杖` | `PACKED_ICE` | `status`, `notable`, `ice`, `element` |
+| SE N4 | 3352 | ICE_DAMAGE_INCREASE +0.2、MAGIC_DEFENSE +1 | `&6氷衣の詠唱` | `BLUE_ICE` | `status`, `notable`, `ice`, `element` |
+| SE N5 | 3359 | ICE_PENETRATION +0.3、ICE_RESISTANCE +1 | `&6凍土の輪` | `SNOW_BLOCK` | `status`, `notable`, `ice`, `element` |
+| SE N6 | 3365 | ICE_RESISTANCE +1、MANA_COST_REDUCTION +0.2 | `&6雪間の瞑想` | `POWDER_SNOW_BUCKET` | `status`, `notable`, `ice`, `element` |
+| SE K | 3376 | ICE_DAMAGE_INCREASE +1、ICE_PENETRATION +0.3、MOVEMENT_SPEED -2 | `&c銀氷の繭` | `PRISMARINE_CRYSTALS` | `status`, `keystone`, `ice`, `element` |
+| SE G | 3378, 3380 | ICE_PENETRATION +0.1、MAX_MANA +3 | `&b霜壁の道標` | `LIGHT_BLUE_BANNER` | `status`, `gateway`, `ice`, `element` |
+
+## 星脈スキルツリーの二次職
+
+効果はすべて `status / FLAT`、各1CPです。小ノードは全効果と数値が一致する既存表示を再利用します。共通の新規表示は代表IDを1つ挙げ、全割り当ては各職の設計JSONに収録しています。特殊ノードは象限内のスロット名で配置を照合できます。
+
+### 共通・専門の小ノード
+
+| 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| 小（代表） | 3386 | STRENGTH +2 | `&d緋晶の星脈` | `REDSTONE` | status、strength |
+| 小（代表） | 3387 | AGILITY +2 | `&d燕足の星脈` | `FEATHER` | status、agility |
+| 小（代表） | 3389 | MAX_ENERGY +8 | `&d暖気の星脈` | `HONEY_BOTTLE` | status、energy |
+| 小（代表） | 3390 | MELEE_DEFENSE_PENETRATION_RATE +0.2 | `&d鏨刃の星脈` | `FLINT` | status、offense |
+| 小（代表） | 3397 | HP_REGEN +0.5 | `&d朝露の星脈` | `GLOW_BERRIES` | status、health |
+| 小（代表） | 3398 | VITALITY +2 | `&d樹皮の星脈` | `OAK_LOG` | status、durability |
+| 小（代表） | 3403 | ENERGY_REGEN +1 | `&d息吹の星脈` | `BAMBOO` | status、energy |
+| 小（代表） | 3478 | MELEE_ATTACK +1 | `&d剣芯の星脈` | `IRON_SWORD` | status、strength |
+| 小（代表） | 3506 | SHIELD_BREAK +0.5 | `&d破城の星砂` | `BRICK` | status、shield |
+| 小（代表） | 3632 | MAX_SHIELD +4 | `&d銀環の星脈` | `SHIELD` | status、shield |
+| 小（代表） | 3634 | SUPPORT_POWER +1 | `&d聖歌の星脈` | `BELL` | status、light |
+| 小（代表） | 3647 | SHIELD_RECHARGE_REDUCTION +0.2 | `&d聖盾修繕の星脈` | `PRISMARINE_CRYSTALS` | status、shield |
+| 小（代表） | 3656 | HEALING_INCREASE +0.5 | `&d白露の星脈` | `GHAST_TEAR` | status、health |
+| 小（代表） | 3748 | BUFF_DURATION_INCREASE +0.4 | `&d余光の星脈` | `GLOWSTONE_DUST` | status、light |
+| 小（代表） | 3768 | DAMAGE_REDUCTION_RATE +0.2 | `&d耐衝の星脈` | `IRON_BLOCK` | status、defense |
+| 小（代表） | 4007 | ATTACK_SPEED +2 | `&d早太刀の星脈` | `FEATHER` | status、agility |
+| 小（代表） | 4014 | ENERGY_COST_REDUCTION +0.5 | `&d剣息の星脈` | `HONEY_BOTTLE` | status、energy |
+| 小（代表） | 4109 | COOLDOWN_REDUCTION +0.2 | `&d跳拍の星脈` | `CLOCK` | status、resource |
+| 小（代表） | 4384 | DEXTERITY +2 | `&d彫金の星脈` | `SHEARS` | status、dexterity |
+| 小（代表） | 4387 | RANGED_DEFENSE_PENETRATION_RATE +0.1 | `&d通矢の星脈` | `SPECTRAL_ARROW` | status、accuracy |
+| 小（代表） | 4518 | SHOCKED_APPLY_CHANCE +0.1 | `&d電荷の星脈` | `LIGHTNING_ROD` | status、shocked |
+| 小（代表） | 4640 | MANA_COST_REDUCTION +0.3 | `&d澄滴の星脈` | `LAPIS_LAZULI` | status、mana |
+| 小（代表） | 4890 | BLINDNESS_APPLY_CHANCE +0.1 | `&d夜帳の星脈` | `INK_SAC` | status、blindness |
+| 小（代表） | 4891 | CONDITION_DURATION_INCREASE +0.1 | `&d残響の星脈` | `ECHO_SHARD` | status、condition |
+| 小（代表） | 4894 | WEAKNESS_APPLY_CHANCE +0.1 | `&d影縫の星脈` | `COBWEB` | status、weakness |
+| 小（代表） | 5382 | CAST_TIME_REDUCTION +0.3 | `&d速唱の星脈` | `WRITABLE_BOOK` | status、mana |
+| 小（代表） | 5384 | INTELLIGENCE +2 | `&d碩学の星脈` | `BOOK` | status、intelligence |
+| 小（代表） | 5385 | MAGIC_DEFENSE_PENETRATION_RATE +0.1 | `&d透晶の星脈` | `AMETHYST_SHARD` | status、intelligence |
+| 小（代表） | 5890 | NONE_DAMAGE_INCREASE +0.2 | `&d白星の星脈` | `QUARTZ` | status、starlight |
+| 小（代表） | 6026 | RANGED_DEFENSE +1 | `&d矢除の星脈` | `SHIELD` | status、defense |
+
+### パラディンの主要・キーストーン・道標
+
+| 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW I5 | 3388 | SKILL_DAMAGE_INCREASE +1、STRENGTH +2 | `&6白刃の聖印` | `GOLDEN_SWORD` | status、notable、light |
+| NW I19 | 3402 | ACCURACY +1、MELEE_DEFENSE_PENETRATION_RATE +0.3 | `&6光槍の穂先` | `END_ROD` | status、notable、light |
+| NW O7 | 3415 | MP_REGEN +1、SKILL_DAMAGE_INCREASE +0.6 | `&6掲げた銀剣` | `IRON_INGOT` | status、notable、light |
+| NW O14 | 3422 | ACCURACY +1、CRITICAL_RATE +1 | `&6光冠の騎手` | `GOLDEN_HELMET` | status、notable、light |
+| NW O21 | 3429 | CRITICAL_DAMAGE +2、MAX_MANA +5 | `&6最後の聖詠` | `WRITTEN_BOOK` | status、notable、light |
+| NW W1_3 | 3440 | CRITICAL_RATE +1、MAX_MANA +6 | `&6鐘楼の剣士` | `BELL` | status、notable、light |
+| NW W2_3 | 3449 | MAX_HEALTH +6、SKILL_DAMAGE_INCREASE +1 | `&6暁を告げる刃` | `IRON_SWORD` | status、notable、light |
+| NW W3_3 | 3458 | CRITICAL_DAMAGE +2、CRITICAL_RATE +1.5 | `&6審理の眼` | `ENDER_EYE` | status、notable、light |
+| NW W4_3 | 3467 | MAX_ENERGY +4、SKILL_DAMAGE_INCREASE +0.8 | `&6白炎の刀身` | `QUARTZ` | status、notable、light |
+| NW W5_3 | 3476 | MELEE_DEFENSE_PENETRATION_RATE +0.4、STRENGTH +1 | `&6断罪の切先` | `DIAMOND_SWORD` | status、notable、light |
+| NW GL | 3499 | MAX_MANA +4、SKILL_DAMAGE_INCREASE +0.8 | `&b暁鐘の門` | `BELL` | status、gateway、light |
+| NW GH | 3501 | MELEE_DEFENSE_PENETRATION_RATE +0.2、STRENGTH +1 | `&b銀剣の門` | `IRON_DOOR` | status、gateway、light |
+| NW K1 | 3503 | DEFENSE -2、MELEE_DEFENSE_PENETRATION_RATE +0.3、SKILL_DAMAGE_INCREASE +1.9 | `&c殉光の宣誓` | `NETHER_STAR` | status、keystone、light |
+| NW K2 | 3505 | CRITICAL_DAMAGE +3、CRITICAL_RATE +3、MAX_HEALTH -10 | `&c血墨の判決` | `WITHER_ROSE` | status、keystone、light |
+| NE I5 | 3513 | MAX_ENERGY +3、SHIELD_BREAK +1 | `&6打盾の踏切` | `IRON_BOOTS` | status、notable、shield |
+| NE I19 | 3527 | SHIELD_BREAK +1.5、STRENGTH +1 | `&6楔打ちの盾` | `SHIELD` | status、notable、shield |
+| NE O7 | 3540 | KNOCKBACK_RESISTANCE +1、MELEE_DEFENSE +1 | `&6密列の盾面` | `SHIELD` | status、notable、shield |
+| NE O14 | 3547 | MAX_HEALTH +5、SHIELD_BREAK +0.9 | `&6割石の構え` | `ANVIL` | status、notable、shield |
+| NE O21 | 3554 | SHIELD_BREAK +0.6、STRENGTH +2 | `&6押し返す腕力` | `PISTON` | status、notable、shield |
+| NE W1_3 | 3565 | NORMAL_ATTACK_DAMAGE_INCREASE +0.8、SHIELD_BREAK +0.5 | `&6盾縁の鋲` | `IRON_NUGGET` | status、notable、shield |
+| NE W2_3 | 3574 | KNOCKBACK_RESISTANCE +1、SHIELD_BREAK +1 | `&6崩陣の肩当て` | `IRON_CHESTPLATE` | status、notable、shield |
+| NE W3_3 | 3583 | AGILITY +1、SHIELD_BREAK +0.8 | `&6突貫の足鎧` | `CHAINMAIL_BOOTS` | status、notable、shield |
+| NE W4_3 | 3592 | ACCURACY +1、NORMAL_ATTACK_DAMAGE_INCREASE +0.7 | `&6鐘打ちの手甲` | `BRICK` | status、notable、shield |
+| NE W5_3 | 3601 | ENERGY_REGEN +1、SHIELD_BREAK +0.7 | `&6踏破の拍子` | `NOTE_BLOCK` | status、notable、shield |
+| NE GL | 3624 | MAX_MANA +8、SHIELD_BREAK +0.4 | `&b盾鋲の門` | `IRON_DOOR` | status、gateway、shield |
+| NE GH | 3626 | KNOCKBACK_RESISTANCE +2、MAX_ENERGY +4 | `&b先鋒の門` | `OAK_FENCE_GATE` | status、gateway、shield |
+| NE K1 | 3628 | KNOCKBACK_RESISTANCE +2、MAX_SHIELD -8、SHIELD_BREAK +1.8 | `&c破門槌の誓い` | `MACE` | status、keystone、shield |
+| NE K2 | 3630 | DEFENSE -2、NORMAL_ATTACK_DAMAGE_INCREASE +2、SHIELD_BREAK +0.8 | `&c盾騎の猛進` | `RAVAGER_SPAWN_EGG` | status、keystone、shield |
+| SW I5 | 3638 | MAX_MANA +5、SUPPORT_POWER +2 | `&6加護の詠句` | `BOOK` | status、notable、light |
+| SW I19 | 3652 | MAX_SHIELD +4、SUPPORT_POWER +1 | `&6聖堂の結界` | `SEA_LANTERN` | status、notable、light |
+| SW O7 | 3665 | HEALING_INCREASE +0.8、SUPPORT_POWER +2 | `&6祝詞の余韻` | `WRITABLE_BOOK` | status、notable、light |
+| SW O14 | 3672 | MAX_SHIELD +4、SHIELD_RECHARGE_REDUCTION +0.4 | `&6薄明の聖障` | `GLASS` | status、notable、light |
+| SW O21 | 3679 | HEALING_INCREASE +1.2、MAX_HEALTH +6 | `&6施療の銀杯` | `FLOWER_POT` | status、notable、light |
+| SW W1_3 | 3690 | HEALING_INCREASE +1、MP_REGEN +1 | `&6泉守の燭台` | `WHITE_CANDLE` | status、notable、light |
+| SW W2_3 | 3699 | MAX_SHIELD +3、SHIELD_RECHARGE_REDUCTION +0.3 | `&6光盾の継ぎ目` | `PRISMARINE_SHARD` | status、notable、light |
+| SW W3_3 | 3708 | ENERGY_REGEN +1、SUPPORT_POWER +2 | `&6聖歌の息継ぎ` | `GOAT_HORN` | status、notable、light |
+| SW W4_3 | 3717 | HEALING_INCREASE +1、SUPPORT_POWER +1 | `&6祈りの掌` | `GHAST_TEAR` | status、notable、light |
+| SW W5_3 | 3726 | MAX_MANA +6、MAX_SHIELD +2 | `&6祭壇の水脈` | `WATER_BUCKET` | status、notable、light |
+| SW GL | 3749 | MAX_MANA +4、SUPPORT_POWER +3 | `&b白鐘の門` | `BELL` | status、gateway、light |
+| SW GH | 3751 | MAX_SHIELD +3、SHIELD_RECHARGE_REDUCTION +0.5 | `&b聖盾の門` | `IRON_DOOR` | status、gateway、light |
+| SW K1 | 3753 | ATTACK -2、MAX_SHIELD +5、SUPPORT_POWER +5 | `&c誓願の大祭壇` | `BEACON` | status、keystone、light |
+| SW K2 | 3755 | HEALING_INCREASE +2、MAX_HEALTH -12、MAX_SHIELD +3 | `&c命を編む結界` | `TOTEM_OF_UNDYING` | status、keystone、light |
+| SE I5 | 3763 | DAMAGE_REDUCTION_RATE +0.3、MAX_HEALTH +6 | `&6前衛の庇護` | `SHIELD` | status、notable、defense |
+| SE I19 | 3777 | DEFENSE +1、KNOCKBACK_RESISTANCE +1 | `&6鎖帷子の支柱` | `CHAINMAIL_CHESTPLATE` | status、notable、defense |
+| SE O7 | 3790 | ACCURACY +1、DAMAGE_REDUCTION_RATE +0.4 | `&6壁際の歩哨` | `IRON_BOOTS` | status、notable、defense |
+| SE O14 | 3797 | KNOCKBACK_RESISTANCE +2、MAX_HEALTH +4 | `&6城門のかんぬき` | `IRON_BARS` | status、notable、defense |
+| SE O21 | 3804 | DAMAGE_REDUCTION_RATE +0.5、MAGIC_DEFENSE +1 | `&6守将の肩甲` | `IRON_CHESTPLATE` | status、notable、defense |
+| SE W1_3 | 3815 | HEALING_INCREASE +0.8、MP_REGEN +1 | `&6見張り塔の灯` | `LANTERN` | status、notable、defense |
+| SE W2_3 | 3824 | MELEE_DEFENSE +1、VITALITY +1 | `&6戦列の礎` | `STONE_BRICKS` | status、notable、defense |
+| SE W3_3 | 3833 | DAMAGE_REDUCTION_RATE +0.3、SUPPORT_POWER +1 | `&6身代わりの腕章` | `WHITE_BANNER` | status、notable、defense |
+| SE W4_3 | 3842 | HEALING_INCREASE +1、HP_REGEN +0.5 | `&6返り血の手当` | `RED_DYE` | status、notable、defense |
+| SE W5_3 | 3851 | KNOCKBACK_RESISTANCE +1、MAX_ENERGY +7 | `&6救援の合図` | `GOAT_HORN` | status、notable、defense |
+| SE GL | 3874 | KNOCKBACK_RESISTANCE +1.5、MAX_MANA +7 | `&b番兵の門` | `OAK_FENCE_GATE` | status、gateway、defense |
+| SE GH | 3876 | HEALING_INCREASE +0.7、SUPPORT_POWER +2 | `&b守将の門` | `IRON_DOOR` | status、gateway、defense |
+| SE K1 | 3878 | DAMAGE_REDUCTION_RATE +1.1、KNOCKBACK_RESISTANCE +0.8、SKILL_DAMAGE_INCREASE -2 | `&c身を挺す誓約` | `TOTEM_OF_UNDYING` | status、keystone、defense |
+| SE K2 | 3880 | AGILITY -3、HEALING_INCREASE +2、MAX_HEALTH +12 | `&c不動の救護陣` | `BEACON` | status、keystone、defense |
+
+### ソードマスターの主要・キーストーン・道標
+
+| 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW I5 | 3888 | ACCURACY +1、CRITICAL_RATE +1.2 | `&6急所を読む目` | `SPYGLASS` | status、notable、strength |
+| NW I19 | 3902 | MELEE_DEFENSE_PENETRATION_RATE +0.3、STRENGTH +2 | `&6鎧通しの切先` | `IRON_SWORD` | status、notable、strength |
+| NW O7 | 3915 | CRITICAL_DAMAGE +1.4、STRENGTH +1 | `&6砥石の教え` | `GRINDSTONE` | status、notable、strength |
+| NW O14 | 3922 | COOLDOWN_REDUCTION +0.4、CRITICAL_RATE +1.1 | `&6白鞘の残心` | `IRON_INGOT` | status、notable、strength |
+| NW O21 | 3929 | MAX_HEALTH +7、MELEE_DEFENSE_PENETRATION_RATE +0.3 | `&6一打の重心` | `ANVIL` | status、notable、strength |
+| NW W1_3 | 3940 | CRITICAL_DAMAGE +1.5、SKILL_DAMAGE_INCREASE +1 | `&6霞を断つ刃` | `QUARTZ` | status、notable、strength |
+| NW W2_3 | 3949 | CRITICAL_RATE +0.8、MAX_ENERGY +5 | `&6抜刀の間合い` | `SHEARS` | status、notable、strength |
+| NW W3_3 | 3958 | CRITICAL_DAMAGE +1、CRITICAL_RATE +1.2 | `&6峰返しの極意` | `BOOK` | status、notable、strength |
+| NW W4_3 | 3967 | ACCURACY +0.8、MELEE_DEFENSE_PENETRATION_RATE +0.4 | `&6半身の狙い` | `TARGET` | status、notable、strength |
+| NW W5_3 | 3976 | MP_REGEN +1、SKILL_DAMAGE_INCREASE +1.5 | `&6澄んだ剣気` | `AMETHYST_SHARD` | status、notable、strength |
+| NW GL | 3999 | CRITICAL_RATE +0.9、MAX_MANA +8 | `&b白鞘の門` | `BIRCH_FENCE_GATE` | status、gateway、strength |
+| NW GH | 4001 | ACCURACY +0.5、MELEE_DEFENSE_PENETRATION_RATE +0.2、STRENGTH +1 | `&b剣匠の門` | `IRON_DOOR` | status、gateway、strength |
+| NW K1 | 4003 | DEFENSE -3、MELEE_DEFENSE_PENETRATION_RATE +0.4、SKILL_DAMAGE_INCREASE +3 | `&c鎧裂きの一刀` | `NETHERITE_SWORD` | status、keystone、strength |
+| NW K2 | 4005 | CRITICAL_DAMAGE +1.4、CRITICAL_RATE +2.8、MAX_HEALTH -12 | `&c薄刃の境地` | `DIAMOND_SWORD` | status、keystone、strength |
+| NE I5 | 4013 | ATTACK_SPEED +3、MAX_ENERGY +4 | `&6抜き足の拍子` | `FEATHER` | status、notable、agility |
+| NE I19 | 4027 | AGILITY +1、ENERGY_COST_REDUCTION +0.8 | `&6流転の足取り` | `RABBIT_FOOT` | status、notable、agility |
+| NE O7 | 4040 | ENERGY_COST_REDUCTION +0.9、MAX_MANA +8 | `&6息合わせの型` | `HONEY_BOTTLE` | status、notable、agility |
+| NE O14 | 4047 | ATTACK_SPEED +1、MAX_ENERGY +3 | `&6燕返しの歩幅` | `FEATHER` | status、notable、agility |
+| NE O21 | 4054 | ENERGY_COST_REDUCTION +0.8、MAX_HEALTH +5 | `&6舞納めの余力` | `HONEYCOMB` | status、notable、agility |
+| NE W1_3 | 4065 | ENERGY_COST_REDUCTION +0.8、ENERGY_REGEN +1 | `&6連刃の呼吸` | `BAMBOO` | status、notable、agility |
+| NE W2_3 | 4074 | ATTACK_SPEED +1、NORMAL_ATTACK_DAMAGE_INCREASE +0.8 | `&6回旋の軸` | `STONECUTTER` | status、notable、agility |
+| NE W3_3 | 4083 | ATTACK_SPEED +1、SKILL_DAMAGE_INCREASE +0.6 | `&6追撃の刻み` | `CLOCK` | status、notable、agility |
+| NE W4_3 | 4092 | ACCURACY +0.6、ATTACK_SPEED +1 | `&6飛燕の踵` | `LEATHER_BOOTS` | status、notable、agility |
+| NE W5_3 | 4101 | ATTACK_SPEED +1、NORMAL_ATTACK_DAMAGE_INCREASE +1 | `&6双刃の節回し` | `SHEARS` | status、notable、agility |
+| NE GL | 4124 | ATTACK_SPEED +2、ENERGY_REGEN +1 | `&b旋刃の門` | `OAK_FENCE_GATE` | status、gateway、agility |
+| NE GH | 4126 | ENERGY_COST_REDUCTION +0.8、MAX_ENERGY +2 | `&b風切の門` | `IRON_DOOR` | status、gateway、agility |
+| NE K1 | 4128 | ATTACK_SPEED +4、DEFENSE -3、SKILL_DAMAGE_INCREASE +2 | `&c刃踊りの熱狂` | `BLAZE_POWDER` | status、keystone、agility |
+| NE K2 | 4130 | ENERGY_COST_REDUCTION +2、MAX_HEALTH -15、NORMAL_ATTACK_DAMAGE_INCREASE +2 | `&c絶えぬ太刀風` | `WIND_CHARGE` | status、keystone、agility |
+| SW I5 | 4138 | ACCURACY +0.6、LIGHTNING_DAMAGE_INCREASE +0.8 | `&6雷紋の鍔` | `LIGHTNING_ROD` | status、notable、element |
+| SW I19 | 4152 | ICE_DAMAGE_INCREASE +0.8、MAX_MANA +6 | `&6氷輪の鍔` | `BLUE_ICE` | status、notable、element |
+| SW O7 | 4165 | ICE_DAMAGE_INCREASE +0.7、MAX_HEALTH +5 | `&6凍てつく柄巻` | `PACKED_ICE` | status、notable、element |
+| SW O14 | 4172 | ACCURACY +0.7、FIRE_DAMAGE_INCREASE +0.9 | `&6紅玉の目釘` | `REDSTONE` | status、notable、element |
+| SW O21 | 4179 | FIRE_DAMAGE_INCREASE +0.4、ICE_DAMAGE_INCREASE +0.4、LIGHTNING_DAMAGE_INCREASE +0.4 | `&6三彩の研磨台` | `GRINDSTONE` | status、notable、element |
+| SW W1_3 | 4190 | FIRE_DAMAGE_INCREASE +0.8、MAX_ENERGY +4 | `&6火打ちの鍔` | `FLINT_AND_STEEL` | status、notable、element |
+| SW W2_3 | 4199 | ICE_DAMAGE_INCREASE +0.8、SKILL_DAMAGE_INCREASE +0.5 | `&6霜晶の刃文` | `PRISMARINE_SHARD` | status、notable、element |
+| SW W3_3 | 4208 | LIGHTNING_DAMAGE_INCREASE +0.9、MP_REGEN +1 | `&6稲妻の刃文` | `COPPER_INGOT` | status、notable、element |
+| SW W4_3 | 4217 | FIRE_DAMAGE_INCREASE +0.8、SKILL_DAMAGE_INCREASE +0.6 | `&6焔の刃文` | `BLAZE_ROD` | status、notable、element |
+| SW W5_3 | 4226 | LIGHTNING_DAMAGE_INCREASE +0.7、MAX_MANA +5 | `&6帯電の白鞘` | `QUARTZ` | status、notable、element |
+| SW GL | 4249 | LIGHTNING_DAMAGE_INCREASE +1、MAX_MANA +4 | `&b雷華の門` | `WARPED_FENCE_GATE` | status、gateway、element |
+| SW GH | 4251 | FIRE_DAMAGE_INCREASE +0.6、ICE_DAMAGE_INCREASE +0.6 | `&b霜焔の門` | `CRIMSON_FENCE_GATE` | status、gateway、element |
+| SW K1 | 4253 | FIRE_DAMAGE_INCREASE +1.5、LIGHTNING_DAMAGE_INCREASE +1.3、MAX_ENERGY -8 | `&c焼き入れの代償` | `MAGMA_CREAM` | status、keystone、element |
+| SW K2 | 4255 | DEFENSE -2、ICE_DAMAGE_INCREASE +1.7、SKILL_DAMAGE_INCREASE +1.5 | `&c砕氷の焼き戻し` | `BLUE_ICE` | status、keystone、element |
+| SE I5 | 4263 | ACCURACY +0.8、EVASION +0.4 | `&6反撃の読み` | `SPYGLASS` | status、notable、defense |
+| SE I19 | 4277 | EVASION +0.3、MELEE_DEFENSE +1 | `&6鏡面の構え` | `TINTED_GLASS` | status、notable、defense |
+| SE O7 | 4290 | COOLDOWN_REDUCTION +0.3、MELEE_DEFENSE +1 | `&6受け太刀の肘` | `IRON_INGOT` | status、notable、defense |
+| SE O14 | 4297 | EVASION +0.3、MAX_ENERGY +6 | `&6継ぎ足の間` | `LEATHER_BOOTS` | status、notable、defense |
+| SE O21 | 4304 | HEALING_INCREASE +0.9、MAX_HEALTH +6 | `&6傷を閉じる息` | `GLOW_BERRIES` | status、notable、defense |
+| SE W1_3 | 4315 | COOLDOWN_REDUCTION +0.4、HP_REGEN +0.4 | `&6息を潜める身法` | `FEATHER` | status、notable、defense |
+| SE W2_3 | 4324 | HEALING_INCREASE +0.7、MP_REGEN +1 | `&6水面の間合い` | `WATER_BUCKET` | status、notable、defense |
+| SE W3_3 | 4333 | DEFENSE +1、EVASION +0.4 | `&6逸らしの小手` | `CHAINMAIL_CHESTPLATE` | status、notable、defense |
+| SE W4_3 | 4342 | ENERGY_REGEN +1、HEALING_INCREASE +0.8 | `&6止水の呼吸` | `LILY_PAD` | status、notable、defense |
+| SE W5_3 | 4351 | ACCURACY +0.7、EVASION +0.4 | `&6剣先の予兆` | `ENDER_EYE` | status、notable、defense |
+| SE GL | 4374 | EVASION +0.4、MAX_MANA +8 | `&b鏡湖の門` | `BIRCH_FENCE_GATE` | status、gateway、defense |
+| SE GH | 4376 | ACCURACY +0.6、HEALING_INCREASE +0.8 | `&b燕影の門` | `IRON_DOOR` | status、gateway、defense |
+| SE K1 | 4378 | COOLDOWN_REDUCTION +0.8、EVASION +1.2、STRENGTH -3 | `&c空蝉の受け流し` | `PHANTOM_MEMBRANE` | status、keystone、defense |
+| SE K2 | 4380 | ATTACK_SPEED -3、HEALING_INCREASE +1.4、HP_REGEN +1 | `&c鞘中の静心` | `HEART_OF_THE_SEA` | status、keystone、defense |
+
+### シャープシューターの主要・キーストーン・道標
+
+| 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW I5 | 4388 | ACCURACY +2、CRITICAL_RATE +1 | `&6遠眼の照星` | `SPYGLASS` | status、notable、agility |
+| NW I19 | 4402 | DEXTERITY +2、RANGED_DEFENSE_PENETRATION_RATE +0.3 | `&6風読みの矢羽` | `SPECTRAL_ARROW` | status、notable、accuracy |
+| NW O7 | 4415 | ACCURACY +1.5、MAX_ENERGY +4 | `&6静射の支点` | `SPYGLASS` | status、notable、agility |
+| NW O14 | 4422 | LIGHTNING_DAMAGE_INCREASE +1、LIGHTNING_PENETRATION +0.3 | `&6雲間の雷光` | `LIGHTNING_ROD` | status、notable、lightning |
+| NW O21 | 4429 | ACCURACY +1、SUPER_CRITICAL_RATE +0.2 | `&6地平の照準` | `SPYGLASS` | status、notable、agility |
+| NW W1_3 | 4440 | LIGHTNING_DAMAGE_INCREASE +0.8、LIGHTNING_PENETRATION +0.4 | `&6雷管の鏃` | `COPPER_INGOT` | status、notable、lightning |
+| NW W2_3 | 4449 | ACCURACY +1.4、CRITICAL_RATE +1.2 | `&6鷹目の照尺` | `QUARTZ` | status、notable、offense |
+| NW W3_3 | 4458 | CRITICAL_DAMAGE +1.5、LIGHTNING_DAMAGE_INCREASE +0.6 | `&6遠鳴りの弦` | `FLINT` | status、notable、offense |
+| NW W4_3 | 4467 | RANGED_ATTACK +1、RANGED_DEFENSE_PENETRATION_RATE +0.3 | `&6鉄環の的` | `SPECTRAL_ARROW` | status、notable、accuracy |
+| NW W5_3 | 4476 | CRITICAL_RATE +0.8、SUPER_CRITICAL_RATE +0.3 | `&6星見の照門` | `AMETHYST_SHARD` | status、notable、astral |
+| NW GL | 4499 | ACCURACY +1.2、MAX_MANA +6 | `&b鷹眼の門` | `SPRUCE_FENCE_GATE` | status、gateway、agility |
+| NW GH | 4501 | LIGHTNING_DAMAGE_INCREASE +0.7、LIGHTNING_PENETRATION +0.4 | `&b遠雷の門` | `SPRUCE_FENCE_GATE` | status、gateway、lightning |
+| NW K1 | 4503 | CRITICAL_DAMAGE +2、MAX_HEALTH -10、SUPER_CRITICAL_RATE +0.6 | `&c天頂を射る誓い` | `NETHER_STAR` | status、keystone、astral |
+| NW K2 | 4505 | CRITICAL_RATE +2、DEFENSE -2、RANGED_DEFENSE_PENETRATION_RATE +0.6 | `&c遠矢の賭け` | `NETHER_STAR` | status、keystone、accuracy |
+| NE I5 | 4513 | ATTACK_SPEED +2、MAX_ENERGY +3 | `&6早番えの指` | `FEATHER` | status、notable、agility |
+| NE I19 | 4527 | LIGHTNING_DAMAGE_INCREASE +0.5、SHOCKED_APPLY_CHANCE +0.2 | `&6静電の弦` | `LIGHTNING_ROD` | status、notable、shocked |
+| NE O7 | 4540 | AGILITY +1、NORMAL_ATTACK_DAMAGE_INCREASE +0.8 | `&6刻み引きの輪` | `STONE_SWORD` | status、notable、strength |
+| NE O14 | 4547 | ATTACK_SPEED +1、LIGHTNING_DAMAGE_INCREASE +0.6 | `&6銅線の弓身` | `LIGHTNING_ROD` | status、notable、lightning |
+| NE O21 | 4554 | ACCURACY +0.6、NORMAL_ATTACK_DAMAGE_INCREASE +0.7 | `&6返し矢の調子` | `STONE_SWORD` | status、notable、strength |
+| NE W1_3 | 4565 | NORMAL_ATTACK_DAMAGE_INCREASE +0.7、RANGED_ATTACK +1 | `&6二の矢の筈` | `STONE_SWORD` | status、notable、strength |
+| NE W2_3 | 4574 | ENERGY_COST_REDUCTION +0.6、MAX_ENERGY +4 | `&6渦巻く矢束` | `HONEY_BOTTLE` | status、notable、energy |
+| NE W3_3 | 4583 | ATTACK_SPEED +1、NORMAL_ATTACK_DAMAGE_INCREASE +0.9 | `&6踏み継ぐ拍子` | `FEATHER` | status、notable、agility |
+| NE W4_3 | 4592 | ACCURACY +0.8、SHOCKED_APPLY_CHANCE +0.2 | `&6電弧の矢羽` | `LIGHTNING_ROD` | status、notable、shocked |
+| NE W5_3 | 4601 | ENERGY_COST_REDUCTION +0.7、ENERGY_REGEN +1 | `&6息継ぎの矢筒` | `BAMBOO` | status、notable、energy |
+| NE GL | 4624 | ATTACK_SPEED +2、MAX_ENERGY +5 | `&b速弦の門` | `SPRUCE_FENCE_GATE` | status、gateway、agility |
+| NE GH | 4626 | ENERGY_COST_REDUCTION +0.8、NORMAL_ATTACK_DAMAGE_INCREASE +0.5 | `&b疾箭の門` | `SPRUCE_FENCE_GATE` | status、gateway、energy |
+| NE K1 | 4628 | ATTACK_SPEED +4、DEFENSE -2、NORMAL_ATTACK_DAMAGE_INCREASE +1.5 | `&c百射の代価` | `NETHER_STAR` | status、keystone、agility |
+| NE K2 | 4630 | ENERGY_COST_REDUCTION +2、MAX_HEALTH -8、SHOCKED_APPLY_CHANCE +0.3 | `&c雷走の鼓動` | `NETHER_STAR` | status、keystone、energy |
+| SW I5 | 4638 | FIRE_DAMAGE_INCREASE +0.5、FIRE_PENETRATION +0.1 | `&6赤熱の矢筈` | `CHARCOAL` | status、notable、fire |
+| SW I19 | 4652 | ICE_DAMAGE_INCREASE +0.5、ICE_PENETRATION +0.1 | `&6霜紋の矢筈` | `ICE` | status、notable、ice |
+| SW O7 | 4665 | FIRE_DAMAGE_INCREASE +0.5、MAX_MANA +7 | `&6焼成の刻印` | `CHARCOAL` | status、notable、fire |
+| SW O14 | 4672 | ACCURACY +0.7、ICE_DAMAGE_INCREASE +0.5 | `&6雪華の刻印` | `ICE` | status、notable、ice |
+| SW O21 | 4679 | FIRE_DAMAGE_INCREASE +0.3、ICE_DAMAGE_INCREASE +0.3 | `&6相克の弓床` | `CHARCOAL` | status、notable、fire |
+| SW W1_3 | 4690 | FIRE_PENETRATION +0.1、RANGED_ATTACK +1 | `&6炭火の矢尻` | `BLAZE_POWDER` | status、notable、fire |
+| SW W2_3 | 4699 | ICE_PENETRATION +0.1、MAX_MANA +6 | `&6氷柱の研石` | `PRISMARINE_SHARD` | status、notable、ice |
+| SW W3_3 | 4708 | FIRE_DAMAGE_INCREASE +0.4、SKILL_DAMAGE_INCREASE +0.5 | `&6燐光の矢羽` | `CHARCOAL` | status、notable、fire |
+| SW W4_3 | 4717 | ICE_DAMAGE_INCREASE +0.4、MANA_COST_REDUCTION +0.5 | `&6霜露の弓弦` | `ICE` | status、notable、ice |
+| SW W5_3 | 4726 | MAX_ENERGY +5、SKILL_DAMAGE_INCREASE +0.8 | `&6二色の矢立` | `BOOK` | status、notable、astral |
+| SW GL | 4749 | FIRE_DAMAGE_INCREASE +0.2、FIRE_PENETRATION +0.1 | `&b緋箭の門` | `SPRUCE_FENCE_GATE` | status、gateway、fire |
+| SW GH | 4751 | ICE_DAMAGE_INCREASE +0.2、ICE_PENETRATION +0.1 | `&b氷箭の門` | `SPRUCE_FENCE_GATE` | status、gateway、ice |
+| SW K1 | 4753 | DEFENSE -2、FIRE_DAMAGE_INCREASE +0.9、FIRE_PENETRATION +0.3 | `&c陽炎の弦契` | `NETHER_STAR` | status、keystone、fire |
+| SW K2 | 4755 | ICE_DAMAGE_INCREASE +0.9、ICE_PENETRATION +0.3、MAX_HEALTH -9 | `&c氷鏡の弦契` | `NETHER_STAR` | status、keystone、ice |
+| SE I5 | 4763 | ACCURACY +1.3、RANGED_ATTACK +1 | `&6狩場の歩測` | `SPYGLASS` | status、notable、agility |
+| SE I19 | 4777 | HEALING_INCREASE +0.8、MAX_ENERGY +4 | `&6救いの矢筒` | `GHAST_TEAR` | status、notable、health |
+| SE O7 | 4790 | MAX_ENERGY +3、NORMAL_ATTACK_DAMAGE_INCREASE +0.6 | `&6的場の心得` | `STONE_SWORD` | status、notable、strength |
+| SE O14 | 4797 | HP_REGEN +0.6、MAX_HEALTH +5 | `&6野営の包帯` | `GLOW_BERRIES` | status、notable、health |
+| SE O21 | 4804 | ACCURACY +1.1、RANGED_ATTACK +1 | `&6藪越しの射線` | `BOW` | status、notable、wind |
+| SE W1_3 | 4815 | AGILITY +1、EVASION +0.6 | `&6獣道の足運び` | `FERN` | status、notable、wind |
+| SE W2_3 | 4824 | DEXTERITY +2、RANGED_ATTACK +1 | `&6弓手の革手袋` | `BOW` | status、notable、wind |
+| SE W3_3 | 4833 | ACCURACY +0.9、NORMAL_ATTACK_DAMAGE_INCREASE +0.7 | `&6追い矢の姿勢` | `STONE_SWORD` | status、notable、strength |
+| SE W4_3 | 4842 | HEALING_INCREASE +0.6、HP_REGEN +0.4 | `&6木陰の手当` | `GHAST_TEAR` | status、notable、health |
+| SE W5_3 | 4851 | EVASION +0.4、MOVEMENT_SPEED +2 | `&6羽根の踏み台` | `SUGAR` | status、notable、wind |
+| SE GL | 4874 | ACCURACY +1、HP_REGEN +0.3 | `&b狩庭の門` | `SPRUCE_FENCE_GATE` | status、gateway、agility |
+| SE GH | 4876 | HEALING_INCREASE +0.7、MAX_HEALTH +6 | `&b野営の門` | `SPRUCE_FENCE_GATE` | status、gateway、health |
+| SE K1 | 4878 | DEFENSE -2、NORMAL_ATTACK_DAMAGE_INCREASE +2、RANGED_ATTACK +2 | `&c狩人の一張り` | `NETHER_STAR` | status、keystone、wind |
+| SE K2 | 4880 | CRITICAL_RATE -1、HEALING_INCREASE +1.8、MOVEMENT_SPEED +2 | `&c救命の矢文` | `NETHER_STAR` | status、keystone、health |
+
+### ファントムアーチャーの主要・キーストーン・道標
+
+| 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW I5 | 4888 | SKILL_DAMAGE_INCREASE +0.7、WEAKNESS_APPLY_CHANCE +0.2 | `&6影糸の初針` | `COBWEB` | status、notable、weakness |
+| NW I19 | 4902 | ACCURACY +0.8、BLINDNESS_APPLY_CHANCE +0.2 | `&6闇花の萼` | `INK_SAC` | status、notable、blindness |
+| NW O7 | 4915 | DEXTERITY +2、SKILL_DAMAGE_INCREASE +0.7 | `&6魂追いの緒` | `BOOK` | status、notable、astral |
+| NW O14 | 4922 | BLINDNESS_APPLY_CHANCE +0.1、CONDITION_DURATION_INCREASE +0.2 | `&6暗幕の縫目` | `ECHO_SHARD` | status、notable、condition |
+| NW O21 | 4929 | CRITICAL_RATE +1.2、RANGED_DEFENSE_PENETRATION_RATE +0.2 | `&6日蝕の照星` | `QUARTZ` | status、notable、offense |
+| NW W1_3 | 4940 | CONDITION_DURATION_INCREASE +0.2、WEAKNESS_APPLY_CHANCE +0.1 | `&6縫い留める影` | `ECHO_SHARD` | status、notable、condition |
+| NW W2_3 | 4949 | CRITICAL_RATE +0.7、RANGED_DEFENSE_PENETRATION_RATE +0.3 | `&6墨染の矢先` | `SPECTRAL_ARROW` | status、notable、accuracy |
+| NW W3_3 | 4958 | CONDITION_DURATION_INCREASE +0.2、SKILL_DAMAGE_INCREASE +1 | `&6霊脈の継ぎ目` | `BOOK` | status、notable、astral |
+| NW W4_3 | 4967 | RANGED_ATTACK +1、RANGED_DEFENSE_PENETRATION_RATE +0.4 | `&6影抜きの鏃` | `SPECTRAL_ARROW` | status、notable、accuracy |
+| NW W5_3 | 4976 | BLINDNESS_APPLY_CHANCE +0.2、CRITICAL_RATE +0.8 | `&6黒絹の眼帯` | `INK_SAC` | status、notable、blindness |
+| NW GL | 4999 | MAX_MANA +5、WEAKNESS_APPLY_CHANCE +0.1 | `&b影針の門` | `SPRUCE_FENCE_GATE` | status、gateway、weakness |
+| NW GH | 5001 | BLINDNESS_APPLY_CHANCE +0.1、CONDITION_DURATION_INCREASE +0.1、MAX_MANA +5 | `&b幽弦の門` | `SPRUCE_FENCE_GATE` | status、gateway、blindness |
+| NW K1 | 5003 | MAX_HEALTH -9、SKILL_DAMAGE_INCREASE +1.5、WEAKNESS_APPLY_CHANCE +0.4 | `&c黒糸の契り` | `NETHER_STAR` | status、keystone、weakness |
+| NW K2 | 5005 | CRITICAL_RATE +2、DEFENSE -2、RANGED_DEFENSE_PENETRATION_RATE +0.5 | `&c欠月の射法` | `NETHER_STAR` | status、keystone、accuracy |
+| NE I5 | 5013 | EVASION +0.3、MOVEMENT_SPEED +2 | `&6霧際の一歩` | `SUGAR` | status、notable、wind |
+| NE I19 | 5027 | EVASION +0.5、MAX_ENERGY +3 | `&6空蹴りの踵` | `FERN` | status、notable、wind |
+| NE O7 | 5040 | ACCURACY +1.1、MOVEMENT_SPEED +1 | `&6風向きの読み` | `SPYGLASS` | status、notable、agility |
+| NE O14 | 5047 | ENERGY_COST_REDUCTION +0.8、MAX_ENERGY +5 | `&6沈み込む膝` | `HONEY_BOTTLE` | status、notable、energy |
+| NE O21 | 5054 | COOLDOWN_REDUCTION +0.4、RANGED_ATTACK +1 | `&6返し足の間` | `CLOCK` | status、notable、resource |
+| NE W1_3 | 5065 | AGILITY +1、ENERGY_COST_REDUCTION +0.6 | `&6霞む足跡` | `HONEY_BOTTLE` | status、notable、energy |
+| NE W2_3 | 5074 | ACCURACY +0.8、MOVEMENT_SPEED +1 | `&6滑空の矢羽` | `SUGAR` | status、notable、wind |
+| NE W3_3 | 5083 | COOLDOWN_REDUCTION +0.6、ENERGY_COST_REDUCTION +0.5 | `&6風抜けの襟` | `CLOCK` | status、notable、resource |
+| NE W4_3 | 5092 | EVASION +0.3、NORMAL_ATTACK_DAMAGE_INCREASE +0.8 | `&6後ろ弓の構え` | `STONE_SWORD` | status、notable、strength |
+| NE W5_3 | 5101 | EVASION +0.4、MAX_MANA +7 | `&6置き影の鈴` | `FERN` | status、notable、wind |
+| NE GL | 5124 | MAX_ENERGY +6、MOVEMENT_SPEED +1 | `&b薄霧の門` | `SPRUCE_FENCE_GATE` | status、gateway、wind |
+| NE GH | 5126 | ENERGY_COST_REDUCTION +0.6、EVASION +0.5 | `&b空路の門` | `SPRUCE_FENCE_GATE` | status、gateway、wind |
+| NE K1 | 5128 | DEFENSE -2、EVASION +0.9、MOVEMENT_SPEED +3 | `&c雲渡りの誓い` | `NETHER_STAR` | status、keystone、wind |
+| NE K2 | 5130 | ENERGY_COST_REDUCTION +1.5、MAX_HEALTH -9、NORMAL_ATTACK_DAMAGE_INCREASE +1.2 | `&c無影の跳躍` | `NETHER_STAR` | status、keystone、energy |
+| SW I5 | 5138 | COOLDOWN_REDUCTION +0.7、SKILL_DAMAGE_INCREASE +0.6 | `&6残響の番え` | `CLOCK` | status、notable、resource |
+| SW I19 | 5152 | MANA_COST_REDUCTION +0.7、MAX_ENERGY +3 | `&6幻弓の弦座` | `LAPIS_LAZULI` | status、notable、mana |
+| SW O7 | 5165 | MAX_MANA +5、SKILL_DAMAGE_INCREASE +0.8 | `&6反響の矢筒` | `BOOK` | status、notable、astral |
+| SW O14 | 5172 | COOLDOWN_REDUCTION +0.5、ENERGY_COST_REDUCTION +0.5 | `&6重なる弦音` | `CLOCK` | status、notable、resource |
+| SW O21 | 5179 | ACCURACY +0.9、MANA_COST_REDUCTION +0.6 | `&6幻奏の終止` | `LAPIS_LAZULI` | status、notable、mana |
+| SW W1_3 | 5190 | ENERGY_COST_REDUCTION +0.6、MAX_MANA +6 | `&6写し身の手甲` | `HONEY_BOTTLE` | status、notable、energy |
+| SW W2_3 | 5199 | COOLDOWN_REDUCTION +0.6、MP_REGEN +1 | `&6迷音の調律` | `CLOCK` | status、notable、resource |
+| SW W3_3 | 5208 | DEXTERITY +2、SKILL_DAMAGE_INCREASE +0.9 | `&6霊射の間奏` | `BOOK` | status、notable、astral |
+| SW W4_3 | 5217 | MANA_COST_REDUCTION +0.8、SKILL_DAMAGE_INCREASE +0.4 | `&6二重の弓影` | `LAPIS_LAZULI` | status、notable、mana |
+| SW W5_3 | 5226 | ENERGY_COST_REDUCTION +0.6、ENERGY_REGEN +1 | `&6絶えぬ残響` | `HONEY_BOTTLE` | status、notable、energy |
+| SW GL | 5249 | COOLDOWN_REDUCTION +0.5、MAX_ENERGY +4 | `&b反響の門` | `SPRUCE_FENCE_GATE` | status、gateway、resource |
+| SW GH | 5251 | MANA_COST_REDUCTION +0.5、SKILL_DAMAGE_INCREASE +0.7 | `&b幻奏の門` | `SPRUCE_FENCE_GATE` | status、gateway、astral |
+| SW K1 | 5253 | COOLDOWN_REDUCTION +1.5、DEFENSE -2、SKILL_DAMAGE_INCREASE +1.5 | `&c無窮の輪唱` | `NETHER_STAR` | status、keystone、resource |
+| SW K2 | 5255 | ENERGY_COST_REDUCTION +1.5、MANA_COST_REDUCTION +1.5、MAX_HEALTH -10 | `&c幻身の弦契` | `NETHER_STAR` | status、keystone、mana |
+| SE I5 | 5263 | ACCURACY +1.4、RANGED_ATTACK +1 | `&6宵待ちの弓` | `BOW` | status、notable、wind |
+| SE I19 | 5277 | HEALING_INCREASE +0.8、MAX_HEALTH +4 | `&6夜営の薬筒` | `GHAST_TEAR` | status、notable、health |
+| SE O7 | 5290 | HP_REGEN +0.5、MAX_ENERGY +4 | `&6夜番の焚火` | `GLOW_BERRIES` | status、notable、health |
+| SE O14 | 5297 | ACCURACY +1、HEALING_INCREASE +0.7 | `&6見張りの合図` | `SPYGLASS` | status、notable、agility |
+| SE O21 | 5304 | DEXTERITY +1、RANGED_ATTACK +1 | `&6静夜の射場` | `BOW` | status、notable、wind |
+| SE W1_3 | 5315 | AGILITY +1、MAX_ENERGY +2、NORMAL_ATTACK_DAMAGE_INCREASE +0.8 | `&6無音の矢羽` | `STONE_SWORD` | status、notable、strength |
+| SE W2_3 | 5324 | NORMAL_ATTACK_DAMAGE_INCREASE +0.6、RANGED_ATTACK +1 | `&6宵空の矢雨` | `BOW` | status、notable、wind |
+| SE W3_3 | 5333 | ACCURACY +0.9、EVASION +0.4 | `&6伏射の腕当` | `FERN` | status、notable、wind |
+| SE W4_3 | 5342 | MAX_MANA +6、NORMAL_ATTACK_DAMAGE_INCREASE +1 | `&6星影の待伏せ` | `STONE_SWORD` | status、notable、strength |
+| SE W5_3 | 5351 | ACCURACY +0.8、ENERGY_REGEN +1 | `&6遊撃の矢籠` | `BAMBOO` | status、notable、energy |
+| SE GL | 5374 | ACCURACY +0.9、MAX_ENERGY +4 | `&b宵弓の門` | `SPRUCE_FENCE_GATE` | status、gateway、agility |
+| SE GH | 5376 | HEALING_INCREASE +0.6、HP_REGEN +0.5 | `&b夜警の門` | `SPRUCE_FENCE_GATE` | status、gateway、health |
+| SE K1 | 5378 | EVASION -0.8、NORMAL_ATTACK_DAMAGE_INCREASE +2、RANGED_ATTACK +2 | `&c群影の狩猟` | `NETHER_STAR` | status、keystone、strength |
+| SE K2 | 5380 | EVASION +0.7、HEALING_INCREASE +1.5、SKILL_DAMAGE_INCREASE -1 | `&c宵守の備え` | `NETHER_STAR` | status、keystone、health |
+
+### ウィザードの主要・キーストーン・道標
+
+| 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW I5 | 5388 | CAST_TIME_REDUCTION +0.6、MAGIC_ATTACK +1 | `&6導晶の焦点` | `BLAZE_ROD` | status、notable、astral |
+| NW I19 | 5402 | MAGIC_DEFENSE_PENETRATION_RATE +0.3、SKILL_DAMAGE_INCREASE +0.5 | `&6結晶弾の稜` | `AMETHYST_SHARD` | status、notable、intelligence |
+| NW O7 | 5415 | ACCURACY +0.8、SKILL_DAMAGE_INCREASE +0.7 | `&6導光の杖座` | `BOOK` | status、notable、astral |
+| NW O14 | 5422 | MANA_COST_REDUCTION +0.5、MP_REGEN +1 | `&6微光の魔墨` | `PRISMARINE_CRYSTALS` | status、notable、azure |
+| NW O21 | 5429 | MAGIC_ATTACK +1、MAX_MANA +5 | `&6射出の焦距` | `BLAZE_ROD` | status、notable、astral |
+| NW W1_3 | 5440 | CAST_TIME_REDUCTION +0.7、MP_REGEN +1 | `&6魔導師の筆先` | `WRITABLE_BOOK` | status、notable、mana |
+| NW W2_3 | 5449 | MAX_MANA +6、SKILL_DAMAGE_INCREASE +0.8 | `&6複屈折の珠` | `BOOK` | status、notable、astral |
+| NW W3_3 | 5458 | INTELLIGENCE +2、MAGIC_ATTACK +1 | `&6青硝子の杖環` | `BLAZE_ROD` | status、notable、astral |
+| NW W4_3 | 5467 | ACCURACY +0.7、MANA_COST_REDUCTION +0.8 | `&6波紋の読法` | `LAPIS_LAZULI` | status、notable、mana |
+| NW W5_3 | 5476 | CAST_TIME_REDUCTION +0.5、MAGIC_DEFENSE_PENETRATION_RATE +0.3 | `&6透晶の印面` | `AMETHYST_SHARD` | status、notable、intelligence |
+| NW GL | 5499 | CAST_TIME_REDUCTION +0.4、MAX_MANA +7 | `&b導光の門` | `WARPED_FENCE_GATE` | status、gateway、mana |
+| NW GH | 5501 | MAGIC_DEFENSE_PENETRATION_RATE +0.3、SKILL_DAMAGE_INCREASE +0.6 | `&b晶窓の門` | `WARPED_FENCE_GATE` | status、gateway、intelligence |
+| NW K1 | 5503 | MAGIC_DEFENSE_PENETRATION_RATE +0.6、MAX_HEALTH -8、SKILL_DAMAGE_INCREASE +1.6 | `&c無垢の屈折` | `NETHER_STAR` | status、keystone、intelligence |
+| NW K2 | 5505 | CAST_TIME_REDUCTION +1.5、DEFENSE -2、MAGIC_ATTACK +2 | `&c底なしの硯` | `NETHER_STAR` | status、keystone、mana |
+| NE I5 | 5513 | FIRE_DAMAGE_INCREASE +0.8、FIRE_PENETRATION +0.2 | `&6炉心の三角晶` | `CHARCOAL` | status、notable、fire |
+| NE I19 | 5527 | ICE_DAMAGE_INCREASE +0.8、ICE_PENETRATION +0.2 | `&6霜花の三角晶` | `ICE` | status、notable、ice |
+| NE O7 | 5540 | FIRE_DAMAGE_INCREASE +0.7、SKILL_DAMAGE_INCREASE +0.5 | `&6熱線の焦面` | `CHARCOAL` | status、notable、fire |
+| NE O14 | 5547 | ICE_DAMAGE_INCREASE +0.7、MP_REGEN +1 | `&6氷線の焦面` | `ICE` | status、notable、ice |
+| NE O21 | 5554 | CAST_TIME_REDUCTION +0.5、LIGHTNING_DAMAGE_INCREASE +0.7 | `&6雷線の焦面` | `LIGHTNING_ROD` | status、notable、lightning |
+| NE W1_3 | 5565 | LIGHTNING_DAMAGE_INCREASE +0.8、LIGHTNING_PENETRATION +0.2 | `&6放電の三角晶` | `LIGHTNING_ROD` | status、notable、lightning |
+| NE W2_3 | 5574 | FIRE_PENETRATION +0.2、MAX_MANA +5 | `&6赤熱の分光器` | `BLAZE_POWDER` | status、notable、fire |
+| NE W3_3 | 5583 | ICE_PENETRATION +0.2、MAX_ENERGY +3 | `&6凍雲の分光器` | `PRISMARINE_SHARD` | status、notable、ice |
+| NE W4_3 | 5592 | ACCURACY +0.8、LIGHTNING_PENETRATION +0.2 | `&6青雷の分光器` | `COPPER_INGOT` | status、notable、lightning |
+| NE W5_3 | 5601 | FIRE_DAMAGE_INCREASE +0.3、ICE_DAMAGE_INCREASE +0.3、LIGHTNING_DAMAGE_INCREASE +0.3 | `&6三稜の集束環` | `CHARCOAL` | status、notable、fire |
+| NE GL | 5624 | FIRE_DAMAGE_INCREASE +0.2、ICE_DAMAGE_INCREASE +0.2、LIGHTNING_DAMAGE_INCREASE +0.2 | `&b三光の門` | `WARPED_FENCE_GATE` | status、gateway、fire |
+| NE GH | 5626 | FIRE_PENETRATION +0.1、ICE_PENETRATION +0.1、LIGHTNING_PENETRATION +0.1 | `&b三稜の門` | `WARPED_FENCE_GATE` | status、gateway、fire |
+| NE K1 | 5628 | DEFENSE -2、FIRE_DAMAGE_INCREASE +1、ICE_DAMAGE_INCREASE +1、LIGHTNING_DAMAGE_INCREASE +1 | `&c三相の共振` | `NETHER_STAR` | status、keystone、fire |
+| NE K2 | 5630 | FIRE_PENETRATION +0.2、ICE_PENETRATION +0.2、LIGHTNING_PENETRATION +0.2、MAX_HEALTH -10 | `&c三稜の逆光` | `NETHER_STAR` | status、keystone、fire |
+| SW I5 | 5638 | CAST_TIME_REDUCTION +0.7、SKILL_DAMAGE_INCREASE +0.8 | `&6重詠の初句` | `BOOK` | status、notable、astral |
+| SW I19 | 5652 | MAGIC_ATTACK +1、MAGIC_DEFENSE_PENETRATION_RATE +0.3 | `&6螺旋の杖芯` | `AMETHYST_SHARD` | status、notable、intelligence |
+| SW O7 | 5665 | MAX_MANA +10、MP_REGEN +1 | `&6魔力溜めの器` | `AMETHYST_SHARD` | status、notable、azure |
+| SW O14 | 5672 | CAST_TIME_REDUCTION +0.6、SKILL_DAMAGE_INCREASE +0.5 | `&6深層の余白` | `WRITABLE_BOOK` | status、notable、mana |
+| SW O21 | 5679 | MAGIC_ATTACK +1、MAX_MANA +9 | `&6結句の魔環` | `BLAZE_ROD` | status、notable、astral |
+| SW W1_3 | 5690 | MAX_MANA +8、SKILL_DAMAGE_INCREASE +0.6 | `&6星墨の写本` | `AMETHYST_SHARD` | status、notable、azure |
+| SW W2_3 | 5699 | CAST_TIME_REDUCTION +0.9、MANA_COST_REDUCTION +0.5 | `&6詠唱の句点` | `WRITABLE_BOOK` | status、notable、mana |
+| SW W3_3 | 5708 | ACCURACY +0.8、MAGIC_DEFENSE_PENETRATION_RATE +0.4 | `&6魔槍の照準` | `AMETHYST_SHARD` | status、notable、intelligence |
+| SW W4_3 | 5717 | INTELLIGENCE +3、MAGIC_ATTACK +1 | `&6重層の頁` | `BLAZE_ROD` | status、notable、astral |
+| SW W5_3 | 5726 | MAX_MANA +7、SKILL_DAMAGE_INCREASE +1 | `&6交差する光条` | `BOOK` | status、notable、astral |
+| SW GL | 5749 | CAST_TIME_REDUCTION +0.5、MAX_MANA +8 | `&b重詠の門` | `WARPED_FENCE_GATE` | status、gateway、azure |
+| SW GH | 5751 | MAGIC_DEFENSE_PENETRATION_RATE +0.3、SKILL_DAMAGE_INCREASE +0.7 | `&b魔槍の門` | `WARPED_FENCE_GATE` | status、gateway、intelligence |
+| SW K1 | 5753 | CAST_TIME_REDUCTION +1.3、MAX_HEALTH -12、MAX_MANA +15 | `&c双声の詠唱` | `NETHER_STAR` | status、keystone、mana |
+| SW K2 | 5755 | DEFENSE -2、MAGIC_DEFENSE_PENETRATION_RATE +0.6、SKILL_DAMAGE_INCREASE +2 | `&c深奥の放出` | `NETHER_STAR` | status、keystone、astral |
+| SE I5 | 5763 | HEALING_INCREASE +0.8、MAX_HEALTH +3、MP_REGEN +1 | `&6結晶の手当` | `GHAST_TEAR` | status、notable、health |
+| SE I19 | 5777 | MANA_COST_REDUCTION +0.7、MAX_MANA +6 | `&6還流の泉脈` | `LAPIS_LAZULI` | status、notable、mana |
+| SE O7 | 5790 | BUFF_DURATION_INCREASE +1、MAX_HEALTH +4 | `&6滴る晶鐘` | `GLOWSTONE_DUST` | status、notable、light |
+| SE O14 | 5797 | CAST_TIME_REDUCTION +0.5、HEALING_INCREASE +0.6 | `&6結び直す術糸` | `WRITABLE_BOOK` | status、notable、mana |
+| SE O21 | 5804 | HEALING_INCREASE +0.7、MAX_MANA +5 | `&6静養の敷布` | `GHAST_TEAR` | status、notable、health |
+| SE W1_3 | 5815 | HEALING_INCREASE +0.5、HP_REGEN +0.5 | `&6青露の小瓶` | `GLOW_BERRIES` | status、notable、health |
+| SE W2_3 | 5824 | BUFF_DURATION_INCREASE +0.8、CAST_TIME_REDUCTION +0.4 | `&6余韻の詠句` | `GLOWSTONE_DUST` | status、notable、light |
+| SE W3_3 | 5833 | MAX_MANA +7、MAX_SHIELD +4 | `&6水晶の薄衣` | `SHIELD` | status、notable、shield |
+| SE W4_3 | 5842 | BUFF_DURATION_INCREASE +0.6、MP_REGEN +1 | `&6呼応する水面` | `PRISMARINE_CRYSTALS` | status、notable、azure |
+| SE W5_3 | 5851 | HP_REGEN +0.3、MANA_COST_REDUCTION +0.8 | `&6魔素の貯水槽` | `LAPIS_LAZULI` | status、notable、mana |
+| SE GL | 5874 | BUFF_DURATION_INCREASE +0.8、HP_REGEN +0.4 | `&b還流の門` | `WARPED_FENCE_GATE` | status、gateway、light |
+| SE GH | 5876 | MANA_COST_REDUCTION +0.6、MP_REGEN +1 | `&b晶泉の門` | `WARPED_FENCE_GATE` | status、gateway、mana |
+| SE K1 | 5878 | BUFF_DURATION_INCREASE +2、HEALING_INCREASE +1.5、MAGIC_ATTACK -1 | `&c還命の誓詞` | `NETHER_STAR` | status、keystone、health |
+| SE K2 | 5880 | DEFENSE -2、MANA_COST_REDUCTION +1.5、MP_REGEN +2 | `&c尽きぬ湧泉` | `NETHER_STAR` | status、keystone、azure |
+
+### アークメイジの主要・キーストーン・道標
+
+| 位置 | nodeId | 効果（FLAT） | 表示名 | アイコン | タグ |
+|---|---|---|---|---|---|
+| NW I5 | 5888 | MAGIC_ATTACK +1、NONE_DAMAGE_INCREASE +0.4 | `&6星条の照準` | `QUARTZ` | status、notable、starlight |
+| NW I19 | 5902 | ACCURACY +0.5、MAGIC_DEFENSE_PENETRATION_RATE +0.3、SKILL_DAMAGE_INCREASE +0.7 | `&6星槍の尖端` | `AMETHYST_SHARD` | status、notable、intelligence |
+| NW O7 | 5915 | MAGIC_DEFENSE_PENETRATION_RATE +0.3、MAX_ENERGY +5 | `&6重力井の縁` | `AMETHYST_SHARD` | status、notable、intelligence |
+| NW O14 | 5922 | ACCURACY +0.9、MAGIC_ATTACK +1 | `&6恒星の焦点` | `BLAZE_ROD` | status、notable、astral |
+| NW O21 | 5929 | NONE_DAMAGE_INCREASE +0.4、SKILL_DAMAGE_INCREASE +0.7 | `&6星座の結線` | `QUARTZ` | status、notable、starlight |
+| NW W1_3 | 5940 | CAST_TIME_REDUCTION +0.6、MAX_MANA +6 | `&6天球の軸受` | `WRITABLE_BOOK` | status、notable、mana |
+| NW W2_3 | 5949 | NONE_DAMAGE_INCREASE +0.3、SKILL_DAMAGE_INCREASE +0.9 | `&6流星の星図` | `BOOK` | status、notable、astral |
+| NW W3_3 | 5958 | ACCURACY +1.2、INTELLIGENCE +2 | `&6軌道の計算尺` | `SPYGLASS` | status、notable、agility |
+| NW W4_3 | 5967 | MAGIC_DEFENSE_PENETRATION_RATE +0.2、NONE_DAMAGE_INCREASE +0.4 | `&6光条の刻み目` | `QUARTZ` | status、notable、starlight |
+| NW W5_3 | 5976 | CAST_TIME_REDUCTION +0.5、SKILL_DAMAGE_INCREASE +1 | `&6星弾の射表` | `BOOK` | status、notable、astral |
+| NW GL | 5999 | ACCURACY +0.7、NONE_DAMAGE_INCREASE +0.3 | `&b星槍の門` | `WARPED_FENCE_GATE` | status、gateway、starlight |
+| NW GH | 6001 | CAST_TIME_REDUCTION +0.7、SKILL_DAMAGE_INCREASE +0.5 | `&b天球の門` | `WARPED_FENCE_GATE` | status、gateway、mana |
+| NW K1 | 6003 | MAGIC_ATTACK +2、MAX_HEALTH -10、NONE_DAMAGE_INCREASE +0.7 | `&c天墜の観測` | `NETHER_STAR` | status、keystone、starlight |
+| NW K2 | 6005 | DEFENSE -2、MAGIC_DEFENSE_PENETRATION_RATE +0.5、SKILL_DAMAGE_INCREASE +1.8 | `&c星核の放射` | `NETHER_STAR` | status、keystone、intelligence |
+| NE I5 | 6013 | CONDITION_DURATION_INCREASE +0.2、COOLDOWN_REDUCTION +0.6 | `&6縛陣の結び目` | `ECHO_SHARD` | status、notable、condition |
+| NE I19 | 6027 | COOLDOWN_REDUCTION +0.7、MAX_MANA +7 | `&6静止の円周` | `CLOCK` | status、notable、resource |
+| NE O7 | 6040 | MAGIC_DEFENSE_PENETRATION_RATE +0.2、SKILL_DAMAGE_INCREASE +0.8 | `&6折返しの円弧` | `BOOK` | status、notable、astral |
+| NE O14 | 6047 | ACCURACY +0.8、MANA_COST_REDUCTION +0.6 | `&6歩幅の観測` | `LAPIS_LAZULI` | status、notable、mana |
+| NE O21 | 6054 | COOLDOWN_REDUCTION +0.5、SKILL_DAMAGE_INCREASE +0.5 | `&6退路の封印` | `CLOCK` | status、notable、resource |
+| NE W1_3 | 6065 | CONDITION_DURATION_INCREASE +0.1、SKILL_DAMAGE_INCREASE +0.7 | `&6引力の鎖環` | `BOOK` | status、notable、astral |
+| NE W2_3 | 6074 | ACCURACY +0.7、COOLDOWN_REDUCTION +0.6 | `&6押し波の刻線` | `CLOCK` | status、notable、resource |
+| NE W3_3 | 6083 | MANA_COST_REDUCTION +0.7、MAX_MANA +5 | `&6捕縛の目盛` | `LAPIS_LAZULI` | status、notable、mana |
+| NE W4_3 | 6092 | CONDITION_DURATION_INCREASE +0.1、MP_REGEN +1 | `&6留め針の陣紋` | `ECHO_SHARD` | status、notable、condition |
+| NE W5_3 | 6101 | COOLDOWN_REDUCTION +0.6、MAX_ENERGY +3 | `&6閉環の鍵` | `CLOCK` | status、notable、resource |
+| NE GL | 6124 | CONDITION_DURATION_INCREASE +0.1、MAX_MANA +5 | `&b縛鎖の門` | `WARPED_FENCE_GATE` | status、gateway、condition |
+| NE GH | 6126 | COOLDOWN_REDUCTION +0.4、MANA_COST_REDUCTION +0.5 | `&b閉環の門` | `WARPED_FENCE_GATE` | status、gateway、resource |
+| NE K1 | 6128 | CONDITION_DURATION_INCREASE +0.3、COOLDOWN_REDUCTION +1.3、MAX_HEALTH -10 | `&c時縛の約定` | `NETHER_STAR` | status、keystone、condition |
+| NE K2 | 6130 | DEFENSE -2、MANA_COST_REDUCTION +1.3、SKILL_DAMAGE_INCREASE +1.5 | `&c引力の反転` | `NETHER_STAR` | status、keystone、astral |
+| SW I5 | 6138 | HEALING_INCREASE +0.6、SUPPORT_POWER +2 | `&6慈星の灯皿` | `BELL` | status、notable、light |
+| SW I19 | 6152 | CAST_TIME_REDUCTION +0.4、HEALING_INCREASE +0.8 | `&6澄明の水盤` | `GHAST_TEAR` | status、notable、health |
+| SW O7 | 6165 | BUFF_DURATION_INCREASE +1、MAX_MANA +6 | `&6守夜の祈祷` | `GLOWSTONE_DUST` | status、notable、light |
+| SW O14 | 6172 | HEALING_INCREASE +0.8、HP_REGEN +0.4 | `&6星辰の薬杯` | `GHAST_TEAR` | status、notable、health |
+| SW O21 | 6179 | BUFF_DURATION_INCREASE +0.8、SUPPORT_POWER +1 | `&6巡礼の結び` | `BELL` | status、notable、light |
+| SW W1_3 | 6190 | MANA_COST_REDUCTION +0.5、SUPPORT_POWER +1 | `&6施療の陣筆` | `BELL` | status、notable、light |
+| SW W2_3 | 6199 | BUFF_DURATION_INCREASE +0.6、HEALING_INCREASE +0.7 | `&6治癒の光輪` | `GHAST_TEAR` | status、notable、health |
+| SW W3_3 | 6208 | MAX_ENERGY +4、SUPPORT_POWER +2 | `&6活泉の陣紋` | `BELL` | status、notable、light |
+| SW W4_3 | 6217 | BUFF_DURATION_INCREASE +0.9、MP_REGEN +1 | `&6香炉の残り火` | `GLOWSTONE_DUST` | status、notable、light |
+| SW W5_3 | 6226 | CAST_TIME_REDUCTION +0.6、SUPPORT_POWER +1 | `&6清めの水鏡` | `BELL` | status、notable、light |
+| SW GL | 6249 | MP_REGEN +1、SUPPORT_POWER +2 | `&b慈雨の門` | `WARPED_FENCE_GATE` | status、gateway、light |
+| SW GH | 6251 | BUFF_DURATION_INCREASE +0.7、MANA_COST_REDUCTION +0.7 | `&b泉灯の門` | `WARPED_FENCE_GATE` | status、gateway、light |
+| SW K1 | 6253 | HEALING_INCREASE +1.4、MAGIC_ATTACK -2、SUPPORT_POWER +4 | `&c慈雨の奉献` | `NETHER_STAR` | status、keystone、light |
+| SW K2 | 6255 | BUFF_DURATION_INCREASE +2、HEALING_INCREASE +0.8、MAX_HEALTH -10 | `&c白燈の誓願` | `NETHER_STAR` | status、keystone、light |
+| SE I5 | 6263 | DAMAGE_REDUCTION_RATE +0.3、MAX_SHIELD +3 | `&6守星の台座` | `SHIELD` | status、notable、shield |
+| SE I19 | 6277 | MAX_SHIELD +2、SHIELD_RECHARGE_REDUCTION +0.3 | `&6星盾の継手` | `PRISMARINE_CRYSTALS` | status、notable、shield |
+| SE O7 | 6290 | DEFENSE +1、KNOCKBACK_RESISTANCE +1.5 | `&6結界の外縁` | `IRON_BOOTS` | status、notable、durability |
+| SE O14 | 6297 | MAX_SHIELD +3、SHIELD_RECHARGE_REDUCTION +0.2 | `&6金環の盾架` | `SHIELD` | status、notable、shield |
+| SE O21 | 6304 | BUFF_DURATION_INCREASE +0.7、DAMAGE_REDUCTION_RATE +0.3 | `&6夜明けの護符` | `IRON_BLOCK` | status、notable、defense |
+| SE W1_3 | 6315 | KNOCKBACK_RESISTANCE +1、RANGED_DEFENSE +1 | `&6避雷の外郭` | `SHIELD` | status、notable、defense |
+| SE W2_3 | 6324 | DAMAGE_REDUCTION_RATE +0.3、MAX_HEALTH +5 | `&6防陣の杭` | `IRON_BLOCK` | status、notable、defense |
+| SE W3_3 | 6333 | MAGIC_DEFENSE +1、MAX_SHIELD +3 | `&6星環の胸板` | `SHIELD` | status、notable、shield |
+| SE W4_3 | 6342 | BUFF_DURATION_INCREASE +0.9、DAMAGE_REDUCTION_RATE +0.2 | `&6反照の鏡面` | `GLOWSTONE_DUST` | status、notable、light |
+| SE W5_3 | 6351 | MAX_MANA +7、SHIELD_RECHARGE_REDUCTION +0.3 | `&6盾座の留金` | `PRISMARINE_CRYSTALS` | status、notable、shield |
+| SE GL | 6374 | MAX_MANA +5、MAX_SHIELD +4 | `&b盾座の門` | `WARPED_FENCE_GATE` | status、gateway、shield |
+| SE GH | 6376 | DAMAGE_REDUCTION_RATE +0.3、MAX_HEALTH +7 | `&b金環の門` | `WARPED_FENCE_GATE` | status、gateway、defense |
+| SE K1 | 6378 | DAMAGE_REDUCTION_RATE +0.7、MAGIC_ATTACK -2、MAX_SHIELD +6 | `&c天幕の結界` | `NETHER_STAR` | status、keystone、shield |
+| SE K2 | 6380 | KNOCKBACK_RESISTANCE +2、SHIELD_RECHARGE_REDUCTION +0.5、SKILL_DAMAGE_INCREASE -2 | `&c不落の星城` | `NETHER_STAR` | status、keystone、shield |

@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4587",
+  "name": "&d暖気の星脈",
+  "icon": "HONEY_BOTTLE",
+  "tags": [
+    "status",
+    "energy"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MAX_ENERGY",
+      "modifierType": "FLAT",
+      "value": 8
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

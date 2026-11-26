@@ -1,0 +1,1580 @@
+{
+  "note": "メイジ領域の正規座標(u,v)・接続・スロット割り当て。x=sx*u, z=sz*v。aG3L/aG3H は同じ象限の冒険者道標。SK1/SK2 はスキルを割り当てた象限だけ配置する。",
+  "slotOrder": [
+    "EL",
+    "IL1",
+    "IL2",
+    "IL3",
+    "IL4",
+    "IL5",
+    "EH",
+    "IH1",
+    "IH2",
+    "IH3",
+    "IH4",
+    "IH5",
+    "NI",
+    "SL",
+    "SM",
+    "SH",
+    "WL0",
+    "WL1",
+    "WL2",
+    "WL3",
+    "WL4",
+    "WL5",
+    "WM0",
+    "WM1",
+    "WM2",
+    "WM3",
+    "WM4",
+    "WM5",
+    "WH0",
+    "WH1",
+    "WH2",
+    "WH3",
+    "WH4",
+    "WH5",
+    "O0",
+    "O1",
+    "O2",
+    "O3",
+    "O4",
+    "O5",
+    "O6",
+    "O7",
+    "O8",
+    "O9",
+    "O10",
+    "O11",
+    "O12",
+    "O13",
+    "O14",
+    "XL",
+    "XH",
+    "YL",
+    "YH",
+    "KS1",
+    "KS2",
+    "KY",
+    "GL1",
+    "GL2",
+    "GH1",
+    "GH2"
+  ],
+  "coords": {
+    "EL": [
+      22.0,
+      3.1
+    ],
+    "IL1": [
+      22.8,
+      5.7
+    ],
+    "IL2": [
+      22.1,
+      8.0
+    ],
+    "IL3": [
+      21.1,
+      10.3
+    ],
+    "IL4": [
+      19.9,
+      12.5
+    ],
+    "IL5": [
+      18.5,
+      14.5
+    ],
+    "EH": [
+      3.1,
+      22.0
+    ],
+    "IH1": [
+      5.7,
+      22.8
+    ],
+    "IH2": [
+      8.0,
+      22.1
+    ],
+    "IH3": [
+      10.3,
+      21.1
+    ],
+    "IH4": [
+      12.5,
+      19.9
+    ],
+    "IH5": [
+      14.5,
+      18.5
+    ],
+    "NI": [
+      17.0,
+      17.0
+    ],
+    "SL": [
+      23.8,
+      8.7
+    ],
+    "SM": [
+      18.5,
+      18.5
+    ],
+    "SH": [
+      8.7,
+      23.8
+    ],
+    "WL0": [
+      25.5,
+      9.3
+    ],
+    "WL1": [
+      27.1,
+      8.0
+    ],
+    "WL2": [
+      28.9,
+      8.7
+    ],
+    "WL3": [
+      29.3,
+      10.7
+    ],
+    "WL4": [
+      27.7,
+      12.0
+    ],
+    "WL5": [
+      25.9,
+      11.3
+    ],
+    "WM0": [
+      20.0,
+      20.0
+    ],
+    "WM1": [
+      21.9,
+      19.5
+    ],
+    "WM2": [
+      23.3,
+      20.9
+    ],
+    "WM3": [
+      22.8,
+      22.8
+    ],
+    "WM4": [
+      20.9,
+      23.3
+    ],
+    "WM5": [
+      19.5,
+      21.9
+    ],
+    "WH0": [
+      9.3,
+      25.5
+    ],
+    "WH1": [
+      8.0,
+      27.1
+    ],
+    "WH2": [
+      8.7,
+      28.9
+    ],
+    "WH3": [
+      10.7,
+      29.3
+    ],
+    "WH4": [
+      12.0,
+      27.7
+    ],
+    "WH5": [
+      11.3,
+      25.9
+    ],
+    "O0": [
+      34.3,
+      4.2
+    ],
+    "O1": [
+      33.8,
+      7.4
+    ],
+    "O2": [
+      32.9,
+      10.6
+    ],
+    "O3": [
+      31.8,
+      13.7
+    ],
+    "O4": [
+      30.3,
+      16.6
+    ],
+    "O5": [
+      28.6,
+      19.4
+    ],
+    "O6": [
+      26.7,
+      22.0
+    ],
+    "O7": [
+      24.5,
+      24.5
+    ],
+    "O8": [
+      22.0,
+      26.7
+    ],
+    "O9": [
+      19.4,
+      28.6
+    ],
+    "O10": [
+      16.6,
+      30.3
+    ],
+    "O11": [
+      13.7,
+      31.8
+    ],
+    "O12": [
+      10.6,
+      32.9
+    ],
+    "O13": [
+      7.4,
+      33.8
+    ],
+    "O14": [
+      4.2,
+      34.3
+    ],
+    "XL": [
+      29.8,
+      12.8
+    ],
+    "XH": [
+      12.8,
+      29.8
+    ],
+    "YL": [
+      26.0,
+      20.1
+    ],
+    "YH": [
+      20.1,
+      26.0
+    ],
+    "KS1": [
+      26.1,
+      26.1
+    ],
+    "KS2": [
+      27.6,
+      27.6
+    ],
+    "KY": [
+      29.3,
+      29.3
+    ],
+    "GL1": [
+      36.8,
+      3.9
+    ],
+    "GL2": [
+      39.2,
+      3.7
+    ],
+    "GH1": [
+      3.9,
+      36.8
+    ],
+    "GH2": [
+      3.7,
+      39.2
+    ],
+    "SK1": [
+      32.8,
+      18.0
+    ],
+    "SK2": [
+      18.0,
+      32.8
+    ]
+  },
+  "edges": [
+    [
+      "aG3L",
+      "EL"
+    ],
+    [
+      "EL",
+      "IL1"
+    ],
+    [
+      "IL1",
+      "IL2"
+    ],
+    [
+      "IL2",
+      "IL3"
+    ],
+    [
+      "IL3",
+      "IL4"
+    ],
+    [
+      "IL4",
+      "IL5"
+    ],
+    [
+      "IL5",
+      "NI"
+    ],
+    [
+      "aG3H",
+      "EH"
+    ],
+    [
+      "EH",
+      "IH1"
+    ],
+    [
+      "IH1",
+      "IH2"
+    ],
+    [
+      "IH2",
+      "IH3"
+    ],
+    [
+      "IH3",
+      "IH4"
+    ],
+    [
+      "IH4",
+      "IH5"
+    ],
+    [
+      "IH5",
+      "NI"
+    ],
+    [
+      "WL0",
+      "WL1"
+    ],
+    [
+      "WL1",
+      "WL2"
+    ],
+    [
+      "WL2",
+      "WL3"
+    ],
+    [
+      "WL3",
+      "WL4"
+    ],
+    [
+      "WL4",
+      "WL5"
+    ],
+    [
+      "WL5",
+      "WL0"
+    ],
+    [
+      "WM0",
+      "WM1"
+    ],
+    [
+      "WM1",
+      "WM2"
+    ],
+    [
+      "WM2",
+      "WM3"
+    ],
+    [
+      "WM3",
+      "WM4"
+    ],
+    [
+      "WM4",
+      "WM5"
+    ],
+    [
+      "WM5",
+      "WM0"
+    ],
+    [
+      "WH0",
+      "WH1"
+    ],
+    [
+      "WH1",
+      "WH2"
+    ],
+    [
+      "WH2",
+      "WH3"
+    ],
+    [
+      "WH3",
+      "WH4"
+    ],
+    [
+      "WH4",
+      "WH5"
+    ],
+    [
+      "WH5",
+      "WH0"
+    ],
+    [
+      "IL2",
+      "SL"
+    ],
+    [
+      "SL",
+      "WL0"
+    ],
+    [
+      "IH2",
+      "SH"
+    ],
+    [
+      "SH",
+      "WH0"
+    ],
+    [
+      "NI",
+      "SM"
+    ],
+    [
+      "SM",
+      "WM0"
+    ],
+    [
+      "O0",
+      "O1"
+    ],
+    [
+      "O1",
+      "O2"
+    ],
+    [
+      "O2",
+      "O3"
+    ],
+    [
+      "O3",
+      "O4"
+    ],
+    [
+      "O4",
+      "O5"
+    ],
+    [
+      "O5",
+      "O6"
+    ],
+    [
+      "O6",
+      "O7"
+    ],
+    [
+      "O7",
+      "O8"
+    ],
+    [
+      "O8",
+      "O9"
+    ],
+    [
+      "O9",
+      "O10"
+    ],
+    [
+      "O10",
+      "O11"
+    ],
+    [
+      "O11",
+      "O12"
+    ],
+    [
+      "O12",
+      "O13"
+    ],
+    [
+      "O13",
+      "O14"
+    ],
+    [
+      "O7",
+      "KS1"
+    ],
+    [
+      "KS1",
+      "KS2"
+    ],
+    [
+      "KS2",
+      "KY"
+    ],
+    [
+      "O0",
+      "GL1"
+    ],
+    [
+      "GL1",
+      "GL2"
+    ],
+    [
+      "O14",
+      "GH1"
+    ],
+    [
+      "GH1",
+      "GH2"
+    ],
+    [
+      "WL3",
+      "O2"
+    ],
+    [
+      "WL4",
+      "XL"
+    ],
+    [
+      "XL",
+      "O3"
+    ],
+    [
+      "WM3",
+      "O7"
+    ],
+    [
+      "WM2",
+      "YL"
+    ],
+    [
+      "YL",
+      "O5"
+    ],
+    [
+      "WM4",
+      "YH"
+    ],
+    [
+      "YH",
+      "O9"
+    ],
+    [
+      "WH3",
+      "O12"
+    ],
+    [
+      "WH4",
+      "XH"
+    ],
+    [
+      "XH",
+      "O11"
+    ],
+    [
+      "O4",
+      "SK1"
+    ],
+    [
+      "O10",
+      "SK2"
+    ]
+  ],
+  "quadrants": {
+    "NW": {
+      "sx": -1,
+      "sz": -1,
+      "firstId": 3141,
+      "adventurerGate": {
+        "aG3L": "2560",
+        "aG3H": "2570"
+      },
+      "skills": {
+        "SK1": "1354"
+      },
+      "road": "残火の道",
+      "theme": "炎・攻撃"
+    },
+    "NE": {
+      "sx": 1,
+      "sz": -1,
+      "firstId": 3201,
+      "adventurerGate": {
+        "aG3L": "2590",
+        "aG3H": "2600"
+      },
+      "skills": {
+        "SK1": "1348"
+      },
+      "road": "走雷の道",
+      "theme": "雷・速詠"
+    },
+    "SW": {
+      "sx": -1,
+      "sz": 1,
+      "firstId": 3261,
+      "adventurerGate": {
+        "aG3L": "2620",
+        "aG3H": "2630"
+      },
+      "skills": {
+        "SK1": "1347"
+      },
+      "road": "星筆の道",
+      "theme": "魔導・知力・詠唱"
+    },
+    "SE": {
+      "sx": 1,
+      "sz": 1,
+      "firstId": 3321,
+      "adventurerGate": {
+        "aG3L": "2650",
+        "aG3H": "2660"
+      },
+      "skills": {
+        "SK1": "1351",
+        "SK2": "1349"
+      },
+      "road": "霜壁の道",
+      "theme": "氷・防御"
+    }
+  },
+  "assign": {
+    "NW": {
+      "EL": "fireD",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "CAST",
+      "IL4": "ATK1",
+      "IL5": "DEF1",
+      "EH": "fireP",
+      "IH1": "ENG3",
+      "IH2": "MDEF1",
+      "IH3": "MAG",
+      "IH4": "MP5",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "fireD",
+      "SM": "CAST",
+      "SH": "fireP",
+      "WL0": "fireD",
+      "WL1": "MAG",
+      "WL2": "MANA",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "CAST",
+      "WM0": "CAST",
+      "WM1": "MANA",
+      "WM2": "INT",
+      "WM3": "N3",
+      "WM4": "MP5",
+      "WM5": "fireP",
+      "WH0": "fireP",
+      "WH1": "AGI1",
+      "WH2": "MAG",
+      "WH3": "N4",
+      "WH4": "ENG3",
+      "WH5": "fireD",
+      "O0": "HP5",
+      "O1": "fireD",
+      "O2": "ACC05",
+      "O3": "MP5",
+      "O4": "N5",
+      "O5": "CAST",
+      "O6": "MAG",
+      "O7": "VIT1",
+      "O8": "MANA",
+      "O9": "fireP",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "INT",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "MAG",
+      "XH": "MANA",
+      "YL": "VIT1",
+      "YH": "MP5",
+      "KS1": "fireD",
+      "KS2": "CAST",
+      "KY": "K",
+      "GL1": "ENG3",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    },
+    "NE": {
+      "EL": "lightningD",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "CAST",
+      "IL4": "ATK1",
+      "IL5": "DEF1",
+      "EH": "lightningP",
+      "IH1": "ENG3",
+      "IH2": "MDEF1",
+      "IH3": "MAG",
+      "IH4": "MP5",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "lightningD",
+      "SM": "CAST",
+      "SH": "lightningP",
+      "WL0": "lightningD",
+      "WL1": "MAG",
+      "WL2": "MANA",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "CAST",
+      "WM0": "CAST",
+      "WM1": "MANA",
+      "WM2": "INT",
+      "WM3": "N3",
+      "WM4": "MP5",
+      "WM5": "lightningP",
+      "WH0": "lightningP",
+      "WH1": "AGI1",
+      "WH2": "MAG",
+      "WH3": "N4",
+      "WH4": "ENG3",
+      "WH5": "lightningD",
+      "O0": "HP5",
+      "O1": "lightningD",
+      "O2": "ACC05",
+      "O3": "MP5",
+      "O4": "N5",
+      "O5": "CAST",
+      "O6": "MAG",
+      "O7": "VIT1",
+      "O8": "MANA",
+      "O9": "lightningP",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "INT",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "MAG",
+      "XH": "MANA",
+      "YL": "VIT1",
+      "YH": "MP5",
+      "KS1": "lightningD",
+      "KS2": "CAST",
+      "KY": "K",
+      "GL1": "ENG3",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    },
+    "SW": {
+      "EL": "CAST",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "MP5",
+      "IL4": "ATK1",
+      "IL5": "DEF1",
+      "EH": "MANA",
+      "IH1": "ENG3",
+      "IH2": "MDEF1",
+      "IH3": "MAG",
+      "IH4": "MDEF1",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "CAST",
+      "SM": "MP5",
+      "SH": "MANA",
+      "WL0": "CAST",
+      "WL1": "MAG",
+      "WL2": "SKILL",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "ACC05",
+      "WM0": "MP5",
+      "WM1": "SKILL",
+      "WM2": "INT",
+      "WM3": "N3",
+      "WM4": "CAST",
+      "WM5": "MANA",
+      "WH0": "MANA",
+      "WH1": "INT",
+      "WH2": "MAG",
+      "WH3": "N4",
+      "WH4": "ENG3",
+      "WH5": "CAST",
+      "O0": "HP5",
+      "O1": "CAST",
+      "O2": "ACC05",
+      "O3": "AGI1",
+      "O4": "N5",
+      "O5": "MP5",
+      "O6": "MAG",
+      "O7": "VIT1",
+      "O8": "SKILL",
+      "O9": "MANA",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "INT",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "MAG",
+      "XH": "SKILL",
+      "YL": "VIT1",
+      "YH": "VIT1",
+      "KS1": "CAST",
+      "KS2": "CR05",
+      "KY": "K",
+      "GL1": "ENG3",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    },
+    "SE": {
+      "EL": "iceD",
+      "IL1": "HP5",
+      "IL2": "ACC05",
+      "IL3": "CAST",
+      "IL4": "ATK1",
+      "IL5": "DEF1",
+      "EH": "iceP",
+      "IH1": "ENG3",
+      "IH2": "MDEF1",
+      "IH3": "MAG",
+      "IH4": "MP5",
+      "IH5": "AGI1",
+      "NI": "N1",
+      "SL": "iceD",
+      "SM": "CAST",
+      "SH": "iceP",
+      "WL0": "iceD",
+      "WL1": "MAG",
+      "WL2": "MANA",
+      "WL3": "N2",
+      "WL4": "HP5",
+      "WL5": "CAST",
+      "WM0": "CAST",
+      "WM1": "MANA",
+      "WM2": "INT",
+      "WM3": "N3",
+      "WM4": "MP5",
+      "WM5": "iceP",
+      "WH0": "iceP",
+      "WH1": "AGI1",
+      "WH2": "MAG",
+      "WH3": "N4",
+      "WH4": "ENG3",
+      "WH5": "iceD",
+      "O0": "HP5",
+      "O1": "iceD",
+      "O2": "ACC05",
+      "O3": "MP5",
+      "O4": "N5",
+      "O5": "CAST",
+      "O6": "MAG",
+      "O7": "VIT1",
+      "O8": "MANA",
+      "O9": "iceP",
+      "O10": "N6",
+      "O11": "MDEF1",
+      "O12": "INT",
+      "O13": "ENG3",
+      "O14": "DEF1",
+      "XL": "MAG",
+      "XH": "MANA",
+      "YL": "VIT1",
+      "YH": "MP5",
+      "KS1": "iceD",
+      "KS2": "CAST",
+      "KY": "K",
+      "GL1": "ENG3",
+      "GL2": "G",
+      "GH1": "HP5",
+      "GH2": "G"
+    }
+  },
+  "smallPackages": {
+    "fireD": {
+      "FIRE_DAMAGE_INCREASE": 0.2
+    },
+    "HP5": {
+      "MAX_HEALTH": 5
+    },
+    "ACC05": {
+      "ACCURACY": 0.5
+    },
+    "CAST": {
+      "CAST_TIME_REDUCTION": 0.2
+    },
+    "MP5": {
+      "MAX_MANA": 5
+    },
+    "DEF1": {
+      "DEFENSE": 1
+    },
+    "fireP": {
+      "FIRE_PENETRATION": 0.1
+    },
+    "ENG3": {
+      "MAX_ENERGY": 3
+    },
+    "MDEF1": {
+      "MAGIC_DEFENSE": 1
+    },
+    "MAG": {
+      "MAGIC_ATTACK": 1
+    },
+    "AGI1": {
+      "AGILITY": 1
+    },
+    "MANA": {
+      "MANA_COST_REDUCTION": 0.2
+    },
+    "INT": {
+      "INTELLIGENCE": 1
+    },
+    "VIT1": {
+      "VITALITY": 1
+    },
+    "lightningD": {
+      "LIGHTNING_DAMAGE_INCREASE": 0.2
+    },
+    "lightningP": {
+      "LIGHTNING_PENETRATION": 0.1
+    },
+    "SKILL": {
+      "SKILL_DAMAGE_INCREASE": 0.5
+    },
+    "iceD": {
+      "ICE_DAMAGE_INCREASE": 0.2
+    },
+    "iceP": {
+      "ICE_PENETRATION": 0.1
+    },
+    "ATK1": {
+      "ATTACK": 1
+    },
+    "CR05": {
+      "CRITICAL_RATE": 0.5
+    }
+  },
+  "specialEffects": {
+    "NW": {
+      "N1": {
+        "FIRE_DAMAGE_INCREASE": 0.3,
+        "MAX_MANA": 3
+      },
+      "N2": {
+        "FIRE_PENETRATION": 0.2,
+        "ACCURACY": 0.2
+      },
+      "N3": {
+        "FIRE_DAMAGE_INCREASE": 0.3,
+        "MAGIC_ATTACK": 1
+      },
+      "N4": {
+        "CAST_TIME_REDUCTION": 0.3,
+        "FIRE_DAMAGE_INCREASE": 0.2
+      },
+      "N5": {
+        "FIRE_PENETRATION": 0.3,
+        "FIRE_RESISTANCE": 1
+      },
+      "N6": {
+        "FIRE_RESISTANCE": 1,
+        "MANA_COST_REDUCTION": 0.2
+      },
+      "K": {
+        "FIRE_DAMAGE_INCREASE": 1,
+        "FIRE_PENETRATION": 0.3,
+        "MAX_HEALTH": -10
+      },
+      "G": {
+        "FIRE_PENETRATION": 0.1,
+        "MAX_MANA": 3
+      }
+    },
+    "NE": {
+      "N1": {
+        "LIGHTNING_DAMAGE_INCREASE": 0.3,
+        "MAX_MANA": 3
+      },
+      "N2": {
+        "LIGHTNING_PENETRATION": 0.2,
+        "ACCURACY": 0.2
+      },
+      "N3": {
+        "LIGHTNING_DAMAGE_INCREASE": 0.3,
+        "MAGIC_ATTACK": 1
+      },
+      "N4": {
+        "CAST_TIME_REDUCTION": 0.5,
+        "LIGHTNING_DAMAGE_INCREASE": 0.2
+      },
+      "N5": {
+        "LIGHTNING_PENETRATION": 0.3,
+        "LIGHTNING_RESISTANCE": 1
+      },
+      "N6": {
+        "LIGHTNING_RESISTANCE": 1,
+        "MANA_COST_REDUCTION": 0.2
+      },
+      "K": {
+        "LIGHTNING_DAMAGE_INCREASE": 1,
+        "LIGHTNING_PENETRATION": 0.3,
+        "MAX_HEALTH": -10
+      },
+      "G": {
+        "LIGHTNING_PENETRATION": 0.1,
+        "MAX_MANA": 3
+      }
+    },
+    "SW": {
+      "N1": {
+        "INTELLIGENCE": 1,
+        "MAX_MANA": 3
+      },
+      "N2": {
+        "MANA_COST_REDUCTION": 0.3,
+        "MAGIC_ATTACK": 1
+      },
+      "N3": {
+        "CAST_TIME_REDUCTION": 0.5,
+        "SKILL_DAMAGE_INCREASE": 0.3
+      },
+      "N4": {
+        "MP_REGEN": 1,
+        "CAST_TIME_REDUCTION": 0.2
+      },
+      "N5": {
+        "MAGIC_ATTACK": 1,
+        "SKILL_DAMAGE_INCREASE": 0.4
+      },
+      "N6": {
+        "MAX_MANA": 4,
+        "MAGIC_DEFENSE": 1
+      },
+      "K": {
+        "CAST_TIME_REDUCTION": 1,
+        "MAGIC_ATTACK": 2,
+        "MAX_HEALTH": -10
+      },
+      "G": {
+        "CAST_TIME_REDUCTION": 0.2,
+        "MAX_MANA": 3
+      }
+    },
+    "SE": {
+      "N1": {
+        "ICE_DAMAGE_INCREASE": 0.3,
+        "MAX_MANA": 3
+      },
+      "N2": {
+        "ICE_PENETRATION": 0.2,
+        "ACCURACY": 0.2
+      },
+      "N3": {
+        "ICE_DAMAGE_INCREASE": 0.3,
+        "MAGIC_ATTACK": 1
+      },
+      "N4": {
+        "MAGIC_DEFENSE": 1,
+        "ICE_DAMAGE_INCREASE": 0.2
+      },
+      "N5": {
+        "ICE_PENETRATION": 0.3,
+        "ICE_RESISTANCE": 1
+      },
+      "N6": {
+        "ICE_RESISTANCE": 1,
+        "MANA_COST_REDUCTION": 0.2
+      },
+      "K": {
+        "ICE_DAMAGE_INCREASE": 1,
+        "ICE_PENETRATION": 0.3,
+        "MOVEMENT_SPEED": -2
+      },
+      "G": {
+        "ICE_PENETRATION": 0.1,
+        "MAX_MANA": 3
+      }
+    }
+  },
+  "smallDisplays": {
+    "fireD": [
+      "&d燠火の星脈",
+      "CHARCOAL",
+      [
+        "status",
+        "offense",
+        "fire"
+      ]
+    ],
+    "HP5": [
+      "&d灯芯の星脈",
+      "RED_CANDLE",
+      [
+        "status",
+        "resource",
+        "health"
+      ]
+    ],
+    "ACC05": [
+      "&d明鏡の星環",
+      "SPYGLASS",
+      [
+        "status",
+        "offense",
+        "agility"
+      ]
+    ],
+    "CAST": [
+      "&d早筆の星脈",
+      "WRITABLE_BOOK",
+      [
+        "status",
+        "intelligence",
+        "mana"
+      ]
+    ],
+    "MP5": [
+      "&d湧水の星脈",
+      "LIGHT_BLUE_DYE",
+      [
+        "status",
+        "resource",
+        "mana"
+      ]
+    ],
+    "DEF1": [
+      "&d玄岩の星脈",
+      "OBSIDIAN",
+      [
+        "status",
+        "defense",
+        "durability",
+        "stone"
+      ]
+    ],
+    "fireP": [
+      "&d燠火穿ちの星脈",
+      "BLAZE_POWDER",
+      [
+        "status",
+        "offense",
+        "fire"
+      ]
+    ],
+    "ENG3": [
+      "&d微風の星脈",
+      "STRING",
+      [
+        "status",
+        "resource",
+        "energy"
+      ]
+    ],
+    "MDEF1": [
+      "&d星衣の星脈",
+      "ENCHANTED_GOLDEN_APPLE",
+      [
+        "status",
+        "defense",
+        "astral"
+      ]
+    ],
+    "MAG": [
+      "&d魔導の星脈",
+      "BLAZE_ROD",
+      [
+        "status",
+        "offense",
+        "astral"
+      ]
+    ],
+    "AGI1": [
+      "&d風渡りの星脈",
+      "FEATHER",
+      [
+        "status",
+        "primary",
+        "agility",
+        "wind"
+      ]
+    ],
+    "MANA": [
+      "&d墨滴の星脈",
+      "INK_SAC",
+      [
+        "status",
+        "resource",
+        "mana"
+      ]
+    ],
+    "INT": [
+      "&d星詠みの星脈",
+      "ENCHANTED_BOOK",
+      [
+        "status",
+        "primary",
+        "intelligence",
+        "astral"
+      ]
+    ],
+    "VIT1": [
+      "&d大樹の星脈",
+      "OAK_SAPLING",
+      [
+        "status",
+        "primary",
+        "durability"
+      ]
+    ],
+    "lightningD": [
+      "&d電光の星脈",
+      "LIGHTNING_ROD",
+      [
+        "status",
+        "offense",
+        "lightning"
+      ]
+    ],
+    "lightningP": [
+      "&d電光穿ちの星脈",
+      "COPPER_INGOT",
+      [
+        "status",
+        "offense",
+        "lightning"
+      ]
+    ],
+    "SKILL": [
+      "&d術理の星脈",
+      "BOOK",
+      [
+        "status",
+        "offense",
+        "intelligence",
+        "astral"
+      ]
+    ],
+    "iceD": [
+      "&d薄氷の星脈",
+      "ICE",
+      [
+        "status",
+        "offense",
+        "ice"
+      ]
+    ],
+    "iceP": [
+      "&d薄氷穿ちの星脈",
+      "PRISMARINE_SHARD",
+      [
+        "status",
+        "offense",
+        "ice"
+      ]
+    ],
+    "ATK1": [
+      "&d暁刃の星脈",
+      "IRON_SWORD",
+      [
+        "status",
+        "offense"
+      ]
+    ],
+    "CR05": [
+      "&d会心の星環",
+      "QUARTZ",
+      [
+        "status",
+        "offense"
+      ]
+    ]
+  },
+  "specialDisplays": {
+    "NW": {
+      "N1": [
+        "火種拾い",
+        "FIRE_CHARGE",
+        [
+          "fire",
+          "element"
+        ]
+      ],
+      "N2": [
+        "赤熱の文様",
+        "CHARCOAL",
+        [
+          "fire",
+          "element"
+        ]
+      ],
+      "N3": [
+        "燃えさしの杖",
+        "BLAZE_POWDER",
+        [
+          "fire",
+          "element"
+        ]
+      ],
+      "N4": [
+        "焔の綴り",
+        "MAGMA_CREAM",
+        [
+          "fire",
+          "element"
+        ]
+      ],
+      "N5": [
+        "余燼の輪",
+        "CAMPFIRE",
+        [
+          "fire",
+          "element"
+        ]
+      ],
+      "N6": [
+        "炭火の瞑想",
+        "BLAZE_ROD",
+        [
+          "fire",
+          "element"
+        ]
+      ],
+      "K": [
+        "焼命の炉",
+        "LAVA_BUCKET",
+        [
+          "fire",
+          "element"
+        ]
+      ],
+      "G": [
+        "残火の道標",
+        "RED_BANNER",
+        [
+          "fire",
+          "element"
+        ]
+      ]
+    },
+    "NE": {
+      "N1": [
+        "導雷の印",
+        "LIGHTNING_ROD",
+        [
+          "lightning",
+          "element"
+        ]
+      ],
+      "N2": [
+        "銅線の術式",
+        "COPPER_INGOT",
+        [
+          "lightning",
+          "element"
+        ]
+      ],
+      "N3": [
+        "閃光の杖",
+        "GLOWSTONE_DUST",
+        [
+          "lightning",
+          "element"
+        ]
+      ],
+      "N4": [
+        "瞬刻の詠唱",
+        "CLOCK",
+        [
+          "lightning",
+          "element"
+        ]
+      ],
+      "N5": [
+        "雷光の輪",
+        "GLOWSTONE",
+        [
+          "lightning",
+          "element"
+        ]
+      ],
+      "N6": [
+        "帯電の瞑想",
+        "END_ROD",
+        [
+          "lightning",
+          "element"
+        ]
+      ],
+      "K": [
+        "奔雷の契り",
+        "COPPER_BLOCK",
+        [
+          "lightning",
+          "element"
+        ]
+      ],
+      "G": [
+        "走雷の道標",
+        "YELLOW_BANNER",
+        [
+          "lightning",
+          "element"
+        ]
+      ]
+    },
+    "SW": {
+      "N1": [
+        "星図の読解",
+        "BOOK",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ],
+      "N2": [
+        "余白の術式",
+        "PAPER",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ],
+      "N3": [
+        "二重筆記",
+        "WRITABLE_BOOK",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ],
+      "N4": [
+        "流れる魔墨",
+        "INK_SAC",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ],
+      "N5": [
+        "術式の推敲",
+        "ENCHANTED_BOOK",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ],
+      "N6": [
+        "静夜の書見",
+        "LANTERN",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ],
+      "K": [
+        "身を削る魔筆",
+        "FEATHER",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ],
+      "G": [
+        "星筆の道標",
+        "PURPLE_BANNER",
+        [
+          "intelligence",
+          "mana"
+        ]
+      ]
+    },
+    "SE": {
+      "N1": [
+        "霜花の印",
+        "SNOWBALL",
+        [
+          "ice",
+          "element"
+        ]
+      ],
+      "N2": [
+        "氷晶の文様",
+        "ICE",
+        [
+          "ice",
+          "element"
+        ]
+      ],
+      "N3": [
+        "薄明の氷杖",
+        "PACKED_ICE",
+        [
+          "ice",
+          "element"
+        ]
+      ],
+      "N4": [
+        "氷衣の詠唱",
+        "BLUE_ICE",
+        [
+          "ice",
+          "element"
+        ]
+      ],
+      "N5": [
+        "凍土の輪",
+        "SNOW_BLOCK",
+        [
+          "ice",
+          "element"
+        ]
+      ],
+      "N6": [
+        "雪間の瞑想",
+        "POWDER_SNOW_BUCKET",
+        [
+          "ice",
+          "element"
+        ]
+      ],
+      "K": [
+        "銀氷の繭",
+        "PRISMARINE_CRYSTALS",
+        [
+          "ice",
+          "element"
+        ]
+      ],
+      "G": [
+        "霜壁の道標",
+        "LIGHT_BLUE_BANNER",
+        [
+          "ice",
+          "element"
+        ]
+      ]
+    }
+  }
+}
