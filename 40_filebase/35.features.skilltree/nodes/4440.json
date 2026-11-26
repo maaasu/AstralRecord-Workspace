@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4440",
+  "name": "&6雷管の鏃",
+  "icon": "COPPER_INGOT",
+  "tags": [
+    "status",
+    "notable",
+    "lightning"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "LIGHTNING_PENETRATION",
+      "modifierType": "FLAT",
+      "value": 0.4
+    },
+    {
+      "type": "status",
+      "status": "LIGHTNING_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.8
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

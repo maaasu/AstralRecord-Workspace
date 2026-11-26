@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6351",
+  "name": "&6盾座の留金",
+  "icon": "PRISMARINE_CRYSTALS",
+  "tags": [
+    "status",
+    "notable",
+    "shield"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "SHIELD_RECHARGE_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.3
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 7
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

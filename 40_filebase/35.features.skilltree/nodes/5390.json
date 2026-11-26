@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5390",
+  "name": "&d澄滴の星脈",
+  "icon": "LAPIS_LAZULI",
+  "tags": [
+    "status",
+    "mana"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MANA_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.3
+    }
+  ],
+  "unlockCondition": {
+    "classId": "wizard"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6217",
+  "name": "&6香炉の残り火",
+  "icon": "GLOWSTONE_DUST",
+  "tags": [
+    "status",
+    "notable",
+    "light"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "BUFF_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.9
+    },
+    {
+      "type": "status",
+      "status": "MP_REGEN",
+      "modifierType": "FLAT",
+      "value": 1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6083",
+  "name": "&6捕縛の目盛",
+  "icon": "LAPIS_LAZULI",
+  "tags": [
+    "status",
+    "notable",
+    "mana"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MANA_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 5
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

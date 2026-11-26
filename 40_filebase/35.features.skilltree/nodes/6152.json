@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6152",
+  "name": "&6澄明の水盤",
+  "icon": "GHAST_TEAR",
+  "tags": [
+    "status",
+    "notable",
+    "health"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "HEALING_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.8
+    },
+    {
+      "type": "status",
+      "status": "CAST_TIME_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.4
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

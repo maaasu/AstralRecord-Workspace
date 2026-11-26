@@ -1,0 +1,370 @@
+"""保存済みの定義と配置を読み、系統ごとの表示・経路・配分を検証する。"""
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_UP
+from heapq import heappop, heappush
+from itertools import combinations
+import re
+
+from astral_common import (
+    FILEBASE, ROOT_ID, STRUCTURE, TREE, WORK, check_geometry, distances, edge_pair, effect_totals, format_effects,
+    graph, read_json, read_node, report_costs, report_quadrant, require, tenths,
+)
+from generate_adventurer import JUST_DODGE_ID, QUADRANTS, SLOTS, build_adventurer
+from generate_pp import ARMS, build_pp
+from generate_tier2 import build_tier2, designs as tier2_designs, quadrant_ids
+from profession import SPECIAL, build, slot_ids
+
+
+def matches(value, rule, defs):
+    """node.v1.schema.json が使う制約を同ファイルから取得する。"""
+    if "$ref" in rule:
+        return matches(value, defs[rule["$ref"].split("/")[-1]], defs)
+    if "oneOf" in rule:
+        return sum(matches(value, option, defs) for option in rule["oneOf"]) == 1
+    if "const" in rule:
+        return value == rule["const"] and type(value) is type(rule["const"])
+    if "enum" in rule:
+        return value in rule["enum"]
+    match rule["type"]:
+        case "object":
+            props = rule["properties"]
+            return (isinstance(value, dict) and len(value) >= rule.get("minProperties", 0)
+                    and value.keys() >= set(rule.get("required", []))
+                    and (rule.get("additionalProperties", True) or value.keys() <= props.keys())
+                    and all(matches(value[k], props[k], defs) for k in props.keys() & value.keys()))
+        case "array":
+            return (isinstance(value, list) and all(matches(item, rule["items"], defs) for item in value)
+                    and (not rule.get("uniqueItems") or len(set(value)) == len(value)))
+        case "string":
+            return (isinstance(value, str) and rule.get("minLength", 0) <= len(value) <= rule.get("maxLength", len(value))
+                    and re.search(rule.get("pattern", ""), value) is not None)
+        case "integer":
+            return type(value) is int and rule["minimum"] <= value <= rule["maximum"]
+        case "number":
+            return type(value) in (int, float) and Decimal(str(value)).is_finite()
+    raise ValueError(f"未対応のスキーマ制約 {rule}")
+
+
+def load_catalogs():
+    source = (FILEBASE / "76.shared.tag/v1.tags.yml").read_text(encoding="utf-8")
+    tags = set()
+    for tag, entry in re.findall(r"^  - id: (\w+)\s*\n((?:    [^\n]*\n?)+)", source, re.M):
+        applies = re.search(r"^    appliesTo: \[([^\]]+)\]", entry, re.M)
+        if applies and "SKILLTREE_NODE" in [s.strip() for s in applies[1].split(",")]:
+            tags.add(tag)
+    source = (FILEBASE / "75.shared.status/v1.status_types.yml").read_text(encoding="utf-8").split("\nstatuses:\n")[1]
+    precision = {}
+    for key, entry in re.findall(r"^  - \{ id: (\w+),(.*)\}", source, re.M):
+        digits = re.search(r"decimalPlaces: (\d+)", entry)
+        precision[key] = int(digits[1]) if digits else 0
+    return tags, precision
+
+
+def class_parents():
+    parents = {}
+    for path in (FILEBASE / "20.features.class").glob("*.yml"):
+        source = path.read_text(encoding="utf-8")
+        cls = re.search(r"^id: (\w+)$", source, re.M)[1]
+        block = re.search(r"^unlockClassLevel:\s*\n((?:  [^\n]*\n?)+)", source, re.M)
+        parents[cls] = set(re.findall(r"^  - class: (\w+)", block[1], re.M)) if block else set()
+    return parents
+
+
+def ancestors(cls, parents, visiting=frozenset()):
+    require(cls in parents and cls not in visiting, f"職業の親参照が不正 {cls}")
+    result = {cls}
+    for parent in parents[cls]:
+        result.update(ancestors(parent, parents, visiting | {cls}))
+    return result
+
+
+def check_region(positions, edges, expected, expected_edges, anchors=()):
+    for n, point in expected.items():
+        require(positions.get(n) == point, f"設計座標と異なるノード {n}")
+    local = set(expected) | set(anchors)
+    actual = {e for e in edges if set(e) <= local and set(e).intersection(expected)}
+    require(actual == {tuple(sorted(e)) for e in expected_edges}, "領域内または入口の接続が設計と異なる")
+
+
+def check_pp(nodes, positions, edges, neighbors):
+    points, expected = build_pp()
+    pp = {n for n, node in nodes.items() if node["pointType"] == "PP"}
+    require(pp == points.keys() | {ROOT_ID} and len(pp) == 135, "PPノードの集合が異なる")
+    require(all(not nodes[n].get("unlockCondition") for n in pp), "PPに解放条件がある")
+    check_region(positions, edges, points, expected, [ROOT_ID])
+    cost = {ROOT_ID: 0}
+    queue = [(0, ROOT_ID)]
+    while queue:
+        current, n = heappop(queue)
+        if cost[n] != current:
+            continue
+        for other in neighbors[n]:
+            if other in pp:
+                total = current + nodes[other]["pointCost"]
+                if total < cost.get(other, float("inf")):
+                    cost[other] = total
+                    heappush(queue, (total, other))
+    require(sum(nodes[n]["pointCost"] for n in pp) == 132, "全取得PPが132と異なる")
+    for direction, _, _, _, _, major, _, first in ARMS:
+        end = first + 17
+        require((cost[major], cost[end]) == (5, 29), f"{direction}の最短PPが設計と異なる")
+        print(f"PP {direction}　主要 {major} は {cost[major]}PP、末端 {end} は {cost[end]}PP")
+
+
+def check_nodes(nodes, positions):
+    schema = read_json(TREE / "schemas/node.v1.schema.json")
+    tags, precision = load_catalogs()
+    classes = {}
+    for n, node in nodes.items():
+        require(matches(node, schema, schema["$defs"]) and node["nodeId"] == str(n), f"{n} がノードスキーマと不整合")
+        require(set(node["tags"]) <= tags, f"{n} に未対応のタグ")
+        cls = node.get("unlockCondition", {}).get("classId")
+        classes[n] = cls
+        if cls:
+            require(node["pointType"] == "CP" and node["pointCost"] == 1, f"{n} の職業コストが不正")
+        band = min(map(abs, positions[n])) < 26
+        require((not cls or not band) and (node["pointType"] != "PP" or band), f"{n} のPP通路配置が不正")
+        for effect in node["effects"]:
+            if effect["type"] == "status":
+                key = effect["status"]
+                require(key in precision, f"{n} に未知のステータス {key}")
+                value = Decimal(str(effect["value"]))
+                if value > 0:
+                    unit = Decimal(1).scaleb(-precision[key])
+                    require(value.quantize(unit, rounding=ROUND_HALF_UP) > 0, f"{n} の {key} が+0表示")
+    return classes
+
+
+def check_lineages(positions, edges, neighbors, classes, parents):
+    entrances = {(ROOT_ID, first) for first, _, _ in QUADRANTS.values()}
+    for a, b in edges:
+        if (classes[a] or classes[b]) and (a, b) not in entrances:
+            ax, az = positions[a]
+            bx, bz = positions[b]
+            require(min(abs(ax), abs(az), abs(bx), abs(bz)) >= 26 and ax * bx > 0 and az * bz > 0,
+                    f"{a}–{b} がPP通路を横断")
+    lineages = {c: ancestors(c, parents) for c in set(classes.values()) - {None}}
+    leaves = [c for c in lineages if not any(c in family - {child} for child, family in lineages.items())]
+    for cls in sorted(leaves):
+        visible = {n: point for n, point in positions.items() if classes[n] in lineages[cls] | {None, "adventurer"}}
+        links = [(a, b) for a, b in edges if a in visible and b in visible]
+        require(distances(ROOT_ID, neighbors, visible).keys() == visible.keys(), f"{cls} に可視経路の途切れ")
+        minimum = check_geometry(visible, links)
+        print(f"{cls}　{len(visible)}ノード・{len(links)}接続、最小距離 {minimum:.4f} ブロック")
+
+
+def check_adventurer(nodes, positions, edges, neighbors, classes):
+    definitions, points, links = build_adventurer()
+    check_region(positions, edges, points, links)
+    require(all(nodes[n] == node for n, node in definitions.items()) and classes[JUST_DODGE_ID] == "adventurer",
+            "冒険者の定義が設計と異なる")
+    for q, (first, _, _) in QUADRANTS.items():
+        ids = {s: first + i for i, (s, _, _) in enumerate(SLOTS)}
+        report_quadrant("冒険者 " + q, nodes, set(ids.values()) - {ids["K"]}, ids["K"])
+        costs = report_costs(q, ROOT_ID, neighbors, set(ids.values()), {s: ids[s] for s in ("N1","W2L","W2H","K","G3L","G3H")})
+        require([costs[s] for s in ("N1", "K", "G3L", "G3H")] == [4, 8, 9, 9], "冒険者の到達コストが不正")
+
+
+def check_professions(nodes, positions, edges, neighbors, classes, parents):
+    first_tier = {
+        "swordsman": (2661, {1202, 1203, 1204, 1352, 1361}),
+        "hunter": (2901, {1282, 1283, 1284, 1353, 1355}),
+        "mage": (3141, {1347, 1348, 1349, 1351, 1354}),
+    }
+    template = read_json(WORK / "swordsman_design.json")
+    slots_by_class = {}
+    for cls in first_tier:
+        design = read_json(WORK / f"{cls}_design.json")
+        definitions, points, links, anchors = build(cls, design)
+        if cls in first_tier:
+            first, skill_ids = first_tier[cls]
+            require(definitions.keys() == set(range(first, first + 240)) and points.keys() - definitions.keys() == skill_ids,
+                    f"{cls} の240個のIDか技能IDが異なる")
+            for key in ("slotOrder", "coords", "edges"):
+                require(design[key] == template[key], f"{cls} のひな形 {key} が異なる")
+            for i, q in enumerate(QUADRANTS):
+                layout = design["quadrants"][q]
+                require(layout["firstId"] == first + 60*i and len(design["slotOrder"]) == 60
+                        and layout["adventurerGate"] == template["quadrants"][q]["adventurerGate"],
+                        f"{cls} {q} の範囲または冒険者道標が異なる")
+        check_region(positions, edges, points, links, anchors)
+        require(set(points) == {n for n in nodes if classes[n] == cls}, f"{cls} の所属ノード集合が不正")
+        require(all(nodes[n] == node for n, node in definitions.items()), f"{cls} の定義が設計と異なる")
+        slots_by_class[cls] = {}
+        for q, layout in design["quadrants"].items():
+            ids = slot_ids(design, layout)
+            for s, n in ids.items():
+                slots_by_class[cls][q, s] = positions[n]
+            skills = layout["skills"]
+            require(all(any(e["type"] == "skill" for e in nodes[ids[s]]["effects"]) for s in skills), f"{cls} の技能が不正")
+            targets = {s: n for s, n in ids.items() if s in SPECIAL or s in skills}
+            report_quadrant(cls + " " + q, nodes, {ids[s] for s in design["slotOrder"] if s != "KY"}, ids["KY"])
+            for gate, n in layout["adventurerGate"].items():
+                report_costs(f"{cls} {q} {gate}", int(n), neighbors, set(ids.values()), targets)
+    require(first_tier.keys() <= slots_by_class.keys(), "初級職の設計ファイル不足")
+    for a, b in combinations(slots_by_class, 2):
+        if parents[a] & parents[b]:
+            left, right = slots_by_class[a], slots_by_class[b]
+            require(all(left[k] == right[k] for k in left.keys() & right.keys()), f"兄弟職 {a}・{b} のスロット座標が異なる")
+    shield = {c: effect_totals(nodes, [n for n in nodes if classes[n] == c])["SHIELD_BREAK"]
+              for c in ("hunter", "swordsman")}
+    require(4 * shield["hunter"] <= shield["swordsman"], "ハンターの破盾がソードマンの1/4を超過")
+    print(f"シールド破壊　ハンター {shield['hunter']:+g}、ソードマン {shield['swordsman']:+g}")
+
+
+def check_tier2_template(template):
+    slots = template["slotOrder"]
+    notable, keys, gates = (template[k] for k in ("notable", "keystone", "gateway"))
+    require(len(set(slots)) == len(slots) == 125 and set(slots) == template["coords"].keys(),
+            "二次職ひな形の125スロットが不正")
+    require([len(notable), len(keys), len(gates)] == [10, 2, 2]
+            and len(set(notable + keys + gates)) == 14, "二次職の役割数が不正")
+    require(template["entrances"] == {"GL2": "EL", "GH2": "EH"}, "二次職の入口が不正")
+    links = {frozenset(pair) for pair in template["edges"]}
+    rings = template["rings"]
+    require(len({frozenset(r) for r in rings}) >= 4, "二次職の輪が不足")
+    for ring in rings:
+        require(len(set(ring)) == len(ring) == 6 and all(frozenset((a, b)) in links
+                for a, b in zip(ring, ring[1:] + ring[:1])), f"六角の輪が閉じていない {ring}")
+    for slot, (u, v) in template["coords"].items():
+        require(min(u, v) >= 2.9 and u*u + v*v <= 66**2, f"{slot} が二次職の範囲外")
+
+
+def check_tier2_costs(cls, q, template, ids, skills, parent_ids, neighbors, nodes):
+    notable, keys, gates = (template[k] for k in ("notable", "keystone", "gateway"))
+    targets = {s: ids[s] for s in notable + keys + gates}
+    targets.update({s: int(s) for s in skills})
+    allowed = set(ids.values()) | {int(s) for s in skills}
+    active = set()
+    for s in skills:
+        skill_id, = [e["skillId"] for e in nodes[int(s)]["effects"] if e["type"] == "skill"]
+        source = (FILEBASE / f"30.features.skill/v1.{skill_id}.yml").read_text(encoding="utf-8")
+        if not re.search(r"^passive\s*:", source, re.M):
+            active.add(s)
+
+    early = []
+    for gate in template["entrances"]:
+        costs = report_costs(f"{cls} {q} {gate}", parent_ids[gate], neighbors, allowed, targets)
+        require(6 <= min(costs[s] for s in notable) <= 9
+                and all(18 <= costs[s] <= 32 for s in keys)
+                and all(22 <= costs[s] <= 36 for s in gates), f"{cls} {q} {gate} の到達CPが範囲外")
+        for s in skills:
+            require(costs[s] <= 30, f"{s} が30CPを超過")
+            if s in active and costs[s] <= 4:
+                early.append(f"{q}/{gate}/{s}={costs[s]}CP")
+    return early
+
+
+def tier2_main_stats():
+    source = (FILEBASE.parent / "00_docs/20_ゲームデザイン設計書/data/class_stat_remake.yml").read_text(encoding="utf-8")
+    return dict(re.findall(r"^  (\w+):\n    mainStats: \[(STRENGTH|DEXTERITY|INTELLIGENCE)\]$", source, re.M))
+
+
+def check_tier2_budget(cls, q, main, nodes, ids):
+    totals = Counter()
+    for n in ids.values():
+        for effect in nodes[n]["effects"]:
+            totals[effect["status"]] += Decimal(str(effect["value"]))
+    for stat in {"STRENGTH", "DEXTERITY", "INTELLIGENCE"} - {main}:
+        require(totals[stat] == 0, f"{cls} {q} の主能力外 {stat} が {totals[stat]}")
+    for stat, limit in [(main, Decimal("21.67")), ("ATTACK_SPEED", 20), ("MOVEMENT_SPEED", 15)]:
+        require(totals[stat] <= limit, f"{cls} {q} の {stat} が上限 {limit} を超過")
+    print(f"{cls} {q} 全125個　{main} {totals[main]:+g}、攻撃速度 {totals['ATTACK_SPEED']:+g}、"
+          f"移動速度 {totals['MOVEMENT_SPEED']:+g}")
+
+
+def check_tier2(nodes, positions, edges, neighbors, classes, parents):
+    template = read_json(WORK / "tier2_template.json")
+    check_tier2_template(template)
+    keys, gates = template["keystone"], template["gateway"]
+    expected = {"paladin": (3381, set(range(1522, 1535)) | set(range(2433, 2437))),
+                "swordmaster": (3881, set(range(2402, 2419))),
+                "sharpshooter": (4381, {2240, 2241, 2242, 2255, 2257, 2258, 2438, 2443, 2444, 2446}),
+                "phantom_archer": (4881, {2256, 2259, *range(2419, 2433), 2540}),
+                "wizard": (5381, {*range(2260, 2268), *range(2449, 2458)}),
+                "archmage": (5881, {2389, *range(2391, 2396), *range(2458, 2468)})}
+    main_stats = tier2_main_stats()
+    designs = {d["classId"]: d for d in tier2_designs()}
+    require(expected.keys() <= designs.keys(), "指定二次職の設計不足")
+    old_points = [point for n, point in positions.items() if classes[n] not in designs]
+    # 技能の前提を外す設計変更を、生成結果との照合とは独立に検出する。
+    skill_parents = {
+        (2240, 2438), (2241, 2443), (2242, 2444), (2257, 2446), (2260, 2449),
+        (2260, 2453), (2260, 2454), (2261, 2455), (2261, 2457), (2262, 2456),
+        (2263, 2450), (2263, 2452), (2267, 2451), (2389, 2458), (2392, 2462),
+        (2393, 2460), (2403, 2415),
+    }
+    reference = {}
+    for cls, design in designs.items():
+        require(cls in main_stats, f"{cls} の単一の主能力を職業設計から取得できない")
+        parent = design["parentClass"]
+        require(parents[cls] == {parent}, f"{cls} の親職がマスターと不一致")
+        parent_design = read_json(WORK / (parent + "_design.json"))
+        definitions, points, local_edges, anchors = build_tier2(design, template, parent_design)
+        skills = points.keys() - definitions.keys()
+        if cls in expected:
+            first, skill_ids = expected[cls]
+            require(definitions.keys() == set(range(first, first + 500)) and skills == skill_ids,
+                    f"{cls} の予約ID・既存技能IDが不正")
+        require(points.keys() == {n for n in nodes if classes[n] == cls}
+                and all(nodes[n] == definition for n, definition in definitions.items()), f"{cls} の定義不一致")
+        incident = {e for e in edges if e[0] in points or e[1] in points}
+        require(incident == {tuple(sorted(e)) for e in local_edges}, f"{cls} に設計外の接続")
+        check_region(positions, edges, points, local_edges, anchors)
+        prerequisites = {(int(p["parent"]), int(s)) for q in design["quadrants"].values()
+                         for s, p in q["skills"].items() if p["parent"] in q["skills"]}
+        require(prerequisites == {(a, b) for a, b in skill_parents if b in skills},
+                f"{cls} の技能間前提が不一致")
+        for parent_skill, child in prerequisites:
+            require(neighbors[child] == [parent_skill], f"{child} が親技能の終端でない")
+        for q, layout in design["quadrants"].items():
+            ids = quadrant_ids(design, template, q)
+            for s, n in ids.items():
+                point = positions[n]
+                require(point == reference.setdefault((q, s), point), f"{cls} {q} {s} の共通座標が不一致")
+                require(all((point[0]-x)**2 + (point[1]-z)**2 >= 20**2 for x, z in old_points),
+                        f"{cls} {q} {s} が既存領域から2ブロック未満")
+                roles = set(nodes[n]["tags"]) & {"notable", "keystone", "gateway"}
+                role = {k for k in ("notable", "keystone", "gateway") if s in template[k]}
+                require(roles == role, f"{n} の役割タグが不正")
+            for s in gates + keys:
+                require(len(neighbors[ids[s]]) == 1, f"{q} {s} が終端になっていない")
+            for s in keys:
+                values = [e["value"] for e in nodes[ids[s]]["effects"]]
+                require(min(values) < 0 < max(values), f"{q} {s} の長所・短所が不足")
+            check_tier2_budget(cls, q, main_stats[cls], nodes, ids)
+            regular = [n for s, n in ids.items() if s not in keys]
+            print(f"| {cls} {q} | " + " | ".join(format_effects(effect_totals(nodes, group))
+                  for group in [regular, *([ids[s]] for s in keys)]) + " |")
+            parent_ids = slot_ids(parent_design, parent_design["quadrants"][q])
+            early = check_tier2_costs(cls, q, template, ids, layout["skills"], parent_ids, neighbors, nodes)
+            require(early, f"{cls} {q} に4CP以内の能動技能がない")
+            print(f"{cls} の早期能動技能 " + "、".join(early))
+
+
+def main():
+    structure = read_json(STRUCTURE)
+    require((structure["structureId"], structure["name"], structure["rootNodeId"]) ==
+            ("astral", "星脈スキルツリー", str(ROOT_ID)), "構造の識別情報が異なる")
+    positions = {int(p["nodeId"]): (tenths(p["x"]), tenths(p["z"])) for p in structure["nodes"]}
+    require(len(positions) == len(structure["nodes"]), "配置IDが重複")
+    require(all(p["y"] == 0 for p in structure["nodes"]) and positions[ROOT_ID] == (0, 0), "中心または高さが不正")
+    edges = [edge_pair(e) for e in structure["edges"]]
+    neighbors = graph(positions, edges)
+    require(distances(ROOT_ID, neighbors, positions).keys() == positions.keys(), "rootから未到達のノードがある")
+    nodes = {n: read_node(n) for n in positions}
+    require(set(nodes) == {int(p.stem) for p in (TREE / "nodes").glob("*.json")}, "未配置のノード定義がある")
+    high_water = int(read_json(TREE / "node-id-sequence.json")["lastIssuedNodeId"])
+    require(high_water >= max(nodes), "採番の高水位が配置IDを下回る")
+    classes = check_nodes(nodes, positions)
+    print(f"星脈スキルツリー　全体 {len(nodes)}ノード・{len(edges)}接続")
+    parents = class_parents()
+    check_lineages(positions, edges, neighbors, classes, parents)
+    check_pp(nodes, positions, edges, neighbors)
+    check_adventurer(nodes, positions, edges, neighbors, classes)
+    check_professions(nodes, positions, edges, neighbors, classes, parents)
+    check_tier2(nodes, positions, edges, neighbors, classes, parents)
+
+
+if __name__ == "__main__":
+    main()

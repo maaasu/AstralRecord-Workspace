@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "3554",
+  "name": "&6押し返す腕力",
+  "icon": "PISTON",
+  "tags": [
+    "status",
+    "notable",
+    "shield"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "SHIELD_BREAK",
+      "modifierType": "FLAT",
+      "value": 0.6
+    },
+    {
+      "type": "status",
+      "status": "STRENGTH",
+      "modifierType": "FLAT",
+      "value": 2
+    }
+  ],
+  "unlockCondition": {
+    "classId": "paladin"
+  }
+}

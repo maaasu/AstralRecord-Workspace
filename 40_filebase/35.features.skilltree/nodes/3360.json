@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "3360",
+  "name": "&d早筆の星脈",
+  "icon": "WRITABLE_BOOK",
+  "tags": [
+    "status",
+    "intelligence",
+    "mana"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "CAST_TIME_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.2
+    }
+  ],
+  "unlockCondition": {
+    "classId": "mage"
+  }
+}

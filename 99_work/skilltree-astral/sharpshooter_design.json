@@ -1,0 +1,1768 @@
+{
+  "tier": 2,
+  "classId": "sharpshooter",
+  "parentClass": "hunter",
+  "firstId": 4381,
+  "packages": {
+    "mp": {
+      "name": "&b聖泉の星環",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "resource",
+        "mana",
+        "azure"
+      ],
+      "values": {
+        "MAX_MANA": 15
+      }
+    },
+    "acc": {
+      "name": "&d明鏡の星環",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "offense",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 0.5
+      }
+    },
+    "crit": {
+      "name": "&d会心の星環",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "offense"
+      ],
+      "values": {
+        "CRITICAL_RATE": 0.5
+      }
+    },
+    "dex": {
+      "name": "&d彫金の星脈",
+      "icon": "SHEARS",
+      "tags": [
+        "status",
+        "dexterity"
+      ],
+      "values": {
+        "DEXTERITY": 2
+      }
+    },
+    "agi": {
+      "name": "&d燕足の星脈",
+      "icon": "FEATHER",
+      "tags": [
+        "status",
+        "agility"
+      ],
+      "values": {
+        "AGILITY": 2
+      }
+    },
+    "en": {
+      "name": "&d暖気の星脈",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "MAX_ENERGY": 8
+      }
+    },
+    "rpen": {
+      "name": "&d通矢の星脈",
+      "icon": "SPECTRAL_ARROW",
+      "tags": [
+        "status",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.1
+      }
+    },
+    "hp": {
+      "name": "&d灯火の星脈",
+      "icon": "HEART_OF_THE_SEA",
+      "tags": [
+        "status",
+        "resource",
+        "health",
+        "starlight"
+      ],
+      "values": {
+        "MAX_HEALTH": 10
+      }
+    },
+    "mdef": {
+      "name": "&d星衣の星脈",
+      "icon": "ENCHANTED_GOLDEN_APPLE",
+      "tags": [
+        "status",
+        "defense",
+        "astral"
+      ],
+      "values": {
+        "MAGIC_DEFENSE": 1
+      }
+    },
+    "mr": {
+      "name": "&d還流の星脈",
+      "icon": "PRISMARINE_CRYSTALS",
+      "tags": [
+        "status",
+        "resource",
+        "mana",
+        "azure"
+      ],
+      "values": {
+        "MP_REGEN": 1
+      }
+    },
+    "bolt": {
+      "name": "&d電光の星脈",
+      "icon": "LIGHTNING_ROD",
+      "tags": [
+        "status",
+        "offense",
+        "lightning"
+      ],
+      "values": {
+        "LIGHTNING_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "cd": {
+      "name": "&d鋭刃の星環",
+      "icon": "FLINT",
+      "tags": [
+        "status",
+        "offense"
+      ],
+      "values": {
+        "CRITICAL_DAMAGE": 1
+      }
+    },
+    "def": {
+      "name": "&d玄岩の星脈",
+      "icon": "OBSIDIAN",
+      "tags": [
+        "status",
+        "defense",
+        "durability",
+        "stone"
+      ],
+      "values": {
+        "DEFENSE": 1
+      }
+    },
+    "hr": {
+      "name": "&d朝露の星脈",
+      "icon": "GLOW_BERRIES",
+      "tags": [
+        "status",
+        "health"
+      ],
+      "values": {
+        "HP_REGEN": 0.5
+      }
+    },
+    "lightpen": {
+      "name": "&d電光穿ちの星脈",
+      "icon": "COPPER_INGOT",
+      "tags": [
+        "status",
+        "offense",
+        "lightning"
+      ],
+      "values": {
+        "LIGHTNING_PENETRATION": 0.1
+      }
+    },
+    "starcrit": {
+      "name": "&d超星の星環",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "offense",
+        "astral"
+      ],
+      "values": {
+        "SUPER_CRITICAL_RATE": 0.1
+      }
+    },
+    "vit": {
+      "name": "&d樹皮の星脈",
+      "icon": "OAK_LOG",
+      "tags": [
+        "status",
+        "durability"
+      ],
+      "values": {
+        "VITALITY": 2
+      }
+    },
+    "er": {
+      "name": "&d息吹の星脈",
+      "icon": "BAMBOO",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_REGEN": 1
+      }
+    },
+    "shot": {
+      "name": "&d遠矢の星脈",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "offense",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1.0
+      }
+    },
+    "atk": {
+      "name": "&d暁刃の星脈",
+      "icon": "IRON_SWORD",
+      "tags": [
+        "status",
+        "offense"
+      ],
+      "values": {
+        "ATTACK": 1
+      }
+    },
+    "NW_I5": {
+      "name": "&6遠眼の照星",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 2,
+        "CRITICAL_RATE": 1
+      }
+    },
+    "NW_I19": {
+      "name": "&6風読みの矢羽",
+      "icon": "SPECTRAL_ARROW",
+      "tags": [
+        "status",
+        "notable",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.3,
+        "DEXTERITY": 2
+      }
+    },
+    "NW_W1_3": {
+      "name": "&6雷管の鏃",
+      "icon": "COPPER_INGOT",
+      "tags": [
+        "status",
+        "notable",
+        "lightning"
+      ],
+      "values": {
+        "LIGHTNING_PENETRATION": 0.4,
+        "LIGHTNING_DAMAGE_INCREASE": 0.8
+      }
+    },
+    "NW_W2_3": {
+      "name": "&6鷹目の照尺",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "notable",
+        "offense"
+      ],
+      "values": {
+        "CRITICAL_RATE": 1.2,
+        "ACCURACY": 1.4
+      }
+    },
+    "NW_W3_3": {
+      "name": "&6遠鳴りの弦",
+      "icon": "FLINT",
+      "tags": [
+        "status",
+        "notable",
+        "offense"
+      ],
+      "values": {
+        "CRITICAL_DAMAGE": 1.5,
+        "LIGHTNING_DAMAGE_INCREASE": 0.6
+      }
+    },
+    "NW_W4_3": {
+      "name": "&6鉄環の的",
+      "icon": "SPECTRAL_ARROW",
+      "tags": [
+        "status",
+        "notable",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.3,
+        "RANGED_ATTACK": 1
+      }
+    },
+    "NW_W5_3": {
+      "name": "&6星見の照門",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SUPER_CRITICAL_RATE": 0.3,
+        "CRITICAL_RATE": 0.8
+      }
+    },
+    "NW_O7": {
+      "name": "&6静射の支点",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1.5,
+        "MAX_ENERGY": 4
+      }
+    },
+    "NW_O14": {
+      "name": "&6雲間の雷光",
+      "icon": "LIGHTNING_ROD",
+      "tags": [
+        "status",
+        "notable",
+        "lightning"
+      ],
+      "values": {
+        "LIGHTNING_DAMAGE_INCREASE": 1,
+        "LIGHTNING_PENETRATION": 0.3
+      }
+    },
+    "NW_O21": {
+      "name": "&6地平の照準",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1,
+        "SUPER_CRITICAL_RATE": 0.2
+      }
+    },
+    "NW_K1": {
+      "name": "&c天頂を射る誓い",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "astral"
+      ],
+      "values": {
+        "SUPER_CRITICAL_RATE": 0.6,
+        "CRITICAL_DAMAGE": 2,
+        "MAX_HEALTH": -10
+      }
+    },
+    "NW_K2": {
+      "name": "&c遠矢の賭け",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.6,
+        "CRITICAL_RATE": 2,
+        "DEFENSE": -2
+      }
+    },
+    "NW_GL": {
+      "name": "&b鷹眼の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1.2,
+        "MAX_MANA": 6
+      }
+    },
+    "NW_GH": {
+      "name": "&b遠雷の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "lightning"
+      ],
+      "values": {
+        "LIGHTNING_PENETRATION": 0.4,
+        "LIGHTNING_DAMAGE_INCREASE": 0.7
+      }
+    },
+    "normal": {
+      "name": "&d剛撃の星脈",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "offense",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "eco": {
+      "name": "&d剣息の星脈",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.5
+      }
+    },
+    "shock": {
+      "name": "&d電荷の星脈",
+      "icon": "LIGHTNING_ROD",
+      "tags": [
+        "status",
+        "shocked"
+      ],
+      "values": {
+        "SHOCKED_APPLY_CHANCE": 0.1
+      }
+    },
+    "spd": {
+      "name": "&d早太刀の星脈",
+      "icon": "FEATHER",
+      "tags": [
+        "status",
+        "agility"
+      ],
+      "values": {
+        "ATTACK_SPEED": 2
+      }
+    },
+    "NE_I5": {
+      "name": "&6早番えの指",
+      "icon": "FEATHER",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ATTACK_SPEED": 2,
+        "MAX_ENERGY": 3
+      }
+    },
+    "NE_I19": {
+      "name": "&6静電の弦",
+      "icon": "LIGHTNING_ROD",
+      "tags": [
+        "status",
+        "notable",
+        "shocked"
+      ],
+      "values": {
+        "SHOCKED_APPLY_CHANCE": 0.2,
+        "LIGHTNING_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "NE_W1_3": {
+      "name": "&6二の矢の筈",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.7,
+        "RANGED_ATTACK": 1
+      }
+    },
+    "NE_W2_3": {
+      "name": "&6渦巻く矢束",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "notable",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.6,
+        "MAX_ENERGY": 4
+      }
+    },
+    "NE_W3_3": {
+      "name": "&6踏み継ぐ拍子",
+      "icon": "FEATHER",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ATTACK_SPEED": 1,
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.9
+      }
+    },
+    "NE_W4_3": {
+      "name": "&6電弧の矢羽",
+      "icon": "LIGHTNING_ROD",
+      "tags": [
+        "status",
+        "notable",
+        "shocked"
+      ],
+      "values": {
+        "SHOCKED_APPLY_CHANCE": 0.2,
+        "ACCURACY": 0.8
+      }
+    },
+    "NE_W5_3": {
+      "name": "&6息継ぎの矢筒",
+      "icon": "BAMBOO",
+      "tags": [
+        "status",
+        "notable",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_REGEN": 1,
+        "ENERGY_COST_REDUCTION": 0.7
+      }
+    },
+    "NE_O7": {
+      "name": "&6刻み引きの輪",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.8,
+        "AGILITY": 1
+      }
+    },
+    "NE_O14": {
+      "name": "&6銅線の弓身",
+      "icon": "LIGHTNING_ROD",
+      "tags": [
+        "status",
+        "notable",
+        "lightning"
+      ],
+      "values": {
+        "LIGHTNING_DAMAGE_INCREASE": 0.6,
+        "ATTACK_SPEED": 1
+      }
+    },
+    "NE_O21": {
+      "name": "&6返し矢の調子",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.7,
+        "ACCURACY": 0.6
+      }
+    },
+    "NE_K1": {
+      "name": "&c百射の代価",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "agility"
+      ],
+      "values": {
+        "ATTACK_SPEED": 4,
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 1.5,
+        "DEFENSE": -2
+      }
+    },
+    "NE_K2": {
+      "name": "&c雷走の鼓動",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 2,
+        "SHOCKED_APPLY_CHANCE": 0.3,
+        "MAX_HEALTH": -8
+      }
+    },
+    "NE_GL": {
+      "name": "&b速弦の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "agility"
+      ],
+      "values": {
+        "ATTACK_SPEED": 2,
+        "MAX_ENERGY": 5
+      }
+    },
+    "NE_GH": {
+      "name": "&b疾箭の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.8,
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "fire": {
+      "name": "&d燠火の星脈",
+      "icon": "CHARCOAL",
+      "tags": [
+        "status",
+        "offense",
+        "fire"
+      ],
+      "values": {
+        "FIRE_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "ice": {
+      "name": "&d薄氷の星脈",
+      "icon": "ICE",
+      "tags": [
+        "status",
+        "offense",
+        "ice"
+      ],
+      "values": {
+        "ICE_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "manaeco": {
+      "name": "&d澄滴の星脈",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.3
+      }
+    },
+    "skill": {
+      "name": "&d術理の星脈",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "offense",
+        "intelligence",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "firepen": {
+      "name": "&d燠火穿ちの星脈",
+      "icon": "BLAZE_POWDER",
+      "tags": [
+        "status",
+        "offense",
+        "fire"
+      ],
+      "values": {
+        "FIRE_PENETRATION": 0.1
+      }
+    },
+    "icepen": {
+      "name": "&d薄氷穿ちの星脈",
+      "icon": "PRISMARINE_SHARD",
+      "tags": [
+        "status",
+        "offense",
+        "ice"
+      ],
+      "values": {
+        "ICE_PENETRATION": 0.1
+      }
+    },
+    "mp5": {
+      "name": "&d湧水の星脈",
+      "icon": "LIGHT_BLUE_DYE",
+      "tags": [
+        "status",
+        "resource",
+        "mana"
+      ],
+      "values": {
+        "MAX_MANA": 5
+      }
+    },
+    "SW_I5": {
+      "name": "&6赤熱の矢筈",
+      "icon": "CHARCOAL",
+      "tags": [
+        "status",
+        "notable",
+        "fire"
+      ],
+      "values": {
+        "FIRE_DAMAGE_INCREASE": 0.5,
+        "FIRE_PENETRATION": 0.1
+      }
+    },
+    "SW_I19": {
+      "name": "&6霜紋の矢筈",
+      "icon": "ICE",
+      "tags": [
+        "status",
+        "notable",
+        "ice"
+      ],
+      "values": {
+        "ICE_DAMAGE_INCREASE": 0.5,
+        "ICE_PENETRATION": 0.1
+      }
+    },
+    "SW_W1_3": {
+      "name": "&6炭火の矢尻",
+      "icon": "BLAZE_POWDER",
+      "tags": [
+        "status",
+        "notable",
+        "fire"
+      ],
+      "values": {
+        "FIRE_PENETRATION": 0.1,
+        "RANGED_ATTACK": 1
+      }
+    },
+    "SW_W2_3": {
+      "name": "&6氷柱の研石",
+      "icon": "PRISMARINE_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "ice"
+      ],
+      "values": {
+        "ICE_PENETRATION": 0.1,
+        "MAX_MANA": 6
+      }
+    },
+    "SW_W3_3": {
+      "name": "&6燐光の矢羽",
+      "icon": "CHARCOAL",
+      "tags": [
+        "status",
+        "notable",
+        "fire"
+      ],
+      "values": {
+        "FIRE_DAMAGE_INCREASE": 0.4,
+        "SKILL_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "SW_W4_3": {
+      "name": "&6霜露の弓弦",
+      "icon": "ICE",
+      "tags": [
+        "status",
+        "notable",
+        "ice"
+      ],
+      "values": {
+        "ICE_DAMAGE_INCREASE": 0.4,
+        "MANA_COST_REDUCTION": 0.5
+      }
+    },
+    "SW_W5_3": {
+      "name": "&6二色の矢立",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.8,
+        "MAX_ENERGY": 5
+      }
+    },
+    "SW_O7": {
+      "name": "&6焼成の刻印",
+      "icon": "CHARCOAL",
+      "tags": [
+        "status",
+        "notable",
+        "fire"
+      ],
+      "values": {
+        "FIRE_DAMAGE_INCREASE": 0.5,
+        "MAX_MANA": 7
+      }
+    },
+    "SW_O14": {
+      "name": "&6雪華の刻印",
+      "icon": "ICE",
+      "tags": [
+        "status",
+        "notable",
+        "ice"
+      ],
+      "values": {
+        "ICE_DAMAGE_INCREASE": 0.5,
+        "ACCURACY": 0.7
+      }
+    },
+    "SW_O21": {
+      "name": "&6相克の弓床",
+      "icon": "CHARCOAL",
+      "tags": [
+        "status",
+        "notable",
+        "fire"
+      ],
+      "values": {
+        "FIRE_DAMAGE_INCREASE": 0.3,
+        "ICE_DAMAGE_INCREASE": 0.3
+      }
+    },
+    "SW_K1": {
+      "name": "&c陽炎の弦契",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "fire"
+      ],
+      "values": {
+        "FIRE_DAMAGE_INCREASE": 0.9,
+        "FIRE_PENETRATION": 0.3,
+        "DEFENSE": -2
+      }
+    },
+    "SW_K2": {
+      "name": "&c氷鏡の弦契",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "ice"
+      ],
+      "values": {
+        "ICE_DAMAGE_INCREASE": 0.9,
+        "ICE_PENETRATION": 0.3,
+        "MAX_HEALTH": -9
+      }
+    },
+    "SW_GL": {
+      "name": "&b緋箭の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "fire"
+      ],
+      "values": {
+        "FIRE_PENETRATION": 0.1,
+        "FIRE_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "SW_GH": {
+      "name": "&b氷箭の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "ice"
+      ],
+      "values": {
+        "ICE_PENETRATION": 0.1,
+        "ICE_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "eva": {
+      "name": "&d葉隠れの星脈",
+      "icon": "FERN",
+      "tags": [
+        "status",
+        "agility",
+        "wind"
+      ],
+      "values": {
+        "EVASION": 0.2
+      }
+    },
+    "heal": {
+      "name": "&d白露の星脈",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.5
+      }
+    },
+    "move": {
+      "name": "&d迅風の星脈",
+      "icon": "SUGAR",
+      "tags": [
+        "status",
+        "agility",
+        "wind"
+      ],
+      "values": {
+        "MOVEMENT_SPEED": 1.0
+      }
+    },
+    "hp5": {
+      "name": "&d灯芯の星脈",
+      "icon": "RED_CANDLE",
+      "tags": [
+        "status",
+        "resource",
+        "health"
+      ],
+      "values": {
+        "MAX_HEALTH": 5
+      }
+    },
+    "SE_I5": {
+      "name": "&6狩場の歩測",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1.3,
+        "RANGED_ATTACK": 1
+      }
+    },
+    "SE_I19": {
+      "name": "&6救いの矢筒",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.8,
+        "MAX_ENERGY": 4
+      }
+    },
+    "SE_W1_3": {
+      "name": "&6獣道の足運び",
+      "icon": "FERN",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "EVASION": 0.6,
+        "AGILITY": 1
+      }
+    },
+    "SE_W2_3": {
+      "name": "&6弓手の革手袋",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1,
+        "DEXTERITY": 2
+      }
+    },
+    "SE_W3_3": {
+      "name": "&6追い矢の姿勢",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.7,
+        "ACCURACY": 0.9
+      }
+    },
+    "SE_W4_3": {
+      "name": "&6木陰の手当",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.6,
+        "HP_REGEN": 0.4
+      }
+    },
+    "SE_W5_3": {
+      "name": "&6羽根の踏み台",
+      "icon": "SUGAR",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "MOVEMENT_SPEED": 2,
+        "EVASION": 0.4
+      }
+    },
+    "SE_O7": {
+      "name": "&6的場の心得",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.6,
+        "MAX_ENERGY": 3
+      }
+    },
+    "SE_O14": {
+      "name": "&6野営の包帯",
+      "icon": "GLOW_BERRIES",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HP_REGEN": 0.6,
+        "MAX_HEALTH": 5
+      }
+    },
+    "SE_O21": {
+      "name": "&6藪越しの射線",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1,
+        "ACCURACY": 1.1
+      }
+    },
+    "SE_K1": {
+      "name": "&c狩人の一張り",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 2,
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 2,
+        "DEFENSE": -2
+      }
+    },
+    "SE_K2": {
+      "name": "&c救命の矢文",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 1.8,
+        "MOVEMENT_SPEED": 2,
+        "CRITICAL_RATE": -1
+      }
+    },
+    "SE_GL": {
+      "name": "&b狩庭の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1,
+        "HP_REGEN": 0.3
+      }
+    },
+    "SE_GH": {
+      "name": "&b野営の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.7,
+        "MAX_HEALTH": 6
+      }
+    }
+  },
+  "quadrants": {
+    "NW": {
+      "road": "遠雷の道",
+      "theme": "Sniper・命中・会心・間接貫通・雷",
+      "assign": {
+        "EL": "mp",
+        "EH": "acc",
+        "I0": "crit",
+        "I1": "dex",
+        "I2": "agi",
+        "I3": "en",
+        "I4": "rpen",
+        "I5": "NW_I5",
+        "I6": "hp",
+        "I7": "mdef",
+        "I8": "mr",
+        "I9": "bolt",
+        "I10": "cd",
+        "I11": "def",
+        "I12": "hr",
+        "I13": "lightpen",
+        "I14": "starcrit",
+        "I15": "vit",
+        "I16": "mp",
+        "I17": "acc",
+        "I18": "er",
+        "I19": "NW_I19",
+        "I20": "shot",
+        "I21": "crit",
+        "I22": "dex",
+        "I23": "agi",
+        "I24": "en",
+        "O0": "rpen",
+        "O1": "mp",
+        "O2": "acc",
+        "O3": "atk",
+        "O4": "hp",
+        "O5": "mdef",
+        "O6": "mr",
+        "O7": "NW_O7",
+        "O8": "crit",
+        "O9": "dex",
+        "O10": "mp",
+        "O11": "acc",
+        "O12": "agi",
+        "O13": "en",
+        "O14": "NW_O14",
+        "O15": "rpen",
+        "O16": "bolt",
+        "O17": "cd",
+        "O18": "def",
+        "O19": "hr",
+        "O20": "lightpen",
+        "O21": "NW_O21",
+        "O22": "starcrit",
+        "O23": "vit",
+        "O24": "mp",
+        "O25": "hp",
+        "O26": "mdef",
+        "O27": "crit",
+        "O28": "dex",
+        "W1_0": "acc",
+        "W1_1": "agi",
+        "W1_2": "en",
+        "W1_3": "NW_W1_3",
+        "W1_4": "er",
+        "W1_5": "mp",
+        "S1": "mr",
+        "B1": "rpen",
+        "C1": "shot",
+        "W2_0": "acc",
+        "W2_1": "crit",
+        "W2_2": "dex",
+        "W2_3": "NW_W2_3",
+        "W2_4": "hp",
+        "W2_5": "mdef",
+        "S2": "mp",
+        "B2": "bolt",
+        "C2": "cd",
+        "W3_0": "def",
+        "W3_1": "hr",
+        "W3_2": "lightpen",
+        "W3_3": "NW_W3_3",
+        "W3_4": "starcrit",
+        "W3_5": "vit",
+        "S3": "agi",
+        "B3": "en",
+        "C3": "rpen",
+        "W4_0": "acc",
+        "W4_1": "mp",
+        "W4_2": "crit",
+        "W4_3": "NW_W4_3",
+        "W4_4": "dex",
+        "W4_5": "mr",
+        "S4": "acc",
+        "B4": "atk",
+        "C4": "hp",
+        "W5_0": "mdef",
+        "W5_1": "mp",
+        "W5_2": "agi",
+        "W5_3": "NW_W5_3",
+        "W5_4": "en",
+        "W5_5": "rpen",
+        "S5": "crit",
+        "B5": "dex",
+        "C5": "er",
+        "V1_0": "shot",
+        "V1_1": "acc",
+        "V1_2": "mp",
+        "V1_3": "bolt",
+        "V1_4": "cd",
+        "V1_5": "def",
+        "VB1": "hr",
+        "VC1": "lightpen",
+        "V2_0": "starcrit",
+        "V2_1": "vit",
+        "V2_2": "mr",
+        "V2_3": "hp",
+        "V2_4": "mdef",
+        "V2_5": "agi",
+        "VB2": "en",
+        "VC2": "rpen",
+        "GL1": "crit",
+        "GL": "NW_GL",
+        "GH1": "dex",
+        "GH": "NW_GH",
+        "K1A": "acc",
+        "K1": "NW_K1",
+        "K2A": "mp",
+        "K2": "NW_K2"
+      },
+      "skills": {
+        "2240": {
+          "parent": "I0",
+          "coords": [
+            46.2,
+            4.0
+          ],
+          "reason": "通常矢への継承を入口で覚え、長射程の貫通射撃へ進む。"
+        },
+        "2438": {
+          "parent": "2240",
+          "coords": [
+            48.6,
+            4.2
+          ],
+          "reason": "継承の心得から地平を貫く直線射撃へつなぐ。"
+        }
+      }
+    },
+    "NE": {
+      "road": "速射の道",
+      "theme": "Rapid・通常攻撃・攻撃速度・ENG循環・感電",
+      "assign": {
+        "EL": "mp",
+        "EH": "acc",
+        "I0": "normal",
+        "I1": "dex",
+        "I2": "eco",
+        "I3": "agi",
+        "I4": "en",
+        "I5": "NE_I5",
+        "I6": "hp",
+        "I7": "mdef",
+        "I8": "er",
+        "I9": "mr",
+        "I10": "shock",
+        "I11": "bolt",
+        "I12": "def",
+        "I13": "hr",
+        "I14": "spd",
+        "I15": "vit",
+        "I16": "mp",
+        "I17": "acc",
+        "I18": "normal",
+        "I19": "NE_I19",
+        "I20": "shot",
+        "I21": "dex",
+        "I22": "eco",
+        "I23": "agi",
+        "I24": "en",
+        "O0": "mp",
+        "O1": "atk",
+        "O2": "hp",
+        "O3": "mdef",
+        "O4": "acc",
+        "O5": "normal",
+        "O6": "er",
+        "O7": "NE_O7",
+        "O8": "mr",
+        "O9": "shock",
+        "O10": "dex",
+        "O11": "eco",
+        "O12": "mp",
+        "O13": "agi",
+        "O14": "NE_O14",
+        "O15": "en",
+        "O16": "bolt",
+        "O17": "def",
+        "O18": "hr",
+        "O19": "spd",
+        "O20": "vit",
+        "O21": "NE_O21",
+        "O22": "acc",
+        "O23": "normal",
+        "O24": "mp",
+        "O25": "hp",
+        "O26": "mdef",
+        "O27": "dex",
+        "O28": "eco",
+        "W1_0": "acc",
+        "W1_1": "agi",
+        "W1_2": "en",
+        "W1_3": "NE_W1_3",
+        "W1_4": "er",
+        "W1_5": "mp",
+        "S1": "mr",
+        "B1": "normal",
+        "C1": "shock",
+        "W2_0": "shot",
+        "W2_1": "dex",
+        "W2_2": "eco",
+        "W2_3": "NE_W2_3",
+        "W2_4": "hp",
+        "W2_5": "mdef",
+        "S2": "mp",
+        "B2": "acc",
+        "C2": "normal",
+        "W3_0": "bolt",
+        "W3_1": "def",
+        "W3_2": "hr",
+        "W3_3": "NE_W3_3",
+        "W3_4": "spd",
+        "W3_5": "vit",
+        "S3": "agi",
+        "B3": "en",
+        "C3": "mp",
+        "W4_0": "dex",
+        "W4_1": "eco",
+        "W4_2": "er",
+        "W4_3": "NE_W4_3",
+        "W4_4": "mr",
+        "W4_5": "shock",
+        "S4": "acc",
+        "B4": "normal",
+        "C4": "atk",
+        "W5_0": "hp",
+        "W5_1": "mdef",
+        "W5_2": "mp",
+        "W5_3": "NE_W5_3",
+        "W5_4": "agi",
+        "W5_5": "en",
+        "S5": "dex",
+        "B5": "eco",
+        "C5": "acc",
+        "V1_0": "normal",
+        "V1_1": "shot",
+        "V1_2": "mp",
+        "V1_3": "bolt",
+        "V1_4": "def",
+        "V1_5": "hr",
+        "VB1": "spd",
+        "VC1": "vit",
+        "V2_0": "er",
+        "V2_1": "mr",
+        "V2_2": "shock",
+        "V2_3": "hp",
+        "V2_4": "mdef",
+        "V2_5": "agi",
+        "VB2": "en",
+        "VC2": "dex",
+        "GL1": "eco",
+        "GL": "NE_GL",
+        "GH1": "acc",
+        "GH": "NE_GH",
+        "K1A": "normal",
+        "K1": "NE_K1",
+        "K2A": "mp",
+        "K2": "NE_K2"
+      },
+      "skills": {
+        "2258": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "三連射の再命中によるMP・ENG回収を速射の入口に置く。"
+        },
+        "2257": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "散開する矢を複数の標的に当て、手数を生かす。"
+        },
+        "2446": {
+          "parent": "2257",
+          "coords": [
+            18.0,
+            45.3
+          ],
+          "reason": "拡散射撃から敵を渡る跳弾へ発展させる。"
+        }
+      }
+    },
+    "SW": {
+      "road": "双彩の道",
+      "theme": "属性矢・火と氷の威力・属性貫通",
+      "assign": {
+        "EL": "mp",
+        "EH": "acc",
+        "I0": "dex",
+        "I1": "agi",
+        "I2": "en",
+        "I3": "fire",
+        "I4": "hp",
+        "I5": "SW_I5",
+        "I6": "ice",
+        "I7": "manaeco",
+        "I8": "mdef",
+        "I9": "skill",
+        "I10": "mr",
+        "I11": "def",
+        "I12": "firepen",
+        "I13": "hr",
+        "I14": "icepen",
+        "I15": "vit",
+        "I16": "mp",
+        "I17": "er",
+        "I18": "mp5",
+        "I19": "SW_I19",
+        "I20": "acc",
+        "I21": "dex",
+        "I22": "agi",
+        "I23": "en",
+        "I24": "atk",
+        "O0": "fire",
+        "O1": "hp",
+        "O2": "ice",
+        "O3": "manaeco",
+        "O4": "mdef",
+        "O5": "mp",
+        "O6": "shot",
+        "O7": "SW_O7",
+        "O8": "skill",
+        "O9": "mr",
+        "O10": "acc",
+        "O11": "dex",
+        "O12": "mp",
+        "O13": "agi",
+        "O14": "SW_O14",
+        "O15": "en",
+        "O16": "def",
+        "O17": "firepen",
+        "O18": "hr",
+        "O19": "icepen",
+        "O20": "vit",
+        "O21": "SW_O21",
+        "O22": "fire",
+        "O23": "hp",
+        "O24": "ice",
+        "O25": "manaeco",
+        "O26": "mdef",
+        "O27": "skill",
+        "O28": "acc",
+        "W1_0": "dex",
+        "W1_1": "mp",
+        "W1_2": "agi",
+        "W1_3": "SW_W1_3",
+        "W1_4": "en",
+        "W1_5": "er",
+        "S1": "mp5",
+        "B1": "mr",
+        "C1": "mp",
+        "W2_0": "acc",
+        "W2_1": "dex",
+        "W2_2": "fire",
+        "W2_3": "SW_W2_3",
+        "W2_4": "hp",
+        "W2_5": "ice",
+        "S2": "manaeco",
+        "B2": "mdef",
+        "C2": "skill",
+        "W3_0": "def",
+        "W3_1": "firepen",
+        "W3_2": "hr",
+        "W3_3": "SW_W3_3",
+        "W3_4": "icepen",
+        "W3_5": "vit",
+        "S3": "agi",
+        "B3": "en",
+        "C3": "mp",
+        "W4_0": "acc",
+        "W4_1": "dex",
+        "W4_2": "mr",
+        "W4_3": "SW_W4_3",
+        "W4_4": "atk",
+        "W4_5": "fire",
+        "S4": "hp",
+        "B4": "ice",
+        "C4": "manaeco",
+        "W5_0": "mdef",
+        "W5_1": "mp",
+        "W5_2": "shot",
+        "W5_3": "SW_W5_3",
+        "W5_4": "skill",
+        "W5_5": "agi",
+        "S5": "en",
+        "B5": "acc",
+        "C5": "dex",
+        "V1_0": "er",
+        "V1_1": "mp5",
+        "V1_2": "mp",
+        "V1_3": "def",
+        "V1_4": "firepen",
+        "V1_5": "hr",
+        "VB1": "icepen",
+        "VC1": "vit",
+        "V2_0": "mr",
+        "V2_1": "fire",
+        "V2_2": "hp",
+        "V2_3": "ice",
+        "V2_4": "manaeco",
+        "V2_5": "mdef",
+        "VB2": "skill",
+        "VC2": "agi",
+        "GL1": "en",
+        "GL": "SW_GL",
+        "GH1": "acc",
+        "GH": "SW_GH",
+        "K1A": "dex",
+        "K1": "SW_K1",
+        "K2A": "mp",
+        "K2": "SW_K2"
+      },
+      "skills": {
+        "2241": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "火属性の枝で炎上を付与する最初の矢を得る。"
+        },
+        "2443": {
+          "parent": "2241",
+          "coords": [
+            48.3,
+            7.0
+          ],
+          "reason": "火矢の後で炎上・凍結を利用する混成矢を取る。"
+        },
+        "2242": {
+          "parent": "I23",
+          "coords": [
+            6.7,
+            45.9
+          ],
+          "reason": "氷属性の枝を反対側の入口からも始められる。"
+        },
+        "2444": {
+          "parent": "2242",
+          "coords": [
+            7.0,
+            48.3
+          ],
+          "reason": "氷矢から範囲を凍らせる氷晶の庭へ進む。"
+        }
+      }
+    },
+    "SE": {
+      "road": "猟弓の道",
+      "theme": "共通射撃・間接攻撃・回避・回復射撃",
+      "assign": {
+        "EL": "acc",
+        "EH": "mp",
+        "I0": "dex",
+        "I1": "eva",
+        "I2": "agi",
+        "I3": "en",
+        "I4": "heal",
+        "I5": "SE_I5",
+        "I6": "mdef",
+        "I7": "normal",
+        "I8": "er",
+        "I9": "hp",
+        "I10": "mr",
+        "I11": "shot",
+        "I12": "acc",
+        "I13": "def",
+        "I14": "hr",
+        "I15": "move",
+        "I16": "vit",
+        "I17": "mp",
+        "I18": "dex",
+        "I19": "SE_I19",
+        "I20": "eva",
+        "I21": "acc",
+        "I22": "agi",
+        "I23": "en",
+        "I24": "mp",
+        "O0": "atk",
+        "O1": "heal",
+        "O2": "hp5",
+        "O3": "mdef",
+        "O4": "normal",
+        "O5": "acc",
+        "O6": "er",
+        "O7": "SE_O7",
+        "O8": "hp",
+        "O9": "mr",
+        "O10": "shot",
+        "O11": "dex",
+        "O12": "eva",
+        "O13": "mp",
+        "O14": "SE_O14",
+        "O15": "agi",
+        "O16": "en",
+        "O17": "acc",
+        "O18": "def",
+        "O19": "hr",
+        "O20": "move",
+        "O21": "SE_O21",
+        "O22": "vit",
+        "O23": "mp",
+        "O24": "heal",
+        "O25": "mdef",
+        "O26": "normal",
+        "O27": "dex",
+        "O28": "eva",
+        "W1_0": "acc",
+        "W1_1": "agi",
+        "W1_2": "en",
+        "W1_3": "SE_W1_3",
+        "W1_4": "er",
+        "W1_5": "hp",
+        "S1": "mp",
+        "B1": "mr",
+        "C1": "shot",
+        "W2_0": "acc",
+        "W2_1": "dex",
+        "W2_2": "eva",
+        "W2_3": "SE_W2_3",
+        "W2_4": "heal",
+        "W2_5": "mdef",
+        "S2": "normal",
+        "B2": "mp",
+        "C2": "acc",
+        "W3_0": "def",
+        "W3_1": "hr",
+        "W3_2": "move",
+        "W3_3": "SE_W3_3",
+        "W3_4": "vit",
+        "W3_5": "agi",
+        "S3": "en",
+        "B3": "mp",
+        "C3": "dex",
+        "W4_0": "eva",
+        "W4_1": "er",
+        "W4_2": "hp",
+        "W4_3": "SE_W4_3",
+        "W4_4": "mr",
+        "W4_5": "shot",
+        "S4": "acc",
+        "B4": "atk",
+        "C4": "heal",
+        "W5_0": "hp5",
+        "W5_1": "mdef",
+        "W5_2": "normal",
+        "W5_3": "SE_W5_3",
+        "W5_4": "mp",
+        "W5_5": "agi",
+        "S5": "en",
+        "B5": "acc",
+        "C5": "dex",
+        "V1_0": "eva",
+        "V1_1": "mp",
+        "V1_2": "acc",
+        "V1_3": "def",
+        "V1_4": "hr",
+        "V1_5": "move",
+        "VB1": "vit",
+        "VC1": "er",
+        "V2_0": "hp",
+        "V2_1": "mr",
+        "V2_2": "shot",
+        "V2_3": "heal",
+        "V2_4": "mdef",
+        "V2_5": "normal",
+        "VB2": "agi",
+        "VC2": "en",
+        "GL1": "dex",
+        "GL": "SE_GL",
+        "GH1": "eva",
+        "GH": "SE_GH",
+        "K1A": "mp",
+        "K1": "SE_K1",
+        "K2A": "acc",
+        "K2": "SE_K2"
+      },
+      "skills": {
+        "2255": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "着弾地点で仲間を癒す矢を、野外救護の入口に置く。"
+        }
+      }
+    }
+  }
+}

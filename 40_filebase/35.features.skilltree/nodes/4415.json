@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4415",
+  "name": "&6静射の支点",
+  "icon": "SPYGLASS",
+  "tags": [
+    "status",
+    "notable",
+    "agility"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 1.5
+    },
+    {
+      "type": "status",
+      "status": "MAX_ENERGY",
+      "modifierType": "FLAT",
+      "value": 4
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4940",
+  "name": "&6縫い留める影",
+  "icon": "ECHO_SHARD",
+  "tags": [
+    "status",
+    "notable",
+    "condition"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "CONDITION_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.2
+    },
+    {
+      "type": "status",
+      "status": "WEAKNESS_APPLY_CHANCE",
+      "modifierType": "FLAT",
+      "value": 0.1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "phantom_archer"
+  }
+}

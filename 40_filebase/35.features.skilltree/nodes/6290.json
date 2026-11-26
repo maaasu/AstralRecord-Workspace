@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6290",
+  "name": "&6結界の外縁",
+  "icon": "IRON_BOOTS",
+  "tags": [
+    "status",
+    "notable",
+    "durability"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "KNOCKBACK_RESISTANCE",
+      "modifierType": "FLAT",
+      "value": 1.5
+    },
+    {
+      "type": "status",
+      "status": "DEFENSE",
+      "modifierType": "FLAT",
+      "value": 1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

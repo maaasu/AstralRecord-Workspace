@@ -1,0 +1,1753 @@
+{
+  "tier": 2,
+  "classId": "phantom_archer",
+  "parentClass": "hunter",
+  "firstId": 4881,
+  "packages": {
+    "mp": {
+      "name": "&b聖泉の星環",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "resource",
+        "mana",
+        "azure"
+      ],
+      "values": {
+        "MAX_MANA": 15
+      }
+    },
+    "dex": {
+      "name": "&d彫金の星脈",
+      "icon": "SHEARS",
+      "tags": [
+        "status",
+        "dexterity"
+      ],
+      "values": {
+        "DEXTERITY": 2
+      }
+    },
+    "agi": {
+      "name": "&d燕足の星脈",
+      "icon": "FEATHER",
+      "tags": [
+        "status",
+        "agility"
+      ],
+      "values": {
+        "AGILITY": 2
+      }
+    },
+    "crit": {
+      "name": "&d会心の星環",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "offense"
+      ],
+      "values": {
+        "CRITICAL_RATE": 0.5
+      }
+    },
+    "en": {
+      "name": "&d暖気の星脈",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "MAX_ENERGY": 8
+      }
+    },
+    "rpen": {
+      "name": "&d通矢の星脈",
+      "icon": "SPECTRAL_ARROW",
+      "tags": [
+        "status",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.1
+      }
+    },
+    "skill": {
+      "name": "&d術理の星脈",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "offense",
+        "intelligence",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "mdef": {
+      "name": "&d星衣の星脈",
+      "icon": "ENCHANTED_GOLDEN_APPLE",
+      "tags": [
+        "status",
+        "defense",
+        "astral"
+      ],
+      "values": {
+        "MAGIC_DEFENSE": 1
+      }
+    },
+    "blind": {
+      "name": "&d夜帳の星脈",
+      "icon": "INK_SAC",
+      "tags": [
+        "status",
+        "blindness"
+      ],
+      "values": {
+        "BLINDNESS_APPLY_CHANCE": 0.1
+      }
+    },
+    "cond": {
+      "name": "&d残響の星脈",
+      "icon": "ECHO_SHARD",
+      "tags": [
+        "status",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.1
+      }
+    },
+    "hp": {
+      "name": "&d灯火の星脈",
+      "icon": "HEART_OF_THE_SEA",
+      "tags": [
+        "status",
+        "resource",
+        "health",
+        "starlight"
+      ],
+      "values": {
+        "MAX_HEALTH": 10
+      }
+    },
+    "mr": {
+      "name": "&d還流の星脈",
+      "icon": "PRISMARINE_CRYSTALS",
+      "tags": [
+        "status",
+        "resource",
+        "mana",
+        "azure"
+      ],
+      "values": {
+        "MP_REGEN": 1
+      }
+    },
+    "weak": {
+      "name": "&d影縫の星脈",
+      "icon": "COBWEB",
+      "tags": [
+        "status",
+        "weakness"
+      ],
+      "values": {
+        "WEAKNESS_APPLY_CHANCE": 0.1
+      }
+    },
+    "acc": {
+      "name": "&d明鏡の星環",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "offense",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 0.5
+      }
+    },
+    "def": {
+      "name": "&d玄岩の星脈",
+      "icon": "OBSIDIAN",
+      "tags": [
+        "status",
+        "defense",
+        "durability",
+        "stone"
+      ],
+      "values": {
+        "DEFENSE": 1
+      }
+    },
+    "hr": {
+      "name": "&d朝露の星脈",
+      "icon": "GLOW_BERRIES",
+      "tags": [
+        "status",
+        "health"
+      ],
+      "values": {
+        "HP_REGEN": 0.5
+      }
+    },
+    "vit": {
+      "name": "&d樹皮の星脈",
+      "icon": "OAK_LOG",
+      "tags": [
+        "status",
+        "durability"
+      ],
+      "values": {
+        "VITALITY": 2
+      }
+    },
+    "er": {
+      "name": "&d息吹の星脈",
+      "icon": "BAMBOO",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_REGEN": 1
+      }
+    },
+    "shot": {
+      "name": "&d遠矢の星脈",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "offense",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1.0
+      }
+    },
+    "atk": {
+      "name": "&d暁刃の星脈",
+      "icon": "IRON_SWORD",
+      "tags": [
+        "status",
+        "offense"
+      ],
+      "values": {
+        "ATTACK": 1
+      }
+    },
+    "hp5": {
+      "name": "&d灯芯の星脈",
+      "icon": "RED_CANDLE",
+      "tags": [
+        "status",
+        "resource",
+        "health"
+      ],
+      "values": {
+        "MAX_HEALTH": 5
+      }
+    },
+    "NW_I5": {
+      "name": "&6影糸の初針",
+      "icon": "COBWEB",
+      "tags": [
+        "status",
+        "notable",
+        "weakness"
+      ],
+      "values": {
+        "WEAKNESS_APPLY_CHANCE": 0.2,
+        "SKILL_DAMAGE_INCREASE": 0.7
+      }
+    },
+    "NW_I19": {
+      "name": "&6闇花の萼",
+      "icon": "INK_SAC",
+      "tags": [
+        "status",
+        "notable",
+        "blindness"
+      ],
+      "values": {
+        "BLINDNESS_APPLY_CHANCE": 0.2,
+        "ACCURACY": 0.8
+      }
+    },
+    "NW_W1_3": {
+      "name": "&6縫い留める影",
+      "icon": "ECHO_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.2,
+        "WEAKNESS_APPLY_CHANCE": 0.1
+      }
+    },
+    "NW_W2_3": {
+      "name": "&6墨染の矢先",
+      "icon": "SPECTRAL_ARROW",
+      "tags": [
+        "status",
+        "notable",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.3,
+        "CRITICAL_RATE": 0.7
+      }
+    },
+    "NW_W3_3": {
+      "name": "&6霊脈の継ぎ目",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 1,
+        "CONDITION_DURATION_INCREASE": 0.2
+      }
+    },
+    "NW_W4_3": {
+      "name": "&6影抜きの鏃",
+      "icon": "SPECTRAL_ARROW",
+      "tags": [
+        "status",
+        "notable",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.4,
+        "RANGED_ATTACK": 1
+      }
+    },
+    "NW_W5_3": {
+      "name": "&6黒絹の眼帯",
+      "icon": "INK_SAC",
+      "tags": [
+        "status",
+        "notable",
+        "blindness"
+      ],
+      "values": {
+        "BLINDNESS_APPLY_CHANCE": 0.2,
+        "CRITICAL_RATE": 0.8
+      }
+    },
+    "NW_O7": {
+      "name": "&6魂追いの緒",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.7,
+        "DEXTERITY": 2
+      }
+    },
+    "NW_O14": {
+      "name": "&6暗幕の縫目",
+      "icon": "ECHO_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.2,
+        "BLINDNESS_APPLY_CHANCE": 0.1
+      }
+    },
+    "NW_O21": {
+      "name": "&6日蝕の照星",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "notable",
+        "offense"
+      ],
+      "values": {
+        "CRITICAL_RATE": 1.2,
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.2
+      }
+    },
+    "NW_K1": {
+      "name": "&c黒糸の契り",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "weakness"
+      ],
+      "values": {
+        "WEAKNESS_APPLY_CHANCE": 0.4,
+        "SKILL_DAMAGE_INCREASE": 1.5,
+        "MAX_HEALTH": -9
+      }
+    },
+    "NW_K2": {
+      "name": "&c欠月の射法",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "accuracy"
+      ],
+      "values": {
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.5,
+        "CRITICAL_RATE": 2,
+        "DEFENSE": -2
+      }
+    },
+    "NW_GL": {
+      "name": "&b影針の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "weakness"
+      ],
+      "values": {
+        "WEAKNESS_APPLY_CHANCE": 0.1,
+        "MAX_MANA": 5
+      }
+    },
+    "NW_GH": {
+      "name": "&b幽弦の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "blindness"
+      ],
+      "values": {
+        "BLINDNESS_APPLY_CHANCE": 0.1,
+        "CONDITION_DURATION_INCREASE": 0.1,
+        "MAX_MANA": 5
+      }
+    },
+    "eva": {
+      "name": "&d葉隠れの星脈",
+      "icon": "FERN",
+      "tags": [
+        "status",
+        "agility",
+        "wind"
+      ],
+      "values": {
+        "EVASION": 0.2
+      }
+    },
+    "eco": {
+      "name": "&d剣息の星脈",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.5
+      }
+    },
+    "cool": {
+      "name": "&d跳拍の星脈",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.2
+      }
+    },
+    "move": {
+      "name": "&d迅風の星脈",
+      "icon": "SUGAR",
+      "tags": [
+        "status",
+        "agility",
+        "wind"
+      ],
+      "values": {
+        "MOVEMENT_SPEED": 1.0
+      }
+    },
+    "normal": {
+      "name": "&d剛撃の星脈",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "offense",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "NE_I5": {
+      "name": "&6霧際の一歩",
+      "icon": "SUGAR",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "MOVEMENT_SPEED": 2,
+        "EVASION": 0.3
+      }
+    },
+    "NE_I19": {
+      "name": "&6空蹴りの踵",
+      "icon": "FERN",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "EVASION": 0.5,
+        "MAX_ENERGY": 3
+      }
+    },
+    "NE_W1_3": {
+      "name": "&6霞む足跡",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "notable",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.6,
+        "AGILITY": 1
+      }
+    },
+    "NE_W2_3": {
+      "name": "&6滑空の矢羽",
+      "icon": "SUGAR",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "MOVEMENT_SPEED": 1,
+        "ACCURACY": 0.8
+      }
+    },
+    "NE_W3_3": {
+      "name": "&6風抜けの襟",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.6,
+        "ENERGY_COST_REDUCTION": 0.5
+      }
+    },
+    "NE_W4_3": {
+      "name": "&6後ろ弓の構え",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.8,
+        "EVASION": 0.3
+      }
+    },
+    "NE_W5_3": {
+      "name": "&6置き影の鈴",
+      "icon": "FERN",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "EVASION": 0.4,
+        "MAX_MANA": 7
+      }
+    },
+    "NE_O7": {
+      "name": "&6風向きの読み",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1.1,
+        "MOVEMENT_SPEED": 1
+      }
+    },
+    "NE_O14": {
+      "name": "&6沈み込む膝",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "notable",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.8,
+        "MAX_ENERGY": 5
+      }
+    },
+    "NE_O21": {
+      "name": "&6返し足の間",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.4,
+        "RANGED_ATTACK": 1
+      }
+    },
+    "NE_K1": {
+      "name": "&c雲渡りの誓い",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "wind"
+      ],
+      "values": {
+        "MOVEMENT_SPEED": 3,
+        "EVASION": 0.9,
+        "DEFENSE": -2
+      }
+    },
+    "NE_K2": {
+      "name": "&c無影の跳躍",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 1.5,
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 1.2,
+        "MAX_HEALTH": -9
+      }
+    },
+    "NE_GL": {
+      "name": "&b薄霧の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "wind"
+      ],
+      "values": {
+        "MOVEMENT_SPEED": 1,
+        "MAX_ENERGY": 6
+      }
+    },
+    "NE_GH": {
+      "name": "&b空路の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "wind"
+      ],
+      "values": {
+        "EVASION": 0.5,
+        "ENERGY_COST_REDUCTION": 0.6
+      }
+    },
+    "manaeco": {
+      "name": "&d澄滴の星脈",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.3
+      }
+    },
+    "mp5": {
+      "name": "&d湧水の星脈",
+      "icon": "LIGHT_BLUE_DYE",
+      "tags": [
+        "status",
+        "resource",
+        "mana"
+      ],
+      "values": {
+        "MAX_MANA": 5
+      }
+    },
+    "SW_I5": {
+      "name": "&6残響の番え",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.7,
+        "SKILL_DAMAGE_INCREASE": 0.6
+      }
+    },
+    "SW_I19": {
+      "name": "&6幻弓の弦座",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "notable",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.7,
+        "MAX_ENERGY": 3
+      }
+    },
+    "SW_W1_3": {
+      "name": "&6写し身の手甲",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "notable",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.6,
+        "MAX_MANA": 6
+      }
+    },
+    "SW_W2_3": {
+      "name": "&6迷音の調律",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.6,
+        "MP_REGEN": 1
+      }
+    },
+    "SW_W3_3": {
+      "name": "&6霊射の間奏",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.9,
+        "DEXTERITY": 2
+      }
+    },
+    "SW_W4_3": {
+      "name": "&6二重の弓影",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "notable",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.8,
+        "SKILL_DAMAGE_INCREASE": 0.4
+      }
+    },
+    "SW_W5_3": {
+      "name": "&6絶えぬ残響",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "notable",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_COST_REDUCTION": 0.6,
+        "ENERGY_REGEN": 1
+      }
+    },
+    "SW_O7": {
+      "name": "&6反響の矢筒",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.8,
+        "MAX_MANA": 5
+      }
+    },
+    "SW_O14": {
+      "name": "&6重なる弦音",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.5,
+        "ENERGY_COST_REDUCTION": 0.5
+      }
+    },
+    "SW_O21": {
+      "name": "&6幻奏の終止",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "notable",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.6,
+        "ACCURACY": 0.9
+      }
+    },
+    "SW_K1": {
+      "name": "&c無窮の輪唱",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 1.5,
+        "SKILL_DAMAGE_INCREASE": 1.5,
+        "DEFENSE": -2
+      }
+    },
+    "SW_K2": {
+      "name": "&c幻身の弦契",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 1.5,
+        "ENERGY_COST_REDUCTION": 1.5,
+        "MAX_HEALTH": -10
+      }
+    },
+    "SW_GL": {
+      "name": "&b反響の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.5,
+        "MAX_ENERGY": 4
+      }
+    },
+    "SW_GH": {
+      "name": "&b幻奏の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.7,
+        "MANA_COST_REDUCTION": 0.5
+      }
+    },
+    "heal": {
+      "name": "&d白露の星脈",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.5
+      }
+    },
+    "SE_I5": {
+      "name": "&6宵待ちの弓",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1,
+        "ACCURACY": 1.4
+      }
+    },
+    "SE_I19": {
+      "name": "&6夜営の薬筒",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.8,
+        "MAX_HEALTH": 4
+      }
+    },
+    "SE_W1_3": {
+      "name": "&6無音の矢羽",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.8,
+        "AGILITY": 1,
+        "MAX_ENERGY": 2
+      }
+    },
+    "SE_W2_3": {
+      "name": "&6宵空の矢雨",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1,
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.6
+      }
+    },
+    "SE_W3_3": {
+      "name": "&6伏射の腕当",
+      "icon": "FERN",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "EVASION": 0.4,
+        "ACCURACY": 0.9
+      }
+    },
+    "SE_W4_3": {
+      "name": "&6星影の待伏せ",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "notable",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 1,
+        "MAX_MANA": 6
+      }
+    },
+    "SE_W5_3": {
+      "name": "&6遊撃の矢籠",
+      "icon": "BAMBOO",
+      "tags": [
+        "status",
+        "notable",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_REGEN": 1,
+        "ACCURACY": 0.8
+      }
+    },
+    "SE_O7": {
+      "name": "&6夜番の焚火",
+      "icon": "GLOW_BERRIES",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HP_REGEN": 0.5,
+        "MAX_ENERGY": 4
+      }
+    },
+    "SE_O14": {
+      "name": "&6見張りの合図",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1,
+        "HEALING_INCREASE": 0.7
+      }
+    },
+    "SE_O21": {
+      "name": "&6静夜の射場",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "notable",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1,
+        "DEXTERITY": 1
+      }
+    },
+    "SE_K1": {
+      "name": "&c群影の狩猟",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 2,
+        "RANGED_ATTACK": 2,
+        "EVASION": -0.8
+      }
+    },
+    "SE_K2": {
+      "name": "&c宵守の備え",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 1.5,
+        "EVASION": 0.7,
+        "SKILL_DAMAGE_INCREASE": -1
+      }
+    },
+    "SE_GL": {
+      "name": "&b宵弓の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 0.9,
+        "MAX_ENERGY": 4
+      }
+    },
+    "SE_GH": {
+      "name": "&b夜警の門",
+      "icon": "SPRUCE_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.6,
+        "HP_REGEN": 0.5
+      }
+    }
+  },
+  "quadrants": {
+    "NW": {
+      "road": "影縫の道",
+      "theme": "Shadow・衰弱・盲目・状態持続・間接貫通・会心",
+      "assign": {
+        "EL": "mp",
+        "EH": "dex",
+        "I0": "agi",
+        "I1": "crit",
+        "I2": "en",
+        "I3": "rpen",
+        "I4": "skill",
+        "I5": "NW_I5",
+        "I6": "mdef",
+        "I7": "blind",
+        "I8": "cond",
+        "I9": "hp",
+        "I10": "mr",
+        "I11": "weak",
+        "I12": "acc",
+        "I13": "def",
+        "I14": "hr",
+        "I15": "vit",
+        "I16": "mp",
+        "I17": "er",
+        "I18": "shot",
+        "I19": "NW_I19",
+        "I20": "dex",
+        "I21": "agi",
+        "I22": "crit",
+        "I23": "en",
+        "I24": "rpen",
+        "O0": "skill",
+        "O1": "mp",
+        "O2": "atk",
+        "O3": "hp5",
+        "O4": "mdef",
+        "O5": "blind",
+        "O6": "cond",
+        "O7": "NW_O7",
+        "O8": "hp",
+        "O9": "mr",
+        "O10": "weak",
+        "O11": "dex",
+        "O12": "mp",
+        "O13": "agi",
+        "O14": "NW_O14",
+        "O15": "crit",
+        "O16": "en",
+        "O17": "rpen",
+        "O18": "skill",
+        "O19": "acc",
+        "O20": "def",
+        "O21": "NW_O21",
+        "O22": "hr",
+        "O23": "vit",
+        "O24": "mp",
+        "O25": "mdef",
+        "O26": "dex",
+        "O27": "agi",
+        "O28": "blind",
+        "W1_0": "cond",
+        "W1_1": "crit",
+        "W1_2": "en",
+        "W1_3": "NW_W1_3",
+        "W1_4": "er",
+        "W1_5": "hp",
+        "S1": "mp",
+        "B1": "mr",
+        "C1": "rpen",
+        "W2_0": "shot",
+        "W2_1": "skill",
+        "W2_2": "weak",
+        "W2_3": "NW_W2_3",
+        "W2_4": "dex",
+        "W2_5": "mdef",
+        "S2": "mp",
+        "B2": "acc",
+        "C2": "def",
+        "W3_0": "hr",
+        "W3_1": "vit",
+        "W3_2": "agi",
+        "W3_3": "NW_W3_3",
+        "W3_4": "crit",
+        "W3_5": "en",
+        "S3": "rpen",
+        "B3": "skill",
+        "C3": "mp",
+        "W4_0": "dex",
+        "W4_1": "blind",
+        "W4_2": "cond",
+        "W4_3": "NW_W4_3",
+        "W4_4": "hp",
+        "W4_5": "mr",
+        "S4": "weak",
+        "B4": "atk",
+        "C4": "hp5",
+        "W5_0": "mdef",
+        "W5_1": "mp",
+        "W5_2": "agi",
+        "W5_3": "NW_W5_3",
+        "W5_4": "crit",
+        "W5_5": "en",
+        "S5": "rpen",
+        "B5": "skill",
+        "C5": "dex",
+        "V1_0": "er",
+        "V1_1": "shot",
+        "V1_2": "mp",
+        "V1_3": "acc",
+        "V1_4": "def",
+        "V1_5": "hr",
+        "VB1": "vit",
+        "VC1": "blind",
+        "V2_0": "cond",
+        "V2_1": "hp",
+        "V2_2": "mr",
+        "V2_3": "weak",
+        "V2_4": "mdef",
+        "V2_5": "agi",
+        "VB2": "crit",
+        "VC2": "en",
+        "GL1": "rpen",
+        "GL": "NW_GL",
+        "GH1": "skill",
+        "GH": "NW_GH",
+        "K1A": "dex",
+        "K1": "NW_K1",
+        "K2A": "mp",
+        "K2": "NW_K2"
+      },
+      "skills": {
+        "2424": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "衰弱と霊印を与える初手を影縫の入口で得る。"
+        },
+        "2425": {
+          "parent": "I5",
+          "coords": [
+            43.1,
+            17.1
+          ],
+          "reason": "霊印を重ねた標的を貫く追撃を選ぶ。"
+        },
+        "2426": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "盲目を付与する範囲射撃を闇花の枝に置く。"
+        },
+        "2430": {
+          "parent": "W3_3",
+          "coords": [
+            37.1,
+            40.0
+          ],
+          "reason": "衰弱・盲目の付与と持続を強める受動技能を取る。"
+        },
+        "2540": {
+          "parent": "O21",
+          "coords": [
+            26.0,
+            52.2
+          ],
+          "reason": "蓄えた霊印を消費する一矢で影縫の攻勢を締める。"
+        }
+      }
+    },
+    "NE": {
+      "road": "霧渡りの道",
+      "theme": "機動・後退射撃・移動・回避",
+      "assign": {
+        "EL": "mp",
+        "EH": "acc",
+        "I0": "eva",
+        "I1": "dex",
+        "I2": "agi",
+        "I3": "eco",
+        "I4": "en",
+        "I5": "NE_I5",
+        "I6": "hp",
+        "I7": "mdef",
+        "I8": "cool",
+        "I9": "move",
+        "I10": "mr",
+        "I11": "normal",
+        "I12": "def",
+        "I13": "hr",
+        "I14": "vit",
+        "I15": "mp",
+        "I16": "acc",
+        "I17": "eva",
+        "I18": "er",
+        "I19": "NE_I19",
+        "I20": "dex",
+        "I21": "agi",
+        "I22": "eco",
+        "I23": "en",
+        "I24": "mp",
+        "O0": "acc",
+        "O1": "atk",
+        "O2": "eva",
+        "O3": "hp",
+        "O4": "mdef",
+        "O5": "shot",
+        "O6": "cool",
+        "O7": "NE_O7",
+        "O8": "move",
+        "O9": "mr",
+        "O10": "normal",
+        "O11": "dex",
+        "O12": "mp",
+        "O13": "acc",
+        "O14": "NE_O14",
+        "O15": "eva",
+        "O16": "agi",
+        "O17": "eco",
+        "O18": "en",
+        "O19": "def",
+        "O20": "hr",
+        "O21": "NE_O21",
+        "O22": "vit",
+        "O23": "mp",
+        "O24": "hp",
+        "O25": "mdef",
+        "O26": "dex",
+        "O27": "acc",
+        "O28": "eva",
+        "W1_0": "agi",
+        "W1_1": "cool",
+        "W1_2": "eco",
+        "W1_3": "NE_W1_3",
+        "W1_4": "en",
+        "W1_5": "er",
+        "S1": "move",
+        "B1": "mp",
+        "C1": "mr",
+        "W2_0": "normal",
+        "W2_1": "acc",
+        "W2_2": "eva",
+        "W2_3": "NE_W2_3",
+        "W2_4": "dex",
+        "W2_5": "hp",
+        "S2": "mdef",
+        "B2": "mp",
+        "C2": "def",
+        "W3_0": "hr",
+        "W3_1": "vit",
+        "W3_2": "agi",
+        "W3_3": "NE_W3_3",
+        "W3_4": "eco",
+        "W3_5": "en",
+        "S3": "acc",
+        "B3": "eva",
+        "C3": "mp",
+        "W4_0": "dex",
+        "W4_1": "cool",
+        "W4_2": "move",
+        "W4_3": "NE_W4_3",
+        "W4_4": "mr",
+        "W4_5": "normal",
+        "S4": "acc",
+        "B4": "atk",
+        "C4": "eva",
+        "W5_0": "hp",
+        "W5_1": "mdef",
+        "W5_2": "shot",
+        "W5_3": "NE_W5_3",
+        "W5_4": "mp",
+        "W5_5": "agi",
+        "S5": "eco",
+        "B5": "en",
+        "C5": "dex",
+        "V1_0": "er",
+        "V1_1": "acc",
+        "V1_2": "eva",
+        "V1_3": "mp",
+        "V1_4": "def",
+        "V1_5": "hr",
+        "VB1": "vit",
+        "VC1": "cool",
+        "V2_0": "move",
+        "V2_1": "mr",
+        "V2_2": "normal",
+        "V2_3": "hp",
+        "V2_4": "mdef",
+        "V2_5": "agi",
+        "VB2": "eco",
+        "VC2": "en",
+        "GL1": "dex",
+        "GL": "NE_GL",
+        "GH1": "acc",
+        "GH": "NE_GH",
+        "K1A": "eva",
+        "K1": "NE_K1",
+        "K2A": "mp",
+        "K2": "NE_K2"
+      },
+      "skills": {
+        "2429": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "後退と回避を同時に得る機動の起点にする。"
+        },
+        "2423": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "地上での後退に空中での方向転換を加える。"
+        },
+        "2421": {
+          "parent": "I23",
+          "coords": [
+            6.7,
+            45.9
+          ],
+          "reason": "散弾を放って間合いを切る動作を反対側から選べる。"
+        },
+        "2432": {
+          "parent": "W3_3",
+          "coords": [
+            37.1,
+            40.0
+          ],
+          "reason": "回避とENG効率を伸ばし、後退成功を次の矢へつなぐ。"
+        }
+      }
+    },
+    "SW": {
+      "road": "幻弦の道",
+      "theme": "Specter・再使用・技能威力・MPとENGの効率",
+      "assign": {
+        "EL": "mp",
+        "EH": "cool",
+        "I0": "acc",
+        "I1": "dex",
+        "I2": "agi",
+        "I3": "eco",
+        "I4": "en",
+        "I5": "SW_I5",
+        "I6": "manaeco",
+        "I7": "mr",
+        "I8": "skill",
+        "I9": "hp",
+        "I10": "mdef",
+        "I11": "def",
+        "I12": "hr",
+        "I13": "vit",
+        "I14": "mp",
+        "I15": "cool",
+        "I16": "er",
+        "I17": "mp5",
+        "I18": "acc",
+        "I19": "SW_I19",
+        "I20": "dex",
+        "I21": "agi",
+        "I22": "eco",
+        "I23": "en",
+        "I24": "manaeco",
+        "O0": "mr",
+        "O1": "skill",
+        "O2": "atk",
+        "O3": "hp",
+        "O4": "mdef",
+        "O5": "mp",
+        "O6": "shot",
+        "O7": "SW_O7",
+        "O8": "cool",
+        "O9": "acc",
+        "O10": "dex",
+        "O11": "mp",
+        "O12": "agi",
+        "O13": "eco",
+        "O14": "SW_O14",
+        "O15": "en",
+        "O16": "manaeco",
+        "O17": "mr",
+        "O18": "skill",
+        "O19": "def",
+        "O20": "hr",
+        "O21": "SW_O21",
+        "O22": "vit",
+        "O23": "cool",
+        "O24": "hp",
+        "O25": "mdef",
+        "O26": "acc",
+        "O27": "dex",
+        "O28": "mp",
+        "W1_0": "agi",
+        "W1_1": "cool",
+        "W1_2": "eco",
+        "W1_3": "SW_W1_3",
+        "W1_4": "en",
+        "W1_5": "er",
+        "S1": "manaeco",
+        "B1": "mp5",
+        "C1": "mr",
+        "W2_0": "skill",
+        "W2_1": "mp",
+        "W2_2": "acc",
+        "W2_3": "SW_W2_3",
+        "W2_4": "dex",
+        "W2_5": "hp",
+        "S2": "mdef",
+        "B2": "cool",
+        "C2": "def",
+        "W3_0": "hr",
+        "W3_1": "vit",
+        "W3_2": "agi",
+        "W3_3": "SW_W3_3",
+        "W3_4": "eco",
+        "W3_5": "en",
+        "S3": "manaeco",
+        "B3": "mr",
+        "C3": "skill",
+        "W4_0": "mp",
+        "W4_1": "acc",
+        "W4_2": "dex",
+        "W4_3": "SW_W4_3",
+        "W4_4": "cool",
+        "W4_5": "atk",
+        "S4": "hp",
+        "B4": "mdef",
+        "C4": "mp",
+        "W5_0": "shot",
+        "W5_1": "agi",
+        "W5_2": "eco",
+        "W5_3": "SW_W5_3",
+        "W5_4": "en",
+        "W5_5": "manaeco",
+        "S5": "mr",
+        "B5": "skill",
+        "C5": "acc",
+        "V1_0": "dex",
+        "V1_1": "cool",
+        "V1_2": "er",
+        "V1_3": "mp5",
+        "V1_4": "mp",
+        "V1_5": "def",
+        "VB1": "hr",
+        "VC1": "vit",
+        "V2_0": "hp",
+        "V2_1": "mdef",
+        "V2_2": "agi",
+        "V2_3": "eco",
+        "V2_4": "en",
+        "V2_5": "manaeco",
+        "VB2": "mr",
+        "VC2": "skill",
+        "GL1": "acc",
+        "GL": "SW_GL",
+        "GH1": "dex",
+        "GH": "SW_GH",
+        "K1A": "cool",
+        "K1": "SW_K1",
+        "K2A": "mp",
+        "K2": "SW_K2"
+      },
+      "skills": {
+        "2427": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "設置した幻影弓を起点に、反復射撃の準備をする。"
+        },
+        "2428": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "幻影の連射を再使用短縮と消費軽減で支える。"
+        },
+        "2431": {
+          "parent": "W3_3",
+          "coords": [
+            37.1,
+            40.0
+          ],
+          "reason": "通常射撃への霊印とMP効率を幻弓運用に加える。"
+        },
+        "2259": {
+          "parent": "I23",
+          "coords": [
+            6.7,
+            45.9
+          ],
+          "reason": "再命中で資源を回収する三連射を、反対側の入口に置く。"
+        }
+      }
+    },
+    "SE": {
+      "road": "宵猟の道",
+      "theme": "共通射撃・範囲射撃・命中・野外救護",
+      "assign": {
+        "EL": "acc",
+        "EH": "mp",
+        "I0": "dex",
+        "I1": "en",
+        "I2": "normal",
+        "I3": "agi",
+        "I4": "eva",
+        "I5": "SE_I5",
+        "I6": "hp",
+        "I7": "hr",
+        "I8": "mdef",
+        "I9": "er",
+        "I10": "heal",
+        "I11": "mr",
+        "I12": "shot",
+        "I13": "acc",
+        "I14": "def",
+        "I15": "vit",
+        "I16": "mp",
+        "I17": "mp5",
+        "I18": "dex",
+        "I19": "SE_I19",
+        "I20": "en",
+        "I21": "normal",
+        "I22": "acc",
+        "I23": "agi",
+        "I24": "eva",
+        "O0": "atk",
+        "O1": "hp",
+        "O2": "hr",
+        "O3": "mdef",
+        "O4": "mp",
+        "O5": "acc",
+        "O6": "er",
+        "O7": "SE_O7",
+        "O8": "heal",
+        "O9": "mr",
+        "O10": "shot",
+        "O11": "dex",
+        "O12": "en",
+        "O13": "normal",
+        "O14": "SE_O14",
+        "O15": "mp",
+        "O16": "agi",
+        "O17": "eva",
+        "O18": "acc",
+        "O19": "def",
+        "O20": "vit",
+        "O21": "SE_O21",
+        "O22": "hp",
+        "O23": "hr",
+        "O24": "mdef",
+        "O25": "dex",
+        "O26": "en",
+        "O27": "normal",
+        "O28": "mp",
+        "W1_0": "acc",
+        "W1_1": "agi",
+        "W1_2": "er",
+        "W1_3": "SE_W1_3",
+        "W1_4": "eva",
+        "W1_5": "heal",
+        "S1": "mp5",
+        "B1": "mr",
+        "C1": "shot",
+        "W2_0": "acc",
+        "W2_1": "mp",
+        "W2_2": "dex",
+        "W2_3": "SE_W2_3",
+        "W2_4": "en",
+        "W2_5": "normal",
+        "S2": "hp",
+        "B2": "hr",
+        "C2": "mdef",
+        "W3_0": "acc",
+        "W3_1": "def",
+        "W3_2": "vit",
+        "W3_3": "SE_W3_3",
+        "W3_4": "agi",
+        "W3_5": "eva",
+        "S3": "mp",
+        "B3": "dex",
+        "C3": "en",
+        "W4_0": "normal",
+        "W4_1": "er",
+        "W4_2": "heal",
+        "W4_3": "SE_W4_3",
+        "W4_4": "mr",
+        "W4_5": "shot",
+        "S4": "acc",
+        "B4": "atk",
+        "C4": "hp",
+        "W5_0": "hr",
+        "W5_1": "mdef",
+        "W5_2": "mp",
+        "W5_3": "SE_W5_3",
+        "W5_4": "agi",
+        "W5_5": "eva",
+        "S5": "acc",
+        "B5": "dex",
+        "C5": "en",
+        "V1_0": "normal",
+        "V1_1": "mp5",
+        "V1_2": "mp",
+        "V1_3": "acc",
+        "V1_4": "def",
+        "V1_5": "vit",
+        "VB1": "er",
+        "VC1": "heal",
+        "V2_0": "mr",
+        "V2_1": "shot",
+        "V2_2": "hp",
+        "V2_3": "hr",
+        "V2_4": "mdef",
+        "V2_5": "agi",
+        "VB2": "eva",
+        "VC2": "dex",
+        "GL1": "en",
+        "GL": "SE_GL",
+        "GH1": "normal",
+        "GH": "SE_GH",
+        "K1A": "mp",
+        "K1": "SE_K1",
+        "K2A": "acc",
+        "K2": "SE_K2"
+      },
+      "skills": {
+        "2420": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "低消費の速射を共通射撃の初手にする。"
+        },
+        "2419": {
+          "parent": "I5",
+          "coords": [
+            43.1,
+            17.1
+          ],
+          "reason": "単発の射撃から着弾点を巻き込む範囲射撃へ進む。"
+        },
+        "2422": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "遠方の敵集団に、狙った地点へ矢を降らせる。"
+        },
+        "2256": {
+          "parent": "I23",
+          "coords": [
+            6.7,
+            45.9
+          ],
+          "reason": "味方を癒す射撃を野外救護の入口から取る。"
+        }
+      }
+    }
+  }
+}

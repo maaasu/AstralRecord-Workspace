@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "3967",
+  "name": "&6半身の狙い",
+  "icon": "TARGET",
+  "tags": [
+    "status",
+    "notable",
+    "strength"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MELEE_DEFENSE_PENETRATION_RATE",
+      "modifierType": "FLAT",
+      "value": 0.4
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.8
+    }
+  ],
+  "unlockCondition": {
+    "classId": "swordmaster"
+  }
+}

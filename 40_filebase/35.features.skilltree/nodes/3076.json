@@ -1,0 +1,38 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "3076",
+  "name": "&c深呼の誓い",
+  "icon": "NAUTILUS_SHELL",
+  "tags": [
+    "status",
+    "keystone",
+    "energy",
+    "resource"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "ENERGY_REGEN",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "ENERGY_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 1.2
+    },
+    {
+      "type": "status",
+      "status": "CRITICAL_RATE",
+      "modifierType": "FLAT",
+      "value": -1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "hunter"
+  }
+}

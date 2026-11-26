@@ -1,0 +1,1752 @@
+{
+  "tier": 2,
+  "classId": "archmage",
+  "parentClass": "mage",
+  "firstId": 5881,
+  "packages": {
+    "mp": {
+      "name": "&b聖泉の星環",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "resource",
+        "mana",
+        "azure"
+      ],
+      "values": {
+        "MAX_MANA": 15
+      }
+    },
+    "acc": {
+      "name": "&d明鏡の星環",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "offense",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 0.5
+      }
+    },
+    "int": {
+      "name": "&d碩学の星脈",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "intelligence"
+      ],
+      "values": {
+        "INTELLIGENCE": 2
+      }
+    },
+    "mpen": {
+      "name": "&d透晶の星脈",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "intelligence"
+      ],
+      "values": {
+        "MAGIC_DEFENSE_PENETRATION_RATE": 0.1
+      }
+    },
+    "skill": {
+      "name": "&d術理の星脈",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "offense",
+        "intelligence",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "agi": {
+      "name": "&d燕足の星脈",
+      "icon": "FEATHER",
+      "tags": [
+        "status",
+        "agility"
+      ],
+      "values": {
+        "AGILITY": 2
+      }
+    },
+    "cast": {
+      "name": "&d速唱の星脈",
+      "icon": "WRITABLE_BOOK",
+      "tags": [
+        "status",
+        "mana"
+      ],
+      "values": {
+        "CAST_TIME_REDUCTION": 0.3
+      }
+    },
+    "en": {
+      "name": "&d暖気の星脈",
+      "icon": "HONEY_BOTTLE",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "MAX_ENERGY": 8
+      }
+    },
+    "none": {
+      "name": "&d白星の星脈",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "starlight"
+      ],
+      "values": {
+        "NONE_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "hp": {
+      "name": "&d灯火の星脈",
+      "icon": "HEART_OF_THE_SEA",
+      "tags": [
+        "status",
+        "resource",
+        "health",
+        "starlight"
+      ],
+      "values": {
+        "MAX_HEALTH": 10
+      }
+    },
+    "mdef": {
+      "name": "&d星衣の星脈",
+      "icon": "ENCHANTED_GOLDEN_APPLE",
+      "tags": [
+        "status",
+        "defense",
+        "astral"
+      ],
+      "values": {
+        "MAGIC_DEFENSE": 1
+      }
+    },
+    "mr": {
+      "name": "&d還流の星脈",
+      "icon": "PRISMARINE_CRYSTALS",
+      "tags": [
+        "status",
+        "resource",
+        "mana",
+        "azure"
+      ],
+      "values": {
+        "MP_REGEN": 1
+      }
+    },
+    "spell": {
+      "name": "&d魔導の星脈",
+      "icon": "BLAZE_ROD",
+      "tags": [
+        "status",
+        "offense",
+        "astral"
+      ],
+      "values": {
+        "MAGIC_ATTACK": 1.0
+      }
+    },
+    "def": {
+      "name": "&d玄岩の星脈",
+      "icon": "OBSIDIAN",
+      "tags": [
+        "status",
+        "defense",
+        "durability",
+        "stone"
+      ],
+      "values": {
+        "DEFENSE": 1
+      }
+    },
+    "hr": {
+      "name": "&d朝露の星脈",
+      "icon": "GLOW_BERRIES",
+      "tags": [
+        "status",
+        "health"
+      ],
+      "values": {
+        "HP_REGEN": 0.5
+      }
+    },
+    "vit": {
+      "name": "&d樹皮の星脈",
+      "icon": "OAK_LOG",
+      "tags": [
+        "status",
+        "durability"
+      ],
+      "values": {
+        "VITALITY": 2
+      }
+    },
+    "er": {
+      "name": "&d息吹の星脈",
+      "icon": "BAMBOO",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_REGEN": 1
+      }
+    },
+    "atk": {
+      "name": "&d暁刃の星脈",
+      "icon": "IRON_SWORD",
+      "tags": [
+        "status",
+        "offense"
+      ],
+      "values": {
+        "ATTACK": 1
+      }
+    },
+    "NW_I5": {
+      "name": "&6星条の照準",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "notable",
+        "starlight"
+      ],
+      "values": {
+        "NONE_DAMAGE_INCREASE": 0.4,
+        "MAGIC_ATTACK": 1
+      }
+    },
+    "NW_I19": {
+      "name": "&6星槍の尖端",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "intelligence"
+      ],
+      "values": {
+        "MAGIC_DEFENSE_PENETRATION_RATE": 0.3,
+        "SKILL_DAMAGE_INCREASE": 0.7,
+        "ACCURACY": 0.5
+      }
+    },
+    "NW_W1_3": {
+      "name": "&6天球の軸受",
+      "icon": "WRITABLE_BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "mana"
+      ],
+      "values": {
+        "CAST_TIME_REDUCTION": 0.6,
+        "MAX_MANA": 6
+      }
+    },
+    "NW_W2_3": {
+      "name": "&6流星の星図",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.9,
+        "NONE_DAMAGE_INCREASE": 0.3
+      }
+    },
+    "NW_W3_3": {
+      "name": "&6軌道の計算尺",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "notable",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 1.2,
+        "INTELLIGENCE": 2
+      }
+    },
+    "NW_W4_3": {
+      "name": "&6光条の刻み目",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "notable",
+        "starlight"
+      ],
+      "values": {
+        "NONE_DAMAGE_INCREASE": 0.4,
+        "MAGIC_DEFENSE_PENETRATION_RATE": 0.2
+      }
+    },
+    "NW_W5_3": {
+      "name": "&6星弾の射表",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 1,
+        "CAST_TIME_REDUCTION": 0.5
+      }
+    },
+    "NW_O7": {
+      "name": "&6重力井の縁",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "intelligence"
+      ],
+      "values": {
+        "MAGIC_DEFENSE_PENETRATION_RATE": 0.3,
+        "MAX_ENERGY": 5
+      }
+    },
+    "NW_O14": {
+      "name": "&6恒星の焦点",
+      "icon": "BLAZE_ROD",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "MAGIC_ATTACK": 1,
+        "ACCURACY": 0.9
+      }
+    },
+    "NW_O21": {
+      "name": "&6星座の結線",
+      "icon": "QUARTZ",
+      "tags": [
+        "status",
+        "notable",
+        "starlight"
+      ],
+      "values": {
+        "NONE_DAMAGE_INCREASE": 0.4,
+        "SKILL_DAMAGE_INCREASE": 0.7
+      }
+    },
+    "NW_K1": {
+      "name": "&c天墜の観測",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "starlight"
+      ],
+      "values": {
+        "NONE_DAMAGE_INCREASE": 0.7,
+        "MAGIC_ATTACK": 2,
+        "MAX_HEALTH": -10
+      }
+    },
+    "NW_K2": {
+      "name": "&c星核の放射",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "intelligence"
+      ],
+      "values": {
+        "MAGIC_DEFENSE_PENETRATION_RATE": 0.5,
+        "SKILL_DAMAGE_INCREASE": 1.8,
+        "DEFENSE": -2
+      }
+    },
+    "NW_GL": {
+      "name": "&b星槍の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "starlight"
+      ],
+      "values": {
+        "NONE_DAMAGE_INCREASE": 0.3,
+        "ACCURACY": 0.7
+      }
+    },
+    "NW_GH": {
+      "name": "&b天球の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "mana"
+      ],
+      "values": {
+        "CAST_TIME_REDUCTION": 0.7,
+        "SKILL_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "cool": {
+      "name": "&d跳拍の星脈",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.2
+      }
+    },
+    "manaeco": {
+      "name": "&d澄滴の星脈",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.3
+      }
+    },
+    "cond": {
+      "name": "&d残響の星脈",
+      "icon": "ECHO_SHARD",
+      "tags": [
+        "status",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.1
+      }
+    },
+    "rdef": {
+      "name": "&d矢除の星脈",
+      "icon": "SHIELD",
+      "tags": [
+        "status",
+        "defense"
+      ],
+      "values": {
+        "RANGED_DEFENSE": 1
+      }
+    },
+    "hp5": {
+      "name": "&d灯芯の星脈",
+      "icon": "RED_CANDLE",
+      "tags": [
+        "status",
+        "resource",
+        "health"
+      ],
+      "values": {
+        "MAX_HEALTH": 5
+      }
+    },
+    "NE_I5": {
+      "name": "&6縛陣の結び目",
+      "icon": "ECHO_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.2,
+        "COOLDOWN_REDUCTION": 0.6
+      }
+    },
+    "NE_I19": {
+      "name": "&6静止の円周",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.7,
+        "MAX_MANA": 7
+      }
+    },
+    "NE_W1_3": {
+      "name": "&6引力の鎖環",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.7,
+        "CONDITION_DURATION_INCREASE": 0.1
+      }
+    },
+    "NE_W2_3": {
+      "name": "&6押し波の刻線",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.6,
+        "ACCURACY": 0.7
+      }
+    },
+    "NE_W3_3": {
+      "name": "&6捕縛の目盛",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "notable",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.7,
+        "MAX_MANA": 5
+      }
+    },
+    "NE_W4_3": {
+      "name": "&6留め針の陣紋",
+      "icon": "ECHO_SHARD",
+      "tags": [
+        "status",
+        "notable",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.1,
+        "MP_REGEN": 1
+      }
+    },
+    "NE_W5_3": {
+      "name": "&6閉環の鍵",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.6,
+        "MAX_ENERGY": 3
+      }
+    },
+    "NE_O7": {
+      "name": "&6折返しの円弧",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "notable",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.8,
+        "MAGIC_DEFENSE_PENETRATION_RATE": 0.2
+      }
+    },
+    "NE_O14": {
+      "name": "&6歩幅の観測",
+      "icon": "LAPIS_LAZULI",
+      "tags": [
+        "status",
+        "notable",
+        "mana"
+      ],
+      "values": {
+        "MANA_COST_REDUCTION": 0.6,
+        "ACCURACY": 0.8
+      }
+    },
+    "NE_O21": {
+      "name": "&6退路の封印",
+      "icon": "CLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.5,
+        "SKILL_DAMAGE_INCREASE": 0.5
+      }
+    },
+    "NE_K1": {
+      "name": "&c時縛の約定",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.3,
+        "COOLDOWN_REDUCTION": 1.3,
+        "MAX_HEALTH": -10
+      }
+    },
+    "NE_K2": {
+      "name": "&c引力の反転",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 1.5,
+        "MANA_COST_REDUCTION": 1.3,
+        "DEFENSE": -2
+      }
+    },
+    "NE_GL": {
+      "name": "&b縛鎖の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "condition"
+      ],
+      "values": {
+        "CONDITION_DURATION_INCREASE": 0.1,
+        "MAX_MANA": 5
+      }
+    },
+    "NE_GH": {
+      "name": "&b閉環の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "resource"
+      ],
+      "values": {
+        "COOLDOWN_REDUCTION": 0.4,
+        "MANA_COST_REDUCTION": 0.5
+      }
+    },
+    "buff": {
+      "name": "&d余光の星脈",
+      "icon": "GLOWSTONE_DUST",
+      "tags": [
+        "status",
+        "light"
+      ],
+      "values": {
+        "BUFF_DURATION_INCREASE": 0.4
+      }
+    },
+    "sup": {
+      "name": "&d聖歌の星脈",
+      "icon": "BELL",
+      "tags": [
+        "status",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 1
+      }
+    },
+    "heal": {
+      "name": "&d白露の星脈",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.5
+      }
+    },
+    "SW_I5": {
+      "name": "&6慈星の灯皿",
+      "icon": "BELL",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 2,
+        "HEALING_INCREASE": 0.6
+      }
+    },
+    "SW_I19": {
+      "name": "&6澄明の水盤",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.8,
+        "CAST_TIME_REDUCTION": 0.4
+      }
+    },
+    "SW_W1_3": {
+      "name": "&6施療の陣筆",
+      "icon": "BELL",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 1,
+        "MANA_COST_REDUCTION": 0.5
+      }
+    },
+    "SW_W2_3": {
+      "name": "&6治癒の光輪",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.7,
+        "BUFF_DURATION_INCREASE": 0.6
+      }
+    },
+    "SW_W3_3": {
+      "name": "&6活泉の陣紋",
+      "icon": "BELL",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 2,
+        "MAX_ENERGY": 4
+      }
+    },
+    "SW_W4_3": {
+      "name": "&6香炉の残り火",
+      "icon": "GLOWSTONE_DUST",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "BUFF_DURATION_INCREASE": 0.9,
+        "MP_REGEN": 1
+      }
+    },
+    "SW_W5_3": {
+      "name": "&6清めの水鏡",
+      "icon": "BELL",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 1,
+        "CAST_TIME_REDUCTION": 0.6
+      }
+    },
+    "SW_O7": {
+      "name": "&6守夜の祈祷",
+      "icon": "GLOWSTONE_DUST",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "BUFF_DURATION_INCREASE": 1,
+        "MAX_MANA": 6
+      }
+    },
+    "SW_O14": {
+      "name": "&6星辰の薬杯",
+      "icon": "GHAST_TEAR",
+      "tags": [
+        "status",
+        "notable",
+        "health"
+      ],
+      "values": {
+        "HEALING_INCREASE": 0.8,
+        "HP_REGEN": 0.4
+      }
+    },
+    "SW_O21": {
+      "name": "&6巡礼の結び",
+      "icon": "BELL",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 1,
+        "BUFF_DURATION_INCREASE": 0.8
+      }
+    },
+    "SW_K1": {
+      "name": "&c慈雨の奉献",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 4,
+        "HEALING_INCREASE": 1.4,
+        "MAGIC_ATTACK": -2
+      }
+    },
+    "SW_K2": {
+      "name": "&c白燈の誓願",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "light"
+      ],
+      "values": {
+        "BUFF_DURATION_INCREASE": 2,
+        "HEALING_INCREASE": 0.8,
+        "MAX_HEALTH": -10
+      }
+    },
+    "SW_GL": {
+      "name": "&b慈雨の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 2,
+        "MP_REGEN": 1
+      }
+    },
+    "SW_GH": {
+      "name": "&b泉灯の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "light"
+      ],
+      "values": {
+        "BUFF_DURATION_INCREASE": 0.7,
+        "MANA_COST_REDUCTION": 0.7
+      }
+    },
+    "red": {
+      "name": "&d耐衝の星脈",
+      "icon": "IRON_BLOCK",
+      "tags": [
+        "status",
+        "defense"
+      ],
+      "values": {
+        "DAMAGE_REDUCTION_RATE": 0.2
+      }
+    },
+    "sh": {
+      "name": "&d銀環の星脈",
+      "icon": "SHIELD",
+      "tags": [
+        "status",
+        "shield"
+      ],
+      "values": {
+        "MAX_SHIELD": 4
+      }
+    },
+    "recharge": {
+      "name": "&d聖盾修繕の星脈",
+      "icon": "PRISMARINE_CRYSTALS",
+      "tags": [
+        "status",
+        "shield"
+      ],
+      "values": {
+        "SHIELD_RECHARGE_REDUCTION": 0.2
+      }
+    },
+    "kb": {
+      "name": "&d踏堅の星脈",
+      "icon": "IRON_BOOTS",
+      "tags": [
+        "status",
+        "defense",
+        "durability"
+      ],
+      "values": {
+        "KNOCKBACK_RESISTANCE": 1
+      }
+    },
+    "SE_I5": {
+      "name": "&6守星の台座",
+      "icon": "SHIELD",
+      "tags": [
+        "status",
+        "notable",
+        "shield"
+      ],
+      "values": {
+        "MAX_SHIELD": 3,
+        "DAMAGE_REDUCTION_RATE": 0.3
+      }
+    },
+    "SE_I19": {
+      "name": "&6星盾の継手",
+      "icon": "PRISMARINE_CRYSTALS",
+      "tags": [
+        "status",
+        "notable",
+        "shield"
+      ],
+      "values": {
+        "SHIELD_RECHARGE_REDUCTION": 0.3,
+        "MAX_SHIELD": 2
+      }
+    },
+    "SE_W1_3": {
+      "name": "&6避雷の外郭",
+      "icon": "SHIELD",
+      "tags": [
+        "status",
+        "notable",
+        "defense"
+      ],
+      "values": {
+        "RANGED_DEFENSE": 1,
+        "KNOCKBACK_RESISTANCE": 1
+      }
+    },
+    "SE_W2_3": {
+      "name": "&6防陣の杭",
+      "icon": "IRON_BLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "defense"
+      ],
+      "values": {
+        "DAMAGE_REDUCTION_RATE": 0.3,
+        "MAX_HEALTH": 5
+      }
+    },
+    "SE_W3_3": {
+      "name": "&6星環の胸板",
+      "icon": "SHIELD",
+      "tags": [
+        "status",
+        "notable",
+        "shield"
+      ],
+      "values": {
+        "MAX_SHIELD": 3,
+        "MAGIC_DEFENSE": 1
+      }
+    },
+    "SE_W4_3": {
+      "name": "&6反照の鏡面",
+      "icon": "GLOWSTONE_DUST",
+      "tags": [
+        "status",
+        "notable",
+        "light"
+      ],
+      "values": {
+        "BUFF_DURATION_INCREASE": 0.9,
+        "DAMAGE_REDUCTION_RATE": 0.2
+      }
+    },
+    "SE_W5_3": {
+      "name": "&6盾座の留金",
+      "icon": "PRISMARINE_CRYSTALS",
+      "tags": [
+        "status",
+        "notable",
+        "shield"
+      ],
+      "values": {
+        "SHIELD_RECHARGE_REDUCTION": 0.3,
+        "MAX_MANA": 7
+      }
+    },
+    "SE_O7": {
+      "name": "&6結界の外縁",
+      "icon": "IRON_BOOTS",
+      "tags": [
+        "status",
+        "notable",
+        "durability"
+      ],
+      "values": {
+        "KNOCKBACK_RESISTANCE": 1.5,
+        "DEFENSE": 1
+      }
+    },
+    "SE_O14": {
+      "name": "&6金環の盾架",
+      "icon": "SHIELD",
+      "tags": [
+        "status",
+        "notable",
+        "shield"
+      ],
+      "values": {
+        "MAX_SHIELD": 3,
+        "SHIELD_RECHARGE_REDUCTION": 0.2
+      }
+    },
+    "SE_O21": {
+      "name": "&6夜明けの護符",
+      "icon": "IRON_BLOCK",
+      "tags": [
+        "status",
+        "notable",
+        "defense"
+      ],
+      "values": {
+        "DAMAGE_REDUCTION_RATE": 0.3,
+        "BUFF_DURATION_INCREASE": 0.7
+      }
+    },
+    "SE_K1": {
+      "name": "&c天幕の結界",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "shield"
+      ],
+      "values": {
+        "MAX_SHIELD": 6,
+        "DAMAGE_REDUCTION_RATE": 0.7,
+        "MAGIC_ATTACK": -2
+      }
+    },
+    "SE_K2": {
+      "name": "&c不落の星城",
+      "icon": "NETHER_STAR",
+      "tags": [
+        "status",
+        "keystone",
+        "shield"
+      ],
+      "values": {
+        "SHIELD_RECHARGE_REDUCTION": 0.5,
+        "KNOCKBACK_RESISTANCE": 2,
+        "SKILL_DAMAGE_INCREASE": -2
+      }
+    },
+    "SE_GL": {
+      "name": "&b盾座の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "shield"
+      ],
+      "values": {
+        "MAX_SHIELD": 4,
+        "MAX_MANA": 5
+      }
+    },
+    "SE_GH": {
+      "name": "&b金環の門",
+      "icon": "WARPED_FENCE_GATE",
+      "tags": [
+        "status",
+        "gateway",
+        "defense"
+      ],
+      "values": {
+        "DAMAGE_REDUCTION_RATE": 0.3,
+        "MAX_HEALTH": 7
+      }
+    }
+  },
+  "quadrants": {
+    "NW": {
+      "road": "星槍の道",
+      "theme": "星術・無属性攻撃・魔法貫通・魔法陣との共鳴",
+      "assign": {
+        "EL": "mp",
+        "EH": "acc",
+        "I0": "int",
+        "I1": "mpen",
+        "I2": "skill",
+        "I3": "agi",
+        "I4": "cast",
+        "I5": "NW_I5",
+        "I6": "en",
+        "I7": "none",
+        "I8": "hp",
+        "I9": "mdef",
+        "I10": "mr",
+        "I11": "spell",
+        "I12": "def",
+        "I13": "hr",
+        "I14": "vit",
+        "I15": "mp",
+        "I16": "acc",
+        "I17": "er",
+        "I18": "int",
+        "I19": "NW_I19",
+        "I20": "mpen",
+        "I21": "skill",
+        "I22": "agi",
+        "I23": "cast",
+        "I24": "en",
+        "O0": "none",
+        "O1": "mp",
+        "O2": "atk",
+        "O3": "hp",
+        "O4": "mdef",
+        "O5": "acc",
+        "O6": "mr",
+        "O7": "NW_O7",
+        "O8": "spell",
+        "O9": "int",
+        "O10": "mpen",
+        "O11": "skill",
+        "O12": "mp",
+        "O13": "agi",
+        "O14": "NW_O14",
+        "O15": "cast",
+        "O16": "en",
+        "O17": "none",
+        "O18": "def",
+        "O19": "hr",
+        "O20": "vit",
+        "O21": "NW_O21",
+        "O22": "acc",
+        "O23": "mp",
+        "O24": "hp",
+        "O25": "mdef",
+        "O26": "int",
+        "O27": "mpen",
+        "O28": "skill",
+        "W1_0": "acc",
+        "W1_1": "agi",
+        "W1_2": "cast",
+        "W1_3": "NW_W1_3",
+        "W1_4": "en",
+        "W1_5": "er",
+        "S1": "mp",
+        "B1": "mr",
+        "C1": "none",
+        "W2_0": "spell",
+        "W2_1": "int",
+        "W2_2": "mpen",
+        "W2_3": "NW_W2_3",
+        "W2_4": "skill",
+        "W2_5": "hp",
+        "S2": "mdef",
+        "B2": "mp",
+        "C2": "acc",
+        "W3_0": "def",
+        "W3_1": "hr",
+        "W3_2": "vit",
+        "W3_3": "NW_W3_3",
+        "W3_4": "agi",
+        "W3_5": "cast",
+        "S3": "en",
+        "B3": "none",
+        "C3": "mp",
+        "W4_0": "int",
+        "W4_1": "mpen",
+        "W4_2": "skill",
+        "W4_3": "NW_W4_3",
+        "W4_4": "mr",
+        "W4_5": "spell",
+        "S4": "acc",
+        "B4": "atk",
+        "C4": "hp",
+        "W5_0": "mdef",
+        "W5_1": "mp",
+        "W5_2": "agi",
+        "W5_3": "NW_W5_3",
+        "W5_4": "cast",
+        "W5_5": "en",
+        "S5": "none",
+        "B5": "int",
+        "C5": "mpen",
+        "V1_0": "skill",
+        "V1_1": "acc",
+        "V1_2": "er",
+        "V1_3": "mp",
+        "V1_4": "def",
+        "V1_5": "hr",
+        "VB1": "vit",
+        "VC1": "mr",
+        "V2_0": "spell",
+        "V2_1": "hp",
+        "V2_2": "mdef",
+        "V2_3": "agi",
+        "V2_4": "cast",
+        "V2_5": "en",
+        "VB2": "none",
+        "VC2": "int",
+        "GL1": "mpen",
+        "GL": "NW_GL",
+        "GH1": "skill",
+        "GH": "NW_GH",
+        "K1A": "acc",
+        "K1": "NW_K1",
+        "K2A": "mp",
+        "K2": "NW_K2"
+      },
+      "skills": {
+        "2394": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "自分の魔法陣から放つ光線を星術の初手にする。"
+        },
+        "2463": {
+          "parent": "I5",
+          "coords": [
+            43.1,
+            17.1
+          ],
+          "reason": "流星陣を敷き、継続攻撃と他の星術の起点にする。"
+        },
+        "2464": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "自分の陣と共鳴する範囲攻撃を選ぶ。"
+        },
+        "2465": {
+          "parent": "W3_3",
+          "coords": [
+            37.1,
+            40.0
+          ],
+          "reason": "陣の数を生かし、星槍の単体攻撃を伸ばす。"
+        },
+        "2466": {
+          "parent": "I23",
+          "coords": [
+            6.7,
+            45.9
+          ],
+          "reason": "複数の敵へ星弾を配る連撃を反対側から選べる。"
+        }
+      }
+    },
+    "NE": {
+      "road": "縛環の道",
+      "theme": "拘束陣・状態持続・位置制御・再使用",
+      "assign": {
+        "EL": "mp",
+        "EH": "cool",
+        "I0": "int",
+        "I1": "manaeco",
+        "I2": "agi",
+        "I3": "cond",
+        "I4": "en",
+        "I5": "NE_I5",
+        "I6": "mr",
+        "I7": "mdef",
+        "I8": "skill",
+        "I9": "hp",
+        "I10": "acc",
+        "I11": "def",
+        "I12": "hr",
+        "I13": "mpen",
+        "I14": "vit",
+        "I15": "mp",
+        "I16": "cool",
+        "I17": "er",
+        "I18": "rdef",
+        "I19": "NE_I19",
+        "I20": "int",
+        "I21": "manaeco",
+        "I22": "agi",
+        "I23": "cond",
+        "I24": "en",
+        "O0": "mr",
+        "O1": "mp",
+        "O2": "atk",
+        "O3": "hp5",
+        "O4": "mdef",
+        "O5": "skill",
+        "O6": "cool",
+        "O7": "NE_O7",
+        "O8": "hp",
+        "O9": "int",
+        "O10": "manaeco",
+        "O11": "mp",
+        "O12": "agi",
+        "O13": "cond",
+        "O14": "NE_O14",
+        "O15": "en",
+        "O16": "mr",
+        "O17": "acc",
+        "O18": "def",
+        "O19": "hr",
+        "O20": "mpen",
+        "O21": "NE_O21",
+        "O22": "vit",
+        "O23": "cool",
+        "O24": "mp",
+        "O25": "mdef",
+        "O26": "skill",
+        "O27": "int",
+        "O28": "manaeco",
+        "W1_0": "agi",
+        "W1_1": "cond",
+        "W1_2": "cool",
+        "W1_3": "NE_W1_3",
+        "W1_4": "en",
+        "W1_5": "er",
+        "S1": "hp",
+        "B1": "mp",
+        "C1": "mr",
+        "W2_0": "rdef",
+        "W2_1": "int",
+        "W2_2": "manaeco",
+        "W2_3": "NE_W2_3",
+        "W2_4": "mdef",
+        "W2_5": "skill",
+        "S2": "mp",
+        "B2": "cool",
+        "C2": "acc",
+        "W3_0": "def",
+        "W3_1": "hr",
+        "W3_2": "mpen",
+        "W3_3": "NE_W3_3",
+        "W3_4": "vit",
+        "W3_5": "agi",
+        "S3": "cond",
+        "B3": "en",
+        "C3": "mr",
+        "W4_0": "mp",
+        "W4_1": "int",
+        "W4_2": "manaeco",
+        "W4_3": "NE_W4_3",
+        "W4_4": "hp",
+        "W4_5": "cool",
+        "S4": "atk",
+        "B4": "hp5",
+        "C4": "mdef",
+        "W5_0": "skill",
+        "W5_1": "mp",
+        "W5_2": "agi",
+        "W5_3": "NE_W5_3",
+        "W5_4": "cond",
+        "W5_5": "en",
+        "S5": "mr",
+        "B5": "int",
+        "C5": "manaeco",
+        "V1_0": "cool",
+        "V1_1": "er",
+        "V1_2": "rdef",
+        "V1_3": "mp",
+        "V1_4": "acc",
+        "V1_5": "def",
+        "VB1": "hr",
+        "VC1": "mpen",
+        "V2_0": "vit",
+        "V2_1": "hp",
+        "V2_2": "mdef",
+        "V2_3": "skill",
+        "V2_4": "agi",
+        "V2_5": "cond",
+        "VB2": "en",
+        "VC2": "mr",
+        "GL1": "int",
+        "GL": "NE_GL",
+        "GH1": "manaeco",
+        "GH": "NE_GH",
+        "K1A": "cool",
+        "K1": "NE_K1",
+        "K2A": "mp",
+        "K2": "NE_K2"
+      },
+      "skills": {
+        "2392": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "敵を引き寄せて拘束する陣を制御の起点にする。"
+        },
+        "2462": {
+          "parent": "2392",
+          "coords": [
+            48.3,
+            7.0
+          ],
+          "reason": "拘束を覚えた後、敵を押し返す陣を選べる。"
+        },
+        "2461": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "静止の陣で進軍を遅らせ、拘束までの時間を得る。"
+        },
+        "2467": {
+          "parent": "I23",
+          "coords": [
+            6.7,
+            45.9
+          ],
+          "reason": "重力による押し戻しを反対側の制御手段にする。"
+        }
+      }
+    },
+    "SW": {
+      "road": "慈星の道",
+      "theme": "支援陣・回復量・支援力・バフ持続",
+      "assign": {
+        "EL": "mp",
+        "EH": "buff",
+        "I0": "sup",
+        "I1": "int",
+        "I2": "mr",
+        "I3": "agi",
+        "I4": "en",
+        "I5": "SW_I5",
+        "I6": "heal",
+        "I7": "hp",
+        "I8": "hr",
+        "I9": "manaeco",
+        "I10": "mdef",
+        "I11": "acc",
+        "I12": "cast",
+        "I13": "def",
+        "I14": "vit",
+        "I15": "mp",
+        "I16": "buff",
+        "I17": "er",
+        "I18": "sup",
+        "I19": "SW_I19",
+        "I20": "int",
+        "I21": "mr",
+        "I22": "agi",
+        "I23": "en",
+        "I24": "heal",
+        "O0": "mp",
+        "O1": "atk",
+        "O2": "hp",
+        "O3": "hr",
+        "O4": "manaeco",
+        "O5": "mdef",
+        "O6": "buff",
+        "O7": "SW_O7",
+        "O8": "sup",
+        "O9": "int",
+        "O10": "mr",
+        "O11": "mp",
+        "O12": "agi",
+        "O13": "en",
+        "O14": "SW_O14",
+        "O15": "heal",
+        "O16": "acc",
+        "O17": "cast",
+        "O18": "def",
+        "O19": "vit",
+        "O20": "buff",
+        "O21": "SW_O21",
+        "O22": "sup",
+        "O23": "mp",
+        "O24": "hp",
+        "O25": "hr",
+        "O26": "manaeco",
+        "O27": "mdef",
+        "O28": "int",
+        "W1_0": "mr",
+        "W1_1": "agi",
+        "W1_2": "buff",
+        "W1_3": "SW_W1_3",
+        "W1_4": "en",
+        "W1_5": "er",
+        "S1": "heal",
+        "B1": "mp",
+        "C1": "sup",
+        "W2_0": "int",
+        "W2_1": "mr",
+        "W2_2": "hp",
+        "W2_3": "SW_W2_3",
+        "W2_4": "hr",
+        "W2_5": "manaeco",
+        "S2": "mdef",
+        "B2": "mp",
+        "C2": "buff",
+        "W3_0": "sup",
+        "W3_1": "acc",
+        "W3_2": "cast",
+        "W3_3": "SW_W3_3",
+        "W3_4": "def",
+        "W3_5": "vit",
+        "S3": "agi",
+        "B3": "en",
+        "C3": "heal",
+        "W4_0": "mp",
+        "W4_1": "int",
+        "W4_2": "mr",
+        "W4_3": "SW_W4_3",
+        "W4_4": "buff",
+        "W4_5": "sup",
+        "S4": "atk",
+        "B4": "hp",
+        "C4": "hr",
+        "W5_0": "manaeco",
+        "W5_1": "mdef",
+        "W5_2": "mp",
+        "W5_3": "SW_W5_3",
+        "W5_4": "agi",
+        "W5_5": "en",
+        "S5": "heal",
+        "B5": "int",
+        "C5": "mr",
+        "V1_0": "buff",
+        "V1_1": "er",
+        "V1_2": "sup",
+        "V1_3": "mp",
+        "V1_4": "acc",
+        "V1_5": "cast",
+        "VB1": "def",
+        "VC1": "vit",
+        "V2_0": "hp",
+        "V2_1": "hr",
+        "V2_2": "manaeco",
+        "V2_3": "mdef",
+        "V2_4": "agi",
+        "V2_5": "en",
+        "VB2": "heal",
+        "VC2": "int",
+        "GL1": "mr",
+        "GL": "SW_GL",
+        "GH1": "buff",
+        "GH": "SW_GH",
+        "K1A": "sup",
+        "K1": "SW_K1",
+        "K2A": "mp",
+        "K2": "SW_K2"
+      },
+      "skills": {
+        "2391": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "回復の陣を支援の入口で取得する。"
+        },
+        "2393": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "状態異常を祓い、味方が行動を続けられるようにする。"
+        },
+        "2460": {
+          "parent": "2393",
+          "coords": [
+            18.0,
+            45.3
+          ],
+          "reason": "浄化の陣から、味方の行動力を補給する陣へ進む。"
+        },
+        "2459": {
+          "parent": "I23",
+          "coords": [
+            6.7,
+            45.9
+          ],
+          "reason": "継続回復の陣をもう一方の入口から使えるようにする。"
+        }
+      }
+    },
+    "SE": {
+      "road": "星盾の道",
+      "theme": "守護陣・シールド・防御・蘇生",
+      "assign": {
+        "EL": "mp",
+        "EH": "int",
+        "I0": "red",
+        "I1": "sh",
+        "I2": "agi",
+        "I3": "en",
+        "I4": "mdef",
+        "I5": "SE_I5",
+        "I6": "recharge",
+        "I7": "buff",
+        "I8": "hp",
+        "I9": "kb",
+        "I10": "mr",
+        "I11": "acc",
+        "I12": "def",
+        "I13": "hr",
+        "I14": "manaeco",
+        "I15": "vit",
+        "I16": "mp",
+        "I17": "er",
+        "I18": "rdef",
+        "I19": "SE_I19",
+        "I20": "int",
+        "I21": "red",
+        "I22": "sh",
+        "I23": "agi",
+        "I24": "en",
+        "O0": "mp",
+        "O1": "atk",
+        "O2": "hp5",
+        "O3": "mdef",
+        "O4": "recharge",
+        "O5": "buff",
+        "O6": "hp",
+        "O7": "SE_O7",
+        "O8": "kb",
+        "O9": "mr",
+        "O10": "int",
+        "O11": "red",
+        "O12": "sh",
+        "O13": "mp",
+        "O14": "SE_O14",
+        "O15": "agi",
+        "O16": "en",
+        "O17": "acc",
+        "O18": "def",
+        "O19": "hr",
+        "O20": "manaeco",
+        "O21": "SE_O21",
+        "O22": "vit",
+        "O23": "mp",
+        "O24": "mdef",
+        "O25": "recharge",
+        "O26": "int",
+        "O27": "red",
+        "O28": "sh",
+        "W1_0": "agi",
+        "W1_1": "buff",
+        "W1_2": "en",
+        "W1_3": "SE_W1_3",
+        "W1_4": "er",
+        "W1_5": "hp",
+        "S1": "kb",
+        "B1": "mp",
+        "C1": "mr",
+        "W2_0": "rdef",
+        "W2_1": "int",
+        "W2_2": "red",
+        "W2_3": "SE_W2_3",
+        "W2_4": "sh",
+        "W2_5": "mdef",
+        "S2": "recharge",
+        "B2": "mp",
+        "C2": "acc",
+        "W3_0": "def",
+        "W3_1": "hr",
+        "W3_2": "manaeco",
+        "W3_3": "SE_W3_3",
+        "W3_4": "vit",
+        "W3_5": "agi",
+        "S3": "en",
+        "B3": "mp",
+        "C3": "int",
+        "W4_0": "red",
+        "W4_1": "sh",
+        "W4_2": "buff",
+        "W4_3": "SE_W4_3",
+        "W4_4": "hp",
+        "W4_5": "kb",
+        "S4": "mr",
+        "B4": "atk",
+        "C4": "hp5",
+        "W5_0": "mdef",
+        "W5_1": "recharge",
+        "W5_2": "mp",
+        "W5_3": "SE_W5_3",
+        "W5_4": "agi",
+        "W5_5": "en",
+        "S5": "int",
+        "B5": "red",
+        "C5": "sh",
+        "V1_0": "er",
+        "V1_1": "rdef",
+        "V1_2": "mp",
+        "V1_3": "acc",
+        "V1_4": "def",
+        "V1_5": "hr",
+        "VB1": "manaeco",
+        "VC1": "vit",
+        "V2_0": "buff",
+        "V2_1": "hp",
+        "V2_2": "kb",
+        "V2_3": "mr",
+        "V2_4": "mdef",
+        "V2_5": "recharge",
+        "VB2": "agi",
+        "VC2": "en",
+        "GL1": "int",
+        "GL": "SE_GL",
+        "GH1": "red",
+        "GH": "SE_GH",
+        "K1A": "sh",
+        "K1": "SE_K1",
+        "K2A": "mp",
+        "K2": "SE_K2"
+      },
+      "skills": {
+        "2389": {
+          "parent": "I1",
+          "coords": [
+            45.9,
+            6.7
+          ],
+          "reason": "仲間を強化する陣を、味方を守る結界の起点にする。"
+        },
+        "2458": {
+          "parent": "2389",
+          "coords": [
+            48.3,
+            7.0
+          ],
+          "reason": "強化陣の先で、シールドを補給する守護陣を取る。"
+        },
+        "2395": {
+          "parent": "I19",
+          "coords": [
+            17.1,
+            43.1
+          ],
+          "reason": "倒れた仲間を呼び戻す陣を、陣地防衛の奥に置く。"
+        }
+      }
+    }
+  }
+}

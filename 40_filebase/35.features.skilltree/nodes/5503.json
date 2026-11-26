@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5503",
+  "name": "&c無垢の屈折",
+  "icon": "NETHER_STAR",
+  "tags": [
+    "status",
+    "keystone",
+    "intelligence"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MAGIC_DEFENSE_PENETRATION_RATE",
+      "modifierType": "FLAT",
+      "value": 0.6
+    },
+    {
+      "type": "status",
+      "status": "SKILL_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 1.6
+    },
+    {
+      "type": "status",
+      "status": "MAX_HEALTH",
+      "modifierType": "FLAT",
+      "value": -8
+    }
+  ],
+  "unlockCondition": {
+    "classId": "wizard"
+  }
+}

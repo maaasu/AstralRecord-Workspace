@@ -10,7 +10,7 @@ buildId: chapter_1_clear
 levels:
   - level: 1
     classLevel: 1
-    nodes: []
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055]
     equipment:
       - {slot: MAIN_HAND, item: "item:20a00001"}
     skills:

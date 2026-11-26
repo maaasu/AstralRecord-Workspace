@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5842",
+  "name": "&6呼応する水面",
+  "icon": "PRISMARINE_CRYSTALS",
+  "tags": [
+    "status",
+    "notable",
+    "azure"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "MP_REGEN",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "BUFF_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "wizard"
+  }
+}

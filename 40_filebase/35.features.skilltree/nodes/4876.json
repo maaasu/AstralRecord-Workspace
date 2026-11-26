@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4876",
+  "name": "&b野営の門",
+  "icon": "SPRUCE_FENCE_GATE",
+  "tags": [
+    "status",
+    "gateway",
+    "health"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "HEALING_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "MAX_HEALTH",
+      "modifierType": "FLAT",
+      "value": 6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

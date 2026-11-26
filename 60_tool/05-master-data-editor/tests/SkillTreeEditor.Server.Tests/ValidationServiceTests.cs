@@ -19,7 +19,7 @@ public sealed class ValidationServiceTests
               "nodes": [
                 { "nodeId": "1000", "x": 0, "y": 0, "z": 0 },
                 { "nodeId": "1001", "x": 20, "y": 0, "z": 0 },
-                { "nodeId": "1002", "x": 20, "y": 0, "z": 0 },
+                { "nodeId": "1002", "x": 30, "y": 0, "z": 0 },
                 { "nodeId": "9999", "x": 40, "y": 0, "z": 0 }
               ],
               "edges": [
@@ -38,7 +38,6 @@ public sealed class ValidationServiceTests
             report);
 
         var codes = report.Issues.Select(issue => issue.Code).ToHashSet();
-        Assert.Contains("DUPLICATE_COORDINATE", codes);
         Assert.Contains("UNKNOWN_NODE_ID", codes);
         Assert.Contains("DUPLICATE_EDGE", codes);
         Assert.Contains("SELF_EDGE", codes);
@@ -47,7 +46,7 @@ public sealed class ValidationServiceTests
     }
 
     [Fact]
-    public void ValidConnectedStructurePassesSemanticValidation()
+    public void ConnectedStructureWithCoincidentNodesPassesSemanticValidation()
     {
         var structure = JsonNode.Parse("""
             {
@@ -58,7 +57,7 @@ public sealed class ValidationServiceTests
               "rootNodeId": "1000",
               "nodes": [
                 { "nodeId": "1000", "x": 0, "y": 0, "z": 0 },
-                { "nodeId": "1001", "x": 20, "y": 0, "z": 0 }
+                { "nodeId": "1001", "x": 0, "y": 0, "z": 0 }
               ],
               "edges": [
                 { "sourceNodeId": "1000", "targetNodeId": "1001" }

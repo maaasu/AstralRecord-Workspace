@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4449",
+  "name": "&6鷹目の照尺",
+  "icon": "QUARTZ",
+  "tags": [
+    "status",
+    "notable",
+    "offense"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "CRITICAL_RATE",
+      "modifierType": "FLAT",
+      "value": 1.2
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 1.4
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

@@ -7,7 +7,6 @@ const edgeKey = (source: string, target: string) => source < target
 export function validateGraph(structure: StructureDocument, masterIds: Set<string>): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const placements = new Set<string>()
-  const coordinates = new Set<string>()
   for (const [index, node] of structure.nodes.entries()) {
     if (placements.has(node.nodeId)) {
       issues.push(error('DUPLICATE_PLACEMENT', `nodeId '${node.nodeId}' is placed more than once.`, `/nodes/${index}`))
@@ -16,11 +15,6 @@ export function validateGraph(structure: StructureDocument, masterIds: Set<strin
     if (!masterIds.has(node.nodeId)) {
       issues.push(error('UNKNOWN_NODE_ID', `Unknown nodeId '${node.nodeId}'.`, `/nodes/${index}/nodeId`))
     }
-    const coordinate = `${node.x}|${node.y}|${node.z}`
-    if (coordinates.has(coordinate)) {
-      issues.push(error('DUPLICATE_COORDINATE', `Coordinate (${node.x}, ${node.y}, ${node.z}) is duplicated.`, `/nodes/${index}`))
-    }
-    coordinates.add(coordinate)
   }
 
   if (!placements.has(structure.rootNodeId)) {

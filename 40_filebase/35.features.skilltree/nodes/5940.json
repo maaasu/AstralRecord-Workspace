@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "5940",
+  "name": "&6天球の軸受",
+  "icon": "WRITABLE_BOOK",
+  "tags": [
+    "status",
+    "notable",
+    "mana"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "CAST_TIME_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.6
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 6
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

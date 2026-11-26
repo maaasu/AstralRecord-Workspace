@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "2999",
+  "name": "&6急所射ち",
+  "icon": "SPECTRAL_ARROW",
+  "tags": [
+    "status",
+    "notable",
+    "dexterity",
+    "accuracy"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "CRITICAL_RATE",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "CRITICAL_DAMAGE",
+      "modifierType": "FLAT",
+      "value": 2.5
+    }
+  ],
+  "unlockCondition": {
+    "classId": "hunter"
+  }
+}

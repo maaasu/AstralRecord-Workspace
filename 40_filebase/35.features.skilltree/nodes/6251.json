@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "6251",
+  "name": "&b泉灯の門",
+  "icon": "WARPED_FENCE_GATE",
+  "tags": [
+    "status",
+    "gateway",
+    "light"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "BUFF_DURATION_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "MANA_COST_REDUCTION",
+      "modifierType": "FLAT",
+      "value": 0.7
+    }
+  ],
+  "unlockCondition": {
+    "classId": "archmage"
+  }
+}

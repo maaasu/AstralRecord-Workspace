@@ -4,5 +4,5 @@ namespace AstralRecordApi.Options;
 public sealed class WebPlayerProfileOptions
 {
     public const string SectionName = "WebPlayerProfile";
-    public string SkillTreeStructureId { get; set; } = "starter";
+    public string SkillTreeStructureId { get; set; } = "astral";
 }

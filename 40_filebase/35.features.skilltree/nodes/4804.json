@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4804",
+  "name": "&6藪越しの射線",
+  "icon": "BOW",
+  "tags": [
+    "status",
+    "notable",
+    "wind"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "RANGED_ATTACK",
+      "modifierType": "FLAT",
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 1.1
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

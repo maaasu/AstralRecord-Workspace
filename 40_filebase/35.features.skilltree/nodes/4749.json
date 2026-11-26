@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/node.v1.schema.json",
+  "schemaVersion": 1,
+  "nodeId": "4749",
+  "name": "&b緋箭の門",
+  "icon": "SPRUCE_FENCE_GATE",
+  "tags": [
+    "status",
+    "gateway",
+    "fire"
+  ],
+  "pointType": "CP",
+  "pointCost": 1,
+  "effects": [
+    {
+      "type": "status",
+      "status": "FIRE_PENETRATION",
+      "modifierType": "FLAT",
+      "value": 0.1
+    },
+    {
+      "type": "status",
+      "status": "FIRE_DAMAGE_INCREASE",
+      "modifierType": "FLAT",
+      "value": 0.2
+    }
+  ],
+  "unlockCondition": {
+    "classId": "sharpshooter"
+  }
+}

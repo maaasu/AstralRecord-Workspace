@@ -568,6 +568,11 @@ final class SkillTreeVisualizer {
                 continue;
             }
             loggedInvalidEdges.remove(edge.key());
+            // 同じ座標を結ぶエッジはグラフに残し、長さゼロの表示だけ省きます。
+            if (leftLocation.distanceSquared(rightLocation) == 0.0D) {
+                if (edgeProgress != null) edgeProgress.record(true);
+                continue;
+            }
 
             activeEdgeKeys.add(edge.key());
             EdgeVisual edgeVisual = edgeVisuals.get(edge.key());

@@ -93,6 +93,15 @@ public class SkillTreeStructureRepository {
         );
     }
 
+    /**
+     * ノードIDごとに相対座標を絶対座標へ変換します。同じ座標への複数配置も読み込みます。
+     *
+     * @param structure 構造JSON
+     * @param file エラーに表示するファイル名
+     * @param config ワールド名と中心座標
+     * @return 配置順を保持するノードIDと絶対座標の対応
+     * @throws IllegalStateException 配置の形式・座標範囲が不正、またはノードIDが重複している場合
+     */
     private Map<String, SkillTreePosition> parsePositions(
             JsonObject structure,
             String file,
@@ -100,7 +109,6 @@ public class SkillTreeStructureRepository {
     ) {
         JsonArray nodes = SkillTreeJsonReader.requiredArray(structure, "nodes", file, "structure");
         Map<String, SkillTreePosition> positions = new LinkedHashMap<>();
-        Set<String> coordinates = new LinkedHashSet<>();
         for (int index = 0; index < nodes.size(); index++) {
             String path = "structure.nodes[" + index + "]";
             JsonObject row = SkillTreeJsonReader.requiredObject(nodes.get(index), file, path);
@@ -118,9 +126,6 @@ public class SkillTreeStructureRepository {
             SkillTreePosition position = new SkillTreePosition(nodeId, config.worldName(), x, y, z);
             if (positions.putIfAbsent(nodeId, position) != null) {
                 throw SkillTreeJsonReader.invalid(file, "duplicate placed nodeId '" + nodeId + "'");
-            }
-            if (!coordinates.add(position.locationKey())) {
-                throw SkillTreeJsonReader.invalid(file, "duplicate node coordinate '" + position.locationKey() + "'");
             }
         }
         return positions;
