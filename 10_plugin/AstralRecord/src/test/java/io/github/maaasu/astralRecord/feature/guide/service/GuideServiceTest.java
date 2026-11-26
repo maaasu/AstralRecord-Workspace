@@ -15,9 +15,11 @@ import io.github.maaasu.astralRecord.feature.guide.model.GuideStepKey;
 import io.github.maaasu.astralRecord.feature.guide.repository.GuideProgressRepository;
 import io.github.maaasu.astralRecord.feature.guide.repository.GuideRepository;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
+import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentSlot;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.model.ItemReference;
 import io.github.maaasu.astralRecord.feature.item.service.ItemService;
+import io.github.maaasu.astralRecord.feature.item.service.OrbService.EquipmentOrbUse;
 import io.github.maaasu.astralRecord.feature.mail.repository.MailRepository;
 import io.github.maaasu.astralRecord.feature.mail.repository.MailRepository.WelcomeTutorialStatus;
 import io.github.maaasu.astralRecord.feature.mail.service.MailService;
@@ -644,6 +646,71 @@ class GuideServiceTest {
         assertFalse(fixture.service.isStepCompleted(accountId, third.id(), "cast_astral_edge"));
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
         assertTrue(fixture.service.isStepCompleted(accountId, third.id(), "cast_astral_edge"));
+    }
+
+    /** 第4章は第3章完了で解放し、既に所有する強化済み武器を一度だけ補完します。 */
+    @Test
+    void fourthChapterUnlockReconcilesExistingEnhancedWeaponBeforeAnnouncing() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        String skillId = "adventurer_astral_edge";
+        GuideEntry second = secondChapter();
+        GuideEntry third = thirdChapter(skillId);
+        GuideEntry fourth = fourthChapter();
+        Set<GuideStepKey> saved = completedSteps(second);
+        saved.addAll(completedSteps(third));
+        saved.remove(new GuideStepKey(third.id(), "cast_astral_edge"));
+        fixture.service.replaceEntrySnapshot(List.of(second, third, fourth));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(saved);
+        when(fixture.itemService.hasLoadedEnhancedEquipment(accountId, "20a00001", 1)).thenReturn(true);
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+
+        fixture.service.reconcileFourthChapterEquipmentProgress(player);
+        assertFalse(fixture.service.isFourthChapterUnlocked(accountId));
+        assertEquals(0, fixture.service.completedStepCount(accountId, fourth));
+
+        fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
+        assertTrue(fixture.service.isFourthChapterUnlocked(accountId));
+        assertTrue(fixture.service.isStepCompleted(accountId, fourth.id(), "enhance_simple_weapon"));
+        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5179,
+            "/guide", "Fourth", "defeat_moss_shell");
+        fixture.service.reconcileFourthChapterEquipmentProgress(player);
+        fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
+        verify(fixture.itemService, times(1)).hasLoadedEnhancedEquipment(accountId, "20a00001", 1);
+        verify(fixture.messages, times(1)).sendClickable(player.getBukkit(), PlayerMsgId.P_5179,
+            "/guide", "Fourth", "defeat_moss_shell");
+    }
+
+    /** 第4章の達成は対象装備と加工の結果を区別し、達成順には依存しません。 */
+    @Test
+    void fourthChapterCountsOnlyQualifyingEquipmentOperationsAndMobDefeat() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        GuideEntry third = thirdChapter("adventurer_astral_edge");
+        GuideEntry fourth = fourthChapter();
+        fixture.service.replaceEntrySnapshot(List.of(third, fourth));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(completedSteps(third));
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+
+        fixture.service.recordCondition(player, GuideConditionType.ORB_USED, "40a00003");
+        fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00003", "other", ItemEquipmentSlot.WEAPON, 1, 0));
+        fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00003", "20a00001", ItemEquipmentSlot.WEAPON, null, 0));
+        fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00011", "armor", ItemEquipmentSlot.HEAD, null, 10));
+        fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00011", "shield", ItemEquipmentSlot.SUBWEAPON, null, 10));
+        fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00011", "20a00001", ItemEquipmentSlot.WEAPON, null, 0));
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_grassboar", 2);
+        assertEquals(0, fixture.service.completedStepCount(accountId, fourth));
+
+        fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00011", "20a00001", ItemEquipmentSlot.WEAPON, null, 10));
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_moss_shell", 1);
+        fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00003", "20a00001", ItemEquipmentSlot.WEAPON, 1, 0));
+        assertTrue(fixture.service.isGuideCompleted(accountId, fourth));
+        verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Fourth");
     }
 
     /** 解放と同時に現行のスキル状態を記録し、発動を次の手順として一度だけ案内します。 */
@@ -1297,6 +1364,18 @@ class GuideServiceTest {
             tutorialStep("report_grassboar_quest", GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID),
             tutorialStep("accept_nightbone_quest", GuideConditionType.QUEST_ACCEPTED, GuideService.NIGHTBONE_QUEST_ID),
             tutorialStep("report_nightbone_quest", GuideConditionType.QUEST_COMPLETED, GuideService.NIGHTBONE_QUEST_ID)
+        ));
+    }
+
+    /** 第4章の手順と条件を再現します。 */
+    private static GuideEntry fourthChapter() {
+        return new GuideEntry(3, GuideEntry.FOURTH_CHAPTER_ID, "beginner", 40, "Fourth", null, null, List.of(
+            new GuideStep("enhance_simple_weapon", "enhance_simple_weapon", List.of(),
+                new GuideCondition(GuideConditionType.ORB_USED, "40a00003"), null),
+            new GuideStep("defeat_moss_shell", "defeat_moss_shell", List.of(),
+                new GuideCondition(GuideConditionType.MOB_DEFEATED, "midgard_moss_shell"), null),
+            new GuideStep("repair_weapon", "repair_weapon", List.of(),
+                new GuideCondition(GuideConditionType.ORB_USED, "40a00011"), null)
         ));
     }
 

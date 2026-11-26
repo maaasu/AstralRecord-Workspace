@@ -13,6 +13,7 @@ import io.github.maaasu.astralRecord.feature.item.model.EquipmentInstance;
 import io.github.maaasu.astralRecord.feature.item.model.EquipmentRune;
 import io.github.maaasu.astralRecord.feature.item.model.ItemCategory;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentEnhanceFailAction;
+import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentSlot;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentTranscendence;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.model.ItemOrbEffect;
@@ -114,7 +115,7 @@ public final class OrbService {
     private final Map<UUID, OrbSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, OrbInventoryListSession> inventoryOrbListSessions = new ConcurrentHashMap<>();
     private @Nullable StatusService statusService;
-    private @NotNull BiConsumer<AstPlayer, String> useSuccessListener = (player, orbItemId) -> { };
+    private @NotNull BiConsumer<AstPlayer, EquipmentOrbUse> useSuccessListener = (player, use) -> { };
     private @Nullable SkillSigilOrbService skillSigilOrbService;
 
     /**
@@ -171,10 +172,22 @@ public final class OrbService {
     /**
      * オーブによる装備更新が確定した後の通知先を設定します。
      *
-     * @param listener 使用プレイヤーと消費したオーブ item ID を受け取る通知先
+     * @param listener 使用プレイヤーと確定した操作結果を受け取る通知先
      */
-    public void setUseSuccessListener(@NotNull BiConsumer<AstPlayer, String> listener) {
+    public void setUseSuccessListener(@NotNull BiConsumer<AstPlayer, EquipmentOrbUse> listener) {
         this.useSuccessListener = listener;
+    }
+
+    /**
+     * オーブ操作が所有装備へ反映されたときの結果です。
+     * @param orbId 使用したオーブのアイテム ID
+     * @param equipmentId 加工した装備のアイテム ID
+     * @param slot 加工した装備の種別
+     * @param newEnhanceLevel 強化成功後のレベル。失敗または強化以外の場合は null
+     * @param repairedAmount 回復した耐久値。修理以外は 0
+     */
+    public record EquipmentOrbUse(String orbId, String equipmentId, ItemEquipmentSlot slot,
+                                  @Nullable Integer newEnhanceLevel, int repairedAmount) {
     }
 
     /**
@@ -2874,7 +2887,12 @@ public final class OrbService {
         }
 
         session.lastConsumedGold = session.operationGold;
-        useSuccessListener.accept(session.astPlayer, session.orbItemId);
+        ItemModel updatedModel = Objects.requireNonNull(result.model);
+        EquipmentInstance updatedInstance = Objects.requireNonNull(result.instance);
+        useSuccessListener.accept(session.astPlayer, new EquipmentOrbUse(
+            session.orbItemId, updatedModel.getId(), Objects.requireNonNull(updatedModel.getEquipment()).getSlot(),
+            result.enhancementSucceeded ? updatedInstance.getEnhanceLevel() : null, result.repairedAmount
+        ));
 
         if (session.batchActive) {
             continueBatchMutation(session, result);

@@ -1,0 +1,64 @@
+# design:
+#   motif: "進行設計 / 武器の手入れ"
+#   progression: 0
+schemaVersion: 1
+type: GAME_FLOW
+id: beginner_onboarding_chapter_4
+name: "第4章 武器を強化して、次の敵に挑もう"
+icon: ANVIL
+description: "第3章クリア後に解放する。矢印はガイドの案内順。"
+nodes:
+  - id: chapter_3_clear
+    ref: game_flow:beginner_onboarding_chapter_3
+    label: "第3章クリア"
+    note: "アストラルエッジを習得・設定し、発動に成功する。"
+    x: 0
+    y: 0
+  - id: open_chapter_4
+    role: action
+    icon: BOOK
+    label: "第4章を解放"
+    x: 232
+    y: 0
+  - id: enhance_simple_weapon
+    ref: item:20a00001
+    label: "簡素な武器を＋1にする"
+    note: "持ち物からテュールのオーブを使って強化する。成功率は100％。"
+    x: 464
+    y: 0
+  - id: defeat_moss_shell
+    ref: mob:midgard_moss_shell
+    label: "モスシェルを1体倒す"
+    note: "アルネリア草原に昼夜を問わず出現する。強化した武器とアストラルエッジを使って戦える。"
+    x: 464
+    y: 172
+  - id: repair_weapon
+    ref: item:40a00011
+    label: "耐久値が減った武器を修理"
+    note: "持ち物からシンドリのオーブを使う。初ログインバンドルや雑貨商ミナの店で入手できる。"
+    x: 232
+    y: 172
+  - id: chapter_4_clear
+    ref: guide:beginner_weapon_care
+    label: "第4章クリア"
+    note: "強化・討伐・修理の3手順がそろうとクリア。"
+    x: 0
+    y: 172
+  - id: enhanced_note
+    label: "簡素な武器＋1を所持済みなら達成"
+    x: 696
+    y: 0
+    width: 192
+  - id: tyr_orb
+    ref: item:40a00003
+    note: "初ログインバンドルに入っている。グラスボアやナイトボーンの抽選ドロップでも入手できる。"
+    x: 464
+    y: -172
+edges:
+  - { from: chapter_3_clear, to: open_chapter_4, fromPort: right, toPort: left }
+  - { from: open_chapter_4, to: enhance_simple_weapon, fromPort: right, toPort: left }
+  - { from: enhance_simple_weapon, to: defeat_moss_shell, fromPort: bottom, toPort: top }
+  - { from: defeat_moss_shell, to: repair_weapon, fromPort: left, toPort: right }
+  - { from: repair_weapon, to: chapter_4_clear, fromPort: left, toPort: right }
+  - { from: enhance_simple_weapon, to: enhanced_note, fromPort: right, toPort: left }
+  - { from: tyr_orb, to: enhance_simple_weapon, fromPort: bottom, toPort: top, label: "1個使う" }

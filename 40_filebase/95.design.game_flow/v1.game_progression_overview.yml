@@ -27,6 +27,12 @@ nodes:
     note: "主手は簡素な武器。アストラルエッジを習得・設定し、第3章の解放後に発動を成功させた直後。原石は初回習得で1個使い、他の消費がなければ初ログインバンドルの分が3個残る。"
     x: 1540
     y: 0
+  - id: chapter_4_clear
+    ref: game_flow:beginner_onboarding_chapter_4
+    label: "第4章クリア"
+    note: "簡素な武器＋1を用意し、モスシェルを1体倒して耐久値が減った武器を修理した状態。初ログインバンドルからテュールとシンドリのオーブを1個ずつ使う想定。討伐ドロップは抽選。"
+    x: 1980
+    y: 0
   - id: chapter_1_build
     ref: progression_preset:adventurer_chapter_1_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
@@ -41,6 +47,12 @@ nodes:
     ref: progression_preset:adventurer_chapter_3_clear
     note: "第2章から追加討伐なしの想定は、冒険者でプレイヤーLv.1・職業Lv.6。主手に簡素な武器を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
     x: 1540
+    y: -210
+
+  - id: chapter_4_build
+    ref: progression_preset:adventurer_chapter_4_clear
+    note: "第3章クリア後にモスシェルを1体倒した場合の想定は、冒険者でプレイヤーLv.1・職業Lv.6。主手に簡素な武器＋1を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
+    x: 1980
     y: -210
 
   # 初期支給・初ログインメール
@@ -121,13 +133,29 @@ nodes:
     note: "初回習得でスキルジェムの原石(無印)を1個使う。習得・設定は解放前に済ませても達成。解放後の発動成功でクリアする。昼はグラスボア、夜はナイトボーンを相手に発動を練習できる。"
     x: 1360
     y: -210
+  # 第4章の討伐対象とドロップ
+  - id: moss_shell
+    ref: "mob:midgard_moss_shell"
+    note: "アルネリア草原に昼夜を問わず出現する。素材2種は個別の抽選で、共通ドロップは強化・支援の各枠を抽選する。各品の％は設定値。"
+    x: 1780
+    y: 210
+  - { id: moss_shell_fragment, ref: "item:10a00020", label: "苔甲羅の欠片 ×1（60%）", x: 1600, y: 435 }
+  - { id: moss_shell_material, ref: "item:10a00312", label: "苔甲のかけら ×1（35%）", x: 1780, y: 435 }
+  - id: moss_shell_common_drops
+    ref: loot_table:normal_enemy_common_table_tier_1
+    label: "共通ドロップ（抽選）"
+    note: "グラスボアやナイトボーンと同じ強化枠と支援枠から抽選する。候補と設定値は第1・2章の共通ドロップの枝を参照。"
+    x: 1980
+    y: 435
 edges:
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_2_clear, fromPort: right, toPort: left }
   - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
+  - { from: chapter_3_clear, to: chapter_4_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
   - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
   - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
+  - { from: chapter_4_clear, to: chapter_4_build, fromPort: top, toPort: bottom }
 
   - { from: action, to: menu_tool, fromPort: top, toPort: bottom }
   - { from: action, to: city_pass, fromPort: top, toPort: bottom }
@@ -174,3 +202,8 @@ edges:
   - { from: chapter_2_clear, to: chapter_2_boar_skewers, fromPort: bottom, toPort: top }
 
   - { from: chapter_2_clear, to: astral_edge, fromPort: top, toPort: bottom, label: "第3章の習得案内" }
+
+  - { from: chapter_3_clear, to: moss_shell, fromPort: bottom, toPort: top, label: "第4章で1体" }
+  - { from: moss_shell, to: moss_shell_fragment, fromPort: bottom, toPort: top, label: "素材ドロップ（抽選）" }
+  - { from: moss_shell, to: moss_shell_material, fromPort: bottom, toPort: top }
+  - { from: moss_shell, to: moss_shell_common_drops, fromPort: bottom, toPort: top }

@@ -45,7 +45,8 @@ public final class GuideScreenView extends BaseMenuScreenView {
     /** 第1章専用パネル以降の、ガイドマスターに沿って表示する章です。 */
     public enum DetailChapter {
         SECOND(2, GuideEntry.SECOND_CHAPTER_ID),
-        THIRD(3, GuideEntry.THIRD_CHAPTER_ID);
+        THIRD(3, GuideEntry.THIRD_CHAPTER_ID),
+        FOURTH(4, GuideEntry.FOURTH_CHAPTER_ID);
 
         private final int number;
         private final String guideId;
@@ -83,7 +84,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
         }
 
         /**
-         * 画面 ID が第2章または第3章の詳細を表すか判定します。
+         * 画面 ID が第2章以降の詳細を表すか判定します。
          * @param contentId 表示中の画面 ID
          * @return 対応する章。該当しない場合は null
          */
@@ -98,7 +99,7 @@ public final class GuideScreenView extends BaseMenuScreenView {
         /**
          * ガイド ID に対応する章詳細を返します。
          * @param guideId 一覧に表示した章のガイド ID
-         * @return 対応する第2章または第3章。該当しない場合は null
+         * @return 対応する第2章以降の章。該当しない場合は null
          */
         public static @Nullable DetailChapter fromGuideId(@Nullable String guideId) {
             for (DetailChapter chapter : values()) {
@@ -192,20 +193,22 @@ public final class GuideScreenView extends BaseMenuScreenView {
     }
 
     /**
-     * 第1章、第2章と解放済みの第3章を一覧に描画します。
+     * 第1章、第2章と解放済みの後続章を一覧に描画します。
      * @param inventory 一覧インベントリ
      * @param first 第1章
      * @param second 第2章。定義なしの場合は null
      * @param third 第3章。未解放または定義なしの場合は null
+     * @param fourth 第4章。未解放または定義なしの場合は null
      * @param service 保存済み手順と参照テキストを解決するサービス
      * @param accountId 表示対象のアカウント ID
      */
     public void renderChapterList(Inventory inventory, GuideEntry first, @Nullable GuideEntry second,
-                                  @Nullable GuideEntry third, GuideService service, UUID accountId) {
+                                  @Nullable GuideEntry third, @Nullable GuideEntry fourth,
+                                  GuideService service, UUID accountId) {
         inventory.clear();
         inventory.setItem(BACK_SLOT, backItem());
         List<String> guideIds = new ArrayList<>();
-        GuideEntry[] chapters = {first, second, third};
+        GuideEntry[] chapters = {first, second, third, fourth};
         for (int i = 0; i < chapters.length; i++) {
             GuideEntry chapter = chapters[i];
             if (chapter == null) continue;

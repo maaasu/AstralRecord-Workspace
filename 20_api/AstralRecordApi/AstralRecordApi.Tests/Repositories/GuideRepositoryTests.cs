@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AstralRecordApi.Data;
 using AstralRecordApi.Repositories;
 using AstralRecordApi.Tests.TestSupport;
@@ -10,6 +11,74 @@ namespace AstralRecordApi.Tests.Repositories;
 
 public class GuideRepositoryTests
 {
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("missing")]
+    [InlineData("incomplete")]
+    [InlineData("wrong-condition")]
+    [InlineData("wrong-target")]
+    [InlineData("missing-condition")]
+    public async Task PublishesChapterFourOnlyForItsCurrentMaster(string masterState)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string chapterFourId = "beginner_weapon_care";
+        if (masterState != "missing")
+        {
+            var payload = JsonNode.Parse("""
+                {
+                    "id": "beginner_weapon_care", "schemaVersion": 3, "category": "beginner", "title": "武器を強化して、次の敵に挑もう",
+                    "steps": [
+                        {"id": "enhance_simple_weapon", "text": "簡素な武器を＋1にする", "condition": {"type": "ORB_USED", "targetId": "40a00003"}},
+                        {"id": "defeat_moss_shell", "text": "モスシェルを1体倒す", "condition": {"type": "MOB_DEFEATED", "targetId": "midgard_moss_shell"}},
+                        {"id": "repair_weapon", "text": "武器を修理する", "condition": {"type": "ORB_USED", "targetId": "40a00011"}}
+                    ]
+                }
+                """)!.AsObject();
+            var steps = payload["steps"]!.AsArray();
+            switch (masterState)
+            {
+                case "incomplete":
+                    steps.RemoveAt(2);
+                    break;
+                case "wrong-condition":
+                    steps[1]!["condition"]!["type"] = "SKILL_CAST";
+                    break;
+                case "wrong-target":
+                    steps[0]!["condition"]!["targetId"] = "40a00011";
+                    break;
+                case "missing-condition":
+                    steps[0]!.AsObject().Remove("condition");
+                    break;
+            }
+            await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload.ToJsonString(), "guide", null);
+        }
+
+        const string chapterThreeId = "beginner_astral_edge";
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db,
+            Payload(chapterThreeId, ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"]), "guide", null);
+
+        var repository = new GuideRepository(db);
+        var chapterIds = repository.GetAll().Select(chapter => chapter.Id);
+        var chapterFour = repository.GetById(chapterFourId);
+        if (masterState == "valid")
+        {
+            Assert.Equal([chapterThreeId, chapterFourId], chapterIds);
+            Assert.NotNull(chapterFour);
+            Assert.Equal(["enhance_simple_weapon", "defeat_moss_shell", "repair_weapon"], chapterFour.Steps.Select(step => step.Id));
+            Assert.Null(chapterFour.Rewards);
+        }
+        else
+        {
+            Assert.Equal([chapterThreeId], chapterIds);
+            Assert.Null(chapterFour);
+        }
+    }
+
     [Theory]
     [InlineData(true, 4, true)]
     [InlineData(true, 4, false)]
