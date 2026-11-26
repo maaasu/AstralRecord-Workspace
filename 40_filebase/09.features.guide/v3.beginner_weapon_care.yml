@@ -1,0 +1,38 @@
+# design:
+#   motif: "装備 / 武器の手入れ"
+#   progression: 2
+schemaVersion: 3
+id: beginner_weapon_care
+category: beginner
+displayOrder: 40
+title: "武器を強化して、次の敵に挑もう"
+iconMaterial: ANVIL
+summary: "&7簡素な武器を強化し、モスシェルを倒して武器を修理する。"
+steps:
+  - id: enhance_simple_weapon
+    text: "&e{item:20a00001}&fを＋1にする"
+    details:
+      - "&7持ち物で&e{item:40a00003}&7をクリックし、&e{item:20a00001}&7を選んで強化する。"
+      - "&7この武器の＋1強化は成功率100％。強化済みの簡素な武器を持っていれば達成できる。"
+      - "&7オーブは初ログインバンドルに入っている。グラスボアやナイトボーンからも手に入ることがある。"
+    condition:
+      type: ORB_USED
+      targetId: 40a00003
+  - id: defeat_moss_shell
+    text: "&fアルネリア・モスシェルを1体倒す"
+    details:
+      - "&7アルネリア始まりの島の草原で、&eアルネリア・モスシェル&7を1体倒す。"
+      - "&7モスシェルは昼夜どちらも出現する。"
+      - "&7強化した武器を持ち、アストラルエッジを使って戦ってみよう。"
+    condition:
+      type: MOB_DEFEATED
+      targetId: midgard_moss_shell
+  - id: repair_weapon
+    text: "&f耐久値が減った武器を修理する"
+    details:
+      - "&7持ち物で&e{item:40a00011}&7をクリックし、耐久値が減った武器を選ぶ。"
+      - "&7修理後は武器の耐久値を確認する。"
+      - "&7オーブは初ログインバンドルに入っている。足りなければ雑貨商ミナの店で買える。"
+    condition:
+      type: ORB_USED
+      targetId: 40a00011

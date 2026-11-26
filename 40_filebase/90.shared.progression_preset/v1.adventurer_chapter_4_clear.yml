@@ -1,0 +1,17 @@
+# design:
+#   motif: "冒険者 / 武器の手入れ"
+#   progression: 0
+schemaVersion: 1
+type: PROGRESSION_PRESET
+id: adventurer_chapter_4_clear
+name: "冒険者 チャプター4クリア"
+classId: adventurer
+buildId: chapter_4_clear
+levels:
+  - level: 1
+    classLevel: 6
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 2601, 2602, 2603, 2604, 2605]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00001", enhanceLevel: 1}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_astral_edge"}
