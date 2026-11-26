@@ -21,6 +21,7 @@ import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -47,6 +48,7 @@ public final class PassiveSkillService {
     private final LearnedSkillResolver learnedSkillResolver;
     private final Map<UUID, PlayerPassiveState> activeStates = new ConcurrentHashMap<>();
     private final Set<UUID> reconciledAccounts = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Set<String>> statusPermissions = new HashMap<>();
     private final Set<UUID> dirtyAccounts = ConcurrentHashMap.newKeySet();
     private final Queue<UUID> dirtyQueue = new ConcurrentLinkedQueue<>();
 
@@ -103,6 +105,7 @@ public final class PassiveSkillService {
         }
         activeStates.clear();
         reconciledAccounts.clear();
+        statusPermissions.clear();
         dirtyAccounts.clear();
         dirtyQueue.clear();
         tickingPassiveCount = 0;
@@ -156,6 +159,7 @@ public final class PassiveSkillService {
         PlayerPassiveState current = activeStates.get(accountId);
         if (current != null && current.owner != player) return;
         PlayerPassiveState state = activeStates.remove(accountId);
+        statusPermissions.remove(accountId);
         reconciledAccounts.remove(accountId);
         dirtyAccounts.remove(accountId);
         dirtyQueue.remove(accountId);
@@ -189,8 +193,36 @@ public final class PassiveSkillService {
     ) {
         if (!isCurrentSession(player)) return 0.0D;
         reconcileIfNeeded(player);
+        return getPublishedStatusBonus(player, statusType, baseValue);
+    }
+
+    /**
+     * ステータス集計に使うパッシブ状態を同期します。
+     * @param player 現在セッションのプレイヤー
+     */
+    public void prepareStatusBonuses(@NotNull AstPlayer player) {
+        if (!isCurrentSession(player)) return;
+        UUID accountId = player.getAccount().getUuid();
+        Set<String> permissions = permissionService.permittedSkillIds(player);
+        Set<String> previous = statusPermissions.put(accountId, permissions);
+        if (previous != null && !previous.equals(permissions)) {
+            // バフの失効などでスキルブックの使用許可が変わったときも、今回の集計へ反映します。
+            reconcileNow(player, false);
+        } else {
+            reconcileIfNeeded(player);
+        }
+    }
+
+    /**
+     * 再同期を起こさず、確定済みのパッシブ効果を計算します。
+     * @param player 現在セッションのプレイヤー
+     * @param statusType 対象ステータス
+     * @param baseValue 割合補正の基準値
+     * @return 確定済みの補正
+     */
+    public double getPublishedStatusBonus(@NotNull AstPlayer player, @NotNull StatusType statusType, double baseValue) {
         PlayerPassiveState state = activeStates.get(player.getAccount().getUuid());
-        if (state == null) return 0.0D;
+        if (state == null || state.owner != player || player.isPassiveSkillSessionClosed()) return 0.0D;
 
         double flat = 0.0D;
         double scalar = 0.0D;

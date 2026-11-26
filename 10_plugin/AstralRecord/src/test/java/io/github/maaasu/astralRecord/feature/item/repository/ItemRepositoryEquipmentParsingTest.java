@@ -2,8 +2,11 @@ package io.github.maaasu.astralRecord.feature.item.repository;
 
 import io.github.maaasu.astralRecord.feature.item.model.EquipmentInstance;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement;
+import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -11,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ItemRepositoryEquipmentParsingTest {
 
@@ -63,6 +68,7 @@ class ItemRepositoryEquipmentParsingTest {
               "equipment":{
                 "slot":"WEAPON",
                 "requiredLevel":5,
+                "requiredStatuses":[{"status":"STRENGTH","value":8}, {"status":"VITALITY","value":7.5}],
                 "requiredClasses":[{"classId":"swordsman","level":3}],
                 "enhance":{"maxLevel":5,"levels":[]},
                 "transcendence":[{
@@ -77,6 +83,8 @@ class ItemRepositoryEquipmentParsingTest {
             """);
 
         assertEquals(5, item.getEquipment().getRequiredLevel());
+        assertEquals(List.of(new StatusRequirement(StatusType.STRENGTH, 8),
+            new StatusRequirement(StatusType.VITALITY, 7.5)), item.getEquipment().getRequiredStatuses());
         assertEquals("swordsman", item.getEquipment().getRequiredClasses().getFirst().getClassId());
         assertEquals(3, item.getEquipment().getRequiredClasses().getFirst().getLevel());
         assertEquals(5, item.getEquipment().getTranscendence().getFirst().getRequiredEnhanceLevel());
@@ -308,6 +316,25 @@ class ItemRepositoryEquipmentParsingTest {
             var failure = org.junit.jupiter.api.Assertions.assertThrows(
                 java.lang.reflect.InvocationTargetException.class, () -> parseItem(payload));
             org.junit.jupiter.api.Assertions.assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        }
+    }
+
+    @Test
+    void rejectsInvalidEquipmentStatusRequirements() {
+        for (String requirements : List.of(
+            "[{\"status\":\"ATTACK\",\"value\":8}]",
+            "[{\"status\":\"STRENGTH\",\"value\":0}]",
+            "[{\"status\":\"STRENGTH\",\"value\":-1}]",
+            "[{\"status\":\"STRENGTH\",\"value\":8},{\"status\":\"STRENGTH\",\"value\":9}]",
+            "[{\"status\":\"STRENGTH\",\"value\":\"8\"}]"
+        )) {
+            var error = assertThrows(InvocationTargetException.class, () -> parseItem("""
+                {
+                  "id":"sword", "category":"equipment", "name":"剣", "icon":"IRON_SWORD", "rarity":"COMMON",
+                  "equipment":{"slot":"WEAPON","requiredStatuses":%s}
+                }
+                """.formatted(requirements)));
+            assertInstanceOf(IllegalArgumentException.class, error.getCause());
         }
     }
 

@@ -69,6 +69,7 @@ import java.util.function.ToLongBiFunction;
 import java.util.function.Function;
 import java.util.function.Consumer;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.shared.gui.GuiItemState;
 
 /** 習得済みスキルの表示・バインドを扱うスキルマネージャー GUI です。 */
 public final class SkillBindGui {
@@ -380,7 +381,9 @@ public final class SkillBindGui {
             Component name = SkillPresentationUtil.skillNameComponent(skill, "未登録のスキル", NamedTextColor.WHITE)
                 .append(Component.text(" Lv." + level, NamedTextColor.GOLD));
             if (entry == null) name = name.append(Component.text("（習得時）", NamedTextColor.GRAY));
-            indicator = createSkillItem(skill, entry == null || entry.permitted(), name, metrics);
+            indicator = createSkillItem(skill,
+                SkillIconCatalog.presentation(skill, owner, entry != null, entry == null || entry.permitted()),
+                name, metrics);
         }
         inventory.setItem(PERFORMANCE_METRICS_SLOT, indicator);
         inventory.setItem(PERFORMANCE_CONDITIONS_SLOT, SkillLore.style(
@@ -784,7 +787,8 @@ public final class SkillBindGui {
         ToLongBiFunction<UUID, String> ownedAmounts
     ) {
         List<Component> lore = new ArrayList<>();
-        lore.add(skillMeta(entry.definition(), entry.permitted()));
+        SkillIconCatalog.Presentation presentation = presentation(entry);
+        lore.add(skillMeta(entry.definition(), presentation.state() == GuiItemState.AVAILABLE));
         appendLearnedSkillDetails(lore, entry, permittedSkillIds, ownedAmounts);
         if (display == LearnedDisplay.VIEW) {
             appendAction(lore, SkillLore.note("クリックで性能内訳を表示"));
@@ -812,7 +816,7 @@ public final class SkillBindGui {
         SkillDefinition skill = entry.definition();
         ItemStack item = createSkillItem(
             skill,
-            entry.permitted(),
+            presentation,
             SkillPresentationUtil.skillNameComponent(skill, "未登録のスキル", NamedTextColor.WHITE)
                 .append(skillLevelDisplay(entry.learnedSkill().getLevel(), skill.getMaxLevel(), NamedTextColor.GOLD)),
             lore
@@ -823,6 +827,7 @@ public final class SkillBindGui {
     /**
      * プレイヤー情報から参照する読み取り専用のスキル情報アイテムを生成します。
      *
+     * @param owner 表示対象プレイヤー
      * @param definition 表示するスキル定義
      * @param resolved 習得済み個体の解決結果。未習得の場合は {@code null}
      * @param permitted 表示対象プレイヤーが現在使用を許可されている場合は {@code true}
@@ -830,13 +835,14 @@ public final class SkillBindGui {
      * @return プレイヤー状態とマスター情報を含む読み取り専用アイテム
      */
     public @NotNull ItemStack createReadOnlySkillInformationItem(
-        @NotNull SkillDefinition definition,
+        @NotNull AstPlayer owner, @NotNull SkillDefinition definition,
         @Nullable ResolvedLearnedSkill resolved,
         boolean permitted,
         @NotNull Set<String> permittedSkillIds
     ) {
+        var presentation = SkillIconCatalog.presentation(definition, owner, resolved != null, permitted);
         List<Component> lore = new ArrayList<>();
-        lore.add(skillMeta(definition, permitted));
+        lore.add(skillMeta(definition, resolved == null ? permitted : presentation.state() == GuiItemState.AVAILABLE));
         if (resolved == null) {
             lore.addAll(SkillPresentationUtil.skillDescriptionAndFlavorLore(
                 definition, permittedSkillIds, NamedTextColor.GRAY
@@ -864,7 +870,7 @@ public final class SkillBindGui {
         } else {
             name = name.append(Component.text(" 未習得", NamedTextColor.GRAY));
         }
-        return createSkillItem(definition, permitted, name, lore);
+        return createSkillItem(definition, presentation, name, lore);
     }
 
     /** 一覧へ渡された使用許可済みの未習得スキルを表示します。 */
@@ -897,7 +903,8 @@ public final class SkillBindGui {
                 ? SkillLore.note("左クリックで習得")
                 : Component.text("素材がそろうと習得できます", NamedTextColor.RED);
         });
-        ItemStack item = createSkillItem(skill, true,
+        ItemStack item = createSkillItem(skill,
+            SkillIconCatalog.presentation(skill, AstPlayerCache.getByAccount(accountId), false, true),
             SkillPresentationUtil.skillNameComponent(skill, "未登録のスキル", NamedTextColor.WHITE)
                 .append(Component.text(" 未習得", NamedTextColor.GRAY)), lore);
         ItemMeta meta = item.getItemMeta();
@@ -1317,10 +1324,18 @@ public final class SkillBindGui {
                             entry.definition(), "未登録のスキル", NamedTextColor.WHITE
                         ))
                         .append(Component.text(" Lv." + entry.learnedSkill().getLevel(), NamedTextColor.GOLD));
-        ItemStack item = enabled && !normalAttack && entry != null
-            ? createSkillItem(entry.definition(), entry.permitted(), name, lore)
-            : createItem(bindSlotMaterial(enabled, bindingId, normalAttack), name, lore, null,
+        ItemStack item;
+        if (bindingId == null || normalAttack) {
+            item = createItem(bindSlotMaterial(enabled, bindingId, normalAttack), name, lore, null,
                 enabled && normalAttack ? SkillBindPreset.WEAPON_NORMAL_ATTACK_BINDING_ID : null);
+        } else if (entry == null) {
+            item = GuiItemState.UNLEARNED.render(createItem(Material.BOOK, name, lore), null);
+        } else {
+            var presentation = presentation(entry);
+            item = !enabled && presentation.state() == GuiItemState.AVAILABLE
+                ? SkillIconCatalog.apply(createItem(bindSlotMaterial(false, bindingId, false), name, lore), null, presentation)
+                : createSkillItem(entry.definition(), presentation, name, lore);
+        }
         if (bindingId == null && (type == SkillBindType.PASSIVE || type == SkillBindType.ACTIVE)) {
             item.setAmount(index + 1);
         }
@@ -1704,19 +1719,24 @@ public final class SkillBindGui {
     }
 
     /**
-     * 使用許可に応じてスキル固有の絵柄か、バリアを代替素材にした南京錠アイコンを使います。
+     * 使用状態に応じたスキルカードを生成します。
      * @param skill 表示対象のスキル定義
-     * @param permitted 現在の使用許可
+     * @param presentation 習得と使用条件を反映した状態
      * @param name 表示名
      * @param lore 説明行
      * @return スキルカードの表示専用アイテム
      */
-    private ItemStack createSkillItem(SkillDefinition skill, boolean permitted, Component name, List<Component> lore) {
-        if (!permitted) {
-            return SkillLore.style(GuiResourcePackIcons.apply(createItem(Material.BARRIER, name, lore), "skill_unavailable"), skill.getId());
-        }
-        return createItem(parseMaterial(skill.getIcon(), DEFAULT_SKILL_ICON), name, lore,
-            skill.getIconTexture(), skill.getId());
+    private ItemStack createSkillItem(SkillDefinition skill, SkillIconCatalog.Presentation presentation,
+                                      Component name, List<Component> lore) {
+        Material material = parseMaterial(skill.getIcon(), DEFAULT_SKILL_ICON);
+        return SkillIconCatalog.apply(GuiItems.create(material, name, SkillLore.finish(lore), skill.getIconTexture()),
+            skill.getId(), presentation);
+    }
+
+    /** 所有者の現在値を使って習得済みカードとバインド枠の状態を求めます。 */
+    private SkillIconCatalog.Presentation presentation(SkillManagerEntry entry) {
+        return SkillIconCatalog.presentation(entry.definition(),
+            AstPlayerCache.getByAccount(entry.learnedSkill().getAccountId()), true, entry.permitted());
     }
 
     private ItemStack createItem(

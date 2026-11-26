@@ -30,6 +30,60 @@ public sealed class MasterDataTests : IDisposable
     }
 
     [Fact]
+    public async Task StatusRequirementsUsePrimaryCatalogAndValidateEquipmentAndSkill()
+    {
+        const string skill = "30.features.skill/v1.strike.yml";
+        const string equipment = "10.features.item/20.equipment/v1.20a00001.sword.yml";
+        Write("75.shared.status/v1.status_types.yml", """
+            statuses:
+              - { id: STRENGTH, category: PRIMARY }
+              - { id: VITALITY, category: PRIMARY }
+              - { id: ATTACK, category: OFFENSE }
+            """);
+        Write("30.features.skill/docs.skill.YAMLスキーマ定義.md", """
+            | キー | 型 | 必須 | 説明 |
+            |--|--|--|--|
+            | requiredStatuses[] | List<Object> | × | 必要能力値 |
+            | requiredStatuses[].status | String | ○ | 基本能力値 |
+            | requiredStatuses[].value | Number | ○ | 必要な下限値 |
+            """);
+        Write("10.features.item/20.equipment/docs.equipment.YAMLスキーマ定義.md", """
+            | キー | 型 | 必須 | 説明 |
+            |--|--|--|--|
+            | equipment[].requiredStatuses[] | List<Object> | × | 必要能力値 |
+            | equipment[].requiredStatuses[].status | String | ○ | 基本能力値 |
+            | equipment[].requiredStatuses[].value | Number | ○ | 必要な下限値 |
+            """);
+
+        foreach (var (category, prefix) in new[] { ("30.features.skill", ""), ("10.features.item/20.equipment", "/equipment") })
+        {
+            var metadata = await _catalog.GetAsync(category, default);
+            Assert.Equal("必要能力値", Assert.Single(metadata.Fields, field => field.Path == prefix + "/requiredStatuses").Label);
+            var primary = Assert.Single(metadata.Fields, field => field.Path == prefix + "/requiredStatuses/*/status");
+            Assert.Equal(new[] { "STRENGTH", "VITALITY" }, primary.Enum!.Select(node => node!.GetValue<string>()));
+        }
+
+        const string validSkill = "schemaVersion: 1\nid: strike\nrequiredStatuses: [{ status: STRENGTH, value: 8.5 }]\n";
+        Assert.True((await _validation.ValidateAsync(skill, validSkill, default)).IsValid);
+        var passive = await _validation.ValidateAsync(skill, validSkill + "passive: { bindRequired: false }\n", default);
+        Assert.Contains(passive.Issues, issue => issue.Code == "STATUS_REQUIREMENT_PASSIVE");
+
+        var invalid = await _validation.ValidateAsync(equipment, """
+            schemaVersion: 1
+            id: 20a00001
+            category: equipment
+            equipment:
+              requiredStatuses:
+                - { status: ATTACK, value: 10 }
+                - { status: STRENGTH, value: 0 }
+                - { status: STRENGTH, value: 8 }
+            """, default);
+        Assert.Contains(invalid.Issues, issue => issue.Code == "STATUS_REQUIREMENT_PRIMARY");
+        Assert.Contains(invalid.Issues, issue => issue.Code == "STATUS_REQUIREMENT_MINIMUM");
+        Assert.Contains(invalid.Issues, issue => issue.Code == "STATUS_REQUIREMENT_DUPLICATE");
+    }
+
+    [Fact]
     public async Task ProgressionEquipmentValidatesAccessoryTagsAndBothLevelRequirementsBeforeSaving()
     {
         const string path = "90.shared.progression_preset/v1.test.yml";

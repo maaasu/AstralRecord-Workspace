@@ -8,6 +8,7 @@ import io.github.maaasu.astralRecord.feature.hud.service.PlayerHudService;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.status.model.StatusSnapshot;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.skill.executor.SkillExecutor;
 import io.github.maaasu.astralRecord.feature.skill.executor.active.paladin.PaladinGuardRuntimeService;
@@ -329,6 +330,9 @@ public class SkillService {
                 throw new IllegalArgumentException("実行クラスが未登録です");
             }
 
+            if (executor.kind() == SkillKind.PASSIVE && !definition.getRequiredStatuses().isEmpty()) {
+                throw new IllegalArgumentException("requiredStatuses はパッシブスキルに指定できません");
+            }
             executor.validateParams(definition);
             definitions.put(skillId, withResolvedDefinition(definition, executor));
             return true;
@@ -553,9 +557,13 @@ public class SkillService {
         if (conditionService != null && conditionTarget != null && !conditionService.canCastSkill(conditionTarget)) {
             return SkillCastResult.failure(PlayerMsgId.P_5805);
         }
-        if (caster.level() < skill.getRequiredLevel()) {
+        int level = caster instanceof PlayerSkillCaster playerCaster
+            ? playerCaster.player().getAccount().getLevel() : caster.level();
+        if (level < skill.getRequiredLevel()) {
             return SkillCastResult.failure(PlayerMsgId.P_5800);
         }
+        SkillCastResult requirementResult = checkStatusRequirements(caster, skill);
+        if (!requirementResult.success()) return requirementResult;
         for (Map.Entry<SkillResourceType, Double> cost : resolveResourceCosts(statusSnapshot, skill).entrySet()) {
             if (currentResource(caster, cost.getKey()) + 1.0E-6D < cost.getValue()) {
                 return SkillCastResult.failure(cost.getKey().insufficientMessageId());
@@ -568,6 +576,33 @@ public class SkillService {
             return SkillCastResult.failure(PlayerMsgId.P_5810);
         }
         return SkillCastResult.succeeded();
+    }
+
+    /**
+     * プレイヤーの現在のスキル使用許可を返します。
+     * @param player 判定対象
+     * @param skillId スキル ID
+     * @return 現在の使用許可
+     */
+    public boolean isPermitted(@NotNull AstPlayer player, @NotNull String skillId) {
+        return permissionService == null || permissionService.isPermitted(player, skillId);
+    }
+
+    /** 発動時点の能力値で条件を判定します。個体固有の発動時補正は含めません。 */
+    private SkillCastResult checkStatusRequirements(SkillCaster caster, SkillDefinition skill) {
+        if (skill.getRequiredStatuses().isEmpty()) return SkillCastResult.succeeded();
+        StatusSnapshot current = caster.statusSnapshot();
+        if (caster instanceof PlayerSkillCaster playerCaster) {
+            if (plugin != null && plugin.getStatusService() != null) {
+                current = plugin.getStatusService().getStatus(playerCaster.player());
+            }
+        }
+        var shortfall = StatusRequirement.firstShortfall(skill.getRequiredStatuses(), current::getMaxValue);
+        return shortfall == null ? SkillCastResult.succeeded() : SkillCastResult.failure(
+            PlayerMsgId.P_5892, SkillPresentationUtil.plainName(skill, ""),
+            shortfall.requirement().status().getDisplayName(),
+            StatusRequirement.format(shortfall.requirement().value()), StatusRequirement.format(shortfall.current())
+        );
     }
 
     /**
@@ -1280,27 +1315,26 @@ public class SkillService {
         @NotNull SkillCastTrigger trigger,
         @Nullable LearnedCast runtime
     ) {
-        if (!requiresOwnershipCheck(caster, trigger)) {
-            return true;
-        }
-        PlayerMsgId denial;
-        if (runtime != null) {
-            LearnedSkillInstance learned = runtime.learnedSkill();
-            if (ownershipService == null || !ownershipService.ownsInstance(caster.player(), learned.getLearnedSkillId())) {
-                denial = PlayerMsgId.P_5809;
-            } else if (permissionService != null && !permissionService.isPermitted(caster.player(), learned.getSkillId())) {
-                denial = PlayerMsgId.P_5863;
+        if (requiresOwnershipCheck(caster, trigger)) {
+            PlayerMsgId denial = null;
+            if (runtime == null) {
+                denial = ownershipFailure(caster, definition.getId());
             } else {
-                denial = null;
+                LearnedSkillInstance learned = runtime.learnedSkill();
+                if (ownershipService == null || !ownershipService.ownsInstance(caster.player(), learned.getLearnedSkillId())) {
+                    denial = PlayerMsgId.P_5809;
+                } else if (!isPermitted(caster.player(), learned.getSkillId())) {
+                    denial = PlayerMsgId.P_5863;
+                }
             }
-        } else {
-            denial = ownershipFailure(caster, definition.getId());
+            if (denial != null) {
+                notifyIfFailed(caster, SkillCastResult.failure(denial), definition.getId());
+                return false;
+            }
         }
-        if (denial != null) {
-            notifyIfFailed(caster, SkillCastResult.failure(denial), definition.getId());
-            return false;
-        }
-        return true;
+        SkillCastResult requirementResult = checkStatusRequirements(caster, definition);
+        notifyIfFailed(caster, requirementResult, definition.getId());
+        return requirementResult.success();
     }
 
     /**
@@ -1767,7 +1801,9 @@ public class SkillService {
         if (result.success()) return;
         PlayerMsgId messageId = result.messageId();
         if (messageId == null) return;
-        if (messageId == PlayerMsgId.P_5803
+        if (!result.messageArguments().isEmpty()) {
+            caster.notify(messageId, result.messageArguments().toArray());
+        } else if (messageId == PlayerMsgId.P_5803
             || messageId == PlayerMsgId.P_5804
             || messageId == PlayerMsgId.P_5809
             || messageId == PlayerMsgId.P_5863) {
@@ -1973,7 +2009,8 @@ public class SkillService {
                 definition.getLearnRequiredItems(),
                 definition.getLevelUpRequiredItems(),
                 definition.getIconTexture(),
-                definition.getConditionalLore()
+                definition.getConditionalLore(),
+                definition.getRequiredStatuses()
         );
     }
 

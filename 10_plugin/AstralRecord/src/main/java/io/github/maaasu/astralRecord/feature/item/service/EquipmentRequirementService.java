@@ -1,13 +1,18 @@
 package io.github.maaasu.astralRecord.feature.item.service;
 
+import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipment;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentClassRequirement;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
+import io.github.maaasu.astralRecord.feature.status.model.StatusRequirement;
+import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -29,7 +34,29 @@ public final class EquipmentRequirementService {
         @NotNull AstPlayer player,
         @NotNull ItemEquipment equipment
     ) {
-        return check(player.getAccount().getLevel(), player.getClassId(), player.getClassLevel(), equipment);
+        AstralRecord plugin = AstralRecord.getInstance();
+        var statusService = plugin == null ? null : plugin.getStatusService();
+        Map<StatusType, Double> current = equipment.getRequiredStatuses().isEmpty() || statusService == null
+            ? Map.of() : statusService.getEquipmentRequirementStatuses(player);
+        return check(player, equipment, current);
+    }
+
+    /**
+     * 集計開始前に確定した能力値を用いて装備条件を判定します。
+     * @param player 装備者
+     * @param equipment 装備マスター
+     * @param current 装備の寄与を除いた基本能力値
+     * @return 最初の不成立条件。すべて成立した場合は許可結果
+     */
+    public static @NotNull Result check(
+        @NotNull AstPlayer player, @NotNull ItemEquipment equipment, @NotNull Map<StatusType, Double> current
+    ) {
+        Result progression = check(player.getAccount().getLevel(), player.getClassId(), player.getClassLevel(), equipment);
+        if (!progression.allowed()) return progression;
+        var shortfall = StatusRequirement.firstShortfall(equipment.getRequiredStatuses(),
+            type -> current.getOrDefault(type, 0.0D));
+        return shortfall == null ? progression
+            : new Result(Failure.STATUS, 0, 0, "", 0, 0, "", shortfall);
     }
 
     /**
@@ -128,6 +155,13 @@ public final class EquipmentRequirementService {
                 result.requiredClassLevel(),
                 result.currentClassLevel()
             );
+            case STATUS -> {
+                var shortfall = java.util.Objects.requireNonNull(result.shortfall());
+                PlayerMessageService.getInstance().send(player.getBukkit(), PlayerMsgId.P_5898,
+                    shortfall.requirement().status().getDisplayName(),
+                    StatusRequirement.format(shortfall.requirement().value()),
+                    StatusRequirement.format(shortfall.current()));
+            }
             case NONE -> {
             }
         }
@@ -145,7 +179,8 @@ public final class EquipmentRequirementService {
         NONE,
         PLAYER_LEVEL,
         CLASS,
-        CLASS_LEVEL
+        CLASS_LEVEL,
+        STATUS
     }
 
     /** Equipment requirement evaluation result. */
@@ -156,8 +191,16 @@ public final class EquipmentRequirementService {
         @NotNull String classId,
         int requiredClassLevel,
         int currentClassLevel,
-        @NotNull String requiredClassesLabel
+        @NotNull String requiredClassesLabel,
+        @Nullable StatusRequirement.Shortfall shortfall
     ) {
+        /** レベル・職業の判定結果を初期化します。 */
+        private Result(Failure failure, int requiredPlayerLevel, int currentPlayerLevel,
+                       String classId, int requiredClassLevel, int currentClassLevel, String requiredClassesLabel) {
+            this(failure, requiredPlayerLevel, currentPlayerLevel, classId, requiredClassLevel,
+                currentClassLevel, requiredClassesLabel, null);
+        }
+
         /**
          * @return a result representing satisfied requirements
          */

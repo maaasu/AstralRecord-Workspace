@@ -14,7 +14,13 @@ internal static class MasterDataPayloadJson
     public static readonly JsonSerializerOptions Options = CreateOptions();
 
     public static T? Deserialize<T>(string payloadJson)
-        => JsonSerializer.Deserialize<T>(payloadJson, Options);
+    {
+        var master = JsonSerializer.Deserialize<T>(payloadJson, Options);
+        // 空配列の既定値と区別できる段階で、マスター原稿への明示指定を検証する。
+        if (master is SkillResponse { Passive: not null, HasRequiredStatuses: true } skill)
+            throw new JsonException($"パッシブスキル {skill.Id} に requiredStatuses は指定できません。");
+        return master;
+    }
 
     private static JsonSerializerOptions CreateOptions()
     {

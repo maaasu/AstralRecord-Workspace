@@ -97,6 +97,7 @@ public final class CastDiskGui {
         String name = "未設定";
         String iconTexture = null;
         String iconKey = null;
+        SkillIconCatalog.Presentation presentation = null;
         if (skillId != null && !skillId.isBlank()) {
             var astPlayer = io.github.maaasu.astralRecord.feature.player.AstPlayerCache.get(player);
             LearnedSkillInstance learned = astPlayer == null ? null : ownershipService.findInstance(astPlayer, skillId);
@@ -111,15 +112,19 @@ public final class CastDiskGui {
                 name = SkillPresentationUtil.plainName(definition, "未定義スキル");
                 iconTexture = definition.getIconTexture();
                 iconKey = definition.getId();
+                presentation = SkillIconCatalog.presentation(definition, astPlayer, true,
+                    skillService.isPermitted(astPlayer, definition.getId()));
             } else {
                 name = "未習得スキル";
+                presentation = SkillIconCatalog.presentation(null, astPlayer, false, false);
             }
         }
         ItemStack itemStack = item(material, "アクション枠 " + (index + 1) + ": " + name, List.of(
             Component.text(selected ? "選択中" : "クリックして設定", selected ? NamedTextColor.GREEN : NamedTextColor.YELLOW)
         ));
         HeadTextureItemStackSupport.apply(itemStack, iconTexture);
-        return SkillIconCatalog.apply(itemStack, iconKey);
+        return presentation == null ? SkillIconCatalog.apply(itemStack, iconKey)
+            : SkillIconCatalog.apply(itemStack, iconKey, presentation);
     }
 
     private @NotNull ItemStack weaponItem(@NotNull Player player, int index, boolean selected) {

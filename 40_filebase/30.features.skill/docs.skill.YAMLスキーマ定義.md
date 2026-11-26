@@ -29,6 +29,9 @@
 | `manaCost` | Double | 任意 | `0` | 通常は旧定義との互換用MP消費量。`resourceType: ENERGY` と正数を併記した場合だけ、副MP消費として主ENGと同時に検証・消費する |
 | `castTimeTicks` | Long | 任意 | `0` | 詠唱時間。冷気中は最終値が2倍 |
 | `requiredLevel` | Integer | 任意 | `1` | 必要レベル |
+| `requiredStatuses[]` | List<Object> | 任意 | `[]` | 発動に必要な基本能力値の一覧。パッシブスキルには指定不可。 |
+| `requiredStatuses[].status` | String | ○ | - | `75.shared.status` で `PRIMARY` の ID。同じ ID は1回だけ指定可。 |
+| `requiredStatuses[].value` | Number | ○ | - | 発動に必要な下限値。有限の正数。 |
 | `onCast` | Map | 任意 | `null` | 発動時演出設定 |
 | `onCast.sound` | String | 任意 | `null` | 再生する sound key |
 | `passive` | Map | 任意 | `null` | パッシブ設定 |
@@ -105,6 +108,10 @@
 展開された数値プレースホルダー（数値配列を含む）は GUI 上で黄色＋太字にします。スキル名などの文字列プレースホルダーは本文側の色・装飾を引き継ぎます。強調は置換値の中だけに適用し、後続の単位や本文へ持ち越しません。数値は小数第2位を四捨五入して小数第1位まで表示し、末尾の0は表示しません（例: `120.75` → `120.8`）。
 
 配列は、跳ね矢のように命中順で値が異なる場合に使用します。単純な「同じ倍率を4回」は配列ではなく、倍率と回数を別の数値 params として定義します。
+
+## 必要能力値
+
+`requiredStatuses` の `status` は `STRENGTH`・`DEXTERITY`・`INTELLIGENCE`・`VITALITY`・`AGILITY`・`LUCK` のいずれかです。判定には装備と有効なバフを含むプレイヤーの現在の最終値を使用します。発動時と詠唱完了時に下限を一つでも下回ると、発動が中止され理由が表示されます。習得・レベルアップ・バインドは引き続き行えます。パッシブスキルへの指定は読み込みエラーになります。
 
 ## スキル説明の共通書式
 

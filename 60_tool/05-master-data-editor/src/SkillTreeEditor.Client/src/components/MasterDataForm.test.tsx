@@ -24,6 +24,20 @@ function openAdd(path: string) {
 }
 
 describe('master form', () => {
+  it('shows the required status label and edits a primary status and its threshold', () => {
+    render(<Editable initial={{ requiredStatuses: [{ status: 'STRENGTH', value: 8 }] }} metadata={[
+      { path: '/requiredStatuses', key: 'requiredStatuses', label: '必要能力値', type: 'List<Object>', required: false, description: '' },
+      { path: '/requiredStatuses/*/status', key: 'requiredStatuses[].status', label: '基本能力値', type: 'String', required: true, description: '', enum: ['STRENGTH', 'VITALITY'] },
+      { path: '/requiredStatuses/*/value', key: 'requiredStatuses[].value', label: '必要な下限値', type: 'Number', required: true, description: '' },
+    ]} />)
+    expect(screen.getByText('必要能力値', { exact: true })).toBeInTheDocument()
+    const status = screen.getByRole('combobox', { name: '/requiredStatuses/0/status' })
+    expect(screen.getByRole('option', { name: '筋力（STRENGTH）' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /攻撃力/ })).toBeNull()
+    fireEvent.change(status, { target: { value: JSON.stringify('VITALITY') } })
+    fireEvent.change(screen.getByRole('textbox', { name: '/requiredStatuses/0/value' }), { target: { value: '7.5' } })
+    expect(screen.getByTestId('value')).toHaveTextContent('"requiredStatuses":[{"status":"VITALITY","value":7.5}]')
+  })
   it('adds a spawner ground block list and edits its Bukkit material entries', () => {
     render(<Editable initial={{ id: 'spawner' }} metadata={[
       { path: '/spawnGroundMaterials', key: 'spawnGroundMaterials', label: 'スポーンできる地面ブロック',

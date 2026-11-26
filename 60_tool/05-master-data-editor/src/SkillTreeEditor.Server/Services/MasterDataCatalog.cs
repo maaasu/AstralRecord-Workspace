@@ -17,6 +17,9 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
     private readonly record struct BuffHudStamp(bool Exists, long Length, DateTime LastWriteTimeUtc);
 
     internal const string BuffCategory = "70.shared.buff";
+    internal const string SkillCategory = "30.features.skill";
+    internal const string EquipmentCategory = "10.features.item/20.equipment";
+    internal const string RequiredStatusesField = "requiredStatuses";
     internal const string BuffHudIconFieldPath = "/hudIconTexture";
     internal const string MobHeadIconFieldPath = "/iconModel";
     internal const string MobLevelHeadIconFieldPath = "/levels/*/iconModel";
@@ -48,7 +51,7 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         ["landscape"] = "地形の生成方式", ["ensureMobVariety"] = "候補Mobの種類を保証",
         ["rarity"] = "レアリティ", ["saleValue"] = "売却額", ["lore"] = "説明文", ["maxStack"] = "最大スタック数",
         ["unTradeable"] = "取引不可", ["unSellable"] = "売却不可", ["requiredLevel"] = "必要レベル",
-        ["requiredClasses"] = "必要クラス", ["level"] = "レベル", ["status"] = "ステータスID",
+        ["requiredStatuses"] = "必要能力値", ["requiredClasses"] = "必要クラス", ["level"] = "レベル", ["status"] = "ステータスID",
         ["value"] = "値", ["type"] = "種別", ["tag"] = "タグID", ["tags"] = "タグ",
         ["slot"] = "装備スロット", ["handType"] = "手数", ["stats"] = "ステータス補正",
         ["durability"] = "耐久", ["max"] = "最大値", ["min"] = "最小値", ["consume"] = "消費量",
@@ -171,6 +174,23 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
             fields.Remove(MobHeadIconFieldPath);
             fields.Remove(MobLevelHeadIconFieldPath);
         }
+        if (category is EquipmentCategory or SkillCategory)
+        {
+            var prefix = category == EquipmentCategory ? "/equipment" : "";
+            var statusField = $"{prefix}/{RequiredStatusesField}/*/status";
+            var valueField = $"{prefix}/{RequiredStatusesField}/*/value";
+            if (fields.TryGetValue(statusField, out var status))
+            {
+                var primary = await ReadPrimaryStatusIdsAsync(token);
+                fields[statusField] = status with
+                {
+                    Label = "基本能力値",
+                    Enum = new JsonArray(primary.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray())
+                };
+            }
+            if (fields.TryGetValue(valueField, out var threshold))
+                fields[valueField] = threshold with { Label = "必要な下限値" };
+        }
         var schemas = new List<MasterDataSchema>();
         var schemaDirectories = new HashSet<string>(MasterDataPaths.Comparer) { directory, Path.Combine(directory, "schemas") };
         if (category.StartsWith("35.features.skilltree/", MasterDataPaths.Comparison))
@@ -205,6 +225,21 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
         }));
         return new(category, category == "." ? "Filebase 設定" : label, category, ownFiles.Length,
             documents, fields.Values.ToArray(), schemas, templates, ItemCode(category));
+    }
+
+    /// <summary>共有ステータス原稿から基本能力値の候補を取得します。</summary>
+    internal async Task<string[]> ReadPrimaryStatusIdsAsync(CancellationToken token)
+    {
+        const string path = "75.shared.status/v1.status_types.yml";
+        var full = paths.Resolve(path);
+        if (!File.Exists(full)) return [];
+        paths.RequireNoLinks(full);
+        var parsed = new MasterDataCodec().Parse(path, await File.ReadAllTextAsync(full, token));
+        if (parsed.Content is not JsonObject root || root["statuses"] is not JsonArray statuses) return [];
+        return statuses.OfType<JsonObject>()
+            .Where(row => JsonValueReader.String(row["category"]) == "PRIMARY")
+            .Select(row => JsonValueReader.String(row["id"])).OfType<string>()
+            .Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private bool DefinesOwnVersion(string document)

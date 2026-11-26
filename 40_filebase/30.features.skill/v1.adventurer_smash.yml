@@ -18,6 +18,9 @@ resourceType: ENERGY
 resourceCost: 30
 castTimeTicks: 12
 requiredLevel: 1
+requiredStatuses:
+  - { status: STRENGTH, value: 8 }
+  - { status: VITALITY, value: 7 }
 maxLevel: 5
 levels:
   - level: 2

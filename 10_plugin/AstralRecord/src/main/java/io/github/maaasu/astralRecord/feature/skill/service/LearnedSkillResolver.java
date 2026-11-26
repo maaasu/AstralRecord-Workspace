@@ -121,7 +121,8 @@ public final class LearnedSkillResolver {
             base.getLearnRequiredItems(),
             base.getLevelUpRequiredItems(),
             base.getIconTexture(),
-            base.getConditionalLore()
+            base.getConditionalLore(),
+            base.getRequiredStatuses()
         );
         return new ResolvedLearnedSkill(learned, resolved, statusBonuses, sigilIds);
     }

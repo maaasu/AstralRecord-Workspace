@@ -1203,6 +1203,9 @@ public final class SkillActionRingService {
             return SlotAvailability.AVAILABLE;
         }
         PlayerMsgId messageId = result.messageId();
+        if (messageId == PlayerMsgId.P_5892 || messageId == PlayerMsgId.P_5800) {
+            return SlotAvailability.UNAVAILABLE;
+        }
         if (messageId == PlayerMsgId.P_5802) {
             return SlotAvailability.COOLDOWN;
         }
@@ -1263,9 +1266,14 @@ public final class SkillActionRingService {
             if (!owned || definition == null || definition.getKind() != SkillKind.ACTIVE) {
                 return this;
             }
-            SlotAvailability nextAvailability = availabilityFor(learnedResolution == null
-                ? skillService.canCast(caster, definition)
-                : skillService.canCast(caster, learnedResolution));
+            SlotAvailability nextAvailability;
+            if (learnedResolution != null && !skillService.isPermitted(caster.player(), definition.getId())) {
+                nextAvailability = SlotAvailability.UNAVAILABLE;
+            } else {
+                nextAvailability = availabilityFor(learnedResolution == null
+                    ? skillService.canCast(caster, definition)
+                    : skillService.canCast(caster, learnedResolution));
+            }
             return nextAvailability == availability
                 ? this
                 : new SlotView(skillId, definition, name, material, true, nextAvailability, learnedResolution);

@@ -38,6 +38,18 @@ public class SkillResponse
 
     public int RequiredLevel { get; init; } = 1;
 
+    public IReadOnlyList<StatusRequirementResponse> RequiredStatuses
+    {
+        get;
+        init
+        {
+            field = value;
+            HasRequiredStatuses = true;
+        }
+    } = [];
+
+    internal bool HasRequiredStatuses { get; private set; }
+
     public SkillOnCastResponse? OnCast { get; init; }
 
     public SkillPassiveResponse? Passive { get; init; }

@@ -17,6 +17,9 @@
 | `equipment[].requiredClasses[]`                           | List<Object>  | ×  | -     | 装備可能な現在クラスと必要クラスレベルのリスト（任意）。未指定時は全クラス装備可。                                                                                                  |
 | `equipment[].requiredClasses[].classId`                   | String        | ○  | -     | 装備可能なクラス ID。プレイヤーが現在選択しているクラスと一致する必要がある。                                                                                                  |
 | `equipment[].requiredClasses[].level`                     | Integer       | ×  | 1     | 対象クラスに必要なクラスレベル。                                                                                                                               |
+| `equipment[].requiredStatuses[]` | List<Object> | × | [] | 装備に必要な基本能力値の一覧。すべての条件を満たす必要があります。 |
+| `equipment[].requiredStatuses[].status` | String | ○ | - | 共有ステータス定義の `PRIMARY` の ID。同じ ID は1回だけ指定できます。 |
+| `equipment[].requiredStatuses[].value` | Number | ○ | - | 装備に必要な下限値。有限の正数を指定します。 |
 | `equipment[].usableSkills[]`                              | List<String>  | ×  | []    | `slot: SKILLBOOK` 専用。装備中に使用を許可するスキルの `skill:<id>` 参照。SKILLBOOK では1件以上必須、空値・重複・未定義参照は不可。 |
 | `equipment[].setId`                                       | String        | ×  | -     | このアイテムが属するセット効果ID（架空例: `example_guardian_set`）。セット効果定義は `set_effect/docs.set_effect.YAMLスキーマ定義.md` を参照。                                                  |
 | `equipment[].stats[]`                                     | List          | ×  | -     | 装備中に適用される基礎ステータス補正のリスト（後述）。                                                                                                                    |
@@ -107,6 +110,12 @@
 - `requiredLevel` はアカウントのプレイヤーレベルに対する制限です。
 - `requiredClasses` は候補のいずれかが現在選択中のクラス ID と一致し、その候補の `level` 以下ではない場合に成立します。`level` はプレイヤーレベルではなくクラスレベルです。
 - 防具、補助装備、アクセサリは条件未達時に装備スロットへ移動できません。武器はメインホットバーへ割り当てられますが、条件未達中はクリック操作と装備由来ステータスが無効になります。
+
+### equipment[].requiredStatuses
+
+- `status` は `75.shared.status` で `PRIMARY` の `STRENGTH`・`DEXTERITY`・`INTELLIGENCE`・`VITALITY`・`AGILITY`・`LUCK` のいずれかです。重複指定は読み込みエラーになります。
+- すべての装備の寄与を除いた基本能力値を使用します。基礎値、レベル、職業、スキルツリー、パッシブスキル、有効なバフの補正が入ります。
+- 下限を一つでも下回ると新しく装備できません。装備中に未達になると装着状態を保持したまま、能力値補正、セット数、武器の使用、スキルブックの許可が停止します。
 
 ### equipment[].stats[].type
 - `FLAT` : 定数加算

@@ -59,6 +59,7 @@ import java.util.function.Predicate;
  */
 public class StatusService {
 
+    private static final List<StatusType> PRIMARY_TYPES = StatusType.byCategory(StatusType.Category.PRIMARY);
     private static final double VANILLA_PLAYER_MOVEMENT_SPEED = 0.1D;
     private static final double INTELLIGENCE_MAX_MANA_PER_POINT = 1.0D;
     private static final double INTELLIGENCE_MP_REGEN_PER_POINT = 0.1D;
@@ -185,7 +186,9 @@ public class StatusService {
         buffService.purgeExpired(player);
 
         StatusSnapshot previous = player.getStatusSnapshot();
-        StatusSnapshot refreshed = createSnapshot(player);
+        if (passiveSkillService != null) passiveSkillService.prepareStatusBonuses(player);
+        Map<StatusType, Double> equipmentRequirements = getEquipmentRequirementStatuses(player);
+        StatusSnapshot refreshed = createSnapshot(player, equipmentRequirements);
         UUID playerId = player.getBukkit().getUniqueId();
         boolean shieldActivationEnabled = isShieldActivationEnabled(player);
         boolean wasShieldActivationEnabled = shieldActivationStates.getOrDefault(playerId, false);
@@ -243,7 +246,7 @@ public class StatusService {
         if (inventoryService != null) {
             inventoryService.applyBagSlotCapacity(player, merged.getMaxValue(StatusType.INVENTORY_SLOTS));
             inventoryService.updateEquippedSetEffectDisplayCounts(
-                player, collectEquippedSetCounts(player));
+                player, collectEquippedSetCounts(player, equipmentRequirements), equipmentRequirements);
         }
         applyMovementSpeed(player, merged);
         return merged;
@@ -266,7 +269,7 @@ public class StatusService {
         StatusSnapshot current = player.getStatusSnapshot();
         player.getActiveBuffs().removeIf(excluded);
         try {
-            StatusSnapshot computed = createSnapshot(player);
+            StatusSnapshot computed = createSnapshot(player, getEquipmentRequirementStatuses(player));
             return new StatusSnapshot(computed.getValues(), current.getCurrentHp(), current.getCurrentMp(),
                     current.getCurrentEnergy(), current.getCurrentShield(), current.getShieldChangedAtMs(),
                     computed.getCalculatedAt());
@@ -1141,7 +1144,7 @@ public class StatusService {
         if (itemService == null) {
             return List.of();
         }
-        Map<String, Integer> setCounts = collectEquippedSetCounts(player);
+        Map<String, Integer> setCounts = collectEquippedSetCounts(player, getEquipmentRequirementStatuses(player));
         if (setCounts.isEmpty()) {
             return List.of();
         }
@@ -1167,9 +1170,10 @@ public class StatusService {
         return effects;
     }
 
-    private @NotNull StatusSnapshot createSnapshot(@NotNull AstPlayer player) {
+    /** 装備条件の判定値を固定してから最終ステータスを計算します。 */
+    private @NotNull StatusSnapshot createSnapshot(@NotNull AstPlayer player, Map<StatusType, Double> current) {
         Map<StatusType, StatusValue> values = new EnumMap<>(StatusType.class);
-        EquipmentBonus equipmentBonus = itemService == null ? EquipmentBonus.empty() : collectEquipmentBonus(player);
+        EquipmentBonus equipmentBonus = itemService == null ? EquipmentBonus.empty() : collectEquipmentBonus(player, current);
 
         for (StatusType type : StatusType.values()) {
             double baseValue = getBaseValue(type);
@@ -1464,11 +1468,7 @@ public class StatusService {
         @NotNull RangeEndpoint endpoint,
         boolean includePassiveSkills
     ) {
-        double nonBuffBonus = getAccountModeBonus(player.getAccount().getMode(), type);
-        nonBuffBonus += getLevelBonus(player, type);
-        nonBuffBonus += getClassBonus(player, type);
-        nonBuffBonus += getEquipmentBonus(equipmentBonus, type, baseValue + nonBuffBonus, endpoint);
-        nonBuffBonus += getSkillTreeBonus(player, type, baseValue + nonBuffBonus);
+        double nonBuffBonus = getBonusBeforePassives(player, type, baseValue, equipmentBonus, endpoint);
         if (includePassiveSkills) {
             nonBuffBonus += getPassiveSkillBonus(player, type, baseValue + nonBuffBonus);
         }
@@ -1478,13 +1478,56 @@ public class StatusService {
         return nonBuffBonus + buffBonus;
     }
 
+    /** パッシブとバフを加算する前の補正を共通の計算順で求めます。 */
+    private double getBonusBeforePassives(AstPlayer player, StatusType type, double baseValue,
+                                          EquipmentBonus equipmentBonus, RangeEndpoint endpoint) {
+        double bonus = getAccountModeBonus(player.getAccount().getMode(), type);
+        bonus += getLevelBonus(player, type);
+        bonus += getClassBonus(player, type);
+        bonus += getEquipmentBonus(equipmentBonus, type, baseValue + bonus, endpoint);
+        return bonus + getSkillTreeBonus(player, type, baseValue + bonus);
+    }
+
+    /**
+     * 装備条件を判定するため、装備なしの基本能力値を計算します。
+     * パッシブは公開済みの効果を参照し、バフは期限内のものだけを計算に使います。
+     * @param player 対象プレイヤー。メインスレッドから呼び出すこと
+     * @return 装備条件の全判定で共有できる基本能力値
+     */
+    public @NotNull Map<StatusType, Double> getEquipmentRequirementStatuses(@NotNull AstPlayer player) {
+        EquipmentBonus empty = EquipmentBonus.empty();
+        LocalDateTime now = LocalDateTime.now();
+        var modifiers = player.getActiveBuffs().stream().filter(buff -> !buff.isExpired(now))
+            .flatMap(buff -> buff.getType().getModifiers().stream()).toList();
+        Map<StatusType, Double> current = new EnumMap<>(StatusType.class);
+        for (StatusType type : PRIMARY_TYPES) {
+            double base = getBaseValue(type);
+            double value = base + getBonusBeforePassives(player, type, base, empty, RangeEndpoint.AVERAGE);
+            if (passiveSkillService != null) value += passiveSkillService.getPublishedStatusBonus(player, type, value);
+            double flat = 0.0D;
+            double scalar = 0.0D;
+            double finalScalar = 1.0D;
+            for (var modifier : modifiers) {
+                if (modifier.getStatus() != type) continue;
+                switch (modifier.getType()) {
+                    case FLAT -> flat += modifier.getValue();
+                    case SCALAR -> scalar += modifier.getValue();
+                    case FINAL_SCALAR -> finalScalar *= Math.max(0.0D, 1.0D + modifier.getValue());
+                }
+            }
+            current.put(type, (value + flat + value * scalar) * finalScalar);
+        }
+        return Map.copyOf(current);
+    }
+
     /**
      * パッシブスキル由来の補正だけを除外した現在値を返します。
      * パッシブバインド枠の算出で、枠を増やすパッシブ自身による循環を防ぐために使用します。
      */
     public double getValueExcludingPassiveSkills(@NotNull AstPlayer player, @NotNull StatusType type) {
         double baseValue = getBaseValue(type);
-        EquipmentBonus equipmentBonus = itemService == null ? EquipmentBonus.empty() : collectEquipmentBonus(player);
+        EquipmentBonus equipmentBonus = itemService == null ? EquipmentBonus.empty()
+            : collectEquipmentBonus(player, getEquipmentRequirementStatuses(player));
         return baseValue + getBonusValue(
             player,
             type,
@@ -1553,28 +1596,33 @@ public class StatusService {
         return flat + (baseValue * scalar);
     }
 
-    private @NotNull EquipmentBonus collectEquipmentBonus(@NotNull AstPlayer player) {
+    /** 確定済みの基本能力値を使い、有効装備とセットの補正を集計します。 */
+    private @NotNull EquipmentBonus collectEquipmentBonus(@NotNull AstPlayer player, Map<StatusType, Double> current) {
         EquipmentBonus bonus = new EquipmentBonus();
         Map<String, Integer> setCounts = new HashMap<>();
-        for (ItemReference reference : collectEquippedReferences(player)) {
-            applyEquipmentItemBonus(player, reference, bonus, setCounts);
+        for (ItemReference reference : collectEquippedReferences(player, current)) {
+            applyEquipmentItemBonus(player, reference, bonus, setCounts, current);
         }
         applySetEffectBonus(setCounts, bonus);
         return bonus;
     }
 
-    private @NotNull Map<String, Integer> collectEquippedSetCounts(@NotNull AstPlayer player) {
+    /** 指定された判定値で有効な装備だけをセット数に加えます。 */
+    private @NotNull Map<String, Integer> collectEquippedSetCounts(@NotNull AstPlayer player, Map<StatusType, Double> current) {
         Map<String, Integer> setCounts = new HashMap<>();
         if (itemService == null) {
             return setCounts;
         }
-        for (ItemReference reference : collectEquippedReferences(player)) {
-            countSetId(player, reference, setCounts);
+        for (ItemReference reference : collectEquippedReferences(player, current)) {
+            countSetId(player, reference, setCounts, current);
         }
         return setCounts;
     }
 
-    private @NotNull List<ItemReference> collectEquippedReferences(@NotNull AstPlayer player) {
+    /** 現在有効な両手武器がある場合、補助装備を集計対象から除きます。 */
+    private @NotNull List<ItemReference> collectEquippedReferences(
+        @NotNull AstPlayer player, Map<StatusType, Double> current
+    ) {
         List<ItemReference> references;
         if (inventoryService != null) {
             references = inventoryService.getEquippedItemReferences(player);
@@ -1590,7 +1638,7 @@ public class StatusService {
                 }
             }
         }
-        if (references.isEmpty() || itemReferenceResolver == null || !hasTwoHandedMainHand(player)) {
+        if (references.isEmpty() || itemReferenceResolver == null || !hasTwoHandedMainHand(player, current)) {
             return references;
         }
         return references.stream()
@@ -1602,21 +1650,20 @@ public class StatusService {
     }
 
     /** 装備一覧の効果判定に使う、現在選択中の両手武器を確認します。 */
-    private boolean hasTwoHandedMainHand(@NotNull AstPlayer player) {
-        if (inventoryService != null) {
-            return inventoryService.hasTwoHandedMainHand(player);
-        }
+    private boolean hasTwoHandedMainHand(@NotNull AstPlayer player, Map<StatusType, Double> current) {
+        if (inventoryService != null) return inventoryService.hasTwoHandedMainHand(player, current);
         ItemModel model = itemReferenceResolver.resolveItemModel(player.getBukkit().getInventory().getItemInMainHand());
-        return model != null
-            && model.getEquipment() != null
-            && model.getEquipment().isTwoHandedWeapon();
+        ItemEquipment equipment = model == null ? null : model.getEquipment();
+        return equipment != null && equipment.isTwoHandedWeapon()
+            && (equipment.getRequiredStatuses().isEmpty() || EquipmentRequirementService.check(player, equipment, current).allowed());
     }
 
     private void applyEquipmentItemBonus(
         @NotNull AstPlayer player,
         @Nullable ItemReference reference,
         @NotNull EquipmentBonus bonus,
-        @NotNull Map<String, Integer> setCounts
+        @NotNull Map<String, Integer> setCounts,
+        @NotNull Map<StatusType, Double> current
     ) {
         if (reference == null || itemReferenceResolver == null || !reference.hasEquipmentInstanceId()) {
             return;
@@ -1635,7 +1682,7 @@ public class StatusService {
         }
 
         ItemEquipment equipment = model.getEquipment();
-        if (!EquipmentRequirementService.check(player, equipment).allowed()) {
+        if (!EquipmentRequirementService.check(player, equipment, current).allowed()) {
             return;
         }
         String setId = equipment.getSetId();
@@ -1669,7 +1716,8 @@ public class StatusService {
     ) {
         ItemEquipment equipment = model.getEquipment();
         if (equipment == null || !model.getId().equalsIgnoreCase(instance.getItemId())
-            || isBrokenEquipment(instance) || !EquipmentRequirementService.check(player, equipment).allowed()) {
+            || isBrokenEquipment(instance) || !EquipmentRequirementService.check(player, equipment,
+                equipment.getRequiredStatuses().isEmpty() ? Map.of() : getEquipmentRequirementStatuses(player)).allowed()) {
             return new StatusValue(0.0D, 0.0D);
         }
         EquipmentStatContributionCalculator.Range range = resolveEquipmentItemBonus(equipment, instance, true).resolve(statusType);
@@ -1689,7 +1737,8 @@ public class StatusService {
     private void countSetId(
         @NotNull AstPlayer player,
         @Nullable ItemReference reference,
-        @NotNull Map<String, Integer> setCounts
+        @NotNull Map<String, Integer> setCounts,
+        @NotNull Map<StatusType, Double> current
     ) {
         if (reference == null || itemService == null || itemReferenceResolver == null || !reference.hasEquipmentInstanceId()) {
             return;
@@ -1706,7 +1755,7 @@ public class StatusService {
             return;
         }
         ItemEquipment equipment = model.getEquipment();
-        if (!EquipmentRequirementService.check(player, equipment).allowed()) {
+        if (!EquipmentRequirementService.check(player, equipment, current).allowed()) {
             return;
         }
         String setId = equipment.getSetId();
