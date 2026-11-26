@@ -10,6 +10,7 @@ import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentSlot;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.feature.player.model.DodgeCharges;
 import io.github.maaasu.astralRecord.feature.status.model.StatusSnapshot;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
@@ -39,6 +40,9 @@ public class DodgeService {
 
     /** しゃがみ開始から解除までがこのミリ秒未満であればドッジ判定対象とする */
     public static final long QUICK_SNEAK_WINDOW_MS = 250L;
+
+    /** 不足したドッジチャージを1つ回復する間隔。 */
+    public static final long DODGE_CHARGE_COOLDOWN_MS = DodgeCharges.DODGE_CHARGE_COOLDOWN_MS;
 
     /** ドッジ中（ジャスト回避判定）フラグを true に保つ Tick 数（20Tick = 1秒） */
     private static final long DODGE_FLAG_DURATION_TICKS = 8L;
@@ -150,7 +154,7 @@ public class DodgeService {
     /**
      * しゃがみ解除時にドッジ発動を試みます。
      * しゃがみ開始からの経過時間が {@link #QUICK_SNEAK_WINDOW_MS} 未満の場合のみ判定し、
-     * 現在選択中のメインホットバー項目が武器でない場合、凍結中、またはエネルギー不足の場合は発動しません。
+     * 現在選択中のメインホットバー項目が武器でない場合、凍結中、またはチャージ・エネルギー不足の場合は発動しません。
      *
      * @param astPlayer 対象プレイヤー
      */
@@ -167,43 +171,22 @@ public class DodgeService {
         long sneakStartedAt = astPlayer.getSneakStartedAtMs();
         Location sneakStartedAtLocation = astPlayer.getSneakStartedAtLocation();
         clearSneakWindowState(astPlayer);
-        playerHudService.restoreStatusActionBar(astPlayer);
-
-        if (sneakStartedAt <= 0L) {
-            return;
-        }
-
-        long sneakDuration = System.currentTimeMillis() - sneakStartedAt;
-        if (sneakDuration >= QUICK_SNEAK_WINDOW_MS) {
-            return;
-        }
+        playerHudService.clearActionBarOverride(astPlayer);
 
         Player player = astPlayer.getBukkit();
-        if (!player.isOnline() || player.isDead()) {
+        boolean quickRelease = sneakStartedAt > 0L && System.currentTimeMillis() - sneakStartedAt < QUICK_SNEAK_WINDOW_MS;
+        if (quickRelease && player.isOnline() && !player.isDead() && isGrounded(player)
+                && hasSelectedMainHandWeapon(astPlayer) && tryExecuteDodge(astPlayer, sneakStartedAtLocation)) {
             return;
         }
-        if (!isGrounded(player)) {
-            return;
-        }
-        if (!hasSelectedMainHandWeapon(astPlayer)) {
-            return;
-        }
-
-        double energyCost = resolveEnergyCost(astPlayer);
-        StatusSnapshot snapshot = statusService.getStatus(astPlayer);
-        if (snapshot.getCurrentEnergy() < energyCost) {
-            playDenied(player);
-            return;
-        }
-
-        executeDodge(astPlayer, sneakStartedAtLocation, energyCost);
+        playerHudService.refreshActionBar(astPlayer);
     }
 
     /**
      * キャストディスクが記録した開始座標からドッジを実行します。
      *
      * <p>ディスク固有のクールダウン・耐久消費は呼び出し元が管理します。
-     * このメソッドは通常ドッジと同じ生存、地上、詠唱、凍結、ENG の条件および演出を適用します。</p>
+     * このメソッドは通常ドッジと同じ生存、地上、詠唱、凍結、チャージ、ENG の条件および演出を適用します。</p>
      *
      * @param astPlayer 対象プレイヤー
      * @param startedAtLocation ディスクを使用した瞬間の座標
@@ -221,21 +204,14 @@ public class DodgeService {
         if (!player.isOnline() || player.isDead() || !isGrounded(player)) {
             return false;
         }
-        double energyCost = resolveEnergyCost(astPlayer);
-        StatusSnapshot snapshot = statusService.getStatus(astPlayer);
-        if (snapshot.getCurrentEnergy() < energyCost) {
-            playDenied(player);
-            return false;
-        }
-        executeDodge(astPlayer, startedAtLocation, energyCost);
-        return true;
+        return tryExecuteDodge(astPlayer, startedAtLocation);
     }
 
     /**
      * キャストディスクのドッジ受付を開始できる状態か確認します。
      *
      * @param astPlayer 対象プレイヤー
-     * @return プレイヤーモードで、生存中かつ地上にいて、詠唱・凍結中でない場合は {@code true}
+     * @return プレイヤーモードで、生存中かつ地上にいて、詠唱・凍結中でなくチャージがある場合は {@code true}
      */
     public boolean canBeginCastDiskDodge(@NotNull AstPlayer astPlayer) {
         if (!astPlayer.getAccount().getMode().shouldProcessGameplay() || astPlayer.isSkillCasting()
@@ -243,7 +219,15 @@ public class DodgeService {
             return false;
         }
         Player player = astPlayer.getBukkit();
-        return player.isOnline() && !player.isDead() && isGrounded(player);
+        if (!player.isOnline() || player.isDead() || !isGrounded(player)) {
+            return false;
+        }
+        statusService.getStatus(astPlayer);
+        if (astPlayer.getDodgeCharges().snapshot(System.currentTimeMillis()).current() == 0) {
+            playDenied(player);
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -261,20 +245,22 @@ public class DodgeService {
     }
 
     /**
-     * ドッジを実行します（条件チェック済み前提）。
+     * 発動条件を満たしたドッジのチャージとエネルギーを確認し、成功時に両方を消費します。
      *
      * @param astPlayer            対象プレイヤー
      * @param sneakStartedAtLocation しゃがみ開始時の座標（null の場合は視線の反対方向にフォールバック）
-     * @param energyCost           このドッジで消費するエネルギー量
+     * @return ドッジが発動した場合は {@code true}
      */
-    private void executeDodge(
+    private boolean tryExecuteDodge(
         @NotNull AstPlayer astPlayer,
-        Location sneakStartedAtLocation,
-        double energyCost
+        Location sneakStartedAtLocation
     ) {
         Player player = astPlayer.getBukkit();
-
-        statusService.consumeEnergy(astPlayer, energyCost);
+        if (!tryConsumeDodgeResources(astPlayer, System.currentTimeMillis())) {
+            playDenied(player);
+            return false;
+        }
+        playerHudService.refreshActionBar(astPlayer);
 
         Vector direction = computeDodgeDirection(player, sneakStartedAtLocation);
         player.setVelocity(direction);
@@ -285,6 +271,29 @@ public class DodgeService {
         playDodgeEffects(astPlayer);
 
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> astPlayer.setDodging(false), DODGE_FLAG_DURATION_TICKS);
+        return true;
+    }
+
+    /**
+     * 発動条件確認後、チャージ、ENGの順に残量を確認し、両方揃っている場合だけ消費します。
+     *
+     * @param astPlayer 対象プレイヤー
+     * @param nowMs 発動判定時刻（ミリ秒）
+     * @return 発動に必要なチャージとENGを消費できた場合は {@code true}
+     */
+    boolean tryConsumeDodgeResources(@NotNull AstPlayer astPlayer, long nowMs) {
+        StatusSnapshot status = statusService.getStatus(astPlayer);
+        DodgeCharges charges = astPlayer.getDodgeCharges();
+        if (charges.snapshot(nowMs).current() == 0) {
+            return false;
+        }
+
+        double energyCost = resolveEnergyCost(astPlayer);
+        if (status.getCurrentEnergy() < energyCost || !charges.tryConsume(nowMs)) {
+            return false;
+        }
+        statusService.consumeEnergy(astPlayer, energyCost);
+        return true;
     }
 
     /**
@@ -341,7 +350,7 @@ public class DodgeService {
     }
 
     /**
-     * ドッジ発動失敗時（エネルギー不足）のフィードバック音を再生します。
+     * ドッジ発動失敗時（チャージ・エネルギー不足）のフィードバック音を再生します。
      *
      * @param player 対象 Bukkit プレイヤー
      */

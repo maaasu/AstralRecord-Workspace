@@ -17,6 +17,7 @@ import struct
 import sys
 import zipfile
 
+import dodge_charges_hud
 import minecraft_pixel_font
 
 PACK = Path(__file__).resolve().parents[1]
@@ -327,40 +328,68 @@ def ring_injection(version):
     // Green packs the empty-slot count and the compacted ordinal. 8 is the hub.
     int ringCount = 8 - (questCode.g >> 4);
     int ringSlot = questCode.g & 15;
+    int ringLayer = questCode.b & 7;
+    int ringFlags = questCode.b >> 3;
     bool ringHub = questCode.g == 8;
     // Keep the marker separate from Quest, Location and ordinary text.
     if (questProjection && questType == {RING_MARKER}
-            && (ringHub ? questCode.b == 0 : ringSlot < ringCount && questCode.b >= 0 && questCode.b <= 5)
+            && (ringFlags == 0 || dodgeLayoutValid)
+            && (ringHub ? ringLayer == 0 : ringSlot < ringCount && ringLayer <= 5)
             && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {{
         vec2 viewportSize = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
         float hotbarRight = viewportSize.x * 0.5 + {RING_HOTBAR_HALF}.0;
         float profileRight = viewportSize.x * 0.5 + {PROFILE_HALF_WIDTH}.0;
         float combatRight = profileRight + {RING_HUD_GAP}.0;
-        float rightLimit = viewportSize.x - {EDGE_MARGIN}.0;
+        float screenRight = viewportSize.x - {EDGE_MARGIN}.0;
         // Bound the right-side Location HUD for any row count.
         float locationLeft = max({LEFT + WIDTH + HUD_GAP}.0, viewportSize.x - {LEFT + WIDTH}.0);
         float locationBottom = min({TOP + LOCATION_ROW_HEIGHT * LOCATION_MAX_ROWS}.0,
             questHeight - (locationLeft < profileRight ? {PROFILE_BOTTOM_BAND}.0 : {EDGE_MARGIN}.0));
-        bool wide = combatRight + {RING_SIZE}.0 <= rightLimit
+        bool wide = combatRight + {RING_SIZE}.0 <= screenRight
             && (combatRight + {RING_SIZE}.0 <= locationLeft
                 || questHeight - {RING_WIDE_CENTER_FROM_BOTTOM + RING_SIZE / 2:.1f} >= locationBottom + {EDGE_MARGIN}.0);
         // The compact ring sits below the combat row and clears either main-hand setting.
         float left = wide ? combatRight : hotbarRight + {RING_OFFHAND_WIDTH + 3}.0;
-        if (!wide && questHeight - {RING_COMPACT_SIZE + EDGE_MARGIN}.0 < locationBottom + {EDGE_MARGIN}.0) {{
-            rightLimit = min(rightLimit, locationLeft);
+        float compactRightLimit = questHeight - {RING_COMPACT_SIZE + EDGE_MARGIN}.0 < locationBottom + {EDGE_MARGIN}.0
+            ? min(screenRight, locationLeft) : screenRight;
+        float width = wide ? {RING_SIZE}.0 : clamp(compactRightLimit - left, 0.0, {RING_COMPACT_SIZE}.0);
+        float centerFromBottom = wide ? {RING_WIDE_CENTER_FROM_BOTTOM}.0 : width * 0.5 + {EDGE_MARGIN}.0;
+        vec2 center = vec2(left + width * 0.5, questHeight - centerFromBottom);
+        float top = center.y - width * 0.5;
+        // Keep the original ring unless its rectangle intersects the actual charge grid.
+        if (width >= 28.0 && top >= {EDGE_MARGIN}.0 && dodgeBounds.z > dodgeBounds.x
+                && left < dodgeBounds.z && left + width > dodgeBounds.x
+                && top < dodgeBounds.w && top + width > dodgeBounds.y) {{
+            float rightLeft = dodgeBounds.z + 3.0;
+            float right = rightLeft + width;
+            if (right <= screenRight && (right <= locationLeft || top >= locationBottom + {EDGE_MARGIN}.0)) {{
+                left = rightLeft;
+            }} else {{
+                float rightWidth = clamp(compactRightLimit - rightLeft, 0.0, {RING_COMPACT_SIZE}.0);
+                if (rightWidth >= 28.0 && questHeight - rightWidth >= {EDGE_MARGIN * 2}.0) {{
+                    left = rightLeft;
+                    width = rightWidth;
+                    top = questHeight - width - {EDGE_MARGIN}.0;
+                }} else {{
+                    float bottom = dodgeBounds.y - {EDGE_MARGIN}.0;
+                    width = min(width, bottom - {EDGE_MARGIN}.0);
+                    if (left + width > locationLeft && bottom - width < locationBottom + {EDGE_MARGIN}.0) {{
+                        width = max(locationLeft - left, bottom - locationBottom - {EDGE_MARGIN}.0);
+                    }}
+                    width = max(0.0, width);
+                    top = bottom - width;
+                }}
+            }}
+            center = vec2(left, top) + width * 0.5;
         }}
-        float width = wide ? {RING_SIZE}.0 : clamp(rightLimit - left, 0.0, {RING_COMPACT_SIZE}.0);
         float scale = width / {RING_SIZE}.0;
-        vec2 center = vec2(left + width * 0.5,
-            questHeight - (wide ? {RING_WIDE_CENTER_FROM_BOTTOM}.0 : width * 0.5 + {EDGE_MARGIN}.0));
-        float ringTop = center.y - width * 0.5;
-        bool fits = width >= 28.0 && ringTop >= {EDGE_MARGIN}.0;
+        bool fits = width >= 28.0 && top >= {EDGE_MARGIN}.0;
         float size = (ringHub ? {RING_SIZE}.0 : {RING_SLOT}.0) * scale;
         if (!ringHub) {{
             float angle = 6.28318530718 * float(ringSlot) / float(ringCount);
             center += vec2(sin(angle), -cos(angle)) * {RING_RADIUS}.0 * scale;
-            float column = questCode.b == 2 ? -2.5 : questCode.b == 3 ? 2.5
-                : questCode.b == 4 ? -4.0 : questCode.b == 5 ? 4.0 : 0.0;
+            float column = ringLayer == 2 ? -2.5 : ringLayer == 3 ? 2.5
+                : ringLayer == 4 ? -4.0 : ringLayer == 5 ? 4.0 : 0.0;
             center.x += column * scale;
         }}
         if (!fits) {{
@@ -381,25 +410,47 @@ def ring_geometry(marker, width, height):
     count = 8 - (encoded_slot >> 4)
     slot = encoded_slot & 15
     hub = encoded_slot == 8
-    if red != RING_MARKER or not (layer == 0 if hub else 0 <= slot < count and 0 <= layer <= 5):
+    layout, layer = divmod(layer, 8)
+    if (red != RING_MARKER or (layout and not dodge_charges_hud.valid_layout(layout))
+            or not (layer == 0 if hub else 0 <= slot < count and layer <= 5)):
         return None
     profile_right = width * .5 + PROFILE_HALF_WIDTH
     combat_right = profile_right + RING_HUD_GAP
-    right_limit = width - EDGE_MARGIN
+    screen_right = width - EDGE_MARGIN
     location_left = max(LEFT + WIDTH + HUD_GAP, width - LEFT - WIDTH)
     location_bottom = min(TOP + LOCATION_ROW_HEIGHT * LOCATION_MAX_ROWS,
         height - (PROFILE_BOTTOM_BAND if location_left < profile_right else EDGE_MARGIN))
     wide_right = combat_right + RING_SIZE
     wide_top = height - RING_WIDE_CENTER_FROM_BOTTOM - RING_SIZE * .5
-    wide = wide_right <= right_limit and (wide_right <= location_left or wide_top >= location_bottom + EDGE_MARGIN)
+    wide = wide_right <= screen_right and (wide_right <= location_left or wide_top >= location_bottom + EDGE_MARGIN)
     left = combat_right if wide else width * .5 + RING_HOTBAR_HALF + RING_OFFHAND_WIDTH + 3
-    if not wide and height - RING_COMPACT_SIZE - EDGE_MARGIN < location_bottom + EDGE_MARGIN:
-        right_limit = min(right_limit, location_left)
-    size = RING_SIZE if wide else max(0, min(right_limit - left, RING_COMPACT_SIZE))
+    compact_limit = (min(screen_right, location_left)
+        if height - RING_COMPACT_SIZE - EDGE_MARGIN < location_bottom + EDGE_MARGIN else screen_right)
+    size = RING_SIZE if wide else max(0, min(compact_limit - left, RING_COMPACT_SIZE))
+    center_from_bottom = RING_WIDE_CENTER_FROM_BOTTOM if wide else size * .5 + EDGE_MARGIN
+    cx, cy = left + size * .5, height - center_from_bottom
+    top = cy - size * .5
+    if layout and size >= 28 and top >= EDGE_MARGIN:
+        x, y, _, _, _, dodge_width, dodge_height = dodge_charges_hud.placement(width, height, layout)
+        if rectangles_intersect((left, top, size, size), (x, y, dodge_width, dodge_height)):
+            right_left = x + dodge_width + 3
+            right = right_left + size
+            if right <= screen_right and (right <= location_left or top >= location_bottom + EDGE_MARGIN):
+                left = right_left
+            else:
+                right_size = max(0, min(compact_limit - right_left, RING_COMPACT_SIZE))
+                if right_size >= 28 and height - right_size >= 2 * EDGE_MARGIN:
+                    left, size, top = right_left, right_size, height - right_size - EDGE_MARGIN
+                else:
+                    bottom = y - EDGE_MARGIN
+                    size = min(size, bottom - EDGE_MARGIN)
+                    if left + size > location_left and bottom - size < location_bottom + EDGE_MARGIN:
+                        size = max(location_left - left, bottom - location_bottom - EDGE_MARGIN)
+                    size = max(0, size)
+                    top = bottom - size
+            cx, cy = left + size * .5, top + size * .5
     scale = size / RING_SIZE
-    cx, cy = left + size * .5, height - (RING_WIDE_CENTER_FROM_BOTTOM if wide else size * .5 + EDGE_MARGIN)
-    ring_top = cy - size * .5
-    fits = size >= 28 and ring_top >= EDGE_MARGIN
+    fits = size >= 28 and top >= EDGE_MARGIN
     if not hub:
         angle = math.tau * slot / count
         dx, dy = math.sin(angle), -math.cos(angle)
@@ -409,6 +460,13 @@ def ring_geometry(marker, width, height):
     if not fits:
         size = 0
     return (cx - size * .5, cy - size * .5, size, size), (255, 255, 255, 255)
+
+
+def rectangles_intersect(first, second):
+    x, y, w, h = first
+    xx, yy, ww, hh = second
+    return (min(w, h, ww, hh) > 0 and x < xx + ww and x + w > xx
+            and y < yy + hh and y + h > yy)
 
 
 def verify_ring_geometry():
@@ -450,6 +508,60 @@ def verify_ring_geometry():
     assert ring_geometry((RING_MARKER, 8, 1), 640, 360) is None
     assert ring_geometry((RING_MARKER, 9, 0), 640, 360) is None
     print('Action ring: right-side placement, offhand clearance, text offsets and Location separation passed.')
+
+
+def verify_dodge_geometry():
+    edge_cases = ((271, 54), (271, 55), (271, 180), (276, 180), (281, 180), (312, 180),
+                  (320, 60), (340, 180), (404, 180), (444, 250), (668, 180), (720, 180), (796, 180))
+    attack_right = dodge_charges_hud.ATTACK_RIGHT
+    open_right = dodge_charges_hud.OPEN_RIGHT
+    offhand_right = dodge_charges_hud.OFFHAND_RIGHT
+    assert dodge_charges_hud.attack_indicator_rect(640, 360) == (417, 340, 18, 18)
+    for width, height in GUI_SIZES + edge_cases:
+        legacy_ring, _ = ring_geometry((RING_MARKER, 8, 0), width, height)
+        for mode in (attack_right, open_right, offhand_right):
+            for maximum in range(1, 7):
+                layout = dodge_charges_hud.layout_code(maximum, mode)
+                left, top, size, stride, columns, grid_width, grid_height = (
+                    dodge_charges_hud.placement(width, height, layout))
+                bounds = left, top, grid_width, grid_height
+                ring, _ = ring_geometry((RING_MARKER, 8, layout << 3), width, height)
+                assert not rectangles_intersect(bounds, ring)
+                if not rectangles_intersect(bounds, legacy_ring):
+                    assert ring == legacy_ring
+                elif height >= 60:
+                    assert ring[2] >= 28, (width, height, mode, maximum, ring)
+                if not size:
+                    continue
+                assert left >= width // 2 + 94 + 30 * (mode == offhand_right)
+                assert top >= EDGE_MARGIN and left + grid_width <= width - EDGE_MARGIN
+                assert top + grid_height == height - EDGE_MARGIN
+                assert stride > size and (maximum - 1) // columns * stride + size == grid_height
+                if mode == attack_right:
+                    attack = dodge_charges_hud.attack_indicator_rect(width, height)
+                    assert not rectangles_intersect(bounds, attack) and not rectangles_intersect(ring, attack)
+                for rows in range(1, LOCATION_MAX_ROWS + 1):
+                    lx, ly, scale = location_placement(width, height, rows)
+                    bottom = ly + LOCATION_ROW_HEIGHT * rows * scale
+                    assert left + grid_width <= lx + 1e-8 or top >= bottom
+                    assert not ring[2] or ring[0] + ring[2] <= lx + 1e-8 or ring[1] >= bottom
+
+    one_charge = dodge_charges_hud.layout_code(1, attack_right)
+    assert ring_geometry((RING_MARKER, 8, one_charge << 3), 444, 250)[0] == (384, 174, 56, 56)
+    three_charges = dodge_charges_hud.layout_code(3, attack_right)
+    assert ring_geometry((RING_MARKER, 8, three_charges << 3), 404, 180)[0] == (363, 144, 32, 32)
+    six_charges = dodge_charges_hud.layout_code(6, offhand_right)
+    assert dodge_charges_hud.placement(271, 180, six_charges) == (259, 129, 7, 8, 1, 7, 47)
+    assert dodge_charges_hud.placement(271, 55, six_charges)[1:3] == (4, 7)
+    assert dodge_charges_hud.placement(271, 54, six_charges)[2] == 0
+    assert dodge_charges_hud.placement(271, 54, dodge_charges_hud.layout_code(1, offhand_right))[2] == 7
+    assert dodge_charges_hud.placement(320, 180, six_charges)[4] == 3
+    assert ring_geometry((RING_MARKER, 8, six_charges << 3), 320, 180)[0] == (284, 125, 32, 32)
+    assert dodge_charges_hud.geometry((227, 1, one_charge), 640, 360) is None
+    assert dodge_charges_hud.geometry((227, 0, 1), 640, 360) is None
+    assert ring_geometry((RING_MARKER, 8, 16), 640, 360) is None
+    assert ring_geometry((RING_MARKER, 8, 32), 640, 360) is None
+    print('Dodge charges: actual-size bounds, attack indicator clearance, one-column fallback and ring intersection passed.')
 
 
 def generated_fonts():
@@ -595,7 +707,8 @@ def assets(clients, check):
     for version, jar_sha, shader_sha, directory, stem in VARIANTS:
         relative = f'assets/minecraft/shaders/core/{stem}.vsh'
         path = PACK / directory / relative
-        block = injection(version) + location_injection(version) + ring_injection(version)
+        block = (injection(version) + location_injection(version)
+                 + dodge_charges_hud.injection(version) + ring_injection(version))
         if clients:
             data = (clients / (version + '.jar')).read_bytes()
             assert hashlib.sha1(data).hexdigest() == jar_sha, version + ' client SHA-1 mismatch'
@@ -1025,7 +1138,7 @@ def gpu_check(clients):
         lightmap.use(0)
         if 'Sampler2' in program:
             program['Sampler2'].value = 0
-        for width, height in GUI_SIZES:
+        for width, height in GUI_SIZES + ((271, 54), (271, 55), (271, 180), (404, 180), (444, 250)):
             projection_data = [2 / width, 0, 0, 0, 0, -2 / height, 0, 0, 0, 0, -.001, 0, -1, 1, 0, 1]
             projection = context.buffer(struct.pack('16f', *projection_data))
             projection.bind_to_uniform_block(1)
@@ -1042,6 +1155,11 @@ def gpu_check(clients):
                            (RING_MARKER, 3, 3), (RING_MARKER, 4, 4), (RING_MARKER, 5, 5),
                            (RING_MARKER, 8, 0), (RING_MARKER, 8, 1), (RING_MARKER, 9, 0),
                            (RING_MARKER, 97, 2), (RING_MARKER, 81, 0), (RING_MARKER, 82, 5),
+                           (RING_MARKER, 8, 16), (RING_MARKER, 8, 32), (RING_MARKER, 1, 36),
+                           (RING_MARKER, 8, 72), (RING_MARKER, 8, 88), (RING_MARKER, 8, 136),
+                           (RING_MARKER, 8, 240), (RING_MARKER, 1, 244),
+                           (227, 0, 9), (227, 0, 17), (227, 0, 25), (227, 5, 30),
+                           (227, 1, 9), (227, 0, 1), (227, 6, 30),
                            (64, 150, 32), (65, 150, 40), (66, 150, 56), (122, 156, 63),
                            (123, 10, 32), (120, 10, 64),
                            (128, 3, 9), (143, 3, 9), (145, 30, 9), (146, 10, 0), (161, 156, 15),
@@ -1053,7 +1171,8 @@ def gpu_check(clients):
                         if mode == 'quest':
                             quest = marker_geometry(marker, width, height)
                             geometry = ((quest[0], (*quest[1], 255)) if quest
-                                else location_geometry(marker, width, height) or ring_geometry(marker, width, height))
+                                else location_geometry(marker, width, height) or ring_geometry(marker, width, height)
+                                or dodge_charges_hud.geometry(marker, width, height))
                         elif mode == 'pixel':
                             pixel = marker_geometry(marker, width, height, pixel_font=True)
                             geometry = ((pixel[0], (*pixel[1], 255)) if pixel
@@ -1137,6 +1256,7 @@ def main():
     verify_geometry()
     verify_location_geometry()
     verify_ring_geometry()
+    verify_dodge_geometry()
     if args.compile_with:
         compile_shaders(args.clients_dir, args.compile_with)
     if args.gpu_check:

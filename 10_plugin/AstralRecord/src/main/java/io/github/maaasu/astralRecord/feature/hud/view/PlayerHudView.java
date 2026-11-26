@@ -50,13 +50,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.function.Function;
 
 public class PlayerHudView {
     private java.util.function.Function<Player, Component> questHudRenderer = ignored -> Component.empty();
     private java.util.function.Function<Player, List<ActionRingCooldownEntry>> ringCooldownProvider = ignored -> List.of();
     private final Map<UUID, RenderedRingCooldown> ringCooldowns = new HashMap<>();
+    private Function<Player, DodgeChargeGlyphs.Display> dodgeChargeRenderer = ignored -> null;
+    private final Set<UUID> dodgeChargeViewers = new HashSet<>();
 
-    private record RenderedRingCooldown(List<ActionRingCooldownEntry> entries, Component glyphs) {
+    private record RenderedRingCooldown(List<ActionRingCooldownEntry> entries, int dodgeLayout, Component glyphs) {
     }
 
     public void setActionRingCooldownProvider(java.util.function.Function<Player, List<ActionRingCooldownEntry>> provider) {
@@ -70,30 +74,72 @@ public class PlayerHudView {
     }
 
     /**
-     * 合成済みActionBarの末尾へ、幅ゼロのクエストと現在地HUDを付けます。
+     * 合成済みActionBarの末尾へ、画面固定HUDの幅ゼロ字形を付けます。
      * @param player 現在の接続
      * @param text 戦闘HUDや一時表示の合成済み本文
      */
     public void sendComposedActionBar(Player player, Component text) {
+        UUID playerId = player.getUniqueId();
+        DodgeChargeGlyphs.Display dodge = dodgeChargeRenderer.apply(player);
+        if (dodge == null) {
+            dodgeChargeViewers.remove(playerId);
+        } else {
+            dodgeChargeViewers.add(playerId);
+        }
+        sendComposedActionBar(player, text, dodge);
+    }
+
+    /**
+     * @param renderer 表示できる接続のチャージ状態を描画するメインスレッド処理
+     */
+    public void setDodgeChargeRenderer(Function<Player, DodgeChargeGlyphs.Display> renderer) {
+        dodgeChargeRenderer = renderer;
+    }
+
+    /**
+     * ライフサイクルの遷移で保持済みのHUDを消去します。
+     * @param player 現在の接続
+     * @param hadProfileLayers 個人情報または現在地の表示があった場合はtrue
+     */
+    public void clearComposedActionBar(Player player, boolean hadProfileLayers) {
+        boolean hadDodgeCharges = dodgeChargeViewers.remove(player.getUniqueId());
+        if ((hadProfileLayers || hadDodgeCharges) && player.isOnline()) {
+            sendComposedActionBar(player, Component.empty(), null);
+        }
+    }
+
+    /**
+     * @param player 現在の接続
+     * @param text 合成済み本文
+     * @param dodge ドッジチャージ表示。表示しない場合はnull
+     */
+    private void sendComposedActionBar(Player player, Component text, @Nullable DodgeChargeGlyphs.Display dodge) {
         UUID playerId = player.getUniqueId();
         JavaLocationHud location = javaLocations.get(playerId);
         int locationVersion = location == null ? 0 : resourcePackService.javaLocationHudVersion(playerId);
         Component overlay = location != null && locationVersion != 0
                 && location.format() == LocationHudGlyphs.Format.forPack(locationVersion)
                 ? location.component() : Component.empty();
-        player.sendActionBar(text.append(questHudRenderer.apply(player)).append(overlay)
-                .append(actionRingCooldown(player, playerId)));
+        Component composed = text.append(questHudRenderer.apply(player)).append(overlay)
+                .append(actionRingCooldown(player, playerId, dodge == null ? 0 : dodge.layout()));
+        player.sendActionBar(dodge == null ? composed : composed.append(dodge.glyphs()));
     }
 
-    private Component actionRingCooldown(Player player, UUID playerId) {
+    /**
+     * @param player 現在の接続
+     * @param playerId キャッシュに使う接続UUID
+     * @param dodgeLayout リングが避けるチャージの配置符号。チャージ非表示の場合は0
+     * @return 幅ゼロのリングクールタイム表示
+     */
+    private Component actionRingCooldown(Player player, UUID playerId, int dodgeLayout) {
         List<ActionRingCooldownEntry> entries = ringCooldownProvider.apply(player);
         if (entries.isEmpty()) {
             ringCooldowns.remove(playerId);
             return Component.empty();
         }
         RenderedRingCooldown previous = ringCooldowns.get(playerId);
-        if (previous == null || !previous.entries().equals(entries)) {
-            previous = new RenderedRingCooldown(entries, ActionRingCooldownGlyphs.render(entries));
+        if (previous == null || previous.dodgeLayout() != dodgeLayout || !previous.entries().equals(entries)) {
+            previous = new RenderedRingCooldown(entries, dodgeLayout, ActionRingCooldownGlyphs.render(entries, dodgeLayout));
             ringCooldowns.put(playerId, previous);
         }
         return previous.glyphs();

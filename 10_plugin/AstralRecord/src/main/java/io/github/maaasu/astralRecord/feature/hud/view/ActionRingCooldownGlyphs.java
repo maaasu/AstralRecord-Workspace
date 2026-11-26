@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
-/** ActionBarの幅を変えずに画面左下のアクションリングへ字形を送ります。 */
+/** ActionBarの幅を変えずに画面右下のアクションリングへ字形を送ります。 */
 public final class ActionRingCooldownGlyphs {
     private static final Key FONT = Key.key("astralrecord", "action_ring_cooldown");
     private static final int RED_MARKER = 226;
@@ -34,6 +34,15 @@ public final class ActionRingCooldownGlyphs {
      * @return 既存のActionBarの幅を変えないオーバーレイ
      */
     public static @NotNull Component render(@NotNull List<ActionRingCooldownEntry> entries) {
+        return render(entries, 0);
+    }
+
+    /**
+     * @param entries 装備済み枠のクールタイムと使用可否
+     * @param dodgeLayout チャージの最大ストック数とホットバー右側の状態を符号化した値。非表示の場合は0
+     * @return 画面固定の幅ゼロ字形
+     */
+    static @NotNull Component render(@NotNull List<ActionRingCooldownEntry> entries, int dodgeLayout) {
         ActionRingCooldownEntry[] byBinding = new ActionRingCooldownEntry[SkillBindPreset.ACTION_RING_SLOT_COUNT];
         int count = 0;
         for (ActionRingCooldownEntry entry : entries) {
@@ -46,7 +55,8 @@ public final class ActionRingCooldownGlyphs {
         if (count == 0) return Component.empty();
 
         TextComponent.Builder result = HudOverlayGlyphs.builder();
-        append(result, HUB_GLYPH, END_OF_RING, 0);
+        int dodgeFlag = dodgeLayout << 3;
+        append(result, HUB_GLYPH, END_OF_RING, dodgeFlag);
         // 緑の上位4ビットは空き枠数、下位4ビットは詰めた後の表示順。8枠時は従来と同じ符号です。
         int layout = (byBinding.length - count) << 4;
         int ordinal = 0;
@@ -54,25 +64,25 @@ public final class ActionRingCooldownGlyphs {
             if (entry == null) continue;
             int slot = layout | ordinal++;
             if (entry.remainingTicks() <= 0) {
-                append(result, entry.available() ? READY_GLYPH : 0, slot, 0);
+                append(result, entry.available() ? READY_GLYPH : 0, slot, dodgeFlag);
                 continue;
             }
             long duration = Math.max(entry.totalCooldownTicks(), entry.remainingTicks());
             int step = Math.clamp((int) Math.round(FRACTION_STEPS * (entry.remainingTicks() / (double) duration)),
                 1, FRACTION_STEPS);
-            append(result, step, slot, 0);
+            append(result, step, slot, dodgeFlag);
             long seconds = 1 + (entry.remainingTicks() - 1) / 20;
             if (seconds >= 1_000) {
-                append(result, MANY_SECONDS, slot, 1);
+                append(result, MANY_SECONDS, slot, dodgeFlag + 1);
             } else if (seconds >= 100) {
-                append(result, FIRST_DIGIT + (int) (seconds / 100), slot, 4);
-                append(result, FIRST_DIGIT + (int) (seconds / 10 % 10), slot, 1);
-                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, 5);
+                append(result, FIRST_DIGIT + (int) (seconds / 100), slot, dodgeFlag + 4);
+                append(result, FIRST_DIGIT + (int) (seconds / 10 % 10), slot, dodgeFlag + 1);
+                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, dodgeFlag + 5);
             } else if (seconds >= 10) {
-                append(result, FIRST_DIGIT + (int) (seconds / 10), slot, 2);
-                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, 3);
+                append(result, FIRST_DIGIT + (int) (seconds / 10), slot, dodgeFlag + 2);
+                append(result, FIRST_DIGIT + (int) (seconds % 10), slot, dodgeFlag + 3);
             } else {
-                append(result, FIRST_DIGIT + (int) seconds, slot, 1);
+                append(result, FIRST_DIGIT + (int) seconds, slot, dodgeFlag + 1);
             }
         }
         return result.build();
@@ -84,7 +94,7 @@ public final class ActionRingCooldownGlyphs {
      * @param result 描画文字列
      * @param glyph フォント内の字形番号
      * @param slot 配置と表示順を含む符号。8は中央飾り
-     * @param layer 台座または数字の位置
+     * @param layer チャージ配置と台座または数字の位置を含む符号
      */
     private static void append(TextComponent.Builder result, int glyph, int slot, int layer) {
         result.append(Component.text(String.valueOf((char) (START_GLYPH + glyph)))

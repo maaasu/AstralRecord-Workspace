@@ -210,45 +210,142 @@ void main() {
     }
 #endif
     // END ASTRALRECORD LOCATION HUD V7
+    // BEGIN ASTRALRECORD DODGE CHARGES HUD V2
+#if defined(IS_GUI)
+    // R=227: green is the charge slot. R=226: blue's low 3 bits are the ring layer.
+    // Layout: three bits for maximum charges, then the right-side vanilla HUD mode.
+    int dodgeLayout = questType == 226 ? questCode.b >> 3 : questCode.b;
+    int dodgeMaximum = dodgeLayout & 7;
+    int dodgeHotbarMode = dodgeLayout >> 3;
+    bool dodgeLayoutValid = dodgeMaximum >= 1 && dodgeMaximum <= 6
+        && dodgeHotbarMode >= 1 && dodgeHotbarMode <= 3;
+    bool dodgeGlyph = questType == 227 && dodgeLayoutValid && questCode.g < dodgeMaximum;
+    bool dodgeRing = questType == 226 && dodgeLayoutValid;
+    vec4 dodgeBounds = vec4(0.0);
+    if (questProjection && (dodgeGlyph || dodgeRing)
+            && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {
+        vec2 viewport = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
+        float screenWidth = floor(viewport.x + 0.5);
+        float screenHeight = floor(questHeight + 0.5);
+        float hotbarCenter = floor(screenWidth * 0.5);
+        // Vanilla places a hotbar attack indicator opposite the main hand, even with an empty offhand.
+        float left = hotbarCenter + (dodgeHotbarMode == 3 ? 124.0
+            : dodgeHotbarMode == 1 ? 118.0 : 94.0);
+        float locationLeft = max(188.0, screenWidth - 180.0);
+        float locationBottom = min(432.0,
+            screenHeight - (locationLeft < screenWidth * 0.5 + 154.0 ? 134.0 : 4.0));
+        float limit = screenWidth - 4.0;
+        float top = screenHeight - 16.0;
+        float rowRight = left + float(14 * dodgeMaximum - 2);
+        bool row = top >= 4.0 && rowRight <= limit && (rowRight <= locationLeft || top >= locationBottom + 4.0);
+        int columns = dodgeMaximum;
+        float stride = 14.0;
+        float size = 12.0;
+        float gridWidth = rowRight - left;
+        float gridHeight = size;
+        if (!row) {
+            columns = min(min(3, dodgeMaximum), int(floor((limit - left + 1.0) / 8.0)));
+            if (columns > 0) {
+                int rows = (dodgeMaximum + columns - 1) / columns;
+                if (left + float(8 * columns - 1) > locationLeft
+                        && screenHeight - 4.0 - float(8 * rows - 1) < locationBottom + 4.0) {
+                    columns = min(columns, int(floor((locationLeft - left + 1.0) / 8.0)));
+                }
+            }
+            columns = max(0, columns);
+            int rows = (dodgeMaximum + columns - 1) / max(1, columns);
+            gridWidth = float(8 * columns - 1);
+            gridHeight = float(8 * rows - 1);
+            top = screenHeight - 4.0 - gridHeight;
+            stride = 8.0;
+            size = columns > 0 && top >= 4.0 ? 7.0 : 0.0;
+        }
+        if (size > 0.0) {
+            dodgeBounds = vec4(left, top, left + gridWidth, top + gridHeight);
+        } else {
+            columns = 1;
+            stride = 0.0;
+            top = screenHeight - 4.0;
+        }
+        if (dodgeGlyph) {
+            vec2 origin = vec2(left, top);
+            origin += stride * vec2(questCode.g % columns, questCode.g / columns);
+            int corner = gl_VertexIndex & 3;
+            vec2 pixel = origin + size * vec2(corner >= 2 ? 1.0 : 0.0,
+                corner == 1 || corner == 2 ? 1.0 : 0.0);
+            gl_Position.xy = (vec2(-1.0, 1.0) + pixel / viewport * vec2(2.0, -2.0)) * gl_Position.w;
+            vertexColor = vec4(1.0, 1.0, 1.0, Color.a);
+        }
+    }
+#endif
+    // END ASTRALRECORD DODGE CHARGES HUD V2
     // BEGIN ASTRALRECORD ACTION RING COOLDOWN HUD
 #if defined(IS_GUI)
     // Green packs the empty-slot count and the compacted ordinal. 8 is the hub.
     int ringCount = 8 - (questCode.g >> 4);
     int ringSlot = questCode.g & 15;
+    int ringLayer = questCode.b & 7;
+    int ringFlags = questCode.b >> 3;
     bool ringHub = questCode.g == 8;
     // Keep the marker separate from Quest, Location and ordinary text.
     if (questProjection && questType == 226
-            && (ringHub ? questCode.b == 0 : ringSlot < ringCount && questCode.b >= 0 && questCode.b <= 5)
+            && (ringFlags == 0 || dodgeLayoutValid)
+            && (ringHub ? ringLayer == 0 : ringSlot < ringCount && ringLayer <= 5)
             && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {
         vec2 viewportSize = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
         float hotbarRight = viewportSize.x * 0.5 + 91.0;
         float profileRight = viewportSize.x * 0.5 + 154.0;
         float combatRight = profileRight + 8.0;
-        float rightLimit = viewportSize.x - 4.0;
+        float screenRight = viewportSize.x - 4.0;
         // Bound the right-side Location HUD for any row count.
         float locationLeft = max(188.0, viewportSize.x - 180.0);
         float locationBottom = min(432.0,
             questHeight - (locationLeft < profileRight ? 134.0 : 4.0));
-        bool wide = combatRight + 56.0 <= rightLimit
+        bool wide = combatRight + 56.0 <= screenRight
             && (combatRight + 56.0 <= locationLeft
                 || questHeight - 76.0 >= locationBottom + 4.0);
         // The compact ring sits below the combat row and clears either main-hand setting.
         float left = wide ? combatRight : hotbarRight + 33.0;
-        if (!wide && questHeight - 36.0 < locationBottom + 4.0) {
-            rightLimit = min(rightLimit, locationLeft);
+        float compactRightLimit = questHeight - 36.0 < locationBottom + 4.0
+            ? min(screenRight, locationLeft) : screenRight;
+        float width = wide ? 56.0 : clamp(compactRightLimit - left, 0.0, 32.0);
+        float centerFromBottom = wide ? 48.0 : width * 0.5 + 4.0;
+        vec2 center = vec2(left + width * 0.5, questHeight - centerFromBottom);
+        float top = center.y - width * 0.5;
+        // Keep the original ring unless its rectangle intersects the actual charge grid.
+        if (width >= 28.0 && top >= 4.0 && dodgeBounds.z > dodgeBounds.x
+                && left < dodgeBounds.z && left + width > dodgeBounds.x
+                && top < dodgeBounds.w && top + width > dodgeBounds.y) {
+            float rightLeft = dodgeBounds.z + 3.0;
+            float right = rightLeft + width;
+            if (right <= screenRight && (right <= locationLeft || top >= locationBottom + 4.0)) {
+                left = rightLeft;
+            } else {
+                float rightWidth = clamp(compactRightLimit - rightLeft, 0.0, 32.0);
+                if (rightWidth >= 28.0 && questHeight - rightWidth >= 8.0) {
+                    left = rightLeft;
+                    width = rightWidth;
+                    top = questHeight - width - 4.0;
+                } else {
+                    float bottom = dodgeBounds.y - 4.0;
+                    width = min(width, bottom - 4.0);
+                    if (left + width > locationLeft && bottom - width < locationBottom + 4.0) {
+                        width = max(locationLeft - left, bottom - locationBottom - 4.0);
+                    }
+                    width = max(0.0, width);
+                    top = bottom - width;
+                }
+            }
+            center = vec2(left, top) + width * 0.5;
         }
-        float width = wide ? 56.0 : clamp(rightLimit - left, 0.0, 32.0);
         float scale = width / 56.0;
-        vec2 center = vec2(left + width * 0.5,
-            questHeight - (wide ? 48.0 : width * 0.5 + 4.0));
-        float ringTop = center.y - width * 0.5;
-        bool fits = width >= 28.0 && ringTop >= 4.0;
+        bool fits = width >= 28.0 && top >= 4.0;
         float size = (ringHub ? 56.0 : 14.0) * scale;
         if (!ringHub) {
             float angle = 6.28318530718 * float(ringSlot) / float(ringCount);
             center += vec2(sin(angle), -cos(angle)) * 21.0 * scale;
-            float column = questCode.b == 2 ? -2.5 : questCode.b == 3 ? 2.5
-                : questCode.b == 4 ? -4.0 : questCode.b == 5 ? 4.0 : 0.0;
+            float column = ringLayer == 2 ? -2.5 : ringLayer == 3 ? 2.5
+                : ringLayer == 4 ? -4.0 : ringLayer == 5 ? 4.0 : 0.0;
             center.x += column * scale;
         }
         if (!fits) {

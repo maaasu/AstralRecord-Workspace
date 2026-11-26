@@ -85,6 +85,9 @@ $java = Read-PackEntries $root @(
     'action-ring-cooldown-hud-version.txt'
     'assets/astralrecord/font/action_ring_cooldown.json'
     'assets/astralrecord/textures/font/action_ring_cooldown.png'
+    'dodge-charges-hud-version.txt'
+    'assets/astralrecord/font/dodge_charges.json'
+    'assets/astralrecord/textures/font/dodge_charges.png'
     'location-hud-version.txt'
     'location-hud-atlas.sha256'
     'location-hud-adventure-icons.sha256'
@@ -694,7 +697,13 @@ if ($locationIcons.Count -ne 2 -or $locationIcons[0].type -cne 'bitmap' -or
 $adventureAtlas = [IO.MemoryStream]::new($java['assets/astralrecord/textures/font/location_hud_adventure_icons.png'], $false)
 try { Assert-LocationHudAdventureIcons $locationIcons $adventureAtlas ($utf8.GetString($java['location-hud-adventure-icons.sha256'])) }
 finally { $adventureAtlas.Dispose() }
+if ($utf8.GetString($java['dodge-charges-hud-version.txt']) -cne '2') {
+    throw 'Invalid dodge charges HUD version marker in Java resource pack.'
+}
 foreach ($shader in $hudTextShaders) {
+    if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD DODGE CHARGES HUD V2')) {
+        throw "Missing dodge charges HUD relocation in Java pack shader: $shader"
+    }
     if (-not $utf8.GetString($java[$shader]).Contains('// BEGIN ASTRALRECORD LOCATION HUD V7')) {
         throw "Missing Location HUD version 7 relocation in Java pack shader: $shader"
     }

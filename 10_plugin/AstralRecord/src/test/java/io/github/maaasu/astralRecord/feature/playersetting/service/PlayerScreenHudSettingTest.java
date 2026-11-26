@@ -49,6 +49,7 @@ class PlayerScreenHudSettingTest {
         assertFalse(settings.isHudDisplayEnabled(userId, PlayerSettingKey.MSPT_DISPLAY));
         assertFalse(settings.isHudDisplayEnabled(userId, PlayerSettingKey.PING_DISPLAY));
         assertTrue(settings.isHudDisplayEnabled(userId, PlayerSettingKey.WORLD_NAME_DISPLAY));
+        assertTrue(settings.isDodgeChargeDisplayEnabled(userId));
         verifyNoInteractions(repository);
 
         long token = settings.beginSession(userId);
@@ -66,12 +67,16 @@ class PlayerScreenHudSettingTest {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         PlayerSettingRepository repository = mock(PlayerSettingRepository.class);
-        when(repository.findByUserId(userId)).thenReturn(List.of(stored(userId, PlayerSettingKey.QUEST_HUD_DISPLAY, false)));
+        when(repository.findByUserId(userId)).thenReturn(List.of(
+            stored(userId, PlayerSettingKey.QUEST_HUD_DISPLAY, false),
+            stored(userId, PlayerSettingKey.DODGE_CHARGE_DISPLAY, false)
+        ));
         PlayerSettingService settings = new PlayerSettingService(repository, new PlayerSettingDefaults(), new PlayerSettingCache());
         long token = settings.beginSession(userId);
         settings.warmup(userId, token);
         assertTrue(settings.isGuideDisplayEnabled(userId));
         assertFalse(settings.isQuestHudDisplayEnabled(userId));
+        assertFalse(settings.isDodgeChargeDisplayEnabled(userId));
 
         AstPlayer player = mock(AstPlayer.class);
         AccountModel account = mock(AccountModel.class);
@@ -131,6 +136,7 @@ class PlayerScreenHudSettingTest {
         assertTrue(save.canEdit(player, PlayerSettingKey.WORLD_NAME_DISPLAY));
         assertFalse(save.canEdit(player, PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY));
         assertFalse(save.canEdit(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY));
+        assertFalse(save.canEdit(player, PlayerSettingKey.DODGE_CHARGE_DISPLAY));
         questHudSupported.set(false);
         assertTrue(save.canEdit(player, PlayerSettingKey.GUIDE_DISPLAY));
         try (var cache = mockStatic(AstPlayerCache.class)) {
@@ -138,7 +144,8 @@ class PlayerScreenHudSettingTest {
             save.save(bukkit, userId, 2L, Map.of(
                 PlayerSettingKey.QUEST_HUD_DISPLAY, false,
                 PlayerSettingKey.ACTION_RING_COOLDOWN_DISPLAY, false,
-                PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY, false));
+                PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY, false,
+                PlayerSettingKey.DODGE_CHARGE_DISPLAY, false));
             save.save(bukkit, userId, 1L, Map.of(PlayerSettingKey.WORLD_NAME_DISPLAY, false));
         }
         verify(settings, never()).updatePlayerSetting(any(), anyLong());

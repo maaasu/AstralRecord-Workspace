@@ -26,6 +26,7 @@ public enum PlayerSettingKey {
     WORLD_NAME_DISPLAY("WORLD_NAME_DISPLAY", "ワールド名表示", true),
     AREA_NAME_DISPLAY("AREA_NAME_DISPLAY", "エリア名表示", true),
     ACTION_RING_COOLDOWN_DISPLAY("ACTION_RING_COOLDOWN_DISPLAY", "アクションリングのクールタイム", true),
+    DODGE_CHARGE_DISPLAY("DODGE_CHARGE_DISPLAY", "ドッジ回数表示", true),
     EQUIPPED_SKILL_COOLDOWN_DISPLAY("EQUIPPED_SKILL_COOLDOWN_DISPLAY", "装備スキルのクールタイム", true),
     GUIDE_DISPLAY("GUIDE_DISPLAY", "ガイド表示", true),
     QUEST_HUD_DISPLAY("QUEST_HUD_DISPLAY", "クエスト追跡HUD表示", true),
@@ -67,7 +68,7 @@ public enum PlayerSettingKey {
     public boolean isHudDisplaySetting() {
         return switch (this) {
             case GUIDE_DISPLAY, QUEST_HUD_DISPLAY, ACTION_RING_COOLDOWN_DISPLAY, EQUIPPED_SKILL_COOLDOWN_DISPLAY,
-                MSPT_DISPLAY, PING_DISPLAY, WORLD_NAME_DISPLAY, AREA_NAME_DISPLAY, COMBAT_DPS_DISPLAY -> true;
+                DODGE_CHARGE_DISPLAY, MSPT_DISPLAY, PING_DISPLAY, WORLD_NAME_DISPLAY, AREA_NAME_DISPLAY, COMBAT_DPS_DISPLAY -> true;
             default -> false;
         };
     }
@@ -79,7 +80,7 @@ public enum PlayerSettingKey {
      */
     public boolean isAvailableOnBedrock(boolean questHudSupported) {
         return switch (this) {
-            case ACTION_RING_COOLDOWN_DISPLAY, EQUIPPED_SKILL_COOLDOWN_DISPLAY -> false;
+            case ACTION_RING_COOLDOWN_DISPLAY, EQUIPPED_SKILL_COOLDOWN_DISPLAY, DODGE_CHARGE_DISPLAY -> false;
             case QUEST_HUD_DISPLAY -> questHudSupported;
             default -> true;
         };

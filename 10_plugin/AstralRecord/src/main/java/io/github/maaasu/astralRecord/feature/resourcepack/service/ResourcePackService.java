@@ -80,6 +80,7 @@ public class ResourcePackService {
     private final Set<UUID> requestedJavaFishingRodTip = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Integer> requestedJavaQuestHud = new ConcurrentHashMap<>();
     private final Set<UUID> requestedJavaActionRingCooldownHud = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> requestedJavaDodgeChargesHud = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockQuestHud = ConcurrentHashMap.newKeySet();
     private final Map<UUID, String> bedrockActionRingHudRevisions = new ConcurrentHashMap<>();
     private final Map<UUID, Player> pendingViewers = new LinkedHashMap<>();
@@ -184,6 +185,7 @@ public class ResourcePackService {
                     requestedJavaFishingRodTip.remove(viewer);
                     requestedJavaQuestHud.remove(viewer);
                     requestedJavaActionRingCooldownHud.remove(viewer);
+                    requestedJavaDodgeChargesHud.remove(viewer);
                     if (hadWornHelmetModels) {
                         refreshWornHelmetView.accept(player);
                     } else if (hadItemTooltips) {
@@ -198,6 +200,7 @@ public class ResourcePackService {
                     if (pack.fishingRodTip()) requestedJavaFishingRodTip.add(viewer);
                     if (pack.questHudVersion() >= 2) requestedJavaQuestHud.put(viewer, pack.questHudVersion());
                     if (pack.actionRingCooldownHud()) requestedJavaActionRingCooldownHud.add(viewer);
+                    if (pack.dodgeChargesHud()) requestedJavaDodgeChargesHud.add(viewer);
                     if (pack.actionRingPanel() != null) {
                         requestedActionRingPanels.put(viewer, pack.actionRingPanel());
                     }
@@ -358,6 +361,7 @@ public class ResourcePackService {
                 }
                 case DECLINED, FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD, DISCARDED -> {
                     loadedManagedJavaPacks.remove(viewer);
+                    requestedJavaDodgeChargesHud.remove(viewer);
                     requestedJavaWornHelmetModels.remove(viewer);
                     readyJavaWornHelmetModels.remove(viewer);
                     loadedSunbirdPresentation.remove(viewer);
@@ -547,6 +551,14 @@ public class ResourcePackService {
     /** @param playerId 閲覧者UUID @return リングCTを描画できる管理パックの適用成功後のみtrue */
     public boolean hasJavaActionRingCooldownHud(UUID playerId) {
         return hasManagedJavaPack(playerId) && requestedJavaActionRingCooldownHud.contains(playerId);
+    }
+
+    /**
+     * @param playerId 閲覧者のUUID
+     * @return ドッジ回数HUD互換版2の管理パックを適用したJava接続ならtrue
+     */
+    public boolean hasJavaDodgeChargesHud(UUID playerId) {
+        return hasManagedJavaPack(playerId) && requestedJavaDodgeChargesHud.contains(playerId);
     }
 
     /**
@@ -1013,6 +1025,7 @@ public class ResourcePackService {
         requestedJavaFishingRodTip.remove(playerId);
         requestedJavaQuestHud.remove(playerId);
         requestedJavaActionRingCooldownHud.remove(playerId);
+        requestedJavaDodgeChargesHud.remove(playerId);
         readyBedrockQuestHud.remove(playerId);
         bedrockActionRingHudRevisions.remove(playerId);
     }
