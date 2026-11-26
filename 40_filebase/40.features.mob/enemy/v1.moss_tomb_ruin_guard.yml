@@ -49,5 +49,3 @@ ai:
       intervalTicks: 30
 drops:
   exp: 45
-  lootTable:
-    ref: loot_table:normal_enemy_common_table_tier_1
