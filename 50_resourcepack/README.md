@@ -406,7 +406,7 @@ Java配布パックの `challenge-entry-version.txt` が `1` の場合、`challe
 
 ## ダンジョン生成カットイン
 
-Java 版の対応パックでは、ダンジョン参加時に坑道の石門と探索卓を表示します。計画された X/Z 座標と通路の中心線を探索卓に縮約し、角灯が点る中で入口から石畳と部屋が現れます。方形・円形の区画とボス部屋の封印扉を描き分けています。フォントは `astralrecord:dungeon_generation`、互換版は `dungeon-generation-version.txt` の `1` です。
+Java 版の対応パックでは、ダンジョンへの転送後、開始カウントダウン中に配置図を表示します。計画された X/Z 座標と通路の中心線を配置図に縮約し、入口から石畳と部屋が現れます。方形・円形の区画とボス部屋の封印扉を描き分けています。フォントは `astralrecord:dungeon_generation`、互換版は `dungeon-generation-version.txt` の `1` です。
 
 `50_resourcepack/` から `python scripts/generate-dungeon-generation.py --check` で再生成結果を照合できます（Pillow が必要）。`--preview <PNG または GIF>` で導入を描画できます。進行を確認する場合は、Java 側で `DungeonGenerationCutin.intro()` と `frame(i)` の `TextComponent.content()` を順番に UTF-8 の JSON 文字列配列へ書き出し、`--glyphs <JSON>` を指定します。`--pack <Java ZIP>` を追加するとビルド済みパックの定義とテクスチャで描画します。既定の描画倍率はタイトルと同じ 4 倍です。
 
