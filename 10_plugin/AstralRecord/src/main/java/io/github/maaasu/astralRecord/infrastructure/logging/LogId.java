@@ -634,6 +634,14 @@ public enum LogId {
      */
     W_5259(5259),
     /**
+     * インベントリ保存中に追加された変更を続けて保存します: accountId=%s
+     */
+    D_5260(5260),
+    /**
+     * インベントリの保存再試行がタイムアウトしました: accountId=%s, phase=%s
+     */
+    W_5261(5261),
+    /**
      * 装備プリセットスロット同期に失敗しました: loadoutId=%s, slotType=%s, slotIndex=%d, reason=%s
      */
     /**
