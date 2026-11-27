@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3139",
-  "name": "&dライフ",
-  "icon": "RED_CANDLE",
+  "name": "&dムーブスピード",
+  "icon": "SUGAR",
   "tags": [
     "status",
-    "resource",
-    "health"
+    "agility",
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
+      "status": "MOVEMENT_SPEED",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 1
     }
   ],
   "unlockCondition": {

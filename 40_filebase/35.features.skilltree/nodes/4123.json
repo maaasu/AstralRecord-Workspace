@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4123",
-  "name": "&dノーマルダメージ",
-  "icon": "STONE_SWORD",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
-    "offense",
-    "strength"
+    "resource",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 5
     }
   ],
   "unlockCondition": {

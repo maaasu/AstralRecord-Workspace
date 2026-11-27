@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3070",
-  "name": "&dスキルダメージ",
-  "icon": "BOOK",
+  "name": "&dエナジーセーブ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
-    "offense",
-    "intelligence",
-    "astral"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SKILL_DAMAGE_INCREASE",
+      "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

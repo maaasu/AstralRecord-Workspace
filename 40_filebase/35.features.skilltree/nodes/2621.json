@@ -2,20 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2621",
-  "name": "&dアタック",
-  "icon": "IRON_SWORD",
+  "name": "&dスキルダメージ",
+  "icon": "BOOK",
   "tags": [
     "status",
-    "offense"
+    "offense",
+    "intelligence",
+    "astral"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

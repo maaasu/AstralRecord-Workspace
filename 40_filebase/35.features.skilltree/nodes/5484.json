@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5484",
-  "name": "&dエナジーリジェネ",
-  "icon": "BAMBOO",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
-    "energy"
+    "resource",
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ENERGY_REGEN",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 5
     }
   ],
   "unlockCondition": {

@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3003",
-  "name": "&dノーマルダメージ",
-  "icon": "STONE_SWORD",
+  "name": "&dクリティカルダメージ",
+  "icon": "FLINT",
   "tags": [
     "status",
-    "offense",
-    "strength"
+    "offense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
+      "status": "CRITICAL_DAMAGE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 1
     }
   ],
   "unlockCondition": {

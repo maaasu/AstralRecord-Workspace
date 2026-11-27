@@ -24,6 +24,12 @@
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
       "value": 3
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 7
     }
   ],
   "unlockCondition": {

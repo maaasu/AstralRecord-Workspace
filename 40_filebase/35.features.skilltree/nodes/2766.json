@@ -2,19 +2,19 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2766",
-  "name": "&dノーマルダメージ",
-  "icon": "STONE_SWORD",
+  "name": "&dサンダーガード",
+  "icon": "LIGHTNING_ROD",
   "tags": [
     "status",
-    "offense",
-    "strength"
+    "defense",
+    "lightning"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
+      "status": "LIGHTNING_RESISTANCE",
       "modifierType": "FLAT",
       "value": 0.5
     }

@@ -16,7 +16,7 @@
       "type": "status",
       "status": "NONE_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.6
     },
     {
       "type": "status",
@@ -28,7 +28,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -10
+      "value": -8
     }
   ],
   "unlockCondition": {

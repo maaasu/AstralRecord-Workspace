@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2899",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&d近接ガード",
+  "icon": "IRON_CHESTPLATE",
   "tags": [
     "status",
-    "offense",
-    "agility"
+    "defense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "MELEE_DEFENSE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 1
     }
   ],
   "unlockCondition": {

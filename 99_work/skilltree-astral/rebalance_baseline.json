@@ -1,0 +1,1104 @@
+{
+  "commit": "d72e19551746dd7ab14fc99e332e378915bb28b1",
+  "classes": {
+    "adventurer": {
+      "NW": {
+        "positive": {
+          "AGILITY": 3,
+          "ATTACK": 4,
+          "DEFENSE": 3,
+          "KNOCKBACK_RESISTANCE": 3,
+          "MAGIC_DEFENSE": 2,
+          "MAX_ENERGY": 20,
+          "MAX_HEALTH": 30,
+          "MAX_MANA": 20,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 7,
+          "SHIELD_BREAK": 3,
+          "STRENGTH": 6,
+          "VITALITY": 3
+        },
+        "negative": {
+          "ATTACK_SPEED": -5
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 5.5,
+          "AGILITY": 5,
+          "ATTACK": 3,
+          "CRITICAL_RATE": 2,
+          "DEFENSE": 2,
+          "DEXTERITY": 6,
+          "ENERGY_COST_REDUCTION": 1,
+          "ENERGY_REGEN": 1,
+          "MAGIC_DEFENSE": 2,
+          "MAX_ENERGY": 20,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 30,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 1,
+          "VITALITY": 2
+        },
+        "negative": {
+          "MAX_HEALTH": -15
+        }
+      },
+      "SW": {
+        "positive": {
+          "AGILITY": 1,
+          "ATTACK": 3,
+          "CAST_TIME_REDUCTION": 1,
+          "DEFENSE": 2,
+          "INTELLIGENCE": 6,
+          "MAGIC_DEFENSE": 3,
+          "MANA_COST_REDUCTION": 1,
+          "MAX_ENERGY": 10,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 70,
+          "MP_REGEN": 2,
+          "SKILL_DAMAGE_INCREASE": 6,
+          "SUPPORT_POWER": 1,
+          "VITALITY": 3
+        },
+        "negative": {
+          "MAX_HEALTH": -20
+        }
+      },
+      "SE": {
+        "positive": {
+          "AGILITY": 3,
+          "ATTACK": 3,
+          "DAMAGE_REDUCTION_RATE": 3,
+          "DEFENSE": 3,
+          "DEXTERITY": 3,
+          "FIRE_RESISTANCE": 3,
+          "HP_REGEN": 1,
+          "ICE_RESISTANCE": 3,
+          "INTELLIGENCE": 3,
+          "LIGHTNING_RESISTANCE": 3,
+          "MAGIC_DEFENSE": 3,
+          "MAX_ENERGY": 10,
+          "MAX_HEALTH": 50,
+          "MAX_MANA": 20,
+          "NONE_RESISTANCE": 1,
+          "STRENGTH": 3,
+          "VITALITY": 3
+        },
+        "negative": {
+          "FINAL_DAMAGE_MULTIPLIER": -3
+        }
+      }
+    },
+    "swordsman": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 3,
+          "AGILITY": 3,
+          "ATTACK": 2,
+          "CRITICAL_DAMAGE": 14,
+          "CRITICAL_RATE": 8,
+          "DEFENSE": 2,
+          "FIRE_RESISTANCE": 1,
+          "ICE_RESISTANCE": 1,
+          "KNOCKBACK_RESISTANCE": 4,
+          "LIGHTNING_RESISTANCE": 1,
+          "MAGIC_DEFENSE": 2,
+          "MAX_ENERGY": 12,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 30,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 2.5,
+          "SHIELD_BREAK": 1.25,
+          "STRENGTH": 5,
+          "SUPER_CRITICAL_RATE": 0.4,
+          "VITALITY": 2
+        },
+        "negative": {
+          "DEFENSE": -4
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 2,
+          "AGILITY": 5,
+          "ATTACK": 2,
+          "DEFENSE": 2,
+          "ENERGY_REGEN": 1,
+          "FIRE_RESISTANCE": 1,
+          "ICE_RESISTANCE": 1,
+          "KNOCKBACK_RESISTANCE": 4,
+          "LIGHTNING_RESISTANCE": 1,
+          "MAGIC_DEFENSE": 2,
+          "MAX_ENERGY": 13,
+          "MAX_HEALTH": 10,
+          "MAX_MANA": 25,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 1.5,
+          "NORMAL_ATTACK_DEGRADATION_DELAY": 1,
+          "SHIELD_BREAK": 7.5,
+          "STRENGTH": 2,
+          "SUPER_CRITICAL_DAMAGE": 11,
+          "SUPER_CRITICAL_RATE": 0.9,
+          "VITALITY": 2
+        },
+        "negative": {
+          "CRITICAL_RATE": -2
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 1,
+          "AGILITY": 1,
+          "ATTACK": 2,
+          "DEFENSE": 2,
+          "FIRE_RESISTANCE": 2,
+          "ICE_RESISTANCE": 2,
+          "KNOCKBACK_RESISTANCE": 6,
+          "LIGHTNING_RESISTANCE": 2,
+          "MAGIC_DEFENSE": 3,
+          "MAX_ENERGY": 15,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 30,
+          "MAX_SHIELD": 56,
+          "MELEE_DEFENSE": 2,
+          "SHIELD_BREAK": 1,
+          "SHIELD_RECHARGE_REDUCTION": 3,
+          "STRENGTH": 2,
+          "SUPPORT_POWER": 1,
+          "VITALITY": 2
+        },
+        "negative": {
+          "MAX_HEALTH": -20
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 2,
+          "AGILITY": 2,
+          "ATTACK": 2,
+          "CRITICAL_RATE": 1.5,
+          "DAMAGE_REDUCTION_RATE": 4,
+          "DEFENSE": 3,
+          "FIRE_RESISTANCE": 3,
+          "HP_REGEN": 1,
+          "ICE_RESISTANCE": 3,
+          "KNOCKBACK_RESISTANCE": 8,
+          "LIGHTNING_RESISTANCE": 3,
+          "MAGIC_DEFENSE": 2,
+          "MAX_ENERGY": 12,
+          "MAX_HEALTH": 30,
+          "MAX_MANA": 25,
+          "MAX_SHIELD": 6,
+          "MELEE_DEFENSE": 7,
+          "NONE_RESISTANCE": 3,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 1,
+          "SHIELD_BREAK": 1.5,
+          "STRENGTH": 2,
+          "VITALITY": 3
+        },
+        "negative": {
+          "AGILITY": -3
+        }
+      }
+    },
+    "hunter": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 2.2,
+          "AGILITY": 2,
+          "DEFENSE": 2,
+          "DEXTERITY": 2,
+          "KNOCKBACK_RESISTANCE": 5,
+          "MAGIC_DEFENSE": 2,
+          "MAX_ENERGY": 19,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 25,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 3,
+          "RANGED_ATTACK": 7,
+          "RANGED_DEFENSE_PENETRATION_RATE": 3.8,
+          "SHIELD_BREAK": 2.5,
+          "VITALITY": 2
+        },
+        "negative": {
+          "MOVEMENT_SPEED": -2
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 6.5,
+          "AGILITY": 1,
+          "CRITICAL_DAMAGE": 13.5,
+          "CRITICAL_RATE": 6.2,
+          "DEFENSE": 2,
+          "DEXTERITY": 4,
+          "MAGIC_DEFENSE": 2,
+          "MAX_ENERGY": 15,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 31,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 2.5,
+          "RANGED_ATTACK": 7,
+          "VITALITY": 2
+        },
+        "negative": {
+          "MOVEMENT_SPEED": -3
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 3,
+          "AGILITY": 3,
+          "ATTACK": 1,
+          "DEFENSE": 3,
+          "DEXTERITY": 2,
+          "ENERGY_COST_REDUCTION": 4.4,
+          "ENERGY_REGEN": 2,
+          "MAGIC_DEFENSE": 3,
+          "MANA_COST_REDUCTION": 1.3,
+          "MAX_ENERGY": 20,
+          "MAX_HEALTH": 31,
+          "MAX_MANA": 28,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
+          "RANGED_ATTACK": 1,
+          "SKILL_DAMAGE_INCREASE": 2.5,
+          "SUPPORT_POWER": 1,
+          "VITALITY": 3
+        },
+        "negative": {
+          "CRITICAL_RATE": -1
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 4.4,
+          "AGILITY": 5,
+          "DEFENSE": 2,
+          "ENERGY_COST_REDUCTION": 1.4,
+          "EVASION": 3.8,
+          "KNOCKBACK_RESISTANCE": 1,
+          "MAGIC_DEFENSE": 3,
+          "MAX_ENERGY": 17,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 31,
+          "MOVEMENT_SPEED": 11,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 2,
+          "VITALITY": 1
+        },
+        "negative": {
+          "MAX_HEALTH": -10
+        }
+      }
+    },
+    "mage": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 1.2,
+          "AGILITY": 2,
+          "ATTACK": 1,
+          "CAST_TIME_REDUCTION": 1.5,
+          "DEFENSE": 2,
+          "FIRE_DAMAGE_INCREASE": 3,
+          "FIRE_PENETRATION": 1.5,
+          "FIRE_RESISTANCE": 2,
+          "INTELLIGENCE": 2,
+          "MAGIC_ATTACK": 6,
+          "MAGIC_DEFENSE": 2,
+          "MANA_COST_REDUCTION": 1,
+          "MAX_ENERGY": 12,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 29,
+          "VITALITY": 2
+        },
+        "negative": {
+          "MAX_HEALTH": -10
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 1.2,
+          "AGILITY": 2,
+          "ATTACK": 1,
+          "CAST_TIME_REDUCTION": 1.7,
+          "DEFENSE": 2,
+          "INTELLIGENCE": 2,
+          "LIGHTNING_DAMAGE_INCREASE": 3,
+          "LIGHTNING_PENETRATION": 1.5,
+          "LIGHTNING_RESISTANCE": 2,
+          "MAGIC_ATTACK": 6,
+          "MAGIC_DEFENSE": 2,
+          "MANA_COST_REDUCTION": 1,
+          "MAX_ENERGY": 12,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 29,
+          "VITALITY": 2
+        },
+        "negative": {
+          "MAX_HEALTH": -10
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 1.5,
+          "AGILITY": 2,
+          "ATTACK": 1,
+          "CAST_TIME_REDUCTION": 3.5,
+          "CRITICAL_RATE": 0.5,
+          "DEFENSE": 2,
+          "INTELLIGENCE": 4,
+          "MAGIC_ATTACK": 9,
+          "MAGIC_DEFENSE": 4,
+          "MANA_COST_REDUCTION": 1.3,
+          "MAX_ENERGY": 12,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 33,
+          "MP_REGEN": 1,
+          "SKILL_DAMAGE_INCREASE": 2.7,
+          "VITALITY": 3
+        },
+        "negative": {
+          "MAX_HEALTH": -10
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 1.2,
+          "AGILITY": 2,
+          "ATTACK": 1,
+          "CAST_TIME_REDUCTION": 1.2,
+          "DEFENSE": 2,
+          "ICE_DAMAGE_INCREASE": 3,
+          "ICE_PENETRATION": 1.5,
+          "ICE_RESISTANCE": 2,
+          "INTELLIGENCE": 2,
+          "MAGIC_ATTACK": 6,
+          "MAGIC_DEFENSE": 3,
+          "MANA_COST_REDUCTION": 1,
+          "MAX_ENERGY": 12,
+          "MAX_HEALTH": 20,
+          "MAX_MANA": 29,
+          "VITALITY": 2
+        },
+        "negative": {
+          "MOVEMENT_SPEED": -2
+        }
+      }
+    },
+    "archmage": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 7.8,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "CAST_TIME_REDUCTION": 3.9,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "INTELLIGENCE": 18,
+          "MAGIC_ATTACK": 9,
+          "MAGIC_DEFENSE": 6,
+          "MAGIC_DEFENSE_PENETRATION_RATE": 2.1,
+          "MAX_ENERGY": 61,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 171,
+          "MP_REGEN": 5,
+          "NONE_DAMAGE_INCREASE": 3.9,
+          "SKILL_DAMAGE_INCREASE": 9.6,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -10
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 3.5,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "CONDITION_DURATION_INCREASE": 1.5,
+          "COOLDOWN_REDUCTION": 6.5,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "INTELLIGENCE": 16,
+          "MAGIC_DEFENSE": 6,
+          "MAGIC_DEFENSE_PENETRATION_RATE": 0.6,
+          "MANA_COST_REDUCTION": 5.5,
+          "MAX_ENERGY": 59,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 182,
+          "MP_REGEN": 8,
+          "RANGED_DEFENSE": 3,
+          "SKILL_DAMAGE_INCREASE": 6.5,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -10
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 2,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "BUFF_DURATION_INCREASE": 9.6,
+          "CAST_TIME_REDUCTION": 2.2,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HEALING_INCREASE": 8.6,
+          "HP_REGEN": 3.4,
+          "INTELLIGENCE": 16,
+          "MAGIC_DEFENSE": 6,
+          "MANA_COST_REDUCTION": 3,
+          "MAX_ENERGY": 60,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 171,
+          "MP_REGEN": 10,
+          "SUPPORT_POWER": 22,
+          "VITALITY": 8
+        },
+        "negative": {
+          "MAGIC_ATTACK": -2,
+          "MAX_HEALTH": -10
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 2,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "BUFF_DURATION_INCREASE": 3.6,
+          "DAMAGE_REDUCTION_RATE": 3.7,
+          "DEFENSE": 5,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "INTELLIGENCE": 16,
+          "KNOCKBACK_RESISTANCE": 9.5,
+          "MAGIC_DEFENSE": 7,
+          "MANA_COST_REDUCTION": 1.2,
+          "MAX_ENERGY": 56,
+          "MAX_HEALTH": 72,
+          "MAX_MANA": 177,
+          "MAX_SHIELD": 53,
+          "MP_REGEN": 5,
+          "RANGED_DEFENSE": 4,
+          "SHIELD_RECHARGE_REDUCTION": 2.5,
+          "VITALITY": 8
+        },
+        "negative": {
+          "MAGIC_ATTACK": -2,
+          "SKILL_DAMAGE_INCREASE": -2
+        }
+      }
+    },
+    "paladin": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 4,
+          "AGILITY": 14,
+          "ATTACK": 3,
+          "CRITICAL_DAMAGE": 11,
+          "CRITICAL_RATE": 9,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 60,
+          "MAX_HEALTH": 56,
+          "MAX_MANA": 180,
+          "MELEE_ATTACK": 2,
+          "MELEE_DEFENSE_PENETRATION_RATE": 2.6,
+          "MP_REGEN": 7,
+          "SKILL_DAMAGE_INCREASE": 10.6,
+          "STRENGTH": 20,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -10
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 3,
+          "AGILITY": 15,
+          "ATTACK": 3,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 4,
+          "HP_REGEN": 2,
+          "KNOCKBACK_RESISTANCE": 11,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 63,
+          "MAX_HEALTH": 55,
+          "MAX_MANA": 173,
+          "MELEE_ATTACK": 2,
+          "MELEE_DEFENSE": 4,
+          "MP_REGEN": 6,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 6,
+          "SHIELD_BREAK": 16,
+          "STRENGTH": 19,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_SHIELD": -8
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 2,
+          "AGILITY": 14,
+          "ATTACK": 3,
+          "BUFF_DURATION_INCREASE": 0.4,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 4,
+          "HEALING_INCREASE": 8,
+          "HP_REGEN": 2,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 56,
+          "MAX_HEALTH": 56,
+          "MAX_MANA": 180,
+          "MAX_SHIELD": 60,
+          "MP_REGEN": 7,
+          "SHIELD_RECHARGE_REDUCTION": 2,
+          "STRENGTH": 16,
+          "SUPPORT_POWER": 25,
+          "VITALITY": 8
+        },
+        "negative": {
+          "ATTACK": -2,
+          "MAX_HEALTH": -12
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 3,
+          "AGILITY": 14,
+          "ATTACK": 3,
+          "BUFF_DURATION_INCREASE": 0.4,
+          "DAMAGE_REDUCTION_RATE": 4,
+          "DEFENSE": 5,
+          "ENERGY_REGEN": 3,
+          "HEALING_INCREASE": 7.5,
+          "HP_REGEN": 2.5,
+          "KNOCKBACK_RESISTANCE": 13.3,
+          "MAGIC_DEFENSE": 7,
+          "MAX_ENERGY": 63,
+          "MAX_HEALTH": 87,
+          "MAX_MANA": 172,
+          "MELEE_DEFENSE": 4,
+          "MP_REGEN": 7,
+          "STRENGTH": 16,
+          "SUPPORT_POWER": 3,
+          "VITALITY": 9
+        },
+        "negative": {
+          "AGILITY": -3,
+          "SKILL_DAMAGE_INCREASE": -2
+        }
+      }
+    },
+    "phantom_archer": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 2.8,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "BLINDNESS_APPLY_CHANCE": 1.1,
+          "CONDITION_DURATION_INCREASE": 1.2,
+          "CRITICAL_RATE": 8.2,
+          "DEFENSE": 4,
+          "DEXTERITY": 18,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 56,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 175,
+          "MP_REGEN": 5,
+          "RANGED_ATTACK": 4,
+          "RANGED_DEFENSE_PENETRATION_RATE": 2.1,
+          "SKILL_DAMAGE_INCREASE": 7.4,
+          "VITALITY": 8,
+          "WEAKNESS_APPLY_CHANCE": 1.3
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -9
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 6.9,
+          "AGILITY": 15,
+          "ATTACK": 2,
+          "COOLDOWN_REDUCTION": 2,
+          "DEFENSE": 4,
+          "DEXTERITY": 16,
+          "ENERGY_COST_REDUCTION": 7.5,
+          "ENERGY_REGEN": 3,
+          "EVASION": 4.9,
+          "HP_REGEN": 2,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 70,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 172,
+          "MOVEMENT_SPEED": 13,
+          "MP_REGEN": 5,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 4.5,
+          "RANGED_ATTACK": 3,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -9
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 4.9,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "COOLDOWN_REDUCTION": 5.6,
+          "DEFENSE": 4,
+          "DEXTERITY": 18,
+          "ENERGY_COST_REDUCTION": 6.7,
+          "ENERGY_REGEN": 4,
+          "HP_REGEN": 2,
+          "MAGIC_DEFENSE": 6,
+          "MANA_COST_REDUCTION": 6.2,
+          "MAX_ENERGY": 63,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 176,
+          "MP_REGEN": 8,
+          "RANGED_ATTACK": 2,
+          "SKILL_DAMAGE_INCREASE": 8.4,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -10
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 11,
+          "AGILITY": 15,
+          "ATTACK": 2,
+          "DEFENSE": 4,
+          "DEXTERITY": 17,
+          "ENERGY_REGEN": 6,
+          "EVASION": 2.5,
+          "HEALING_INCREASE": 6.1,
+          "HP_REGEN": 4,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 74,
+          "MAX_HEALTH": 64,
+          "MAX_MANA": 171,
+          "MP_REGEN": 5,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 8.4,
+          "RANGED_ATTACK": 10,
+          "VITALITY": 8
+        },
+        "negative": {
+          "EVASION": -0.8,
+          "SKILL_DAMAGE_INCREASE": -1
+        }
+      }
+    },
+    "sharpshooter": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 12.1,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "CRITICAL_DAMAGE": 7.5,
+          "CRITICAL_RATE": 9,
+          "DEFENSE": 4,
+          "DEXTERITY": 18,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "LIGHTNING_DAMAGE_INCREASE": 3.9,
+          "LIGHTNING_PENETRATION": 1.5,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 60,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 171,
+          "MP_REGEN": 5,
+          "RANGED_ATTACK": 4,
+          "RANGED_DEFENSE_PENETRATION_RATE": 1.9,
+          "SUPER_CRITICAL_RATE": 1.5,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -10
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 5.9,
+          "AGILITY": 15,
+          "ATTACK": 2,
+          "ATTACK_SPEED": 18,
+          "DEFENSE": 4,
+          "DEXTERITY": 16,
+          "ENERGY_COST_REDUCTION": 8.1,
+          "ENERGY_REGEN": 6,
+          "HP_REGEN": 2,
+          "LIGHTNING_DAMAGE_INCREASE": 1.9,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 68,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 165,
+          "MP_REGEN": 5,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 9.6,
+          "RANGED_ATTACK": 4,
+          "SHOCKED_APPLY_CHANCE": 1.2,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -8
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 4.7,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "DEFENSE": 4,
+          "DEXTERITY": 16,
+          "ENERGY_REGEN": 3,
+          "FIRE_DAMAGE_INCREASE": 4,
+          "FIRE_PENETRATION": 1,
+          "HP_REGEN": 2,
+          "ICE_DAMAGE_INCREASE": 4,
+          "ICE_PENETRATION": 1,
+          "MAGIC_DEFENSE": 6,
+          "MANA_COST_REDUCTION": 2.3,
+          "MAX_ENERGY": 61,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 178,
+          "MP_REGEN": 5,
+          "RANGED_ATTACK": 3,
+          "SKILL_DAMAGE_INCREASE": 4.3,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -9
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 10.3,
+          "AGILITY": 15,
+          "ATTACK": 2,
+          "DEFENSE": 4,
+          "DEXTERITY": 18,
+          "ENERGY_REGEN": 5,
+          "EVASION": 2.6,
+          "HEALING_INCREASE": 6.9,
+          "HP_REGEN": 3.3,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 63,
+          "MAX_HEALTH": 71,
+          "MAX_MANA": 165,
+          "MOVEMENT_SPEED": 8,
+          "MP_REGEN": 5,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 6.3,
+          "RANGED_ATTACK": 10,
+          "VITALITY": 8
+        },
+        "negative": {
+          "CRITICAL_RATE": -1,
+          "DEFENSE": -2
+        }
+      }
+    },
+    "swordmaster": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 4.3,
+          "AGILITY": 14,
+          "ATTACK": 3,
+          "COOLDOWN_REDUCTION": 0.4,
+          "CRITICAL_DAMAGE": 13.3,
+          "CRITICAL_RATE": 13,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 61,
+          "MAX_HEALTH": 57,
+          "MAX_MANA": 173,
+          "MELEE_ATTACK": 2,
+          "MELEE_DEFENSE_PENETRATION_RATE": 2.6,
+          "MP_REGEN": 7,
+          "SKILL_DAMAGE_INCREASE": 6.5,
+          "STRENGTH": 20,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -3,
+          "MAX_HEALTH": -12
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 3.6,
+          "AGILITY": 15,
+          "ATTACK": 3,
+          "ATTACK_SPEED": 20,
+          "COOLDOWN_REDUCTION": 0.4,
+          "DEFENSE": 4,
+          "ENERGY_COST_REDUCTION": 9.6,
+          "ENERGY_REGEN": 5,
+          "HP_REGEN": 2,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 65,
+          "MAX_HEALTH": 55,
+          "MAX_MANA": 173,
+          "MELEE_ATTACK": 2,
+          "MP_REGEN": 6,
+          "NORMAL_ATTACK_DAMAGE_INCREASE": 9.3,
+          "SKILL_DAMAGE_INCREASE": 2.6,
+          "STRENGTH": 16,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -3,
+          "MAX_HEALTH": -15
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 3.3,
+          "AGILITY": 14,
+          "ATTACK": 3,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "FIRE_DAMAGE_INCREASE": 6.6,
+          "HP_REGEN": 2,
+          "ICE_DAMAGE_INCREASE": 6.6,
+          "LIGHTNING_DAMAGE_INCREASE": 6.5,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 60,
+          "MAX_HEALTH": 55,
+          "MAX_MANA": 180,
+          "MELEE_ATTACK": 2,
+          "MP_REGEN": 7,
+          "SKILL_DAMAGE_INCREASE": 3.6,
+          "STRENGTH": 16,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_ENERGY": -8
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 4.1,
+          "AGILITY": 14,
+          "ATTACK": 3,
+          "COOLDOWN_REDUCTION": 2.5,
+          "DEFENSE": 5,
+          "ENERGY_REGEN": 4,
+          "EVASION": 5.4,
+          "HEALING_INCREASE": 8.1,
+          "HP_REGEN": 3.4,
+          "MAGIC_DEFENSE": 6,
+          "MAX_ENERGY": 62,
+          "MAX_HEALTH": 61,
+          "MAX_MANA": 173,
+          "MELEE_DEFENSE": 4,
+          "MP_REGEN": 7,
+          "STRENGTH": 20,
+          "VITALITY": 8
+        },
+        "negative": {
+          "ATTACK_SPEED": -3,
+          "STRENGTH": -3
+        }
+      }
+    },
+    "wizard": {
+      "NW": {
+        "positive": {
+          "ACCURACY": 5.5,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "CAST_TIME_REDUCTION": 6.4,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "INTELLIGENCE": 18,
+          "MAGIC_ATTACK": 9,
+          "MAGIC_DEFENSE": 6,
+          "MAGIC_DEFENSE_PENETRATION_RATE": 2.3,
+          "MANA_COST_REDUCTION": 3.1,
+          "MAX_ENERGY": 56,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 183,
+          "MP_REGEN": 9,
+          "SKILL_DAMAGE_INCREASE": 7.2,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -8
+        }
+      },
+      "NE": {
+        "positive": {
+          "ACCURACY": 2.8,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "CAST_TIME_REDUCTION": 0.5,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "FIRE_DAMAGE_INCREASE": 4.2,
+          "FIRE_PENETRATION": 1,
+          "HP_REGEN": 2,
+          "ICE_DAMAGE_INCREASE": 4.2,
+          "ICE_PENETRATION": 1,
+          "INTELLIGENCE": 16,
+          "LIGHTNING_DAMAGE_INCREASE": 4.2,
+          "LIGHTNING_PENETRATION": 1,
+          "MAGIC_DEFENSE": 6,
+          "MANA_COST_REDUCTION": 1.2,
+          "MAX_ENERGY": 59,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 170,
+          "MP_REGEN": 6,
+          "SKILL_DAMAGE_INCREASE": 3,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -10
+        }
+      },
+      "SW": {
+        "positive": {
+          "ACCURACY": 2.8,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "CAST_TIME_REDUCTION": 6.4,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HP_REGEN": 2,
+          "INTELLIGENCE": 19,
+          "MAGIC_ATTACK": 7,
+          "MAGIC_DEFENSE": 6,
+          "MAGIC_DEFENSE_PENETRATION_RATE": 2.3,
+          "MANA_COST_REDUCTION": 1.7,
+          "MAX_ENERGY": 56,
+          "MAX_HEALTH": 60,
+          "MAX_MANA": 252,
+          "MP_REGEN": 6,
+          "SKILL_DAMAGE_INCREASE": 10.1,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAX_HEALTH": -12
+        }
+      },
+      "SE": {
+        "positive": {
+          "ACCURACY": 2,
+          "AGILITY": 14,
+          "ATTACK": 2,
+          "BUFF_DURATION_INCREASE": 8.8,
+          "CAST_TIME_REDUCTION": 2.4,
+          "DEFENSE": 4,
+          "ENERGY_REGEN": 3,
+          "HEALING_INCREASE": 8.1,
+          "HP_REGEN": 4.7,
+          "INTELLIGENCE": 16,
+          "MAGIC_DEFENSE": 6,
+          "MANA_COST_REDUCTION": 6,
+          "MAX_ENERGY": 56,
+          "MAX_HEALTH": 67,
+          "MAX_MANA": 183,
+          "MAX_SHIELD": 16,
+          "MP_REGEN": 14,
+          "VITALITY": 8
+        },
+        "negative": {
+          "DEFENSE": -2,
+          "MAGIC_ATTACK": -1
+        }
+      }
+    }
+  },
+  "minimumPositive": {
+    "ACCURACY": 0.5,
+    "AGILITY": 1,
+    "ATTACK": 1,
+    "ATTACK_SPEED": 2,
+    "BLINDNESS_APPLY_CHANCE": 0.1,
+    "BUFF_DURATION_INCREASE": 0.4,
+    "CAST_TIME_REDUCTION": 0.2,
+    "CONDITION_DURATION_INCREASE": 0.1,
+    "COOLDOWN_REDUCTION": 0.2,
+    "CRITICAL_DAMAGE": 1,
+    "CRITICAL_RATE": 0.5,
+    "DAMAGE_REDUCTION_RATE": 0.2,
+    "DEFENSE": 1,
+    "DEXTERITY": 1,
+    "ENERGY_COST_REDUCTION": 0.2,
+    "ENERGY_REGEN": 1,
+    "EVASION": 0.2,
+    "FIRE_DAMAGE_INCREASE": 0.2,
+    "FIRE_PENETRATION": 0.1,
+    "FIRE_RESISTANCE": 0.5,
+    "HEALING_INCREASE": 0.5,
+    "HP_REGEN": 0.5,
+    "ICE_DAMAGE_INCREASE": 0.2,
+    "ICE_PENETRATION": 0.1,
+    "ICE_RESISTANCE": 0.5,
+    "INTELLIGENCE": 1,
+    "KNOCKBACK_RESISTANCE": 1,
+    "LIGHTNING_DAMAGE_INCREASE": 0.2,
+    "LIGHTNING_PENETRATION": 0.1,
+    "LIGHTNING_RESISTANCE": 0.5,
+    "MAGIC_ATTACK": 1.0,
+    "MAGIC_DEFENSE": 1,
+    "MAGIC_DEFENSE_PENETRATION_RATE": 0.1,
+    "MANA_COST_REDUCTION": 0.2,
+    "MAX_ENERGY": 3,
+    "MAX_HEALTH": 5,
+    "MAX_MANA": 5,
+    "MAX_SHIELD": 2,
+    "MELEE_ATTACK": 1,
+    "MELEE_DEFENSE": 1,
+    "MELEE_DEFENSE_PENETRATION_RATE": 0.2,
+    "MOVEMENT_SPEED": 1.0,
+    "MP_REGEN": 1,
+    "NONE_DAMAGE_INCREASE": 0.2,
+    "NONE_RESISTANCE": 1,
+    "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
+    "NORMAL_ATTACK_DEGRADATION_DELAY": 1,
+    "RANGED_ATTACK": 1.0,
+    "RANGED_DEFENSE": 1,
+    "RANGED_DEFENSE_PENETRATION_RATE": 0.1,
+    "SHIELD_BREAK": 0.25,
+    "SHIELD_RECHARGE_REDUCTION": 0.2,
+    "SHOCKED_APPLY_CHANCE": 0.1,
+    "SKILL_DAMAGE_INCREASE": 0.5,
+    "STRENGTH": 1,
+    "SUPER_CRITICAL_DAMAGE": 1,
+    "SUPER_CRITICAL_RATE": 0.1,
+    "SUPPORT_POWER": 1,
+    "VITALITY": 1,
+    "WEAKNESS_APPLY_CHANCE": 0.1
+  },
+  "smallCombinations": [
+    [
+      "FIRE_RESISTANCE",
+      "ICE_RESISTANCE",
+      "LIGHTNING_RESISTANCE"
+    ]
+  ]
+}

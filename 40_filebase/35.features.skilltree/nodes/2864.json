@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2864",
-  "name": "&dノックバックガード",
-  "icon": "IRON_BOOTS",
+  "name": "&dダメージカット",
+  "icon": "IRON_BLOCK",
   "tags": [
     "status",
-    "defense",
-    "durability"
+    "defense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "KNOCKBACK_RESISTANCE",
+      "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

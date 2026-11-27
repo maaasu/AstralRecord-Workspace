@@ -23,6 +23,12 @@
       "status": "EVASION",
       "modifierType": "FLAT",
       "value": 0.3
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
+      "value": 0.7
     }
   ],
   "unlockCondition": {

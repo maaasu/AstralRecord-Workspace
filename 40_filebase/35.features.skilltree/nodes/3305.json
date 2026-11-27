@@ -15,15 +15,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 4
-    },
-    {
-      "type": "status",
-      "status": "MAGIC_DEFENSE",
-      "modifierType": "FLAT",
-      "value": 1
+      "value": 0.6
     }
   ],
   "unlockCondition": {

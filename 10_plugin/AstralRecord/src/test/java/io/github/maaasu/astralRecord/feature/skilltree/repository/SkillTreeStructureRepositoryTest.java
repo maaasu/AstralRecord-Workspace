@@ -173,7 +173,9 @@ class SkillTreeStructureRepositoryTest {
         return new SkillTreePluginConfig(
                 "skill_tree",
                 "starter",
-                new SkillTreePluginConfig.Center(100, 64, -20)
+                new SkillTreePluginConfig.Center(100, 64, -20),
+                SkillTreePluginConfig.DEFAULT_INITIAL_PASSIVE_POINTS,
+                SkillTreePluginConfig.DEFAULT_INITIAL_CLASS_POINTS
         );
     }
 

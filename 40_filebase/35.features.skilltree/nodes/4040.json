@@ -16,13 +16,19 @@
       "type": "status",
       "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.9
+      "value": 0.8
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 8
+      "value": 9
+    },
+    {
+      "type": "status",
+      "status": "MP_REGEN",
+      "modifierType": "FLAT",
+      "value": 1.5
     }
   ],
   "unlockCondition": {

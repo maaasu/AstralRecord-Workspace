@@ -18,19 +18,19 @@
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.3
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -15
+      "value": -10
     }
   ],
   "unlockCondition": {

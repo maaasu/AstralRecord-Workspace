@@ -16,13 +16,13 @@
       "type": "status",
       "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.6
     },
     {
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 3
     }
   ],
   "unlockCondition": {

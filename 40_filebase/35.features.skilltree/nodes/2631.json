@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2631",
-  "name": "&dタフネス",
-  "icon": "OAK_SAPLING",
+  "name": "&dアイスガード",
+  "icon": "ICE",
   "tags": [
     "status",
-    "primary",
-    "durability"
+    "defense",
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "ICE_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

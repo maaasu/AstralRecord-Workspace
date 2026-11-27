@@ -17,19 +17,19 @@
       "type": "status",
       "status": "MOVEMENT_SPEED",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     },
     {
       "type": "status",
       "status": "EVASION",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -10
+      "value": -7
     }
   ],
   "unlockCondition": {

@@ -17,19 +17,19 @@
       "type": "status",
       "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 15
+      "value": 4
     },
     {
       "type": "status",
       "status": "SHIELD_RECHARGE_REDUCTION",
       "modifierType": "FLAT",
-      "value": 1.5
+      "value": 1.3
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -20
+      "value": -14
     }
   ],
   "unlockCondition": {

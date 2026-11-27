@@ -18,12 +18,6 @@
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
       "value": 0.3
-    },
-    {
-      "type": "status",
-      "status": "MAGIC_ATTACK",
-      "modifierType": "FLAT",
-      "value": 1
     }
   ],
   "unlockCondition": {

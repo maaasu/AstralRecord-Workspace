@@ -663,9 +663,9 @@
   },
   "assign": {
     "NW": {
-      "EL": "PEN",
+      "EL": "ranged_defense_penetration_rate_0p1",
       "IL1": "HP5",
-      "IL2": "ACC05",
+      "IL2": "ranged_defense_penetration_rate_0p1",
       "IL3": "BOW",
       "IL4": "MP5",
       "IL5": "DEF1",
@@ -676,52 +676,52 @@
       "IH4": "MP5",
       "IH5": "AGI1",
       "NI": "N1",
-      "SL": "PEN",
+      "SL": "ranged_defense_penetration_rate_0p1",
       "SM": "BOW",
       "SH": "SB025",
-      "WL0": "PEN",
+      "WL0": "ranged_defense_penetration_rate_0p1",
       "WL1": "NADMG05",
       "WL2": "KB1",
       "WL3": "N2",
       "WL4": "HP5",
       "WL5": "BOW",
       "WM0": "BOW",
-      "WM1": "KB1",
+      "WM1": "ranged_defense_penetration_rate_0p1",
       "WM2": "DEX",
       "WM3": "N3",
       "WM4": "MP5",
       "WM5": "SB025",
-      "WH0": "SB025",
-      "WH1": "AGI1",
+      "WH0": "ranged_defense_penetration_rate_0p1",
+      "WH1": "ranged_defense_penetration_rate_0p1",
       "WH2": "NADMG05",
       "WH3": "N4",
       "WH4": "ENG3",
-      "WH5": "PEN",
+      "WH5": "ranged_defense_penetration_rate_0p1",
       "O0": "HP5",
-      "O1": "PEN",
-      "O2": "ACC05",
-      "O3": "MP5",
+      "O1": "ranged_defense_penetration_rate_0p1",
+      "O2": "ranged_defense_penetration_rate_0p1",
+      "O3": "ranged_defense_penetration_rate_0p1",
       "O4": "N5",
       "O5": "BOW",
-      "O6": "NADMG05",
+      "O6": "ranged_defense_penetration_rate_0p1",
       "O7": "VIT1",
-      "O8": "KB1",
-      "O9": "SB025",
+      "O8": "ranged_defense_penetration_rate_0p1",
+      "O9": "ranged_defense_penetration_rate_0p1",
       "O10": "N6",
-      "O11": "MDEF1",
-      "O12": "DEX",
-      "O13": "ENG3",
-      "O14": "DEF1",
-      "XL": "NADMG05",
-      "XH": "KB1",
-      "YL": "VIT1",
-      "YH": "MP5",
-      "KS1": "PEN",
+      "O11": "ranged_defense_penetration_rate_0p1",
+      "O12": "ranged_defense_penetration_rate_0p1",
+      "O13": "ranged_defense_penetration_rate_0p1",
+      "O14": "ranged_defense_penetration_rate_0p1",
+      "XL": "ranged_defense_penetration_rate_0p1",
+      "XH": "ranged_defense_penetration_rate_0p1",
+      "YL": "ranged_defense_penetration_rate_0p1",
+      "YH": "ranged_defense_penetration_rate_0p1",
+      "KS1": "ranged_defense_penetration_rate_0p1",
       "KS2": "BOW",
       "KY": "K",
-      "GL1": "ENG3",
+      "GL1": "ranged_defense_penetration_rate_0p1",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "ranged_defense_penetration_rate_0p1",
       "GH2": "G"
     },
     "NE": {
@@ -760,14 +760,14 @@
       "WH4": "ENG3",
       "WH5": "ACC05",
       "O0": "HP5",
-      "O1": "ACC05",
-      "O2": "ACC05",
-      "O3": "MP5",
+      "O1": "CR05",
+      "O2": "CD1",
+      "O3": "CR05",
       "O4": "N5",
       "O5": "CD1",
       "O6": "BOW",
       "O7": "VIT1",
-      "O8": "NADMG05",
+      "O8": "CD1",
       "O9": "CR05",
       "O10": "N6",
       "O11": "MDEF1",
@@ -775,15 +775,15 @@
       "O13": "ENG3",
       "O14": "DEF1",
       "XL": "BOW",
-      "XH": "NADMG05",
+      "XH": "CR05",
       "YL": "VIT1",
-      "YH": "MP5",
-      "KS1": "ACC05",
+      "YH": "BOW",
+      "KS1": "CD1",
       "KS2": "CD1",
       "KY": "K",
-      "GL1": "ENG3",
+      "GL1": "CR05",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "BOW",
       "GH2": "G"
     },
     "SW": {
@@ -815,37 +815,37 @@
       "WM3": "N3",
       "WM4": "MP5",
       "WM5": "MANA",
-      "WH0": "MANA",
-      "WH1": "AGI1",
-      "WH2": "SKILL",
+      "WH0": "SAVE",
+      "WH1": "SAVE",
+      "WH2": "SAVE",
       "WH3": "N4",
       "WH4": "NADMG05",
       "WH5": "SAVE",
-      "O0": "HP5",
+      "O0": "SAVE",
       "O1": "SAVE",
-      "O2": "ACC05",
+      "O2": "SAVE",
       "O3": "MP5",
       "O4": "N5",
       "O5": "MDEF1",
-      "O6": "SKILL",
+      "O6": "SAVE",
       "O7": "VIT1",
-      "O8": "ACC05",
-      "O9": "MANA",
+      "O8": "SAVE",
+      "O9": "SAVE",
       "O10": "N6",
       "O11": "MDEF1",
       "O12": "DEX",
-      "O13": "ENG3",
+      "O13": "SAVE",
       "O14": "DEF1",
-      "XL": "SKILL",
-      "XH": "ACC05",
+      "XL": "SAVE",
+      "XH": "BOW",
       "YL": "VIT1",
-      "YH": "MP5",
+      "YH": "ATK1",
       "KS1": "SAVE",
-      "KS2": "VIT1",
+      "KS2": "SAVE",
       "KY": "K",
       "GL1": "ATK1",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "BOW",
       "GH2": "G"
     },
     "SE": {
@@ -886,35 +886,32 @@
       "O0": "HP5",
       "O1": "EV",
       "O2": "ACC05",
-      "O3": "MP5",
+      "O3": "EV",
       "O4": "N5",
-      "O5": "ACC05",
+      "O5": "EV",
       "O6": "SAVE",
       "O7": "VIT1",
       "O8": "NADMG05",
       "O9": "MOVE",
       "O10": "N6",
       "O11": "MDEF1",
-      "O12": "AGI1",
-      "O13": "ENG3",
+      "O12": "EV",
+      "O13": "EV",
       "O14": "DEF1",
       "XL": "SAVE",
-      "XH": "NADMG05",
-      "YL": "AGI1",
-      "YH": "MP5",
+      "XH": "EV",
+      "YL": "EV",
+      "YH": "EV",
       "KS1": "EV",
-      "KS2": "ACC05",
+      "KS2": "SAVE",
       "KY": "K",
-      "GL1": "ENG3",
+      "GL1": "EV",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "MOVE",
       "GH2": "G"
     }
   },
   "smallPackages": {
-    "PEN": {
-      "RANGED_DEFENSE_PENETRATION_RATE": 0.2
-    },
     "HP5": {
       "MAX_HEALTH": 5
     },
@@ -977,157 +974,152 @@
     },
     "ATK1": {
       "ATTACK": 1
+    },
+    "ranged_defense_penetration_rate_0p1": {
+      "RANGED_DEFENSE_PENETRATION_RATE": 0.1
     }
   },
   "specialEffects": {
     "NW": {
       "N1": {
         "SHIELD_BREAK": 0.25,
-        "ACCURACY": 0.4
+        "ACCURACY": 0.6
       },
       "N2": {
-        "RANGED_DEFENSE_PENETRATION_RATE": 0.6,
-        "ACCURACY": 0.5
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.3,
+        "ACCURACY": 0.6
       },
       "N3": {
         "RANGED_ATTACK": 1,
         "SHIELD_BREAK": 0.25
       },
       "N4": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
-        "MAX_ENERGY": 3
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.6,
+        "MAX_ENERGY": 4
       },
       "N5": {
         "SHIELD_BREAK": 0.25,
-        "RANGED_DEFENSE_PENETRATION_RATE": 0.4
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.2
       },
       "N6": {
-        "KNOCKBACK_RESISTANCE": 1,
-        "ACCURACY": 0.3
+        "KNOCKBACK_RESISTANCE": 1.3,
+        "ACCURACY": 0.5,
+        "MAX_MANA": 7
       },
       "K": {
-        "SHIELD_BREAK": 0.5,
-        "RANGED_DEFENSE_PENETRATION_RATE": 1,
+        "SHIELD_BREAK": 0.3,
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.4,
         "MOVEMENT_SPEED": -2
       },
       "G": {
-        "RANGED_DEFENSE_PENETRATION_RATE": 0.3,
-        "MAX_ENERGY": 2
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.1,
+        "MAX_ENERGY": 3
       }
     },
     "NE": {
       "N1": {
-        "DEXTERITY": 1,
         "ACCURACY": 0.6
       },
       "N2": {
         "RANGED_ATTACK": 1,
-        "CRITICAL_RATE": 0.7
+        "CRITICAL_RATE": 0.5
       },
       "N3": {
-        "CRITICAL_DAMAGE": 2,
-        "ACCURACY": 0.4
+        "CRITICAL_DAMAGE": 1,
+        "ACCURACY": 0.5
       },
       "N4": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
-        "ACCURACY": 0.7
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.8,
+        "ACCURACY": 0.5
       },
       "N5": {
-        "CRITICAL_RATE": 1,
-        "CRITICAL_DAMAGE": 2.5
+        "CRITICAL_RATE": 0.5,
+        "CRITICAL_DAMAGE": 1
       },
       "N6": {
-        "RANGED_ATTACK": 1,
-        "MAX_ENERGY": 3
+        "MAX_ENERGY": 4
       },
       "K": {
-        "CRITICAL_RATE": 2,
-        "CRITICAL_DAMAGE": 3,
+        "CRITICAL_RATE": 0.5,
+        "CRITICAL_DAMAGE": 2,
         "MOVEMENT_SPEED": -3
       },
       "G": {
-        "ACCURACY": 0.4,
-        "MAX_MANA": 3
+        "ACCURACY": 0.5,
+        "MAX_MANA": 6
       }
     },
     "SW": {
       "N1": {
-        "ENERGY_COST_REDUCTION": 0.5,
-        "MAX_ENERGY": 2
+        "ENERGY_COST_REDUCTION": 0.3
       },
       "N2": {
-        "MAX_ENERGY": 3,
-        "MAX_HEALTH": 5
+        "MAX_ENERGY": 5
       },
       "N3": {
         "SUPPORT_POWER": 1,
-        "ENERGY_COST_REDUCTION": 0.3
+        "ACCURACY": 0.8
       },
       "N4": {
         "ENERGY_REGEN": 1,
-        "MAX_MANA": 3
+        "MAX_MANA": 5
       },
       "N5": {
-        "ENERGY_COST_REDUCTION": 0.6,
-        "RANGED_ATTACK": 1
+        "SKILL_DAMAGE_INCREASE": 0.8
       },
       "N6": {
-        "MANA_COST_REDUCTION": 0.3,
+        "MANA_COST_REDUCTION": 0.2,
         "MAX_ENERGY": 3
       },
       "K": {
         "ENERGY_REGEN": 1,
-        "ENERGY_COST_REDUCTION": 1.2,
-        "CRITICAL_RATE": -1
+        "ENERGY_COST_REDUCTION": 0.2,
+        "CRITICAL_RATE": -0.9
       },
       "G": {
-        "ENERGY_COST_REDUCTION": 0.3,
-        "MAX_HEALTH": 3
+        "MAX_HEALTH": 6
       }
     },
     "SE": {
       "N1": {
         "MOVEMENT_SPEED": 1,
-        "EVASION": 0.4
+        "EVASION": 0.2
       },
       "N2": {
-        "EVASION": 0.3,
-        "MAX_ENERGY": 2
+        "MAX_ENERGY": 5
       },
       "N3": {
         "MOVEMENT_SPEED": 1,
-        "ACCURACY": 0.4
+        "ACCURACY": 0.5
       },
       "N4": {
-        "EVASION": 0.4,
+        "EVASION": 0.2,
         "MAGIC_DEFENSE": 1
       },
       "N5": {
-        "EVASION": 0.5,
-        "ENERGY_COST_REDUCTION": 0.4
+        "EVASION": 0.3
       },
       "N6": {
         "MAX_ENERGY": 3,
         "KNOCKBACK_RESISTANCE": 1
       },
       "K": {
-        "MOVEMENT_SPEED": 2,
-        "EVASION": 1,
-        "MAX_HEALTH": -10
+        "MOVEMENT_SPEED": 1,
+        "EVASION": 0.2,
+        "MAX_HEALTH": -7
       },
       "G": {
         "MOVEMENT_SPEED": 1,
-        "MAX_MANA": 3
+        "MAX_MANA": 6
       }
     }
   },
   "smallDisplays": {
-    "PEN": [
-      "&d射撃ピアスII",
-      "FLINT",
+    "ranged_defense_penetration_rate_0p1": [
+      "&d射撃ピアス",
+      "SPECTRAL_ARROW",
       [
         "status",
-        "offense",
         "accuracy"
       ]
     ],
@@ -1138,15 +1130,6 @@
         "status",
         "resource",
         "health"
-      ]
-    ],
-    "ACC05": [
-      "&dエイム",
-      "SPYGLASS",
-      [
-        "status",
-        "offense",
-        "agility"
       ]
     ],
     "BOW": [
@@ -1250,6 +1233,15 @@
         "durability"
       ]
     ],
+    "ACC05": [
+      "&dエイム",
+      "SPYGLASS",
+      [
+        "status",
+        "offense",
+        "agility"
+      ]
+    ],
     "CD1": [
       "&dクリティカルダメージ",
       "FLINT",
@@ -1294,6 +1286,14 @@
         "astral"
       ]
     ],
+    "ATK1": [
+      "&dアタック",
+      "IRON_SWORD",
+      [
+        "status",
+        "offense"
+      ]
+    ],
     "EV": [
       "&dドッジ",
       "FERN",
@@ -1310,14 +1310,6 @@
         "status",
         "agility",
         "wind"
-      ]
-    ],
-    "ATK1": [
-      "&dアタック",
-      "IRON_SWORD",
-      [
-        "status",
-        "offense"
       ]
     ]
   },

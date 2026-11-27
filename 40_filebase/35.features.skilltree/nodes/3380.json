@@ -23,7 +23,7 @@
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 5
     }
   ],
   "unlockCondition": {

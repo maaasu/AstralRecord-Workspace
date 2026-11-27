@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3071",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&d射撃アタック",
+  "icon": "BOW",
   "tags": [
     "status",
     "offense",
-    "agility"
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "RANGED_ATTACK",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 1
     }
   ],
   "unlockCondition": {

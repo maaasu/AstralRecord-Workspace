@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6360",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&bシールド",
+  "icon": "IRON_INGOT",
   "tags": [
     "status",
-    "offense",
-    "agility"
+    "defense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 2
     }
   ],
   "unlockCondition": {

@@ -16,7 +16,7 @@
       "type": "status",
       "status": "HEALING_INCREASE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.8
     },
     {
       "type": "status",
@@ -28,7 +28,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -12
+      "value": -9
     }
   ],
   "unlockCondition": {

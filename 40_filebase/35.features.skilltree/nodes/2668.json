@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2668",
-  "name": "&dライフ",
-  "icon": "RED_CANDLE",
+  "name": "&dクリティカルダメージ",
+  "icon": "FLINT",
   "tags": [
     "status",
-    "resource",
-    "health"
+    "offense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
+      "status": "CRITICAL_DAMAGE",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 1
     }
   ],
   "unlockCondition": {

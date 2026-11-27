@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2563",
-  "name": "&dアジリティ",
-  "icon": "FEATHER",
+  "name": "&dノーマルダメージ",
+  "icon": "STONE_SWORD",
   "tags": [
     "status",
-    "primary",
-    "agility",
-    "wind"
+    "offense",
+    "strength"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

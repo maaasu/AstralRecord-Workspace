@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4095",
-  "name": "&dライフ",
-  "icon": "RED_CANDLE",
+  "name": "&dエナジーセーブ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
     "resource",
-    "health"
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
+      "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

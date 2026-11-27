@@ -15,15 +15,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "RANGED_ATTACK",
-      "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 4
     }
   ],
   "unlockCondition": {

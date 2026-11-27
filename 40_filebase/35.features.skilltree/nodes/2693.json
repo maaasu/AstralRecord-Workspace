@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2693",
-  "name": "&dノックバックガード",
-  "icon": "IRON_BOOTS",
+  "name": "&dクリティカル",
+  "icon": "QUARTZ",
   "tags": [
     "status",
-    "defense",
-    "durability"
+    "offense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "KNOCKBACK_RESISTANCE",
+      "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

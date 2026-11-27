@@ -23,7 +23,7 @@
       "type": "status",
       "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.2
     }
   ],
   "unlockCondition": {

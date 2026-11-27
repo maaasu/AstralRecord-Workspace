@@ -22,7 +22,7 @@
       "type": "status",
       "status": "INTELLIGENCE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

@@ -16,13 +16,13 @@
       "type": "status",
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 6
+      "value": 5
     }
   ],
   "unlockCondition": {

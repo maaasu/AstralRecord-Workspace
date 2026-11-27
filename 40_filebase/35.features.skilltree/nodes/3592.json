@@ -16,13 +16,13 @@
       "type": "status",
       "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

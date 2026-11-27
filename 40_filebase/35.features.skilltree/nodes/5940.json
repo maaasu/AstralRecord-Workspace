@@ -16,13 +16,19 @@
       "type": "status",
       "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.6
+      "value": 0.4
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 6
+      "value": 7
+    },
+    {
+      "type": "status",
+      "status": "MP_REGEN",
+      "modifierType": "FLAT",
+      "value": 1.8
     }
   ],
   "unlockCondition": {

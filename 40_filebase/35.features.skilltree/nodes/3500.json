@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3500",
-  "name": "&dスキルダメージ",
-  "icon": "BOOK",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
-    "offense",
-    "intelligence",
-    "astral"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SKILL_DAMAGE_INCREASE",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 3
     }
   ],
   "unlockCondition": {

@@ -21,9 +21,9 @@
     },
     {
       "type": "status",
-      "status": "ENERGY_COST_REDUCTION",
+      "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 0.3
+      "value": 0.8
     }
   ],
   "unlockCondition": {

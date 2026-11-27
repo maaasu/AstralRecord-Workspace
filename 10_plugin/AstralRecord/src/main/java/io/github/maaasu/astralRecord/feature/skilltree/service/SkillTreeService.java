@@ -162,12 +162,14 @@ public class SkillTreeService {
      * @param nodes ノード定義
      * @param positions nodeIdに直接対応する絶対座標
      * @param edges nodeId同士の無向接続
+     * @param config 構造の読込と初期ポイントの計算に使う設定
      */
     public record SkillTreeMasterDataSnapshot(
             @NotNull String rootNodeId,
             @NotNull List<SkillTreeNodeDefinition> nodes,
             @NotNull List<SkillTreePosition> positions,
-            @NotNull List<SkillTreeEdge> edges
+            @NotNull List<SkillTreeEdge> edges,
+            @NotNull SkillTreePluginConfig config
     ) {
         public SkillTreeMasterDataSnapshot {
             nodes = List.copyOf(nodes);
@@ -374,6 +376,7 @@ public class SkillTreeService {
     private BiConsumer<AstPlayer, String> nodeUnlockListener = (player, nodeId) -> { };
     private volatile PlayerStateValidationSnapshot playerStateValidationSnapshot = PlayerStateValidationSnapshot.unavailable();
     private String rootNodeId = "";
+    private volatile SkillTreePluginConfig publishedConfig = SkillTreePluginConfig.DEFAULT;
     /** 現在公開済みの実ロード定義世代。公開に失敗した場合は前回値を維持します。 */
     private volatile String definitionGenerationId = "";
     private volatile String definitionCanonicalSnapshotJson = "";
@@ -497,10 +500,11 @@ public class SkillTreeService {
     }
 
     /**
-     * JSONファイルを読み、共有キャッシュを変更しない検証済みスナップショットを構築します。
+     * スキルツリーの定義と設定を読み、共有キャッシュを変更せず検証済みスナップショットを構築します。
      *
      * @return 公開前のスキルツリーマスタ
      * @throws IllegalStateException JSONまたはノード参照が不正な場合
+     * @throws IllegalArgumentException スキルツリー設定の値が不正な場合
      */
     public @NotNull SkillTreeMasterDataSnapshot loadMasterDataSnapshot() {
         List<SkillTreeNodeDefinition> nodes = nodeRepository.findAll();
@@ -526,12 +530,13 @@ public class SkillTreeService {
                 structure.rootNodeId(),
                 nodes,
                 structure.positions(),
-                structure.edges()
+                structure.edges(),
+                config
         );
     }
 
     /**
-     * 検証済みスキルツリーマスタを実行時キャッシュへ一括公開します。
+     * 検証済みスキルツリーマスタと設定を実行時キャッシュへ一括公開します。
      *
      * @param snapshot 公開するスナップショット
      */
@@ -541,7 +546,7 @@ public class SkillTreeService {
         refreshLoadedOnlinePlayerDerivedStates();
     }
 
-    /** マスターだけを一括交換し、他機能のプレイヤー状態へは触れません。 */
+    /** マスターと設定を一括交換し、他機能のプレイヤー状態へは触れません。 */
     private synchronized void replaceMasterDataSnapshotLocked(@NotNull SkillTreeMasterDataSnapshot snapshot) {
         if (!pendingRuntimeOperationReceipts.isEmpty()) {
             throw new IllegalStateException("Skill tree operation acknowledgement is pending");
@@ -581,6 +586,7 @@ public class SkillTreeService {
                     .add(edge.sourceNodeId());
         }
         rootNodeId = snapshot.rootNodeId();
+        publishedConfig = snapshot.config();
         definitionGenerationId = nextDefinitionGenerationId;
         definitionCanonicalSnapshotJson = nextDefinitionGeneration.canonicalSnapshotJson();
         playerStateValidationSnapshot = PlayerStateValidationSnapshot.from(snapshot);
@@ -601,11 +607,19 @@ public class SkillTreeService {
         return definitionCanonicalSnapshotJson;
     }
 
-    /** 公開中の構造を取得する。関連マスターと同じロックで退避・復元するために使用する。 */
+    /** 公開中の構造と設定を取得する。関連マスターと同じロックで退避・復元するために使用する。 */
     public synchronized @NotNull SkillTreeMasterDataSnapshot snapshotPublishedMasterData() {
         if (!pendingRuntimeOperationReceipts.isEmpty()) throw new IllegalStateException("Skill tree operation acknowledgement is pending");
         return new SkillTreeMasterDataSnapshot(rootNodeId, List.copyOf(nodesById.values()),
-                List.copyOf(positionsByNodeId.values()), List.copyOf(edgesByKey.values()));
+                List.copyOf(positionsByNodeId.values()), List.copyOf(edgesByKey.values()), publishedConfig);
+    }
+
+    /**
+     * プレイヤー向け案内とポイント計算で使用する設定を返します。
+     * @return 現在公開済みのスキルツリー設定
+     */
+    public @NotNull SkillTreePluginConfig publishedConfig() {
+        return publishedConfig;
     }
 
     /** 関連マスターの一括公開前に新しいローカル変更とRuntime公開を保留する。 */
@@ -984,7 +998,7 @@ public class SkillTreeService {
             value.addProperty("classId", option.classId());
             value.addProperty("className", runtimeClassName(option.classId()));
             value.addProperty("availableCp", option.availablePoints());
-            value.addProperty("earnedCp", Math.max(0, option.classLevel() - 1));
+            value.addProperty("earnedCp", earnedClassPoints(astPlayer, option.classId()));
             value.addProperty("spentCp", snapshot.spentClassPointsByClassId()
                     .getOrDefault(normalizeClassId(option.classId()), 0));
             classPoints.add(value);
@@ -1330,7 +1344,7 @@ public class SkillTreeService {
         return playerClassService == null || playerClassService.getLoadedClass(classId) == null ? "未登録のクラス" : ColorCodeUtil.toPlainText(name, "未登録のクラス");
     }
 
-    /** 提案時点と確定直前のGold・CP・条件を比較する、表示に依存しない評価指紋を生成します。 */
+    /** 提案時点と確定直前のGold・PP・CP・条件を比較する、表示に依存しない評価指紋を生成します。 */
     private @NotNull String createRuntimeEvaluationFingerprint(
             @NotNull AstPlayer astPlayer,
             @NotNull SkillTreePlayerState state
@@ -1352,11 +1366,13 @@ public class SkillTreeService {
                 .append(astPlayer.getAccount().getHighestLevel()).append('\n')
                 .append(astPlayer.getAccount().getClassId()).append('\n')
                 .append(astPlayer.getAccount().getMode()).append('\n')
+                .append(earnedPassivePoints(astPlayer)).append(':')
                 .append(availablePassivePoints).append('\n')
                 .append(relockGold).append('\n');
         cpOptions.forEach(option -> canonical
                 .append(option.classId()).append(':')
                 .append(option.classLevel()).append(':')
+                .append(earnedClassPoints(astPlayer, option.classId())).append(':')
                 .append(option.availablePoints()).append('\n'));
         nodesById.values().stream().sorted(java.util.Comparator.comparing(SkillTreeNodeDefinition::nodeId))
                 .forEach(node -> canonical.append(node.nodeId()).append(':')
@@ -2112,7 +2128,7 @@ public class SkillTreeService {
     }
 
     /**
-     * プリセットのノードを現在の定義と設定後のポイント残高に照合します。
+     * プリセットのノードを現在の定義と適用後の PP・CP 獲得量に照合します。
      * @return 解放行。条件またはポイントを満たせない場合は null
      */
     public synchronized @Nullable List<SkillTreeUnlockedNode> prepareProgressionPresetNodes(
@@ -2128,6 +2144,7 @@ public class SkillTreeService {
         Set<String> seen = new LinkedHashSet<>();
         Map<String, Integer> classSpent = new HashMap<>();
         List<SkillTreeUnlockedNode> result = new ArrayList<>();
+        int passiveBudget = earnedPassivePoints(playerLevel, player.getAccount().getHighestLevel());
         int passiveSpent = 0;
         for (int id : nodeIds) {
             String nodeId = Integer.toString(id);
@@ -2143,11 +2160,15 @@ public class SkillTreeService {
             String source = null;
             if (node.pointType() == SkillTreePointType.PASSIVE_POINT) {
                 passiveSpent += node.pointCost();
-                if (passiveSpent >= playerLevel) return null;
+                if (passiveSpent > passiveBudget) return null;
             } else if (node.pointCost() > 0) {
                 source = required == null ? classId : required;
                 int spent = classSpent.merge(source, node.pointCost(), Integer::sum);
-                if (spent >= classLevels.getOrDefault(source, 1)) {
+                Integer presetClassLevel = classLevels.get(source);
+                int classBudget = presetClassLevel == null
+                        ? earnedClassPoints(player, source)
+                        : earnedClassPoints(presetClassLevel);
+                if (spent > classBudget) {
                     return null;
                 }
             }
@@ -2234,8 +2255,9 @@ public class SkillTreeService {
                 .sorted(this::compareNodeIdDescending)
                 .toList();
         int passiveSpent = spentPassivePoints(activeNodeIds);
+        int passiveBudget = earnedPassivePoints(astPlayer);
         for (String nodeId : passiveNodeIds) {
-            if (passiveSpent <= earnedPassivePoints(astPlayer)) {
+            if (passiveSpent <= passiveBudget) {
                 break;
             }
             activeNodeIds.remove(nodeId);
@@ -2260,10 +2282,11 @@ public class SkillTreeService {
         for (Map.Entry<String, List<String>> entry : classNodeIds.entrySet()) {
             String classId = entry.getKey();
             int spent = classSpent.getOrDefault(classId, 0);
+            int classBudget = earnedClassPoints(astPlayer, classId);
             List<String> descendingNodeIds = entry.getValue();
             descendingNodeIds.sort(this::compareNodeIdDescending);
             for (String nodeId : descendingNodeIds) {
-                if (spent <= earnedClassPoints(astPlayer, classId)) {
+                if (spent <= classBudget) {
                     break;
                 }
                 activeNodeIds.remove(nodeId);
@@ -2309,19 +2332,32 @@ public class SkillTreeService {
         return Math.max(0, earnedClassPoints(astPlayer, classId) - spentClassPoints(state, classId));
     }
 
+    /** 指定クラスの登録済み進行度に対する CP 獲得量を返します。未開放なら 0 です。 */
     private int earnedClassPoints(@NotNull AstPlayer astPlayer, @NotNull String classId) {
-        String normalizedClassId = normalizeClassId(classId);
-        for (var progress : astPlayer.getAllClassProgresses()) {
-            if (normalizeClassId(progress.getClassId()).equals(normalizedClassId)) {
-                return Math.max(0, progress.getLevel() - 1);
-            }
-        }
-        return 0;
+        var progress = astPlayer.findClassProgress(classId);
+        return progress == null ? 0 : earnedClassPoints(progress.getLevel());
     }
 
+    /** 開放済みクラスのレベルに対する初期値込みの CP 獲得量を返します。 */
+    private int earnedClassPoints(int classLevel) {
+        return earnedPoints(classLevel, publishedConfig.initialClassPoints());
+    }
+
+    /** アカウントの現在レベルと最高到達レベルに対する PP 獲得量を返します。 */
     private int earnedPassivePoints(@NotNull AstPlayer astPlayer) {
-        return Math.max(0,
-            Math.max(astPlayer.getAccount().getLevel(), astPlayer.getAccount().getHighestLevel()) - 1);
+        var account = astPlayer.getAccount();
+        return earnedPassivePoints(account.getLevel(), account.getHighestLevel());
+    }
+
+    /** 現在レベルと最高到達レベルの大きい方に対する初期値込みの PP 獲得量を返します。 */
+    private int earnedPassivePoints(int playerLevel, int highestLevel) {
+        return earnedPoints(Math.max(playerLevel, highestLevel), publishedConfig.initialPassivePoints());
+    }
+
+    /** 初期値とレベルによる獲得量を合計し、ポイントの int 上限に収めます。 */
+    private static int earnedPoints(int level, int initialPoints) {
+        long levelPoints = Math.max(0L, (long) level - 1);
+        return (int) Math.min(Integer.MAX_VALUE, levelPoints + initialPoints);
     }
 
     private int spentClassPoints(@NotNull SkillTreePlayerState state, @NotNull String classId) {
@@ -2388,7 +2424,8 @@ public class SkillTreeService {
                     && availableClassPoints(astPlayer, normalizedRequired) >= node.pointCost();
         }
         if (node.pointCost() == 0) {
-            return normalizedSource == null || earnedClassPoints(astPlayer, normalizedSource) >= 0;
+            // クラス共通の無料ノードは CP 残高や消費元の有無を問わない。
+            return true;
         }
         return normalizedSource != null
                 && availableClassPoints(astPlayer, normalizedSource) >= node.pointCost();

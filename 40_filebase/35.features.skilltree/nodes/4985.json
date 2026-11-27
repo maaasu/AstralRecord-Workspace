@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4985",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
-    "offense",
-    "agility"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 3
     }
   ],
   "unlockCondition": {

@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5614",
-  "name": "&dタフネスII",
-  "icon": "OAK_LOG",
+  "name": "&dタフネス",
+  "icon": "OAK_SAPLING",
   "tags": [
     "status",
+    "primary",
     "durability"
   ],
   "pointType": "CP",
@@ -15,7 +16,7 @@
       "type": "status",
       "status": "VITALITY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

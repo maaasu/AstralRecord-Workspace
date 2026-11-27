@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2835",
-  "name": "&dノックバックガード",
-  "icon": "IRON_BOOTS",
+  "name": "&dクイックリチャージ",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
-    "defense",
-    "durability"
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "KNOCKBACK_RESISTANCE",
+      "status": "SHIELD_RECHARGE_REDUCTION",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

@@ -17,13 +17,13 @@
       "type": "status",
       "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "CRITICAL_DAMAGE",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 2
     },
     {
       "type": "status",

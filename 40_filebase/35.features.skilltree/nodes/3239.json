@@ -17,13 +17,13 @@
       "type": "status",
       "status": "LIGHTNING_PENETRATION",
       "modifierType": "FLAT",
-      "value": 0.3
+      "value": 0.1
     },
     {
       "type": "status",
       "status": "LIGHTNING_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.7
     }
   ],
   "unlockCondition": {

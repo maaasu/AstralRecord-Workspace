@@ -16,13 +16,13 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "DEXTERITY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

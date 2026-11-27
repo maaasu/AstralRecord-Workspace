@@ -16,7 +16,7 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.9
+      "value": 0.6
     },
     {
       "type": "status",

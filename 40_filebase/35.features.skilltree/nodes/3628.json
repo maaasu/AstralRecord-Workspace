@@ -16,13 +16,13 @@
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 1.8
+      "value": 1.67
     },
     {
       "type": "status",
       "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.6
     },
     {
       "type": "status",

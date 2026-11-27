@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3557",
-  "name": "&dシールドブレイクII",
-  "icon": "BRICK",
+  "name": "&bシールドブレイク",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
+    "offense",
     "shield"
   ],
   "pointType": "CP",
@@ -15,7 +16,7 @@
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.25
     }
   ],
   "unlockCondition": {

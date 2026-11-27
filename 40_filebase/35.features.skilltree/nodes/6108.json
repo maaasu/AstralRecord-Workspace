@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6108",
-  "name": "&dエナジーリジェネ",
-  "icon": "BAMBOO",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
+    "resource",
     "energy"
   ],
   "pointType": "CP",
@@ -13,9 +14,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "ENERGY_REGEN",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 3
     }
   ],
   "unlockCondition": {

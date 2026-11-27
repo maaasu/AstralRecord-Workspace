@@ -16,13 +16,13 @@
       "type": "status",
       "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1.5
+      "value": 1.2
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 7
+      "value": 8
     }
   ],
   "unlockCondition": {

@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3625",
-  "name": "&dパワーII",
-  "icon": "REDSTONE",
+  "name": "&bシールドブレイク",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
-    "strength"
+    "offense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "STRENGTH",
+      "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 0.25
     }
   ],
   "unlockCondition": {

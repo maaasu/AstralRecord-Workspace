@@ -2,19 +2,18 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2713",
-  "name": "&d魔法ガード",
-  "icon": "ENCHANTED_GOLDEN_APPLE",
+  "name": "&dクリティカルダメージ",
+  "icon": "FLINT",
   "tags": [
     "status",
-    "defense",
-    "astral"
+    "offense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAGIC_DEFENSE",
+      "status": "CRITICAL_DAMAGE",
       "modifierType": "FLAT",
       "value": 1
     }

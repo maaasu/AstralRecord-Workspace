@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6367",
-  "name": "&dノックバックガード",
-  "icon": "IRON_BOOTS",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
-    "defense",
-    "durability"
+    "resource",
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "KNOCKBACK_RESISTANCE",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 5
     }
   ],
   "unlockCondition": {

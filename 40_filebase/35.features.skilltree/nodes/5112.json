@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5112",
-  "name": "&dライフリジェネ",
-  "icon": "GLOW_BERRIES",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
+    "resource",
     "health"
   ],
   "pointType": "CP",
@@ -13,9 +14,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "HP_REGEN",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 5
     }
   ],
   "unlockCondition": {

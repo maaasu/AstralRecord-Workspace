@@ -16,19 +16,19 @@
       "type": "status",
       "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 1.1
+      "value": 1
     },
     {
       "type": "status",
       "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 1
     },
     {
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": -2
+      "value": -1.4
     }
   ],
   "unlockCondition": {

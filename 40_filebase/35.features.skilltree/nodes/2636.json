@@ -17,19 +17,19 @@
       "type": "status",
       "status": "VITALITY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 10
+      "value": 5
     },
     {
       "type": "status",
       "status": "HP_REGEN",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.8
     }
   ],
   "unlockCondition": {

@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5731",
-  "name": "&dエナジーリジェネ",
-  "icon": "BAMBOO",
+  "name": "&dクイックキャスト",
+  "icon": "WRITABLE_BOOK",
   "tags": [
     "status",
-    "energy"
+    "intelligence",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ENERGY_REGEN",
+      "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

@@ -1,6 +1,7 @@
 """保存済みの定義と配置を読み、系統ごとの表示・経路・配分を検証する。"""
 from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
+from fractions import Fraction
 from heapq import heappop, heappush
 from itertools import combinations
 import re
@@ -9,10 +10,13 @@ from astral_common import (
     FILEBASE, ROOT_ID, STRUCTURE, TREE, WORK, check_geometry, distances, edge_pair, effect_totals, format_effects,
     graph, read_json, read_node, report_costs, report_quadrant, require, tenths,
 )
+from capture_baseline import BASELINE, ROLES, quadrant_nodes
 from generate_adventurer import JUST_DODGE_ID, QUADRANTS, SLOTS, build_adventurer
 from generate_pp import ARMS, build_pp, build_pp_nodes
 from generate_tier2 import build_tier2, designs as tier2_designs, quadrant_ids
 from profession import SPECIAL, build, slot_ids
+from rebalance import Budget, totals
+from rebuild_presets import load_classes
 
 
 def matches(value, rule, defs):
@@ -180,8 +184,9 @@ def check_nodes(nodes, positions):
                 key = effect["status"]
                 require(key in precision, f"{n} に未知のステータス {key}")
                 value = Decimal(str(effect["value"]))
+                unit = Decimal(1).scaleb(-precision[key])
+                require(value == value.quantize(unit), f"{n} の {key} が表示精度の単位外")
                 if value > 0:
-                    unit = Decimal(1).scaleb(-precision[key])
                     require(value.quantize(unit, rounding=ROUND_HALF_UP) > 0, f"{n} の {key} が+0表示")
     return classes
 
@@ -204,13 +209,81 @@ def check_lineages(positions, edges, neighbors, classes, parents):
         print(f"{cls}　{len(visible)}ノード・{len(links)}接続、最小距離 {minimum:.4f} ブロック")
 
 
+def check_allocation(nodes, budget, precision):
+    reference = read_json(BASELINE)
+    minima = {s: Fraction(str(v)) for s, v in reference["minimumPositive"].items()}
+    allowed = {tuple(keys) for keys in reference["smallCombinations"]}
+    combinations_used = Counter()
+    counts = Counter()
+    issues, exceptions = [], []
+    for cls, quadrant, ids in quadrant_nodes():
+        small_max = Counter()
+        small_count = 0
+        specials = []
+        for n in ids:
+            node = nodes[n]
+            effects = node["effects"]
+            positive = {e["status"]: Fraction(str(e["value"])) for e in effects if e["value"] > 0}
+            require(positive and all(e["type"] == "status" for e in effects), f"{n} に正のステータス効果がない")
+            for e in effects:
+                stat, value = e["status"], Fraction(str(e["value"]))
+                # 正の実例がない代償は、表示精度と負の象限合計で検査する。
+                if not value or abs(value) < minima.get(stat, 0):
+                    counts["minimum"] += 1
+                    issues.append(f"{cls} {quadrant} {n} {stat} {float(value):g} が最小値未満")
+            if ROLES.isdisjoint(node["tags"]):
+                counts["small"] += 1
+                small_count = max(small_count, len(positive))
+                for stat, value in positive.items():
+                    small_max[stat] = max(small_max[stat], value)
+                if len(effects) > 1:
+                    combo = tuple(sorted(e["status"] for e in effects))
+                    combinations_used[combo] += 1
+                    if combo not in allowed:
+                        issues.append(f"{cls} {quadrant} {n} に基準外の複合効果 {combo}")
+            else:
+                counts["special"] += 1
+                specials.append((n, positive))
+        for n, positive in specials:
+            # 正の効果数が多いか、共通の能力で小ノードの最大値を超えるか。
+            # 象限内に同じ能力の小ノードがなければ、調整前の最小値と比較する。
+            if len(positive) <= small_count and not any(
+                    v > max(small_max[s], minima.get(s, 0)) for s, v in positive.items()):
+                issues.append(f"{cls} {quadrant} {n} の主要・キーストーン・道標が小ノード相当")
+        for sign, actual in totals(nodes[n] for n in ids).items():
+            for stat in sorted(actual.keys() | budget.baseline[cls][quadrant][sign].keys()):
+                digits = precision[stat]
+                target = budget.target(cls, quadrant, sign, stat, digits)
+                # 効果の最小値より細かい目標は配れないため、最小値の半分までの差を許容する。
+                tolerance = max(abs(target) / 20, Fraction(1, 10 ** digits), minima.get(stat, 0) / 2)
+                delta = actual[stat] - target
+                if abs(delta) <= tolerance:
+                    continue
+                message = (f"{cls} {quadrant} {stat} {sign} 目標 {float(target):g}、"
+                           f"実際 {float(actual[stat]):g}、差 {float(delta):+g}、許容幅 {float(tolerance):g}")
+                if (stat in {"MAX_HEALTH", "MAX_MANA", "MAX_ENERGY"} and sign == "positive"
+                        and 0 < delta <= target / 10):
+                    exceptions.append(message)
+                else:
+                    issues.append(message)
+    print(f"CP小ノード {counts['small']} 個、主要・キーストーン・道標 {counts['special']} 個、"
+          f"効果の最小値違反 {counts['minimum']} 件")
+    print("複合小ノード " + ("、".join(f"{' + '.join(k)} {v}個" for k, v in sorted(combinations_used.items())) or "0個"))
+    print(f"最大HP・最大MP・最大ENGの+10%例外 {len(exceptions)} 件")
+    for message in exceptions:
+        print(message)
+    for message in issues:
+        print(message)
+    require(not issues, f"CP配分の不一致 {len(issues)} 件")
+
+
 def check_adventurer(nodes, positions, edges, neighbors, classes):
     definitions, points, links = build_adventurer()
     check_region(positions, edges, points, links)
     require(all(nodes[n] == node for n, node in definitions.items()) and classes[JUST_DODGE_ID] == "adventurer",
             "冒険者の定義が設計と異なる")
     for q, (first, _, _) in QUADRANTS.items():
-        ids = {s: first + i for i, (s, _, _) in enumerate(SLOTS)}
+        ids = {s: first + i for i, (s, _) in enumerate(SLOTS)}
         report_quadrant("冒険者 " + q, nodes, set(ids.values()) - {ids["K"]}, ids["K"])
         costs = report_costs(q, ROOT_ID, neighbors, set(ids.values()), {s: ids[s] for s in ("N1","W2L","W2H","K","G3L","G3H")})
         require([costs[s] for s in ("N1", "K", "G3L", "G3H")] == [4, 8, 9, 9], "冒険者の到達コストが不正")
@@ -311,7 +384,7 @@ def tier2_main_stats():
     return dict(re.findall(r"^  (\w+):\n    mainStats: \[(STRENGTH|DEXTERITY|INTELLIGENCE)\]$", source, re.M))
 
 
-def check_tier2_budget(cls, q, main, nodes, ids):
+def check_tier2_budget(cls, q, main, nodes, ids, budget):
     totals = Counter()
     for n in ids.values():
         for effect in nodes[n]["effects"]:
@@ -319,12 +392,13 @@ def check_tier2_budget(cls, q, main, nodes, ids):
     for stat in {"STRENGTH", "DEXTERITY", "INTELLIGENCE"} - {main}:
         require(totals[stat] == 0, f"{cls} {q} の主能力外 {stat} が {totals[stat]}")
     for stat, limit in [(main, Decimal("21.67")), ("ATTACK_SPEED", 20), ("MOVEMENT_SPEED", 15)]:
+        limit = Fraction(limit) * budget.factor(cls, stat)
         require(totals[stat] <= limit, f"{cls} {q} の {stat} が上限 {limit} を超過")
     print(f"{cls} {q} 全125個　{main} {totals[main]:+g}、攻撃速度 {totals['ATTACK_SPEED']:+g}、"
           f"移動速度 {totals['MOVEMENT_SPEED']:+g}")
 
 
-def check_tier2(nodes, positions, edges, neighbors, classes, parents):
+def check_tier2(nodes, positions, edges, neighbors, classes, parents, budget):
     template = read_json(WORK / "tier2_template.json")
     check_tier2_template(template)
     keys, gates = template["keystone"], template["gateway"]
@@ -383,7 +457,7 @@ def check_tier2(nodes, positions, edges, neighbors, classes, parents):
             for s in keys:
                 values = [e["value"] for e in nodes[ids[s]]["effects"]]
                 require(min(values) < 0 < max(values), f"{q} {s} の長所・短所が不足")
-            check_tier2_budget(cls, q, main_stats[cls], nodes, ids)
+            check_tier2_budget(cls, q, main_stats[cls], nodes, ids, budget)
             regular = [n for s, n in ids.items() if s not in keys]
             print(f"| {cls} {q} | " + " | ".join(format_effects(effect_totals(nodes, group))
                   for group in [regular, *([ids[s]] for s in keys)]) + " |")
@@ -410,11 +484,19 @@ def main():
     classes = check_nodes(nodes, positions)
     print(f"スキルツリー　全体 {len(nodes)}ノード・{len(edges)}接続")
     parents = class_parents()
+    _, precision, primary = load_catalogs()
+    budget = Budget(nodes, load_classes(), primary)
+    require(budget.baseline.keys() == set(classes.values()) - {None}
+            and all(q.keys() == QUADRANTS.keys() for q in budget.baseline.values()), "基準値の職業・象限が不一致")
+    for cls, factors in budget.f.items():
+        print(f"{cls} k={budget.k[cls]} ({float(budget.k[cls]):.6f})、"
+              + "、".join(f"{s}={float(f):.2f}" for s, f in sorted(factors.items())) + "、その他=1.00")
     check_lineages(positions, edges, neighbors, classes, parents)
     check_pp(nodes, positions, edges, neighbors)
     check_adventurer(nodes, positions, edges, neighbors, classes)
     check_professions(nodes, positions, edges, neighbors, classes, parents)
-    check_tier2(nodes, positions, edges, neighbors, classes, parents)
+    check_tier2(nodes, positions, edges, neighbors, classes, parents, budget)
+    check_allocation(nodes, budget, precision)
 
 
 if __name__ == "__main__":

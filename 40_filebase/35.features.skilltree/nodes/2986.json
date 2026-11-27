@@ -17,13 +17,13 @@
       "type": "status",
       "status": "CRITICAL_DAMAGE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     },
     {
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.5
     }
   ],
   "unlockCondition": {

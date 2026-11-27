@@ -2,22 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2930",
-  "name": "&dアジリティ",
-  "icon": "FEATHER",
+  "name": "&d射撃ピアス",
+  "icon": "SPECTRAL_ARROW",
   "tags": [
     "status",
-    "primary",
-    "agility",
-    "wind"
+    "accuracy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.1
     }
   ],
   "unlockCondition": {

@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2824",
-  "name": "&bシールドブレイク",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&dサンダーガード",
+  "icon": "LIGHTNING_ROD",
   "tags": [
     "status",
-    "offense",
-    "shield"
+    "defense",
+    "lightning"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SHIELD_BREAK",
+      "status": "LIGHTNING_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 0.25
+      "value": 0.5
     }
   ],
   "unlockCondition": {

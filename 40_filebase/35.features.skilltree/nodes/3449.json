@@ -16,13 +16,19 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.6
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 6
+      "value": 7
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
+      "value": 0.7
     }
   ],
   "unlockCondition": {

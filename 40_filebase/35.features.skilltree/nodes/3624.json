@@ -16,13 +16,13 @@
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.37
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 8
+      "value": 9
     }
   ],
   "unlockCondition": {

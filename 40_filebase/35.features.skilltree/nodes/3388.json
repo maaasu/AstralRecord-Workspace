@@ -16,13 +16,13 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.7
     },
     {
       "type": "status",
       "status": "STRENGTH",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

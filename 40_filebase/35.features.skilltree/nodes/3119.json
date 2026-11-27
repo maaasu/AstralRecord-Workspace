@@ -17,13 +17,7 @@
       "type": "status",
       "status": "EVASION",
       "modifierType": "FLAT",
-      "value": 0.5
-    },
-    {
-      "type": "status",
-      "status": "ENERGY_COST_REDUCTION",
-      "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.3
     }
   ],
   "unlockCondition": {

@@ -16,13 +16,13 @@
       "type": "status",
       "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.4
     },
     {
       "type": "status",
       "status": "HEALING_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.6
+      "value": 0.5
     }
   ],
   "unlockCondition": {

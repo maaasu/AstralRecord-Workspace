@@ -2,11 +2,13 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4094",
-  "name": "&dパワーII",
-  "icon": "REDSTONE",
+  "name": "&dパワー",
+  "icon": "BLAZE_POWDER",
   "tags": [
     "status",
-    "strength"
+    "primary",
+    "strength",
+    "ember"
   ],
   "pointType": "CP",
   "pointCost": 1,
@@ -15,7 +17,7 @@
       "type": "status",
       "status": "STRENGTH",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

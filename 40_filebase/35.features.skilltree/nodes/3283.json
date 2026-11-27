@@ -2,11 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3283",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&dクイックキャスト",
+  "icon": "WRITABLE_BOOK",
   "tags": [
     "status",
-    "resource",
+    "intelligence",
     "mana"
   ],
   "pointType": "CP",
@@ -14,9 +14,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

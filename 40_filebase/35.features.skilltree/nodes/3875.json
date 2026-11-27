@@ -2,19 +2,19 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3875",
-  "name": "&dライフ",
-  "icon": "RED_CANDLE",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
     "resource",
-    "health"
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
       "value": 5
     }

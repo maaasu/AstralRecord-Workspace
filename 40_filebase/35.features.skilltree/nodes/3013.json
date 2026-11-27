@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3013",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&d射撃アタック",
+  "icon": "BOW",
   "tags": [
     "status",
-    "resource",
-    "mana"
+    "offense",
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "RANGED_ATTACK",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 1
     }
   ],
   "unlockCondition": {

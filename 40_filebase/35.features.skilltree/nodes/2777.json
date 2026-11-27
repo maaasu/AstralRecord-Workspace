@@ -2,19 +2,19 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2777",
-  "name": "&dノックバックガード",
-  "icon": "IRON_BOOTS",
+  "name": "&d超星ダメージ",
+  "icon": "AMETHYST_CLUSTER",
   "tags": [
     "status",
-    "defense",
-    "durability"
+    "offense",
+    "astral"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "KNOCKBACK_RESISTANCE",
+      "status": "SUPER_CRITICAL_DAMAGE",
       "modifierType": "FLAT",
       "value": 1
     }

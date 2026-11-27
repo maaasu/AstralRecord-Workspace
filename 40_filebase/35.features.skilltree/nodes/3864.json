@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3864",
-  "name": "&dタフネスII",
-  "icon": "OAK_LOG",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
-    "durability"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 3
     }
   ],
   "unlockCondition": {

@@ -4,39 +4,6 @@
   "parentClass": "swordsman",
   "firstId": 3381,
   "packages": {
-    "str": {
-      "name": "&dパワーII",
-      "icon": "REDSTONE",
-      "tags": [
-        "status",
-        "strength"
-      ],
-      "values": {
-        "STRENGTH": 2
-      }
-    },
-    "agi": {
-      "name": "&dアジリティII",
-      "icon": "FEATHER",
-      "tags": [
-        "status",
-        "agility"
-      ],
-      "values": {
-        "AGILITY": 2
-      }
-    },
-    "vit": {
-      "name": "&dタフネスII",
-      "icon": "OAK_LOG",
-      "tags": [
-        "status",
-        "durability"
-      ],
-      "values": {
-        "VITALITY": 2
-      }
-    },
     "atk": {
       "name": "&dアタック",
       "icon": "IRON_SWORD",
@@ -71,19 +38,6 @@
       ],
       "values": {
         "MAGIC_DEFENSE": 1
-      }
-    },
-    "hp": {
-      "name": "&dライフII",
-      "icon": "HEART_OF_THE_SEA",
-      "tags": [
-        "status",
-        "resource",
-        "health",
-        "starlight"
-      ],
-      "values": {
-        "MAX_HEALTH": 10
       }
     },
     "mp": {
@@ -212,8 +166,8 @@
         "light"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 1,
-        "STRENGTH": 2
+        "SKILL_DAMAGE_INCREASE": 0.7,
+        "STRENGTH": 1
       }
     },
     "NW_I19": {
@@ -226,7 +180,7 @@
       ],
       "values": {
         "MELEE_DEFENSE_PENETRATION_RATE": 0.3,
-        "ACCURACY": 1
+        "ACCURACY": 0.6
       }
     },
     "NW_W1_3": {
@@ -239,7 +193,7 @@
       ],
       "values": {
         "CRITICAL_RATE": 1,
-        "MAX_MANA": 6
+        "MAX_MANA": 5
       }
     },
     "NW_W2_3": {
@@ -251,8 +205,9 @@
         "light"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 1,
-        "MAX_HEALTH": 6
+        "SKILL_DAMAGE_INCREASE": 0.6,
+        "MAX_HEALTH": 7,
+        "HP_REGEN": 0.7
       }
     },
     "NW_W3_3": {
@@ -264,8 +219,8 @@
         "light"
       ],
       "values": {
-        "CRITICAL_RATE": 1.5,
-        "CRITICAL_DAMAGE": 2
+        "CRITICAL_RATE": 1.4,
+        "CRITICAL_DAMAGE": 1.9
       }
     },
     "NW_W4_3": {
@@ -277,8 +232,8 @@
         "light"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 0.8,
-        "MAX_ENERGY": 4
+        "SKILL_DAMAGE_INCREASE": 0.5,
+        "MAX_ENERGY": 3
       }
     },
     "NW_W5_3": {
@@ -303,8 +258,8 @@
         "light"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 0.6,
-        "MP_REGEN": 1
+        "SKILL_DAMAGE_INCREASE": 0.5,
+        "MP_REGEN": 1.3
       }
     },
     "NW_O14": {
@@ -317,7 +272,7 @@
       ],
       "values": {
         "CRITICAL_RATE": 1,
-        "ACCURACY": 1
+        "ACCURACY": 0.6
       }
     },
     "NW_O21": {
@@ -329,7 +284,7 @@
         "light"
       ],
       "values": {
-        "CRITICAL_DAMAGE": 2,
+        "CRITICAL_DAMAGE": 1.9,
         "MAX_MANA": 5
       }
     },
@@ -342,8 +297,8 @@
         "light"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 1.9,
-        "MELEE_DEFENSE_PENETRATION_RATE": 0.3,
+        "SKILL_DAMAGE_INCREASE": 1.3,
+        "MELEE_DEFENSE_PENETRATION_RATE": 0.2,
         "DEFENSE": -2
       }
     },
@@ -356,9 +311,9 @@
         "light"
       ],
       "values": {
-        "CRITICAL_RATE": 3,
-        "CRITICAL_DAMAGE": 3,
-        "MAX_HEALTH": -10
+        "CRITICAL_RATE": 2.8,
+        "CRITICAL_DAMAGE": 2.9,
+        "MAX_HEALTH": -8
       }
     },
     "NW_GL": {
@@ -370,8 +325,8 @@
         "light"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 0.8,
-        "MAX_MANA": 4
+        "SKILL_DAMAGE_INCREASE": 0.5,
+        "MAX_MANA": 5
       }
     },
     "NW_GH": {
@@ -442,8 +397,9 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 1,
-        "MAX_ENERGY": 3
+        "SHIELD_BREAK": 0.92,
+        "MAX_ENERGY": 3,
+        "MP_REGEN": 1.5
       }
     },
     "NE_I19": {
@@ -455,7 +411,7 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 1.5,
+        "SHIELD_BREAK": 1.39,
         "STRENGTH": 1
       }
     },
@@ -468,8 +424,8 @@
         "shield"
       ],
       "values": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.8,
-        "SHIELD_BREAK": 0.5
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
+        "SHIELD_BREAK": 0.46
       }
     },
     "NE_W2_3": {
@@ -481,7 +437,7 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 1,
+        "SHIELD_BREAK": 0.92,
         "KNOCKBACK_RESISTANCE": 1
       }
     },
@@ -494,7 +450,7 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 0.8,
+        "SHIELD_BREAK": 0.74,
         "AGILITY": 1
       }
     },
@@ -507,8 +463,8 @@
         "shield"
       ],
       "values": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.7,
-        "ACCURACY": 1
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
+        "ACCURACY": 0.5
       }
     },
     "NE_W5_3": {
@@ -520,7 +476,7 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 0.7,
+        "SHIELD_BREAK": 0.64,
         "ENERGY_REGEN": 1
       }
     },
@@ -546,8 +502,9 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 0.9,
-        "MAX_HEALTH": 5
+        "SHIELD_BREAK": 0.83,
+        "MAX_HEALTH": 7,
+        "HP_REGEN": 0.7
       }
     },
     "NE_O21": {
@@ -559,8 +516,8 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 0.6,
-        "STRENGTH": 2
+        "SHIELD_BREAK": 0.55,
+        "STRENGTH": 1
       }
     },
     "NE_K1": {
@@ -572,8 +529,8 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 1.8,
-        "KNOCKBACK_RESISTANCE": 2,
+        "SHIELD_BREAK": 1.67,
+        "KNOCKBACK_RESISTANCE": 1.6,
         "MAX_SHIELD": -8
       }
     },
@@ -586,8 +543,8 @@
         "shield"
       ],
       "values": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 2,
-        "SHIELD_BREAK": 0.8,
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 1.3,
+        "SHIELD_BREAK": 0.74,
         "DEFENSE": -2
       }
     },
@@ -600,8 +557,8 @@
         "shield"
       ],
       "values": {
-        "SHIELD_BREAK": 0.4,
-        "MAX_MANA": 8
+        "SHIELD_BREAK": 0.37,
+        "MAX_MANA": 9
       }
     },
     "NE_GH": {
@@ -613,8 +570,8 @@
         "shield"
       ],
       "values": {
-        "KNOCKBACK_RESISTANCE": 2,
-        "MAX_ENERGY": 4
+        "KNOCKBACK_RESISTANCE": 1.6,
+        "MAX_ENERGY": 3
       }
     },
     "sh": {
@@ -671,7 +628,8 @@
       ],
       "values": {
         "SUPPORT_POWER": 2,
-        "MAX_MANA": 5
+        "MAX_MANA": 5,
+        "ACCURACY": 0.8
       }
     },
     "SW_I19": {
@@ -697,7 +655,7 @@
       ],
       "values": {
         "HEALING_INCREASE": 1,
-        "MP_REGEN": 1
+        "MP_REGEN": 1.3
       }
     },
     "SW_W2_3": {
@@ -748,7 +706,7 @@
         "light"
       ],
       "values": {
-        "MAX_MANA": 6,
+        "MAX_MANA": 5,
         "MAX_SHIELD": 2
       }
     },
@@ -788,7 +746,8 @@
       ],
       "values": {
         "HEALING_INCREASE": 1.2,
-        "MAX_HEALTH": 6
+        "MAX_HEALTH": 7,
+        "HP_REGEN": 0.7
       }
     },
     "SW_K1": {
@@ -800,7 +759,7 @@
         "light"
       ],
       "values": {
-        "SUPPORT_POWER": 5,
+        "SUPPORT_POWER": 3,
         "MAX_SHIELD": 5,
         "ATTACK": -2
       }
@@ -814,9 +773,9 @@
         "light"
       ],
       "values": {
-        "HEALING_INCREASE": 2,
+        "HEALING_INCREASE": 1.8,
         "MAX_SHIELD": 3,
-        "MAX_HEALTH": -12
+        "MAX_HEALTH": -9
       }
     },
     "SW_GL": {
@@ -829,7 +788,7 @@
       ],
       "values": {
         "SUPPORT_POWER": 3,
-        "MAX_MANA": 4
+        "MAX_MANA": 5
       }
     },
     "SW_GH": {
@@ -842,7 +801,7 @@
       ],
       "values": {
         "MAX_SHIELD": 3,
-        "SHIELD_RECHARGE_REDUCTION": 0.5
+        "SHIELD_RECHARGE_REDUCTION": 0.4
       }
     },
     "red": {
@@ -866,7 +825,7 @@
       ],
       "values": {
         "DAMAGE_REDUCTION_RATE": 0.3,
-        "MAX_HEALTH": 6
+        "MAX_HEALTH": 5
       }
     },
     "SE_I19": {
@@ -878,7 +837,7 @@
         "defense"
       ],
       "values": {
-        "KNOCKBACK_RESISTANCE": 1,
+        "KNOCKBACK_RESISTANCE": 1.1,
         "DEFENSE": 1
       }
     },
@@ -892,7 +851,7 @@
       ],
       "values": {
         "HEALING_INCREASE": 0.8,
-        "MP_REGEN": 1
+        "MP_REGEN": 1.3
       }
     },
     "SE_W2_3": {
@@ -931,7 +890,7 @@
       ],
       "values": {
         "HEALING_INCREASE": 1,
-        "HP_REGEN": 0.5
+        "HP_REGEN": 0.6
       }
     },
     "SE_W5_3": {
@@ -944,7 +903,7 @@
       ],
       "values": {
         "KNOCKBACK_RESISTANCE": 1,
-        "MAX_ENERGY": 7
+        "MAX_ENERGY": 6
       }
     },
     "SE_O7": {
@@ -957,7 +916,7 @@
       ],
       "values": {
         "DAMAGE_REDUCTION_RATE": 0.4,
-        "ACCURACY": 1
+        "ACCURACY": 0.5
       }
     },
     "SE_O14": {
@@ -969,8 +928,8 @@
         "defense"
       ],
       "values": {
-        "KNOCKBACK_RESISTANCE": 2,
-        "MAX_HEALTH": 4
+        "KNOCKBACK_RESISTANCE": 1.6,
+        "MAX_HEALTH": 5
       }
     },
     "SE_O21": {
@@ -995,9 +954,9 @@
         "defense"
       ],
       "values": {
-        "DAMAGE_REDUCTION_RATE": 1.1,
-        "KNOCKBACK_RESISTANCE": 0.8,
-        "SKILL_DAMAGE_INCREASE": -2
+        "DAMAGE_REDUCTION_RATE": 1,
+        "KNOCKBACK_RESISTANCE": 1,
+        "SKILL_DAMAGE_INCREASE": -1.4
       }
     },
     "SE_K2": {
@@ -1009,9 +968,9 @@
         "defense"
       ],
       "values": {
-        "HEALING_INCREASE": 2,
-        "MAX_HEALTH": 12,
-        "AGILITY": -3
+        "HEALING_INCREASE": 1.8,
+        "MAX_HEALTH": 6,
+        "AGILITY": -1
       }
     },
     "SE_GL": {
@@ -1023,8 +982,8 @@
         "defense"
       ],
       "values": {
-        "KNOCKBACK_RESISTANCE": 1.5,
-        "MAX_MANA": 7
+        "KNOCKBACK_RESISTANCE": 1.2,
+        "MAX_MANA": 8
       }
     },
     "SE_GH": {
@@ -1085,6 +1044,105 @@
       "values": {
         "BUFF_DURATION_INCREASE": 0.4
       }
+    },
+    "strength_1": {
+      "name": "&dパワー",
+      "icon": "BLAZE_POWDER",
+      "tags": [
+        "status",
+        "primary",
+        "strength",
+        "ember"
+      ],
+      "values": {
+        "STRENGTH": 1
+      }
+    },
+    "agility_1": {
+      "name": "&dアジリティ",
+      "icon": "FEATHER",
+      "tags": [
+        "status",
+        "primary",
+        "agility",
+        "wind"
+      ],
+      "values": {
+        "AGILITY": 1
+      }
+    },
+    "vitality_1": {
+      "name": "&dタフネス",
+      "icon": "OAK_SAPLING",
+      "tags": [
+        "status",
+        "primary",
+        "durability"
+      ],
+      "values": {
+        "VITALITY": 1
+      }
+    },
+    "max_energy_5": {
+      "name": "&dエナジーII",
+      "icon": "ENDER_PEARL",
+      "tags": [
+        "status",
+        "resource",
+        "energy"
+      ],
+      "values": {
+        "MAX_ENERGY": 5
+      }
+    },
+    "max_energy_3": {
+      "name": "&dエナジー",
+      "icon": "STRING",
+      "tags": [
+        "status",
+        "resource",
+        "energy"
+      ],
+      "values": {
+        "MAX_ENERGY": 3
+      }
+    },
+    "shield_break_0p25": {
+      "name": "&bシールドブレイク",
+      "icon": "PRISMARINE_CRYSTALS",
+      "tags": [
+        "status",
+        "offense",
+        "shield"
+      ],
+      "values": {
+        "SHIELD_BREAK": 0.25
+      }
+    },
+    "max_mana_10": {
+      "name": "&dマナII",
+      "icon": "AMETHYST_SHARD",
+      "tags": [
+        "status",
+        "resource",
+        "mana",
+        "azure"
+      ],
+      "values": {
+        "MAX_MANA": 10
+      }
+    },
+    "max_shield_2": {
+      "name": "&bシールド",
+      "icon": "IRON_INGOT",
+      "tags": [
+        "status",
+        "defense",
+        "shield"
+      ],
+      "values": {
+        "MAX_SHIELD": 2
+      }
     }
   },
   "quadrants": {
@@ -1097,8 +1155,8 @@
         "I0": "mp5",
         "I1": "skill",
         "I2": "skill",
-        "I3": "str",
-        "I4": "agi",
+        "I3": "strength_1",
+        "I4": "agility_1",
         "I5": "NW_I5",
         "I6": "en",
         "I7": "pen",
@@ -1109,7 +1167,7 @@
         "I12": "crit",
         "I13": "def",
         "I14": "hr",
-        "I15": "vit",
+        "I15": "vitality_1",
         "I16": "mp5",
         "I17": "atk",
         "I18": "cd",
@@ -1118,8 +1176,8 @@
         "I21": "mp5",
         "I22": "mp5",
         "I23": "skill",
-        "I24": "str",
-        "O0": "agi",
+        "I24": "strength_1",
+        "O0": "agility_1",
         "O1": "en",
         "O2": "pen",
         "O3": "mp5",
@@ -1130,9 +1188,9 @@
         "O8": "mp5",
         "O9": "mp5",
         "O10": "skill",
-        "O11": "str",
+        "O11": "strength_1",
         "O12": "mp5",
-        "O13": "agi",
+        "O13": "agility_1",
         "O14": "NW_O14",
         "O15": "en",
         "O16": "pen",
@@ -1141,81 +1199,81 @@
         "O19": "def",
         "O20": "hr",
         "O21": "NW_O21",
-        "O22": "vit",
-        "O23": "mp",
+        "O22": "vitality_1",
+        "O23": "mp5",
         "O24": "mdef",
         "O25": "mr",
         "O26": "mp5",
         "O27": "mp5",
         "O28": "skill",
-        "W1_0": "str",
-        "W1_1": "agi",
+        "W1_0": "strength_1",
+        "W1_1": "agility_1",
         "W1_2": "atk",
         "W1_3": "NW_W1_3",
         "W1_4": "cd",
-        "W1_5": "en",
+        "W1_5": "max_energy_5",
         "S1": "er",
         "B1": "hp5",
-        "C1": "mp",
+        "C1": "mp5",
         "W2_0": "pen",
         "W2_1": "hp5",
         "W2_2": "hp5",
         "W2_3": "NW_W2_3",
         "W2_4": "skill",
-        "W2_5": "str",
+        "W2_5": "strength_1",
         "S2": "mdef",
         "B2": "mr",
-        "C2": "mp",
+        "C2": "mp5",
         "W3_0": "acc",
         "W3_1": "crit",
         "W3_2": "def",
         "W3_3": "NW_W3_3",
-        "W3_4": "hr",
-        "W3_5": "vit",
-        "S3": "agi",
-        "B3": "en",
+        "W3_4": "mp5",
+        "W3_5": "vitality_1",
+        "S3": "agility_1",
+        "B3": "max_energy_5",
         "C3": "pen",
-        "W4_0": "mp",
+        "W4_0": "mp5",
         "W4_1": "hp5",
         "W4_2": "hp5",
         "W4_3": "NW_W4_3",
         "W4_4": "skill",
-        "W4_5": "str",
-        "S4": "hp5",
+        "W4_5": "strength_1",
+        "S4": "mp5",
         "B4": "mdef",
-        "C4": "mr",
-        "W5_0": "mp",
-        "W5_1": "agi",
-        "W5_2": "en",
+        "C4": "mp5",
+        "W5_0": "mp5",
+        "W5_1": "agility_1",
+        "W5_2": "max_energy_3",
         "W5_3": "NW_W5_3",
         "W5_4": "pen",
         "W5_5": "slash",
         "S5": "slash",
-        "B5": "skill",
-        "C5": "str",
+        "B5": "mp5",
+        "C5": "strength_1",
         "V1_0": "atk",
         "V1_1": "cd",
-        "V1_2": "er",
-        "V1_3": "mp",
-        "V1_4": "acc",
+        "V1_2": "mp5",
+        "V1_3": "mp5",
+        "V1_4": "mp5",
         "V1_5": "crit",
-        "VB1": "def",
-        "VC1": "hr",
-        "V2_0": "vit",
-        "V2_1": "hp",
-        "V2_2": "mdef",
-        "V2_3": "mr",
-        "V2_4": "agi",
-        "V2_5": "en",
+        "VB1": "mp5",
+        "VC1": "max_energy_3",
+        "V2_0": "vitality_1",
+        "V2_1": "mp5",
+        "V2_2": "max_energy_3",
+        "V2_3": "mp5",
+        "V2_4": "agility_1",
+        "V2_5": "max_energy_3",
         "VB2": "pen",
         "VC2": "cd",
         "GL1": "crit",
         "GL": "NW_GL",
-        "GH1": "skill",
+        "GH1": "max_energy_3",
         "GH": "NW_GH",
-        "K1A": "str",
+        "K1A": "mp5",
         "K1": "NW_K1",
-        "K2A": "mp",
+        "K2A": "mp5",
         "K2": "NW_K2"
       },
       "skills": {
@@ -1262,8 +1320,8 @@
         "I0": "mp5",
         "I1": "brk",
         "I2": "mp5",
-        "I3": "str",
-        "I4": "agi",
+        "I3": "strength_1",
+        "I4": "agility_1",
         "I5": "NE_I5",
         "I6": "en",
         "I7": "mdef",
@@ -1274,7 +1332,7 @@
         "I12": "def",
         "I13": "hr",
         "I14": "kb",
-        "I15": "vit",
+        "I15": "vitality_1",
         "I16": "brk",
         "I17": "mp5",
         "I18": "atk",
@@ -1284,8 +1342,8 @@
         "I22": "mp5",
         "I23": "kb",
         "I24": "mp5",
-        "O0": "str",
-        "O1": "agi",
+        "O0": "strength_1",
+        "O1": "agility_1",
         "O2": "en",
         "O3": "brk",
         "O4": "mp5",
@@ -1296,91 +1354,91 @@
         "O9": "hp5",
         "O10": "mp5",
         "O11": "mp5",
-        "O12": "str",
+        "O12": "strength_1",
         "O13": "brk",
         "O14": "NE_O14",
         "O15": "mp5",
-        "O16": "agi",
+        "O16": "agility_1",
         "O17": "en",
         "O18": "acc",
         "O19": "def",
         "O20": "hr",
         "O21": "NE_O21",
         "O22": "kb",
-        "O23": "vit",
-        "O24": "brk",
-        "O25": "mp",
+        "O23": "vitality_1",
+        "O24": "shield_break_0p25",
+        "O25": "max_mana_10",
         "O26": "mdef",
         "O27": "mr",
         "O28": "mp5",
         "W1_0": "mp5",
-        "W1_1": "str",
-        "W1_2": "agi",
+        "W1_1": "strength_1",
+        "W1_2": "agility_1",
         "W1_3": "NE_W1_3",
         "W1_4": "atk",
-        "W1_5": "brk",
-        "S1": "en",
+        "W1_5": "shield_break_0p25",
+        "S1": "max_energy_5",
         "B1": "er",
         "C1": "hp5",
-        "W2_0": "mp",
+        "W2_0": "mp5",
         "W2_1": "normal",
         "W2_2": "hp5",
         "W2_3": "NE_W2_3",
         "W2_4": "hp5",
-        "W2_5": "str",
+        "W2_5": "strength_1",
         "S2": "mdef",
-        "B2": "mr",
-        "C2": "brk",
-        "W3_0": "mp",
+        "B2": "mp5",
+        "C2": "shield_break_0p25",
+        "W3_0": "mp5",
         "W3_1": "acc",
         "W3_2": "def",
         "W3_3": "NE_W3_3",
-        "W3_4": "hr",
-        "W3_5": "kb",
-        "S3": "vit",
-        "B3": "agi",
-        "C3": "en",
-        "W4_0": "brk",
-        "W4_1": "mp",
+        "W3_4": "mp5",
+        "W3_5": "mp5",
+        "S3": "vitality_1",
+        "B3": "agility_1",
+        "C3": "max_energy_5",
+        "W4_0": "shield_break_0p25",
+        "W4_1": "mp5",
         "W4_2": "hp5",
         "W4_3": "NE_W4_3",
         "W4_4": "hp5",
-        "W4_5": "str",
-        "S4": "hp5",
+        "W4_5": "strength_1",
+        "S4": "mp5",
         "B4": "mdef",
         "C4": "melee",
-        "W5_0": "mr",
-        "W5_1": "brk",
-        "W5_2": "mp",
+        "W5_0": "mp5",
+        "W5_1": "shield_break_0p25",
+        "W5_2": "mp5",
         "W5_3": "NE_W5_3",
-        "W5_4": "agi",
-        "W5_5": "en",
+        "W5_4": "agility_1",
+        "W5_5": "max_energy_3",
         "S5": "slash",
         "B5": "slash",
-        "C5": "str",
+        "C5": "strength_1",
         "V1_0": "atk",
-        "V1_1": "er",
+        "V1_1": "shield_break_0p25",
         "V1_2": "normal",
-        "V1_3": "brk",
-        "V1_4": "mp",
-        "V1_5": "acc",
-        "VB1": "def",
-        "VC1": "hr",
-        "V2_0": "kb",
-        "V2_1": "vit",
-        "V2_2": "hp",
-        "V2_3": "mdef",
-        "V2_4": "mr",
-        "V2_5": "agi",
-        "VB2": "en",
-        "VC2": "normal",
-        "GL1": "normal",
+        "V1_3": "shield_break_0p25",
+        "V1_4": "mp5",
+        "V1_5": "mp5",
+        "VB1": "shield_break_0p25",
+        "VC1": "max_energy_3",
+        "V2_0": "mp5",
+        "V2_1": "vitality_1",
+        "V2_2": "shield_break_0p25",
+        "V2_3": "max_energy_3",
+        "V2_4": "mp5",
+        "V2_5": "shield_break_0p25",
+        "VB2": "max_energy_3",
+        "VC2": "max_energy_3",
+        "GL1": "mp5",
         "GL": "NE_GL",
-        "GH1": "str",
+        "GH1": "shield_break_0p25",
         "GH": "NE_GH",
-        "K1A": "brk",
+        "K1A": "shield_break_0p25",
         "K1": "NE_K1",
-        "K2A": "mp",
+        "K2A": "mp5",
         "K2": "NE_K2"
       },
       "skills": {
@@ -1427,8 +1485,8 @@
         "I0": "mp5",
         "I1": "sup",
         "I2": "mp5",
-        "I3": "str",
-        "I4": "agi",
+        "I3": "strength_1",
+        "I4": "agility_1",
         "I5": "SW_I5",
         "I6": "en",
         "I7": "mdef",
@@ -1439,7 +1497,7 @@
         "I12": "def",
         "I13": "hr",
         "I14": "recharge",
-        "I15": "vit",
+        "I15": "vitality_1",
         "I16": "mp5",
         "I17": "atk",
         "I18": "er",
@@ -1448,8 +1506,8 @@
         "I21": "mp5",
         "I22": "mp5",
         "I23": "heal",
-        "I24": "str",
-        "O0": "agi",
+        "I24": "strength_1",
+        "O0": "agility_1",
         "O1": "en",
         "O2": "mp5",
         "O3": "heal",
@@ -1461,17 +1519,17 @@
         "O9": "hp5",
         "O10": "mp5",
         "O11": "mp5",
-        "O12": "str",
+        "O12": "strength_1",
         "O13": "mp5",
         "O14": "SW_O14",
-        "O15": "agi",
+        "O15": "agility_1",
         "O16": "en",
-        "O17": "acc",
+        "O17": "mp5",
         "O18": "def",
         "O19": "hr",
         "O20": "recharge",
         "O21": "SW_O21",
-        "O22": "vit",
+        "O22": "vitality_1",
         "O23": "sh",
         "O24": "mp",
         "O25": "mdef",
@@ -1479,73 +1537,73 @@
         "O27": "sup",
         "O28": "mp5",
         "W1_0": "mp5",
-        "W1_1": "str",
-        "W1_2": "agi",
+        "W1_1": "strength_1",
+        "W1_2": "agility_1",
         "W1_3": "SW_W1_3",
         "W1_4": "atk",
         "W1_5": "en",
         "S1": "er",
         "B1": "hp5",
-        "C1": "mp",
+        "C1": "mp5",
         "W2_0": "sh",
         "W2_1": "hp5",
         "W2_2": "hp5",
         "W2_3": "SW_W2_3",
-        "W2_4": "str",
+        "W2_4": "strength_1",
         "W2_5": "mdef",
         "S2": "mr",
         "B2": "sup",
-        "C2": "mp",
-        "W3_0": "sh",
-        "W3_1": "acc",
+        "C2": "mp5",
+        "W3_0": "max_shield_2",
+        "W3_1": "mp5",
         "W3_2": "def",
         "W3_3": "SW_W3_3",
-        "W3_4": "hr",
+        "W3_4": "mp5",
         "W3_5": "recharge",
-        "S3": "vit",
-        "B3": "agi",
-        "C3": "en",
-        "W4_0": "mp",
+        "S3": "vitality_1",
+        "B3": "agility_1",
+        "C3": "max_energy_5",
+        "W4_0": "mp5",
         "W4_1": "hp5",
         "W4_2": "hp5",
         "W4_3": "SW_W4_3",
-        "W4_4": "str",
-        "W4_5": "hp5",
-        "S4": "sh",
+        "W4_4": "strength_1",
+        "W4_5": "mp5",
+        "S4": "max_shield_2",
         "B4": "heal",
         "C4": "mdef",
-        "W5_0": "mr",
+        "W5_0": "mp5",
         "W5_1": "sup",
-        "W5_2": "mp",
+        "W5_2": "mp5",
         "W5_3": "SW_W5_3",
-        "W5_4": "agi",
-        "W5_5": "en",
+        "W5_4": "agility_1",
+        "W5_5": "max_energy_3",
         "S5": "sup",
         "B5": "sup",
-        "C5": "str",
+        "C5": "strength_1",
         "V1_0": "atk",
-        "V1_1": "er",
-        "V1_2": "sh",
-        "V1_3": "mp",
-        "V1_4": "acc",
-        "V1_5": "def",
-        "VB1": "hr",
+        "V1_1": "mp5",
+        "V1_2": "max_shield_2",
+        "V1_3": "mp5",
+        "V1_4": "max_shield_2",
+        "V1_5": "max_energy_3",
+        "VB1": "mp5",
         "VC1": "recharge",
-        "V2_0": "vit",
-        "V2_1": "hp",
-        "V2_2": "mdef",
-        "V2_3": "mr",
-        "V2_4": "sup",
-        "V2_5": "agi",
-        "VB2": "en",
+        "V2_0": "vitality_1",
+        "V2_1": "max_shield_2",
+        "V2_2": "max_energy_3",
+        "V2_3": "mp5",
+        "V2_4": "max_shield_2",
+        "V2_5": "agility_1",
+        "VB2": "max_energy_3",
         "VC2": "heal",
         "GL1": "buff",
         "GL": "SW_GL",
-        "GH1": "str",
+        "GH1": "strength_1",
         "GH": "SW_GH",
-        "K1A": "sh",
+        "K1A": "max_shield_2",
         "K1": "SW_K1",
-        "K2A": "mp",
+        "K2A": "mp5",
         "K2": "SW_K2"
       },
       "skills": {
@@ -1591,8 +1649,8 @@
         "EH": "mp5",
         "I0": "mp5",
         "I1": "kb",
-        "I2": "str",
-        "I3": "agi",
+        "I2": "strength_1",
+        "I3": "agility_1",
         "I4": "en",
         "I5": "SE_I5",
         "I6": "kb",
@@ -1605,7 +1663,7 @@
         "I13": "acc",
         "I14": "hr",
         "I15": "hp5",
-        "I16": "vit",
+        "I16": "vitality_1",
         "I17": "mp5",
         "I18": "atk",
         "I19": "SE_I19",
@@ -1614,8 +1672,8 @@
         "I22": "mp5",
         "I23": "red",
         "I24": "mp5",
-        "O0": "str",
-        "O1": "agi",
+        "O0": "strength_1",
+        "O1": "agility_1",
         "O2": "en",
         "O3": "mp5",
         "O4": "kb",
@@ -1627,90 +1685,90 @@
         "O10": "hp5",
         "O11": "mp5",
         "O12": "mp5",
-        "O13": "str",
+        "O13": "strength_1",
         "O14": "SE_O14",
         "O15": "mp5",
-        "O16": "agi",
-        "O17": "en",
+        "O16": "agility_1",
+        "O17": "max_energy_5",
         "O18": "acc",
         "O19": "hr",
         "O20": "melee",
         "O21": "SE_O21",
-        "O22": "vit",
-        "O23": "mp",
+        "O22": "vitality_1",
+        "O23": "mp5",
         "O24": "kb",
         "O25": "mdef",
         "O26": "mr",
         "O27": "red",
         "O28": "mp5",
         "W1_0": "mp5",
-        "W1_1": "str",
-        "W1_2": "agi",
+        "W1_1": "strength_1",
+        "W1_2": "agility_1",
         "W1_3": "SE_W1_3",
         "W1_4": "atk",
         "W1_5": "def",
-        "S1": "en",
+        "S1": "max_energy_5",
         "B1": "er",
         "C1": "heal",
         "W2_0": "hp5",
-        "W2_1": "mp",
+        "W2_1": "mp5",
         "W2_2": "hp5",
         "W2_3": "SE_W2_3",
         "W2_4": "hp5",
-        "W2_5": "str",
-        "S2": "kb",
+        "W2_5": "strength_1",
+        "S2": "mp5",
         "B2": "mdef",
         "C2": "mr",
         "W3_0": "red",
-        "W3_1": "mp",
+        "W3_1": "mp5",
         "W3_2": "acc",
         "W3_3": "SE_W3_3",
         "W3_4": "hr",
         "W3_5": "melee",
-        "S3": "vit",
-        "B3": "agi",
-        "C3": "en",
-        "W4_0": "mp",
+        "S3": "vitality_1",
+        "B3": "agility_1",
+        "C3": "max_energy_5",
+        "W4_0": "mp5",
         "W4_1": "hp5",
         "W4_2": "hp5",
         "W4_3": "SE_W4_3",
-        "W4_4": "str",
+        "W4_4": "strength_1",
         "W4_5": "heal",
         "S4": "hp5",
-        "B4": "kb",
-        "C4": "mdef",
-        "W5_0": "mr",
+        "B4": "mp5",
+        "C4": "mp5",
+        "W5_0": "mp5",
         "W5_1": "red",
-        "W5_2": "mp",
+        "W5_2": "mp5",
         "W5_3": "SE_W5_3",
-        "W5_4": "agi",
-        "W5_5": "en",
+        "W5_4": "agility_1",
+        "W5_5": "max_energy_3",
         "S5": "heal",
         "B5": "buff",
-        "C5": "str",
+        "C5": "strength_1",
         "V1_0": "atk",
-        "V1_1": "def",
-        "V1_2": "er",
-        "V1_3": "mp",
-        "V1_4": "acc",
-        "V1_5": "hr",
+        "V1_1": "mp5",
+        "V1_2": "mp5",
+        "V1_3": "mp5",
+        "V1_4": "max_energy_3",
+        "V1_5": "mp5",
         "VB1": "melee",
-        "VC1": "vit",
+        "VC1": "max_energy_3",
         "V2_0": "heal",
-        "V2_1": "hp",
-        "V2_2": "kb",
-        "V2_3": "mdef",
-        "V2_4": "mr",
+        "V2_1": "mp5",
+        "V2_2": "max_energy_3",
+        "V2_3": "mp5",
+        "V2_4": "max_energy_3",
         "V2_5": "red",
-        "VB2": "agi",
-        "VC2": "en",
+        "VB2": "agility_1",
+        "VC2": "max_energy_3",
         "GL1": "hp5",
         "GL": "SE_GL",
-        "GH1": "hp5",
+        "GH1": "mp5",
         "GH": "SE_GH",
-        "K1A": "str",
+        "K1A": "strength_1",
         "K1": "SE_K1",
-        "K2A": "mp",
+        "K2A": "mp5",
         "K2": "SE_K2"
       },
       "skills": {

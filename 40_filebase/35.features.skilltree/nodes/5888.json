@@ -23,6 +23,12 @@
       "status": "MAGIC_ATTACK",
       "modifierType": "FLAT",
       "value": 1
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
+      "value": 0.7
     }
   ],
   "unlockCondition": {

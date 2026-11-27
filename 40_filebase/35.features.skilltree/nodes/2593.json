@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2593",
-  "name": "&dアタック",
-  "icon": "IRON_SWORD",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
-    "offense"
+    "resource",
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 5
     }
   ],
   "unlockCondition": {

@@ -17,13 +17,13 @@
       "type": "status",
       "status": "FIRE_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.3
+      "value": 0.2
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 5
     }
   ],
   "unlockCondition": {

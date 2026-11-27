@@ -23,6 +23,12 @@
       "status": "FIRE_PENETRATION",
       "modifierType": "FLAT",
       "value": 0.2
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
+      "value": 0.7
     }
   ],
   "unlockCondition": {

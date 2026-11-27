@@ -17,19 +17,19 @@
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.25
     },
     {
       "type": "status",
       "status": "SUPER_CRITICAL_DAMAGE",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 3.1
     },
     {
       "type": "status",
       "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": -2
+      "value": -1.9
     }
   ],
   "unlockCondition": {

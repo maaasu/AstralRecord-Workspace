@@ -16,13 +16,13 @@
       "type": "status",
       "status": "BUFF_DURATION_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 0.7
     },
     {
       "type": "status",
       "status": "HP_REGEN",
       "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.5
     }
   ],
   "unlockCondition": {

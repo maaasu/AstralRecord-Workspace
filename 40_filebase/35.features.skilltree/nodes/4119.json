@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4119",
-  "name": "&dアジリティII",
-  "icon": "FEATHER",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
-    "agility"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 3
     }
   ],
   "unlockCondition": {

@@ -23,6 +23,12 @@
       "status": "HEALING_INCREASE",
       "modifierType": "FLAT",
       "value": 0.6
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.8
     }
   ],
   "unlockCondition": {

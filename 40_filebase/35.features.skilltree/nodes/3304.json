@@ -2,11 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3304",
-  "name": "&dマナセーブ",
-  "icon": "INK_SAC",
+  "name": "&dクイックキャスト",
+  "icon": "WRITABLE_BOOK",
   "tags": [
     "status",
-    "resource",
+    "intelligence",
     "mana"
   ],
   "pointType": "CP",
@@ -14,7 +14,7 @@
   "effects": [
     {
       "type": "status",
-      "status": "MANA_COST_REDUCTION",
+      "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
       "value": 0.2
     }

@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3257",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&dサンダーピアス",
+  "icon": "COPPER_INGOT",
   "tags": [
     "status",
-    "resource",
-    "energy"
+    "offense",
+    "lightning"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "LIGHTNING_PENETRATION",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.1
     }
   ],
   "unlockCondition": {

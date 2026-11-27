@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3357",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dアイスピアス",
+  "icon": "PRISMARINE_SHARD",
   "tags": [
     "status",
     "offense",
-    "agility"
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "ICE_PENETRATION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.1
     }
   ],
   "unlockCondition": {

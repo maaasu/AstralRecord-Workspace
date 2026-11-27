@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2582",
-  "name": "&dアジリティ",
-  "icon": "FEATHER",
+  "name": "&dエイム",
+  "icon": "SPYGLASS",
   "tags": [
     "status",
-    "primary",
-    "agility",
-    "wind"
+    "offense",
+    "agility"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2929",
-  "name": "&bシールドブレイク",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&d射撃ピアス",
+  "icon": "SPECTRAL_ARROW",
   "tags": [
     "status",
-    "offense",
-    "shield"
+    "accuracy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SHIELD_BREAK",
+      "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 0.25
+      "value": 0.1
     }
   ],
   "unlockCondition": {

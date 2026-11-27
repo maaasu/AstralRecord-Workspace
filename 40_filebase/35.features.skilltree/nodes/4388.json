@@ -16,13 +16,19 @@
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.5
     },
     {
       "type": "status",
       "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
       "value": 1
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
+      "value": 0.7
     }
   ],
   "unlockCondition": {

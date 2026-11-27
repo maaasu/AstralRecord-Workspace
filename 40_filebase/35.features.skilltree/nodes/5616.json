@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5616",
-  "name": "&dスキルダメージ",
-  "icon": "BOOK",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
-    "offense",
-    "intelligence",
-    "astral"
+    "resource",
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SKILL_DAMAGE_INCREASE",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 5
     }
   ],
   "unlockCondition": {

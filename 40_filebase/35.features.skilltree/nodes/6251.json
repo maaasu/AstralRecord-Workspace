@@ -16,13 +16,13 @@
       "type": "status",
       "status": "BUFF_DURATION_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.6
     },
     {
       "type": "status",
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.5
     }
   ],
   "unlockCondition": {

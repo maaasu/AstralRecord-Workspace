@@ -17,7 +17,7 @@
       "type": "status",
       "status": "ICE_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.7
     },
     {
       "type": "status",

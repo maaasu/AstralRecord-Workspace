@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3741",
-  "name": "&dライフII",
-  "icon": "HEART_OF_THE_SEA",
+  "name": "&bシールド",
+  "icon": "IRON_INGOT",
   "tags": [
     "status",
-    "resource",
-    "health",
-    "starlight"
+    "defense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
+      "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 10
+      "value": 2
     }
   ],
   "unlockCondition": {

@@ -15,15 +15,15 @@
   "effects": [
     {
       "type": "status",
-      "status": "STRENGTH",
+      "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 1.6
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 10
+      "value": 9
     }
   ],
   "unlockCondition": {

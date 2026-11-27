@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2652",
-  "name": "&dテクニック",
-  "icon": "ARROW",
+  "name": "&dダメージカット",
+  "icon": "IRON_BLOCK",
   "tags": [
     "status",
-    "primary",
-    "dexterity"
+    "defense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEXTERITY",
+      "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2781",
-  "name": "&dタフネス",
-  "icon": "OAK_SAPLING",
+  "name": "&bシールド",
+  "icon": "IRON_INGOT",
   "tags": [
     "status",
-    "primary",
-    "durability"
+    "defense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 2
     }
   ],
   "unlockCondition": {

@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3620",
-  "name": "&dアジリティII",
-  "icon": "FEATHER",
+  "name": "&bシールドブレイク",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
-    "agility"
+    "offense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 0.25
     }
   ],
   "unlockCondition": {

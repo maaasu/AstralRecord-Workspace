@@ -2,22 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2661",
-  "name": "&dパワー",
-  "icon": "BLAZE_POWDER",
+  "name": "&dクリティカル",
+  "icon": "QUARTZ",
   "tags": [
     "status",
-    "primary",
-    "strength",
-    "ember"
+    "offense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "STRENGTH",
+      "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

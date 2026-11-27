@@ -16,13 +16,13 @@
       "type": "status",
       "status": "COOLDOWN_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.2
     },
     {
       "type": "status",
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.4
     }
   ],
   "unlockCondition": {

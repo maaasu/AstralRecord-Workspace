@@ -16,19 +16,19 @@
       "type": "status",
       "status": "ATTACK_SPEED",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 3
     },
     {
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.4
     },
     {
       "type": "status",
       "status": "DEFENSE",
       "modifierType": "FLAT",
-      "value": -3
+      "value": -2
     }
   ],
   "unlockCondition": {

@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2880",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dダメージカット",
+  "icon": "IRON_BLOCK",
   "tags": [
     "status",
-    "offense",
-    "agility"
+    "defense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

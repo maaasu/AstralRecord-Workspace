@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4122",
-  "name": "&dノーマルダメージ",
-  "icon": "STONE_SWORD",
+  "name": "&dエナジーII",
+  "icon": "ENDER_PEARL",
   "tags": [
     "status",
-    "offense",
-    "strength"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 5
     }
   ],
   "unlockCondition": {

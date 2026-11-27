@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2555",
-  "name": "&dガード",
-  "icon": "OBSIDIAN",
+  "name": "&bシールドブレイク",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
-    "defense",
-    "durability",
-    "stone"
+    "offense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEFENSE",
+      "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.25
     }
   ],
   "unlockCondition": {

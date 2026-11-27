@@ -23,7 +23,7 @@
       "type": "status",
       "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.5
     }
   ],
   "unlockCondition": {

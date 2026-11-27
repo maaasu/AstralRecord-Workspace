@@ -2,22 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2627",
-  "name": "&dアジリティ",
-  "icon": "FEATHER",
+  "name": "&dスキルダメージ",
+  "icon": "BOOK",
   "tags": [
     "status",
-    "primary",
-    "agility",
-    "wind"
+    "offense",
+    "intelligence",
+    "astral"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

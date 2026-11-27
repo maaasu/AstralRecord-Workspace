@@ -23,7 +23,7 @@
       "type": "status",
       "status": "SUPER_CRITICAL_DAMAGE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.2
     }
   ],
   "unlockCondition": {

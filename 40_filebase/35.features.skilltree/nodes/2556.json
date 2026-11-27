@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2556",
-  "name": "&dタフネス",
-  "icon": "OAK_SAPLING",
+  "name": "&dノーマルダメージ",
+  "icon": "STONE_SWORD",
   "tags": [
     "status",
-    "primary",
-    "durability"
+    "offense",
+    "strength"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

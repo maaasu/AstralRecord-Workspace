@@ -16,13 +16,13 @@
       "type": "status",
       "status": "FIRE_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 0.7
     },
     {
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 3
     }
   ],
   "unlockCondition": {

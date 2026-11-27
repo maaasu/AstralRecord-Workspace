@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5372",
-  "name": "&dテクニックII",
-  "icon": "SHEARS",
+  "name": "&dエナジーII",
+  "icon": "ENDER_PEARL",
   "tags": [
     "status",
-    "dexterity"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEXTERITY",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 5
     }
   ],
   "unlockCondition": {

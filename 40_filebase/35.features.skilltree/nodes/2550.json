@@ -17,19 +17,19 @@
       "type": "status",
       "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 0.9
     },
     {
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 0.54
     },
     {
       "type": "status",
       "status": "ATTACK_SPEED",
       "modifierType": "FLAT",
-      "value": -5
+      "value": -4
     }
   ],
   "unlockCondition": {

@@ -16,13 +16,13 @@
       "type": "status",
       "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 0.9
+      "value": 0.8
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 8
+      "value": 9
     }
   ],
   "unlockCondition": {

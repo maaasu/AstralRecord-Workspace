@@ -22,13 +22,13 @@
       "type": "status",
       "status": "CRITICAL_DAMAGE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.8
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -10
+      "value": -8
     }
   ],
   "unlockCondition": {

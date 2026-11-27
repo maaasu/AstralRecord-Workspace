@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4871",
-  "name": "&dアジリティII",
-  "icon": "FEATHER",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
-    "agility"
+    "resource",
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 5
     }
   ],
   "unlockCondition": {
