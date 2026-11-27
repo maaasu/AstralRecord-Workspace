@@ -46,7 +46,9 @@ public class SkillTreeCommand extends AstCommand {
                 return;
             }
             if (HELP_ARGUMENT.equalsIgnoreCase(args[0])) {
-                sendInfo(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_5878.getId()));
+                var config = service.publishedConfig();
+                sendInfo(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5878.getId(),
+                        config.initialPassivePoints(), config.initialClassPoints()));
                 return;
             }
         }

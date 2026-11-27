@@ -172,22 +172,30 @@ data class AstPlayer(
      */
     fun selectClass(newClassId: String) {
         classId = normalizeClassId(newClassId)
-        getClassProgress(classId)
+        if (findClassProgress(classId) == null) {
+            updateClassProgress(classId, 1, 0L)
+        }
     }
 
     /**
-     * 指定クラスの進行度を返します。未経験のクラスは Lv.1 / EXP 0 として登録します。
+     * 指定クラスの進行度を返します。未経験の場合は参照用に Lv.1 / EXP 0 を返し、登録は行いません。
      *
      * @param targetClassId 参照するクラス ID
      * @return クラス進行度
      */
     fun getClassProgress(targetClassId: String): ClassProgressModel {
         val normalized = normalizeClassId(targetClassId)
-        val existingKey = classProgressById.keys.firstOrNull { it.equals(normalized, ignoreCase = true) }
-        if (existingKey != null) {
-            return classProgressById.getValue(existingKey)
-        }
-        return ClassProgressModel(normalized).also { classProgressById[normalized] = it }
+        return findClassProgress(normalized) ?: ClassProgressModel(normalized)
+    }
+
+    /**
+     * 指定クラスの登録済み進行度を参照します。
+     * @param targetClassId 参照するクラス ID
+     * @return 登録済みの進行度。未開放なら null
+     */
+    fun findClassProgress(targetClassId: String): ClassProgressModel? {
+        val normalized = normalizeClassId(targetClassId)
+        return classProgressById.entries.firstOrNull { it.key.equals(normalized, ignoreCase = true) }?.value
     }
 
     /**

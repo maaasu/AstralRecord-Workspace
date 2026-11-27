@@ -45,6 +45,10 @@ skilltree:
     x: 1000
     y: 65
     z: 1000
+  # 全プレイヤーが最初から持つ PP
+  initialPassivePoints: 5
+  # 各クラスを初めて開放したときに持つ CP
+  initialClassPoints: 4
 
 boss:
   hubWorldId: "skyhaven_isle"
