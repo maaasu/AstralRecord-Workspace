@@ -5,6 +5,7 @@ import io.github.maaasu.astralRecord.feature.inventory.state.PlayerInventoryStat
 import io.github.maaasu.astralRecord.feature.inventory.state.PlayerInventoryStateRegistry;
 import io.github.maaasu.astralRecord.feature.mutation.model.PlayerStateAcknowledgementException;
 import io.github.maaasu.astralRecord.feature.mutation.model.PlayerStateOutcomeUnknownException;
+import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
@@ -443,7 +444,11 @@ class InventorySaveCoordinatorTest {
 
         var mutation = coordinator.executeCriticalMutation(accountId, () ->
             new InventorySaveCoordinator.CriticalMutation<>(changed.compareAndSet(false, true), () -> changed.set(false)));
-        executor.runAll();
+        try (MockedStatic<Logger> logger = mockStatic(Logger.class)) {
+            executor.runAll();
+            logger.verify(() -> Logger.debug(LogId.D_5260, accountId));
+            logger.verify(() -> Logger.warn(LogId.W_5255, accountId), never());
+        }
 
         assertTrue(mutation.join());
         assertTrue(changed.get());

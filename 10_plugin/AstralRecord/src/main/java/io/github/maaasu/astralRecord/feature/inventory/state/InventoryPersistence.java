@@ -315,6 +315,16 @@ public final class InventoryPersistence {
         }
     }
 
+    /**
+     * APIによる保存の確定応答を待っているスナップショットがあるかを返します。
+     *
+     * @param accountId 対象アカウントID
+     * @return 確定応答を待つスナップショットがあれば {@code true}
+     */
+    public boolean hasPendingSnapshot(@NotNull UUID accountId) {
+        return pendingSnapshots.containsKey(accountId);
+    }
+
     private boolean savePlayerState(PlayerInventoryState state, Map<UUID, List<InventoryEntryModel>> baselineTarget) {
         synchronized (snapshotSaveLocks.computeIfAbsent(state.getAccountId(), ignored -> new Object())) {
             return savePlayerStateLocked(state, baselineTarget);

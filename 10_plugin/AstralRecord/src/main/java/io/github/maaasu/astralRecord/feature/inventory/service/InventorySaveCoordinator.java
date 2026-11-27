@@ -623,9 +623,14 @@ public final class InventorySaveCoordinator {
                 throw new PlayerStateAcknowledgementException(
                     new IllegalStateException("Player state acknowledgement became blocked"));
             }
-            ensureExternalOperationWithinDeadline(accountId, deadlineNanos, "before external operation");
-            Logger.warn(LogId.W_5255, accountId);
-            waitForExternalSaveRetry(accountId, retryDelayMillis, deadlineNanos);
+            String phase = "処理前";
+            ensureExternalOperationWithinDeadline(accountId, deadlineNanos, phase);
+            if (persistence.hasPendingSnapshot(accountId)) {
+                Logger.warn(LogId.W_5255, accountId);
+            } else {
+                Logger.debug(LogId.D_5260, accountId);
+            }
+            waitForExternalSaveRetry(accountId, retryDelayMillis, deadlineNanos, phase);
             retryDelayMillis = Math.min(EXTERNAL_SAVE_RETRY_MAX_MILLIS, retryDelayMillis * 2L);
         }
     }
@@ -655,9 +660,14 @@ public final class InventorySaveCoordinator {
                     return;
                 }
             }
-            ensureExternalOperationWithinDeadline(accountId, deadlineNanos, "after external operation");
-            Logger.warn(LogId.W_5255, accountId);
-            waitForExternalSaveRetry(accountId, retryDelayMillis, deadlineNanos);
+            String phase = "処理後";
+            ensureExternalOperationWithinDeadline(accountId, deadlineNanos, phase);
+            if (saved) {
+                Logger.debug(LogId.D_5260, accountId);
+            } else {
+                Logger.warn(LogId.W_5255, accountId);
+            }
+            waitForExternalSaveRetry(accountId, retryDelayMillis, deadlineNanos, phase);
             retryDelayMillis = Math.min(EXTERNAL_SAVE_RETRY_MAX_MILLIS, retryDelayMillis * 2L);
         }
     }
@@ -672,18 +682,20 @@ public final class InventorySaveCoordinator {
         @NotNull String phase
     ) {
         if (System.nanoTime() >= deadlineNanos) {
-            throw new ExternalOperationTimeoutException(accountId, phase);
+            throw externalSaveTimedOut(accountId, phase);
         }
     }
 
+    /** 期限内で次の保存を待機し、期限に達した場合は処理段階を記録して打ち切ります。 */
     private static void waitForExternalSaveRetry(
         @NotNull UUID accountId,
         long delayMillis,
-        long deadlineNanos
+        long deadlineNanos,
+        @NotNull String phase
     ) {
         long remainingNanos = deadlineNanos - System.nanoTime();
         if (remainingNanos <= 0L) {
-            throw new ExternalOperationTimeoutException(accountId, "external save retry");
+            throw externalSaveTimedOut(accountId, phase);
         }
         long remainingMillis = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
         try {
@@ -695,6 +707,12 @@ public final class InventorySaveCoordinator {
                 interrupted
             );
         }
+    }
+
+    /** 保存再試行の期限切れを記録し、呼び出し元へ渡す例外を生成します。 */
+    private static ExternalOperationTimeoutException externalSaveTimedOut(@NotNull UUID accountId, @NotNull String phase) {
+        Logger.warn(LogId.W_5261, accountId, phase);
+        return new ExternalOperationTimeoutException(accountId, phase);
     }
 
     /** 外部操作の正本境界を保ったまま、保存再試行を打ち切る例外です。 */
