@@ -16,13 +16,13 @@
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 1.2
+      "value": 0.7
     },
     {
       "type": "status",
       "status": "INTELLIGENCE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

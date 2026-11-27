@@ -16,13 +16,13 @@
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 0.6
+      "value": 0.55
     },
     {
       "type": "status",
       "status": "STRENGTH",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

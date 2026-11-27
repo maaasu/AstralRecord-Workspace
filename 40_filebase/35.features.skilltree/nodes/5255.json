@@ -16,7 +16,7 @@
       "type": "status",
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 1.5
+      "value": 0.9
     },
     {
       "type": "status",
@@ -28,7 +28,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -10
+      "value": -8
     }
   ],
   "unlockCondition": {

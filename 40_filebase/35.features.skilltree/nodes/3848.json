@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3848",
-  "name": "&dマナリジェネ",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
     "resource",
-    "mana",
-    "azure"
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MP_REGEN",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 5
     }
   ],
   "unlockCondition": {

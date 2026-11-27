@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2647",
-  "name": "&dテクニック",
-  "icon": "ARROW",
+  "name": "&dアイスガード",
+  "icon": "ICE",
   "tags": [
     "status",
-    "primary",
-    "dexterity"
+    "defense",
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEXTERITY",
+      "status": "ICE_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

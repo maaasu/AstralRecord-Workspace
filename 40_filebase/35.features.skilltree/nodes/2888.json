@@ -2,19 +2,19 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2888",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dアイスガード",
+  "icon": "ICE",
   "tags": [
     "status",
-    "offense",
-    "agility"
+    "defense",
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "ICE_RESISTANCE",
       "modifierType": "FLAT",
       "value": 0.5
     }

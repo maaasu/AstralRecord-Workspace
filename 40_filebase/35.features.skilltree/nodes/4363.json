@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4363",
-  "name": "&dガード",
-  "icon": "OBSIDIAN",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
-    "defense",
-    "durability",
-    "stone"
+    "resource",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEFENSE",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 5
     }
   ],
   "unlockCondition": {

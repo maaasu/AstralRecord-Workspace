@@ -22,6 +22,12 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
+      "value": 0.5
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
       "value": 0.7
     }
   ],

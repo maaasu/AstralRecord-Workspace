@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2544",
-  "name": "&dアタック",
-  "icon": "IRON_SWORD",
+  "name": "&bシールドブレイク",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
-    "offense"
+    "offense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.25
     }
   ],
   "unlockCondition": {

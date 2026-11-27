@@ -16,7 +16,7 @@
       "type": "status",
       "status": "ATTACK_SPEED",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 2
     },
     {
       "type": "status",

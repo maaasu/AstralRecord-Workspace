@@ -2,8 +2,8 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2567",
-  "name": "&dエナジーII",
-  "icon": "ENDER_PEARL",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
     "resource",
@@ -16,7 +16,7 @@
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 3
     }
   ],
   "unlockCondition": {

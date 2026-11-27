@@ -16,13 +16,13 @@
       "type": "status",
       "status": "ATTACK_SPEED",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 3
     },
     {
       "type": "status",
       "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1.5
+      "value": 1
     },
     {
       "type": "status",

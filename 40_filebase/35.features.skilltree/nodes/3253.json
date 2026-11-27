@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3253",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&dサンダーピアス",
+  "icon": "COPPER_INGOT",
   "tags": [
     "status",
-    "resource",
-    "mana"
+    "offense",
+    "lightning"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "LIGHTNING_PENETRATION",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 0.1
     }
   ],
   "unlockCondition": {

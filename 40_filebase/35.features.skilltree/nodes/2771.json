@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2771",
-  "name": "&d超星クリティカル",
-  "icon": "AMETHYST_SHARD",
+  "name": "&dアイスガード",
+  "icon": "ICE",
   "tags": [
     "status",
-    "offense",
-    "astral"
+    "defense",
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SUPER_CRITICAL_RATE",
+      "status": "ICE_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 0.1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

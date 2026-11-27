@@ -17,19 +17,19 @@
       "type": "status",
       "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 1.5
     },
     {
       "type": "status",
       "status": "MELEE_DEFENSE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     },
     {
       "type": "status",
       "status": "AGILITY",
       "modifierType": "FLAT",
-      "value": -3
+      "value": -1
     }
   ],
   "unlockCondition": {

@@ -16,13 +16,13 @@
       "type": "status",
       "status": "LIGHTNING_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.6
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "ATTACK_SPEED",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 2
     }
   ],
   "unlockCondition": {

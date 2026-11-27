@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3178",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&dファイアダメージ",
+  "icon": "CHARCOAL",
   "tags": [
     "status",
-    "resource",
-    "mana"
+    "offense",
+    "fire"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "FIRE_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

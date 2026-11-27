@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3297",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dクイックキャスト",
+  "icon": "WRITABLE_BOOK",
   "tags": [
     "status",
-    "offense",
-    "agility"
+    "intelligence",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

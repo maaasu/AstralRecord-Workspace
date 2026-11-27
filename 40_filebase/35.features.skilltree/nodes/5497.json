@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5497",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
-    "offense",
-    "agility"
+    "resource",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 5
     }
   ],
   "unlockCondition": {

@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5121",
-  "name": "&dエナジーセーブII",
-  "icon": "HONEY_BOTTLE",
+  "name": "&dエナジーセーブ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
+    "resource",
     "energy"
   ],
   "pointType": "CP",
@@ -15,7 +16,7 @@
       "type": "status",
       "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

@@ -15,15 +15,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "MP_REGEN",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
-      "status": "CAST_TIME_REDUCTION",
-      "modifierType": "FLAT",
-      "value": 0.2
+      "value": 4
     }
   ],
   "unlockCondition": {

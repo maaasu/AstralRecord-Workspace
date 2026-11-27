@@ -22,7 +22,7 @@
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.5
     }
   ],
   "unlockCondition": {

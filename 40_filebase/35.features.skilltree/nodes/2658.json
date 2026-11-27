@@ -2,13 +2,12 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2658",
-  "name": "&dマナII",
-  "icon": "AMETHYST_SHARD",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
     "resource",
-    "mana",
-    "azure"
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
@@ -17,7 +16,7 @@
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 10
+      "value": 5
     }
   ],
   "unlockCondition": {

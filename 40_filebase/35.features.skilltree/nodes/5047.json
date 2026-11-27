@@ -16,13 +16,13 @@
       "type": "status",
       "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 0.7
     },
     {
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 4
     }
   ],
   "unlockCondition": {

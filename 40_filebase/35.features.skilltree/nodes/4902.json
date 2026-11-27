@@ -22,7 +22,13 @@
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 0.7
+    },
+    {
+      "type": "status",
+      "status": "MP_REGEN",
+      "modifierType": "FLAT",
+      "value": 1.6
     }
   ],
   "unlockCondition": {

@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3075",
-  "name": "&dタフネス",
-  "icon": "OAK_SAPLING",
+  "name": "&dエナジーセーブ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
-    "primary",
-    "durability"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

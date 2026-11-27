@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2957",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&d射撃ピアス",
+  "icon": "SPECTRAL_ARROW",
   "tags": [
     "status",
-    "resource",
-    "energy"
+    "accuracy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.1
     }
   ],
   "unlockCondition": {

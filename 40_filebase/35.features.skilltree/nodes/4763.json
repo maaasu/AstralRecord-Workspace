@@ -16,13 +16,19 @@
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 1.3
+      "value": 1
     },
     {
       "type": "status",
       "status": "RANGED_ATTACK",
       "modifierType": "FLAT",
       "value": 1
+    },
+    {
+      "type": "status",
+      "status": "MP_REGEN",
+      "modifierType": "FLAT",
+      "value": 1.5
     }
   ],
   "unlockCondition": {

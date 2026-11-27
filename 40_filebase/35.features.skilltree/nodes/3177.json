@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3177",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dファイアピアス",
+  "icon": "BLAZE_POWDER",
   "tags": [
     "status",
     "offense",
-    "agility"
+    "fire"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "FIRE_PENETRATION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.1
     }
   ],
   "unlockCondition": {

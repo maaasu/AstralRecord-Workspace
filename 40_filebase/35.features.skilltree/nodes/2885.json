@@ -29,7 +29,13 @@
       "type": "status",
       "status": "HP_REGEN",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.8
+    },
+    {
+      "type": "status",
+      "status": "MAX_MANA",
+      "modifierType": "FLAT",
+      "value": 7
     }
   ],
   "unlockCondition": {

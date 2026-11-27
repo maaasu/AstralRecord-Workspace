@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6311",
-  "name": "&dシールドII",
-  "icon": "SHIELD",
+  "name": "&bシールド",
+  "icon": "IRON_INGOT",
   "tags": [
     "status",
+    "defense",
     "shield"
   ],
   "pointType": "CP",
@@ -15,7 +16,7 @@
       "type": "status",
       "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 2
     }
   ],
   "unlockCondition": {

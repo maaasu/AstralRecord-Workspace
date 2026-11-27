@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3377",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&dアイスピアス",
+  "icon": "PRISMARINE_SHARD",
   "tags": [
     "status",
-    "resource",
-    "energy"
+    "offense",
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "ICE_PENETRATION",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.1
     }
   ],
   "unlockCondition": {

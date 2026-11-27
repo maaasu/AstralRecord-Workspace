@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4355",
-  "name": "&dクールダウン",
-  "icon": "CLOCK",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
-    "resource"
+    "resource",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "COOLDOWN_REDUCTION",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 0.2
+      "value": 5
     }
   ],
   "unlockCondition": {

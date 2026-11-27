@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6318",
-  "name": "&dノックバックガード",
-  "icon": "IRON_BOOTS",
+  "name": "&bシールド",
+  "icon": "IRON_INGOT",
   "tags": [
     "status",
     "defense",
-    "durability"
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "KNOCKBACK_RESISTANCE",
+      "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 2
     }
   ],
   "unlockCondition": {

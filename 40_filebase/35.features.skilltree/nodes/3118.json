@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3118",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&dドッジ",
+  "icon": "FERN",
   "tags": [
     "status",
-    "resource",
-    "mana"
+    "agility",
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "EVASION",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

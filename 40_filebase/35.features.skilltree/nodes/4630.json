@@ -16,7 +16,7 @@
       "type": "status",
       "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.7
     },
     {
       "type": "status",
@@ -28,7 +28,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -8
+      "value": -6
     }
   ],
   "unlockCondition": {

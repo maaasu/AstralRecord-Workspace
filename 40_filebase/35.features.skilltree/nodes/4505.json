@@ -16,13 +16,13 @@
       "type": "status",
       "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 0.6
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.8
     },
     {
       "type": "status",

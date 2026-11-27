@@ -23,7 +23,13 @@
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 6
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.7
     }
   ],
   "unlockCondition": {

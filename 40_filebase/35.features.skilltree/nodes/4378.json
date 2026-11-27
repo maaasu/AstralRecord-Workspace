@@ -16,19 +16,19 @@
       "type": "status",
       "status": "EVASION",
       "modifierType": "FLAT",
-      "value": 1.2
+      "value": 1.1
     },
     {
       "type": "status",
       "status": "COOLDOWN_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 0.6
     },
     {
       "type": "status",
       "status": "STRENGTH",
       "modifierType": "FLAT",
-      "value": -3
+      "value": -1
     }
   ],
   "unlockCondition": {

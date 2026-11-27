@@ -17,13 +17,13 @@
       "type": "status",
       "status": "DEFENSE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     },
     {
       "type": "status",
       "status": "MAGIC_DEFENSE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

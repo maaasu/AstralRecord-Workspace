@@ -15,15 +15,15 @@
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 1.6
     },
     {
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.25
     }
   ],
   "unlockCondition": {

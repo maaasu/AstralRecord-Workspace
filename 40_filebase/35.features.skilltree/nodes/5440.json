@@ -16,7 +16,7 @@
       "type": "status",
       "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.6
     },
     {
       "type": "status",

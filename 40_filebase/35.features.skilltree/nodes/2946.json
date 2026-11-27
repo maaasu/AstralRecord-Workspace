@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2946",
-  "name": "&d魔法ガード",
-  "icon": "ENCHANTED_GOLDEN_APPLE",
+  "name": "&d射撃ピアス",
+  "icon": "SPECTRAL_ARROW",
   "tags": [
     "status",
-    "defense",
-    "astral"
+    "accuracy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAGIC_DEFENSE",
+      "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.1
     }
   ],
   "unlockCondition": {

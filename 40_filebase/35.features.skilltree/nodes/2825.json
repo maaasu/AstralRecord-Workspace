@@ -23,7 +23,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 9
     },
     {
       "type": "status",

@@ -23,6 +23,12 @@
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
       "value": 3
+    },
+    {
+      "type": "status",
+      "status": "HP_REGEN",
+      "modifierType": "FLAT",
+      "value": 0.7
     }
   ],
   "unlockCondition": {

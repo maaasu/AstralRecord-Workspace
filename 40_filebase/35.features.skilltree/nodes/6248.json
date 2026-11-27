@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6248",
-  "name": "&dマナリジェネ",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
     "resource",
-    "mana",
-    "azure"
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MP_REGEN",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 5
     }
   ],
   "unlockCondition": {

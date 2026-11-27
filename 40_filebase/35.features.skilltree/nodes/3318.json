@@ -15,15 +15,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "CAST_TIME_REDUCTION",
-      "modifierType": "FLAT",
-      "value": 0.2
-    },
-    {
-      "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 6
     }
   ],
   "unlockCondition": {

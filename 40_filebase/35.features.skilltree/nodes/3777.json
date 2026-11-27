@@ -16,7 +16,7 @@
       "type": "status",
       "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 1.1
     },
     {
       "type": "status",

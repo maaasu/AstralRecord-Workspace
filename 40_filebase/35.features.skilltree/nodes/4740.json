@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4740",
-  "name": "&dマナリジェネ",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&dファイアダメージ",
+  "icon": "CHARCOAL",
   "tags": [
     "status",
-    "resource",
-    "mana",
-    "azure"
+    "offense",
+    "fire"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MP_REGEN",
+      "status": "FIRE_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

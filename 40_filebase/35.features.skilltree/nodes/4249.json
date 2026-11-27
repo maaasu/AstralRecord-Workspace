@@ -16,13 +16,13 @@
       "type": "status",
       "status": "LIGHTNING_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.9
     },
     {
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 5
     }
   ],
   "unlockCondition": {

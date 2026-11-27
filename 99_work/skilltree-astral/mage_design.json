@@ -665,7 +665,7 @@
     "NW": {
       "EL": "fireD",
       "IL1": "HP5",
-      "IL2": "ACC05",
+      "IL2": "fireD",
       "IL3": "CAST",
       "IL4": "ATK1",
       "IL5": "DEF1",
@@ -699,8 +699,8 @@
       "WH5": "fireD",
       "O0": "HP5",
       "O1": "fireD",
-      "O2": "ACC05",
-      "O3": "MP5",
+      "O2": "fireP",
+      "O3": "fireD",
       "O4": "N5",
       "O5": "CAST",
       "O6": "MAG",
@@ -711,23 +711,23 @@
       "O11": "MDEF1",
       "O12": "INT",
       "O13": "ENG3",
-      "O14": "DEF1",
+      "O14": "fireP",
       "XL": "MAG",
-      "XH": "MANA",
+      "XH": "fireD",
       "YL": "VIT1",
-      "YH": "MP5",
+      "YH": "fireP",
       "KS1": "fireD",
-      "KS2": "CAST",
+      "KS2": "fireD",
       "KY": "K",
-      "GL1": "ENG3",
+      "GL1": "fireP",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "fire_resistance_0p5",
       "GH2": "G"
     },
     "NE": {
       "EL": "lightningD",
       "IL1": "HP5",
-      "IL2": "ACC05",
+      "IL2": "lightningD",
       "IL3": "CAST",
       "IL4": "ATK1",
       "IL5": "DEF1",
@@ -754,15 +754,15 @@
       "WM4": "MP5",
       "WM5": "lightningP",
       "WH0": "lightningP",
-      "WH1": "AGI1",
+      "WH1": "lightningP",
       "WH2": "MAG",
       "WH3": "N4",
       "WH4": "ENG3",
       "WH5": "lightningD",
       "O0": "HP5",
       "O1": "lightningD",
-      "O2": "ACC05",
-      "O3": "MP5",
+      "O2": "lightningD",
+      "O3": "lightningP",
       "O4": "N5",
       "O5": "CAST",
       "O6": "MAG",
@@ -775,15 +775,15 @@
       "O13": "ENG3",
       "O14": "DEF1",
       "XL": "MAG",
-      "XH": "MANA",
+      "XH": "lightningD",
       "YL": "VIT1",
-      "YH": "MP5",
+      "YH": "lightningP",
       "KS1": "lightningD",
-      "KS2": "CAST",
+      "KS2": "lightningD",
       "KY": "K",
-      "GL1": "ENG3",
+      "GL1": "lightningP",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "lightning_resistance_0p5",
       "GH2": "G"
     },
     "SW": {
@@ -808,8 +808,8 @@
       "WL2": "SKILL",
       "WL3": "N2",
       "WL4": "HP5",
-      "WL5": "ACC05",
-      "WM0": "MP5",
+      "WL5": "CAST",
+      "WM0": "CAST",
       "WM1": "SKILL",
       "WM2": "INT",
       "WM3": "N3",
@@ -823,35 +823,35 @@
       "WH5": "CAST",
       "O0": "HP5",
       "O1": "CAST",
-      "O2": "ACC05",
+      "O2": "CAST",
       "O3": "AGI1",
       "O4": "N5",
-      "O5": "MP5",
+      "O5": "MAG",
       "O6": "MAG",
       "O7": "VIT1",
       "O8": "SKILL",
-      "O9": "MANA",
+      "O9": "CAST",
       "O10": "N6",
       "O11": "MDEF1",
       "O12": "INT",
-      "O13": "ENG3",
+      "O13": "MAG",
       "O14": "DEF1",
       "XL": "MAG",
-      "XH": "SKILL",
+      "XH": "ATK1",
       "YL": "VIT1",
-      "YH": "VIT1",
+      "YH": "CAST",
       "KS1": "CAST",
       "KS2": "CR05",
       "KY": "K",
-      "GL1": "ENG3",
+      "GL1": "MAG",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "MDEF1",
       "GH2": "G"
     },
     "SE": {
       "EL": "iceD",
       "IL1": "HP5",
-      "IL2": "ACC05",
+      "IL2": "iceD",
       "IL3": "CAST",
       "IL4": "ATK1",
       "IL5": "DEF1",
@@ -885,8 +885,8 @@
       "WH5": "iceD",
       "O0": "HP5",
       "O1": "iceD",
-      "O2": "ACC05",
-      "O3": "MP5",
+      "O2": "iceP",
+      "O3": "iceD",
       "O4": "N5",
       "O5": "CAST",
       "O6": "MAG",
@@ -897,17 +897,17 @@
       "O11": "MDEF1",
       "O12": "INT",
       "O13": "ENG3",
-      "O14": "DEF1",
+      "O14": "iceP",
       "XL": "MAG",
-      "XH": "MANA",
+      "XH": "iceD",
       "YL": "VIT1",
-      "YH": "MP5",
+      "YH": "iceP",
       "KS1": "iceD",
-      "KS2": "CAST",
+      "KS2": "iceD",
       "KY": "K",
-      "GL1": "ENG3",
+      "GL1": "iceP",
       "GL2": "G",
-      "GH1": "HP5",
+      "GH1": "ice_resistance_0p5",
       "GH2": "G"
     }
   },
@@ -974,125 +974,127 @@
     },
     "CR05": {
       "CRITICAL_RATE": 0.5
+    },
+    "fire_resistance_0p5": {
+      "FIRE_RESISTANCE": 0.5
+    },
+    "lightning_resistance_0p5": {
+      "LIGHTNING_RESISTANCE": 0.5
+    },
+    "ice_resistance_0p5": {
+      "ICE_RESISTANCE": 0.5
     }
   },
   "specialEffects": {
     "NW": {
       "N1": {
-        "FIRE_DAMAGE_INCREASE": 0.3,
-        "MAX_MANA": 3
+        "FIRE_DAMAGE_INCREASE": 0.2,
+        "MAX_MANA": 5
       },
       "N2": {
-        "FIRE_PENETRATION": 0.2,
-        "ACCURACY": 0.2
+        "FIRE_PENETRATION": 0.1,
+        "ACCURACY": 0.8
       },
       "N3": {
-        "FIRE_DAMAGE_INCREASE": 0.3,
+        "FIRE_DAMAGE_INCREASE": 0.2,
         "MAGIC_ATTACK": 1
       },
       "N4": {
-        "CAST_TIME_REDUCTION": 0.3,
+        "CAST_TIME_REDUCTION": 0.2,
         "FIRE_DAMAGE_INCREASE": 0.2
       },
       "N5": {
-        "FIRE_PENETRATION": 0.3,
-        "FIRE_RESISTANCE": 1
+        "FIRE_PENETRATION": 0.1,
+        "FIRE_RESISTANCE": 0.7
       },
       "N6": {
-        "FIRE_RESISTANCE": 1,
+        "FIRE_RESISTANCE": 0.7,
         "MANA_COST_REDUCTION": 0.2
       },
       "K": {
-        "FIRE_DAMAGE_INCREASE": 1,
-        "FIRE_PENETRATION": 0.3,
-        "MAX_HEALTH": -10
+        "FIRE_DAMAGE_INCREASE": 0.2,
+        "FIRE_PENETRATION": 0.1,
+        "MAX_HEALTH": -7
       },
       "G": {
         "FIRE_PENETRATION": 0.1,
-        "MAX_MANA": 3
+        "MAX_MANA": 5
       }
     },
     "NE": {
       "N1": {
-        "LIGHTNING_DAMAGE_INCREASE": 0.3,
-        "MAX_MANA": 3
+        "LIGHTNING_DAMAGE_INCREASE": 0.2,
+        "MAX_MANA": 5
       },
       "N2": {
-        "LIGHTNING_PENETRATION": 0.2,
-        "ACCURACY": 0.2
+        "LIGHTNING_PENETRATION": 0.1,
+        "ACCURACY": 0.8
       },
       "N3": {
-        "LIGHTNING_DAMAGE_INCREASE": 0.3,
+        "LIGHTNING_DAMAGE_INCREASE": 0.2,
         "MAGIC_ATTACK": 1
       },
       "N4": {
-        "CAST_TIME_REDUCTION": 0.5,
+        "CAST_TIME_REDUCTION": 0.3,
         "LIGHTNING_DAMAGE_INCREASE": 0.2
       },
       "N5": {
-        "LIGHTNING_PENETRATION": 0.3,
-        "LIGHTNING_RESISTANCE": 1
+        "LIGHTNING_PENETRATION": 0.1,
+        "LIGHTNING_RESISTANCE": 0.7
       },
       "N6": {
-        "LIGHTNING_RESISTANCE": 1,
+        "LIGHTNING_RESISTANCE": 0.7,
         "MANA_COST_REDUCTION": 0.2
       },
       "K": {
-        "LIGHTNING_DAMAGE_INCREASE": 1,
-        "LIGHTNING_PENETRATION": 0.3,
-        "MAX_HEALTH": -10
+        "LIGHTNING_DAMAGE_INCREASE": 0.2,
+        "LIGHTNING_PENETRATION": 0.1,
+        "MAX_HEALTH": -7
       },
       "G": {
         "LIGHTNING_PENETRATION": 0.1,
-        "MAX_MANA": 3
+        "MAX_MANA": 5
       }
     },
     "SW": {
       "N1": {
-        "INTELLIGENCE": 1,
-        "MAX_MANA": 3
+        "MAX_MANA": 6
       },
       "N2": {
-        "MANA_COST_REDUCTION": 0.3,
-        "MAGIC_ATTACK": 1
+        "MANA_COST_REDUCTION": 0.3
       },
       "N3": {
-        "CAST_TIME_REDUCTION": 0.5,
-        "SKILL_DAMAGE_INCREASE": 0.3
+        "CAST_TIME_REDUCTION": 0.3
       },
       "N4": {
-        "MP_REGEN": 1,
-        "CAST_TIME_REDUCTION": 0.2
+        "MAX_ENERGY": 4
       },
       "N5": {
-        "MAGIC_ATTACK": 1,
-        "SKILL_DAMAGE_INCREASE": 0.4
+        "SKILL_DAMAGE_INCREASE": 0.6
       },
       "N6": {
-        "MAX_MANA": 4,
-        "MAGIC_DEFENSE": 1
+        "ACCURACY": 0.6
       },
       "K": {
-        "CAST_TIME_REDUCTION": 1,
-        "MAGIC_ATTACK": 2,
-        "MAX_HEALTH": -10
+        "MP_REGEN": 1,
+        "MAGIC_ATTACK": 1,
+        "MAX_HEALTH": -7
       },
       "G": {
-        "CAST_TIME_REDUCTION": 0.2,
-        "MAX_MANA": 3
+        "MAX_MANA": 6
       }
     },
     "SE": {
       "N1": {
-        "ICE_DAMAGE_INCREASE": 0.3,
-        "MAX_MANA": 3
+        "ICE_DAMAGE_INCREASE": 0.2,
+        "MAX_MANA": 5
       },
       "N2": {
-        "ICE_PENETRATION": 0.2,
-        "ACCURACY": 0.2
+        "ICE_PENETRATION": 0.1,
+        "ACCURACY": 0.8
       },
       "N3": {
-        "ICE_DAMAGE_INCREASE": 0.3,
+        "ICE_DAMAGE_INCREASE": 0.2,
         "MAGIC_ATTACK": 1
       },
       "N4": {
@@ -1100,21 +1102,21 @@
         "ICE_DAMAGE_INCREASE": 0.2
       },
       "N5": {
-        "ICE_PENETRATION": 0.3,
-        "ICE_RESISTANCE": 1
+        "ICE_PENETRATION": 0.1,
+        "ICE_RESISTANCE": 0.7
       },
       "N6": {
-        "ICE_RESISTANCE": 1,
+        "ICE_RESISTANCE": 0.7,
         "MANA_COST_REDUCTION": 0.2
       },
       "K": {
-        "ICE_DAMAGE_INCREASE": 1,
-        "ICE_PENETRATION": 0.3,
+        "ICE_DAMAGE_INCREASE": 0.2,
+        "ICE_PENETRATION": 0.1,
         "MOVEMENT_SPEED": -2
       },
       "G": {
         "ICE_PENETRATION": 0.1,
-        "MAX_MANA": 3
+        "MAX_MANA": 5
       }
     }
   },
@@ -1137,15 +1139,6 @@
         "health"
       ]
     ],
-    "ACC05": [
-      "&dエイム",
-      "SPYGLASS",
-      [
-        "status",
-        "offense",
-        "agility"
-      ]
-    ],
     "CAST": [
       "&dクイックキャスト",
       "WRITABLE_BOOK",
@@ -1155,13 +1148,12 @@
         "mana"
       ]
     ],
-    "MP5": [
-      "&dマナ",
-      "LIGHT_BLUE_DYE",
+    "ATK1": [
+      "&dアタック",
+      "IRON_SWORD",
       [
         "status",
-        "resource",
-        "mana"
+        "offense"
       ]
     ],
     "DEF1": [
@@ -1210,6 +1202,15 @@
         "astral"
       ]
     ],
+    "MP5": [
+      "&dマナ",
+      "LIGHT_BLUE_DYE",
+      [
+        "status",
+        "resource",
+        "mana"
+      ]
+    ],
     "AGI1": [
       "&dアジリティ",
       "FEATHER",
@@ -1248,6 +1249,15 @@
         "durability"
       ]
     ],
+    "fire_resistance_0p5": [
+      "&dファイアガード",
+      "MAGMA_CREAM",
+      [
+        "status",
+        "defense",
+        "fire"
+      ]
+    ],
     "lightningD": [
       "&dサンダーダメージ",
       "LIGHTNING_ROD",
@@ -1266,6 +1276,24 @@
         "lightning"
       ]
     ],
+    "lightning_resistance_0p5": [
+      "&dサンダーガード",
+      "LIGHTNING_ROD",
+      [
+        "status",
+        "defense",
+        "lightning"
+      ]
+    ],
+    "ACC05": [
+      "&dエイム",
+      "SPYGLASS",
+      [
+        "status",
+        "offense",
+        "agility"
+      ]
+    ],
     "SKILL": [
       "&dスキルダメージ",
       "BOOK",
@@ -1274,6 +1302,14 @@
         "offense",
         "intelligence",
         "astral"
+      ]
+    ],
+    "CR05": [
+      "&dクリティカル",
+      "QUARTZ",
+      [
+        "status",
+        "offense"
       ]
     ],
     "iceD": [
@@ -1294,20 +1330,13 @@
         "ice"
       ]
     ],
-    "ATK1": [
-      "&dアタック",
-      "IRON_SWORD",
+    "ice_resistance_0p5": [
+      "&dアイスガード",
+      "ICE",
       [
         "status",
-        "offense"
-      ]
-    ],
-    "CR05": [
-      "&dクリティカル",
-      "QUARTZ",
-      [
-        "status",
-        "offense"
+        "defense",
+        "ice"
       ]
     ]
   },

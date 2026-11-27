@@ -17,13 +17,13 @@
       "type": "status",
       "status": "MP_REGEN",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 1.4
     },
     {
       "type": "status",
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.3
     },
     {
       "type": "status",

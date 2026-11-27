@@ -17,13 +17,19 @@
       "type": "status",
       "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1.4
     },
     {
       "type": "status",
       "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.4
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.8
     }
   ],
   "unlockCondition": {

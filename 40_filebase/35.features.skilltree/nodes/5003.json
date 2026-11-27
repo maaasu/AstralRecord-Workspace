@@ -22,13 +22,13 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1.5
+      "value": 1.1
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -9
+      "value": -7
     }
   ],
   "unlockCondition": {

@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6345",
-  "name": "&dマナリジェネ",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&bシールド",
+  "icon": "IRON_INGOT",
   "tags": [
     "status",
-    "resource",
-    "mana",
-    "azure"
+    "defense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MP_REGEN",
+      "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 2
     }
   ],
   "unlockCondition": {

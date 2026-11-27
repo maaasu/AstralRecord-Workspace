@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2891",
-  "name": "&dノーマルダメージ",
-  "icon": "STONE_SWORD",
+  "name": "&dダメージカット",
+  "icon": "IRON_BLOCK",
   "tags": [
     "status",
-    "offense",
-    "strength"
+    "defense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
+      "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

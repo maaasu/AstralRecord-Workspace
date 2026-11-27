@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3128",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&dドッジ",
+  "icon": "FERN",
   "tags": [
     "status",
-    "resource",
-    "energy"
+    "agility",
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "EVASION",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.2
     }
   ],
   "unlockCondition": {

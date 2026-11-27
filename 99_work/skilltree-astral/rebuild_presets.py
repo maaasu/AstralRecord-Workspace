@@ -5,6 +5,7 @@ from functools import cache
 import re
 
 from astral_common import FILEBASE, ROOT_ID, STRUCTURE, WORK, distances, edge_pair, graph, read_json, read_node, require
+from rebalance import initial_points
 
 PRESETS = FILEBASE / "90.shared.progression_preset"
 BINDING = re.compile(r'^      - \{slot: (\d+), skill: "skill:(\w+)"[^\n]*\}', re.M)
@@ -31,14 +32,16 @@ def load_classes():
 
 
 def budgets(classes, cls, level, class_level):
-    result = {"PP": level - 1}
+    initial_pp, initial_cp = initial_points()
+    result = {"PP": level - 1 + initial_pp}
 
     def collect(current, value):
         maximum, parents, _ = classes[current]
         require(1 <= value <= maximum, f"{current} の職業Lv{value}が範囲外")
-        if result.get(current, -1) >= value - 1:
+        points = value - 1 + initial_cp
+        if result.get(current, -1) >= points:
             return
-        result[current] = value - 1
+        result[current] = points
         for parent, required in parents:
             collect(parent, int(required))
 
@@ -113,16 +116,16 @@ class Tree:
         return sorted((n for n in self.nodes if self.nodes[n]["pointType"] == "PP"), key=rank)
 
     def cp_order(self, cls, route, pools):
-        region = {n for n in self.nodes if self.pool(n, cls) in pools and self.nodes[n]["pointType"] == "CP"
-                  and self.quadrant(n) == route["quadrant"]}
+        eligible = {n for n in self.nodes if self.nodes[n]["pointType"] == "CP" and self.pool(n, cls) in pools}
+        region = {n for n in eligible if self.quadrant(n) == route["quadrant"]}
         adventurer = {n for n in region if self.pool(n, cls) == "adventurer"}
         order = [ROOT_ID]
         if cls != "adventurer":
             entry = route["entrance"]
             path = path_from(order, {entry}, self.neighbors, adventurer)
-            require(len(path) == pools["adventurer"], f"{cls}: 冒険者道標の予算・経路を再設計してください")
+            require(path and len(path) <= pools["adventurer"], f"{cls}: 冒険者道標の予算・経路を再設計してください")
             order.extend(path)
-            region -= adventurer - set(path)
+
         # 後の行で必要になる技能への投資も、余剰ポイントの配分より先に行う。
         for target in route["skills"]:
             candidates = {n for n in region if target in self.grants[n]}
@@ -137,11 +140,13 @@ class Tree:
             order.extend(path)
             skills.difference_update(path)
         reached = set(order)
-        for n in order:
-            for other in self.neighbors[n]:
-                if other in region and other not in reached:
-                    reached.add(other)
-                    order.append(other)
+        # 初期CPで対象象限を取り切れる場合は、接続順に他象限へ進む。
+        for allowed in (region, eligible):
+            for n in order:
+                for other in self.neighbors[n]:
+                    if other in allowed and other not in reached:
+                        reached.add(other)
+                        order.append(other)
         return order
 
     def allocate(self, cls, level, previous, limits, order):
@@ -149,16 +154,20 @@ class Tree:
         spent = Counter()
         for n in owned:
             spent[self.pool(n, cls)] += self.nodes[n]["pointCost"]
-        for n in order:
-            if n in owned:
-                continue
-            node = self.nodes[n]
-            pool = self.pool(n, cls)
-            if (node.get("unlockCondition", {}).get("playerLevel", 0) <= level
-                    and spent[pool] + node["pointCost"] <= limits[pool]
-                    and (n == ROOT_ID or any(other in owned for other in self.neighbors[n]))):
-                owned.add(n)
-                spent[pool] += node["pointCost"]
+        # 別の入口を後で購入すると、先に見送った職業ノードも到達可能になる。
+        previous_count = -1
+        while len(owned) != previous_count:
+            previous_count = len(owned)
+            for n in order:
+                if n in owned:
+                    continue
+                node = self.nodes[n]
+                pool = self.pool(n, cls)
+                if (node.get("unlockCondition", {}).get("playerLevel", 0) <= level
+                        and spent[pool] + node["pointCost"] <= limits[pool]
+                        and (n == ROOT_ID or any(other in owned for other in self.neighbors[n]))):
+                    owned.add(n)
+                    spent[pool] += node["pointCost"]
         return owned
 
     def verify(self, cls, level, selected, limits, previous):
@@ -292,8 +301,7 @@ def main():
         rows += result.count("  - level: ")
         dirty += result != text
         if result != text and not args.check:
-            ending = "\r\n" if b"\r\n" in data else "\n"
-            path.write_bytes(result.replace("\n", ending).encode("utf-8"))
+            path.write_bytes(result.encode("utf-8"))
         for change in changes:
             print(path.name, *change)
     print(f"検証成功 {len(files)-blocked}/{len(files)}件、{rows}行、生成差分 {dirty}件")

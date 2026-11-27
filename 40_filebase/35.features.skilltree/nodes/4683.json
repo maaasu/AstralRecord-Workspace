@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4683",
-  "name": "&dマナセーブII",
-  "icon": "LAPIS_LAZULI",
+  "name": "&dマナセーブ",
+  "icon": "INK_SAC",
   "tags": [
     "status",
+    "resource",
     "mana"
   ],
   "pointType": "CP",
@@ -15,7 +16,7 @@
       "type": "status",
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.3
+      "value": 0.2
     }
   ],
   "unlockCondition": {

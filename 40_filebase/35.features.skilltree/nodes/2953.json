@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2953",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&d射撃ピアス",
+  "icon": "SPECTRAL_ARROW",
   "tags": [
     "status",
-    "resource",
-    "mana"
+    "accuracy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 0.1
     }
   ],
   "unlockCondition": {

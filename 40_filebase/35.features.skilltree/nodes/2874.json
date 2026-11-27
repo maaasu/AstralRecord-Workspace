@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2874",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&dアイスガード",
+  "icon": "ICE",
   "tags": [
     "status",
-    "resource",
-    "energy"
+    "defense",
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "ICE_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.5
     }
   ],
   "unlockCondition": {

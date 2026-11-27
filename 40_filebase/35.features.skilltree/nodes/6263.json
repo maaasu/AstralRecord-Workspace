@@ -23,6 +23,12 @@
       "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
       "value": 0.3
+    },
+    {
+      "type": "status",
+      "status": "ACCURACY",
+      "modifierType": "FLAT",
+      "value": 0.8
     }
   ],
   "unlockCondition": {

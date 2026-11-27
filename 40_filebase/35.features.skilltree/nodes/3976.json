@@ -16,13 +16,13 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1.5
+      "value": 1
     },
     {
       "type": "status",
       "status": "MP_REGEN",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 1.3
     }
   ],
   "unlockCondition": {

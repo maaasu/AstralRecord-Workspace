@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4009",
-  "name": "&dアタックスピード",
-  "icon": "FEATHER",
+  "name": "&dマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
-    "agility"
+    "resource",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK_SPEED",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 5
     }
   ],
   "unlockCondition": {

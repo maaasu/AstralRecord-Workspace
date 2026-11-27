@@ -15,15 +15,15 @@
   "effects": [
     {
       "type": "status",
-      "status": "STRENGTH",
+      "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     },
     {
       "type": "status",
-      "status": "CRITICAL_RATE",
+      "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.33
     }
   ],
   "unlockCondition": {

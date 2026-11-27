@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4870",
-  "name": "&dノーマルダメージ",
-  "icon": "STONE_SWORD",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
-    "offense",
-    "strength"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 3
     }
   ],
   "unlockCondition": {

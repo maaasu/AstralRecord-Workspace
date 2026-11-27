@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4744",
-  "name": "&dマナセーブII",
-  "icon": "LAPIS_LAZULI",
+  "name": "&dアイスダメージ",
+  "icon": "ICE",
   "tags": [
     "status",
-    "mana"
+    "offense",
+    "ice"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MANA_COST_REDUCTION",
+      "status": "ICE_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.3
+      "value": 0.2
     }
   ],
   "unlockCondition": {

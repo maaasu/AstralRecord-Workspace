@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6372",
-  "name": "&dエナジーIII",
-  "icon": "HONEY_BOTTLE",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
+    "resource",
     "energy"
   ],
   "pointType": "CP",
@@ -15,7 +16,7 @@
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 8
+      "value": 3
     }
   ],
   "unlockCondition": {

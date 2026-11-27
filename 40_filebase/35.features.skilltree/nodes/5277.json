@@ -22,7 +22,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 8
     }
   ],
   "unlockCondition": {

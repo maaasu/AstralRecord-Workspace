@@ -16,13 +16,13 @@
       "type": "status",
       "status": "FIRE_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.3
     },
     {
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.7
     }
   ],
   "unlockCondition": {

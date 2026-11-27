@@ -2,8 +2,8 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3068",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&dエナジーセーブ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
     "resource",
@@ -14,9 +14,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 0.2
     }
   ],
   "unlockCondition": {

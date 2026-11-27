@@ -2,13 +2,12 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5866",
-  "name": "&dライフII",
-  "icon": "HEART_OF_THE_SEA",
+  "name": "&dライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
     "resource",
-    "health",
-    "starlight"
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
@@ -17,7 +16,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 10
+      "value": 5
     }
   ],
   "unlockCondition": {

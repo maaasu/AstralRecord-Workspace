@@ -16,13 +16,13 @@
       "type": "status",
       "status": "MANA_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.4
+      "value": 0.5
     }
   ],
   "unlockCondition": {

@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "6348",
-  "name": "&d魔法ガード",
-  "icon": "ENCHANTED_GOLDEN_APPLE",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
-    "defense",
-    "astral"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAGIC_DEFENSE",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 3
     }
   ],
   "unlockCondition": {

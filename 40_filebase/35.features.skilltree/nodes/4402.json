@@ -22,7 +22,13 @@
       "type": "status",
       "status": "DEXTERITY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
+    },
+    {
+      "type": "status",
+      "status": "MP_REGEN",
+      "modifierType": "FLAT",
+      "value": 1.5
     }
   ],
   "unlockCondition": {

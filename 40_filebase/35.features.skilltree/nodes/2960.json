@@ -17,13 +17,13 @@
       "type": "status",
       "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 0.3
+      "value": 0.1
     },
     {
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 3
     }
   ],
   "unlockCondition": {

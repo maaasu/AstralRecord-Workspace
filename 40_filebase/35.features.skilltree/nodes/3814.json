@@ -2,11 +2,13 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3814",
-  "name": "&dアジリティII",
+  "name": "&dアジリティ",
   "icon": "FEATHER",
   "tags": [
     "status",
-    "agility"
+    "primary",
+    "agility",
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
@@ -15,7 +17,7 @@
       "type": "status",
       "status": "AGILITY",
       "modifierType": "FLAT",
-      "value": 2
+      "value": 1
     }
   ],
   "unlockCondition": {

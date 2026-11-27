@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2786",
-  "name": "&dガード",
-  "icon": "OBSIDIAN",
+  "name": "&dサンダーガード",
+  "icon": "LIGHTNING_ROD",
   "tags": [
     "status",
     "defense",
-    "durability",
-    "stone"
+    "lightning"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEFENSE",
+      "status": "LIGHTNING_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.5
     }
   ],
   "unlockCondition": {

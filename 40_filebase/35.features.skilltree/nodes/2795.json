@@ -2,11 +2,10 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2795",
-  "name": "&bクイックリチャージII",
-  "icon": "NAUTILUS_SHELL",
+  "name": "&dクイックリチャージ",
+  "icon": "PRISMARINE_CRYSTALS",
   "tags": [
     "status",
-    "defense",
     "shield"
   ],
   "pointType": "CP",
@@ -16,7 +15,7 @@
       "type": "status",
       "status": "SHIELD_RECHARGE_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

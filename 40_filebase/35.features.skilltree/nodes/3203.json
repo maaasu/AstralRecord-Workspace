@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3203",
-  "name": "&dエイム",
-  "icon": "SPYGLASS",
+  "name": "&dサンダーダメージ",
+  "icon": "LIGHTNING_ROD",
   "tags": [
     "status",
     "offense",
-    "agility"
+    "lightning"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ACCURACY",
+      "status": "LIGHTNING_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

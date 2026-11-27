@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3744",
-  "name": "&dサポートパワー",
-  "icon": "BELL",
+  "name": "&bシールド",
+  "icon": "IRON_INGOT",
   "tags": [
     "status",
-    "light"
+    "defense",
+    "shield"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SUPPORT_POWER",
+      "status": "MAX_SHIELD",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 2
     }
   ],
   "unlockCondition": {

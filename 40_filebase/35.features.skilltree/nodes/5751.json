@@ -22,7 +22,7 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.7
+      "value": 0.6
     }
   ],
   "unlockCondition": {

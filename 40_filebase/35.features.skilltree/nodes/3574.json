@@ -16,7 +16,7 @@
       "type": "status",
       "status": "SHIELD_BREAK",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.92
     },
     {
       "type": "status",

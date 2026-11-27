@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "4362",
-  "name": "&dクールダウン",
-  "icon": "CLOCK",
+  "name": "&dエナジー",
+  "icon": "STRING",
   "tags": [
     "status",
-    "resource"
+    "resource",
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "COOLDOWN_REDUCTION",
+      "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 0.2
+      "value": 3
     }
   ],
   "unlockCondition": {

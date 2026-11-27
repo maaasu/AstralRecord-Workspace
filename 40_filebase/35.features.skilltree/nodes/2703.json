@@ -2,20 +2,18 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2703",
-  "name": "&dガード",
-  "icon": "OBSIDIAN",
+  "name": "&dクリティカルダメージ",
+  "icon": "FLINT",
   "tags": [
     "status",
-    "defense",
-    "durability",
-    "stone"
+    "offense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEFENSE",
+      "status": "CRITICAL_DAMAGE",
       "modifierType": "FLAT",
       "value": 1
     }

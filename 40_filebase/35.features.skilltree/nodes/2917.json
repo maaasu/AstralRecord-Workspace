@@ -2,11 +2,10 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2917",
-  "name": "&d射撃ピアスII",
-  "icon": "FLINT",
+  "name": "&d射撃ピアス",
+  "icon": "SPECTRAL_ARROW",
   "tags": [
     "status",
-    "offense",
     "accuracy"
   ],
   "pointType": "CP",
@@ -16,7 +15,7 @@
       "type": "status",
       "status": "RANGED_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 0.2
+      "value": 0.1
     }
   ],
   "unlockCondition": {

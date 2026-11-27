@@ -2,22 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "3189",
-  "name": "&dガード",
-  "icon": "OBSIDIAN",
+  "name": "&dファイアピアス",
+  "icon": "BLAZE_POWDER",
   "tags": [
     "status",
-    "defense",
-    "durability",
-    "stone"
+    "offense",
+    "fire"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DEFENSE",
+      "status": "FIRE_PENETRATION",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.1
     }
   ],
   "unlockCondition": {

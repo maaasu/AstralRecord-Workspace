@@ -2,10 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "5923",
-  "name": "&dクイックキャストII",
+  "name": "&dクイックキャスト",
   "icon": "WRITABLE_BOOK",
   "tags": [
     "status",
+    "intelligence",
     "mana"
   ],
   "pointType": "CP",
@@ -15,7 +16,7 @@
       "type": "status",
       "status": "CAST_TIME_REDUCTION",
       "modifierType": "FLAT",
-      "value": 0.3
+      "value": 0.2
     }
   ],
   "unlockCondition": {

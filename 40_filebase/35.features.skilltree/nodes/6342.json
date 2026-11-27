@@ -16,7 +16,7 @@
       "type": "status",
       "status": "BUFF_DURATION_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.9
+      "value": 0.8
     },
     {
       "type": "status",
