@@ -9,6 +9,8 @@ internal static class ProgressionPresetValidation
 {
     internal const string Category = "90.shared.progression_preset";
     internal const string SchemaPath = Category + "/schemas/progression-preset.v1.schema.json";
+    private const string ItemDirectory = "10.features.item";
+    private sealed record HoldingItem(string Category, int MaxStack);
 
     internal static bool IsPreset(string path) => path.StartsWith(Category + "/", MasterDataPaths.Comparison)
         && !path.EndsWith(".schema.json", StringComparison.OrdinalIgnoreCase);
@@ -49,6 +51,9 @@ internal static class ProgressionPresetValidation
             .SelectMany(level => (level["equipment"] as JsonArray ?? []).OfType<JsonObject>())
             .Any(assignment => assignment["enchants"] is JsonArray { Count: > 0 });
         var enchantChoices = hasEnchants ? await ReadEnchantChoicesAsync(paths, codec, token) : [];
+        var hasHoldings = levels.OfType<JsonObject>().Any(level =>
+            level["hotbar"] is JsonArray { Count: > 0 } || level["inventory"] is JsonArray { Count: > 0 });
+        var holdingItems = hasHoldings ? await ReadHoldingItemsAsync(paths, codec, token) : [];
         var previous = 0;
         for (var index = 0; index < levels.Count; index++)
         {
@@ -69,6 +74,11 @@ internal static class ProgressionPresetValidation
                     if (nodeId > 0 && !nodeIds.Contains(nodeId.ToString(CultureInfo.InvariantCulture)))
                         issues.Add(new("error", "REFERENCE_NOT_FOUND", $"{pointer}/nodes/{nodeIndex}", $"ノード '{nodeId}' がありません。"));
                 }
+
+            if (snapshot["hotbar"] is JsonArray hotbar)
+                ValidateHoldings(hotbar, true, holdingItems, pointer + "/hotbar", issues);
+            if (snapshot["inventory"] is JsonArray inventory)
+                ValidateHoldings(inventory, false, holdingItems, pointer + "/inventory", issues);
 
             var permitted = new HashSet<string>(StringComparer.Ordinal);
             var selectedClass = classes.FirstOrDefault(entry => MasterDataValidation.Text(entry.Content["id"]) == classId).Content;
@@ -130,6 +140,60 @@ internal static class ProgressionPresetValidation
         => MasterDataValidation.Text(value)?.Trim() is { Length: > 0 } id
             ? id.StartsWith("skill:", StringComparison.Ordinal) ? id : "skill:" + id
             : null;
+
+    private static void ValidateHoldings(JsonArray rows, bool hotbar, IReadOnlyDictionary<string, HoldingItem> items,
+        string pointer, List<MasterDataIssue> issues)
+    {
+        var slots = new HashSet<int>();
+        for (var index = 0; index < rows.Count; index++)
+        {
+            if (rows[index] is not JsonObject row) continue;
+            var rowPath = $"{pointer}/{index}";
+            var hasSlot = row.TryGetPropertyValue("slot", out var slotValue);
+            if (hasSlot || hotbar)
+            {
+                var slot = ReadInteger(slotValue);
+                if (slot == 0 || (hotbar && slot is not (>= 2 and <= 9)))
+                    issues.Add(new("error", "PROGRESSION_PRESET_HOLDING_SLOT", rowPath + "/slot",
+                        hotbar ? "ホットバー枠は2〜9の整数で指定してください。" : "バッグ枠は1以上の整数で指定してください。"));
+                else if (!slots.Add(slot))
+                    issues.Add(new("error", "PROGRESSION_PRESET_HOLDING_DUPLICATE_SLOT", rowPath + "/slot",
+                        $"枠番号 {slot} が重複しています。"));
+            }
+
+            var amount = row.TryGetPropertyValue("amount", out var amountValue) ? ReadInteger(amountValue) : 1;
+            if (amount == 0)
+                issues.Add(new("error", "PROGRESSION_PRESET_HOLDING_AMOUNT", rowPath + "/amount", "個数は1以上の整数で指定してください。"));
+
+            if (JsonValueReader.String(row["item"]) is not { } reference) continue;
+            if (!items.TryGetValue(reference, out var item))
+            {
+                issues.Add(new("error", "REFERENCE_NOT_FOUND", rowPath + "/item", $"アイテム '{reference}' がありません。"));
+                continue;
+            }
+            if (item.Category is "99.currency" or "80.pet" or "81.pet_egg")
+            {
+                issues.Add(new("error", "PROGRESSION_PRESET_HOLDING_CATEGORY", rowPath + "/item",
+                    "通貨・ペット・ペットの卵は所持品に指定できません。"));
+                continue;
+            }
+
+            var maxStack = item.Category == "20.equipment" ? 1 : item.MaxStack;
+            if ((hotbar || hasSlot) && maxStack > 0 && amount > maxStack)
+                issues.Add(new("error", "PROGRESSION_PRESET_HOLDING_STACK_LIMIT", rowPath + "/amount",
+                    $"このアイテムは1枠に {maxStack} 個まで指定できます。"));
+        }
+    }
+
+    private static async Task<Dictionary<string, HoldingItem>> ReadHoldingItemsAsync(MasterDataPaths paths,
+        MasterDataCodec codec, CancellationToken token)
+    {
+        var items = new Dictionary<string, HoldingItem>(StringComparer.Ordinal);
+        foreach (var entry in await ReadMastersAsync(paths, codec, ItemDirectory, token))
+            if (entry.Path.Split('/') is [_, var category, _] && JsonValueReader.String(entry.Content["id"]) is { } id)
+                items.TryAdd("item:" + id, new HoldingItem(category, ReadInteger(entry.Content["maxStack"])));
+        return items;
+    }
 
     private static void ValidateEquipment(JsonObject assignment, IReadOnlyDictionary<string, JsonObject> equipment,
         IReadOnlyList<ProgressionEquipmentEnchants.Effect> enchantChoices,

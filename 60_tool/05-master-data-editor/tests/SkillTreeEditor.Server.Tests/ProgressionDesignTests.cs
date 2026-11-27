@@ -438,6 +438,93 @@ public sealed class ProgressionDesignTests : IDisposable
     }
 
     [Fact]
+    public async Task HoldingsValidateItemReferencesCategoriesSlotsAndStackLimits()
+    {
+        const string path = "90.shared.progression_preset/v1.build.yml";
+        Write("10.features.item/10.material/v1.herb.yml", "id: herb\nmaxStack: 16\n");
+        Write("10.features.item/20.equipment/v1.guide.yml", "id: guide\n");
+        Write("10.features.item/99.currency/v1.coin.yml", "id: coin\n");
+        Write("10.features.item/80.pet/v1.fox.yml", "id: fox\n");
+        Write("10.features.item/81.pet_egg/v1.egg.yml", "id: egg\n");
+        Write("10.features.item/20.equipment/set_effect/v1.set_bonus.yml", "id: set_bonus\n");
+        var paths = new MasterDataPaths(new WorkspacePaths(_root));
+        var codec = new MasterDataCodec();
+        var preset = codec.Parse(path, """
+            id: build
+            levels:
+              - level: 1
+                hotbar:
+                  - {slot: 9, item: "item:guide"}
+                  - {slot: 9, item: "item:herb"}
+                  - {slot: 1, item: "item:guide"}
+                  - {slot: 10, item: "item:herb"}
+                  - {slot: 2, item: "item:guide", amount: 2}
+                  - {slot: 3, item: "item:fox"}
+                  - {slot: 4, item: "item:missing"}
+                  - {slot: 5, item: "item:herb", amount: 0}
+                inventory:
+                  - {item: "item:herb", amount: 32}
+                  - {item: "item:guide", amount: 2}
+                  - {slot: 1, item: "item:herb"}
+                  - {slot: 1, item: "item:herb"}
+                  - {slot: 0, item: "item:herb"}
+                  - {item: "item:herb", amount: 0}
+                  - {slot: 2, item: "item:herb", amount: 17}
+                  - {item: "item:coin"}
+                  - {item: "item:egg"}
+                  - {item: "item:set_bonus"}
+              - level: 2
+                hotbar: [{slot: 9, item: "item:guide"}]
+                inventory: [{slot: 1, item: "item:herb", amount: 16}]
+            """).Content!.AsObject();
+        var issues = new List<MasterDataIssue>();
+
+        await ProgressionPresetValidation.ValidateAsync(paths, codec, path, preset, issues, default);
+
+        (string Code, string Pointer)[] expected =
+        [
+            ("PROGRESSION_PRESET_HOLDING_DUPLICATE_SLOT", "/hotbar/1/slot"),
+            ("PROGRESSION_PRESET_HOLDING_SLOT", "/hotbar/2/slot"),
+            ("PROGRESSION_PRESET_HOLDING_SLOT", "/hotbar/3/slot"),
+            ("PROGRESSION_PRESET_HOLDING_STACK_LIMIT", "/hotbar/4/amount"),
+            ("PROGRESSION_PRESET_HOLDING_CATEGORY", "/hotbar/5/item"),
+            ("REFERENCE_NOT_FOUND", "/hotbar/6/item"),
+            ("PROGRESSION_PRESET_HOLDING_AMOUNT", "/hotbar/7/amount"),
+            ("PROGRESSION_PRESET_HOLDING_DUPLICATE_SLOT", "/inventory/3/slot"),
+            ("PROGRESSION_PRESET_HOLDING_SLOT", "/inventory/4/slot"),
+            ("PROGRESSION_PRESET_HOLDING_AMOUNT", "/inventory/5/amount"),
+            ("PROGRESSION_PRESET_HOLDING_STACK_LIMIT", "/inventory/6/amount"),
+            ("PROGRESSION_PRESET_HOLDING_CATEGORY", "/inventory/7/item"),
+            ("PROGRESSION_PRESET_HOLDING_CATEGORY", "/inventory/8/item"),
+            ("REFERENCE_NOT_FOUND", "/inventory/9/item"),
+        ];
+        Assert.All(issues, issue => Assert.Equal("error", issue.Severity));
+        Assert.Equal(expected.Select(issue => (issue.Code, "/levels/0" + issue.Pointer)),
+            issues.Select(issue => (issue.Code, issue.Path)));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task CommittedChapterPresetPassesSchemaAndReferenceValidation(int chapter)
+    {
+        var workspace = new WorkspacePaths(WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory));
+        var paths = new MasterDataPaths(workspace);
+        var backups = new BackupService(workspace);
+        var skillTree = new ValidationService(workspace, new SchemaCatalog(workspace),
+            new PluginConfigService(workspace, backups), new MasterTagCatalog(workspace));
+        var validation = new MasterDataValidation(paths, new MasterDataCodec(), new MasterDataCatalog(paths), skillTree);
+        var path = $"{ProgressionPresetValidation.Category}/v1.adventurer_chapter_{chapter}_clear.yml";
+
+        var report = await validation.ValidateAsync(path, await File.ReadAllTextAsync(paths.Resolve(path)), default);
+
+        Assert.True(report.IsValid, string.Join(Environment.NewLine,
+            report.Issues.Select(issue => $"{issue.Code} {issue.Path} {issue.Message}")));
+    }
+
+    [Fact]
     public async Task EnchantRoundTripResolvesJapaneseNameAndOrbAndValidatesRuntimeConstraints()
     {
         const string presetPath = "90.shared.progression_preset/v1.fighter.yml";

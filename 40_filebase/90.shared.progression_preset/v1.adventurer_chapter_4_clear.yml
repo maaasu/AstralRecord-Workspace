@@ -1,6 +1,9 @@
 # design:
 #   motif: "冒険者 / 武器の手入れ"
 #   progression: 0
+# 第3章の所持品にモスシェル1体の欠片を加える。ドロップ率60%の期待値を四捨五入して1個とする。
+# 累計22体の共通ドロップは、討伐数×確率×平均個数の期待値を四捨五入すると第3章と同数になる。
+# 武器の＋1強化でテュールを1個、修理でシンドリを1個使用した。
 schemaVersion: 1
 type: PROGRESSION_PRESET
 id: adventurer_chapter_4_clear
@@ -15,3 +18,20 @@ levels:
       - {slot: MAIN_HAND, item: "item:20a00001", enhanceLevel: 1}
     skills:
       - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:40a00003", amount: 5}
+      - {item: "item:40a00001", amount: 6}
+      - {item: "item:40a00002", amount: 5}
+      - {item: "item:40a00011", amount: 16}
+      - {item: "item:10a00019", amount: 6}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}
