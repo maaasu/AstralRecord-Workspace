@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.maaasu.astralRecord.feature.inventory.model.EquipmentLoadoutModel;
+import io.github.maaasu.astralRecord.feature.inventory.model.EquipmentLoadoutSlotModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryEntryModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryProfile;
@@ -192,6 +193,46 @@ class InventoryPlayerSnapshotTest {
             .getAsJsonObject().get("expectedUpdatedAt").getAsString());
         assertEquals(originalTime.toString(), body.getAsJsonArray("loadouts").get(0)
             .getAsJsonObject().get("expectedUpdatedAt").getAsString());
+    }
+
+    @Test
+    void persistsDiscardedEquipmentReferencesAndRestoresThePreviousSaveScopesOnRollback() {
+        UUID equipmentId = UUID.randomUUID();
+        UUID loadoutId = UUID.randomUUID();
+        var equipment = new InventoryEntryModel(entryId, inventoryId, 1, "EQUIPMENT", "test_sword",
+            "EQUIPMENT", equipmentId, 1L, null, originalTime, originalTime, account, account, false);
+        var slot = new EquipmentLoadoutSlotModel(UUID.randomUUID(), loadoutId, "HEAD", 0, equipmentId,
+            originalTime, originalTime, account, account, false);
+        var state = new PlayerInventoryState(account);
+        state.putInventory(inventory());
+        state.replaceEntriesFromLoad(inventoryId, List.of(equipment));
+        state.putLoadout(new EquipmentLoadoutModel(
+            loadoutId, account, "GAME", "saved", 1, false, null, List.of(slot),
+            originalTime, originalTime, account, account, false));
+        state.setSelectedHotbarSlot(3);
+
+        synchronized (state) {
+            var rollback = state.captureProgressionPresetRollback();
+            state.discardUnavailableEquipmentInstances(Set.of(equipmentId));
+            state.setSelectedHotbarSlot(1);
+            var snapshot = new PlayerStateSnapshot(state, List.of(), List.of(), Map.of(inventoryId, Set.of(entryId)),
+                Map.of(entryId, originalTime), Set.of(inventoryId), Set.of(loadoutId), Set.of(), false);
+            JsonObject body = JsonParser.parseString(snapshot.payload).getAsJsonObject();
+            assertEquals(entryId.toString(), body.getAsJsonArray("inventories").get(0)
+                .getAsJsonObject().getAsJsonArray("deletedEntryIds").get(0).getAsString());
+            var deletedSlot = body.getAsJsonArray("loadouts").get(0).getAsJsonObject()
+                .getAsJsonArray("deletedSlots").get(0).getAsJsonObject();
+            assertEquals("HEAD", deletedSlot.get("slotType").getAsString());
+            assertEquals(0, deletedSlot.get("slotIndex").getAsInt());
+
+            rollback.run();
+        }
+        assertEquals(List.of(equipment), state.snapshotEntries(inventoryId));
+        assertEquals(List.of(slot), state.snapshotLoadouts(InventoryProfile.GAME).getFirst().getSlots());
+        assertEquals(3, state.getSelectedHotbarSlot());
+        assertFalse(state.isDirty());
+        assertTrue(state.snapshotDirtyInventoryIds().isEmpty());
+        assertTrue(state.snapshotDirtyLoadoutIds().isEmpty());
     }
 
     /**

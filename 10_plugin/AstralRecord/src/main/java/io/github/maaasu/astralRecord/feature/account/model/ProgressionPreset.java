@@ -1,5 +1,7 @@
 package io.github.maaasu.astralRecord.feature.account.model;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -11,6 +13,21 @@ public record ProgressionPreset(String id, String name, String classId, String b
     /** レベル順のスナップショットを不変リストとして保持します。 */
     public ProgressionPreset {
         levels = List.copyOf(levels);
+    }
+
+    /**
+     * 大文字と小文字を区別せず、ID が一致するプリセットを探します。
+     * @param presets 読込済みのプリセット
+     * @param id 入力されたプリセット ID
+     * @return 一致するプリセット。見つからない場合は null
+     */
+    public static @Nullable ProgressionPreset findById(List<ProgressionPreset> presets, String id) {
+        return presets.stream().filter(preset -> preset.id().equalsIgnoreCase(id)).findFirst().orElse(null);
+    }
+
+    /** @return レベル省略時に適用する最終チェックポイントのレベル */
+    public int defaultLevel() {
+        return levels.getLast().level();
     }
 
     /**
@@ -26,17 +43,23 @@ public record ProgressionPreset(String id, String name, String classId, String b
         throw new IllegalStateException("Missing level 1: " + id);
     }
 
-    /** 指定レベル以降に使用する職業レベル・習得ノード・装備・スキル枠です。 */
+    /** 指定レベル以降に使用する職業レベル・習得ノード・装備・スキル枠・所持品です。 */
     public record Checkpoint(int level, int classLevel, List<Integer> nodes, List<Equipment> equipment,
-                             List<SkillBinding> skills, List<SkillBinding> passives) {
+                             List<SkillBinding> skills, List<SkillBinding> passives,
+                             List<Holding> hotbar, List<Holding> inventory) {
         /** リストを不変のスナップショットとして保持します。 */
         public Checkpoint {
             nodes = List.copyOf(nodes);
             equipment = List.copyOf(equipment);
             skills = List.copyOf(skills);
             passives = List.copyOf(passives);
+            hotbar = List.copyOf(hotbar);
+            inventory = List.copyOf(inventory);
         }
     }
+
+    /** 1 始まりの配置枠、item: 参照、数量です。バッグの枠は省略できます。 */
+    public record Holding(@Nullable Integer slot, String item, int amount) { }
 
     /** 装備先の枠、item: 参照、初期強化値、枠順の付与効果です。 */
     public record Equipment(String slot, String item, int enhanceLevel, List<Enchant> enchants) {

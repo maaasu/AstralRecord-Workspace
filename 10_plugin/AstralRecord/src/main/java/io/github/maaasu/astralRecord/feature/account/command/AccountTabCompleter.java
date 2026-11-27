@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * /account 配下のサブコマンド補完を提供します。
@@ -43,16 +43,7 @@ public class AccountTabCompleter extends AstTabCompleter {
             return List.of("create", "rename", "mode", "delete", "switch", "uuid", "clone", "confirm");
         }
         if (args.length > 1 && args[0].equalsIgnoreCase("progression") && progressionAvailable) {
-            return switch (args.length) {
-                case 2 -> IntStream.rangeClosed(ProgressionPreset.MIN_LEVEL, ProgressionPreset.MAX_LEVEL)
-                    .mapToObj(Integer::toString).toList();
-                case 3 -> plugin.getProgressionPresets().stream()
-                    .map(ProgressionPreset::classId).distinct().sorted().toList();
-                case 4 -> plugin.getProgressionPresets().stream()
-                    .filter(preset -> preset.classId().equalsIgnoreCase(args[2]))
-                    .map(ProgressionPreset::buildId).sorted().toList();
-                default -> List.of();
-            };
+            return progressionCompletions(plugin.getProgressionPresets(), args);
         }
         if (args.length > 1 && (args[0].equalsIgnoreCase("uuid") || args[0].equalsIgnoreCase("clone"))) {
             return managementTabCompleter.onTabComplete(sender, null, "account", args);
@@ -70,6 +61,20 @@ public class AccountTabCompleter extends AstTabCompleter {
             return getOnlinePlayerNames();
         }
         return List.of();
+    }
+
+    private List<String> progressionCompletions(List<ProgressionPreset> presets, String[] args) {
+        if (args.length == 2) {
+            return presets.stream().map(ProgressionPreset::id).sorted().toList();
+        }
+        ProgressionPreset preset = ProgressionPreset.findById(presets, args[1]);
+        List<String> levels = preset == null ? List.of() : preset.levels().stream()
+            .map(checkpoint -> Integer.toString(checkpoint.level())).toList();
+        return switch (args.length) {
+            case 3 -> Stream.concat(getOnlinePlayerNames().stream(), levels.stream()).distinct().toList();
+            case 4 -> ProgressionCommandArguments.isLevelArgument(args[2]) ? getOnlinePlayerNames() : levels;
+            default -> List.of();
+        };
     }
 
     private boolean hasAdminPermission(@NotNull CommandSender sender) {

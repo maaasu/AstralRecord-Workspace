@@ -13,6 +13,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
+import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Holding;
 import io.github.maaasu.astralRecord.feature.currency.model.GoldCurrencyCalculator;
 import io.github.maaasu.astralRecord.feature.currency.model.GoldDenomination;
 import io.github.maaasu.astralRecord.feature.inventory.model.AccessorySlotType;
@@ -92,6 +93,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * インベントリ機能のビジネスロジックを担うサービス。
@@ -467,6 +469,16 @@ public class InventoryService {
         if (changed) {
             applyInventoryToGuiInternal(astPlayer, InventoryType.BAG, false);
         }
+    }
+
+    /**
+     * 現在のステータスに基づくバッグの利用可能スロット数を返します。
+     * @param accountId 対象アカウント
+     * @return バッグの容量。state 未ロードの場合は 0
+     */
+    public int getBagSlotCapacity(@NotNull UUID accountId) {
+        PlayerInventoryState state = getState(accountId);
+        return state == null ? 0 : state.getBagSlotCapacity();
     }
 
     // ---------------------------------------------------------------
@@ -5470,114 +5482,228 @@ public class InventoryService {
     // Loadouts
     // ---------------------------------------------------------------
 
+    /** 所持品を含む進行プリセットの更新結果です。 */
+    public enum ProgressionPresetInventoryResult { APPLIED, UNAVAILABLE, INVALID, BAG_FULL }
+
     /**
-     * 戦闘検証用装備をアカウントのローカル保存ロック内で差し替えます。
-     * 退避する装備はバッグに戻し、マスター・強化値・付与効果が一致する個体は再利用します。
-     * @param accountId 対象アカウント
-     * @param gear プリセット枠名から使用する装備マスターへの対応。空欄は装備解除
-     * @return バッグの空きと個体準備が揃い、更新できた場合 true
+     * 配置と個体を準備してから、バッグ・ホットバー・装備枠と進行度を同じ保存ロック内で更新します。
+     * @param player 対象のオンラインプレイヤー
+     * @param gear プリセット枠名から使用する装備への対応
+     * @param hotbarHoldings ホットバーの追加所持品
+     * @param bagHoldings バッグの所持品
+     * @param applyProgress 検証済みの進行度を反映する処理。失敗時は呼出元が進行度を復元します
+     * @return 所持品と進行度の更新結果
      */
-    public boolean applyProgressionPresetEquipment(
-        @NotNull UUID accountId, @NotNull Map<String, ProgressionPresetGear> gear
+    public ProgressionPresetInventoryResult applyProgressionPresetEquipment(
+        @NotNull AstPlayer player, @NotNull Map<String, ProgressionPresetGear> gear,
+        @NotNull List<Holding> hotbarHoldings, @NotNull List<Holding> bagHoldings, @NotNull Runnable applyProgress
     ) {
+        UUID accountId = player.getAccount().getUuid();
         PlayerInventoryState state = getState(accountId);
-        if (state == null) return false;
+        if (state == null) return ProgressionPresetInventoryResult.UNAVAILABLE;
         InventoryModel bag = state.findInventory(DEFAULT_PROFILE, InventoryType.BAG);
         InventoryModel hotbar = state.findInventory(DEFAULT_PROFILE, InventoryType.HOTBAR);
-        EquipmentLoadoutModel loadout = state.findActiveLoadout(DEFAULT_PROFILE);
-        if (bag == null || !bag.isEnabled() || hotbar == null || !hotbar.isEnabled() || loadout == null) return false;
-
-        List<InventoryEntryModel> bagEntries = new ArrayList<>(state.snapshotEntries(bag.getInventoryId()).stream()
-            .filter(entry -> !entry.isDeleted()).toList());
-        List<InventoryEntryModel> hotbarEntries = new ArrayList<>(state.snapshotEntries(hotbar.getInventoryId()).stream()
-            .filter(entry -> !entry.isDeleted()).toList());
-        Map<String, ProgressionPresetLoadoutSlot> loadoutSlots = progressionPresetLoadoutSlots();
-        Map<String, InventoryEntryModel> previous = new LinkedHashMap<>();
-        InventoryEntryModel mainHand = findHotbarEntryBySlot(state, HotbarLayout.DB_SLOT_START);
-        if (mainHand != null) previous.put("MAIN_HAND", mainHand);
-        for (var target : loadoutSlots.entrySet()) {
-            loadout.getSlots().stream()
-                .filter(slot -> !slot.isDeleted() && slot.getSlotIndex() == target.getValue().slotIndex()
-                    && target.getValue().slotType().equalsIgnoreCase(slot.getSlotType()))
-                .findFirst()
-                .ifPresent(slot -> previous.put(target.getKey(), toInventoryEntry(slot)));
-        }
-        List<InventoryEntryModel> returned = new ArrayList<>();
-        InventoryEntryModel hotbarOffHand = findHotbarEntryBySlot(state, HotbarLayout.DB_SLOT_OFFHAND);
-        if (hotbarOffHand != null) {
-            InventoryEntryModel offHand = previous.get("OFF_HAND");
-            if (offHand == null || !java.util.Objects.equals(offHand.getInstanceId(), hotbarOffHand.getInstanceId())) {
-                returned.add(hotbarOffHand);
-            }
-            hotbarEntries.remove(hotbarOffHand);
-        }
-        if (mainHand != null) hotbarEntries.remove(mainHand);
-        Map<String, InventoryEntryModel> reused = ProgressionPresetEquipmentMatcher.reuse(
-            previous, gear.keySet(),
-            (slot, entry) -> matchesProgressionPresetGear(entry, gear.get(slot)),
-            InventoryEntryModel::getInstanceId);
-        Set<UUID> claimedInstances = reused.values().stream()
-            .map(InventoryEntryModel::getInstanceId).collect(Collectors.toCollection(HashSet::new));
-        returned.removeIf(entry -> claimedInstances.contains(entry.getInstanceId()));
-        Set<UUID> returnedInstances = returned.stream()
-            .map(InventoryEntryModel::getInstanceId).collect(Collectors.toCollection(HashSet::new));
-        for (InventoryEntryModel entry : previous.values()) {
-            UUID instanceId = entry.getInstanceId();
-            if (!claimedInstances.contains(instanceId) && returnedInstances.add(instanceId)) {
-                returned.add(entry);
-            }
-        }
-        Set<Integer> usedSlots = collectUsedSlots(state, bag);
-        for (var target : gear.entrySet()) {
-            if (reused.containsKey(target.getKey())) continue;
-            InventoryEntryModel match = bagEntries.stream()
-                .filter(entry -> !claimedInstances.contains(entry.getInstanceId())
-                    && matchesProgressionPresetGear(entry, target.getValue())).findFirst().orElse(null);
-            if (match != null) {
-                reused.put(target.getKey(), match);
-                claimedInstances.add(match.getInstanceId());
-                usedSlots.remove(match.getSlotIndex());
-                bagEntries.remove(match);
-            }
-        }
-        for (InventoryEntryModel entry : returned) {
-            Integer slot = findNextFreeSlot(bag, usedSlots);
-            if (slot == null) return false;
-            usedSlots.add(slot);
-            bagEntries.add(copyEntryWithSlot(entry, bag.getInventoryId(), slot, accountId));
+        if (bag == null || !bag.isEnabled() || bag.isDeleted()
+            || hotbar == null || !hotbar.isEnabled() || hotbar.isDeleted()) {
+            return ProgressionPresetInventoryResult.UNAVAILABLE;
         }
 
+        List<InventoryEntryModel> oldEntries = Stream.concat(
+                state.snapshotEntries(bag.getInventoryId()).stream(), state.snapshotEntries(hotbar.getInventoryId()).stream())
+            .filter(entry -> !entry.isDeleted()).toList();
+        if (!reservedBagSlotIndexes(state, bag).isEmpty() || oldEntries.stream().anyMatch(entry ->
+            reservedQuantity(accountId, entry.getInventoryEntryId()) > 0
+                || reservedEntryAmount(accountId, entry.getInventoryEntryId()) > 0)) {
+            return ProgressionPresetInventoryResult.UNAVAILABLE;
+        }
+        List<InventoryEntryModel> pets = oldEntries.stream().filter(entry -> {
+            var type = InventoryInstanceType.fromCode(entry.getInstanceType());
+            return entry.getInstanceId() != null && (type == InventoryInstanceType.PET || type == InventoryInstanceType.PET_EGG);
+        }).toList();
+        Map<String, ItemModel> models = new HashMap<>();
+        Map<String, ProgressionPresetHoldingPlan.StackRule> rules = new HashMap<>();
+        for (Holding holding : Stream.concat(hotbarHoldings.stream(), bagHoldings.stream()).toList()) {
+            String reference = holding.item();
+            if (models.containsKey(reference)) continue;
+            if (!reference.startsWith("item:")) return ProgressionPresetInventoryResult.INVALID;
+            ItemModel item = itemService.findLoadedById(reference.substring("item:".length()));
+            if (item == null) return ProgressionPresetInventoryResult.INVALID;
+            ItemCategory category = ItemCategory.fromApiValue(item.getCategory());
+            if (category == ItemCategory.CURRENCY || category == ItemCategory.PET || category == ItemCategory.PET_EGG
+                || category == ItemCategory.UNKNOWN || category == ItemCategory.EQUIPMENT && item.getEquipment() == null) {
+                return ProgressionPresetInventoryResult.INVALID;
+            }
+            models.put(reference, item);
+            rules.put(reference, new ProgressionPresetHoldingPlan.StackRule(
+                Math.max(1, item.getMaxStack()), category == ItemCategory.EQUIPMENT));
+        }
+        var plan = ProgressionPresetHoldingPlan.plan(hotbarHoldings, bagHoldings, rules, state.getBagSlotCapacity(), pets.size());
+        switch (plan.status()) {
+            case INVALID -> { return ProgressionPresetInventoryResult.INVALID; }
+            case BAG_FULL -> { return ProgressionPresetInventoryResult.BAG_FULL; }
+            case READY -> { }
+        }
+
+        Runnable rollback = state.captureProgressionPresetRollback();
         List<UUID> created = new ArrayList<>();
-        Map<String, UUID> instanceIds = new LinkedHashMap<>();
-        for (var target : gear.entrySet()) {
-            InventoryEntryModel existing = reused.get(target.getKey());
-            var desired = target.getValue();
-            UUID instanceId = existing == null
-                ? createEquipmentInstanceId(desired.model(), accountId, desired.enhanceLevel(), desired.enchants())
-                : existing.getInstanceId();
-            if (instanceId == null) {
-                created.forEach(id -> itemService.evictEquipmentInstanceFromCache(id.toString()));
-                return false;
+        boolean applied = false;
+        try {
+            if (state.findActiveLoadout(DEFAULT_PROFILE) == null) syncCurrentEquipmentState(player);
+            EquipmentLoadoutModel loadout = state.findActiveLoadout(DEFAULT_PROFILE);
+            if (loadout == null) return ProgressionPresetInventoryResult.UNAVAILABLE;
+
+            Map<String, ProgressionPresetLoadoutSlot> loadoutSlots = progressionPresetLoadoutSlots();
+            Map<String, InventoryEntryModel> equipped = new LinkedHashMap<>();
+            InventoryEntryModel mainHand = findHotbarEntryBySlot(state, HotbarLayout.DB_SLOT_START);
+            if (mainHand != null) equipped.put("MAIN_HAND", mainHand);
+            for (var target : loadoutSlots.entrySet()) {
+                loadout.getSlots().stream()
+                    .filter(slot -> !slot.isDeleted() && slot.getSlotIndex() == target.getValue().slotIndex()
+                        && target.getValue().slotType().equalsIgnoreCase(slot.getSlotType()))
+                    .findFirst()
+                    .ifPresent(slot -> equipped.put(target.getKey(), toInventoryEntry(slot)));
             }
-            if (existing == null) created.add(instanceId);
-            instanceIds.put(target.getKey(), instanceId);
-        }
-        if (instanceIds.containsKey("MAIN_HAND")) {
+            Set<UUID> retainedElsewhere = progressionPresetEquipmentOutsideHoldings(state, bag, hotbar);
+            equipped.values().removeIf(entry -> retainedElsewhere.contains(entry.getInstanceId()));
+            var ownedEquipment = oldEntries.stream().filter(entry -> {
+                UUID id = equipmentProtectionInstanceId(entry);
+                return id != null && !retainedElsewhere.contains(id);
+            }).toList();
+            Map<String, InventoryEntryModel> reused = ProgressionPresetEquipmentMatcher.reuse(
+                equipped, gear.keySet(), (slot, entry) -> matchesProgressionPresetGear(entry, gear.get(slot)),
+                InventoryEntryModel::getInstanceId);
+            Set<UUID> claimed = reused.values().stream()
+                .map(InventoryEntryModel::getInstanceId).collect(Collectors.toCollection(HashSet::new));
+
+            Map<String, UUID> instanceIds = new LinkedHashMap<>();
+            for (var target : gear.entrySet()) {
+                var desired = target.getValue();
+                InventoryEntryModel existing = reused.get(target.getKey());
+                if (existing == null) existing = claimProgressionPresetEquipment(ownedEquipment, desired, claimed);
+                UUID id = progressionPresetInstanceId(accountId, desired, existing, created);
+                if (id == null) return ProgressionPresetInventoryResult.UNAVAILABLE;
+                instanceIds.put(target.getKey(), id);
+            }
+            UUID weaponId = instanceIds.get("MAIN_HAND");
             var weapon = gear.get("MAIN_HAND").model();
-            InventoryEntryModel weaponEntry = reused.get("MAIN_HAND");
-            hotbarEntries.add(weaponEntry == mainHand && mainHand != null
-                ? mainHand
-                : newEntry(hotbar.getInventoryId(), HotbarLayout.DB_SLOT_START, weapon.getCategory(),
-                    weapon.getId(), InventoryInstanceType.EQUIPMENT.getCode(),
-                    instanceIds.get("MAIN_HAND"), 1L, null, accountId));
+            List<InventoryEntryModel> hotbarEntries = new ArrayList<>();
+            hotbarEntries.add(mainHand != null && weaponId.equals(mainHand.getInstanceId())
+                ? mainHand : newEntry(hotbar.getInventoryId(), HotbarLayout.DB_SLOT_START, weapon.getCategory(),
+                    weapon.getId(), InventoryInstanceType.EQUIPMENT.getCode(), weaponId, 1L, null, accountId));
+            List<InventoryEntryModel> bagEntries = new ArrayList<>();
+            if (!createProgressionPresetHoldings(hotbar, plan.hotbar(), models, ownedEquipment, claimed, created, hotbarEntries)
+                || !createProgressionPresetHoldings(bag, plan.bag(), models, ownedEquipment, claimed, created, bagEntries)) {
+                return ProgressionPresetInventoryResult.UNAVAILABLE;
+            }
+            for (int index = 0; index < pets.size(); index++) {
+                var pet = pets.get(index);
+                int slot = plan.petSlots().get(index);
+                bagEntries.add(bag.getInventoryId().equals(pet.getInventoryId()) && Objects.equals(pet.getSlotIndex(), slot)
+                    ? pet : copyEntryWithSlot(pet, bag.getInventoryId(), slot, accountId));
+            }
+
+            Set<UUID> discarded = ownedEquipment.stream().map(InventoryEntryModel::getInstanceId)
+                .collect(Collectors.toCollection(HashSet::new));
+            loadout.getSlots().stream().filter(slot -> !slot.isDeleted()).map(EquipmentLoadoutSlotModel::getEquipmentInstanceId)
+                .filter(Objects::nonNull).forEach(discarded::add);
+            InventoryModel legacyEquip = state.findInventory(DEFAULT_PROFILE, InventoryType.EQUIP_SLOT);
+            if (legacyEquip != null) {
+                // 旧装備欄の装備はロードアウトへ移行済み。ペットなど装備以外の枠は保持します。
+                var legacyEntries = state.snapshotEntries(legacyEquip.getInventoryId());
+                var remaining = legacyEntries.stream().filter(entry -> {
+                    UUID id = equipmentProtectionInstanceId(entry);
+                    if (id == null || entry.isDeleted()) return true;
+                    discarded.add(id);
+                    return false;
+                }).toList();
+                if (remaining.size() != legacyEntries.size()) state.replaceEntries(legacyEquip.getInventoryId(), remaining);
+            }
+            discarded.removeAll(claimed);
+            discarded.removeAll(retainedElsewhere);
+
+            state.replaceEntries(bag.getInventoryId(), bagEntries);
+            state.replaceEntries(hotbar.getInventoryId(), hotbarEntries);
+            state.discardUnavailableEquipmentInstances(discarded);
+            for (var target : loadoutSlots.entrySet()) {
+                state.upsertActiveLoadoutSlot(DEFAULT_PROFILE, target.getValue().slotType(), target.getValue().slotIndex(),
+                    instanceIds.get(target.getKey()), accountId);
+            }
+            for (var oldSlot : loadout.getSlots()) {
+                var slot = new ProgressionPresetLoadoutSlot(oldSlot.getSlotType().toUpperCase(Locale.ROOT), oldSlot.getSlotIndex());
+                if (!oldSlot.isDeleted() && !loadoutSlots.containsValue(slot)) {
+                    state.upsertActiveLoadoutSlot(DEFAULT_PROFILE, slot.slotType(), slot.slotIndex(), null, accountId);
+                }
+            }
+            state.setSelectedHotbarSlot(HotbarLayout.DB_SLOT_START);
+            applyProgress.run();
+            discarded.forEach(id -> itemService.evictEquipmentInstanceFromCache(id.toString()));
+            applied = true;
+            return ProgressionPresetInventoryResult.APPLIED;
+        } finally {
+            if (!applied) {
+                rollback.run();
+                created.forEach(id -> itemService.evictEquipmentInstanceFromCache(id.toString()));
+            }
         }
-        state.replaceEntries(bag.getInventoryId(), bagEntries);
-        state.replaceEntries(hotbar.getInventoryId(), hotbarEntries);
-        for (var target : loadoutSlots.entrySet()) {
-            state.upsertActiveLoadoutSlot(DEFAULT_PROFILE, target.getValue().slotType(), target.getValue().slotIndex(),
-                instanceIds.get(target.getKey()), accountId);
+    }
+
+    /** 置き換え対象の外にある個体は移動・破棄しません。 */
+    private Set<UUID> progressionPresetEquipmentOutsideHoldings(
+        PlayerInventoryState state, InventoryModel bag, InventoryModel hotbar
+    ) {
+        return state.snapshotInventories().stream()
+            .filter(inventory -> !inventory.getInventoryId().equals(bag.getInventoryId())
+                && !inventory.getInventoryId().equals(hotbar.getInventoryId())
+                && !(inventory.getInventoryType() == InventoryType.EQUIP_SLOT
+                    && DEFAULT_PROFILE.getCode().equalsIgnoreCase(inventory.getInventoryProfile())))
+            .flatMap(inventory -> state.snapshotEntries(inventory.getInventoryId()).stream())
+            .map(InventoryService::equipmentProtectionInstanceId).filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    }
+
+    private @Nullable InventoryEntryModel claimProgressionPresetEquipment(
+        List<InventoryEntryModel> candidates, ProgressionPresetGear gear, Set<UUID> claimed
+    ) {
+        for (InventoryEntryModel entry : candidates) {
+            if (!claimed.contains(entry.getInstanceId()) && matchesProgressionPresetGear(entry, gear)) {
+                claimed.add(entry.getInstanceId());
+                return entry;
+            }
         }
-        state.setSelectedHotbarSlot(instanceIds.containsKey("MAIN_HAND") ? HotbarLayout.DB_SLOT_START : null);
+        return null;
+    }
+
+    private @Nullable UUID progressionPresetInstanceId(
+        UUID accountId, ProgressionPresetGear gear, @Nullable InventoryEntryModel reused, List<UUID> created
+    ) {
+        if (reused != null) return reused.getInstanceId();
+        UUID id = createEquipmentInstanceId(gear.model(), accountId, gear.enhanceLevel(), gear.enchants());
+        if (id != null) created.add(id);
+        return id;
+    }
+
+    private boolean createProgressionPresetHoldings(
+        InventoryModel inventory, List<ProgressionPresetHoldingPlan.Placement> placements,
+        Map<String, ItemModel> models, List<InventoryEntryModel> candidates,
+        Set<UUID> claimed, List<UUID> created, List<InventoryEntryModel> entries
+    ) {
+        UUID accountId = inventory.getAccountId();
+        for (var placement : placements) {
+            ItemModel model = models.get(placement.item());
+            if (ItemCategory.fromApiValue(model.getCategory()) == ItemCategory.EQUIPMENT) {
+                var desired = new ProgressionPresetGear(model, 0, List.of());
+                InventoryEntryModel reused = claimProgressionPresetEquipment(candidates, desired, claimed);
+                UUID id = progressionPresetInstanceId(accountId, desired, reused, created);
+                if (id == null) return false;
+                entries.add(reused != null && inventory.getInventoryId().equals(reused.getInventoryId())
+                    && Objects.equals(reused.getSlotIndex(), placement.slot()) ? reused
+                    : newEntry(inventory.getInventoryId(), placement.slot(), model.getCategory(), model.getId(),
+                        InventoryInstanceType.EQUIPMENT.getCode(), id, 1L, null, accountId));
+            } else {
+                entries.add(newEntry(inventory.getInventoryId(), placement.slot(), model.getCategory(),
+                    model.getId(), null, null, placement.amount(), null, accountId));
+            }
+        }
         return true;
     }
 

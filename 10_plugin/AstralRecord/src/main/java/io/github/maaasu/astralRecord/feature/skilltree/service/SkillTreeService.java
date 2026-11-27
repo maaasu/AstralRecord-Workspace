@@ -2195,6 +2195,16 @@ public class SkillTreeService {
         markDirty(updated);
     }
 
+    /**
+     * 進行プリセット適用失敗時に、習得ノードと保存差分を復元する処理を作ります。
+     * @param player 対象プレイヤー。呼出元はアカウントの保存ロックを保持します
+     * @return 習得ノードを復元する処理
+     */
+    public synchronized @NotNull Runnable captureProgressionPresetRollback(@NotNull AstPlayer player) {
+        var checkpoint = captureMutationCheckpoint(player.getAccount().getUuid(), state(player));
+        return () -> restoreMutationCheckpointLocked(checkpoint);
+    }
+
     private @NotNull DerivedPlayerState derivedState(@NotNull AstPlayer astPlayer, @NotNull SkillTreePlayerState state) {
         return derivedPlayerStates.computeIfAbsent(state.accountId(), ignored -> rebuildDerivedState(astPlayer, state));
     }
@@ -3092,16 +3102,15 @@ public class SkillTreeService {
             @NotNull InventoryService persistence
     ) {
         withPlayerStateLocks(checkpoint.state().accountId(), () -> {
-            restoreMutationCheckpointLocked(checkpoint, inventoryBefore, persistence);
+            restoreMutationCheckpointLocked(checkpoint);
+            if (inventoryBefore != null) persistence.restoreState(inventoryBefore);
             return null;
         });
     }
 
     /** インベントリ取得後に呼ぶ、サービス状態の同期処理。 */
     private synchronized void restoreMutationCheckpointLocked(
-            @NotNull SkillTreeMutationCheckpoint checkpoint,
-            @Nullable InventoryService.InventoryStateSnapshot inventoryBefore,
-            @NotNull InventoryService persistence
+            @NotNull SkillTreeMutationCheckpoint checkpoint
     ) {
         UUID accountId = checkpoint.state().accountId();
         playerStates.put(accountId, checkpoint.state());
@@ -3117,9 +3126,6 @@ public class SkillTreeService {
                 pendingLegacyDefinitionGenerationMigrations,
                 accountId,
                 checkpoint.legacyDefinitionGenerationMigrationPending());
-        if (inventoryBefore != null) {
-            persistence.restoreState(inventoryBefore);
-        }
     }
 
     private static <K, V> void restoreMapValue(@NotNull Map<K, V> map, @NotNull K key, @Nullable V value) {

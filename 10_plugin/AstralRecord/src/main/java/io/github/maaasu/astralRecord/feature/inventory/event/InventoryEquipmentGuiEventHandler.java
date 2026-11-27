@@ -20,6 +20,7 @@ import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.feature.player.service.PlayerSessionTransitionGuard.Transition;
 import io.github.maaasu.astralRecord.feature.skill.service.PassiveSkillService;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
@@ -149,6 +150,11 @@ public class InventoryEquipmentGuiEventHandler extends AbstractEventHandler {
                 return;
             }
             if (!isEquipmentMenu(event.getInventory())) {
+                return;
+            }
+            if (AstralRecord.getInstance().getPlayerSessionTransitionGuard().current(player.getUniqueId())
+                == Transition.PROGRESSION_PRESET) {
+                // プリセットの確定後に閉じる画面には、切り替え前の装備が描画されています。
                 return;
             }
             saveEquipmentMenuSnapshot(player, event.getInventory());
