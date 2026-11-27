@@ -455,7 +455,6 @@ import io.github.maaasu.astralRecord.infrastructure.api.ApiHealthChecker;
 import io.github.maaasu.astralRecord.infrastructure.api.MasterDataAutoReloadService;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseRepository;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseSnapshot;
-import io.github.maaasu.astralRecord.infrastructure.api.LocalMasterOverlay;
 import java.util.Map;
 import io.github.maaasu.astralRecord.infrastructure.logging.AuditLogger;
 import io.github.maaasu.astralRecord.infrastructure.logging.AuditLoggerRegistry;
@@ -557,7 +556,6 @@ public final class AstralRecord extends JavaPlugin {
     private PlayerDetailGui playerDetailGui;
     private PlayerBrowserGuiEventHandler playerBrowserGuiEventHandler;
     private MobService mobService;
-    private LocalMasterOverlay localMasterOverlay;
     private TrainingDummyService trainingDummyService;
     private TrainingDummyGui trainingDummyGui;
     private MobSpawnerService mobSpawnerService;
@@ -741,9 +739,6 @@ public final class AstralRecord extends JavaPlugin {
     @Override
     public void onLoad() {
         instance = this;
-        localMasterOverlay = new LocalMasterOverlay(getDataFolder().toPath(),
-                () -> ConfigProperties.getInstance().isMasterDataLocalOverlayEnabled(),
-                () -> ConfigProperties.getInstance().isPluginDebugMode());
         adminMessageBossBarService = new AdminMessageBossBarService(this);
         itemService = new ItemService();
         adminWorldTeleportItemService = new AdminWorldTeleportItemService();
@@ -751,7 +746,7 @@ public final class AstralRecord extends JavaPlugin {
         fishingMasterService = new FishingMasterService(itemService, lootService);
         itemStackFactory = new ItemStackFactory(lootService, itemService);
         invulnerabilityVisualService = new InvulnerabilityVisualService(this);
-        mobService = new MobService(this, new MobRepository(localMasterOverlay));
+        mobService = new MobService(this, new MobRepository());
         mobService.setInvulnerabilityVisualService(invulnerabilityVisualService);
         trainingDummyService = new TrainingDummyService(this, mobService, new TrainingDummyRepository(this));
         trainingDummyGui = new TrainingDummyGui();
@@ -767,7 +762,7 @@ public final class AstralRecord extends JavaPlugin {
                 this,
                 mobService,
                 playerRegionService,
-                new MobSpawnerDefinitionRepository(localMasterOverlay),
+                new MobSpawnerDefinitionRepository(),
                 new MobSpawnerLocationRepository(this),
                 worldService
         );
@@ -847,14 +842,12 @@ public final class AstralRecord extends JavaPlugin {
     /** 起動用マスタを非同期で取得し、メインスレッドで公開して機能を初期化します。 */
     private void loadStartupMasters() {
         try {
-            LocalMasterOverlay.Snapshot localSnapshot = localMasterOverlay.loadSnapshot();
             RuntimeFilebaseSnapshot snapshot = RuntimeFilebaseRepository.getInstance().loadSnapshot();
             List<ProgressionPreset> presets = isProgressionPresetEnabled()
                 ? ProgressionPresetRepository.load(snapshot) : List.of();
             getServer().getScheduler().runTask(this, () -> {
                 if (!isEnabled() || startupState.get() == StartupState.FAILED) return;
                 try {
-                    localMasterOverlay.replaceSnapshot(localSnapshot);
                     RuntimeFilebaseRepository.getInstance().replaceSnapshot(snapshot);
                     progressionPresets = presets;
                     enableFeatures();
@@ -2722,10 +2715,6 @@ public final class AstralRecord extends JavaPlugin {
                 fishingMasterService.loadAll();
                 petService.reloadMaster();
                 var skillDefinitions = skillService.loadDefinitions();
-                localMasterOverlay.validateMobDependencies(
-                        id -> itemService.findLoadedById(id) != null,
-                        id -> lootService.getLoaded(id) != null,
-                        mobSkillService::hasExecutor);
                 var skillTreeSnapshot = skillTreeService.loadMasterDataSnapshot();
                 playerClassService.loadAll();
                 guideService.loadAll();
@@ -2757,7 +2746,6 @@ public final class AstralRecord extends JavaPlugin {
         npcPlacementService.loadAll();
         textDisplayPlacementService.loadAll();
         mobSpawnerService.loadAll();
-        localMasterOverlay.validateReferences(mobService.snapshotLoadedTemplates());
         gatheringService.loadAll();
         gatheringSpawnerService.loadAll();
         questService.loadAll();
@@ -3984,10 +3972,8 @@ public final class AstralRecord extends JavaPlugin {
 
     private @org.jetbrains.annotations.NotNull MasterDataReloadPlan prepareMasterDataReload() {
         RuntimeFilebaseRepository repository = RuntimeFilebaseRepository.getInstance();
-        LocalMasterOverlay.Snapshot localSnapshot = localMasterOverlay.loadSnapshot();
         RuntimeFilebaseSnapshot snapshot = repository.loadSnapshot();
-        return repository.withSnapshot(snapshot, () -> localMasterOverlay.withSnapshot(localSnapshot,
-                () -> loadMasterDataReloadPlan(snapshot, localSnapshot)));
+        return repository.withSnapshot(snapshot, () -> loadMasterDataReloadPlan(snapshot));
     }
 
     /**
@@ -3998,8 +3984,7 @@ public final class AstralRecord extends JavaPlugin {
      * @return メインスレッドで公開する再読込計画
      */
     private @org.jetbrains.annotations.NotNull MasterDataReloadPlan loadMasterDataReloadPlan(
-        @org.jetbrains.annotations.NotNull RuntimeFilebaseSnapshot runtimeFilebaseSnapshot,
-        @org.jetbrains.annotations.NotNull LocalMasterOverlay.Snapshot localSnapshot
+        @org.jetbrains.annotations.NotNull RuntimeFilebaseSnapshot runtimeFilebaseSnapshot
     ) {
         var lootSnapshot = lootService.loadSnapshot();
         int loaded = lootSnapshot.size();
@@ -4055,10 +4040,6 @@ public final class AstralRecord extends JavaPlugin {
         }
 
         var mobSnapshot = mobService.loadTemplateSnapshot();
-        localMasterOverlay.validateMobDependencies(
-                itemSnapshot.items()::containsKey,
-                lootSnapshot::containsKey,
-                mobSkillService::hasExecutor);
         loaded += mobSnapshot.size();
 
         var npcSnapshot = npcPlacementService.loadPlacementSnapshot();
@@ -4069,7 +4050,6 @@ public final class AstralRecord extends JavaPlugin {
         activations.add(new MasterDataActivation(ActivationTarget.NPC, npcPlacementService::activatePlacementSnapshot));
 
         var mobSpawnerSnapshot = mobSpawnerService.loadMasterDataSnapshot();
-        localMasterOverlay.validateReferences(mobSnapshot);
         loaded += mobSpawnerSnapshot.definitions().size();
 
         var gatheringSnapshot = gatheringService.loadDefinitionSnapshot();
@@ -4115,7 +4095,6 @@ public final class AstralRecord extends JavaPlugin {
         return new MasterDataReloadPlan(
             loaded,
             runtimeFilebaseSnapshot,
-            localSnapshot,
             presets,
             mobSnapshot,
             mobSpawnerSnapshot,
@@ -4181,7 +4160,6 @@ public final class AstralRecord extends JavaPlugin {
                         mobSpawnerService.replaceMasterDataSnapshot(plan.mobSpawnerSnapshot());
                     }
                     RuntimeFilebaseRepository.getInstance().replaceSnapshot(plan.runtimeFilebaseSnapshot());
-                    localMasterOverlay.replaceSnapshot(plan.localSnapshot());
                     progressionPresets = plan.progressionPresets();
                 } catch (RuntimeException failure) {
                     if (mobTouched) mobService.replaceTemplateSnapshot(previousMobs);
@@ -4248,7 +4226,6 @@ public final class AstralRecord extends JavaPlugin {
     private record MasterDataReloadPlan(
         int loadedCount,
         @org.jetbrains.annotations.NotNull RuntimeFilebaseSnapshot runtimeFilebaseSnapshot,
-        @org.jetbrains.annotations.NotNull LocalMasterOverlay.Snapshot localSnapshot,
         @org.jetbrains.annotations.NotNull List<ProgressionPreset> progressionPresets,
         @org.jetbrains.annotations.NotNull Map<String, MobTemplate> mobSnapshot,
         @org.jetbrains.annotations.NotNull MobSpawnerService.MasterDataSnapshot mobSpawnerSnapshot,
