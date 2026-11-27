@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useCallback, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fieldForPath, masterDefault, MasterDataForm, normalizeMasterType } from './MasterDataForm'
@@ -7,6 +7,7 @@ import type { MasterField, MasterReference } from '../types/masterData'
 import { MasterVisualReferencesContext } from '../state/masterVisualReferences'
 import petSchema from '../../../../../../40_filebase/55.features.pet/schemas/pet-master.v1.schema.json'
 import nodeSchema from '../../../../../../40_filebase/35.features.skilltree/schemas/node.v1.schema.json'
+import presetSchema from '../../../../../../40_filebase/90.shared.progression_preset/schemas/progression-preset.v1.schema.json'
 
 const fields: MasterField[] = [
   { path: '/name', key: 'name', label: '表示名', type: 'string', required: true, description: 'ゲーム内の名前' },
@@ -565,5 +566,35 @@ describe('master form', () => {
     expect(screen.getByText('最小差分')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: '/equipment/stats/0/random/step' })).toHaveValue('0')
     expect(screen.getByTestId('random-value')).toHaveTextContent('"customNote":"keep"')
+  })
+
+  it('adds and edits hotbar and bag entries from the progression preset schema', () => {
+    function PresetCheckpointForm() {
+      const [value, setValue] = useState<JsonValue>({ level: 1, classLevel: 1, nodes: [], equipment: [], skills: [] })
+      return <><MasterDataForm value={value} schema={presetSchema.properties.levels.items} path="/levels/0" fields={[]} onChange={setValue} />
+        <output data-testid="checkpoint-value">{JSON.stringify(value)}</output></>
+    }
+    render(<PresetCheckpointForm />)
+    const addField = (path: string, key: string) => fireEvent.change(screen.getByRole('combobox', {
+      name: `${path} 定義済みの項目を追加`, hidden: true,
+    }), { target: { value: key } })
+
+    for (const [key, title] of [['hotbar', 'ホットバー'], ['inventory', '所持品（バッグ）']]) {
+      addField('/levels/0', key)
+      const list = screen.getByText(title, { selector: 'strong' }).closest<HTMLElement>('.master-field')!
+      fireEvent.click(within(list).getByRole('button', { name: '＋ 要素を追加' }))
+    }
+
+    const change = (path: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name: path, hidden: true }), { target: { value } })
+    change('/levels/0/hotbar/0/slot', '9')
+    change('/levels/0/hotbar/0/item', 'item:guide')
+    change('/levels/0/inventory/0/item', 'item:herb')
+    addField('/levels/0/inventory/0', 'amount')
+    change('/levels/0/inventory/0/amount', '5')
+
+    expect(JSON.parse(screen.getByTestId('checkpoint-value').textContent!)).toMatchObject({
+      hotbar: [{ slot: 9, item: 'item:guide' }],
+      inventory: [{ item: 'item:herb', amount: 5 }],
+    })
   })
 })

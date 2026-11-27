@@ -386,6 +386,31 @@ public final class SkillBindPresetService {
         markLocalMutation(accountId);
     }
 
+    /**
+     * 進行プリセット適用失敗時に、スキル設定と保存差分を復元する処理を作ります。
+     * @param accountId 対象アカウント。呼出元はアカウントの保存ロックを保持します
+     * @return スキル設定を復元する処理
+     */
+    public synchronized @NotNull Runnable captureProgressionPresetRollback(@NotNull UUID accountId) {
+        var previous = presetsByAccount.get(accountId);
+        var session = sessionStates.get(accountId);
+        long revision = session == null ? 0L : session.revision;
+        boolean dirty = session != null && session.dirty;
+        return () -> {
+            synchronized (this) {
+                presetsByAccount.compute(accountId, (id, current) -> previous);
+                if (session == null) {
+                    sessionStates.remove(accountId);
+                } else {
+                    synchronized (session) {
+                        session.revision = revision;
+                        session.dirty = dirty;
+                    }
+                }
+            }
+        };
+    }
+
     private void markLocalMutation(UUID accountId) {
         AccountSessionState state = sessionStates.computeIfAbsent(accountId, ignored -> new AccountSessionState());
         synchronized (state) {

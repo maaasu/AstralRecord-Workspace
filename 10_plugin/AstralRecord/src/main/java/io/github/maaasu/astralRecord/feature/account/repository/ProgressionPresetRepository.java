@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Checkpoint;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Enchant;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Equipment;
+import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Holding;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Sigil;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.SkillBinding;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillBindPreset;
@@ -84,7 +85,8 @@ public final class ProgressionPresetRepository {
     }
 
     private static Checkpoint parseCheckpoint(Map<?, ?> row) {
-        fields(row, Set.of("level", "classLevel", "nodes", "equipment", "skills"), Set.of("passives"));
+        fields(row, Set.of("level", "classLevel", "nodes", "equipment", "skills"),
+            Set.of("passives", "hotbar", "inventory"));
         int level = number(row.get("level"), "level");
         int classLevel = number(row.get("classLevel"), "classLevel");
         List<Integer> nodes = list(row.get("nodes"), "nodes").stream().map(value -> number(value, "nodes")).toList();
@@ -107,7 +109,31 @@ public final class ProgressionPresetRepository {
         require(skills.stream().anyMatch(binding -> binding.slot() == 1), "skills must assign slot 1");
         List<SkillBinding> passives = row.containsKey("passives")
             ? bindings(row.get("passives"), "passives", SkillBindPreset.PASSIVE_SLOT_COUNT) : List.of();
-        return new Checkpoint(level, classLevel, nodes, equipment, skills, passives);
+        List<Holding> hotbar = row.containsKey("hotbar") ? holdings(row.get("hotbar"), "hotbar", true) : List.of();
+        List<Holding> inventory = row.containsKey("inventory")
+            ? holdings(row.get("inventory"), "inventory", false) : List.of();
+        return new Checkpoint(level, classLevel, nodes, equipment, skills, passives, hotbar, inventory);
+    }
+
+    private static List<Holding> holdings(Object value, String key, boolean hotbar) {
+        Set<Integer> slots = new HashSet<>();
+        List<Holding> result = new ArrayList<>();
+        for (Object element : list(value, key)) {
+            Map<?, ?> row = map(element, key);
+            fields(row, hotbar ? Set.of("slot", "item") : Set.of("item"),
+                hotbar ? Set.of("amount") : Set.of("slot", "amount"));
+            Integer slot = row.containsKey("slot") ? holdingInteger(row.get("slot"), key + ".slot") : null;
+            require(slot == null || ((!hotbar || slot >= 2 && slot <= 9) && slots.add(slot)),
+                "invalid or duplicate " + key + " slot: " + slot);
+            int amount = row.containsKey("amount") ? holdingInteger(row.get("amount"), key + ".amount") : 1;
+            result.add(new Holding(slot, reference(row, "item"), amount));
+        }
+        return result;
+    }
+
+    private static int holdingInteger(Object value, String field) {
+        require(value instanceof Integer || value instanceof Long, field + " must be an integer");
+        return number(value, field);
     }
 
     /** 付与効果の参照と、個体の永続化で丸めずに保存できる確定値を読み込みます。 */

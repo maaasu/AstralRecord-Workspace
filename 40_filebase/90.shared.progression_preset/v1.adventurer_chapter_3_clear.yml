@@ -1,6 +1,8 @@
 # design:
 #   motif: "冒険者 / 星術の斬撃"
 #   progression: 0
+# 第2章の所持品を引き継ぐ。追加討伐はなく、第1章の達成報酬メールは受取済みとする。
+# アストラルエッジの初回習得で原石を1個使用した。
 schemaVersion: 1
 type: PROGRESSION_PRESET
 id: adventurer_chapter_3_clear
@@ -15,3 +17,19 @@ levels:
       - {slot: MAIN_HAND, item: "item:20a00001"}
     skills:
       - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:40a00003", amount: 6}
+      - {item: "item:40a00001", amount: 6}
+      - {item: "item:40a00002", amount: 5}
+      - {item: "item:40a00011", amount: 17}
+      - {item: "item:10a00019", amount: 6}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}

@@ -95,6 +95,39 @@
               }
             }
           },
+          "hotbar": {
+            "title": "ホットバー",
+            "description": "2〜9番枠に置くアイテム。1番枠はメインハンドの武器です。",
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "title": "ホットバーのアイテム",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["slot", "item"],
+              "properties": {
+                "slot": { "title": "ホットバー枠", "type": "integer", "minimum": 2, "maximum": 9 },
+                "item": { "title": "アイテム", "type": "string", "pattern": "^item:[a-z0-9]+(?:_[a-z0-9]+)*$" },
+                "amount": { "title": "個数", "type": "integer", "default": 1, "minimum": 1, "maximum": 2147483647 }
+              }
+            }
+          },
+          "inventory": {
+            "title": "所持品（バッグ）",
+            "description": "適用時にバッグをこの内容で置き換えます。slot を省略すると空き枠へ記載順に配置します。",
+            "type": "array",
+            "items": {
+              "title": "バッグのアイテム",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["item"],
+              "properties": {
+                "slot": { "title": "バッグ枠", "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "item": { "title": "アイテム", "type": "string", "pattern": "^item:[a-z0-9]+(?:_[a-z0-9]+)*$" },
+                "amount": { "title": "個数", "type": "integer", "default": 1, "minimum": 1, "maximum": 2147483647 }
+              }
+            }
+          },
           "skills": {
             "title": "アクションリング",
             "description": "右クリックですぐ発動するスキルを1番枠に指定します。",

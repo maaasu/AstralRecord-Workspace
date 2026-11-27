@@ -17,9 +17,10 @@ const shopContent = { offers: [{ amount: 2 }, { amount: 6 }] }
 const poolContent = { rolls: 2, pick: '1~2', amount: 2 }
 const baseDrop = { itemId: 'item:bone', rate: 35, amount: 2 }
 const mobContent = { drops: { items: [baseDrop] }, levels: [{ level: 10, drops: { rolls: 3 } }] }
+const holdings = { hotbar: [{ slot: 9, item: 'item:guide' }], inventory: [{ item: 'item:herb', amount: 5 }] }
 const buildContent = { levels: [
   { level: 1, equipment: [{ slot: 'MAIN_HAND', item: 'item:old_sword', enhanceLevel: 4 }] },
-  { level: 10, equipment: [{ slot: 'MAIN_HAND', item: 'item:old_sword', enhanceLevel: 4 }] },
+  { level: 10, equipment: [{ slot: 'MAIN_HAND', item: 'item:old_sword', enhanceLevel: 4 }], ...holdings },
 ] }
 const raw = (content: JsonValue) => JSON.stringify(content)
 const documents: Record<string, JsonValue> = {
@@ -167,7 +168,7 @@ describe('ProgressionDesignWorkspace', () => {
     expect(draft?.[0].path).toBe(buildPath)
     const updated = draft![0].content as typeof buildContent
     expect(updated.levels.map(entry => entry.level)).toEqual([1, 10, 12])
-    expect(updated.levels[2].equipment).toEqual(buildContent.levels[1].equipment)
+    expect(updated.levels[2]).toEqual({ ...buildContent.levels[1], level: 12 })
     expect(saveButton()).toBeEnabled()
   })
 
@@ -201,7 +202,7 @@ describe('ProgressionDesignWorkspace', () => {
     await waitFor(() => expect(masterDataApi.create).toHaveBeenCalledWith(expect.objectContaining({ path: '90.shared.progression_preset/v1.warrior_knight_copy.yml' })))
   })
 
-  it('keeps canceled equipment unchanged and saves a replacement only after explicit confirmation', async () => {
+  it('keeps canceled equipment unchanged and preserves holdings when saving a confirmed replacement', async () => {
     const user = await loadWorkspace()
     vi.mocked(progressionDesignApi.preview).mockResolvedValueOnce({ ...fixture, presets: fixture.presets.map(preset => preset.id !== knight.id ? preset : {
       ...preset, checkpoints: preset.checkpoints.map(checkpoint => checkpoint.level !== 10 ? checkpoint : {
@@ -220,7 +221,7 @@ describe('ProgressionDesignWorkspace', () => {
     await user.click(picker.getByRole('button', { name: /鋼の剣/ }))
     const expected = { levels: [
       buildContent.levels[0],
-      { level: 10, equipment: [{ slot: 'MAIN_HAND', item: 'item:new_sword', enhanceLevel: 2 }] },
+      { level: 10, equipment: [{ slot: 'MAIN_HAND', item: 'item:new_sword', enhanceLevel: 2 }], ...holdings },
     ] }
     await waitFor(() => expect(progressionDesignApi.preview).toHaveBeenCalled())
     expect(vi.mocked(progressionDesignApi.preview).mock.calls[0][0]).toEqual([{ path: buildPath, content: expected, revision: 'original' }])
@@ -283,7 +284,7 @@ describe('ProgressionDesignWorkspace', () => {
     await user.click(within(await screen.findByRole('dialog', { name: '装備・進行設計の変更を確認' })).getByRole('button', { name: '1件を保存' }))
     await waitFor(() => expect(masterDataApi.save).toHaveBeenCalledWith(buildPath, raw({ levels: [
       buildContent.levels[0],
-      { level: 10, equipment: [{ slot: 'MAIN_HAND', item: 'item:old_sword', enhanceLevel: 5, enchants: [enchant] }] },
+      { level: 10, equipment: [{ slot: 'MAIN_HAND', item: 'item:old_sword', enhanceLevel: 5, enchants: [enchant] }], ...holdings },
     ] }), 'original'))
     await waitFor(() => expect(edit()).toBeEnabled())
     await user.click(edit())

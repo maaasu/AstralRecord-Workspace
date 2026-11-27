@@ -214,6 +214,16 @@ public final class LearnedSkillService {
     /** 検証済みのシジルID・装着グループと0始まりの保存枠です。 */
     public record ProgressionPresetSigil(@NotNull String itemId, @NotNull String equipGroupId, int slotIndex) { }
 
+    /**
+     * 進行プリセット適用失敗時に、習得済みスキルと保存差分を復元する処理を作ります。
+     * @param accountId 対象アカウント。呼出元はアカウントの保存ロックを保持します
+     * @return 習得済みスキルを復元する処理
+     */
+    public @NotNull Runnable captureProgressionPresetRollback(@NotNull UUID accountId) {
+        var checkpoint = captureSkillStateCheckpoint(accountId);
+        return () -> restoreSkillStateCheckpoint(checkpoint);
+    }
+
     private static boolean matchesProgressionPresetSigils(
         List<LearnedSkillSigil> existing, List<ProgressionPresetSigil> requested
     ) {

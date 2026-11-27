@@ -50,7 +50,8 @@ public final class ProgressionPresetApplicationService {
     public enum Result {
         APPLIED,
         UNAVAILABLE,
-        INVALID
+        INVALID,
+        BAG_FULL
     }
 
     private final AccountService accounts;
@@ -105,7 +106,6 @@ public final class ProgressionPresetApplicationService {
             || !preset.atLevel(playerLevel).equals(checkpoint)) {
             return Result.INVALID;
         }
-        player.getBukkit().closeInventory();
         Result result;
         try {
             result = inventory.executeLocalPlayerMutation(accountId,
@@ -115,6 +115,8 @@ public final class ProgressionPresetApplicationService {
         }
         if (result == Result.APPLIED) {
             try {
+                if (player.isBedrock()) actionRing.forgetBedrockHotbar(player.getBukkit());
+                player.getBukkit().closeInventory();
                 skills.clearCasterState(player.getBukkit().getUniqueId());
                 inventory.refreshProgressionPresetEquipment(player);
                 tree.refreshProgressDerivedState(player);
@@ -201,13 +203,40 @@ public final class ProgressionPresetApplicationService {
         var passive = prepareBindings(checkpoint.passives(), SkillKind.PASSIVE, permitted, level);
         if (active == null || passive == null) return Result.INVALID;
 
-        var legacyInventory = inventory.getActiveEquipmentLoadout(accountId) == null
-            ? inventory.snapshotState(accountId) : null;
-        if (legacyInventory != null) inventory.syncCurrentEquipmentState(player);
-        if (!inventory.applyProgressionPresetEquipment(accountId, gear)) {
-            if (legacyInventory != null) inventory.restoreState(legacyInventory);
-            return Result.UNAVAILABLE;
+        return switch (inventory.applyProgressionPresetEquipment(player, gear, checkpoint.hotbar(),
+            checkpoint.inventory(), () -> applyProgress(player, classId, classLevels, level, nodes, permitted, active, passive))) {
+            case APPLIED -> Result.APPLIED;
+            case UNAVAILABLE -> Result.UNAVAILABLE;
+            case INVALID -> Result.INVALID;
+            case BAG_FULL -> Result.BAG_FULL;
+        };
+    }
+
+    private void applyProgress(
+        AstPlayer player, String classId, Map<String, Integer> classLevels, int level, List<SkillTreeUnlockedNode> nodes,
+        Set<String> permitted, List<PreparedSkillBinding> active, List<PreparedSkillBinding> passive
+    ) {
+        UUID accountId = player.getAccount().getUuid();
+        List<Runnable> rollback = List.of(
+            player.captureProgressionPresetRollback(),
+            accounts.captureProgressionPresetRollback(accountId),
+            tree.captureProgressionPresetRollback(player),
+            learned.captureProgressionPresetRollback(accountId),
+            bindings.captureProgressionPresetRollback(accountId)
+        );
+        try {
+            updateProgress(player, classId, classLevels, level, nodes, permitted, active, passive);
+        } catch (RuntimeException | Error failure) {
+            rollback.reversed().forEach(Runnable::run);
+            throw failure;
         }
+    }
+
+    private void updateProgress(
+        AstPlayer player, String classId, Map<String, Integer> classLevels, int level, List<SkillTreeUnlockedNode> nodes,
+        Set<String> permitted, List<PreparedSkillBinding> active, List<PreparedSkillBinding> passive
+    ) {
+        UUID accountId = player.getAccount().getUuid();
         player.setAccount(accounts.setPlayerLevelCached(player.getAccount(), level, player.getUser().getUuid())
             .updatedAccount());
         classes.applyProgressionPresetClasses(player, classId, classLevels);
@@ -224,7 +253,6 @@ public final class ProgressionPresetApplicationService {
         bindings.applyProgressionPresetBindings(accountId,
             resolveBindings(accountId, active, SkillBindPreset.ACTIVE_SLOT_COUNT),
             resolveBindings(accountId, passive, SkillBindPreset.PASSIVE_SLOT_COUNT));
-        return Result.APPLIED;
     }
 
     private @Nullable List<PreparedSkillBinding> prepareBindings(

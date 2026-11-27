@@ -206,6 +206,22 @@ data class AstPlayer(
     fun getAllClassProgresses(): List<ClassProgressModel> =
         classProgressById.values.sortedBy { it.classId }
 
+    /**
+     * 進行プリセット適用失敗時に、このセッションのアカウントと職業進行度を復元する処理を作ります。
+     * @return メインスレッドで呼び出す復元処理
+     */
+    fun captureProgressionPresetRollback(): Runnable {
+        val previousAccount = account
+        val previousClass = classId
+        val previousProgress = classProgressById.toMap()
+        return Runnable {
+            account = previousAccount
+            classId = previousClass
+            classProgressById.clear()
+            classProgressById.putAll(previousProgress)
+        }
+    }
+
     /** 指定クラスの進行度を更新します。 */
     fun setClassProgress(targetClassId: String, level: Int, experience: Long) {
         updateClassProgress(targetClassId, level, experience)

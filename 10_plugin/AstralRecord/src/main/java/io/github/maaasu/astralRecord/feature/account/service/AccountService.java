@@ -579,6 +579,25 @@ public class AccountService {
         });
     }
 
+    /**
+     * 進行プリセット適用失敗時に、レベルと職業の保存待ち状態を復元する処理を作ります。
+     * @param accountId 対象アカウント。呼出元はアカウントの保存ロックを保持します
+     * @return 保存待ち状態を復元する処理
+     */
+    public @NotNull Runnable captureProgressionPresetRollback(@NotNull UUID accountId) {
+        return withProgressLock(accountId, () -> {
+            var experience = pendingExperienceUpdates.get(accountId);
+            var classes = pendingClassProgressUpdates.get(accountId);
+            var revision = pendingProgressRevisions.get(accountId);
+            return () -> withProgressLock(accountId, () -> {
+                pendingExperienceUpdates.compute(accountId, (id, current) -> experience);
+                pendingClassProgressUpdates.compute(accountId, (id, current) -> classes);
+                pendingProgressRevisions.compute(accountId, (id, current) -> revision);
+                return null;
+            });
+        });
+    }
+
     public double experienceProgress(@NotNull AccountModel account) {
         int normalizedLevel = Math.max(1, account.getLevel());
         if (normalizedLevel >= MAX_PLAYER_LEVEL) {

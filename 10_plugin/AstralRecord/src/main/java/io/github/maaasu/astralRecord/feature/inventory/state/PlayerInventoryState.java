@@ -3,6 +3,7 @@ package io.github.maaasu.astralRecord.feature.inventory.state;
 import io.github.maaasu.astralRecord.feature.inventory.model.EquipmentLoadoutModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.EquipmentLoadoutSlotModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryEntryModel;
+import io.github.maaasu.astralRecord.feature.inventory.model.InventoryInstanceType;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryProfile;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryType;
@@ -108,6 +109,30 @@ public final class PlayerInventoryState {
 
     public synchronized boolean isDirty() {
         return dirty.get();
+    }
+
+    /**
+     * 所持品とロードアウトの差し替えに失敗した場合に、保存差分ごと復元する処理を作ります。
+     * 呼出元は取得から復元までこの state のロックを保持してください。
+     * @return 差し替え前の状態を復元する処理
+     */
+    public synchronized @NotNull Runnable captureProgressionPresetRollback() {
+        var inventoryBefore = snapshotInventoryMutationState();
+        var previousLoadouts = List.copyOf(loadouts);
+        var loadoutIds = Set.copyOf(dirtyLoadoutIds);
+        Map<UUID, Set<String>> slotKeys = new HashMap<>();
+        dirtyLoadoutSlotKeys.forEach((id, values) -> slotKeys.put(id, Set.copyOf(values)));
+        Integer selectedSlot = selectedHotbarSlot;
+        return () -> {
+            restoreInventoryMutationState(inventoryBefore);
+            loadouts.clear();
+            loadouts.addAll(previousLoadouts);
+            dirtyLoadoutIds.clear();
+            dirtyLoadoutIds.addAll(loadoutIds);
+            dirtyLoadoutSlotKeys.clear();
+            slotKeys.forEach((id, values) -> dirtyLoadoutSlotKeys.put(id, new HashSet<>(values)));
+            selectedHotbarSlot = selectedSlot;
+        };
     }
 
     // ---------------------------------------------------------------
@@ -648,20 +673,35 @@ public final class PlayerInventoryState {
      * @param equipmentInstanceId 利用不能になった装備個体 ID
      */
     public synchronized void discardUnavailableEquipmentInstance(@NotNull UUID equipmentInstanceId) {
-        boolean changed = false;
-        for (List<InventoryEntryModel> entries : entriesByInventoryId.values()) {
-            changed |= entries.removeIf(entry ->
-                equipmentInstanceId.equals(entry.getInstanceId())
-                    && "EQUIPMENT".equalsIgnoreCase(entry.getInstanceType()));
+        discardUnavailableEquipmentInstances(Set.of(equipmentInstanceId));
+    }
+
+    /**
+     * 所持品として利用できなくなった装備個体の参照を削除し、対応する保存差分を記録します。
+     * @param equipmentInstanceIds 参照を削除する装備個体 ID
+     */
+    public synchronized void discardUnavailableEquipmentInstances(@NotNull Set<UUID> equipmentInstanceIds) {
+        if (equipmentInstanceIds.isEmpty()) return;
+        for (var inventoryEntries : entriesByInventoryId.entrySet()) {
+            List<InventoryEntryModel> entries = inventoryEntries.getValue();
+            List<InventoryEntryModel> retained = entries.stream()
+                .filter(entry -> entry.getInstanceId() == null || !equipmentInstanceIds.contains(entry.getInstanceId())
+                    || !InventoryInstanceType.EQUIPMENT.getCode().equalsIgnoreCase(entry.getInstanceType()))
+                .toList();
+            if (retained.size() != entries.size()) replaceEntries(inventoryEntries.getKey(), retained);
         }
         for (int index = 0; index < loadouts.size(); index++) {
             EquipmentLoadoutModel loadout = loadouts.get(index);
+            Set<String> removedKeys = new HashSet<>();
             List<EquipmentLoadoutSlotModel> retainedSlots = loadout.getSlots().stream()
-                .filter(slot -> !equipmentInstanceId.equals(slot.getEquipmentInstanceId()))
+                .filter(slot -> {
+                    UUID instanceId = slot.getEquipmentInstanceId();
+                    if (instanceId == null || !equipmentInstanceIds.contains(instanceId)) return true;
+                    removedKeys.add(loadoutSlotKey(slot));
+                    return false;
+                })
                 .toList();
-            if (retainedSlots.size() == loadout.getSlots().size()) {
-                continue;
-            }
+            if (removedKeys.isEmpty()) continue;
             loadouts.set(index, new EquipmentLoadoutModel(
                 loadout.getEquipmentLoadoutId(),
                 loadout.getAccountId(),
@@ -677,9 +717,9 @@ public final class PlayerInventoryState {
                 loadout.getUpdatedBy(),
                 loadout.isDeleted()
             ));
-            changed = true;
-        }
-        if (changed) {
+            UUID loadoutId = loadout.getEquipmentLoadoutId();
+            dirtyLoadoutIds.add(loadoutId);
+            dirtyLoadoutSlotKeys.computeIfAbsent(loadoutId, ignored -> new HashSet<>()).addAll(removedKeys);
             markDirty();
         }
     }
