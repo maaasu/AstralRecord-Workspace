@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "アカウント進行プリセット",
-  "description": "開発環境で指定レベルの戦闘構成を再現する職業・ビルド別プリセット。",
+  "description": "開発環境で指定レベルの戦闘構成とガイド進行を再現する職業・ビルド別プリセット。",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "type", "id", "name", "classId", "buildId", "levels"],
@@ -38,6 +38,13 @@
         "properties": {
           "level": { "title": "適用開始プレイヤーレベル", "type": "integer", "minimum": 1, "maximum": 50 },
           "classLevel": { "title": "適用する職業レベル", "type": "integer", "minimum": 1, "maximum": 2147483647 },
+          "completedGuideIds": {
+            "title": "達成済みガイド",
+            "description": "この段階までに全手順を達成したガイドのID。既存のガイド進行に追加します。",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "title": "ガイドID", "type": "string", "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*$" }
+          },
           "nodes": {
             "title": "習得済みスキルツリーノード",
             "description": "前提ノードを含む、この段階で習得するノードの一覧。",

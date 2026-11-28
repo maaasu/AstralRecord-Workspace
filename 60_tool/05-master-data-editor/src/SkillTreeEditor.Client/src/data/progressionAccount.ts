@@ -40,6 +40,13 @@ export function setAccountClassLevel(content: JsonValue, checkpoint: AccountChec
   return setDesignValue(content, checkpointPath(content, checkpoint, 'classLevel'), level)
 }
 
+export function setAccountCompletedGuide(content: JsonValue, checkpoint: AccountCheckpointLocation, guideId: string, present: boolean) {
+  const path = checkpointPath(content, checkpoint, 'completedGuideIds')
+  const current = list(content, path)
+  if (current.includes(guideId) === present) return content
+  return setDesignValue(content, path, present ? [...current, guideId] : current.filter(id => id !== guideId))
+}
+
 export function setAccountNode(content: JsonValue, checkpoint: AccountCheckpointLocation, nodeId: number, present: boolean) {
   const path = checkpointPath(content, checkpoint, 'nodes')
   const current = list(content, path)

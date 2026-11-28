@@ -291,7 +291,7 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
                     {
                         var pattern when pattern?.StartsWith("^item:", StringComparison.Ordinal) == true => "item",
                         var pattern when pattern?.StartsWith("^skill:", StringComparison.Ordinal) == true => "skill",
-                        _ => key switch { "facilityId" => "mob", "classId" => "class", _ => null }
+                        _ => key switch { "facilityId" => "mob", "classId" => "class", "completedGuideIds" => "guide", _ => null }
                     }));
                 foreach (var nested in SchemaFields(target, source, path, root)) yield return nested;
             }

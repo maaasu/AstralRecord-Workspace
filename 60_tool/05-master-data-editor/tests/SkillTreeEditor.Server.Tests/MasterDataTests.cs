@@ -571,6 +571,55 @@ public sealed class MasterDataTests : IDisposable
     }
 
     [Fact]
+    public async Task ProgressionPresetSaveValidatesAndPreservesCompletedGuideReferences()
+    {
+        const string path = "90.shared.progression_preset/v1.guide_progress.yml";
+        const string guidePath = "09.features.guide/v3.first.yml";
+        const string raw = """
+            schemaVersion: 1
+            type: PROGRESSION_PRESET
+            id: guide_progress
+            name: 達成済みガイド
+            classId: adventurer
+            buildId: first
+            levels:
+              - level: 1
+                classLevel: 1
+                nodes: []
+                equipment: [{slot: MAIN_HAND, item: "item:sword"}]
+                skills: [{slot: 1, skill: "skill:slash"}]
+            """;
+        var repository = new MasterDataPaths(new WorkspacePaths(WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory)));
+        var schema = ProgressionPresetValidation.SchemaPath;
+        Write(schema, await File.ReadAllTextAsync(repository.Resolve(schema)));
+        Write("20.features.class/v1.adventurer.yml", "id: adventurer\nusableSkills: [slash]\n");
+        Write("10.features.item/20.equipment/v1.sword.yml", "id: sword\nequipment: {slot: WEAPON}\n");
+        Write("30.features.skill/v1.slash.yml", "id: slash\n");
+        Write(guidePath, "id: first\ntitle: 第1章\n");
+        Write(path, raw);
+
+        var metadata = await _catalog.GetAsync(ProgressionPresetValidation.Category, default);
+        Assert.Contains(metadata.Fields, field => field.Path == "/levels/*/completedGuideIds" && field.Reference == "guide");
+        var source = await _service.ReadAsync(path, default);
+        var guide = await _service.ReadAsync(guidePath, default);
+        var edited = source.Content!.DeepClone();
+        edited["levels"]![0]!["completedGuideIds"] = new JsonArray("first");
+        var rendered = _codec.Render(new(path, edited, source.Raw));
+        var saved = await _service.SaveAsync(new(path, rendered.Raw, source.Revision), default);
+        Assert.Equal("first", saved.Content!["levels"]![0]!["completedGuideIds"]![0]!.GetValue<string>());
+        Assert.Equal("/levels/0/completedGuideIds/0", Assert.Single(await _service.ReferencesAsync(guidePath, default)).Pointer);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.DeleteAsync(guidePath, guide.Revision, default));
+
+        var missing = await _validation.ValidateAsync(path, raw + "\n    completedGuideIds: [missing]\n", default);
+        Assert.Contains(missing.Issues, issue => issue.Code == "REFERENCE_NOT_FOUND" && issue.Path == "/levels/0/completedGuideIds/0");
+        foreach (var invalid in new[] { "first", "[first, first]", "[1]" })
+        {
+            var report = await _validation.ValidateAsync(path, raw + "\n    completedGuideIds: " + invalid + "\n", default);
+            Assert.Contains(report.Issues, issue => issue.Code == "JSON_SCHEMA");
+        }
+    }
+
+    [Fact]
     public async Task ReferencesUseTheJapaneseNameOfTheReferringDocument()
     {
         const string world = "60.features.world/v1.greenfields.yml";

@@ -12,7 +12,8 @@ public sealed record ProgressionDesignCatalog(
     IReadOnlyDictionary<string, string> Revisions,
     IReadOnlyList<ProgressionDesignSkill> Skills,
     IReadOnlyList<ProgressionDesignNode> Nodes,
-    IReadOnlyList<ProgressionDesignEnchantChoice> EnchantChoices);
+    IReadOnlyList<ProgressionDesignEnchantChoice> EnchantChoices,
+    IReadOnlyList<ProgressionDesignGuide> Guides);
 
 public sealed record ProgressionDesignClass(string Id, string Name, string Path, IReadOnlyList<string> PrerequisiteClassIds,
     int MaxLevel = 0, IReadOnlyList<string>? UsableSkillIds = null);
@@ -22,7 +23,10 @@ public sealed record ProgressionDesignPreset(string Id, string Name, string Path
 
 public sealed record ProgressionDesignCheckpoint(int Level, int ClassLevel, string Pointer,
     IReadOnlyList<ProgressionDesignEquipment> Equipment, IReadOnlyList<int> Nodes,
-    IReadOnlyList<ProgressionDesignSkillAssignment> Skills, IReadOnlyList<ProgressionDesignSkillAssignment> Passives);
+    IReadOnlyList<ProgressionDesignSkillAssignment> Skills, IReadOnlyList<ProgressionDesignSkillAssignment> Passives,
+    IReadOnlyList<string> CompletedGuideIds);
+
+public sealed record ProgressionDesignGuide(string Id, string Name);
 
 public sealed record ProgressionDesignSkillAssignment(int Slot, string SkillId, string Pointer, int SkillLevel,
     IReadOnlyList<ProgressionDesignSigilAssignment> Sigils);

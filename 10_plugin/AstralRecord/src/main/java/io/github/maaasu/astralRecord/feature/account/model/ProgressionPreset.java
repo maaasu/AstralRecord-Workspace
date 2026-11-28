@@ -43,10 +43,10 @@ public record ProgressionPreset(String id, String name, String classId, String b
         throw new IllegalStateException("Missing level 1: " + id);
     }
 
-    /** 指定レベル以降に使用する職業レベル・習得ノード・装備・スキル枠・所持品です。 */
+    /** 指定レベル以降に使用する職業レベル・習得ノード・装備・スキル枠・所持品・達成ガイドです。 */
     public record Checkpoint(int level, int classLevel, List<Integer> nodes, List<Equipment> equipment,
                              List<SkillBinding> skills, List<SkillBinding> passives,
-                             List<Holding> hotbar, List<Holding> inventory) {
+                             List<Holding> hotbar, List<Holding> inventory, List<String> completedGuideIds) {
         /** リストを不変のスナップショットとして保持します。 */
         public Checkpoint {
             nodes = List.copyOf(nodes);
@@ -55,6 +55,7 @@ public record ProgressionPreset(String id, String name, String classId, String b
             passives = List.copyOf(passives);
             hotbar = List.copyOf(hotbar);
             inventory = List.copyOf(inventory);
+            completedGuideIds = List.copyOf(completedGuideIds);
         }
     }
 

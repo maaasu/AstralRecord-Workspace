@@ -2,6 +2,8 @@ package io.github.maaasu.astralRecord.feature.account.service;
 
 import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset;
+import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
+import io.github.maaasu.astralRecord.feature.guide.service.GuideService;
 import io.github.maaasu.astralRecord.feature.inventory.model.EquipmentType;
 import io.github.maaasu.astralRecord.feature.inventory.model.AccessorySlotType;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventorySaveCoordinator;
@@ -64,11 +66,12 @@ public final class ProgressionPresetApplicationService {
     private final SkillService skills;
     private final StatusService status;
     private final SkillActionRingService actionRing;
+    private final GuideService guideService;
 
     public ProgressionPresetApplicationService(
         AccountService accounts, PlayerClassService classes, SkillTreeService tree, InventoryService inventory,
         SkillBindPresetService bindings, ItemService items, LearnedSkillService learned, SkillService skills,
-        StatusService status, SkillActionRingService actionRing
+        StatusService status, SkillActionRingService actionRing, GuideService guideService
     ) {
         this.accounts = accounts;
         this.classes = classes;
@@ -80,10 +83,11 @@ public final class ProgressionPresetApplicationService {
         this.skills = skills;
         this.status = status;
         this.actionRing = actionRing;
+        this.guideService = guideService;
     }
 
     /**
-     * 対象アカウントの戦闘状態をメインスレッドで切り替え、保存を予約します。
+     * 対象アカウントの戦闘状態とガイドの達成をメインスレッドで反映し、保存を予約します。
      * @param player 対象のオンラインプレイヤー
      * @param preset 適用するプリセット
      * @param checkpoint 指定レベルの構成
@@ -106,11 +110,15 @@ public final class ProgressionPresetApplicationService {
             || !preset.atLevel(playerLevel).equals(checkpoint)) {
             return Result.INVALID;
         }
+        List<GuideEntry> guides = guideService.resolveProgressionPresetGuides(checkpoint.completedGuideIds());
+        if (guides == null) return Result.INVALID;
+        if (!guides.isEmpty() && !guideService.isProgressLoaded(accountId)) return Result.UNAVAILABLE;
+
         Result result;
         try {
             result = inventory.executeLocalPlayerMutation(accountId,
-                () -> applyLocked(player, preset.classId(), checkpoint, playerLevel));
-        } catch (InventorySaveCoordinator.ExternalOperationPendingException pending) {
+                () -> applyLocked(player, preset.classId(), checkpoint, playerLevel, guides));
+        } catch (InventorySaveCoordinator.ExternalOperationPendingException | GuideProgressUnavailableException pending) {
             return Result.UNAVAILABLE;
         }
         if (result == Result.APPLIED) {
@@ -127,11 +135,14 @@ public final class ProgressionPresetApplicationService {
             } finally {
                 inventory.queueLocalPlayerSave(accountId);
             }
+            guideService.refreshProgressionPresetGuides(player, guides);
         }
         return result;
     }
 
-    private Result applyLocked(AstPlayer player, String classId, ProgressionPreset.Checkpoint checkpoint, int level) {
+    private Result applyLocked(
+        AstPlayer player, String classId, ProgressionPreset.Checkpoint checkpoint, int level, List<GuideEntry> guides
+    ) {
         UUID accountId = player.getAccount().getUuid();
         Map<String, Integer> classLevels = classes.progressionPresetClassLevels(classId, checkpoint.classLevel());
         if (classLevels == null) return Result.INVALID;
@@ -204,7 +215,8 @@ public final class ProgressionPresetApplicationService {
         if (active == null || passive == null) return Result.INVALID;
 
         return switch (inventory.applyProgressionPresetEquipment(player, gear, checkpoint.hotbar(),
-            checkpoint.inventory(), () -> applyProgress(player, classId, classLevels, level, nodes, permitted, active, passive))) {
+            checkpoint.inventory(),
+            () -> applyProgress(player, classId, classLevels, level, nodes, permitted, active, passive, guides))) {
             case APPLIED -> Result.APPLIED;
             case UNAVAILABLE -> Result.UNAVAILABLE;
             case INVALID -> Result.INVALID;
@@ -214,7 +226,8 @@ public final class ProgressionPresetApplicationService {
 
     private void applyProgress(
         AstPlayer player, String classId, Map<String, Integer> classLevels, int level, List<SkillTreeUnlockedNode> nodes,
-        Set<String> permitted, List<PreparedSkillBinding> active, List<PreparedSkillBinding> passive
+        Set<String> permitted, List<PreparedSkillBinding> active, List<PreparedSkillBinding> passive,
+        List<GuideEntry> guides
     ) {
         UUID accountId = player.getAccount().getUuid();
         List<Runnable> rollback = List.of(
@@ -226,10 +239,17 @@ public final class ProgressionPresetApplicationService {
         );
         try {
             updateProgress(player, classId, classLevels, level, nodes, permitted, active, passive);
+            if (!guideService.completeProgressionPresetGuides(accountId, guides)) {
+                throw new GuideProgressUnavailableException();
+            }
         } catch (RuntimeException | Error failure) {
             rollback.reversed().forEach(Runnable::run);
             throw failure;
         }
+    }
+
+    private static final class GuideProgressUnavailableException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
     }
 
     private void updateProgress(

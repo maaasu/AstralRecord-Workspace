@@ -264,6 +264,63 @@ public class GuideService {
     }
 
     /**
+     * プリセットのガイド ID を、公開済みの同じマスター定義から解決します。
+     * @param guideIds 達成するガイド ID
+     * @return ガイドの一覧。未定義の ID または手順のないガイドを含む場合は null
+     */
+    public synchronized @Nullable List<GuideEntry> resolveProgressionPresetGuides(@NotNull List<String> guideIds) {
+        List<GuideEntry> guides = new ArrayList<>(guideIds.size());
+        for (String guideId : guideIds) {
+            GuideEntry guide = loadedGuides.get(guideId);
+            if (guide == null || guide.steps().isEmpty()) return null;
+            guides.add(guide);
+        }
+        return List.copyOf(guides);
+    }
+
+    /**
+     * プリセットで指定したガイドの手順を既存の進行へ加え、共通保存の対象にします。
+     * @param accountId 対象アカウント ID。呼び出し元はアカウントの保存ロックを保持します
+     * @param guides 公開済みのマスターから解決したガイド
+     * @return 反映できた場合、または指定が空の場合は true
+     */
+    public boolean completeProgressionPresetGuides(@NotNull UUID accountId, @NotNull List<GuideEntry> guides) {
+        if (guides.isEmpty()) return true;
+        ProgressState state = progressByAccount.get(accountId);
+        if (state == null) return false;
+        synchronized (state) {
+            if (state.released || progressByAccount.get(accountId) != state) return false;
+            List<GuideStepKey> missing = guides.stream()
+                .flatMap(guide -> guide.steps().stream().map(step -> new GuideStepKey(guide.id(), step.id())))
+                .filter(key -> !state.completed.contains(key))
+                .toList();
+            if (!missing.isEmpty()) {
+                markProgressDirty(state);
+                state.completed.addAll(missing);
+            }
+            return true;
+        }
+    }
+
+    /**
+     * プリセットを反映した後、主スレッドでガイド表示・解放後の手順・報酬配信を更新します。
+     * @param player 対象のオンラインプレイヤー
+     * @param guides 今回のプリセットで追加達成するガイド
+     */
+    public void refreshProgressionPresetGuides(@NotNull AstPlayer player, @NotNull List<GuideEntry> guides) {
+        if (guides.isEmpty()) return;
+        UUID accountId = player.getAccount().getUuid();
+        if (guides.stream().anyMatch(GuideService::isProductionTutorial)) {
+            tutorialCompletedListener.accept(player);
+        }
+        reconcileThirdChapterSkillProgress(player, false);
+        reconcileFourthChapterEquipmentProgress(player);
+        if (hasCompletedRewardGuide(accountId)) {
+            guideRewardListener.accept(player);
+        }
+    }
+
+    /**
      * アカウントのガイド進行を非同期で読み込みます。読み込み済みの場合は即時完了したFutureを返します。
      *
      * @param accountId アカウント ID

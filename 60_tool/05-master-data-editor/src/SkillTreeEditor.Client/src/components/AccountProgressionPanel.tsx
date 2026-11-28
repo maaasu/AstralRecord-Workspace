@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { accountPermittedSkillIds, accountSigilSlots, setAccountNode, setAccountNodes, setAccountSigil, setAccountSkill, type AccountSkillList } from '../data/progressionAccount'
+import { accountPermittedSkillIds, accountSigilSlots, setAccountCompletedGuide, setAccountNode, setAccountNodes, setAccountSigil, setAccountSkill, type AccountSkillList } from '../data/progressionAccount'
 import type { JsonValue } from '../types/editor'
 import type { DesignCheckpoint, DesignField, DesignItem, DesignPreset, ProgressionDesignCatalog } from '../types/progressionDesign'
 import { MinecraftIcon } from './MinecraftIcon'
@@ -7,7 +7,7 @@ import { MinecraftText } from './MinecraftText'
 import { MasterEntityPicker, type MasterEntityPickerChoice } from './MasterEntityPicker'
 import { ProgressionSkillTreePicker } from './ProgressionSkillTreePicker'
 
-type PickTarget = { kind: 'skill'; list: AccountSkillList; slot: number } | { kind: 'sigil'; list: AccountSkillList; slot: number; sigilSlot: number }
+type PickTarget = { kind: 'skill'; list: AccountSkillList; slot: number } | { kind: 'sigil'; list: AccountSkillList; slot: number; sigilSlot: number } | { kind: 'guide' }
 
 interface Props {
   catalog: ProgressionDesignCatalog
@@ -29,6 +29,10 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
   const skillsById = new Map((catalog.skills ?? []).map(skill => [skill.id, skill]))
   const nodesById = new Map((catalog.nodes ?? []).map(node => [node.id, node]))
   const itemsById = new Map(catalog.items.map(item => [item.id, item]))
+  const guides = catalog.guides ?? []
+  const guidesById = new Map(guides.map(guide => [guide.id, guide]))
+  const completedGuideIds = checkpoint.completedGuideIds ?? []
+  const availableGuides = guides.filter(guide => !completedGuideIds.includes(guide.id))
   const nodes = checkpoint.nodes ?? []
   const classMax = catalog.classes.find(entry => entry.id === preset.classId)?.maxLevel
   const permittedSkills = accountPermittedSkillIds(catalog, preset, checkpoint)
@@ -49,15 +53,21 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
         return entry.itemId === item.id || !!(item.sigilEquipGroupId && item.sigilEquipGroupId === other?.sigilEquipGroupId)
       }) ? '別の枠に同じシジルまたは装着グループが設定済みです' : undefined,
     }))
-  })() : []
+  })() : picker?.kind === 'guide' ? availableGuides : []
   const pickerValue = picker?.kind === 'skill' ? (checkpoint[picker.list] ?? []).find(entry => entry.slot === picker.slot)?.skillId
     : picker?.kind === 'sigil' ? (checkpoint[picker.list] ?? []).find(entry => entry.slot === picker.slot)?.sigils.find(entry => entry.slot === picker.sigilSlot)?.itemId : undefined
-  const pickerTitle = picker?.kind === 'skill' ? `${skillLabel(picker.list)} ${picker.slot}番枠のスキル` : `シジル ${picker?.sigilSlot}番枠を選択`
+  const pickerTitle = picker?.kind === 'skill' ? `${skillLabel(picker.list)} ${picker.slot}番枠のスキル`
+    : picker?.kind === 'guide' ? '達成済みガイドを選択' : `シジル ${picker?.sigilSlot}番枠を選択`
   const select = async (id: string) => {
     if (!picker || disabled) return
     const target = picker
-    const success = await edit(preset.path, content => target.kind === 'skill' ? setAccountSkill(content, checkpoint, target.list, target.slot, id)
-        : setAccountSigil(content, checkpoint, target.list, target.slot, target.sigilSlot, id))
+    const success = await edit(preset.path, content => {
+      switch (target.kind) {
+        case 'skill': return setAccountSkill(content, checkpoint, target.list, target.slot, id)
+        case 'sigil': return setAccountSigil(content, checkpoint, target.list, target.slot, target.sigilSlot, id)
+        case 'guide': return setAccountCompletedGuide(content, checkpoint, id, true)
+      }
+    })
     if (success) setPicker(null)
   }
   const remove = (transform: (content: JsonValue) => JsonValue) => { void edit(preset.path, transform) }
@@ -98,6 +108,18 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
     <div className="design-account-content">
       <p className="design-caption">このレベル段階で適用するアカウントの構成です。装備と同じ下書き・保存履歴で編集します。</p>
       <div className="design-account-level">{renderNumber({ path: preset.path, pointer: `${checkpoint.pointer}/classLevel`, value: checkpoint.classLevel }, '職業レベル', classMax)}</div>
+      <section className="design-account-group" aria-label="達成済みガイド">
+        <div className="design-account-heading"><h3>達成済みガイド</h3></div>
+        {completedGuideIds.length > 0 && <div className="design-account-guides">{[...new Set(completedGuideIds)].map(id => {
+          const name = guidesById.get(id)?.name ?? id
+          return <div className="design-account-guide" key={id}>
+            <span><MinecraftText value={name} /></span>
+            <button className="text-button" aria-label={`${name}を外す`} disabled={disabled}
+              onClick={() => remove(content => setAccountCompletedGuide(content, checkpoint, id, false))}>外す</button>
+          </div>
+        })}</div>}
+        <button className="button compact" disabled={disabled || availableGuides.length === 0} onClick={() => setPicker({ kind: 'guide' })}>＋ ガイドを追加</button>
+      </section>
       <section className="design-account-group" aria-label="習得ノード"><div className="design-account-heading"><h3>習得ノード</h3><span>{nodes.length}件</span></div>
         <div className="design-account-nodes">{nodes.map(id => { const node = nodesById.get(id); return <div className="design-account-node" key={id}><MinecraftIcon icon={node?.icon ?? null} customModelData={node?.customModelData} iconTexture={node?.iconTexture} /><span>{node ? <MinecraftText value={node.name} /> : `ノード ${id}`}</span><button className="text-button" aria-label={`${node?.name ?? `ノード ${id}`}を外す`} disabled={disabled} onClick={() => remove(content => setAccountNode(content, checkpoint, id, false))}>外す</button></div> })}</div>
         <button className="button compact" disabled={disabled} onClick={() => setTreeOpen(true)}>スキルツリーで選択</button>

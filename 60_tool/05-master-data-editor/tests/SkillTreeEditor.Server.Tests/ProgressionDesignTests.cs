@@ -385,6 +385,8 @@ public sealed class ProgressionDesignTests : IDisposable
     public async Task PreviewCarriesAccountAssignmentsAndLocationsWithoutChangingOtherCheckpoints()
     {
         const string path = "90.shared.progression_preset/v1.build.yml";
+        Write("09.features.guide/v3.chapter_one.yml", "id: chapter_one\ntitle: 第1章\n");
+        Write("09.features.guide/v3.chapter_two.yml", "id: chapter_two\ntitle: 第2章\n");
         Write(path, """
             id: build
             classId: swordsman
@@ -398,6 +400,7 @@ public sealed class ProgressionDesignTests : IDisposable
               - level: 20
                 classLevel: 16
                 nodes: [1047, 1048]
+                completedGuideIds: [chapter_one, chapter_two]
                 equipment: [{ slot: MAIN_HAND, item: "item:advanced", enhanceLevel: 2 }]
                 skills:
                   - slot: 2
@@ -408,6 +411,9 @@ public sealed class ProgressionDesignTests : IDisposable
             """);
         var initial = await _service.ReadAsync(default);
         var level = Assert.Single(initial.Presets).Checkpoints[1];
+        Assert.Contains(new ProgressionDesignGuide("chapter_one", "第1章"), initial.Guides);
+        Assert.Empty(initial.Presets[0].Checkpoints[0].CompletedGuideIds);
+        Assert.Equal(["chapter_one", "chapter_two"], level.CompletedGuideIds);
         Assert.Equal([1047, 1048], level.Nodes);
         var assignment = Assert.Single(level.Skills);
         Assert.Equal("slash", assignment.SkillId);
@@ -429,6 +435,7 @@ public sealed class ProgressionDesignTests : IDisposable
         var changed = preview.Presets[0].Checkpoints[1];
         Assert.Equal(19, changed.ClassLevel);
         Assert.Equal([1047], changed.Nodes);
+        Assert.Equal(level.CompletedGuideIds, changed.CompletedGuideIds);
         Assert.Equal(3, Assert.Single(changed.Skills).SkillLevel);
         Assert.Equal(level.Equipment, changed.Equipment);
         Assert.Equal("sword", Assert.Single(preview.Presets[0].Checkpoints[0].Equipment).ItemId);
