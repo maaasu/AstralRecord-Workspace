@@ -362,15 +362,15 @@ Java 版アクションバーのバフアイコンは `assets/astralrecord/textu
 
 ## 全装備アートの編集元と確認範囲
 
-装備アート台帳には、武器41点、防具82点、オフハンドに実表示する補助装備4点、採集道具14点の3Dモデルと、スロットで表示するアクセサリ12点の2Dアイコンを登録しています。
+装備アート台帳には、武器41点、防具82点、オフハンドに実表示する補助装備4点、採集道具14点の3Dモデルと、スロットで表示するアクセサリ16点の2Dアイコンを登録しています。
 
 Minecraftの角形と粗い画素の材質分けを基準に、ノクスは簡素な初期装備、上位は素材の分離、縁、留め具、各系統の意匠を増やしています。防具のインベントリ・手持ち用の立体と、着用用の標準リグ・原画は別の編集データです。頭装備22点はJavaの着用専用原稿を基準に、両版で王冠・枝冠・帽子のつば・星飾りなどの固有造形と顔の開口を揃えています。統合版の頭装備は256×128の着用アトラスを使い、既存のJava着用テクセルを再配置しています。胴・脚・足は従来の素材と部位別の立体表現を維持します。
 
 - `blockbench/items/`: native Blockbench 5.2.2で書き出した両版の編集元。防具は `<id>_worn.bedrock.bbmodel`、Java版の立体着用兜は `<id>_worn.java.bbmodel`、弓は3段階のJava draw原稿も保持します。
 - `blockbench/equipment-drafts/`: 新規3D124点の個別cuboid・素材swatch設計原稿。
 - `blockbench/armor-pixels/`: 着用原画のpalette・pixel-grid記録。原画PNGはJE/BE着用テクスチャと着用Blockbench原稿にも保存しています。
-- `blockbench/pixel-art/`: 主武器・防具のスロットアイコン、2Dアクセサリ12点、その他の2Dアイテムの再生成可能な原画。
-- `blockbench/equipment-source-manifest.json`: 全153点のマスター対応と編集元・配布元アセットのSHA-256。
+- `blockbench/pixel-art/`: 主武器・防具のスロットアイコン、2Dアクセサリ16点、その他の2Dアイテムの再生成可能な原画。
+- `blockbench/equipment-source-manifest.json`: 全157点のマスター対応と編集元・配布元アセットのSHA-256。
 
 編集元台帳のSHAは、`.json` と `.bbmodel` のCRLFをLFへ正規化して計算します。その他の内容は変換せず、PNG等のバイナリは元のバイト列を使います。Gitのcheckout改行設定が異なっても、同じ編集内容を同じハッシュで追跡できます。
 

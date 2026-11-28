@@ -11,8 +11,8 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
     private const string MasterTypeGuide = "guide";
     internal const string ChapterOneId = "beginner_onboarding";
     private const string ChapterTwoId = "beginner_grassboar_hunt";
-    private const string ChapterThreeId = "beginner_astral_edge";
-    private const string ChapterFourId = "beginner_weapon_care";
+    private const string ChapterThreeId = "beginner_weapon_care";
+    private const string AstralEdgeId = "adventurer_astral_edge";
 
     private static readonly string[] ChapterOneSteps =
     [
@@ -20,35 +20,29 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         "buy_starter_weapon", "equip_starter_weapon", "defeat_grassboar",
     ];
 
-    private static readonly string[] LegacyChapterTwoSteps = ["accept_grassboar_quest", "report_grassboar_quest"];
-    private static readonly string[] ChapterTwoSteps = [.. LegacyChapterTwoSteps, "accept_nightbone_quest", "report_nightbone_quest"];
-
-    private static readonly string[] ChapterThreeSteps = ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"];
-
-    private static readonly (string Id, string ConditionType, string TargetId)[] ChapterFourRequirements =
+    private static readonly (string Id, string ConditionType, string[] TargetIds)[] ChapterTwoRequirements =
     [
-        ("enhance_simple_weapon", "ORB_USED", "40a00003"),
-        ("defeat_moss_shell", "MOB_DEFEATED", "midgard_moss_shell"),
-        ("repair_weapon", "ORB_USED", "40a00011"),
+        ("accept_hunt_quest", "QUEST_ACCEPTED", ["arneria_grassboar_hunt", "arneria_nightbone_hunt"]),
+        ("learn_astral_edge", "SKILL_LEARNED", [AstralEdgeId]),
+        ("bind_astral_edge", "SKILL_BOUND", [AstralEdgeId]),
+        ("cast_astral_edge", "SKILL_CAST", [AstralEdgeId]),
+        ("report_hunt_quest", "QUEST_COMPLETED", ["arneria_grassboar_hunt", "arneria_nightbone_hunt"]),
     ];
 
-    private static readonly string[] ChapterFourSteps = ChapterFourRequirements.Select(step => step.Id).ToArray();
+    private static readonly (string Id, string ConditionType, string[] TargetIds)[] ChapterThreeRequirements =
+    [
+        ("enhance_simple_weapon", "ORB_USED", ["40a00003"]),
+        ("defeat_moss_shell", "MOB_DEFEATED", ["midgard_moss_shell"]),
+        ("repair_weapon", "ORB_USED", ["40a00011"]),
+    ];
 
     public IReadOnlyList<GuideResponse> GetAll() =>
-        new[] { GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId), GetById(ChapterFourId) }
+        new[] { GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId) }
             .OfType<GuideResponse>().ToArray();
 
     public GuideResponse? GetById(string guideId)
     {
-        var expectedSteps = guideId switch
-        {
-            ChapterOneId => ChapterOneSteps,
-            ChapterTwoId => ChapterTwoSteps,
-            ChapterThreeId => ChapterThreeSteps,
-            ChapterFourId => ChapterFourSteps,
-            _ => null,
-        };
-        if (expectedSteps is null) return null;
+        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId)) return null;
 
         var payload = dbContext.Entries
             .AsNoTracking()
@@ -72,17 +66,25 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         }
         if (chapter is not { SchemaVersion: 3, Steps: not null } || chapter.Id != guideId) return null;
 
-        var steps = chapter.Steps.Select(step => step?.Id);
-        // マスターを更新するまでは、既存の第2章も公開します。
-        if (!steps.SequenceEqual(expectedSteps)
-            && (guideId != ChapterTwoId || !steps.SequenceEqual(LegacyChapterTwoSteps))) return null;
-
-        if (guideId == ChapterFourId && (chapter.Category != "beginner" || !chapter.Steps
-            .Zip(ChapterFourRequirements, (step, requirement) =>
-                step.Condition is { TargetIds.Count: 0 } condition
-                && condition.Type == requirement.ConditionType && condition.TargetId == requirement.TargetId)
-            .All(matches => matches))) return null;
-
-        return chapter;
+        var valid = guideId switch
+        {
+            ChapterOneId => chapter.Steps.Select(step => step?.Id).SequenceEqual(ChapterOneSteps),
+            ChapterTwoId => MatchesRequirements(chapter, ChapterTwoRequirements),
+            ChapterThreeId => MatchesRequirements(chapter, ChapterThreeRequirements),
+            _ => false,
+        };
+        return valid ? chapter : null;
     }
+
+    /// <summary>公開チャプターの手順順序、条件種別、対象を照合します。</summary>
+    private static bool MatchesRequirements(GuideResponse chapter,
+        (string Id, string ConditionType, string[] TargetIds)[] requirements) =>
+        chapter.Category == "beginner" && chapter.Steps.Count == requirements.Length
+        && chapter.Steps.Zip(requirements, (step, requirement) =>
+            step?.Id == requirement.Id && step.Condition is { TargetIds: not null } condition
+            && condition.Type == requirement.ConditionType
+            && (requirement.TargetIds.Length == 1
+                ? condition.TargetIds.Count == 0 && condition.TargetId == requirement.TargetIds[0]
+                : condition.TargetId is null && condition.TargetIds.Count == requirement.TargetIds.Length
+                  && requirement.TargetIds.All(condition.TargetIds.Contains))).All(matches => matches);
 }

@@ -51,24 +51,21 @@ class GuideChapterHudTest {
         when(guide.isInitialGuideOpened(account)).thenReturn(true);
         when(guide.resolveText(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         var report = new GuideStep("report", "報告する", List.of(), new GuideCondition(GuideConditionType.QUEST_COMPLETED, null), null);
-        var second = new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 20, "村長の依頼", null, null, List.of(report));
         var learn = new GuideStep("learn", "習得する", List.of(), new GuideCondition(GuideConditionType.SKILL_LEARNED, null), null);
         var bind = new GuideStep("bind", "設定する", List.of(), new GuideCondition(GuideConditionType.SKILL_BOUND, null), null);
         var cast = new GuideStep("cast", "アストラルエッジを発動する", List.of(),
             new GuideCondition(GuideConditionType.SKILL_CAST, null), null);
-        var third = new GuideEntry(3, GuideEntry.THIRD_CHAPTER_ID, "beginner", 30, "アストラルエッジを使って戦おう",
-            null, null, List.of(learn, bind, cast));
+        var second = new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 20, "村長の依頼",
+            null, null, List.of(learn, bind, cast, report));
         var enhance = new GuideStep("enhance", "武器を強化する", List.of(),
             new GuideCondition(GuideConditionType.ORB_USED, null), null);
-        var fourth = new GuideEntry(3, GuideEntry.FOURTH_CHAPTER_ID, "beginner", 40, "武器を強化しよう",
+        var third = new GuideEntry(3, GuideEntry.THIRD_CHAPTER_ID, "beginner", 30, "武器を強化しよう",
             null, null, List.of(enhance));
         when(guide.getById(second.id())).thenReturn(second);
         when(guide.getById(third.id())).thenReturn(third);
-        when(guide.getById(fourth.id())).thenReturn(fourth);
-        when(guide.nextIncompleteStep(account, fourth)).thenReturn(enhance);
-        when(guide.nextIncompleteStep(account, second)).thenReturn(report);
-        when(guide.nextIncompleteStep(account, third)).thenReturn(cast);
-        when(guide.completedStepCount(account, third)).thenReturn(2);
+        when(guide.nextIncompleteStep(account, third)).thenReturn(enhance);
+        when(guide.nextIncompleteStep(account, second)).thenReturn(cast);
+        when(guide.completedStepCount(account, second)).thenReturn(2);
 
         try (var cache = mockStatic(AstPlayerCache.class); var view = mockConstruction(PlayerHudView.class)) {
             cache.when(() -> AstPlayerCache.get(player)).thenReturn(ast);
@@ -79,20 +76,17 @@ class GuideChapterHudTest {
             var renderer = ArgumentCaptor.<Function<Player, Component>>captor();
             verify(view.constructed().getFirst()).setQuestHudRenderer(renderer.capture());
             var format = QuestHudGlyphs.Format.CHAPTER_V3;
-            var secondHud = QuestHudGlyphs.render(QuestHudGlyphs.guideRows(2, second.title(), 0, 1, 1, report.text(), format), format);
+            var secondHud = QuestHudGlyphs.render(QuestHudGlyphs.guideRows(2, second.title(), 2, 4, 3, cast.text(), format), format);
             assertEquals(secondHud, renderer.getValue().apply(player));
 
             when(guide.nextIncompleteStep(account, second)).thenReturn(null);
             assertEquals(Component.empty(), renderer.getValue().apply(player));
             when(guide.isThirdChapterUnlocked(account)).thenReturn(true);
-            var thirdHud = QuestHudGlyphs.render(QuestHudGlyphs.guideRows(3, third.title(), 2, 3, 3, cast.text(), format), format);
+            var thirdHud = QuestHudGlyphs.render(QuestHudGlyphs.guideRows(3, third.title(), 0, 1, 1, enhance.text(), format), format);
             assertEquals(thirdHud, renderer.getValue().apply(player));
 
             when(guide.nextIncompleteStep(account, third)).thenReturn(null);
             assertEquals(Component.empty(), renderer.getValue().apply(player));
-            when(guide.isFourthChapterUnlocked(account)).thenReturn(true);
-            var fourthHud = QuestHudGlyphs.render(QuestHudGlyphs.guideRows(4, fourth.title(), 0, 1, 1, enhance.text(), format), format);
-            assertEquals(fourthHud, renderer.getValue().apply(player));
         }
     }
 

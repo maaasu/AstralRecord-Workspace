@@ -2,13 +2,13 @@
   "format_version": 1,
   "scope": {
     "weapon": 41,
-    "accessory": 12,
+    "accessory": 16,
     "subweapon": 4,
     "armor": 82,
     "tool": 14
   },
   "new_3d_items": 138,
-  "new_2d_items": 12,
+  "new_2d_items": 16,
   "preexisting_3d_items": 3,
   "native_editor": "Blockbench 5.2.2",
   "armor_sets": [
@@ -260,6 +260,58 @@
         "assets/astralrecord/textures/item/custom/horologium_pocket_watch.png": "1f0282ac6322ffa3f885386e4ffd476fc94d64093a66c3810a357fc47c223861",
         "bedrock/textures/items/horologium_pocket_watch.png": "1f0282ac6322ffa3f885386e4ffd476fc94d64093a66c3810a357fc47c223861",
         "blockbench/pixel-art/horologium_pocket_watch.pixel.json": "359475f9bff9ef63a7be9a1986304cd97729517ac50ec97305737d391323e546"
+      }
+    },
+    {
+      "id": "nightbone_accuracy_charm",
+      "master_id": "20a00458",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:iron_nugget",
+      "custom_model_data": 220458,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/nightbone_accuracy_charm.png": "24d526558b5f94bfb60da0fc707b87084f82119a7d2c98615e75984e465f90bd",
+        "bedrock/textures/items/nightbone_accuracy_charm.png": "24d526558b5f94bfb60da0fc707b87084f82119a7d2c98615e75984e465f90bd",
+        "blockbench/pixel-art/nightbone_accuracy_charm.pixel.json": "b30053b01e4476978bf1defb8a32bfe5fcdf4e77d6cdfd5fbb24041fa7f0efbd"
+      }
+    },
+    {
+      "id": "nightbone_melee_charm",
+      "master_id": "20a00459",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:flint",
+      "custom_model_data": 220459,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/nightbone_melee_charm.png": "361a60ec7d94bb49a1d33f095e277f8cbcf354de48ec28311c1a6c279926f946",
+        "bedrock/textures/items/nightbone_melee_charm.png": "361a60ec7d94bb49a1d33f095e277f8cbcf354de48ec28311c1a6c279926f946",
+        "blockbench/pixel-art/nightbone_melee_charm.pixel.json": "c35b5bf113a1584794b89f167ced7c0eb7f10112bbd4eedcdd3374adff4516c6"
+      }
+    },
+    {
+      "id": "nightbone_magic_charm",
+      "master_id": "20a00460",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:amethyst_shard",
+      "custom_model_data": 220460,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/nightbone_magic_charm.png": "8a74a0c652c48e39fe8f8258d03894ca73776560fb8248f71bc10ea6fc473cbe",
+        "bedrock/textures/items/nightbone_magic_charm.png": "8a74a0c652c48e39fe8f8258d03894ca73776560fb8248f71bc10ea6fc473cbe",
+        "blockbench/pixel-art/nightbone_magic_charm.pixel.json": "549674a0b211b7f2439cb4319f8e1cedc07539bc5f25a472796f63a96ffd2071"
+      }
+    },
+    {
+      "id": "nightbone_ranged_charm",
+      "master_id": "20a00461",
+      "category": "accessory",
+      "slot": "ACCESSORY",
+      "base_item": "minecraft:feather",
+      "custom_model_data": 220461,
+      "sha256": {
+        "assets/astralrecord/textures/item/custom/nightbone_ranged_charm.png": "ccff8b4dc71ec7e325bfd3524aac159385ba96de7e2ccdc893dfaef42c1ac81f",
+        "bedrock/textures/items/nightbone_ranged_charm.png": "ccff8b4dc71ec7e325bfd3524aac159385ba96de7e2ccdc893dfaef42c1ac81f",
+        "blockbench/pixel-art/nightbone_ranged_charm.pixel.json": "de19628a4ba73992ec7669ebc8412970ec667c981820a6e474bfa544e17baf7a"
       }
     },
     {

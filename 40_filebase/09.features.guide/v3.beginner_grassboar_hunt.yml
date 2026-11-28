@@ -5,59 +5,78 @@ schemaVersion: 3
 id: beginner_grassboar_hunt
 category: beginner
 displayOrder: 20
-title: "村長の討伐依頼を両方達成しよう"
+title: "アストラルエッジで討伐依頼に挑もう"
 iconMaterial: COMPASS
-summary: "&7昼のグラスボアと夜のナイトボーンの討伐依頼を受け、両方を村長マルクスに報告する。"
+summary: "&7アストラルエッジを身につけ、グラスボアかナイトボーンの討伐依頼を達成する。"
 steps:
-  - id: accept_grassboar_quest
-    text: "&fグラスボア討伐依頼を受ける"
+  - id: accept_hunt_quest
+    text: "&fグラスボアかナイトボーンの討伐依頼を受ける"
     details:
-      - "&7村長マルクスに話しかけ、&eグラスボア討伐依頼&7を受ける。"
-      - "&7依頼は両方を同時に受注でき、どちらから進めてもよい。"
+      - "&7村長マルクスに話しかけ、次のどちらかの依頼を受ける。"
+      - "&eグラスボア討伐依頼&7（昼）"
+      - "&eナイトボーン討伐依頼&7（夜）"
     action:
       type: NAVIGATE_NPC
       npcId: village_elder
       description: "&dクリックで村長マルクスの場所を表示する。"
     condition:
       type: QUEST_ACCEPTED
-      targetId: arneria_grassboar_hunt
-  - id: report_grassboar_quest
-    text: "&fグラスボアを10体倒して報告する"
+      targetIds:
+        - arneria_grassboar_hunt
+        - arneria_nightbone_hunt
+  - id: learn_astral_edge
+    text: "&fアストラルエッジを習得する"
     details:
-      - "&7受注後、昼の時間帯にアルネリア始まりの島で&eグラスボア&7を10体倒す。"
-      - "&7受注前に倒した分は数えない。残りの討伐数は画面左上のクエスト表示で確認できる。"
+      - "&7スキルマネージャーで&eアストラルエッジ&7を選んで習得する。"
+      - "&7{item:50a00001}&7に入っていた&e{item:10a00019}&71個を使う。"
+    action:
+      type: OPEN_MENU
+      menuId: skill_bind
+      description: "&dクリックでスキルマネージャーを開く。"
+    condition:
+      type: SKILL_LEARNED
+      targetId: adventurer_astral_edge
+  - id: bind_astral_edge
+    text: "&fアストラルエッジをアクションリングに設定する"
+    details:
+      - "&7スキルマネージャーで、習得済みの&eアストラルエッジ&7をクリックする。"
+      - "&7空いている「アクションスロット」に入り、自動で保存される。"
+      - "&7アクションスロット1〜8に入れたスキルが、アクションリングに表示される。"
+    action:
+      type: OPEN_MENU
+      menuId: skill_bind
+      description: "&dクリックでスキルマネージャーを開く。"
+    condition:
+      type: SKILL_BOUND
+      targetId: adventurer_astral_edge
+  - id: cast_astral_edge
+    text: "&fアストラルエッジを発動する"
+    details:
+      - "&7{item:20a00001}&7を手に持って発動する。"
+      - "&7依頼で選んだグラスボア（昼）かナイトボーン（夜）と戦いながら使ってみよう。"
+      - "&7Java版: 右クリックでアクションリングを開く。"
+      - "&7設定したスキルが1つだけなら、その場で発動する。"
+      - "&7複数あるときは、視点を動かしてリング上のスキルを選ぶ。"
+      - "&7左クリックで決定し、もう一度左クリックで発動する。"
+      - "&7統合版: 「使う」操作でスキルが並んだホットバーを開く。"
+      - "&7スキルを選び、「攻撃」操作で発動する。"
+    condition:
+      type: SKILL_CAST
+      targetId: adventurer_astral_edge
+  - id: report_hunt_quest
+    text: "&fグラスボアかナイトボーンを10体倒して報告する"
+    details:
+      - "&7受注後、アルネリア始まりの島で依頼の対象を10体倒す。"
+      - "&7グラスボアは昼、ナイトボーンは夜に出現する。"
+      - "&7依頼の残り討伐数は画面左上のクエスト表示で確認できる。"
       - "&7討伐を終えたら村長マルクスに報告する。"
-      - "&7依頼を破棄した場合は村長から受け直す。"
+      - "&7依頼を破棄した場合は村長マルクスから受け直す。"
     action:
       type: NAVIGATE_NPC
       npcId: village_elder
       description: "&dクリックで村長マルクスの場所を表示する。"
     condition:
       type: QUEST_COMPLETED
-      targetId: arneria_grassboar_hunt
-  - id: accept_nightbone_quest
-    text: "&fナイトボーン討伐依頼を受ける"
-    details:
-      - "&7村長マルクスに話しかけ、&eナイトボーン討伐依頼&7を受ける。"
-      - "&7依頼は両方を同時に受注でき、どちらから進めてもよい。"
-    action:
-      type: NAVIGATE_NPC
-      npcId: village_elder
-      description: "&dクリックで村長マルクスの場所を表示する。"
-    condition:
-      type: QUEST_ACCEPTED
-      targetId: arneria_nightbone_hunt
-  - id: report_nightbone_quest
-    text: "&fナイトボーンを10体倒して報告する"
-    details:
-      - "&7受注後、夜の時間帯にアルネリア始まりの島で&eナイトボーン&7を10体倒す。"
-      - "&7受注前に倒した分は数えない。残りの討伐数は画面左上のクエスト表示で確認できる。"
-      - "&7討伐を終えたら村長マルクスに報告する。"
-      - "&7依頼を破棄した場合は村長から受け直す。"
-    action:
-      type: NAVIGATE_NPC
-      npcId: village_elder
-      description: "&dクリックで村長マルクスの場所を表示する。"
-    condition:
-      type: QUEST_COMPLETED
-      targetId: arneria_nightbone_hunt
+      targetIds:
+        - arneria_grassboar_hunt
+        - arneria_nightbone_hunt

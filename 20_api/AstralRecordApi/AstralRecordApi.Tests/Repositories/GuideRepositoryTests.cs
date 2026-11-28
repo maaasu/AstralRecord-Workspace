@@ -18,7 +18,7 @@ public class GuideRepositoryTests
     [InlineData("wrong-condition")]
     [InlineData("wrong-target")]
     [InlineData("missing-condition")]
-    public async Task PublishesChapterFourOnlyForItsCurrentMaster(string masterState)
+    public async Task PublishesWeaponCareOnlyForItsCurrentMaster(string masterState)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -26,7 +26,7 @@ public class GuideRepositoryTests
         await using var db = new MasterDataDbContext(options);
         await MasterDataTestSeed.CreateSchemaAsync(db);
 
-        const string chapterFourId = "beginner_weapon_care";
+        const string weaponCareId = "beginner_weapon_care";
         if (masterState != "missing")
         {
             var payload = JsonNode.Parse("""
@@ -58,41 +58,33 @@ public class GuideRepositoryTests
             await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload.ToJsonString(), "guide", null);
         }
 
-        const string chapterThreeId = "beginner_astral_edge";
-        await MasterDataTestSeed.SeedInlinePayloadAsync(db,
-            Payload(chapterThreeId, ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"]), "guide", null);
-
         var repository = new GuideRepository(db);
         var chapterIds = repository.GetAll().Select(chapter => chapter.Id);
-        var chapterFour = repository.GetById(chapterFourId);
+        var weaponCare = repository.GetById(weaponCareId);
         if (masterState == "valid")
         {
-            Assert.Equal([chapterThreeId, chapterFourId], chapterIds);
-            Assert.NotNull(chapterFour);
-            Assert.Equal(["enhance_simple_weapon", "defeat_moss_shell", "repair_weapon"], chapterFour.Steps.Select(step => step.Id));
-            Assert.Null(chapterFour.Rewards);
+            Assert.Equal([weaponCareId], chapterIds);
+            Assert.NotNull(weaponCare);
+            Assert.Equal(["enhance_simple_weapon", "defeat_moss_shell", "repair_weapon"], weaponCare.Steps.Select(step => step.Id));
+            Assert.Null(weaponCare.Rewards);
         }
         else
         {
-            Assert.Equal([chapterThreeId], chapterIds);
-            Assert.Null(chapterFour);
+            Assert.Empty(chapterIds);
+            Assert.Null(weaponCare);
         }
     }
 
     [Theory]
-    [InlineData(true, 4, true)]
-    [InlineData(true, 4, false)]
-    [InlineData(true, 0, true)]
-    [InlineData(true, 0, false)]
-    [InlineData(false, 4, true)]
-    [InlineData(false, 4, false)]
-    [InlineData(false, 0, true)]
-    [InlineData(false, 0, false)]
-    [InlineData(true, 2, true)]
+    [InlineData(true, "current")]
+    [InlineData(false, "current")]
+    [InlineData(true, "legacy")]
+    [InlineData(true, "one-target")]
+    [InlineData(true, "wrong-type")]
+    [InlineData(true, "wrong-order")]
     public async Task ListsOnlyPublishedChaptersInChapterOrder(
         bool currentChapterOne,
-        int publishedChapterTwoStepCount,
-        bool currentChapterThree)
+        string huntMasterState)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -103,20 +95,10 @@ public class GuideRepositoryTests
             ? ["open_menu", "receive_welcome_mail", "open_initial_bundle", "buy_starter_weapon",
                "equip_starter_weapon", "defeat_grassboar"]
             : ["login", "open_guide", "defeat_grassboar"];
-        bool currentChapterTwo = publishedChapterTwoStepCount > 0;
-        string[] chapterTwoSteps = publishedChapterTwoStepCount switch
-        {
-            4 => ["accept_grassboar_quest", "report_grassboar_quest", "accept_nightbone_quest", "report_nightbone_quest"],
-            2 => ["accept_grassboar_quest", "report_grassboar_quest"],
-            _ => ["report_grassboar_quest", "accept_grassboar_quest"],
-        };
-        string[] chapterThreeSteps = currentChapterThree
-            ? ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"]
-            : ["learn_astral_edge", "cast_astral_edge", "bind_astral_edge"];
         await MasterDataTestSeed.SeedInlinePayloadAsync(db,
-            Payload("beginner_astral_edge", chapterThreeSteps), "guide", null);
+            Payload("beginner_astral_edge", ["learn_astral_edge", "bind_astral_edge", "cast_astral_edge"]), "guide", null);
         await MasterDataTestSeed.SeedInlinePayloadAsync(db,
-            Payload("beginner_grassboar_hunt", chapterTwoSteps), "guide", null);
+            HuntPayload(huntMasterState), "guide", null);
         await MasterDataTestSeed.SeedInlinePayloadAsync(db, Payload("first_weapon_upgrade", ["buy"]), "guide", null);
         await MasterDataTestSeed.SeedInlinePayloadAsync(db,
             Payload("beginner_onboarding", chapterOneSteps), "guide", null);
@@ -124,8 +106,7 @@ public class GuideRepositoryTests
         var repository = new GuideRepository(db);
         var expectedIds = new List<string>();
         if (currentChapterOne) expectedIds.Add("beginner_onboarding");
-        if (currentChapterTwo) expectedIds.Add("beginner_grassboar_hunt");
-        if (currentChapterThree) expectedIds.Add("beginner_astral_edge");
+        if (huntMasterState == "current") expectedIds.Add("beginner_grassboar_hunt");
         Assert.Equal(expectedIds, repository.GetAll().Select(chapter => chapter.Id));
         Assert.Null(repository.GetById("first_weapon_upgrade"));
 
@@ -143,16 +124,53 @@ public class GuideRepositoryTests
         else Assert.Null(chapterOne);
 
         var chapterTwo = repository.GetById("beginner_grassboar_hunt");
-        if (currentChapterTwo)
+        if (huntMasterState == "current")
         {
-            Assert.Equal(chapterTwoSteps, chapterTwo!.Steps.Select(step => step.Id));
+            Assert.NotNull(chapterTwo);
+            Assert.Equal(["accept_hunt_quest", "learn_astral_edge", "bind_astral_edge", "cast_astral_edge", "report_hunt_quest"],
+                chapterTwo.Steps.Select(step => step.Id));
+            Assert.Equal(["arneria_grassboar_hunt", "arneria_nightbone_hunt"], chapterTwo.Steps[0].Condition.TargetIds);
             Assert.Null(chapterTwo.Rewards);
         }
         else Assert.Null(chapterTwo);
 
-        var chapterThree = repository.GetById("beginner_astral_edge");
-        if (currentChapterThree) Assert.Equal(chapterThreeSteps, chapterThree!.Steps.Select(step => step.Id));
-        else Assert.Null(chapterThree);
+        Assert.Null(repository.GetById("beginner_astral_edge"));
+    }
+
+    private static string HuntPayload(string masterState)
+    {
+        const string id = "beginner_grassboar_hunt";
+        if (masterState == "legacy")
+            return Payload(id, ["accept_grassboar_quest", "report_grassboar_quest", "accept_nightbone_quest", "report_nightbone_quest"]);
+
+        var payload = JsonNode.Parse("""
+            {
+                "id": "beginner_grassboar_hunt", "schemaVersion": 3, "category": "beginner", "title": "討伐依頼",
+                "steps": [
+                    {"id": "accept_hunt_quest", "text": "受注", "condition": {"type": "QUEST_ACCEPTED", "targetIds": ["arneria_grassboar_hunt", "arneria_nightbone_hunt"]}},
+                    {"id": "learn_astral_edge", "text": "習得", "condition": {"type": "SKILL_LEARNED", "targetId": "adventurer_astral_edge"}},
+                    {"id": "bind_astral_edge", "text": "登録", "condition": {"type": "SKILL_BOUND", "targetId": "adventurer_astral_edge"}},
+                    {"id": "cast_astral_edge", "text": "発動", "condition": {"type": "SKILL_CAST", "targetId": "adventurer_astral_edge"}},
+                    {"id": "report_hunt_quest", "text": "報告", "condition": {"type": "QUEST_COMPLETED", "targetIds": ["arneria_nightbone_hunt", "arneria_grassboar_hunt"]}}
+                ]
+            }
+            """)!;
+        var steps = payload["steps"]!.AsArray();
+        switch (masterState)
+        {
+            case "one-target":
+                steps[4]!["condition"]!["targetIds"]!.AsArray().RemoveAt(1);
+                break;
+            case "wrong-type":
+                steps[4]!["condition"]!["type"] = "QUEST_ACCEPTED";
+                break;
+            case "wrong-order":
+                var first = steps[0];
+                steps.RemoveAt(0);
+                steps.Add(first);
+                break;
+        }
+        return payload.ToJsonString();
     }
 
     private static string Payload(string id, string[] steps) => JsonSerializer.Serialize(new

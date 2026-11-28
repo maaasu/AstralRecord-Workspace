@@ -1,0 +1,25 @@
+# design:
+#   motif: "アルネリア / 白骨兵の射手の刻印"
+#   progression: 1
+schemaVersion: 1
+id: 20a00461
+category: equipment
+name: "&b夜骨の射手チャーム"
+icon: FEATHER
+customModelData: 220461
+rarity: RARE
+maxStack: 1
+saleValue: 12
+lore:
+  - "&7鏃の形に削った骨を革ひもに通したチャーム。"
+  - "&7アルネリア・ナイトボーンから手に入る。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: ACCESSORY
+  tag: CHARM
+  requiredLevel: 1
+  stats:
+    - status: RANGED_ATTACK
+      type: FLAT
+      value: 1

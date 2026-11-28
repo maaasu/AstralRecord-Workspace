@@ -1,6 +1,5 @@
 {
   "adventurer_chapter_1_clear": {"quadrant": "NW", "pp": "NS", "skills": []},
   "adventurer_chapter_2_clear": {"quadrant": "SE", "pp": "SN", "skills": []},
-  "adventurer_chapter_3_clear": {"quadrant": "SW", "pp": "WN", "skills": []},
-  "adventurer_chapter_4_clear": {"quadrant": "SW", "pp": "WN", "skills": []}
+  "adventurer_chapter_3_clear": {"quadrant": "SW", "pp": "WN", "skills": []}
 }

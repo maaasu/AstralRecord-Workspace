@@ -288,7 +288,7 @@ public class MenuOpenEventHandler extends AbstractEventHandler
     }
 
     /**
-     * 戻る履歴から古い第3章以降の詳細を開いた場合、同じ論理ページの表示中に現在の手順へ更新します。
+     * 戻る履歴から古い第2章以降の詳細を開いた場合、同じ論理ページの表示中に現在の手順へ更新します。
      * @param player 表示対象プレイヤー
      * @param page 表示先の論理ページ
      */
@@ -296,8 +296,7 @@ public class MenuOpenEventHandler extends AbstractEventHandler
         if (menuView.getMenuScreen(page) != MenuScreen.GUIDE) return;
         String contentId = menuView.getContentId(page);
         DetailChapter chapter = DetailChapter.fromContentId(contentId);
-        if ((chapter != DetailChapter.THIRD && chapter != DetailChapter.FOURTH)
-            || menuView.isChapterDetailCurrent(player, chapter, contentId)) return;
+        if (chapter == null || menuView.isChapterDetailCurrent(player, chapter, contentId)) return;
         AstPlayer session = AstPlayerCache.get(player);
         if (session == null) return;
         UUID accountId = session.getAccount().getUuid();
