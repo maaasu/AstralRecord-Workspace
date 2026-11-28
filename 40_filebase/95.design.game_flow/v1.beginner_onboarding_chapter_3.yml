@@ -1,87 +1,64 @@
 # design:
-#   motif: "進行設計 / 星術の斬撃"
+#   motif: "進行設計 / 武器の手入れ"
 #   progression: 0
 schemaVersion: 1
 type: GAME_FLOW
 id: beginner_onboarding_chapter_3
-name: "第3章 アストラルエッジを使って戦おう"
-icon: IRON_SWORD
+name: "第3章 武器を強化して、次の敵に挑もう"
+icon: ANVIL
 description: "第2章クリア後に解放する。矢印はガイドの案内順。"
 nodes:
   - id: chapter_2_clear
     ref: game_flow:beginner_onboarding_chapter_2
     label: "第2章クリア"
-    note: "両方の討伐依頼を村長マルクスに報告し、報酬を受け取る。"
+    note: "アストラルエッジを身につけ、どちらか1件の討伐依頼を村長マルクスに報告する。"
     x: 0
     y: 0
   - id: open_chapter_3
     role: action
     icon: BOOK
     label: "第3章を解放"
-    note: "ガイド一覧とJava版のHUDから、次の未達成手順を確認する。"
     x: 232
     y: 0
-  - id: learn_astral_edge
-    ref: skill:adventurer_astral_edge
-    label: "アストラルエッジを習得"
-    note: "スキルマネージャーで、初ログインバンドルに入っていたスキルジェムの原石(無印)を1個使って習得する。"
+  - id: enhance_simple_weapon
+    ref: item:20a00001
+    label: "簡素な武器を＋1にする"
+    note: "持ち物からテュールのオーブを使って強化する。成功率は100％。"
     x: 464
     y: 0
-  - id: bind_astral_edge
-    role: action
-    icon: COMPASS
-    label: "アクションリングに設定"
-    note: "スキルマネージャーでアストラルエッジをクリックし、空いているアクションスロットへ自動で設定・保存する。"
+  - id: defeat_moss_shell
+    ref: mob:midgard_moss_shell
+    label: "モスシェルを1体倒す"
+    note: "アルネリア草原に昼夜を問わず出現する。強化した武器とアストラルエッジを使って戦える。"
     x: 464
     y: 172
-  - id: cast_astral_edge
-    role: action
-    icon: IRON_SWORD
-    label: "アストラルエッジを発動"
-    note: "簡素な武器を持って発動する。アルネリア始まりの島では、昼はグラスボア、夜はナイトボーンを相手に練習できる。達成条件は第3章の解放後の発動成功。"
+  - id: repair_weapon
+    ref: item:40a00011
+    label: "耐久値が減った武器を修理"
+    note: "持ち物からシンドリのオーブを使う。初ログインバンドルや雑貨商ミナの店で入手できる。"
     x: 232
     y: 172
   - id: chapter_3_clear
-    ref: guide:beginner_astral_edge
+    ref: guide:beginner_weapon_care
     label: "第3章クリア"
-    note: "習得・設定・解放後の発動の3手順がそろうとクリア。"
+    note: "強化・討伐・修理の3手順がそろうとクリア。"
     x: 0
     y: 172
-  - id: learned_note
-    label: "習得済みなら次の手順へ"
+  - id: enhanced_note
+    label: "簡素な武器＋1を所持済みなら達成"
     x: 696
     y: 0
-  - id: bound_note
-    label: "使用中のリングに設定済みなら発動へ"
-    x: 696
-    y: 172
     width: 192
+  - id: tyr_orb
+    ref: item:40a00003
+    note: "初ログインバンドルに入っている。グラスボアやナイトボーンの抽選ドロップでも入手できる。"
+    x: 464
+    y: -172
 edges:
-  - from: chapter_2_clear
-    to: open_chapter_3
-    fromPort: right
-    toPort: left
-  - from: open_chapter_3
-    to: learn_astral_edge
-    fromPort: right
-    toPort: left
-  - from: learn_astral_edge
-    to: bind_astral_edge
-    fromPort: bottom
-    toPort: top
-  - from: bind_astral_edge
-    to: cast_astral_edge
-    fromPort: left
-    toPort: right
-  - from: cast_astral_edge
-    to: chapter_3_clear
-    fromPort: left
-    toPort: right
-  - from: learn_astral_edge
-    to: learned_note
-    fromPort: right
-    toPort: left
-  - from: bind_astral_edge
-    to: bound_note
-    fromPort: right
-    toPort: left
+  - { from: chapter_2_clear, to: open_chapter_3, fromPort: right, toPort: left }
+  - { from: open_chapter_3, to: enhance_simple_weapon, fromPort: right, toPort: left }
+  - { from: enhance_simple_weapon, to: defeat_moss_shell, fromPort: bottom, toPort: top }
+  - { from: defeat_moss_shell, to: repair_weapon, fromPort: left, toPort: right }
+  - { from: repair_weapon, to: chapter_3_clear, fromPort: left, toPort: right }
+  - { from: enhance_simple_weapon, to: enhanced_note, fromPort: right, toPort: left }
+  - { from: tyr_orb, to: enhance_simple_weapon, fromPort: bottom, toPort: top, label: "1個使う" }

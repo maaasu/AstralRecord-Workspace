@@ -6,7 +6,7 @@ type: "GAME_FLOW"
 id: "game_progression_overview"
 name: "ゲーム進行の全体フロー"
 icon: "MAP"
-description: "横の主線は初心者ガイドの案内順。枝はその時期に出会う敵や獲得しうる品・報酬を示す。第1章の6手順は順不同。第2章の昼と夜の討伐依頼は、案内前でも好きな順で進められる。"
+description: "横の主線は初心者ガイドの案内順。枝はその時期に出会う敵や獲得しうる品・報酬を示す。第1章の6手順は順不同。第2章は昼か夜の討伐依頼を1件達成し、アストラルエッジの使い方を学ぶ。"
 nodes:
   - { id: action, role: action, label: "ゲーム開始", x: 0, y: 0 }
   - id: chapter_1_clear
@@ -18,18 +18,12 @@ nodes:
   - id: chapter_2_clear
     ref: game_flow:beginner_onboarding_chapter_2
     label: "第2章クリア"
-    note: "受注後にグラスボアとナイトボーンを各10体討伐し、両方の依頼報酬を受取済み。討伐ドロップは抽選。第1章の達成報酬の受取は任意。"
+    note: "昼のグラスボアか夜のナイトボーンの依頼を受け、アストラルエッジを習得・設定・発動し、選んだ敵を10体倒して報告した状態。原石を1個消費。第1章の達成報酬の受取は任意。"
     x: 1180
     y: 0
   - id: chapter_3_clear
     ref: game_flow:beginner_onboarding_chapter_3
     label: "第3章クリア"
-    note: "主手は簡素な武器。アストラルエッジを習得・設定し、第3章の解放後に発動を成功させた直後。原石は初回習得で1個使い、他の消費がなければ初ログインバンドルの分が3個残る。"
-    x: 1540
-    y: 0
-  - id: chapter_4_clear
-    ref: game_flow:beginner_onboarding_chapter_4
-    label: "第4章クリア"
     note: "簡素な武器＋1を用意し、モスシェルを1体倒して耐久値が減った武器を修理した状態。初ログインバンドルからテュールとシンドリのオーブを1個ずつ使う想定。討伐ドロップは抽選。"
     x: 1980
     y: 0
@@ -40,18 +34,12 @@ nodes:
     y: -210
   - id: chapter_2_build
     ref: progression_preset:adventurer_chapter_2_clear
-    note: "冒険者。両依頼をLv.1の敵で単独達成した場合の想定はプレイヤーLv.1・職業Lv.6。主手は簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
+    note: "冒険者。第1章からLv.1のグラスボアを計11体倒し、昼の依頼を達成した場合はプレイヤーLv.1・職業Lv.4。主手は簡素な武器で、アストラルエッジLv.1を設定済み。"
     x: 1180
     y: -210
   - id: chapter_3_build
     ref: progression_preset:adventurer_chapter_3_clear
-    note: "第2章から追加討伐なしの想定は、冒険者でプレイヤーLv.1・職業Lv.6。主手に簡素な武器を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
-    x: 1540
-    y: -210
-
-  - id: chapter_4_build
-    ref: progression_preset:adventurer_chapter_4_clear
-    note: "第3章クリア後にモスシェルを1体倒した場合の想定は、冒険者でプレイヤーLv.1・職業Lv.6。主手に簡素な武器＋1を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
+    note: "第2章クリア後にLv.1のモスシェルを1体倒した場合は、冒険者でプレイヤーLv.1・職業Lv.4。主手に簡素な武器＋1を装備し、アクションリングにアストラルエッジLv.1を設定済み。"
     x: 1980
     y: -210
 
@@ -83,12 +71,17 @@ nodes:
   - id: nightbone
     ref: "mob:arneria_nightbone"
     label: "アルネリア・ナイトボーン"
-    note: "アルネリア始まりの島で夜に出現する。剣で攻撃するスケルトン。討伐経験値の基礎値はLv.1～3で順に8・16・24。共通ドロップはグラスボアと同じ強化・支援の各枠を抽選する。"
-    x: 715
+    note: "アルネリア始まりの島で夜に出現する。剣で攻撃するスケルトン。討伐経験値の基礎値はLv.1～3で順に8・16・24。夜骨のかけらと4種のチャームを抽選する。共通ドロップはグラスボアと同じ強化・支援の各枠を抽選する。各品の％は基礎値。"
+    x: 960
     y: 210
   - { id: grassboar_fur, ref: "item:10a00002", label: "グラスボアの毛皮 ×1（35%）", x: 0, y: 435 }
   - { id: grassboar_meat, ref: "item:10a00001", label: "グラスボア肉 ×2～3（80%）", x: 185, y: 435 }
   - { id: boar_fang, ref: "item:10a00311", label: "小さなイノシシの牙 ×1（35%）", x: 370, y: 435 }
+  - { id: nightbone_fragment, ref: "item:10a00414", label: "夜骨のかけら ×1（35%）", note: "幸運でドロップ率が上がる。", x: 1050, y: 435 }
+  - { id: nightbone_accuracy_charm, ref: "item:20a00458", label: "夜骨のチャーム（5%）", note: "命中率＋2ポイント。", x: 1230, y: 435 }
+  - { id: nightbone_melee_charm, ref: "item:20a00459", label: "夜骨の剣士チャーム（0.1%）", note: "近接攻撃力＋1。", x: 1410, y: 435 }
+  - { id: nightbone_magic_charm, ref: "item:20a00460", label: "夜骨の術師チャーム（0.1%）", note: "魔法攻撃力＋1。", x: 1590, y: 435 }
+  - { id: nightbone_ranged_charm, ref: "item:20a00461", label: "夜骨の射手チャーム（0.1%）", note: "間接攻撃力＋1。", x: 1770, y: 435 }
   - id: enhancement_drops
     ref: loot_pool:normal_enemy_enhancement_orb_pool_tier_1
     label: "強化枠（抽選）"
@@ -121,41 +114,39 @@ nodes:
   - { id: chapter_1_mana_potions, ref: "item:30a00035", label: "ヴェルディアMP回復ポーション【中】 ×10", x: 1300, y: -430 }
 
   # 第2章の依頼報酬
-  - { id: chapter_2_currency, label: "150ゴールド・基礎経験値240", note: "各討伐依頼の確定報酬を合算。どちらも75ゴールドと基礎経験値120。", x: 1000, y: 243, width: 168 }
-  - { id: chapter_2_health_potions, ref: "item:30a00002", label: "回復ポーション【小】 ×2", x: 1180, y: 210 }
-  - { id: chapter_2_mana_potions, ref: "item:30a00003", label: "マナポーション【小】 ×1", x: 1360, y: 210 }
-  - { id: chapter_2_boar_skewers, ref: "item:30a00005", label: "夜香草のグラスボア串 ×2", x: 1540, y: 210 }
+  - { id: chapter_2_currency, label: "75ゴールド・基礎経験値120", note: "討伐依頼1件の確定報酬。", x: 1170, y: 243, width: 168 }
+  - { id: chapter_2_health_potions, ref: "item:30a00002", label: "回復ポーション【小】 ×2", x: 1350, y: 210 }
+  - { id: chapter_2_mana_potions, ref: "item:30a00003", label: "マナポーション【小】 ×1", x: 1530, y: 210 }
+  - { id: chapter_2_boar_skewers, ref: "item:30a00005", label: "夜香草のグラスボア串 ×2", x: 1710, y: 210 }
 
-  # 第3章の習得スキル
+  # 第2章の習得スキル
   - id: astral_edge
     ref: skill:adventurer_astral_edge
     label: "アストラルエッジ Lv.1"
-    note: "初回習得でスキルジェムの原石(無印)を1個使う。習得・設定は解放前に済ませても達成。解放後の発動成功でクリアする。昼はグラスボア、夜はナイトボーンを相手に発動を練習できる。"
+    note: "初回習得でスキルジェムの原石(無印)を1個使う。スキルマネージャーで習得・設定し、依頼のグラスボア（昼）かナイトボーン（夜）との戦闘で発動する。"
     x: 1360
     y: -210
-  # 第4章の討伐対象とドロップ
+  # 第3章の討伐対象とドロップ
   - id: moss_shell
     ref: "mob:midgard_moss_shell"
     note: "アルネリア草原に昼夜を問わず出現する。素材2種は個別の抽選で、共通ドロップは強化・支援の各枠を抽選する。各品の％は設定値。"
-    x: 1780
+    x: 2040
     y: 210
-  - { id: moss_shell_fragment, ref: "item:10a00020", label: "苔甲羅の欠片 ×1（60%）", x: 1600, y: 435 }
-  - { id: moss_shell_material, ref: "item:10a00312", label: "苔甲のかけら ×1（35%）", x: 1780, y: 435 }
+  - { id: moss_shell_fragment, ref: "item:10a00020", label: "苔甲羅の欠片 ×1（60%）", x: 1950, y: 435 }
+  - { id: moss_shell_material, ref: "item:10a00312", label: "苔甲のかけら ×1（35%）", x: 2130, y: 435 }
   - id: moss_shell_common_drops
     ref: loot_table:normal_enemy_common_table_tier_1
     label: "共通ドロップ（抽選）"
     note: "グラスボアやナイトボーンと同じ強化枠と支援枠から抽選する。候補と設定値は第1・2章の共通ドロップの枝を参照。"
-    x: 1980
+    x: 2310
     y: 435
 edges:
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_2_clear, fromPort: right, toPort: left }
   - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
-  - { from: chapter_3_clear, to: chapter_4_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
   - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
   - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
-  - { from: chapter_4_clear, to: chapter_4_build, fromPort: top, toPort: bottom }
 
   - { from: action, to: menu_tool, fromPort: top, toPort: bottom }
   - { from: action, to: city_pass, fromPort: top, toPort: bottom }
@@ -184,6 +175,11 @@ edges:
   - { from: grassboar, to: support_drops, fromPort: bottom, toPort: top }
   - { from: nightbone, to: enhancement_drops, fromPort: bottom, toPort: top }
   - { from: nightbone, to: support_drops, fromPort: bottom, toPort: top }
+  - { from: nightbone, to: nightbone_fragment, fromPort: bottom, toPort: top, label: "素材ドロップ（抽選）" }
+  - { from: nightbone, to: nightbone_accuracy_charm, fromPort: bottom, toPort: top }
+  - { from: nightbone, to: nightbone_melee_charm, fromPort: bottom, toPort: top, label: "チャームドロップ（抽選）" }
+  - { from: nightbone, to: nightbone_magic_charm, fromPort: bottom, toPort: top }
+  - { from: nightbone, to: nightbone_ranged_charm, fromPort: bottom, toPort: top }
   - { from: enhancement_drops, to: drop_tyr_orb, fromPort: bottom, toPort: top }
   - { from: enhancement_drops, to: drop_aegis_orb, fromPort: bottom, toPort: top }
   - { from: enhancement_drops, to: drop_freya_orb, fromPort: bottom, toPort: top }
@@ -197,13 +193,13 @@ edges:
   - { from: chapter_1_rewards, to: chapter_1_mana_potions, fromPort: top, toPort: bottom }
 
   - { from: chapter_2_clear, to: chapter_2_currency, fromPort: bottom, toPort: top }
-  - { from: chapter_2_clear, to: chapter_2_health_potions, fromPort: bottom, toPort: top, label: "グラスボア討伐報酬" }
+  - { from: chapter_2_clear, to: chapter_2_health_potions, fromPort: bottom, toPort: top, label: "両依頼に共通" }
   - { from: chapter_2_clear, to: chapter_2_mana_potions, fromPort: bottom, toPort: top }
-  - { from: chapter_2_clear, to: chapter_2_boar_skewers, fromPort: bottom, toPort: top }
+  - { from: chapter_2_clear, to: chapter_2_boar_skewers, fromPort: bottom, toPort: top, label: "グラスボア討伐依頼" }
 
-  - { from: chapter_2_clear, to: astral_edge, fromPort: top, toPort: bottom, label: "第3章の習得案内" }
+  - { from: chapter_2_clear, to: astral_edge, fromPort: top, toPort: bottom, label: "第2章で習得・設定" }
 
-  - { from: chapter_3_clear, to: moss_shell, fromPort: bottom, toPort: top, label: "第4章で1体" }
+  - { from: chapter_3_clear, to: moss_shell, fromPort: bottom, toPort: top, label: "第3章で1体" }
   - { from: moss_shell, to: moss_shell_fragment, fromPort: bottom, toPort: top, label: "素材ドロップ（抽選）" }
   - { from: moss_shell, to: moss_shell_material, fromPort: bottom, toPort: top }
   - { from: moss_shell, to: moss_shell_common_drops, fromPort: bottom, toPort: top }

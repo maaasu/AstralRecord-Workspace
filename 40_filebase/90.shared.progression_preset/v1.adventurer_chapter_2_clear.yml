@@ -1,10 +1,9 @@
 # design:
-#   motif: "冒険者 / 村長の依頼"
+#   motif: "冒険者 / 星術の斬撃"
 #   progression: 0
-# 初ログインバンドルに、グラスボア累計11体・ナイトボーン10体のドロップを加える。
+# 第1章からLv.1のグラスボアを計11体討伐し、昼の依頼を報告。基礎経験値208で冒険者Lv.4。
 # 抽選ドロップは累計討伐数×確率×平均個数の期待値を四捨五入する。
-# 討伐依頼の報酬（回復小2個、マナ小1個、串2個）を含む。
-# 第1章の達成報酬メールは受取済みとし、シンドリ10個とHP・MP回復中各10個を含む。
+# 昼の依頼報酬と受取済みの第1章達成報酬を含め、初回習得で使う原石1個を差し引く。
 schemaVersion: 1
 type: PROGRESSION_PRESET
 id: adventurer_chapter_2_clear
@@ -13,11 +12,11 @@ classId: adventurer
 buildId: chapter_2_clear
 levels:
   - level: 1
-    classLevel: 6
+    classLevel: 4
     completedGuideIds:
       - beginner_onboarding
       - beginner_grassboar_hunt
-    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1064, 1065, 1066, 1067, 1076, 2631, 2632, 2633, 2634, 2635, 2636, 2637, 2641, 2651]
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1064, 1065, 1066, 1067, 1076, 2631, 2632, 2633, 2634, 2635, 2636, 2641]
     equipment:
       - {slot: MAIN_HAND, item: "item:20a00001"}
     skills:
@@ -25,11 +24,11 @@ levels:
     hotbar:
       - {slot: 9, item: "item:20a00013"}
     inventory:
-      - {item: "item:40a00003", amount: 6}
+      - {item: "item:40a00003", amount: 5}
       - {item: "item:40a00001", amount: 6}
       - {item: "item:40a00002", amount: 5}
-      - {item: "item:40a00011", amount: 17}
-      - {item: "item:10a00019", amount: 7}
+      - {item: "item:40a00011", amount: 16}
+      - {item: "item:10a00019", amount: 4}
       - {item: "item:10a00001", amount: 22}
       - {item: "item:10a00002", amount: 4}
       - {item: "item:10a00311", amount: 4}
