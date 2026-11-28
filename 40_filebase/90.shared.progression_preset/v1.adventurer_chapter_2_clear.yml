@@ -14,6 +14,9 @@ buildId: chapter_2_clear
 levels:
   - level: 1
     classLevel: 6
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
     nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1064, 1065, 1066, 1067, 1076, 2631, 2632, 2633, 2634, 2635, 2636, 2637, 2641, 2651]
     equipment:
       - {slot: MAIN_HAND, item: "item:20a00001"}

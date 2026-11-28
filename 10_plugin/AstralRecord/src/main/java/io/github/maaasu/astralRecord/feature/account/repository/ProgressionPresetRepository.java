@@ -86,7 +86,7 @@ public final class ProgressionPresetRepository {
 
     private static Checkpoint parseCheckpoint(Map<?, ?> row) {
         fields(row, Set.of("level", "classLevel", "nodes", "equipment", "skills"),
-            Set.of("passives", "hotbar", "inventory"));
+            Set.of("passives", "hotbar", "inventory", "completedGuideIds"));
         int level = number(row.get("level"), "level");
         int classLevel = number(row.get("classLevel"), "classLevel");
         List<Integer> nodes = list(row.get("nodes"), "nodes").stream().map(value -> number(value, "nodes")).toList();
@@ -112,7 +112,20 @@ public final class ProgressionPresetRepository {
         List<Holding> hotbar = row.containsKey("hotbar") ? holdings(row.get("hotbar"), "hotbar", true) : List.of();
         List<Holding> inventory = row.containsKey("inventory")
             ? holdings(row.get("inventory"), "inventory", false) : List.of();
-        return new Checkpoint(level, classLevel, nodes, equipment, skills, passives, hotbar, inventory);
+        List<String> completedGuideIds = row.containsKey("completedGuideIds")
+            ? completedGuideIds(row.get("completedGuideIds")) : List.of();
+        return new Checkpoint(level, classLevel, nodes, equipment, skills, passives, hotbar, inventory, completedGuideIds);
+    }
+
+    private static List<String> completedGuideIds(Object value) {
+        Set<String> seen = new HashSet<>();
+        List<String> ids = new ArrayList<>();
+        for (Object element : list(value, "completedGuideIds")) {
+            String id = string(element, "completedGuideIds");
+            require(ID.matcher(id).matches() && seen.add(id), "invalid or duplicate completed guide id: " + id);
+            ids.add(id);
+        }
+        return ids;
     }
 
     private static List<Holding> holdings(Object value, String key, boolean hotbar) {

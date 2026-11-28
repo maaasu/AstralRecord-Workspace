@@ -9,7 +9,11 @@ export interface DesignEnchantChoice {
 }
 export interface DesignSigilAssignment { slot: number; itemId: string; pointer: string }
 export interface DesignSkillAssignment { slot: number; skillId: string; pointer: string; skillLevel: number; sigils: DesignSigilAssignment[] }
-export interface DesignCheckpoint { level: number; classLevel: number; pointer: string; equipment: DesignEquipment[]; nodes?: number[]; skills?: DesignSkillAssignment[]; passives?: DesignSkillAssignment[] }
+export interface DesignCheckpoint {
+  level: number; classLevel: number; pointer: string; equipment: DesignEquipment[]
+  nodes?: number[]; skills?: DesignSkillAssignment[]; passives?: DesignSkillAssignment[]; completedGuideIds?: string[]
+}
+export interface DesignGuide { id: string; name: string }
 export interface DesignSkill {
   id: string; name: string; path: string; icon: string | null; customModelData: number | null; iconTexture: string | null
   passive: boolean; bindRequired: boolean; requiredLevel: number; maxLevel: number
@@ -45,5 +49,5 @@ export interface ProgressionDesignCatalog {
   revisions?: Record<string, string>
   classes: DesignClass[]; presets: DesignPreset[]; items: DesignItem[]; sources: DesignSource[]
   usages: DesignUsage[]; addTargets: DesignAddTarget[]
-  skills?: DesignSkill[]; nodes?: DesignNode[]; enchantChoices?: DesignEnchantChoice[]
+  skills?: DesignSkill[]; nodes?: DesignNode[]; enchantChoices?: DesignEnchantChoice[]; guides?: DesignGuide[]
 }

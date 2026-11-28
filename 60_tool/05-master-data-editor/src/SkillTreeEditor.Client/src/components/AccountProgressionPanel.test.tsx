@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AccountProgressionPanel } from './AccountProgressionPanel'
 import type { DesignCheckpoint, DesignPreset, DesignSkill, ProgressionDesignCatalog } from '../types/progressionDesign'
@@ -21,6 +21,27 @@ function show(data = catalog, row = checkpoint) {
 }
 
 describe('account progression safety', () => {
+  it('adds and removes completed guides by name on the selected checkpoint', async () => {
+    const edit = show({ ...catalog, guides: [{ id: 'first', name: '第1章' }, { id: 'second', name: '第2章' }] },
+      { ...checkpoint, completedGuideIds: ['first'] })
+    const group = screen.getByRole('region', { name: '達成済みガイド' })
+    expect(within(group).getByText('第1章')).toBeVisible()
+    fireEvent.click(within(group).getByRole('button', { name: '＋ ガイドを追加' }))
+    const dialog = screen.getByRole('dialog', { name: '達成済みガイドを選択' })
+    expect(within(dialog).queryByRole('button', { name: /第1章/ })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: /第2章/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const original = { levels: [{ level: 10, nodes: [1], completedGuideIds: ['first'] }, { level: 20 }] }
+    expect(edit.mock.calls[0][0]).toBe(preset.path)
+    expect(edit.mock.calls[0][1](original)).toEqual({
+      levels: [{ level: 10, nodes: [1], completedGuideIds: ['first', 'second'] }, { level: 20 }],
+    })
+    fireEvent.click(within(group).getByRole('button', { name: '第1章を外す' }))
+    expect(edit.mock.calls[1][1](original)).toEqual({
+      levels: [{ level: 10, nodes: [1], completedGuideIds: [] }, { level: 20 }],
+    })
+  })
+
   it('bounds generated sigil slots while keeping sparse existing slots removable', () => {
     show({ ...catalog, skills: [{ ...skill, sigilSlotsByLevel: [{ level: 1, slots: 2147483647 }] }] },
       { ...checkpoint, skills: [{ ...checkpoint.skills![0], sigils: [{ slot: 2147483647, itemId: 'missing', pointer: '/levels/0/skills/0/sigils/0' }] }] })

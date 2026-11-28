@@ -54,6 +54,8 @@ internal static class ProgressionPresetValidation
         var hasHoldings = levels.OfType<JsonObject>().Any(level =>
             level["hotbar"] is JsonArray { Count: > 0 } || level["inventory"] is JsonArray { Count: > 0 });
         var holdingItems = hasHoldings ? await ReadHoldingItemsAsync(paths, codec, token) : [];
+        var hasCompletedGuides = levels.OfType<JsonObject>().Any(level => level["completedGuideIds"] is JsonArray { Count: > 0 });
+        var guides = hasCompletedGuides ? await ReadReferenceIndexAsync(paths, codec, "09.features.guide", "", token) : [];
         var previous = 0;
         for (var index = 0; index < levels.Count; index++)
         {
@@ -79,6 +81,11 @@ internal static class ProgressionPresetValidation
                 ValidateHoldings(hotbar, true, holdingItems, pointer + "/hotbar", issues);
             if (snapshot["inventory"] is JsonArray inventory)
                 ValidateHoldings(inventory, false, holdingItems, pointer + "/inventory", issues);
+            if (snapshot["completedGuideIds"] is JsonArray completedGuides)
+                for (var guideIndex = 0; guideIndex < completedGuides.Count; guideIndex++)
+                    if (JsonValueReader.String(completedGuides[guideIndex]) is { } guideId && !guides.ContainsKey(guideId))
+                        issues.Add(new("error", "REFERENCE_NOT_FOUND", $"{pointer}/completedGuideIds/{guideIndex}",
+                            $"ガイド '{guideId}' がありません。"));
 
             var permitted = new HashSet<string>(StringComparer.Ordinal);
             var selectedClass = classes.FirstOrDefault(entry => MasterDataValidation.Text(entry.Content["id"]) == classId).Content;

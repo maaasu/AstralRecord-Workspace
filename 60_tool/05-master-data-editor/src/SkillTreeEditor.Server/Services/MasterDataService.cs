@@ -471,7 +471,7 @@ public sealed class MasterDataService(MasterDataPaths paths, WorkspacePaths work
         "shop" => key is "shopId" or "shopIds",
         "dungeon" => key is "dungeonId" or "dungeonRef" or "dungeonIds",
         "mail" => key is "mailId" or "mailIds",
-        "guide" => key is "guideId" or "guideIds",
+        "guide" => key is "guideId" or "guideIds" or "completedGuideIds",
         "pet" => key is "petId" or "petIds",
         _ => false
     };

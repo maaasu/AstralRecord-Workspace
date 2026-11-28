@@ -88,10 +88,10 @@
 .design-account-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .design-account-heading h3 { margin: 0; font-size: 12px; }
 .design-account-heading span { font-size: 10px; color: var(--text-muted); }
-.design-account-nodes { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; max-height: 150px; overflow: auto; margin-bottom: 8px; }
-.design-account-node { display: inline-flex; align-items: center; gap: 6px; max-width: 250px; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); font-size: 11px; }
+.design-account-nodes, .design-account-guides { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; max-height: 150px; overflow: auto; margin-bottom: 8px; }
+.design-account-node, .design-account-guide { display: inline-flex; align-items: center; gap: 6px; max-width: 250px; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); font-size: 11px; }
 .design-account-node .minecraft-icon { flex: 0 0 22px; width: 22px; height: 22px; }
-.design-account-node > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.design-account-node > span, .design-account-guide > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .design-account-skill-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .design-account-skills { display: grid; gap: 8px; max-height: 340px; overflow: auto; margin-bottom: 8px; }
 .design-account-add-slots { display: flex; flex-wrap: wrap; gap: 6px; }

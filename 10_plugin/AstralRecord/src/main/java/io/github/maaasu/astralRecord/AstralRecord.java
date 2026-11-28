@@ -2696,7 +2696,7 @@ public final class AstralRecord extends JavaPlugin {
         skillActionRingService.setCloseListener(skillActionRingHoldService::cancel);
         progressionPresetApplicationService = new ProgressionPresetApplicationService(accountService, playerClassService,
             skillTreeService, inventoryService, skillBindPresetService, itemService, learnedSkillService, skillService,
-            statusService, skillActionRingService);
+            statusService, skillActionRingService, guideService);
         castDiskUseService = new CastDiskUseService(
             this,
             inventoryService,

@@ -74,6 +74,8 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
         var items = masters.Where(master => master.Kind == "item").Select(ReadItem).ToArray();
         var enchantChoices = ReadEnchantChoices(masters, snapshot);
         var skills = masters.Where(master => master.Kind == "skill").Select(ReadSkill).ToArray();
+        var guides = masters.Where(master => master.Kind == "guide")
+            .Select(master => new ProgressionDesignGuide(master.Id, master.Name)).ToArray();
         var nodes = masters.Where(master => master.Kind == "node" && NodeId(master.Data["nodeId"]) is > 0)
             .Select(master => new ProgressionDesignNode(NodeId(master.Data["nodeId"])!.Value, master.Name, master.Path,
                 Text(master.Data["icon"]), Text(master.Data["iconTexture"]), Integer(master.Data["customModelData"]),
@@ -156,7 +158,8 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
         }).DistinctBy(source => source.Id).ToArray();
         return new(classes, presets, items, uniqueSources, usages.DistinctBy(usage =>
             (usage.ItemId, usage.Kind, usage.Path, usage.Pointer, usage.OutputItemId)).ToArray(), targets,
-            snapshot.Documents.Where(document => Kind(document.Path) is not null).ToDictionary(document => document.Path, document => document.Revision), skills, nodes, enchantChoices);
+            snapshot.Documents.Where(document => Kind(document.Path) is not null).ToDictionary(document => document.Path, document => document.Revision),
+            skills, nodes, enchantChoices, guides);
     }
 
     private static ProgressionDesignEnchantChoice[] ReadEnchantChoices(List<Master> masters, FilebaseSnapshot snapshot)
@@ -210,7 +213,8 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
             var nodes = (checkpoint["nodes"] as JsonArray ?? []).Select(Integer).OfType<int>().ToArray();
             checkpoints.Add(new(level, classLevel, pointer, equipment, nodes,
                 ReadSkillAssignments(checkpoint["skills"], pointer + "/skills"),
-                ReadSkillAssignments(checkpoint["passives"], pointer + "/passives")));
+                ReadSkillAssignments(checkpoint["passives"], pointer + "/passives"),
+                (checkpoint["completedGuideIds"] as JsonArray ?? []).Select(JsonValueReader.String).OfType<string>().ToArray()));
         }
         return new(master.Id, master.Name, master.Path, classId, buildId, checkpoints);
     }
@@ -482,7 +486,7 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
         var kind = MasterDataService.Kind(path);
         return kind switch
         {
-            "class" or "item" or "recipe" or "shop" or "gathering" or "dungeon" or "world" or "skill" or "node" or "enchant" => kind,
+            "class" or "item" or "recipe" or "shop" or "gathering" or "dungeon" or "world" or "skill" or "node" or "enchant" or "guide" => kind,
             "mob" => path.StartsWith("40.features.mob/npc/", MasterDataPaths.Comparison) ? "shopNpc" : "mob",
             "mob_spawner" => "mobSpawner",
             "gathering_spawner" => "gatheringSpawner",

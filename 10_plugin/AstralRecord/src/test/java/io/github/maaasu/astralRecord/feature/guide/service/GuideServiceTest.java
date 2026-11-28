@@ -179,6 +179,92 @@ class GuideServiceTest {
             accountId, GuideService.INITIAL_GUIDE_ID, GuideService.INITIAL_GUIDE_OPEN_STEP_ID));
     }
 
+    @Test
+    void progressionPresetAddsOnlyRequestedGuideStepsToTheExistingSave() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        var first = new GuideEntry(3, GuideEntry.FIRST_CHAPTER_ID, "beginner", 1,
+            "Tutorial", null, null, tutorialGuide().steps(), new GuideRewards(1500, List.of()));
+        var second = secondChapter();
+        var third = thirdChapter("adventurer_astral_edge");
+        var empty = new GuideEntry(3, "empty", "beginner", 4, "Empty", null, null, List.of());
+        var previous = new GuideStepKey(third.id(), third.steps().getFirst().id());
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, empty));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(Set.of(previous));
+        var guides = fixture.service.resolveProgressionPresetGuides(List.of(first.id(), second.id()));
+        List<AstPlayer> tutorialsFinished = new ArrayList<>();
+        List<AstPlayer> rewardChecks = new ArrayList<>();
+        fixture.service.setTutorialCompletedListener(tutorialsFinished::add);
+        fixture.service.setGuideRewardListener(rewardChecks::add);
+
+        assertEquals(List.of(first, second), guides);
+        assertNull(fixture.service.resolveProgressionPresetGuides(List.of(first.id(), "unknown")));
+        assertNull(fixture.service.resolveProgressionPresetGuides(List.of(empty.id())));
+        assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of()));
+        assertFalse(fixture.service.completeProgressionPresetGuides(accountId, guides));
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+
+        assertTrue(fixture.service.completeProgressionPresetGuides(accountId, guides));
+        assertTrue(fixture.service.isGuideCompleted(accountId, first));
+        assertTrue(fixture.service.isGuideCompleted(accountId, second));
+        assertFalse(fixture.service.isGuideCompleted(accountId, third));
+        var expected = new HashSet<>(completedSteps(first, second));
+        expected.add(previous);
+        assertEquals(expected, savedKeys(fixture, accountId));
+        assertFalse(fixture.service.hasPendingChapterCompletion(accountId));
+        verifyNoInteractions(fixture.messages, fixture.inventoryService);
+        assertTrue(tutorialsFinished.isEmpty());
+        assertTrue(rewardChecks.isEmpty());
+
+        AstPlayer player = fixture.player(accountId);
+        fixture.service.refreshProgressionPresetGuides(player, guides);
+        assertEquals(List.of(player), tutorialsFinished);
+        assertEquals(List.of(player), rewardChecks);
+
+        var saved = fixture.service.snapshotPlayerState(accountId);
+        saved.acknowledge().accept(saved.payload());
+        assertTrue(fixture.service.completeProgressionPresetGuides(accountId, guides));
+        assertNull(fixture.service.snapshotPlayerState(accountId));
+        fixture.service.releaseProgress(accountId);
+        assertFalse(fixture.service.completeProgressionPresetGuides(accountId, guides));
+    }
+
+    @Test
+    void progressionPresetReconcilesAvailableSkillsAndEquipmentForUnlockedChapters() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        String skillId = "adventurer_astral_edge";
+        UUID skillInstanceId = UUID.randomUUID();
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter(skillId);
+        var fourth = fourthChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth));
+        fixture.loadThirdChapterSkillState(accountId, skillId, skillInstanceId,
+            List.of(skillPreset(accountId, 1, 0, skillInstanceId.toString())));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(Set.of());
+        when(fixture.itemService.hasLoadedEnhancedEquipment(accountId, "20a00001", 1)).thenReturn(true);
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+
+        assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of(first, second)));
+        fixture.service.refreshProgressionPresetGuides(player, List.of(first, second));
+
+        assertEquals("cast_astral_edge", fixture.service.nextIncompleteStep(accountId, third).id());
+        assertFalse(fixture.service.isFourthChapterUnlocked(accountId));
+        assertEquals(0, fixture.service.completedStepCount(accountId, fourth));
+
+        assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of(first, second, third)));
+        fixture.service.refreshProgressionPresetGuides(player, List.of(first, second, third));
+
+        assertTrue(fixture.service.isFourthChapterUnlocked(accountId));
+        assertEquals("defeat_moss_shell", fixture.service.nextIncompleteStep(accountId, fourth).id());
+        verifyNoInteractions(fixture.messages);
+    }
+
     /**
      * 初回破損の記録はロード前の同時イベントでも一度だけ通知し、アカウント保存後の再ログインでも繰り返さない。
      */
