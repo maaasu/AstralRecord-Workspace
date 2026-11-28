@@ -14,7 +14,7 @@ import { PlacementBulkConfirmation, type PlacementBulkAction } from './Placement
 import { PlacementCoordinateCopy } from './PlacementCoordinateCopy'
 import { MaterialIconInput } from './MaterialIconInput'
 
-export interface PlacementCatalog { spawners: { id: string; name: string; radiusMeters: number | null; levels: number[] }[]; npcs: { id: string; name: string }[]; worlds: { id: string; name: string; baseWorldPath: string }[] }
+export interface PlacementCatalog { spawners: { id: string; name: string; radiusMeters: number | null; levels: number[]; region?: string | null }[]; npcs: { id: string; name: string }[]; worlds: { id: string; name: string; baseWorldPath: string }[] }
 export interface PlacementPoint { key: number; x: number; y: number | null; z: number }
 export interface WorldPlacementEditorHandle { openSavedWaystone: (id: string, revision: string) => void }
 interface Props {

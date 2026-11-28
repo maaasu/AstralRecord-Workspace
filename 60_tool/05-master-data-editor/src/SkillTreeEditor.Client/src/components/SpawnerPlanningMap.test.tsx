@@ -606,10 +606,72 @@ it.each([
 function drawingContext() {
   const context = { strokeStyle: '', setTransform: vi.fn(), clearRect: vi.fn(), drawImage: vi.fn(), beginPath: vi.fn(), arc: vi.fn(),
     moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), rect: vi.fn(), stroke: vi.fn(), fill: vi.fn(),
-    fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(), measureText: () => ({ width: 120 }) }
+    fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(), measureText: () => ({ width: 120 }),
+    save: vi.fn(), restore: vi.fn(), strokeText: vi.fn() }
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as unknown as CanvasRenderingContext2D)
   return context
 }
+
+it('近接する3つのDevスポナーの地域名を重心に1回描き、チェックを外すと消す', () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+  const context = drawingContext()
+  const region = 'アルネリア草原'
+  const placementCatalog = { ...hoverCatalog, spawners: [{ ...hoverCatalog.spawners[0], region }] }
+  const placements = [hoverPlacement, { ...hoverPlacement, placementId: 'west', x: 169.5 },
+    { ...hoverPlacement, placementId: 'east', x: 217.5 }]
+  const mapProps = { ...hoverProps, placementCatalog, showProposals: false }
+  const { container, rerender } = render(<SpawnerPlanningMap {...mapProps} placements={[]} />)
+  const toggle = screen.getByRole('checkbox', { name: 'スポナーの地域名を表示' })
+  const regionDraws = () => context.fillText.mock.calls.filter(call => call[0] === region)
+
+  expect(toggle).toBeChecked()
+  rerender(<SpawnerPlanningMap {...mapProps} placements={placements} />)
+  expect(regionDraws()).toHaveLength(1)
+  expect(regionDraws()[0][1]).toBeCloseTo(203 - 4 * .935)
+  expect(regionDraws()[0][2]).toBe(250)
+  expect(context.strokeText).toHaveBeenCalledWith(...regionDraws()[0])
+
+  context.fillText.mockClear()
+  fireEvent.click(toggle)
+  expect(toggle).not.toBeChecked()
+  expect(regionDraws()).toHaveLength(0)
+  moveMouse(container.querySelector('canvas')!)
+  expect(screen.getByRole('tooltip')).toHaveTextContent('地域: アルネリア草原')
+
+  fireEvent.click(toggle)
+  expect(regionDraws()).toHaveLength(1)
+  for (const mode of [{ showProposals: true }, { challengeOnly: true }]) {
+    context.fillText.mockClear()
+    rerender(<SpawnerPlanningMap {...mapProps} placements={placements} {...mode} />)
+    expect(screen.queryByRole('checkbox', { name: 'スポナーの地域名を表示' })).not.toBeInTheDocument()
+    expect(regionDraws()).toHaveLength(0)
+  }
+})
+
+it('街道全体が収まる縮尺では同じ地域名を260pxより離して描く', () => {
+  const width = 872, height = 700
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({ left: 0, top: 0, width, height } as DOMRect)
+  const context = drawingContext()
+  const region = 'エリヴァ南西街道'
+  const placementCatalog = { ...hoverCatalog, spawners: [{ ...hoverCatalog.spawners[0], region }] }
+  const mapBounds = { minX: -400, minZ: -1100, width: 3000, height: 2200, cellSize: 16 }
+  const mapSnapshot = { ...snapshot, manifest: { ...snapshot.manifest, bounds: mapBounds } }
+  // At the fitted scale of .28, the three grid anchors are at world X -90, 570, and 1710.
+  const placements = Array.from({ length: 40 }, (_, index) => ({
+    ...hoverPlacement, placementId: `road-${index}`, x: -120 + index * 60 - .5, z: -.5,
+  }))
+  const mapProps = { ...props, snapshot: mapSnapshot, placementCatalog, showProposals: false }
+  const { rerender } = render(<SpawnerPlanningMap {...mapProps} placements={[]} />)
+  rerender(<SpawnerPlanningMap {...mapProps} placements={placements} />)
+
+  const draws = context.fillText.mock.calls.filter(call => call[0] === region)
+  expect(draws).toHaveLength(2)
+  const [, firstX, firstZ] = draws[0]
+  const [, secondX, secondZ] = draws[1]
+  expect(firstX).toBeCloseTo(287.6)
+  expect(secondX).toBeCloseTo(606.8)
+  expect(Math.hypot(firstX - secondX, firstZ - secondZ)).toBeGreaterThanOrEqual(260)
+})
 
 it('2500配置を拡大・再拡大・選択変更しても従来のラベル位置と選択優先を維持する', () => {
   const context = drawingContext()
