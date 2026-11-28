@@ -476,18 +476,14 @@ export function SpawnerPlanningMap(props: Props) {
       }
       drawSpawnerRanges(ctx, ranges)
     }
+    // Lay out region names before marker labels so those labels avoid them; the names are drawn on top later.
+    const regionFont = `bold ${Math.round(Math.min(22, Math.max(13, 12 + view.scale * 2)))}px sans-serif`
+    const drawn: { region: string; x: number; z: number; left: number; right: number; top: number; bottom: number }[] = []
     if (regionLabelsAvailable && showRegionLabels && regionAnchors.length) {
       const px = Math.round(Math.min(22, Math.max(13, 12 + view.scale * 2)))
       const halfHeight = (px + 6) / 2
-      const drawn: { region: string; x: number; z: number; left: number; right: number; top: number; bottom: number }[] = []
       ctx.save()
-      ctx.font = `bold ${px}px sans-serif`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.strokeStyle = '#101b29d9'
-      ctx.lineWidth = 4
-      ctx.lineJoin = 'round'
-      ctx.fillStyle = '#fff3cf'
+      ctx.font = regionFont
       for (const { region, x: worldX, z: worldZ } of regionAnchors) {
         const [x, z] = screen(worldX, worldZ)
         const halfWidth = ctx.measureText(region).width / 2 + 6
@@ -496,8 +492,6 @@ export function SpawnerPlanningMap(props: Props) {
         if (drawn.some(other =>
           (region === other.region && Math.hypot(x - other.x, z - other.z) <= 260)
           || (box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top))) continue
-        ctx.strokeText(region, x, z)
-        ctx.fillText(region, x, z)
         drawn.push(box)
       }
       ctx.restore()
@@ -517,6 +511,11 @@ export function SpawnerPlanningMap(props: Props) {
       ctx.strokeStyle = '#101b29'; ctx.lineWidth = 1; ctx.stroke()
     }
     const labels = createMapLabelIndex()
+    // Label index rows are 20px tall, so reserve region names that are taller with a second row.
+    for (const box of drawn) {
+      labels.add({ x: box.left, z: box.top, width: box.right - box.left })
+      if (box.bottom - box.top > 20) labels.add({ x: box.left, z: box.bottom - 20, width: box.right - box.left })
+    }
     // Draw the selection last so dense neighboring points cannot cover it.
     for (const placement of orderedPlacements) {
       const [x, z] = screen(placement.x + .5, placement.z + .5)
@@ -567,6 +566,18 @@ export function SpawnerPlanningMap(props: Props) {
       }
       ctx.strokeStyle = '#101b29'; ctx.lineWidth = 4; ctx.stroke()
       ctx.strokeStyle = gatheringMarkerColor; ctx.lineWidth = 2; ctx.stroke()
+      ctx.restore()
+    }
+    if (drawn.length) {
+      ctx.save()
+      ctx.font = regionFont
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.strokeStyle = '#101b29d9'
+      ctx.lineWidth = 4
+      ctx.lineJoin = 'round'
+      ctx.fillStyle = '#fff3cf'
+      for (const { region, x, z } of drawn) { ctx.strokeText(region, x, z); ctx.fillText(region, x, z) }
       ctx.restore()
     }
     const spawn = snapshot.manifest.spawn
