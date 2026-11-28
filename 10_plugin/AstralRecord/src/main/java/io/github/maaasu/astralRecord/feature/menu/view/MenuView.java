@@ -439,8 +439,8 @@ public class MenuView {
      */
     private @Nullable GuideEntry viewableChapter(@Nullable UUID accountId, @NotNull DetailChapter detail) {
         if (accountId == null || !guideService.isProgressLoaded(accountId)
-            || (detail == DetailChapter.THIRD && !guideService.isThirdChapterUnlocked(accountId))
-            || (detail == DetailChapter.FOURTH && !guideService.isFourthChapterUnlocked(accountId))) return null;
+            || (detail == DetailChapter.SECOND && !guideService.isFirstChapterCompleted(accountId))
+            || (detail == DetailChapter.THIRD && !guideService.isThirdChapterUnlocked(accountId))) return null;
         return guideService.getById(detail.guideId());
     }
 
@@ -456,8 +456,8 @@ public class MenuView {
         int completed = guideService.tutorialCompletedStepCount(accountId);
         // 読込・失敗画面は専用のcontentIdを保持し、再試行を通常の章選択と区別します。
         boolean chapterList = overview && completed >= 0;
-        if (chapterList && astPlayer != null && guideService.isThirdChapterUnlocked(accountId)) {
-            guideService.reconcileThirdChapterSkillProgress(astPlayer, false);
+        if (chapterList && astPlayer != null && guideService.isFirstChapterCompleted(accountId)) {
+            guideService.reconcileSecondChapterSkillProgress(astPlayer, false);
         }
         String holderId = chapterList ? GuideScreenView.CHAPTER_LIST : contentId;
         String title = chapterList ? "チャプター一覧"
@@ -488,11 +488,10 @@ public class MenuView {
                              UUID accountId, String contentId, int completed) {
         GuideEntry first = guideService.getById(GuideService.INITIAL_GUIDE_ID);
         if (chapterList) {
-            GuideEntry second = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
             if (first != null && accountId != null) {
+                GuideEntry second = viewableChapter(accountId, DetailChapter.SECOND);
                 GuideEntry third = viewableChapter(accountId, DetailChapter.THIRD);
-                GuideEntry fourth = viewableChapter(accountId, DetailChapter.FOURTH);
-                guideScreenView.renderChapterList(inventory, first, second, third, fourth, guideService, accountId);
+                guideScreenView.renderChapterList(inventory, first, second, third, guideService, accountId);
                 return;
             }
         }

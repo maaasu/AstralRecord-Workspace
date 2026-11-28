@@ -2522,7 +2522,7 @@ public final class AstralRecord extends JavaPlugin {
         bossMechanicService.setTemporarySkillEffectService(temporarySkillEffectService);
         skillService.registerBuiltInDefinitions(BuiltInWeaponAttackDefinitions.definitions());
         learnedSkillService = new LearnedSkillService(this, new LearnedSkillRepository(), inventoryService);
-        guideService.setThirdChapterSkillServices(learnedSkillService, skillBindPresetService);
+        guideService.setSecondChapterSkillServices(learnedSkillService, skillBindPresetService);
         skillOwnershipService = new SkillOwnershipService(learnedSkillService);
         inventoryService.setCastDiskHotbarIconService(new CastDiskHotbarIconService(
             skillBindPresetService,
@@ -3255,7 +3255,7 @@ public final class AstralRecord extends JavaPlugin {
         );
         skillBindGuiEventHandler.setSkillBoundListener((player, skillId) -> {
             guideService.recordConditionSilently(player, GuideConditionType.SKILL_BOUND, skillId);
-            guideService.reconcileThirdChapterSkillProgress(player, true);
+            guideService.reconcileSecondChapterSkillProgress(player, true);
         });
         eventManager.registerHandler(
             skillBindGuiEventHandler,
@@ -4025,18 +4025,19 @@ public final class AstralRecord extends JavaPlugin {
         var guideSnapshot = guideService.loadEntrySnapshot();
         loaded += guideSnapshot.size();
         publications.add(() -> guideService.replaceEntrySnapshot(guideSnapshot));
-        if (guideService.getById(GuideEntry.THIRD_CHAPTER_ID) == null
-            && guideSnapshot.stream().anyMatch(guide -> GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()))) {
+        var previousHuntGuide = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
+        var previousWeaponGuide = guideService.getById(GuideEntry.THIRD_CHAPTER_ID);
+        if (guideSnapshot.stream().anyMatch(guide ->
+            (GuideEntry.SECOND_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousHuntGuide))
+                || (GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousWeaponGuide)))) {
             activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
                 .filter(player -> player.getBukkit().isOnline())
-                .forEach(player -> guideService.reconcileThirdChapterSkillProgress(player, false))));
-        }
-
-        if (guideService.getById(GuideEntry.FOURTH_CHAPTER_ID) == null
-            && guideSnapshot.stream().anyMatch(guide -> GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()))) {
-            activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
-                .filter(player -> player.getBukkit().isOnline())
-                .forEach(guideService::reconcileFourthChapterEquipmentProgress)));
+                .forEach(player -> {
+                    reconcileReloadedQuestGuideProgress(player);
+                    guideService.reconcileSecondChapterSkillProgress(player, false);
+                    guideService.reconcileThirdChapterEquipmentProgress(player);
+                    refreshQuestHud(player);
+                })));
         }
 
         var mobSnapshot = mobService.loadTemplateSnapshot();
@@ -4116,6 +4117,29 @@ public final class AstralRecord extends JavaPlugin {
         if (player != null && wizardSpectralOrreryRuntimeService != null) {
             wizardSpectralOrreryRuntimeService.resetPlayer(player);
         }
+    }
+
+    /**
+     * 受注・報告の保存境界が閉じてから、再読込したガイドへ討伐依頼の状態を主スレッドで反映します。
+     * @param player 再読込時にオンラインのプレイヤー
+     */
+    private void reconcileReloadedQuestGuideProgress(AstPlayer player) {
+        UUID accountId = player.getAccount().getUuid();
+        // 受注・報告の保存は主スレッドから境界を確保してから開始される。
+        if (!inventorySaveCoordinator.hasUnresolvedExternalOperation(accountId)) {
+            playerJoinEventHandler.reconcileQuestGuideProgress(player);
+            return;
+        }
+        inventorySaveCoordinator.awaitQueuedSaves(accountId).thenRun(() -> {
+            if (!isEnabled()) return;
+            getServer().getScheduler().runTask(this, () -> {
+                if (player.getBukkit().isOnline() && AstPlayerCache.getByAccount(accountId) == player
+                    && !inventorySaveCoordinator.hasUnresolvedExternalOperation(accountId)) {
+                    playerJoinEventHandler.reconcileQuestGuideProgress(player);
+                    refreshQuestHud(player);
+                }
+            });
+        });
     }
 
     /**

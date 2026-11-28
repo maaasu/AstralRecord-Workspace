@@ -186,7 +186,7 @@ class GuideServiceTest {
         var first = new GuideEntry(3, GuideEntry.FIRST_CHAPTER_ID, "beginner", 1,
             "Tutorial", null, null, tutorialGuide().steps(), new GuideRewards(1500, List.of()));
         var second = secondChapter();
-        var third = thirdChapter("adventurer_astral_edge");
+        var third = thirdChapter();
         var empty = new GuideEntry(3, "empty", "beginner", 4, "Empty", null, null, List.of());
         var previous = new GuideStepKey(third.id(), third.steps().getFirst().id());
         fixture.service.replaceEntrySnapshot(List.of(first, second, third, empty));
@@ -218,6 +218,7 @@ class GuideServiceTest {
         assertTrue(rewardChecks.isEmpty());
 
         AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
         fixture.service.refreshProgressionPresetGuides(player, guides);
         assertEquals(List.of(player), tutorialsFinished);
         assertEquals(List.of(player), rewardChecks);
@@ -240,28 +241,28 @@ class GuideServiceTest {
         UUID skillInstanceId = UUID.randomUUID();
         var first = tutorialGuide();
         var second = secondChapter();
-        var third = thirdChapter(skillId);
-        var fourth = fourthChapter();
-        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth));
-        fixture.loadThirdChapterSkillState(accountId, skillId, skillInstanceId,
+        var third = thirdChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third));
+        fixture.loadSecondChapterSkillState(accountId, skillId, skillInstanceId,
             List.of(skillPreset(accountId, 1, 0, skillInstanceId.toString())));
         when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(Set.of());
         when(fixture.itemService.hasLoadedEnhancedEquipment(accountId, "20a00001", 1)).thenReturn(true);
         fixture.service.loadProgressAsync(accountId);
         fixture.asyncTasks.getFirst().run();
 
+        assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of(first)));
+        fixture.service.refreshProgressionPresetGuides(player, List.of(first));
+
+        assertTrue(fixture.service.isStepCompleted(accountId, second.id(), "learn_astral_edge"));
+        assertTrue(fixture.service.isStepCompleted(accountId, second.id(), "bind_astral_edge"));
+        assertFalse(fixture.service.isThirdChapterUnlocked(accountId));
+        assertEquals(0, fixture.service.completedStepCount(accountId, third));
+
         assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of(first, second)));
         fixture.service.refreshProgressionPresetGuides(player, List.of(first, second));
 
-        assertEquals("cast_astral_edge", fixture.service.nextIncompleteStep(accountId, third).id());
-        assertFalse(fixture.service.isFourthChapterUnlocked(accountId));
-        assertEquals(0, fixture.service.completedStepCount(accountId, fourth));
-
-        assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of(first, second, third)));
-        fixture.service.refreshProgressionPresetGuides(player, List.of(first, second, third));
-
-        assertTrue(fixture.service.isFourthChapterUnlocked(accountId));
-        assertEquals("defeat_moss_shell", fixture.service.nextIncompleteStep(accountId, fourth).id());
+        assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
+        assertEquals("defeat_moss_shell", fixture.service.nextIncompleteStep(accountId, third).id());
         verifyNoInteractions(fixture.messages);
     }
 
@@ -696,90 +697,87 @@ class GuideServiceTest {
         assertEquals(List.of(player), tutorialCompletions);
     }
 
-    /** 第1章が未完でも第2章の報告で解放し、ロード待ちや旧ガイドの発動は引き継ぎません。 */
+    /** ロード待ちの発動は達成にせず、討伐依頼の報告は保持します。 */
     @Test
-    void queuedAndLegacyCastsDoNotCompleteTheNewChapter() {
+    void queuedCastsDoNotCompleteTheChapterButQueuedReportsAreKept() {
         Fixture fixture = new Fixture();
         UUID accountId = UUID.randomUUID();
         AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
         String skillId = "adventurer_astral_edge";
         GuideEntry first = tutorialGuide();
         GuideEntry second = secondChapter();
-        GuideEntry third = thirdChapter(skillId);
+        GuideEntry third = thirdChapter();
         Set<GuideStepKey> saved = completedSteps(first);
-        saved.remove(new GuideStepKey(first.id(), "open_menu"));
-        saved.add(new GuideStepKey(first.id(), "cast_astral_edge"));
+        saved.add(new GuideStepKey(second.id(), "learn_astral_edge"));
+        saved.add(new GuideStepKey(second.id(), "bind_astral_edge"));
         fixture.service.replaceEntrySnapshot(List.of(first, second, third));
         when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(saved);
         when(player.getBukkit().isOnline()).thenReturn(true);
 
-        fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, GuideService.GRASSBOAR_QUEST_ID);
-        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID);
-        fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, GuideService.NIGHTBONE_QUEST_ID);
         fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.NIGHTBONE_QUEST_ID);
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
         fixture.asyncTasks.getFirst().run();
 
         try (MockedStatic<AstPlayerCache> cache = mockStatic(AstPlayerCache.class)) {
             cache.when(() -> AstPlayerCache.get(player.getBukkit())).thenReturn(player);
-            fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
-            assertFalse(fixture.service.isThirdChapterUnlocked(accountId));
             fixture.syncTasks.getFirst().run();
         }
 
-        assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
-        assertFalse(fixture.service.isFirstChapterCompleted(accountId));
-        assertFalse(fixture.service.isStepCompleted(accountId, third.id(), "cast_astral_edge"));
+        assertTrue(fixture.service.isStepCompleted(accountId, second.id(), "accept_hunt_quest"));
+        assertTrue(fixture.service.isStepCompleted(accountId, second.id(), "report_hunt_quest"));
+        assertFalse(fixture.service.isStepCompleted(accountId, second.id(), "cast_astral_edge"));
+        assertFalse(fixture.service.isThirdChapterUnlocked(accountId));
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
-        assertTrue(fixture.service.isStepCompleted(accountId, third.id(), "cast_astral_edge"));
+        assertTrue(fixture.service.isStepCompleted(accountId, second.id(), "cast_astral_edge"));
+        assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
     }
 
-    /** 第4章は第3章完了で解放し、既に所有する強化済み武器を一度だけ補完します。 */
+    /** 第3章は第2章完了で解放し、既に所有する強化済み武器を一度だけ補完します。 */
     @Test
-    void fourthChapterUnlockReconcilesExistingEnhancedWeaponBeforeAnnouncing() {
+    void thirdChapterUnlockReconcilesExistingEnhancedWeaponBeforeAnnouncing() {
         Fixture fixture = new Fixture();
         UUID accountId = UUID.randomUUID();
         AstPlayer player = fixture.player(accountId);
         when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
         String skillId = "adventurer_astral_edge";
+        GuideEntry first = tutorialGuide();
         GuideEntry second = secondChapter();
-        GuideEntry third = thirdChapter(skillId);
-        GuideEntry fourth = fourthChapter();
-        Set<GuideStepKey> saved = completedSteps(second);
-        saved.addAll(completedSteps(third));
-        saved.remove(new GuideStepKey(third.id(), "cast_astral_edge"));
-        fixture.service.replaceEntrySnapshot(List.of(second, third, fourth));
+        GuideEntry third = thirdChapter();
+        Set<GuideStepKey> saved = completedSteps(first, second);
+        saved.remove(new GuideStepKey(second.id(), "cast_astral_edge"));
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third));
         when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(saved);
         when(fixture.itemService.hasLoadedEnhancedEquipment(accountId, "20a00001", 1)).thenReturn(true);
         fixture.service.loadProgressAsync(accountId);
         fixture.asyncTasks.getFirst().run();
 
-        fixture.service.reconcileFourthChapterEquipmentProgress(player);
-        assertFalse(fixture.service.isFourthChapterUnlocked(accountId));
-        assertEquals(0, fixture.service.completedStepCount(accountId, fourth));
+        fixture.service.reconcileThirdChapterEquipmentProgress(player);
+        assertFalse(fixture.service.isThirdChapterUnlocked(accountId));
+        assertEquals(0, fixture.service.completedStepCount(accountId, third));
 
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
-        assertTrue(fixture.service.isFourthChapterUnlocked(accountId));
-        assertTrue(fixture.service.isStepCompleted(accountId, fourth.id(), "enhance_simple_weapon"));
-        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5179,
-            "/guide", "Fourth", "defeat_moss_shell");
-        fixture.service.reconcileFourthChapterEquipmentProgress(player);
+        assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
+        assertTrue(fixture.service.isStepCompleted(accountId, third.id(), "enhance_simple_weapon"));
+        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5190,
+            "/guide", "Third", "defeat_moss_shell");
+        fixture.service.reconcileThirdChapterEquipmentProgress(player);
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
         verify(fixture.itemService, times(1)).hasLoadedEnhancedEquipment(accountId, "20a00001", 1);
-        verify(fixture.messages, times(1)).sendClickable(player.getBukkit(), PlayerMsgId.P_5179,
-            "/guide", "Fourth", "defeat_moss_shell");
+        verify(fixture.messages, times(1)).sendClickable(player.getBukkit(), PlayerMsgId.P_5190,
+            "/guide", "Third", "defeat_moss_shell");
     }
 
-    /** 第4章の達成は対象装備と加工の結果を区別し、達成順には依存しません。 */
+    /** 第3章の達成は対象装備と加工の結果を区別し、達成順には依存しません。 */
     @Test
-    void fourthChapterCountsOnlyQualifyingEquipmentOperationsAndMobDefeat() {
+    void thirdChapterCountsOnlyQualifyingEquipmentOperationsAndMobDefeat() {
         Fixture fixture = new Fixture();
         UUID accountId = UUID.randomUUID();
         AstPlayer player = fixture.player(accountId);
-        GuideEntry third = thirdChapter("adventurer_astral_edge");
-        GuideEntry fourth = fourthChapter();
-        fixture.service.replaceEntrySnapshot(List.of(third, fourth));
-        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(completedSteps(third));
+        GuideEntry second = secondChapter();
+        GuideEntry third = thirdChapter();
+        fixture.service.replaceEntrySnapshot(List.of(second, third));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(completedSteps(second));
         fixture.service.loadProgressAsync(accountId);
         fixture.asyncTasks.getFirst().run();
 
@@ -790,18 +788,18 @@ class GuideServiceTest {
         fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00011", "shield", ItemEquipmentSlot.SUBWEAPON, null, 10));
         fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00011", "20a00001", ItemEquipmentSlot.WEAPON, null, 0));
         fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_grassboar", 2);
-        assertEquals(0, fixture.service.completedStepCount(accountId, fourth));
+        assertEquals(0, fixture.service.completedStepCount(accountId, third));
 
         fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00011", "20a00001", ItemEquipmentSlot.WEAPON, null, 10));
         fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_moss_shell", 1);
         fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00003", "20a00001", ItemEquipmentSlot.WEAPON, 1, 0));
-        assertTrue(fixture.service.isGuideCompleted(accountId, fourth));
-        verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Fourth");
+        assertTrue(fixture.service.isGuideCompleted(accountId, third));
+        verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Third");
     }
 
-    /** 解放と同時に現行のスキル状態を記録し、発動を次の手順として一度だけ案内します。 */
+    /** 初回の解放で既に習得・登録済みの手順を補い、片方の報告で章を完了します。 */
     @Test
-    void unlockingChapterReconcilesLearnedAndBoundBeforeAnnouncing() {
+    void unlockingChapterReconcilesSkillsAndOneReportCompletesTheChapter() {
         Fixture fixture = new Fixture();
         UUID accountId = UUID.randomUUID();
         AstPlayer player = fixture.player(accountId);
@@ -810,55 +808,62 @@ class GuideServiceTest {
         UUID skillInstanceId = UUID.randomUUID();
         GuideEntry first = tutorialGuide();
         GuideEntry second = secondChapter();
-        GuideEntry third = thirdChapter(skillId);
+        GuideEntry third = thirdChapter();
         fixture.service.replaceEntrySnapshot(List.of(first, second, third));
-        fixture.loadThirdChapterSkillState(accountId, skillId, skillInstanceId,
+        fixture.loadSecondChapterSkillState(accountId, skillId, skillInstanceId,
             List.of(skillPreset(accountId, 1, 0, skillInstanceId.toString())));
         Set<GuideStepKey> saved = completedSteps(first);
-        saved.add(new GuideStepKey(second.id(), "accept_grassboar_quest"));
+        saved.remove(new GuideStepKey(first.id(), "open_menu"));
         when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(saved);
         fixture.service.loadProgressAsync(accountId);
         fixture.asyncTasks.getFirst().run();
-        fixture.service.reconcileThirdChapterSkillProgress(player, true);
-        assertEquals(0, fixture.service.completedStepCount(accountId, third));
-
-        fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, GuideService.NIGHTBONE_QUEST_ID);
-        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.NIGHTBONE_QUEST_ID);
-        assertFalse(fixture.service.isThirdChapterUnlocked(accountId));
-        assertEquals(0, fixture.service.completedStepCount(accountId, third));
-        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID);
-        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID);
-
-        assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
-        assertEquals(2, fixture.service.completedStepCount(accountId, third));
-        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5190,
-            "/guide", "Third", "cast_astral_edge");
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, GuideService.GRASSBOAR_QUEST_ID);
         fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
-        assertTrue(fixture.service.isGuideCompleted(accountId, third));
+        assertEquals(1, fixture.service.completedStepCount(accountId, second));
+
+        fixture.service.recordTutorialMenuOpened(player);
+        assertEquals(3, fixture.service.completedStepCount(accountId, second));
+        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5188,
+            "/guide", "Second", "cast_astral_edge");
+        fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "unrelated_quest");
+        assertFalse(fixture.service.isThirdChapterUnlocked(accountId));
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID);
+        assertTrue(fixture.service.isGuideCompleted(accountId, second));
+        assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
     }
 
-    /** 前の版ですでに始めた章は、手前の章に手順が増えた場合も続けられます。 */
+    /** 旧章を終えたプレイヤーは片方の報告記録で移行でき、既存の武器手順も保持します。 */
     @Test
-    void savedProgressKeepsAnAlreadyStartedChapterUnlockedWhenPrecedingStepsAreAdded() {
+    void legacyQuestAndSkillKeysMigrateWithoutLosingWeaponProgress() {
         Fixture fixture = new Fixture();
         UUID accountId = UUID.randomUUID();
-        AstPlayer player = fixture.player(accountId);
-        String skillId = "adventurer_astral_edge";
+        GuideEntry first = tutorialGuide();
         GuideEntry second = secondChapter();
-        GuideEntry third = thirdChapter(skillId);
-        fixture.service.replaceEntrySnapshot(List.of(second, third));
-        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(Set.of(
-            new GuideStepKey(second.id(), "accept_grassboar_quest"),
-            new GuideStepKey(second.id(), "report_grassboar_quest"),
-            new GuideStepKey(third.id(), "learn_astral_edge")
-        ));
-        fixture.service.loadProgressAsync(accountId);
-        fixture.asyncTasks.getFirst().run();
+        GuideEntry third = thirdChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third));
+        Set<GuideStepKey> legacy = completedSteps(first);
+        legacy.add(new GuideStepKey(second.id(), "report_nightbone_quest"));
+        legacy.add(new GuideStepKey("beginner_astral_edge", "learn_astral_edge"));
+        legacy.add(new GuideStepKey("beginner_astral_edge", "bind_astral_edge"));
+        legacy.add(new GuideStepKey("beginner_astral_edge", "cast_astral_edge"));
+        legacy.add(new GuideStepKey(third.id(), "enhance_simple_weapon"));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(legacy);
 
-        assertFalse(fixture.service.isGuideCompleted(accountId, second));
+        var loaded = fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+        assertFalse(loaded.isDone());
+        fixture.syncTasks.getFirst().run();
+
+        assertTrue(loaded.join());
+        assertTrue(fixture.service.isGuideCompleted(accountId, second));
         assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
-        fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
-        assertTrue(fixture.service.isStepCompleted(accountId, third.id(), "cast_astral_edge"));
+        assertEquals("defeat_moss_shell", fixture.service.nextIncompleteStep(accountId, third).id());
+        Set<GuideStepKey> saved = savedKeys(fixture, accountId);
+        assertTrue(saved.containsAll(legacy));
+        assertTrue(saved.containsAll(completedSteps(second)));
+        verify(fixture.inventoryService).queueLocalPlayerSave(accountId);
+        verifyNoInteractions(fixture.messages);
     }
 
     /** 実リング枠に大文字の習得個体IDを登録したプリセットを選択した時だけ、登録手順が進みます。 */
@@ -874,16 +879,15 @@ class GuideServiceTest {
         String uppercaseBinding = skillInstanceId.toString().toUpperCase(Locale.ROOT);
         GuideEntry first = tutorialGuide();
         GuideEntry second = secondChapter();
-        GuideEntry third = thirdChapter(skillId);
-        fixture.service.replaceEntrySnapshot(List.of(first, second, third));
-        SkillBindPresetService presets = fixture.loadThirdChapterSkillState(accountId, skillId, skillInstanceId,
+        fixture.service.replaceEntrySnapshot(List.of(first, second));
+        SkillBindPresetService presets = fixture.loadSecondChapterSkillState(accountId, skillId, skillInstanceId,
             List.of(skillPreset(accountId, 1, SkillBindPreset.ACTION_RING_SLOT_COUNT, skillInstanceId.toString()),
                 skillPreset(accountId, 2, 0, uppercaseBinding)));
-        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(completedSteps(first, second));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(completedSteps(first));
         List<Integer> visibleProgress = new ArrayList<>();
         fixture.service.loadProgressAsync(accountId).thenAccept(loaded -> {
             if (loaded) fixture.scheduler.runTask(fixture.plugin,
-                () -> visibleProgress.add(fixture.service.completedStepCount(accountId, third)));
+                () -> visibleProgress.add(fixture.service.completedStepCount(accountId, second)));
         });
         fixture.asyncTasks.getFirst().run();
         try (MockedStatic<AstPlayerCache> cache = mockStatic(AstPlayerCache.class)) {
@@ -892,16 +896,17 @@ class GuideServiceTest {
         }
 
         assertEquals(List.of(1), visibleProgress);
-        assertEquals(1, fixture.service.completedStepCount(accountId, third));
+        assertEquals(1, fixture.service.completedStepCount(accountId, second));
         verifyNoInteractions(fixture.messages);
         fixture.service.recordCondition(player, GuideConditionType.SKILL_BOUND, skillId);
-        assertEquals(1, fixture.service.completedStepCount(accountId, third));
+        fixture.service.recordCondition(player, GuideConditionType.SKILL_CAST, skillId);
+        assertEquals(1, fixture.service.completedStepCount(accountId, second));
 
         when(presets.selectedPresetIndex(accountId)).thenReturn(2);
-        fixture.service.reconcileThirdChapterSkillProgress(player, true);
-        fixture.service.reconcileThirdChapterSkillProgress(player, true);
+        fixture.service.reconcileSecondChapterSkillProgress(player, true);
+        fixture.service.reconcileSecondChapterSkillProgress(player, true);
 
-        assertEquals(2, fixture.service.completedStepCount(accountId, third));
+        assertEquals(2, fixture.service.completedStepCount(accountId, second));
         verify(fixture.messages).send(player, PlayerMsgId.P_5180, "bind_astral_edge");
         verify(fixture.inventoryService, times(2)).queueLocalPlayerSave(accountId);
     }
@@ -1445,32 +1450,28 @@ class GuideServiceTest {
 
     /** 第2章の進行境界を再現するための最小定義です。 */
     private static GuideEntry secondChapter() {
+        String skillId = "adventurer_astral_edge";
+        var questIds = List.of(GuideService.GRASSBOAR_QUEST_ID, GuideService.NIGHTBONE_QUEST_ID);
         return new GuideEntry(3, GuideEntry.SECOND_CHAPTER_ID, "beginner", 20, "Second", null, null, List.of(
-            tutorialStep("accept_grassboar_quest", GuideConditionType.QUEST_ACCEPTED, GuideService.GRASSBOAR_QUEST_ID),
-            tutorialStep("report_grassboar_quest", GuideConditionType.QUEST_COMPLETED, GuideService.GRASSBOAR_QUEST_ID),
-            tutorialStep("accept_nightbone_quest", GuideConditionType.QUEST_ACCEPTED, GuideService.NIGHTBONE_QUEST_ID),
-            tutorialStep("report_nightbone_quest", GuideConditionType.QUEST_COMPLETED, GuideService.NIGHTBONE_QUEST_ID)
+            new GuideStep("accept_hunt_quest", "accept_hunt_quest", List.of(),
+                new GuideCondition(GuideConditionType.QUEST_ACCEPTED, null, questIds, null), null),
+            tutorialStep("learn_astral_edge", GuideConditionType.SKILL_LEARNED, skillId),
+            tutorialStep("bind_astral_edge", GuideConditionType.SKILL_BOUND, skillId),
+            tutorialStep("cast_astral_edge", GuideConditionType.SKILL_CAST, skillId),
+            new GuideStep("report_hunt_quest", "report_hunt_quest", List.of(),
+                new GuideCondition(GuideConditionType.QUEST_COMPLETED, null, questIds, null), null)
         ));
     }
 
-    /** 第4章の手順と条件を再現します。 */
-    private static GuideEntry fourthChapter() {
-        return new GuideEntry(3, GuideEntry.FOURTH_CHAPTER_ID, "beginner", 40, "Fourth", null, null, List.of(
+    /** 第3章の手順と条件を再現します。 */
+    private static GuideEntry thirdChapter() {
+        return new GuideEntry(3, GuideEntry.THIRD_CHAPTER_ID, "beginner", 30, "Third", null, null, List.of(
             new GuideStep("enhance_simple_weapon", "enhance_simple_weapon", List.of(),
                 new GuideCondition(GuideConditionType.ORB_USED, "40a00003"), null),
             new GuideStep("defeat_moss_shell", "defeat_moss_shell", List.of(),
                 new GuideCondition(GuideConditionType.MOB_DEFEATED, "midgard_moss_shell"), null),
             new GuideStep("repair_weapon", "repair_weapon", List.of(),
                 new GuideCondition(GuideConditionType.ORB_USED, "40a00011"), null)
-        ));
-    }
-
-    /** 第3章の進行境界を再現するための最小定義です。 */
-    private static GuideEntry thirdChapter(String skillId) {
-        return new GuideEntry(3, GuideEntry.THIRD_CHAPTER_ID, "beginner", 30, "Third", null, null, List.of(
-            tutorialStep("learn_astral_edge", GuideConditionType.SKILL_LEARNED, skillId),
-            tutorialStep("bind_astral_edge", GuideConditionType.SKILL_BOUND, skillId),
-            tutorialStep("cast_astral_edge", GuideConditionType.SKILL_CAST, skillId)
         ));
     }
 
@@ -1558,7 +1559,7 @@ class GuideServiceTest {
         }
 
         /** 参加時に読み込み済みの習得個体と保存済みプリセットを用意します。 */
-        private SkillBindPresetService loadThirdChapterSkillState(
+        private SkillBindPresetService loadSecondChapterSkillState(
             UUID accountId, String skillId, UUID learnedId, List<SkillBindPreset> accountPresets
         ) {
             var learned = new LearnedSkillService(plugin, mock(LearnedSkillRepository.class), inventoryService);
@@ -1568,7 +1569,7 @@ class GuideServiceTest {
             when(presets.hasLoadedPresets(accountId)).thenReturn(true);
             when(presets.selectedPresetIndex(accountId)).thenReturn(1);
             when(presets.getPresets(accountId)).thenReturn(accountPresets);
-            service.setThirdChapterSkillServices(learned, presets);
+            service.setSecondChapterSkillServices(learned, presets);
             return presets;
         }
     }

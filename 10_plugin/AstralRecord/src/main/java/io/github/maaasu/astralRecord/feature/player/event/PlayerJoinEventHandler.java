@@ -1108,11 +1108,11 @@ public class PlayerJoinEventHandler extends AbstractEventHandler {
     }
 
     /**
-     * ログインで読み込んだ両討伐依頼の状態から、未保存のガイド進行を補完します。
+     * ログイン済みの討伐依頼の状態から、未保存のガイド進行を主スレッドで補完します。
      *
      * @param player クエスト状態を適用済みのプレイヤー
      */
-    private void reconcileQuestGuideProgress(@NotNull AstPlayer player) {
+    public void reconcileQuestGuideProgress(@NotNull AstPlayer player) {
         reconcileQuestGuideProgress(player, GuideService.GRASSBOAR_QUEST_ID);
         reconcileQuestGuideProgress(player, GuideService.NIGHTBONE_QUEST_ID);
     }
