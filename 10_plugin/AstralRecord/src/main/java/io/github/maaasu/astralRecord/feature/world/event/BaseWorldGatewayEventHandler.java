@@ -1,20 +1,24 @@
 package io.github.maaasu.astralRecord.feature.world.event;
 
 import io.github.maaasu.astralRecord.core.event.AbstractEventHandler;
-import io.papermc.paper.event.entity.EntityInsideBlockEvent;
+import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
+import io.github.maaasu.astralRecord.feature.player.death.PlayerDeathService;
+import io.github.maaasu.astralRecord.feature.player.event.PlayerRuntimeDiscardEvent;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.world.model.WorldMasterData;
 import io.github.maaasu.astralRecord.feature.world.model.WorldType;
 import io.github.maaasu.astralRecord.feature.world.service.WorldService;
-import io.github.maaasu.astralRecord.feature.player.event.PlayerRuntimeDiscardEvent;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.papermc.paper.event.entity.EntityInsideBlockEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -26,26 +30,36 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 拠点のネザーポータル接触を抑止し、GUI を開かず初期スポーンへ退避させます。
+ * 拠点のネザーポータルを初期スポーンへの転送と移動先選択の入口にします。
  */
 public final class BaseWorldGatewayEventHandler extends AbstractEventHandler {
-    private final Plugin plugin;
     private static final long RETRY_DELAY_TICKS = 20L;
+    private static final long GUI_OPEN_DELAY_TICKS = 10L;
+
+    private final Plugin plugin;
     private final WorldService worldService;
+    private final OverworldTeleportGuiEventHandler guiEventHandler;
+    private final PlayerDeathService playerDeathService;
     private final Map<UUID, UUID> pendingEvacuations = new HashMap<>();
 
     /**
-     * ゲート接触時の退避処理を初期化します。
+     * ゲート接触時の退避と移動先選択の処理を初期化します。
      *
      * @param plugin メインスレッド上の退避タスクを登録するプラグイン
      * @param worldService 拠点判定とマスタースポーンへの転送サービス
+     * @param guiEventHandler オーバーワールド転送 GUI を開くハンドラー
+     * @param playerDeathService プラグイン独自の死亡状態を判定するサービス
      */
     public BaseWorldGatewayEventHandler(
             @NotNull Plugin plugin,
-            @NotNull WorldService worldService
+            @NotNull WorldService worldService,
+            @NotNull OverworldTeleportGuiEventHandler guiEventHandler,
+            @NotNull PlayerDeathService playerDeathService
     ) {
         this.plugin = plugin;
         this.worldService = worldService;
+        this.guiEventHandler = guiEventHandler;
+        this.playerDeathService = playerDeathService;
     }
 
     /**
@@ -109,6 +123,26 @@ public final class BaseWorldGatewayEventHandler extends AbstractEventHandler {
     }
 
     /**
+     * 別ワールドへ移動した時点で、元のワールドのゲート要求を無効化します。
+     *
+     * @param event ワールド移動イベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerChangedWorld(@NotNull PlayerChangedWorldEvent event) {
+        clearPlayerRuntime(event.getPlayer());
+    }
+
+    /**
+     * 死亡後にリスポーンしても、死亡前のゲート要求を再開しません。
+     *
+     * @param event プレイヤー死亡イベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerDeath(@NotNull PlayerDeathEvent event) {
+        clearPlayerRuntime(event.getEntity());
+    }
+
+    /**
      * 対象プレイヤーの予約済み退避要求を無効化します。
      *
      * @param player 破棄対象プレイヤー
@@ -139,7 +173,7 @@ public final class BaseWorldGatewayEventHandler extends AbstractEventHandler {
     }
 
     /**
-     * 衝突処理から抜けた次 tick に退避します。転送中と失敗後20 tick以内の連続接触を抑止します。
+     * 衝突処理から抜けた次 tick に退避します。退避から GUI を開くまでと、失敗時の再試行待ち中は連続接触を抑止します。
      *
      * @param player メインスレッド上の退避対象
      */
@@ -159,8 +193,8 @@ public final class BaseWorldGatewayEventHandler extends AbstractEventHandler {
     }
 
     /**
-     * 有効な同一セッションの要求だけを初期スポーンへ転送し、成功時にスニーク操作を案内します。
-     * 失敗時にも GUI は開かず、再試行抑止期間の経過後に次の接触で再試行できます。
+     * 有効な同一セッションの要求だけを初期スポーンへ転送し、成功時に移動先選択を予約します。
+     * 転送失敗後は、再試行抑止期間が経過してから次の接触で再試行できます。
      *
      * @param player 接触したプレイヤー
      * @param sourceWorld 接触時のワールド
@@ -175,10 +209,34 @@ public final class BaseWorldGatewayEventHandler extends AbstractEventHandler {
         if (data == null || data.worldType() != WorldType.BASE) {
             return;
         }
-        boolean success = worldService.teleportToSpawnInWorld(player, data, sourceWorld);
-        if (success) {
-            pendingEvacuations.remove(player.getUniqueId(), requestId);
+        if (!worldService.teleportToSpawnInWorld(player, data, sourceWorld)) {
+            PlayerMessageService.getInstance().send(player, PlayerMsgId.P_5779);
+            return;
         }
-        PlayerMessageService.getInstance().send(player, success ? PlayerMsgId.P_5778 : PlayerMsgId.P_5779);
+        if (!AccountModeGuard.isGameplayPlayer(player)) {
+            pendingEvacuations.remove(player.getUniqueId(), requestId);
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> runSafely(
+                () -> openDestinationGui(player, sourceWorld, requestId),
+                LogId.E_5755, player.getName(), "portal-destination-gui"), GUI_OPEN_DELAY_TICKS);
+        PlayerMessageService.getInstance().send(player, PlayerMsgId.P_5778);
+    }
+
+    /**
+     * 到着後も有効なゲート要求を消化し、移動先選択を開きます。
+     *
+     * @param player ゲートから転送されたプレイヤー
+     * @param sourceWorld ゲートと初期スポーンのあるワールド
+     * @param requestId 対象のゲート要求を識別する値
+     */
+    private void openDestinationGui(@NotNull Player player, @NotNull World sourceWorld, @NotNull UUID requestId) {
+        UUID playerId = player.getUniqueId();
+        if (pendingEvacuations.remove(playerId, requestId)
+                && player.isOnline() && !player.isDead() && !playerDeathService.isDead(playerId)
+                && player.getWorld().equals(sourceWorld) && isBaseWorld(sourceWorld)
+                && AccountModeGuard.isGameplayPlayer(player) && !guiEventHandler.isOpen(player)) {
+            guiEventHandler.open(player);
+        }
     }
 }
