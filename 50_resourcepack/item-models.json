@@ -110,6 +110,38 @@
       "render_mode": "generated"
     },
     {
+      "id": "nightbone_accuracy_charm",
+      "base_item": "minecraft:iron_nugget",
+      "custom_model_data": 220458,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "nightbone_melee_charm",
+      "base_item": "minecraft:flint",
+      "custom_model_data": 220459,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "nightbone_magic_charm",
+      "base_item": "minecraft:amethyst_shard",
+      "custom_model_data": 220460,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
+      "id": "nightbone_ranged_charm",
+      "base_item": "minecraft:feather",
+      "custom_model_data": 220461,
+      "java_virtual_trident": false,
+      "render_mode": "generated",
+      "max_stack_size": 1
+    },
+    {
       "id": "simple_weapon",
       "base_item": "minecraft:stick",
       "custom_model_data": 220001,
@@ -3311,6 +3343,13 @@
       "java_virtual_trident": false,
       "grip": [8, 8, 8],
       "java_gui_sprite": true
+    },
+    {
+      "id": "nightbone_bone_shard",
+      "base_item": "minecraft:bone",
+      "custom_model_data": 230414,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
     }
   ]
 }

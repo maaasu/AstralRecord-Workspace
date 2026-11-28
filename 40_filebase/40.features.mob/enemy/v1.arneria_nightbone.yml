@@ -93,5 +93,36 @@ ai:
 
 drops:
   exp: 8
+  items:
+    - itemId:
+        ref: item:10a00414
+      rate: 35.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:20a00458
+      rate: 5.0
+      amount: 1
+      luckAffected: false
+      hidden: false
+    - itemId:
+        ref: item:20a00459
+      rate: 0.1
+      amount: 1
+      luckAffected: false
+      hidden: false
+    - itemId:
+        ref: item:20a00460
+      rate: 0.1
+      amount: 1
+      luckAffected: false
+      hidden: false
+    - itemId:
+        ref: item:20a00461
+      rate: 0.1
+      amount: 1
+      luckAffected: false
+      hidden: false
   lootTable:
     ref: loot_table:normal_enemy_common_table_tier_1

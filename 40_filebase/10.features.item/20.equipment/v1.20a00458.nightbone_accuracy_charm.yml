@@ -1,0 +1,25 @@
+# design:
+#   motif: "アルネリア / 白骨兵の照準の刻印"
+#   progression: 1
+schemaVersion: 1
+id: 20a00458
+category: equipment
+name: "&a夜骨のチャーム"
+icon: IRON_NUGGET
+customModelData: 220458
+rarity: UNCOMMON
+maxStack: 1
+saleValue: 6
+lore:
+  - "&7目の形の骨飾りを革ひもに通したチャーム。"
+  - "&7アルネリア・ナイトボーンから手に入る。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: ACCESSORY
+  tag: CHARM
+  requiredLevel: 1
+  stats:
+    - status: ACCURACY
+      type: FLAT
+      value: 2
