@@ -4,7 +4,7 @@
 schemaVersion: 3
 id: beginner_weapon_care
 category: beginner
-displayOrder: 40
+displayOrder: 30
 title: "武器を強化して、次の敵に挑もう"
 iconMaterial: ANVIL
 summary: "&7簡素な武器を強化し、モスシェルを倒して武器を修理する。"

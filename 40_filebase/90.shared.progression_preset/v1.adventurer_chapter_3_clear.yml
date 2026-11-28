@@ -1,8 +1,9 @@
 # design:
-#   motif: "冒険者 / 星術の斬撃"
+#   motif: "冒険者 / 武器の手入れ"
 #   progression: 0
-# 第2章の所持品を引き継ぐ。追加討伐はなく、第1章の達成報酬メールは受取済みとする。
-# アストラルエッジの初回習得で原石を1個使用した。
+# 第2章の昼ルートにLv.1のモスシェル1体を加える。基礎経験値217で冒険者Lv.4。
+# 累計12体の共通ドロップとモスシェルの素材は、抽選ごとの期待値を四捨五入する。
+# 第2章までの依頼・章報酬を含む。強化でテュール、修理でシンドリのオーブを各1個消費。
 schemaVersion: 1
 type: PROGRESSION_PRESET
 id: adventurer_chapter_3_clear
@@ -11,27 +12,28 @@ classId: adventurer
 buildId: chapter_3_clear
 levels:
   - level: 1
-    classLevel: 6
+    classLevel: 4
     completedGuideIds:
       - beginner_onboarding
       - beginner_grassboar_hunt
-      - beginner_astral_edge
-    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1068, 1069, 1070, 1071, 1078, 2601, 2602, 2603, 2604, 2605, 2606, 2607, 2611, 2621]
+      - beginner_weapon_care
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1068, 1069, 1070, 1071, 1078, 2601, 2602, 2603, 2604, 2605, 2606, 2611]
     equipment:
-      - {slot: MAIN_HAND, item: "item:20a00001"}
+      - {slot: MAIN_HAND, item: "item:20a00001", enhanceLevel: 1}
     skills:
       - {slot: 1, skill: "skill:adventurer_astral_edge"}
     hotbar:
       - {slot: 9, item: "item:20a00013"}
     inventory:
-      - {item: "item:40a00003", amount: 6}
+      - {item: "item:40a00003", amount: 4}
       - {item: "item:40a00001", amount: 6}
       - {item: "item:40a00002", amount: 5}
-      - {item: "item:40a00011", amount: 17}
-      - {item: "item:10a00019", amount: 6}
+      - {item: "item:40a00011", amount: 15}
+      - {item: "item:10a00019", amount: 5}
       - {item: "item:10a00001", amount: 22}
       - {item: "item:10a00002", amount: 4}
       - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
       - {item: "item:30a00032", amount: 10}
       - {item: "item:30a00035", amount: 10}
       - {item: "item:30a00002", amount: 2}

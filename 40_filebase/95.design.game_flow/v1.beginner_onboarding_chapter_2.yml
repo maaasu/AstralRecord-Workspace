@@ -4,110 +4,95 @@
 schemaVersion: 1
 type: GAME_FLOW
 id: beginner_onboarding_chapter_2
-name: "第2章 村長の討伐依頼を両方達成しよう"
+name: "第2章 アストラルエッジで討伐依頼に挑もう"
 icon: COMPASS
-description: "昼と夜の討伐依頼は同時に受注でき、進める順番は自由。ガイドは各依頼の受注と報告を記録し、討伐数はクエストの進捗に表示する。"
+description: "村長から昼か夜の討伐依頼を受ける。アストラルエッジを設定して戦い、選んだ依頼を報告する。矢印はガイドの案内順。"
 nodes:
   - id: visit_village_elder
     ref: mob:village_elder
     label: "村長マルクス（NPC）"
     note: "ガイドの受注手順から場所を表示できる。村長に話しかけると「村長の依頼」が開く。"
     x: 0
-    y: 112
-  - id: accept_grassboar_quest
+    y: 0
+  - id: accept_hunt_quest
     icon: COMPASS
     role: action
-    label: "グラスボア討伐依頼を受ける"
-    note: "掲示されている依頼を受ける。受注が完了するとガイドに記録する。"
+    label: "どちらかの討伐依頼を受ける"
+    note: "昼のグラスボア討伐依頼か、夜のナイトボーン討伐依頼を選ぶ。どちらか1件の受注でガイドの受注手順を達成する。"
     x: 232
+    y: 0
+  - id: learn_astral_edge
+    ref: skill:adventurer_astral_edge
+    label: "アストラルエッジを習得"
+    note: "スキルマネージャーで、初ログインバンドルのスキルジェムの原石(無印)を1個使って習得する。"
+    x: 464
+    y: 0
+  - id: bind_astral_edge
+    role: action
+    icon: COMPASS
+    label: "アクションリングに設定"
+    note: "スキルマネージャーで習得したアストラルエッジをクリックすると、空いているアクションスロットに設定され自動で保存される。"
+    x: 696
+    y: 0
+  - id: cast_astral_edge
+    role: action
+    icon: IRON_SWORD
+    label: "アストラルエッジを発動"
+    note: "簡素な武器を持ち、依頼のグラスボアかナイトボーンと戦いながら発動する。"
+    x: 928
     y: 0
   - id: defeat_grassboars
     ref: mob:midgard_grassboar
     label: "グラスボアを10体倒す"
-    note: "昼のアルネリア始まりの島に出現する。受注後の討伐が数えられる。クエストの進捗で残りの討伐数を確認する。"
-    x: 464
-    y: 0
-  - id: report_grassboar_quest
-    ref: mob:village_elder
-    label: "村長マルクスに報告する"
-    note: "10体の討伐後、ガイドから村長の場所を確認し、村長に報告する。"
-    x: 696
-    y: 0
-  - id: accept_nightbone_quest
-    icon: SKELETON_SKULL
-    role: action
-    label: "ナイトボーン討伐依頼を受ける"
-    note: "村長の依頼から受ける。グラスボア討伐依頼と同時に受注できる。"
-    x: 232
-    y: 224
+    note: "昼のアルネリア始まりの島に出現する。受注後の討伐が数えられる。"
+    x: 1160
+    y: -112
   - id: defeat_nightbones
     ref: mob:arneria_nightbone
     label: "ナイトボーンを10体倒す"
     note: "夜のアルネリア始まりの島に出現する。受注後の討伐が数えられる。"
-    x: 464
-    y: 224
+    x: 1160
+    y: 112
+  - id: report_grassboar_quest
+    ref: mob:village_elder
+    label: "グラスボア討伐を報告"
+    note: "10体倒したら、村長マルクスにグラスボア討伐依頼を報告する。"
+    x: 1392
+    y: -112
   - id: report_nightbone_quest
     ref: mob:village_elder
-    label: "村長マルクスに報告する"
-    note: "10体の討伐後、村長にナイトボーン討伐依頼を報告する。"
-    x: 696
-    y: 224
+    label: "ナイトボーン討伐を報告"
+    note: "10体倒したら、村長マルクスにナイトボーン討伐依頼を報告する。"
+    x: 1392
+    y: 112
   - id: chapter_clear
     ref: guide:beginner_grassboar_hunt
     label: "第2章クリア"
-    note: "両方の依頼を報告して報酬を受け取ると、ガイドの4手順がそろう。"
-    x: 928
-    y: 112
-  - id: quest_rewards
+    note: "アストラルエッジの習得・設定・発動と、どちらか1件の討伐依頼の受注・報告を達成するとクリアする。"
+    x: 1624
+    y: 0
+  - id: grassboar_quest_rewards
     icon: CHEST
     label: "グラスボア討伐報酬"
     note: "経験値120、75ゴールド、回復ポーション【小】2個、マナポーション【小】1個、夜香草のグラスボア串2個。"
-    x: 696
-    y: -172
+    x: 1392
+    y: -284
   - id: nightbone_quest_rewards
     icon: CHEST
     label: "ナイトボーン討伐報酬"
-    note: "経験値120、75ゴールド。"
-    x: 696
-    y: 396
+    note: "経験値120、75ゴールド、回復ポーション【小】2個、マナポーション【小】1個。"
+    x: 1392
+    y: 284
 edges:
-  - from: visit_village_elder
-    to: accept_grassboar_quest
-    fromPort: top
-    toPort: left
-  - from: visit_village_elder
-    to: accept_nightbone_quest
-    fromPort: bottom
-    toPort: left
-  - from: accept_grassboar_quest
-    to: defeat_grassboars
-    fromPort: right
-    toPort: left
-  - from: defeat_grassboars
-    to: report_grassboar_quest
-    fromPort: right
-    toPort: left
-  - from: accept_nightbone_quest
-    to: defeat_nightbones
-    fromPort: right
-    toPort: left
-  - from: defeat_nightbones
-    to: report_nightbone_quest
-    fromPort: right
-    toPort: left
-  - from: report_grassboar_quest
-    to: chapter_clear
-    fromPort: right
-    toPort: top
-  - from: report_nightbone_quest
-    to: chapter_clear
-    fromPort: right
-    toPort: bottom
-  - from: report_grassboar_quest
-    to: quest_rewards
-    fromPort: top
-    toPort: bottom
-  - from: report_nightbone_quest
-    to: nightbone_quest_rewards
-    fromPort: bottom
-    toPort: top
+  - { from: visit_village_elder, to: accept_hunt_quest, fromPort: right, toPort: left }
+  - { from: accept_hunt_quest, to: learn_astral_edge, fromPort: right, toPort: left }
+  - { from: learn_astral_edge, to: bind_astral_edge, fromPort: right, toPort: left }
+  - { from: bind_astral_edge, to: cast_astral_edge, fromPort: right, toPort: left }
+  - { from: cast_astral_edge, to: defeat_grassboars, fromPort: top, toPort: left, label: "昼の依頼" }
+  - { from: cast_astral_edge, to: defeat_nightbones, fromPort: bottom, toPort: left, label: "夜の依頼" }
+  - { from: defeat_grassboars, to: report_grassboar_quest, fromPort: right, toPort: left }
+  - { from: defeat_nightbones, to: report_nightbone_quest, fromPort: right, toPort: left }
+  - { from: report_grassboar_quest, to: chapter_clear, fromPort: right, toPort: top }
+  - { from: report_nightbone_quest, to: chapter_clear, fromPort: right, toPort: bottom }
+  - { from: report_grassboar_quest, to: grassboar_quest_rewards, fromPort: top, toPort: bottom }
+  - { from: report_nightbone_quest, to: nightbone_quest_rewards, fromPort: bottom, toPort: top }
