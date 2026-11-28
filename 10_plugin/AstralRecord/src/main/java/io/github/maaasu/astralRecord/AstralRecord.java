@@ -3071,7 +3071,7 @@ public final class AstralRecord extends JavaPlugin {
             getServer().getPluginManager()
         );
         eventManager.registerHandler(
-            new BaseWorldGatewayEventHandler(this, worldService),
+            new BaseWorldGatewayEventHandler(this, worldService, overworldTeleportGuiEventHandler, playerDeathService),
             getServer().getPluginManager()
         );
         var baseWorldSpawnTeleportEventHandler = new BaseWorldSpawnTeleportEventHandler(
