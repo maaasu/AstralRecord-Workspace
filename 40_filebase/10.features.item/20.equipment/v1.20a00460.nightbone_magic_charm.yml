@@ -1,0 +1,25 @@
+# design:
+#   motif: "アルネリア / 白骨兵の術師の刻印"
+#   progression: 1
+schemaVersion: 1
+id: 20a00460
+category: equipment
+name: "&b夜骨の術師チャーム"
+icon: AMETHYST_SHARD
+customModelData: 220460
+rarity: RARE
+maxStack: 1
+saleValue: 12
+lore:
+  - "&7紫色の小石を、骨の輪にはめたチャーム。"
+  - "&7アルネリア・ナイトボーンから手に入る。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: ACCESSORY
+  tag: CHARM
+  requiredLevel: 1
+  stats:
+    - status: MAGIC_ATTACK
+      type: FLAT
+      value: 1

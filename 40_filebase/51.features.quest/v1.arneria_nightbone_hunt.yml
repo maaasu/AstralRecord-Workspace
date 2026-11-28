@@ -25,3 +25,12 @@ objectives:
 rewards:
   exp: 120
   gold: 75
+  items:
+    - itemId:
+        ref: item:30a00002
+      category: consumable
+      amount: 2
+    - itemId:
+        ref: item:30a00003
+      category: consumable
+      amount: 1
