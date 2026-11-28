@@ -15,6 +15,7 @@ import { SpawnerCoverageInspector } from './SpawnerCoverageInspector'
 import { createMapLabelIndex } from '../data/mapLabelIndex'
 import { createMapPointIndex } from '../data/mapPointIndex'
 import { SpawnerMasterLegend } from './SpawnerMasterLegend'
+import { clusterSpawnerRegions, regionLabelAnchors, type RegionLabelPoint } from './spawnerRegionLabels'
 
 export type PlanningLayer = 'terrain' | 'levels' | 'reasons'
 const hasRadius = (radius: number | null | undefined): radius is number => typeof radius === 'number' && Number.isFinite(radius) && radius > 0
@@ -89,6 +90,8 @@ export function SpawnerPlanningMap(props: Props) {
   const [markerMode, setMarkerMode] = useState<'masters' | 'levels'>('masters')
   const [coverageEnabled, setCoverageEnabled] = useState(!props.compactControls)
   const showCoverage = coverageEnabled && !props.challengeOnly
+  const [showRegionLabels, setShowRegionLabels] = useState(true)
+  const regionLabelsAvailable = props.showProposals === false && !props.challengeOnly
   const [pointer, setPointer] = useState<{ x: number; z: number } | null>(null)
   const [gatheringSelection, setGatheringSelection] = useState<GatheringPoint | null>(null)
   const tooltip = useRef<HTMLDivElement>(null)
@@ -149,6 +152,16 @@ export function SpawnerPlanningMap(props: Props) {
   })), [masters, markerMode])
   const masterNumbers = useMemo(() => spawnerMasterNumbers([...masters.keys()]), [masters])
   const placements = useMemo(() => (props.placements ?? []).filter(item => item.worldId === snapshot.manifest.worldId), [props.placements, snapshot.manifest.worldId])
+  const regionClusters = useMemo(() => {
+    const points: RegionLabelPoint[] = []
+    for (const placement of placements) {
+      if (placement.kind !== 'spawner' || !placement.enabled) continue
+      const region = masters.get(placement.templateId ?? '')?.region?.trim()
+      if (region) points.push({ x: placement.x + .5, z: placement.z + .5, region })
+    }
+    return clusterSpawnerRegions(points)
+  }, [placements, masters])
+  const regionAnchors = useMemo(() => regionLabelAnchors(regionClusters, view.scale), [regionClusters, view.scale])
   const terrain = useMemo(() => coverageTerrain(bounds, snapshot.cells), [bounds, snapshot.cells])
   const coverageReady = props.showProposals === false
     ? props.placementsReady ?? (props.placements !== undefined && props.placementCatalog !== undefined) : plan !== null
@@ -252,6 +265,7 @@ export function SpawnerPlanningMap(props: Props) {
       const levels = [...new Set(master?.levels?.filter(level => Number.isFinite(level) && level > 0) ?? [])].sort((a, b) => a - b)
       return { title: `Dev スポナー · ${placement.enabled ? '有効' : '無効'}`, id: placement.templateId ?? 'マスター未選択',
         placementId: placement.placementId, proposalId: null, radiusMeters: hasRadius(master?.radiusMeters) ? master.radiusMeters : null,
+        region: master?.region?.trim(),
         // Catalog names already pair every mob's Japanese name with its spawn level.
         names: [plainName(master?.name ?? '').trim() || `出現モブ不明 (${placement.templateId ?? 'マスター未選択'})`],
         levels: levels.length ? levels.map(level => `Lv.${level}`).join(' / ') : 'Lv.不明' }
@@ -266,6 +280,7 @@ export function SpawnerPlanningMap(props: Props) {
       if (next < distance || (nearest && next === distance && order > nearestOrder)) { distance = next; nearest = item; nearestOrder = order }
     })
     return nearest ? { title: 'AI 配置案', id: nearest.spawnerId, placementId: null, proposalId: nearest.proposalId,
+      region: null,
       radiusMeters: hasRadius(nearest.radiusMeters) ? nearest.radiusMeters : null, levels: '', names: nearest.spawnMobs.map(mob => {
       const name = plainName(mob.name).trim() || `モブ名不明 (${mob.mobId})`
       const suffix = name.match(/\s+Lv\.\s*(\d+)\s*$/i)
@@ -275,7 +290,7 @@ export function SpawnerPlanningMap(props: Props) {
   }, [hoverPoint, props.showProposals, placementAt, masters, proposalIndex, bounds.minX, bounds.minZ, view])
   const hoveredPlacementId = hovered?.placementId ?? null, hoveredProposalId = hovered?.proposalId ?? null
   const tooltipText = [
-    ...(hovered ? [hovered.title, hovered.id, hovered.levels, hovered.radiusMeters, ...hovered.names] : []),
+    ...(hovered ? [hovered.title, hovered.region, hovered.id, hovered.levels, hovered.radiusMeters, ...hovered.names] : []),
     ...(hoveredGathering?.markers.map(gatheringDetails) ?? []),
   ].join('\n')
   useLayoutEffect(() => {
@@ -461,6 +476,32 @@ export function SpawnerPlanningMap(props: Props) {
       }
       drawSpawnerRanges(ctx, ranges)
     }
+    if (regionLabelsAvailable && showRegionLabels && regionAnchors.length) {
+      const px = Math.round(Math.min(22, Math.max(13, 12 + view.scale * 2)))
+      const halfHeight = (px + 6) / 2
+      const drawn: { region: string; x: number; z: number; left: number; right: number; top: number; bottom: number }[] = []
+      ctx.save()
+      ctx.font = `bold ${px}px sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.strokeStyle = '#101b29d9'
+      ctx.lineWidth = 4
+      ctx.lineJoin = 'round'
+      ctx.fillStyle = '#fff3cf'
+      for (const { region, x: worldX, z: worldZ } of regionAnchors) {
+        const [x, z] = screen(worldX, worldZ)
+        const halfWidth = ctx.measureText(region).width / 2 + 6
+        const box = { region, x, z, left: x - halfWidth, right: x + halfWidth, top: z - halfHeight, bottom: z + halfHeight }
+        if (box.right <= 0 || box.bottom <= 0 || box.left >= size.width || box.top >= size.height) continue
+        if (drawn.some(other =>
+          (region === other.region && Math.hypot(x - other.x, z - other.z) <= 260)
+          || (box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top))) continue
+        ctx.strokeText(region, x, z)
+        ctx.fillText(region, x, z)
+        drawn.push(box)
+      }
+      ctx.restore()
+    }
     for (const proposal of props.showProposals === false ? [] : visibleProposals) {
       const [x, z] = screen(proposal.x + .5, proposal.z + .5)
       const selected = selectedProposal === proposal.proposalId
@@ -543,7 +584,7 @@ export function SpawnerPlanningMap(props: Props) {
     ctx.fillStyle = '#d7e1eb'; ctx.fillRect(size.width - metres * view.scale - 18, size.height - 22, metres * view.scale, 2)
     ctx.fillText(`${metres} m`, size.width - metres * view.scale - 18, size.height - 29)
     return element
-  }, [active, raster, detail, detailMask, coverageRaster, layer, view, size, pixelRatio, bounds, radii, visibleProposals, snapshot, selectedCell, selectedProposal, orderedPlacements, placements, masters, masterStyles, masterNumbers, markerMode, props.placementCatalog, props.selectedPlacement, props.showProposals, gatheringPoints])
+  }, [active, raster, detail, detailMask, coverageRaster, layer, view, size, pixelRatio, bounds, radii, visibleProposals, snapshot, selectedCell, selectedProposal, orderedPlacements, placements, masters, masterStyles, masterNumbers, markerMode, props.placementCatalog, props.selectedPlacement, props.showProposals, gatheringPoints, regionLabelsAvailable, showRegionLabels, regionAnchors])
   useEffect(() => {
     const element = canvas.current, ctx = element?.getContext('2d')
     if (!element || !ctx || !active || !scene) return
@@ -647,6 +688,7 @@ export function SpawnerPlanningMap(props: Props) {
       onChange={event => props.onRadiiChange?.(event.target.checked)} />すべての出現範囲を表示</label>}
     {!props.challengeOnly && <div className="sp-coverage-controls" aria-label="出現範囲の重複と未カバー">
       <label><input type="checkbox" checked={showCoverage} onChange={event => setCoverageEnabled(event.target.checked)} />重複・未カバーを色で確認</label>
+      {regionLabelsAvailable && <label><input type="checkbox" checked={showRegionLabels} onChange={event => setShowRegionLabels(event.target.checked)} />スポナーの地域名を表示</label>}
       {(!props.compactControls || showCoverage) && <>
       <strong>判定: {props.showProposals === false ? '表示中の有効な Dev スポナー' : '選択地域の AI 配置案のみ'}</strong>
       <div className="sp-coverage-key">{[coverageSources.unknown ? '既知範囲0件' : '未カバー（0件）', coverageSources.unknown ? '既知範囲1件' : '1件の範囲内', '重複（2件以上）'].map((label, index) => <span key={index}><i style={{ background: coverageColors[index] }} />{label}{coverage ? ` · ${coverageSummary.totals[index].toLocaleString('ja-JP')}区画` : ''}</span>)}</div>
@@ -794,6 +836,7 @@ export function SpawnerPlanningMap(props: Props) {
       <strong>{hovered?.title ?? '採集スポナー'}</strong>
       <div ref={tooltipContent} className="sp-map-tooltip-content">
         {hovered && <>
+          {hovered.region && <div>地域: {hovered.region}</div>}
           {hovered.names.map((name, index) => <div key={index}>{name}</div>)}
           {hovered.levels && <small>出現する実レベル: {hovered.levels}</small>}
           <small>出現半径: {hovered.radiusMeters == null ? '不明' : `${hovered.radiusMeters} m`}</small>

@@ -28,11 +28,12 @@ public static class WorldPlacementEndpoints
             {
                 var document = await masters.ReadAsync(item.Path, token);
                 var radius = ReadSpawnerRadius(document.Content);
+                var region = JsonValueReader.String((document.Content as JsonObject)?["region"])?.Trim();
                 var levels = document.Content is JsonObject spawner && spawner["spawnMobs"] is JsonArray spawnMobs
                     ? spawnMobs.OfType<JsonObject>().Select(mob => int.TryParse(mob["level"]?.ToString(), out var level) ? level : (int?)null)
                         .Where(level => level is not null).Select(level => level!.Value).Distinct().Order().ToArray()
                     : [];
-                spawnerEntries.Add(new { id = item.Id, name = item.Name ?? item.Id, radiusMeters = radius, levels });
+                spawnerEntries.Add(new { id = item.Id, name = item.Name ?? item.Id, radiusMeters = radius, levels, region = region is { Length: > 0 } ? region : null });
             }
             var npcEntries = new List<object>();
             foreach (var item in mobs.Where(item => item.Id is not null))
