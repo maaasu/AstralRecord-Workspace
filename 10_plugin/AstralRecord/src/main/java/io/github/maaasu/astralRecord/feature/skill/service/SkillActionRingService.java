@@ -53,6 +53,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 
 /**
  * スキル発動前のアクションリング表示と選択状態を管理します。
@@ -341,6 +342,17 @@ public final class SkillActionRingService {
      * @return 選択を確定できた場合は {@code true}
      */
     public boolean confirmSelected(@NotNull AstPlayer astPlayer) {
+        return confirmSelected(astPlayer, null);
+    }
+
+    /**
+     * 入力と同じクライアント tick の枠を確定します。終端を観測できていない場合だけ現在の視線を使います。
+     *
+     * @param astPlayer 対象プレイヤー
+     * @param click 通常クリックの入力。長押し解除の場合は null
+     * @return 選択を確定できた場合は true
+     */
+    private boolean confirmSelected(@NotNull AstPlayer astPlayer, @Nullable SelectionClick click) {
         Player player = astPlayer.getBukkit();
         RingSession session = sessions.get(player.getUniqueId());
         if (session == null || !player.isOnline() || astPlayer.getAccount().getMode() != AccountMode.PLAYER) {
@@ -351,7 +363,9 @@ public final class SkillActionRingService {
             return false;
         }
         if (!session.hud.interrupted()) {
-            session.refreshSelection(player.getEyeLocation().getDirection(), false);
+            IntSupplier currentFocus = () -> session.resolveFocusedIndex(player.getEyeLocation().getDirection(), false);
+            int target = click == null ? currentFocus.getAsInt() : click.focusOr(currentFocus);
+            session.refreshSelection(target, false);
         }
         if (!session.canActivateSelected()) {
             session.renderHud();
@@ -376,11 +390,14 @@ public final class SkillActionRingService {
         if (session == null) {
             return () -> { };
         }
-        long observedClientTicks = session.clientTicks;
         if (session.hasConfirmedSelection()) {
             return () -> activateConfirmed(astPlayer, session);
         }
-        return () -> requestConfirmation(astPlayer, session, observedClientTicks);
+        if (session.currentClick == null) {
+            session.currentClick = new SelectionClick();
+        }
+        SelectionClick click = session.currentClick;
+        return () -> requestConfirmation(astPlayer, session, click);
     }
 
     /**
@@ -390,10 +407,13 @@ public final class SkillActionRingService {
      */
     public void onClientTickEnd(@NotNull Player player) {
         RingSession session = sessions.get(player.getUniqueId());
-        if (session != null && !session.hasConfirmedSelection()) {
-            session.clientTicks++;
-            finishConfirmation(player, session, session.pendingConfirmation);
+        if (session == null || session.hasConfirmedSelection() || session.currentClick == null) {
+            return;
         }
+        SelectionClick click = session.currentClick;
+        // 空振り補完が後で採用されても、次のクライアント tick の視線から枠を取り直しません。
+        click.captureFocus(session.resolveFocusedIndex(player.getEyeLocation().getDirection(), false));
+        finishConfirmation(player, session, click);
     }
 
     /**
@@ -417,32 +437,31 @@ public final class SkillActionRingService {
         }
     }
 
-    /** 終端待ちの確定を登録し、既に終端を受けた空振り補完や非対応クライアントにも対応します。 */
-    private void requestConfirmation(@NotNull AstPlayer astPlayer, @NotNull RingSession session, long observedClientTicks) {
+    /** 仲裁が選んだ入力を受け付け、終端の枠がすでに記録されていれば確定します。 */
+    private void requestConfirmation(@NotNull AstPlayer astPlayer, @NotNull RingSession session, @NotNull SelectionClick click) {
         Player player = astPlayer.getBukkit();
+        SelectionClick current = session.currentClick;
         if (sessions.get(player.getUniqueId()) != session || session.hasConfirmedSelection()
-            || session.pendingConfirmation != null) {
+            || click.requester != null || (current != null && current.requester != null)) {
             return;
         }
-        if (session.clientTicks != observedClientTicks) {
-            confirmSelected(astPlayer);
+        click.requester = astPlayer;
+        if (click.focus != null) {
+            confirmSelected(astPlayer, click);
             return;
         }
-        Runnable confirmation = () -> confirmSelected(astPlayer);
-        session.pendingConfirmation = confirmation;
         plugin.getServer().getScheduler().runTaskLater(plugin,
-            () -> finishConfirmation(player, session, confirmation), CONFIRMATION_FALLBACK_TICKS);
+            () -> finishConfirmation(player, session, click), CONFIRMATION_FALLBACK_TICKS);
     }
 
     /** 終端受信またはタイムアウトの早い方で、同じリングに残る確定操作を一度だけ実行します。 */
-    private void finishConfirmation(@NotNull Player player, @NotNull RingSession session, @Nullable Runnable confirmation) {
-        if (confirmation == null || session.pendingConfirmation != confirmation
-            || sessions.get(player.getUniqueId()) != session) {
+    private void finishConfirmation(@NotNull Player player, @NotNull RingSession session, @NotNull SelectionClick click) {
+        if (session.currentClick != click || sessions.get(player.getUniqueId()) != session) {
             return;
         }
-        session.pendingConfirmation = null;
-        if (player.isOnline()) {
-            confirmation.run();
+        session.currentClick = null;
+        if (click.requester != null && !session.hasConfirmedSelection()) {
+            confirmSelected(click.requester, click);
         }
     }
 
@@ -751,6 +770,17 @@ public final class SkillActionRingService {
      */
     public void close(@NotNull Player player) {
         close(player, false);
+    }
+
+    /**
+     * 開いている Java 版のリングと確定待ちを破棄します。
+     *
+     * @param player 対象プレイヤー
+     */
+    public void closeOpenJavaRing(@NotNull Player player) {
+        if (isOpen(player)) {
+            close(player);
+        }
     }
 
     /**
@@ -1369,6 +1399,22 @@ public final class SkillActionRingService {
         WAITING_CAST
     }
 
+    /** 同じクライアント tick の左クリック候補が共有する確定入力です。 */
+    static final class SelectionClick {
+        private @Nullable Integer focus;
+        private @Nullable AstPlayer requester;
+
+        /** クリックが送られたクライアント tick の終端で対象となった枠を記録します。 */
+        void captureFocus(int focus) {
+            this.focus = focus;
+        }
+
+        /** 記録済みの枠を使い、終端を未観測の場合だけ現在の視点を取得します。 */
+        int focusOr(@NotNull IntSupplier currentFocus) {
+            return focus == null ? currentFocus.getAsInt() : focus;
+        }
+    }
+
     private static final class RingSession {
         private ActionRingAim aim;
         private final List<SlotView> slots;
@@ -1384,8 +1430,7 @@ public final class SkillActionRingService {
         private final PlayerMsgId selectionInstruction;
         private int focusedIndex = -1;
         private @Nullable Vector followedDirection;
-        private long clientTicks;
-        private @Nullable Runnable pendingConfirmation;
+        private @Nullable SelectionClick currentClick;
         private int selectedIndex = -1;
         private int confirmedIndex = -1;
         private RingPhase phase = RingPhase.SELECTING;
@@ -1455,7 +1500,8 @@ public final class SkillActionRingService {
                 return false;
             }
             if (phase == RingPhase.SELECTING) {
-                refreshSelection(player.getEyeLocation().getDirection(), true);
+                int focus = resolveFocusedIndex(player.getEyeLocation().getDirection(), true);
+                refreshSelection(focus, true);
             }
             introFrame = Math.min(introFrame + 1, SkillActionRingHud.INTRO_FRAMES - 1);
             renderHud();
@@ -1556,14 +1602,13 @@ public final class SkillActionRingService {
         }
 
         /**
-         * 最新視線で強調枠と発動可能な枠を更新します。視線基準の継続追従と演出時間は定期更新で進めます。
+         * 視線から決めた強調枠と、現在発動可能な枠を更新します。
          *
-         * @param direction 選択を評価する視線
+         * @param nextFocus 視線から決めた枠。中央は -1
          * @param periodic 定期更新で枠の切り替え音と演出を進める場合は true
          */
-        private void refreshSelection(@NotNull Vector direction, boolean periodic) {
+        private void refreshSelection(int nextFocus, boolean periodic) {
             refreshSlotAvailability();
-            int nextFocus = resolveFocusedIndex(direction, periodic);
             if (nextFocus != focusedIndex) {
                 focusPulse = 0;
             } else if (periodic) {

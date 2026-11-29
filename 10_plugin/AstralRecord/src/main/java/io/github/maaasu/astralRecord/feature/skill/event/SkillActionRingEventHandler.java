@@ -266,11 +266,13 @@ public final class SkillActionRingEventHandler extends AbstractEventHandler
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerDeath(@NotNull PlayerDeathEvent event) {
         actionRingService.closeBedrockHotbar(event.getEntity());
+        actionRingService.closeOpenJavaRing(event.getEntity());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChangedWorld(@NotNull PlayerChangedWorldEvent event) {
         actionRingService.closeBedrockHotbar(event.getPlayer());
+        actionRingService.closeOpenJavaRing(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

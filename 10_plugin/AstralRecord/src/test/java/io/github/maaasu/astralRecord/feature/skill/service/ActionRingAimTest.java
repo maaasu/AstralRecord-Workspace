@@ -50,6 +50,28 @@ class ActionRingAimTest {
         assertSame(aim, aim.follow(direction(7, 0), 0.50D));
     }
 
+    /** 空振りの実行直前にさらに視点が動いても、クリックと同じ tick の枠で確定します。 */
+    @Test
+    void deferredConfirmationUsesFocusFromTheClickTick() {
+        for (int count : new int[] {2, 3, 8}) {
+            var click = new SkillActionRingService.SelectionClick();
+            int focusAtTickEnd = aim.focus(direction(7, 0), count, -1);
+            int focusAtExecution = aim.focus(direction(7, 360.0 / count), count, -1);
+            assertEquals(1, focusAtExecution);
+            click.captureFocus(focusAtTickEnd);
+            assertEquals(0, click.focusOr(() -> focusAtExecution));
+        }
+    }
+
+    /** 終端で中央を向いた入力は、後で視点を動かしても確定しません。 */
+    @Test
+    void onlyMissingTickEndFallsBackToTheCurrentView() {
+        var click = new SkillActionRingService.SelectionClick();
+        assertEquals(1, click.focusOr(() -> 1));
+        click.captureFocus(-1);
+        assertEquals(-1, click.focusOr(() -> 1));
+    }
+
     /** 開いた方向から指定角度だけ傾けた、画面内角度に対応する視線を返します。 */
     private Vector direction(double tiltDegrees, double clockDegrees) {
         double tilt = Math.toRadians(tiltDegrees);

@@ -2430,6 +2430,10 @@ public final class AstralRecord extends JavaPlugin {
             mobTauntService
         );
         playerDeathService.setDeathStartedListener(playerId -> {
+            var player = getServer().getPlayer(playerId);
+            if (player != null && skillActionRingService != null) {
+                skillActionRingService.closeOpenJavaRing(player);
+            }
             seleneaFieldJumpService.clearPlayer(playerId);
             clearSkillbookCombatState(playerId);
             activeSkillLifecycleService.clearAll(playerId);
