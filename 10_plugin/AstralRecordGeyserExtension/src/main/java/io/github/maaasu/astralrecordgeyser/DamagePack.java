@@ -420,7 +420,7 @@ record DamagePack(
         return entry != null && !entry.isDirectory() && entry.getSize() > 0;
     }
 
-    private static String sha256(byte[] bytes) {
+    static String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException exception) {

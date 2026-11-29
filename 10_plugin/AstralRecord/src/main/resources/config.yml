@@ -113,19 +113,15 @@ serverRecord:
   refreshIntervalSeconds: 30
   limit: 10
 
-# リソースパック設定
+# Java 版の参加には固定 HUD に対応する管理パックの適用が必要です。
+# 統合版は Geyser が配布と適用確認を行います。
 resourcePack:
   # 01-deploy-debug.bat がAPIへ配置したパックを接続時に配信する。
   managed:
+    # false の場合、配布設定の問題として Java 版の参加を拒否する。
     enabled: true
     publicBaseUrl: "https://astralrecord.com"
-  # 従来の固定URL方式。APIで未配布の場合やmanaged.enabled=falseの場合に使用する。
-  enabled: false
-  url: "https://example.com/resourcepack/AstralRecordResourcePack.zip"
-  sha1: ""
-  force: false
-  prompt: "AstralRecord のリソースパックを適用してください。"
-  skipBedrock: true
+  prompt: "AstralRecord に参加するには、リソースパックの適用が必要です。"
   bedrockNamePrefixes:
     - "."
     - "*"

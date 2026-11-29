@@ -9,6 +9,16 @@ final class GeyserPackCapabilities {
     private GeyserPackCapabilities() {
     }
 
+    /** @return 同じVelocity上のGeyserで接続を確認できる場合はtrue */
+    static boolean isBedrockConnection(UUID playerId) {
+        return Geyser.isRegistered() && GeyserApi.api().connectionByUuid(playerId) != null;
+    }
+
+    /** @return 現在の接続で必須パックの交渉完了を拡張が確認した場合はtrue */
+    static boolean hasRequiredResourcePack(UUID playerId) {
+        return supports(playerId, "hasRequiredResourcePack");
+    }
+
     /**
      * 古い拡張またはパックを使う接続では、RPG側で標準音を再生します。
      *

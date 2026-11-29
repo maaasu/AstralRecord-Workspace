@@ -154,13 +154,13 @@ public final class SkillIconCatalog {
         return INSTANCE.revision;
     }
 
-    /** 固定 HUD 字形の契約とスプライト台帳を合わせた互換性識別子を返します。 */
-    static String hudRevision() {
+    /** @return Java 版の固定 HUD 字形とスプライト台帳を合わせた互換性識別子 */
+    public static String hudRevision() {
         return INSTANCE.hudRevision;
     }
 
-    /** 統合版の HUD データ形式とスプライト台帳を合わせた互換性識別子を返します。 */
-    static String bedrockHudRevision() {
+    /** @return 統合版の固定 HUD データ形式とスプライト台帳を合わせた互換性識別子 */
+    public static String bedrockHudRevision() {
         return INSTANCE.bedrockHudRevision;
     }
 

@@ -26,15 +26,29 @@ iconTexture: "<texturesプロパティのBase64値>"
 3. Geyserの `gameplay.enable-custom-content: true` と `gameplay.force-resource-packs: true` を設定する。
 4. 初回起動でExtensionデータフォルダに作成される `config.yml` の `api.baseUrl` と認証を設定する。フォルダは通常 `plugins/Geyser-Velocity/extensions/astralrecordgeyser/`。事前に配置してもよい。
 5. `api.apiKey` を設定するか、既定の `ASTRALRECORD_API_KEY` 環境変数をVelocityプロセスへ渡す。キーはGitへコミットしない。通常はTLS証明書をJVMから信頼できるものにする。APIが信頼できるローカル・閉域環境からのみ到達可能な開発環境では、`api.allowInsecureTls: true` により証明書とホスト名の検証を無効化できる。本番では必ず `false` にする。
-6. 更新済みAPIを起動し、マスターをseedした後にProxyを再起動する。Bedrockクライアントで生成パックを適用して再接続する。
+6. 更新済みAPIを起動し、マスターをseedして RPG と同じビルドの統合版パックを公開する。Proxyを再起動し、統合版クライアントで接続するときにパックのダウンロードを許可する。
 
 RPG本体や `AstralRecordProxy.jar` をextensionsフォルダに入れない。このJARはGeyserが読み込む。
+
+## 必須リソースパックと参加判定
+
+拡張は接続ごとに、API から取得して検証した統合版パックを `SessionLoadResourcePacksEvent` で登録します。接続時のパック交渉を終えたクライアントに対し、Java サーバーに接続する直前の `SessionLoginEvent` で次の条件を確認します。
+
+- 登録時とログイン時の Geyser 設定が `gameplay.force-resource-packs: true`。
+- 接続に登録したパックが、拡張が選んだ検証済みパックと同一。Geyser の `packs/` や他の拡張に同じ UUID のパックを重複配置すると登録に失敗します。
+- 画面固定 HUD の定義があり、`action-ring-hud.sha256` が拡張に同梱した RPG と共通のスキルアイコン台帳から算出したリビジョンに一致する。
+
+条件を満たさない場合は、配布設定の不備、配布できない状態、または配布パックの非対応を日本語で表示して接続を終了します。パックの拒否と転送エラーなどに Geyser が使う共通の切断理由では、パックが必要であること、再接続時にダウンロードと適用を許可する手順、失敗が続く場合の確認先を日本語で表示します。
+
+Geyser 2.11.2 の公開 API が提供するのはパックの登録一覧、パック交渉後のログインイベント、切断理由です。クライアントによる交渉完了の通知を根拠とし、個別パックのダウンロード完了や読み込み成功、HUD の実描画に対応する通知はありません。クライアントが自分で表示するエラーや、回線が先に切れた場合の画面はクライアントが管理します。 [Geyser のパック交渉処理](https://github.com/GeyserMC/Geyser/blob/9b65a39fc1b37f35655c0b2ab0196e231bc37b4e/core/src/main/java/org/geysermc/geyser/network/UpstreamPacketHandler.java)
+
+Velocity からは `hasRequiredResourcePack(UUID)` で、現在の Geyser 接続が参加条件を満たすか確認できます。`actionRingHudRevision(UUID)` は参加条件を満たす接続のリビジョンを返し、既存の Velocity 経由の対応通知に使われます。接続終了時に判定を破棄するため、同じアカウントの再接続でも改めてパックを登録し確認します。
 
 ## Bedrockパックの配布とダメージ表示
 
 拡張 `1.2.0` 以降はダメージ表示とアクションリングに対応します。差し替え後は Proxy を起動し、`Bedrock damage resource pack ready:` がログに出てから再接続します。
 
-起動時と以降約1分ごとに認証付き `GET /api/resource-packs/manifest` を取得する。SHA-256が変わったときだけ、同APIの `GET /api/resource-packs/bedrock/{sha256}.mcpack` から更新パックを取得する。SHA-256とアーカイブのmanifest header UUIDを検証し、新規接続へ配布する。同一のProxy起動中に取得や検証に失敗した場合は最後に検証済みのパックを維持する。Proxy起動時に取得できなければ従来の文字表示を使い、取得が復旧した後の新規接続から専用モデルを使う。パックの更新は次回のBedrock接続時に適用される。
+起動時と以降約1分ごとに認証付き `GET /api/resource-packs/manifest` を取得する。SHA-256が変わったときだけ、同APIの `GET /api/resource-packs/bedrock/{sha256}.mcpack` から更新パックを取得する。SHA-256とアーカイブのmanifest header UUIDを検証し、新規接続へ配布する。同一のProxy起動中に取得や検証に失敗した場合は最後に検証済みのパックを維持する。Proxy起動時に取得できない場合は、配布が復旧して再接続するまで統合版の参加を止める。パックの更新は次回のBedrock接続時に適用される。
 
 拡張 `1.4.0` 以降は、必要な描画ファイルが揃ったパック `1.1.0` 以降を登録してログインまで進んだ接続で、RPG が送るダメージ数値を `astralrecord:damage_number` に置き換えます。対応パックを使えない接続では、元の TextDisplay を Geyser が文字表示に変換します。Geyser の公開 API で確認できるのはパックの登録とログイン完了までです。ダウンロードには Geyser の強制パック設定を使います。
 
@@ -48,7 +62,7 @@ RPG本体や `AstralRecordProxy.jar` をextensionsフォルダに入れない。
 
 以下のリング表示処理と Velocity のスキル選択フォームは、旧 RPG との互換用です。
 
-固定 HUD 用の JSON UI を含むパックでログインすると、Geyser 拡張が対応を確認し、Velocity 経由で RPG に通知します。RPG が送るリング状態は ActionBar パケットへ変換され、JSON UI が画面中央へ描画します。旧パックや対応の通知がない接続では従来のワールド表示を使います。
+参加に必要な固定 HUD パックの確認後、Geyser 拡張が対応リビジョンを Velocity 経由で RPG に通知します。RPG が送るリング状態は ActionBar パケットへ変換され、JSON UI が画面中央へ描画します。RPG が対応通知を受け取るまでの表示は従来のワールド表示です。
 
 接続時に一体型アセットを含むパックを登録した接続では、輪郭用 TextDisplay を `astralrecord:action_ring_panel` に置き換えます。一枚の両面モデルを輪郭に使い、後続の状態通知でスプライト、選択マーカー、ゲージ、向きと縮尺を更新します。一体型表示に含まれるアイコンとゲージの個別表示を抑止し、パックにないアイコンは元のアイテムで表示します。操作案内と視線を合わせた枠の短い状態表示には Geyser の TextDisplay 変換を使います。発動判定は RPG 側で行います。
 

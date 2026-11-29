@@ -30,6 +30,7 @@ import com.velocitypowered.api.proxy.player.TabList;
 import com.velocitypowered.api.proxy.player.TabListEntry;
 import com.velocitypowered.api.scheduler.ScheduledTask;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -59,7 +60,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-@Plugin(id = "astralrecordproxy", name = "AstralRecordProxy", version = "1.9.0",
+@Plugin(id = "astralrecordproxy", name = "AstralRecordProxy", version = "1.10.0",
     dependencies = @Dependency(id = "geyser", optional = true))
 public final class AstralRecordProxyPlugin {
     static final long SERVER_METRICS_TTL_NANOS = TimeUnit.SECONDS.toNanos(15L);
@@ -69,6 +70,7 @@ public final class AstralRecordProxyPlugin {
     private static final String LIFECYCLE_ACTION_JOIN = "join";
     private static final String LIFECYCLE_ACTION_CHANNEL_CONNECT = "channel_connect";
     private static final String LIFECYCLE_ACTION_LEAVE = "leave";
+    private static final String RESOURCE_PACK_DENIAL_KEY = "astralrecord.resource_pack.required";
     private static final ZoneId JAPAN_ZONE = ZoneId.of("Asia/Tokyo");
     private static final DateTimeFormatter BAN_EXPIRY_FORMAT =
         DateTimeFormatter.ofPattern("yyyy年M月d日 H:mm").withZone(JAPAN_ZONE);
@@ -278,8 +280,36 @@ public final class AstralRecordProxyPlugin {
             }));
     }
 
+    /** 権限確認を通った実際のRPG接続先について、統合版のパック適用を確認します。 */
+    @Subscribe(priority = Short.MIN_VALUE)
+    public void onRequiredBedrockPack(ServerPreConnectEvent event) {
+        NetworkSettings settings = settings();
+        RegisteredServer target = event.getResult().getServer().orElse(null);
+        if (settings == null || target == null || !settings.isGameServer(target.getServerInfo().getName())
+            || !proxy.getPluginManager().isLoaded("geyser")) {
+            return;
+        }
+        Player player = event.getPlayer();
+        UUID playerId = player.getUniqueId();
+        if (GeyserPackCapabilities.isBedrockConnection(playerId)
+            && !GeyserPackCapabilities.hasRequiredResourcePack(playerId)) {
+            event.setResult(ServerPreConnectEvent.ServerResult.denied());
+            player.disconnect(Component.text(
+                "サーバーが配布する統合版のリソースパックを確認できませんでした。"
+                    + "\nしばらくしてから再接続し、パックのダウンロードを許可してください。"
+                    + "\n同じ画面が表示される場合は、サーバー管理者にお問い合わせください。",
+                NamedTextColor.RED));
+        }
+    }
+
     @Subscribe
     public void onKickedFromServer(KickedFromServerEvent event) {
+        Component packDenial = event.getServerKickReason().filter(AstralRecordProxyPlugin::isResourcePackDenial)
+            .orElse(null);
+        if (packDenial != null) {
+            event.setResult(KickedFromServerEvent.DisconnectPlayer.create(packDenial));
+            return;
+        }
         NetworkSettings settings = settings();
         if (settings == null) {
             event.setResult(KickedFromServerEvent.DisconnectPlayer.create(
@@ -885,8 +915,21 @@ public final class AstralRecordProxyPlugin {
                 lastGameConnectMillis.put(player.getUniqueId(), System.currentTimeMillis());
                 return;
             }
+            if (result != null) {
+                Component packDenial = result.getReasonComponent().filter(AstralRecordProxyPlugin::isResourcePackDenial)
+                    .orElse(null);
+                if (packDenial != null) {
+                    player.disconnect(packDenial);
+                    return;
+                }
+            }
             player.sendMessage(Component.text("サーバーへの接続に失敗しました。", NamedTextColor.RED));
         });
+    }
+
+    static boolean isResourcePackDenial(Component reason) {
+        return reason instanceof TranslatableComponent translated
+            && RESOURCE_PACK_DENIAL_KEY.equals(translated.key());
     }
 
     private boolean reserveServerSlot(String serverId, RegisteredServer server, int capacity) {

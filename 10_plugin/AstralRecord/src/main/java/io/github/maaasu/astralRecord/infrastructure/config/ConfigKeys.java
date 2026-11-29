@@ -57,12 +57,7 @@ public final class ConfigKeys {
     public static final String NETWORK_CHANNEL_NAME = "network.channelName";
 
     // Resource pack settings
-    public static final String RESOURCE_PACK_ENABLED = "resourcePack.enabled";
-    public static final String RESOURCE_PACK_URL = "resourcePack.url";
-    public static final String RESOURCE_PACK_SHA1 = "resourcePack.sha1";
-    public static final String RESOURCE_PACK_FORCE = "resourcePack.force";
     public static final String RESOURCE_PACK_PROMPT = "resourcePack.prompt";
-    public static final String RESOURCE_PACK_SKIP_BEDROCK = "resourcePack.skipBedrock";
     public static final String RESOURCE_PACK_BEDROCK_NAME_PREFIXES = "resourcePack.bedrockNamePrefixes";
     public static final String RESOURCE_PACK_MANAGED_ENABLED = "resourcePack.managed.enabled";
     public static final String RESOURCE_PACK_PUBLIC_BASE_URL = "resourcePack.managed.publicBaseUrl";
