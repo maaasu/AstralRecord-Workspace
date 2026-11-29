@@ -1,5 +1,6 @@
 package io.github.maaasu.astralrecordgeyser;
 
+import org.geysermc.event.PostOrder;
 import org.geysermc.event.subscribe.Subscribe;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
@@ -156,6 +157,9 @@ public final class AstralRecordGeyserExtension implements Extension {
 
     @Subscribe
     public void onPostInitialize(GeyserPostInitializeEvent event) {
+        if (!forcesResourcePacks()) {
+            logger().error("AstralRecord Bedrock logins require Geyser gameplay.force-resource-packs: true.");
+        }
         damagePacks.start();
         if (heldWeaponModels != null) heldWeaponModels.start();
     }
@@ -171,13 +175,18 @@ public final class AstralRecordGeyserExtension implements Extension {
         damagePacks.register(event, forcesResourcePacks());
     }
 
-    @Subscribe
+    @Subscribe(postOrder = PostOrder.LAST, ignoreCancelled = true)
     public void onSessionLogin(SessionLoginEvent event) {
-        damagePacks.onLogin(event.connection());
+        var admission = damagePacks.onLogin(event.connection(), forcesResourcePacks());
+        if (admission != RequiredPackAdmission.ALLOWED) {
+            event.setCancelled(true, admission.disconnectReason());
+        }
     }
 
     @Subscribe
     public void onDisconnect(SessionDisconnectEvent event) {
+        String packFailureMessage = RequiredPackAdmission.packFailureMessage(event.disconnectReason());
+        if (packFailureMessage != null) event.disconnectReason(packFailureMessage);
         questHudDelivery.forget(event.connection());
         damagePacks.disconnect(event.connection());
         if (heldWeaponModels != null) heldWeaponModels.disconnect(event.connection());
@@ -311,11 +320,19 @@ public final class AstralRecordGeyserExtension implements Extension {
 
     /**
      * @param playerId 接続中プレイヤーの Java 側 UUID
-     * @return ログインを完了した接続のアクションリング HUD 互換性識別子。非対応なら null
+     * @return 必須パックを確認した接続のアクションリング HUD 互換性識別子。未確認なら null
      */
     public String actionRingHudRevision(UUID playerId) {
         var connection = geyserApi().connectionByUuid(playerId);
         return connection == null ? null : damagePacks.actionRingHudRevision(connection);
+    }
+
+    /**
+     * @param playerId 接続中プレイヤーの Java 側 UUID
+     * @return 現在の接続が必須パックの確認を通過していれば true
+     */
+    public boolean hasRequiredResourcePack(UUID playerId) {
+        return actionRingHudRevision(playerId) != null;
     }
 
     /**

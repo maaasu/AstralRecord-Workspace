@@ -66,12 +66,7 @@ public class ConfigProperties {
     private String networkChannelName;
 
     // Resource pack settings
-    private boolean resourcePackEnabled;
-    private String resourcePackUrl;
-    private String resourcePackSha1;
-    private boolean resourcePackForce;
     private String resourcePackPrompt;
-    private boolean resourcePackSkipBedrock;
     private List<String> resourcePackBedrockNamePrefixes;
     private boolean resourcePackManagedEnabled;
     private String resourcePackPublicBaseUrl;
@@ -212,15 +207,10 @@ public class ConfigProperties {
         }
 
         // Resource pack settings
-        this.resourcePackEnabled = configManager.getConfig().getBoolean(ConfigKeys.RESOURCE_PACK_ENABLED, false);
-        this.resourcePackUrl = configManager.getConfig().getString(ConfigKeys.RESOURCE_PACK_URL, "");
-        this.resourcePackSha1 = configManager.getConfig().getString(ConfigKeys.RESOURCE_PACK_SHA1, "");
-        this.resourcePackForce = configManager.getConfig().getBoolean(ConfigKeys.RESOURCE_PACK_FORCE, false);
         this.resourcePackPrompt = configManager.getConfig().getString(
                 ConfigKeys.RESOURCE_PACK_PROMPT,
-                "AstralRecord のリソースパックを適用してください。"
+                "AstralRecord に参加するには、リソースパックの適用が必要です。"
         );
-        this.resourcePackSkipBedrock = configManager.getConfig().getBoolean(ConfigKeys.RESOURCE_PACK_SKIP_BEDROCK, true);
         this.resourcePackManagedEnabled = configManager.getConfig().getBoolean(ConfigKeys.RESOURCE_PACK_MANAGED_ENABLED, true);
         this.resourcePackPublicBaseUrl = configManager.getConfig().getString(
             ConfigKeys.RESOURCE_PACK_PUBLIC_BASE_URL, "https://astralrecord.com");
@@ -504,35 +494,15 @@ public class ConfigProperties {
         return networkChannelName;
     }
 
-    public boolean isResourcePackEnabled() {
-        return resourcePackEnabled;
-    }
-
-    public String getResourcePackUrl() {
-        return resourcePackUrl;
-    }
-
-    public String getResourcePackSha1() {
-        return resourcePackSha1;
-    }
-
-    public boolean isResourcePackForce() {
-        return resourcePackForce;
-    }
-
     public String getResourcePackPrompt() {
         return resourcePackPrompt;
-    }
-
-    public boolean isResourcePackSkipBedrock() {
-        return resourcePackSkipBedrock;
     }
 
     public List<String> getResourcePackBedrockNamePrefixes() {
         return resourcePackBedrockNamePrefixes;
     }
 
-    /** @return API が配布するエディション別のパックを使用する場合はtrue */
+    /** @return Java 版の必須パックの管理配布が有効なら true */
     public boolean isResourcePackManagedEnabled() {
         return resourcePackManagedEnabled;
     }

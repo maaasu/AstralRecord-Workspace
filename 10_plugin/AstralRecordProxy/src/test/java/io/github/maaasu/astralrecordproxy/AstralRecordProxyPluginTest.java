@@ -1,9 +1,16 @@
 package io.github.maaasu.astralrecordproxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
+import com.velocitypowered.api.event.player.KickedFromServerEvent;
+import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -181,6 +188,27 @@ class AstralRecordProxyPluginTest {
                 AstralRecordProxyPlugin.admissionDenyComponent(admission)));
     }
 
+    @Test
+    void resourcePackKickPreservesBackendReasonAndFallback() {
+        Component reason = Component.translatable("astralrecord.resource_pack.required",
+            "参加にはリソースパックが必要です。");
+        var event = new KickedFromServerEvent(
+            unusedStub(Player.class), unusedStub(RegisteredServer.class), reason, true,
+            KickedFromServerEvent.Notify.create(Component.empty()));
+
+        new AstralRecordProxyPlugin(null, null, dataDirectory).onKickedFromServer(event);
+
+        var result = assertInstanceOf(KickedFromServerEvent.DisconnectPlayer.class, event.getResult());
+        assertSame(reason, result.getReasonComponent());
+    }
+
+    @Test
+    void unrelatedKickReasonDoesNotMatchPackDenial() {
+        assertFalse(AstralRecordProxyPlugin.isResourcePackDenial(Component.text("astralrecord.resource_pack.required")));
+        assertFalse(AstralRecordProxyPlugin.isResourcePackDenial(Component.translatable("disconnect.timeout")));
+        assertFalse(AstralRecordProxyPlugin.isResourcePackDenial(null));
+    }
+
     /** Management DBの無期限BANは理由を含めて切断理由へ表示する。 */
     @Test
     void indefiniteBanDisconnectReasonIncludesReason() {
@@ -205,6 +233,13 @@ class AstralRecordProxyPluginTest {
     private ProxyConfig loadConfig(String content) throws Exception {
         Files.writeString(dataDirectory.resolve("config.yml"), content, StandardCharsets.UTF_8);
         return ProxyConfig.load(dataDirectory);
+    }
+
+    private static <T> T unusedStub(Class<T> type) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type},
+            (proxy, method, args) -> {
+                throw new AssertionError(method);
+            }));
     }
 
     private Component findText(Component component, String text) {

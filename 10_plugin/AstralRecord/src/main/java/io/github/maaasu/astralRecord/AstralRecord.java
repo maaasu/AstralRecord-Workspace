@@ -279,7 +279,6 @@ import io.github.maaasu.astralRecord.feature.playersetting.service.PlayerSetting
 import io.github.maaasu.astralRecord.feature.playersetting.service.PlayerSettingGuiSaveService;
 import io.github.maaasu.astralRecord.feature.playersetting.service.PlayerSettingService;
 import io.github.maaasu.astralRecord.feature.resourcepack.event.ResourcePackJoinEventHandler;
-import io.github.maaasu.astralRecord.feature.resourcepack.event.ResourcePackStatusEventHandler;
 import io.github.maaasu.astralRecord.feature.resourcepack.service.GameplaySound;
 import io.github.maaasu.astralRecord.feature.resourcepack.service.ResourcePackService;
 import io.github.maaasu.astralRecord.feature.sell.service.SellService;
@@ -3109,10 +3108,6 @@ public final class AstralRecord extends JavaPlugin {
         eventManager.registerHandler(bossChallengeCancelEventHandler, getServer().getPluginManager());
         eventManager.registerHandler(
             new ResourcePackJoinEventHandler(resourcePackService),
-            getServer().getPluginManager()
-        );
-        eventManager.registerHandler(
-            new ResourcePackStatusEventHandler(resourcePackService),
             getServer().getPluginManager()
         );
         var itemInteractionBlockEventHandler = new ItemInteractionBlockEventHandler(

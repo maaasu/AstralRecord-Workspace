@@ -31,6 +31,7 @@ final class DamagePackDistribution {
     private DamagePack lastVerified;
     private Set<ItemModel> registeredModels = Set.of();
     private boolean fetchFailed;
+    private volatile String requiredHudRevision;
 
     DamagePackDistribution(AstralRecordGeyserExtension extension) {
         this.extension = extension;
@@ -58,6 +59,11 @@ final class DamagePackDistribution {
     }
 
     void start() {
+        try {
+            requiredHudRevision = RequiredPackAdmission.readHudRevision();
+        } catch (IOException exception) {
+            extension.logger().error("Cannot read the required Bedrock HUD revision from the extension. Rebuild and restart the proxy.", exception);
+        }
         if (current == null && !fetchFailed) refresh(null);
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("astralrecord-bedrock-pack").factory());
@@ -137,18 +143,21 @@ final class DamagePackDistribution {
         }
     }
 
-    void onLogin(GeyserConnection connection) {
-        // SessionLogin follows Bedrock pack negotiation. There is no per-pack ACK in the public API.
-        sessions.computeIfPresent(connection, (key, selection) -> {
-            if (selection.event() == null) return selection;
-            var registeredPacks = selection.event().resourcePacks();
-            var selectedPack = selection.pack().pack();
-            boolean registered = registeredPacks.stream().anyMatch(pack -> pack.uuid().equals(selectedPack.uuid()));
-            // UUID が同じ別パックへの差し替えも区別して、強制配布が必要な表示を保護します。
-            boolean exactPack = isExactPackRegistered(selectedPack, registeredPacks);
-            boolean phoenixReady = selection.forced() && selection.pack().archmagePhoenix() && exactPack;
-            return new SessionPack(selection.pack(), null, selection.forced(), registered, phoenixReady, exactPack);
-        });
+    RequiredPackAdmission onLogin(GeyserConnection connection, boolean forced) {
+        // SessionLogin は Bedrock のパック交渉完了後、Java サーバーへ接続する前に発火する。
+        if (!forced) return RequiredPackAdmission.FORCE_DISABLED;
+        SessionPack selection = sessions.get(connection);
+        if (selection == null) return RequiredPackAdmission.UNAVAILABLE;
+
+        // Geyser は選択したパックと同じ UUID の別アーカイブも登録できるため、同一性を確認する。
+        boolean exactPack = selection.event() == null ? selection.exactPack()
+            : isExactPackRegistered(selection.pack().pack(), selection.event().resourcePacks());
+        RequiredPackAdmission admission = RequiredPackAdmission.check(
+            selection.forced(), exactPack, requiredHudRevision, selection.pack().actionRingHudRevision());
+        if (admission != RequiredPackAdmission.ALLOWED || selection.ready()) return admission;
+
+        var verified = new SessionPack(selection.pack(), null, true, true, selection.pack().archmagePhoenix(), true);
+        return sessions.replace(connection, selection, verified) ? admission : RequiredPackAdmission.UNAVAILABLE;
     }
 
     static boolean isExactPackRegistered(ResourcePack selected, List<ResourcePack> registeredPacks) {

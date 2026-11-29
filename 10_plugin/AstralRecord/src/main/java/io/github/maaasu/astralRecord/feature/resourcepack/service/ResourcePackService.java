@@ -2,415 +2,332 @@ package io.github.maaasu.astralRecord.feature.resourcepack.service;
 
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
-import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.resourcepack.repository.ResourcePackRepository;
+import io.github.maaasu.astralRecord.feature.skill.service.SkillIconCatalog;
 import io.github.maaasu.astralRecord.infrastructure.config.ConfigProperties;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
+import io.papermc.paper.connection.PlayerConfigurationConnection;
+import net.kyori.adventure.resource.ResourcePackInfo;
+import net.kyori.adventure.resource.ResourcePackRequest;
+import net.kyori.adventure.resource.ResourcePackStatus;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
+import java.net.SocketAddress;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
- * Java Edition 向けリソースパック要求の送信と、クライアント側ステータス通知の処理を担当します。
+ * Java 版の参加条件と、両版の適用済みリソースパックの機能を管理します。
  */
 public class ResourcePackService {
 
-    private static final int SHA1_LENGTH = 40;
-    private static final UUID MANAGED_JAVA_PACK_ID = UUID.fromString("8524fc21-aaed-48bd-bb99-0e435cba1315");
+    private static final Duration APPLY_TIMEOUT = Duration.ofSeconds(60);
+    private static final Pattern JAVA_ACCOUNT_NAME = Pattern.compile("[a-zA-Z0-9_]{1,16}");
+    private static final String REQUIRED_PACK_KICK_KEY = "astralrecord.resource_pack.required";
 
     private final Plugin plugin;
     private final ConfigProperties configProperties;
-    private final ResourcePackRepository repository = new ResourcePackRepository();
-    private final Set<UUID> loadedManagedJavaPacks = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, Set<Integer>> requestedJavaWornHelmetModels = new HashMap<>();
-    private final Map<UUID, Set<Integer>> readyJavaWornHelmetModels = new ConcurrentHashMap<>();
-    private final Map<UUID, String> requestedActionRingPanels = new ConcurrentHashMap<>();
-    private final Map<UUID, String> requestedGuiThemes = new ConcurrentHashMap<>();
-    private final Set<UUID> requestedGameplaySounds = ConcurrentHashMap.newKeySet();
+    private final ResourcePackRepository repository;
+    private final Predicate<UUID> floodgatePlayer;
+    private final AtomicReference<CompletableFuture<ResourcePackRepository.JavaPack>> manifestInFlight = new AtomicReference<>();
+    private final Map<JavaConnectionKey, ConfiguredJavaPack> configuredJavaPacks = new ConcurrentHashMap<>();
+    private final Map<UUID, AppliedJavaPack> appliedJavaPacks = new ConcurrentHashMap<>();
     private final Set<UUID> readyBedrockGameplaySounds = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedSunbirdPresentation = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> loadedSunbirdPresentation = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedSunbirdPresentationV2 = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> loadedSunbirdPresentationV2 = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedSeleneaPresentation = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedMossZombiePresentation = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockSeleneaPresentation = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaArchmagePhoenixPresentation = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockArchmagePhoenixPresentation = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaNyxeronPresentation = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockNyxeronPresentation = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaItemTooltips = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockItemTooltips = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaSkillTooltips = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockSkillTooltips = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaWeaponAttackProjectiles = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockWeaponAttackProjectiles = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaSkillEffects = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockSkillEffects = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaCombatRewardPlaque = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaChallengeCountdown = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaDungeonGeneration = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaChallengeEntry = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockChallengeCountdown = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaDungeonClearSound = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaCampfireRecovery = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockDungeonClearSound = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaReceptionDisplay = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaque = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaqueTiming = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaqueWidth = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, ResourcePackRepository.ProfileHud> requestedJavaProfileHud = new ConcurrentHashMap<>();
-    private final Map<UUID, Integer> requestedJavaLocationHud = new ConcurrentHashMap<>();
-    private final Set<UUID> requestedJavaFishingRodTip = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, Integer> requestedJavaQuestHud = new ConcurrentHashMap<>();
-    private final Set<UUID> requestedJavaActionRingCooldownHud = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> requestedJavaDodgeChargesHud = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockQuestHud = ConcurrentHashMap.newKeySet();
     private final Map<UUID, String> bedrockActionRingHudRevisions = new ConcurrentHashMap<>();
-    private final Map<UUID, Player> pendingViewers = new LinkedHashMap<>();
+
     private Consumer<Player> refreshWornHelmetView = player -> {};
-    private boolean manifestLoading;
 
     /**
      * リソースパックサービスを生成します。
      *
-     * @param plugin 非同期取得とメインスレッドでの送信に使用するプラグイン
+     * @param plugin 現在のプレイヤー接続の確認に使用するプラグイン
      * @param configProperties プラグイン設定
      */
     public ResourcePackService(Plugin plugin, ConfigProperties configProperties) {
+        this(plugin, configProperties, new ResourcePackRepository(), BedrockPlayerDetector.floodgatePlayerCheck(plugin));
+    }
+
+    ResourcePackService(Plugin plugin, ConfigProperties configProperties, ResourcePackRepository repository,
+                        Predicate<UUID> floodgatePlayer) {
         this.plugin = plugin;
         this.configProperties = configProperties;
+        this.repository = repository;
+        this.floodgatePlayer = floodgatePlayer;
     }
 
     /**
-     * リソースパック要求を送信できる設定か判定します。
+     * Paper の非同期構成段階でパックを要求し、対象パックの最終応答を待ちます。
+     * 対応パックを適用できない Java 版接続は、ワールドへ入る前に切断します。
      *
-     * @return 有効なら true
+     * @param connection 現在構成中の接続
      */
-    public boolean isEnabled() {
-        return configProperties.isResourcePackManagedEnabled() || isFixedPackEnabled();
-    }
+    public void configureJavaPack(PlayerConfigurationConnection connection) {
+        var profile = connection.getProfile();
+        String playerName = profile.getName();
+        if (usesBedrockPack(profile.getId(), playerName)) return;
 
-    /**
-     * メインスレッドで参加者を受け付け、最新の配布情報を非同期に取得します。
-     *
-     * @param player 送信対象プレイヤー
-     */
-    public void applyTo(Player player) {
-        loadedSunbirdPresentation.remove(player.getUniqueId());
-        requestedSunbirdPresentation.remove(player.getUniqueId());
-        requestedSunbirdPresentationV2.remove(player.getUniqueId());
-        loadedSunbirdPresentationV2.remove(player.getUniqueId());
-        requestedSeleneaPresentation.remove(player.getUniqueId());
-        requestedMossZombiePresentation.remove(player.getUniqueId());
-        requestedJavaArchmagePhoenixPresentation.remove(player.getUniqueId());
-        requestedJavaNyxeronPresentation.remove(player.getUniqueId());
-        requestedJavaWeaponAttackProjectiles.remove(player.getUniqueId());
-        requestedJavaSkillEffects.remove(player.getUniqueId());
-        requestedJavaCombatRewardPlaque.remove(player.getUniqueId());
-        requestedJavaReceptionDisplay.remove(player.getUniqueId());
-        requestedJavaChallengeCountdown.remove(player.getUniqueId());
-        requestedJavaDungeonGeneration.remove(player.getUniqueId());
-        requestedJavaChallengeEntry.remove(player.getUniqueId());
-        requestedJavaDungeonClearSound.remove(player.getUniqueId());
-        requestedJavaCampfireRecovery.remove(player.getUniqueId());
-        if (configProperties.isResourcePackManagedEnabled() && !isBedrock(player.getName())) {
-            pendingViewers.put(player.getUniqueId(), player);
-            if (!manifestLoading) {
-                manifestLoading = true;
-                plugin.getServer().getScheduler().runTaskAsynchronously(plugin, this::loadManifest);
-            }
-            return;
-        }
-        applyFixedPack(player);
-    }
-
-    /** 同時に参加したプレイヤーは一度のAPI取得にまとめ、送信だけメインスレッドで行います。 */
-    private void loadManifest() {
-        ResourcePackRepository.JavaPack pack = null;
+        var key = new JavaConnectionKey(profile.getId(), connection.getAddress());
         try {
-            pack = repository.loadJavaPack();
+            if (!configProperties.isResourcePackManagedEnabled()) {
+                Logger.log(LogId.W_5555);
+                disconnect(connection, PlayerMsgId.P_5554);
+                return;
+            }
+            ResourcePackRepository.JavaPack pack = loadManifest();
+            if (pack == null) {
+                disconnect(connection, PlayerMsgId.P_5554);
+                return;
+            }
+            if (!SkillIconCatalog.hudRevision().equals(pack.actionRingPanel())) {
+                Logger.log(LogId.W_5556, pack.sha1());
+                disconnect(connection, PlayerMsgId.P_5555);
+                return;
+            }
+            URI url = managedPackUrl(pack.sha1());
+            if (url == null) {
+                disconnect(connection, PlayerMsgId.P_5551);
+                return;
+            }
+            if (!connection.isConnected()) return;
+
+            var application = new JavaPackApplication();
+            String prompt = configProperties.getResourcePackPrompt();
+            var request = ResourcePackRequest.resourcePackRequest()
+                    .packs(ResourcePackInfo.resourcePackInfo(application.packId(), url, pack.sha1()))
+                    .prompt(prompt == null || prompt.isBlank() ? null : Component.text(prompt.trim()))
+                    // Velocity の既定の拒否理由より先に、Paper の参加制御で日本語の案内を返す。
+                    .required(false)
+                    .callback((id, status, audience) -> {
+                        if (application.record(id, status)) logStatus(playerName, status);
+                    })
+                    .build();
+            connection.getAudience().sendResourcePacks(request);
+            Logger.log(LogId.I_5550, playerName, url);
+
+            ResourcePackStatus status = application.await(APPLY_TIMEOUT, connection::isConnected);
+            if (status != ResourcePackStatus.SUCCESSFULLY_LOADED) {
+                disconnect(connection, status == null ? PlayerMsgId.P_5557 : failureMessage(status));
+                return;
+            }
+            var finished = new ConfiguredJavaPack(connection, application.packId(), pack);
+            configuredJavaPacks.put(key, finished);
+            if (!connection.isConnected()) configuredJavaPacks.remove(key, finished);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-        } catch (IOException | RuntimeException exception) {
+            disconnect(connection, PlayerMsgId.P_5557);
+        } catch (ExecutionException exception) {
             Logger.log(LogId.W_5553, exception);
-        }
-        ResourcePackRepository.JavaPack result = pack;
-        if (plugin.isEnabled()) {
-            plugin.getServer().getScheduler().runTask(plugin, () -> applyManifest(result));
-        }
-    }
-
-    /**
-     * 現在の接続だけにパックを要求し、未配布・取得失敗時は固定URL方式を確認します。
-     *
-     * @param pack API の配布情報。現在のパックがなければ null
-     */
-    private void applyManifest(@Nullable ResourcePackRepository.JavaPack pack) {
-        manifestLoading = false;
-        List<Player> viewers = List.copyOf(pendingViewers.values());
-        pendingViewers.clear();
-        String url = pack == null ? null : managedPackUrl(pack.sha1());
-        for (Player player : viewers) {
-            if (plugin.getServer().getPlayer(player.getUniqueId()) != player) {
-                continue;
-            }
-            try {
-                if (url != null) {
-                    UUID viewer = player.getUniqueId();
-                    boolean hadItemTooltips = hasJavaItemTooltips(viewer);
-                    loadedManagedJavaPacks.remove(viewer);
-                    requestedJavaWornHelmetModels.remove(viewer);
-                    boolean hadWornHelmetModels = readyJavaWornHelmetModels.remove(viewer) != null;
-                    requestedJavaItemTooltips.remove(viewer);
-                    requestedJavaSkillTooltips.remove(viewer);
-                    requestedJavaProfileHud.remove(viewer);
-                    requestedJavaLocationHud.remove(viewer);
-                    requestedJavaFishingRodTip.remove(viewer);
-                    requestedJavaQuestHud.remove(viewer);
-                    requestedJavaActionRingCooldownHud.remove(viewer);
-                    requestedJavaDodgeChargesHud.remove(viewer);
-                    if (hadWornHelmetModels) {
-                        refreshWornHelmetView.accept(player);
-                    } else if (hadItemTooltips) {
-                        player.updateInventory();
-                    }
-                    requestedActionRingPanels.remove(viewer);
-                    requestedGuiThemes.remove(viewer);
-                    requestedGameplaySounds.remove(viewer);
-                    requestedJavaWeaponAttackProjectiles.remove(viewer);
-                    requestedJavaSkillEffects.remove(viewer);
-                    if (pack.locationHudVersion() != 0) requestedJavaLocationHud.put(viewer, pack.locationHudVersion());
-                    if (pack.fishingRodTip()) requestedJavaFishingRodTip.add(viewer);
-                    if (pack.questHudVersion() >= 2) requestedJavaQuestHud.put(viewer, pack.questHudVersion());
-                    if (pack.actionRingCooldownHud()) requestedJavaActionRingCooldownHud.add(viewer);
-                    if (pack.dodgeChargesHud()) requestedJavaDodgeChargesHud.add(viewer);
-                    if (pack.actionRingPanel() != null) {
-                        requestedActionRingPanels.put(viewer, pack.actionRingPanel());
-                    }
-                    if (pack.guiTheme() != null) {
-                        requestedGuiThemes.put(viewer, pack.guiTheme());
-                    }
-                    if (pack.hasGameplaySounds()) {
-                        requestedGameplaySounds.add(viewer);
-                    }
-                    if (pack.itemTooltips()) {
-                        requestedJavaItemTooltips.add(viewer);
-                    }
-                    if (pack.skillTooltips()) requestedJavaSkillTooltips.add(viewer);
-                    if (pack.mossZombiePresentation()) requestedMossZombiePresentation.add(viewer);
-                    if (pack.seleneaPresentation()) {
-                        requestedSeleneaPresentation.add(viewer);
-                    }
-                    if (pack.archmagePhoenixPresentation()) {
-                        requestedJavaArchmagePhoenixPresentation.add(viewer);
-                    }
-                    if (pack.nyxeronPresentation()) {
-                        requestedJavaNyxeronPresentation.add(viewer);
-                    }
-                    if (pack.weaponAttackProjectiles()) {
-                        requestedJavaWeaponAttackProjectiles.add(viewer);
-                    }
-                    if (pack.skillEffects()) {
-                        requestedJavaSkillEffects.add(viewer);
-                    }
-                    if (pack.combatRewardPlaque()) {
-                        requestedJavaCombatRewardPlaque.add(viewer);
-                    }
-                    if (pack.challengeCountdown()) requestedJavaChallengeCountdown.add(viewer);
-                    if (pack.challengeEntry()) requestedJavaChallengeEntry.add(viewer);
-                    if (pack.dungeonClearSound()) requestedJavaDungeonClearSound.add(viewer);
-                    if (pack.campfireRecovery()) requestedJavaCampfireRecovery.add(viewer);
-                    if (pack.receptionDisplay()) {
-                        requestedJavaReceptionDisplay.add(viewer);
-                    }
-                    if (pack.profileHud() != null) {
-                        requestedJavaProfileHud.put(viewer, pack.profileHud());
-                    }
-                    if (pack.sunbirdPresentation()) requestedSunbirdPresentation.add(viewer);
-                    if (pack.sunbirdPresentationV2()) requestedSunbirdPresentationV2.add(viewer);
-                    player.addResourcePack(MANAGED_JAVA_PACK_ID, url, HexFormat.of().parseHex(pack.sha1()),
-                            blankToNull(configProperties.getResourcePackPrompt()), configProperties.isResourcePackForce());
-                    if (pack.dungeonGeneration()) requestedJavaDungeonGeneration.add(viewer);
-                    if (!pack.wornHelmetModels().isEmpty()) {
-                        requestedJavaWornHelmetModels.put(viewer, pack.wornHelmetModels());
-                    }
-                    Logger.log(LogId.I_5550, player.getName(), url, configProperties.isResourcePackForce());
-                } else {
-                    applyFixedPack(player);
-                }
-            } catch (RuntimeException exception) {
-                Logger.log(LogId.E_5550, exception, player.getName());
-            }
+            disconnect(connection, PlayerMsgId.P_5554);
+        } catch (RuntimeException exception) {
+            Logger.log(LogId.E_5550, exception, playerName);
+            disconnect(connection, PlayerMsgId.P_5554);
         }
     }
 
-    /**
-     * 固定の公開サイトに対するダウンロードURLを組み立てます。API内のURLや認証情報は公開しません。
-     *
-     * @param sha1 検証済みのJavaパックのハッシュ
-     * @return 配布URL。設定不正の場合はnull
-     */
-    private @Nullable String managedPackUrl(String sha1) {
+    /** 同時に構成中の接続は一回の API 取得を共有し、完了後の新規接続では取得し直します。 */
+    private @Nullable ResourcePackRepository.JavaPack loadManifest() throws InterruptedException, ExecutionException {
+        var request = new CompletableFuture<ResourcePackRepository.JavaPack>();
+        var current = manifestInFlight.compareAndExchange(null, request);
+        if (current != null) return current.get();
+
+        try {
+            request.complete(repository.loadJavaPack());
+        } catch (InterruptedException exception) {
+            request.completeExceptionally(exception);
+            throw exception;
+        } catch (IOException | RuntimeException exception) {
+            request.completeExceptionally(exception);
+        } finally {
+            manifestInFlight.compareAndSet(request, null);
+        }
+        return request.get();
+    }
+
+    /** SHA-1 を公開する固定パスを構築します。API 内部の URL はクライアントへ渡しません。 */
+    private @Nullable URI managedPackUrl(String sha1) {
         try {
             URI base = URI.create(configProperties.getResourcePackPublicBaseUrl().trim());
             if (base.getHost() != null && base.getRawUserInfo() == null && base.getRawQuery() == null
                     && base.getRawFragment() == null
                     && ("https".equalsIgnoreCase(base.getScheme()) || "http".equalsIgnoreCase(base.getScheme()))) {
-                return base.resolve("/resource-packs/java/" + sha1 + ".zip").toASCIIString();
+                return base.resolve("/resource-packs/java/" + sha1 + ".zip");
             }
         } catch (IllegalArgumentException ignored) {
-            // 不正な設定では固定URL方式へフォールバックします。
+            // 不正な公開ベースURLを配布設定の問題として扱う。
         }
         Logger.log(LogId.W_5554);
         return null;
     }
 
     /**
-     * 設定で有効にした従来のパックを送信します。
+     * Java 版が現在の構成接続で適用を完了したことを、Paper の参加確定時に再確認します。
      *
-     * @param player 送信対象
+     * @param connection 参加を確定する構成接続
+     * @return 参加を拒否する場合の切断理由。統合版または適用済みなら null
      */
-    private void applyFixedPack(Player player) {
-        if (!isFixedPackEnabled()) {
-            return;
-        }
-        if (shouldSkipBedrock(player)) {
-            Logger.log(LogId.I_5551, player.getName());
-            return;
-        }
-
-        UUID packId = getPackId();
-        String prompt = blankToNull(configProperties.getResourcePackPrompt());
-        String sha1 = blankToNull(configProperties.getResourcePackSha1());
-
-        if (sha1 != null && !isValidSha1(sha1)) {
-            Logger.log(LogId.W_5550, getPackUrl(), sha1);
-            sha1 = null;
-        }
-
-        player.setResourcePack(
-                packId,
-                getPackUrl(),
-                sha1,
-                prompt == null ? null : Component.text(prompt),
-                configProperties.isResourcePackForce()
-        );
-
-        Logger.log(
-                LogId.I_5550,
-                player.getName(),
-                getPackUrl(),
-                configProperties.isResourcePackForce()
-        );
+    public @Nullable Component javaPackLoginRejection(PlayerConfigurationConnection connection) {
+        var profile = connection.getProfile();
+        if (usesBedrockPack(profile.getId(), profile.getName())) return null;
+        var key = new JavaConnectionKey(profile.getId(), connection.getAddress());
+        var configured = configuredJavaPacks.get(key);
+        return configured != null && configured.connection() == connection
+                ? null : kickMessage(PlayerMsgId.P_5554);
     }
 
     /**
-     * 指定 ID がこのサービスで送信したリソースパック ID か判定します。
+     * 構成段階で確認済みのパックを、同じソケット上のオンライン接続へ引き継ぎます。
      *
-     * @param packId 判定対象リソースパック ID
-     * @return 管理対象なら true
+     * @param player ワールドへ参加するプレイヤー
      */
-    public boolean isManagedPack(UUID packId) {
-        return (configProperties.isResourcePackManagedEnabled() && MANAGED_JAVA_PACK_ID.equals(packId))
-                || (isFixedPackEnabled() && getPackId().equals(packId));
+    public void registerAppliedJavaPack(Player player) {
+        UUID playerId = player.getUniqueId();
+        if (usesBedrockPack(playerId, player.getName())) return;
+
+        var key = new JavaConnectionKey(playerId, player.getConnection().getAddress());
+        var configured = configuredJavaPacks.remove(key);
+        if (configured == null || !configured.connection().isConnected()) {
+            player.kick(kickMessage(PlayerMsgId.P_5554));
+            return;
+        }
+        var pack = configured.pack();
+        appliedJavaPacks.put(playerId, new AppliedJavaPack(player, configured.packId(), pack));
+        if (!pack.wornHelmetModels().isEmpty()) {
+            refreshWornHelmetView.accept(player);
+        } else if (pack.itemTooltips()) {
+            player.updateInventory();
+        }
     }
 
     /**
-     * 現在の接続から届いたリソースパックのステータスを処理します。
+     * ワールドに参加する前に閉じた接続の確認結果を破棄します。
      *
-     * @param player 通知元プレイヤー
-     * @param packId 要求時のパックID
-     * @param status リソースパックステータス
+     * @param playerId 切断通知の UUID。同じ UUID で接続中の別ソケットは残します。
+     */
+    public void forgetClosedConfiguration(UUID playerId) {
+        configuredJavaPacks.entrySet().removeIf(entry -> playerId.equals(entry.getKey().playerId())
+                && !entry.getValue().connection().isConnected());
+    }
+
+    /**
+     * プレイ中の同じ接続から、適用済みパックの失敗・破棄を受け取った場合に切断します。
+     *
+     * @param player 通知を送ったプレイヤー
+     * @param packId 通知のパック UUID
+     * @param status クライアントからのステータス
      */
     public void handleStatus(Player player, UUID packId, PlayerResourcePackStatusEvent.Status status) {
-        if (MANAGED_JAVA_PACK_ID.equals(packId)) {
-            UUID viewer = player.getUniqueId();
-            if (plugin.getServer().getPlayer(viewer) != player) return;
-            boolean hadItemTooltips = hasJavaItemTooltips(viewer);
-            Set<Integer> previousHelmetModels = wornHelmetModels(viewer);
-            switch (status) {
-                case SUCCESSFULLY_LOADED -> {
-                    loadedManagedJavaPacks.add(viewer);
-                    Set<Integer> helmetModels = requestedJavaWornHelmetModels.get(viewer);
-                    if (helmetModels != null) {
-                        readyJavaWornHelmetModels.put(viewer, helmetModels);
-                    }
-                    if (requestedSunbirdPresentation.contains(viewer)) {
-                        loadedSunbirdPresentation.add(viewer);
-                    }
-                    if (requestedSunbirdPresentationV2.contains(viewer)) {
-                        loadedSunbirdPresentationV2.add(viewer);
-                    }
-                }
-                case DECLINED, FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD, DISCARDED -> {
-                    loadedManagedJavaPacks.remove(viewer);
-                    requestedJavaDodgeChargesHud.remove(viewer);
-                    requestedJavaWornHelmetModels.remove(viewer);
-                    readyJavaWornHelmetModels.remove(viewer);
-                    loadedSunbirdPresentation.remove(viewer);
-                    loadedSunbirdPresentationV2.remove(viewer);
-                    requestedSunbirdPresentation.remove(viewer);
-                    requestedSunbirdPresentationV2.remove(viewer);
-                    requestedSeleneaPresentation.remove(viewer);
-                    requestedMossZombiePresentation.remove(viewer);
-                    requestedJavaArchmagePhoenixPresentation.remove(viewer);
-                    requestedJavaNyxeronPresentation.remove(viewer);
-                    requestedJavaWeaponAttackProjectiles.remove(viewer);
-                    requestedJavaSkillEffects.remove(viewer);
-                    requestedJavaCombatRewardPlaque.remove(viewer);
-                    requestedJavaReceptionDisplay.remove(viewer);
-                    requestedJavaChallengeCountdown.remove(viewer);
-                    requestedJavaDungeonGeneration.remove(viewer);
-                    requestedJavaChallengeEntry.remove(viewer);
-                    requestedJavaDungeonClearSound.remove(viewer);
-                    requestedJavaCampfireRecovery.remove(viewer);
-                }
-                default -> { }
-            }
-            if (!previousHelmetModels.equals(wornHelmetModels(viewer))) {
-                refreshWornHelmetView.accept(player);
-            } else if (hadItemTooltips != hasJavaItemTooltips(viewer)) {
-                player.updateInventory();
-            }
+        var applied = appliedJavaPacks.get(player.getUniqueId());
+        if (applied == null || applied.player() != player || !applied.packId().equals(packId)) return;
+
+        var packStatus = ResourcePackStatus.valueOf(status.name());
+        if (!packStatus.intermediate() && packStatus != ResourcePackStatus.SUCCESSFULLY_LOADED) {
+            appliedJavaPacks.remove(player.getUniqueId(), applied);
+            logStatus(player.getName(), packStatus);
+            player.kick(kickMessage(failureMessage(packStatus)));
         }
+    }
+
+    private static void logStatus(String playerName, ResourcePackStatus status) {
         switch (status) {
-            case ACCEPTED -> Logger.log(LogId.I_5552, player.getName());
-            case DOWNLOADED -> Logger.log(LogId.I_5553, player.getName());
-            case SUCCESSFULLY_LOADED -> Logger.log(LogId.I_5554, player.getName());
-            case DECLINED -> handleDeclined(player);
-            case FAILED_DOWNLOAD -> sendPlayerMessage(player, PlayerMsgId.P_5550);
-            case INVALID_URL -> sendPlayerMessage(player, PlayerMsgId.P_5551);
-            case FAILED_RELOAD -> sendPlayerMessage(player, PlayerMsgId.P_5552);
-            case DISCARDED -> Logger.log(LogId.W_5551, player.getName());
-            default -> Logger.log(LogId.D_5550, player.getName(), status);
+            case ACCEPTED -> Logger.log(LogId.I_5552, playerName);
+            case DOWNLOADED -> Logger.log(LogId.I_5553, playerName);
+            case SUCCESSFULLY_LOADED -> Logger.log(LogId.I_5554, playerName);
+            case DECLINED -> Logger.log(LogId.W_5552, playerName);
+            case DISCARDED -> Logger.log(LogId.W_5551, playerName);
+            default -> Logger.log(LogId.W_5557, playerName, status);
         }
+    }
+
+    private static PlayerMsgId failureMessage(ResourcePackStatus status) {
+        return switch (status) {
+            case DECLINED -> PlayerMsgId.P_5553;
+            case FAILED_DOWNLOAD -> PlayerMsgId.P_5550;
+            case INVALID_URL -> PlayerMsgId.P_5551;
+            case FAILED_RELOAD -> PlayerMsgId.P_5552;
+            case DISCARDED -> PlayerMsgId.P_5556;
+            default -> PlayerMsgId.P_5557;
+        };
+    }
+
+    private static void disconnect(PlayerConfigurationConnection connection, PlayerMsgId message) {
+        if (connection.isConnected()) connection.disconnect(kickMessage(message));
+    }
+
+    private static Component kickMessage(PlayerMsgId message) {
+        return Component.translatable()
+                .key(REQUIRED_PACK_KICK_KEY)
+                .fallback(PlayerMsgResource.getMessage(message.getId()))
+                .color(NamedTextColor.RED)
+                .build();
+    }
+
+    private boolean usesBedrockPack(@Nullable UUID playerId, @Nullable String playerName) {
+        if (playerId != null && floodgatePlayer.test(playerId)) return true;
+        // Floodgate API が利用できない構成では、Java のアカウント名に使えない接頭辞を照合する。
+        return playerName != null && !JAVA_ACCOUNT_NAME.matcher(playerName).matches() && isBedrock(playerName);
+    }
+
+    private record JavaConnectionKey(UUID playerId, SocketAddress address) {}
+    private record ConfiguredJavaPack(PlayerConfigurationConnection connection, UUID packId,
+                                      ResourcePackRepository.JavaPack pack) {}
+    private record AppliedJavaPack(Player player, UUID packId, ResourcePackRepository.JavaPack pack) {}
+
+    private @Nullable ResourcePackRepository.JavaPack appliedJavaPack(UUID playerId) {
+        var applied = appliedJavaPacks.get(playerId);
+        return applied == null ? null : applied.pack();
     }
 
     /**
      * 管理配布された Java 版パックを適用済みか判定します。パケット送信スレッドからも参照できます。
      *
      * @param playerId 閲覧者のUUID
-     * @return 適用成功を通知済みならtrue
+     * @return 現在の Java 版接続で対応版の適用を確認済みなら true
      */
     public boolean hasManagedJavaPack(UUID playerId) {
-        return loadedManagedJavaPacks.contains(playerId);
+        return appliedJavaPacks.containsKey(playerId);
+    }
+
+    /**
+     * 現在の接続で参加に必要な固定 HUD 対応パックの適用を確認済みか返します。
+     * 統合版は Geyser が確認したリビジョンの Proxy 通知が届いた時点から true になります。
+     *
+     * @param playerId 閲覧者の UUID
+     * @return 接続中の版について、RPG と一致する固定 HUD パックが確認済みなら true
+     */
+    public boolean hasRequiredPack(UUID playerId) {
+        return hasActionRingPanel(playerId, SkillIconCatalog.hudRevision())
+                || hasBedrockActionRingHud(playerId, SkillIconCatalog.bedrockHudRevision());
     }
 
     /**
@@ -431,7 +348,8 @@ public class ResourcePackService {
      * @return 着用モデルの不変集合。未適用・非対応なら空集合
      */
     public Set<Integer> wornHelmetModels(UUID playerId) {
-        return readyJavaWornHelmetModels.getOrDefault(playerId, Set.of());
+        var pack = appliedJavaPack(playerId);
+        return pack == null ? Set.of() : pack.wornHelmetModels();
     }
 
     /**
@@ -442,18 +360,20 @@ public class ResourcePackService {
      * @return 台帳が一致するパックを適用済みなら true
      */
     public boolean hasActionRingPanel(UUID playerId, String revision) {
-        return hasManagedJavaPack(playerId) && revision.equals(requestedActionRingPanels.get(playerId));
+        var pack = appliedJavaPack(playerId);
+        return pack != null && revision.equals(pack.actionRingPanel());
     }
 
     /**
      * GUIフォント互換版1を含む管理パックの適用が成功しているか確認します。
-     * 古い管理パック、固定URL、未適用・拒否・失敗した接続では専用字形を使いません。
+     * 適用済みパックに対応情報が含まれる間、専用字形を使用できます。
      *
      * @param playerId 閲覧者のUUID
      * @return 対応版の適用が成功済みならtrue
      */
     public boolean hasGuiTheme(UUID playerId) {
-        return hasManagedJavaPack(playerId) && "1".equals(requestedGuiThemes.get(playerId));
+        var pack = appliedJavaPack(playerId);
+        return pack != null && "1".equals(pack.guiTheme());
     }
 
     /**
@@ -465,8 +385,8 @@ public class ResourcePackService {
      */
     public boolean hasGameplaySounds(Player player) {
         UUID viewer = player.getUniqueId();
-        return readyBedrockGameplaySounds.contains(viewer)
-                || (hasManagedJavaPack(viewer) && requestedGameplaySounds.contains(viewer));
+        var pack = appliedJavaPack(viewer);
+        return readyBedrockGameplaySounds.contains(viewer) || (pack != null && pack.hasGameplaySounds());
     }
 
     /**
@@ -477,7 +397,8 @@ public class ResourcePackService {
      */
     public boolean hasJavaCampfireRecovery(Player player) {
         UUID viewer = player.getUniqueId();
-        if (!hasManagedJavaPack(viewer) || !requestedJavaCampfireRecovery.contains(viewer)) {
+        var pack = appliedJavaPack(viewer);
+        if (pack == null || !pack.campfireRecovery()) {
             return false;
         }
         var astPlayer = AstPlayerCache.get(player);
@@ -497,7 +418,8 @@ public class ResourcePackService {
         if (bedrock) {
             return readyBedrockWeaponAttackProjectiles.contains(viewer);
         }
-        return hasManagedJavaPack(viewer) && requestedJavaWeaponAttackProjectiles.contains(viewer);
+        var pack = appliedJavaPack(viewer);
+        return pack != null && pack.weaponAttackProjectiles();
     }
 
     /**
@@ -523,7 +445,8 @@ public class ResourcePackService {
         if (bedrock) {
             return readyBedrockSkillEffects.contains(viewer) ? SkillEffectsClient.BEDROCK : SkillEffectsClient.NONE;
         }
-        return hasManagedJavaPack(viewer) && requestedJavaSkillEffects.contains(viewer)
+        var pack = appliedJavaPack(viewer);
+        return pack != null && pack.skillEffects()
                 ? SkillEffectsClient.JAVA : SkillEffectsClient.NONE;
     }
 
@@ -535,22 +458,26 @@ public class ResourcePackService {
      * @return 対応管理パックの適用成功を受けたJava接続ならtrue
      */
     public boolean hasJavaQuestHud(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaQuestHud.containsKey(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.questHudVersion() >= 2;
     }
 
     /** ガイドとクエストを描けるJava版パックの適用を確認します。 */
     public boolean hasJavaGuideHud(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaQuestHud.getOrDefault(playerId, 0) >= 3;
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.questHudVersion() >= 3;
     }
 
     /** 標準風ドット文字とその字幅に対応するパックの適用を確認します。 */
     public boolean hasJavaPixelQuestHud(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaQuestHud.getOrDefault(playerId, 0) == 4;
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.questHudVersion() == 4;
     }
 
     /** @param playerId 閲覧者UUID @return リングCTを描画できる管理パックの適用成功後のみtrue */
     public boolean hasJavaActionRingCooldownHud(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaActionRingCooldownHud.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.actionRingCooldownHud();
     }
 
     /**
@@ -558,7 +485,8 @@ public class ResourcePackService {
      * @return ドッジ回数HUD互換版2の管理パックを適用したJava接続ならtrue
      */
     public boolean hasJavaDodgeChargesHud(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaDodgeChargesHud.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.dodgeChargesHud();
     }
 
     /**
@@ -582,7 +510,8 @@ public class ResourcePackService {
      * @return 適用済み管理パックの現在地HUD互換版。未適用または未対応の場合は0
      */
     public int javaLocationHudVersion(UUID playerId) {
-        return hasManagedJavaPack(playerId) ? requestedJavaLocationHud.getOrDefault(playerId, 0) : 0;
+        var pack = appliedJavaPack(playerId);
+        return pack == null ? 0 : pack.locationHudVersion();
     }
 
     /**
@@ -590,7 +519,8 @@ public class ResourcePackService {
      * @return 適用済みパックが一人称の新しい釣り竿位置に対応する場合はtrue
      */
     public boolean hasJavaFishingRodTip(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaFishingRodTip.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.fishingRodTip();
     }
 
     /** @param playerId 閲覧者UUID @return 対応パックを登録しログインした統合版接続ならtrue */
@@ -631,7 +561,8 @@ public class ResourcePackService {
      * @return ツールチップの互換版が一致し、適用に成功した場合は true
      */
     public boolean hasJavaItemTooltips(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaItemTooltips.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.itemTooltips();
     }
 
     /**
@@ -645,7 +576,8 @@ public class ResourcePackService {
     }
 
     public boolean hasJavaSkillTooltips(UUID playerId) {
-        return hasJavaItemTooltips(playerId) && requestedJavaSkillTooltips.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.itemTooltips() && pack.skillTooltips();
     }
 
     public boolean hasBedrockSkillTooltips(UUID playerId) {
@@ -668,7 +600,8 @@ public class ResourcePackService {
      * @param revision 接続中に選んだパックの互換性識別子
      */
     public void markBedrockActionRingHudReady(Player player, String revision) {
-        if (player.isOnline()) {
+        if (usesBedrockPack(player.getUniqueId(), player.getName())
+                && plugin.getServer().getPlayer(player.getUniqueId()) == player) {
             bedrockActionRingHudRevisions.put(player.getUniqueId(), revision);
         }
     }
@@ -698,7 +631,8 @@ public class ResourcePackService {
      * @return 対応パックの適用が成功済みならtrue
      */
     public boolean hasJavaProfileHud(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaProfileHud.containsKey(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.profileHud() != null;
     }
 
     /**
@@ -707,8 +641,9 @@ public class ResourcePackService {
      * @return 対応パックの適用が成功済みならtrue
      */
     public boolean hasWideJavaCombatMeter(UUID playerId) {
-        ResourcePackRepository.ProfileHud profileHud = requestedJavaProfileHud.get(playerId);
-        return profileHud != null && profileHud.wideCombatMeter() && hasManagedJavaPack(playerId);
+        var pack = appliedJavaPack(playerId);
+        ResourcePackRepository.ProfileHud profileHud = pack == null ? null : pack.profileHud();
+        return profileHud != null && profileHud.wideCombatMeter();
     }
 
     /**
@@ -717,8 +652,9 @@ public class ResourcePackService {
      * @return 読みやすさ調整版の適用が成功済みならtrue
      */
     public boolean hasReadableJavaHudTypeface(UUID playerId) {
-        ResourcePackRepository.ProfileHud profileHud = requestedJavaProfileHud.get(playerId);
-        return profileHud != null && profileHud.version() >= 3 && hasManagedJavaPack(playerId);
+        var pack = appliedJavaPack(playerId);
+        ResourcePackRepository.ProfileHud profileHud = pack == null ? null : pack.profileHud();
+        return profileHud != null && profileHud.version() >= 3;
     }
 
     /**
@@ -727,8 +663,9 @@ public class ResourcePackService {
      * @return 互換版4の適用が成功済みならtrue
      */
     public boolean hasJavaHudV4(UUID playerId) {
-        ResourcePackRepository.ProfileHud profileHud = requestedJavaProfileHud.get(playerId);
-        return profileHud != null && profileHud.version() >= 4 && hasManagedJavaPack(playerId);
+        var pack = appliedJavaPack(playerId);
+        ResourcePackRepository.ProfileHud profileHud = pack == null ? null : pack.profileHud();
+        return profileHud != null && profileHud.version() >= 4;
     }
 
     /**
@@ -737,8 +674,9 @@ public class ResourcePackService {
      * @return 対応パックの適用が成功済みならtrue
      */
     public boolean hasJavaHudV5(UUID playerId) {
-        ResourcePackRepository.ProfileHud profileHud = requestedJavaProfileHud.get(playerId);
-        return profileHud != null && profileHud.version() >= 5 && hasManagedJavaPack(playerId);
+        var pack = appliedJavaPack(playerId);
+        ResourcePackRepository.ProfileHud profileHud = pack == null ? null : pack.profileHud();
+        return profileHud != null && profileHud.version() >= 5;
     }
 
     /**
@@ -747,8 +685,9 @@ public class ResourcePackService {
      * @return 横長HUD用の対応パックの適用が成功済みならtrue
      */
     public boolean hasJavaHudV6(UUID playerId) {
-        ResourcePackRepository.ProfileHud profileHud = requestedJavaProfileHud.get(playerId);
-        return profileHud != null && profileHud.version() >= 6 && hasManagedJavaPack(playerId);
+        var pack = appliedJavaPack(playerId);
+        ResourcePackRepository.ProfileHud profileHud = pack == null ? null : pack.profileHud();
+        return profileHud != null && profileHud.version() >= 6;
     }
 
     /**
@@ -758,12 +697,14 @@ public class ResourcePackService {
      * @return 対応版の適用が成功済みならtrue
      */
     public boolean hasSunbirdPresentation(UUID playerId) {
-        return loadedSunbirdPresentation.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.sunbirdPresentation();
     }
 
     /** 分割モデルと連続エフェクトを含む管理 Java パックの適用成功を確認します。 */
     public boolean hasSunbirdPresentationV2(UUID playerId) {
-        return loadedSunbirdPresentationV2.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.sunbirdPresentationV2();
     }
 
     /**
@@ -772,12 +713,14 @@ public class ResourcePackService {
      * @return 対応版が適用済みならtrue
      */
     public boolean hasJavaSeleneaPresentation(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedSeleneaPresentation.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.seleneaPresentation();
     }
 
     /** 苔むしたゾンビのモデルを含む管理パックの読み込み成功を確認します。 */
     public boolean hasJavaMossZombiePresentation(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedMossZombiePresentation.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.mossZombiePresentation();
     }
 
     /**
@@ -802,7 +745,8 @@ public class ResourcePackService {
      * @return 不死鳥の本体モデルを含む管理Javaパックの適用に成功した場合はtrue
      */
     public boolean hasJavaArchmagePhoenixPresentation(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaArchmagePhoenixPresentation.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.archmagePhoenixPresentation();
     }
 
     /**
@@ -826,7 +770,8 @@ public class ResourcePackService {
      * @return 天球心臓ニクセロンの本体と技を含む管理Javaパックの適用に成功した場合はtrue
      */
     public boolean hasJavaNyxeronPresentation(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaNyxeronPresentation.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.nyxeronPresentation();
     }
 
     /**
@@ -852,12 +797,14 @@ public class ResourcePackService {
      * @return 対応版が適用済みならtrue
      */
     public boolean hasJavaCombatRewardPlaque(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaCombatRewardPlaque.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.combatRewardPlaque();
     }
 
     /** @param playerId 閲覧者UUID @return 適用済みJavaパックが挑戦演出v1に対応する場合true */
     public boolean hasJavaChallengeCountdown(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaChallengeCountdown.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.challengeCountdown();
     }
 
     /**
@@ -865,7 +812,8 @@ public class ResourcePackService {
      * @return ダンジョン生成演出v1を含む管理パックの適用に成功したJava版接続ならtrue
      */
     public boolean hasJavaDungeonGeneration(UUID playerId) {
-        if (!hasManagedJavaPack(playerId) || !requestedJavaDungeonGeneration.contains(playerId)) return false;
+        var pack = appliedJavaPack(playerId);
+        if (pack == null || !pack.dungeonGeneration()) return false;
         var astPlayer = AstPlayerCache.get(playerId);
         return astPlayer == null || !astPlayer.isBedrock();
     }
@@ -875,7 +823,8 @@ public class ResourcePackService {
      * @return 挑戦開始の組み合わせ表示と関連素材が揃ったJavaパックの適用に成功した場合true
      */
     public boolean hasJavaChallengeEntry(UUID playerId) {
-        return requestedJavaChallengeEntry.contains(playerId) && hasJavaDungeonGeneration(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.challengeEntry() && hasJavaDungeonGeneration(playerId);
     }
 
     /** @param playerId 閲覧者UUID @return 現在の統合版接続が挑戦演出v1に対応する場合true */
@@ -895,8 +844,8 @@ public class ResourcePackService {
      */
     public boolean hasDungeonClearSound(Player player) {
         UUID viewer = player.getUniqueId();
-        return readyBedrockDungeonClearSound.contains(viewer)
-            || (hasManagedJavaPack(viewer) && requestedJavaDungeonClearSound.contains(viewer));
+        var pack = appliedJavaPack(viewer);
+        return readyBedrockDungeonClearSound.contains(viewer) || (pack != null && pack.dungeonClearSound());
     }
 
     /**
@@ -913,7 +862,8 @@ public class ResourcePackService {
      * @return 受付モデル対応を宣言したパックの適用が成功済みならtrue
      */
     public boolean hasJavaReceptionDisplay(UUID playerId) {
-        return hasManagedJavaPack(playerId) && requestedJavaReceptionDisplay.contains(playerId);
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.receptionDisplay();
     }
 
     /**
@@ -978,54 +928,25 @@ public class ResourcePackService {
     /**
      * 退出時に、この接続の取得待ちと適用状態を解除します。
      *
-     * @param playerId 退出した接続のUUID
+     * @param player 退出した接続
      */
-    public void forgetViewer(UUID playerId) {
-        pendingViewers.remove(playerId);
-        loadedManagedJavaPacks.remove(playerId);
-        requestedJavaWornHelmetModels.remove(playerId);
-        readyJavaWornHelmetModels.remove(playerId);
-        requestedActionRingPanels.remove(playerId);
-        requestedGuiThemes.remove(playerId);
-        requestedGameplaySounds.remove(playerId);
+    public void forgetViewer(Player player) {
+        UUID playerId = player.getUniqueId();
+        var applied = appliedJavaPacks.get(playerId);
+        if (applied != null && applied.player() == player) appliedJavaPacks.remove(playerId, applied);
         readyBedrockGameplaySounds.remove(playerId);
         readyBedrockChallengeCountdown.remove(playerId);
         readyBedrockDungeonClearSound.remove(playerId);
-        loadedSunbirdPresentation.remove(playerId);
-        requestedSunbirdPresentation.remove(playerId);
-        requestedSunbirdPresentationV2.remove(playerId);
-        loadedSunbirdPresentationV2.remove(playerId);
-        requestedSeleneaPresentation.remove(playerId);
-        requestedMossZombiePresentation.remove(playerId);
         readyBedrockSeleneaPresentation.remove(playerId);
-        requestedJavaArchmagePhoenixPresentation.remove(playerId);
         readyBedrockArchmagePhoenixPresentation.remove(playerId);
-        requestedJavaNyxeronPresentation.remove(playerId);
         readyBedrockNyxeronPresentation.remove(playerId);
-        requestedJavaItemTooltips.remove(playerId);
         readyBedrockItemTooltips.remove(playerId);
-        requestedJavaSkillTooltips.remove(playerId);
         readyBedrockSkillTooltips.remove(playerId);
-        requestedJavaWeaponAttackProjectiles.remove(playerId);
         readyBedrockWeaponAttackProjectiles.remove(playerId);
-        requestedJavaSkillEffects.remove(playerId);
         readyBedrockSkillEffects.remove(playerId);
-        requestedJavaCombatRewardPlaque.remove(playerId);
-        requestedJavaReceptionDisplay.remove(playerId);
-        requestedJavaChallengeCountdown.remove(playerId);
-        requestedJavaDungeonGeneration.remove(playerId);
-        requestedJavaChallengeEntry.remove(playerId);
-        requestedJavaDungeonClearSound.remove(playerId);
-        requestedJavaCampfireRecovery.remove(playerId);
         readyBedrockCombatRewardPlaque.remove(playerId);
         readyBedrockCombatRewardPlaqueTiming.remove(playerId);
         readyBedrockCombatRewardPlaqueWidth.remove(playerId);
-        requestedJavaProfileHud.remove(playerId);
-        requestedJavaLocationHud.remove(playerId);
-        requestedJavaFishingRodTip.remove(playerId);
-        requestedJavaQuestHud.remove(playerId);
-        requestedJavaActionRingCooldownHud.remove(playerId);
-        requestedJavaDodgeChargesHud.remove(playerId);
         readyBedrockQuestHud.remove(playerId);
         bedrockActionRingHudRevisions.remove(playerId);
     }
@@ -1040,93 +961,4 @@ public class ResourcePackService {
         return BedrockPlayerDetector.isBedrock(playerName, configProperties.getResourcePackBedrockNamePrefixes());
     }
 
-    /** @return 固定URLパックが送信可能ならtrue */
-    private boolean isFixedPackEnabled() {
-        return configProperties.isResourcePackEnabled() && !getPackUrl().isBlank();
-    }
-
-    /**
-     * リソースパック拒否時の通知とログを処理します。
-     *
-     * @param player 拒否したプレイヤー
-     */
-    private void handleDeclined(Player player) {
-        sendPlayerMessage(player, PlayerMsgId.P_5553);
-        Logger.log(LogId.W_5552, player.getName());
-    }
-
-    /**
-     * 設定済みリソースパック URL を返します。
-     *
-     * @return 前後空白を除去した URL
-     */
-    private String getPackUrl() {
-        return configProperties.getResourcePackUrl().trim();
-    }
-
-    /**
-     * リソースパック URL から固定 UUID を生成します。
-     *
-     * @return リソースパック ID
-     */
-    private UUID getPackId() {
-        return UUID.nameUUIDFromBytes(getPackUrl().getBytes(StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Bedrock プレイヤー向けに Java リソースパック要求をスキップすべきか判定します。
-     *
-     * @param player 判定対象プレイヤー
-     * @return スキップ対象なら true
-     */
-    private boolean shouldSkipBedrock(Player player) {
-        return configProperties.isResourcePackSkipBedrock() && isBedrock(player.getName());
-    }
-
-    /**
-     * SHA-1 文字列として妥当か判定します。
-     *
-     * @param value 判定対象文字列
-     * @return 40 文字の 16 進文字列なら true
-     */
-    private static boolean isValidSha1(String value) {
-        if (value.length() != SHA1_LENGTH) {
-            return false;
-        }
-
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            boolean hex = (c >= '0' && c <= '9')
-                    || (c >= 'a' && c <= 'f')
-                    || (c >= 'A' && c <= 'F');
-            if (!hex) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * 空文字列を null に変換します。
-     *
-     * @param value 変換対象文字列
-     * @return trim 後に空なら null、それ以外は trim 済み文字列
-     */
-    private static @Nullable String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /**
-     * プレイヤー向けメッセージ定義を使って通知します。
-     *
-     * @param player 通知対象プレイヤー
-     * @param msgId メッセージ ID
-     */
-    private static void sendPlayerMessage(Player player, PlayerMsgId msgId) {
-        PlayerMessageService.getInstance().send(player, msgId);
-    }
 }

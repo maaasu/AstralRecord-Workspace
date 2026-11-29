@@ -1,15 +1,20 @@
 package io.github.maaasu.astralRecord.feature.resourcepack.event;
 
+import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent;
 import io.github.maaasu.astralRecord.core.event.AbstractEventHandler;
 import io.github.maaasu.astralRecord.feature.resourcepack.service.ResourcePackService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
+import io.papermc.paper.connection.PlayerConfigurationConnection;
+import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
+import io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 
 /**
- * Java Edition プレイヤーの参加時にリソースパック要求を送信するイベントハンドラ。
+ * Java 版の参加前確認と、両版のリソースパック状態の解除を行います。
  */
 public class ResourcePackJoinEventHandler extends AbstractEventHandler {
 
@@ -25,23 +30,57 @@ public class ResourcePackJoinEventHandler extends AbstractEventHandler {
     }
 
     /**
-     * リソースパック機能が有効な場合のみイベントハンドラを登録します。
+     * ワールドへ参加する前に、構成スレッドで Java 版の管理パックを要求します。
      *
-     * @return 有効なら true
+     * @param event 構成イベント
      */
-    @Override
-    public boolean isEnabled() {
-        return resourcePackService.isEnabled();
+    @EventHandler
+    public void onConfigure(AsyncPlayerConnectionConfigureEvent event) {
+        resourcePackService.configureJavaPack(event.getConnection());
     }
 
     /**
-     * プレイヤー参加時にリソースパック要求を送信します。
+     * Paper が構成後の参加を確定する前に、適用結果を確認します。
+     *
+     * @param event 接続検証イベント
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onValidateLogin(PlayerConnectionValidateLoginEvent event) {
+        if (!event.isAllowed() || !(event.getConnection() instanceof PlayerConfigurationConnection connection)) return;
+        var rejection = resourcePackService.javaPackLoginRejection(connection);
+        if (rejection != null) event.kickMessage(rejection);
+    }
+
+    /**
+     * 参加前に確認したパック情報をオンライン接続へ引き継ぎます。
      *
      * @param event プレイヤー参加イベント
      */
-    @EventHandler(priority = EventPriority.NORMAL)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerJoin(PlayerJoinEvent event) {
-        runSafely(() -> resourcePackService.applyTo(event.getPlayer()), LogId.E_5550, event.getPlayer().getName());
+        runSafely(() -> resourcePackService.registerAppliedJavaPack(event.getPlayer()),
+                LogId.E_5550, event.getPlayer().getName());
+    }
+
+    /**
+     * ワールド参加前に閉じた構成接続の状態を破棄します。
+     *
+     * @param event 接続切断イベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onConnectionClose(PlayerConnectionCloseEvent event) {
+        resourcePackService.forgetClosedConfiguration(event.getPlayerUniqueId());
+    }
+
+    /**
+     * プレイ中にパックが失敗・破棄された場合を処理します。
+     *
+     * @param event リソースパックステータスイベント
+     */
+    @EventHandler
+    public void onStatus(PlayerResourcePackStatusEvent event) {
+        runSafely(() -> resourcePackService.handleStatus(event.getPlayer(), event.getID(), event.getStatus()),
+                LogId.E_5550, event.getPlayer().getName());
     }
 
     /**
@@ -51,6 +90,6 @@ public class ResourcePackJoinEventHandler extends AbstractEventHandler {
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
-        resourcePackService.forgetViewer(event.getPlayer().getUniqueId());
+        resourcePackService.forgetViewer(event.getPlayer());
     }
 }
