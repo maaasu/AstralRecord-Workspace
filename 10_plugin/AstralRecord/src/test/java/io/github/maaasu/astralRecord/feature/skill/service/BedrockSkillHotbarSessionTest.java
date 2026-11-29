@@ -57,7 +57,7 @@ class BedrockSkillHotbarSessionTest {
 
     private static Runnable heldSlotPacket(int slot, AtomicInteger selectedSlot, List<Integer> actualChanges) {
         TestPacket original = () -> actualChanges.add(slot);
-        TestPacket wrapped = (TestPacket) BedrockSkillHotbarPacketQueue.routePacket(
+        TestPacket wrapped = (TestPacket) SkillActionRingPacketQueue.routePacket(
             TestPacket.class, original, () -> selectedSlot.set(slot));
         return wrapped::handle;
     }

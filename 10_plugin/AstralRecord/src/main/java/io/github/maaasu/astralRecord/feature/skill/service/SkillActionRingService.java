@@ -68,17 +68,10 @@ public final class SkillActionRingService {
     private static final double OUTLINE_SIZE = RING_RADIUS * 128.0D / 42.0D;
     private static final double OUTLINE_RADIUS = OUTLINE_SIZE * 61.0D / 128.0D;
     private static final double OUTLINE_DEPTH = 0.14D;
-    private static final double SELECTION_DEAD_ZONE_SQUARED = Math.pow(Math.sin(Math.toRadians(4.0D)), 2);
-    private static final double SELECTION_RELEASE_ZONE_SQUARED = Math.pow(Math.sin(Math.toRadians(3.0D)), 2);
     private static final double BEDROCK_HUD_FOCUS_DEGREES = 3.0D;
     private static final double BEDROCK_HUD_RELEASE_DEGREES = 2.0D;
-    private static final double VIEW_FOLLOW_DEAD_ZONE_DEGREES = 30.0D;
-    private static final double VIEW_FOLLOW_MAX_LAG_DEGREES = 40.0D;
-    private static final double VIEW_FOLLOW_DEAD_ZONE_RADIANS = Math.toRadians(VIEW_FOLLOW_DEAD_ZONE_DEGREES);
-    private static final double VIEW_FOLLOW_MAX_LAG_RADIANS = Math.toRadians(VIEW_FOLLOW_MAX_LAG_DEGREES);
     private static final double VIEW_FOLLOW_BLEND = 0.50D;
     private static final double BEDROCK_WORLD_FOLLOW_BLEND = 0.85D;
-    private static final double VIEW_FOLLOW_EPSILON_RADIANS = Math.toRadians(0.05D);
     private static final double COLLISION_SAFETY_MARGIN = 0.06D;
     private static final int COLLISION_REFRESH_INTERVAL_TICKS = 4;
     private static final double ITEM_COLLISION_HALF_SIZE = 0.34D;
@@ -94,10 +87,10 @@ public final class SkillActionRingService {
     private static final double SCALE_RECOVERY_BLEND = 0.35D;
     private static final double BEDROCK_SCALE_RECOVERY_BLEND = 0.60D;
     private static final double SCALE_RECOVERY_EPSILON = 0.005D;
-    private static final double ORIENTATION_EPSILON_SQUARED = 1.0E-6D;
     private static final int TIMER_BAR_LENGTH = ActionRingPanel.TIMER_STEPS;
     private static final int COOLDOWN_BAR_LENGTH = ActionRingPanel.GAUGE_STEPS;
     private static final long UPDATE_INTERVAL_TICKS = 1L;
+    static final long CONFIRMATION_FALLBACK_TICKS = 2L;
     private static final long RING_DISPLAY_LIMIT_TICKS = 100L;
     private static final int BEDROCK_REFRESH_TICKS = 5;
     private static final double SELECTING_BLOCK_BREAK_SPEED = 1024.0D;
@@ -113,7 +106,7 @@ public final class SkillActionRingService {
     private final SkillActionRingHud actionRingHud;
     private final PlayerHudService playerHudService;
     private final Function<AstPlayer, Component> bedrockHotbarHint = this::renderBedrockHotbarHint;
-    private final @Nullable BedrockSkillHotbarPacketQueue bedrockPacketQueue;
+    private final @Nullable SkillActionRingPacketQueue packetQueue;
     private final Map<UUID, RingSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, BedrockSkillHotbarSession> bedrockHotbars = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> lastBedrockClickTicks = new ConcurrentHashMap<>();
@@ -154,7 +147,7 @@ public final class SkillActionRingService {
         this.actionRingDisplay = new SkillActionRingDisplay();
         this.actionRingHud = new SkillActionRingHud(plugin, playerHudService);
         this.playerHudService = playerHudService;
-        this.bedrockPacketQueue = BedrockSkillHotbarPacketQueue.create();
+        this.packetQueue = SkillActionRingPacketQueue.create();
     }
 
     /**
@@ -389,7 +382,7 @@ public final class SkillActionRingService {
     }
 
     /**
-     * 表示中の選択を確定し、次の左クリックで発動できる状態へ遷移します。
+     * 現在の視線で選択を確定し、次の左クリックで発動できる状態へ遷移します。
      *
      * @param astPlayer 対象プレイヤー
      * @return 選択を確定できた場合は {@code true}
@@ -397,14 +390,20 @@ public final class SkillActionRingService {
     public boolean confirmSelected(@NotNull AstPlayer astPlayer) {
         Player player = astPlayer.getBukkit();
         RingSession session = sessions.get(player.getUniqueId());
-        if (session == null) {
+        if (session == null || !player.isOnline() || astPlayer.getAccount().getMode() != AccountMode.PLAYER) {
             return false;
         }
-        if (!hasUsableMainHandWeapon(astPlayer)) {
+        if (!hasUsableMainHandWeapon(astPlayer) || session.hasConfirmedSelection()) {
             GuiSound.DENY.play(player);
             return false;
         }
-        if (session.hasConfirmedSelection() || !session.canActivateSelected()) {
+        if (session.hud != null && !session.hud.interrupted()) {
+            session.refreshSelection(player.getEyeLocation(), false);
+        }
+        if (!session.canActivateSelected()) {
+            if (session.hud != null) {
+                session.renderHud();
+            }
             GuiSound.DENY.play(player);
             return false;
         }
@@ -414,28 +413,107 @@ public final class SkillActionRingService {
     }
 
     /**
-     * Java 版のリングを確定し、確定済みの場合は発動して閉じます。
+     * 左クリックを受けたリングに確定または発動を結び付けます。
+     * 空振りの入力補完などで実行が遅れても、別のリングや後から確定した枠を発動しません。
      *
      * @param astPlayer 対象プレイヤー
+     * @return 入力仲裁で選ばれた場合に実行する操作
      */
-    public void activateSelected(@NotNull AstPlayer astPlayer) {
+    public @NotNull Runnable selectionClick(@NotNull AstPlayer astPlayer) {
         Player player = astPlayer.getBukkit();
         RingSession session = sessions.get(player.getUniqueId());
         if (session == null) {
-            return;
+            return () -> { };
         }
+        long observedClientTicks = session.clientTicks;
+        if (session.hasConfirmedSelection()) {
+            return () -> activateConfirmed(astPlayer, session);
+        }
+        return () -> requestConfirmation(astPlayer, session, observedClientTicks);
+    }
 
-        if (!hasUsableMainHandWeapon(astPlayer)) {
-            GuiSound.DENY.play(player);
-            return;
+    /**
+     * クライアントの同じ tick でクリックの後に送られる視線を受け取ってから確定します。
+     *
+     * @param player 終端パケットを送ったプレイヤー
+     */
+    public void onClientTickEnd(@NotNull Player player) {
+        RingSession session = sessions.get(player.getUniqueId());
+        if (session != null && session.hud != null && !session.hasConfirmedSelection()) {
+            session.clientTicks++;
+            finishConfirmation(player, session, session.pendingConfirmation);
         }
-        if (!session.canActivateSelected()) {
-            GuiSound.DENY.play(player);
-            return;
-        }
+    }
 
-        if (!session.hasConfirmedSelection()) {
+    /**
+     * 長押しを開始したリングが Java 版の固定 HUD を使うかを返します。
+     *
+     * @param player 長押しを開始したプレイヤー
+     * @return 固定 HUD が表示中の場合は true
+     */
+    boolean usesFixedHud(@NotNull Player player) {
+        RingSession session = sessions.get(player.getUniqueId());
+        return session != null && session.hud != null;
+    }
+
+    /**
+     * 長押しの解除を、視線パケットと同じ受信順で扱います。
+     *
+     * @param player 解除入力元のプレイヤー
+     * @param packet 受信した解除パケット
+     * @param observeRelease サーバースレッド上で解除を記録する処理
+     * @return 受信パケット列へ移せた場合は true
+     */
+    boolean queueHoldRelease(@NotNull Player player, @NotNull PacketContainer packet, @NotNull Runnable observeRelease) {
+        if (packetQueue == null) {
+            return false;
+        }
+        try {
+            packetQueue.enqueue(player, packet.getHandle(), observeRelease);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            // 受信パケット列を使えない環境では、呼び出し元がサーバー tick で解除を処理します。
+            return false;
+        }
+    }
+
+    /** 終端待ちの確定を登録し、既に終端を受けた空振り補完や非対応クライアントにも対応します。 */
+    private void requestConfirmation(@NotNull AstPlayer astPlayer, @NotNull RingSession session, long observedClientTicks) {
+        Player player = astPlayer.getBukkit();
+        if (sessions.get(player.getUniqueId()) != session || session.hasConfirmedSelection()
+            || session.pendingConfirmation != null) {
+            return;
+        }
+        if (session.hud == null || session.clientTicks != observedClientTicks) {
             confirmSelected(astPlayer);
+            return;
+        }
+        Runnable confirmation = () -> confirmSelected(astPlayer);
+        session.pendingConfirmation = confirmation;
+        plugin.getServer().getScheduler().runTaskLater(plugin,
+            () -> finishConfirmation(player, session, confirmation), CONFIRMATION_FALLBACK_TICKS);
+    }
+
+    /** 終端受信またはタイムアウトの早い方で、同じリングに残る確定操作を一度だけ実行します。 */
+    private void finishConfirmation(@NotNull Player player, @NotNull RingSession session, @Nullable Runnable confirmation) {
+        if (confirmation == null || session.pendingConfirmation != confirmation
+            || sessions.get(player.getUniqueId()) != session) {
+            return;
+        }
+        session.pendingConfirmation = null;
+        if (player.isOnline()) {
+            confirmation.run();
+        }
+    }
+
+    /** 確定時に固定した枠を発動してリングを閉じます。 */
+    private void activateConfirmed(@NotNull AstPlayer astPlayer, @NotNull RingSession session) {
+        Player player = astPlayer.getBukkit();
+        if (sessions.get(player.getUniqueId()) != session || !session.hasConfirmedSelection()) {
+            return;
+        }
+        if (!hasUsableMainHandWeapon(astPlayer) || !session.canActivateSelected()) {
+            GuiSound.DENY.play(player);
             return;
         }
 
@@ -443,7 +521,7 @@ public final class SkillActionRingService {
             return;
         }
         SlotView selectedSlot = session.selectedSlot();
-        int selectedPosition = session.selectedIndex + 1;
+        int selectedPosition = session.confirmedIndex + 1;
         int slotCount = session.slots.size();
         destroySession(player, session, false);
         castSlot(astPlayer, selectedSlot == null ? null : selectedSlot.skillId(), selectedPosition, slotCount);
@@ -480,7 +558,7 @@ public final class SkillActionRingService {
     public boolean queueBedrockHotbarSlot(@NotNull Player player, @NotNull PacketContainer packet) {
         UUID playerId = player.getUniqueId();
         BedrockSkillHotbarSession session = bedrockHotbars.get(playerId);
-        if (session == null || bedrockPacketQueue == null) {
+        if (session == null || packetQueue == null) {
             return false;
         }
         Integer slot = packet.getIntegers().readSafely(0);
@@ -491,7 +569,7 @@ public final class SkillActionRingService {
             return true;
         }
         try {
-            bedrockPacketQueue.enqueue(player, packet.getHandle(), () -> {
+            packetQueue.enqueue(player, packet.getHandle(), () -> {
                 try {
                     // 終了済み画面への選択入力も通常の持ち替えへ流しません。
                     if (bedrockHotbars.get(playerId) == session && !session.hasInvalidSlotInput()
@@ -566,7 +644,7 @@ public final class SkillActionRingService {
             || !player.isOnline() || player.isDead() || !hasUsableMainHandWeapon(astPlayer)) {
             return;
         }
-        if (bedrockPacketQueue == null) {
+        if (packetQueue == null) {
             PlayerMessageService.getInstance().send(player, PlayerMsgId.P_5893);
             return;
         }
@@ -1395,9 +1473,7 @@ public final class SkillActionRingService {
     }
 
     private static final class RingSession {
-        private Vector normal;
-        private Vector right;
-        private Vector up;
+        private ActionRingAim aim;
         private final List<SlotView> slots;
         private final List<ItemStack> iconItemStacks;
         private final long spriteIds;
@@ -1432,6 +1508,9 @@ public final class SkillActionRingService {
         private Vector collisionUp;
         private int ticksSinceCollisionCheck;
         private int focusedIndex = -1;
+        private @Nullable Vector followedDirection;
+        private long clientTicks;
+        private @Nullable Runnable pendingConfirmation;
         private double bedrockHudYaw;
         private double bedrockHudPitch;
         private int selectedIndex = -1;
@@ -1446,9 +1525,7 @@ public final class SkillActionRingService {
         private PlayerMsgId selectionInstruction = PlayerMsgId.P_5854;
 
         private RingSession(
-            @NotNull Vector normal,
-            @NotNull Vector right,
-            @NotNull Vector up,
+            @NotNull ActionRingAim aim,
             @NotNull List<SlotView> slots,
             @NotNull Player viewer,
             @NotNull SkillActionRingDisplay actionRingDisplay,
@@ -1462,9 +1539,7 @@ public final class SkillActionRingService {
             AttributeInstance blockBreakSpeedAttribute,
             Double originalBlockBreakSpeed
         ) {
-            this.normal = normal.clone();
-            this.right = right.clone();
-            this.up = up.clone();
+            this.aim = aim;
             this.slots = slots;
             this.iconItemStacks = new ArrayList<>(slots.size());
             this.spriteIds = packSprites(slots);
@@ -1495,20 +1570,10 @@ public final class SkillActionRingService {
             @NotNull PlayerMsgId selectionInstruction
         ) {
             Location eye = player.getEyeLocation();
-            Vector normal = eye.getDirection().normalize();
-            Vector right = normal.clone().crossProduct(new Vector(0.0D, 1.0D, 0.0D));
-            if (right.lengthSquared() < 1.0E-6D) {
-                right = new Vector(1.0D, 0.0D, 0.0D);
-            } else {
-                right.normalize();
-            }
-            Vector up = right.clone().crossProduct(normal).normalize();
             AttributeInstance blockBreakSpeed = player.getAttribute(Attribute.BLOCK_BREAK_SPEED);
             Double originalBlockBreakSpeed = blockBreakSpeed == null ? null : blockBreakSpeed.getBaseValue();
             RingSession session = new RingSession(
-                normal,
-                right,
-                up,
+                ActionRingAim.from(eye.getDirection()),
                 slots,
                 player,
                 actionRingDisplay,
@@ -1651,9 +1716,6 @@ public final class SkillActionRingService {
                 }
             } else if (hud.interrupted()) {
                 return false;
-            } else if (!bedrock) {
-                // Java 版は視線の基準だけを更新し、HUD にワールド位置や衝突補正を適用しません。
-                updateOrientation(player.getEyeLocation().getDirection());
             }
             phaseElapsedTicks++;
             if (selectionExpired()) {
@@ -1661,17 +1723,7 @@ public final class SkillActionRingService {
                 return false;
             }
             if (phase == RingPhase.SELECTING) {
-                refreshSlotAvailability();
-                int nextFocus = resolveFocusedIndex(player);
-                focusPulse = nextFocus == focusedIndex ? Math.min(3, focusPulse + animationStep()) : 0;
-                focusedIndex = nextFocus;
-                int nextSelectedIndex = focusedIndex >= 0 && slots.get(focusedIndex).selectable() ? focusedIndex : -1;
-                if (nextSelectedIndex != selectedIndex) {
-                    selectedIndex = nextSelectedIndex;
-                    if (selectedIndex >= 0) {
-                        GuiSound.RING_SWITCH.play(player);
-                    }
-                }
+                refreshSelection(player.getEyeLocation(), true);
             }
 
             if (hud != null) {
@@ -1685,16 +1737,16 @@ public final class SkillActionRingService {
             }
             boolean layoutChanged = renderedCenter == null
                 || !renderedCenter.equals(center)
-                || !renderedNormal.equals(normal)
-                || !renderedRight.equals(right)
-                || !renderedUp.equals(up)
+                || !renderedNormal.equals(aim.normal())
+                || !renderedRight.equals(aim.right())
+                || !renderedUp.equals(aim.up())
                 || Double.compare(renderedScale, layoutScale) != 0
                 || phase == RingPhase.WAITING_CAST && phaseElapsedTicks == 1;
             if (layoutChanged) {
                 renderedCenter = center.clone();
-                renderedNormal = normal.clone();
-                renderedRight = right.clone();
-                renderedUp = up.clone();
+                renderedNormal = aim.normal().clone();
+                renderedRight = aim.right().clone();
+                renderedUp = aim.up().clone();
                 renderedScale = layoutScale;
             }
             updateOutline(center, layoutChanged);
@@ -1872,29 +1924,30 @@ public final class SkillActionRingService {
          */
         private @NotNull Location updateLayout(@NotNull Player player) {
             Location eye = player.getEyeLocation();
-            updateOrientation(eye.getDirection());
+            double blend = bedrock ? BEDROCK_WORLD_FOLLOW_BLEND : VIEW_FOLLOW_BLEND;
+            aim = aim.follow(eye.getDirection(), blend);
             eye.setYaw(0);
             eye.setPitch(0);
             if (++ticksSinceCollisionCheck >= COLLISION_REFRESH_INTERVAL_TICKS
                 || collisionEye == null
                 || !collisionEye.equals(eye)
-                || !collisionNormal.equals(normal)
-                || !collisionRight.equals(right)
-                || !collisionUp.equals(up)) {
+                || !collisionNormal.equals(aim.normal())
+                || !collisionRight.equals(aim.right())
+                || !collisionUp.equals(aim.up())) {
                 collisionScale = resolveLayoutScale(eye);
                 if (collisionEye == null) {
                     layoutScale = collisionScale;
                 }
                 collisionEye = eye.clone();
-                collisionNormal = normal.clone();
-                collisionRight = right.clone();
-                collisionUp = up.clone();
+                collisionNormal = aim.normal().clone();
+                collisionRight = aim.right().clone();
+                collisionUp = aim.up().clone();
                 ticksSinceCollisionCheck = 0;
             }
             // 手前への退避はすぐ反映し、障害物が外れたときだけ段階的に戻します。
             double recovery = collisionScale - layoutScale;
-            double blend = bedrock ? BEDROCK_SCALE_RECOVERY_BLEND : SCALE_RECOVERY_BLEND;
-            layoutScale = recovery <= SCALE_RECOVERY_EPSILON ? collisionScale : layoutScale + recovery * blend;
+            double recoveryBlend = bedrock ? BEDROCK_SCALE_RECOVERY_BLEND : SCALE_RECOVERY_BLEND;
+            layoutScale = recovery <= SCALE_RECOVERY_EPSILON ? collisionScale : layoutScale + recovery * recoveryBlend;
             return currentCenter(eye);
         }
 
@@ -1917,76 +1970,7 @@ public final class SkillActionRingService {
          * @return リング中心
          */
         private @NotNull Location currentCenter(@NotNull Location eye) {
-            return eye.clone().add(normal.clone().multiply(RING_DISTANCE * layoutScale));
-        }
-
-        /**
-         * 選択に必要な視線移動を残しつつ、超過した視線回転だけリングの向きへ反映します。
-         *
-         * @param direction 現在の視線方向
-         */
-        private void updateOrientation(@NotNull Vector direction) {
-            if (direction.lengthSquared() < ORIENTATION_EPSILON_SQUARED) {
-                return;
-            }
-            Vector view = direction.clone().normalize();
-            double dot = Math.clamp(normal.dot(view), -1.0D, 1.0D);
-            double angle = Math.acos(dot);
-            double excess = angle - VIEW_FOLLOW_DEAD_ZONE_RADIANS;
-            if (excess <= VIEW_FOLLOW_EPSILON_RADIANS) {
-                return;
-            }
-
-            Vector axis = normal.clone().crossProduct(view);
-            if (axis.lengthSquared() < ORIENTATION_EPSILON_SQUARED) {
-                axis = fallbackRotationAxis();
-            } else {
-                axis.normalize();
-            }
-            // 統合版のワールド表示ではモデルの追従に遅れを重ねないよう、基準の追従を速めます。
-            double blend = bedrock && hud == null ? BEDROCK_WORLD_FOLLOW_BLEND : VIEW_FOLLOW_BLEND;
-            double rotation = Math.max(excess * blend, angle - VIEW_FOLLOW_MAX_LAG_RADIANS);
-            normal = rotateAroundAxis(normal, axis, rotation).normalize();
-            right = rotateAroundAxis(right, axis, rotation);
-            right.subtract(normal.clone().multiply(right.dot(normal)));
-            if (right.lengthSquared() < ORIENTATION_EPSILON_SQUARED) {
-                right = fallbackRotationAxis();
-            } else {
-                right.normalize();
-            }
-            up = right.clone().crossProduct(normal).normalize();
-        }
-
-        /**
-         * 反対向きなど、視線との外積から回転軸を作れない場合の直交軸を返します。
-         *
-         * @return 現在のリング法線に直交する単位ベクトル
-         */
-        private @NotNull Vector fallbackRotationAxis() {
-            Vector axis = right.clone().subtract(normal.clone().multiply(right.dot(normal)));
-            if (axis.lengthSquared() < ORIENTATION_EPSILON_SQUARED) {
-                axis = normal.clone().crossProduct(new Vector(0.0D, 1.0D, 0.0D));
-            }
-            if (axis.lengthSquared() < ORIENTATION_EPSILON_SQUARED) {
-                axis = normal.clone().crossProduct(new Vector(1.0D, 0.0D, 0.0D));
-            }
-            return axis.normalize();
-        }
-
-        /**
-         * Rodrigues の回転公式でベクトルを指定軸の周囲に回転します。
-         *
-         * @param vector 回転するベクトル
-         * @param axis 正規化済みの回転軸
-         * @param radians 回転角（ラジアン）
-         * @return 回転後のベクトル
-         */
-        private @NotNull Vector rotateAroundAxis(@NotNull Vector vector, @NotNull Vector axis, double radians) {
-            double cos = Math.cos(radians);
-            double sin = Math.sin(radians);
-            return vector.clone().multiply(cos)
-                .add(axis.clone().crossProduct(vector).multiply(sin))
-                .add(axis.clone().multiply(axis.dot(vector) * (1.0D - cos)));
+            return eye.clone().add(aim.normal().clone().multiply(RING_DISTANCE * layoutScale));
         }
 
         /**
@@ -2002,16 +1986,16 @@ public final class SkillActionRingService {
             if (eye.getWorld() == null) {
                 return 0.0D;
             }
-            double scale = collisionFreeScale(eye, normal.clone().multiply(RING_DISTANCE), 1.0D);
-            Vector outlineCenter = normal.clone().multiply(RING_DISTANCE + OUTLINE_DEPTH);
+            double scale = collisionFreeScale(eye, aim.normal().clone().multiply(RING_DISTANCE), 1.0D);
+            Vector outlineCenter = aim.normal().clone().multiply(RING_DISTANCE + OUTLINE_DEPTH);
             for (int index = 0; index < COLLISION_PERIMETER_SAMPLES; index++) {
                 double angle = ((Math.PI * 2.0D) / COLLISION_PERIMETER_SAMPLES) * index;
                 Vector offset = outlineCenter.clone()
-                    .add(up.clone().multiply(Math.cos(angle) * OUTLINE_RADIUS))
-                    .add(right.clone().multiply(Math.sin(angle) * OUTLINE_RADIUS));
+                    .add(aim.up().clone().multiply(Math.cos(angle) * OUTLINE_RADIUS))
+                    .add(aim.right().clone().multiply(Math.sin(angle) * OUTLINE_RADIUS));
                 scale = collisionFreeScale(eye, offset, scale);
             }
-            Vector centerOffset = normal.clone().multiply(RING_DISTANCE);
+            Vector centerOffset = aim.normal().clone().multiply(RING_DISTANCE);
             if (phase == RingPhase.WAITING_CAST) {
                 scale = collisionFreeBoxScale(eye, centerOffset, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, scale);
             } else {
@@ -2020,16 +2004,16 @@ public final class SkillActionRingService {
                     scale = collisionFreeBoxScale(eye, iconOffset, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, scale);
                 }
                 if (!javaPanel) {
-                    Vector timerPosition = centerOffset.clone().subtract(up.clone().multiply(0.30D));
+                    Vector timerPosition = centerOffset.clone().subtract(aim.up().clone().multiply(0.30D));
                     scale = collisionFreeBoxScale(eye, timerPosition, TEXT_COLLISION_HALF_WIDTH, TEXT_COLLISION_HALF_HEIGHT, 0.02D, scale);
                 }
             }
             if (!bedrock || phase == RingPhase.SELECTING) {
-                Vector labelPosition = centerOffset.clone().add(up.clone().multiply(detailLabelOffset()));
+                Vector labelPosition = centerOffset.clone().add(aim.up().clone().multiply(detailLabelOffset()));
                 double halfWidth = bedrock ? BEDROCK_STATUS_COLLISION_HALF_WIDTH : TEXT_COLLISION_HALF_WIDTH;
                 scale = collisionFreeBoxScale(eye, labelPosition, halfWidth, TEXT_COLLISION_HALF_HEIGHT, 0.02D, scale);
             }
-            Vector instructionPosition = centerOffset.clone().add(up.clone().multiply(instructionOffset()));
+            Vector instructionPosition = centerOffset.clone().add(aim.up().clone().multiply(instructionOffset()));
             return collisionFreeBoxScale(
                 eye,
                 instructionPosition,
@@ -2064,9 +2048,9 @@ public final class SkillActionRingService {
                 for (int verticalSign : new int[]{-1, 1}) {
                     for (int depthSign : new int[]{-1, 1}) {
                         Vector corner = center.clone()
-                            .add(right.clone().multiply(horizontalHalfWidth * horizontalSign))
-                            .add(up.clone().multiply(verticalHalfHeight * verticalSign))
-                            .add(normal.clone().multiply(depthHalfWidth * depthSign));
+                            .add(aim.right().clone().multiply(horizontalHalfWidth * horizontalSign))
+                            .add(aim.up().clone().multiply(verticalHalfHeight * verticalSign))
+                            .add(aim.normal().clone().multiply(depthHalfWidth * depthSign));
                         scale = collisionFreeScale(eye, corner, scale);
                     }
                 }
@@ -2084,7 +2068,7 @@ public final class SkillActionRingService {
          */
         private double collisionFreeScale(@NotNull Location eye, @NotNull Vector offset, double currentScale) {
             double length = offset.length();
-            if (currentScale <= 0.0D || length < ORIENTATION_EPSILON_SQUARED) {
+            if (currentScale <= 0.0D || length < ActionRingAim.ORIENTATION_EPSILON_SQUARED) {
                 return Math.max(0.0D, currentScale);
             }
             RayTraceResult hit = eye.getWorld().rayTraceBlocks(
@@ -2103,18 +2087,45 @@ public final class SkillActionRingService {
             return Math.min(currentScale, Math.max(0.0D, (hitDistance - COLLISION_SAFETY_MARGIN) / length));
         }
 
-        private int resolveFocusedIndex(@NotNull Player player) {
-            Location eye = player.getEyeLocation();
+        /**
+         * 最新視線で強調枠と発動可能な枠を更新します。視線基準の継続追従と演出時間は定期更新で進めます。
+         *
+         * @param eye 選択を評価する視線
+         * @param periodic 定期更新で枠の切り替え音と演出を進める場合は true
+         */
+        private void refreshSelection(@NotNull Location eye, boolean periodic) {
+            refreshSlotAvailability();
+            int nextFocus = resolveFocusedIndex(eye, periodic);
+            if (nextFocus != focusedIndex) {
+                focusPulse = 0;
+            } else if (periodic) {
+                focusPulse = Math.min(3, focusPulse + animationStep());
+            }
+            focusedIndex = nextFocus;
+            int nextSelectedIndex = focusedIndex >= 0 && slots.get(focusedIndex).selectable() ? focusedIndex : -1;
+            if (nextSelectedIndex != selectedIndex) {
+                selectedIndex = nextSelectedIndex;
+                if (periodic && selectedIndex >= 0) {
+                    GuiSound.RING_SWITCH.play(viewer);
+                }
+            }
+        }
+
+        /** Java 版の確定時は追従後の視点基準を試算し、次の定期更新まで基準を保持します。 */
+        private int resolveFocusedIndex(@NotNull Location eye, boolean periodic) {
             if (bedrock && hud != null) {
                 return resolveBedrockHudFocus(eye);
             }
-            Vector view = eye.getDirection().normalize();
-            Vector projected = view.subtract(normal.clone().multiply(view.dot(normal)));
-            double deadZone = focusedIndex >= 0 ? SELECTION_RELEASE_ZONE_SQUARED : SELECTION_DEAD_ZONE_SQUARED;
-            if (projected.lengthSquared() < deadZone) {
-                return -1;
+            Vector direction = eye.getDirection();
+            if (hud == null || (!periodic && direction.equals(followedDirection))) {
+                return aim.focus(direction, slots.size(), focusedIndex);
             }
-            return ActionRingLayout.focus(Math.atan2(projected.dot(right), projected.dot(up)), slots.size(), focusedIndex);
+            ActionRingAim currentAim = aim.follow(direction, VIEW_FOLLOW_BLEND);
+            if (periodic) {
+                aim = currentAim;
+                followedDirection = direction;
+            }
+            return currentAim.focus(direction, slots.size(), focusedIndex);
         }
 
         /** 固定 HUD では上下を大きく向いても、水平入力を枠の選択に使います。 */
@@ -2122,9 +2133,9 @@ public final class SkillActionRingService {
             double horizontal = Math.IEEEremainder(eye.getYaw() - bedrockHudYaw, 360.0D);
             double vertical = bedrockHudPitch - eye.getPitch();
             double distance = Math.hypot(horizontal, vertical);
-            double excess = distance - VIEW_FOLLOW_DEAD_ZONE_DEGREES;
+            double excess = distance - ActionRingAim.FOLLOW_DEAD_ZONE_DEGREES;
             if (excess > 0.0D) {
-                double shift = Math.max(excess * VIEW_FOLLOW_BLEND, distance - VIEW_FOLLOW_MAX_LAG_DEGREES);
+                double shift = Math.max(excess * VIEW_FOLLOW_BLEND, distance - ActionRingAim.FOLLOW_MAX_LAG_DEGREES);
                 bedrockHudYaw = Math.IEEEremainder(bedrockHudYaw + horizontal * shift / distance, 360.0D);
                 bedrockHudPitch -= vertical * shift / distance;
             }
@@ -2135,8 +2146,8 @@ public final class SkillActionRingService {
 
         private @NotNull Vector slotOffset(int index) {
             double angle = ActionRingLayout.angle(index, slots.size());
-            return up.clone().multiply(Math.cos(angle) * RING_RADIUS)
-                .add(right.clone().multiply(Math.sin(angle) * RING_RADIUS));
+            return aim.up().clone().multiply(Math.cos(angle) * RING_RADIUS)
+                .add(aim.right().clone().multiply(Math.sin(angle) * RING_RADIUS));
         }
 
         /**
@@ -2154,7 +2165,7 @@ public final class SkillActionRingService {
         }
 
         private Location detailLabelLocation(Location center) {
-            return center.clone().add(up.clone().multiply(detailLabelOffset() * layoutScale));
+            return center.clone().add(aim.up().clone().multiply(detailLabelOffset() * layoutScale));
         }
 
         private double detailLabelOffset() {
@@ -2168,7 +2179,7 @@ public final class SkillActionRingService {
          * @return 残り時間ラベルの表示位置
          */
         private @NotNull Location timerLocation(@NotNull Location center) {
-            return center.clone().subtract(up.clone().multiply(0.30D * layoutScale));
+            return center.clone().subtract(aim.up().clone().multiply(0.30D * layoutScale));
         }
 
         /**
@@ -2178,7 +2189,7 @@ public final class SkillActionRingService {
          * @return 案内ラベルの表示位置
          */
         private @NotNull Location instructionLocation(@NotNull Location center) {
-            return center.clone().add(up.clone().multiply(instructionOffset() * layoutScale));
+            return center.clone().add(aim.up().clone().multiply(instructionOffset() * layoutScale));
         }
 
         private double instructionOffset() {
@@ -2263,8 +2274,8 @@ public final class SkillActionRingService {
             int selected = selectedIndex + 1;
             boolean panelChanged = (bedrock || javaPanel) && gauges != renderedGauges;
             if (layoutChanged || selected != renderedSelection || dimmedSlots != renderedDimmedSlots || panelChanged) {
-                Location location = center.clone().add(normal.clone().multiply(OUTLINE_DEPTH * layoutScale));
-                outline.update(viewer, location, normal, right, up, (float) (OUTLINE_SIZE * layoutScale),
+                Location location = center.clone().add(aim.normal().clone().multiply(OUTLINE_DEPTH * layoutScale));
+                outline.update(viewer, location, aim.normal(), aim.right(), aim.up(), (float) (OUTLINE_SIZE * layoutScale),
                     selected, dimmedSlots, new ActionRingPanel(spriteIds, gauges));
                 renderedSelection = selected;
                 renderedDimmedSlots = dimmedSlots;
@@ -2275,8 +2286,8 @@ public final class SkillActionRingService {
         private Location fallbackRimLocation(Location center, int index) {
             double angle = ActionRingLayout.angle(index, slots.size());
             return center.clone()
-                .add(up.clone().multiply(Math.cos(angle) * OUTLINE_RADIUS * layoutScale))
-                .add(right.clone().multiply(Math.sin(angle) * OUTLINE_RADIUS * layoutScale));
+                .add(aim.up().clone().multiply(Math.cos(angle) * OUTLINE_RADIUS * layoutScale))
+                .add(aim.right().clone().multiply(Math.sin(angle) * OUTLINE_RADIUS * layoutScale));
         }
 
         /**

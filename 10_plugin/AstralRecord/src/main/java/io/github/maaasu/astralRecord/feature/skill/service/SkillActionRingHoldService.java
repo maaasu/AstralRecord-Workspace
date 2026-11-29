@@ -15,6 +15,7 @@ import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.playersetting.service.PlayerSettingService;
+import io.papermc.paper.event.packet.ClientTickEndEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -111,10 +112,10 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
         }
 
         HoldSession session = new HoldSession(
-            UUID.randomUUID().toString(),
             heldSlot,
             itemId,
-            ItemStackFactory.getEquipmentInstanceId(heldItem)
+            ItemStackFactory.getEquipmentInstanceId(heldItem),
+            actionRingService.usesFixedHud(player)
         );
         if (sessions.putIfAbsent(playerId, session) != null) {
             actionRingService.close(player);
@@ -214,6 +215,21 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
         cancelAndClose(event.getPlayer());
     }
 
+    /**
+     * 解除に続くクライアント tick の終端をサーバーの処理順で照合します。
+     *
+     * @param event クライアント tick の終端イベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClientTickEnd(@NotNull ClientTickEndEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        HoldSession session = sessions.get(playerId);
+        if (session != null && session.awaitingClientTickEnd) {
+            completeRelease(playerId, session);
+        }
+    }
+
+    /** 解除パケットを消費し、固定 HUD ではサーバーの受信順で終端待ちを開始します。 */
     private void registerReleaseListener() {
         if (releaseListener != null) {
             return;
@@ -231,7 +247,8 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
                         != EnumWrappers.PlayerDigType.RELEASE_USE_ITEM) {
                     return;
                 }
-                UUID playerId = event.getPlayer().getUniqueId();
+                Player player = event.getPlayer();
+                UUID playerId = player.getUniqueId();
                 if (!playerSettingService.isActionRingHoldSelectEnabled(playerId)) {
                     return;
                 }
@@ -242,14 +259,33 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
 
                 // クライアント専用トライデントの解除を通常の Paper 使用処理へ渡さず、選択確定に振り替えます。
                 event.setCancelled(true);
-                if (session.markReleaseRequested()) {
-                    plugin.getServer().getScheduler().runTask(plugin, () -> completeRelease(playerId, session.token()));
+                if (!session.markReleaseRequested()) {
+                    return;
+                }
+                Runnable complete = () -> completeRelease(playerId, session);
+                if (!session.fixedHud) {
+                    plugin.getServer().getScheduler().runTask(plugin, complete);
+                    return;
+                }
+                if (!actionRingService.queueHoldRelease(player, event.getPacket(), () -> {
+                    if (sessions.get(playerId) == session) {
+                        session.awaitingClientTickEnd = true;
+                        scheduleReleaseFallback(complete);
+                    }
+                })) {
+                    scheduleReleaseFallback(complete);
                 }
             }
         };
         protocolManager.addPacketListener(releaseListener);
     }
 
+    /** 終端が来ない場合に備え、同じ解除入力の処理を短時間だけ後へ予約します。 */
+    private void scheduleReleaseFallback(@NotNull Runnable complete) {
+        plugin.getServer().getScheduler().runTaskLater(plugin, complete, SkillActionRingService.CONFIRMATION_FALLBACK_TICKS);
+    }
+
+    /** 解除入力のパケット監視を解除します。 */
     private void unregisterReleaseListener() {
         if (releaseListener == null) {
             return;
@@ -263,9 +299,9 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
         }
     }
 
-    private void completeRelease(@NotNull UUID playerId, @NotNull String token) {
-        HoldSession session = sessions.get(playerId);
-        if (session == null || !session.token().equals(token) || !sessions.remove(playerId, session)) {
+    /** 同じ長押しセッションの解除を一度だけ確定します。 */
+    private void completeRelease(@NotNull UUID playerId, @NotNull HoldSession session) {
+        if (!sessions.remove(playerId, session)) {
             return;
         }
         Player player = plugin.getServer().getPlayer(playerId);
@@ -290,28 +326,26 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
     }
 
     private static final class HoldSession {
-        private final String token;
         private final int heldSlot;
         private final String itemId;
         private final String equipmentInstanceId;
+        private final boolean fixedHud;
         private boolean releaseRequested;
+        private boolean awaitingClientTickEnd;
 
         private HoldSession(
-            @NotNull String token,
             int heldSlot,
             @NotNull String itemId,
-            @Nullable String equipmentInstanceId
+            @Nullable String equipmentInstanceId,
+            boolean fixedHud
         ) {
-            this.token = token;
             this.heldSlot = heldSlot;
             this.itemId = itemId;
             this.equipmentInstanceId = equipmentInstanceId;
+            this.fixedHud = fixedHud;
         }
 
-        private @NotNull String token() {
-            return token;
-        }
-
+        /** 最初の解除入力だけを受け付けます。 */
         private synchronized boolean markReleaseRequested() {
             if (releaseRequested) {
                 return false;
