@@ -165,7 +165,8 @@ describe('AI proposal pages and selected proposal reveal', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('一時失敗')
     expect(reveal()).toBeDisabled()
     vi.mocked(spawnerPlanningApi.plan).mockResolvedValue(createPlan(1))
-    fireEvent.click(screen.getByRole('button', { name: '地図を再読込' }))
+    fireEvent.click(screen.getByText('地図の追加・更新', { selector: 'summary' }))
+    fireEvent.click(screen.getByRole('button', { name: '既存の地図を再読込' }))
     await waitFor(() => expect(rows()).toHaveLength(1))
     expect(screen.getByText('1–1 / 1 件 · 1 / 1 ページ')).toBeInTheDocument()
     expect(reveal()).toBeDisabled()
@@ -183,5 +184,46 @@ describe('AI proposal pages and selected proposal reveal', () => {
     expect(screen.getByLabelText('X')).toHaveValue('-')
     expect(worldPlacementApi.read).toHaveBeenCalledTimes(1)
     expect(worldPlacementApi.save).not.toHaveBeenCalled()
+  })
+
+  it('上部ボタンは未保存の入力を確認し、配置とカタログを地図や既存の配置案を保ったまま再取得する', async () => {
+    render(<SpawnerPlanningWorkspace active />)
+    await screen.findByText(/1 件を表示/)
+    fireEvent.click(screen.getByRole('button', { name: 'Dev配置を選択' }))
+    fireEvent.change(screen.getByLabelText('X'), { target: { value: '-' } })
+    const reload = screen.getByRole('button', { name: 'マスターと配置を再読込' })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const catalogUrl = '/api/world-placements/catalog'
+    const fetchMock = vi.mocked(fetch)
+    const catalogReads = () => fetchMock.mock.calls.filter(([input]) => input === catalogUrl)
+    fireEvent.click(reload)
+    expect(confirm).toHaveBeenCalledWith('未保存の編集を破棄して Dev 配置を再読込しますか？')
+    expect(screen.getByLabelText('X')).toHaveValue('-')
+    expect(worldPlacementApi.read).toHaveBeenCalledTimes(1)
+    expect(catalogReads()).toHaveLength(1)
+
+    await openProposals()
+    await waitFor(() => expect(screen.getByRole('button', { name: '案をJSON保存' })).toBeEnabled())
+    confirm.mockReturnValue(true)
+    vi.mocked(worldPlacementApi.read).mockResolvedValueOnce({ schemaVersion: 1, revision: 'new-rev', placements: [
+      { placementId: 'dev-two', kind: 'spawner', worldId: 'eriva', worldName: 'worlds/eriva', templateId: 'wolf', x: 4, y: 70, z: 3, yaw: 0, pitch: 0, enabled: true, waystone: null },
+    ] })
+    const previousFetch = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((...args) => args[0] === catalogUrl
+      ? Promise.resolve(new Response(JSON.stringify({ spawners: [{ id: 'wolf', name: '更新された森林狼', radiusMeters: 32, levels: [15] }], npcs: [], worlds: [] })))
+      : previousFetch(...args))
+    const focus = screen.getByTestId('map-focus').textContent
+    fireEvent.click(reload)
+    expect(await screen.findByText('Dev 配置を再読込しました。')).toBeVisible()
+    expect(worldPlacementApi.read).toHaveBeenCalledTimes(2)
+    expect(catalogReads()).toHaveLength(2)
+    expect(spawnerPlanningApi.snapshot).toHaveBeenCalledTimes(1)
+    expect(spawnerPlanningApi.plan).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('map-focus').textContent).toBe(focus)
+    expect(screen.getByRole('heading', { name: 'エリヴァ' })).toBeVisible()
+    expect(worldPlacementApi.save).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '配置編集' }))
+    expect(screen.getByRole('button', { name: /更新された森林狼.*X 4/ })).toBeVisible()
   })
 })
