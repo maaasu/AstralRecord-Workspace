@@ -1784,20 +1784,6 @@
       "render_mode": "generated"
     },
     {
-      "id": "skeleton_bone_fragment",
-      "base_item": "minecraft:bone",
-      "custom_model_data": 230023,
-      "java_virtual_trident": false,
-      "render_mode": "generated"
-    },
-    {
-      "id": "skeleton_bowstring",
-      "base_item": "minecraft:string",
-      "custom_model_data": 230024,
-      "java_virtual_trident": false,
-      "render_mode": "generated"
-    },
-    {
       "id": "skill_gem_raw_beginner",
       "base_item": "minecraft:dead_tube_coral_block",
       "custom_model_data": 230025,
@@ -1805,30 +1791,9 @@
       "render_mode": "generated"
     },
     {
-      "id": "windcutter_feather",
-      "base_item": "minecraft:feather",
-      "custom_model_data": 230026,
-      "java_virtual_trident": false,
-      "render_mode": "generated"
-    },
-    {
-      "id": "clay_guard_fragment",
-      "base_item": "minecraft:clay_ball",
-      "custom_model_data": 230027,
-      "java_virtual_trident": false,
-      "render_mode": "generated"
-    },
-    {
       "id": "skill_gem_raw_intermediate",
       "base_item": "minecraft:dead_brain_coral_block",
       "custom_model_data": 230028,
-      "java_virtual_trident": false,
-      "render_mode": "generated"
-    },
-    {
-      "id": "ancient_clay_rune",
-      "base_item": "minecraft:bolt_armor_trim_smithing_template",
-      "custom_model_data": 230029,
       "java_virtual_trident": false,
       "render_mode": "generated"
     },
@@ -2601,13 +2566,6 @@
       "render_mode": "generated"
     },
     {
-      "id": "midgard_clay_guard_material",
-      "base_item": "minecraft:clay_ball",
-      "custom_model_data": 230308,
-      "java_virtual_trident": false,
-      "render_mode": "generated"
-    },
-    {
       "id": "midgard_forest_spider_material",
       "base_item": "minecraft:dried_kelp",
       "custom_model_data": 230309,
@@ -2653,13 +2611,6 @@
       "id": "midgard_savanna_witch_material",
       "base_item": "minecraft:dried_kelp",
       "custom_model_data": 230315,
-      "java_virtual_trident": false,
-      "render_mode": "generated"
-    },
-    {
-      "id": "midgard_skeleton_archer_material",
-      "base_item": "minecraft:feather",
-      "custom_model_data": 230316,
       "java_virtual_trident": false,
       "render_mode": "generated"
     },
@@ -3348,6 +3299,41 @@
       "id": "nightbone_bone_shard",
       "base_item": "minecraft:bone",
       "custom_model_data": 230414,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "wall_archer_arrowhead",
+      "base_item": "minecraft:flint",
+      "custom_model_data": 230415,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "wall_archer_bowstring",
+      "base_item": "minecraft:string",
+      "custom_model_data": 230416,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "wall_archer_arrow_feather",
+      "base_item": "minecraft:feather",
+      "custom_model_data": 230417,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "clay_sentinel_clay_piece",
+      "base_item": "minecraft:clay_ball",
+      "custom_model_data": 230418,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
+    },
+    {
+      "id": "clay_sentinel_seal",
+      "base_item": "minecraft:brick",
+      "custom_model_data": 230419,
       "java_virtual_trident": false,
       "render_mode": "generated"
     }
