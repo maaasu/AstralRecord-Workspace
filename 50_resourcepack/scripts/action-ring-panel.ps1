@@ -21,84 +21,6 @@ function New-RingRectangle {
              [math]::Round($X + $Width / 2, 4), [math]::Round($Y + $Height / 2, 4))
 }
 
-function New-RingJavaQuad {
-    param([double[]] $Rect, [double[]] $UV, [double] $Depth, [int] $Tint = -1)
-    $face = [ordered]@{ texture = '#panel'; uv = (Convert-RingJsonNumbers $UV) }
-    if ($Tint -ge 0) { $face.tintindex = $Tint }
-    return [ordered]@{
-        from = Convert-RingJsonNumbers @(($Rect[0] / 8), (16 - $Rect[3] / 8), $Depth)
-        to = Convert-RingJsonNumbers @(($Rect[2] / 8), (16 - $Rect[1] / 8), $Depth)
-        shade = $false
-        faces = @{ south = $face }
-    }
-}
-
-function Add-RingJavaModel {
-    param($Entries, [string] $Name, [string] $Texture, [object[]] $Quads, [int] $Tint = -1)
-    $path = "item/action_ring_panel/$Name"
-    Add-PackJson $Entries "assets/astralrecord/models/$path.json" ([ordered]@{
-        gui_light = 'front'
-        textures = @{ panel = "astralrecord:item/$Texture" }
-        elements = $Quads
-    })
-    $model = New-JavaModelReference "astralrecord:$path"
-    if ($Tint -ge 0) {
-        $model.tints = @([ordered]@{ type = 'minecraft:custom_model_data'; index = $Tint; default = 16777215 })
-    }
-    return $model
-}
-
-function New-RingDispatch {
-    param([int] $Index, [object[]] $Entries)
-    return [ordered]@{
-        type = 'minecraft:range_dispatch'
-        property = 'minecraft:custom_model_data'
-        index = $Index
-        fallback = @{ type = 'minecraft:empty' }
-        entries = $Entries
-    }
-}
-
-function Add-RingJavaPanel {
-    param($Entries, [int[]] $Ids, $Slots)
-    $models = [Collections.Generic.List[object]]::new()
-    $models.Add(($utf8.GetString($Entries['assets/astralrecord/items/action_ring.json']) | ConvertFrom-Json).model)
-    foreach ($slot in $Slots) {
-        $variants = foreach ($id in $Ids) {
-            $u = $id % 16
-            $v = [math]::Floor($id / 16)
-            $quad = New-RingJavaQuad $slot.Icon @($u, $v, ($u + 1), ($v + 1)) 8.12 0
-            $model = Add-RingJavaModel $Entries "icon_$($slot.Index)_$id" 'action_ring_icons' @($quad) (8 + $slot.Index)
-            [ordered]@{ threshold = $id; model = $model }
-        }
-        $models.Add((New-RingDispatch $slot.Index @($variants)))
-    }
-    foreach ($slot in $Slots) {
-        $timer = $slot.Index -eq 8
-        $bar = $slot.Gauge
-        $steps = if ($timer) { 24 } else { 10 }
-        $fillU = if ($timer) { 8 } else { 4 }
-        $track = New-RingJavaQuad $bar @(0, 0, 4, 16) 8.09
-        $variants = foreach ($step in 1..$steps) {
-            $width = ($bar[2] - $bar[0] - 2) * $step / $steps
-            $fill = @((1 + $bar[0]), ($bar[1] + 0.5), ($bar[0] + 1 + $width), ($bar[3] - 0.5))
-            $quad = New-RingJavaQuad $fill @($fillU, 0, ($fillU + 4), 16) 8.13
-            $model = Add-RingJavaModel $Entries "gauge_$($slot.Index)_$step" 'action_ring_panel' @($track, $quad)
-            [ordered]@{ threshold = $step; model = $model }
-        }
-        $models.Add((New-RingDispatch (9 + $slot.Index) @($variants)))
-    }
-    $markers = foreach ($slot in $Slots | Where-Object Index -lt 8) {
-        $quad = New-RingJavaQuad $slot.Marker @(12, 0, 16, 16) 8.13
-        $model = Add-RingJavaModel $Entries "marker_$($slot.Index)" 'action_ring_panel' @($quad)
-        [ordered]@{ threshold = $slot.Index + 1; model = $model }
-    }
-    $models.Add((New-RingDispatch 18 @($markers)))
-    Add-PackJson $Entries 'assets/astralrecord/items/action_ring_panel.json' @{
-        model = [ordered]@{ type = 'minecraft:composite'; models = $models.ToArray() }
-    }
-}
-
 function New-RingBedrockBone {
     param([string] $Name, [double[]] $Rect, [double[]] $UV, [double] $Depth,
           [switch] $AnchorLeft)
@@ -310,10 +232,8 @@ function Add-SkillIconModelEntries {
     }
 }
 
-function Add-ActionRingPanelEntries {
-    param($Java, $Bedrock, $SkillIcons)
-
-    $Java.Add('action-ring-panel.sha256', $utf8.GetBytes($SkillIcons.HudRevision))
+function Add-ActionRingBedrockPanelEntries {
+    param($Bedrock, $SkillIcons)
 
     $slots = for ($index = 0; $index -le 8; $index++) {
         $angle = [Math]::PI * $index / 4
@@ -329,6 +249,5 @@ function Add-ActionRingPanelEntries {
             Marker = (New-RingRectangle (64 + [Math]::Sin($angle) * 57) (64 - [Math]::Cos($angle) * 57) 8 8)
         }
     }
-    Add-RingJavaPanel $Java $SkillIcons.Ids $slots
     Add-RingBedrockPanel $Bedrock $SkillIcons.Ids $SkillIcons.Tiles $slots
 }

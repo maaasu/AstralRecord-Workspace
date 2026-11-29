@@ -249,11 +249,7 @@ $java = Read-PackEntries $root @(
     'assets/astralrecord/lang/en_us.json'
     'assets/astralrecord/textures/font/weapon_attack.png'
     'assets/astralrecord/textures/font/skill_effect.png'
-    'assets/astralrecord/items/action_ring.json'
-    'assets/astralrecord/models/item/action_ring.json'
-    'assets/astralrecord/textures/item/action_ring.png'
     'assets/astralrecord/textures/item/action_ring_icons.png'
-    'assets/astralrecord/textures/item/action_ring_panel.png'
     'assets/astralrecord/items/midgard_moss_zombie.json'
     'assets/astralrecord/models/item/midgard_moss_zombie.json'
     'assets/astralrecord/models/item/midgard_moss_zombie_walk_a.json'
@@ -713,7 +709,8 @@ if ($utf8.GetString($java['wide-combat-meter-version.txt']) -cne '1') {
     throw 'Invalid wide combat meter version marker in Java resource pack.'
 }
 
-Add-ActionRingPanelEntries $java $bedrock $skillIcons
+Add-ActionRingBedrockPanelEntries $bedrock $skillIcons
+$java.Add('action-ring-panel.sha256', $utf8.GetBytes($skillIcons.HudRevision))
 Add-ActionRingHudJavaEntries $java $skillIcons
 Add-ActionRingHudBedrockEntries $bedrock $skillIcons
 Add-ArmorAssetEntries $java $bedrock

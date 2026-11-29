@@ -272,7 +272,6 @@ internal static class BalanceSkillSourceParity
         ["10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill/service/RangedStarweaveRuntimeService.java"] = "31adc813e5bc67d031161c73126a487b845626be494e051d9ff301adcce6ea6a",
         ["10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill/service/RangedStarweaveVisuals.java"] = "161d872b96a78307c6040b9ed5f3de2b6d07e2c8d0bf7037dba11da1297f2ed7",
         ["10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill/service/SeijakuIssenSkillRuntimeService.java"] = "61015675f380a4b3e8af772fea64cacd1d0b396e4d06a6c265302ca050a4e1ad",
-        ["10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill/service/SkillActionRingDisplay.java"] = "c08cfae33b5c0b87c1d86e3215cd7792a2684f7f1a686e786716f6bd0d9ebdb8",
         ["10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill/service/SkillActionRingHoldService.java"] = "ada4ae5a78a2b2687264f4d8dafd909e935af1bcdf0b3da2dbb8670286899d64",
         ["10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill/service/SkillActionRingService.java"] = "4a7fca231f9f63e2c6ab6315c723d2f7211c067ec420a98e1aab23206916d12d",
         ["10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill/service/SkillBindPresetService.java"] = "9598a3ddd4be620309beb8d49c7f1f5e82af48ea8e88f4fc8ec1f8ab01b83221",

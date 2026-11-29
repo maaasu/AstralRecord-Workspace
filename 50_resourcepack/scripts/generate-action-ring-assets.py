@@ -1,4 +1,4 @@
-"""Build the shared eight-sector texture and the JE/Bedrock models that use it."""
+"""Build the eight-sector world ring textures and models for older Bedrock integrations."""
 
 import json
 import math
@@ -8,7 +8,6 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-JAVA = ROOT / "assets/astralrecord"
 BEDROCK = ROOT / "bedrock"
 SIZE = 128
 COLUMNS = 4
@@ -100,9 +99,7 @@ def panel_textures():
                 row.extend((255, 238, 171, 255) if radius <= 2 else
                            (255, 183, 75, 255) if radius <= 4 else (0, 0, 0, 0))
         decor.append(row)
-    overlay = png(32, 8, decor)
-    write(JAVA / "textures/item/action_ring_panel.png", overlay)
-    write(BEDROCK / "textures/entity/action_ring_panel.png", overlay)
+    write(BEDROCK / "textures/entity/action_ring_panel.png", png(32, 8, decor))
 
 
 def write(path, data):
@@ -112,30 +109,6 @@ def write(path, data):
 
 def write_json(path, data):
     write(path, (json.dumps(data, indent=2) + "\n").encode("utf-8"))
-
-
-def java_models(sectors):
-    elements = []
-    for slot, (left, top, right, bottom, u, v) in enumerate(sectors):
-        elements.append({
-            "from": [left / 8, 16 - bottom / 8, 8],
-            "to": [right / 8, 16 - top / 8, 8],
-            "shade": False,
-            "faces": {"south": {
-                "texture": "#ring",
-                "tintindex": slot,
-                "uv": [u * 16 / WIDTH, v * 16 / HEIGHT,
-                       (u + right - left) * 16 / WIDTH, (v + bottom - top) * 16 / HEIGHT],
-            }},
-        })
-    write_json(JAVA / "models/item/action_ring.json", {
-        "gui_light": "front", "textures": {"ring": "astralrecord:item/action_ring"}, "elements": elements,
-    })
-    write_json(JAVA / "items/action_ring.json", {"model": {
-        "type": "minecraft:model", "model": "astralrecord:item/action_ring",
-        "tints": [{"type": "minecraft:custom_model_data", "index": slot, "default": COLORS["normal"]}
-                  for slot in range(SLOT_COUNT)],
-    }})
 
 
 def bedrock_models(sectors):
@@ -212,9 +185,7 @@ def bedrock_models(sectors):
 
 def main():
     atlas, sectors = make_atlas()
-    write(JAVA / "textures/item/action_ring.png", atlas)
     write(BEDROCK / "textures/entity/action_ring.png", atlas)
-    java_models(sectors)
     bedrock_models(sectors)
     panel_textures()
 

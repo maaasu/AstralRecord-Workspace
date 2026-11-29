@@ -20,6 +20,7 @@ import io.github.maaasu.astralRecord.shared.interaction.PlayerInputCandidate;
 import io.github.maaasu.astralRecord.shared.interaction.PlayerInputContext;
 import io.github.maaasu.astralRecord.shared.interaction.PlayerInputResolver;
 import io.github.maaasu.astralRecord.shared.interaction.PlayerInteractionSnapshot;
+import io.papermc.paper.event.packet.ClientTickEndEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -128,6 +129,9 @@ public final class SkillActionRingEventHandler extends AbstractEventHandler
             return List.of();
         }
         if (actionRingService.isOpen(player)) {
+            Runnable leftClick = context.family() == InputFamily.LEFT_CLICK && astPlayer != null
+                ? actionRingService.selectionClick(astPlayer)
+                : () -> { };
             Runnable executor = context.family() == InputFamily.RIGHT_CLICK
                 ? () -> {
                     if (isPlayerMode(astPlayer)) {
@@ -139,7 +143,7 @@ public final class SkillActionRingEventHandler extends AbstractEventHandler
                 : () -> {
                     actionRingService.suppressAttack(player);
                     if (isPlayerMode(astPlayer)) {
-                        actionRingService.activateSelected(astPlayer);
+                        leftClick.run();
                     } else {
                         actionRingService.close(player);
                     }
@@ -176,6 +180,16 @@ public final class SkillActionRingEventHandler extends AbstractEventHandler
             ));
         }
         return List.of();
+    }
+
+    /**
+     * クリックに続く同じクライアント tick の視点入力まで反映済みの状態で、リングを確定します。
+     *
+     * @param event クライアント tick の終端イベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClientTickEnd(@NotNull ClientTickEndEvent event) {
+        actionRingService.onClientTickEnd(event.getPlayer());
     }
 
     private Collection<PlayerInputCandidate> resolveBedrock(
@@ -252,11 +266,13 @@ public final class SkillActionRingEventHandler extends AbstractEventHandler
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerDeath(@NotNull PlayerDeathEvent event) {
         actionRingService.closeBedrockHotbar(event.getEntity());
+        actionRingService.closeOpenJavaRing(event.getEntity());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerChangedWorld(@NotNull PlayerChangedWorldEvent event) {
         actionRingService.closeBedrockHotbar(event.getPlayer());
+        actionRingService.closeOpenJavaRing(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

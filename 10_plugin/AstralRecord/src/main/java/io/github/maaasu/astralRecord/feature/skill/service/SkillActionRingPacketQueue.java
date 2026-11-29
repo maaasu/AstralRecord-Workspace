@@ -11,15 +11,15 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
-/** 武器を持ち替えず、選択枠の処理を Paper の通常の受信パケット列に載せます。 */
-final class BedrockSkillHotbarPacketQueue {
+/** リング操作を Paper の通常の受信パケット列に載せます。 */
+final class SkillActionRingPacketQueue {
     private final Class<?> packetType;
     private final Object processor;
     private final Method schedule;
     private final Method playerHandle;
     private final Field connection;
 
-    private BedrockSkillHotbarPacketQueue() throws ReflectiveOperationException {
+    private SkillActionRingPacketQueue() throws ReflectiveOperationException {
         packetType = MinecraftReflection.getPacketClass();
         Class<?> serverType = MinecraftReflection.getMinecraftServerClass();
         Object server = serverType.getMethod("getServer").invoke(null);
@@ -31,9 +31,9 @@ final class BedrockSkillHotbarPacketQueue {
         connection = MinecraftReflection.getEntityPlayerClass().getField("connection");
     }
 
-    static @Nullable BedrockSkillHotbarPacketQueue create() {
+    static @Nullable SkillActionRingPacketQueue create() {
         try {
-            return new BedrockSkillHotbarPacketQueue();
+            return new SkillActionRingPacketQueue();
         } catch (ReflectiveOperationException | RuntimeException failure) {
             Logger.error(LogId.E_3003, failure);
             return null;
