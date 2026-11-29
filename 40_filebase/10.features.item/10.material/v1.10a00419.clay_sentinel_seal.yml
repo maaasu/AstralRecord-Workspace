@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 28
 lore:
   - "&7クレイ・センチネルの胸に埋め込まれていた粘土の印章。"
-  - "&7装備ショップで交換素材として使える。"
 unTradeable: false
 unSellable: false

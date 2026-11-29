@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 110
 lore:
   - "&7遺跡の炉跡から回収された、光を返さない黒鋼の欠片。"
-  - "&7メルコール装備の鍛造に使われる。"
 unTradeable: false
 unSellable: false

@@ -16,7 +16,7 @@ nameVisible: true
 damageImmune: true
 icon: IRON_CHESTPLATE
 lore:
-  - "&7冒険に必要な武器や防具を扱う商人。"
+  - "&7現在、交換できる装備はありません。"
   - "&7右クリックで装備ショップを開ける。"
 tags:
   - npc
@@ -36,7 +36,7 @@ interactions:
   leftClick:
     - id: message
       params:
-        message: "&6装備商人カイル&7: 武器や防具を取り揃えています。"
+        message: "&6装備商人カイル&7: 武器を探しているなら、武器職人に声をかけてください。"
   rightClick:
     - id: gui
       params:

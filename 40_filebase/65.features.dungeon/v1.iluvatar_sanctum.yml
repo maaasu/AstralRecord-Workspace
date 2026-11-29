@@ -57,9 +57,6 @@ clearRewards:
     - itemId: item:20a00039
       rate: 10.0
       amount: "1"
-    - itemId: item:20a00041
-      rate: 5.0
-      amount: "1"
     - itemId: item:20a00031
       rate: 5.0
       amount: "1"

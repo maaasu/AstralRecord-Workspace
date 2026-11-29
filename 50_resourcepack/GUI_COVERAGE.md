@@ -40,7 +40,7 @@ Java のコンテナテクスチャは `java-gui-native`、統合版の画面別
 | スキル忘却 | 一覧、忘却確認 | `feature/skill/gui/SkillForgetGui.java` | 共通対応。一覧と忘却確認の対象に共通スキルアイコンを適用 |
 | シジル | 対象スキル一覧、装着、脱着、脱着シジル選択 | `feature/skill/service/SkillSigilOrbService.java`、`feature/skill/gui/SkillSigilOrbGuiHolder.java` | 共通対応。シジル・スキルの表示内容を維持 |
 | スキルツリーの補助画面 | CP 消費元クラス選択、ノード解除確認 | `feature/skilltree/event/SkillTreeEventHandler.java` | チェスト部分を共通対応。フィールド上のツリー本体とは別 |
-| ショップ | 商品一覧、購入確認、両替確認 | `feature/shop/gui/ShopGui.java` | 共通対応。商品と通貨のカードを維持 |
+| ショップ | 武器カテゴリ、商品一覧、購入確認、両替確認 | `feature/shop/gui/ShopGui.java` | 武器職人は武器種別と補助装備に共通のカテゴリ絵柄を表示。商品と通貨は商品ごとのカードで表示 |
 | クエスト | 掲示板、受領中クエスト | `feature/quest/gui/QuestGui.java` | 共通対応。マスターの名称・クエストアイコンを維持 |
 | マーケット | 読込中、公開出品、自分の出品、出品アイテム選択、出品設定、購入確認、取り下げ確認 | `feature/market/gui/MarketGui.java` | 共通対応。数量増減だけは明示した ± アイコン。出品物の個体モデル・数量を維持 |
 | 送信・取引 | 相手へのアイテム送信と送金 | `feature/trade/gui/TradeGui.java`、`feature/trade/gui/TradeGuiLayout.java` | 共通対応。送信枠、相手の表示、確定処理を維持 |

@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 260
 lore:
   - "&7マリルシルの死英雄が身に宿す、砕けた英雄の証。"
-  - "&7メルコール装備の強度を高める希少素材。"
 unTradeable: false
 unSellable: false

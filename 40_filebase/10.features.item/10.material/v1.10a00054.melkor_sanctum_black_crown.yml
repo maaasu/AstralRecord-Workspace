@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 500
 lore:
   - "&7万象聖域の奥に残された、黒王の冠の欠片。"
-  - "&7メルコール装備の最終調整に用いられる。"
 unTradeable: false
 unSellable: false

@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 10
 lore:
   - "&7ウォール・アーチャーの矢の後端に付いていた羽。"
-  - "&7装備ショップで交換素材として使える。"
 unTradeable: false
 unSellable: false

@@ -104,12 +104,6 @@ drops:
     max: 1200
   items:
     - itemId:
-        ref: item:50a00002
-      rate: 10.0
-      amount: 1
-      luckAffected: true
-      hidden: false
-    - itemId:
         ref: item:60a00001
       rate: 1.5
       amount: 1

@@ -96,13 +96,12 @@ function Get-ItemModelRegistry {
 }
 
 function Add-JavaItemAssets {
-    param($Entries, [string] $Id, [bool] $Bow, [bool] $Shield, $Grip, $GripTargets,
-        [string[]] $FirstPersonVariants = @())
+    param($Entries, [string] $Id, [bool] $Bow, [bool] $Shield, $Grip, $GripTargets)
 
     $texture = "assets/astralrecord/textures/item/custom/$Id.png"
     Add-PackEntries $Entries $root @($texture)
 
-    $modelNames = @($Id) + $FirstPersonVariants
+    $modelNames = @($Id)
     if ($Bow) {
         $modelNames += @("${Id}_pull_0", "${Id}_pull_1", "${Id}_pull_2")
     }
@@ -115,12 +114,7 @@ function Add-JavaItemAssets {
         if (!$model.elements -or $textures.Value -cnotcontains $expected) {
             throw "$path must contain 3D elements and use $expected."
         }
-        if ($modelName -cin $FirstPersonVariants) {
-            if (!(Test-JavaItemGripGeometry $model.elements $Grip)) {
-                throw "$path must contain the registered grip point inside a cuboid."
-            }
-            Confirm-JavaFirstPersonDisplay $model $path
-        } elseif ($Grip) {
+        if ($Grip) {
             $poseTargets = $GripTargets
             if ($Bow -and $modelName -cne $Id -and $null -ne $GripTargets.draw) {
                 $poseTargets = @{
@@ -385,7 +379,6 @@ function Add-ItemModelEntries {
         $base = $item.base_item.Substring('minecraft:'.Length)
         $isBow = $base -ceq 'bow'
         $isShield = $base -ceq 'shield'
-        $isLapisCrossbow = $base -ceq 'crossbow' -and $id -ceq 'lapis_longbow'
         $grip = $item.grip
         if ($isArmor -and !(Test-ItemGripVector $grip)) { throw "Armor $id must declare its held grip point." }
         $gripStyle = if ($isShield) { 'shield' }
@@ -394,11 +387,7 @@ function Add-ItemModelEntries {
         # Keep first-person weapon placement separate from tools that share its base material.
         $gripTarget = $gripTargets."astralrecord:$id"
         if (!$gripTarget) { $gripTarget = $gripTargets.($item.base_item) }
-        $firstPersonVariants = @()
-        if ($isLapisCrossbow) {
-            $firstPersonVariants = @("${id}_charging", "${id}_ready")
-        }
-        Add-JavaItemAssets $JavaEntries $id $isBow $isShield $grip $gripTarget $firstPersonVariants
+        Add-JavaItemAssets $JavaEntries $id $isBow $isShield $grip $gripTarget
         $description = Add-BedrockItemAssets $BedrockEntries $id $gripStyle $isArmor
         if ($item.java_virtual_trident) {
             $heldWeapons.Add($item.custom_model_data, $description)
@@ -431,37 +420,6 @@ function Add-ItemModelEntries {
                     )
                 }
             }
-        } elseif ($isLapisCrossbow) {
-            $charging = New-JavaModelReference "astralrecord:item/custom/${id}_charging"
-            # Vanilla applies the charged centering offset only to the main hand.
-            $firstpersonCases = @(foreach ($hand in @('right', 'left')) {
-                $ready = [ordered] @{
-                    type = 'minecraft:select'
-                    property = 'minecraft:main_hand'
-                    cases = @(
-                        [ordered] @{
-                            when = $hand
-                            model = New-JavaModelReference "astralrecord:item/custom/${id}_ready"
-                        }
-                    )
-                    fallback = $rest
-                }
-                [ordered] @{
-                    when = "firstperson_${hand}hand"
-                    model = [ordered] @{
-                        type = 'minecraft:condition'
-                        property = 'minecraft:using_item'
-                        on_true = $charging
-                        on_false = [ordered] @{
-                            type = 'minecraft:select'
-                            property = 'minecraft:charge_type'
-                            cases = @([ordered] @{ when = @('arrow', 'rocket'); model = $ready })
-                            fallback = $rest
-                        }
-                    }
-                }
-            })
-            $model = New-JavaItemContextSelection $firstpersonCases $rest
         } elseif ($isShield) {
             $model = [ordered] @{
                 type = 'minecraft:condition'

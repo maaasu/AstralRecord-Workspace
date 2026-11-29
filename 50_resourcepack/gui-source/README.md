@@ -18,7 +18,7 @@ python scripts/generate-gui-assets.py --check
 python scripts/generate-gui-assets.py --check --preview <作業用のPNGパス>
 ```
 
-メインメニューの原画は `scripts/gui_menu_icon_art.py`、その他のパレットと記号の画素表は `scripts/generate-gui-assets.py` にあります。`--check` は既存PNGと生成結果をバイト単位で比較し、差分や欠落があれば失敗します。GUI台帳・クリック判定・スロット配置は変更しません。
+メインメニューの原画は `scripts/gui_menu_icon_art.py`、武器職人のカテゴリ9種は `scripts/gui_weapon_category_icon_art.py`、その他のパレットと記号の画素表は `scripts/generate-gui-assets.py` にあります。武器カテゴリは32pxで描き、弓・ショートボウ・ロングボウは弓身の長さと向きで描き分けます。`--check` は既存PNGと生成結果をバイト単位で比較し、差分や欠落があれば失敗します。GUI台帳・クリック判定・スロット配置は変更しません。
 
 プレビューの各セルには16px、32px、64pxと明背景上の16pxを表示します。順番は隣のJSONに保存します。原寸では矢印の方向、戻ると前ページの違い、確認と増加、取消と減少、施錠と未設定、金色と青緑の隣接色の識別を確認します。減少は横棒、取消は斜線入りの円として色以外でも区別しています。
 
