@@ -1,0 +1,17 @@
+# design:
+#   motif: "工芸 / 石の矢じり"
+#   progression: 2
+schemaVersion: 1
+id: 10a00415
+category: material
+name: "&fアーチャーの矢じり"
+icon: FLINT
+customModelData: 230415
+rarity: COMMON
+maxStack: 64
+saleValue: 3
+lore:
+  - "&7ウォール・アーチャーが使っていた石の矢じり。"
+  - "&7装備ショップで交換素材として使える。"
+unTradeable: false
+unSellable: false

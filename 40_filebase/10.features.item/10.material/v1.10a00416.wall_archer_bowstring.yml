@@ -1,0 +1,17 @@
+# design:
+#   motif: "工芸 / 弓弦"
+#   progression: 2
+schemaVersion: 1
+id: 10a00416
+category: material
+name: "&fボウストリング"
+icon: STRING
+customModelData: 230416
+rarity: COMMON
+maxStack: 64
+saleValue: 5
+lore:
+  - "&7ウォール・アーチャーの弓に張られていた丈夫な弦。"
+  - "&7装備ショップで交換素材として使える。"
+unTradeable: false
+unSellable: false

@@ -1,0 +1,28 @@
+# design:
+#   motif: "粘土 / 守護像"
+#   progression: 3
+schemaVersion: 1
+id: arneria_clay_sentinel_lv3_spawner
+type: MOB_SPAWNER
+region: "アルネリア草原"
+radiusMeters: 8
+spawnGroundMaterials:
+  - GRASS_BLOCK
+  - MOSS_BLOCK
+
+spawnMobs:
+  - mobId: mob:arneria_clay_sentinel
+    level: 3
+    weight: 100
+
+spawnTimes:
+  - startTick: 0
+    endTick: 23999
+
+itemMaterial: SPAWNER
+spawnIntervalTicks: 100
+
+spawnLimit:
+  maxAlivePerSpawner: 2
+  maxNearbyMobs: 18
+  spawnPerPlayer: 1

@@ -1,0 +1,17 @@
+# design:
+#   motif: "粘土 / 守護像の体"
+#   progression: 3
+schemaVersion: 1
+id: 10a00418
+category: material
+name: "&fクレイのかけら"
+icon: CLAY_BALL
+customModelData: 230418
+rarity: COMMON
+maxStack: 64
+saleValue: 6
+lore:
+  - "&7クレイ・センチネルの体から欠け落ちた粘土片。"
+  - "&7装備ショップで交換素材として使える。"
+unTradeable: false
+unSellable: false
