@@ -341,7 +341,8 @@ export function SpawnerPlanningWorkspace({
           {!listedWorld && <option value={worldId ?? ''}>{snapshot?.manifest.worldName ?? (loading ? '読み込み中…' : '取り込み済みの地図なし')}</option>}
           {worlds.map(world => <option key={world.id} value={world.id}>{world.name}</option>)}
         </select></label>
-        <button className="button" onClick={reloadAnalysis} disabled={reloadLocked}>地図を再読込</button>
+        <button className="button" onClick={() => placementEditor.current?.reloadSavedData()}
+          disabled={!snapshot || loading || editorBusy || challengeDirty || pickingPoint}>マスターと配置を再読込</button>
         <DevWorldMapRefresh active={active && !showingTeleporters} capabilities={toolCapabilities} capabilitiesError={toolCapabilitiesError}
           worlds={worlds} selectedWorld={listedWorld ?? (snapshot ? { id: snapshot.manifest.worldId, name: snapshot.manifest.worldName } : undefined)}
           onPublished={setPublishedWorld} onStarted={onMapUpdateStarted} onOpenHistory={onOpenToolHistory} />
@@ -371,8 +372,9 @@ export function SpawnerPlanningWorkspace({
           <ol>
             <li>Dev の停止中に <code>refresh_world_map.py capture</code> で対象ワールドをコピーします。</li>
             <li>Dev の再開後、<code>refresh_world_map.py publish</code> で地図を生成します。</li>
-            <li>「地図を再読込」を押して、表示ワールドを選びます。</li>
+            <li>「既存の地図を再読込」を押して、表示ワールドを選びます。</li>
           </ol>
+          <button className="button" onClick={reloadAnalysis} disabled={reloadLocked}>既存の地図を再読込</button>
           <p>ワールド ID の例はアルネリア始まりの島 <code>arneria_island</code>、ヴェルディア <code>verdia</code> です。</p>
           <p>実行例はリポジトリの <code>60_tool/spawner-planner/README.md</code> にあります。</p>
           {capturedLabel && <p>表示中の地図の解析日時 <time dateTime={snapshot?.manifest.capturedAt}>{capturedLabel} JST</time></p>}
@@ -395,10 +397,10 @@ export function SpawnerPlanningWorkspace({
     {showingPlans && <p className="sp-intro">{road ? `${levelStep ? `開始地点からの${road.terrainExtension ? '地形経路距離' : '道路距離'}${number(levelStep)}mごとにレベルを一段階上げます。` : '開始地点につながる道の距離でレベルを決めます。'}配置の上限はLv.45で、未到達の距離帯は配置しません。北東のLv.100超予定地を含む後続地域は未配置です。金色の線は16m区画で検出した道路網です。${road.terrainExtension ? '水色の点線は水域・斜面・足場を調べて延長した推定経路です。周辺のレベルも地表をたどる距離で決めています。実際の歩行可能性は未検証です。' : ''}` : '既存の配置を使わず、ブロック・バイオームとマスタの実レベルから作る全大陸の再配置案です。地域名と進行レベルは計画用の提案です。'}</p>}
     {error && (worldId || snapshot || !editingChallenge) && <div className="sp-error" role="alert"><strong>地図を読み込めません</strong><p>{error}</p><p>{toolCapabilities?.enabled ? '未取り込みのワールドは「Dev の地図を更新」から追加できます。' : '未取り込みのワールドは「地図の追加・更新」から手順を確認できます。'}</p></div>}
     {showingPlans && planningError && <div className="sp-error" role="alert"><strong>配置案を表示できません</strong><p>{planningError}</p></div>}
-    {challengeMap?.error && <p className="sp-muted" role="status">{challengeMap.error} 「地図を再読込」で再取得できます。</p>}
+    {challengeMap?.error && <p className="sp-muted" role="status">{challengeMap.error} 「地図の追加・更新」内の「既存の地図を再読込」で再取得できます。</p>}
     {snapshot && showGatheringSpawners && !gatheringMap?.markers.length && <p className="sp-muted" role="status">
       {!gatheringMap ? '採集スポナーを読み込んでいます…' : gatheringMap.error
-        ? `${gatheringMap.error} 「地図を再読込」で再取得できます。` : 'このワールドに保存済みの採集スポナーはありません。'}
+        ? `${gatheringMap.error} 「地図の追加・更新」内の「既存の地図を再読込」で再取得できます。` : 'このワールドに保存済みの採集スポナーはありません。'}
     </p>}
     {loading && <div className="sp-loading" role="status">ワールドの解析結果を読み込んでいます…</div>}
     {snapshot && <>

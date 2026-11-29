@@ -16,7 +16,10 @@ import { MaterialIconInput } from './MaterialIconInput'
 
 export interface PlacementCatalog { spawners: { id: string; name: string; radiusMeters: number | null; levels: number[]; region?: string | null }[]; npcs: { id: string; name: string }[]; worlds: { id: string; name: string; baseWorldPath: string }[] }
 export interface PlacementPoint { key: number; x: number; y: number | null; z: number }
-export interface WorldPlacementEditorHandle { openSavedWaystone: (id: string, revision: string) => void }
+export interface WorldPlacementEditorHandle {
+  reloadSavedData: () => void
+  openSavedWaystone: (id: string, revision: string) => void
+}
 interface Props {
   ref?: Ref<WorldPlacementEditorHandle>
   initialWaystoneId?: string | null
@@ -375,7 +378,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
   const reload = async (waystoneId?: string) => {
     if (locked()) return
     if (dirty && !window.confirm('未保存の編集を破棄して Dev 配置を再読込しますか？')) return
-    busyRef.current = true; setBusy(true); setError('')
+    busyRef.current = true; setBusy(true); setError(''); setNotice('')
     try {
       // A base snapshot is usable only after both placements and definitions load.
       // Retry both after an initial catalog failure; do not publish a partial pair.
@@ -389,6 +392,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
     finally { busyRef.current = false; setBusy(false) }
   }
   useImperativeHandle(ref, () => ({
+    reloadSavedData: () => { void reload() },
     openSavedWaystone(id, revision) {
       if (locked() || dirty || placing || moving) return
       const item = base?.revision === revision ? findWaystone(working, id) : undefined
@@ -433,7 +437,7 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
     event.preventDefault()
     travelHistory(key === 'y' || event.shiftKey ? 'future' : 'past')
   }}>
-    {editing && <><header>
+    {editing && <header>
       <h2>Dev 配置</h2>
       <div className="wp-edit-summary" aria-live="polite">
         <span>{dirty ? `未保存 · 追加 ${changes.added} 件 · 変更 ${changes.changed} 件 · 削除 ${changes.deleted} 件` : base ? '保存済み' : ''}</span>
@@ -443,9 +447,9 @@ export function WorldPlacementEditor({ ref, initialWaystoneId, editing = true, m
         <button className="button" onClick={() => travelHistory('future')} disabled={busy || hasDrafts || !history.future.length}>やり直す</button>
         <button className="button primary" onClick={() => void save()} disabled={busy || !dirty || !base || !!invalidDraftId}>Dev に保存</button>
       </div>
-    </header>
+    </header>}
     {error && <p className="wp-error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    <div className="wp-edit-tools">
+    {editing && <><div className="wp-edit-tools">
       <details className="wp-disclosure">
         <summary>再読込・反映方法</summary>
         <div className="wp-disclosure-body">
