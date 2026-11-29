@@ -117,6 +117,41 @@ class LearnedSkillServiceTest {
     }
 
     /**
+     * 有料の初回習得が完了した後に同じ要求を受けても、素材を再消費せず新しい個体も追加しない。
+     */
+    @Test
+    void learnRejectsRepeatedPaidFirstLearn() {
+        UUID accountId = UUID.randomUUID();
+        String skillId = "test_skill";
+        Map<UUID, Long> payments = Map.of(UUID.randomUUID(), 2L);
+        InventoryService inventory = committingInventory(accountId);
+        LearnedSkillService service = service(accountId, inventory, List.of());
+        AtomicReference<LearnedSkillInstance> firstLearned = new AtomicReference<>();
+        AtomicReference<Throwable> repeatedFailure = new AtomicReference<>();
+
+        assertTrue(service.learnFromManagerWithPaymentsAsync(
+            accountId, skillId, accountId, payments,
+            firstLearned::set, failure -> { throw new AssertionError(failure); }
+        ));
+        assertNotNull(firstLearned.get());
+        assertFalse(service.hasMutationInProgress(accountId));
+
+        assertFalse(service.learnFromManagerWithPaymentsAsync(
+            accountId, skillId, accountId, payments,
+            ignored -> { throw new AssertionError("already owned skill must not be learned again"); },
+            repeatedFailure::set
+        ));
+
+        assertNotNull(repeatedFailure.get());
+        assertEquals(List.of(firstLearned.get()), service.getLearnedSkills(accountId));
+        assertEquals(firstLearned.get().getLearnedSkillId().toString(),
+            onlySkill(service.snapshotPlayerState(accountId)).get("learnedSkillId").getAsString());
+        verify(inventory).executeCriticalPlayerMutation(eq(accountId), any());
+        verify(inventory).reserveLocalMutationPayment(eq(accountId), any(), eq(payments));
+        verify(inventory).commitLocalOrbOperationPayment(eq(accountId), any(), any(Runnable.class));
+    }
+
+    /**
      * 習得素材を予約できない場合は個体を追加せず、仮予約を解放して失敗を通知する。
      */
     @Test

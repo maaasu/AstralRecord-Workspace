@@ -348,10 +348,10 @@ public final class LearnedSkillService {
      * @param skillId 習得するスキル ID
      * @param updatedBy 更新者 ID
      * @param requiredItemPayments 素材 entry ごとの消費数量
-     * @param onSuccess API 正本反映成功時の処理
-     * @param onFailure API または正本同期失敗時の処理
+     * @param onSuccess 保存の確定後に呼ぶ処理
+     * @param onFailure 受付・素材消費・保存のいずれかで失敗した時に呼ぶ処理
      * @param onPending 待機時間を超え、処理中ロックを維持したままUIを閉じる処理
-     * @return 処理を受け付けた場合は {@code true}
+     * @return 処理を受け付けた場合は {@code true}、所持済みなどで受け付けなかった場合は {@code false}
      */
     public boolean learnFromManagerWithPaymentsAsync(
         @NotNull UUID accountId,
@@ -363,13 +363,17 @@ public final class LearnedSkillService {
         @NotNull Runnable onPending
     ) {
         try {
-            CompletableFuture<LearnedSkillInstance> future = commitCriticalPaymentMutation(
-                accountId, requiredItemPayments, () -> {
-                LearnedSkillInstance created = new LearnedSkillInstance(
-                    UUID.randomUUID(), accountId, skillId, 1, List.of(), 1,
-                    LocalDateTime.now(), LocalDateTime.now());
-                skillsByAccount.compute(accountId, (ignored, current) -> appendSkill(current, created));
-                return created;
+            CompletableFuture<LearnedSkillInstance> future = withMutationLock(accountId, () -> {
+                if (ownsSkill(accountId, skillId)) {
+                    throw new IllegalStateException("Skill is already owned.");
+                }
+                return commitCriticalPaymentMutationInLane(accountId, requiredItemPayments, () -> {
+                    LearnedSkillInstance created = new LearnedSkillInstance(
+                        UUID.randomUUID(), accountId, skillId, 1, List.of(), 1,
+                        LocalDateTime.now(), LocalDateTime.now());
+                    skillsByAccount.compute(accountId, (ignored, current) -> appendSkill(current, created));
+                    return created;
+                });
             });
             completeCriticalMutation(accountId, future, onSuccess, onFailure, onPending);
             return true;
