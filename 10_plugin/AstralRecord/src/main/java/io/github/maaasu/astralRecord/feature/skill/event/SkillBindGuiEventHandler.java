@@ -1159,8 +1159,14 @@ public final class SkillBindGuiEventHandler extends AbstractEventHandler {
             .toList();
     }
 
+    /** 初回習得のクリックを処理し、所持済みなら一覧を最新状態で描画します。 */
     private void learnFromManager(Player player, SkillBindSession session, int page, String skillId) {
         AstPlayer astPlayer = AstPlayerCache.get(player);
+        if (astPlayer != null && ownershipService.owns(astPlayer, skillId)) {
+            GuiSound.DENY.play(player);
+            openMain(player, session, page);
+            return;
+        }
         if (astPlayer == null || !permissionService.isPermitted(astPlayer, skillId)) { GuiSound.DENY.play(player); return; }
         SkillDefinition definition = skillService.registry().getDefinition(skillId);
         if (definition == null) { GuiSound.DENY.play(player); return; }
