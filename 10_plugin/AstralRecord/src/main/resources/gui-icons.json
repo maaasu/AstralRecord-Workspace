@@ -1260,6 +1260,60 @@
       "role": "setting_dodge_charge",
       "base_item": "minecraft:feather",
       "custom_model_data": 910210
+    },
+    {
+      "id": "gui_weapon_category_sword_iron_sword",
+      "role": "weapon_category_sword",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 910211
+    },
+    {
+      "id": "gui_weapon_category_hammer_iron_axe",
+      "role": "weapon_category_hammer",
+      "base_item": "minecraft:iron_axe",
+      "custom_model_data": 910212
+    },
+    {
+      "id": "gui_weapon_category_spear_trident",
+      "role": "weapon_category_spear",
+      "base_item": "minecraft:trident",
+      "custom_model_data": 910213
+    },
+    {
+      "id": "gui_weapon_category_bow_bow",
+      "role": "weapon_category_bow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 910214
+    },
+    {
+      "id": "gui_weapon_category_shortbow_bow",
+      "role": "weapon_category_shortbow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 910215
+    },
+    {
+      "id": "gui_weapon_category_longbow_bow",
+      "role": "weapon_category_longbow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 910216
+    },
+    {
+      "id": "gui_weapon_category_wand_stick",
+      "role": "weapon_category_wand",
+      "base_item": "minecraft:stick",
+      "custom_model_data": 910217
+    },
+    {
+      "id": "gui_weapon_category_staff_blaze_rod",
+      "role": "weapon_category_staff",
+      "base_item": "minecraft:blaze_rod",
+      "custom_model_data": 910218
+    },
+    {
+      "id": "gui_weapon_category_offhand_shield",
+      "role": "weapon_category_offhand",
+      "base_item": "minecraft:shield",
+      "custom_model_data": 910219
     }
   ]
 }

@@ -12,10 +12,13 @@ import io.github.maaasu.astralRecord.feature.shop.model.ShopDefinition;
 import io.github.maaasu.astralRecord.feature.shop.model.ShopEntry;
 import io.github.maaasu.astralRecord.feature.shop.model.ShopMode;
 import io.github.maaasu.astralRecord.feature.shop.model.ShopPurchasePreview;
+import io.github.maaasu.astralRecord.feature.shop.model.WeaponShopCategory;
 import io.github.maaasu.astralRecord.feature.shop.service.ShopService;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.GuiItems;
+import io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport;
+import io.github.maaasu.astralRecord.shared.gui.GuiResourcePackIcons;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import net.kyori.adventure.text.Component;
@@ -40,10 +43,15 @@ import java.util.List;
 public final class ShopGui {
     private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.legacySection();
     private static final String LORE_DIVIDER = "━━━━━━━━━━━━";
+    private static final int CATEGORY_TITLE_SLOT = 4;
+    private static final int CATEGORY_EMPTY_SLOT = 22;
+    private static final int CATEGORY_BACK_SLOT = 49;
+    private static final int PRODUCT_COLUMNS = 7;
+    private static final int PRODUCTS_PER_PAGE = 28;
 
     public static final int LIST_SIZE = 54;
     public static final int CONFIRM_SIZE = 27;
-    public static final int MAX_LOGICAL_SLOT = 27;
+    public static final int MAX_LOGICAL_SLOT = PRODUCTS_PER_PAGE - 1;
     public static final int PREVIOUS_PAGE_SLOT = 45;
     public static final int NEXT_PAGE_SLOT = 53;
     public static final int ITEM_PREVIEW_SLOT = 13;
@@ -77,32 +85,75 @@ public final class ShopGui {
     }
 
     /**
-     * ショップの商品一覧 GUI の先頭ページを開きます。
+     * ショップを開きます。武器職人だけ商品一覧の前に武器の種類を表示します。
      *
      * @param player 表示対象プレイヤー
      * @param shop 表示するショップ定義
      */
     public void openList(@NotNull Player player, @NotNull ShopDefinition shop) {
-        openList(player, shop, 0);
+        if (WeaponShopCategory.appliesTo(shop)) {
+            openCategorySelector(player, shop);
+        } else {
+            openList(player, shop, 0, null);
+        }
     }
 
     /**
-     * ショップの商品一覧 GUI の指定ページを開きます。
+     * ショップの商品一覧 GUI の指定ページを開きます。武器職人では選んだ種類の商品を左上から詰めます。
      *
      * @param player 表示対象プレイヤー
      * @param shop 表示するショップ定義
      * @param pageIndex 表示ページ。0-based で、範囲外の場合は有効範囲に丸める
+     * @param category 選んだ武器の種類。通常のショップ一覧の場合は null
      */
-    public void openList(@NotNull Player player, @NotNull ShopDefinition shop, int pageIndex) {
-        int normalizedPage = normalizePage(pageIndex, shop);
+    public void openList(
+        @NotNull Player player,
+        @NotNull ShopDefinition shop,
+        int pageIndex,
+        @Nullable WeaponShopCategory category
+    ) {
+        List<ShopProduct> products = category == null ? List.of() : categoryProducts(shop, category);
+        int pageCount = category == null ? totalPages(shop) : Math.max(1, Math.ceilDiv(products.size(), PRODUCTS_PER_PAGE));
+        int normalizedPage = Math.clamp(pageIndex, 0, pageCount - 1);
+        String title = ColorCodeUtil.toLegacyText(shop.name(), shop.id());
+        if (category != null) {
+            title += ColorCodeUtil.GRAY + " / " + category.displayName();
+        }
         Inventory inventory = Bukkit.createInventory(
-            new ListHolder(shop.id(), normalizedPage),
+            new ListHolder(shop.id(), normalizedPage, pageCount, category),
             LIST_SIZE,
-            LEGACY_SERIALIZER.deserialize(ColorCodeUtil.toLegacyText(shop.name(), shop.id()) + pageSuffix(shop, normalizedPage))
+            inventoryTitle(title + pageSuffix(normalizedPage, pageCount), category != null)
         );
         fillFrame(inventory);
+        if (category == null) {
+            renderConfiguredProducts(inventory, shop, player, normalizedPage);
+        } else {
+            renderCategoryProducts(inventory, shop, player, category, products, normalizedPage);
+        }
+        if (category == null || pageCount > 1) {
+            renderPagination(inventory, normalizedPage, pageCount);
+        }
+        GuiOpenSupport.open(player, inventory);
+    }
+
+    /** 武器職人が扱う種類を商品登録の有無にかかわらず選べる画面を開きます。 */
+    private void openCategorySelector(@NotNull Player player, @NotNull ShopDefinition shop) {
+        String title = ColorCodeUtil.toLegacyText(shop.name(), shop.id()) + ColorCodeUtil.GRAY
+            + " / " + PlayerMsgResource.getMessage(PlayerMsgId.P_5936.getId());
+        Inventory inventory = Bukkit.createInventory(
+            new CategoryHolder(shop.id()), LIST_SIZE, inventoryTitle(title, true));
+        fillFrame(inventory);
+        List<String> lore = List.of(PlayerMsgResource.getMessage(PlayerMsgId.P_5938.getId()));
+        for (WeaponShopCategory category : WeaponShopCategory.values()) {
+            inventory.setItem(category.selectorSlot(), categoryIcon(category, lore));
+        }
+        GuiOpenSupport.open(player, inventory);
+    }
+
+    /** 通常のショップのページと商品枠をマスター定義どおりに描画します。 */
+    private void renderConfiguredProducts(Inventory inventory, ShopDefinition shop, Player player, int pageIndex) {
         shop.entries().stream()
-            .filter(entry -> toPageIndex(entry) == normalizedPage)
+            .filter(entry -> toPageIndex(entry) == pageIndex)
             .sorted(Comparator.comparingInt(this::entrySortSlot))
             .forEach(entry -> {
                 int guiSlot = toGuiSlot(entry);
@@ -118,52 +169,74 @@ public final class ShopGui {
                     createShopItem(model, shop, entry, player)
                 );
             });
-        renderPagination(inventory, shop, normalizedPage);
-        io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
     }
 
-    /**
-     * ショップ購入確認 GUI を先頭ページへ戻る前提で開きます。
-     *
-     * @param player 表示対象プレイヤー
-     * @param shop 表示元ショップ定義
-     * @param entry 購入対象の商品定義
-     * @param quantity 購入数
-     * @param preview 購入条件のプレビュー結果
-     */
-    public void openConfirm(
-        @NotNull Player player,
-        @NotNull ShopDefinition shop,
-        @NotNull ShopEntry entry,
-        int quantity,
-        @NotNull ShopPurchasePreview preview
+    /** 選んだカテゴリの解決済み商品をマスターの登録順で取得します。 */
+    private @NotNull List<ShopProduct> categoryProducts(
+        @NotNull ShopDefinition shop, @NotNull WeaponShopCategory category
     ) {
-        openConfirm(player, shop, entry, quantity, preview, 0);
+        List<ShopProduct> products = new ArrayList<>();
+        for (ShopEntry entry : shop.entries()) {
+            ItemModel model = shopService.resolveItem(entry);
+            if (model != null && category.matches(model)) {
+                products.add(new ShopProduct(entry, model));
+            }
+        }
+        return products;
+    }
+
+    /** 商品の表示枠をカテゴリ内の連番で割り当て、商品が空なら画面内に案内を表示します。 */
+    private void renderCategoryProducts(
+        @NotNull Inventory inventory,
+        @NotNull ShopDefinition shop,
+        @NotNull Player player,
+        @NotNull WeaponShopCategory category,
+        @NotNull List<ShopProduct> products,
+        int pageIndex
+    ) {
+        inventory.setItem(CATEGORY_TITLE_SLOT, categoryIcon(category, List.of()));
+        inventory.setItem(CATEGORY_BACK_SLOT, GuiItems.backButton(CategoryHolder.DESTINATION));
+        if (products.isEmpty()) {
+            inventory.setItem(CATEGORY_EMPTY_SLOT, actionItem(Material.PAPER,
+                PlayerMsgResource.getMessage(PlayerMsgId.P_5937.getId()), List.of()));
+            return;
+        }
+        int first = pageIndex * PRODUCTS_PER_PAGE;
+        int end = Math.min(first + PRODUCTS_PER_PAGE, products.size());
+        for (int index = first; index < end; index++) {
+            ShopProduct product = products.get(index);
+            inventory.setItem(productSlot(index - first), createShopItem(product.model(), shop, product.entry(), player));
+        }
+    }
+
+    /** 共通台帳のカテゴリ用モデルを適用した表示専用アイテムを生成します。 */
+    private @NotNull ItemStack categoryIcon(@NotNull WeaponShopCategory category, @NotNull List<String> lore) {
+        return GuiResourcePackIcons.apply(actionItem(category.icon(), category.displayName(), lore), category.iconRole());
     }
 
     /**
-     * 一覧へ戻るページを保持してショップ購入確認 GUI を開きます。
+     * 一覧へ戻るページとカテゴリを保持してショップ購入確認 GUI を開きます。
      *
      * @param player 表示対象プレイヤー
      * @param shop 表示元ショップ定義
      * @param entry 購入対象の商品定義
-     * @param quantity 購入数
      * @param preview 購入条件のプレビュー結果
-     * @param returnPageIndex 戻る操作で開き直す商品一覧ページ。0-based
+     * @param returnPageIndex 戻る操作の参照元となる商品一覧ページ。0-based
+     * @param category 一覧で選んだ武器の種類。通常の商品一覧の場合は null
      */
     public void openConfirm(
         @NotNull Player player,
         @NotNull ShopDefinition shop,
         @NotNull ShopEntry entry,
-        int quantity,
         @NotNull ShopPurchasePreview preview,
-        int returnPageIndex
+        int returnPageIndex,
+        @Nullable WeaponShopCategory category
     ) {
         Inventory inventory = Bukkit.createInventory(
-            new ConfirmHolder(shop.id(), entry.id(), preview.quantity(), normalizePage(returnPageIndex, shop)),
+            new ConfirmHolder(shop.id(), entry.id(), preview.quantity(), returnPageIndex, category),
             CONFIRM_SIZE,
-            LEGACY_SERIALIZER.deserialize(ColorCodeUtil.toLegacyText(shop.name(), shop.id())
-                + " " + ColorCodeUtil.GRAY + (isExchange(shop) ? "/ 両替確認" : "/ 購入確認"))
+            inventoryTitle(ColorCodeUtil.toLegacyText(shop.name(), shop.id())
+                + " " + ColorCodeUtil.GRAY + (isExchange(shop) ? "/ 両替確認" : "/ 購入確認"), category != null)
         );
         fill(inventory, Material.GRAY_STAINED_GLASS_PANE);
         ItemModel model = shopService.resolveItem(entry);
@@ -199,57 +272,7 @@ public final class ShopGui {
             isExchange(shop) ? "両替一覧" : "商品一覧"
         )));
         inventory.setItem(BUY_SLOT, buyItem(shop, entry, preview, player));
-        io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
-    }
-
-    public boolean isListInventory(@Nullable Inventory inventory) {
-        return BedrockMenuInventory.holder(inventory) instanceof ListHolder;
-    }
-
-    public boolean isConfirmInventory(@Nullable Inventory inventory) {
-        return BedrockMenuInventory.holder(inventory) instanceof ConfirmHolder;
-    }
-
-    public @Nullable String getShopId(@Nullable Inventory inventory) {
-        var holder = BedrockMenuInventory.holder(inventory);
-        if (holder instanceof ListHolder list) {
-            return list.shopId();
-        }
-        if (holder instanceof ConfirmHolder confirm) {
-            return confirm.shopId();
-        }
-        return null;
-    }
-
-    public @Nullable String getEntryId(@Nullable Inventory inventory) {
-        if (BedrockMenuInventory.holder(inventory) instanceof ConfirmHolder holder) {
-            return holder.entryId();
-        }
-        return null;
-    }
-
-    public int getQuantity(@Nullable Inventory inventory) {
-        if (BedrockMenuInventory.holder(inventory) instanceof ConfirmHolder holder) {
-            return holder.quantity();
-        }
-        return 1;
-    }
-
-    /**
-     * 商品一覧または購入確認 GUI から保持中の商品一覧ページを取得します。
-     *
-     * @param inventory 取得対象 inventory
-     * @return 商品一覧ページ。対象外または未保持の場合は `0`
-     */
-    public int getPageIndex(@Nullable Inventory inventory) {
-        var holder = BedrockMenuInventory.holder(inventory);
-        if (holder instanceof ListHolder list) {
-            return list.pageIndex();
-        }
-        if (holder instanceof ConfirmHolder confirm) {
-            return confirm.returnPageIndex();
-        }
-        return 0;
+        GuiOpenSupport.open(player, inventory);
     }
 
     /**
@@ -258,11 +281,15 @@ public final class ShopGui {
      * @param inventory 更新対象のショップ購入確認 inventory
      */
     public void showPurchaseProcessing(@NotNull Inventory inventory) {
-        if (isConfirmInventory(inventory)) {
+        if (BedrockMenuInventory.holder(inventory) instanceof ConfirmHolder) {
             inventory.setItem(BUY_SLOT, GuiItems.processingItem());
         }
     }
 
+    /**
+     * @param itemStack 一覧のクリック位置に表示していたアイテム
+     * @return 表示アイテムに紐付く商品 ID。商品以外のアイテムなら null
+     */
     public @Nullable String getEntryId(@Nullable ItemStack itemStack) {
         if (itemStack == null || itemStack.getType() == Material.AIR || !itemStack.hasItemMeta()) {
             return null;
@@ -406,49 +433,33 @@ public final class ShopGui {
         );
     }
 
+    /** 通常のショップの設定上の商品枠を Bukkit のスロット番号に変換します。 */
     private int toGuiSlot(@NotNull ShopEntry entry) {
         Integer logicalSlot = entry.slot();
         if (logicalSlot == null && entry.row() != null && entry.column() != null) {
-            logicalSlot = (entry.row() - 1) * 7 + (entry.column() - 1);
+            logicalSlot = (entry.row() - 1) * PRODUCT_COLUMNS + (entry.column() - 1);
         }
         if (logicalSlot == null || logicalSlot < 0 || logicalSlot > MAX_LOGICAL_SLOT) {
             return -1;
         }
-        int row = logicalSlot / 7;
-        int column = logicalSlot % 7;
+        return productSlot(logicalSlot);
+    }
+
+    /** 枠の内側の左上を起点とする商品番号を Bukkit のスロット番号に変換します。 */
+    private static int productSlot(int logicalSlot) {
+        int row = logicalSlot / PRODUCT_COLUMNS;
+        int column = logicalSlot % PRODUCT_COLUMNS;
         return (row + 1) * 9 + column + 1;
     }
 
     /**
-     * 指定ページの前ページが存在するかを返します。
-     *
-     * @param pageIndex 現在の 0-based ページ
-     * @return 前ページが存在する場合は true
+     * @param shop 最新のショップ定義
+     * @param holder 表示中の商品一覧
+     * @return 次ページへの移動が可能なら true
      */
-    public boolean hasPreviousPage(int pageIndex) {
-        return pageIndex > 0;
-    }
-
-    /**
-     * 指定ショップで現在ページの次ページが存在するかを返します。
-     *
-     * @param shop 判定対象ショップ
-     * @param pageIndex 現在の 0-based ページ
-     * @return 次ページが存在する場合は true
-     */
-    public boolean hasNextPage(@NotNull ShopDefinition shop, int pageIndex) {
-        return pageIndex + 1 < totalPages(shop);
-    }
-
-    /**
-     * 指定ページをショップの有効ページ範囲へ丸めます。
-     *
-     * @param pageIndex 補正前の 0-based ページ
-     * @param shop 判定対象ショップ
-     * @return 有効範囲に丸めた 0-based ページ
-     */
-    public int normalizePage(int pageIndex, @NotNull ShopDefinition shop) {
-        return Math.max(0, Math.min(pageIndex, totalPages(shop) - 1));
+    public boolean hasNextPage(@NotNull ShopDefinition shop, @NotNull ListHolder holder) {
+        int pageCount = holder.category() == null ? totalPages(shop) : holder.pageCount();
+        return holder.pageIndex() + 1 < pageCount;
     }
 
     private int totalPages(@NotNull ShopDefinition shop) {
@@ -467,38 +478,42 @@ public final class ShopGui {
         return guiSlot < 0 ? Integer.MAX_VALUE : guiSlot;
     }
 
-    private @NotNull String pageSuffix(@NotNull ShopDefinition shop, int pageIndex) {
-        int totalPages = totalPages(shop);
+    /** 複数ページがある一覧のタイトルに添えるページ番号を返します。 */
+    private @NotNull String pageSuffix(int pageIndex, int totalPages) {
         if (totalPages <= 1) {
             return "";
         }
         return " " + ColorCodeUtil.GRAY + "(" + (pageIndex + 1) + "/" + totalPages + ")";
     }
 
-    private void renderPagination(@NotNull Inventory inventory, @NotNull ShopDefinition shop, int pageIndex) {
-        int totalPages = totalPages(shop);
+    /** 武器職人のタイトルは明るいコンテナ背景に合わせて標準の文字色を使います。 */
+    private @NotNull Component inventoryTitle(@NotNull String text, boolean weaponShop) {
+        return weaponShop ? Component.text(ColorCodeUtil.stripColor(text)) : LEGACY_SERIALIZER.deserialize(text);
+    }
+
+    /** 一覧の現在ページと総ページ数に合わせて矢印の表示を描画します。 */
+    private void renderPagination(@NotNull Inventory inventory, int pageIndex, int totalPages) {
         inventory.setItem(PREVIOUS_PAGE_SLOT, GuiItems.previousPageButton(
                 Component.text("前のページ", NamedTextColor.WHITE, TextDecoration.BOLD)
                     .decoration(TextDecoration.ITALIC, false),
                 List.of(Component.text(pageIndex + " / " + totalPages, NamedTextColor.GRAY)
                     .decoration(TextDecoration.ITALIC, false)),
-                hasPreviousPage(pageIndex)
+                pageIndex > 0
         ));
         inventory.setItem(NEXT_PAGE_SLOT, GuiItems.nextPageButton(
                 Component.text("次のページ", NamedTextColor.WHITE, TextDecoration.BOLD)
                     .decoration(TextDecoration.ITALIC, false),
                 List.of(Component.text((pageIndex + 2) + " / " + totalPages, NamedTextColor.GRAY)
                     .decoration(TextDecoration.ITALIC, false)),
-                hasNextPage(shop, pageIndex)
+                pageIndex + 1 < totalPages
         ));
     }
 
+    /** 商品枠の内側を空けて一覧の外枠を作ります。 */
     private void fillFrame(@NotNull Inventory inventory) {
         fill(inventory, Material.BLACK_STAINED_GLASS_PANE);
         for (int logical = 0; logical <= MAX_LOGICAL_SLOT; logical++) {
-            int row = logical / 7;
-            int column = logical % 7;
-            inventory.setItem((row + 1) * 9 + column + 1, new ItemStack(Material.AIR));
+            inventory.setItem(productSlot(logical), new ItemStack(Material.AIR));
         }
     }
 
@@ -699,10 +714,57 @@ public final class ShopGui {
         return shop.mode() == ShopMode.EXCHANGE;
     }
 
-    public record ListHolder(@NotNull String shopId, int pageIndex) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
+    private record ShopProduct(@NotNull ShopEntry entry, @NotNull ItemModel model) {
+    }
+
+    /** ショップの各画面で共通のホットバーと統合版のページ切替を利用します。 */
+    public sealed interface ShopHolder extends HotbarShortcutGuiHolder, BedrockMenuInventory.Page
+        permits CategoryHolder, ListHolder, ConfirmHolder {
+    }
+
+    /** 武器職人で商品カテゴリを選ぶ画面です。 */
+    public record CategoryHolder(@NotNull String shopId) implements ShopHolder {
+        private static final GuiNavigationDestination DESTINATION = new GuiNavigationDestination(
+            Material.BOOK, PlayerMsgResource.getMessage(PlayerMsgId.P_5936.getId()));
+
+        /** @return 商品一覧から戻ったときの画面名とアイコン */
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
+            return DESTINATION;
+        }
+
+        /** @return この holder を持つカテゴリ選択用のインベントリ */
+        @Override
+        public @NotNull Inventory getInventory() {
+            return Bukkit.createInventory(this, LIST_SIZE);
+        }
+    }
+
+    /** 商品一覧の現在ページおよび武器職人で選択したカテゴリを保持します。 */
+    public record ListHolder(
+        @NotNull String shopId,
+        int pageIndex,
+        int pageCount,
+        @Nullable WeaponShopCategory category
+    ) implements ShopHolder {
+        /** 通常のショップ商品一覧を識別する holder を生成します。 */
+        public ListHolder(@NotNull String shopId, int pageIndex) {
+            this(shopId, pageIndex, 1, null);
+        }
+
+        /** @return 購入確認から戻ったときの一覧名とアイコン */
+        @Override
+        public @NotNull GuiNavigationDestination getNavigationDestination() {
+            if (category != null) {
+                return new GuiNavigationDestination(Material.BOOK, category.displayName() + "の一覧");
+            }
             return new GuiNavigationDestination(Material.EMERALD, "ショップ");
+        }
+
+        /** @return 武器職人でカテゴリを選び直すスロット。通常のショップの場合は -1 */
+        @Override
+        public int getBackSlot() {
+            return category == null ? -1 : CATEGORY_BACK_SLOT;
         }
 
         @Override
@@ -715,8 +777,14 @@ public final class ShopGui {
         @NotNull String shopId,
         @NotNull String entryId,
         int quantity,
-        int returnPageIndex
-    ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
+        int returnPageIndex,
+        @Nullable WeaponShopCategory category
+    ) implements ShopHolder {
+        /** 通常のショップの購入確認を識別する holder を生成します。 */
+        public ConfirmHolder(@NotNull String shopId, @NotNull String entryId, int quantity, int returnPageIndex) {
+            this(shopId, entryId, quantity, returnPageIndex, null);
+        }
+
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
             return new GuiNavigationDestination(Material.EMERALD, "購入確認");

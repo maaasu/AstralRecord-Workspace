@@ -13,6 +13,7 @@ import io.github.maaasu.astralRecord.feature.shop.gui.ShopGui;
 import io.github.maaasu.astralRecord.feature.shop.model.ShopDefinition;
 import io.github.maaasu.astralRecord.feature.shop.model.ShopEntry;
 import io.github.maaasu.astralRecord.feature.shop.model.ShopPurchasePreview;
+import io.github.maaasu.astralRecord.feature.shop.model.WeaponShopCategory;
 import io.github.maaasu.astralRecord.feature.shop.service.ShopService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.util.AsyncTaskUtil;
@@ -90,38 +91,34 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
         shopGui.openList(player, shop);
     }
 
+    /** ショップのカテゴリ選択・商品一覧・購入確認で、上段の操作と移動の取消を行います。 */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onInventoryClick(@NotNull InventoryClickEvent event) {
         runSafely(() -> {
-            if (shopGui.isListInventory(event.getView().getTopInventory())) {
-                event.setCancelled(true);
-                if (event.getWhoClicked() instanceof Player player) {
-                    if (!AccountModeGuard.isGameplayPlayer(player)) {
-                        player.closeInventory();
-                        return;
-                    }
-                    handleListClick(event, player);
-                }
+            if (!(BedrockMenuInventory.holder(event.getView().getTopInventory()) instanceof ShopGui.ShopHolder holder)) {
                 return;
             }
-            if (shopGui.isConfirmInventory(event.getView().getTopInventory())) {
-                event.setCancelled(true);
-                if (event.getWhoClicked() instanceof Player player) {
-                    if (!AccountModeGuard.isGameplayPlayer(player)) {
-                        player.closeInventory();
-                        return;
-                    }
-                    handleConfirmClick(event, player);
-                }
+            event.setCancelled(true);
+            if (!(event.getWhoClicked() instanceof Player player)) {
+                return;
+            }
+            if (!AccountModeGuard.isGameplayPlayer(player)) {
+                player.closeInventory();
+                return;
+            }
+            switch (holder) {
+                case ShopGui.CategoryHolder categories -> handleCategoryClick(event, player, categories);
+                case ShopGui.ListHolder list -> handleListClick(event, player, list);
+                case ShopGui.ConfirmHolder confirm -> handleConfirmClick(event, player, confirm);
             }
         }, LogId.E_5601, event.getWhoClicked().getName(), "shop_gui_click");
     }
 
+    /** ショップでドラッグによるアイテム移動を取り消します。 */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onInventoryDrag(@NotNull InventoryDragEvent event) {
         runSafely(() -> {
-            if (shopGui.isListInventory(event.getView().getTopInventory())
-                || shopGui.isConfirmInventory(event.getView().getTopInventory())) {
+            if (BedrockMenuInventory.holder(event.getView().getTopInventory()) instanceof ShopGui.ShopHolder) {
                 event.setCancelled(true);
                 if (event.getWhoClicked() instanceof Player player
                     && !AccountModeGuard.isGameplayPlayer(player)) {
@@ -131,46 +128,77 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
         }, LogId.E_5601, event.getWhoClicked().getName(), "shop_gui_drag");
     }
 
-    private void handleListClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
+    /** カテゴリ選択画面の上段にある登録済みアイコンをクリックしたとき、対応する一覧を開きます。 */
+    private void handleCategoryClick(
+        @NotNull InventoryClickEvent event, @NotNull Player player, @NotNull ShopGui.CategoryHolder holder
+    ) {
         if (handleHotbarShortcutClick(event, player)) {
             return;
         }
-        String shopId = shopGui.getShopId(event.getView().getTopInventory());
-        if (shopId == null) {
+        if (event.getClickedInventory() != event.getView().getTopInventory()) {
             GuiSound.DENY.play(player);
             return;
         }
-        ShopDefinition shop = shopService.findById(shopId);
-        int pageIndex = shopGui.getPageIndex(event.getView().getTopInventory());
+        WeaponShopCategory category = WeaponShopCategory.fromSelectorSlot(event.getRawSlot());
+        if (category == null) {
+            GuiSound.DUMMY.play(player);
+            return;
+        }
+        ShopDefinition shop = shopService.findById(holder.shopId());
+        if (shop == null || !WeaponShopCategory.appliesTo(shop)) {
+            GuiSound.DENY.play(player);
+            return;
+        }
+        shopGui.openList(player, shop, 0, category);
+        GuiSound.SELECT.play(player);
+    }
+
+    /** 表示中のページまたは商品を処理し、商品 ID と武器の種類は最新のショップ定義で確認します。 */
+    private void handleListClick(
+        @NotNull InventoryClickEvent event, @NotNull Player player, @NotNull ShopGui.ListHolder holder
+    ) {
+        if (handleHotbarShortcutClick(event, player)) {
+            return;
+        }
+        if (event.getClickedInventory() != event.getView().getTopInventory()) {
+            GuiSound.DENY.play(player);
+            return;
+        }
+        ShopDefinition shop = shopService.findById(holder.shopId());
         if (shop == null) {
             GuiSound.DENY.play(player);
             return;
         }
-        if (event.getRawSlot() == ShopGui.PREVIOUS_PAGE_SLOT && shopGui.hasPreviousPage(pageIndex)) {
-            shopGui.openList(player, shop, pageIndex - 1);
+        int pageIndex = holder.pageIndex();
+        WeaponShopCategory category = holder.category();
+        if (event.getRawSlot() == ShopGui.PREVIOUS_PAGE_SLOT && pageIndex > 0) {
+            shopGui.openList(player, shop, pageIndex - 1, category);
             GuiSound.PAGE.play(player);
             return;
         }
-        if (event.getRawSlot() == ShopGui.NEXT_PAGE_SLOT && shopGui.hasNextPage(shop, pageIndex)) {
-            shopGui.openList(player, shop, pageIndex + 1);
+        if (event.getRawSlot() == ShopGui.NEXT_PAGE_SLOT && shopGui.hasNextPage(shop, holder)) {
+            shopGui.openList(player, shop, pageIndex + 1, category);
             GuiSound.PAGE.play(player);
             return;
         }
         String entryId = shopGui.getEntryId(event.getCurrentItem());
         if (entryId == null) {
             var item = event.getCurrentItem();
-            boolean emptyProductSlot = event.getClickedInventory() == event.getView().getTopInventory()
-                    && (item == null || item.getType().isAir());
+            boolean emptyProductSlot = item == null || item.getType().isAir();
             (emptyProductSlot ? GuiSound.DUMMY : GuiSound.DENY).play(player);
             return;
         }
         ShopEntry entry = shop.findEntry(entryId);
         var astPlayer = AstPlayerCache.get(player);
-        if (entry == null || astPlayer == null) {
+        if (entry == null || astPlayer == null
+            || category != null && !category.matches(shopService.resolveItem(entry))) {
+            if (category != null && astPlayer != null) {
+                shopGui.openList(player, shop, pageIndex, category);
+            }
             GuiSound.DENY.play(player);
             return;
         }
-        shopGui.openConfirm(player, shop, entry, 1, shopService.preview(astPlayer, entry, 1), pageIndex);
+        shopGui.openConfirm(player, shop, entry, shopService.preview(astPlayer, entry, 1), pageIndex, category);
         GuiSound.SELECT.play(player);
     }
 
@@ -181,8 +209,11 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
      *
      * @param event 対象のクリックイベント
      * @param player 操作したプレイヤー
+     * @param holder 選択中の商品、個数、戻り先を保持する購入確認画面
      */
-    private void handleConfirmClick(@NotNull InventoryClickEvent event, @NotNull Player player) {
+    private void handleConfirmClick(
+        @NotNull InventoryClickEvent event, @NotNull Player player, @NotNull ShopGui.ConfirmHolder holder
+    ) {
         UUID playerId = player.getUniqueId();
         if (purchasesInFlight.contains(playerId)) {
             GuiSound.DENY.play(player);
@@ -192,17 +223,21 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
             return;
         }
         var topInventory = event.getView().getTopInventory();
-        String shopId = shopGui.getShopId(topInventory);
-        String entryId = shopGui.getEntryId(topInventory);
-        ShopDefinition shop = shopId == null ? null : shopService.findById(shopId);
-        ShopEntry entry = shop == null || entryId == null ? null : shop.findEntry(entryId);
-        var astPlayer = AstPlayerCache.get(player);
-        if (shop == null || entry == null || astPlayer == null) {
+        if (event.getClickedInventory() != topInventory) {
             GuiSound.DENY.play(player);
             return;
         }
-        int quantity = shopGui.getQuantity(topInventory);
-        int pageIndex = shopGui.getPageIndex(topInventory);
+        ShopDefinition shop = shopService.findById(holder.shopId());
+        ShopEntry entry = shop == null ? null : shop.findEntry(holder.entryId());
+        var astPlayer = AstPlayerCache.get(player);
+        WeaponShopCategory category = holder.category();
+        if (shop == null || entry == null || astPlayer == null
+            || category != null && !category.matches(shopService.resolveItem(entry))) {
+            GuiSound.DENY.play(player);
+            return;
+        }
+        int quantity = holder.quantity();
+        int pageIndex = holder.returnPageIndex();
         var preview = shopService.preview(astPlayer, entry, quantity);
         if (event.getRawSlot() == ShopGui.CONFIRM_BACK_SLOT) {
             AstralRecord.getInstance().getGuiNavigationService().openPrevious(player);
@@ -217,7 +252,7 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
             default -> quantity;
         };
         if (nextQuantity != quantity) {
-            shopGui.openConfirm(player, shop, entry, nextQuantity, shopService.preview(astPlayer, entry, nextQuantity), pageIndex);
+            shopGui.openConfirm(player, shop, entry, shopService.preview(astPlayer, entry, nextQuantity), pageIndex, category);
             GuiSound.SELECT.play(player);
             return;
         }
@@ -232,7 +267,7 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
             if (preview.inventoryFull()) {
                 PlayerMessageService.getInstance().send(astPlayer, PlayerMsgId.P_5935);
             }
-            shopGui.openConfirm(player, shop, entry, quantity, preview, pageIndex);
+            shopGui.openConfirm(player, shop, entry, preview, pageIndex, category);
             GuiSound.DENY.play(player);
             return;
         }
@@ -262,8 +297,7 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
                             PlayerMessageService.getInstance().send(current, PlayerMsgId.P_5252);
                         }
                         if (refreshConfirm) {
-                            shopGui.openConfirm(
-                                player, shop, entry, quantity, currentPreview, pageIndex);
+                            shopGui.openConfirm(player, shop, entry, currentPreview, pageIndex, category);
                         }
                         GuiSound.DENY.play(player);
                         return;
@@ -271,14 +305,14 @@ public final class ShopGuiEventHandler extends AbstractEventHandler {
                     shopService.applyCommittedPurchase(current, entry);
                     if (refreshConfirm) {
                         shopGui.openConfirm(
-                            player, shop, entry, quantity, shopService.preview(current, entry, quantity), pageIndex);
+                            player, shop, entry, shopService.preview(current, entry, quantity), pageIndex, category);
                     }
                     GuiSound.PURCHASE.play(player);
                 })
             );
         } catch (RuntimeException | Error failure) {
             purchasesInFlight.remove(playerId);
-            shopGui.openConfirm(player, shop, entry, quantity, preview, pageIndex);
+            shopGui.openConfirm(player, shop, entry, preview, pageIndex, category);
             throw failure;
         }
     }

@@ -33,7 +33,7 @@ interactions:
   leftClick:
     - id: message
       params:
-        message: '&6防具職人&7: 素材を持ってくれば、防具に仕立てよう。'
+        message: '&6防具職人&7: 今は仕立てられる防具がない。'
   rightClick:
     - id: gui
       params:

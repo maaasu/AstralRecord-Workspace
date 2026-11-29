@@ -16,7 +16,7 @@ nameVisible: true
 damageImmune: true
 icon: ANVIL
 lore:
-  - '&7素材を使って武器や補助装備を仕立てる職人。'
+  - '&7星映石と月影石を使ってノクスの武器を仕立てる職人。'
   - '&7右クリックで武器職人ショップを開ける。'
 tags:
   - npc
@@ -33,7 +33,7 @@ interactions:
   leftClick:
     - id: message
       params:
-        message: '&6武器職人&7: 素材を持ってくれば、武器や補助装備に仕立てよう。'
+        message: '&6武器職人&7: 星映石と月影石を1個ずつ持ってくれば、ノクスの武器に仕立てよう。'
   rightClick:
     - id: gui
       params:

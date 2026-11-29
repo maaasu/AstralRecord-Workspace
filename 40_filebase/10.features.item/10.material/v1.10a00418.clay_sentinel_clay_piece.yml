@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 6
 lore:
   - "&7クレイ・センチネルの体から欠け落ちた粘土片。"
-  - "&7装備ショップで交換素材として使える。"
 unTradeable: false
 unSellable: false

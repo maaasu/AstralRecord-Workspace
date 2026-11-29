@@ -13,7 +13,7 @@
 | `classes` | このフローで扱う職業の `class:<id>` 一覧（任意）。エディタの職業フィルタの候補。省略時は全職業 |
 | `nodes` | ノードの一覧 |
 | `nodes[].id` | フロー内で一意のノードID。英小文字・数字・`_` |
-| `nodes[].ref` | マスター参照。`config.yml` の `referenceResolver` の接頭辞付きID（例 `dungeon:eriva_windscar_steppe`、`shop:weapon_craftsman_shop`、`item:20a00073`、`mob:eriva_grassboar`）。エディタでは章の詳細図を `game_flow:<id>`、装備・入手経路のビルドを `progression_preset:<id>` でも参照できる |
+| `nodes[].ref` | マスター参照。`config.yml` の `referenceResolver` の接頭辞付きID（例 `dungeon:eriva_windscar_steppe`、`shop:weapon_craftsman_shop`、`item:20a00002`、`mob:eriva_grassboar`）。エディタでは章の詳細図を `game_flow:<id>`、装備・入手経路のビルドを `progression_preset:<id>` でも参照できる |
 | `nodes[].icon` | ノードに表示する Minecraft の素材名（任意）。指定すると参照先のアイコンより優先 |
 | `nodes[].role` | 参照なしで進行上の操作を表す場合に `action` を指定する。`ref` と `role` のどちらも省略したノードはメモ |
 | `nodes[].label` | 操作・メモの表示名、または参照ありの場合の表示名の上書き。`ref` と `label` のどちらかは必須 |
@@ -42,27 +42,25 @@
 
 ```yaml
 # design:
-#   motif: "進行設計 / エリヴァ武器の入手"
+#   motif: "進行設計 / ノクス武器の入手"
 #   progression: 0
 schemaVersion: 1
 type: GAME_FLOW
-id: sample_eriva_weapons
-name: "サンプル: エリヴァ武器を揃えて風切りの草原へ"
-classes: [class:swordsman, class:hunter, class:mage]
+id: sample_nox_weapons
+name: "武器職人でノクス武器を入手する例"
 nodes:
   - { id: weapon_craftsman, ref: mob:weapon_craftsman, label: "武器職人（NPC）", x: 600, y: -80 }
   - { id: weapon_shop, ref: shop:weapon_craftsman_shop, x: 600, y: 80 }
-  - { id: exchange_conditions, label: "素材とゴールドが必要", x: 600, y: 240 }
-  - { id: sword, ref: item:20a00073, classes: [class:swordsman], x: 900, y: -80 }
-  - { id: short_bow, ref: item:20a00077, classes: [class:hunter], x: 900, y: 80 }
-  - { id: windscar_steppe, ref: dungeon:eriva_windscar_steppe, x: 1200, y: 80 }
+  - { id: exchange_conditions, label: "星映石と月影石を1個ずつ使用", x: 600, y: 240 }
+  - { id: sword, ref: item:20a00002, x: 900, y: -80 }
+  - { id: bow, ref: item:20a00003, x: 900, y: 80 }
+  - { id: staff, ref: item:20a00004, x: 900, y: 240 }
 edges:
   - { from: weapon_craftsman, to: weapon_shop, fromPort: bottom, toPort: top, label: "店を開く" }
   - { from: exchange_conditions, to: weapon_shop, fromPort: top, toPort: bottom }
   - { from: weapon_shop, to: sword, label: "交換" }
-  - { from: weapon_shop, to: short_bow, label: "交換" }
-  - { from: sword, to: windscar_steppe, label: "挑戦" }
-  - { from: short_bow, to: windscar_steppe, label: "挑戦" }
+  - { from: weapon_shop, to: bow, label: "交換" }
+  - { from: weapon_shop, to: staff, label: "交換" }
 ```
 
 ## 検証

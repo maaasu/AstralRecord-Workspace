@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 420
 lore:
   - "&7聖域を越えた白骨兵の奥に残る、密度の高い骨核。"
-  - "&7高位の装備素材として扱われる。"
 unTradeable: false
 unSellable: false

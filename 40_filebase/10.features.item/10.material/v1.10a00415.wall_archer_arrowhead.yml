@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 3
 lore:
   - "&7ウォール・アーチャーが使っていた石の矢じり。"
-  - "&7装備ショップで交換素材として使える。"
 unTradeable: false
 unSellable: false

@@ -34,6 +34,8 @@ The plugin uses a 54-slot inventory and does not place sale items in edge column
 
 `items[].page` is 1-based. When omitted, the entry is placed on page `1`. The GUI shows entries whose `page` matches the current page and uses slot `45` as the previous-page button and slot `53` as the next-page button.
 
+武器職人ショップ（`weapon_craftsman_shop`）は、選択したカテゴリの商品を `items` の順に左上の枠から詰めて表示します。空のショップは `items: []` で定義できます。
+
 ## YAML 例
 
 ```yaml

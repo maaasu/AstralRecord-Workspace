@@ -324,26 +324,18 @@ public sealed class GameFlowTests : IDisposable
     }
 
     [Fact]
-    public async Task CommittedBundlesOfferTheirActualItemsInBothDirections()
+    public async Task CommittedStarterBundleOffersItsActualItemsInBothDirections()
     {
         var workspace = new WorkspacePaths(WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory));
         var paths = new MasterDataPaths(workspace);
         var cache = new FilebaseSnapshotCache(paths, new MasterDataCodec());
         var service = new GameFlowService(cache, new ProgressionDesignService(cache, paths));
         var context = await service.ReadContextAsync(CancellationToken.None);
-        var byReward = context.Links.ToLookup(link => link.To);
-        void CheckBundle(string id, string label, IReadOnlyList<string> rewardIds)
-        {
-            var bundle = "item:" + id;
-            var rewards = rewardIds.Select(reward => "item:" + reward).ToArray();
-            Assert.Equal(rewards, context.Links.Where(link => link.From == bundle).Select(link => link.To));
-            foreach (var reward in rewards)
-                Assert.Single(byReward[reward], link => link.From == bundle && link.Label == label);
-        }
-
-        CheckBundle("50a00001", "開封", ["10a00019", "40a00003", "40a00001", "40a00002", "40a00011"]);
-        CheckBundle("50a00002", "開封（抽選）", ["20a00056", "20a00054", "20a00055"]);
-        CheckBundle("50a00003", "開封（抽選）", ["20a00073", "20a00074", "20a00075", "20a00077", "20a00078", "20a00079", "20a00080"]);
+        const string bundle = "item:50a00001";
+        string[] rewards = ["item:10a00019", "item:40a00003", "item:40a00001", "item:40a00002", "item:40a00011"];
+        Assert.Equal(rewards, context.Links.Where(link => link.From == bundle).Select(link => link.To));
+        foreach (var reward in rewards)
+            Assert.Single(context.Links, link => link.From == bundle && link.To == reward && link.Label == "開封");
     }
 
     [Fact]

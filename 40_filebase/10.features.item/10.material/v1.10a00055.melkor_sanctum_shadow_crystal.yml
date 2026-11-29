@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 220
 lore:
   - "&7遺跡の深部でのみ見つかる、黒い光を宿した晶核。"
-  - "&7メルコール装備の性能を引き出す希少素材。"
 unTradeable: false
 unSellable: false

@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 5
 lore:
   - "&7ウォール・アーチャーの弓に張られていた丈夫な弦。"
-  - "&7装備ショップで交換素材として使える。"
 unTradeable: false
 unSellable: false

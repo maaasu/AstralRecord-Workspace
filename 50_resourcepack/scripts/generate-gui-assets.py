@@ -17,6 +17,7 @@ import zlib
 from pathlib import Path
 
 from gui_menu_icon_art import MENU_ICON_DRAWINGS, menu_icon
+from gui_weapon_category_icon_art import WEAPON_CATEGORY_DRAWINGS, weapon_category_icon
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -496,7 +497,7 @@ def mirror(pattern: tuple[str, ...]) -> tuple[str, ...]:
 
 PATTERNS["previous"] = mirror(PATTERNS["next"])
 PATTERNS["down"] = PATTERNS["up"][::-1]
-ROLES = (*PATTERNS, *FILLER_ROLES, *PICTOGRAMS, *MENU_ICON_DRAWINGS)
+ROLES = (*PATTERNS, *FILLER_ROLES, *PICTOGRAMS, *MENU_ICON_DRAWINGS, *WEAPON_CATEGORY_DRAWINGS)
 
 
 def chunk(kind: bytes, data: bytes) -> bytes:
@@ -562,6 +563,8 @@ def legacy_design(role: str, source: dict) -> list[list[tuple[int, int, int, int
 def distributed_design(role: str, source: dict) -> list[list[tuple[int, int, int, int]]]:
     if role in MENU_ICON_DRAWINGS:
         return menu_icon(role)
+    if role in WEAPON_CATEGORY_DRAWINGS:
+        return weapon_category_icon(role)
     return scale(legacy_design(role, source), 2)
 
 

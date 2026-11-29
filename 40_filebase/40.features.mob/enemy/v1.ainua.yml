@@ -54,12 +54,6 @@ levels:
           amount: 1~2
           luckAffected: true
           hidden: false
-        - itemId:
-            ref: item:20a00063
-          rate: 0.3
-          amount: 1
-          luckAffected: false
-          hidden: false
       lootTable: null
 
 baseStats:

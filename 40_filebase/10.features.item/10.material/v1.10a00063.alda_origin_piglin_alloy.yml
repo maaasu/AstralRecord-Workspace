@@ -12,6 +12,5 @@ maxStack: 64
 saleValue: 360
 lore:
   - "&7突撃ピグリンの武器に混ぜられた、重い合金片。"
-  - "&7遺跡武具の鍛造に使われる。"
 unTradeable: false
 unSellable: false
