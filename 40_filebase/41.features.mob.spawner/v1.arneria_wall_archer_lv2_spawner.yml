@@ -1,0 +1,28 @@
+# design:
+#   motif: "石塀 / 見張りの弓兵"
+#   progression: 2
+schemaVersion: 1
+id: arneria_wall_archer_lv2_spawner
+type: MOB_SPAWNER
+region: "アルネリア草原"
+radiusMeters: 8
+spawnGroundMaterials:
+  - GRASS_BLOCK
+  - MOSS_BLOCK
+
+spawnMobs:
+  - mobId: mob:arneria_wall_archer
+    level: 2
+    weight: 100
+
+spawnTimes:
+  - startTick: 0
+    endTick: 23999
+
+itemMaterial: SPAWNER
+spawnIntervalTicks: 100
+
+spawnLimit:
+  maxAlivePerSpawner: 2
+  maxNearbyMobs: 18
+  spawnPerPlayer: 1

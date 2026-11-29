@@ -1,0 +1,17 @@
+# design:
+#   motif: "工芸 / 矢羽"
+#   progression: 2
+schemaVersion: 1
+id: 10a00417
+category: material
+name: "&eアーチャーの矢羽"
+icon: FEATHER
+customModelData: 230417
+rarity: UNCOMMON
+maxStack: 64
+saleValue: 10
+lore:
+  - "&7ウォール・アーチャーの矢の後端に付いていた羽。"
+  - "&7装備ショップで交換素材として使える。"
+unTradeable: false
+unSellable: false

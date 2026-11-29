@@ -14,7 +14,7 @@ rarity: UNCOMMON
 maxStack: 1
 saleValue: 300
 lore:
-  - "&7クレイガードの土塊を固めて作った、堅牢な胸当て。"
+  - "&7クレイのかけらを固めて作った、堅牢な胸当て。"
 unTradeable: false
 unSellable: false
 equipment:

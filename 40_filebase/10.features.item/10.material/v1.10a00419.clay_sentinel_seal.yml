@@ -1,0 +1,17 @@
+# design:
+#   motif: "粘土 / 守護像の印章"
+#   progression: 4
+schemaVersion: 1
+id: 10a00419
+category: material
+name: "&dセンチネルの印章"
+icon: BRICK
+customModelData: 230419
+rarity: RARE
+maxStack: 64
+saleValue: 28
+lore:
+  - "&7クレイ・センチネルの胸に埋め込まれていた粘土の印章。"
+  - "&7装備ショップで交換素材として使える。"
+unTradeable: false
+unSellable: false

@@ -121,11 +121,11 @@ items:
     priceGold: 0
     requiredItems:
       - itemId:
-          ref: item:10a00029
+          ref: item:10a00419
         category: material
         amount: 2
       - itemId:
-          ref: item:10a00027
+          ref: item:10a00418
         category: material
         amount: 16
       - itemId:
@@ -205,7 +205,7 @@ items:
         category: material
         amount: 8
       - itemId:
-          ref: item:10a00023
+          ref: item:10a00415
         category: material
         amount: 6
       - itemId:
@@ -231,7 +231,7 @@ items:
         category: material
         amount: 6
       - itemId:
-          ref: item:10a00023
+          ref: item:10a00415
         category: material
         amount: 8
       - itemId:
@@ -257,7 +257,7 @@ items:
         category: material
         amount: 6
       - itemId:
-          ref: item:10a00026
+          ref: item:10a00417
         category: material
         amount: 8
       - itemId:
@@ -279,11 +279,11 @@ items:
     priceGold: 0
     requiredItems:
       - itemId:
-          ref: item:10a00023
+          ref: item:10a00415
         category: material
         amount: 6
       - itemId:
-          ref: item:10a00026
+          ref: item:10a00417
         category: material
         amount: 8
       - itemId:
@@ -309,7 +309,7 @@ items:
         category: material
         amount: 4
       - itemId:
-          ref: item:10a00026
+          ref: item:10a00417
         category: material
         amount: 6
       - itemId:
@@ -331,11 +331,11 @@ items:
     priceGold: 0
     requiredItems:
       - itemId:
-          ref: item:10a00023
+          ref: item:10a00415
         category: material
         amount: 6
       - itemId:
-          ref: item:10a00024
+          ref: item:10a00416
         category: material
         amount: 4
       - itemId:
@@ -361,7 +361,7 @@ items:
         category: material
         amount: 6
       - itemId:
-          ref: item:10a00024
+          ref: item:10a00416
         category: material
         amount: 6
       - itemId:
@@ -383,11 +383,11 @@ items:
     priceGold: 0
     requiredItems:
       - itemId:
-          ref: item:10a00024
+          ref: item:10a00416
         category: material
         amount: 4
       - itemId:
-          ref: item:10a00026
+          ref: item:10a00417
         category: material
         amount: 6
       - itemId:
@@ -489,7 +489,7 @@ items:
         category: material
         amount: 4
       - itemId:
-          ref: item:10a00026
+          ref: item:10a00417
         category: material
         amount: 12
       - itemId:

@@ -1,0 +1,94 @@
+# design:
+#   motif: "石塀 / 見張りの弓兵"
+#   progression: 2
+schemaVersion: 1
+id: arneria_wall_archer
+type: MOB
+category: ENEMY
+name: "&fウォール・アーチャー"
+level: 2
+entityType: SKELETON
+icon: SKELETON_SKULL
+lore:
+  - "&7石塀のそばを見張る白骨の弓兵。"
+  - "&7狙いを定めて矢を放ち、近づく相手からは距離を取る。"
+tags:
+  - midgard
+  - grassland
+  - undead
+  - skeleton
+  - ranged
+
+baseStats:
+  - status: MAX_HEALTH
+    value: 213
+  - status: ATTACK
+    value: 26
+  - status: DEFENSE
+    value: 7.43
+  - status: ACCURACY
+    value: 95
+  - status: EVASION
+    value: 3.42
+  - status: SHIELD_BREAK
+    value: 1
+  - status: MOVEMENT_SPEED
+    value: 98
+  - status: NONE_RESISTANCE
+    value: 0.51
+  - status: FIRE_RESISTANCE
+    value: 0.51
+  - status: ICE_RESISTANCE
+    value: 0.51
+  - status: LIGHTNING_RESISTANCE
+    value: 0.51
+
+equipment:
+  mainHand: BOW
+
+ai:
+  idle:
+    behavior: WANDER
+    wanderRadius: 3
+    speed: 0.9
+  targeting:
+    strategy: HIGHEST_THREAT
+    aggroRange: 14
+    deaggroRange: 18
+    leashRange: 18
+  combat:
+    style: RANGED
+    preferredRange: 10
+    skills:
+      - id: mob_skeleton_bow_shot
+        activationRange: 14
+        cooldownTicks: 48
+        castTimeTicks: 16
+        params:
+          damageRatio: 1.0
+          projectileSpeed: 1.25
+          projectileHitRadius: 0.20
+
+drops:
+  exp: 16
+  items:
+    - itemId:
+        ref: item:10a00415
+      rate: 75.0
+      amount: 1~2
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00416
+      rate: 35.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+    - itemId:
+        ref: item:10a00417
+      rate: 12.0
+      amount: 1
+      luckAffected: true
+      hidden: false
+  lootTable:
+    ref: loot_table:normal_enemy_common_table_tier_1
