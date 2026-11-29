@@ -29,7 +29,7 @@ nodes:
   - id: defeat_moss_shell
     ref: mob:midgard_moss_shell
     label: "モスシェルを1体倒す"
-    note: "アルネリア全域で昼夜を問わず出現する。強化した武器とアストラルエッジを使って戦える。"
+    note: "アルネリア沿岸で昼夜を問わず出現する。強化した武器とアストラルエッジを使って戦える。"
     x: 464
     y: 172
   - id: repair_weapon
