@@ -2,7 +2,7 @@ package io.github.maaasu.astralrecordgeyser;
 
 import java.util.UUID;
 
-/** Paper の SkillActionRingDisplay が送る輪郭の初期状態と差分です。 */
+/** 旧 RPG プラグインが送るリング輪郭の初期状態と差分です。 */
 record ActionRingFrame(int targetId, boolean update, float yaw, float pitch, float roll,
                        float size, int selected, int cooldowns) {
     private static final long TAG = 0xa57a710900000000L;
