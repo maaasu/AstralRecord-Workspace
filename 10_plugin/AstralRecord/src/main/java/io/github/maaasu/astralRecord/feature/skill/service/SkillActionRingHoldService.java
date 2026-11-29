@@ -114,8 +114,7 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
         HoldSession session = new HoldSession(
             heldSlot,
             itemId,
-            ItemStackFactory.getEquipmentInstanceId(heldItem),
-            actionRingService.usesFixedHud(player)
+            ItemStackFactory.getEquipmentInstanceId(heldItem)
         );
         if (sessions.putIfAbsent(playerId, session) != null) {
             actionRingService.close(player);
@@ -229,7 +228,7 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
         }
     }
 
-    /** 解除パケットを消費し、固定 HUD ではサーバーの受信順で終端待ちを開始します。 */
+    /** 解除パケットを消費し、サーバーの受信順で終端待ちを開始します。 */
     private void registerReleaseListener() {
         if (releaseListener != null) {
             return;
@@ -263,10 +262,6 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
                     return;
                 }
                 Runnable complete = () -> completeRelease(playerId, session);
-                if (!session.fixedHud) {
-                    plugin.getServer().getScheduler().runTask(plugin, complete);
-                    return;
-                }
                 if (!actionRingService.queueHoldRelease(player, event.getPacket(), () -> {
                     if (sessions.get(playerId) == session) {
                         session.awaitingClientTickEnd = true;
@@ -329,20 +324,17 @@ public final class SkillActionRingHoldService extends AbstractEventHandler {
         private final int heldSlot;
         private final String itemId;
         private final String equipmentInstanceId;
-        private final boolean fixedHud;
         private boolean releaseRequested;
         private boolean awaitingClientTickEnd;
 
         private HoldSession(
             int heldSlot,
             @NotNull String itemId,
-            @Nullable String equipmentInstanceId,
-            boolean fixedHud
+            @Nullable String equipmentInstanceId
         ) {
             this.heldSlot = heldSlot;
             this.itemId = itemId;
             this.equipmentInstanceId = equipmentInstanceId;
-            this.fixedHud = fixedHud;
         }
 
         /** 最初の解除入力だけを受け付けます。 */

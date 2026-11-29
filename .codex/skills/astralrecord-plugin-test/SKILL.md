@@ -109,7 +109,7 @@ ProtocolLib やパケットのみを使った表示の実動作を調べると�
 - `ProtocolLib` の `PacketAdapter` を `ListenerPriority.MONITOR` で登録し、対象パケット種別と機能固有のエンティティ ID / パケットのフィールド / 識別子を記録する。
 - プレイヤーが一度テストサーバーに参加した後、検証処理がオンラインのプレイヤーを使って対象サービス/コマンドをサーバー側で再実行できる入口を持つ。
 - 自動実行が危険な場合は `/featureprobe <player>` のような明示コマンドを用意する。
-- ログ識別子は機能名を含む安定した接頭辞にする。例: `ACTION_RING_PACKET`, `SKILLTREE_PACKET`, `MOB_NAMEPLATE_PACKET`。
+- ログ識別子は機能名を含む安定した接頭辞にする。例: `SKILLTREE_PACKET`, `MOB_NAMEPLATE_PACKET`。
 - クライアント側の目視確認を完全には置き換えない。パケット単位の再現証跡として扱う。
 
 ### パケットテストボットの利用
@@ -123,48 +123,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File <task-root>\10_plugin\Astral
 ログ識別子まで自動判定したい場合は `-ExpectLogPattern` を指定する。
 
 ```text
-powershell -NoProfile -ExecutionPolicy Bypass -File <task-root>\10_plugin\AstralRecord\scripts\run-packet-test-bot.ps1 -HostName localhost -Port 25578 -Username CodexPacketBot -StaySeconds 20 -ExpectLogPattern "ACTION_RING_PACKET spawn"
+powershell -NoProfile -ExecutionPolicy Bypass -File <task-root>\10_plugin\AstralRecord\scripts\run-packet-test-bot.ps1 -HostName localhost -Port 25578 -Username CodexPacketBot -StaySeconds 20 -ExpectLogPattern "SKILLTREE_PACKET"
 ```
 
 ボットはパケット単位の自律検証用であり、クライアント側の見た目確認を完全には置き換えない。画面上の配置・視認性・操作感を確認したい場合は実クライアント確認を併用する。
-
-## アクションリングパケット自動テストの例
-
-アクションリングのパケットのみを使った表示を実サーバー寄りに再現するときは、専用補助処理を使う。
-
-```text
-powershell -NoProfile -ExecutionPolicy Bypass -File <task-root>\10_plugin\AstralRecord\scripts\prepare-action-ring-packet-test.ps1 -UseLiveServerClone
-```
-
-準備後は次で起動する。
-
-```text
-powershell -NoProfile -ExecutionPolicy Bypass -File <task-root>\10_plugin\AstralRecord\scripts\start-dev-server.ps1 -ServerRoot <task-root>\10_plugin\AstralRecord\.dev-server\integration-live-clone-actionring -SkipBuild -Background
-```
-
-この補助処理は `ActionRingPacketProbe.jar` を配置し、複製側 SQL Serverを無効化し、ファイルベース を `<task-root>\40_filebase` に向け、`localhost:25578` へ Velocity なしで直接接続できるようプロキシ設定を補正する。
-
-自律的な実動作確認では、プレイヤーが一度テストサーバーに参加する。検証処理はオンラインのプレイヤーを読み取り、`AstPlayerCache` の準備を待って、稼働中 AstralRecord プラグインの `SkillActionRingService.toggle(AstPlayer)` を呼び出し、パケット証跡を `logs/latest.log` に記録する。
-
-確認するログ識別子:
-
-- `ACTION_RING_AUTOTEST opened player=<name>`: 検証処理がオンラインのプレイヤーに対してアクションリングをサーバー側で開いた。
-- `ACTION_RING_PACKET spawn id=<id>`: アクションリングのパケットのみを使ったエンティティがクライアントに送信された。
-- `ACTION_RING_PACKET_REPRODUCED ... spawn_to_destroy_ms=<ms>`: 設定された再現確認期間内にパケットのみを使ったエンティティが破棄された。
-
-再実行が必要で、プレイヤーがオンラインの場合は次を使う。
-
-```text
-/actionringprobe <player>
-```
-
-ユーザーの接続なしでアクションリングパケットの自律確認を行う場合は、テストサーバー起動後にボットを参加させる。`ActionRingPacketProbe` は参加後にオンラインのプレイヤーを検出し、`SkillActionRingService.toggle(AstPlayer)` を自動実行する。
-
-```text
-powershell -NoProfile -ExecutionPolicy Bypass -File <task-root>\10_plugin\AstralRecord\scripts\run-packet-test-bot.ps1 -HostName localhost -Port 25578 -Username CodexPacketBot -StaySeconds 20 -ExpectLogPattern "ACTION_RING_PACKET"
-```
-
-これはパケット単位の再現証跡として扱う。クライアント側の目視確認を完全には置き換えないが、プレイヤー接続後に Codex が反復可能なサーバー側パケット実動作チェックを行うための入口として使う。
 
 ## 使用例
 

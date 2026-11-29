@@ -36,13 +36,10 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.FluidCollisionMode;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
-import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -62,33 +59,9 @@ import java.util.function.Function;
  */
 public final class SkillActionRingService {
     private static final int SLOT_COUNT = SkillBindPreset.ACTION_RING_SLOT_COUNT;
-    private static final double RING_DISTANCE = 3.0D;
-    private static final double RING_RADIUS = 1.12D;
-    // テクスチャの 128 px に対しアイコン中心の半径は 42 px、意匠の最大半径は 61 px。
-    private static final double OUTLINE_SIZE = RING_RADIUS * 128.0D / 42.0D;
-    private static final double OUTLINE_RADIUS = OUTLINE_SIZE * 61.0D / 128.0D;
-    private static final double OUTLINE_DEPTH = 0.14D;
-    private static final double BEDROCK_HUD_FOCUS_DEGREES = 3.0D;
-    private static final double BEDROCK_HUD_RELEASE_DEGREES = 2.0D;
     private static final double VIEW_FOLLOW_BLEND = 0.50D;
-    private static final double BEDROCK_WORLD_FOLLOW_BLEND = 0.85D;
-    private static final double COLLISION_SAFETY_MARGIN = 0.06D;
-    private static final int COLLISION_REFRESH_INTERVAL_TICKS = 4;
-    private static final double ITEM_COLLISION_HALF_SIZE = 0.34D;
-    private static final double TEXT_COLLISION_HALF_WIDTH = 1.40D;
-    private static final double BEDROCK_STATUS_COLLISION_HALF_WIDTH = 0.60D;
-    private static final double TEXT_COLLISION_HALF_HEIGHT = 0.24D;
-    private static final int COLLISION_PERIMETER_SAMPLES = 12;
-    private static final float LABEL_TEXT_SCALE = 0.60F;
-    private static final float DETAIL_TEXT_SCALE = 0.44F;
-    private static final float RIM_TEXT_SCALE = 0.48F;
-    private static final double DETAIL_LABEL_OFFSET = 0.02D;
-    private static final double CONFIRMED_LABEL_OFFSET = -0.43D;
-    private static final double SCALE_RECOVERY_BLEND = 0.35D;
-    private static final double BEDROCK_SCALE_RECOVERY_BLEND = 0.60D;
-    private static final double SCALE_RECOVERY_EPSILON = 0.005D;
-    private static final int TIMER_BAR_LENGTH = ActionRingPanel.TIMER_STEPS;
-    private static final int COOLDOWN_BAR_LENGTH = ActionRingPanel.GAUGE_STEPS;
+    private static final int TIMER_BAR_LENGTH = 24;
+    private static final int COOLDOWN_BAR_LENGTH = 10;
     private static final long UPDATE_INTERVAL_TICKS = 1L;
     static final long CONFIRMATION_FALLBACK_TICKS = 2L;
     private static final long RING_DISPLAY_LIMIT_TICKS = 100L;
@@ -102,7 +75,6 @@ public final class SkillActionRingService {
     private final SkillOwnershipService ownershipService;
     private final SkillPermissionService permissionService;
     private final ResourcePackService resourcePackService;
-    private final SkillActionRingDisplay actionRingDisplay;
     private final SkillActionRingHud actionRingHud;
     private final PlayerHudService playerHudService;
     private final Function<AstPlayer, Component> bedrockHotbarHint = this::renderBedrockHotbarHint;
@@ -121,12 +93,12 @@ public final class SkillActionRingService {
     /**
      * サービスを生成します。
      *
-     * @param plugin scheduler とエンティティ生成に使用するプラグイン
+     * @param plugin 更新タスクと HUD に使用するプラグイン
      * @param presetService スキルバインド数の取得に使用するサービス
      * @param skillService 発動可否とクールダウンの参照先
      * @param ownershipService 習得スキルの参照先
      * @param permissionService スキル使用許可の参照先
-     * @param resourcePackService 両版のパック適用状態の参照先
+     * @param resourcePackService Java 版固定 HUD のパック適用状態の参照先
      * @param playerHudService リングを閉じた統合版の通常 HUD の再描画先
      */
     public SkillActionRingService(
@@ -144,7 +116,6 @@ public final class SkillActionRingService {
         this.ownershipService = ownershipService;
         this.permissionService = permissionService;
         this.resourcePackService = resourcePackService;
-        this.actionRingDisplay = new SkillActionRingDisplay();
         this.actionRingHud = new SkillActionRingHud(plugin, playerHudService);
         this.playerHudService = playerHudService;
         this.packetQueue = SkillActionRingPacketQueue.create();
@@ -275,36 +246,19 @@ public final class SkillActionRingService {
     ) {
         Player player = astPlayer.getBukkit();
         UUID playerId = player.getUniqueId();
-        if (sessions.containsKey(playerId)) {
+        if (sessions.containsKey(playerId) || !hasScreenHud(playerId)) {
             return false;
         }
-        // 旧パックの一体型モデルは8方向固定です。少数の枠は個別の表示で描きます。
-        boolean fullRing = slots.size() == SLOT_COUNT;
-        // 統合版は呼び出し元でホットバーへ振り分けます。
-        boolean bedrock = false;
         actionRingHud.closeImmediately(player);
-        SkillActionRingHud.View hud = hasScreenHud(playerId, bedrock) ? actionRingHud.open(astPlayer, bedrock) : null;
+        SkillActionRingHud.View hud = actionRingHud.open(astPlayer, false);
         RingSession session;
         try {
-            session = RingSession.create(
-                player,
-                slots,
-                actionRingDisplay,
-                skillService,
-                caster,
-                fullRing && (bedrock || resourcePackService.hasManagedJavaPack(playerId)),
-                bedrock,
-                fullRing && !bedrock && resourcePackService.hasActionRingPanel(playerId, SkillIconCatalog.revision()),
-                hud,
-                selectionInstruction
-            );
+            session = RingSession.create(player, slots, skillService, caster, hud, selectionInstruction);
         } catch (RuntimeException | Error failure) {
-            if (hud != null) {
-                hud.close(false);
-            }
+            hud.close(false);
             throw failure;
         }
-        if (hud != null && hud.interrupted()) {
+        if (hud.interrupted()) {
             session.destroy(false);
             return false;
         }
@@ -319,9 +273,8 @@ public final class SkillActionRingService {
     }
 
     /** この接続で固定 HUD に対応するパックを使えるかを返します。 */
-    private boolean hasScreenHud(UUID playerId, boolean bedrock) {
-        return bedrock ? resourcePackService.hasBedrockActionRingHud(playerId, SkillIconCatalog.bedrockHudRevision())
-            : resourcePackService.hasActionRingPanel(playerId, SkillIconCatalog.hudRevision());
+    private boolean hasScreenHud(UUID playerId) {
+        return resourcePackService.hasActionRingPanel(playerId, SkillIconCatalog.hudRevision());
     }
 
     /**
@@ -397,13 +350,11 @@ public final class SkillActionRingService {
             GuiSound.DENY.play(player);
             return false;
         }
-        if (session.hud != null && !session.hud.interrupted()) {
-            session.refreshSelection(player.getEyeLocation(), false);
+        if (!session.hud.interrupted()) {
+            session.refreshSelection(player.getEyeLocation().getDirection(), false);
         }
         if (!session.canActivateSelected()) {
-            if (session.hud != null) {
-                session.renderHud();
-            }
+            session.renderHud();
             GuiSound.DENY.play(player);
             return false;
         }
@@ -439,21 +390,10 @@ public final class SkillActionRingService {
      */
     public void onClientTickEnd(@NotNull Player player) {
         RingSession session = sessions.get(player.getUniqueId());
-        if (session != null && session.hud != null && !session.hasConfirmedSelection()) {
+        if (session != null && !session.hasConfirmedSelection()) {
             session.clientTicks++;
             finishConfirmation(player, session, session.pendingConfirmation);
         }
-    }
-
-    /**
-     * 長押しを開始したリングが Java 版の固定 HUD を使うかを返します。
-     *
-     * @param player 長押しを開始したプレイヤー
-     * @return 固定 HUD が表示中の場合は true
-     */
-    boolean usesFixedHud(@NotNull Player player) {
-        RingSession session = sessions.get(player.getUniqueId());
-        return session != null && session.hud != null;
     }
 
     /**
@@ -484,7 +424,7 @@ public final class SkillActionRingService {
             || session.pendingConfirmation != null) {
             return;
         }
-        if (session.hud == null || session.clientTicks != observedClientTicks) {
+        if (session.clientTicks != observedClientTicks) {
             confirmSelected(astPlayer);
             return;
         }
@@ -953,7 +893,7 @@ public final class SkillActionRingService {
                 }
                 continue;
             }
-            boolean packReady = session.hud == null || hasScreenHud(entry.getKey(), session.bedrock);
+            boolean packReady = hasScreenHud(entry.getKey());
             if (!packReady || !session.tick(player)) {
                 if (sessions.remove(entry.getKey(), session)) {
                     destroySession(player, session, packReady && session.selectionExpired());
@@ -1369,10 +1309,6 @@ public final class SkillActionRingService {
             return SkillIconCatalog.sprite(spriteKey);
         }
 
-        private @NotNull String statusText(@Nullable CooldownView cooldown, boolean javaPanel, boolean bedrock) {
-            return cooldown == null ? availability.label() : cooldown.text(javaPanel, bedrock);
-        }
-
         private @Nullable CooldownView cooldown(
             @NotNull SkillService skillService,
             @NotNull PlayerSkillCaster caster
@@ -1394,38 +1330,11 @@ public final class SkillActionRingService {
             );
             return new CooldownView(remainingTicks, totalTicks);
         }
-
-        private @NotNull String color(boolean selected) {
-            if (selected) {
-                return ColorCodeUtil.YELLOW;
-            }
-            if (availability == SlotAvailability.COOLDOWN) {
-                return ColorCodeUtil.GRAY;
-            }
-            if (availability != SlotAvailability.AVAILABLE) {
-                return ColorCodeUtil.RED;
-            }
-            return ColorCodeUtil.GREEN;
-        }
     }
 
     private record CooldownView(long remaining, long total) {
         private int filled() {
             return (int) Math.ceil((double) remaining / total * COOLDOWN_BAR_LENGTH);
-        }
-
-        private String text(boolean javaPanel, boolean bedrock) {
-            String value = seconds(remaining);
-            if (bedrock) {
-                value += " / " + seconds(total);
-            }
-            String label = PlayerMsgResource.format(PlayerMsgId.P_5857.getId(), value);
-            if (javaPanel || bedrock) {
-                return label;
-            }
-            int filled = filled();
-            return label + " " + ColorCodeUtil.YELLOW + "|".repeat(filled)
-                + ColorCodeUtil.DARK_GRAY + "|".repeat(COOLDOWN_BAR_LENGTH - filled);
         }
 
         private static String seconds(long ticks) {
@@ -1435,29 +1344,17 @@ public final class SkillActionRingService {
     }
 
     private enum SlotAvailability {
-        AVAILABLE("", false, 'r'),
-        COOLDOWN("", true, 'c'),
-        MANA("MP", true, 'm'),
-        ENERGY("ENG", true, 'e'),
-        BLOCKED("NG", true, 'b'),
-        UNAVAILABLE("", false, 'u');
+        AVAILABLE('r'),
+        COOLDOWN('c'),
+        MANA('m'),
+        ENERGY('e'),
+        BLOCKED('b'),
+        UNAVAILABLE('u');
 
-        private final String label;
-        private final boolean temporarilyUnavailable;
         private final char hudCode;
 
-        SlotAvailability(@NotNull String label, boolean temporarilyUnavailable, char hudCode) {
-            this.label = label;
-            this.temporarilyUnavailable = temporarilyUnavailable;
+        SlotAvailability(char hudCode) {
             this.hudCode = hudCode;
-        }
-
-        private @NotNull String label() {
-            return label;
-        }
-
-        private boolean temporarilyUnavailable() {
-            return temporarilyUnavailable;
         }
     }
 
@@ -1475,132 +1372,63 @@ public final class SkillActionRingService {
     private static final class RingSession {
         private ActionRingAim aim;
         private final List<SlotView> slots;
-        private final List<ItemStack> iconItemStacks;
-        private final long spriteIds;
+        private final int[] spriteIds;
         private final CooldownView[] cooldownViews = new CooldownView[SLOT_COUNT];
-        private final boolean bedrock;
-        private final boolean javaPanel;
         private final Player viewer;
-        private final SkillActionRingDisplay actionRingDisplay;
         private final SkillService skillService;
         private final PlayerSkillCaster caster;
-        private final List<SkillActionRingDisplay.DisplayEntity> icons;
-        private final List<SkillActionRingDisplay.DisplayEntity> fallbackRim = new ArrayList<>();
-        private final @Nullable SkillActionRingDisplay.Outline outline;
-        private final @Nullable SkillActionRingHud.View hud;
-        private final AttributeInstance blockBreakSpeedAttribute;
-        private final Double originalBlockBreakSpeed;
+        private final SkillActionRingHud.View hud;
+        private final @Nullable AttributeInstance blockBreakSpeedAttribute;
+        private final double originalBlockBreakSpeed;
         private final int hotbarSlot;
-        private SkillActionRingDisplay.DisplayEntity timerLabel;
-        private SkillActionRingDisplay.DisplayEntity instructionLabel;
-        private SkillActionRingDisplay.DisplayEntity detailLabel;
-        private Location renderedCenter;
-        private Vector renderedNormal;
-        private Vector renderedRight;
-        private Vector renderedUp;
-        private double renderedScale = Double.NaN;
-        private boolean snappingMotion;
-        private double layoutScale = 1.0D;
-        private double collisionScale = 1.0D;
-        private Location collisionEye;
-        private Vector collisionNormal;
-        private Vector collisionRight;
-        private Vector collisionUp;
-        private int ticksSinceCollisionCheck;
+        private final PlayerMsgId selectionInstruction;
         private int focusedIndex = -1;
         private @Nullable Vector followedDirection;
         private long clientTicks;
         private @Nullable Runnable pendingConfirmation;
-        private double bedrockHudYaw;
-        private double bedrockHudPitch;
         private int selectedIndex = -1;
-        private int renderedSelection = -1;
-        private int renderedDimmedSlots = -1;
-        private long renderedGauges = -1;
         private int confirmedIndex = -1;
         private RingPhase phase = RingPhase.SELECTING;
         private long phaseElapsedTicks;
         private int introFrame;
         private int focusPulse = 3;
-        private PlayerMsgId selectionInstruction = PlayerMsgId.P_5854;
 
         private RingSession(
-            @NotNull ActionRingAim aim,
+            @NotNull Player player,
             @NotNull List<SlotView> slots,
-            @NotNull Player viewer,
-            @NotNull SkillActionRingDisplay actionRingDisplay,
             @NotNull SkillService skillService,
             @NotNull PlayerSkillCaster caster,
-            boolean useOutline,
-            boolean bedrock,
-            boolean javaPanel,
-            @Nullable SkillActionRingHud.View hud,
-            int hotbarSlot,
-            AttributeInstance blockBreakSpeedAttribute,
-            Double originalBlockBreakSpeed
+            @NotNull SkillActionRingHud.View hud,
+            @NotNull PlayerMsgId selectionInstruction
         ) {
-            this.aim = aim;
+            this.aim = ActionRingAim.from(player.getEyeLocation().getDirection());
             this.slots = slots;
-            this.iconItemStacks = new ArrayList<>(slots.size());
-            this.spriteIds = packSprites(slots);
-            this.bedrock = bedrock;
-            this.javaPanel = javaPanel;
-            this.viewer = viewer;
-            this.actionRingDisplay = actionRingDisplay;
+            this.spriteIds = slots.stream().mapToInt(SlotView::sprite).toArray();
+            this.viewer = player;
             this.skillService = skillService;
             this.caster = caster;
             this.hud = hud;
-            this.outline = hud == null && useOutline ? actionRingDisplay.outline(bedrock, javaPanel) : null;
-            this.icons = new ArrayList<>(slots.size());
-            this.hotbarSlot = hotbarSlot;
-            this.blockBreakSpeedAttribute = blockBreakSpeedAttribute;
-            this.originalBlockBreakSpeed = originalBlockBreakSpeed;
+            this.selectionInstruction = selectionInstruction;
+            this.hotbarSlot = player.getInventory().getHeldItemSlot();
+            this.blockBreakSpeedAttribute = player.getAttribute(Attribute.BLOCK_BREAK_SPEED);
+            this.originalBlockBreakSpeed = blockBreakSpeedAttribute == null ? 0.0D : blockBreakSpeedAttribute.getBaseValue();
         }
 
         private static @NotNull RingSession create(
             @NotNull Player player,
             @NotNull List<SlotView> slots,
-            @NotNull SkillActionRingDisplay actionRingDisplay,
             @NotNull SkillService skillService,
             @NotNull PlayerSkillCaster caster,
-            boolean useOutline,
-            boolean bedrock,
-            boolean javaPanel,
-            @Nullable SkillActionRingHud.View hud,
+            @NotNull SkillActionRingHud.View hud,
             @NotNull PlayerMsgId selectionInstruction
         ) {
-            Location eye = player.getEyeLocation();
-            AttributeInstance blockBreakSpeed = player.getAttribute(Attribute.BLOCK_BREAK_SPEED);
-            Double originalBlockBreakSpeed = blockBreakSpeed == null ? null : blockBreakSpeed.getBaseValue();
-            RingSession session = new RingSession(
-                ActionRingAim.from(eye.getDirection()),
-                slots,
-                player,
-                actionRingDisplay,
-                skillService,
-                caster,
-                useOutline,
-                bedrock,
-                javaPanel,
-                hud,
-                player.getInventory().getHeldItemSlot(),
-                blockBreakSpeed,
-                originalBlockBreakSpeed
-            );
+            RingSession session = new RingSession(player, slots, skillService, caster, hud, selectionInstruction);
             try {
-                if (blockBreakSpeed != null) {
-                    blockBreakSpeed.setBaseValue(SELECTING_BLOCK_BREAK_SPEED);
+                if (session.blockBreakSpeedAttribute != null) {
+                    session.blockBreakSpeedAttribute.setBaseValue(SELECTING_BLOCK_BREAK_SPEED);
                 }
-                session.selectionInstruction = selectionInstruction;
-                session.bedrockHudYaw = eye.getYaw();
-                session.bedrockHudPitch = eye.getPitch();
-                if (hud == null) {
-                    session.updateLayout(player);
-                    session.spawnEntities(player);
-                } else {
-                    session.refreshSlotAvailability();
-                    session.renderHud();
-                }
+                session.refreshSlotAvailability();
+                session.renderHud();
                 return session;
             } catch (RuntimeException | Error failure) {
                 try {
@@ -1616,105 +1444,9 @@ public final class SkillActionRingService {
             return hotbarSlot;
         }
 
-        private static long packSprites(List<SlotView> slots) {
-            long packed = 0;
-            for (int index = 0; index < slots.size(); index++) {
-                packed |= (long) slots.get(index).sprite() << (8 * index);
-            }
-            return packed;
-        }
-
-        private int spriteAt(int index) {
-            return (int) ((spriteIds >>> (8 * index)) & 0xff);
-        }
-
-        /**
-         * 現在の衝突回避レイアウトで表示 entity を生成します。
-         *
-         * @param player 表示を受け取るプレイヤー
-         */
-        private void spawnEntities(@NotNull Player player) {
-            Location center = currentCenter();
-            for (int index = 0; index < slots.size(); index++) {
-                cooldownViews[index] = slots.get(index).cooldown(skillService, caster);
-            }
-            // 統合版の拡張は一体型モデルの内容を確認してから、不要な個別表示を抑止します。
-            updateOutline(center, true);
-            for (int index = 0; index < slots.size(); index++) {
-                SlotView slot = slots.get(index);
-                Location location = iconLocation(center, index);
-                boolean separateIcon = !javaPanel || spriteAt(index) == 0;
-                ItemStack item = separateIcon ? createIconItemStack(slot) : null;
-                iconItemStacks.add(item);
-                SkillActionRingDisplay.DisplayEntity icon = item != null ? actionRingDisplay.item(
-                    location, item, scaledItemScale(slot, false),
-                    outline != null ? outline.iconUuid(index) : null
-                ) : null;
-                if (icon != null) {
-                    icon.spawn(player);
-                }
-                icons.add(icon);
-            }
-            if (bedrock && outline != null) {
-                outline.syncBedrockIcons(player);
-            }
-            if (bedrock || outline == null) {
-                for (int index = 0; index < slots.size(); index++) {
-                    var dot = actionRingDisplay.text(fallbackRimLocation(center, index),
-                        fallbackSlotMarker(index), scaledTextScale(RIM_TEXT_SCALE),
-                        outline == null ? null : outline.fallbackUuid(index));
-                    dot.spawn(player);
-                    fallbackRim.add(dot);
-                }
-            }
-            detailLabel = actionRingDisplay.text(detailLabelLocation(center), Component.empty(),
-                scaledTextScale(DETAIL_TEXT_SCALE));
-            detailLabel.spawn(player);
-            if (!javaPanel) {
-                timerLabel = actionRingDisplay.text(
-                    timerLocation(center), legacyComponent(timerText()), scaledTextScale(LABEL_TEXT_SCALE),
-                    outline != null ? outline.fallbackUuid(SLOT_COUNT) : null
-                );
-                timerLabel.spawn(player);
-            }
-            instructionLabel = actionRingDisplay.text(
-                instructionLocation(center),
-                PlayerMsgResource.getComponent(selectionInstruction.getId()),
-                scaledTextScale(LABEL_TEXT_SCALE)
-            );
-            instructionLabel.spawn(player);
-        }
-
-        /**
-         * スロット定義からアイコンを作成し、PLAYER_HEAD には設定済みのテクスチャを適用します。
-         *
-         * @param slot 表示するスロット
-         * @return リングに表示するアイコンアイテム
-         */
-        private @NotNull ItemStack createIconItemStack(@NotNull SlotView slot) {
-            ItemStack itemStack = new ItemStack(slot.material());
-            SkillDefinition definition = slot.definition();
-            HeadTextureItemStackSupport.apply(
-                itemStack,
-                definition == null ? null : definition.getIconTexture()
-            );
-            return itemStack;
-        }
-
-        /**
-         * 視線、衝突および選択状態に合わせてリングを更新します。
-         *
-         * @param player 表示を受け取るプレイヤー
-         * @return リング表示を継続する場合は {@code true}
-         */
+        /** 視線と選択状態に合わせて固定 HUD を更新します。 */
         private boolean tick(@NotNull Player player) {
-            Location center = null;
-            if (hud == null) {
-                center = updateLayout(player);
-                if (center.getWorld() == null) {
-                    return false;
-                }
-            } else if (hud.interrupted()) {
+            if (hud.interrupted()) {
                 return false;
             }
             phaseElapsedTicks++;
@@ -1723,81 +1455,11 @@ public final class SkillActionRingService {
                 return false;
             }
             if (phase == RingPhase.SELECTING) {
-                refreshSelection(player.getEyeLocation(), true);
+                refreshSelection(player.getEyeLocation().getDirection(), true);
             }
-
-            if (hud != null) {
-                introFrame = Math.min(introFrame + animationStep(), SkillActionRingHud.INTRO_FRAMES - 1);
-                renderHud();
-                return !hud.interrupted();
-            }
-
-            if (!bedrock) {
-                updateMotionSnapping(layoutScale < renderedScale);
-            }
-            boolean layoutChanged = renderedCenter == null
-                || !renderedCenter.equals(center)
-                || !renderedNormal.equals(aim.normal())
-                || !renderedRight.equals(aim.right())
-                || !renderedUp.equals(aim.up())
-                || Double.compare(renderedScale, layoutScale) != 0
-                || phase == RingPhase.WAITING_CAST && phaseElapsedTicks == 1;
-            if (layoutChanged) {
-                renderedCenter = center.clone();
-                renderedNormal = aim.normal().clone();
-                renderedRight = aim.right().clone();
-                renderedUp = aim.up().clone();
-                renderedScale = layoutScale;
-            }
-            updateOutline(center, layoutChanged);
-            for (int index = 0; index < fallbackRim.size(); index++) {
-                var dot = fallbackRim.get(index);
-                if (layoutChanged) {
-                    dot.teleport(player, fallbackRimLocation(center, index));
-                }
-                actionRingDisplay.updateText(player, dot, fallbackSlotMarker(index), scaledTextScale(RIM_TEXT_SCALE));
-            }
-            for (int index = 0; index < slots.size(); index++) {
-                if (phase == RingPhase.WAITING_CAST && index != confirmedIndex) {
-                    continue;
-                }
-                SlotView slot = slots.get(index);
-                boolean selected = index == selectedIndex && slot.selectable();
-                SkillActionRingDisplay.DisplayEntity icon = icons.get(index);
-                if (icon != null) {
-                    if (layoutChanged) {
-                        icon.teleport(player, iconLocation(center, index));
-                    }
-                    actionRingDisplay.updateItem(player, icon, iconItemStacks.get(index), selected, scaledItemScale(slot, selected));
-                }
-            }
-            updateDetailLabel(center, layoutChanged);
-            updateTimer(center, layoutChanged);
-            updateInstruction(center, layoutChanged);
-            return true;
-        }
-
-        private void updateMotionSnapping(boolean snap) {
-            if (snappingMotion == snap) {
-                return;
-            }
-            snappingMotion = snap;
-            if (outline != null) {
-                outline.setMotionSnapping(viewer, snap);
-            }
-            for (var icon : icons) {
-                if (icon != null) {
-                    icon.setMotionSnapping(viewer, snap);
-                }
-            }
-            for (var dot : fallbackRim) {
-                dot.setMotionSnapping(viewer, snap);
-            }
-            if (timerLabel != null) {
-                timerLabel.setMotionSnapping(viewer, snap);
-            }
-            detailLabel.setMotionSnapping(viewer, snap);
-            instructionLabel.setMotionSnapping(viewer, snap);
+            introFrame = Math.min(introFrame + 1, SkillActionRingHud.INTRO_FRAMES - 1);
+            renderHud();
+            return !hud.interrupted();
         }
 
         private boolean hasConfirmedSelection() {
@@ -1808,15 +1470,12 @@ public final class SkillActionRingService {
             return phase == RingPhase.SELECTING && phaseElapsedTicks > RING_DISPLAY_LIMIT_TICKS;
         }
 
-        /** 両版の固定 HUD に、サーバーで確定した選択と表示状態を渡します。 */
+        /** 固定 HUD に、サーバーで確定した選択と表示状態を渡します。 */
         private void renderHud() {
-            if (hud == null) {
-                return;
-            }
             List<SkillActionRingHud.Slot> frameSlots = new ArrayList<>(slots.size());
             for (int index = 0; index < slots.size(); index++) {
                 SlotView slot = slots.get(index);
-                int sprite = spriteAt(index);
+                int sprite = spriteIds[index];
                 if (sprite == 0) {
                     sprite = SkillIconCatalog.sprite("__unavailable__");
                 }
@@ -1828,13 +1487,9 @@ public final class SkillActionRingService {
             int cooldownTenths = cooldown == null ? -1
                 : (int) Math.min(10_000L, cooldown.remaining() / 2L + cooldown.remaining() % 2L);
             hud.render(new SkillActionRingHud.Frame(List.copyOf(frameSlots), focusedIndex, confirmedIndex, timerFilled(),
-                introFrame, (int) Math.min(phaseElapsedTicks * animationStep(), SkillActionRingHud.CONFIRM_FRAMES - 1),
+                introFrame, (int) Math.min(phaseElapsedTicks, SkillActionRingHud.CONFIRM_FRAMES - 1),
                 focusPulse, selectionInstruction == PlayerMsgId.P_5871, cooldownTenths,
-                bedrock ? Component.empty() : hudDetail(cooldown)));
-        }
-
-        private int animationStep() {
-            return bedrock ? SkillActionRingHud.BEDROCK_ANIMATION_STEP : 1;
+                hudDetail(cooldown)));
         }
 
         private Component hudDetail(@Nullable CooldownView cooldown) {
@@ -1869,7 +1524,7 @@ public final class SkillActionRingService {
         }
 
         private boolean canActivateSelected() {
-            return (hud == null || !hud.interrupted())
+            return !hud.interrupted()
                 && selectedIndex >= 0
                 && selectedIndex < slots.size()
                 && slots.get(selectedIndex).selectable();
@@ -1890,22 +1545,7 @@ public final class SkillActionRingService {
             confirmedIndex = selectedIndex;
             phase = RingPhase.WAITING_CAST;
             phaseElapsedTicks = 0L;
-            if (hud != null) {
-                renderHud();
-                return;
-            }
-            ticksSinceCollisionCheck = COLLISION_REFRESH_INTERVAL_TICKS;
-            for (int index = 0; index < slots.size(); index++) {
-                if (index != confirmedIndex) {
-                    SkillActionRingDisplay.DisplayEntity icon = icons.get(index);
-                    if (icon != null) {
-                        icon.destroy(viewer);
-                    }
-                }
-            }
-            if (timerLabel != null) {
-                actionRingDisplay.updateText(viewer, timerLabel, Component.empty(), scaledTextScale(LABEL_TEXT_SCALE));
-            }
+            renderHud();
         }
 
         private @Nullable SlotView selectedSlot() {
@@ -1916,190 +1556,18 @@ public final class SkillActionRingService {
         }
 
         /**
-         * 視点追従と衝突回避を反映した現在のリング中心を更新します。
-         * 視点・姿勢の変更時は即時、静止中は4 tickごとに衝突を再確認します。
-         *
-         * @param player リングを表示しているプレイヤー
-         * @return 反映後のリング中心
-         */
-        private @NotNull Location updateLayout(@NotNull Player player) {
-            Location eye = player.getEyeLocation();
-            double blend = bedrock ? BEDROCK_WORLD_FOLLOW_BLEND : VIEW_FOLLOW_BLEND;
-            aim = aim.follow(eye.getDirection(), blend);
-            eye.setYaw(0);
-            eye.setPitch(0);
-            if (++ticksSinceCollisionCheck >= COLLISION_REFRESH_INTERVAL_TICKS
-                || collisionEye == null
-                || !collisionEye.equals(eye)
-                || !collisionNormal.equals(aim.normal())
-                || !collisionRight.equals(aim.right())
-                || !collisionUp.equals(aim.up())) {
-                collisionScale = resolveLayoutScale(eye);
-                if (collisionEye == null) {
-                    layoutScale = collisionScale;
-                }
-                collisionEye = eye.clone();
-                collisionNormal = aim.normal().clone();
-                collisionRight = aim.right().clone();
-                collisionUp = aim.up().clone();
-                ticksSinceCollisionCheck = 0;
-            }
-            // 手前への退避はすぐ反映し、障害物が外れたときだけ段階的に戻します。
-            double recovery = collisionScale - layoutScale;
-            double recoveryBlend = bedrock ? BEDROCK_SCALE_RECOVERY_BLEND : SCALE_RECOVERY_BLEND;
-            layoutScale = recovery <= SCALE_RECOVERY_EPSILON ? collisionScale : layoutScale + recovery * recoveryBlend;
-            return currentCenter(eye);
-        }
-
-        /**
-         * 現在のレイアウト倍率でリング中心を返します。
-         *
-         * @return リング中心
-         */
-        private @NotNull Location currentCenter() {
-            Location eye = viewer.getEyeLocation();
-            eye.setYaw(0);
-            eye.setPitch(0);
-            return currentCenter(eye);
-        }
-
-        /**
-         * 指定した視点位置と現在のレイアウト倍率からリング中心を返します。
-         *
-         * @param eye 視点位置
-         * @return リング中心
-         */
-        private @NotNull Location currentCenter(@NotNull Location eye) {
-            return eye.clone().add(aim.normal().clone().multiply(RING_DISTANCE * layoutScale));
-        }
-
-        /**
-         * リング全体が衝突ブロックの手前に収まる最大倍率を返します。
-         *
-         * <p>中心、円周、アイコンおよび文字表示の代表的な外周を視点から ray trace し、
-         * 非通過ブロックの collision shape に当たる場合だけ縮小します。</p>
-         *
-         * @param eye 視点位置
-         * @return 0.0 から 1.0 のレイアウト倍率
-         */
-        private double resolveLayoutScale(@NotNull Location eye) {
-            if (eye.getWorld() == null) {
-                return 0.0D;
-            }
-            double scale = collisionFreeScale(eye, aim.normal().clone().multiply(RING_DISTANCE), 1.0D);
-            Vector outlineCenter = aim.normal().clone().multiply(RING_DISTANCE + OUTLINE_DEPTH);
-            for (int index = 0; index < COLLISION_PERIMETER_SAMPLES; index++) {
-                double angle = ((Math.PI * 2.0D) / COLLISION_PERIMETER_SAMPLES) * index;
-                Vector offset = outlineCenter.clone()
-                    .add(aim.up().clone().multiply(Math.cos(angle) * OUTLINE_RADIUS))
-                    .add(aim.right().clone().multiply(Math.sin(angle) * OUTLINE_RADIUS));
-                scale = collisionFreeScale(eye, offset, scale);
-            }
-            Vector centerOffset = aim.normal().clone().multiply(RING_DISTANCE);
-            if (phase == RingPhase.WAITING_CAST) {
-                scale = collisionFreeBoxScale(eye, centerOffset, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, scale);
-            } else {
-                for (int index = 0; index < slots.size(); index++) {
-                    Vector iconOffset = centerOffset.clone().add(slotOffset(index));
-                    scale = collisionFreeBoxScale(eye, iconOffset, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, ITEM_COLLISION_HALF_SIZE, scale);
-                }
-                if (!javaPanel) {
-                    Vector timerPosition = centerOffset.clone().subtract(aim.up().clone().multiply(0.30D));
-                    scale = collisionFreeBoxScale(eye, timerPosition, TEXT_COLLISION_HALF_WIDTH, TEXT_COLLISION_HALF_HEIGHT, 0.02D, scale);
-                }
-            }
-            if (!bedrock || phase == RingPhase.SELECTING) {
-                Vector labelPosition = centerOffset.clone().add(aim.up().clone().multiply(detailLabelOffset()));
-                double halfWidth = bedrock ? BEDROCK_STATUS_COLLISION_HALF_WIDTH : TEXT_COLLISION_HALF_WIDTH;
-                scale = collisionFreeBoxScale(eye, labelPosition, halfWidth, TEXT_COLLISION_HALF_HEIGHT, 0.02D, scale);
-            }
-            Vector instructionPosition = centerOffset.clone().add(aim.up().clone().multiply(instructionOffset()));
-            return collisionFreeBoxScale(
-                eye,
-                instructionPosition,
-                TEXT_COLLISION_HALF_WIDTH,
-                TEXT_COLLISION_HALF_HEIGHT,
-                0.02D,
-                scale
-            );
-        }
-
-        /**
-         * 指定位置を中心とするリング座標系の箱が衝突しない最大倍率を返します。
-         *
-         * @param eye 視点位置
-         * @param center 箱の中心となる未縮小の視点相対位置
-         * @param horizontalHalfWidth right 軸方向の半幅
-         * @param verticalHalfHeight up 軸方向の半幅
-         * @param depthHalfWidth normal 軸方向の半幅
-         * @param currentScale 現在までに判明している最大倍率
-         * @return 箱を考慮した最大倍率
-         */
-        private double collisionFreeBoxScale(
-            @NotNull Location eye,
-            @NotNull Vector center,
-            double horizontalHalfWidth,
-            double verticalHalfHeight,
-            double depthHalfWidth,
-            double currentScale
-        ) {
-            double scale = collisionFreeScale(eye, center, currentScale);
-            for (int horizontalSign : new int[]{-1, 1}) {
-                for (int verticalSign : new int[]{-1, 1}) {
-                    for (int depthSign : new int[]{-1, 1}) {
-                        Vector corner = center.clone()
-                            .add(aim.right().clone().multiply(horizontalHalfWidth * horizontalSign))
-                            .add(aim.up().clone().multiply(verticalHalfHeight * verticalSign))
-                            .add(aim.normal().clone().multiply(depthHalfWidth * depthSign));
-                        scale = collisionFreeScale(eye, corner, scale);
-                    }
-                }
-            }
-            return scale;
-        }
-
-        /**
-         * 指定した未縮小の視点相対位置が衝突ブロックの手前に収まる最大倍率を返します。
-         *
-         * @param eye 視点位置
-         * @param offset 未縮小の視点相対位置
-         * @param currentScale 現在までに判明している最大倍率
-         * @return この位置を反映した最大倍率
-         */
-        private double collisionFreeScale(@NotNull Location eye, @NotNull Vector offset, double currentScale) {
-            double length = offset.length();
-            if (currentScale <= 0.0D || length < ActionRingAim.ORIENTATION_EPSILON_SQUARED) {
-                return Math.max(0.0D, currentScale);
-            }
-            RayTraceResult hit = eye.getWorld().rayTraceBlocks(
-                eye,
-                offset.clone().multiply(1.0D / length),
-                length,
-                FluidCollisionMode.NEVER,
-                true
-            );
-            if (hit == null || hit.getHitBlock() == null
-                || hit.getHitBlock().isPassable()
-                || hit.getHitBlock().getCollisionShape().getBoundingBoxes().isEmpty()) {
-                return currentScale;
-            }
-            double hitDistance = hit.getHitPosition().distance(eye.toVector());
-            return Math.min(currentScale, Math.max(0.0D, (hitDistance - COLLISION_SAFETY_MARGIN) / length));
-        }
-
-        /**
          * 最新視線で強調枠と発動可能な枠を更新します。視線基準の継続追従と演出時間は定期更新で進めます。
          *
-         * @param eye 選択を評価する視線
+         * @param direction 選択を評価する視線
          * @param periodic 定期更新で枠の切り替え音と演出を進める場合は true
          */
-        private void refreshSelection(@NotNull Location eye, boolean periodic) {
+        private void refreshSelection(@NotNull Vector direction, boolean periodic) {
             refreshSlotAvailability();
-            int nextFocus = resolveFocusedIndex(eye, periodic);
+            int nextFocus = resolveFocusedIndex(direction, periodic);
             if (nextFocus != focusedIndex) {
                 focusPulse = 0;
             } else if (periodic) {
-                focusPulse = Math.min(3, focusPulse + animationStep());
+                focusPulse = Math.min(3, focusPulse + 1);
             }
             focusedIndex = nextFocus;
             int nextSelectedIndex = focusedIndex >= 0 && slots.get(focusedIndex).selectable() ? focusedIndex : -1;
@@ -2112,12 +1580,8 @@ public final class SkillActionRingService {
         }
 
         /** Java 版の確定時は追従後の視点基準を試算し、次の定期更新まで基準を保持します。 */
-        private int resolveFocusedIndex(@NotNull Location eye, boolean periodic) {
-            if (bedrock && hud != null) {
-                return resolveBedrockHudFocus(eye);
-            }
-            Vector direction = eye.getDirection();
-            if (hud == null || (!periodic && direction.equals(followedDirection))) {
+        private int resolveFocusedIndex(@NotNull Vector direction, boolean periodic) {
+            if (!periodic && direction.equals(followedDirection)) {
                 return aim.focus(direction, slots.size(), focusedIndex);
             }
             ActionRingAim currentAim = aim.follow(direction, VIEW_FOLLOW_BLEND);
@@ -2128,275 +1592,19 @@ public final class SkillActionRingService {
             return currentAim.focus(direction, slots.size(), focusedIndex);
         }
 
-        /** 固定 HUD では上下を大きく向いても、水平入力を枠の選択に使います。 */
-        private int resolveBedrockHudFocus(Location eye) {
-            double horizontal = Math.IEEEremainder(eye.getYaw() - bedrockHudYaw, 360.0D);
-            double vertical = bedrockHudPitch - eye.getPitch();
-            double distance = Math.hypot(horizontal, vertical);
-            double excess = distance - ActionRingAim.FOLLOW_DEAD_ZONE_DEGREES;
-            if (excess > 0.0D) {
-                double shift = Math.max(excess * VIEW_FOLLOW_BLEND, distance - ActionRingAim.FOLLOW_MAX_LAG_DEGREES);
-                bedrockHudYaw = Math.IEEEremainder(bedrockHudYaw + horizontal * shift / distance, 360.0D);
-                bedrockHudPitch -= vertical * shift / distance;
-            }
-            double deadZone = focusedIndex >= 0 ? BEDROCK_HUD_RELEASE_DEGREES : BEDROCK_HUD_FOCUS_DEGREES;
-            return distance < deadZone ? -1
-                : ActionRingLayout.focus(Math.atan2(horizontal, vertical), slots.size(), focusedIndex);
-        }
-
-        private @NotNull Vector slotOffset(int index) {
-            double angle = ActionRingLayout.angle(index, slots.size());
-            return aim.up().clone().multiply(Math.cos(angle) * RING_RADIUS)
-                .add(aim.right().clone().multiply(Math.sin(angle) * RING_RADIUS));
-        }
-
-        /**
-         * 指定スロットのアイコン表示位置を返します。
-         *
-         * @param center 現在のリング中心
-         * @param index スロット番号
-         * @return アイコン表示位置
-         */
-        private @NotNull Location iconLocation(@NotNull Location center, int index) {
-            if (phase == RingPhase.WAITING_CAST && index == confirmedIndex) {
-                return center.clone();
-            }
-            return center.clone().add(slotOffset(index).multiply(layoutScale));
-        }
-
-        private Location detailLabelLocation(Location center) {
-            return center.clone().add(aim.up().clone().multiply(detailLabelOffset() * layoutScale));
-        }
-
-        private double detailLabelOffset() {
-            return phase == RingPhase.SELECTING ? DETAIL_LABEL_OFFSET : CONFIRMED_LABEL_OFFSET;
-        }
-
-        /**
-         * 残り時間ラベルの表示位置を返します。
-         *
-         * @param center 現在のリング中心
-         * @return 残り時間ラベルの表示位置
-         */
-        private @NotNull Location timerLocation(@NotNull Location center) {
-            return center.clone().subtract(aim.up().clone().multiply(0.30D * layoutScale));
-        }
-
-        /**
-         * 現在のフェーズに対応する案内ラベルの表示位置を返します。
-         *
-         * @param center 現在のリング中心
-         * @return 案内ラベルの表示位置
-         */
-        private @NotNull Location instructionLocation(@NotNull Location center) {
-            return center.clone().add(aim.up().clone().multiply(instructionOffset() * layoutScale));
-        }
-
-        private double instructionOffset() {
-            return phase == RingPhase.SELECTING ? 0.35D : 0.46D;
-        }
-
-        /**
-         * 現在のレイアウト倍率をアイコンの基本倍率へ反映します。
-         *
-         * @return アイコンの表示倍率
-         */
-        private float scaledItemScale(SlotView slot, boolean selected) {
-            double base = slot.availability() == SlotAvailability.COOLDOWN ? 0.52D : 0.65D;
-            return (float) ((selected ? 0.73D : base) * layoutScale);
-        }
-
-        /**
-         * 現在のレイアウト倍率を文字の基本倍率へ反映します。
-         *
-         * @param baseScale 衝突回避前の文字倍率
-         * @return 文字の表示倍率
-         */
-        private float scaledTextScale(float baseScale) {
-            return (float) (baseScale * layoutScale);
-        }
-
-        private Component fallbackSlotMarker(int index) {
-            if (phase == RingPhase.WAITING_CAST && index != confirmedIndex) {
-                return Component.empty();
-            }
-            SlotView slot = slots.get(index);
-            if (selectedIndex == index) {
-                return Component.text("◆", NamedTextColor.GOLD);
-            }
-            return Component.text("◆",
-                slot.availability() == SlotAvailability.AVAILABLE ? NamedTextColor.AQUA : NamedTextColor.GRAY);
-        }
-
-        private void updateDetailLabel(Location center, boolean layoutChanged) {
-            if (detailLabel == null) {
-                return;
-            }
-            if (layoutChanged) {
-                detailLabel.teleport(viewer, detailLabelLocation(center));
-            }
-            Component text = Component.empty();
-            if (focusedIndex >= 0) {
-                SlotView slot = slots.get(focusedIndex);
-                String status = slot.statusText(cooldownViews[focusedIndex], javaPanel, bedrock);
-                String detail = status;
-                if (!bedrock) {
-                    detail = status.isBlank() ? slot.name() : slot.name() + "\n" + status;
-                }
-                if (!detail.isBlank()) {
-                    text = legacyComponent(slot.color(focusedIndex == selectedIndex) + detail);
-                }
-            }
-            actionRingDisplay.updateText(viewer, detailLabel, text, scaledTextScale(DETAIL_TEXT_SCALE));
-        }
-
-        private void updateOutline(@NotNull Location center, boolean layoutChanged) {
-            if (outline == null) {
-                return;
-            }
-            int dimmedSlots = 0;
-            long gauges = 0;
-            if (phase == RingPhase.SELECTING) {
-                for (int index = 0; index < slots.size(); index++) {
-                    SlotView slot = slots.get(index);
-                    if (slot.availability() != SlotAvailability.AVAILABLE) {
-                        dimmedSlots |= 1 << index;
-                    }
-                    CooldownView view = cooldownViews[index];
-                    if (view != null) {
-                        gauges |= (long) view.filled() << (4 * index);
-                    }
-                }
-                gauges |= (long) timerFilled() << 32;
-            } else {
-                gauges = ((long) (confirmedIndex + 1) << 37) | ((long) spriteAt(confirmedIndex) << 41);
-            }
-            int selected = selectedIndex + 1;
-            boolean panelChanged = (bedrock || javaPanel) && gauges != renderedGauges;
-            if (layoutChanged || selected != renderedSelection || dimmedSlots != renderedDimmedSlots || panelChanged) {
-                Location location = center.clone().add(aim.normal().clone().multiply(OUTLINE_DEPTH * layoutScale));
-                outline.update(viewer, location, aim.normal(), aim.right(), aim.up(), (float) (OUTLINE_SIZE * layoutScale),
-                    selected, dimmedSlots, new ActionRingPanel(spriteIds, gauges));
-                renderedSelection = selected;
-                renderedDimmedSlots = dimmedSlots;
-                renderedGauges = gauges;
-            }
-        }
-
-        private Location fallbackRimLocation(Location center, int index) {
-            double angle = ActionRingLayout.angle(index, slots.size());
-            return center.clone()
-                .add(aim.up().clone().multiply(Math.cos(angle) * OUTLINE_RADIUS * layoutScale))
-                .add(aim.right().clone().multiply(Math.sin(angle) * OUTLINE_RADIUS * layoutScale));
-        }
-
-        /**
-         * 残り時間ラベルの位置と文字倍率を更新します。
-         *
-         * @param center 現在のリング中心
-         * @param layoutChanged レイアウトが変化した場合は {@code true}
-         */
-        private void updateTimer(@NotNull Location center, boolean layoutChanged) {
-            if (timerLabel == null || phase == RingPhase.WAITING_CAST) {
-                return;
-            }
-            Location timerLocation = timerLocation(center);
-            if (layoutChanged) {
-                timerLabel.teleport(viewer, timerLocation);
-            }
-            actionRingDisplay.updateText(viewer, timerLabel, legacyComponent(timerText()), scaledTextScale(LABEL_TEXT_SCALE));
-        }
-
-        /**
-         * 操作案内ラベルの位置と文字倍率を更新します。
-         *
-         * @param center 現在のリング中心
-         * @param layoutChanged レイアウトが変化した場合は {@code true}
-         */
-        private void updateInstruction(@NotNull Location center, boolean layoutChanged) {
-            if (instructionLabel == null) {
-                return;
-            }
-            Component instruction;
-            if (phase == RingPhase.SELECTING) {
-                instruction = PlayerMsgResource.getComponent(selectionInstruction.getId());
-            } else {
-                instruction = PlayerMsgResource.getComponent(PlayerMsgId.P_5855.getId());
-            }
-            Location instructionLocation = instructionLocation(center);
-            if (layoutChanged) {
-                instructionLabel.teleport(viewer, instructionLocation);
-            }
-            actionRingDisplay.updateText(viewer, instructionLabel, instruction, scaledTextScale(LABEL_TEXT_SCALE));
-        }
-
         private int timerFilled() {
             long remainingTicks = Math.max(0L, RING_DISPLAY_LIMIT_TICKS - phaseElapsedTicks);
             return (int) Math.round((double) remainingTicks / RING_DISPLAY_LIMIT_TICKS * TIMER_BAR_LENGTH);
         }
 
-        private @NotNull String timerText() {
-            int filled = timerFilled();
-            StringBuilder bar = new StringBuilder(TIMER_BAR_LENGTH + 16);
-            bar.append(ColorCodeUtil.GREEN);
-            for (int index = 0; index < filled; index++) {
-                bar.append('|');
-            }
-            bar.append(ColorCodeUtil.DARK_GRAY);
-            for (int index = filled; index < TIMER_BAR_LENGTH; index++) {
-                bar.append('|');
-            }
-            return bar.toString();
-        }
-
         private void destroy(boolean animate) {
             try {
-                destroyPresentation(animate);
-            } finally {
-                restoreBlockBreakSpeed();
-            }
-        }
-
-        private void destroyPresentation(boolean animate) {
-            if (hud != null) {
                 hud.close(animate);
-                return;
-            }
-            if (!viewer.isOnline()) {
-                return;
-            }
-            for (SkillActionRingDisplay.DisplayEntity icon : icons) {
-                if (icon != null) {
-                    icon.destroy(viewer);
+            } finally {
+                if (blockBreakSpeedAttribute != null) {
+                    blockBreakSpeedAttribute.setBaseValue(originalBlockBreakSpeed);
                 }
             }
-            icons.clear();
-            if (detailLabel != null) {
-                detailLabel.destroy(viewer);
-                detailLabel = null;
-            }
-            for (var dot : fallbackRim) {
-                dot.destroy(viewer);
-            }
-            fallbackRim.clear();
-            if (outline != null) {
-                outline.destroy(viewer);
-            }
-            if (timerLabel != null) {
-                timerLabel.destroy(viewer);
-                timerLabel = null;
-            }
-            if (instructionLabel != null) {
-                instructionLabel.destroy(viewer);
-                instructionLabel = null;
-            }
         }
-
-        private void restoreBlockBreakSpeed() {
-            if (blockBreakSpeedAttribute != null && originalBlockBreakSpeed != null) {
-                blockBreakSpeedAttribute.setBaseValue(originalBlockBreakSpeed);
-            }
-        }
-
     }
 }

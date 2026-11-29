@@ -198,7 +198,7 @@ Blockbench Web で両版の配布データを読み込み、3つの代表姿勢�
 
 Java 版では、スキルを2個以上設定すると、設定済みの枠だけを画面中央のリングに等間隔で表示します。設定枠の順に真上から時計回りに並び、2個なら上下、3個なら120度間隔、4個なら上下左右です。視点を動かすと対象枠が光り、確定すると選んだアイコンが中央に移ります。クールダウンはゲージと注視時の残り秒数で示し、MP不足、ENG不足、発動制限は異なる記号で示します。Java 版は注視中と確定後のスキル名をリング中央の字幕に表示します。統合版では武器を使うとスキル選択用のホットバーが開きます。枠を選んで攻撃すると、その枠のスキルが発動します。
 
-Java 版は配布マニフェストの `java.actionRingPanel` が固定 HUD とスプライト台帳の互換性を示す場合に、専用フォントを Title に描画します。Java 版で対応を確認できない接続では従来のワールド表示を使います。統合版のリング用 JSON UI とモデルは旧 RPG 向けの互換アセットです。
+Java 版は配布マニフェストの `java.actionRingPanel` で固定 HUD とスプライト台帳の互換性を確認し、専用フォントを Title に描画します。統合版のリング用 JSON UI とモデルは旧 RPG 向けの互換アセットです。
 
 ### 武器通常攻撃
 
@@ -352,7 +352,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-resourcepack.p
 
 字形の修正時は `scripts/generate-damage-number-assets.py` を Python で実行し、両版の PNG と関連 JSON を再生成します。通常のパックビルドに Python は不要です。
 
-固定 HUD の原画と Java 版の字形は `scripts/generate-action-ring-hud.py` で再生成します。編集と描画確認には Pillow を使います。 `python scripts/generate-action-ring-hud.py --check --preview <PNGパス>` で生成済みアセットとプレビューを確認できます。従来のワールド表示の輪郭は `scripts/generate-action-ring-assets.py` で再生成します。
+固定 HUD の原画と Java 版の字形は `scripts/generate-action-ring-hud.py` で再生成します。編集と描画確認には Pillow を使います。 `python scripts/generate-action-ring-hud.py --check --preview <PNGパス>` で生成済みアセットとプレビューを確認できます。統合版の旧 RPG 向けワールド表示の輪郭は `scripts/generate-action-ring-assets.py` で再生成します。
 
 スキルアイコンは `scripts/generate-action-ring-icons.py` で生成します。生成元の既存番号を保持し、新しいスキルは未使用の番号に追加します。アイコンを更新したら、同じスプライトを使う固定 HUD 字形も再生成します。パックのビルド時に字形とスプライトの一致を検査します。Java・統合版のスキル表示用アイテムモデルの素材は `PAPER`、モデル番号は `920000 + スプライト番号` です。
 

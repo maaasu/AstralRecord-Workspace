@@ -4,9 +4,9 @@ import org.bukkit.util.Vector;
 
 /** 視線に対するリングの正面・右・上の基準です。 */
 record ActionRingAim(Vector normal, Vector right, Vector up) {
-    static final double FOLLOW_DEAD_ZONE_DEGREES = 30.0D;
-    static final double FOLLOW_MAX_LAG_DEGREES = 40.0D;
-    static final double ORIENTATION_EPSILON_SQUARED = 1.0E-6D;
+    private static final double FOLLOW_DEAD_ZONE_DEGREES = 30.0D;
+    private static final double FOLLOW_MAX_LAG_DEGREES = 40.0D;
+    private static final double ORIENTATION_EPSILON_SQUARED = 1.0E-6D;
     private static final double FOLLOW_EPSILON_RADIANS = Math.toRadians(0.05D);
     private static final double FOCUS_ZONE_SQUARED = Math.pow(Math.sin(Math.toRadians(4.0D)), 2);
     private static final double RELEASE_ZONE_SQUARED = Math.pow(Math.sin(Math.toRadians(3.0D)), 2);
