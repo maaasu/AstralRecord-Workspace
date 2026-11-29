@@ -35,13 +35,11 @@ public final class SkillIconCatalog {
     private static final SkillIconCatalog INSTANCE = load();
 
     private final Map<String, Integer> icons;
-    private final String revision;
     private final String hudRevision;
     private final String bedrockHudRevision;
 
-    private SkillIconCatalog(Map<String, Integer> icons, String revision, String hudRevision, String bedrockHudRevision) {
+    private SkillIconCatalog(Map<String, Integer> icons, String hudRevision, String bedrockHudRevision) {
         this.icons = icons;
-        this.revision = revision;
         this.hudRevision = hudRevision;
         this.bedrockHudRevision = bedrockHudRevision;
     }
@@ -150,10 +148,6 @@ public final class SkillIconCatalog {
     /** スキルカードに付与する状態、理由、能力値の表示行です。 */
     public record Presentation(GuiItemState state, @Nullable Component reason, List<Component> requirements) {}
 
-    static String revision() {
-        return INSTANCE.revision;
-    }
-
     /** @return Java 版の固定 HUD 字形とスプライト台帳を合わせた互換性識別子 */
     public static String hudRevision() {
         return INSTANCE.hudRevision;
@@ -175,12 +169,11 @@ public final class SkillIconCatalog {
                 icons.put(entry.getKey(), entry.getValue().getAsInt())
             );
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            String revision = HexFormat.of().formatHex(digest.digest(json.getBytes(StandardCharsets.UTF_8)));
             String hudRevision = HexFormat.of().formatHex(digest.digest(("action-ring-hud-v2\n" + json)
                 .getBytes(StandardCharsets.UTF_8)));
             String bedrockHudRevision = HexFormat.of().formatHex(digest.digest(("action-ring-hud-bedrock-v3\n" + json)
                 .getBytes(StandardCharsets.UTF_8)));
-            return new SkillIconCatalog(Map.copyOf(icons), revision, hudRevision, bedrockHudRevision);
+            return new SkillIconCatalog(Map.copyOf(icons), hudRevision, bedrockHudRevision);
         } catch (IOException | NoSuchAlgorithmException exception) {
             throw new IllegalStateException("Cannot read action ring sprite catalog", exception);
         }
