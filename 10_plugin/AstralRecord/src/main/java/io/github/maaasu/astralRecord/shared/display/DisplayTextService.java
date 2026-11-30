@@ -319,7 +319,7 @@ public final class DisplayTextService {
             @Nullable Player viewer,
             long durationTicks
     ) {
-        return createResult(origin, text, viewer, durationTicks, null, 0L, false, 0);
+        return createResult(origin, text, viewer, durationTicks, null, 0L, false, 0, false);
     }
 
     /**
@@ -329,6 +329,7 @@ public final class DisplayTextService {
      * @param fallbackText 通常の結果本文
      * @param viewer 報酬の受取人
      * @param durationTicks 1ページの表示時間。通常表示では全体の表示寿命
+     * @param mobDefeat モブ討伐の個人報酬ならtrue。統合版では背景を表示しません
      * @param plaqueLayout 対応パックの枠幅を指定して本文を作る処理
      * @return 表示の管理ハンドル
      * @throws IllegalArgumentException 寿命が0以下の場合
@@ -339,9 +340,10 @@ public final class DisplayTextService {
             @NotNull String fallbackText,
             @NotNull Player viewer,
             long durationTicks,
+            boolean mobDefeat,
             @NotNull Function<CombatRewardPlaque.WidthMode, CombatRewardPlaque> plaqueLayout
     ) {
-        return createRewardPlaque(origin, fallbackText, viewer, durationTicks, plaqueLayout, true);
+        return createRewardPlaque(origin, fallbackText, viewer, durationTicks, plaqueLayout, true, mobDefeat);
     }
 
     /**
@@ -362,7 +364,7 @@ public final class DisplayTextService {
             long durationTicks,
             @NotNull Function<CombatRewardPlaque.WidthMode, CombatRewardPlaque> plaqueLayout
     ) {
-        return createRewardPlaque(origin, fallbackText, viewer, durationTicks, plaqueLayout, false);
+        return createRewardPlaque(origin, fallbackText, viewer, durationTicks, plaqueLayout, false, false);
     }
 
     /**
@@ -373,11 +375,13 @@ public final class DisplayTextService {
      * @param durationTicks 表示時間
      * @param plaqueLayout 対応パックの枠幅を指定して本文を作る処理
      * @param extendPerPage ページ数に応じて表示寿命を延ばすか
+     * @param mobDefeat モブ討伐の個人報酬ならtrue
      * @return 表示の管理ハンドル
      */
     private @NotNull ManagedTextDisplay createRewardPlaque(
             Location origin, String fallbackText, Player viewer, long durationTicks,
-            Function<CombatRewardPlaque.WidthMode, CombatRewardPlaque> plaqueLayout, boolean extendPerPage
+            Function<CombatRewardPlaque.WidthMode, CombatRewardPlaque> plaqueLayout,
+            boolean extendPerPage, boolean mobDefeat
     ) {
         UUID viewerId = viewer.getUniqueId();
         boolean bedrock = resourcePackService.isBedrock(viewer.getName());
@@ -398,12 +402,14 @@ public final class DisplayTextService {
         int bedrockDuration = bedrockPlaque && durationTicks > BEDROCK_PLAQUE_DURATION_TICKS
                 && durationTicks <= BEDROCK_PLAQUE_MAX_DURATION
                 && resourcePackService.hasBedrockCombatRewardPlaqueTiming(viewerId) ? (int) durationTicks : 0;
-        return createResult(origin, fallbackText, viewer, durationTicks, plaque, pageTicks, bedrockPlaque, bedrockDuration);
+        return createResult(origin, fallbackText, viewer, durationTicks, plaque, pageTicks, bedrockPlaque,
+                bedrockDuration, bedrock && mobDefeat);
     }
 
     private @NotNull ManagedTextDisplay createResult(
             Location origin, String text, @Nullable Player viewer, long durationTicks,
-            @Nullable CombatRewardPlaque plaque, long pageTicks, boolean bedrockPlaque, int bedrockDuration
+            @Nullable CombatRewardPlaque plaque, long pageTicks, boolean bedrockPlaque,
+            int bedrockDuration, boolean hideBedrockBackground
     ) {
         if (durationTicks <= 0L) {
             throw new IllegalArgumentException("Result duration must be positive.");
@@ -428,12 +434,13 @@ public final class DisplayTextService {
                 DisplayAnchor.fixed(origin),
                 new DisplayTextOptions(text, new Vector(), Display.Billboard.CENTER,
                         lineWidth, 64.0F, (byte) 0xFF, false, true, false,
-                        plaque == null ? Color.fromARGB(176, 13, 21, 34) : TRANSPARENT,
+                        plaque == null && !hideBedrockBackground ? Color.fromARGB(176, 13, 21, 34) : TRANSPARENT,
                         (int) RESULT_FRAME_TICKS, 0,
                         false, 15, 15)
         );
         display.requireState().resultAnimation =
-                new ResultAnimation(viewerId, durationTicks, plaque, pageTicks, bedrockPlaque, bedrockDuration);
+                new ResultAnimation(viewerId, durationTicks, plaque, pageTicks, bedrockPlaque,
+                        bedrockDuration, hideBedrockBackground);
         return display;
     }
 
@@ -601,7 +608,8 @@ public final class DisplayTextService {
             return;
         }
         CombatRewardPlaque plaque = animation.plaque();
-        if (animation.bedrockPlaque() && animation.bedrockDuration() == 0 && state.animationAge > 0L
+        if (animation.bedrockPlaque() && !animation.hideBedrockBackground()
+                && animation.bedrockDuration() == 0 && state.animationAge > 0L
                 && state.animationAge % BEDROCK_PLAQUE_DURATION_TICKS == 0L) {
             // 6秒を超える結果も、現行パックの再生単位で枠を更新します。
             destroyEntity(state);
@@ -655,7 +663,9 @@ public final class DisplayTextService {
             if (entrance < 1.0D || exit > 0.0D || state.animationAge == RESULT_ENTRANCE_TICKS) {
                 double opacity = (0.25D + 0.75D * eased) * (1.0D - exit);
                 entity.setTextOpacity((byte) Math.max(4, Math.round(255.0D * opacity)));
-                entity.setBackgroundColor(Color.fromARGB((int) Math.round(176.0D * opacity), 13, 21, 34));
+                if (!animation.hideBedrockBackground()) {
+                    entity.setBackgroundColor(Color.fromARGB((int) Math.round(176.0D * opacity), 13, 21, 34));
+                }
             }
         }
         state.animationAge++;
@@ -854,7 +864,9 @@ public final class DisplayTextService {
                             new Vector3f(0.0F, -0.24F, 0.0F), new Quaternionf(),
                             new Vector3f(0.55F, 0.55F, 0.55F), new Quaternionf()));
                     display.setTextOpacity((byte) 64);
-                    display.setBackgroundColor(Color.fromARGB(44, 13, 21, 34));
+                    if (!animation.hideBedrockBackground()) {
+                        display.setBackgroundColor(Color.fromARGB(44, 13, 21, 34));
+                    }
                 } else {
                     // 名札の行数を最初から固定し、ページを送っても枠の位置を保ちます。
                     updatePlaqueBody(state, display, animation, plaque);
@@ -864,7 +876,7 @@ public final class DisplayTextService {
                 }
                 UUID viewerId = state.resultAnimation.viewerId();
                 Player viewer = viewerId == null ? null : Bukkit.getPlayer(viewerId);
-                if (viewer != null && resourcePackService.isBedrock(viewer.getName())) {
+                if (!animation.hideBedrockBackground() && viewer != null && resourcePackService.isBedrock(viewer.getName())) {
                     int layout = animation.bedrockPlaque() && plaque != null
                             ? plaque.bedrockLayout() | (animation.bedrockDuration() << BEDROCK_PLAQUE_DURATION_SHIFT)
                             : 0;
@@ -1326,12 +1338,13 @@ public final class DisplayTextService {
      * @param durationTicks 表示寿命
      * @param plaque 対応パック向けプレート。nullなら従来の表示
      * @param pageTicks 1ページの表示tick数
-     * @param bedrockPlaque 統合版の描画モデルと名札を使うか
+     * @param bedrockPlaque 統合版向けの報酬本文を使うか
      * @param bedrockDuration 統合版のクライアントへ渡す表示寿命。0なら従来の6秒
+     * @param hideBedrockBackground 統合版のモブ討伐結果から背景と装飾を外すか
      */
     private record ResultAnimation(
             @Nullable UUID viewerId, long durationTicks, @Nullable CombatRewardPlaque plaque, long pageTicks,
-            boolean bedrockPlaque, int bedrockDuration
+            boolean bedrockPlaque, int bedrockDuration, boolean hideBedrockBackground
     ) {
         /**
          * @param age 結果全体の経過tick
