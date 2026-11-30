@@ -77,7 +77,7 @@ class BedrockRewardSinglePlaneTest {
         private static Object newAnimation(CombatRewardPlaque plaque, long duration, long pageTicks) throws Exception {
             var ctor = Class.forName(DisplayTextService.class.getName() + "$ResultAnimation").getDeclaredConstructors()[0];
             ctor.setAccessible(true);
-            return ctor.newInstance(UUID.randomUUID(), duration, plaque, pageTicks, true, (int)duration);
+            return ctor.newInstance(UUID.randomUUID(), duration, plaque, pageTicks, true, (int)duration, false);
         }
     }
 }

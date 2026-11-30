@@ -402,6 +402,7 @@ public final class MobDropPresentationService {
             displayTextService.createResultText(origin, text, viewer, RESULT_DISPLAY_DURATION_TICKS);
         } else {
             displayTextService.createCombatRewardPlaque(origin, text, viewer, RESULT_DISPLAY_DURATION_TICKS,
+                    category != null,
                     widthMode -> formatRewardPlaque(plaqueTitle, sourceName, result, items, category, widthMode));
         }
     }
