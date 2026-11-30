@@ -1,0 +1,31 @@
+# design:
+#   motif: "石塀 / 草原の守り手"
+#   progression: 3
+schemaVersion: 1
+id: arneria_grassland_lv2_3_passage_spawner
+type: MOB_SPAWNER
+region: "アルネリア草原"
+radiusMeters: 12
+spawnGroundMaterials:
+  - GRASS_BLOCK
+  - MOSS_BLOCK
+
+spawnMobs:
+  - mobId: mob:arneria_wall_archer
+    level: 2
+    weight: 100
+  - mobId: mob:arneria_clay_sentinel
+    level: 3
+    weight: 100
+
+spawnTimes:
+  - startTick: 0
+    endTick: 23999
+
+itemMaterial: SPAWNER
+spawnIntervalTicks: 100
+
+spawnLimit:
+  maxAlivePerSpawner: 2
+  maxNearbyMobs: 18
+  spawnPerPlayer: 1
