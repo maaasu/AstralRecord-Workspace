@@ -34,6 +34,9 @@ public sealed class SkillTreeEditorTests
         Assert.Contains($"data-account-id=\"{AccountId}\"", html);
         Assert.Contains($"data-editor-endpoint=\"/skilltree/{AccountId}\"", html);
         Assert.Contains("data-editor-state", html);
+        Assert.Contains("<span data-editor-status role=\"status\">", html);
+        Assert.Contains("<select data-editor-status-choice>", html);
+        Assert.Single(Regex.Matches(html, @"\bdata-editor-status(?=[\s=>])"));
         Assert.Contains("data-tree-mode=\"edit\"", html);
         Assert.Contains("name=\"__RequestVerificationToken\"", html);
         Assert.DoesNotContain("data-tree-mode=\"view\"", html);
@@ -131,7 +134,7 @@ public sealed class SkillTreeEditorTests
     }
 
     [Fact]
-    public async Task BatchSubmitKeepsOrderAndStripsNestedClientCosts()
+    public async Task BatchSubmitKeepsOrderAndSelectedStatusAndStripsNestedClientCosts()
     {
         var api = new EditorHandler();
         await using var factory = new EditorFactory(api);
@@ -142,8 +145,8 @@ public sealed class SkillTreeEditorTests
         var operationId = Guid.NewGuid();
         using var response = await client.PostAsJsonAsync(Path + "?handler=Operation", new {
             operationId, actorUserId = Guid.NewGuid(), targetServerId = "test", expectedDefinitionGenerationId = "fixture-generation",
-            expectedPlayerStateVersion = 4, action = "BATCH", nodeId = "batch", changes = new[] {
-                new { action = "UNLOCK", nodeId = "vitality", gold = -100, canUnlock = true },
+            expectedPlayerStateVersion = 4, action = "BATCH", nodeId = "batch", changes = new object[] {
+                new { action = "UNLOCK", nodeId = "vitality", selectedStatus = "VITALITY", gold = -100, canUnlock = true },
                 new { action = "UNLOCK", nodeId = "focus", gold = -200, canUnlock = true },
             },
         });
@@ -153,6 +156,7 @@ public sealed class SkillTreeEditorTests
         var changes = sent.GetProperty("changes");
         Assert.Equal(2, changes.GetArrayLength());
         Assert.Equal("vitality", changes[0].GetProperty("nodeId").GetString());
+        Assert.Equal("VITALITY", changes[0].GetProperty("selectedStatus").GetString());
         Assert.Equal("focus", changes[1].GetProperty("nodeId").GetString());
         Assert.False(changes[0].TryGetProperty("gold", out _));
         Assert.DoesNotContain("data-editor-location", html);

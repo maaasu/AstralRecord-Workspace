@@ -137,7 +137,7 @@ function startEditor(editor) {
     const renderSelection = () => {
         const node = draft.tree.nodes.find(n => n.nodeId === selectedId);
         const source = q('[data-editor-source]');
-        const status = q('[data-editor-status]');
+        const status = q('[data-editor-status-choice]');
         const contextAction = q('[data-editor-node-action]');
         const mapAction = q('[data-editor-map-action]');
         if (!node) {
@@ -209,7 +209,7 @@ function startEditor(editor) {
             && node.pointCost > 0 && !sourceClassId && node.canUnlock;
         const chooseStatus = !blocked && !staged && !node.isUnlocked && statusOptions.length
             && !selectedStatus && node.canUnlock;
-        contextAction.dataset.choice = chooseSource ? 'source' : chooseStatus ? 'status' : '';
+        contextAction.dataset.choice = chooseSource ? 'source' : chooseStatus ? 'status-choice' : '';
         contextAction.disabled = Boolean(blocked || error && !chooseSource && !chooseStatus);
         text('[data-editor-node-actions-title]', node.name);
         const actionReason = blocked || error || q('[data-editor-preview]').textContent;
@@ -380,7 +380,7 @@ function startEditor(editor) {
     });
     editor.addEventListener('change', event => {
         if (event.target.matches('[data-editor-source]')) sourceClassId = event.target.value;
-        else if (event.target.matches('[data-editor-status]')) selectedStatus = event.target.value;
+        else if (event.target.matches('[data-editor-status-choice]')) selectedStatus = event.target.value;
         else return;
         renderSelection();
     });
