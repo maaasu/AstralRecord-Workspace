@@ -1,0 +1,17 @@
+# design:
+#   motif: "建築 / 地下墓所の苔繊維"
+#   progression: 6
+schemaVersion: 1
+id: 10a00422
+category: material
+name: "&fモス・ファイバー"
+icon: STRING
+customModelData: 230422
+rarity: COMMON
+maxStack: 64
+saleValue: 4
+lore:
+  - "&7モス・ラッシャーの体を覆っていた、しなやかな苔の繊維。"
+  - "&7防具職人でモス・メイルの交換に使える。"
+unTradeable: false
+unSellable: false

@@ -66,3 +66,5 @@ ai:
         activationRange: 14
 drops:
   exp: 600
+  lootTable:
+    ref: loot_table:moss_tomb_armor_table

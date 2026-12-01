@@ -49,5 +49,12 @@ ai:
       intervalTicks: 30
 drops:
   exp: 45
+  items:
+    - itemId:
+        ref: item:10a00420
+      rate: 45.0
+      amount: 1
+      luckAffected: false
+      hidden: false
   lootTable:
     ref: loot_table:normal_enemy_common_table_tier_1

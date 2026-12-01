@@ -61,5 +61,12 @@ ai:
           damageRatio: 0.90
 drops:
   exp: 65
+  items:
+    - itemId:
+        ref: item:10a00422
+      rate: 75.0
+      amount: 1
+      luckAffected: false
+      hidden: false
   lootTable:
     ref: loot_table:normal_enemy_common_table_tier_1
