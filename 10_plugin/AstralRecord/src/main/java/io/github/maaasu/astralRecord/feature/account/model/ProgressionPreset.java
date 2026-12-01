@@ -43,14 +43,16 @@ public record ProgressionPreset(String id, String name, String classId, String b
         throw new IllegalStateException("Missing level 1: " + id);
     }
 
-    /** 指定レベル以降に使用する職業レベル・習得ノード・装備・スキル枠・所持品・達成ガイドです。 */
+    /** 指定レベル以降の進行構成です。習得スキルが null の場合は旧形式のスキル枠から習得情報を決定します。 */
     public record Checkpoint(int level, int classLevel, List<Integer> nodes, List<Equipment> equipment,
+                             @Nullable List<LearnedSkill> learnedSkills,
                              List<SkillBinding> skills, List<SkillBinding> passives,
                              List<Holding> hotbar, List<Holding> inventory, List<String> completedGuideIds) {
         /** リストを不変のスナップショットとして保持します。 */
         public Checkpoint {
             nodes = List.copyOf(nodes);
             equipment = List.copyOf(equipment);
+            learnedSkills = learnedSkills == null ? null : List.copyOf(learnedSkills);
             skills = List.copyOf(skills);
             passives = List.copyOf(passives);
             hotbar = List.copyOf(hotbar);
@@ -73,10 +75,16 @@ public record ProgressionPreset(String id, String name, String classId, String b
     /** ランク0の装備へ付与する共通エンチャント効果と確定値です。 */
     public record Enchant(String enchantMasterId, String effectId, BigDecimal value) { }
 
-    /** 1始まりの設定枠、skill: 参照、個体のレベルとシジルです。 */
-    public record SkillBinding(int slot, String skill, int skillLevel, List<Sigil> sigils) {
+    /** 習得する skill: 参照と任意の個体設定です。 */
+    public record LearnedSkill(String skill, @Nullable SkillConfiguration configuration) { }
+
+    /** 1始まりの設定枠、skill: 参照、旧形式でのみ指定できる個体設定です。 */
+    public record SkillBinding(int slot, String skill, @Nullable SkillConfiguration configuration) { }
+
+    /** 明示された個体レベルとシジルです。 */
+    public record SkillConfiguration(int level, List<Sigil> sigils) {
         /** シジルを不変リストとして保持します。 */
-        public SkillBinding {
+        public SkillConfiguration {
             sigils = List.copyOf(sigils);
         }
     }

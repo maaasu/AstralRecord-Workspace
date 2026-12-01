@@ -19,8 +19,8 @@ import io.github.maaasu.astralRecord.feature.item.service.PresetEquipmentEnchant
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.playerclass.PlayerClassService;
-import io.github.maaasu.astralRecord.feature.skill.model.LearnedSkillInstance;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillBindPreset;
+import io.github.maaasu.astralRecord.feature.skill.model.SkillDefinition;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillKind;
 import io.github.maaasu.astralRecord.feature.skill.service.LearnedSkillService;
 import io.github.maaasu.astralRecord.feature.skill.service.LearnedSkillService.ProgressionPresetSigil;
@@ -37,7 +37,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -131,7 +130,8 @@ public final class ProgressionPresetApplicationService {
                 classes.refreshProgressionPresetClass(player);
                 status.refreshStatus(player);
                 status.restoreAll(player, null);
-                actionRing.prepareProgressionPresetSelection(player);
+                actionRing.prepareProgressionPresetSelection(player,
+                    checkpoint.skills().stream().anyMatch(entry -> entry.slot() == 1));
             } finally {
                 inventory.queueLocalPlayerSave(accountId);
             }
@@ -210,13 +210,12 @@ public final class ProgressionPresetApplicationService {
         if (skillbook != null) {
             skillbook.model().getEquipment().getUsableSkills().forEach(skill -> permitted.add(skillId(skill)));
         }
-        var active = prepareBindings(checkpoint.skills(), SkillKind.ACTIVE, permitted, level);
-        var passive = prepareBindings(checkpoint.passives(), SkillKind.PASSIVE, permitted, level);
-        if (active == null || passive == null) return Result.INVALID;
+        var loadout = prepareSkillLoadout(checkpoint, permitted, level);
+        if (loadout == null) return Result.INVALID;
 
         return switch (inventory.applyProgressionPresetEquipment(player, gear, checkpoint.hotbar(),
             checkpoint.inventory(),
-            () -> applyProgress(player, classId, classLevels, level, nodes, permitted, active, passive, guides))) {
+            () -> applyProgress(player, classId, classLevels, level, nodes, loadout, guides))) {
             case APPLIED -> Result.APPLIED;
             case UNAVAILABLE -> Result.UNAVAILABLE;
             case INVALID -> Result.INVALID;
@@ -226,8 +225,7 @@ public final class ProgressionPresetApplicationService {
 
     private void applyProgress(
         AstPlayer player, String classId, Map<String, Integer> classLevels, int level, List<SkillTreeUnlockedNode> nodes,
-        Set<String> permitted, List<PreparedSkillBinding> active, List<PreparedSkillBinding> passive,
-        List<GuideEntry> guides
+        PreparedSkillLoadout loadout, List<GuideEntry> guides
     ) {
         UUID accountId = player.getAccount().getUuid();
         List<Runnable> rollback = List.of(
@@ -238,7 +236,7 @@ public final class ProgressionPresetApplicationService {
             bindings.captureProgressionPresetRollback(accountId)
         );
         try {
-            updateProgress(player, classId, classLevels, level, nodes, permitted, active, passive);
+            updateProgress(player, classId, classLevels, level, nodes, loadout);
             if (!guideService.completeProgressionPresetGuides(accountId, guides)) {
                 throw new GuideProgressUnavailableException();
             }
@@ -254,81 +252,123 @@ public final class ProgressionPresetApplicationService {
 
     private void updateProgress(
         AstPlayer player, String classId, Map<String, Integer> classLevels, int level, List<SkillTreeUnlockedNode> nodes,
-        Set<String> permitted, List<PreparedSkillBinding> active, List<PreparedSkillBinding> passive
+        PreparedSkillLoadout loadout
     ) {
         UUID accountId = player.getAccount().getUuid();
         player.setAccount(accounts.setPlayerLevelCached(player.getAccount(), level, player.getUser().getUuid())
             .updatedAccount());
         classes.applyProgressionPresetClasses(player, classId, classLevels);
         tree.applyProgressionPresetNodes(player, nodes);
-        for (String id : permitted) {
-            var definition = skills.registry().getDefinition(id);
-            if (definition != null && definition.getKind() == SkillKind.PASSIVE
-                && !definition.getPassiveBindRequired() && definition.getRequiredLevel() <= level
-                && !learned.ownsSkill(accountId, id)) {
-                learned.ensureProgressionPresetSkill(accountId, id, 1, List.of());
-            }
-        }
-
+        Map<String, String> learnedInstanceIds = new LinkedHashMap<>();
+        loadout.learnedSkills().forEach((id, skill) -> learnedInstanceIds.put(id,
+            learned.ensureProgressionPresetSkill(accountId, id, skill.level(), skill.sigils(), skill.exactConfiguration())));
         bindings.applyProgressionPresetBindings(accountId,
-            resolveBindings(accountId, active, SkillBindPreset.ACTIVE_SLOT_COUNT),
-            resolveBindings(accountId, passive, SkillBindPreset.PASSIVE_SLOT_COUNT));
+            resolveBindings(learnedInstanceIds, loadout.active(), SkillBindPreset.ACTIVE_SLOT_COUNT),
+            resolveBindings(learnedInstanceIds, loadout.passive(), SkillBindPreset.PASSIVE_SLOT_COUNT));
     }
 
-    private @Nullable List<PreparedSkillBinding> prepareBindings(
-        List<ProgressionPreset.SkillBinding> entries, SkillKind kind, Set<String> permitted, int playerLevel
+    /** 習得する個体と現在の職業で使用するスキル枠を、状態更新前に検証します。 */
+    private @Nullable PreparedSkillLoadout prepareSkillLoadout(
+        ProgressionPreset.Checkpoint checkpoint, Set<String> permitted, int playerLevel
     ) {
-        List<PreparedSkillBinding> prepared = new ArrayList<>();
+        Map<String, PreparedSkill> prepared = new LinkedHashMap<>();
+        boolean explicitLearning = checkpoint.learnedSkills() != null;
+        if (explicitLearning) {
+            for (var entry : checkpoint.learnedSkills()) {
+                String id = skillId(entry.skill());
+                var definition = skills.registry().getDefinition(id);
+                var skill = prepareSkill(entry.configuration(), definition, playerLevel);
+                if (skill == null || prepared.putIfAbsent(id, skill) != null) return null;
+            }
+        }
+        if (!prepareBindings(checkpoint.skills(), SkillKind.ACTIVE, permitted, playerLevel, explicitLearning, prepared)
+            || !prepareBindings(checkpoint.passives(), SkillKind.PASSIVE, permitted, playerLevel, explicitLearning, prepared)) {
+            return null;
+        }
+        if (!explicitLearning) {
+            for (String id : permitted) {
+                var definition = skills.registry().getDefinition(id);
+                if (definition != null && isBindFree(definition) && definition.getRequiredLevel() <= playerLevel) {
+                    prepared.putIfAbsent(id, new PreparedSkill(1, List.of(), false));
+                }
+            }
+        }
+        return new PreparedSkillLoadout(prepared, checkpoint.skills(), checkpoint.passives());
+    }
+
+    /** 使用許可とスキル種別を検証し、旧形式の場合は枠から習得する個体を組み立てます。 */
+    private boolean prepareBindings(
+        List<ProgressionPreset.SkillBinding> entries, SkillKind kind, Set<String> permitted, int playerLevel,
+        boolean explicitLearning, Map<String, PreparedSkill> prepared
+    ) {
         for (var entry : entries) {
             String id = skillId(entry.skill());
             var definition = skills.registry().getDefinition(id);
-            int skillLevel = entry.skillLevel();
-            if (!permitted.contains(id) || definition == null || definition.getKind() != kind
-                || definition.getRequiredLevel() > playerLevel || skillLevel < 1 || skillLevel > definition.getMaxLevel()) {
-                return null;
+            if (!permitted.contains(id) || definition == null || definition.getKind() != kind) return false;
+            if (explicitLearning) {
+                if (!prepared.containsKey(id) || isBindFree(definition) || entry.configuration() != null) return false;
+            } else {
+                var skill = prepareSkill(entry.configuration(), definition, playerLevel);
+                if (skill == null) return false;
+                prepared.put(id, skill);
             }
-            boolean bindFree = kind == SkillKind.PASSIVE && !definition.getPassiveBindRequired();
-            if (bindFree && (skillLevel != 1 || !entry.sigils().isEmpty())) return null;
-
-            int maxSigilSlot = SkillSynthesisMaterialEligibility.sigilSlotCount(skillLevel, definition);
-            Set<String> equipGroups = new HashSet<>();
-            Set<Integer> sigilSlots = new HashSet<>();
-            List<ProgressionPresetSigil> sigils = new ArrayList<>();
-            for (var configured : entry.sigils()) {
-                ItemModel item = items.findLoadedById(itemId(configured.item()));
-                if (configured.slot() < 1 || configured.slot() > maxSigilSlot || !sigilSlots.add(configured.slot())
-                    || item == null || ItemCategory.fromApiValue(item.getCategory()) != ItemCategory.SIGIL
-                    || item.getSigil() == null || definition.getAllowedSigilIds().stream()
-                        .noneMatch(allowed -> allowed.trim().equalsIgnoreCase(item.getId()))) {
-                    return null;
-                }
-                String group = item.getSigil().getEquipGroupId().trim();
-                if (group.isBlank() || !equipGroups.add(group.toLowerCase(Locale.ROOT))) return null;
-                sigils.add(new ProgressionPresetSigil(item.getId(), group, configured.slot() - 1));
-            }
-            prepared.add(new PreparedSkillBinding(entry.slot() - 1, id, skillLevel, sigils, bindFree));
         }
-        return prepared;
+        return true;
     }
 
-    private List<String> resolveBindings(UUID accountId, List<PreparedSkillBinding> entries, int slotCount) {
+    /** マスターに照らして習得条件・個体レベル・シジルを検証します。 */
+    private @Nullable PreparedSkill prepareSkill(
+        @Nullable ProgressionPreset.SkillConfiguration configuration, @Nullable SkillDefinition definition,
+        int playerLevel
+    ) {
+        if (definition == null || definition.getRequiredLevel() > playerLevel) return null;
+        if (configuration == null) return new PreparedSkill(1, List.of(), false);
+        int level = configuration.level();
+        if (level < 1 || level > definition.getMaxLevel()) return null;
+        if (isBindFree(definition)) {
+            return level == 1 && configuration.sigils().isEmpty() ? new PreparedSkill(1, List.of(), false) : null;
+        }
+        int maxSigilSlot = SkillSynthesisMaterialEligibility.sigilSlotCount(level, definition);
+        Set<String> equipGroups = new HashSet<>();
+        Set<Integer> sigilSlots = new HashSet<>();
+        List<ProgressionPresetSigil> sigils = new ArrayList<>();
+        for (var configured : configuration.sigils()) {
+            ItemModel item = items.findLoadedById(itemId(configured.item()));
+            if (configured.slot() < 1 || configured.slot() > maxSigilSlot || !sigilSlots.add(configured.slot())
+                || item == null || ItemCategory.fromApiValue(item.getCategory()) != ItemCategory.SIGIL
+                || item.getSigil() == null || definition.getAllowedSigilIds().stream()
+                    .noneMatch(allowed -> allowed.trim().equalsIgnoreCase(item.getId()))) {
+                return null;
+            }
+            String group = item.getSigil().getEquipGroupId().trim();
+            if (group.isBlank() || !equipGroups.add(group.toLowerCase(Locale.ROOT))) return null;
+            sigils.add(new ProgressionPresetSigil(item.getId(), group, configured.slot() - 1));
+        }
+        return new PreparedSkill(level, sigils, true);
+    }
+
+    /** スロット消費なしで発動するパッシブかを返します。 */
+    private static boolean isBindFree(SkillDefinition definition) {
+        return definition.getKind() == SkillKind.PASSIVE && !definition.getPassiveBindRequired();
+    }
+
+    /** 確定した習得個体IDで指定枠を埋め、空き枠は null として保持します。 */
+    private static List<String> resolveBindings(
+        Map<String, String> learnedInstanceIds, List<ProgressionPreset.SkillBinding> entries, int slotCount
+    ) {
         List<String> slots = new ArrayList<>(Collections.nCopies(slotCount, null));
         for (var entry : entries) {
-            if (entry.bindFree()) {
-                learned.getLearnedSkills(accountId).stream()
-                    .filter(skill -> skill.getSkillId().equalsIgnoreCase(entry.skillId()))
-                    .min(Comparator.comparing(LearnedSkillInstance::getLearnedSkillId))
-                    .ifPresent(skill -> slots.set(entry.slotIndex(), skill.getLearnedSkillId().toString()));
-            } else {
-                slots.set(entry.slotIndex(),
-                    learned.ensureProgressionPresetSkill(accountId, entry.skillId(), entry.skillLevel(), entry.sigils()));
-            }
+            slots.set(entry.slot() - 1, learnedInstanceIds.get(skillId(entry.skill())));
         }
         return slots;
     }
 
-    private record PreparedSkillBinding(int slotIndex, String skillId, int skillLevel,
-                                        List<ProgressionPresetSigil> sigils, boolean bindFree) { }
+    private record PreparedSkill(int level, List<ProgressionPresetSigil> sigils, boolean exactConfiguration) { }
+
+    private record PreparedSkillLoadout(
+        Map<String, PreparedSkill> learnedSkills, List<ProgressionPreset.SkillBinding> active,
+        List<ProgressionPreset.SkillBinding> passive
+    ) { }
 
     private static String skillId(String reference) {
         return reference.startsWith("skill:") ? reference.substring("skill:".length()) : reference;

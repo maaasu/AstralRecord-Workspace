@@ -183,22 +183,26 @@ public final class LearnedSkillService {
     }
 
     /**
-     * プリセットと同じスキル個体をローカル保存ロック内で取得または作成します。
+     * プリセットで使用するスキル個体をローカル保存ロック内で取得または作成します。
+     * 個体設定が省略された場合は、習得済みの同一スキルのうち最もレベルの高い個体を再利用します。
      * @param accountId 対象アカウント
      * @param skillId 検証済みのスキルマスターID
      * @param level 検証済みの個体レベル
      * @param sigils 検証済みの装着シジル
+     * @param exactConfiguration レベルとシジルが明示され、同じ構成の個体が必要な場合は true
      * @return バインドに使うスキル個体ID
      */
     public synchronized @NotNull String ensureProgressionPresetSkill(
         @NotNull UUID accountId, @NotNull String skillId, int level,
-        @NotNull List<ProgressionPresetSigil> sigils
+        @NotNull List<ProgressionPresetSigil> sigils, boolean exactConfiguration
     ) {
         List<LearnedSkillInstance> current = getLearnedSkills(accountId);
         var existing = current.stream()
             .filter(skill -> skill.getSkillId().equalsIgnoreCase(skillId)
-                && skill.getLevel() == level && matchesProgressionPresetSigils(skill.getSigils(), sigils))
-            .min(java.util.Comparator.comparing(LearnedSkillInstance::getLearnedSkillId));
+                && (!exactConfiguration
+                    || skill.getLevel() == level && matchesProgressionPresetSigils(skill.getSigils(), sigils)))
+            .min(Comparator.comparingInt(LearnedSkillInstance::getLevel).reversed()
+                .thenComparing(LearnedSkillInstance::getLearnedSkillId));
         if (existing.isPresent()) return existing.get().getLearnedSkillId().toString();
         LocalDateTime now = LocalDateTime.now();
         var attached = sigils.stream()
