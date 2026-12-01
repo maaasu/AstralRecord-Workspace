@@ -28,6 +28,34 @@
       "custom_model_data": 220012,
       "slot": "FEET",
       "equipment_asset": "astralrecord:nox_traveler"
+    },
+    {
+      "id": "moss_mail_helmet",
+      "base_item": "minecraft:leather_helmet",
+      "custom_model_data": 220462,
+      "slot": "HEAD",
+      "equipment_asset": "astralrecord:moss_mail"
+    },
+    {
+      "id": "moss_mail_plate",
+      "base_item": "minecraft:leather_chestplate",
+      "custom_model_data": 220463,
+      "slot": "CHEST",
+      "equipment_asset": "astralrecord:moss_mail"
+    },
+    {
+      "id": "moss_mail_leggings",
+      "base_item": "minecraft:leather_leggings",
+      "custom_model_data": 220464,
+      "slot": "LEGS",
+      "equipment_asset": "astralrecord:moss_mail"
+    },
+    {
+      "id": "moss_mail_boots",
+      "base_item": "minecraft:leather_boots",
+      "custom_model_data": 220465,
+      "slot": "FEET",
+      "equipment_asset": "astralrecord:moss_mail"
     }
   ]
 }
