@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-@Plugin(id = "astralrecordproxy", name = "AstralRecordProxy", version = "1.10.0",
+@Plugin(id = "astralrecordproxy", name = "AstralRecordProxy", version = "1.11.0",
     dependencies = @Dependency(id = "geyser", optional = true))
 public final class AstralRecordProxyPlugin {
     static final long SERVER_METRICS_TTL_NANOS = TimeUnit.SECONDS.toNanos(15L);
@@ -499,6 +499,9 @@ public final class AstralRecordProxyPlugin {
                     }
                     if (GeyserPackCapabilities.hasDungeonClearSound(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.dungeonClearSoundReady());
+                    }
+                    if (GeyserPackCapabilities.hasLevelUpSounds(update.playerId())) {
+                        connection.sendPluginMessage(CHANNEL, BackendProtocol.levelUpSoundsReady());
                     }
                     if (GeyserPackCapabilities.hasGameplaySounds(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.gameplaySoundsReady());

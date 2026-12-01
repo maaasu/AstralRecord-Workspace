@@ -232,6 +232,12 @@ Java版は効果音対応の管理パックを適用した接続で専用音を�
 
 Java 版の管理パックには、回復時の暖色の光を描くビットマップフォント `astralrecord:campfire_recovery`（U+E000）と、短い合成音 `astralrecord:campfire.recover` を収録します。配布マニフェストは、ZIP ルートの `campfire-recovery-version.txt` が `1` のとき `java.campfireRecovery` に `"1"` を設定します。
 
+### レベルアップ音
+
+プレイヤーのレベルアップには `astralrecord:level_up.player`、転生中のプレイヤーには `astralrecord:level_up.reincarnation`、クラスのレベルアップには `astralrecord:level_up.class` を使います。3種ともモノラル Ogg Vorbis で、統合版では `ui` 分類です。両版の配布パックで `level-up-sounds-version.txt` の内容が `1` のとき、3種のサウンドが揃っています。
+
+編集元は `scripts/generate-level-up-sounds.py` です。`uv run --python 3.12 --with numpy==2.2.6 --with soundfile==0.13.1 python scripts/generate-level-up-sounds.py --check` で生成結果と収録音源の一致を確認できます。
+
 ### ダンジョンクリア音
 
 ボス部屋クリア時は `astralrecord:dungeon.clear` の約6.2秒のファンファーレを、クリア時点でダンジョン内にいる参加者へ一度だけ再生します。承認済みプレビューと同じステレオ Ogg Vorbis を `assets/astralrecord/sounds/dungeon/clear.ogg` に収録し、統合版へも同じ音源とイベントIDを出力します。統合版の分類は `ui` です。

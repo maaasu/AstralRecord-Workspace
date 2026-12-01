@@ -45,7 +45,7 @@ class MobCombatPetThreatTest {
         threats.add(petId,5.0D);
         LivingEntity pet=mock(LivingEntity.class);
         PetRuntimeService pets=mock(PetRuntimeService.class);
-        MobCombatService combat=new MobCombatService(null,null,null,null,null,null,null,null,null,null);
+        MobCombatService combat=new MobCombatService(null,null,null,null,null,null,null,null);
         combat.setPetRuntimeService(pets);
         when(mob.template()).thenReturn(template);
         when(mob.threatTable()).thenReturn(threats);

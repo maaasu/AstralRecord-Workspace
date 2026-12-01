@@ -430,6 +430,7 @@ function Publish-ResourcePacks {
     $challengeEntry = $null
     $dungeonGeneration = $null
     $dungeonClearSound = $null
+    $levelUpSounds = $null
     $campfireRecovery = $null
     $profileHud = $null
     $questTrackingHud = $null
@@ -507,6 +508,17 @@ function Publish-ResourcePacks {
             $dungeonClearOgg = $archive.GetEntry('assets/astralrecord/sounds/dungeon/clear.ogg')
             if ($null -eq $dungeonClearOgg -or $dungeonClearOgg.Length -eq 0) {
                 throw 'Missing dungeon clear sound in Java pack.'
+            }
+        }
+        $levelUpEntry = $archive.GetEntry('level-up-sounds-version.txt')
+        if ($null -ne $levelUpEntry) {
+            if ($levelUpEntry.Length -ne 1) { throw 'Invalid level-up sounds version marker.' }
+            $reader = [IO.StreamReader]::new($levelUpEntry.Open())
+            try { $levelUpSounds = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            if ($levelUpSounds -cne '1') { throw 'Unsupported level-up sounds version.' }
+            foreach ($cue in @('player', 'reincarnation', 'class')) {
+                $entry = $archive.GetEntry("assets/astralrecord/sounds/level_up/$cue.ogg")
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing level-up sound in Java pack: $cue" }
             }
         }
         $campfireEntry = $archive.GetEntry('campfire-recovery-version.txt')
@@ -1107,6 +1119,7 @@ function Publish-ResourcePacks {
     if ($null -ne $challengeEntry) { $javaManifest.challengeEntry = $challengeEntry }
     if ($null -ne $dungeonGeneration) { $javaManifest.dungeonGeneration = $dungeonGeneration }
     if ($null -ne $dungeonClearSound) { $javaManifest.dungeonClearSound = $dungeonClearSound }
+    if ($null -ne $levelUpSounds) { $javaManifest.levelUpSounds = $levelUpSounds }
     if ($null -ne $campfireRecovery) { $javaManifest.campfireRecovery = $campfireRecovery }
     if ($null -ne $receptionDisplay) {
         $javaManifest.receptionDisplay = $receptionDisplay

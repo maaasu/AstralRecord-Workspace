@@ -881,12 +881,12 @@ foreach ($event in $javaSounds.PSObject.Properties) {
     if ($event.Name -ceq $campfireEvent) {
         continue
     }
-    if ($event.Name -cnotmatch '^gui\.[a-z_]+$|^combat\.attack\.[a-z_]+$|^challenge\.countdown\.[a-z_]+$|^boss\.nyxeron\.[a-z_]+$|^dungeon\.clear$' -or !$event.Value.sounds) {
+    if ($event.Name -cnotmatch '^gui\.[a-z_]+$|^combat\.attack\.[a-z_]+$|^challenge\.countdown\.[a-z_]+$|^boss\.nyxeron\.[a-z_]+$|^dungeon\.clear$|^level_up\.(player|reincarnation|class)$' -or !$event.Value.sounds) {
         throw "Invalid gameplay sound event: $($event.Name)"
     }
-    $category = if (($event.Name.StartsWith('gui.') -or $event.Name.StartsWith('challenge.') -or $event.Name -ceq 'dungeon.clear')) { 'ui' } elseif ($event.Name.StartsWith('boss.')) { 'hostile' } else { 'player' }
+    $category = if (($event.Name.StartsWith('gui.') -or $event.Name.StartsWith('challenge.') -or $event.Name.StartsWith('level_up.') -or $event.Name -ceq 'dungeon.clear')) { 'ui' } elseif ($event.Name.StartsWith('boss.')) { 'hostile' } else { 'player' }
     $paths = foreach ($sound in $event.Value.sounds) {
-        if ($sound -isnot [string] -or $sound -cnotmatch '^astralrecord:(gui|combat/attack|challenge/countdown|boss/nyxeron)/[a-z0-9_]+$|^astralrecord:dungeon/clear$') {
+        if ($sound -isnot [string] -or $sound -cnotmatch '^astralrecord:(gui|combat/attack|challenge/countdown|boss/nyxeron)/[a-z0-9_]+$|^astralrecord:dungeon/clear$|^astralrecord:level_up/(player|reincarnation|class)$') {
             throw "Invalid gameplay sound asset in event: $($event.Name)"
         }
         $path = $sound.Substring('astralrecord:'.Length)
@@ -926,6 +926,22 @@ if ($clearAudio.Length -lt 35 -or $utf8.GetString($clearAudio, 0, 4) -cne 'OggS'
 $clearSoundVersion = $utf8.GetBytes('1')
 $java.Add('dungeon-clear-sound-version.txt', $clearSoundVersion)
 $bedrock.Add('dungeon-clear-sound-version.txt', $clearSoundVersion)
+
+# Advertise level-up sound support after all three events and their audio are present.
+foreach ($cue in @('player', 'reincarnation', 'class')) {
+    $eventId = "level_up.$cue"
+    $sounds = $javaSounds.$eventId.sounds
+    if (@($sounds).Count -ne 1 -or $sounds[0] -cne "astralrecord:level_up/$cue") {
+        throw "Invalid level-up sound event: $eventId"
+    }
+    $audio = $java["assets/astralrecord/sounds/level_up/$cue.ogg"]
+    if ($audio.Length -lt 40 -or $utf8.GetString($audio, 0, 4) -cne 'OggS' -or
+        $audio[28] -ne 1 -or $utf8.GetString($audio, 29, 6) -cne 'vorbis' -or $audio[39] -ne 1) {
+        throw "Level-up sound must be mono Ogg Vorbis: $eventId"
+    }
+}
+$java.Add('level-up-sounds-version.txt', $soundVersion)
+$bedrock.Add('level-up-sounds-version.txt', $soundVersion)
 
 $validationLimitsPath = Join-Path $root '../10_plugin/AstralRecordGeyserExtension/src/main/resources/bedrock-pack-validation.properties'
 if (-not (Test-Path -LiteralPath $validationLimitsPath -PathType Leaf)) {

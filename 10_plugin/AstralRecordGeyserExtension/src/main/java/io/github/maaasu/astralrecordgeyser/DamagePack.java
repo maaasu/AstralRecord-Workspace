@@ -14,6 +14,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.UUID;
@@ -37,7 +38,7 @@ record DamagePack(
     Set<Integer> heldWeaponModels,
     Set<ItemModel> itemModels, Set<Integer> actionRingSprites, boolean worldDisplay, boolean itemTooltips, boolean skillTooltips,
     String actionRingHudRevision, boolean questHud, boolean receptionDisplay, boolean challengeCountdown,
-    boolean dungeonClearSound
+    boolean dungeonClearSound, boolean levelUpSounds
 ) {
     private static final String ROOT = "../resource-packs/";
     private static final int MAX_MANIFEST_BYTES = 64 * 1024;
@@ -234,6 +235,7 @@ record DamagePack(
             boolean receptionDisplay;
             boolean challengeCountdown;
             boolean dungeonClearSound;
+            boolean levelUpSounds;
             Set<Integer> heldWeaponModels;
             Set<ItemModel> itemModels;
             Set<Integer> actionRingSprites;
@@ -265,6 +267,7 @@ record DamagePack(
                 gameplaySounds = hasGameplaySounds(zip);
                 challengeCountdown = hasChallengeCountdown(zip);
                 dungeonClearSound = hasDungeonClearSound(zip);
+                levelUpSounds = hasLevelUpSounds(zip);
                 sunbird = SUNBIRD_ENTRIES.stream().map(zip::getEntry).allMatch(DamagePack::present);
                 sunbirdMotion = sunbird
                     && present(zip.getEntry("animation_controllers/sunbird.animation_controllers.json"))
@@ -310,7 +313,7 @@ record DamagePack(
             return new DamagePack(sha256, file, pack, damageNumbers, actionRing, combatResult, combatRewardPlaqueVersion,
                 weaponAttack, weaponAttackProjectiles, skillEffectsV2, fishingVisuals, gameplaySounds, sunbird, sunbirdMotion, selenea, mossZombie,
                 archmagePhoenix, nyxeron, heldWeaponModels, itemModels, actionRingSprites, worldDisplay, itemTooltips, skillTooltips, actionRingHudRevision,
-                questHud, receptionDisplay, challengeCountdown, dungeonClearSound);
+                questHud, receptionDisplay, challengeCountdown, dungeonClearSound, levelUpSounds);
         } finally {
             if (!keep) Files.deleteIfExists(file);
         }
@@ -366,8 +369,24 @@ record DamagePack(
 
     /** 専用マーカー、音源、名前空間付きイベントの参照が揃う場合だけ対応扱いにします。 */
     private static boolean hasDungeonClearSound(ZipFile zip) throws IOException {
-        if (!hasVersionOne(zip, "dungeon-clear-sound-version.txt")
-            || !present(zip.getEntry("sounds/astralrecord/dungeon/clear.ogg"))) return false;
+        return hasPackSounds(zip, "dungeon-clear-sound-version.txt",
+            Map.of("astralrecord:dungeon.clear", "sounds/astralrecord/dungeon/clear"));
+    }
+
+    /** 全3種類の専用音が定義・同梱されていることを確認します。 */
+    private static boolean hasLevelUpSounds(ZipFile zip) throws IOException {
+        return hasPackSounds(zip, "level-up-sounds-version.txt", Map.of(
+            "astralrecord:level_up.player", "sounds/astralrecord/level_up/player",
+            "astralrecord:level_up.reincarnation", "sounds/astralrecord/level_up/reincarnation",
+            "astralrecord:level_up.class", "sounds/astralrecord/level_up/class"));
+    }
+
+    /** マーカー、音源ファイル、イベントからの参照を確認します。 */
+    private static boolean hasPackSounds(ZipFile zip, String marker, Map<String, String> events) throws IOException {
+        if (!hasVersionOne(zip, marker)) return false;
+        for (String path : events.values()) {
+            if (!present(zip.getEntry(path + ".ogg"))) return false;
+        }
         var definition = zip.getEntry("sounds/sound_definitions.json");
         if (!present(definition) || definition.getSize() > 256 * 1024) return false;
         try (var input = zip.getInputStream(definition)) {
@@ -375,14 +394,21 @@ record DamagePack(
             if (bytes.length > 256 * 1024) return false;
             var root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
             var definitions = root.getAsJsonObject("sound_definitions");
-            if (definitions == null || !definitions.has("astralrecord:dungeon.clear")) return false;
-            var event = definitions.getAsJsonObject("astralrecord:dungeon.clear");
-            if (event == null || !event.has("sounds") || !event.get("sounds").isJsonArray()) return false;
-            for (var sound : event.getAsJsonArray("sounds")) {
-                if (sound.isJsonPrimitive() && sound.getAsJsonPrimitive().isString()
-                    && "sounds/astralrecord/dungeon/clear".equals(sound.getAsString())) return true;
+            if (definitions == null) return false;
+            for (var entry : events.entrySet()) {
+                var event = definitions.getAsJsonObject(entry.getKey());
+                if (event == null || !event.has("sounds") || !event.get("sounds").isJsonArray()) return false;
+                boolean referencesSound = false;
+                for (var sound : event.getAsJsonArray("sounds")) {
+                    if (sound.isJsonPrimitive() && sound.getAsJsonPrimitive().isString()
+                        && entry.getValue().equals(sound.getAsString())) {
+                        referencesSound = true;
+                        break;
+                    }
+                }
+                if (!referencesSound) return false;
             }
-            return false;
+            return true;
         } catch (com.google.gson.JsonParseException | IllegalStateException | ClassCastException failure) {
             return false;
         }

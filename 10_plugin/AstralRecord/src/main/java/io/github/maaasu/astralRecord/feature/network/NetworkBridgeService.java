@@ -375,6 +375,10 @@ public final class NetworkBridgeService implements NetworkChatBridge, Listener, 
             if (resourcePackService != null) resourcePackService.markBedrockDungeonClearSoundReady(player);
             return;
         }
+        if (BackendProtocol.isLevelUpSoundsReady(message)) {
+            if (resourcePackService != null) resourcePackService.markBedrockLevelUpSoundsReady(player);
+            return;
+        }
         if (BackendProtocol.isGameplaySoundsReady(message)) {
             if (resourcePackService != null) {
                 resourcePackService.markBedrockGameplaySoundsReady(player);

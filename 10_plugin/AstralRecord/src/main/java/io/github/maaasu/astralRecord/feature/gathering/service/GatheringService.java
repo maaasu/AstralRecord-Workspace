@@ -1,7 +1,5 @@
 package io.github.maaasu.astralRecord.feature.gathering.service;
 
-import io.github.maaasu.astralRecord.feature.account.model.AccountExperienceResult;
-import io.github.maaasu.astralRecord.feature.account.service.AccountService;
 import io.github.maaasu.astralRecord.feature.gathering.model.GatheringDefinition;
 import io.github.maaasu.astralRecord.feature.gathering.model.GatheringDefinition.GatheringSound;
 import io.github.maaasu.astralRecord.feature.gathering.model.GatheringInstance;
@@ -18,12 +16,9 @@ import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.afk.service.AfkService;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
-import io.github.maaasu.astralRecord.feature.rebirth.service.RebirthService;
+import io.github.maaasu.astralRecord.feature.player.service.LevelUpRewardService;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
-import io.github.maaasu.astralRecord.feature.playerclass.PlayerClassService;
-import io.github.maaasu.astralRecord.feature.playerclass.model.ClassExperienceResult;
 import io.github.maaasu.astralRecord.feature.quest.service.QuestService;
-import io.github.maaasu.astralRecord.feature.skilltree.service.SkillTreeService;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.feature.status.service.StatusRateCalculator;
 import io.github.maaasu.astralRecord.feature.status.model.StatusValue;
@@ -35,7 +30,6 @@ import io.github.maaasu.astralRecord.shared.effect.SharedParticleDefinitions;
 import io.github.maaasu.astralRecord.shared.interaction.PlayerInteractionRayTrace;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -87,12 +81,9 @@ public class GatheringService {
     private final ItemService itemService;
     private EquipmentDurabilityService equipmentDurabilityService;
     private MobDropPresentationService dropPresentationService;
-    private AccountService accountService;
-    private PlayerClassService playerClassService;
-    private SkillTreeService skillTreeService;
+    private LevelUpRewardService levelUpRewardService;
     private ParticleDisplayService particleDisplayService;
     private QuestService questService;
-    private RebirthService rebirthService;
     private AfkService afkService;
     private BiConsumer<AstPlayer, String> gatheringCompleteListener;
     private final Map<String, GatheringDefinition> definitions = new LinkedHashMap<>();
@@ -128,32 +119,21 @@ public class GatheringService {
     }
 
     /**
-     * 採集報酬のアカウント・クラス経験値反映サービスを設定します。
+     * 採集経験値の共通処理と採集破壊演出を設定します。
      *
-     * @param accountService アカウント経験値サービス
-     * @param playerClassService クラス経験値サービス
-     * @param skillTreeService レベルアップ後の派生状態更新サービス
-     * @param particleDisplayService レベルアップおよび採集破壊演出サービス
+     * @param levelUpRewardService 経験値報酬とレベルアップの共通処理
+     * @param particleDisplayService 採集破壊演出サービス
      */
     public void setProgressionServices(
-        @NotNull AccountService accountService,
-        @NotNull PlayerClassService playerClassService,
-        @NotNull SkillTreeService skillTreeService,
+        @NotNull LevelUpRewardService levelUpRewardService,
         @NotNull ParticleDisplayService particleDisplayService
     ) {
-        this.accountService = accountService;
-        this.playerClassService = playerClassService;
-        this.skillTreeService = skillTreeService;
+        this.levelUpRewardService = levelUpRewardService;
         this.particleDisplayService = particleDisplayService;
     }
 
     public void setQuestService(@NotNull QuestService questService) {
         this.questService = questService;
-    }
-
-    /** @param rebirthService 転生中のプレイヤーEXPとEXPポイントを反映するサービス */
-    public void setRebirthService(@NotNull RebirthService rebirthService) {
-        this.rebirthService = rebirthService;
     }
 
     /**
@@ -710,75 +690,14 @@ public class GatheringService {
     }
 
     private void applyExperienceAndSkillPoints(@NotNull AstPlayer recipient, @NotNull MobDropResult result) {
-        if (result.exp() <= 0 || accountService == null || playerClassService == null
+        if (result.exp() <= 0 || levelUpRewardService == null
                 || (afkService != null && afkService.isAfk(recipient))) {
             return;
         }
         try {
-            AccountExperienceResult progress = rebirthService == null
-                ? accountService.grantExperienceCached(
-                    recipient.getAccount(), result.exp(), recipient.getUser().getUuid())
-                : rebirthService.grantExperience(recipient, result.exp());
-            ClassExperienceResult classProgress = playerClassService.grantClassExperience(recipient, result.exp());
-            applyExperienceAndSkillPointsResult(recipient, progress, classProgress);
+            levelUpRewardService.grantExperience(recipient, result.exp());
         } catch (RuntimeException ex) {
             Logger.error(LogId.E_5159, ex, recipient.getAccount().getUuid(), result.exp());
-        }
-    }
-
-    private void applyExperienceAndSkillPointsResult(
-        @NotNull AstPlayer recipient,
-        @NotNull AccountExperienceResult progress,
-        @NotNull ClassExperienceResult classProgress
-    ) {
-        recipient.setAccount(progress.updatedAccount());
-        if (!recipient.getBukkit().isOnline()) {
-            return;
-        }
-
-        if (progress.leveledUp()) {
-            if (progress.previousAccount().getRebirthOriginalLevel() != null) {
-                PlayerMessageService.getInstance().send(recipient, PlayerMsgId.P_7190,
-                    progress.updatedAccount().getLevel(), progress.grantedExperience());
-            } else {
-                PlayerMessageService.getInstance().send(recipient, PlayerMsgId.P_5835,
-                    progress.updatedAccount().getLevel(), progress.grantedExperience(), progress.levelUps());
-            }
-            playPlayerLevelUp(recipient.getBukkit());
-        }
-        if (classProgress.getLeveledUp()) {
-            PlayerMessageService.getInstance().send(
-                recipient,
-                PlayerMsgId.P_5847,
-                recipient.getClassLevel(),
-                classProgress.getGrantedExperience(),
-                classProgress.getClassPointGains()
-            );
-            playClassLevelUp(recipient.getBukkit());
-        }
-        if (skillTreeService != null && (progress.leveledUp() || classProgress.getLeveledUp())) {
-            skillTreeService.refreshProgressDerivedState(recipient);
-        }
-    }
-
-    private void playPlayerLevelUp(@NotNull Player player) {
-        Location location = player.getLocation().add(0.0D, 1.0D, 0.0D);
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.9F, 0.85F);
-        player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.PLAYERS, 0.7F, 1.05F);
-        player.playSound(player.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, SoundCategory.PLAYERS, 0.45F, 1.35F);
-        if (particleDisplayService != null) {
-            particleDisplayService.spawnForNearbyViewers(location, SharedParticleDefinitions.PLAYER_LEVEL_UP_TOTEM);
-            particleDisplayService.spawnForNearbyViewers(location, SharedParticleDefinitions.PLAYER_LEVEL_UP_END_ROD);
-        }
-    }
-
-    private void playClassLevelUp(@NotNull Player player) {
-        Location location = player.getLocation().add(0.0D, 0.9D, 0.0D);
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.45F, 1.45F);
-        player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 0.4F, 1.75F);
-        if (particleDisplayService != null) {
-            particleDisplayService.spawnForNearbyViewers(location, SharedParticleDefinitions.CLASS_LEVEL_UP_DUST);
-            particleDisplayService.spawnForNearbyViewers(location, SharedParticleDefinitions.CLASS_LEVEL_UP_ENCHANT);
         }
     }
 

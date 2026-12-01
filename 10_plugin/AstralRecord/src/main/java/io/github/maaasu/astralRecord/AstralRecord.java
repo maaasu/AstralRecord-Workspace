@@ -254,6 +254,8 @@ import io.github.maaasu.astralRecord.feature.player.death.PlayerDeathService;
 import io.github.maaasu.astralRecord.feature.player.save.PlayerSaveCoordinator;
 import io.github.maaasu.astralRecord.feature.player.service.AirActionService;
 import io.github.maaasu.astralRecord.feature.player.service.DodgeService;
+import io.github.maaasu.astralRecord.feature.player.service.LevelUpRewardService;
+import io.github.maaasu.astralRecord.feature.player.view.LevelUpPresentation;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerCapacityService;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerRegionService;
@@ -536,6 +538,7 @@ public final class AstralRecord extends JavaPlugin {
     private AirActionService airActionService;
     private PlayerHudService playerHudService;
     private PlayerDeathService playerDeathService;
+    private LevelUpRewardService levelUpRewardService;
     private DefenseService defenseService;
     private InvulnerabilityVisualService invulnerabilityVisualService;
     private ResourcePackService resourcePackService;
@@ -1720,20 +1723,6 @@ public final class AstralRecord extends JavaPlugin {
         gatheringService.setAfkService(afkService);
         var mobKnockbackService = new MobKnockbackService(mobService, () -> getServer().getCurrentTick());
         mobVanillaEffectProtectionService = new MobVanillaEffectProtectionService();
-        mobCombatService = new MobCombatService(
-                mobService,
-                new MobDropService(lootService),
-                mobDropPresentationService,
-                partyService,
-                adventureRecordService,
-                accountService,
-                playerClassService,
-                statusService,
-                skillTreeService,
-                particleDisplayService
-        );
-        mobCombatService.setAfkService(afkService);
-        mobCombatService.setRebirthService(rebirthService);
         playerDeathService = new PlayerDeathService(
             this,
             accountService,
@@ -1744,6 +1733,21 @@ public final class AstralRecord extends JavaPlugin {
             joinSpawnWorldId
         );
         playerDeathService.setInvulnerabilityVisualService(invulnerabilityVisualService);
+        levelUpRewardService = new LevelUpRewardService(
+            rebirthService, playerClassService, skillTreeService, statusService, playerDeathService,
+            new LevelUpPresentation(this, particleDisplayService)
+        );
+        mobCombatService = new MobCombatService(
+                mobService,
+                new MobDropService(lootService),
+                mobDropPresentationService,
+                partyService,
+                adventureRecordService,
+                levelUpRewardService,
+                statusService,
+                particleDisplayService
+        );
+        mobCombatService.setAfkService(afkService);
         mobCombatService.setPlayerDeathService(playerDeathService);
         damageService = new DamageService(
             statusService,
@@ -2128,13 +2132,9 @@ public final class AstralRecord extends JavaPlugin {
         );
         questService.setSkillTreeService(skillTreeService);
         questService.setRebirthService(rebirthService);
+        questService.setLevelUpRewardService(levelUpRewardService);
         inventoryPersistence.registerStateParticipant(questService::snapshotPlayerState);
-        gatheringService.setProgressionServices(
-            accountService,
-            playerClassService,
-            skillTreeService,
-            particleDisplayService
-        );
+        gatheringService.setProgressionServices(levelUpRewardService, particleDisplayService);
         playerHudService.setQuestService(questService);
         questGui = new QuestGui(this, questService);
         questGuiEventHandler = new QuestGuiEventHandler(questGui, questService, inventoryService);
@@ -2145,7 +2145,6 @@ public final class AstralRecord extends JavaPlugin {
             )
         );
         gatheringService.setQuestService(questService);
-        gatheringService.setRebirthService(rebirthService);
         gatheringService.setGatheringCompleteListener((player, spawnerOrGatheringId) ->
             guideService.recordCondition(player, GuideConditionType.GATHERING_COMPLETED, spawnerOrGatheringId)
         );
@@ -3647,6 +3646,15 @@ public final class AstralRecord extends JavaPlugin {
 
     public RebirthService getRebirthService() {
         return rebirthService;
+    }
+
+    /**
+     * 確定済みの経験値報酬で生じたレベルアップを反映するサービスを返します。
+     *
+     * @return 初期化済みのレベルアップ処理
+     */
+    public LevelUpRewardService getLevelUpRewardService() {
+        return levelUpRewardService;
     }
 
     public AccountModeApplicationService getAccountModeApplicationService() {

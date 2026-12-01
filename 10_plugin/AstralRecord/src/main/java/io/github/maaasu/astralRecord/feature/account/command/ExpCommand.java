@@ -25,12 +25,15 @@ public final class ExpCommand extends AstCommand {
         if (value <= 0) { sendUsage(sender); return; }
         AstPlayer target = target(sender, args.length == 2 ? args[1] : null);
         if (target == null) return;
-        RebirthService service = AstralRecord.getInstance().getRebirthService();
+        AstralRecord plugin = AstralRecord.getInstance();
+        RebirthService service = plugin.getRebirthService();
         if (service == null) { sendError(sender, PlayerMsgResource.getMessage(PlayerMsgId.P_5853.getId())); return; }
         var result = service.grantExperience(target, value);
         target.setAccount(result.updatedAccount());
-        var tree = AstralRecord.getInstance().getSkillTreeService(); if (tree != null) tree.refreshProgressDerivedState(target);
-        AstralRecord.getInstance().getStatusService().refreshStatus(target);
+        var tree = plugin.getSkillTreeService();
+        if (tree != null) tree.refreshProgressDerivedState(target);
+        plugin.getStatusService().refreshStatus(target);
+        plugin.getLevelUpRewardService().celebrate(target, result, null);
         sendSuccess(sender, PlayerMsgResource.format(PlayerMsgId.P_7191.getId(), value, target.getBukkit().getName()));
         if (sender != target.getBukkit()) PlayerMessageService.getInstance().send(target, PlayerMsgId.P_7191, value, target.getBukkit().getName());
     }

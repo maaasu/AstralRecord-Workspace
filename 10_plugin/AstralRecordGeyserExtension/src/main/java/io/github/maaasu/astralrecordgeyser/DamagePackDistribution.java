@@ -213,6 +213,12 @@ final class DamagePackDistribution {
         return selection != null && selection.ready() && selection.forced() && selection.pack().dungeonClearSound();
     }
 
+    /** 適用を確認できた必須パックが、レベルアップ音に対応するかを返します。 */
+    boolean levelUpSoundsReady(GeyserConnection connection) {
+        SessionPack selection = sessions.get(connection);
+        return selection != null && selection.ready() && selection.forced() && selection.pack().levelUpSounds();
+    }
+
     /** @return 接続で専用効果音を使用できる場合true */
     boolean gameplaySoundsReady(GeyserConnection connection) {
         SessionPack selection = sessions.get(connection);

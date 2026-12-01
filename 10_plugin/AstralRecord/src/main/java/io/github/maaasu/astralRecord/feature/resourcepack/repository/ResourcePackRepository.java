@@ -30,7 +30,7 @@ public final class ResourcePackRepository {
                            boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay,
                            int locationHudVersion, Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
                            boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery,
-                           boolean dungeonGeneration, boolean challengeEntry, boolean dodgeChargesHud) {
+                           boolean dungeonGeneration, boolean challengeEntry, boolean dodgeChargesHud, boolean levelUpSounds) {
         /** 従来の配布情報では、ダンジョン生成用フォントは未確認として扱います。 */
         public JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
                         boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2,
@@ -61,7 +61,7 @@ public final class ResourcePackRepository {
                 seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation,
                 itemTooltips, skillTooltips, weaponAttackProjectiles, profileHud, skillEffects, combatRewardPlaque,
                 questHudVersion, receptionDisplay, locationHudVersion, wornHelmetModels, fishingRodTip,
-                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, dungeonGeneration, false, false);
+                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, dungeonGeneration, false, false, false);
         }
     }
 
@@ -207,7 +207,8 @@ public final class ResourcePackRepository {
                     questHudVersion(java.get("questTrackingHud")), receptionDisplay, locationHudVersion(java.get("locationHud")),
                     parseWornHelmetModels(java.get("wornHelmetModels")), fishingRodTip, challengeCountdown,
                     dungeonClearSound, actionRingCooldownHud, campfireRecovery,
-                    dungeonGeneration, challengeEntry, DODGE_CHARGES_HUD_VERSION.equals(java.get("dodgeChargesHud")));
+                    dungeonGeneration, challengeEntry, DODGE_CHARGES_HUD_VERSION.equals(java.get("dodgeChargesHud")),
+                    VERSION_ONE.equals(java.get("levelUpSounds")));
             }
         } catch (RuntimeException exception) {
             throw new IOException("Invalid resource pack manifest", exception);
