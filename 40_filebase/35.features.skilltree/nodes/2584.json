@@ -16,15 +16,15 @@
   "effects": [
     {
       "type": "status",
-      "status": "AGILITY",
+      "status": "ENERGY_REGEN",
       "modifierType": "FLAT",
       "value": 1
     },
     {
       "type": "status",
-      "status": "ENERGY_REGEN",
+      "status": "ENERGY_COST_REDUCTION",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

@@ -2,18 +2,19 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2591",
-  "name": "&dアタック",
-  "icon": "IRON_SWORD",
+  "name": "&d射撃アタック",
+  "icon": "BOW",
   "tags": [
     "status",
-    "offense"
+    "offense",
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "RANGED_ATTACK",
       "modifierType": "FLAT",
       "value": 1
     }

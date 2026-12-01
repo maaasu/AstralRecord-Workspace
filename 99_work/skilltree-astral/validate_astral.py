@@ -209,14 +209,27 @@ def check_lineages(positions, edges, neighbors, classes, parents):
         print(f"{cls}　{len(visible)}ノード・{len(links)}接続、最小距離 {minimum:.4f} ブロック")
 
 
+ADVENTURER_EFFECT_MINIMA = {
+    "NORMAL_ATTACK_DAMAGE_INCREASE": Fraction(1, 5),
+    "ACCURACY": Fraction(1, 5),
+    "CRITICAL_RATE": Fraction(1, 5),
+    "SKILL_DAMAGE_INCREASE": Fraction(1, 5),
+    "MAX_HEALTH": Fraction(3),
+    "MAX_MANA": Fraction(3),
+    "MAX_ENERGY": Fraction(2),
+}
+
+
 def check_allocation(nodes, budget, precision):
     reference = read_json(BASELINE)
-    minima = {s: Fraction(str(v)) for s, v in reference["minimumPositive"].items()}
+    baseline_minima = {s: Fraction(str(v)) for s, v in reference["minimumPositive"].items()}
+    adventurer_minima = baseline_minima | ADVENTURER_EFFECT_MINIMA
     allowed = {tuple(keys) for keys in reference["smallCombinations"]}
     combinations_used = Counter()
     counts = Counter()
     issues, exceptions = [], []
     for cls, quadrant, ids in quadrant_nodes():
+        minima = adventurer_minima if cls == "adventurer" else baseline_minima
         small_max = Counter()
         small_count = 0
         specials = []

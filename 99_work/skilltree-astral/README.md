@@ -43,7 +43,7 @@ if ($validationCode -ne 0) { throw "スキルツリー配分・構造の検証�
 
 最大HP・最大MP・最大ENGの正の合計だけは、通常の許容幅を超えた場合に目標の +10% まで認め、検証時に象限と超過量を表示します。現在この例外の使用は0件です。ハンター南東のノックバック耐性（目標0.5）とメイジ南西のMP再生（目標0.8）は、最小値1より細かい目標のため、最小値の半分の許容幅0.5で1を配分しています。プリセットの再計算と `--check` は単独でも実行できます。
 
-プリセットでは、PPに初期5、本人と開放済みの祖先クラスそれぞれに初期4を含めます。各初期値はPlugin設定 `skilltree.initialPassivePoints`・`skilltree.initialClassPoints` で指定でき、省略時は5・4です。
+プリセットでは、PPに初期5、本人と開放済みの祖先クラスそれぞれに初期4を含めます。各職のレベル増加分は `rebalance.py` の `earned_class_points` で求め、冒険者はレベルごとに2CP、ほかの職は1CPを加えます。各初期値はPlugin設定 `skilltree.initialPassivePoints`・`skilltree.initialClassPoints` で指定でき、省略時は5・4です。
 
 `--check` は再計算した結果とYAMLを比較します。予算、接続、行間の包含、使用許可、技能の種別・レベル・シジル適合を検査します。代替技能が尽きたプリセットはファイル単位で保留し、レベル・枠・技能を表示します。エディターによる全項目の保存検証には `POST /api/master-data/validate` にファイルの `path` とYAML原文の `raw` を渡します。
 

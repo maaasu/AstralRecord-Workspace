@@ -18,19 +18,19 @@
       "type": "status",
       "status": "DAMAGE_REDUCTION_RATE",
       "modifierType": "FLAT",
-      "value": 2.2
+      "value": 0.5
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 9
+      "value": 5
     },
     {
       "type": "status",
       "status": "FINAL_DAMAGE_MULTIPLIER",
       "modifierType": "FLAT",
-      "value": -2.6
+      "value": -1.4
     }
   ],
   "unlockCondition": {

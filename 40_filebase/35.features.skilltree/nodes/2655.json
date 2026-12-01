@@ -2,21 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2655",
-  "name": "&dサンダーガード",
-  "icon": "LIGHTNING_ROD",
+  "name": "&dマインド",
+  "icon": "ENCHANTED_BOOK",
   "tags": [
     "status",
-    "defense",
-    "lightning"
+    "primary",
+    "intelligence",
+    "astral"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "LIGHTNING_RESISTANCE",
+      "status": "INTELLIGENCE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 1
     }
   ],
   "unlockCondition": {

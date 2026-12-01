@@ -265,7 +265,8 @@ class PlayerClassService @JvmOverloads constructor(
             astPlayer.classExperience = totalExperience
             astPlayer.classLevel = level
             persistClassProgress(astPlayer)
-            ClassExperienceResult(previousLevel, level, experience, (level - previousLevel).coerceAtLeast(0))
+            val classPointGains = SkillTreeService.classPointsGained(model.id, previousLevel, level)
+            ClassExperienceResult(previousLevel, level, experience, classPointGains)
         }
         return result
     }

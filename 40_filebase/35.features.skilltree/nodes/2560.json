@@ -24,7 +24,7 @@
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 4
+      "value": 2
     }
   ],
   "unlockCondition": {

@@ -29,7 +29,7 @@
       "type": "status",
       "status": "HP_REGEN",
       "modifierType": "FLAT",
-      "value": 0.8
+      "value": 0.5
     }
   ],
   "unlockCondition": {

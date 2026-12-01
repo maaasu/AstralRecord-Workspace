@@ -27,6 +27,6 @@
 ## 運用メモ
 
 - 解放済みノード一覧は子テーブル `dbo.account_skilltree_unlocked_node` に保持する。
-- CP / PP の残高は保存しない。Plugin がレベルと `config.yml` の初期ポイント設定から獲得量を導出し、CP の消費先だけを子テーブルに保持する。PP は `max(0, max(現在のプレイヤーLv, 最高到達Lv) − 1) + initialPassivePoints`（既定値 5）。CP は進行データがあるクラスごとに `max(0, クラスLv − 1) + initialClassPoints`（既定値 4）とし、未開放のクラスは 0 とする。
+- CP / PP の残高は保存しない。Plugin がレベルと `config.yml` の初期ポイント設定から獲得量を導出し、CP の消費先だけを子テーブルに保持する。PP は `max(0, max(現在のプレイヤーLv, 最高到達Lv) − 1) + initialPassivePoints`（既定値 5）。CP は進行データがあるクラスごとに `max(0, クラスLv − 1) × レベルごとの CP + initialClassPoints`（既定値 4）とし、未開放のクラスは 0 とする。レベルごとの CP は冒険者が 2、その他のクラスが 1。冒険者の既定の獲得量は Lv.1 で 4、Lv.10 で 22、Lv.30 で 62。
 - filebase JSON や plugin ローカルファイルにプレイヤー進行は保持しない。正本は API / DB 側。
 - legacy状態はPluginが同一世代で構造を再検証した明示移行時だけ世代を設定する。世代不一致だけで全解除してはならない。

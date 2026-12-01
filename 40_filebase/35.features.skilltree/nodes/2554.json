@@ -16,21 +16,9 @@
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
-      "modifierType": "FLAT",
-      "value": 5
-    },
-    {
-      "type": "status",
-      "status": "DEFENSE",
-      "modifierType": "FLAT",
-      "value": 1
-    },
-    {
-      "type": "status",
       "status": "KNOCKBACK_RESISTANCE",
       "modifierType": "FLAT",
-      "value": 1.3
+      "value": 1.1
     }
   ],
   "unlockCondition": {

@@ -37,13 +37,15 @@ PP の獲得量と残高計算は API / Plugin の契約を正本とします。
 
 #### PPとCPの配分
 
-ユーザーの指示（2026-11-27）で、配分一覧の「スキルツリー」欄は PP と CP を合わせた標準とします。PP は全プレイヤーに初期5（プレイヤーLv − 1 + 5）、CP は開放したクラスごとに初期4（クラスLv − 1 + 4、未開放は0）です。
+配分一覧の「スキルツリー」欄は PP と CP を合わせた標準とします。PP は全プレイヤーに初期5（プレイヤーLv − 1 + 5）です。CP は開放したクラスごとに初期4を持ち、職業レベルが1上がるたびに冒険者は2CP、ほかの職は1CPを得ます。未開放クラスの獲得量は0です。
 
 - 基本能力値6種は PP と CP で半分ずつ担います。PP の選択は1ノードにつき +1、CP の配分係数 f は0.50です。
 - PP の固定・強ノードが与えるその他の能力では、Lv50の PP 標準を「全PPノードの当該効果合計 × 54 / 132」とします。系統ごとの PP 比率 r は「PP標準 /（PP標準 + CP系統合計）」です。CP系統合計には、冒険者・親の一次職・二次職それぞれの調整前の正の象限合計を4象限で平均して足します。一次職では子の二次職、冒険者では全二次職の r を平均してから、f = max(0.50, 1 − r) を小数第2位に四捨五入します。PP が与えない能力の f は1です。
-- 初期CPで取得できるノードが増える分、全能力に k =（最大クラスLv − 1）/（最大クラスLv − 1 + 初期CP）を掛けます。冒険者は29/33、一次職は59/63、二次職は124/128です。調整前の職業・象限ごとの正の合計と負の合計を別々に f × k 倍し、ステータスの表示精度で四捨五入します。[調整前の基準値](../../../../99_work/skilltree-astral/rebalance_baseline.json)
+- CPの獲得量に合わせ、全能力に k =（最大クラスLv − 1）/（最大クラスLvで得るCP）を掛けます。冒険者は29/62、一次職は59/63、二次職は124/128です。調整前の職業・象限ごとの正の合計と負の合計を別々に f × k 倍し、ステータスの表示精度で四捨五入します。[調整前の基準値](../../../../99_work/skilltree-astral/rebalance_baseline.json)
 
 CP小ノードは単一効果を基本とします。各効果の下限は、調整前の単一効果の小ノードでの最小値です。単一効果の実例がない能力はCP全体の正の最小値を使います。主要・キーストーン・道標には、同じ象限の小ノードを上回る数または値の正の効果を置きます。
+
+冒険者領域に限り、通常攻撃ダメージ増加・命中率・会心率・スキルダメージ増加の下限を各0.2ポイントにします。最大HP・最大MPは3、最大ENGは2を下限とします。攻撃力・防御力・基本能力値は整数で1以上とし、シールドブレイクは0.25以上を維持します。効果の表示精度と標準ステータス曲線は既存の値を使います。
 
 ### 中心と十字方向の進行
 
@@ -155,18 +157,18 @@ Plugin・API の既定構造は `astral` です。
 
 ### 数値の基準と到達コスト
 
-冒険者の最大クラスLv30はプレイヤーLv10に対応し、33CPを獲得します。筋力・器用さ・知力は、Lv10標準 +4.69 のCP分に特化倍率を適用します。丸め前は (4.69 × 0.5 × 29/33) に対して (6 × 0.5 × 29/33) で約1.28倍、対応する象限の実配分は各 +3 です。[PPとCPの配分](#ppとcpの配分)・[ステータス指標の配分一覧](../../../20_ゲームデザイン設計書/02-ステータス指標.html#player-allocation)
+冒険者は初期4CP、一次職の開放条件となるクラスLv10で22CP、最大クラスLv30で62CPを獲得します。最大クラスLv30はプレイヤーLv10のステータス標準に対応します。筋力・器用さ・知力は、Lv10標準 +4.69 のCP分に特化倍率を適用します。丸め前は (4.69 × 0.5 × 29/62) に対して (6 × 0.5 × 29/62) で約1.28倍です。象限別の丸め目標は各 +1、実配分は入口と最初の主要ノードに +1 ずつ置き、許容幅の範囲内で各 +2 です。[PPとCPの配分](#ppとcpの配分)・[ステータス指標の配分一覧](../../../20_ゲームデザイン設計書/02-ステータス指標.html#player-allocation)
 
-南東は体力 +1 に最大HP・防御と属性耐性を組み合わせる耐久の道です。表は小・主要・道標の29個とキーストーン単体の内訳です。全30個の取得に30CPを使います。
+南東は体力 +2 に最大HP・防御と属性耐性を組み合わせる耐久の道です。体力は頑健と道標手前の小ノードに +1 ずつ置きます。共通防御と魔法防御は、外周の主要ノードまたは道標手前へ配分します。四象限の全取得時は、攻撃力・共通防御・魔法防御が各 +5、体力が +4、敏捷性が +5 です。表は小・主要・道標の29個とキーストーン単体の内訳です。各象限のステータス30個には30CPを使います。
 
 | 象限 | 小ノード・主要ノード・道標の合計 | キーストーン単体 |
 |:--|:--|:--|
-| NW | AGILITY +1、ATTACK +3、DEFENSE +2、KNOCKBACK_RESISTANCE +1.3、MAGIC_DEFENSE +1、MAX_ENERGY +16、MAX_HEALTH +20、MAX_MANA +15、NORMAL_ATTACK_DAMAGE_INCREASE +3、SHIELD_BREAK +1.52、STRENGTH +3、VITALITY +1 | ATTACK_SPEED -4、NORMAL_ATTACK_DAMAGE_INCREASE +0.9、SHIELD_BREAK +0.54 |
-| NE | ACCURACY +3、AGILITY +3、ATTACK +2、CRITICAL_RATE +0.5、DEFENSE +1、DEXTERITY +3、ENERGY_COST_REDUCTION +0.6、ENERGY_REGEN +1、MAGIC_DEFENSE +1、MAX_ENERGY +16、MAX_HEALTH +15、MAX_MANA +25、NORMAL_ATTACK_DAMAGE_INCREASE +0.6、VITALITY +1 | ACCURACY +0.5、CRITICAL_RATE +1.3、MAX_HEALTH -10 |
-| SW | ATTACK +2、CAST_TIME_REDUCTION +0.4、DEFENSE +1、INTELLIGENCE +3、MAGIC_DEFENSE +2、MANA_COST_REDUCTION +0.5、MAX_ENERGY +8、MAX_HEALTH +15、MAX_MANA +50、MP_REGEN +1.4、SKILL_DAMAGE_INCREASE +3、SUPPORT_POWER +1、VITALITY +1 | MAX_HEALTH -14、MAX_MANA +7、SKILL_DAMAGE_INCREASE +1.1 |
-| SE | AGILITY +1、ATTACK +2、DAMAGE_REDUCTION_RATE +0.4、DEFENSE +2、DEXTERITY +1、FIRE_RESISTANCE +2.6、HP_REGEN +0.8、ICE_RESISTANCE +2.6、INTELLIGENCE +1、LIGHTNING_RESISTANCE +2.6、MAGIC_DEFENSE +2、MAX_ENERGY +8、MAX_HEALTH +25、MAX_MANA +15、NONE_RESISTANCE +1、STRENGTH +1、VITALITY +1 | DAMAGE_REDUCTION_RATE +2.2、FINAL_DAMAGE_MULTIPLIER -2.6、MAX_HEALTH +9 |
+| NW | AGILITY +1、ATTACK +2、DEFENSE +2、ENERGY_REGEN +1、KNOCKBACK_RESISTANCE +1.1、MAGIC_DEFENSE +1、MAX_ENERGY +8、MAX_HEALTH +12、MAX_MANA +9、MELEE_ATTACK +1、MELEE_DEFENSE +1、NORMAL_ATTACK_DAMAGE_INCREASE +1.5、SHIELD_BREAK +0.75、STRENGTH +2、VITALITY +1 | ATTACK_SPEED -2、NORMAL_ATTACK_DAMAGE_INCREASE +0.6、SHIELD_BREAK +0.35 |
+| NE | ACCURACY +1.5、AGILITY +2、ATTACK +1、CRITICAL_RATE +0.4、DEFENSE +1、DEXTERITY +2、ENERGY_COST_REDUCTION +0.4、ENERGY_REGEN +1、LUCK +1、MAGIC_DEFENSE +2、MAX_ENERGY +8、MAX_HEALTH +6、MAX_MANA +12、NORMAL_ATTACK_DAMAGE_INCREASE +0.3、RANGED_ATTACK +1、RANGED_DEFENSE +1、RANGED_DEFENSE_PENETRATION_RATE +0.1 | ACCURACY +0.5、CRITICAL_RATE +0.5、MAX_HEALTH -5 |
+| SW | AGILITY +1、ATTACK +1、CAST_TIME_REDUCTION +0.3、DEFENSE +1、INTELLIGENCE +2、MAGIC_ATTACK +1、MAGIC_DEFENSE +1、MANA_COST_REDUCTION +0.2、MAX_ENERGY +4、MAX_HEALTH +6、MAX_MANA +31、MP_REGEN +1、SKILL_DAMAGE_INCREASE +1.6、SUPPORT_POWER +1、VITALITY +1 | MAGIC_DEFENSE_PENETRATION_RATE +0.1、MAX_HEALTH -7、SKILL_DAMAGE_INCREASE +0.7 |
+| SE | AGILITY +1、ATTACK +1、DAMAGE_REDUCTION_RATE +1、DEFENSE +1、DEXTERITY +2、FIRE_RESISTANCE +1.5、HP_REGEN +0.5、ICE_RESISTANCE +1.5、INTELLIGENCE +2、LIGHTNING_RESISTANCE +1.5、MAGIC_DEFENSE +1、MAX_ENERGY +4、MAX_HEALTH +14、MAX_MANA +9、NONE_RESISTANCE +1、STRENGTH +2、VITALITY +2 | DAMAGE_REDUCTION_RATE +0.5、FINAL_DAMAGE_MULTIPLIER -1.4、MAX_HEALTH +5 |
 
-root からの最短到達コストは、どの象限でも最初の主要ノード（`N1`）が4CP、キーストーンが8CP、各道標が9CPです。
+root からの最短到達コストは、どの象限でも最初の主要ノード（`N1`）が4CP、キーストーンが8CP、各道標が9CPです。Lv10の22CPで異なる2方向の道標を確保し、残り4CPで別方向の最初の主要ノードに届きます。最大の62CPで任意の2方向を全取得できます。
 
 ### 受け入れ条件
 

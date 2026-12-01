@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2583",
-  "name": "&dエナジー",
+  "name": "&dミニエナジー",
   "icon": "STRING",
   "tags": [
     "status",
@@ -16,7 +16,7 @@
       "type": "status",
       "status": "MAX_ENERGY",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 2
     }
   ],
   "unlockCondition": {

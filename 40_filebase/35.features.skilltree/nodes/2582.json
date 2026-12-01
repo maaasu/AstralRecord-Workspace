@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2582",
-  "name": "&dエイム",
+  "name": "&dライトエイム",
   "icon": "SPYGLASS",
   "tags": [
     "status",
@@ -16,7 +16,7 @@
       "type": "status",
       "status": "ACCURACY",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

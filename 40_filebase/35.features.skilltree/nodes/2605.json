@@ -2,12 +2,11 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2605",
-  "name": "&dマインド",
-  "icon": "ENCHANTED_BOOK",
+  "name": "&d魔法アタック",
+  "icon": "BLAZE_ROD",
   "tags": [
     "status",
-    "primary",
-    "intelligence",
+    "offense",
     "astral"
   ],
   "pointType": "CP",
@@ -15,7 +14,7 @@
   "effects": [
     {
       "type": "status",
-      "status": "INTELLIGENCE",
+      "status": "MAGIC_ATTACK",
       "modifierType": "FLAT",
       "value": 1
     }

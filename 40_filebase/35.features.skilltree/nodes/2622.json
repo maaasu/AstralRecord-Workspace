@@ -2,19 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2622",
-  "name": "&dマナセーブ",
-  "icon": "INK_SAC",
+  "name": "&dライトスキルダメージ",
+  "icon": "BOOK",
   "tags": [
     "status",
-    "resource",
-    "mana"
+    "offense",
+    "intelligence",
+    "astral"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MANA_COST_REDUCTION",
+      "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
       "value": 0.2
     }

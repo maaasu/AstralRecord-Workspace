@@ -18,7 +18,7 @@ levels:
       - beginner_onboarding
       - beginner_grassboar_hunt
       - beginner_weapon_care
-    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1068, 1069, 1070, 1071, 1078, 2601, 2602, 2603, 2604, 2605, 2606, 2611]
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1068, 1069, 1070, 1071, 1078, 2601, 2602, 2603, 2604, 2605, 2606, 2607, 2611, 2612, 2621]
     equipment:
       - {slot: MAIN_HAND, item: "item:20a00001", enhanceLevel: 1}
     learnedSkills:

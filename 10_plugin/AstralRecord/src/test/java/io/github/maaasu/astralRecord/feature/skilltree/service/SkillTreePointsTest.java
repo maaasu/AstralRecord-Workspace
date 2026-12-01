@@ -9,6 +9,8 @@ import io.github.maaasu.astralRecord.feature.skilltree.config.SkillTreePluginCon
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeNodeDefinition;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePlayerState;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePosition;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockCondition;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockedNode;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreeNodeRepository;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreePlayerStateRepository;
@@ -30,6 +32,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -116,6 +119,46 @@ class SkillTreePointsTest {
         assertEquals(0, snapshot.availableClassPointsByClassId().get("starter"));
     }
 
+    /** 冒険者の保存済みレベル・消費元と、公開される CP を確認します。 */
+    @Test
+    void awardsTwoClassPointsPerAdventurerLevel() {
+        Fixture fixture = new Fixture("adventurer");
+        assertEquals(4, fixture.tree.availableClassPoints(fixture.player));
+
+        var level10 = new ClassProgressModel("adventurer", 10, 0L);
+        when(fixture.player.findClassProgress("adventurer")).thenReturn(level10);
+        when(fixture.player.getAllClassProgresses()).thenReturn(List.of(level10));
+        assertRuntimePoints(fixture.tree.createRuntimePlayerView(fixture.player), 5, 22);
+
+        var level30 = new ClassProgressModel("adventurer", 30, 0L);
+        when(fixture.player.findClassProgress("adventurer")).thenReturn(level30);
+        when(fixture.player.getAllClassProgresses()).thenReturn(List.of(level30));
+        assertEquals(62, fixture.tree.availableClassPoints(fixture.player));
+    }
+
+    /** プリセットの CP 上限を消費元の祖先職のレベルから求めます。 */
+    @Test
+    void usesSourceClassProgressForPresetPointBudget() throws ReflectiveOperationException {
+        Fixture fixture = new Fixture();
+        doReturn(true).when(fixture.tree).isStateReady(fixture.player);
+        when(fixture.classes.isClassOrAncestor("starter", "adventurer")).thenReturn(true);
+        fixture.addPresetRootNode(new SkillTreeNodeDefinition("1000", "CP ノード", Material.PAPER, List.of(),
+                SkillTreePointType.CLASS_POINT, 22, new SkillTreeUnlockCondition("adventurer", 0), List.of()));
+        assertEquals(List.of(new SkillTreeUnlockedNode("1000", "adventurer", null)),
+                fixture.tree.prepareProgressionPresetNodes(fixture.player, "starter", 1,
+                        Map.of("starter", 10, "adventurer", 10), List.of(1000)));
+        assertNull(fixture.tree.prepareProgressionPresetNodes(fixture.player, "starter", 1,
+                Map.of("starter", 10, "adventurer", 9), List.of(1000)));
+    }
+
+    /** 複数レベルを一度に上げた場合の通知用 CP 増加量を確認します。 */
+    @Test
+    void reportsClassPointGainAcrossMultipleLevels() {
+        assertEquals(6, SkillTreeService.classPointsGained("adventurer", 7, 10));
+        assertEquals(3, SkillTreeService.classPointsGained("other", 7, 10));
+        assertEquals(0, SkillTreeService.classPointsGained("adventurer", 10, 10));
+    }
+
     private static void assertRuntimePoints(JsonObject view, int pp, int cp) {
         var points = view.getAsJsonObject("points");
         assertEquals(pp, points.get("earnedPp").getAsInt());
@@ -131,9 +174,14 @@ class SkillTreePointsTest {
         final UUID accountId = UUID.randomUUID();
         final AccountModel account = mock(AccountModel.class);
         final AstPlayer player = mock(AstPlayer.class);
+        final PlayerClassService classes = mock(PlayerClassService.class);
         final SkillTreeService tree;
 
         Fixture() {
+            this("starter");
+        }
+
+        Fixture(String classId) {
             when(account.getUuid()).thenReturn(accountId);
             when(account.getLevel()).thenReturn(1);
             when(account.getHighestLevel()).thenReturn(1);
@@ -141,22 +189,34 @@ class SkillTreePointsTest {
             when(bukkit.getLocation()).thenReturn(new Location(null, 0, 0, 0));
             when(player.getBukkit()).thenReturn(bukkit);
             when(player.getAccount()).thenReturn(account);
-            when(player.getClassId()).thenReturn("starter");
-            var starter = new ClassProgressModel("starter", 1, 0L);
-            when(player.getAllClassProgresses()).thenReturn(List.of(starter));
-            when(player.findClassProgress("starter")).thenReturn(starter);
+            when(player.getClassId()).thenReturn(classId);
+            var initialProgress = new ClassProgressModel(classId, 1, 0L);
+            when(player.getAllClassProgresses()).thenReturn(List.of(initialProgress));
+            when(player.findClassProgress(classId)).thenReturn(initialProgress);
 
             var plugin = mock(Plugin.class);
             when(plugin.namespace()).thenReturn("astralrecord");
             tree = spy(new SkillTreeService(plugin, mock(WorldService.class), null,
                     mock(SkillTreeNodeRepository.class), mock(SkillTreeStructureRepository.class),
                     mock(SkillTreePlayerStateRepository.class)));
-            var classes = mock(PlayerClassService.class);
-            when(classes.snapshotLoadedClasses()).thenReturn(Collections.singletonMap("starter", null));
+            when(classes.snapshotLoadedClasses()).thenReturn(Collections.singletonMap(classId, null));
             tree.setPlayerClassService(classes);
             tree.replaceMasterDataSnapshot(new SkillTreeService.SkillTreeMasterDataSnapshot(
                     "1000", List.of(), List.of(), List.of(), SkillTreePluginConfig.DEFAULT));
             doReturn(new SkillTreePlayerState(accountId, Set.<String>of())).when(tree).state(player);
+        }
+
+        /** 表示アイテムを組み立てず、プリセットの構造検証に使うルートノードを配置します。 */
+        void addPresetRootNode(SkillTreeNodeDefinition node) throws ReflectiveOperationException {
+            addNodes(node);
+            var snapshot = new SkillTreeService.SkillTreeMasterDataSnapshot(
+                    node.nodeId(), List.of(node), List.of(new SkillTreePosition(node.nodeId(), "world", 0, 0, 0)),
+                    List.of(), SkillTreePluginConfig.DEFAULT);
+            var field = SkillTreeService.class.getDeclaredField("playerStateValidationSnapshot");
+            field.setAccessible(true);
+            var factory = field.getType().getDeclaredMethod("from", SkillTreeService.SkillTreeMasterDataSnapshot.class);
+            factory.setAccessible(true);
+            field.set(tree, factory.invoke(null, snapshot));
         }
 
         /** Bukkit の表示アイテムを組み立てず、ポイント判定に使うノード定義を配置します。 */

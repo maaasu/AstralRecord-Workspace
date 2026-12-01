@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2567",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&d近接ガード",
+  "icon": "IRON_CHESTPLATE",
   "tags": [
     "status",
-    "resource",
-    "energy"
+    "defense"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "MELEE_DEFENSE",
       "modifierType": "FLAT",
-      "value": 3
+      "value": 1
     }
   ],
   "unlockCondition": {

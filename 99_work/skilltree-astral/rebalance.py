@@ -1,4 +1,4 @@
-"""CP配分の基準・目標と、Pluginから取得する初期ポイント。"""
+"""CP配分の基準・目標と、Pluginと共通の職業別ポイント計算。"""
 from collections import Counter, defaultdict
 from fractions import Fraction
 from functools import cache
@@ -19,6 +19,13 @@ def initial_points():
         return value
 
     return setting("initialPassivePoints", 5), setting("initialClassPoints", 4)
+
+
+def earned_class_points(class_id, class_level):
+    """開放済みの職業が指定の職業レベルで得るCPを返す。"""
+    _, initial_cp = initial_points()
+    points_per_level = 2 if class_id == "adventurer" else 1
+    return initial_cp + max(0, class_level - 1) * points_per_level
 
 
 def rounded(value, digits):
@@ -42,7 +49,7 @@ class Budget:
 
     def __init__(self, nodes, classes, primary):
         self.baseline = read_json(WORK / "rebalance_baseline.json")["classes"]
-        pp, cp = initial_points()
+        pp, _ = initial_points()
         pp_nodes = [node for node in nodes.values() if node["pointType"] == "PP"]
         total_cost = sum(node["pointCost"] for node in pp_nodes)
         pp_share = Fraction(49 + pp, total_cost)
@@ -56,7 +63,7 @@ class Budget:
         self.k = {}
         for cls in self.baseline:
             maximum, parents, _ = classes[cls]
-            self.k[cls] = Fraction(maximum - 1, maximum - 1 + cp)
+            self.k[cls] = Fraction(maximum - 1, earned_class_points(cls, maximum))
             if not parents:
                 continue
             (parent, _), = parents

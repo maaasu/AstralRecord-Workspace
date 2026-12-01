@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2573",
-  "name": "&dタフネス",
-  "icon": "OAK_SAPLING",
+  "name": "&dライトクリティカル",
+  "icon": "FLINT",
   "tags": [
     "status",
-    "primary",
-    "durability"
+    "offense",
+    "accuracy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "VITALITY",
+      "status": "CRITICAL_RATE",
       "modifierType": "FLAT",
-      "value": 1
+      "value": 0.2
     }
   ],
   "unlockCondition": {

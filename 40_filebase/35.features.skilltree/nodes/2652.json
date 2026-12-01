@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2652",
-  "name": "&dダメージカット",
-  "icon": "IRON_BLOCK",
+  "name": "&dミニマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
-    "defense"
+    "resource",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "DAMAGE_REDUCTION_RATE",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 0.2
+      "value": 3
     }
   ],
   "unlockCondition": {

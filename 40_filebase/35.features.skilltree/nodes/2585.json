@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2585",
-  "name": "&dマナ",
+  "name": "&dミニマナ",
   "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
@@ -16,7 +16,7 @@
       "type": "status",
       "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 3
     }
   ],
   "unlockCondition": {
