@@ -2,9 +2,10 @@
 
 Java: each pose is a separate item model. Bones are rotated about their Blockbench pivots;
 every cube is written as an exact 90-degree-multiple remap (faces and UV rotation carried over)
-plus at most one native element rotation of -45..45 degrees, so nothing is approximated.
-Bedrock: the same poses are static bone animations blended by ``astralrecord:motion``.
+plus a native element rotation. Intermediate shapes share the same skeleton as the endpoints.
+Bedrock: the same endpoints are continuously blended by ``astralrecord:motion``.
 
+  Requires Pillow for the hurt texture and preview.
   python scripts/generate-moss-zombie-poses.py            # write assets
   python scripts/generate-moss-zombie-poses.py --check    # verify shipped assets
   python scripts/generate-moss-zombie-poses.py --preview out.png   # render both editions (needs Pillow)
@@ -39,11 +40,28 @@ BASE_DISPLAY_SCALE = 2.0
 # Z > 0 swings a hanging arm toward +x. Child bones inherit the body rotation.
 POSES = {
     'raise': {'body': ('x', 22.5), 'left_arm': ('x', 180.0), 'right_arm': ('x', 180.0)},
-    'slam': {'body': ('x', -22.5), 'left_arm': ('x', 67.5), 'right_arm': ('x', 67.5)},
+    'slam': {'body': ('x', -72.0), 'left_arm': ('x', 75.0), 'right_arm': ('x', 75.0)},
     'roar': {'body': ('x', 22.5), 'left_arm': ('z', 112.5), 'right_arm': ('z', -112.5)},
 }
 POSE_ORDER = ('raise', 'slam', 'roar')
 BODY_CHILDREN = ('head', 'left_arm', 'right_arm')
+
+# A positive frame selects an intermediate shape; zero keeps the full attack shape on older servers.
+# The last three "raise" samples form the accelerating downstroke immediately BEFORE contact.
+def between(first, last, weight):
+    return {bone: (axis, first.get(bone, (axis, 0))[1] * (1 - weight) + angle * weight)
+            for bone, (axis, angle) in last.items()}
+
+
+ATTACK_FRAMES = {
+    'raise': [between({}, POSES['raise'], w) for w in (0.045, 0.15, 0.32, 0.54, 0.75, 0.91)]
+             + [between(POSES['raise'], POSES['slam'], w) for w in (0.11, 0.40, 0.76)],
+    'slam': [between({}, POSES['slam'], w) for w in (0.87, 0.63, 0.38, 0.16, 0.04)],
+    'roar': [between({}, POSES['roar'], w) for w in (0.13, 0.4, 0.72)],
+}
+for action, frames in ATTACK_FRAMES.items():
+    for number, spec in enumerate(frames, 1):
+        POSES[f'{action}_{number}'] = spec
 
 # Java face -> (normal, native texture u axis, native texture v axis).
 FACE_AXES = {
@@ -287,10 +305,50 @@ def item_case(pose):
 
 
 def java_item(current):
-    result = json.loads(json.dumps(current))
-    cases = [case for case in result['model']['cases'] if case['when'] not in POSES]
-    result['model']['cases'] = cases + [item_case(pose) for pose in POSE_ORDER]
-    return result
+    # The legacy selectors stay valid. Missing frame data (old plugin) displays the endpoint.
+    normal = current['model']
+    if normal['type'] == 'minecraft:condition':
+        normal = normal['on_false']
+    normal = json.loads(json.dumps(normal))
+    normal['cases'] = [case for case in normal['cases'] if case['when'] not in POSE_ORDER]
+    for pose in POSE_ORDER:
+        full = item_case(pose)['model']
+        entries = [{'threshold': i, 'model': item_case(f'{pose}_{i}')['model']}
+                   for i in range(1, len(ATTACK_FRAMES[pose]) + 1)]
+        normal['cases'].append({'when': pose, 'model': {
+            'type': 'minecraft:range_dispatch', 'property': 'minecraft:custom_model_data',
+            'index': 0, 'entries': entries, 'fallback': full,
+        }})
+    # Inherit the exact same geometry at every animation frame, including gait.
+    hurt = json.loads(json.dumps(normal))
+    wrappers = {}
+    def recolour(node):
+        if isinstance(node, list):
+            for child in node:
+                recolour(child)
+        elif isinstance(node, dict):
+            if node.get('type') == 'minecraft:model':
+                original = node['model']
+                node['model'] = original + '_hurt'
+                name = original.rsplit('/', 1)[-1] + '_hurt.json'
+                wrappers[JAVA_BASE.with_name(name)] = dump({
+                    'parent': original, 'textures': {'zombie': 'astralrecord:item/midgard_moss_zombie_hurt'},
+                })
+            else:
+                for child in node.values():
+                    recolour(child)
+    recolour(hurt)
+    return {'model': {'type': 'minecraft:condition', 'property': 'minecraft:custom_model_data',
+                      'index': 0, 'on_true': hurt, 'on_false': normal}}, wrappers
+
+
+def hurt_pixels():
+    from PIL import Image
+    source = Image.open(JAVA_TEXTURE).convert('RGBA')
+    # Add a red overlay. The original outlines and highlights stay legible even on dark moss.
+    r, g, b, alpha = source.split()
+    return Image.merge('RGBA', (r.point(lambda x: x * 0.55 + 115), g.point(lambda x: x * 0.46),
+                                b.point(lambda x: x * 0.46), alpha))
 
 
 # ---------------------------------------------------------------- Bedrock poses
@@ -366,10 +424,13 @@ def outputs():
     base = json.loads(JAVA_BASE.read_text(encoding='utf-8'))
     java_source = json.loads(JAVA_SOURCE.read_text(encoding='utf-8'))
     files = {}
-    for pose in POSE_ORDER:
+    for pose in POSES:
         path = JAVA_BASE.with_name('midgard_moss_zombie_%s.json' % pose)
-        files[path] = dump(java_pose_model(base, java_source, pose))
-    files[JAVA_ITEM] = dump(java_item(json.loads(JAVA_ITEM.read_text(encoding='utf-8'))))
+        model = java_pose_model(base, java_source, pose)
+        files[path] = dump(model) if pose in POSE_ORDER else json.dumps(model, separators=(',', ':')) + '\n'
+    item, wrappers = java_item(json.loads(JAVA_ITEM.read_text(encoding='utf-8')))
+    files.update(wrappers)
+    files[JAVA_ITEM] = dump(item)
     files[BEDROCK_ANIMATION] = dump(bedrock_animation_json(json.loads(BEDROCK_ANIMATION.read_text(encoding='utf-8'))))
     bedrock_source = json.loads(BEDROCK_SOURCE.read_text(encoding='utf-8'))
     files[BEDROCK_SOURCE] = dump(bedrock_bbmodel(bedrock_source))
@@ -409,25 +470,26 @@ def preview(path):
     base = json.loads(JAVA_BASE.read_text(encoding='utf-8'))
     java_source = json.loads(JAVA_SOURCE.read_text(encoding='utf-8'))
     geo = json.loads(BEDROCK_GEO.read_text(encoding='utf-8'))['minecraft:geometry'][0]
-    poses = ('idle',) + POSE_ORDER
+    poses = ('idle', 'raise_3', 'raise', 'raise_8', 'slam', 'slam_3', 'roar', 'hurt')
     views = (('front 3/4', -35.0), ('side', -90.0))
     cell, pad = 300, 24
     sheet = Image.new('RGB', (cell * len(poses), (cell + pad) * len(views) * 2 + pad), (232, 232, 226))
     draw = ImageDraw.Draw(sheet)
     for column, pose in enumerate(poses):
-        if pose == 'idle':
+        if pose in ('idle', 'hurt'):
             model = base
         else:
             model = java_pose_model(base, java_source, pose)
-        java_quads = java_model_quads(model, java_texture)
-        bedrock_quads = bedrock_model_quads(geo, bedrock_texture, pose)
+        java_quads = java_model_quads(model, hurt_pixels() if pose == 'hurt' else java_texture)
+        # Native Bedrock hurt is a client shader; render its underlying pose without simulating the shader.
+        bedrock_quads = bedrock_model_quads(geo, bedrock_texture, 'idle' if pose == 'hurt' else pose)
         for row, (label, yaw) in enumerate(views):
             for edition, quads in enumerate((java_quads, bedrock_quads)):
                 y0 = pad + ((row * 2) + edition) * (cell + pad)
                 tile = render(quads, yaw, cell)
                 sheet.paste(tile, (column * cell, y0))
                 draw.text((column * cell + 6, y0 - 16), '%s  %s  %s' % (
-                    'Java' if edition == 0 else 'Bedrock', pose, label), fill=(30, 30, 30))
+                    'Java' if edition == 0 else 'Bedrock', 'idle (carrier)' if edition and pose == 'hurt' else pose, label), fill=(30, 30, 30))
     sheet.save(path)
     print('preview', path)
 
@@ -581,12 +643,19 @@ def main():
     parser.add_argument('--preview')
     args = parser.parse_args()
     files = outputs()
+    hurt_path = JAVA_TEXTURE.with_name('midgard_moss_zombie_hurt.png')
+    hurt = hurt_pixels()
     if args.check:
+        from PIL import Image
         ok = check(files)
+        if not hurt_path.exists() or Image.open(hurt_path).convert('RGBA').tobytes() != hurt.tobytes():
+            print('stale:', hurt_path.relative_to(ROOT))
+            ok = False
         if args.preview:
             preview(args.preview)
         sys.exit(0 if ok else 1)
     write(files)
+    hurt.save(hurt_path)
     if args.preview:
         preview(args.preview)
 

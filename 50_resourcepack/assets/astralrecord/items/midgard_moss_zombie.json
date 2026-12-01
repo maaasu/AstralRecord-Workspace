@@ -1,328 +1,1177 @@
 {
   "model": {
-    "type": "minecraft:select",
+    "type": "minecraft:condition",
     "property": "minecraft:custom_model_data",
     "index": 0,
-    "cases": [
-      {
-        "when": "walk_a",
-        "model": {
-          "type": "minecraft:range_dispatch",
-          "property": "minecraft:custom_model_data",
-          "index": 0,
-          "entries": [
-            {
-              "threshold": 1,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a_01",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 2,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a_02",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 3,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a_03",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 4,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a_04",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 5,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a_05",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 6,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a_06",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 7,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a_07",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 8,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_a",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            }
-          ],
-          "fallback": {
-            "type": "minecraft:model",
-            "model": "astralrecord:item/midgard_moss_zombie_walk_a",
-            "tints": [
-              {
-                "type": "minecraft:custom_model_data",
-                "index": 0,
-                "default": 16777215
-              }
-            ]
-          }
-        }
-      },
-      {
-        "when": "walk_b",
-        "model": {
-          "type": "minecraft:range_dispatch",
-          "property": "minecraft:custom_model_data",
-          "index": 0,
-          "entries": [
-            {
-              "threshold": 1,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b_01",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 2,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b_02",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 3,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b_03",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 4,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b_04",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 5,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b_05",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 6,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b_06",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 7,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b_07",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            },
-            {
-              "threshold": 8,
-              "model": {
-                "type": "minecraft:model",
-                "model": "astralrecord:item/midgard_moss_zombie_walk_b",
-                "tints": [
-                  {
-                    "type": "minecraft:custom_model_data",
-                    "index": 0,
-                    "default": 16777215
-                  }
-                ]
-              }
-            }
-          ],
-          "fallback": {
-            "type": "minecraft:model",
-            "model": "astralrecord:item/midgard_moss_zombie_walk_b",
-            "tints": [
-              {
-                "type": "minecraft:custom_model_data",
-                "index": 0,
-                "default": 16777215
-              }
-            ]
-          }
-        }
-      },
-      {
-        "when": "raise",
-        "model": {
-          "type": "minecraft:model",
-          "model": "astralrecord:item/midgard_moss_zombie_raise",
-          "tints": [
-            {
-              "type": "minecraft:custom_model_data",
-              "index": 0,
-              "default": 16777215
-            }
-          ]
-        }
-      },
-      {
-        "when": "slam",
-        "model": {
-          "type": "minecraft:model",
-          "model": "astralrecord:item/midgard_moss_zombie_slam",
-          "tints": [
-            {
-              "type": "minecraft:custom_model_data",
-              "index": 0,
-              "default": 16777215
-            }
-          ]
-        }
-      },
-      {
-        "when": "roar",
-        "model": {
-          "type": "minecraft:model",
-          "model": "astralrecord:item/midgard_moss_zombie_roar",
-          "tints": [
-            {
-              "type": "minecraft:custom_model_data",
-              "index": 0,
-              "default": 16777215
-            }
-          ]
-        }
-      }
-    ],
-    "fallback": {
-      "type": "minecraft:model",
-      "model": "astralrecord:item/midgard_moss_zombie",
-      "tints": [
+    "on_true": {
+      "type": "minecraft:select",
+      "property": "minecraft:custom_model_data",
+      "index": 0,
+      "cases": [
         {
-          "type": "minecraft:custom_model_data",
-          "index": 0,
-          "default": 16777215
+          "when": "walk_a",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_01_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_02_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_03_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_04_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_05_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 6,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_06_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 7,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_07_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 8,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_walk_a_hurt",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "walk_b",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_01_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_02_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_03_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_04_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_05_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 6,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_06_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 7,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_07_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 8,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_walk_b_hurt",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "raise",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_1_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_2_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_3_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_4_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_5_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 6,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_6_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 7,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_7_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 8,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_8_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 9,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_9_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_raise_hurt",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "slam",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_1_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_2_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_3_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_4_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_5_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_slam_hurt",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "roar",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_roar_1_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_roar_2_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_roar_3_hurt",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_roar_hurt",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
         }
-      ]
+      ],
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "astralrecord:item/midgard_moss_zombie_hurt",
+        "tints": [
+          {
+            "type": "minecraft:custom_model_data",
+            "index": 0,
+            "default": 16777215
+          }
+        ]
+      }
+    },
+    "on_false": {
+      "type": "minecraft:select",
+      "property": "minecraft:custom_model_data",
+      "index": 0,
+      "cases": [
+        {
+          "when": "walk_a",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_01",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_02",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_03",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_04",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_05",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 6,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_06",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 7,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a_07",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 8,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_a",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_walk_a",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "walk_b",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_01",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_02",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_03",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_04",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_05",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 6,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_06",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 7,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b_07",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 8,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_walk_b",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_walk_b",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "raise",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_1",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_2",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_3",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_4",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_5",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 6,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_6",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 7,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_7",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 8,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_8",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 9,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_raise_9",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_raise",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "slam",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_1",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_2",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_3",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 4,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_4",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 5,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_slam_5",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_slam",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        },
+        {
+          "when": "roar",
+          "model": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "index": 0,
+            "entries": [
+              {
+                "threshold": 1,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_roar_1",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 2,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_roar_2",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              },
+              {
+                "threshold": 3,
+                "model": {
+                  "type": "minecraft:model",
+                  "model": "astralrecord:item/midgard_moss_zombie_roar_3",
+                  "tints": [
+                    {
+                      "type": "minecraft:custom_model_data",
+                      "index": 0,
+                      "default": 16777215
+                    }
+                  ]
+                }
+              }
+            ],
+            "fallback": {
+              "type": "minecraft:model",
+              "model": "astralrecord:item/midgard_moss_zombie_roar",
+              "tints": [
+                {
+                  "type": "minecraft:custom_model_data",
+                  "index": 0,
+                  "default": 16777215
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "fallback": {
+        "type": "minecraft:model",
+        "model": "astralrecord:item/midgard_moss_zombie",
+        "tints": [
+          {
+            "type": "minecraft:custom_model_data",
+            "index": 0,
+            "default": 16777215
+          }
+        ]
+      }
     }
   }
 }

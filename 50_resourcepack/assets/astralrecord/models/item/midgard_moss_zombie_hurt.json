@@ -1,0 +1,6 @@
+{
+  "parent": "astralrecord:item/midgard_moss_zombie",
+  "textures": {
+    "zombie": "astralrecord:item/midgard_moss_zombie_hurt"
+  }
+}

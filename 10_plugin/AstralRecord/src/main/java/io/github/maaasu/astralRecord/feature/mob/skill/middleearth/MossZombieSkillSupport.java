@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * 苔むしたゾンビの3技が共有する、継続判定・固定予告・攻撃姿勢・命中処理です。
+ * 苔むしたゾンビの通常技が共有する、継続判定・固定予告・攻撃姿勢・命中処理です。
  *
  * <p>最初のボス向けに、予告は常に技開始時の形状で固定し、予告中は通常AIと移動を止めます。
  * 予告中は {@link MossZombieMotion} へ予兆姿勢を出し、発動時に発動姿勢へ切り替えます。
@@ -88,7 +88,7 @@ public final class MossZombieSkillSupport {
      */
     @Nullable Entity activeCaster(@NotNull MobInstance mob, @NotNull org.bukkit.World world) {
         if (mobService.getInstance(mob.instanceId()) != mob || mob.state() != MobState.COMBAT
-                || mob.currentHealth() <= 0.0D) {
+                || mob.currentHealth() <= 0.0D || mob.damageImmune()) {
             return null;
         }
         Entity entity = mobService.entityController().getEntity(mob);
@@ -115,6 +115,15 @@ public final class MossZombieSkillSupport {
         return entity == null || entity.getWorld() != context.origin().getWorld() ? null : entity;
     }
 
+    /** 扇形・直線の固定方向を、判定座標と実体・パック外観の両方へ適用します。 */
+    static void faceAttack(@NotNull Entity entity, @NotNull Location center, @NotNull Vector direction) {
+        center.setDirection(direction);
+        entity.setRotation(center.getYaw(), 0.0F);
+        if (entity instanceof LivingEntity living) {
+            living.setBodyYaw(center.getYaw());
+        }
+    }
+
     /**
      * 固定した予告を描き続け、期限で一度だけ効果を実行します。
      *
@@ -137,7 +146,7 @@ public final class MossZombieSkillSupport {
         MobInstance mob = context.mob();
         mob.scriptedAction(true);
         mobService.stopPathfinding(mob);
-        motion.set(mob.instanceId(), warningPose, warningTicks + DRAW_PERIOD_TICKS);
+        motion.set(mob.instanceId(), warningPose, warningTicks);
         Runnable removeWarning = motion.showEffects(mob.instanceId(), warningEffects, warningTicks + DRAW_PERIOD_TICKS);
         SharedParticleDefinition definition = BossParticleEffect.attackWarning(mob, warning);
         particles.spawnForNearbyViewers(center, points, definition);
@@ -170,7 +179,10 @@ public final class MossZombieSkillSupport {
             /** 予告taskを終了し、通常AIへ戻します。 */
             private void finish() {
                 cancel();
-                mob.scriptedAction(false);
+                // 無敵フェーズに入った場合、以降のAI停止と復帰はそのフェーズが所有する。
+                if (!mob.damageImmune()) {
+                    mob.scriptedAction(false);
+                }
             }
         }.runTaskTimer(mobService.plugin(), DRAW_PERIOD_TICKS, DRAW_PERIOD_TICKS);
     }

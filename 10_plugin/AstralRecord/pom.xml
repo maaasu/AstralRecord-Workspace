@@ -6,7 +6,7 @@
 
     <groupId>io.github.maaasu</groupId>
     <artifactId>AstralRecord</artifactId>
-    <version>22.6.0</version>
+    <version>22.7.0</version>
     <packaging>jar</packaging>
 
     <name>AstralRecord</name>

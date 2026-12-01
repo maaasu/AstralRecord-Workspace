@@ -193,6 +193,7 @@ public final class BossMechanicService {
     private final SunbirdPackDisplay sunbirdDisplay;
     private final SeleneaPackDisplay seleneaDisplay;
     private final MossZombiePackDisplay mossZombieDisplay;
+    private final MorgrasSporeRitual morgrasRitual;
     private final NyxeronPackDisplay nyxeronDisplay;
     private final Map<PendingMechanic, List<Effect>> sunbirdWarnings = new HashMap<>();
 
@@ -235,6 +236,8 @@ public final class BossMechanicService {
         this.sunbirdDisplay = new SunbirdPackDisplay(plugin, resourcePackService);
         this.seleneaDisplay = new SeleneaPackDisplay(plugin, resourcePackService);
         this.mossZombieDisplay = new MossZombiePackDisplay(plugin, resourcePackService);
+        this.morgrasRitual = new MorgrasSporeRitual(mobService, particleDisplayService, this::morgrasParticipants,
+            (boss, player) -> damagePlayer(boss, player, AttackType.MAGIC, DamageElement.NONE, 0.45D));
         this.nyxeronDisplay = new NyxeronPackDisplay(plugin, resourcePackService);
         this.charonRitualController = new CharonRitualController(
             mobService,
@@ -334,7 +337,7 @@ public final class BossMechanicService {
      */
     public double incomingDamageMultiplier(@NotNull AstEntity victim) {
         if (!victim.isMob() || victim.mob() == null) return 1.0D;
-        if (astraiosEncounterController.protectedNow(victim.mob())) return 0.0D;
+        if (morgrasRitual.protectedNow(victim.mob()) || astraiosEncounterController.protectedNow(victim.mob())) return 0.0D;
         if (seleneaEncounterController.ultimateProtected(victim.mob())) return 0.0D;
         if (HorologiumEncounterController.BOSS_ID.equals(victim.mob().template().id()))
             return horologiumEncounterController.incomingDamageMultiplier(victim.mob(), clockTicks);
@@ -349,10 +352,11 @@ public final class BossMechanicService {
     }
 
     /**
-     * 未完了の観測儀式を一撃で飛ばさないため、共通ダメージ処理へHP下限を渡します。
-     * @param boss 被弾個体 @return アストライオスの次の境界HP、対象外は0
+     * 未完了のボス儀式を一撃で飛ばさないため、共通ダメージ処理へHP下限を渡します。
+     * @param boss 被弾個体 @return 次の境界HP、対象外は0
      */
     public double minimumHealthAfterDamage(@NotNull MobInstance boss) {
+        if (MossZombiePackDisplay.BOSS_ID.equals(boss.template().id())) return morgrasRitual.healthFloor(boss);
         return Math.max(astraiosEncounterController.healthFloor(boss), nyxeronEncounterController.healthFloor(boss));
     }
 
@@ -424,6 +428,7 @@ public final class BossMechanicService {
         }
         sunbirdDisplay.clear(bossInstanceId);
         seleneaDisplay.clear(bossInstanceId);
+        morgrasRitual.clear(bossInstanceId);
         mossZombieDisplay.clear(bossInstanceId);
         finishBirdMeteorCharge(bossInstanceId);
         removePendingForBoss(bossInstanceId);
@@ -455,8 +460,30 @@ public final class BossMechanicService {
             sunbirdDisplay.hurt(boss.instanceId(), entity, motionClockTicks);
         } else if (SeleneaEncounterController.BOSS_ID.equals(boss.template().id())) {
             seleneaDisplay.hurt(boss.instanceId(), motionClockTicks);
+        } else if (MossZombiePackDisplay.BOSS_ID.equals(boss.template().id())) {
+            mossZombieDisplay.hurt(boss.instanceId(), entity, motionClockTicks);
         } else if (NyxeronEncounterController.BOSS_ID.equals(boss.template().id())) {
             nyxeronEncounterController.hurt(boss.instanceId(), motionClockTicks);
+        }
+    }
+
+    /**
+     * HPを削った一撃の被弾表示後、同じ同期処理内で墓守の閾値を照合します。
+     * 通常AIと進行中の予告が次に動く前に、儀式が移動・攻撃を引き継ぎます。
+     * @param boss 共通ダメージ処理でHPが実際に減少し、生存した個体
+     */
+    public void handleHealthReduced(@NotNull MobInstance boss) {
+        if (tickTask != null && MossZombiePackDisplay.BOSS_ID.equals(boss.template().id())) {
+            tickMorgrasRitual(boss, motionClockTicks);
+        }
+    }
+
+    private void tickMorgrasRitual(MobInstance boss, long tick) {
+        try {
+            morgrasRitual.tick(boss, tick);
+        } catch (RuntimeException exception) {
+            morgrasRitual.finish(boss.instanceId());
+            Logger.log(LogId.E_6516, exception, boss.instanceId());
         }
     }
 
@@ -506,6 +533,7 @@ public final class BossMechanicService {
         seleneaRangeNoticeUntil.clear();
         sunbirdDisplay.stop();
         seleneaDisplay.stop();
+        morgrasRitual.clearAll();
         mossZombieDisplay.stop();
         nyxeronDisplay.stop();
     }
@@ -533,16 +561,19 @@ public final class BossMechanicService {
         Set<UUID> activeNyxerons = new HashSet<>();
         Set<UUID> activeMossZombies = new HashSet<>();
         for (MobInstance boss : List.copyOf(mobService.getInstances())) {
-            // 技は Mob スキル（mob_moss_zombie_*）が担当し、ここでは外観と攻撃姿勢だけを同期します。
+            // 通常攻撃はMobスキルが担当し、終盤の儀式だけをボスの時計で進めます。
             if (MossZombiePackDisplay.BOSS_ID.equals(boss.template().id())) {
                 Entity entity = mobService.entityController().getEntity(boss);
                 if (boss.currentHealth() > 0.0D && entity != null && entity.isValid() && !entity.isDead()) {
                     activeMossZombies.add(boss.instanceId());
+                    tickMorgrasRitual(boss, clockTicks);
                     try {
                         mossZombieDisplay.update(boss.instanceId(), entity, clockTicks);
                     } catch (RuntimeException exception) {
                         Logger.log(LogId.E_6515, exception);
                     }
+                } else {
+                    morgrasRitual.interrupt(boss.instanceId());
                 }
                 continue;
             }
@@ -3105,6 +3136,17 @@ public final class BossMechanicService {
                 .filter(damageService::isMobCombatTarget).toList();
         }
         return knockerParticipants(boss);
+    }
+
+    /** 胞子が届くのはモルグラスと同じ攻略部屋の参加者。直接召喚時は標的のパーティーを使います。 */
+    private @NotNull List<Player> morgrasParticipants(@NotNull MobInstance boss) {
+        if (!dungeonService.isDungeonMob(boss.instanceId())) return knockerParticipants(boss);
+        return dungeonService.resolveMobRewardRecipients(boss.instanceId()).stream().map(AstPlayer::getBukkit)
+            .filter(damageService::isMobCombatTarget)
+            .filter(player -> player.getGameMode() != org.bukkit.GameMode.CREATIVE
+                && player.getGameMode() != org.bukkit.GameMode.SPECTATOR)
+            .filter(player -> dungeonService.canApplyCombatDamage(AstEntity.mob(boss), damageService.resolveEntity(player)))
+            .toList();
     }
 
     /**

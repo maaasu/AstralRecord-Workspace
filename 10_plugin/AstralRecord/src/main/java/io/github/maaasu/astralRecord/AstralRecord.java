@@ -198,9 +198,11 @@ import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.AinurindaleFa
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.IluvatarFireSphereMobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.IluvatarFlameChargeMobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MiddleEarthPiglinRushMobSkillExecutor;
+import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieBriarRingMobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieMossQuakeMobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieMossSlamMobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieMotion;
+import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieRootLaneMobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieSkillSupport;
 import io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieSporePoolMobSkillExecutor;
 import io.github.maaasu.astralRecord.feature.mob.skill.mossshell.MossShellShellBashMobSkillExecutor;
@@ -2334,6 +2336,8 @@ public final class AstralRecord extends JavaPlugin {
         mobSkillRegistry.register(new MossZombieMossSlamMobSkillExecutor(mossZombieSkillSupport));
         mobSkillRegistry.register(new MossZombieSporePoolMobSkillExecutor(mossZombieSkillSupport));
         mobSkillRegistry.register(new MossZombieMossQuakeMobSkillExecutor(mossZombieSkillSupport));
+        mobSkillRegistry.register(new MossZombieRootLaneMobSkillExecutor(mossZombieSkillSupport));
+        mobSkillRegistry.register(new MossZombieBriarRingMobSkillExecutor(mossZombieSkillSupport));
         mobSkillRegistry.register(new AinuaBiteRushMobSkillExecutor(mobService, damageService));
         mobSkillRegistry.register(new AinurindaleFangWaveMobSkillExecutor(mobService, damageService, particleDisplayService));
         mobSkillRegistry.register(new IluvatarFireSphereMobSkillExecutor(damageService, conditionService, mobProjectileService));

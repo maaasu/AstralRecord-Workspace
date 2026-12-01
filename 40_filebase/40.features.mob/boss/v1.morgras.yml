@@ -16,7 +16,8 @@ icon: ZOMBIE_HEAD
 nameVisible: true
 lore:
   - "&7苔と石片をまとい、遺跡の奥で侵入者を待ち構える。"
-  - "&7腕を振り上げたら正面から離れ、胞子の輪からは歩いて出よう。"
+  - "&7振り上げた腕と伸びる根は横へかわそう。"
+  - "&7棘が二重の輪を描いたら、輪の内側へ踏み込もう。"
 tags:
   - boss
   - undead
@@ -24,7 +25,7 @@ baseStats:
   - status: MAX_HEALTH
     value: 3200
   - status: ATTACK
-    value: 55
+    value: 42
   - status: DEFENSE
     value: 24
   - status: ACCURACY
@@ -32,7 +33,9 @@ baseStats:
   - status: EVASION
     value: 5
   - status: MOVEMENT_SPEED
-    value: 88
+    value: 102
+  - status: KNOCKBACK_RESISTANCE
+    value: 100
 shield:
   enabled: false
 ai:
@@ -50,10 +53,16 @@ ai:
     normalAttack:
       range: 2.2
       intervalTicks: 30
-    # 最初のボス向け。全技が1.5秒以上の固定予告を持ち、状態異常は付与しない。
+    # 次の技が近接技でも14m以内で候補を巡回し、各技が届くものだけ発動する。
     skills:
       - id: mob_moss_zombie_moss_slam
+        activationRange: 14
+      - id: mob_moss_zombie_root_lane
       - id: mob_moss_zombie_spore_pool
+        activationRange: 14
+      - id: mob_moss_zombie_briar_ring
+        activationRange: 14
       - id: mob_moss_zombie_moss_quake
+        activationRange: 14
 drops:
   exp: 600

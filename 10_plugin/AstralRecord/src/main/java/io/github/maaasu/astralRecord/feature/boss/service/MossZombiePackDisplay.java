@@ -67,8 +67,8 @@ final class MossZombiePackDisplay implements Listener {
     private final ProtocolManager protocol = ProtocolLibrary.getProtocolManager();
     private final Map<Integer, Tracking> tracking = new ConcurrentHashMap<>();
     private final Map<UUID, Body> bodies = new HashMap<>();
-    private final List<ItemStack> gaitItems = gaitItems();
-    private final Map<MossZombieMotion.Pose, ItemStack> attackPoses = attackItems();
+    private final ModelFrames normal = new ModelFrames(false);
+    private final ModelFrames hurt = new ModelFrames(true);
     private final Map<MossZombieMotion.EffectStyle, List<ItemStack>> effectItems = effectItems();
     private final Map<UUID, List<Effect>> effects = new HashMap<>();
     private final PacketAdapter packets;
@@ -145,11 +145,22 @@ final class MossZombiePackDisplay implements Listener {
     /** @param tick 毎tickの共通時計。期限切れと閲覧者を確認し、Java版のフレームを進めます */
     void animate(long tick) {
         clock = tick;
-        for (Body body : bodies.values()) {
-            if (body.model == null || !body.model.isValid() || !body.source.isValid() || body.source.isDead()
+        for (var entry : bodies.entrySet()) {
+            Body body = entry.getValue();
+            if (!body.source.isValid() || body.source.isDead()
                     || body.world != body.source.getWorld()) continue;
             try {
-                advanceBody(body);
+                MossZombieMotion.Frame next = frame(entry.getKey());
+                boolean change = next.bedrockPose() != body.attack.bedrockPose();
+                body.attack = next;
+                if (change) {
+                    Location at = body.source.getLocation();
+                    long state = BossBedrockMotion.state(next.bedrockPose().bedrock(), false, at.getYaw());
+                    for (Player viewer : body.source.getTrackedBy()) {
+                        if (isBedrock(viewer)) syncMotion(body.tracking, viewer, body.source, at, state);
+                    }
+                }
+                if (body.model != null && body.model.isValid()) advanceBody(body);
             } catch (RuntimeException exception) {
                 Logger.log(LogId.E_6515, exception);
             }
@@ -226,8 +237,7 @@ final class MossZombiePackDisplay implements Listener {
         }
         Location now = source.getLocation();
         now.setPitch(0.0F);
-        MossZombieMotion.Pose attack = motion == null ? MossZombieMotion.Pose.NONE : motion.current(bossId);
-        body.attack = attack;
+        body.attack = frame(bossId);
         ItemStack item = bodyItem(body);
         if (body.model == null && !suitable.isEmpty()) {
             body.model = source.getWorld().spawn(now, ItemDisplay.class, display -> {
@@ -254,16 +264,12 @@ final class MossZombiePackDisplay implements Listener {
             }
         }
         Set<UUID> stillTracking = new HashSet<>();
-        long bedrockState = BossBedrockMotion.state(attack.bedrock(), false, now.getYaw());
+        long bedrockState = BossBedrockMotion.state(body.attack.bedrockPose().bedrock(), false, now.getYaw());
         for (Player viewer : sourceViewers) {
             UUID viewerId = viewer.getUniqueId();
             stillTracking.add(viewerId);
             if (isBedrock(viewer)) {
-                var sent = state.bedrockMotion.get(viewerId);
-                if (shouldSendBedrockMotion(sent, bedrockState) && sendMotion(viewer, source.getEntityId(), now, bedrockState)) {
-                    // Replay once on first appearance: Geyser may see this marker before the carrier.
-                    state.bedrockMotion.put(viewerId, new BedrockMotionDelivery(bedrockState, sent == null));
-                }
+                syncMotion(state, viewer, source, now, bedrockState);
                 continue;
             }
             boolean hide = suitable.contains(viewer) && body.model != null && body.model.getTrackedBy().contains(viewer);
@@ -279,6 +285,41 @@ final class MossZombiePackDisplay implements Listener {
             body.model.remove();
             body.model = null;
             body.gait.advance(0.0D, true);
+        }
+    }
+
+    private MossZombieMotion.Frame frame(UUID bossId) {
+        return motion == null ? MossZombieMotion.Frame.IDLE : motion.frame(bossId);
+    }
+
+    private void syncMotion(Tracking tracking, Player viewer, Entity source, Location position, long state) {
+        UUID id = viewer.getUniqueId();
+        var sent = tracking.bedrockMotion.get(id);
+        if (shouldSendBedrockMotion(sent, state) && sendMotion(viewer, source.getEntityId(), position, state)) {
+            // 追跡開始時はマーカーが本体に先行する場合があるので、一度だけ再送する。
+            tracking.bedrockMotion.put(id, new BedrockMotionDelivery(state, sent == null));
+        }
+    }
+
+    /** 生存中にHPが減った個体のモデルを4tick赤くし、統合版には実体の被弾イベントを送ります。 */
+    void hurt(UUID bossId, Entity source, long tick) {
+        try {
+            Body body = bodies.get(bossId);
+            if (body == null) {
+                body = new Body(source, track(source));
+                bodies.put(bossId, body);
+            }
+            if (body.source != source || body.hurtUntil == tick + 4L) return;
+            body.hurtUntil = tick + 4L;
+            if (body.model != null && body.model.isValid()) applyBodyItem(body, bodyItem(body));
+            PacketContainer packet = null;
+            for (Player viewer : source.getTrackedBy()) {
+                if (!isBedrock(viewer)) continue;
+                if (packet == null) packet = BossBedrockHurt.create(source);
+                send(viewer, packet);
+            }
+        } catch (RuntimeException exception) {
+            Logger.log(LogId.E_6515, exception);
         }
     }
 
@@ -443,8 +484,11 @@ final class MossZombiePackDisplay implements Listener {
     }
 
     private ItemStack bodyItem(Body body) {
-        // 技のモデルと切替時刻は従来の5tick同期が決める。
-        return attackPoses.getOrDefault(body.attack, gaitItems.get(body.gait.frame() + MossZombieGait.LEVELS));
+        ModelFrames palette = clock < body.hurtUntil ? hurt : normal;
+        if (body.attack.pose() == MossZombieMotion.Pose.NONE) {
+            return palette.gait.get(body.gait.frame() + MossZombieGait.LEVELS);
+        }
+        return palette.attacks.get(body.attack.pose()).get(body.attack.model());
     }
 
     private static void applyBodyItem(Body body, ItemStack next) {
@@ -454,39 +498,34 @@ final class MossZombiePackDisplay implements Listener {
         }
     }
 
-    private static List<ItemStack> gaitItems() {
-        int half = MossZombieGait.LEVELS;
-        List<ItemStack> frames = new ArrayList<>(half * 2 + 1);
-        for (int i = -half; i <= half; i++) {
-            // 旧パックは既存の walk_a/walk_b を表示し、追加の数値を無視する。
-            frames.add(i == 0 ? item(null) : item(i > 0 ? "walk_a" : "walk_b", Math.abs(i)));
+    /** アイテムを共有し、毎tickのメタデータ組み立てと同じ姿勢の再送を避けます。 */
+    private static final class ModelFrames {
+        final List<ItemStack> gait = new ArrayList<>();
+        final Map<MossZombieMotion.Pose, List<ItemStack>> attacks = new java.util.EnumMap<>(MossZombieMotion.Pose.class);
+
+        ModelFrames(boolean hurt) {
+            for (int i = -MossZombieGait.LEVELS; i <= MossZombieGait.LEVELS; i++) {
+                gait.add(item(i == 0 ? null : i > 0 ? "walk_a" : "walk_b", Math.abs(i), hurt));
+            }
+            for (var pose : MossZombieMotion.Pose.values()) {
+                int count = pose.intermediateFrames();
+                if (count == 0) continue;
+                List<ItemStack> frames = new ArrayList<>();
+                for (int i = 0; i <= count; i++) frames.add(item(pose.javaCase(), i, hurt));
+                attacks.put(pose, frames);
+            }
         }
-        return List.copyOf(frames);
     }
 
-    /** @return 攻撃姿勢ごとの Java 版モデル */
-    private static Map<MossZombieMotion.Pose, ItemStack> attackItems() {
-        Map<MossZombieMotion.Pose, ItemStack> result = new java.util.EnumMap<>(MossZombieMotion.Pose.class);
-        for (MossZombieMotion.Pose pose : MossZombieMotion.Pose.values()) {
-            if (pose.javaCase() != null) result.put(pose, item(pose.javaCase()));
-        }
-        return result;
-    }
-
-    private static ItemStack item(String pose) {
-        return item(pose, 0);
-    }
-
-    private static ItemStack item(String pose, int gaitLevel) {
+    private static ItemStack item(String pose, int frame, boolean hurt) {
         ItemStack item = ItemStack.of(Material.PAPER);
         var meta = item.getItemMeta();
         meta.setItemModel(new NamespacedKey("astralrecord", "midgard_moss_zombie"));
-        if (pose != null) {
-            var data = meta.getCustomModelDataComponent();
-            data.setStrings(List.of(pose));
-            if (gaitLevel > 0) data.setFloats(List.of((float) gaitLevel));
-            meta.setCustomModelDataComponent(data);
-        }
+        var data = meta.getCustomModelDataComponent();
+        if (pose != null) data.setStrings(List.of(pose));
+        if (frame > 0) data.setFloats(List.of((float) frame));
+        if (hurt) data.setFlags(List.of(true));
+        meta.setCustomModelDataComponent(data);
         item.setItemMeta(meta);
         return item;
     }
@@ -656,7 +695,8 @@ final class MossZombiePackDisplay implements Listener {
         private Location position;
         private ItemDisplay model;
         private ItemStack rendered;
-        private MossZombieMotion.Pose attack = MossZombieMotion.Pose.NONE;
+        private MossZombieMotion.Frame attack = MossZombieMotion.Frame.IDLE;
+        private long hurtUntil;
 
         private Body(Entity source, Tracking tracking) {
             this.source = source;

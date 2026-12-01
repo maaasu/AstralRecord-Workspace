@@ -1951,8 +1951,11 @@ public final class DamageService {
         if (mob.currentHealth() > 0.0D && mobService.fishingCombat() != null)
             mobService.fishingCombat().healthChanged(mob);
         applyLifeSteal(attacker, effectiveLifeStealDamage);
-        playMobHurtEffect(mob, result.critical() || result.superStarCritical(),
-                mob.currentHealth() > 0.0D && mob.currentHealth() < healthBefore);
+        boolean survivedHit = mob.currentHealth() > 0.0D && mob.currentHealth() < healthBefore;
+        playMobHurtEffect(mob, result.critical() || result.superStarCritical(), survivedHit);
+        if (survivedHit && bossMechanicService != null) {
+            bossMechanicService.handleHealthReduced(mob);
+        }
         if (knockback) {
             applyDamageKnockback(attacker, victim, attackType);
         }

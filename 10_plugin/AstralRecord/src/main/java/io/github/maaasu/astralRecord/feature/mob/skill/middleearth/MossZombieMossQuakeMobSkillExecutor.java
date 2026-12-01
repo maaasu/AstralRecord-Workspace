@@ -64,6 +64,9 @@ public final class MossZombieMossQuakeMobSkillExecutor implements MobSkillExecut
             return false;
         }
         Location center = entity.getLocation();
+        if (!inQuake(center, context.target().getLocation())) {
+            return false;
+        }
         List<Location> points = new ArrayList<>(104);
         MossZombieSkillSupport.ring(center, RADIUS, 56, points);
         MossZombieSkillSupport.ring(center, RADIUS * 2.0D / 3.0D, 32, points);
