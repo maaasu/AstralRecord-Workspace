@@ -61,8 +61,14 @@ class GuideChapterHudTest {
             new GuideCondition(GuideConditionType.ORB_USED, null), null);
         var third = new GuideEntry(3, GuideEntry.THIRD_CHAPTER_ID, "beginner", 30, "武器を強化しよう",
             null, null, List.of(enhance));
+        var unlock = new GuideStep("unlock", "メディテーションを解放する", List.of(),
+            new GuideCondition(GuideConditionType.SKILLTREE_NODE_UNLOCKED, "1047"), null);
+        var fourth = new GuideEntry(3, GuideEntry.FOURTH_CHAPTER_ID, "beginner", 40, "スキルツリーで冒険者を育てよう",
+            null, null, List.of(unlock));
         when(guide.getById(second.id())).thenReturn(second);
         when(guide.getById(third.id())).thenReturn(third);
+        when(guide.getById(fourth.id())).thenReturn(fourth);
+        when(guide.nextIncompleteStep(account, fourth)).thenReturn(unlock);
         when(guide.nextIncompleteStep(account, third)).thenReturn(enhance);
         when(guide.nextIncompleteStep(account, second)).thenReturn(cast);
         when(guide.completedStepCount(account, second)).thenReturn(2);
@@ -86,6 +92,12 @@ class GuideChapterHudTest {
             assertEquals(thirdHud, renderer.getValue().apply(player));
 
             when(guide.nextIncompleteStep(account, third)).thenReturn(null);
+            assertEquals(Component.empty(), renderer.getValue().apply(player));
+            when(guide.isFourthChapterUnlocked(account)).thenReturn(true);
+            var fourthHud = QuestHudGlyphs.render(QuestHudGlyphs.guideRows(4, fourth.title(), 0, 1, 1, unlock.text(), format), format);
+            assertEquals(fourthHud, renderer.getValue().apply(player));
+
+            when(guide.nextIncompleteStep(account, fourth)).thenReturn(null);
             assertEquals(Component.empty(), renderer.getValue().apply(player));
         }
     }

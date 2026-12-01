@@ -149,7 +149,7 @@ public final class SkillBindGuiEventHandler extends AbstractEventHandler {
         if (!session.selectedPreset().isUnlocked()) session.loadPreset(1);
         presetService.selectPreset(astPlayer.getAccount().getUuid(), session.selectedPresetIndex());
         if (session.selectedPresetIndex() != presetIndex) {
-            plugin.getGuideService().reconcileSecondChapterSkillProgress(astPlayer, true);
+            plugin.getGuideService().reconcileSkillManagerProgress(astPlayer);
         }
         // 合成画面からコマンド等で開き直す場合も、表示予約していた素材を先に GUI へ復元する。
         removeSynthesisSelectionAndRestore(player);
@@ -836,7 +836,7 @@ public final class SkillBindGuiEventHandler extends AbstractEventHandler {
         AstPlayer astPlayer = AstPlayerCache.get(player);
         if (astPlayer != null) {
             presetService.selectPreset(astPlayer.getAccount().getUuid(), presetIndex);
-            plugin.getGuideService().reconcileSecondChapterSkillProgress(astPlayer, true);
+            plugin.getGuideService().reconcileSkillManagerProgress(astPlayer);
             passiveSkillService.reconcileNow(astPlayer);
             inventoryService.refreshManagedInventoryUi(astPlayer);
             PlayerMessageService.getInstance().send(astPlayer, PlayerMsgId.P_5808, presetIndex);
@@ -911,6 +911,7 @@ public final class SkillBindGuiEventHandler extends AbstractEventHandler {
                     if (skillBoundId != null) {
                         skillBoundListener.accept(current, skillBoundId);
                     }
+                    plugin.getGuideService().reconcileFourthChapterSkillProgress(current, true);
                 }
                 if (!isSkillManagerVisible(player)) return;
                 openMain(player, session, page);
@@ -1184,7 +1185,7 @@ public final class SkillBindGuiEventHandler extends AbstractEventHandler {
                 AstPlayer current = currentPlayer(astPlayer);
                 if (current == null) return;
                 plugin.getGuideService().recordConditionSilently(current, GuideConditionType.SKILL_LEARNED, skillId);
-                plugin.getGuideService().reconcileSecondChapterSkillProgress(current, true);
+                plugin.getGuideService().reconcileSkillManagerProgress(current);
                 passiveSkillService.markDirty(current);
                 inventoryService.refreshManagedInventoryUi(current);
                 if (sessions.get(playerId) != session) return;

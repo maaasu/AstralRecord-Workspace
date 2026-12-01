@@ -12,6 +12,53 @@ namespace AstralRecordApi.Tests.Repositories;
 public class GuideRepositoryTests
 {
     [Theory]
+    [InlineData(null, null)]
+    [InlineData(0, "1048")]
+    [InlineData(1, "2542")]
+    [InlineData(2, "2542")]
+    [InlineData(3, "adventurer_astral_edge")]
+    public async Task PublishesSkillTreeChapterOnlyWithItsCurrentTargets(int? changedStep, string? targetId)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string skillTreeId = "beginner_skill_tree";
+        var payload = JsonNode.Parse("""
+            {
+                "id": "beginner_skill_tree", "schemaVersion": 3, "category": "beginner", "title": "スキルツリーで冒険者を育てよう",
+                "steps": [
+                    {"id": "unlock_meditation_node", "text": "中央ノードを解放する", "condition": {"type": "SKILLTREE_NODE_UNLOCKED", "targetId": "1047"}},
+                    {"id": "unlock_pp_node", "text": "PPを使う", "condition": {"type": "SKILLTREE_PP_NODE_UNLOCKED"}},
+                    {"id": "unlock_adventurer_cp_node", "text": "冒険者CPを使う", "condition": {"type": "SKILLTREE_CP_NODE_UNLOCKED"}},
+                    {"id": "bind_meditation", "text": "パッシブ枠に設定する", "condition": {"type": "SKILL_BOUND", "targetId": "adventurer_meditation"}}
+                ]
+            }
+            """)!.AsObject();
+        if (changedStep is int index)
+        {
+            payload["steps"]![index]!["condition"]!["targetId"] = targetId;
+        }
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload.ToJsonString(), "guide", null);
+
+        var repository = new GuideRepository(db);
+        var chapter = repository.GetById(skillTreeId);
+        if (changedStep is null)
+        {
+            Assert.NotNull(chapter);
+            Assert.Equal([skillTreeId], repository.GetAll().Select(guide => guide.Id));
+            Assert.Null(chapter.Rewards);
+        }
+        else
+        {
+            Assert.Null(chapter);
+            Assert.Empty(repository.GetAll());
+        }
+    }
+
+    [Theory]
     [InlineData("valid")]
     [InlineData("missing")]
     [InlineData("incomplete")]

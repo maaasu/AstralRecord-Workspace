@@ -34,10 +34,17 @@ import io.github.maaasu.astralRecord.feature.skill.model.SkillBindPreset;
 import io.github.maaasu.astralRecord.feature.skill.repository.LearnedSkillRepository;
 import io.github.maaasu.astralRecord.feature.skill.service.LearnedSkillService;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillBindPresetService;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeNodeDefinition;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockCondition;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockedNode;
+import io.github.maaasu.astralRecord.feature.skilltree.service.SkillTreeService;
+import io.github.maaasu.astralRecord.feature.skilltree.service.SkillTreeService.UnlockedNode;
 import org.bukkit.entity.Player;
 import io.github.maaasu.astralRecord.feature.playerclass.PlayerClassService;
 import io.github.maaasu.astralRecord.feature.world.service.WorldService;
 import org.bukkit.Server;
+import org.bukkit.Material;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
@@ -66,6 +73,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -219,7 +227,7 @@ class GuideServiceTest {
 
         AstPlayer player = fixture.player(accountId);
         when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
-        fixture.service.refreshProgressionPresetGuides(player, guides);
+        fixture.service.refreshProgressionPresetGuides(player, guides, List.of());
         assertEquals(List.of(player), tutorialsFinished);
         assertEquals(List.of(player), rewardChecks);
 
@@ -251,7 +259,7 @@ class GuideServiceTest {
         fixture.asyncTasks.getFirst().run();
 
         assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of(first)));
-        fixture.service.refreshProgressionPresetGuides(player, List.of(first));
+        fixture.service.refreshProgressionPresetGuides(player, List.of(first), List.of());
 
         assertTrue(fixture.service.isStepCompleted(accountId, second.id(), "learn_astral_edge"));
         assertTrue(fixture.service.isStepCompleted(accountId, second.id(), "bind_astral_edge"));
@@ -259,10 +267,50 @@ class GuideServiceTest {
         assertEquals(0, fixture.service.completedStepCount(accountId, third));
 
         assertTrue(fixture.service.completeProgressionPresetGuides(accountId, List.of(first, second)));
-        fixture.service.refreshProgressionPresetGuides(player, List.of(first, second));
+        fixture.service.refreshProgressionPresetGuides(player, List.of(first, second), List.of());
 
         assertTrue(fixture.service.isThirdChapterUnlocked(accountId));
         assertEquals("defeat_moss_shell", fixture.service.nextIncompleteStep(accountId, third).id());
+        verifyNoInteractions(fixture.messages);
+    }
+
+    /** 第3章クリアプリセットのローカル確定直後は、保存待ちでも第4章の全手順を補います。 */
+    @Test
+    void thirdChapterPresetReconcilesFourthChapterBeforeSkillTreeSaveAcknowledgement() {
+        var fixture = new Fixture();
+        var account = UUID.randomUUID();
+        var player = fixture.player(account);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth));
+        when(fixture.progressRepository.findByAccountId(account)).thenReturn(completedSteps(first, second));
+        fixture.service.loadProgressAsync(account);
+        fixture.asyncTasks.getFirst().run();
+        var tree = mock(SkillTreeService.class);
+        fixture.service.setSkillTreeService(tree);
+        var nodes = List.of(new SkillTreeUnlockedNode("1047", null), new SkillTreeUnlockedNode("paid_pp", null),
+            new SkillTreeUnlockedNode("paid_cp", "adventurer"));
+        when(tree.committedUnlockedNodes(player)).thenReturn(List.of());
+        when(tree.resolveUnlockedNodes(nodes)).thenReturn(List.of(
+            new UnlockedNode(skillTreeNode("1047", SkillTreePointType.PASSIVE_POINT, 0, null), null),
+            new UnlockedNode(skillTreeNode("paid_pp", SkillTreePointType.PASSIVE_POINT, 1, null), null),
+            new UnlockedNode(skillTreeNode("paid_cp", SkillTreePointType.CLASS_POINT, 1, null), "adventurer")
+        ));
+        UUID meditation = UUID.randomUUID();
+        fixture.loadSecondChapterSkillState(account, "adventurer_meditation", meditation, List.of(
+            new SkillBindPreset(null, account, 1, List.of(), List.of(meditation.toString()), true, true, 0)
+        ));
+        assertTrue(fixture.service.completeProgressionPresetGuides(account, List.of(third)));
+
+        fixture.service.reconcileFourthChapterSkillProgress(player, false);
+        assertEquals(1, fixture.service.completedStepCount(account, fourth));
+        fixture.service.refreshProgressionPresetGuides(player, List.of(third), nodes);
+
+        assertTrue(fixture.service.isGuideCompleted(account, fourth));
+        assertTrue(savedKeys(fixture, account).containsAll(completedSteps(fourth)));
         verifyNoInteractions(fixture.messages);
     }
 
@@ -795,6 +843,168 @@ class GuideServiceTest {
         fixture.service.recordEquipmentOrbUse(player, new EquipmentOrbUse("40a00003", "20a00001", ItemEquipmentSlot.WEAPON, 1, 0));
         assertTrue(fixture.service.isGuideCompleted(accountId, third));
         verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Third");
+    }
+
+    /** 第3章完了時に既解放ノードを補い、未達成の次の手順を案内します。 */
+    @Test
+    void fourthChapterUnlocksAndReconcilesExistingNodesWhenThirdChapterFinishes() {
+        var fixture = new Fixture();
+        var account = UUID.randomUUID();
+        var player = fixture.player(account);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        when(fixture.guideRepository.findAll()).thenReturn(List.of(fourth, third, first, second));
+        assertEquals(4, fixture.service.loadAll());
+        assertEquals(List.of(first, second, third, fourth), fixture.service.getAll());
+        assertEquals(List.of(third, fourth), fixture.service.resolveProgressionPresetGuides(List.of(third.id(), fourth.id())));
+        var saved = completedSteps(first, second, third);
+        saved.remove(new GuideStepKey(third.id(), "defeat_moss_shell"));
+        when(fixture.progressRepository.findByAccountId(account)).thenReturn(saved);
+        var tree = mock(SkillTreeService.class);
+        fixture.service.setSkillTreeService(tree);
+        when(tree.committedUnlockedNodes(player)).thenReturn(List.of(
+            new UnlockedNode(skillTreeNode("1047", SkillTreePointType.PASSIVE_POINT, 0, null), null),
+            new UnlockedNode(skillTreeNode("paid_pp", SkillTreePointType.PASSIVE_POINT, 1, null), null),
+            new UnlockedNode(skillTreeNode("shared_cp", SkillTreePointType.CLASS_POINT, 1, null), "knight")
+        ));
+        fixture.service.loadProgressAsync(account);
+        fixture.asyncTasks.getFirst().run();
+
+        fixture.service.recordSkillTreeNodeUnlock(player,
+            new UnlockedNode(skillTreeNode("1047", SkillTreePointType.PASSIVE_POINT, 0, null), null));
+        fixture.service.reconcileFourthChapterSkillProgress(player, false);
+        assertFalse(fixture.service.isFourthChapterUnlocked(account));
+        assertEquals(0, fixture.service.completedStepCount(account, fourth));
+
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_moss_shell", 1);
+
+        assertTrue(fixture.service.isFourthChapterUnlocked(account));
+        assertEquals(2, fixture.service.completedStepCount(account, fourth));
+        assertEquals("unlock_adventurer_cp_node", fixture.service.nextIncompleteStep(account, fourth).id());
+        fixture.service.reconcileFourthChapterSkillProgress(player, false);
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_moss_shell", 1);
+        verify(fixture.messages, times(1)).sendClickable(player.getBukkit(), PlayerMsgId.P_5179,
+            "/guide", "Fourth", "unlock_adventurer_cp_node");
+        assertTrue(savedKeys(fixture, account).containsAll(Set.of(
+            new GuideStepKey(fourth.id(), "unlock_meditation_node"), new GuideStepKey(fourth.id(), "unlock_pp_node")
+        )));
+    }
+
+    /** ノード条件と、習得済み個体を使う選択中プリセットのパッシブ枠をそれぞれ照合します。 */
+    @Test
+    void fourthChapterCountsOnlyPaidNodesAndMeditationInTheSelectedPassivePreset() {
+        var fixture = new Fixture();
+        var account = UUID.randomUUID();
+        var player = fixture.player(account);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth));
+        when(fixture.progressRepository.findByAccountId(account)).thenReturn(completedSteps(first, second, third));
+        var central = new UnlockedNode(skillTreeNode("1047", SkillTreePointType.PASSIVE_POINT, 0, null), null);
+        var freeCp = new UnlockedNode(skillTreeNode("free_cp", SkillTreePointType.CLASS_POINT, 0, "adventurer"), "adventurer");
+        var sharedCp = skillTreeNode("shared_cp", SkillTreePointType.CLASS_POINT, 1, null);
+        var meditation = UUID.randomUUID();
+        var presets = fixture.loadSecondChapterSkillState(account, "adventurer_meditation", meditation, List.of(
+            skillPreset(account, 1, 0, meditation.toString()),
+            new SkillBindPreset(null, account, 2, List.of(), List.of(meditation.toString()), true, true, 0),
+            new SkillBindPreset(null, account, 3, List.of(), List.of(UUID.randomUUID().toString()), true, true, 0)
+        ));
+        fixture.service.loadProgressAsync(account);
+        fixture.asyncTasks.getFirst().run();
+        assertTrue(fixture.service.isFourthChapterUnlocked(account));
+
+        fixture.service.recordCondition(player, GuideConditionType.SKILLTREE_PP_NODE_UNLOCKED, "1047");
+        for (UnlockedNode invalid : List.of(freeCp, new UnlockedNode(sharedCp, "knight"), new UnlockedNode(sharedCp, null))) {
+            fixture.service.recordSkillTreeNodeUnlock(player, invalid);
+        }
+        fixture.service.recordCondition(player, GuideConditionType.SKILL_BOUND, "adventurer_meditation");
+        fixture.service.reconcileFourthChapterSkillProgress(player, false);
+        when(presets.selectedPresetIndex(account)).thenReturn(3);
+        fixture.service.reconcileFourthChapterSkillProgress(player, false);
+        assertEquals(0, fixture.service.completedStepCount(account, fourth));
+
+        fixture.service.recordSkillTreeNodeUnlock(player, central);
+        assertEquals(1, fixture.service.completedStepCount(account, fourth));
+        fixture.service.recordSkillTreeNodeUnlock(player,
+            new UnlockedNode(skillTreeNode("paid_pp", SkillTreePointType.PASSIVE_POINT, 1, null), null));
+        fixture.service.recordSkillTreeNodeUnlock(player, new UnlockedNode(sharedCp, "adventurer"));
+        assertEquals(3, fixture.service.completedStepCount(account, fourth));
+        when(presets.selectedPresetIndex(account)).thenReturn(2);
+        when(presets.hasLoadedPresets(account)).thenReturn(false);
+        fixture.service.reconcileLoadedAccount(player, false);
+        assertEquals(3, fixture.service.completedStepCount(account, fourth));
+
+        when(presets.hasLoadedPresets(account)).thenReturn(true);
+        fixture.service.reconcileLoadedAccount(player, false);
+        assertTrue(fixture.service.isGuideCompleted(account, fourth));
+        when(presets.selectedPresetIndex(account)).thenReturn(1);
+        fixture.service.reconcileFourthChapterSkillProgress(player, false);
+        assertTrue(fixture.service.isGuideCompleted(account, fourth));
+    }
+
+    /** 全条件が既に揃っていれば第3章の後に第4章の完了だけを通知します。 */
+    @Test
+    void notifiesInstantFourthChapterCompletionOnce() {
+        verifyInstantFourthChapterCompletion(true);
+    }
+
+    @Test
+    void suppressesInstantFourthChapterNotificationWhenGuideDisplayIsOff() {
+        verifyInstantFourthChapterCompletion(false);
+    }
+
+    private void verifyInstantFourthChapterCompletion(boolean showGuide) {
+        var fixture = new Fixture();
+        var account = UUID.randomUUID();
+        var player = fixture.player(account);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth));
+        var saved = completedSteps(first, second, third);
+        saved.remove(new GuideStepKey(third.id(), "defeat_moss_shell"));
+        when(fixture.progressRepository.findByAccountId(account)).thenReturn(saved);
+        var tree = mock(SkillTreeService.class);
+        fixture.service.setSkillTreeService(tree);
+        when(tree.committedUnlockedNodes(player)).thenReturn(List.of(
+            new UnlockedNode(skillTreeNode("1047", SkillTreePointType.PASSIVE_POINT, 0, null), null),
+            new UnlockedNode(skillTreeNode("paid_pp", SkillTreePointType.PASSIVE_POINT, 1, null), null),
+            new UnlockedNode(skillTreeNode("shared_cp", SkillTreePointType.CLASS_POINT, 1, null), "adventurer")
+        ));
+        UUID meditation = UUID.randomUUID();
+        fixture.loadSecondChapterSkillState(account, "adventurer_meditation", meditation, List.of(
+            new SkillBindPreset(null, account, 1, List.of(), List.of(meditation.toString()), true, true, 0)
+        ));
+        List<AstPlayer> completedSounds = new ArrayList<>();
+        fixture.service.setSoundPlayers(ignored -> { }, completedSounds::add);
+        fixture.service.setGuideDisplayPolicy(ignored -> showGuide, ignored -> false);
+        fixture.service.loadProgressAsync(account);
+        fixture.asyncTasks.getFirst().run();
+
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_moss_shell", 1);
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_moss_shell", 1);
+        fixture.service.reconcileFourthChapterSkillProgress(player, false);
+
+        assertTrue(fixture.service.isGuideCompleted(account, fourth));
+        if (showGuide) {
+            var order = inOrder(fixture.messages);
+            order.verify(fixture.messages).send(player, PlayerMsgId.P_5180, "defeat_moss_shell");
+            order.verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Third");
+            order.verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Fourth");
+            order.verifyNoMoreInteractions();
+            assertEquals(List.of(player, player), completedSounds);
+        } else {
+            verifyNoInteractions(fixture.messages);
+            assertTrue(completedSounds.isEmpty());
+        }
     }
 
     /** 初回の解放で既に習得・登録済みの手順を補い、片方の報告で章を完了します。 */
@@ -1475,6 +1685,22 @@ class GuideServiceTest {
         ));
     }
 
+    /** 第4章の手順と条件を再現します。 */
+    private static GuideEntry fourthChapter() {
+        return new GuideEntry(3, GuideEntry.FOURTH_CHAPTER_ID, "beginner", 40, "Fourth", null, null, List.of(
+            tutorialStep("unlock_meditation_node", GuideConditionType.SKILLTREE_NODE_UNLOCKED, "1047"),
+            tutorialStep("unlock_pp_node", GuideConditionType.SKILLTREE_PP_NODE_UNLOCKED, null),
+            tutorialStep("unlock_adventurer_cp_node", GuideConditionType.SKILLTREE_CP_NODE_UNLOCKED, null),
+            tutorialStep("bind_meditation", GuideConditionType.SKILL_BOUND, "adventurer_meditation")
+        ));
+    }
+
+    /** 解放条件とポイント種別を切り替えられるノードを用意します。 */
+    private static SkillTreeNodeDefinition skillTreeNode(String id, SkillTreePointType type, int cost, String classId) {
+        return new SkillTreeNodeDefinition(id, id, Material.STONE, List.of(), type, cost,
+            new SkillTreeUnlockCondition(classId, 0), List.of());
+    }
+
     /** 指定した章を達成済みにするための保存キー一覧です。 */
     private static Set<GuideStepKey> completedSteps(GuideEntry... chapters) {
         Set<GuideStepKey> completed = new HashSet<>();
@@ -1512,6 +1738,7 @@ class GuideServiceTest {
         private final AstralRecord plugin = mock(AstralRecord.class);
         private final Server server = mock(Server.class);
         private final BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        private final GuideRepository guideRepository = mock(GuideRepository.class);
         private final GuideProgressRepository progressRepository = mock(GuideProgressRepository.class);
         private final InventoryService inventoryService;
         private final ItemService itemService = mock(ItemService.class);
@@ -1538,7 +1765,7 @@ class GuideServiceTest {
             }).when(scheduler).runTask(eq(plugin), any(Runnable.class));
             service = new GuideService(
                 plugin,
-                mock(GuideRepository.class),
+                guideRepository,
                 progressRepository,
                 itemService,
                 mock(PlayerClassService.class),

@@ -119,6 +119,31 @@ class SkillTreePointsTest {
         assertEquals(0, snapshot.availableClassPointsByClassId().get("starter"));
     }
 
+    /** 保存済み解放行のCP消費元を優先し、未記録の職業固定ノードだけ定義に従います。 */
+    @Test
+    void resolvesCommittedClassPointSourcesForSharedAndLegacyNodes() throws ReflectiveOperationException {
+        Fixture fixture = new Fixture("adventurer");
+        SkillTreeNodeDefinition shared = new SkillTreeNodeDefinition("1000", "共通", Material.PAPER, List.of(),
+                SkillTreePointType.CLASS_POINT, 1, List.of());
+        SkillTreeNodeDefinition fixed = new SkillTreeNodeDefinition("1001", "固定", Material.PAPER, List.of(),
+                SkillTreePointType.CLASS_POINT, 1, new SkillTreeUnlockCondition("adventurer", 0), List.of());
+        SkillTreeNodeDefinition unknownSource = new SkillTreeNodeDefinition("1002", "消費元不明", Material.PAPER, List.of(),
+                SkillTreePointType.CLASS_POINT, 1, List.of());
+        fixture.addNodes(shared, fixed, unknownSource);
+        doReturn(true).when(fixture.tree).isStateReady(fixture.player);
+        doReturn(new SkillTreePlayerState(fixture.accountId, List.of(
+                new SkillTreeUnlockedNode(shared.nodeId(), "knight"),
+                new SkillTreeUnlockedNode(fixed.nodeId(), null),
+                new SkillTreeUnlockedNode(unknownSource.nodeId(), null)
+        ))).when(fixture.tree).state(fixture.player);
+
+        assertEquals(List.of(
+                new SkillTreeService.UnlockedNode(shared, "knight"),
+                new SkillTreeService.UnlockedNode(fixed, "adventurer"),
+                new SkillTreeService.UnlockedNode(unknownSource, null)
+        ), fixture.tree.committedUnlockedNodes(fixture.player));
+    }
+
     /** 冒険者の保存済みレベル・消費元と、公開される CP を確認します。 */
     @Test
     void awardsTwoClassPointsPerAdventurerLevel() {

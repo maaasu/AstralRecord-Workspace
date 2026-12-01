@@ -28,10 +28,15 @@ import io.github.maaasu.astralRecord.feature.skill.service.LearnedSkillService;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillActionRingService;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillBindPresetService;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillService;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeNodeDefinition;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockCondition;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockedNode;
 import io.github.maaasu.astralRecord.feature.skilltree.service.SkillTreeService;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.feature.user.model.UserModel;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
@@ -75,6 +80,7 @@ class ProgressionPresetApplicationServiceTest {
             argThat(slots -> firstIds.get("ward").equals(slots.get(1))
                 && slots.stream().filter(Objects::nonNull).count() == 1));
         verify(fixture.actionRing, times(2)).prepareProgressionPresetSelection(fixture.player, false);
+        verify(fixture.guides, times(2)).refreshProgressionPresetGuides(fixture.player, List.of(), fixture.unlockedNodes);
     }
 
     @Test
@@ -86,10 +92,11 @@ class ProgressionPresetApplicationServiceTest {
         assertEquals(Map.of(), fixture.learnedIds());
         assertNull(fixture.learned.snapshotPlayerState(fixture.accountId));
         verify(fixture.inventory, never()).applyProgressionPresetEquipment(any(), anyMap(), anyList(), anyList(), any());
+        verify(fixture.guides, never()).refreshProgressionPresetGuides(any(), anyList(), anyList());
     }
 
     private static ProgressionPreset preset(List<SkillBinding> active) {
-        var checkpoint = new Checkpoint(1, 1, List.of(), List.of(new Equipment("MAIN_HAND", "item:sword", 0, List.of())),
+        var checkpoint = new Checkpoint(1, 1, List.of(1047), List.of(new Equipment("MAIN_HAND", "item:sword", 0, List.of())),
             List.of(new LearnedSkill("skill:basic", null), new LearnedSkill("skill:strike", null),
                 new LearnedSkill("skill:ward", null)),
             active, List.of(new SkillBinding(2, "skill:ward", null)), List.of(), List.of(), List.of());
@@ -102,6 +109,8 @@ class ProgressionPresetApplicationServiceTest {
         private final Player bukkit = mock(Player.class);
         private final InventoryService inventory = mock(InventoryService.class);
         private final SkillBindPresetService bindings = mock(SkillBindPresetService.class);
+        private final GuideService guides = mock(GuideService.class);
+        private final List<SkillTreeUnlockedNode> unlockedNodes = List.of(new SkillTreeUnlockedNode("1047", null));
         private final SkillActionRingService actionRing = mock(SkillActionRingService.class);
         private final LearnedSkillService learned = new LearnedSkillService(mock(Plugin.class),
             mock(LearnedSkillRepository.class), inventory);
@@ -114,7 +123,6 @@ class ProgressionPresetApplicationServiceTest {
             ItemService items = mock(ItemService.class);
             SkillService skills = mock(SkillService.class);
             SkillRegistry registry = mock(SkillRegistry.class);
-            GuideService guides = mock(GuideService.class);
             AccountModel account = mock(AccountModel.class);
             UserModel user = mock(UserModel.class);
             ItemModel sword = mock(ItemModel.class);
@@ -137,6 +145,11 @@ class ProgressionPresetApplicationServiceTest {
             when(accounts.setPlayerLevelCached(account, 1, userId))
                 .thenReturn(new AccountLevelSetResult(1, 1, 50, account));
             when(tree.isStateReady(player)).thenReturn(true);
+            when(tree.prepareProgressionPresetNodes(player, "fighter", 1, Map.of("fighter", 1), List.of(1047)))
+                .thenReturn(unlockedNodes);
+            when(tree.getNode("1047")).thenReturn(new SkillTreeNodeDefinition(
+                "1047", "1047", Material.CAMPFIRE, List.of(), SkillTreePointType.PASSIVE_POINT, 0,
+                new SkillTreeUnlockCondition(null, 0), List.of()));
             when(classes.progressionPresetClassLevels("fighter", 1)).thenReturn(Map.of("fighter", 1));
             when(classes.progressionPresetUsableSkills("fighter")).thenReturn(List.of("skill:strike", "skill:ward"));
             when(bindings.hasLoadedPresets(accountId)).thenReturn(true);
