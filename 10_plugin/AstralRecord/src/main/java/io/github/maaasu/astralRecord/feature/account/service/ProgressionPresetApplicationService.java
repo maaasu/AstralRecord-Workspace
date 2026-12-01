@@ -113,14 +113,14 @@ public final class ProgressionPresetApplicationService {
         if (guides == null) return Result.INVALID;
         if (!guides.isEmpty() && !guideService.isProgressLoaded(accountId)) return Result.UNAVAILABLE;
 
-        Result result;
+        ApplicationResult result;
         try {
             result = inventory.executeLocalPlayerMutation(accountId,
                 () -> applyLocked(player, preset.classId(), checkpoint, playerLevel, guides));
         } catch (InventorySaveCoordinator.ExternalOperationPendingException | GuideProgressUnavailableException pending) {
             return Result.UNAVAILABLE;
         }
-        if (result == Result.APPLIED) {
+        if (result.status() == Result.APPLIED) {
             try {
                 if (player.isBedrock()) actionRing.forgetBedrockHotbar(player.getBukkit());
                 player.getBukkit().closeInventory();
@@ -132,23 +132,24 @@ public final class ProgressionPresetApplicationService {
                 status.restoreAll(player, null);
                 actionRing.prepareProgressionPresetSelection(player,
                     checkpoint.skills().stream().anyMatch(entry -> entry.slot() == 1));
+                guideService.refreshProgressionPresetGuides(player, guides, result.unlockedNodes());
             } finally {
                 inventory.queueLocalPlayerSave(accountId);
             }
-            guideService.refreshProgressionPresetGuides(player, guides);
         }
-        return result;
+        return result.status();
     }
 
-    private Result applyLocked(
+    /** 保存lane内で確定したプリセットの結果と、今回置き換えた解放行を返します。 */
+    private ApplicationResult applyLocked(
         AstPlayer player, String classId, ProgressionPreset.Checkpoint checkpoint, int level, List<GuideEntry> guides
     ) {
         UUID accountId = player.getAccount().getUuid();
         Map<String, Integer> classLevels = classes.progressionPresetClassLevels(classId, checkpoint.classLevel());
-        if (classLevels == null) return Result.INVALID;
+        if (classLevels == null) return new ApplicationResult(Result.INVALID);
         List<SkillTreeUnlockedNode> nodes = tree.prepareProgressionPresetNodes(
             player, classId, level, classLevels, checkpoint.nodes());
-        if (nodes == null) return Result.INVALID;
+        if (nodes == null) return new ApplicationResult(Result.INVALID);
 
         Map<String, ProgressionPresetGear> gear = new LinkedHashMap<>();
         for (var entry : checkpoint.equipment()) {
@@ -169,7 +170,7 @@ public final class ProgressionPresetApplicationService {
                 try {
                     type = EquipmentType.valueOf(entry.slot());
                 } catch (IllegalArgumentException invalid) {
-                    return Result.INVALID;
+                    return new ApplicationResult(Result.INVALID);
                 }
                 matchingSlot = item != null && item.getEquipment() != null
                     && EquipmentType.fromItemEquipmentSlot(item.getEquipment().getSlot()) == type;
@@ -178,18 +179,18 @@ public final class ProgressionPresetApplicationService {
                 || !matchingSlot
                 || !EquipmentRequirementService.check(level, classId, checkpoint.classLevel(), item.getEquipment()).allowed()
                 || !ItemService.supportsInitialEquipmentEnhancement(item, entry.enhanceLevel())) {
-                return Result.INVALID;
+                return new ApplicationResult(Result.INVALID);
             }
             var enchantDefinition = item.getEquipment().getEnchant();
             if (entry.enchants().size() > (enchantDefinition == null ? 0 : enchantDefinition.getMaxSlots())) {
-                return Result.INVALID;
+                return new ApplicationResult(Result.INVALID);
             }
             List<PresetEquipmentEnchant> enchants = new ArrayList<>();
             for (var configured : entry.enchants()) {
                 var master = items.findEnchantMasterById(configured.enchantMasterId().substring("enchant:".length()));
                 var enchant = PresetEquipmentEnchant.resolve(master, item.getEquipment().getSlot(),
                     configured.effectId(), configured.value());
-                if (enchant == null) return Result.INVALID;
+                if (enchant == null) return new ApplicationResult(Result.INVALID);
                 enchants.add(enchant);
             }
             gear.put(entry.slot(), new ProgressionPresetGear(item, entry.enhanceLevel(), List.copyOf(enchants)));
@@ -198,7 +199,7 @@ public final class ProgressionPresetApplicationService {
         ProgressionPresetGear mainHand = gear.get("MAIN_HAND");
         if (mainHand == null || gear.containsKey("OFF_HAND")
             && mainHand.model().getEquipment().getHandType() == ItemEquipmentHandType.TWO) {
-            return Result.INVALID;
+            return new ApplicationResult(Result.INVALID);
         }
 
         Set<String> permitted = new LinkedHashSet<>();
@@ -211,15 +212,15 @@ public final class ProgressionPresetApplicationService {
             skillbook.model().getEquipment().getUsableSkills().forEach(skill -> permitted.add(skillId(skill)));
         }
         var loadout = prepareSkillLoadout(checkpoint, permitted, level);
-        if (loadout == null) return Result.INVALID;
+        if (loadout == null) return new ApplicationResult(Result.INVALID);
 
         return switch (inventory.applyProgressionPresetEquipment(player, gear, checkpoint.hotbar(),
             checkpoint.inventory(),
             () -> applyProgress(player, classId, classLevels, level, nodes, loadout, guides))) {
-            case APPLIED -> Result.APPLIED;
-            case UNAVAILABLE -> Result.UNAVAILABLE;
-            case INVALID -> Result.INVALID;
-            case BAG_FULL -> Result.BAG_FULL;
+            case APPLIED -> new ApplicationResult(Result.APPLIED, nodes);
+            case UNAVAILABLE -> new ApplicationResult(Result.UNAVAILABLE);
+            case INVALID -> new ApplicationResult(Result.INVALID);
+            case BAG_FULL -> new ApplicationResult(Result.BAG_FULL);
         };
     }
 
@@ -361,6 +362,17 @@ public final class ProgressionPresetApplicationService {
             slots.set(entry.slot() - 1, learnedInstanceIds.get(skillId(entry.skill())));
         }
         return slots;
+    }
+
+    /** プリセットの適用結果と、適用成功時にのみ保持する検証済み解放行です。 */
+    private record ApplicationResult(Result status, List<SkillTreeUnlockedNode> unlockedNodes) {
+        private ApplicationResult {
+            unlockedNodes = List.copyOf(unlockedNodes);
+        }
+
+        private ApplicationResult(Result status) {
+            this(status, List.of());
+        }
     }
 
     private record PreparedSkill(int level, List<ProgressionPresetSigil> sigils, boolean exactConfiguration) { }

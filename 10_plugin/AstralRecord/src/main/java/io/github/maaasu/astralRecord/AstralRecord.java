@@ -385,7 +385,6 @@ import io.github.maaasu.astralRecord.feature.skill.service.WizardBurnMeteorStrik
 import io.github.maaasu.astralRecord.feature.skill.service.SkillSigilOrbService;
 import io.github.maaasu.astralRecord.feature.skill.service.SpellStepSkillRuntimeService;
 import io.github.maaasu.astralRecord.feature.skilltree.event.SkillTreeEventHandler;
-import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreeNodeRepository;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreePlayerStateRepository;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreeStructureRepository;
@@ -1502,35 +1501,8 @@ public final class AstralRecord extends JavaPlugin {
         SkillTreeService skillTreeService,
         GuideService guideService
     ) {
-        skillTreeService.setNodeUnlockListener((player, nodeId) -> {
-            guideService.recordCondition(player, GuideConditionType.SKILLTREE_NODE_UNLOCKED, nodeId);
-            var node = skillTreeService.getNode(nodeId);
-            if (node == null) {
-                return;
-            }
-            if (node.pointCost() > 0) {
-                if (node.pointType() == SkillTreePointType.PASSIVE_POINT) {
-                    guideService.recordCondition(
-                        player,
-                        GuideConditionType.SKILLTREE_PP_NODE_UNLOCKED,
-                        nodeId
-                    );
-                } else if (node.pointType() == SkillTreePointType.CLASS_POINT) {
-                    guideService.recordCondition(
-                        player,
-                        GuideConditionType.SKILLTREE_CP_NODE_UNLOCKED,
-                        nodeId
-                    );
-                }
-            }
-            if (!node.skillEffects().isEmpty()) {
-                guideService.recordCondition(
-                    player,
-                    GuideConditionType.SKILLTREE_SKILL_NODE_UNLOCKED,
-                    nodeId
-                );
-            }
-        });
+        guideService.setSkillTreeService(skillTreeService);
+        skillTreeService.setNodeUnlockListener(guideService::recordSkillTreeNodeUnlock);
     }
 
     /**
@@ -4048,15 +4020,18 @@ public final class AstralRecord extends JavaPlugin {
         publications.add(() -> guideService.replaceEntrySnapshot(guideSnapshot));
         var previousHuntGuide = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
         var previousWeaponGuide = guideService.getById(GuideEntry.THIRD_CHAPTER_ID);
+        var previousSkillTreeGuide = guideService.getById(GuideEntry.FOURTH_CHAPTER_ID);
         if (guideSnapshot.stream().anyMatch(guide ->
             (GuideEntry.SECOND_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousHuntGuide))
-                || (GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousWeaponGuide)))) {
+                || (GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousWeaponGuide))
+                || (GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousSkillTreeGuide)))) {
             activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
                 .filter(player -> player.getBukkit().isOnline())
                 .forEach(player -> {
                     reconcileReloadedQuestGuideProgress(player);
                     guideService.reconcileSecondChapterSkillProgress(player, false);
                     guideService.reconcileThirdChapterEquipmentProgress(player);
+                    guideService.reconcileFourthChapterSkillProgress(player, false);
                     refreshQuestHud(player);
                 })));
         }

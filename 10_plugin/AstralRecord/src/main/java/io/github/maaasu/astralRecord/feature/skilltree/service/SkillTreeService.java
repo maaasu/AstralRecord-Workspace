@@ -374,7 +374,7 @@ public class SkillTreeService {
     private SkillTreeVisualizer visualizer;
     private @Nullable ParticleDisplayService particleDisplayService;
     private boolean playerStateSaveInProgress;
-    private BiConsumer<AstPlayer, String> nodeUnlockListener = (player, nodeId) -> { };
+    private BiConsumer<AstPlayer, UnlockedNode> nodeUnlockListener = (player, node) -> { };
     private volatile PlayerStateValidationSnapshot playerStateValidationSnapshot = PlayerStateValidationSnapshot.unavailable();
     private String rootNodeId = "";
     private volatile SkillTreePluginConfig publishedConfig = SkillTreePluginConfig.DEFAULT;
@@ -443,9 +443,9 @@ public class SkillTreeService {
     /**
      * ノード解放成功時の通知先を設定します。
      *
-     * @param nodeUnlockListener 解放者とノードIDを受け取る通知先
+     * @param nodeUnlockListener 解放者とCP消費元を解決した確定済みノードを受け取る通知先
      */
-    public void setNodeUnlockListener(@NotNull BiConsumer<AstPlayer, String> nodeUnlockListener) {
+    public void setNodeUnlockListener(@NotNull BiConsumer<AstPlayer, UnlockedNode> nodeUnlockListener) {
         this.nodeUnlockListener = nodeUnlockListener;
     }
 
@@ -2063,6 +2063,31 @@ public class SkillTreeService {
                 && !failedPlayerStateLoads.contains(accountId);
     }
 
+    /**
+     * 現在の定義で照合できる、保存済みの解放ノードを返します。主スレッドから呼び出してください。
+     * @param player 対象プレイヤー
+     * @return 解放済みノード。状態の読込または保存が完了していなければ空
+     */
+    public synchronized @NotNull List<UnlockedNode> committedUnlockedNodes(@NotNull AstPlayer player) {
+        UUID accountId = player.getAccount().getUuid();
+        if (!isStateReady(player) || dirtyPlayerStates.contains(accountId)) return List.of();
+        return resolveUnlockedNodes(state(player).unlockedNodes());
+    }
+
+    /**
+     * 確定済みの解放行を現在の定義と照合し、CP消費元を解決します。
+     * @param rows 保存済み状態、またはローカルで確定した進行プリセットの解放行
+     * @return 現在の定義が見つかった解放ノード
+     */
+    public synchronized @NotNull List<UnlockedNode> resolveUnlockedNodes(@NotNull List<SkillTreeUnlockedNode> rows) {
+        List<UnlockedNode> unlockedNodes = new ArrayList<>();
+        for (SkillTreeUnlockedNode row : rows) {
+            SkillTreeNodeDefinition node = nodesById.get(row.nodeId());
+            if (node != null) unlockedNodes.add(resolvedUnlockedNode(row, node));
+        }
+        return List.copyOf(unlockedNodes);
+    }
+
     private void loadStateAsync(@NotNull UUID accountId) {
         if (!loadingPlayerStates.add(accountId)) {
             return;
@@ -2435,6 +2460,16 @@ public class SkillTreeService {
                 : null;
     }
 
+    /** 解放行と定義から、ガイドが使用するCP消費元を含むスナップショットを作ります。 */
+    private @NotNull UnlockedNode resolvedUnlockedNode(
+            @Nullable SkillTreeUnlockedNode row,
+            @NotNull SkillTreeNodeDefinition node
+    ) {
+        String consumedClassId = node.pointType() == SkillTreePointType.CLASS_POINT
+                ? resolvedConsumedClassId(row, node) : null;
+        return new UnlockedNode(node, consumedClassId);
+    }
+
     private @NotNull String normalizeClassId(@NotNull String classId) {
         return classId.trim().toLowerCase(java.util.Locale.ROOT);
     }
@@ -2794,7 +2829,8 @@ public class SkillTreeService {
                     markDirty(boundState);
                     SkillTreeMutationCheckpoint committedCheckpoint = checkpoint;
                     return new InventorySaveCoordinator.CriticalMutation<>(
-                        new SkillTreeMutationResult(true, previousSkillIds),
+                        new SkillTreeMutationResult(true, previousSkillIds,
+                                resolvedUnlockedNode(boundState.unlockedNode(node.nodeId()), node)),
                         () -> restoreMutationCheckpoint(committedCheckpoint, inventoryBefore, persistence)
                     );
                 }
@@ -2838,7 +2874,7 @@ public class SkillTreeService {
                     SkillTreePlayerState state = state(astPlayer);
                     Set<String> previousSkillIds = derivedState(astPlayer, state).unlockedSkillIds();
                     checkpoint = captureMutationCheckpoint(accountId, state);
-                    List<SkillTreeNodeDefinition> unlockedNodes = new ArrayList<>();
+                    List<UnlockedNode> unlockedNodes = new ArrayList<>();
                     List<SkillTreeNodeDefinition> changedNodes = new ArrayList<>();
                     Set<String> requestedNodeIds = new LinkedHashSet<>();
                     for (SkillTreeRuntimeRepository.Change change : changes) {
@@ -2867,7 +2903,7 @@ public class SkillTreeService {
                             if (!applyNodeMutationLocked(persistence, accountId, state, node, action, source, change.selectedStatus())) {
                                 throw new IllegalStateException("Skill tree unlock failed.");
                             }
-                            unlockedNodes.add(node);
+                            unlockedNodes.add(resolvedUnlockedNode(state.unlockedNode(node.nodeId()), node));
                         } else if ("RELOCK".equals(action)) {
                             if (!canRelockNode(astPlayer, node)) {
                                 throw new IllegalStateException("Skill tree node cannot be relocked.");
@@ -2930,7 +2966,7 @@ public class SkillTreeService {
         refreshDerivedState(astPlayer, added, removed, !added.isEmpty() || !removed.isEmpty()
                 || batch.changedNodes().stream().anyMatch(SkillTreeNodeDefinition::hasStatusEffect));
         if (visualizer != null) visualizer.markViewerDirty(astPlayer.getBukkit().getUniqueId());
-        for (SkillTreeNodeDefinition node : batch.unlockedNodes()) nodeUnlockListener.accept(astPlayer, node.nodeId());
+        for (UnlockedNode node : batch.unlockedNodes()) nodeUnlockListener.accept(astPlayer, node);
     }
 
     /** Web claim の世代・現在地文脈を保存lane内でも再検証して再ロックします。 */
@@ -2972,7 +3008,7 @@ public class SkillTreeService {
                     markDirty(boundState);
                     SkillTreeMutationCheckpoint committedCheckpoint = checkpoint;
                     return new InventorySaveCoordinator.CriticalMutation<>(
-                        new SkillTreeMutationResult(true, previousSkillIds),
+                        new SkillTreeMutationResult(true, previousSkillIds, null),
                         () -> restoreMutationCheckpoint(committedCheckpoint, inventoryBefore, persistence)
                     );
                 }
@@ -3021,8 +3057,8 @@ public class SkillTreeService {
         DerivedPlayerState next = rebuildDerivedState(astPlayer, state);
         derivedPlayerStates.put(state.accountId(), next);
         markNodeStateChanged(astPlayer, node, mutation.previousSkillIds(), next.unlockedSkillIds());
-        if (notifyUnlockListener) {
-            nodeUnlockListener.accept(astPlayer, node.nodeId());
+        if (notifyUnlockListener && mutation.unlockedNode() != null) {
+            nodeUnlockListener.accept(astPlayer, mutation.unlockedNode());
         }
     }
 
@@ -4504,21 +4540,27 @@ public class SkillTreeService {
         private static final StatusBonusTotals ZERO = new StatusBonusTotals(0.0D, 0.0D);
     }
 
+    /** 解放済みノードの定義と、旧データの補完を含むCP消費元です。 */
+    public record UnlockedNode(@NotNull SkillTreeNodeDefinition definition, @Nullable String consumedClassId) {
+    }
+
     /** SQL ACK 後の派生状態反映に必要な、確定済みノード操作の結果です。 */
-    public record SkillTreeMutationResult(boolean changed, @NotNull Set<String> previousSkillIds) {
+    public record SkillTreeMutationResult(
+            boolean changed, @NotNull Set<String> previousSkillIds, @Nullable UnlockedNode unlockedNode
+    ) {
         public SkillTreeMutationResult {
             previousSkillIds = Set.copyOf(previousSkillIds);
         }
 
         private static @NotNull SkillTreeMutationResult rejected() {
-            return new SkillTreeMutationResult(false, Set.of());
+            return new SkillTreeMutationResult(false, Set.of(), null);
         }
     }
 
     /** 一回のWeb batchで確定した解放通知と、確定前の派生スキル集合です。 */
     private record BatchMutationResult(
             @NotNull Set<String> previousSkillIds,
-            @NotNull List<SkillTreeNodeDefinition> unlockedNodes,
+            @NotNull List<UnlockedNode> unlockedNodes,
             @NotNull List<SkillTreeNodeDefinition> changedNodes
     ) {
         private BatchMutationResult {
