@@ -24,7 +24,7 @@
   },
   "elements": [
     {
-      "name": "Woven cap",
+      "name": "Woven crown",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -32,21 +32,21 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.43,
-        30.45,
-        -4.48
+        -3.9,
+        31.18,
+        -3.76
       ],
       "to": [
-        4.43,
-        32.52,
-        4.43
+        3.9,
+        33.01,
+        3.72
       ],
       "autouv": 0,
-      "color": 7,
+      "color": 0,
       "origin": [
         0,
-        31.485,
-        -0.025000000000000355
+        32.095,
+        -0.02
       ],
       "faces": {
         "north": {
@@ -108,7 +108,7 @@
       "uuid": "54cb109b-ecff-5cdd-8106-01549e4bfd11"
     },
     {
-      "name": "Back shell",
+      "name": "Rounded crown ridge",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -116,74 +116,74 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.43,
-        25.05,
-        3.77
+        -2.61,
+        32.66,
+        -3.31
       ],
       "to": [
-        4.43,
-        30.48,
-        4.52
+        2.61,
+        33.55,
+        3.24
       ],
       "autouv": 0,
       "color": 4,
       "origin": [
         0,
-        27.765,
-        4.145
+        33.105,
+        -0.035
       ],
       "faces": {
         "north": {
           "uv": [
             21,
-            1,
+            11,
             29,
-            9
+            19
           ],
           "texture": 0
         },
         "east": {
           "uv": [
             31,
-            1,
+            11,
             39,
-            9
+            19
           ],
           "texture": 0
         },
         "south": {
           "uv": [
             31,
-            1,
+            11,
             39,
-            9
+            19
           ],
           "texture": 0
         },
         "west": {
           "uv": [
             21,
-            1,
+            11,
             29,
-            9
+            19
           ],
           "texture": 0
         },
         "up": {
           "uv": [
             21,
-            1,
+            11,
             29,
-            9
+            19
           ],
           "texture": 0
         },
         "down": {
           "uv": [
             31,
-            1,
+            11,
             39,
-            9
+            19
           ],
           "texture": 0
         }
@@ -192,7 +192,7 @@
       "uuid": "3dd7768d-01d2-58df-ad81-9c41f999d94b"
     },
     {
-      "name": "Nape binding",
+      "name": "Crown cover",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -200,74 +200,74 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.17,
-        24.88,
-        3.84
+        -4.37,
+        30.02,
+        -4.36
       ],
       "to": [
-        4.17,
-        25.5,
-        4.62
+        4.37,
+        31.72,
+        4.13
       ],
       "autouv": 0,
-      "color": 7,
+      "color": 0,
       "origin": [
         0,
-        25.189999999999998,
-        4.23
+        30.87,
+        -0.115
       ],
       "faces": {
         "north": {
           "uv": [
-            41,
-            11,
-            49,
-            19
+            1,
+            1,
+            9,
+            9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            51,
             11,
-            59,
-            19
+            1,
+            19,
+            9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            51,
             11,
-            59,
-            19
+            1,
+            19,
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            41,
-            11,
-            49,
-            19
+            1,
+            1,
+            9,
+            9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            41,
-            11,
-            49,
-            19
+            1,
+            1,
+            9,
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            51,
             11,
-            59,
-            19
+            1,
+            19,
+            9
           ],
           "texture": 0
         }
@@ -276,7 +276,7 @@
       "uuid": "edea4e93-5dcc-5b17-8289-55caf068dca2"
     },
     {
-      "name": "Forehead lining",
+      "name": "Moss pad beneath brow",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -284,21 +284,21 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.43,
-        29.2,
-        -4.55
+        -4.53,
+        29.23,
+        -4.68
       ],
       "to": [
-        4.43,
-        30.52,
-        -3.86
+        4.53,
+        30.5,
+        -3.8
       ],
       "autouv": 0,
-      "color": 9,
+      "color": 0,
       "origin": [
         0,
-        29.86,
-        -4.205
+        29.865,
+        -4.24
       ],
       "faces": {
         "north": {
@@ -360,7 +360,7 @@
       "uuid": "3997051b-1ca7-5bfa-81f6-7a259950aef1"
     },
     {
-      "name": "Keystone bone",
+      "name": "Back lining",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -368,78 +368,73 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -1.17,
-        29.66,
-        -4.87
+        -4.23,
+        25.7,
+        3.73
       ],
       "to": [
-        0.97,
-        31.33,
-        -4.46
+        4.23,
+        30.86,
+        4.39
       ],
       "autouv": 0,
-      "color": 4,
-      "rotation": [
-        0,
-        0,
-        -22.5
-      ],
+      "color": 1,
       "origin": [
-        -0.09999999999999998,
-        30.494999999999997,
-        -4.665
+        0,
+        28.28,
+        4.06
       ],
       "faces": {
         "north": {
           "uv": [
-            41,
+            21,
             1,
-            49,
+            29,
             9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            51,
+            31,
             1,
-            59,
+            39,
             9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            51,
+            31,
             1,
-            59,
+            39,
             9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            41,
+            21,
             1,
-            49,
+            29,
             9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            41,
+            21,
             1,
-            49,
+            29,
             9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            51,
+            31,
             1,
-            59,
+            39,
             9
           ],
           "texture": 0
@@ -449,7 +444,7 @@
       "uuid": "8a654478-36d2-5846-bfd9-583e0aa5c264"
     },
     {
-      "name": "Moss inset",
+      "name": "Raised back bone guard",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -457,79 +452,79 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -0.54,
-        30.27,
-        -4.96
+        -3.55,
+        27.42,
+        4.16
       ],
       "to": [
-        0.36,
-        30.99,
-        -4.69
+        3.55,
+        30.79,
+        5.04
       ],
       "autouv": 0,
-      "color": 5,
+      "color": 2,
       "rotation": [
+        22.5,
         0,
-        0,
-        -22.5
+        0
       ],
       "origin": [
-        -0.09000000000000002,
-        30.63,
-        -4.825
+        0,
+        29.105,
+        4.6
       ],
       "faces": {
         "north": {
           "uv": [
-            21,
-            11,
-            29,
-            19
+            41,
+            1,
+            49,
+            9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            31,
-            11,
-            39,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            31,
-            11,
-            39,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            21,
-            11,
-            29,
-            19
+            41,
+            1,
+            49,
+            9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            21,
-            11,
-            29,
-            19
+            41,
+            1,
+            49,
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            31,
-            11,
-            39,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         }
@@ -538,7 +533,7 @@
       "uuid": "714cda09-ec88-528d-b8f4-d39c71edd28e"
     },
     {
-      "name": "Occiput cross pin",
+      "name": "Curved nape plate",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -546,78 +541,78 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -2.35,
-        27.37,
-        4.52
+        -3.56,
+        25.58,
+        4.11
       ],
       "to": [
-        2.35,
-        27.76,
-        4.76
+        3.56,
+        27.32,
+        4.72
       ],
       "autouv": 0,
-      "color": 2,
+      "color": 3,
       "rotation": [
+        -22.5,
         0,
-        0,
-        22.5
+        0
       ],
       "origin": [
         0,
-        27.565,
-        4.64
+        26.45,
+        4.415
       ],
       "faces": {
         "north": {
           "uv": [
-            41,
+            1,
             11,
-            49,
+            9,
             19
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            51,
             11,
-            59,
+            11,
+            19,
             19
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            51,
             11,
-            59,
+            11,
+            19,
             19
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            41,
+            1,
             11,
-            49,
+            9,
             19
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            41,
+            1,
             11,
-            49,
+            9,
             19
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            51,
             11,
-            59,
+            11,
+            19,
             19
           ],
           "texture": 0
@@ -627,7 +622,7 @@
       "uuid": "f7e9e857-af43-5c0f-afc1-caf9cc3cecc7"
     },
     {
-      "name": "left temple cloth",
+      "name": "Back guard lash",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -635,74 +630,74 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.48,
-        26.3,
-        -3.97
+        -1.38,
+        26.78,
+        4.56
       ],
       "to": [
-        -3.73,
-        30.48,
-        3.96
+        1.38,
+        27.27,
+        5.18
       ],
       "autouv": 0,
-      "color": 9,
+      "color": 5,
       "origin": [
-        -4.105,
-        28.39,
-        -0.0050000000000001155
+        0,
+        27.025,
+        4.87
       ],
       "faces": {
         "north": {
           "uv": [
-            1,
-            1,
-            9,
-            9
+            41,
+            11,
+            49,
+            19
           ],
           "texture": 0
         },
         "east": {
           "uv": [
+            51,
             11,
-            1,
-            19,
-            9
+            59,
+            19
           ],
           "texture": 0
         },
         "south": {
           "uv": [
+            51,
             11,
-            1,
-            19,
-            9
+            59,
+            19
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            1,
-            1,
-            9,
-            9
+            41,
+            11,
+            49,
+            19
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            1,
-            1,
-            9,
-            9
+            41,
+            11,
+            49,
+            19
           ],
           "texture": 0
         },
         "down": {
           "uv": [
+            51,
             11,
-            1,
-            19,
-            9
+            59,
+            19
           ],
           "texture": 0
         }
@@ -711,7 +706,7 @@
       "uuid": "3c9d6cc3-20c5-5821-8f24-5410419a7e21"
     },
     {
-      "name": "left crown lamella",
+      "name": "Raised central brow wedge",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -719,26 +714,26 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -3.97,
-        29.45,
-        -4.85
+        -1.28,
+        29.41,
+        -5.41
       ],
       "to": [
-        -0.73,
-        30.86,
-        -4.45
+        1.28,
+        31.82,
+        -4.21
       ],
       "autouv": 0,
       "color": 2,
       "rotation": [
+        22.5,
         0,
-        0,
-        22.5
+        0
       ],
       "origin": [
-        -2.35,
-        30.155,
-        -4.65
+        0,
+        30.615,
+        -4.81
       ],
       "faces": {
         "north": {
@@ -800,7 +795,7 @@
       "uuid": "41c853e3-12dc-5dbd-b3c1-27b505e04118"
     },
     {
-      "name": "left cheek lamella",
+      "name": "Green inset on brow crest",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -808,78 +803,78 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.45,
-        25.74,
-        -4.75
+        -0.73,
+        30.66,
+        -5.62
       ],
       "to": [
-        -3.31,
-        28.89,
-        -4.38
+        0.73,
+        31.36,
+        -5.14
       ],
       "autouv": 0,
-      "color": 0,
+      "color": 4,
       "rotation": [
+        22.5,
         0,
-        0,
-        22.5
+        0
       ],
       "origin": [
-        -3.88,
-        27.314999999999998,
-        -4.5649999999999995
+        0,
+        31.01,
+        -5.38
       ],
       "faces": {
         "north": {
           "uv": [
-            1,
+            21,
             11,
-            9,
+            29,
             19
           ],
           "texture": 0
         },
         "east": {
           "uv": [
+            31,
             11,
-            11,
-            19,
+            39,
             19
           ],
           "texture": 0
         },
         "south": {
           "uv": [
+            31,
             11,
-            11,
-            19,
+            39,
             19
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            1,
+            21,
             11,
-            9,
+            29,
             19
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            1,
+            21,
             11,
-            9,
+            29,
             19
           ],
           "texture": 0
         },
         "down": {
           "uv": [
+            31,
             11,
-            11,
-            19,
+            39,
             19
           ],
           "texture": 0
@@ -889,7 +884,7 @@
       "uuid": "60a0af52-a477-5969-bc8e-d920b555f241"
     },
     {
-      "name": "left temple splint",
+      "name": "left temple lining",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -897,79 +892,74 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.82,
-        27,
-        -3.62
+        -4.49,
+        26.7,
+        -3.84
       ],
       "to": [
-        -4.41,
-        28.91,
-        1.77
+        -3.76,
+        30.88,
+        3.95
       ],
       "autouv": 0,
-      "color": 6,
-      "rotation": [
-        22.5,
-        0,
-        0
-      ],
+      "color": 0,
       "origin": [
-        -4.615,
-        27.955,
-        -0.925
+        -4.125,
+        28.79,
+        0.055
       ],
       "faces": {
         "north": {
           "uv": [
             1,
-            11,
+            1,
             9,
-            19
+            9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
             11,
-            11,
+            1,
             19,
-            19
+            9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
             11,
-            11,
+            1,
             19,
-            19
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
             1,
-            11,
+            1,
             9,
-            19
+            9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
             1,
-            11,
+            1,
             9,
-            19
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
             11,
-            11,
+            1,
             19,
-            19
+            9
           ],
           "texture": 0
         }
@@ -978,7 +968,7 @@
       "uuid": "9d656203-f382-5280-80b3-db9a5b042fc4"
     },
     {
-      "name": "left temple shaft pin",
+      "name": "left angled brow guard",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -986,74 +976,79 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.92,
-        27.36,
-        -3.11
+        -4.3,
+        29.45,
+        -5.32
       ],
       "to": [
-        -4.73,
-        27.88,
-        -1.34
+        -1.03,
+        30.77,
+        -4.35
       ],
       "autouv": 0,
-      "color": 5,
+      "color": 2,
+      "rotation": [
+        0,
+        0,
+        22.5
+      ],
       "origin": [
-        -4.825,
-        27.619999999999997,
-        -2.225
+        -2.665,
+        30.11,
+        -4.835
       ],
       "faces": {
         "north": {
           "uv": [
             41,
-            11,
+            1,
             49,
-            19
+            9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
             51,
-            11,
+            1,
             59,
-            19
+            9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
             51,
-            11,
+            1,
             59,
-            19
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
             41,
-            11,
+            1,
             49,
-            19
+            9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
             41,
-            11,
+            1,
             49,
-            19
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
             51,
-            11,
+            1,
             59,
-            19
+            9
           ],
           "texture": 0
         }
@@ -1062,7 +1057,7 @@
       "uuid": "9500d42e-e1a1-582d-b122-b90c4f289b7b"
     },
     {
-      "name": "left moss under plating",
+      "name": "left recess below brow",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -1070,73 +1065,78 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        -4.36,
-        32.18,
-        -3.86
+        -4.45,
+        29.21,
+        -4.97
       ],
       "to": [
-        -2.11,
-        32.65,
-        -0.99
+        -1.67,
+        29.78,
+        -4.2
       ],
       "autouv": 0,
-      "color": 2,
+      "color": 3,
+      "rotation": [
+        0,
+        0,
+        22.5
+      ],
       "origin": [
-        -3.2350000000000003,
-        32.415,
-        -2.425
+        -3.06,
+        29.495,
+        -4.585
       ],
       "faces": {
         "north": {
           "uv": [
-            21,
+            1,
             11,
-            29,
+            9,
             19
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            31,
             11,
-            39,
+            11,
+            19,
             19
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            31,
             11,
-            39,
+            11,
+            19,
             19
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            21,
+            1,
             11,
-            29,
+            9,
             19
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            21,
+            1,
             11,
-            29,
+            9,
             19
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            31,
             11,
-            39,
+            11,
+            19,
             19
           ],
           "texture": 0
@@ -1146,7 +1146,7 @@
       "uuid": "ede01155-065e-56c3-9be9-3bf7dbec26e7"
     },
     {
-      "name": "right temple cloth",
+      "name": "left temple bone side plate",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -1154,74 +1154,79 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        3.73,
-        26.3,
-        -3.97
+        -5.16,
+        27.72,
+        -3.45
       ],
       "to": [
-        4.48,
-        30.48,
-        3.96
+        -4.26,
+        30.93,
+        1.12
       ],
       "autouv": 0,
-      "color": 2,
+      "color": 3,
+      "rotation": [
+        -22.5,
+        0,
+        0
+      ],
       "origin": [
-        4.105,
-        28.39,
-        -0.0050000000000001155
+        -4.71,
+        29.325,
+        -1.165
       ],
       "faces": {
         "north": {
           "uv": [
             1,
-            1,
+            11,
             9,
-            9
+            19
           ],
           "texture": 0
         },
         "east": {
           "uv": [
             11,
-            1,
+            11,
             19,
-            9
+            19
           ],
           "texture": 0
         },
         "south": {
           "uv": [
             11,
-            1,
+            11,
             19,
-            9
+            19
           ],
           "texture": 0
         },
         "west": {
           "uv": [
             1,
-            1,
+            11,
             9,
-            9
+            19
           ],
           "texture": 0
         },
         "up": {
           "uv": [
             1,
-            1,
+            11,
             9,
-            9
+            19
           ],
           "texture": 0
         },
         "down": {
           "uv": [
             11,
-            1,
+            11,
             19,
-            9
+            19
           ],
           "texture": 0
         }
@@ -1230,7 +1235,7 @@
       "uuid": "4de7efaf-8892-5a55-a1ad-b047923ed4da"
     },
     {
-      "name": "right crown lamella",
+      "name": "left top bevel of temple shell",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -1238,26 +1243,26 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        0.73,
-        29.45,
-        -4.85
+        -4.84,
+        30.57,
+        -3.07
       ],
       "to": [
-        3.97,
-        30.86,
-        -4.45
+        -3.5,
+        31.52,
+        1.2
       ],
       "autouv": 0,
-      "color": 7,
+      "color": 2,
       "rotation": [
         0,
         0,
-        -22.5
+        22.5
       ],
       "origin": [
-        2.35,
-        30.155,
-        -4.65
+        -4.17,
+        31.045,
+        -0.935
       ],
       "faces": {
         "north": {
@@ -1319,7 +1324,7 @@
       "uuid": "b6cb3d03-a639-5e54-83f4-fd6cde98ff04"
     },
     {
-      "name": "right cheek lamella",
+      "name": "left wide cheek hinge",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -1327,79 +1332,79 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        3.31,
-        25.74,
-        -4.75
+        -4.96,
+        26.17,
+        -4.86
       ],
       "to": [
-        4.45,
-        28.89,
-        -4.38
+        -4.08,
+        29.1,
+        -3.7
       ],
       "autouv": 0,
-      "color": 5,
+      "color": 2,
       "rotation": [
         0,
         0,
-        -22.5
+        22.5
       ],
       "origin": [
-        3.88,
-        27.314999999999998,
-        -4.5649999999999995
+        -4.52,
+        27.635,
+        -4.28
       ],
       "faces": {
         "north": {
           "uv": [
+            41,
             1,
-            11,
-            9,
-            19
+            49,
+            9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            11,
-            11,
-            19,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            11,
-            11,
-            19,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
+            41,
             1,
-            11,
-            9,
-            19
+            49,
+            9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
+            41,
             1,
-            11,
-            9,
-            19
+            49,
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            11,
-            11,
-            19,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         }
@@ -1408,7 +1413,7 @@
       "uuid": "9add9be3-2beb-5f4e-ab33-2b6225bea627"
     },
     {
-      "name": "right temple splint",
+      "name": "left cheek hinge pin",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -1416,78 +1421,73 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        4.41,
-        27,
-        -3.62
+        -5.22,
+        27.88,
+        -4.37
       ],
       "to": [
-        4.82,
-        28.91,
-        1.77
+        -4.78,
+        28.41,
+        -3.47
       ],
       "autouv": 0,
-      "color": 3,
-      "rotation": [
-        -22.5,
-        0,
-        0
-      ],
+      "color": 5,
       "origin": [
-        4.615,
-        27.955,
-        -0.925
+        -5,
+        28.145,
+        -3.92
       ],
       "faces": {
         "north": {
           "uv": [
-            1,
+            41,
             11,
-            9,
+            49,
             19
           ],
           "texture": 0
         },
         "east": {
           "uv": [
+            51,
             11,
-            11,
-            19,
+            59,
             19
           ],
           "texture": 0
         },
         "south": {
           "uv": [
+            51,
             11,
-            11,
-            19,
+            59,
             19
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            1,
+            41,
             11,
-            9,
+            49,
             19
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            1,
+            41,
             11,
-            9,
+            49,
             19
           ],
           "texture": 0
         },
         "down": {
           "uv": [
+            51,
             11,
-            11,
-            19,
+            59,
             19
           ],
           "texture": 0
@@ -1497,7 +1497,7 @@
       "uuid": "a7116e4a-37cc-5ff5-b014-7a8a82cf248c"
     },
     {
-      "name": "right temple shaft pin",
+      "name": "right temple lining",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -1505,74 +1505,74 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        4.73,
-        27.36,
-        -3.11
+        3.76,
+        26.7,
+        -3.84
       ],
       "to": [
-        4.92,
-        27.88,
-        -1.34
+        4.49,
+        30.88,
+        3.95
       ],
       "autouv": 0,
-      "color": 8,
+      "color": 0,
       "origin": [
-        4.825,
-        27.619999999999997,
-        -2.225
+        4.125,
+        28.79,
+        0.055
       ],
       "faces": {
         "north": {
           "uv": [
-            41,
-            11,
-            49,
-            19
+            1,
+            1,
+            9,
+            9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            51,
             11,
-            59,
-            19
+            1,
+            19,
+            9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            51,
             11,
-            59,
-            19
+            1,
+            19,
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            41,
-            11,
-            49,
-            19
+            1,
+            1,
+            9,
+            9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            41,
-            11,
-            49,
-            19
+            1,
+            1,
+            9,
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            51,
             11,
-            59,
-            19
+            1,
+            19,
+            9
           ],
           "texture": 0
         }
@@ -1581,7 +1581,7 @@
       "uuid": "a5bcd519-9834-5646-8d50-ca16532a88d9"
     },
     {
-      "name": "right moss under plating",
+      "name": "right angled brow guard",
       "box_uv": false,
       "render_order": "default",
       "locked": false,
@@ -1589,80 +1589,525 @@
       "scope": 0,
       "allow_mirror_modeling": true,
       "from": [
-        2.11,
-        32.18,
-        -3.86
+        1.03,
+        29.45,
+        -5.32
       ],
       "to": [
-        4.36,
-        32.65,
-        -0.99
+        4.3,
+        30.77,
+        -4.35
       ],
       "autouv": 0,
-      "color": 0,
+      "color": 2,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
       "origin": [
-        3.2350000000000003,
-        32.415,
-        -2.425
+        2.665,
+        30.11,
+        -4.835
       ],
       "faces": {
         "north": {
           "uv": [
-            21,
-            11,
-            29,
-            19
+            41,
+            1,
+            49,
+            9
           ],
           "texture": 0
         },
         "east": {
           "uv": [
-            31,
-            11,
-            39,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         },
         "south": {
           "uv": [
-            31,
-            11,
-            39,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         },
         "west": {
           "uv": [
-            21,
-            11,
-            29,
-            19
+            41,
+            1,
+            49,
+            9
           ],
           "texture": 0
         },
         "up": {
           "uv": [
-            21,
-            11,
-            29,
-            19
+            41,
+            1,
+            49,
+            9
           ],
           "texture": 0
         },
         "down": {
           "uv": [
-            31,
-            11,
-            39,
-            19
+            51,
+            1,
+            59,
+            9
           ],
           "texture": 0
         }
       },
       "type": "cube",
       "uuid": "98314ae6-4222-55c6-b563-7296a19d3f12"
+    },
+    {
+      "name": "right recess below brow",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1.67,
+        29.21,
+        -4.97
+      ],
+      "to": [
+        4.45,
+        29.78,
+        -4.2
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        3.06,
+        29.495,
+        -4.585
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "01724110-8f47-5497-9e65-4efdcf4a1e34"
+    },
+    {
+      "name": "right temple bone side plate",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        4.26,
+        27.72,
+        -3.45
+      ],
+      "to": [
+        5.16,
+        30.93,
+        1.12
+      ],
+      "autouv": 0,
+      "color": 3,
+      "rotation": [
+        -22.5,
+        0,
+        0
+      ],
+      "origin": [
+        4.71,
+        29.325,
+        -1.165
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            1,
+            11,
+            9,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            11,
+            11,
+            19,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "8a2c0e45-589c-5833-91a1-d40be9a64601"
+    },
+    {
+      "name": "right top bevel of temple shell",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        3.5,
+        30.57,
+        -3.07
+      ],
+      "to": [
+        4.84,
+        31.52,
+        1.2
+      ],
+      "autouv": 0,
+      "color": 2,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        4.17,
+        31.045,
+        -0.935
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "008ab235-da1c-5aea-8ba1-ca42f3bc2734"
+    },
+    {
+      "name": "right wide cheek hinge",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        4.08,
+        26.17,
+        -4.86
+      ],
+      "to": [
+        4.96,
+        29.1,
+        -3.7
+      ],
+      "autouv": 0,
+      "color": 2,
+      "rotation": [
+        0,
+        0,
+        -22.5
+      ],
+      "origin": [
+        4.52,
+        27.635,
+        -4.28
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            1,
+            49,
+            9
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            1,
+            59,
+            9
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "c3f97f8f-22fb-5f80-bfc1-87c509ebb675"
+    },
+    {
+      "name": "right cheek hinge pin",
+      "box_uv": false,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        4.78,
+        27.88,
+        -4.37
+      ],
+      "to": [
+        5.22,
+        28.41,
+        -3.47
+      ],
+      "autouv": 0,
+      "color": 5,
+      "origin": [
+        5,
+        28.145,
+        -3.92
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            41,
+            11,
+            49,
+            19
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            51,
+            11,
+            59,
+            19
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "4ba2a1a0-cc56-558a-af14-3b0524396c6d"
     }
   ],
   "groups": [
@@ -1797,7 +2242,12 @@
                 "9add9be3-2beb-5f4e-ab33-2b6225bea627",
                 "a7116e4a-37cc-5ff5-b014-7a8a82cf248c",
                 "a5bcd519-9834-5646-8d50-ca16532a88d9",
-                "98314ae6-4222-55c6-b563-7296a19d3f12"
+                "98314ae6-4222-55c6-b563-7296a19d3f12",
+                "01724110-8f47-5497-9e65-4efdcf4a1e34",
+                "8a2c0e45-589c-5833-91a1-d40be9a64601",
+                "008ab235-da1c-5aea-8ba1-ca42f3bc2734",
+                "c3f97f8f-22fb-5f80-bfc1-87c509ebb675",
+                "4ba2a1a0-cc56-558a-af14-3b0524396c6d"
               ]
             }
           ]
