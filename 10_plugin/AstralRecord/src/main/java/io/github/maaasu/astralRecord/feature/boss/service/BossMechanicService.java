@@ -467,6 +467,26 @@ public final class BossMechanicService {
         }
     }
 
+    /**
+     * HPを削った一撃の被弾表示後、同じ同期処理内で墓守の閾値を照合します。
+     * 通常AIと進行中の予告が次に動く前に、儀式が移動・攻撃を引き継ぎます。
+     * @param boss 共通ダメージ処理でHPが実際に減少し、生存した個体
+     */
+    public void handleHealthReduced(@NotNull MobInstance boss) {
+        if (tickTask != null && MossZombiePackDisplay.BOSS_ID.equals(boss.template().id())) {
+            tickMorgrasRitual(boss, motionClockTicks);
+        }
+    }
+
+    private void tickMorgrasRitual(MobInstance boss, long tick) {
+        try {
+            morgrasRitual.tick(boss, tick);
+        } catch (RuntimeException exception) {
+            morgrasRitual.finish(boss.instanceId());
+            Logger.log(LogId.E_6516, exception, boss.instanceId());
+        }
+    }
+
     /** 定期処理、未発動の予兆、召喚個体を回収します。 */
     public void stop() {
         if (tickTask != null) {
@@ -546,12 +566,7 @@ public final class BossMechanicService {
                 Entity entity = mobService.entityController().getEntity(boss);
                 if (boss.currentHealth() > 0.0D && entity != null && entity.isValid() && !entity.isDead()) {
                     activeMossZombies.add(boss.instanceId());
-                    try {
-                        morgrasRitual.tick(boss, clockTicks);
-                    } catch (RuntimeException exception) {
-                        morgrasRitual.finish(boss.instanceId());
-                        Logger.log(LogId.E_6516, exception, boss.instanceId());
-                    }
+                    tickMorgrasRitual(boss, clockTicks);
                     try {
                         mossZombieDisplay.update(boss.instanceId(), entity, clockTicks);
                     } catch (RuntimeException exception) {

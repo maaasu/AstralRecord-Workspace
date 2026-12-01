@@ -55,16 +55,19 @@ class MorgrasSporeRitualTest {
         BossBar bar = mock(BossBar.class);
         try (var bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.createBossBar("", BarColor.GREEN, BarStyle.SOLID)).thenReturn(bar);
-            for (int tick = 0; tick < 180; tick += 5) ritual.tick(boss, tick);
+            // 被弾イベントは周期の間にも発生する。次の5tick更新を待たずに両方の攻撃経路を止める。
+            ritual.tick(boss, 2);
+            assertTrue(boss.scriptedAction());
             verify(mobs).setDamageImmune(boss, true);
+            for (int tick = 5; tick < 185; tick += 5) ritual.tick(boss, tick);
             verify(mobs, never()).setDamageImmune(boss, false);
-            ritual.tick(boss, 180);
+            ritual.tick(boss, 185);
             verify(mobs).setDamageImmune(boss, false);
             assertFalse(boss.scriptedAction());
             verify(bar).removeAll();
             assertEquals(0, ritual.healthFloor(boss));
             boss.currentHealth(1.0D);
-            ritual.tick(boss, 185);
+            ritual.tick(boss, 190);
             assertFalse(ritual.protectedNow(boss));
             verify(mobs, times(1)).setDamageImmune(boss, true);
         }
