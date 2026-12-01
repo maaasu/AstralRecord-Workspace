@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class DamageResultTest {
@@ -20,6 +21,15 @@ class DamageResultTest {
         DamageResult shield = DamageResult.shield(3.0D, true, calculated);
 
         assertSame(breakdown, shield.breakdown());
+    }
+
+    @Test
+    void spearNormalAttackAddsAtLeastOneQuarteredShieldBreakPerHit() {
+        assertEquals(4.0D, DamageService.calculateShieldDamage(30.0D, 100.0D, 1.0D, 1.0D, 20.0D, true));
+        assertEquals(4.0D, DamageService.calculateShieldDamage(30.0D, 100.0D, 4.0D, 1.0D, 20.0D, true));
+        assertEquals(4.25D, DamageService.calculateShieldDamage(30.0D, 100.0D, 5.0D, 1.0D, 20.0D, true));
+        assertEquals(0.5D, DamageService.calculateShieldDamage(30.0D, 100.0D, 5.0D, 1.0D, 0.5D, true));
+        assertEquals(8.0D, DamageService.calculateShieldDamage(30.0D, 100.0D, 5.0D, 1.0D, 20.0D, false));
     }
 
 }
