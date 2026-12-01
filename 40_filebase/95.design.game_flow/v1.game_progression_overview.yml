@@ -27,6 +27,12 @@ nodes:
     note: "簡素な武器＋1を用意し、モスシェルを1体倒して耐久値が減った武器を修理した状態。初ログインバンドルからテュールとシンドリのオーブを1個ずつ使う想定。"
     x: 1560
     y: 0
+  - id: chapter_4_clear
+    ref: game_flow:beginner_onboarding_chapter_4
+    label: "第4章クリア"
+    note: "中央のメディテーション、PPを使うノード、冒険者のCPを使うノードを解放し、メディテーションをパッシブスロットに設定した状態。未習得だった場合は原石を1個消費する。章の達成報酬はなし。"
+    x: 2080
+    y: 0
   - id: chapter_1_build
     ref: progression_preset:adventurer_chapter_1_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
@@ -41,6 +47,11 @@ nodes:
     ref: progression_preset:adventurer_chapter_3_clear
     note: "第2章クリア後にLv.1のモスシェルを1体倒した場合は、冒険者でプレイヤーLv.1・職業Lv.4。主手に簡素な武器＋1を装備し、第2章のアストラルエッジとメディテーションの設定を引き継ぐ。"
     x: 1560
+    y: -210
+  - id: chapter_4_build
+    ref: progression_preset:adventurer_chapter_4_clear
+    note: "冒険者。プレイヤーLv.1・職業Lv.4で、簡素な武器＋1を装備。第3章の想定ビルドですでに必要なPP・CPノードの解放とメディテーションの設定を済ませているため、所持品とスキル構成を引き継ぐ。"
+    x: 2080
     y: -210
 
   # 初期支給・初ログインメール
@@ -94,13 +105,22 @@ nodes:
     note: "アルネリア沿岸で昼夜を問わず出現する。"
     x: 1560
     y: 210
+
+  # 第4章で設定するスキル
+  - id: meditation
+    ref: skill:adventurer_meditation
+    note: "中央のノードを0 PPで解放し、未習得ならスキルマネージャーでスキルジェムの原石(無印)を1個使って習得する。パッシブスロットに設定すると、戦闘後に3秒間しゃがみ続けてMPとENGを回復できる。"
+    x: 2080
+    y: 210
 edges:
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_2_clear, fromPort: right, toPort: left }
   - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
+  - { from: chapter_3_clear, to: chapter_4_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
   - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
   - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
+  - { from: chapter_4_clear, to: chapter_4_build, fromPort: top, toPort: bottom }
 
   - { from: action, to: initial_login, fromPort: top, toPort: bottom }
   - { from: initial_login, to: menu_tool, fromPort: left, toPort: right }
@@ -119,3 +139,4 @@ edges:
   - { from: chapter_2_clear, to: chapter_2_boar_skewers, fromPort: bottom, toPort: top }
   - { from: chapter_2_build, to: astral_edge, fromPort: right, toPort: left, label: "設定済み" }
   - { from: chapter_3_clear, to: moss_shell, fromPort: bottom, toPort: top, label: "第3章で1体" }
+  - { from: chapter_4_clear, to: meditation, fromPort: bottom, toPort: top, label: "パッシブに設定" }

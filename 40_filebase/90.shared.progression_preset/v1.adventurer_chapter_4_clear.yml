@@ -1,0 +1,47 @@
+# design:
+#   motif: "冒険者 / スキルツリー"
+#   progression: 0
+# 第3章の昼ルートから、プレイヤーLv.1・冒険者Lv.4と簡素な武器＋1を引き継ぐ。
+# 第3章の構成でPP・冒険者CPノードの解放とメディテーションの習得・設定を済ませている。
+# 原石1個は第3章までの所持品に反映済み。第4章での追加の消費や入手はない。
+schemaVersion: 1
+type: PROGRESSION_PRESET
+id: adventurer_chapter_4_clear
+name: "冒険者 チャプター4クリア"
+classId: adventurer
+buildId: chapter_4_clear
+levels:
+  - level: 1
+    classLevel: 4
+    completedGuideIds:
+      - beginner_onboarding
+      - beginner_grassboar_hunt
+      - beginner_weapon_care
+      - beginner_skill_tree
+    nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1068, 1069, 1070, 1071, 1078, 2601, 2602, 2603, 2604, 2605, 2606, 2607, 2611, 2612, 2621]
+    equipment:
+      - {slot: MAIN_HAND, item: "item:20a00001", enhanceLevel: 1}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
+    skills:
+      - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
+    hotbar:
+      - {slot: 9, item: "item:20a00013"}
+    inventory:
+      - {item: "item:40a00003", amount: 4}
+      - {item: "item:40a00001", amount: 6}
+      - {item: "item:40a00002", amount: 5}
+      - {item: "item:40a00011", amount: 15}
+      - {item: "item:10a00019", amount: 4}
+      - {item: "item:10a00001", amount: 22}
+      - {item: "item:10a00002", amount: 4}
+      - {item: "item:10a00311", amount: 4}
+      - {item: "item:10a00020", amount: 1}
+      - {item: "item:30a00032", amount: 10}
+      - {item: "item:30a00035", amount: 10}
+      - {item: "item:30a00002", amount: 2}
+      - {item: "item:30a00003", amount: 1}
+      - {item: "item:30a00005", amount: 2}

@@ -1,0 +1,64 @@
+# design:
+#   motif: "進行設計 / スキルツリー"
+#   progression: 0
+schemaVersion: 1
+type: GAME_FLOW
+id: beginner_onboarding_chapter_4
+name: "第4章 スキルツリーで冒険者を育てよう"
+icon: CAMPFIRE
+description: "第3章クリア後に解放する。矢印はガイドの案内順。解放済みノードと使用中のプリセットに設定済みのメディテーションを照合し、該当する手順を補完する。"
+nodes:
+  - id: chapter_3_clear
+    ref: game_flow:beginner_onboarding_chapter_3
+    label: "第3章クリア"
+    x: 0
+    y: 0
+  - id: open_chapter_4
+    role: action
+    icon: BOOK
+    label: "第4章を解放"
+    x: 232
+    y: 0
+  - id: unlock_meditation_node
+    ref: skill:adventurer_meditation
+    label: "中央のメディテーションを解放"
+    note: "星の拠点から /skilltree で移動し、中央のノードに視点を合わせる。Java版は左クリック、統合版は「攻撃」操作で解放する。必要なポイントは0 PP。"
+    x: 464
+    y: 0
+  - id: unlock_pp_node
+    role: action
+    label: "PPを使うノードを1つ解放"
+    note: "中央から、たとえばパワー（0 PP）を経由して、その先のパワー／タフネス（1 PP）を解放できる。選択画面が出たら伸ばしたい能力値を選ぶ。初期5 PP、プレイヤーレベルが1上がるごとに1 PP増える。"
+    x: 696
+    y: 0
+  - id: unlock_adventurer_cp_node
+    role: action
+    label: "冒険者のCPノードを1つ解放"
+    note: "中央と直結する冒険者のマインド（1 CP）など、解放済みノードと線でつながるノードを解放する。冒険者の初期値は4 CP、冒険者レベルが1上がるごとに2 CP増える。"
+    x: 696
+    y: 172
+  - id: bind_meditation
+    role: action
+    label: "メディテーションをパッシブに設定"
+    note: "/skilltree back で星の拠点に戻る。スキルマネージャーで原石1個を使ってメディテーションを習得し、パッシブスロットに設定する。戦闘後に3秒間しゃがみ続けるとMPとENGの回復が始まる。"
+    x: 464
+    y: 172
+  - id: chapter_4_clear
+    ref: guide:beginner_skill_tree
+    label: "第4章クリア"
+    note: "メディテーションのノード、PP消費ノード、冒険者のCP消費ノードの解放と、メディテーションのパッシブ設定でクリアする。"
+    x: 232
+    y: 172
+  - id: skill_gem_raw
+    ref: item:10a00019
+    note: "初ログインバンドルに入っている。メディテーションの初回習得に1個使う。"
+    x: 464
+    y: 344
+edges:
+  - { from: chapter_3_clear, to: open_chapter_4, fromPort: right, toPort: left }
+  - { from: open_chapter_4, to: unlock_meditation_node, fromPort: right, toPort: left }
+  - { from: unlock_meditation_node, to: unlock_pp_node, fromPort: right, toPort: left }
+  - { from: unlock_pp_node, to: unlock_adventurer_cp_node, fromPort: bottom, toPort: top }
+  - { from: unlock_adventurer_cp_node, to: bind_meditation, fromPort: left, toPort: right }
+  - { from: bind_meditation, to: chapter_4_clear, fromPort: left, toPort: right }
+  - { from: skill_gem_raw, to: bind_meditation, fromPort: top, toPort: bottom, label: "未習得なら1個使う" }

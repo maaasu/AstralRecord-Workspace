@@ -1,0 +1,55 @@
+# design:
+#   motif: "冒険者 / スキルツリー"
+#   progression: 3
+schemaVersion: 3
+id: beginner_skill_tree
+category: beginner
+displayOrder: 40
+title: "スキルツリーで冒険者を育てよう"
+iconMaterial: CAMPFIRE
+summary: "&7スキルツリーで能力値を伸ばし、メディテーションを設定する。"
+steps:
+  - id: unlock_meditation_node
+    text: "&fスキルツリーのメディテーションを解放する"
+    details:
+      - "&7星の拠点で&e/skilltree&7を入力して、スキルツリーへ移動する。"
+      - "&7中央の&eメディテーション&7に視点を合わせて攻撃操作で解放する。"
+      - "&7Java版は左クリック、統合版は「攻撃」操作で解放する。"
+      - "&7メディテーションの解放に必要なポイントは&e0 PP&7。"
+    condition:
+      type: SKILLTREE_NODE_UNLOCKED
+      targetId: "1047"
+  - id: unlock_pp_node
+    text: "&fPPを使ってスキルツリーのノードを1つ解放する"
+    details:
+      - "&7解放済みのノードと線でつながる、PPを消費するノードを1つ解放する。"
+      - "&7中央から進むときは、まず&e0 PP&7のノードを1つ解放する。"
+      - "&7たとえば&eパワー&7（0 PP）の先に&eパワー／タフネス&7（1 PP）がある。"
+      - "&7選択画面が出たら、伸ばしたい能力値を選ぶ。"
+      - "&7最初から&e5 PP&7を持ち、プレイヤーレベルが1上がるごとに&e1 PP&7増える。"
+    condition:
+      type: SKILLTREE_PP_NODE_UNLOCKED
+  - id: unlock_adventurer_cp_node
+    text: "&f冒険者のCPを使ってスキルツリーのノードを1つ解放する"
+    details:
+      - "&7解放済みのノードと線でつながる、冒険者のCPノードを1つ解放する。"
+      - "&7中央のメディテーションから、冒険者の&eマインド&7（1 CP）などにつながっている。"
+      - "&7冒険者は最初から&e4 CP&7を持ち、冒険者レベルが1上がるごとに&e2 CP&7増える。"
+    condition:
+      type: SKILLTREE_CP_NODE_UNLOCKED
+  - id: bind_meditation
+    text: "&fメディテーションをパッシブスロットに設定する"
+    details:
+      - "&7スキルツリーから&e/skilltree back&7を入力して星の拠点に戻る。"
+      - "&7スキルマネージャーで&eメディテーション&7をクリックして習得する。"
+      - "&7習得には&e{item:10a00019}&71個を使う。"
+      - "&7習得したメディテーションをクリックして「パッシブスロット」に設定する。"
+      - "&7メディテーションをすでに設定していれば達成済みになる。"
+      - "&7戦闘後に&e3秒間&7しゃがみ続けると、MPとENGの回復が始まる。"
+    action:
+      type: OPEN_MENU
+      menuId: skill_bind
+      description: "&dクリックでスキルマネージャーを開く。"
+    condition:
+      type: SKILL_BOUND
+      targetId: adventurer_meditation
