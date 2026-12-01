@@ -1,22 +1,14 @@
 @page
 @model MyPageModel
+@using System.Text.Json
 @{
     ViewData["Title"] = "マイページ";
     ViewData["OwnProfile"] = true;
-    ViewData["InlineSkillTreeEditorState"] = Model.SkillTreeEditorState;
-    ViewData["InlineSkillTree"] = Model.EditableSkillTree;
     var profile = Model.Profile;
     var account = profile?.CurrentAccount;
-    var actions = new (string Page, string Icon, string Label)[]
-    {
-        ("/Mail/Index", "book", "メールと報酬"),
-        ("/Market/Index", "emerald", "マーケット"),
-        ("/Bestiary/Index", "spyglass", "自分の討伐モブ図鑑"),
-        ("/Players/Index", "target", "プレイヤー一覧"),
-        ("/AstraldShop/Index", "nether_star", "有償アストラルドショップ"),
-        ("/Donations/Index", "heart_of_the_sea", "寄付とDiscord連携"),
-        ("/LoginSettings", "recovery_compass", "ログイン設定")
-    };
+    ViewData["PlayerHubSkillTreeAccount"] = account?.AccountId;
+    ViewData["PlayerHubSkillTreePoints"] = Model.SkillTreeEditorState is { ValueKind: JsonValueKind.Object } state
+        && state.TryGetProperty("points", out var points) ? points : (JsonElement?)null;
 }
 <section class="ar-portal ar-mypage">
     <div class="container">
@@ -32,37 +24,16 @@
             ViewData["ProfileSection"] = "overview";
             <partial name="_PlayerProfile" model="profile" />
         }
-
-        <nav class="ar-quick-actions" aria-label="プレイヤー機能">
-            @if (account is not null)
-            {
-                <a asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId" class="ar-quick-action ar-quick-action--primary ar-block" data-mypage-tree-link>
-                    <span class="ar-slot"><img src="~/images/minecraft/enchanted_book.png" alt="" /></span>
-                    <span>スキルツリーを編集</span>
-                </a>
-            }
-            @foreach (var action in actions)
-            {
-                if (profile is null && action.Page == "/Bestiary/Index") { continue; }
-                <a asp-page="@action.Page" class="ar-quick-action ar-block">
-                    <span class="ar-slot"><img src="@Url.Content($"~/images/minecraft/{action.Icon}.png")" alt="" /></span>
-                    <span>@action.Label</span>
-                </a>
-            }
-        </nav>
+        @if (account is null)
+        {
+            <section class="ar-panel ar-panel-block ar-tree-entry" id="skilltree">
+                <h2>スキルツリー</h2>
+                <p>@(profile is null ? "アカウント情報を取得すると、スキルツリーを開けます。" : "ゲーム内でアカウントを選択すると、スキルツリーを開けます。")</p>
+            </section>
+        }
 
         @if (profile is not null)
         {
-            <nav class="ar-profile-nav" aria-label="マイページ内の移動" data-profile-nav>
-                <a href="#overview" aria-current="location">概要</a>
-                @if (account is not null)
-                {
-                    <a href="#skilltree">スキルツリー</a>
-                    <a href="#classes">クラス</a>
-                    <a href="#benefits">特典</a>
-                }
-                <a href="#visibility">公開設定</a>
-            </nav>
             @if (account is not null)
             {
                 ViewData["ProfileSection"] = "progress";
@@ -98,4 +69,3 @@
         }
     </div>
 </section>
-@section Scripts { <script type="module" src="~/js/skilltree-editor.js" asp-append-version="true"></script> }

@@ -5,9 +5,6 @@
     var section = ViewData["ProfileSection"] as string;
     var account = Model.CurrentAccount;
     var gold = account?.Gold.ToString("N0");
-    var inlineTree = ViewData["InlineSkillTree"] as AstralRecordWeb.Models.WebSkillTreeProfileResponse;
-    var inlineState = ViewData["InlineSkillTreeEditorState"] as JsonElement?;
-    var hasInlineEditor = ownProfile && inlineTree is not null && inlineState.HasValue;
 }
 @if (section is null or "overview")
 {
@@ -69,18 +66,39 @@
     <section id="skilltree" aria-label="スキルツリー">
         @if (ownProfile)
         {
-            <div class="ar-panel ar-panel-block ar-tree-entry @(hasInlineEditor ? "ar-tree-mobile-entry" : "")">
+            var savedClassPoints = account.SkillTreeClassPoints.FirstOrDefault(p => string.Equals(p.ClassId, account.ClassId, StringComparison.OrdinalIgnoreCase));
+            int? pp = null;
+            int? cp = savedClassPoints is null ? null : savedClassPoints.EarnedCp - savedClassPoints.SpentCp;
+            if (ViewData["PlayerHubSkillTreePoints"] is JsonElement { ValueKind: JsonValueKind.Object } points)
+            {
+                if (points.TryGetProperty("pp", out var playerPoints) && playerPoints.ValueKind == JsonValueKind.Number && playerPoints.TryGetInt32(out var value))
+                    pp = value;
+                if (points.TryGetProperty("classes", out var classes) && classes.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var entry in classes.EnumerateArray())
+                    {
+                        if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("classId", out var classId)
+                            && classId.ValueKind == JsonValueKind.String && string.Equals(classId.GetString(), account.ClassId, StringComparison.OrdinalIgnoreCase)
+                            && entry.TryGetProperty("availableCp", out var classPoints) && classPoints.ValueKind == JsonValueKind.Number
+                            && classPoints.TryGetInt32(out var availableCp))
+                        {
+                            cp = availableCp;
+                            break;
+                        }
+                    }
+                }
+            }
+            <div class="ar-panel ar-panel-block ar-tree-entry">
                 <h2>スキルツリー</h2>
-                <a class="ar-btn-gilded" asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId">スキルツリーを編集する</a>
-            </div>
-        }
-        @if (hasInlineEditor)
-        {
-            ViewData["SkillTreeEditor"] = true;
-            <div class="ar-tree-inline-editor" data-skilltree-editor data-account-id="@account.AccountId" data-editor-endpoint="@Url.Page("/SkillTree/Index", new { accountId = account.AccountId })">
-                @Html.AntiForgeryToken()
-                <script type="application/json" data-editor-state>@Html.Raw(JsonSerializer.Serialize(inlineState!.Value))</script>
-                <partial name="_SkillTreeViewer" model="inlineTree!" />
+                <p>ノードの解放状況を確認し、変更案をまとめて送信できます。</p>
+                @if (pp.HasValue || cp.HasValue)
+                {
+                    <dl class="ar-tree-entry-points">
+                        @if (pp.HasValue) { <div><dt>所持PP</dt><dd>@pp.Value.ToString("N0")</dd></div> }
+                        @if (cp.HasValue) { <div><dt>@account.ClassName の所持CP</dt><dd>@cp.Value.ToString("N0")</dd></div> }
+                    </dl>
+                }
+                <a class="ar-btn-gilded" asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId" data-player-hub-link>スキルツリーを開く</a>
             </div>
         }
         else

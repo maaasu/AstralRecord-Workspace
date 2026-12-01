@@ -149,8 +149,8 @@ public sealed class PlayerProfileTests
         Assert.Contains("剣士", body);
         Assert.Contains("権限レベル", body);
         Assert.Contains("プロフィールを公開する", body);
-        Assert.Contains("閲覧専用", body);
-        Assert.Contains("data-tree-json", body);
+        Assert.Contains("スキルツリーを開く", body);
+        Assert.DoesNotContain("data-tree-json", body);
         Assert.Contains("/css/player.", body);
         Assert.DoesNotContain("/css/admin.", body);
         Assert.DoesNotContain("stale-account-name", body);

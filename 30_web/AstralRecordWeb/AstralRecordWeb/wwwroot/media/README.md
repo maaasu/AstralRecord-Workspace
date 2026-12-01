@@ -20,6 +20,13 @@
 
 元の高解像度動画や加工ツールはリポジトリに含めない。配信時は同一オリジンの上記MP4だけを使用し、外部サイトへ動画の再生リクエストを送らない。
 
+`home-snow-1920.webm` / `home-snow-1280.mp4` / `home-snow-854.mp4` / `home-snow-poster-1280.webp` / `home-snow-poster-640.webp`
+
+- 元作品: [Game, Play, Snow](https://pixabay.com/videos/game-play-snow-mountain-winter-168653/)、Pixabay、作者 Qkild。2026-12-02 取得。
+- 利用条件: [Pixabay Content License](https://pixabay.com/service/license-summary/)。クレジット表記不要。
+- 加工: 元映像の 2〜32 秒を切り出し、終端 2 秒を先頭へクロスフェードして 30 秒の無音ループにした。幅 1920 は VP9 WebM、幅 1280 と 854 は H.264 MP4。
+- ホーム最上部の背景で使用する。
+
 `hero-town-1920.webm` / `hero-town-1280.mp4` / `hero-town-854.mp4` / `hero-town-poster-1280.webp` / `hero-town-poster-640.webp`
 
 - 元作品: 運営が Astral Record のサーバー内で影MODを使って撮影した「街から草原へ」の移動映像（運営提供の 17.1 秒ループ素材）。

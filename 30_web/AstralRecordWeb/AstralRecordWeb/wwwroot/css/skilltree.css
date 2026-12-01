@@ -390,19 +390,150 @@
 .ar-tree-confirm-actions { display: flex; justify-content: flex-end; gap: .45rem; flex-wrap: wrap; }
 
 /* Full screen. */
+.ar-tree-fullscreen-toolbar { display: none; }
+.ar-tree-display-options { display: flex; align-items: center; gap: .35rem; }
+.ar-tree-display-home .ar-tree-display-options { position: absolute; top: .65rem; right: .65rem; z-index: 3; }
+.ar-tree-sanctum [data-tree-expand] {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: var(--tree-selection);
+    border-color: var(--tree-gold);
+    color: var(--tree-gold);
+}
+.ar-tree-sanctum [data-tree-expand]:not(:disabled):hover { border-color: var(--tree-gold); }
+[data-tree-expand][aria-pressed="true"] .ar-tree-expand-icon,
+[data-tree-expand][aria-pressed="false"] .ar-tree-collapse-icon { display: none; }
 .ar-tree-expanded { overflow: hidden; }
 .ar-player.ar-tree-expanded .ar-portal:has(.ar-tree-sanctum.is-expanded) { isolation: auto; }
 .ar-tree-expanded > :is(.ar-navbar, .ar-footer, .ar-skip-link) { visibility: hidden; }
-.ar-tree-sanctum.is-expanded { position: fixed; background: var(--tree-bg); inset: 0; z-index: 1100; height: 100dvh; display: flex; flex-direction: column; margin: 0; padding: .6rem; border: 0; border-radius: 0; overflow: hidden; }
-.is-expanded .ar-tree-heading { flex-shrink: 0; margin: 0 0 .45rem; }
-.is-expanded .ar-tree-title { font-size: 1.15rem; }
-.is-expanded :is(.ar-tree-mode-description, .ar-tree-accessible) { display: none; }
+.ar-tree-sanctum.is-expanded {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: var(--tree-bg);
+    --tree-floating-panel: clamp(300px, 28vw, 360px);
+}
+.is-expanded .ar-tree-heading {
+    position: relative;
+    z-index: 7;
+    display: flex;
+    gap: .4rem .75rem;
+    margin: 0;
+    padding: .4rem .65rem;
+    background: var(--tree-panel);
+    border-bottom: 1px solid var(--tree-line-strong);
+}
+.ar-tree-sanctum.is-expanded .ar-tree-back { display: none; }
+.is-expanded :is(.ar-tree-mode-description, .ar-tree-heading-account, .ar-tree-mode-badge,
+                 .ar-tree-map-footer, .ar-tree-accessible, .ar-tree-scope-chip, .ar-tree-detail-resize) { display: none; }
+.is-expanded .ar-tree-account-state { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.is-expanded .ar-tree-point-card { min-width: 0; gap: .35rem; padding: .25rem .45rem; }
+.is-expanded .ar-tree-point-card > span { font-size: .8125rem; }
+.is-expanded .ar-tree-fullscreen-toolbar { display: flex; align-items: center; gap: .35rem; flex: 1 1 34rem; min-width: 0; }
+.is-expanded [data-tree-toolbar-classes] { flex: 1 1 0; min-width: 0; }
+.is-expanded [data-tree-toolbar-search] { flex: 0 1 18rem; min-width: 9rem; }
+.is-expanded .ar-tree-class-switch > :is(h3, p), .is-expanded .ar-tree-search > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.is-expanded .ar-tree-class-list { display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: thin; }
+.is-expanded .ar-tree-class-list button {
+    flex: none;
+    width: auto;
+    border: 1px solid var(--tree-line);
+    white-space: nowrap;
+}
+.is-expanded .ar-tree-class-list :is(.ar-tree-class-count, .ar-tree-class-bar) { display: none; }
 .is-expanded [data-skilltree-viewer] { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.is-expanded .ar-tree-layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
-.is-expanded .ar-tree-stage { display: flex; flex-direction: column; }
+.ar-tree-sanctum.is-expanded .ar-tree-layout {
+    flex: 1;
+    min-height: 0;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    border: 0;
+    border-radius: 0;
+}
+.is-expanded .ar-tree-map-shell { display: contents; }
+.is-expanded .ar-tree-stage { grid-area: 1 / 1; display: flex; flex-direction: column; }
 .is-expanded .ar-tree-viewport { flex: 1; height: auto; }
-.is-expanded :is(.ar-tree-detail, .ar-tree-rail) { max-height: 100%; }
-.is-expanded .ar-tree-map-footer { flex-shrink: 0; }
+.is-expanded .ar-tree-mapbar { grid-area: 2 / 1; border: 0; border-top: 1px solid var(--tree-line-strong); }
+.is-expanded .ar-tree-tray { justify-content: space-between; }
+.is-expanded .ar-tree-mapbar:not(:has(.ar-tree-tray)) { display: none; }
+.is-expanded :is(.ar-tree-detail, .ar-tree-rail) {
+    grid-area: 1 / 1;
+    z-index: 4;
+    width: var(--tree-floating-panel);
+    max-height: none;
+    min-height: 0;
+    margin: .65rem;
+    padding: 1rem;
+    overflow: auto;
+    border: 1px solid var(--tree-line-strong);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--tree-panel) 90%, transparent);
+    backdrop-filter: blur(8px);
+    box-shadow: var(--tree-popover-shadow);
+}
+.is-expanded .ar-tree-rail { justify-self: start; }
+.is-expanded .ar-tree-detail { justify-self: end; }
+.is-expanded [data-skilltree-viewer]:not(.is-detail-hidden) :is(.ar-tree-controls, .ar-tree-minimap) {
+    right: calc(var(--tree-floating-panel) + 1.25rem);
+}
+
+/* Keep the progress indicator inside the editor, including in native fullscreen. */
+.ar-tree-submission {
+    position: absolute;
+    z-index: 1200;
+    inset: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    justify-items: center;
+    padding: 1rem;
+    background: #090b12b8;
+}
+.ar-tree-submission-panel {
+    position: sticky;
+    top: max(5rem, calc(50dvh - 5rem));
+    align-self: start;
+    display: grid;
+    justify-items: center;
+    gap: .55rem;
+    min-width: min(17rem, 100%);
+    padding: 1.25rem 1.5rem;
+    clip-path: var(--ar-cut);
+    border: 1px solid var(--tree-gold-dark);
+    color: var(--tree-text);
+    background: var(--tree-panel);
+    box-shadow: var(--ar-stone-bevel);
+}
+.ar-tree-submission-panel strong { color: var(--tree-gold); font-size: 1.125rem; }
+.ar-tree-submission-spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--tree-line-strong);
+    border-top-color: var(--tree-gold);
+    border-radius: 50%;
+    animation: ar-tree-spin .8s linear infinite;
+}
+@keyframes ar-tree-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .ar-tree-submission-spinner { animation: none; }
+}
 
 @media (pointer: coarse) {
     .ar-tree-pointer-help { display: none; }
@@ -413,7 +544,6 @@
     .ar-tree-sanctum { --tree-rail-width: 13rem; }
 }
 @media (max-height: 500px) {
-    .is-expanded :is(.ar-tree-heading-account, .ar-tree-map-footer) { display: none; }
     .is-expanded .ar-tree-node-summary li { -webkit-line-clamp: 1; }
 }
 
@@ -430,6 +560,7 @@
 [data-tree-zoom="in"] .ar-tree-zoom-icon::after { content: ''; transform: rotate(90deg); }
 
 @media (max-width: 860px) {
+    .ar-tree-display-home { display: none; }
     .ar-tree-pp-scope { display: none; }
     body.ar-player:has(.ar-skilltree-editor) > .ar-footer { display: none; }
     body.ar-player .ar-portal.ar-skilltree-editor { min-height: 0; padding-block: 4px 0; }

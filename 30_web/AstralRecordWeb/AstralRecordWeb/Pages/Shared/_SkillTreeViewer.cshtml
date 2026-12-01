@@ -65,6 +65,12 @@
                     </details>
                 </section>
             }
+            <div class="ar-tree-fullscreen-toolbar">
+                <div data-tree-toolbar-classes></div>
+                <div data-tree-toolbar-search></div>
+                <button type="button" data-tree-full-tools aria-controls="tree-rail" aria-expanded="true">地図ツール</button>
+                <div data-tree-toolbar-display></div>
+            </div>
         </header>
         @if (Model.Nodes.Count == 0)
         {
@@ -96,7 +102,7 @@
             </dialog>
         }
         <div class="ar-tree-layout">
-            <aside class="ar-tree-rail" aria-label="クラスの切り替えと検索">
+            <aside class="ar-tree-rail" id="tree-rail" aria-label="地図ツールとクラスの切り替え">
                 <section class="ar-tree-class-switch" aria-labelledby="tree-class-title">
                     <h3 id="tree-class-title">表示するクラス</h3>
                     <p class="ar-tree-rail-note">共通ノードに加え、選んだクラスとその下位クラスのノードを表示します。</p>
@@ -182,7 +188,7 @@
                     {
                         <section class="ar-tree-tray" aria-label="変更案">
                             <div class="ar-tree-request-status">
-                                <span data-editor-status role="status">編集中</span>
+                                <span data-editor-status role="status" tabindex="-1">編集中</span>
                                 <span data-editor-draft-count>変更なし</span>
                             </div>
                             <div class="ar-tree-tray-actions">
@@ -204,6 +210,20 @@
                     }
                 </div>
                 <div class="ar-tree-stage">
+                    <div class="ar-tree-display-home">
+                        <div class="ar-tree-display-options" data-tree-display-options role="group" aria-label="地図の表示切り替え" hidden>
+                            <button type="button" data-tree-detail-toggle aria-controls="tree-node-detail" aria-expanded="true">詳細を隠す</button>
+                            <button type="button" data-tree-expand aria-label="@(editable ? "全画面で編集" : "全画面で表示")"
+                                    title="@(editable ? "全画面で編集" : "全画面で表示")" aria-pressed="false">
+                                <svg class="ar-tree-expand-icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" />
+                                </svg>
+                                <svg class="ar-tree-collapse-icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
                     <button type="button" class="ar-tree-tools-button ar-tree-mobile-only" data-tree-tools aria-expanded="false" aria-controls="tree-tools">ツール</button>
                     <p class="ar-tree-gesture-hint ar-tree-mobile-only" data-tree-gesture-hint hidden>ドラッグで移動・ピンチで拡大</p>
                     <div class="ar-tree-viewport" tabindex="0" role="region" aria-label="スキルツリーマップ" aria-describedby="tree-map-instructions">
@@ -224,10 +244,6 @@
                             <button type="button" data-tree-fit>全体</button>
                             <button type="button" data-tree-reset>起点</button>
                             <button type="button" data-tree-home>選択中</button>
-                        </div>
-                        <div class="ar-tree-control-group">
-                            <button type="button" data-tree-detail-toggle aria-controls="tree-node-detail" aria-expanded="true">詳細を隠す</button>
-                            <button type="button" data-tree-expand aria-pressed="false">最大表示</button>
                         </div>
                     </div>
                     <div class="ar-tree-minimap" aria-label="ツリーの全体位置">
@@ -290,4 +306,14 @@
         </footer>
         <details class="ar-tree-accessible"><summary>表示中のノードをテキストで確認</summary><ul data-tree-text-list>@foreach (var n in Model.Nodes) { <li data-tree-text-node="@n.NodeId"><strong>@n.Name</strong> — @(n.IsUnlocked ? "解放済み" : "未解放") / @n.PointType @n.PointCost<br />@n.RequirementText<br />@string.Join(" / ", n.DisplayEffects)</li> }</ul></details>
     </div>
+    @if (editable)
+    {
+        <div class="ar-tree-submission" data-editor-submission hidden>
+            <div class="ar-tree-submission-panel" role="status" aria-live="polite" aria-atomic="true" tabindex="-1">
+                <span class="ar-tree-submission-spinner" aria-hidden="true"></span>
+                <strong>送信中…</strong>
+                <span data-editor-submission-count></span>
+            </div>
+        </div>
+    }
 </section>

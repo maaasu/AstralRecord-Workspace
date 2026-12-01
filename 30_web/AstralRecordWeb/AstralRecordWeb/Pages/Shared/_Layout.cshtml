@@ -11,9 +11,11 @@
     var isAdminPage = pagePath.StartsWith("/Admin/", StringComparison.OrdinalIgnoreCase)
         || string.Equals(pagePath, "/Players/Vip", StringComparison.OrdinalIgnoreCase);
     var isReleasePage = pagePath.StartsWith("/Releases/", StringComparison.OrdinalIgnoreCase);
-    var isPublicPage = isHomePage || isReleasePage
-        || pagePath is "/Terms" or "/Privacy" or "/Login" or "/LoginSettings" or "/Error" or "/Logout" or "/Reauthenticate";
     var signedIn = User.Identity?.IsAuthenticated == true;
+    var isPublicPage = isHomePage || isReleasePage || (!signedIn && pagePath == "/LoginSettings")
+        || pagePath is "/Terms" or "/Privacy" or "/Login" or "/Error" or "/Logout" or "/Reauthenticate";
+    var hasPlayerHub = signedIn && !isPublicPage && !isAdminPage
+        && pagePath is not ("/Builder/Schematics" or "/Donations/Discord");
     var metaDescription = publicSite.IsOpenAlpha
         ? "Minecraft RPGサーバー Astral Record。Java版オープンアルファ公開中。"
         : "Minecraft RPGサーバー Astral Record。クラス、スキル、装備を組み合わせて冒険しよう。";
@@ -37,7 +39,7 @@
     {
         <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
     }
-    else if (!isPublicPage)
+    else if (!isPublicPage && pagePath != "/LoginSettings")
     {
         <link rel="stylesheet" href="~/css/player.css" asp-append-version="true" />
     }
@@ -160,7 +162,15 @@
     }
 
     <main id="main-content" tabindex="-1">
-        @RenderBody()
+        @if (hasPlayerHub)
+        {
+            <partial name="_PlayerHub" />
+            <div data-player-hub-content>@RenderBody()</div>
+        }
+        else
+        {
+            @RenderBody()
+        }
     </main>
 
     <dialog class="ar-confirm ar-action-confirm" id="action-confirm" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-message">
@@ -205,12 +215,16 @@
         </div>
     </footer>
 
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
-    <script src="~/js/portal.js" asp-append-version="true"></script>
-    <script src="~/js/action-confirm.js" asp-append-version="true"></script>
-    <script src="~/js/astral-motion.js" asp-append-version="true"></script>
+    <script src="~/lib/jquery/dist/jquery.min.js" data-player-hub-shell></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" data-player-hub-shell></script>
+    <script src="~/js/site.js" asp-append-version="true" data-player-hub-shell></script>
+    <script src="~/js/portal.js" asp-append-version="true" data-player-hub-shell></script>
+    <script src="~/js/action-confirm.js" asp-append-version="true" data-player-hub-shell></script>
+    <script src="~/js/astral-motion.js" asp-append-version="true" data-player-hub-shell></script>
+    @if (hasPlayerHub)
+    {
+        <script src="~/js/player-hub.js" asp-append-version="true" data-player-hub-shell></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
