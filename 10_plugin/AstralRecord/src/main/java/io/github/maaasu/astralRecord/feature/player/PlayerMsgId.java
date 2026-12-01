@@ -1102,7 +1102,7 @@ public enum PlayerMsgId {
     P_5779(5779),
     // endregion
 
-    // region /feature/player/service/PlayerRegionService.java 5780-5789
+    // region /feature/player/service/PlayerRegionService.java 5780-5781
     /**
      * 地域切り替えタイトル: {0}
      */
@@ -1133,6 +1133,21 @@ public enum PlayerMsgId {
     P_5767(5767),
     P_5768(5768),
     P_5769(5769),
+    // endregion
+
+    // region /feature/world/command/WorldCommand.java ワールド時刻 5782-5787
+    /** ワールド時刻の使用方法。 */
+    P_5782(5782),
+    /** 時刻引数が無効。 */
+    P_5783(5783),
+    /** 指定ワールドが未ロード。{0} はワールド名。 */
+    P_5784(5784),
+    /** 時刻を変更できない次元。{0} はワールド名。 */
+    P_5785(5785),
+    /** 共通時刻を変更。{0} は時刻のティック数。 */
+    P_5786(5786),
+    /** 個別のワールド時刻を変更。{0} はワールド名、{1} は時刻のティック数。 */
+    P_5787(5787),
     // endregion
 
     // region /feature/world/InstanceTeleport 5790-5794

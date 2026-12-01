@@ -54,6 +54,7 @@ public class WorldService {
     private static final long TELEPORT_PREPARE_DELAY_TICKS = 2L;
     private static final long TELEPORT_RESUME_DELAY_TICKS = 10L;
     private static final long DAYLIGHT_SYNC_INTERVAL_TICKS = 20L;
+    private static final long DAYLIGHT_SYNC_TOLERANCE_TICKS = 1L;
     private static final long TICKS_PER_DAY = 24_000L;
     private static final Title.Times WORLD_CHANGE_TITLE_TIMES =
             Title.Times.times(Duration.ofMillis(150L), Duration.ofMillis(1800L), Duration.ofMillis(250L));
@@ -68,8 +69,11 @@ public class WorldService {
     private final Map<UUID, String> worldIdByBukkitWorldId = new LinkedHashMap<>();
     private final Map<UUID, RuntimeWorldRegistration> runtimeWorldByBukkitWorldId = new LinkedHashMap<>();
     private final Map<String, RuntimeWorldRegistration> pendingWorldByName = new LinkedHashMap<>();
+    private final Set<UUID> advancingDaylightWorlds = new LinkedHashSet<>();
     private BukkitTask daylightCycleTask;
     private long daylightClockTicks;
+    private org.bukkit.World daylightClockWorld;
+    private long lastDaylightClockGameTime;
     private org.bukkit.World daylightTimeUpdate;
 
     /**
@@ -184,6 +188,7 @@ public class WorldService {
      */
     public synchronized void activateDefinitionSnapshot(@NotNull DefinitionSnapshot snapshot) {
         loadRegisteredBukkitWorlds(snapshot.worlds());
+        tickDaylightCycle();
     }
 
     private void validateOverworldTeleportGuiSlots(@NotNull List<WorldMasterData> worlds) {
@@ -449,56 +454,119 @@ public class WorldService {
     public synchronized boolean isDaylightCycleEnabled(@NotNull org.bukkit.World world) {
         WorldMasterData data = findByBukkitWorld(world);
         return data != null && data.daylightCycleEnabled()
-                && world.getEnvironment() == org.bukkit.World.Environment.NORMAL && !world.isFixedTime();
+                && hasVariableOverworldTime(world);
     }
 
     /**
-     * ワールドの昼夜判定と表示に使用する時刻を返します。メインスレッドから呼び出してください。
+     * 昼夜判定と表示を、ワールドの実際の空の時刻に揃えます。メインスレッドから呼び出してください。
      *
      * @param world 時刻を取得する Bukkit ワールド
-     * @return 共通時計または固定ワールドの時刻（0～23999 tick）
+     * @return ワールドの時刻（0～23999 tick）
      */
-    public synchronized long resolveWorldTime(@NotNull org.bukkit.World world) {
-        return isDaylightCycleEnabled(world) ? daylightClockTicks % TICKS_PER_DAY : world.getTime();
+    public long resolveWorldTime(@NotNull org.bukkit.World world) {
+        return world.getTime();
     }
 
     /**
-     * 外部からロードされた昼夜サイクル対象ワールドをマスターに対応付けます。
-     * プラグイン自身が準備したワールドは既存の登録を使用します。
+     * 外部からロードされた共通時計の対象をマスターに対応付けます。
+     * 同じ実フォルダの固定時刻定義の場合は、保存済みの時刻進行ルールだけを戻します。
      *
      * @param world ロードイベントで受け取った Bukkit ワールド
      */
     public synchronized void registerLoadedDaylightCycleWorld(@NotNull org.bukkit.World world) {
-        if (world.getEnvironment() != org.bukkit.World.Environment.NORMAL || findByBukkitWorld(world) != null) {
+        if (!hasVariableOverworldTime(world) || findByBukkitWorld(world) != null) {
             return;
         }
+        boolean fixedTimeDefinition = false;
         for (WorldMasterData data : loadedWorlds.values()) {
-            if (data.daylightCycleEnabled() && matchesWorldDefinition(world, data, resolveWorldFolderCandidates(
+            if (isTemporaryWorld(data) || !matchesWorldDefinition(world, data, resolveWorldFolderCandidates(
                     normalizeWorldPath(data.baseWorldPath())))) {
+                continue;
+            }
+            if (data.daylightCycleEnabled()) {
                 cacheResolvedWorld(data, world);
                 return;
             }
+            fixedTimeDefinition = true;
+        }
+        if (fixedTimeDefinition) {
+            setDaylightAdvancement(world, false);
         }
     }
 
     /**
-     * サーバーの共通時計を一定の tick 間隔で進め、対象ワールドへ反映します。
+     * Paper の通常の時刻進行を使い、一定間隔でサーバー共通時計とのずれだけを補正します。
      * メインスレッドから呼び出してください。
      *
      * @param plugin 同期タスクを登録するプラグイン
      */
-    public void startDaylightCycle(@NotNull Plugin plugin) {
+    public synchronized void startDaylightCycle(@NotNull Plugin plugin) {
         if (daylightCycleTask == null) {
+            currentDaylightClockTicks(bukkitWorldsSupplier.get());
             daylightCycleTask = plugin.getServer().getScheduler().runTaskTimer(
                     plugin, this::tickDaylightCycle, DAYLIGHT_SYNC_INTERVAL_TICKS, DAYLIGHT_SYNC_INTERVAL_TICKS);
         }
     }
 
-    /** サーバー共通時計の同期タスクをメインスレッドで停止します。 */
-    public void stopDaylightCycle() {
+    /** 共通時計の同期をメインスレッドで停止し、対象ワールドを保存前に固定時刻へ戻します。 */
+    public synchronized void stopDaylightCycle() {
         if (daylightCycleTask != null) {
             daylightCycleTask.cancel();
             daylightCycleTask = null;
+        }
+        for (org.bukkit.World world : bukkitWorldsSupplier.get()) {
+            releaseDaylightWorld(world);
+        }
+        advancingDaylightWorlds.clear();
+        daylightClockWorld = null;
+    }
+
+    /**
+     * ワールドを共通時計から切り離します。基準ワールドの場合はアンロードまでの経過を確定します。
+     *
+     * @param world 保存前にアンロードする Bukkit ワールド
+     */
+    public synchronized void releaseDaylightWorld(@NotNull org.bukkit.World world) {
+        if (daylightClockWorld == world) {
+            advanceDaylightClock(world);
+            daylightClockWorld = null;
+        }
+        stopAdvancingDaylightWorld(world);
+    }
+
+    /**
+     * プラグインが有効にした時刻進行を固定に戻します。
+     *
+     * @param world 共通時計の対象から外れた Bukkit ワールド
+     */
+    private void stopAdvancingDaylightWorld(@NotNull org.bukkit.World world) {
+        if (advancingDaylightWorlds.remove(world.getUID())) {
+            setDaylightAdvancement(world, false);
+        }
+    }
+
+    /**
+     * ロード済みワールドの時刻を設定します。共通時計の対象なら、ほかの対象ワールドにも即時反映します。
+     * メインスレッドから呼び出してください。
+     *
+     * @param world 時刻を設定する Bukkit ワールド
+     * @param ticks 日の出を 0 としたゲーム内時刻（0～23999 tick）
+     * @throws IllegalArgumentException 時刻が範囲外、またはディメンションの時刻が固定の場合
+     */
+    public synchronized void setWorldTime(@NotNull org.bukkit.World world, long ticks) {
+        if (ticks < 0 || ticks >= TICKS_PER_DAY || world.isFixedTime()) {
+            throw new IllegalArgumentException("Invalid time or fixed-time world");
+        }
+        if (!isDaylightCycleEnabled(world)) {
+            world.setTime(ticks);
+            return;
+        }
+
+        Collection<org.bukkit.World> loadedWorlds = bukkitWorldsSupplier.get();
+        long currentTime = currentDaylightClockTicks(loadedWorlds);
+        daylightClockTicks = currentTime + Math.floorMod(ticks - currentTime, TICKS_PER_DAY);
+        for (org.bukkit.World loadedWorld : loadedWorlds) {
+            synchronizeDaylightWorld(loadedWorld, daylightClockTicks, 0L);
         }
     }
 
@@ -512,29 +580,93 @@ public class WorldService {
         return world != daylightTimeUpdate && isDaylightCycleEnabled(world);
     }
 
-    /** 共有時刻を進め、その時点でロード済みの対象ワールドに同じ時刻を適用します。 */
+    /** ロード済みワールドの昼夜進行設定と、共通時計からのずれを確認します。 */
     synchronized void tickDaylightCycle() {
-        daylightClockTicks += DAYLIGHT_SYNC_INTERVAL_TICKS;
-        for (org.bukkit.World world : bukkitWorldsSupplier.get()) {
-            applyDaylightTime(world);
+        Collection<org.bukkit.World> loadedWorlds = bukkitWorldsSupplier.get();
+        long currentTime = currentDaylightClockTicks(loadedWorlds);
+        for (org.bukkit.World world : loadedWorlds) {
+            synchronizeDaylightWorld(world, currentTime, DAYLIGHT_SYNC_TOLERANCE_TICKS);
         }
     }
 
     /**
-     * 対象ワールドの時刻が共通時計と異なる場合にだけ、時刻を同期します。
+     * 最初にロードされたワールドの実際の経過を共通時計へ加えます。時刻進行が休止中なら変化しません。
+     *
+     * @param loadedWorlds 現在ロード済みのワールド（ロード順）
+     * @return 共通時計の累積ティック
+     */
+    private long currentDaylightClockTicks(@NotNull Collection<org.bukkit.World> loadedWorlds) {
+        if (daylightClockWorld != null && loadedWorlds.contains(daylightClockWorld)) {
+            advanceDaylightClock(daylightClockWorld);
+        } else {
+            daylightClockWorld = loadedWorlds.stream().findFirst().orElse(null);
+            if (daylightClockWorld != null) {
+                lastDaylightClockGameTime = daylightClockWorld.getGameTime();
+            }
+        }
+        return daylightClockTicks;
+    }
+
+    /**
+     * 基準ワールドが前回の取得から進んだティックを、昼夜設定と独立に記録します。
+     *
+     * @param clockWorld 現在の基準ワールド
+     */
+    private void advanceDaylightClock(@NotNull org.bukkit.World clockWorld) {
+        long gameTime = clockWorld.getGameTime();
+        daylightClockTicks += Math.max(0L, gameTime - lastDaylightClockGameTime);
+        lastDaylightClockGameTime = gameTime;
+    }
+
+    /**
+     * ワールドが昼夜を変更できる通常のディメンションかを判定します。
+     *
+     * @param world 判定対象の Bukkit ワールド
+     * @return 時刻が可変の通常ディメンションなら true
+     */
+    private boolean hasVariableOverworldTime(@NotNull org.bukkit.World world) {
+        return world.getEnvironment() == org.bukkit.World.Environment.NORMAL && !world.isFixedTime();
+    }
+
+    /**
+     * 新規ワールドは即時同期し、進行中のワールドには指定の許容差を適用します。
      *
      * @param world 同期対象の Bukkit ワールド
+     * @param currentTime 共通時計の時刻
+     * @param tolerance Bukkit の同期タスクとワールド tick の実行順の違いで生じる許容差
      */
-    private synchronized void applyDaylightTime(@NotNull org.bukkit.World world) {
-        if (!isDaylightCycleEnabled(world) || world.getFullTime() == daylightClockTicks) {
+    private void synchronizeDaylightWorld(@NotNull org.bukkit.World world, long currentTime, long tolerance) {
+        if (!isDaylightCycleEnabled(world)) {
+            stopAdvancingDaylightWorld(world);
+            return;
+        }
+        setDaylightAdvancement(world, true);
+        if (advancingDaylightWorlds.add(world.getUID())) {
+            tolerance = 0L;
+        }
+
+        long worldTime = world.getFullTime();
+        if (worldTime >= currentTime - tolerance && worldTime <= currentTime + tolerance) {
             return;
         }
         org.bukkit.World previousUpdate = daylightTimeUpdate;
         daylightTimeUpdate = world;
         try {
-            world.setFullTime(daylightClockTicks);
+            world.setFullTime(currentTime);
         } finally {
             daylightTimeUpdate = previousUpdate;
+        }
+    }
+
+    /**
+     * ワールドの時刻進行ルールが変わる場合にだけ、Paper に設定を書き込みます。
+     *
+     * @param world 変更対象の Bukkit ワールド
+     * @param advancing Paper が時刻を進める場合は true
+     */
+    void setDaylightAdvancement(@NotNull org.bukkit.World world, boolean advancing) {
+        if (!Boolean.valueOf(advancing).equals(world.getGameRuleValue(GameRules.ADVANCE_TIME))) {
+            world.setGameRule(GameRules.ADVANCE_TIME, advancing);
         }
     }
 
@@ -1027,8 +1159,13 @@ public class WorldService {
             try {
                 if (!world.autoLoad()) {
                     org.bukkit.World loaded = resolveLoadedWorld(world);
-                    if (loaded != null && isDaylightCycleEnabled(loaded)) {
-                        applyRpgGameRules(loaded);
+                    if (loaded != null && !isTemporaryWorld(world) && hasVariableOverworldTime(loaded)) {
+                        if (world.daylightCycleEnabled()) {
+                            applyRpgGameRules(loaded);
+                        } else {
+                            setDaylightAdvancement(loaded, false);
+                            advancingDaylightWorlds.remove(loaded.getUID());
+                        }
                     }
                     continue;
                 }
@@ -1345,7 +1482,7 @@ public class WorldService {
      *
      * @param world 適用対象の Bukkit ワールド
      */
-    public void applyRpgGameRules(@NotNull org.bukkit.World world) {
+    public synchronized void applyRpgGameRules(@NotNull org.bukkit.World world) {
         world.setGameRule(GameRules.SPAWN_MOBS, false);
         world.setGameRule(GameRules.SPAWN_MONSTERS, false);
         world.setGameRule(GameRules.SPAWN_PATROLS, false);
@@ -1357,13 +1494,18 @@ public class WorldService {
         world.setGameRule(GameRules.MOB_DROPS, false);
         world.setGameRule(GameRules.ENTITY_DROPS, false);
         world.setGameRule(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER, 0);
-        world.setGameRule(GameRules.ADVANCE_TIME, false);
+        if (isDaylightCycleEnabled(world)) {
+            synchronizeDaylightWorld(world, currentDaylightClockTicks(bukkitWorldsSupplier.get()),
+                    DAYLIGHT_SYNC_TOLERANCE_TICKS);
+        } else {
+            advancingDaylightWorlds.remove(world.getUID());
+            setDaylightAdvancement(world, false);
+        }
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
         world.setGameRule(GameRules.KEEP_INVENTORY, true);
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
         world.setGameRule(GameRules.NATURAL_HEALTH_REGENERATION, false);
         world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
         world.setGameRule(GameRules.SEND_COMMAND_FEEDBACK, false);
-        applyDaylightTime(world);
     }
 }
