@@ -320,6 +320,21 @@
       "astralrecord:boss/nyxeron/ritual_fail"
     ]
   },
+  "level_up.player": {
+    "sounds": [
+      "astralrecord:level_up/player"
+    ]
+  },
+  "level_up.reincarnation": {
+    "sounds": [
+      "astralrecord:level_up/reincarnation"
+    ]
+  },
+  "level_up.class": {
+    "sounds": [
+      "astralrecord:level_up/class"
+    ]
+  },
   "campfire.recover": {
     "sounds": [
       "astralrecord:campfire/recover"
