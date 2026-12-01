@@ -15,29 +15,27 @@
     "b": "#A39B69FF",
     "f": "#C9BE89FF",
     "B": "#E1D5AAFF",
-    "m": "#4B5B34FF",
     "M": "#809B50FF",
     "N": "#A1B96BFF",
-    "k": "#58402BFF",
-    "q": "#7C5838FF"
+    "k": "#58402BFF"
   },
   "pixels": [
     "................",
-    ".....ddwd.......",
-    "....dyyvvd......",
-    "...dyMMywvd.....",
-    "..dwvvNNwvld....",
-    "..dbfBfbbbcd....",
-    ".dbfBbqbbcvld...",
-    ".dcbbbvbfbcdld..",
-    ".dbbmdwwmbcdld..",
-    ".dcc......cbd...",
-    ".dcl.......bd...",
-    "..kl.......cl...",
-    "..d..........d..",
+    "......dddd......",
+    "....ddMNyvdd....",
+    "...dMMyNvvwld...",
+    "..dywvfbMwwld...",
+    "..dfBfBfbbccd...",
+    ".dfBfbfcbfbbl.d.",
+    ".dbfcwddcvbBcld.",
+    ".dbcd....dcbfcd.",
+    ".dfcd.....cbfcd.",
+    ".dbc......cbld..",
+    "..kc......cbd...",
+    "..d........d....",
     "................",
     "................",
     "................"
   ],
-  "png_sha256": "7424697a843663ee015e85fb5106d9cf6db0a88e219ae94a0925e04d3afe541f"
+  "png_sha256": "755f11b8781c1d2c68f73231bfd2e10e1b1ba2aa07ccd39e03058c9a669a138c"
 }

@@ -84,16 +84,16 @@
   },
   "parts": [
     {
-      "name": "Hip binding",
+      "name": "Thick hip binding",
       "bone": "weapon",
       "from": [
-        3.9238,
-        11.1193,
-        5.7148
+        4.0484,
+        11.146,
+        5.7237
       ],
       "to": [
-        12.0762,
-        12.7747,
+        11.9516,
+        12.7925,
         10.4763
       ],
       "material": "hide",
@@ -101,8 +101,8 @@
       "angle": null,
       "pivot": [
         8.0,
-        11.947,
-        8.0955
+        11.9692,
+        8.1
       ],
       "uv": null
     },
@@ -110,45 +110,45 @@
       "name": "Belt shaft buckle",
       "bone": "weapon",
       "from": [
-        7.0388,
-        11.4575,
-        5.43
+        6.8252,
+        11.3863,
+        5.2609
       ],
       "to": [
-        8.9701,
-        12.303,
-        5.7682
+        9.1748,
+        12.3297,
+        5.7771
       ],
       "material": "shaft",
       "axis": null,
       "angle": null,
       "pivot": [
-        8.0045,
-        11.8803,
-        5.5991
+        8.0,
+        11.858,
+        5.519
       ],
       "uv": null
     },
     {
-      "name": "Belt moss loop",
+      "name": "Wrapped buckle detail",
       "bone": "weapon",
       "from": [
-        7.6351,
-        11.2261,
-        5.3499
+        7.4927,
+        11.235,
+        5.1541
       ],
       "to": [
-        8.3382,
-        12.5522,
-        5.519
+        8.5073,
+        12.4454,
+        5.4834
       ],
       "material": "moss",
       "axis": null,
       "angle": null,
       "pivot": [
-        7.9867,
-        11.8891,
-        5.4345
+        8.0,
+        11.8402,
+        5.3187
       ],
       "uv": null
     },
@@ -156,114 +156,206 @@
       "name": "left woven leg",
       "bone": "weapon",
       "from": [
-        4.1107,
-        3.9103,
-        5.9818
+        4.1018,
+        3.937,
+        5.9996
       ],
       "to": [
-        7.8843,
-        11.5109,
-        10.2182
+        7.8754,
+        11.5465,
+        10.2093
       ],
       "material": "weave",
       "axis": null,
       "angle": null,
       "pivot": [
-        5.9975,
-        7.7106,
-        8.1
+        5.9886,
+        7.7417,
+        8.1044
       ],
       "uv": null
     },
     {
-      "name": "left leg side hide",
+      "name": "left outer thigh backing",
       "bone": "weapon",
       "from": [
-        3.8971,
-        7.1944,
-        5.9106
+        3.6657,
+        7.5771,
+        5.7326
       ],
       "to": [
-        4.7248,
-        11.235,
-        10.2093
+        5.0363,
+        11.1282,
+        10.4051
       ],
       "material": "hide",
-      "axis": null,
-      "angle": null,
+      "axis": "z",
+      "angle": 22.5,
       "pivot": [
-        4.311,
-        9.2147,
-        8.0599
+        4.351,
+        9.3527,
+        8.0688
       ],
       "uv": null
     },
     {
-      "name": "left hip shingle",
+      "name": "left external thigh wing",
       "bone": "weapon",
       "from": [
-        4.173,
-        8.7252,
-        5.4834
+        3.3186,
+        8.2179,
+        5.5101
       ],
       "to": [
-        6.0331,
-        11.1015,
-        5.964
+        4.4044,
+        11.2083,
+        10.5297
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        3.8615,
+        9.7131,
+        8.0199
+      ],
+      "uv": null
+    },
+    {
+      "name": "left raised angled thigh guard",
+      "bone": "weapon",
+      "from": [
+        3.6568,
+        8.3603,
+        5.0206
+      ],
+      "to": [
+        6.6205,
+        11.2617,
+        6.0263
       ],
       "material": "bone",
       "axis": "z",
       "angle": 22.5,
       "pivot": [
-        5.103,
-        9.9134,
-        5.7237
+        5.1387,
+        9.811,
+        5.5234
       ],
       "uv": null
     },
     {
-      "name": "left hip shingle moss",
+      "name": "left moss tucked into thigh seam",
       "bone": "weapon",
       "from": [
-        4.1641,
-        9.2948,
-        5.4478
+        4.1463,
+        8.4226,
+        4.9939
       ],
       "to": [
-        4.9473,
-        10.167,
-        5.7059
+        4.8939,
+        9.277,
+        5.4389
       ],
       "material": "moss",
       "axis": "z",
       "angle": 22.5,
       "pivot": [
-        4.5557,
-        9.7309,
-        5.5768
+        4.5201,
+        8.8498,
+        5.2164
       ],
       "uv": null
     },
     {
-      "name": "left knee lamella",
+      "name": "left knee pad",
       "bone": "weapon",
       "from": [
-        4.7159,
-        5.5479,
-        5.4478
+        4.1819,
+        5.5657,
+        5.5991
       ],
       "to": [
-        7.3948,
-        7.6661,
-        6.1242
+        7.6796,
+        8.1111,
+        6.2844
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        5.9307,
+        6.8384,
+        5.9417
+      ],
+      "uv": null
+    },
+    {
+      "name": "left main knee cup",
+      "bone": "weapon",
+      "from": [
+        4.3332,
+        5.7971,
+        4.985
+      ],
+      "to": [
+        7.4571,
+        7.9598,
+        6.0174
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        5.8951,
+        6.8785,
+        5.5012
+      ],
+      "uv": null
+    },
+    {
+      "name": "left beveled knee ridge",
+      "bone": "weapon",
+      "from": [
+        4.7248,
+        5.9395,
+        4.7536
+      ],
+      "to": [
+        6.9498,
+        7.6216,
+        5.5101
       ],
       "material": "bone",
-      "axis": "z",
+      "axis": "x",
       "angle": 22.5,
       "pivot": [
-        6.0553,
-        6.607,
-        5.786
+        5.8373,
+        6.7805,
+        5.1319
+      ],
+      "uv": null
+    },
+    {
+      "name": "left knee under lip",
+      "bone": "weapon",
+      "from": [
+        4.44,
+        5.4055,
+        5.1096
+      ],
+      "to": [
+        7.5016,
+        6.1976,
+        5.7504
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        5.9708,
+        5.8015,
+        5.43
       ],
       "uv": null
     },
@@ -271,45 +363,45 @@
       "name": "left knee shaft tie",
       "bone": "weapon",
       "from": [
-        4.1641,
-        5.7259,
-        5.7949
+        4.1285,
+        5.628,
+        5.8305
       ],
       "to": [
-        7.7953,
-        6.2866,
-        10.3339
+        7.6974,
+        6.1709,
+        10.3695
       ],
       "material": "shaft",
       "axis": null,
       "angle": null,
       "pivot": [
-        5.9797,
-        6.0062,
-        8.0644
+        5.913,
+        5.8994,
+        8.1
       ],
       "uv": null
     },
     {
-      "name": "left back folds",
+      "name": "left woven back seam",
       "bone": "weapon",
       "from": [
-        5.0274,
-        5.1919,
-        10.1114
+        5.1698,
+        5.183,
+        10.1915
       ],
       "to": [
-        6.9765,
-        9.6686,
-        10.4852
+        6.8341,
+        10.1047,
+        10.4674
       ],
       "material": "weave",
       "axis": "z",
       "angle": 22.5,
       "pivot": [
         6.0019,
-        7.4303,
-        10.2983
+        7.6438,
+        10.3294
       ],
       "uv": null
     },
@@ -317,114 +409,206 @@
       "name": "right woven leg",
       "bone": "weapon",
       "from": [
-        8.1157,
-        3.9103,
-        5.9818
+        8.1246,
+        3.937,
+        5.9996
       ],
       "to": [
-        11.8893,
-        11.5109,
-        10.2182
+        11.8982,
+        11.5465,
+        10.2093
       ],
       "material": "weave",
       "axis": null,
       "angle": null,
       "pivot": [
-        10.0025,
-        7.7106,
-        8.1
+        10.0114,
+        7.7417,
+        8.1044
       ],
       "uv": null
     },
     {
-      "name": "right leg side hide",
+      "name": "right outer thigh backing",
       "bone": "weapon",
       "from": [
-        11.2752,
-        7.1944,
-        5.9106
+        10.9637,
+        7.5771,
+        5.7326
       ],
       "to": [
-        12.1029,
-        11.235,
-        10.2093
+        12.3343,
+        11.1282,
+        10.4051
       ],
       "material": "hide",
-      "axis": null,
-      "angle": null,
+      "axis": "z",
+      "angle": -22.5,
       "pivot": [
-        11.689,
-        9.2147,
-        8.0599
+        11.649,
+        9.3527,
+        8.0688
       ],
       "uv": null
     },
     {
-      "name": "right hip shingle",
+      "name": "right external thigh wing",
       "bone": "weapon",
       "from": [
-        9.9669,
-        8.7252,
-        5.4834
+        11.5956,
+        8.2179,
+        5.5101
       ],
       "to": [
-        11.827,
-        11.1015,
-        5.964
+        12.6814,
+        11.2083,
+        10.5297
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        12.1385,
+        9.7131,
+        8.0199
+      ],
+      "uv": null
+    },
+    {
+      "name": "right raised angled thigh guard",
+      "bone": "weapon",
+      "from": [
+        9.3795,
+        8.3603,
+        5.0206
+      ],
+      "to": [
+        12.3432,
+        11.2617,
+        6.0263
       ],
       "material": "bone",
       "axis": "z",
       "angle": -22.5,
       "pivot": [
-        10.897,
-        9.9134,
-        5.7237
+        10.8613,
+        9.811,
+        5.5234
       ],
       "uv": null
     },
     {
-      "name": "right hip shingle moss",
+      "name": "right moss tucked into thigh seam",
       "bone": "weapon",
       "from": [
-        11.0527,
-        9.2948,
-        5.4478
+        11.1061,
+        8.4226,
+        4.9939
       ],
       "to": [
-        11.8359,
-        10.167,
-        5.7059
+        11.8537,
+        9.277,
+        5.4389
       ],
       "material": "moss",
       "axis": "z",
       "angle": -22.5,
       "pivot": [
-        11.4443,
-        9.7309,
-        5.5768
+        11.4799,
+        8.8498,
+        5.2164
       ],
       "uv": null
     },
     {
-      "name": "right knee lamella",
+      "name": "right knee pad",
       "bone": "weapon",
       "from": [
-        8.6052,
-        5.5479,
-        5.4478
+        8.3204,
+        5.5657,
+        5.5991
       ],
       "to": [
-        11.2841,
-        7.6661,
-        6.1242
+        11.8181,
+        8.1111,
+        6.2844
       ],
-      "material": "bone",
-      "axis": "z",
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        10.0693,
+        6.8384,
+        5.9417
+      ],
+      "uv": null
+    },
+    {
+      "name": "right main knee cup",
+      "bone": "weapon",
+      "from": [
+        8.5429,
+        5.7971,
+        4.985
+      ],
+      "to": [
+        11.6668,
+        7.9598,
+        6.0174
+      ],
+      "material": "bone_edge",
+      "axis": "x",
       "angle": -22.5,
       "pivot": [
-        9.9446,
-        6.607,
-        5.786
+        10.1049,
+        6.8785,
+        5.5012
+      ],
+      "uv": null
+    },
+    {
+      "name": "right beveled knee ridge",
+      "bone": "weapon",
+      "from": [
+        9.0502,
+        5.9395,
+        4.7536
+      ],
+      "to": [
+        11.2752,
+        7.6216,
+        5.5101
+      ],
+      "material": "bone",
+      "axis": "x",
+      "angle": 22.5,
+      "pivot": [
+        10.1627,
+        6.7805,
+        5.1319
+      ],
+      "uv": null
+    },
+    {
+      "name": "right knee under lip",
+      "bone": "weapon",
+      "from": [
+        8.4984,
+        5.4055,
+        5.1096
+      ],
+      "to": [
+        11.56,
+        6.1976,
+        5.7504
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        10.0292,
+        5.8015,
+        5.43
       ],
       "uv": null
     },
@@ -432,45 +616,45 @@
       "name": "right knee shaft tie",
       "bone": "weapon",
       "from": [
-        8.2047,
-        5.7259,
-        5.7949
+        8.3026,
+        5.628,
+        5.8305
       ],
       "to": [
-        11.8359,
-        6.2866,
-        10.3339
+        11.8715,
+        6.1709,
+        10.3695
       ],
       "material": "shaft",
       "axis": null,
       "angle": null,
       "pivot": [
-        10.0203,
-        6.0062,
-        8.0644
+        10.087,
+        5.8994,
+        8.1
       ],
       "uv": null
     },
     {
-      "name": "right back folds",
+      "name": "right woven back seam",
       "bone": "weapon",
       "from": [
-        9.0235,
-        5.1919,
-        10.1114
+        9.1659,
+        5.183,
+        10.1915
       ],
       "to": [
-        10.9726,
-        9.6686,
-        10.4852
+        10.8302,
+        10.1047,
+        10.4674
       ],
       "material": "weave",
       "axis": "z",
       "angle": -22.5,
       "pivot": [
         9.998,
-        7.4303,
-        10.2983
+        7.6438,
+        10.3294
       ],
       "uv": null
     },
@@ -500,16 +684,16 @@
   ],
   "worn_parts": [
     {
-      "name": "Hip binding",
+      "name": "Thick hip binding",
       "bone": "body",
       "from": [
-        -4.58,
-        11.37,
-        -2.68
+        -4.44,
+        11.4,
+        -2.67
       ],
       "to": [
-        4.58,
-        13.23,
+        4.44,
+        13.25,
         2.67
       ],
       "material": "hide",
@@ -517,8 +701,8 @@
       "angle": null,
       "pivot": [
         0.0,
-        12.3,
-        -0.0050000000000001155
+        12.325,
+        0.0
       ],
       "uv": null
     },
@@ -526,45 +710,45 @@
       "name": "Belt shaft buckle",
       "bone": "body",
       "from": [
-        -1.08,
-        11.75,
-        -3.0
+        -1.32,
+        11.67,
+        -3.19
       ],
       "to": [
-        1.09,
-        12.7,
-        -2.62
+        1.32,
+        12.73,
+        -2.61
       ],
       "material": "shaft",
       "axis": null,
       "angle": null,
       "pivot": [
-        0.0050000000000000044,
-        12.225,
-        -2.81
+        0.0,
+        12.2,
+        -2.9
       ],
       "uv": null
     },
     {
-      "name": "Belt moss loop",
+      "name": "Wrapped buckle detail",
       "bone": "body",
       "from": [
-        -0.41,
-        11.49,
-        -3.09
+        -0.57,
+        11.5,
+        -3.31
       ],
       "to": [
-        0.38,
-        12.98,
-        -2.9
+        0.57,
+        12.86,
+        -2.94
       ],
       "material": "moss",
       "axis": null,
       "angle": null,
       "pivot": [
-        -0.014999999999999986,
-        12.235,
-        -2.995
+        0.0,
+        12.18,
+        -3.125
       ],
       "uv": null
     },
@@ -572,114 +756,206 @@
       "name": "left woven leg",
       "bone": "leftLeg",
       "from": [
-        -4.37,
-        3.27,
-        -2.38
+        -4.38,
+        3.3,
+        -2.36
       ],
       "to": [
-        -0.13,
-        11.81,
-        2.38
+        -0.14,
+        11.85,
+        2.37
       ],
       "material": "weave",
       "axis": null,
       "angle": null,
       "pivot": [
-        -2.25,
-        7.54,
-        0.0
+        -2.26,
+        7.574999999999999,
+        0.0050000000000001155
       ],
       "uv": null
     },
     {
-      "name": "left leg side hide",
+      "name": "left outer thigh backing",
       "bone": "leftLeg",
       "from": [
-        -4.61,
-        6.96,
-        -2.46
+        -4.87,
+        7.39,
+        -2.66
       ],
       "to": [
-        -3.68,
-        11.5,
-        2.37
+        -3.33,
+        11.38,
+        2.59
       ],
       "material": "hide",
-      "axis": null,
-      "angle": null,
+      "axis": "z",
+      "angle": 22.5,
       "pivot": [
-        -4.1450000000000005,
-        9.23,
-        -0.04499999999999993
+        -4.1,
+        9.385,
+        -0.03500000000000014
       ],
       "uv": null
     },
     {
-      "name": "left hip shingle",
+      "name": "left external thigh wing",
       "bone": "leftLeg",
       "from": [
-        -4.3,
-        8.68,
-        -2.94
+        -5.26,
+        8.11,
+        -2.91
       ],
       "to": [
-        -2.21,
-        11.35,
-        -2.4
+        -4.04,
+        11.47,
+        2.73
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        -4.65,
+        9.79,
+        -0.09000000000000008
+      ],
+      "uv": null
+    },
+    {
+      "name": "left raised angled thigh guard",
+      "bone": "leftLeg",
+      "from": [
+        -4.88,
+        8.27,
+        -3.46
+      ],
+      "to": [
+        -1.55,
+        11.53,
+        -2.33
       ],
       "material": "bone",
       "axis": "z",
       "angle": 22.5,
       "pivot": [
-        -3.255,
-        10.015,
-        -2.67
+        -3.215,
+        9.899999999999999,
+        -2.895
       ],
       "uv": null
     },
     {
-      "name": "left hip shingle moss",
+      "name": "left moss tucked into thigh seam",
       "bone": "leftLeg",
       "from": [
-        -4.31,
-        9.32,
-        -2.98
+        -4.33,
+        8.34,
+        -3.49
       ],
       "to": [
-        -3.43,
-        10.3,
-        -2.69
+        -3.49,
+        9.3,
+        -2.99
       ],
       "material": "moss",
       "axis": "z",
       "angle": 22.5,
       "pivot": [
-        -3.87,
-        9.81,
-        -2.835
+        -3.91,
+        8.82,
+        -3.24
       ],
       "uv": null
     },
     {
-      "name": "left knee lamella",
+      "name": "left knee pad",
       "bone": "leftLeg",
       "from": [
-        -3.69,
-        5.11,
-        -2.98
+        -4.29,
+        5.13,
+        -2.81
       ],
       "to": [
-        -0.68,
-        7.49,
-        -2.22
+        -0.36,
+        7.99,
+        -2.04
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -2.325,
+        6.5600000000000005,
+        -2.425
+      ],
+      "uv": null
+    },
+    {
+      "name": "left main knee cup",
+      "bone": "leftLeg",
+      "from": [
+        -4.12,
+        5.39,
+        -3.5
+      ],
+      "to": [
+        -0.61,
+        7.82,
+        -2.34
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        -2.365,
+        6.605,
+        -2.92
+      ],
+      "uv": null
+    },
+    {
+      "name": "left beveled knee ridge",
+      "bone": "leftLeg",
+      "from": [
+        -3.68,
+        5.55,
+        -3.76
+      ],
+      "to": [
+        -1.18,
+        7.44,
+        -2.91
       ],
       "material": "bone",
-      "axis": "z",
+      "axis": "x",
       "angle": 22.5,
       "pivot": [
-        -2.185,
-        6.300000000000001,
-        -2.6
+        -2.43,
+        6.495,
+        -3.335
+      ],
+      "uv": null
+    },
+    {
+      "name": "left knee under lip",
+      "bone": "leftLeg",
+      "from": [
+        -4.0,
+        4.95,
+        -3.36
+      ],
+      "to": [
+        -0.56,
+        5.84,
+        -2.64
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        -2.2800000000000002,
+        5.395,
+        -3.0
       ],
       "uv": null
     },
@@ -687,45 +963,45 @@
       "name": "left knee shaft tie",
       "bone": "leftLeg",
       "from": [
-        -4.31,
-        5.31,
-        -2.59
+        -4.35,
+        5.2,
+        -2.55
       ],
       "to": [
-        -0.23,
-        5.94,
-        2.51
+        -0.34,
+        5.81,
+        2.55
       ],
       "material": "shaft",
       "axis": null,
       "angle": null,
       "pivot": [
-        -2.27,
-        5.625,
-        -0.040000000000000036
+        -2.3449999999999998,
+        5.505,
+        0.0
       ],
       "uv": null
     },
     {
-      "name": "left back folds",
+      "name": "left woven back seam",
       "bone": "leftLeg",
       "from": [
-        -3.34,
-        4.71,
-        2.26
+        -3.18,
+        4.7,
+        2.35
       ],
       "to": [
-        -1.15,
-        9.74,
-        2.68
+        -1.31,
+        10.23,
+        2.66
       ],
       "material": "weave",
       "axis": "z",
       "angle": 22.5,
       "pivot": [
         -2.245,
-        7.225,
-        2.4699999999999998
+        7.465,
+        2.505
       ],
       "uv": null
     },
@@ -733,114 +1009,206 @@
       "name": "right woven leg",
       "bone": "rightLeg",
       "from": [
-        0.13,
-        3.27,
-        -2.38
+        0.14,
+        3.3,
+        -2.36
       ],
       "to": [
-        4.37,
-        11.81,
-        2.38
+        4.38,
+        11.85,
+        2.37
       ],
       "material": "weave",
       "axis": null,
       "angle": null,
       "pivot": [
-        2.25,
-        7.54,
-        0.0
+        2.26,
+        7.574999999999999,
+        0.0050000000000001155
       ],
       "uv": null
     },
     {
-      "name": "right leg side hide",
+      "name": "right outer thigh backing",
       "bone": "rightLeg",
       "from": [
-        3.68,
-        6.96,
-        -2.46
+        3.33,
+        7.39,
+        -2.66
       ],
       "to": [
-        4.61,
-        11.5,
-        2.37
+        4.87,
+        11.38,
+        2.59
       ],
       "material": "hide",
-      "axis": null,
-      "angle": null,
+      "axis": "z",
+      "angle": -22.5,
       "pivot": [
-        4.1450000000000005,
-        9.23,
-        -0.04499999999999993
+        4.1,
+        9.385,
+        -0.03500000000000014
       ],
       "uv": null
     },
     {
-      "name": "right hip shingle",
+      "name": "right external thigh wing",
       "bone": "rightLeg",
       "from": [
-        2.21,
-        8.68,
-        -2.94
+        4.04,
+        8.11,
+        -2.91
       ],
       "to": [
-        4.3,
-        11.35,
-        -2.4
+        5.26,
+        11.47,
+        2.73
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        4.65,
+        9.79,
+        -0.09000000000000008
+      ],
+      "uv": null
+    },
+    {
+      "name": "right raised angled thigh guard",
+      "bone": "rightLeg",
+      "from": [
+        1.55,
+        8.27,
+        -3.46
+      ],
+      "to": [
+        4.88,
+        11.53,
+        -2.33
       ],
       "material": "bone",
       "axis": "z",
       "angle": -22.5,
       "pivot": [
-        3.255,
-        10.015,
-        -2.67
+        3.215,
+        9.899999999999999,
+        -2.895
       ],
       "uv": null
     },
     {
-      "name": "right hip shingle moss",
+      "name": "right moss tucked into thigh seam",
       "bone": "rightLeg",
       "from": [
-        3.43,
-        9.32,
-        -2.98
+        3.49,
+        8.34,
+        -3.49
       ],
       "to": [
-        4.31,
-        10.3,
-        -2.69
+        4.33,
+        9.3,
+        -2.99
       ],
       "material": "moss",
       "axis": "z",
       "angle": -22.5,
       "pivot": [
-        3.87,
-        9.81,
-        -2.835
+        3.91,
+        8.82,
+        -3.24
       ],
       "uv": null
     },
     {
-      "name": "right knee lamella",
+      "name": "right knee pad",
       "bone": "rightLeg",
       "from": [
-        0.68,
-        5.11,
-        -2.98
+        0.36,
+        5.13,
+        -2.81
       ],
       "to": [
-        3.69,
-        7.49,
-        -2.22
+        4.29,
+        7.99,
+        -2.04
       ],
-      "material": "bone",
-      "axis": "z",
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.325,
+        6.5600000000000005,
+        -2.425
+      ],
+      "uv": null
+    },
+    {
+      "name": "right main knee cup",
+      "bone": "rightLeg",
+      "from": [
+        0.61,
+        5.39,
+        -3.5
+      ],
+      "to": [
+        4.12,
+        7.82,
+        -2.34
+      ],
+      "material": "bone_edge",
+      "axis": "x",
       "angle": -22.5,
       "pivot": [
-        2.185,
-        6.300000000000001,
-        -2.6
+        2.365,
+        6.605,
+        -2.92
+      ],
+      "uv": null
+    },
+    {
+      "name": "right beveled knee ridge",
+      "bone": "rightLeg",
+      "from": [
+        1.18,
+        5.55,
+        -3.76
+      ],
+      "to": [
+        3.68,
+        7.44,
+        -2.91
+      ],
+      "material": "bone",
+      "axis": "x",
+      "angle": 22.5,
+      "pivot": [
+        2.43,
+        6.495,
+        -3.335
+      ],
+      "uv": null
+    },
+    {
+      "name": "right knee under lip",
+      "bone": "rightLeg",
+      "from": [
+        0.56,
+        4.95,
+        -3.36
+      ],
+      "to": [
+        4.0,
+        5.84,
+        -2.64
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        2.2800000000000002,
+        5.395,
+        -3.0
       ],
       "uv": null
     },
@@ -848,45 +1216,45 @@
       "name": "right knee shaft tie",
       "bone": "rightLeg",
       "from": [
-        0.23,
-        5.31,
-        -2.59
+        0.34,
+        5.2,
+        -2.55
       ],
       "to": [
-        4.31,
-        5.94,
-        2.51
+        4.35,
+        5.81,
+        2.55
       ],
       "material": "shaft",
       "axis": null,
       "angle": null,
       "pivot": [
-        2.27,
-        5.625,
-        -0.040000000000000036
+        2.3449999999999998,
+        5.505,
+        0.0
       ],
       "uv": null
     },
     {
-      "name": "right back folds",
+      "name": "right woven back seam",
       "bone": "rightLeg",
       "from": [
-        1.15,
-        4.71,
-        2.26
+        1.31,
+        4.7,
+        2.35
       ],
       "to": [
-        3.34,
-        9.74,
-        2.68
+        3.18,
+        10.23,
+        2.66
       ],
       "material": "weave",
       "axis": "z",
       "angle": -22.5,
       "pivot": [
         2.245,
-        7.225,
-        2.4699999999999998
+        7.465,
+        2.505
       ],
       "uv": null
     }
