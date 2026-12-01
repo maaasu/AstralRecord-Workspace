@@ -1,0 +1,30 @@
+@model AstralRecordWeb.Models.WebBestiaryEquipmentResponse
+@using AstralRecordWeb.Models
+
+<section class="ar-mob-equipment" aria-label="装備">
+    <h2>装備</h2>
+    <ul class="ar-mob-equipment-slots">
+        @foreach (var (slot, material) in Model.GetSlots())
+        {
+            var equipped = BestiaryDisplay.IsEquipped(material);
+            <li class="ar-mob-equipment-slot">
+                <span class="visually-hidden">@slot@(equipped ? " " : " 空き")</span>
+                <span class="ar-mob-slot @(equipped ? "" : "is-empty")" data-mob-equipment-tooltip="@(equipped ? material : null)"
+                      data-slot-label="@slot" title="@(equipped ? $"{slot}：{material}" : null)" aria-hidden="true">
+                    @if (equipped)
+                    {
+                        <partial name="_EquipmentIcon" model="@material" />
+                    }
+                </span>
+                @if (equipped)
+                {
+                    <span class="ar-mob-equipment-name" data-mob-equipment-name="@material">@material</span>
+                }
+            </li>
+        }
+    </ul>
+    @if (Model.Trim is { Material.Length: > 0, Pattern.Length: > 0 } trim)
+    {
+        <p class="ar-mob-equipment-trim">装飾：<span data-mob-trim-material="@trim.Material">@trim.Material</span>・<span data-mob-trim-pattern="@trim.Pattern">@trim.Pattern</span></p>
+    }
+</section>

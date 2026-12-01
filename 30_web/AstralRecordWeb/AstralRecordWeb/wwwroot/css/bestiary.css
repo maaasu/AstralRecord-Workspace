@@ -124,6 +124,17 @@
 }
 .mob-thumbnail__image { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .ar-mob-card h2 { margin: 0; font-size: .98rem; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.ar-mob-card-equipment {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .2rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.ar-mob-card-equipment .ar-item-icon,
+.ar-mob-card-equipment .ar-item-icon img { width: 20px; height: 20px; }
+.ar-mob-card-equipment .ar-item-icon { border: 0; background: transparent; }
 .ar-mob-card-footer { color: var(--ar-muted); font-size: .78rem; border-top: 1px solid var(--ar-rule); padding-top: .35rem; }
 .ar-mob-card-footer strong { color: var(--ar-gold-light); margin-left: .25rem; }
 .ar-bestiary-note { color: var(--ar-muted); font-size: .8rem; line-height: 1.75; margin: .9rem 0; }
@@ -131,7 +142,7 @@
 
 .ar-mob-dossier {
     display: grid;
-    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
     gap: clamp(1rem, 3vw, 2.5rem);
     align-items: center;
     padding: clamp(.85rem, 3vw, 1.65rem);
@@ -139,10 +150,42 @@
     border-radius: 4px;
     background: var(--ar-bg-panel);
 }
-.ar-mob-stage { min-width: 0; text-align: center; background: radial-gradient(ellipse, #d8b26a1f, transparent 68%); }
+.ar-mob-appearance {
+    display: grid;
+    grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+    align-items: center;
+    gap: .75rem;
+}
+.ar-mob-stage { grid-column: 2; grid-row: 1; min-width: 0; margin: 0; text-align: center; background: radial-gradient(ellipse, #d8b26a1f, transparent 68%); }
 .ar-mob-stage [data-mob-viewer] { min-height: clamp(12rem, 27vw, 19rem); display: grid; place-items: center; }
 .mob-viewer__image { max-width: 100%; height: clamp(12rem, 27vw, 19rem); object-fit: contain; image-rendering: pixelated; }
-.ar-mob-stage p { color: var(--ar-muted); font-size: .8rem; margin: .35rem 0 0; }
+.ar-mob-stage figcaption { color: var(--ar-muted); font-size: .8rem; margin: .35rem 0 0; }
+.ar-mob-equipment-panel { grid-column: 1; grid-row: 1; }
+.ar-mob-equipment h2 { font: 700 1rem/1.4 var(--ar-display); margin: 0 0 .5rem; }
+.ar-mob-equipment-slots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.ar-mob-equipment-slot { display: grid; justify-items: start; align-content: start; gap: .15rem; }
+.ar-mob-equipment-slot:nth-child(-n+4) { grid-column: 1 / -1; }
+.ar-mob-slot {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    background: var(--ar-bg);
+    box-shadow: inset 2px 2px var(--ar-bg-deep, #08090c), inset -2px -2px var(--ar-line);
+}
+.ar-mob-slot.is-empty { opacity: .48; }
+.ar-mob-slot .ar-item-icon { width: 32px; height: 32px; border: 0; background: transparent; }
+.ar-mob-slot .ar-item-icon img { width: 32px; height: 32px; }
+.ar-bestiary :is(.ar-mob-slot, .ar-mob-card-equipment) img { image-rendering: pixelated; }
+.ar-mob-equipment-name, .ar-mob-equipment-trim { color: var(--ar-muted); font-size: .73rem; overflow-wrap: anywhere; }
+.ar-mob-equipment-trim { margin: .55rem 0 0; }
 .ar-mob-description h2 { font: 700 clamp(1.14rem, 2vw, 1.45rem)/1.4 var(--ar-display); margin-bottom: .25rem; }
 .ar-mob-defeats { color: var(--ar-gold-light); font-size: clamp(2rem, 5vw, 3rem); margin: .2rem 0 .6rem; font-variant-numeric: tabular-nums; }
 .ar-mob-defeats span { font-size: .9rem; color: var(--ar-muted); }
@@ -175,12 +218,15 @@
     .ar-bestiary-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ar-bestiary-filter > :is(div:first-of-type, button) { grid-column: 1 / -1; }
     .ar-mob-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ar-mob-dossier { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 575px) {
     .ar-bestiary-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ar-bestiary-summary > div:first-child { grid-column: 1 / -1; }
     .ar-bestiary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
-    .ar-mob-dossier { grid-template-columns: minmax(0, 1fr); }
+    .ar-mob-appearance { grid-template-columns: minmax(0, 1fr); }
+    .ar-mob-stage, .ar-mob-equipment-panel { grid-area: auto; }
+    .ar-mob-equipment-slots { grid-template-columns: repeat(2, minmax(0, 4.25rem)); }
     .ar-mob-card { padding: .6rem; }
 }

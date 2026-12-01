@@ -32,6 +32,7 @@ public sealed class WebBestiaryMobSummaryResponse
     public required string EntityType { get; init; }
     public string? Icon { get; init; }
     public string? IconTexture { get; init; }
+    public MobEquipmentResponse? Equipment { get; init; }
     public required long DefeatCount { get; init; }
     public required DateTime LastDefeatedAt { get; init; }
 }
@@ -48,6 +49,7 @@ public sealed class WebBestiaryMobDetailResponse
     public string? IconTexture { get; init; }
     public IReadOnlyList<string> Lore { get; init; } = [];
     public MobVariantResponse? Variant { get; init; }
+    public MobEquipmentResponse? Equipment { get; init; }
     public required IReadOnlyList<WebBestiaryStatusResponse> BaseStats { get; init; }
     public required WebBestiaryDropsResponse Drops { get; init; }
     /// <summary>同一 Mob 定義内で選択できる、レベルごとの実効表示情報です。昇順で返します。</summary>
@@ -67,6 +69,7 @@ public sealed class WebBestiaryMobLevelResponse
     public string? IconTexture { get; init; }
     public IReadOnlyList<string> Lore { get; init; } = [];
     public MobVariantResponse? Variant { get; init; }
+    public MobEquipmentResponse? Equipment { get; init; }
     public required IReadOnlyList<WebBestiaryStatusResponse> BaseStats { get; init; }
     public required WebBestiaryDropsResponse Drops { get; init; }
 }

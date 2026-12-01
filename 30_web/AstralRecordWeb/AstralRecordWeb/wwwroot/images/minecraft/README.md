@@ -1,6 +1,6 @@
 # Minecraft Material icons
 
-このディレクトリは、Webスキルツリーで使うBukkit MaterialのPNGアイコンです。ファイル名は小文字のMinecraft Material IDです。
+このディレクトリは、Webスキルツリーと討伐モブ図鑑で使うBukkit MaterialのPNGアイコンです。ファイル名は小文字のMinecraft Material IDです。
 
 ## 対象と取得日
 
@@ -32,3 +32,27 @@ https://mc-icons.com/download/iron_chain/thumb
 ```
 
 既存キャッシュ内ファイルの元のダウンロード日時は記録されていません。このディレクトリへコピーした日は上記のとおりです。画像の変換、合成、別Materialへの置換は行っていません。`chain.png`だけは上記の旧Material名との互換aliasです。
+
+## 討伐モブ図鑑の装備
+
+2026-12-02 に `40_filebase/40.features.mob/{enemy,boss}/*.yml` の共通定義とレベル別定義を調査しました。装備6スロットで使う Material は38種類です。防具の装飾は素材名と模様名をテキストで表示します。
+
+配置済みの9種類は既存のPNGを使用します。
+
+```text
+amethyst_shard, blaze_rod, book, bow, clock, iron_axe, iron_sword,
+netherite_chestplate, shield
+```
+
+残りの29種類は同日に MC Icons API の `/download/{material}/thumb` から取得を試み、すべて HTTP 502 でした。これらのスロットには汎用アイコン「✦」とアイテム名を表示します。
+
+```text
+bell, carved_pumpkin, chainmail_boots, chainmail_chestplate, chainmail_helmet,
+chainmail_leggings, copper_ingot, diamond_helmet, end_rod, flowering_azalea,
+glow_ink_sac, golden_axe, iron_pickaxe, leather_boots, leather_chestplate,
+leather_helmet, leather_leggings, moss_block, netherite_boots, netherite_helmet,
+netherite_hoe, netherite_leggings, netherite_shovel, soul_lantern, spruce_leaves,
+stick, stone_axe, stone_sword, wooden_hoe
+```
+
+アイテム名と防具の装飾名は Minecraft Java Edition 26.1 の `ja_jp.json` を参照しています。

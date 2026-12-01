@@ -30,13 +30,95 @@ export function mobEntityType(value) {
     return MOB_ENTITY_TYPES.has(type) ? type : null;
 }
 
-export function mobImagePath(entityType) {
+// Minecraft Java Edition 26.1 ja_jp.json
+const MOB_EQUIPMENT_NAMES = new Map([
+    ['AMETHYST_SHARD', 'アメジストの欠片'],
+    ['BELL', '鐘'],
+    ['BLAZE_ROD', 'ブレイズロッド'],
+    ['BOOK', '本'],
+    ['BOW', '弓'],
+    ['CARVED_PUMPKIN', 'くり抜かれたカボチャ'],
+    ['CHAINMAIL_BOOTS', 'チェーンのブーツ'],
+    ['CHAINMAIL_CHESTPLATE', 'チェーンのチェストプレート'],
+    ['CHAINMAIL_HELMET', 'チェーンのヘルメット'],
+    ['CHAINMAIL_LEGGINGS', 'チェーンのレギンス'],
+    ['CLOCK', '時計'],
+    ['COPPER_INGOT', '銅インゴット'],
+    ['DIAMOND_HELMET', 'ダイヤモンドのヘルメット'],
+    ['END_ROD', 'エンドロッド'],
+    ['FLOWERING_AZALEA', '開花したツツジ'],
+    ['GLOW_INK_SAC', '輝くイカスミ'],
+    ['GOLDEN_AXE', '金の斧'],
+    ['IRON_AXE', '鉄の斧'],
+    ['IRON_PICKAXE', '鉄のツルハシ'],
+    ['IRON_SWORD', '鉄の剣'],
+    ['LEATHER_BOOTS', '革のブーツ'],
+    ['LEATHER_CHESTPLATE', '革の上着'],
+    ['LEATHER_HELMET', '革の帽子'],
+    ['LEATHER_LEGGINGS', '革のズボン'],
+    ['MOSS_BLOCK', '苔ブロック'],
+    ['NETHERITE_BOOTS', 'ネザライトのブーツ'],
+    ['NETHERITE_CHESTPLATE', 'ネザライトのチェストプレート'],
+    ['NETHERITE_HELMET', 'ネザライトのヘルメット'],
+    ['NETHERITE_HOE', 'ネザライトのクワ'],
+    ['NETHERITE_LEGGINGS', 'ネザライトのレギンス'],
+    ['NETHERITE_SHOVEL', 'ネザライトのシャベル'],
+    ['SHIELD', '盾'],
+    ['SOUL_LANTERN', '魂のランタン'],
+    ['SPRUCE_LEAVES', 'トウヒの葉'],
+    ['STICK', '棒'],
+    ['STONE_AXE', '石の斧'],
+    ['STONE_SWORD', '石の剣'],
+    ['WOODEN_HOE', '木のクワ'],
+]);
+
+const MOB_TRIM_MATERIAL_NAMES = new Map([
+    ['AMETHYST', 'アメジスト素材'],
+    ['EMERALD', 'エメラルド素材'],
+]);
+
+const MOB_TRIM_PATTERN_NAMES = new Map([
+    ['SILENCE', '静寂の装飾'],
+    ['WILD', '大自然風の装飾'],
+]);
+
+const MOB_ID_IMAGES = new Map([
+    ['charon_ferryman', true],
+    ['copper_coven_bramble_guard', true],
+    ['eriva_camouflage_zombie', false],
+    ['eriva_reed_archer', true],
+    ['flower_archer_skeleton', true],
+    ['manor_bough_archer', true],
+    ['manor_thorn_guard', true],
+    ['mine_bell_knocker', true],
+    ['moss_tomb_moss_rusher', false],
+    ['purple_tree_melza', false],
+    ['purple_tree_velg', true],
+    ['witch_forest_bramble_scarecrow', true],
+].map(([id, hasHeldItems]) => [id, {
+    path: `/images/mobs/id/${id}.png`,
+    caption: hasHeldItems
+        ? '身につけた装備を反映した外観。手持ちは装備欄で確認できます。'
+        : '身につけた装備を反映した外観',
+}]));
+
+export function mobImagePath(entityType, mobId) {
+    const equipped = MOB_ID_IMAGES.get(mobId);
+    if (equipped) return equipped.path;
     const type = mobEntityType(entityType);
     return type ? MOB_IMAGE_URLS.get(type) ?? null : null;
 }
 
+function showCaption(target, message) {
+    const caption = target.closest('[data-mob-stage]')?.querySelector('[data-mob-visual-caption]');
+    if (!caption) return;
+    caption.textContent = message;
+    caption.hidden = !message;
+}
+
 function fallback(target) {
     target.dataset.mobVisualState = 'unavailable';
+    showCaption(target, '');
     const existing = target.querySelector('[data-mob-visual-fallback]');
     if (existing) {
         existing.hidden = false;
@@ -52,7 +134,10 @@ function fallback(target) {
 
 function render(target, imageClass) {
     if (target.dataset.mobVisualState) return;
-    const src = mobImagePath(target.dataset.entityType);
+    const { entityType, mobId, mobName } = target.dataset;
+    const equipped = target.hasAttribute('data-mob-use-base-image') ? null : MOB_ID_IMAGES.get(mobId);
+    const base = mobImagePath(entityType);
+    const src = equipped?.path ?? base;
     if (!src) {
         fallback(target);
         return;
@@ -60,19 +145,30 @@ function render(target, imageClass) {
 
     const image = document.createElement('img');
     image.className = imageClass;
-    image.alt = target.dataset.mobName ? `${target.dataset.mobName}の外見` : 'Minecraft バニラモブの外見';
+    image.alt = mobName ? `${mobName}の外見` : 'Minecraft のモブの外見';
     image.loading = 'lazy';
     image.decoding = 'async';
     image.referrerPolicy = 'no-referrer';
+    let showingEquipped = Boolean(equipped);
     image.addEventListener('load', () => {
+        if (image.parentElement !== target) return;
         target.dataset.mobVisualState = 'loaded';
+        showCaption(target, showingEquipped
+            ? equipped.caption
+            : 'バニラの外見イメージ。装備は装備欄で確認できます。');
         const fallbackLabel = target.querySelector('[data-mob-visual-fallback]');
         if (fallbackLabel) fallbackLabel.hidden = true;
-    }, { once: true });
+    });
     image.addEventListener('error', () => {
+        if (image.parentElement !== target) return;
+        if (showingEquipped && base) {
+            showingEquipped = false;
+            image.src = base;
+            return;
+        }
         image.remove();
         fallback(target);
-    }, { once: true });
+    });
     target.dataset.mobVisualState = 'loading';
     target.append(image);
     image.src = src;
@@ -100,4 +196,51 @@ export function installMobViewers() {
     observe('[data-mob-thumbnail]', 'mob-thumbnail__image');
 }
 
-if (typeof document !== 'undefined') installMobViewers();
+export function mobEquipmentName(material) {
+    return MOB_EQUIPMENT_NAMES.get(material) ?? material;
+}
+
+function showEquipmentNames() {
+    for (const name of document.querySelectorAll('[data-mob-equipment-name]')) {
+        name.textContent = mobEquipmentName(name.dataset.mobEquipmentName);
+    }
+    for (const slot of document.querySelectorAll('[data-mob-equipment-tooltip]')) {
+        const { mobEquipmentTooltip, slotLabel } = slot.dataset;
+        if (slot.title) slot.title = `${slotLabel}：${mobEquipmentName(mobEquipmentTooltip)}`;
+    }
+    for (const material of document.querySelectorAll('[data-mob-trim-material]')) {
+        const key = material.dataset.mobTrimMaterial;
+        material.textContent = MOB_TRIM_MATERIAL_NAMES.get(key) ?? key;
+    }
+    for (const pattern of document.querySelectorAll('[data-mob-trim-pattern]')) {
+        const key = pattern.dataset.mobTrimPattern;
+        pattern.textContent = MOB_TRIM_PATTERN_NAMES.get(key) ?? key;
+    }
+}
+
+function installLevelImageSwitch() {
+    const selector = document.querySelector('[data-bestiary-level-selector]');
+    const target = document.querySelector('[data-mob-viewer]');
+    if (!selector || !target || !MOB_ID_IMAGES.has(target.dataset.mobId)) return;
+
+    const standardLevels = new Set([...document.querySelectorAll('[data-mob-standard-equipment="true"]')]
+        .map(panel => panel.dataset.level));
+    const showLevelImage = () => {
+        const useBase = !standardLevels.has(selector.value);
+        if (target.hasAttribute('data-mob-use-base-image') === useBase) return;
+        target.toggleAttribute('data-mob-use-base-image', useBase);
+        if (!target.dataset.mobVisualState) return;
+        target.querySelector('.mob-viewer__image')?.remove();
+        showCaption(target, '');
+        delete target.dataset.mobVisualState;
+        render(target, 'mob-viewer__image');
+    };
+    selector.addEventListener('change', showLevelImage);
+    showLevelImage();
+}
+
+if (typeof document !== 'undefined') {
+    installLevelImageSwitch();
+    installMobViewers();
+    showEquipmentNames();
+}

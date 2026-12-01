@@ -60,6 +60,36 @@ public sealed class PlayerProfileTests
     }
 
     [Fact]
+    public async Task Bestiary_RendersEquipmentInListAndEachDetailLevel()
+    {
+        var api = new ProfileHandler { BestiaryEquipment = true, ManyBestiaryMobs = true };
+        await using var factory = new ProfileFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+
+        var list = await client.GetStringAsync("/bestiary?sort=count");
+        Assert.Contains("data-mob-id=\"zombie\"", list);
+        var icons = Assert.Single(Regex.Matches(list, "<ul class=\"ar-mob-card-equipment\"[\\s\\S]+?</ul>")).Value;
+        Assert.Contains("data-material=\"IRON_SWORD\"", icons);
+        Assert.Contains("data-material=\"SHIELD\"", icons);
+        Assert.Contains("src=\"/images/minecraft/iron_sword.png\"", icons);
+
+        var detail = WebUtility.HtmlDecode(await client.GetStringAsync("/bestiary/zombie"));
+        Assert.Contains("data-mob-id=\"zombie\"", detail);
+        var panels = Regex.Matches(detail, "class=\"ar-mob-equipment-panel\"[\\s\\S]+?</section>");
+        Assert.Equal(2, panels.Count);
+        Assert.Contains("data-mob-standard-equipment=\"true\"", panels[0].Value);
+        Assert.Contains("data-mob-equipment-name=\"DIAMOND_HELMET\"", panels[0].Value);
+        Assert.Contains("data-item-icon-fallback", panels[0].Value);
+        Assert.Contains("data-mob-trim-material=\"EMERALD\"", panels[0].Value);
+        Assert.Contains("data-mob-trim-pattern=\"WILD\"", panels[0].Value);
+        Assert.Equal(6, Regex.Matches(panels[0].Value, "class=\"ar-mob-equipment-slot\"").Count);
+        Assert.Contains("data-mob-equipment-name=\"BOW\"", panels[1].Value);
+        Assert.Contains("data-mob-standard-equipment=\"false\"", panels[1].Value);
+        Assert.Contains("ar-mob-slot is-empty", panels[1].Value);
+    }
+
+    [Fact]
     public async Task Bestiary_RendersDropIconMetadata_AndServesPackTexture()
     {
         var api = new ProfileHandler();
@@ -364,6 +394,7 @@ public sealed class PlayerProfileTests
 
     private sealed class ProfileHandler : HttpMessageHandler
     {
+        public bool BestiaryEquipment { get; init; }
         public const string HeadTexture = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHBzOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2FiYyJ9fX0=";
         public static readonly Guid UserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         public static readonly Guid FirstAccountId = Guid.Parse("22222222-2222-2222-2222-222222222222");
@@ -396,10 +427,23 @@ public sealed class PlayerProfileTests
                 if (accountId.Length > 0 && accountId != FirstAccountId.ToString()) return new(HttpStatusCode.NotFound);
                 if (uri.AbsolutePath != "/api/web-bestiary" && uri.AbsolutePath != "/api/web-bestiary/zombie") return new(HttpStatusCode.NotFound);
                 var account = new { accountId = FirstAccountId, accountName = "選択中の冒険者", slotIndex = 0 };
+                var equipment = BestiaryEquipment
+                    ? new
+                    {
+                        mainHand = "IRON_SWORD", offHand = "SHIELD", helmet = "DIAMOND_HELMET",
+                        boots = "TEST_ITEM_WITHOUT_PNG", trim = new { material = "EMERALD", pattern = "WILD" },
+                    }
+                    : null;
                 var mob = new
                 {
                     mobId = "zombie", name = "森のゾンビ", category = "ENEMY", level = 5, entityType = "ZOMBIE", defeatCount = 1234L,
                     firstDefeatedAt = "2026-09-01T00:00:00Z", lastDefeatedAt = "2026-09-15T12:34:56Z", lore = new[] { "森を彷徨う敵。" },
+                    equipment,
+                    levels = BestiaryEquipment ? new object[]
+                    {
+                        new { level = 5, name = "森のゾンビ", equipment },
+                        new { level = 8, name = "森のゾンビ", equipment = new { mainHand = "BOW" } },
+                    } : [],
                     baseStats = new[] { new { status = "HP", displayName = "体力", value = 120, displayValue = "120" } },
                     drops = new
                     {
