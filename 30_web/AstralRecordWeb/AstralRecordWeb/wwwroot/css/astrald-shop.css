@@ -9,13 +9,13 @@
 .ar-shop-nav { display: flex; flex-wrap: wrap; gap: .7rem; margin: 2rem 0 2.2rem; }
 .ar-shop-nav a { display: inline-flex; align-items: center; gap: .75rem; padding: .7rem 1rem; border: 1px solid #91c9e24d; border-radius: 999px; color: #ecf7fb; background: #182a3c; text-decoration: none; }
 .ar-shop-nav a span:last-child { color: #9fcbd5; font-size: .75rem; }
-.ar-shop-nav a:hover, .ar-shop-nav a:focus-visible { border-color: #8ae3db; background: #214356; }
+.ar-shop-nav a:hover, .ar-shop-nav a:focus-visible { border-color: var(--ar-diamond); background: #214356; }
 .ar-shop-section { scroll-margin-top: 6rem; margin: 2.4rem 0 3rem; }
 .ar-shop-section-heading { margin-bottom: 1rem; }
 .ar-shop-section-heading h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); margin: .2rem 0; }
 .ar-shop-section-heading p:last-child { color: var(--ar-text-muted); margin: .4rem 0 0; }
 .ar-shop-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
-.ar-shop-card { --shop-accent: #8ae3db; position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid #91c9e245; border-top: 3px solid var(--shop-accent); border-radius: 14px; padding: 1.2rem; background: #101d2de8; }
+.ar-shop-card { --shop-accent: var(--ar-diamond); position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid #91c9e245; border-top: 3px solid var(--shop-accent); border-radius: 14px; padding: 1.2rem; background: #101d2de8; }
 .ar-shop-card--vip { --shop-accent: #d7b9ff; }
 .ar-shop-card--exp { --shop-accent: #8dd8ff; }
 .ar-shop-card--drop { --shop-accent: #a8e7ad; }

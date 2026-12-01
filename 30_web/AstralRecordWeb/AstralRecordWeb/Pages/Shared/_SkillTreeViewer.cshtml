@@ -26,6 +26,10 @@
                 <div class="ar-tree-title-row">
                     @if (dedicated)
                     {
+                        <a asp-page="/MyPage" class="ar-tree-back ar-btn-stone" aria-label="マイページに戻る"><span>マイページに戻る</span></a>
+                    }
+                    @if (dedicated)
+                    {
                         <h1 class="ar-tree-title" id="skilltree-title">スキルツリー</h1>
                     }
                     else
@@ -37,6 +41,10 @@
                     {
                         <span class="ar-tree-heading-account" data-editor-heading-account></span>
                     }
+                    else if (account is not null)
+                    {
+                        <span class="ar-tree-heading-account">@account.AccountName</span>
+                    }
                 </div>
                 <p class="ar-tree-mode-description">@(editable ? "ノードの変更をまとめて確認・送信できます。" : "ノードの解放状況と効果を確認できます。")</p>
             </div>
@@ -44,12 +52,13 @@
             {
                 <section class="ar-tree-account-state" aria-label="所持ポイント">
                     <div class="ar-tree-ledger">
-                        <div class="ar-tree-point-card"><span>PP（共通）</span><strong data-editor-pp>—</strong><small data-editor-pp-after></small></div>
+                        <div class="ar-tree-point-card"><span>PP<span class="ar-tree-pp-scope">（共通）</span></span><strong data-editor-pp>—</strong><small data-editor-pp-after></small></div>
                         <div class="ar-tree-point-card"><span data-editor-current-class>就職中クラスのCP</span><strong data-editor-current-cp>—</strong><small data-editor-current-cp-after></small></div>
                     </div>
                     <details class="ar-tree-balances">
-                        <summary>クラス別CP・所持Gold <small data-editor-balance-kind>残高を確認中</small></summary>
+                        <summary><span class="ar-tree-desktop-label">クラス別CP・所持Gold</span><span class="ar-tree-mobile-label">残高</span></summary>
                         <div class="ar-tree-balances-body">
+                            <p><small data-editor-balance-kind>残高を確認中</small></p>
                             <div data-editor-cp class="ar-tree-cp-list"></div>
                             <p class="ar-tree-gold"><span>所持Gold</span> <strong data-editor-gold>—</strong> <small data-editor-gold-after></small></p>
                         </div>
@@ -93,64 +102,77 @@
                     <p class="ar-tree-rail-note">共通ノードに加え、選んだクラスとその下位クラスのノードを表示します。</p>
                     <div class="ar-tree-class-list" role="radiogroup" aria-labelledby="tree-class-title" data-tree-class-list></div>
                 </section>
-                <div class="ar-tree-map-tools">
-                    <form class="ar-tree-search" data-tree-search role="search" aria-label="表示中のノードを検索">
-                        <label for="tree-search">ノードを探す</label>
-                        <div class="ar-tree-search-row">
-                            <input id="tree-search" type="search" autocomplete="off" placeholder="名前・効果（例：会心率）" data-tree-query />
-                            <button type="submit">探す</button>
-                        </div>
-                        <div class="ar-tree-search-results" data-tree-results hidden></div>
-                    </form>
-                    <div class="ar-tree-search-feedback" data-tree-search-feedback hidden role="group" aria-label="検索の強調表示">
-                        <span data-tree-match-count role="status"></span>
-                        <button type="button" data-tree-match-prev aria-label="前の検索結果へ">前へ</button>
-                        <button type="button" data-tree-match-next aria-label="次の検索結果へ">次へ</button>
-                        <button type="button" data-tree-search-clear>解除</button>
+                <div class="ar-tree-tools-sheet" id="tree-tools" role="region" aria-label="地図ツール">
+                    <div class="ar-tree-sheet-top ar-tree-mobile-only">
+                        <strong>地図ツール</strong>
+                        <button type="button" class="ar-tree-close" data-tree-tools-close aria-label="地図ツールを閉じる"></button>
                     </div>
-                    <div class="ar-tree-options">
-                        <details>
-                            <summary>検索条件</summary>
-                            <div class="ar-tree-options-content">
-                                <label>対象 <select data-tree-search-mode><option value="all">すべて</option><option value="name">名前</option><option value="effect">効果・スキル</option></select></label>
-                                <label>効果 <select data-tree-effect-filter><option value="">指定なし</option></select></label>
+                    <div class="ar-tree-map-tools">
+                        <form class="ar-tree-search" data-tree-search role="search" aria-label="表示中のノードを検索">
+                            <label for="tree-search">ノードを探す</label>
+                            <div class="ar-tree-search-row">
+                                <input id="tree-search" type="search" autocomplete="off" placeholder="名前・効果（例：会心率）" data-tree-query />
+                                <button type="submit">探す</button>
                             </div>
-                        </details>
-                        <details>
-                            <summary>表示設定</summary>
-                            <div class="ar-tree-options-content">
-                                <label class="ar-tree-spacing">ノード間隔 <input type="range" min="50" max="200" step="10" value="70" data-tree-spacing /><output data-tree-spacing-label aria-live="off">70%</output></label>
-                                <button type="button" data-tree-motion aria-pressed="false">背景の動きを停止</button>
-                            </div>
-                        </details>
-                        @if (editable)
-                        {
+                            <div class="ar-tree-search-results" data-tree-results hidden></div>
+                        </form>
+                        <div class="ar-tree-search-feedback" data-tree-search-feedback hidden role="group" aria-label="検索の強調表示">
+                            <span data-tree-match-count role="status"></span>
+                            <button type="button" data-tree-match-prev aria-label="前の検索結果へ">前へ</button>
+                            <button type="button" data-tree-match-next aria-label="次の検索結果へ">次へ</button>
+                            <button type="button" data-tree-search-clear>解除</button>
+                        </div>
+                        <div class="ar-tree-options">
                             <details>
-                                <summary>操作設定</summary>
-                                <div class="ar-tree-options-content ar-tree-preferences">
-                                    <label><input type="checkbox" data-editor-directional-click aria-describedby="tree-directional-click-help" /> 左クリックで解放、右クリックで解除</label>
-                                    <small id="tree-directional-click-help">クリックで変更案を編集します。反映には送信が必要です。</small>
-                                    <label><input type="checkbox" data-editor-sound checked /> サウンド</label>
-                                    <label>音量 <input type="range" min="0" max="100" step="5" value="35" data-editor-volume /><output data-editor-volume-label aria-live="off">35%</output></label>
+                                <summary>検索条件</summary>
+                                <div class="ar-tree-options-content">
+                                    <label>対象 <select data-tree-search-mode><option value="all">すべて</option><option value="name">名前</option><option value="effect">効果・スキル</option></select></label>
+                                    <label>効果 <select data-tree-effect-filter><option value="">指定なし</option></select></label>
                                 </div>
                             </details>
-                        }
+                            <details>
+                                <summary>表示設定</summary>
+                                <div class="ar-tree-options-content">
+                                    <label class="ar-tree-spacing">ノード間隔 <input type="range" min="50" max="200" step="10" value="70" data-tree-spacing /><output data-tree-spacing-label aria-live="off">70%</output></label>
+                                    <button type="button" data-tree-motion aria-pressed="false">背景の動きを停止</button>
+                                </div>
+                            </details>
+                            @if (editable)
+                            {
+                                <details>
+                                    <summary>操作設定</summary>
+                                    <div class="ar-tree-options-content ar-tree-preferences">
+                                        <label><input type="checkbox" data-editor-directional-click aria-describedby="tree-directional-click-help" /> 左クリックで解放、右クリックで解除</label>
+                                        <small id="tree-directional-click-help">クリックで変更案を編集します。反映には送信が必要です。</small>
+                                        <label><input type="checkbox" data-editor-sound checked /> サウンド</label>
+                                        <label>音量 <input type="range" min="0" max="100" step="5" value="35" data-editor-volume /><output data-editor-volume-label aria-live="off">35%</output></label>
+                                    </div>
+                                </details>
+                            }
+                        </div>
                     </div>
-                </div>
-                <div class="ar-tree-legend" aria-label="ノード状態の凡例">
-                    <span class="ar-tree-state-chip" data-state="unlocked"><b aria-hidden="true">✓</b> 解放済み</span>
-                    @if (editable || Model.Nodes.Any(n => n.CanUnlock))
-                    {
-                        <span class="ar-tree-state-chip" data-state="available"><b aria-hidden="true">+</b> 解放可能</span>
-                    }
-                    <span class="ar-tree-state-chip" data-state="locked"><b aria-hidden="true">−</b> 未解放</span>
-                    <span class="ar-tree-state-chip" data-state="unmet"><b aria-hidden="true">!</b> 条件未達／効果無効</span>
-                    @if (editable)
-                    {
-                        <span class="ar-tree-state-chip" data-state="draft-unlock"><b aria-hidden="true">↑</b> 解放予定</span>
-                        <span class="ar-tree-state-chip" data-state="draft-relock"><b aria-hidden="true">↓</b> 解除予定</span>
-                    }
-                    <span class="ar-tree-legend-shape"><i class="is-pp" aria-hidden="true"></i>丸：PP（共通）<i class="is-cp" aria-hidden="true"></i>角：CP（クラス）</span>
+                    <div class="ar-tree-legend" aria-label="ノード状態の凡例">
+                        <h3 class="ar-tree-mobile-only">凡例</h3>
+                        <span class="ar-tree-state-chip" data-state="unlocked"><b aria-hidden="true">✓</b> 解放済み</span>
+                        @if (editable || Model.Nodes.Any(n => n.CanUnlock))
+                        {
+                            <span class="ar-tree-state-chip" data-state="available"><b aria-hidden="true">+</b> 解放可能</span>
+                        }
+                        <span class="ar-tree-state-chip" data-state="locked"><b aria-hidden="true">−</b> 未解放</span>
+                        <span class="ar-tree-state-chip" data-state="unmet"><b aria-hidden="true">!</b> 条件未達／効果無効</span>
+                        @if (editable)
+                        {
+                            <span class="ar-tree-state-chip" data-state="draft-unlock"><b aria-hidden="true">↑</b> 解放予定</span>
+                            <span class="ar-tree-state-chip" data-state="draft-relock"><b aria-hidden="true">↓</b> 解除予定</span>
+                        }
+                        <span class="ar-tree-legend-shape"><i class="is-pp" aria-hidden="true"></i>丸：PP（共通）<i class="is-cp" aria-hidden="true"></i>角：CP（クラス）</span>
+                    </div>
+                    <div class="ar-tree-tools-movement ar-tree-mobile-only">
+                        <button type="button" data-tree-tools-reset>起点へ</button>
+                        <button type="button" data-tree-tools-home>選択中へ</button>
+                        <button type="button" data-tree-tools-minimap aria-pressed="false">ミニマップ表示</button>
+                        <button type="button" data-tree-tools-detail aria-controls="tree-node-detail" aria-expanded="false">詳細を表示</button>
+                    </div>
                 </div>
             </aside>
             <div class="ar-tree-map-shell">
@@ -165,10 +187,13 @@
                             </div>
                             <div class="ar-tree-tray-actions">
                                 <button type="button" data-editor-undo disabled>ひとつ戻す</button>
-                                <button type="button" data-editor-clear disabled>すべて取り消す</button>
-                                <button type="button" data-editor-cancel hidden>適用待ちを取り消す</button>
-                                <button type="button" data-editor-review hidden>最新の状態で再確認</button>
-                                <button type="button" data-editor-refresh>最新の状態を取得</button>
+                                <button type="button" class="ar-tree-mobile-only" data-tree-more aria-expanded="false" aria-controls="tree-more-actions">その他</button>
+                                <div class="ar-tree-more-actions" id="tree-more-actions" role="group" aria-label="その他の変更案操作">
+                                    <button type="button" data-editor-clear disabled>すべて取り消す</button>
+                                    <button type="button" data-editor-cancel hidden>適用待ちを取り消す</button>
+                                    <button type="button" data-editor-review hidden>最新の状態で再確認</button>
+                                    <button type="button" data-editor-refresh>最新の状態を取得</button>
+                                </div>
                                 <button type="button" class="ar-tree-primary" data-editor-batch-review disabled>確認して送信</button>
                             </div>
                             <div class="ar-tree-notices">
@@ -179,6 +204,8 @@
                     }
                 </div>
                 <div class="ar-tree-stage">
+                    <button type="button" class="ar-tree-tools-button ar-tree-mobile-only" data-tree-tools aria-expanded="false" aria-controls="tree-tools">ツール</button>
+                    <p class="ar-tree-gesture-hint ar-tree-mobile-only" data-tree-gesture-hint hidden>ドラッグで移動・ピンチで拡大</p>
                     <div class="ar-tree-viewport" tabindex="0" role="region" aria-label="スキルツリーマップ" aria-describedby="tree-map-instructions">
                         <div class="ar-tree-stars" data-tree-stars aria-hidden="true"></div>
                         @if (editable)
@@ -189,9 +216,9 @@
                     </div>
                     <div class="ar-tree-controls" role="group" aria-label="地図の表示" data-tree-controls hidden>
                         <div class="ar-tree-zoom" role="group" aria-label="表示倍率の調整">
-                            <button type="button" data-tree-zoom="out" aria-label="スキルツリーを縮小">−</button>
+                            <button type="button" data-tree-zoom="out" aria-label="スキルツリーを縮小"><span class="ar-tree-zoom-icon" aria-hidden="true"></span></button>
                             <output data-tree-zoom-label aria-label="表示倍率" aria-live="off">100%</output>
-                            <button type="button" data-tree-zoom="in" aria-label="スキルツリーを拡大">＋</button>
+                            <button type="button" data-tree-zoom="in" aria-label="スキルツリーを拡大"><span class="ar-tree-zoom-icon" aria-hidden="true"></span></button>
                         </div>
                         <div class="ar-tree-control-group">
                             <button type="button" data-tree-fit>全体</button>
@@ -219,33 +246,41 @@
             </div>
             <div class="ar-tree-detail-resize" data-tree-detail-resize role="separator" tabindex="0" aria-orientation="vertical"
                  aria-label="ノード詳細の幅" aria-controls="tree-node-detail" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
-            <aside id="tree-node-detail" class="ar-tree-detail" aria-label="ノード詳細">
+            <aside id="tree-node-detail" class="ar-tree-detail" role="region" aria-label="ノード詳細" tabindex="-1">
+                <div class="ar-tree-sheet-top ar-tree-mobile-only">
+                    <button type="button" class="ar-tree-grip" data-tree-sheet-grip aria-controls="tree-node-detail-content" aria-expanded="false" aria-label="ノード詳細を広げる"></button>
+                    <button type="button" class="ar-tree-close" data-tree-sheet-close aria-label="ノード詳細を閉じる"></button>
+                </div>
                 <section class="ar-tree-node-detail" aria-labelledby="tree-node-detail-title">
                     <h3 class="visually-hidden" id="tree-node-detail-title">ノード詳細</h3>
-                    <div class="ar-tree-detail-summary">
-                        <div class="ar-tree-relic" data-node-relic><img data-node-icon alt="" hidden /><span class="ar-tree-relic-fallback" data-node-icon-fallback aria-hidden="true">✦</span></div>
-                        <div class="ar-tree-detail-title"><span data-node-type class="ar-tree-point-kind"></span><h3 data-node-name>ノードを選択</h3><span class="ar-tree-state-chip" data-node-state>習得状況と効果を確認できます。</span></div>
-                    </div>
-                    <div class="ar-tree-cost"><span>解放コスト</span><strong data-node-cost>—</strong></div>
-                    @if (editable)
-                    {
-                        <div class="ar-tree-operation" data-editor-operation>
-                            <p class="ar-tree-node-balance" data-editor-node-balance hidden></p>
-                            <p data-editor-consumed></p>
-                            <label data-editor-source-label hidden>消費するクラスのCP<select data-editor-source></select></label>
-                            <label data-editor-status-label hidden>能力値の選択<select data-editor-status-choice></select></label>
-                            <p data-editor-preview>ノードを選ぶと変更内容を確認できます。</p>
-                            <p data-editor-operation-reason></p>
-                            <button type="button" class="ar-tree-primary" data-editor-submit disabled>変更案へ追加</button>
+                    <div class="ar-tree-detail-header">
+                        <div class="ar-tree-detail-summary">
+                            <div class="ar-tree-relic" data-node-relic><img data-node-icon alt="" hidden /><span class="ar-tree-relic-fallback" data-node-icon-fallback aria-hidden="true">✦</span></div>
+                            <div class="ar-tree-detail-title"><span data-node-type class="ar-tree-point-kind"></span><h3 data-node-name>ノードを選択</h3><span class="ar-tree-state-chip" data-node-state>習得状況と効果を確認できます。</span></div>
                         </div>
-                    }
-                    <section class="ar-tree-detail-section"><h4>得られる効果</h4><ul data-node-effects class="ar-tree-effect-list"></ul></section>
-                    <section class="ar-tree-detail-section"><h4>必要条件</h4><p data-node-requirement></p></section>
-                    <section class="ar-tree-detail-section ar-tree-connections"><h4>つながるノード</h4><div data-node-connections></div></section>
-                    @if (!editable)
-                    {
-                        <p class="ar-tree-readonly-note">自分のスキルツリーはマイページの編集画面から変更できます。</p>
-                    }
+                        <div class="ar-tree-cost"><span>解放コスト</span><strong data-node-cost>—</strong></div>
+                    </div>
+                    <div id="tree-node-detail-content" class="ar-tree-detail-content">
+                        @if (editable)
+                        {
+                            <div class="ar-tree-operation" data-editor-operation>
+                                <p class="ar-tree-node-balance" data-editor-node-balance hidden></p>
+                                <p data-editor-consumed></p>
+                                <label data-editor-source-label hidden>消費するクラスのCP<select data-editor-source></select></label>
+                                <label data-editor-status-label hidden>能力値の選択<select data-editor-status-choice></select></label>
+                                <p data-editor-preview>ノードを選ぶと変更内容を確認できます。</p>
+                                <p data-editor-operation-reason></p>
+                                <button type="button" class="ar-tree-primary" data-editor-submit disabled>変更案へ追加</button>
+                            </div>
+                        }
+                        <section class="ar-tree-detail-section"><h4>得られる効果</h4><ul data-node-effects class="ar-tree-effect-list"></ul></section>
+                        <section class="ar-tree-detail-section"><h4>必要条件</h4><p data-node-requirement></p></section>
+                        <section class="ar-tree-detail-section ar-tree-connections"><h4>つながるノード</h4><div data-node-connections></div></section>
+                        @if (!editable)
+                        {
+                            <p class="ar-tree-readonly-note">自分のスキルツリーはマイページの編集画面から変更できます。</p>
+                        }
+                    </div>
                 </section>
             </aside>
         </div>

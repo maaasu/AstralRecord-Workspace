@@ -168,26 +168,6 @@
         updateState();
     }));
 
-    const revealElements = [...document.querySelectorAll('.ar-home-story__photo')];
-    if ('IntersectionObserver' in window && !paused && !reducedMotion.matches) {
-        const revealObserver = new IntersectionObserver(entries => entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.classList.add('ar-scene-visible');
-                revealObserver.unobserve(entry.target);
-            }
-        }), { threshold: .12 });
-        revealElements.forEach(element => {
-            element.classList.add('ar-scene-reveal');
-            revealObserver.observe(element);
-        });
-        reducedMotion.addEventListener('change', () => {
-            if (reducedMotion.matches) {
-                revealObserver.disconnect();
-                revealElements.forEach(element => element.classList.add('ar-scene-visible'));
-            }
-        });
-    }
-
     window.addEventListener('scroll', () => { geometryDirty = true; requestFrame(); }, { passive: true });
     window.addEventListener('resize', () => { geometryDirty = true; requestFrame(); }, { passive: true });
     document.addEventListener('visibilitychange', updateState);

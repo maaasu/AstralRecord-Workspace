@@ -3,7 +3,7 @@
 @{ ViewData["Title"] = "プレイヤー一覧"; }
 <section class="ar-portal">
     <div class="container">
-        <header class="ar-portal-heading"><div><p class="ar-portal-eyebrow">この世界を冒険する仲間たち</p><h1>プレイヤー一覧</h1><p class="ar-portal-sub">公開されている冒険の記録を見てみよう。</p></div></header>
+        <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">PLAYERS</p><h1>プレイヤー一覧</h1><p class="ar-portal-sub">公開されている冒険の記録を見てみよう。</p></div></header>
         <form method="get" class="ar-panel" aria-label="プレイヤーの検索条件">
             <div class="ar-filter-grid">
                 <div><label asp-for="Mcid">MCIDで検索</label><input asp-for="Mcid" maxlength="64" placeholder="プレイヤー名を入力" /></div>

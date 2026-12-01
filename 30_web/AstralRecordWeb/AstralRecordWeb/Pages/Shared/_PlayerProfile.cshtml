@@ -2,82 +2,121 @@
 @using System.Text.Json
 @{
     var ownProfile = ViewData["OwnProfile"] as bool? == true;
+    var section = ViewData["ProfileSection"] as string;
     var account = Model.CurrentAccount;
     var gold = account?.Gold.ToString("N0");
     var inlineTree = ViewData["InlineSkillTree"] as AstralRecordWeb.Models.WebSkillTreeProfileResponse;
     var inlineState = ViewData["InlineSkillTreeEditorState"] as JsonElement?;
+    var hasInlineEditor = ownProfile && inlineTree is not null && inlineState.HasValue;
 }
-<section class="ar-profile-banner" aria-label="プレイヤー情報">
-    <div class="ar-profile-identity">
-        <div class="ar-player-emblem" aria-hidden="true">
-            <span>@(string.IsNullOrEmpty(Model.Mcid) ? "◇" : Model.Mcid[..1].ToUpperInvariant())</span>
-            @if (ownProfile && Model.UserUuid != Guid.Empty)
-            {
-                <img data-player-avatar src="@Url.Page("/MyPage", "Avatar")" width="84" height="84" alt="" decoding="async" />
-            }
-        </div>
-        <div><span class="ar-profile-badge @(ownProfile ? "" : "ar-profile-badge--other")">@(ownProfile ? "あなたのプロフィール" : "プレイヤーのプロフィール")</span><h2>@Model.Mcid</h2><p class="ar-portal-sub">@(account?.AccountName ?? "現在選択中のアカウントはありません")</p></div>
-    </div>
-    <dl class="ar-profile-facts">
-        <div><dt>MCID</dt><dd>@Model.Mcid</dd></div>
-        <div><dt>UUID</dt><dd>@Model.UserUuid</dd></div>
-        @if (ownProfile) { <div><dt>権限レベル</dt><dd>@(Model.Permission?.ToString() ?? "—")</dd></div> }
-        <div><dt>@(ownProfile ? "現在のアカウント" : "表示中のアカウント")</dt><dd>@(account?.AccountName ?? "未選択")</dd></div>
-        <div><dt>アカウント UUID</dt><dd>@(account?.AccountId.ToString() ?? "—")</dd></div>
-        <div><dt>現在のクラス</dt><dd>@(account?.ClassName ?? "—")</dd></div>
-    </dl>
-</section>
-@if (account is not null)
+@if (section is null or "overview")
 {
-    @if (ownProfile)
-    {
-        var connection = account.Connection;
-        var online = connection?.Status == "online";
-        <section class="ar-profile-presence" aria-label="ゲームの接続情報">
-            <strong class="@(online ? "is-online" : "")">@(online ? "ログイン中" : connection?.Status == "offline" ? "オフライン" : "接続状態を確認できません")</strong>
-            @if (online)
-            {
-                <span><span class="ar-presence-label">接続先</span>@connection!.ChannelName</span>
-                <span><span class="ar-presence-label">ワールド</span>@connection.WorldName</span>
-                @if (connection.X.HasValue && connection.Y.HasValue && connection.Z.HasValue)
+    <section class="ar-profile-banner ar-panel-block" id="overview" aria-label="プレイヤー情報">
+        <div class="ar-profile-identity">
+            <div class="ar-player-emblem ar-block" aria-hidden="true">
+                <span>@(string.IsNullOrEmpty(Model.Mcid) ? "◇" : Model.Mcid[..1].ToUpperInvariant())</span>
+                @if (ownProfile && Model.UserUuid != Guid.Empty)
                 {
-                    <span class="ar-profile-coordinates"><span class="ar-presence-label">座標</span>X @Math.Floor(connection.X.Value) · Y @Math.Floor(connection.Y.Value) · Z @Math.Floor(connection.Z.Value)</span>
+                    <img data-player-avatar src="@Url.Page("/MyPage", "Avatar")" width="84" height="84" alt="" decoding="async" />
                 }
-            }
-            @if (connection?.ObservedAtUtc is { } observed)
-            {
-                <small>確認：@DateTime.SpecifyKind(observed, DateTimeKind.Utc).AddHours(9).ToString("MM/dd HH:mm:ss")（日本時間）</small>
-            }
-        </section>
-    }
-    <div class="ar-stats">
-        <article class="ar-stat"><p>プレイヤーレベル</p><strong>@account.PlayerLevel.ToString("N0")</strong><small>Lv.</small></article>
-        <article class="ar-stat ar-stat--gold"><p>所持金</p><strong style="--ar-gold-length: @(gold?.Length ?? 1)">@gold</strong><small>Gold</small></article>
-        <article class="ar-stat"><p>クラスレベル</p><strong>@account.ClassLevel.ToString("N0")</strong><small>@account.ClassName</small></article>
-        <article class="ar-stat"><p>総討伐数</p><strong>@account.TotalMobDefeats.ToString("N0")</strong><small>体</small></article>
-    </div>
-    <p class="ar-portal-sub">保存済みの最新情報です。ゲーム内の変更が反映されるまで時間がかかる場合があります。<br />最終保存：@(DateTime.SpecifyKind(account.UpdatedAt, DateTimeKind.Utc).AddHours(9).ToString("yyyy/MM/dd HH:mm:ss"))（日本時間）</p>
-    <section class="ar-panel"><h2>クラスの成長記録</h2><div class="ar-class-list">@foreach (var c in account.ClassProgresses) { <div class="ar-class-chip"><span>@c.ClassName</span><strong>Lv. @c.Level</strong></div> }</div></section>
-    ViewData["SkillTreeProfileAccount"] = account;
-    @if (ownProfile && (inlineTree is null || !inlineState.HasValue))
-    {
-        <p><a class="ar-btn-outline" asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId">スキルツリーを編集する</a></p>
-    }
-    @if (ownProfile && inlineTree is not null && inlineState.HasValue)
-    {
-        ViewData["SkillTreeEditor"] = true;
-        <div data-skilltree-editor data-account-id="@account.AccountId" data-editor-endpoint="@Url.Page("/SkillTree/Index", new { accountId = account.AccountId })">
-            @Html.AntiForgeryToken()
-            <script type="application/json" data-editor-state>@Html.Raw(JsonSerializer.Serialize(inlineState.Value))</script>
-            <partial name="_SkillTreeViewer" model="inlineTree" />
+            </div>
+            <div>
+                @if (!ownProfile) { <span class="ar-profile-badge ar-profile-badge--other">プレイヤーのプロフィール</span> }
+                <h2>@Model.Mcid</h2>
+                <p class="ar-profile-account">@(account?.AccountName ?? "現在選択中のアカウントはありません")</p>
+                @if (account is not null) { <p class="ar-profile-class">@account.ClassName</p> }
+                @if (ownProfile && account is not null)
+                {
+                    var connection = account.Connection;
+                    var online = connection?.Status == "online";
+                    <div class="ar-profile-presence" role="group" aria-label="ゲームの接続情報">
+                        <strong class="@(online ? "is-online" : "")">@(online ? "ログイン中" : connection?.Status == "offline" ? "オフライン" : "接続状態を確認できません")</strong>
+                        @if (online)
+                        {
+                            <span><span class="ar-presence-label">接続先</span>@connection!.ChannelName</span>
+                            <span><span class="ar-presence-label">ワールド</span>@connection.WorldName</span>
+                            @if (connection.X.HasValue && connection.Y.HasValue && connection.Z.HasValue)
+                            {
+                                <span class="ar-profile-coordinates"><span class="ar-presence-label">座標</span>X @Math.Floor(connection.X.Value) · Y @Math.Floor(connection.Y.Value) · Z @Math.Floor(connection.Z.Value)</span>
+                            }
+                        }
+                        @if (connection?.ObservedAtUtc is { } observed)
+                        {
+                            <small>確認：@DateTime.SpecifyKind(observed, DateTimeKind.Utc).AddHours(9).ToString("MM/dd HH:mm:ss")（日本時間）</small>
+                        }
+                    </div>
+                }
+            </div>
         </div>
-    }
-    else
+        @if (account is not null)
+        {
+            <div class="ar-stats">
+                <article class="ar-stat ar-block"><p>プレイヤーレベル</p><strong>@account.PlayerLevel.ToString("N0")</strong><small>Lv.</small></article>
+                <article class="ar-stat ar-stat--gold ar-block"><p>所持金</p><strong style="--ar-gold-length: @(gold?.Length ?? 1)">@gold</strong><small>Gold</small></article>
+                <article class="ar-stat ar-block"><p>クラスレベル</p><strong>@account.ClassLevel.ToString("N0")</strong><small>@account.ClassName</small></article>
+                <article class="ar-stat ar-block"><p>総討伐数</p><strong>@account.TotalMobDefeats.ToString("N0")</strong><small>体</small></article>
+            </div>
+        }
+    </section>
+    @if (account is null)
     {
-        <partial name="_SkillTreeViewer" model="account.SkillTree" />
+        <div class="ar-empty mt-3">現在選択中のアカウントがないため、進行情報は表示されません。</div>
     }
 }
-else
+@if ((section is null or "progress") && account is not null)
 {
-    <div class="ar-empty mt-4">現在選択中のアカウントがないため、進行情報は表示されません。</div>
+    ViewData["SkillTreeProfileAccount"] = account;
+    <section id="skilltree" aria-label="スキルツリー">
+        @if (ownProfile)
+        {
+            <div class="ar-panel ar-panel-block ar-tree-entry @(hasInlineEditor ? "ar-tree-mobile-entry" : "")">
+                <h2>スキルツリー</h2>
+                <a class="ar-btn-gilded" asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId">スキルツリーを編集する</a>
+            </div>
+        }
+        @if (hasInlineEditor)
+        {
+            ViewData["SkillTreeEditor"] = true;
+            <div class="ar-tree-inline-editor" data-skilltree-editor data-account-id="@account.AccountId" data-editor-endpoint="@Url.Page("/SkillTree/Index", new { accountId = account.AccountId })">
+                @Html.AntiForgeryToken()
+                <script type="application/json" data-editor-state>@Html.Raw(JsonSerializer.Serialize(inlineState!.Value))</script>
+                <partial name="_SkillTreeViewer" model="inlineTree!" />
+            </div>
+        }
+        else
+        {
+            <partial name="_SkillTreeViewer" model="account.SkillTree" />
+        }
+    </section>
+    <section class="ar-panel ar-panel-block" id="classes">
+        <h2>クラスの成長記録</h2>
+        <div class="ar-class-list">
+            @foreach (var c in account.ClassProgresses)
+            {
+                <div class="ar-class-chip ar-block"><span>@c.ClassName</span><strong>Lv. @c.Level</strong></div>
+            }
+        </div>
+    </section>
+}
+@if (section is null or "details")
+{
+    <details class="ar-panel ar-panel-block ar-profile-details">
+        <summary>アカウントの詳細情報</summary>
+        <dl class="ar-profile-facts">
+            <div><dt>MCID</dt><dd>@Model.Mcid</dd></div>
+            <div><dt>UUID</dt><dd><code>@Model.UserUuid</code></dd></div>
+            @if (ownProfile) { <div><dt>権限レベル</dt><dd>@(Model.Permission?.ToString() ?? "—")</dd></div> }
+            <div><dt>@(ownProfile ? "現在のアカウント" : "表示中のアカウント")</dt><dd>@(account?.AccountName ?? "未選択")</dd></div>
+            <div><dt>アカウント UUID</dt><dd><code>@(account?.AccountId.ToString() ?? "—")</code></dd></div>
+            <div><dt>現在のクラス</dt><dd>@(account?.ClassName ?? "—")</dd></div>
+            @if (account is not null)
+            {
+                <div><dt>最終保存時刻（日本時間）</dt><dd>@(DateTime.SpecifyKind(account.UpdatedAt, DateTimeKind.Utc).AddHours(9).ToString("yyyy/MM/dd HH:mm:ss"))</dd></div>
+            }
+        </dl>
+        @if (account is not null)
+        {
+            <p class="ar-portal-sub">保存済みの最新情報です。ゲーム内の変更が反映されるまで時間がかかる場合があります。</p>
+        }
+    </details>
 }

@@ -1,7 +1,3 @@
-.ar-player .ar-bestiary .ar-portal-heading {
-    min-height: clamp(7rem, 13vw, 10rem);
-    border-bottom-width: 3px;
-}
 .ar-player .ar-bestiary .ar-portal-heading .btn { width: auto; }
 
 /* NASA/ESA/CSA/STScI, Webb: Pillars of Creation (NIRCam); video credit in the site footer. */
@@ -27,7 +23,7 @@
     color: #fff4dc;
     text-shadow: 0 2px 16px #080b17;
 }
-.ar-bestiary-image-credit { margin: -.75rem 0 1.5rem; color: #5f5a50; font-size: .7rem; text-align: right; }
+.ar-bestiary-image-credit { margin: -.75rem 0 1.5rem; color: var(--ar-text-muted); font-size: .7rem; text-align: right; }
 
 .ar-bestiary-record {
     display: flex;
@@ -110,19 +106,19 @@
 .ar-mob-category {
     display: inline-block;
     padding: .18rem .45rem;
-    border: 1px solid #8b9e85;
+    border: 1px solid var(--ar-line-strong);
     border-radius: 3px;
-    color: #2f5144;
-    background: #e6ebdc;
+    color: var(--ar-emerald);
+    background: var(--ar-surface-2);
     font-size: .73rem;
 }
-.ar-mob-category.is-boss { color: #7d3926; border-color: #bc8e7d; background: #f6e5dc; }
+.ar-mob-category.is-boss { color: var(--ar-amber); border-color: var(--ar-line-strong); background: var(--ar-surface-2); }
 .ar-mob-thumbnail {
     height: clamp(6.2rem, 12vw, 8.4rem);
     display: grid;
     place-items: center;
     overflow: hidden;
-    background: radial-gradient(ellipse at center, #d5c39e62, transparent 70%);
+    background: radial-gradient(ellipse at center, #d8b26a1f, transparent 70%);
     color: var(--ar-muted);
     font-size: .8rem;
 }
@@ -143,7 +139,7 @@
     border-radius: 4px;
     background: var(--ar-bg-panel);
 }
-.ar-mob-stage { min-width: 0; text-align: center; background: radial-gradient(ellipse, #d8c49b61, transparent 68%); }
+.ar-mob-stage { min-width: 0; text-align: center; background: radial-gradient(ellipse, #d8b26a1f, transparent 68%); }
 .ar-mob-stage [data-mob-viewer] { min-height: clamp(12rem, 27vw, 19rem); display: grid; place-items: center; }
 .mob-viewer__image { max-width: 100%; height: clamp(12rem, 27vw, 19rem); object-fit: contain; image-rendering: pixelated; }
 .ar-mob-stage p { color: var(--ar-muted); font-size: .8rem; margin: .35rem 0 0; }

@@ -10,14 +10,14 @@
 
 <section class="ar-portal market-page market-history-page">
     <div class="container">
-        <header class="ar-portal-heading">
+        <header class="ar-portal-heading ar-panel-block">
             <div>
-                <p class="ar-portal-eyebrow">ASTRAL EXCHANGE</p>
+                <p class="ar-kicker">ASTRAL EXCHANGE</p>
                 <h1>マーケット取引履歴</h1>
                 <p class="ar-portal-sub">成立した取引の出品者・購入者と商品・価格を新しい順に確認できます。</p>
             </div>
             <div class="market-heading-actions">
-                <a class="btn ar-btn-outline" asp-page="/Market/Index">出品一覧へ戻る</a>
+                <a class="ar-btn-stone" asp-page="/Market/Index">出品一覧へ戻る</a>
                 <span class="ar-profile-badge ar-profile-badge--other">成立済み取引</span>
             </div>
         </header>
@@ -64,7 +64,7 @@
                                     </span>
                                     <span><span class="ar-history-entry-label">出品者</span>@entry.SellerDisplayName</span>
                                     <span><span class="ar-history-entry-label">購入者</span>@entry.BuyerDisplayName</span>
-                                    <span><span class="ar-history-entry-label">総額</span><strong>@transaction.TotalPrice.ToString("N0")</strong> @transaction.CurrencyId</span>
+                                    <span class="ar-history-value"><span class="ar-history-entry-label">総額</span><strong>@transaction.TotalPrice.ToString("N0")</strong> @transaction.CurrencyId</span>
                                     <span><span class="ar-history-entry-label">成立日時（JST）</span><time datetime="@DateTime.SpecifyKind(transaction.CompletedAt, DateTimeKind.Utc).ToString("O")">@HistoryModel.CompletedAtText(transaction.CompletedAt)</time></span>
                                 </span>
                                 <span class="ar-history-toggle"><span>詳細を表示</span><span>詳細を閉じる</span></span>

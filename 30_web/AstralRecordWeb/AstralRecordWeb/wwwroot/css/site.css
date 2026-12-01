@@ -1,18 +1,41 @@
 ﻿/* ===== CSS Variables ===== */
 :root {
-    --ar-bg-dark: #090b10;
-    --ar-bg-panel: #11151d;
-    --ar-bg-panel-2: #171c25;
-    --ar-gold: #c99a3b;
-    --ar-gold-light: #f1ca72;
-    --ar-ember: #d16d4f;
-    --ar-teal: #5fb7a7;
-    --ar-ink: #05070b;
-    --ar-text: #edf2f7;
-    --ar-text-muted: #aab4c3;
-    --ar-border: rgba(241, 202, 114, 0.24);
-    --ar-soft-border: rgba(255, 255, 255, 0.1);
-    --ar-navbar-h: 70px;
+    --ar-bg: #0c0e12;
+    --ar-bg-band: #11141a;
+    --ar-surface: #181b22;
+    --ar-surface-2: #20242d;
+    --ar-surface-3: #2a2f3a;
+    --ar-line: #313744;
+    --ar-line-strong: #464d5c;
+    --ar-gold: #d8b26a;
+    --ar-gold-bright: #f2d796;
+    --ar-gold-deep: #8d6a33;
+    --ar-text: #ede7da;
+    --ar-text-muted: #aaa395;
+    --ar-text-faint: #7d786d;
+    --ar-emerald: #62c48c;
+    --ar-redstone: #e5655d;
+    --ar-diamond: #73d4e2;
+    --ar-amber: #e9a74a;
+    --ar-shadow: 0 18px 40px -18px #000c, 0 2px 0 #0006;
+    --ar-notch: 4px;
+    --ar-radius: 0;
+    --ar-content: 1200px;
+    --ar-wide: 1440px;
+    --ar-gutter: clamp(16px, 4vw, 40px);
+    --ar-display: 'Shippori Mincho', 'Yu Mincho', serif;
+    --ar-ui: 'BIZ UDPGothic', 'Yu Gothic UI', Meiryo, sans-serif;
+    --ar-pixel: 'DotGothic16', 'BIZ UDPGothic', monospace;
+    --ar-latin: 'Cinzel', serif;
+    --ar-navbar-h: 72px;
+    --ar-bg-dark: var(--ar-bg);
+    --ar-bg-panel: var(--ar-surface);
+    --ar-bg-panel-2: var(--ar-surface-2);
+    --ar-gold-light: var(--ar-gold-bright);
+    --ar-ember: var(--ar-redstone);
+    --ar-teal: var(--ar-diamond);
+    --ar-border: var(--ar-line-strong);
+    --ar-soft-border: var(--ar-line);
 }
 
 /* ===== Base ===== */
@@ -1313,29 +1336,35 @@ img {
 .mc-white { color: #ffffff; }
 
 /* Keep the game hues distinct when names and lore are printed on paper. */
-:is(.ar-player .ar-portal, .ar-admin main) .mc-white { color: var(--ar-ink); }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-dark-green { color: #28562a; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-dark-aqua { color: #205455; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-gold { color: #86500c; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-gray { color: #66645b; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-blue { color: #405bb0; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-green { color: #367138; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-aqua { color: #136772; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-red { color: #a14236; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-light-purple { color: #96378d; }
-:is(.ar-player .ar-portal, .ar-admin main) .mc-yellow { color: #746010; }
+.ar-admin main .mc-white { color: var(--ar-ink); }
+.ar-admin main .mc-dark-green { color: #28562a; }
+.ar-admin main .mc-dark-aqua { color: #205455; }
+.ar-admin main .mc-gold { color: #86500c; }
+.ar-admin main .mc-gray { color: #66645b; }
+.ar-admin main .mc-blue { color: #405bb0; }
+.ar-admin main .mc-green { color: #367138; }
+.ar-admin main .mc-aqua { color: #136772; }
+.ar-admin main .mc-red { color: #a14236; }
+.ar-admin main .mc-light-purple { color: #96378d; }
+.ar-admin main .mc-yellow { color: #746010; }
 
-:is(.ar-player .ar-portal, .ar-admin main) .ar-item-icon span { color: var(--ar-cream); }
-:is(.ar-player .ar-portal, .ar-admin main) :is(.ar-item-lore, .ar-item-block li, .ar-item-tags span, .ar-item-extra span) {
+.ar-admin main .ar-item-icon span { color: var(--ar-cream); }
+.ar-admin main :is(.ar-item-lore, .ar-item-block li, .ar-item-tags span, .ar-item-extra span) {
     background: #f1ebdc;
     border-color: var(--ar-rule);
 }
-:is(.ar-player .ar-portal, .ar-admin main) .ar-item-card.rarity-common { border-left-color: #8c867b; }
-:is(.ar-player .ar-portal, .ar-admin main) .ar-item-card.rarity-uncommon { border-left-color: #367138; }
-:is(.ar-player .ar-portal, .ar-admin main) .ar-item-card.rarity-rare { border-left-color: #136772; }
-:is(.ar-player .ar-portal, .ar-admin main) .ar-item-card.rarity-epic { border-left-color: #96378d; }
-:is(.ar-player .ar-portal, .ar-admin main) .ar-item-card.rarity-legendary { border-left-color: #a56a19; }
-:is(.ar-player .ar-portal, .ar-admin main) .ar-item-card.rarity-mythic { border-left-color: #a14236; }
+.ar-admin main .ar-item-card.rarity-common { border-left-color: #8c867b; }
+.ar-admin main .ar-item-card.rarity-uncommon { border-left-color: #367138; }
+.ar-admin main .ar-item-card.rarity-rare { border-left-color: #136772; }
+.ar-admin main .ar-item-card.rarity-epic { border-left-color: #96378d; }
+.ar-admin main .ar-item-card.rarity-legendary { border-left-color: #a56a19; }
+.ar-admin main .ar-item-card.rarity-mythic { border-left-color: #a14236; }
+
+/* Player pages are dark: item details sit on raised stone instead of paper. */
+.ar-player .ar-portal :is(.ar-item-lore, .ar-item-block li, .ar-item-tags span, .ar-item-extra span) {
+    background: var(--ar-surface-2);
+    border-color: var(--ar-line);
+}
 
 
 /* ===== Footer ===== */
@@ -1419,10 +1448,6 @@ img {
 }
 
 @media (max-width: 575.98px) {
-    :root {
-        --ar-navbar-h: 67px;
-    }
-
     body {
         padding-top: var(--ar-navbar-h);
     }
