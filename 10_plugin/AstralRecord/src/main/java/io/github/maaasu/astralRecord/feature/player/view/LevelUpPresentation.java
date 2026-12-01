@@ -85,13 +85,12 @@ public final class LevelUpPresentation {
             for (int spoke = 0; spoke < 4; spoke++) {
                 double angle = Math.PI * spoke / 2 + Math.PI / 4;
                 for (int step = 0; step < 6; step++) {
-                    double radius = 0.62 + step * 0.072;
+                    double radius = 1.03 + step * 0.094;
                     columns.add(at.clone().add(Math.cos(angle) * radius, 0.16 + step * 0.37,
                             Math.sin(angle) * radius));
                 }
             }
-            particles.spawnForNearbyViewers(at, columns, SharedParticleDefinitions.LEVEL_UP_GOLD,
-                    viewer -> !viewer.getUniqueId().equals(player.getUniqueId()));
+            particles.spawnForNearbyViewers(at, columns, SharedParticleDefinitions.LEVEL_UP_GOLD);
             if (!customSound) {
                 player.playSound(player.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, SoundCategory.PLAYERS, 0.48F, 0.95F);
             }
@@ -137,10 +136,11 @@ public final class LevelUpPresentation {
         particles.spawnForNearbyViewers(origin, points, definition);
     }
 
-    /** 切断・ワールド移動を挟んだときは遅延演出を省きます。 */
+    /** 切断・ワールド移動や、発生地点から遠く離れた場合は遅延演出を省きます。 */
     private void later(Player player, Location origin, long ticks, Consumer<Location> stage) {
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (player.isOnline() && player.getWorld().equals(origin.getWorld())) {
+            if (player.isOnline() && player.getWorld().equals(origin.getWorld())
+                    && player.getLocation().distanceSquared(origin) <= 16 * 16) {
                 stage.accept(origin);
             }
         }, ticks);
