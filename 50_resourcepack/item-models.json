@@ -1992,6 +1992,27 @@
       "custom_model_data": 230419,
       "java_virtual_trident": false,
       "render_mode": "generated"
+    },
+    {
+      "id": "bone_plate",
+      "base_item": "minecraft:bone",
+      "custom_model_data": 230420,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
+    },
+    {
+      "id": "bone_shaft",
+      "base_item": "minecraft:stick",
+      "custom_model_data": 230421,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
+    },
+    {
+      "id": "moss_fiber",
+      "base_item": "minecraft:string",
+      "custom_model_data": 230422,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
     }
   ]
 }
