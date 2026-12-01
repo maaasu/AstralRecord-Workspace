@@ -65,9 +65,9 @@ public final class LevelUpPresentation {
     private void showTitle(Player player, PlayerMsgId heading, int playerLevel, int classLevel, long stayMillis) {
         var subtitle = playerLevel > 0
                 ? (classLevel > 0
-                        ? PlayerMsgResource.formatComponent(PlayerMsgId.P_8185.getId(), playerLevel, classLevel)
-                        : PlayerMsgResource.formatComponent(PlayerMsgId.P_8183.getId(), playerLevel))
-                : PlayerMsgResource.formatComponent(PlayerMsgId.P_8184.getId(), classLevel);
+                        ? PlayerMsgResource.formatPlainComponent(PlayerMsgId.P_8185.getId(), playerLevel, classLevel)
+                        : PlayerMsgResource.formatPlainComponent(PlayerMsgId.P_8183.getId(), playerLevel))
+                : PlayerMsgResource.formatPlainComponent(PlayerMsgId.P_8184.getId(), classLevel);
         player.showTitle(Title.title(PlayerMsgResource.getComponent(heading.getId()), subtitle,
                 Title.Times.times(Duration.ZERO, Duration.ofMillis(stayMillis), Duration.ofMillis(250))));
     }
@@ -120,10 +120,30 @@ public final class LevelUpPresentation {
 
     /** クラス単独の昇格は紫色の小さな光と短い音で伝えます。 */
     private void playClass(Player player, Location origin) {
-        if (!GameplaySound.tryPlayLevelUp(player, "level_up.class")) {
+        boolean customSound = GameplaySound.tryPlayLevelUp(player, "level_up.class");
+        if (!customSound) {
             player.playSound(origin, Sound.BLOCK_NOTE_BLOCK_CHIME, SoundCategory.PLAYERS, 0.55F, 1.25F);
         }
-        ring(origin, 0.68, 0.24, 8, SharedParticleDefinitions.LEVEL_UP_VIOLET);
+        ring(origin, 0.8, 0.2, 16, SharedParticleDefinitions.LEVEL_UP_VIOLET);
+        later(player, origin, 4, at -> {
+            emitClassSparks(at, 0.25, SharedParticleDefinitions.LEVEL_UP_VIOLET);
+            if (!customSound) {
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, SoundCategory.PLAYERS, 0.42F, 1.67F);
+            }
+        });
+        later(player, origin, 8, at -> emitClassSparks(at, 0.68, SharedParticleDefinitions.LEVEL_UP_LAVENDER));
+    }
+
+    /** 足元の輪の外側を、左右対称の細い火花が上昇します。 */
+    private void emitClassSparks(Location origin, double height, SharedParticleDefinition definition) {
+        List<Location> sparks = new ArrayList<>(8);
+        for (int step = 0; step < 4; step++) {
+            double offset = 0.84 + 0.17 * height + 0.055 * step;
+            double rise = height + 0.12 * step;
+            sparks.add(origin.clone().add(offset, rise, offset * 0.54));
+            sparks.add(origin.clone().add(-offset, rise, -offset * 0.54));
+        }
+        particles.spawnForNearbyViewers(origin, sparks, definition);
     }
 
     /** 密度設定に従って均等に間引ける順番で円周を送ります。 */

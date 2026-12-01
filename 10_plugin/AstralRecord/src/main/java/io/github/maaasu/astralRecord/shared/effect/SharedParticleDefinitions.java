@@ -1614,6 +1614,8 @@ public final class SharedParticleDefinitions {
         levelUpDust("level_up_aqua", Color.fromRGB(137, 225, 255), 0.65F);
     public static final SharedParticleDefinition LEVEL_UP_VIOLET =
         levelUpDust("level_up_violet", Color.fromRGB(205, 154, 255), 0.75F);
+    public static final SharedParticleDefinition LEVEL_UP_LAVENDER =
+        levelUpDust("level_up_lavender", Color.fromRGB(235, 212, 255), 0.68F);
     /** レベルアップの輪郭を、地点ごとに1粒の色付きダストで描きます。 */
     private static SharedParticleDefinition levelUpDust(String id, Color color, float size) {
         return new SharedParticleDefinition(id, Particle.DUST, 1, 0, 0, 0, 0,
