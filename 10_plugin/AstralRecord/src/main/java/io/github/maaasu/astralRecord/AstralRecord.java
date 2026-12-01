@@ -133,6 +133,7 @@ import io.github.maaasu.astralRecord.feature.mail.event.MailGuiEventHandler;
 import io.github.maaasu.astralRecord.feature.mail.gui.MailGuiView;
 import io.github.maaasu.astralRecord.feature.mail.repository.MailRepository;
 import io.github.maaasu.astralRecord.feature.mail.service.MailService;
+import io.github.maaasu.astralRecord.feature.mail.service.MailUnreadReminderTask;
 import io.github.maaasu.astralRecord.feature.donation.repository.DonationNotificationRepository;
 import io.github.maaasu.astralRecord.feature.donation.service.DonationNotificationService;
 import io.github.maaasu.astralRecord.feature.market.event.MarketGuiEventHandler;
@@ -386,6 +387,7 @@ import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreeNodeRepository;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreePlayerStateRepository;
 import io.github.maaasu.astralRecord.feature.skilltree.repository.SkillTreeStructureRepository;
+import io.github.maaasu.astralRecord.feature.skilltree.service.SkillTreePointReminderTask;
 import io.github.maaasu.astralRecord.feature.skilltree.service.SkillTreeService;
 import io.github.maaasu.astralRecord.feature.shop.event.ShopGuiEventHandler;
 import io.github.maaasu.astralRecord.feature.shop.gui.ShopGui;
@@ -645,6 +647,7 @@ public final class AstralRecord extends JavaPlugin {
     private ArchmageCelestialCircleRuntimeService archmageCelestialCircleRuntimeService;
     private PaladinHolySmiteRuntimeService paladinHolySmiteRuntimeService;
     private SkillTreeService skillTreeService;
+    private SkillTreePointReminderTask skillTreePointReminderTask;
     private SkillBindPresetService skillBindPresetService;
     private LearnedSkillService learnedSkillService;
     private SkillOwnershipService skillOwnershipService;
@@ -698,6 +701,7 @@ public final class AstralRecord extends JavaPlugin {
     private PartyBoardGui partyBoardGui;
     private LoginBonusService loginBonusService;
     private MailService mailService;
+    private MailUnreadReminderTask mailUnreadReminderTask;
     private DonationNotificationService donationNotificationService;
     private io.github.maaasu.astralRecord.feature.vip.service.AccountBenefitsService accountBenefitsService;
     private io.github.maaasu.astralRecord.feature.channelboost.ChannelBoostService channelBoostService;
@@ -1044,6 +1048,12 @@ public final class AstralRecord extends JavaPlugin {
         }
         if (guideReminderTask != null) {
             guideReminderTask.stop();
+        }
+        if (mailUnreadReminderTask != null) {
+            mailUnreadReminderTask.stop();
+        }
+        if (skillTreePointReminderTask != null) {
+            skillTreePointReminderTask.stop();
         }
         if (tutorialGuiMarker != null) {
             tutorialGuiMarker.stop();
@@ -1988,6 +1998,7 @@ public final class AstralRecord extends JavaPlugin {
         guideService.setTutorialStepChangedListener(guideActionService::refreshTutorialDisplay);
         tutorialGuiMarker = new TutorialGuiMarker(this, guideService);
         guideReminderTask = new GuideReminderTask(playerMessageService, guideService, playerSettingService);
+        skillTreePointReminderTask = new SkillTreePointReminderTask(playerMessageService, skillTreeService);
         guideService.setGuideDisplayPolicy(
             player -> playerSettingService.isGuideDisplayEnabled(player.getUser().getUuid()),
             player -> !player.isBedrock() && resourcePackService.hasJavaGuideHud(player.getBukkit().getUniqueId())
@@ -2052,6 +2063,7 @@ public final class AstralRecord extends JavaPlugin {
         inventoryPersistence.registerStateParticipant(loginBonusService::snapshotPlayerState);
         partyMemberActionGui = new PartyMemberActionGui();
         mailService = new MailService(this, new MailRepository(), itemService, inventoryService);
+        mailUnreadReminderTask = new MailUnreadReminderTask(playerMessageService, mailService);
         guideCompletionRewardService = new GuideCompletionRewardService(
             this, guideService, inventorySaveCoordinator,
             new GuideCompletionRewardRepository(), mailService::invalidateUnreadCount
@@ -3465,6 +3477,8 @@ public final class AstralRecord extends JavaPlugin {
         // インベントリオートセーブ（60 秒）を開始
         inventoryAutoSaveTask.start(this, InventoryAutoSaveTask.DEFAULT_INTERVAL_TICKS);
         guideReminderTask.start(this, GuideReminderTask.DEFAULT_INTERVAL_TICKS);
+        mailUnreadReminderTask.start(this, MailUnreadReminderTask.DEFAULT_INTERVAL_TICKS);
+        skillTreePointReminderTask.start(this, SkillTreePointReminderTask.DEFAULT_INTERVAL_TICKS);
         guideActionService.startTutorial();
         tutorialGuiMarker.start();
         equipmentDurabilityReminderTask.start(this, EquipmentDurabilityReminderTask.DEFAULT_INTERVAL_TICKS);
