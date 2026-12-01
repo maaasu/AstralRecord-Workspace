@@ -73,13 +73,13 @@ nodes:
     y: 0
   - id: grassboar_quest_rewards
     ref: currency:gold
-    label: "75ゴールド"
+    label: "討伐報酬（75ゴールドほか）"
     note: "グラスボア討伐の報告で、基礎経験値120、回復ポーション【小】2個、マナポーション【小】1個、夜香草のグラスボア串2個も獲得する。"
     x: 1392
     y: -284
   - id: nightbone_quest_rewards
     ref: currency:gold
-    label: "75ゴールド"
+    label: "討伐報酬（75ゴールドほか）"
     note: "ナイトボーン討伐の報告で、基礎経験値120、回復ポーション【小】2個、マナポーション【小】1個も獲得する。"
     x: 1392
     y: 284
