@@ -3,7 +3,7 @@ package io.github.maaasu.astralRecord.feature.boss.service;
 /** Java 表示専用。入力の水平距離から、停止へもなめらかに戻る歩行の姿勢を選ぶ。 */
 final class MossZombieGait {
     static final int LEVELS = 8;
-    static final double CYCLE_BLOCKS = 1.0D;
+    static final double CYCLE_BLOCKS = 2.4D;
     private static final double DEAD_ZONE = 0.001D;
     private static final int STOP_GRACE_TICKS = 3;
     private static final double WALK_WEIGHT = 0.85D;
@@ -27,7 +27,7 @@ final class MossZombieGait {
         boolean moved = travel >= DEAD_ZONE;
         if (moved) {
             walkHold = STOP_GRACE_TICKS;
-            phase = (phase + Math.TAU * Math.min(0.14D, travel) / CYCLE_BLOCKS) % Math.TAU;
+            phase = (phase + Math.TAU * Math.min(0.22D, travel) / CYCLE_BLOCKS) % Math.TAU;
         } else if (walkHold > 0) {
             walkHold--;
         }

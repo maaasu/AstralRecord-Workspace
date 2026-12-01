@@ -460,6 +460,8 @@ public final class BossMechanicService {
             sunbirdDisplay.hurt(boss.instanceId(), entity, motionClockTicks);
         } else if (SeleneaEncounterController.BOSS_ID.equals(boss.template().id())) {
             seleneaDisplay.hurt(boss.instanceId(), motionClockTicks);
+        } else if (MossZombiePackDisplay.BOSS_ID.equals(boss.template().id())) {
+            mossZombieDisplay.hurt(boss.instanceId(), entity, motionClockTicks);
         } else if (NyxeronEncounterController.BOSS_ID.equals(boss.template().id())) {
             nyxeronEncounterController.hurt(boss.instanceId(), motionClockTicks);
         }

@@ -569,6 +569,14 @@ foreach ($style in $seleneaSkillStyles) {
     }
     Add-PackEntries $java $root $paths
 }
+# Follow the body item selector so the complete attack timeline and its hurt variants ship together.
+$mossBodyItem = $utf8.GetString($java['assets/astralrecord/items/midgard_moss_zombie.json'])
+$mossBodyModels = [regex]::Matches($mossBodyItem, '"model"\s*:\s*"astralrecord:item/(midgard_moss_zombie[^"]*)"')
+foreach ($model in $mossBodyModels) {
+    $path = 'assets/astralrecord/models/item/' + $model.Groups[1].Value + '.json'
+    if (-not $java.ContainsKey($path)) { Add-PackEntries $java $root @($path) }
+}
+Add-PackEntries $java $root @('assets/astralrecord/textures/item/midgard_moss_zombie_hurt.png')
 # Moss zombie skill effects (scripts/generate-moss-zombie-effects.py): 4 frames per style.
 $mossZombieEffectPaths = @('assets/astralrecord/textures/item/midgard_moss_zombie_skill.png')
 foreach ($style in @('warning_ring', 'warning_spore', 'warning_vine', 'impact_spikes', 'impact_spores')) {

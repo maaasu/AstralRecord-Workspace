@@ -24,20 +24,27 @@ public final class MossZombieMotion {
     /** 外観表示が使う攻撃姿勢です。番号は統合版の {@code astralrecord:motion} と共有します。 */
     public enum Pose {
         /** 技を使っていない状態。待機・歩行の通常表示を使います。 */
-        NONE(0, null),
+        NONE(0, null, 0),
         /** 両腕を頭上へ振り上げる叩きつけの予兆です。 */
-        RAISE(1, "raise"),
+        RAISE(1, "raise", 9),
         /** 両腕を前方の地面へ振り下ろした発動姿勢です。 */
-        SLAM(2, "slam"),
+        SLAM(2, "slam", 5),
         /** 両腕を左右へ広げ、胞子を吐く咆哮の姿勢です。 */
-        ROAR(3, "roar");
+        ROAR(3, "roar", 3);
 
         private final int bedrock;
         private final @Nullable String javaCase;
+        private final int frames;
 
-        Pose(int bedrock, @Nullable String javaCase) {
+        Pose(int bedrock, @Nullable String javaCase, int frames) {
             this.bedrock = bedrock;
             this.javaCase = javaCase;
+            this.frames = frames;
+        }
+
+        /** @return Javaパックに収録する中間姿勢の数 */
+        public int intermediateFrames() {
+            return frames;
         }
 
         /** @return 統合版へ送る姿勢番号（0～3） */
@@ -199,7 +206,8 @@ public final class MossZombieMotion {
             poses.remove(mobInstanceId);
             return;
         }
-        poses.put(mobInstanceId, new Entry(pose, Bukkit.getCurrentTick() + durationTicks));
+        long start = Bukkit.getCurrentTick();
+        poses.put(mobInstanceId, new Entry(pose, start, start + durationTicks));
     }
 
     /** @param mobInstanceId 技の中断・終了・破棄で姿勢を戻す Mob */
@@ -207,20 +215,48 @@ public final class MossZombieMotion {
         poses.remove(mobInstanceId);
     }
 
-    /**
-     * @param mobInstanceId 表示中の Mob
-     * @return 期限内の攻撃姿勢。期限切れは削除して {@link Pose#NONE}
-     */
-    public @NotNull Pose current(@NotNull UUID mobInstanceId) {
+    /** 通常モデルは0番。途中姿勢の番号は両版の姿勢生成スクリプトと対応します。 */
+    public record Frame(Pose pose, int model, Pose bedrockPose) {
+        public static final Frame IDLE = new Frame(Pose.NONE, 0, Pose.NONE);
+
+        static Frame sample(Pose pose, long age, long remaining) {
+            if (pose == Pose.RAISE) {
+                // 振り下ろしの最後で当たるよう、予告の残り3tickで加速する。
+                if (remaining <= 3) return new Frame(pose, 10 - (int) remaining, Pose.SLAM);
+                int rise = (int) Math.min(6, age) + 1;
+                return new Frame(pose, rise <= 6 ? rise : 0, pose);
+            }
+            if (pose == Pose.SLAM) {
+                int recovery = remaining > 7 ? 0 : (int) ((8 - remaining) * 5 / 7);
+                return new Frame(pose, recovery, recovery == 0 ? pose : Pose.NONE);
+            }
+            if (pose == Pose.ROAR) {
+                int edge = (int) Math.min(3, Math.min(age, remaining - 1));
+                return new Frame(pose, edge < 3 ? edge + 1 : 0, pose);
+            }
+            return IDLE;
+        }
+    }
+
+    /** @return 技の経過時間と残り時間に対応する姿勢。期限切れは破棄します。 */
+    public @NotNull Frame frame(@NotNull UUID mobInstanceId) {
         Entry entry = poses.get(mobInstanceId);
-        if (entry == null) {
-            return Pose.NONE;
+        if (entry == null) return Frame.IDLE;
+        long now = Bukkit.getCurrentTick();
+        // 同tickの着弾タスクより先に描画が走っても、腕が一瞬待機姿勢へ戻らないようにする。
+        if (now == entry.untilTick() && entry.pose() == Pose.RAISE) {
+            return new Frame(Pose.SLAM, 0, Pose.SLAM);
         }
-        if (Bukkit.getCurrentTick() >= entry.untilTick()) {
+        if (now >= entry.untilTick()) {
             poses.remove(mobInstanceId);
-            return Pose.NONE;
+            return Frame.IDLE;
         }
-        return entry.pose();
+        return Frame.sample(entry.pose(), now - entry.startTick(), entry.untilTick() - now);
+    }
+
+    /** @return 現在の技が要求した姿勢 */
+    public @NotNull Pose current(@NotNull UUID mobInstanceId) {
+        return frame(mobInstanceId).pose();
     }
 
     /** Plugin 停止時にすべての姿勢を破棄します。 */
@@ -228,5 +264,5 @@ public final class MossZombieMotion {
         poses.clear();
     }
 
-    private record Entry(@NotNull Pose pose, long untilTick) { }
+    private record Entry(@NotNull Pose pose, long startTick, long untilTick) { }
 }
