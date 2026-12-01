@@ -489,15 +489,21 @@ describe('ProgressionDesignWorkspace', () => {
     }])
     vi.mocked(masterDataApi.file).mockImplementation(async path => savedDocument(path, path === buildPath ? accountContent : documents[path]))
     vi.mocked(progressionDesignApi.preview).mockImplementation(async entries => {
-      const content = entries.find(entry => entry.path === buildPath)?.content as { levels: { classLevel: number; nodes: number[]; skills: { slot: number; skill: string; skillLevel: number; sigils?: { slot: number; item: string }[] }[]; passives: { slot: number; skill: string; skillLevel: number }[] }[] } | undefined
+      type RawSkill = { skill: string; skillLevel?: number; sigils?: { slot: number; item: string }[] }
+      type RawBinding = RawSkill & { slot: number }
+      const content = entries.find(entry => entry.path === buildPath)?.content as { levels: { classLevel: number; nodes: number[]; skills: RawBinding[]; passives: RawBinding[]; learnedSkills?: RawSkill[] }[] } | undefined
       if (!content) return accountFixture
       const row = content.levels[1]
+      const designSkill = (skill: RawSkill, pointer: string) => ({
+        skillId: skill.skill.replace(/^skill:/, ''), skillLevel: skill.skillLevel ?? 1, pointer,
+        sigils: (skill.sigils ?? []).map((sigil, index) => ({ slot: sigil.slot, itemId: sigil.item.replace(/^item:/, ''), pointer: `${pointer}/sigils/${index}` })),
+      })
       return { ...accountFixture, presets: accountFixture.presets.map(entry => entry.id !== 'knight' ? entry : {
         ...entry, checkpoints: entry.checkpoints.map(checkpoint => checkpoint.level !== 10 ? checkpoint : {
           ...checkpoint, classLevel: row.classLevel, nodes: row.nodes,
-          skills: row.skills.map((skill, index) => ({ slot: skill.slot, skillId: skill.skill.replace(/^skill:/, ''), skillLevel: skill.skillLevel, pointer: `/levels/1/skills/${index}`,
-            sigils: (skill.sigils ?? []).map((sigil, sigilIndex) => ({ slot: sigil.slot, itemId: sigil.item.replace(/^item:/, ''), pointer: `/levels/1/skills/${index}/sigils/${sigilIndex}` })) })),
-          passives: row.passives.map((skill, index) => ({ slot: skill.slot, skillId: skill.skill.replace(/^skill:/, ''), skillLevel: skill.skillLevel, pointer: `/levels/1/passives/${index}`, sigils: [] })),
+          skills: row.skills.map((skill, index) => ({ slot: skill.slot, ...designSkill(skill, `/levels/1/skills/${index}`) })),
+          passives: row.passives.map((skill, index) => ({ slot: skill.slot, ...designSkill(skill, `/levels/1/passives/${index}`) })),
+          learnedSkills: row.learnedSkills?.map((skill, index) => designSkill(skill, `/levels/1/learnedSkills/${index}`)) ?? null,
         }),
       }) }
     })
@@ -524,23 +530,42 @@ describe('ProgressionDesignWorkspace', () => {
     fireEvent.click(await treePicker.findByRole('checkbox', { name: '鉄壁' }))
     await user.click(treePicker.getByRole('button', { name: '選択を反映' }))
     await waitFor(() => expect(section.getByText('鉄壁')).toBeInTheDocument())
-    await user.click(within(section.getByRole('article', { name: 'アクションリング 1番枠' })).getByRole('button', { name: '変更' }))
+    await user.click(section.getByRole('button', { name: '習得済みスキルを個別に設定' }))
+    const learnedSkills = within(section.getByRole('region', { name: '習得済みスキル' }))
+    for (const name of [/連撃/, /防御術/]) {
+      const addSkill = await learnedSkills.findByRole('button', { name: '＋ スキルを追加' })
+      await waitFor(() => expect(addSkill).toBeEnabled())
+      await user.click(addSkill)
+      await user.click(within(screen.getByRole('dialog', { name: '習得済みスキルを追加' })).getByRole('button', { name }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    }
+    const firstSlot = within(section.getByRole('article', { name: 'アクションリング 1番枠' }))
+    const changeSlot = firstSlot.getByRole('button', { name: '変更' })
+    await waitFor(() => expect(changeSlot).toBeEnabled())
+    await user.click(changeSlot)
     await user.click(within(screen.getByRole('dialog', { name: 'アクションリング 1番枠のスキル' })).getByRole('button', { name: /連撃/ }))
-    await waitFor(() => expect(section.getByText('連撃')).toBeInTheDocument())
-    await user.click(within(section.getByRole('group', { name: 'アクションリング 1番枠のシジル' })).getByRole('button', { name: '設定' }))
+    expect(await firstSlot.findByText('連撃')).toBeInTheDocument()
+    const setSigil = within(learnedSkills.getByRole('group', { name: '連撃のシジル' })).getByRole('button', { name: '設定' })
+    await waitFor(() => expect(setSigil).toBeEnabled())
+    await user.click(setSigil)
     await user.click(within(screen.getByRole('dialog', { name: 'シジル 1番枠を選択' })).getByRole('button', { name: /赤のシジル/ }))
     await waitFor(() => expect(section.getByText('赤のシジル')).toBeInTheDocument())
-    await user.click(section.getByRole('button', { name: /パッシブ 1番枠/ }))
+    const addPassive = section.getByRole('button', { name: /パッシブ 1番枠/ })
+    await waitFor(() => expect(addPassive).toBeEnabled())
+    await user.click(addPassive)
     await user.click(within(screen.getByRole('dialog', { name: 'パッシブ 1番枠のスキル' })).getByRole('button', { name: /防御術/ }))
-    await waitFor(() => expect(section.getByText('防御術')).toBeInTheDocument())
+    const passiveSlot = within(await section.findByRole('article', { name: 'パッシブ 1番枠' }))
+    expect(passiveSlot.getByText('防御術')).toBeInTheDocument()
     await waitFor(() => expect(saveButton()).toBeEnabled())
     await user.click(saveButton())
     await user.click(within(await screen.findByRole('dialog', { name: '装備・進行設計の変更を確認' })).getByRole('button', { name: '1件を保存' }))
     await waitFor(() => expect(masterDataApi.save).toHaveBeenCalledOnce())
     const saved = JSON.parse(vi.mocked(masterDataApi.save).mock.calls[0][1]) as typeof accountContent
     expect(saved.levels[0]).toEqual(accountContent.levels[0])
-    expect(saved.levels[1]).toEqual({ ...accountContent.levels[1], classLevel: 25, nodes: [10, 12], skills: [{ slot: 1, skill: 'skill:burst', skillLevel: 1, sigils: [{ slot: 1, item: 'item:sigil_red' }] }], passives: [{ slot: 1, skill: 'skill:guard', skillLevel: 1 }] })
-  })
+    expect(saved.levels[1]).toEqual({ ...accountContent.levels[1], classLevel: 25, nodes: [10, 12], learnedSkills: [
+      { skill: 'skill:slash', skillLevel: 1 }, { skill: 'skill:burst', sigils: [{ slot: 1, item: 'item:sigil_red' }] }, { skill: 'skill:guard' },
+    ], skills: [{ slot: 1, skill: 'skill:burst' }], passives: [{ slot: 1, skill: 'skill:guard' }] })
+  }, 15000)
 
   it('resizes the graph inspector by keyboard and persists its preferred width', async () => {
     const first = render(<ProgressionDesignWorkspace onOpenMaster={vi.fn()} />)

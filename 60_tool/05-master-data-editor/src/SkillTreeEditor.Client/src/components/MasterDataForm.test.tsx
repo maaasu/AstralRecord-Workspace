@@ -519,7 +519,7 @@ describe('master form', () => {
     expect(document.querySelector('option[value="slash"]')).toHaveTextContent('斬撃')
   })
 
-  it.each(['skills', 'passives'])('lists only sigils for nested %s and writes the canonical item reference', (key) => {
+  it.each(['learnedSkills', 'skills', 'passives'])('lists only sigils for nested %s and writes the canonical item reference', (key) => {
     const path = `/levels/0/${key}/0/sigils/0/item`
     const onChange = vi.fn()
     render(<MasterDataForm value="" path={path} schema={{ type: 'string', pattern: '^item:[a-z0-9]+$' }}
@@ -533,6 +533,36 @@ describe('master form', () => {
     fireEvent.click(screen.getByText('シジルの候補を選択'))
     fireEvent.click(screen.getByRole('button', { name: /短縮シジル/ }))
     expect(onChange).toHaveBeenLastCalledWith('item:70a00001')
+  })
+
+  it('initializes explicit slots with a reference and keeps skill configuration in the learned entry', () => {
+    const path = '/levels/0/skills'
+    const schema = presetSchema.properties.levels.items.properties.skills
+    const onChange = vi.fn()
+    const binding = { slot: 2, skill: '' }
+    const referenceFiles = new Map(['slash', 'burst'].map(id => {
+      const path = `30.features.skill/v1.${id}.yml`
+      return [path, { path, id, name: id, category: '30.features.skill', format: 'yaml', size: 0, modifiedUtc: '', revision: 'rev' }]
+    }))
+    const form = (value: JsonValue) => <MasterVisualReferencesContext.Provider value={{
+      documentPath: '90.shared.progression_preset/v1.fighter.yml', files: referenceFiles, openFile: vi.fn(),
+      rootContent: { levels: [{ learnedSkills: [{ skill: 'skill:slash', skillLevel: 3 }], skills: value }] },
+    }}><MasterDataForm value={value} path={path} schema={schema} rootSchema={presetSchema} onChange={onChange}
+      fields={[{ path: '/levels/*/skills/*/skill', key: 'skill', label: 'スキル', type: 'string', required: true, description: '', reference: 'skill' }]}
+      references={[
+        { path: '30.features.skill/v1.slash.yml', pointer: '/id', value: 'slash', kind: 'skill', label: '斬撃' },
+        { path: '30.features.skill/v1.burst.yml', pointer: '/id', value: 'burst', kind: 'skill', label: '爆発' },
+      ]} />
+    </MasterVisualReferencesContext.Provider>
+    const { rerender } = render(form([]))
+    fireEvent.click(screen.getByRole('button', { name: '＋ 要素を追加' }))
+    expect(onChange).toHaveBeenLastCalledWith([{ slot: 0, skill: '' }])
+    rerender(form([binding]))
+    fireEvent.click(screen.getByText('候補を選ぶ'))
+    expect(screen.getByRole('button', { name: /斬撃/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /爆発/ })).not.toBeInTheDocument()
+    openAdd(path + '/0')
+    expect(screen.queryByRole('combobox', { name: `${path}/0 定義済みの項目を追加` })).not.toBeInTheDocument()
   })
 
   it('inherits only the reference kind for scalar entries of a documented list', () => {

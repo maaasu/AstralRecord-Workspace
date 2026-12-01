@@ -35,11 +35,13 @@ describe('progression build and level editing', () => {
     const copy = clonePreset(source, 'warrior_copy', '複製', 'copy') as typeof source
     expect([copy.id, copy.name, copy.buildId, copy.levels]).toEqual(['warrior_copy', '複製', 'copy', source.levels])
     const blank = createBlankPreset('ranger_base', '弓使い', 'ranger', 'base', 'bow', 'shot')
-    expect(blank.levels).toEqual([{ level: 1, classLevel: 1, nodes: [], equipment: [{ slot: 'MAIN_HAND', item: 'item:bow' }], skills: [{ slot: 1, skill: 'skill:shot' }], passives: [] }])
+    expect(blank.levels).toEqual([{ level: 1, classLevel: 1, nodes: [], equipment: [{ slot: 'MAIN_HAND', item: 'item:bow' }], learnedSkills: [{ skill: 'skill:shot' }], skills: [{ slot: 1, skill: 'skill:shot' }], passives: [] }])
+    const empty = createBlankPreset('ranger_start', '準備中', 'ranger', 'start', 'bow', '')
+    expect(empty.levels).toMatchObject([{ learnedSkills: [], skills: [], passives: [] }])
     const withSources = createBlankPreset('ranger_book', '本とノード', 'ranger', 'book', 'bow', 'shot', { classLevel: 3, skillbookId: 'archer_book', nodeIds: [10, 20] })
     expect(withSources.levels).toEqual([{ level: 1, classLevel: 3, nodes: [10, 20], equipment: [
       { slot: 'MAIN_HAND', item: 'item:bow' }, { slot: 'SKILLBOOK', item: 'item:archer_book' },
-    ], skills: [{ slot: 1, skill: 'skill:shot' }], passives: [] }])
+    ], learnedSkills: [{ skill: 'skill:shot' }], skills: [{ slot: 1, skill: 'skill:shot' }], passives: [] }])
     expect(() => createBlankPreset('ranger_book', '重複', 'ranger', 'book', 'bow', 'shot', { nodeIds: [10, 10] })).toThrow('重複')
     expect(() => createBlankPreset('ranger_book', '不正', 'ranger', 'book', 'bow', 'shot', { classLevel: 0 })).toThrow('初期職業Lv.')
   })

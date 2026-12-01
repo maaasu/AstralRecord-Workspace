@@ -55,13 +55,15 @@ export function changeBuildIdentity(content: JsonValue, name: string, buildId: s
 export function createBlankPreset(id: string, name: string, classId: string, buildId: string, itemId: string, skillId: string,
   options: { classLevel?: number; skillbookId?: string; nodeIds?: number[] } = {}): JsonObject {
   if (!validPresetId(id) || !validPresetId(classId) || !validPresetId(buildId)) throw new Error('IDは小文字英数字とアンダースコアで指定してください。')
-  if (!name.trim() || !itemId || !skillId) throw new Error('表示名・武器・1番枠のスキルを指定してください。')
+  if (!name.trim() || !itemId) throw new Error('表示名と武器を指定してください。')
   const { classLevel = 1, skillbookId = '', nodeIds = [] } = options
   if (!Number.isInteger(classLevel) || classLevel < 1 || classLevel > 2147483647) throw new Error('初期職業Lv.は1以上の整数を指定してください。')
   if (nodeIds.some(nodeId => !Number.isInteger(nodeId) || nodeId < 1 || nodeId > 2147483647) || new Set(nodeIds).size !== nodeIds.length) throw new Error('習得ノードに無効または重複するIDがあります。')
+  const skill = `skill:${skillId}`
   return { schemaVersion: 1, type: 'PROGRESSION_PRESET', id, name: name.trim(), classId, buildId,
     levels: [{ level: 1, classLevel, nodes: nodeIds, equipment: [{ slot: 'MAIN_HAND', item: `item:${itemId}` },
-      ...(skillbookId ? [{ slot: 'SKILLBOOK', item: `item:${skillbookId}` }] : [])], skills: [{ slot: 1, skill: `skill:${skillId}` }], passives: [] }] }
+      ...(skillbookId ? [{ slot: 'SKILLBOOK', item: `item:${skillbookId}` }] : [])],
+    learnedSkills: skillId ? [{ skill }] : [], skills: skillId ? [{ slot: 1, skill }] : [], passives: [] }] }
 }
 
 export function clonePreset(content: JsonValue, id: string, name: string, buildId: string): JsonValue {

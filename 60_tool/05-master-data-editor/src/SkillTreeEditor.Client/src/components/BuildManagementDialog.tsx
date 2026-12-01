@@ -75,7 +75,7 @@ export function BuildManagementDialog({ action, catalog, selectedClass, preset, 
   const classLevelInvalid = !Number.isInteger(classLevel) || classLevel < 1 || classLevel > maxClassLevel
   const conflicting = catalog.presets.some(entry => entry.classId === classId && entry.buildId === buildId && entry.id !== (action === 'edit' ? preset?.id : undefined))
   const idConflict = catalog.presets.some(entry => entry.id === id && entry.id !== (action === 'edit' ? preset?.id : undefined))
-  const invalid = action !== 'delete' && (!name.trim() || !validPresetId(buildId) || conflicting || (action !== 'edit' && (!validPresetId(id) || idConflict || (action === 'create' && (classLevelInvalid || !mainHandId || !skillId || starterItemInvalid || starterBookInvalid || !!starterSkillReason)))))
+  const invalid = action !== 'delete' && (!name.trim() || !validPresetId(buildId) || conflicting || (action !== 'edit' && (!validPresetId(id) || idConflict || (action === 'create' && (classLevelInvalid || !mainHandId || starterItemInvalid || starterBookInvalid || !!starterSkillReason)))))
   const update = (setter: (value: string) => void, value: string) => { setter(value); setPrepared(null); setError('') }
   const initialDraft = useRef(JSON.stringify({ classId, classLevel, name, buildId, internalId, mainHandId, skillbookId, nodeIds, skillId }))
   const dirty = JSON.stringify({ classId, classLevel, name, buildId, internalId, mainHandId, skillbookId, nodeIds, skillId }) !== initialDraft.current
@@ -168,11 +168,12 @@ export function BuildManagementDialog({ action, catalog, selectedClass, preset, 
           {skillbookId && <button className="text-button" disabled={busy || !!prepared} onClick={() => update(setSkillbookId, '')}>スキルブックを外す</button>}
           <div className="design-account-nodes">{nodeIds.map(nodeId => { const node = catalog.nodes?.find(entry => entry.id === nodeId); return <div className="design-account-node" key={nodeId}><MinecraftIcon icon={node?.icon ?? null} customModelData={node?.customModelData} iconTexture={node?.iconTexture} /><span>{node ? plain(node.name) : `ノード ${nodeId}`}</span><button className="text-button" aria-label={`${node ? plain(node.name) : `ノード ${nodeId}`}を外す`} disabled={busy || !!prepared} onClick={() => { setNodeIds(current => current.filter(id => id !== nodeId)); setPrepared(null); setError('') }}>外す</button></div> })}</div>
           <button className="button" disabled={busy || !!prepared || classLevelInvalid} onClick={() => setTreeOpen(true)}>スキルツリーで選択</button>
-          <p>1番枠のアクティブスキル</p>
+          <p>1番枠のアクティブスキル（任意）</p>
           <button className="button" disabled={busy || !!prepared} onClick={() => setPicker('skill')}>{selectedSkill ? <><MinecraftIcon icon={selectedSkill.icon} customModelData={selectedSkill.customModelData} iconTexture={selectedSkill.iconTexture} />{plain(selectedSkill.name)}</> : '1番枠のスキルを選択'}</button>
+          {skillId && <button className="text-button" disabled={busy || !!prepared} onClick={() => update(setSkillId, '')}>1番枠を空にする</button>}
           {starterBookInvalid && <small role="alert" className="design-warning">このスキルブックはLv.1の職業・装備条件を満たしません。</small>}
           {starterSkillReason && <small role="alert" className="design-warning">{starterSkillReason}</small>}
-          <small>初期職業Lv.と必要なノードを設定し、武器とアクティブスキルを選んで登録します。ノードの接続とポイント予算はゲーム適用時にも確認してください。</small>
+          <small>選んだアクティブスキルは習得済みスキルにも追加します。ノードの接続とポイント予算はゲーム適用時にも確認してください。</small>
         </div>}
       </>}
       {(conflicting || idConflict) && <p className="design-warning" role="alert">同じ職業のビルドID、または保存用IDが既にあります。</p>}

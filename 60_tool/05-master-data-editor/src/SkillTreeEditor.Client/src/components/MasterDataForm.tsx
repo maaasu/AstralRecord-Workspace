@@ -8,7 +8,7 @@ import type { MasterField, MasterReference } from '../types/masterData'
 import { MaterialIconInput } from './MaterialIconInput'
 import minecraftBlockMaterials from '../data/minecraft-block-materials.1.21.11.json'
 import minecraftSolidBlockMaterials from '../data/minecraft-solid-block-materials.1.21.11.json'
-import { summarizeMasterValue } from '../data/masterDataNavigation'
+import { summarizeMasterValue, valueAtPointer } from '../data/masterDataNavigation'
 import { MinecraftText } from './MinecraftText'
 import { stripMinecraftFormatting } from '../utils/minecraft'
 import { createMasterCandidateSearch } from '../data/masterCandidateSearch'
@@ -72,6 +72,14 @@ export function normalizeMasterType(type: unknown): ValueType | undefined {
 }
 const objectOf = (value: JsonValue | undefined): JsonObject | null => value && typeof value === 'object' && !Array.isArray(value) ? value : null
 export const pointerKey = (key: string) => key.replaceAll('~', '~0').replaceAll('/', '~1')
+
+function progressionSlotLearnedSkills(path: string, visual: MasterVisualReferences | null) {
+  const slot = /^(\/levels\/\d+)\/(skills|passives)\/\d+(?:\/skill)?$/.exec(path)
+  if (!slot || !visual?.documentPath.startsWith('90.shared.progression_preset/') || visual.rootContent === undefined) return undefined
+  const learned = valueAtPointer(visual.rootContent, `${slot[1]}/learnedSkills`)
+  if (!Array.isArray(learned)) return undefined
+  return new Set(learned.map(entry => objectOf(entry)?.skill).filter((skill): skill is string => typeof skill === 'string'))
+}
 
 export function fieldForPath(fields: MasterField[], path: string): MasterField | undefined {
   return fields.find((field) => {
@@ -268,7 +276,8 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
     iconModel={path === '/icon' || mobIcon ? visualReferences?.iconModel : undefined} />
   if (kind === 'null') return <span className="master-muted">null（値なし）</span>
   const text = typeof value === 'string' ? value : String(value ?? '')
-  const progressionSigilReference = /^\/levels\/\d+\/(skills|passives)\/\d+\/sigils\/\d+\/item$/.test(path)
+  const progressionSigilReference = /^\/levels\/\d+\/(learnedSkills|skills|passives)\/\d+\/sigils\/\d+\/item$/.test(path)
+  const slotLearnedSkills = progressionSlotLearnedSkills(path, visualReferences)
   const spawnerReference = /^\/spawnMobs\/\d+\/mobId$/.test(path) ? 'mob' : /^\/spawnGatherings\/\d+\/gatheringId$/.test(path) ? 'gathering' : undefined
   const referenceKind = formReferenceKind(fields, path, text, visualReferences)
   const wrappedReferencePrefix = path.endsWith('/ref') && referenceKind && ['item', 'loot_table', 'world', 'fishing_rules', 'fishing_fish'].includes(referenceKind)
@@ -280,7 +289,9 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
     ? text.slice(0, colon + 1) : undefined
   return <StringEditor path={path} label={masterFieldTitle(masterValueFieldKey(path), metadata?.label)} value={text} onChange={onChange} references={references} referenceKind={referenceKind}
     referencePrefix={existingPrefix ?? enchantReferencePrefix ?? wrappedReferencePrefix ?? spawnerReferencePrefix ?? (typeof resolved.pattern === 'string' ? resolved.pattern.match(/^\^(item|skill):/)?.[0].slice(1) : undefined)}
-    referenceFilter={progressionSigilReference ? isSigilReference : path.endsWith('/caughtItemId/ref') ? isCaughtItemReference : undefined} />
+    referenceFilter={progressionSigilReference ? isSigilReference : slotLearnedSkills
+      ? entry => slotLearnedSkills.has(`skill:${referenceId(entry.value, 'skill', visualReferences?.referencePrefixes)}`)
+      : path.endsWith('/caughtItemId/ref') ? isCaughtItemReference : undefined} />
 }
 
 function ObjectEditor({ value, onChange, fields, references, schema, rootSchema, path, onInvalid, invalidValues, onNavigate, navigationDisabled, focusRequest, dungeonRoomSize }: Omit<MasterDataFormProps, 'value'> & { value: JsonObject; schema: JsonObject; rootSchema: JsonObject; path: string }) {
@@ -301,15 +312,18 @@ function ObjectEditor({ value, onChange, fields, references, schema, rootSchema,
   const createDrops = visualReferences && path === '' && !Object.hasOwn(value, 'drops') && isVisualDropContainer(visualReferences.documentPath, '/drops')
   const emptyDrops = visualReferences && isVisualDropContainer(visualReferences.documentPath, path) && !Object.hasOwn(value, 'items')
   const childSchema = (key: string) => objectOf(properties[key]) ?? objectOf(schema.additionalProperties) ?? {}
+  const slotLearnedSkills = progressionSlotLearnedSkills(path, visualReferences)
+  const skillConfigurationKey = (key: string) => slotLearnedSkills && (key === 'skillLevel' || key === 'sigils')
   const metadataChildren = fields.filter((field) => {
     const fieldPath = field.path.startsWith('/') ? field.path : `/${field.path.replaceAll('.', '/').replaceAll('[]', '/*')}`
     const pattern = fieldPath.split('/').slice(0, -1).join('/')
     return fieldPath.split('/').at(-1) !== '*' && (pattern === path || pattern.split('/').every((part, index) => part === '*' || part === path.split('/')[index]) && pattern.split('/').length === path.split('/').length)
   })
   const optionalKeys = [...new Set([...Object.keys(properties), ...metadataChildren.map((field) => field.path.split('/').at(-1)?.replaceAll('~1', '/').replaceAll('~0', '~') ?? field.key)])]
-    .filter((key) => !Object.hasOwn(value, key) && presentedDefault(key) === undefined)
+    .filter((key) => !Object.hasOwn(value, key) && presentedDefault(key) === undefined && !skillConfigurationKey(key))
   const add = (key: string, type = newType) => {
     if (!key.trim() || Object.hasOwn(value, key)) { setAddError('キーが空、または同名キーが存在します。'); return }
+    if (skillConfigurationKey(key)) { setAddError('スキルレベルとシジルは習得済みスキルの項目で指定してください。'); return }
     const field = fieldForPath(fields, `${path}/${pointerKey(key)}`)
     onChange({ ...value, [key]: documentedFieldDefault(field, childSchema(key), type, rootSchema) })
     setNewKey(''); setAddError('')

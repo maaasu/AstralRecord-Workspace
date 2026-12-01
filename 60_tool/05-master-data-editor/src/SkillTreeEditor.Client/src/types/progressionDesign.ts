@@ -8,10 +8,12 @@ export interface DesignEnchantChoice {
   min: number; max: number; sourceItemId: string
 }
 export interface DesignSigilAssignment { slot: number; itemId: string; pointer: string }
-export interface DesignSkillAssignment { slot: number; skillId: string; pointer: string; skillLevel: number; sigils: DesignSigilAssignment[] }
+export interface DesignLearnedSkill { skillId: string; pointer: string; skillLevel: number; sigils: DesignSigilAssignment[] }
+export interface DesignSkillAssignment extends DesignLearnedSkill { slot: number }
 export interface DesignCheckpoint {
   level: number; classLevel: number; pointer: string; equipment: DesignEquipment[]
   nodes?: number[]; skills?: DesignSkillAssignment[]; passives?: DesignSkillAssignment[]; completedGuideIds?: string[]
+  learnedSkills?: DesignLearnedSkill[] | null
 }
 export interface DesignGuide { id: string; name: string }
 export interface DesignSkill {
