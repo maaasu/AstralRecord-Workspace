@@ -1,51 +1,78 @@
 @page
 @model MyPageModel
-@{ ViewData["Title"] = "マイページ"; ViewData["OwnProfile"] = true; }
-<section class="ar-portal">
+@{
+    ViewData["Title"] = "マイページ";
+    ViewData["OwnProfile"] = true;
+    ViewData["InlineSkillTreeEditorState"] = Model.SkillTreeEditorState;
+    ViewData["InlineSkillTree"] = Model.EditableSkillTree;
+    var profile = Model.Profile;
+    var account = profile?.CurrentAccount;
+    var actions = new (string Page, string Icon, string Label)[]
+    {
+        ("/Mail/Index", "book", "メールと報酬"),
+        ("/Market/Index", "emerald", "マーケット"),
+        ("/Bestiary/Index", "spyglass", "自分の討伐モブ図鑑"),
+        ("/Players/Index", "target", "プレイヤー一覧"),
+        ("/AstraldShop/Index", "nether_star", "有償アストラルドショップ"),
+        ("/Donations/Index", "heart_of_the_sea", "寄付とDiscord連携"),
+        ("/LoginSettings", "recovery_compass", "ログイン設定")
+    };
+}
+<section class="ar-portal ar-mypage">
     <div class="container">
-        <header class="ar-portal-heading">
-            <div><h1>マイページ</h1><p class="ar-portal-sub">現在のアカウントと冒険の記録を確認できます。</p></div>
-            <a asp-page="/MyPage" class="btn ar-btn-outline">情報を更新する</a>
+        <header class="ar-portal-heading ar-panel-block">
+            <div><p class="ar-kicker">MY PAGE</p><h1>マイページ</h1></div>
+            <a asp-page="/MyPage" class="ar-btn-stone">情報を更新する</a>
         </header>
         @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
         @if (Model.ErrorMessage is not null) { <div class="alert alert-warning" role="alert">@Model.ErrorMessage</div> }
-        <nav class="ar-account-links" aria-label="プレイヤー機能">
-            <div>
-                <h2>ゲーム</h2>
-                <ul>
-                    @if (Model.Profile is not null)
-                    {
-                        <li><a asp-page="/Bestiary/Index">自分の討伐モブ図鑑</a></li>
-                    }
-                    <li><a asp-page="/Market/Index">マーケット</a></li>
-                    <li><a asp-page="/Players/Index">プレイヤー一覧</a></li>
-                </ul>
-            </div>
-            <div>
-                <h2>受け取り・購入</h2>
-                <ul>
-                    <li><a asp-page="/Mail/Index">メールと報酬</a></li>
-                    <li><a asp-page="/AstraldShop/Index">有償アストラルドショップ</a></li>
-                </ul>
-            </div>
-            <div>
-                <h2>アカウント</h2>
-                <ul>
-                    <li><a asp-page="/LoginSettings">ログイン設定</a></li>
-                    <li><a asp-page="/Donations/Index">寄付とDiscord連携</a></li>
-                </ul>
-            </div>
-        </nav>
-        @if (Model.Profile is { } profile)
+
+        @if (profile is not null)
         {
-            ViewData["InlineSkillTreeEditorState"] = Model.SkillTreeEditorState;
-            ViewData["InlineSkillTree"] = Model.EditableSkillTree;
-            @if (profile.CurrentAccount is { } selectedAccount)
+            ViewData["ProfileSection"] = "overview";
+            <partial name="_PlayerProfile" model="profile" />
+        }
+
+        <nav class="ar-quick-actions" aria-label="プレイヤー機能">
+            @if (account is not null)
             {
-                <section class="ar-panel"><h2>現在のアカウント特典</h2><p>@selectedAccount.AccountName（スロット @selectedAccount.SlotIndex）</p>
+                <a asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId" class="ar-quick-action ar-quick-action--primary ar-block" data-mypage-tree-link>
+                    <span class="ar-slot"><img src="~/images/minecraft/enchanted_book.png" alt="" /></span>
+                    <span>スキルツリーを編集</span>
+                </a>
+            }
+            @foreach (var action in actions)
+            {
+                if (profile is null && action.Page == "/Bestiary/Index") { continue; }
+                <a asp-page="@action.Page" class="ar-quick-action ar-block">
+                    <span class="ar-slot"><img src="@Url.Content($"~/images/minecraft/{action.Icon}.png")" alt="" /></span>
+                    <span>@action.Label</span>
+                </a>
+            }
+        </nav>
+
+        @if (profile is not null)
+        {
+            <nav class="ar-profile-nav" aria-label="マイページ内の移動" data-profile-nav>
+                <a href="#overview" aria-current="location">概要</a>
+                @if (account is not null)
+                {
+                    <a href="#skilltree">スキルツリー</a>
+                    <a href="#classes">クラス</a>
+                    <a href="#benefits">特典</a>
+                }
+                <a href="#visibility">公開設定</a>
+            </nav>
+            @if (account is not null)
+            {
+                ViewData["ProfileSection"] = "progress";
+                <partial name="_PlayerProfile" model="profile" />
+                <section class="ar-panel ar-panel-block" id="benefits">
+                    <h2>現在のアカウント特典</h2>
+                    <p>@account.AccountName（スロット @account.SlotIndex）</p>
                     @if (Model.Benefits is { } benefits)
                     {
-                        <dl class="ar-profile-facts">
+                        <dl class="ar-profile-facts ar-benefit-tiles">
                             <div><dt>インスタンス優先接続</dt><dd>残り @benefits.InstancePriorityUses 回</dd></div>
                             <div><dt>VIP</dt><dd>@(benefits.VipTier is "DONER" or "ASTRALDER" ? benefits.VipTier : "なし")</dd></div>
                             <div><dt>有効期限（日本時間）</dt><dd>@(benefits.VipExpiresAt is { } expires ? expires.ToOffset(TimeSpan.FromHours(9)).ToString("yyyy/MM/dd HH:mm") : "—")</dd></div>
@@ -55,8 +82,7 @@
                     else { <p class="alert alert-warning" role="alert">@Model.BenefitsError</p> }
                 </section>
             }
-            <partial name="_PlayerProfile" model="profile" />
-            <section class="ar-panel ar-visibility" aria-labelledby="visibility-title">
+            <section class="ar-panel ar-panel-block ar-visibility" id="visibility" aria-labelledby="visibility-title">
                 <div>
                     <h2 id="visibility-title">プロフィールの公開設定</h2>
                     <span class="ar-profile-badge @(profile.IsPublic ? "" : "ar-profile-badge--private")">@(profile.IsPublic ? "公開中" : "非公開")</span>
@@ -64,9 +90,11 @@
                 </div>
                 <form method="post" asp-page-handler="Visibility">
                     <input type="hidden" name="IsPublic" value="@((!profile.IsPublic).ToString().ToLowerInvariant())" />
-                    <button type="submit" class="btn @(profile.IsPublic ? "ar-btn-outline" : "ar-btn-primary")">@(profile.IsPublic ? "非公開にする" : "プロフィールを公開する")</button>
+                    <button type="submit" class="@(profile.IsPublic ? "ar-btn-stone" : "ar-btn-gilded")">@(profile.IsPublic ? "非公開にする" : "プロフィールを公開する")</button>
                 </form>
             </section>
+            ViewData["ProfileSection"] = "details";
+            <partial name="_PlayerProfile" model="profile" />
         }
     </div>
 </section>

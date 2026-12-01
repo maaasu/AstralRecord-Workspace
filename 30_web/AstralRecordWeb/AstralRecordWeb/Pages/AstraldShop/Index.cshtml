@@ -5,13 +5,13 @@
     ViewData["Title"] = "有償アストラルドショップ";
 }
 <section class="ar-portal ar-shop-page"><div class="container">
-    <header class="ar-portal-heading">
+    <header class="ar-portal-heading ar-panel-block">
         <div>
-            <p class="ar-portal-eyebrow">アカウント特典</p>
+            <p class="ar-kicker">ASTRALD SHOP</p>
             <h1>有償アストラルドショップ</h1>
             <p class="ar-portal-sub">優先接続回数、VIP特典、チャンネルブーストを購入できます。効果は現在のアカウントまたは対象チャンネルへ直接適用され、ゲーム内メールでの受取操作はありません。</p>
         </div>
-        <a asp-page="/AstraldShop/Index" class="btn ar-btn-outline">最新の情報に更新</a>
+        <a asp-page="/AstraldShop/Index" class="ar-btn-stone">最新の情報に更新</a>
     </header>
     @if (Model.ErrorMessage is not null) { <div class="alert alert-warning" role="alert">@Model.ErrorMessage</div> }
     @if (Model.PurchaseResult is { } result) { <div class="alert @(result.Status == "COMPLETED" ? "alert-success" : "alert-warning")" role="status">@AstralRecordWeb.Pages.AstraldShop.IndexModel.PurchaseStatus(result)</div> }

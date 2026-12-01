@@ -11,7 +11,8 @@
     var isAdminPage = pagePath.StartsWith("/Admin/", StringComparison.OrdinalIgnoreCase)
         || string.Equals(pagePath, "/Players/Vip", StringComparison.OrdinalIgnoreCase);
     var isReleasePage = pagePath.StartsWith("/Releases/", StringComparison.OrdinalIgnoreCase);
-    var isPublicPage = isHomePage || isReleasePage || pagePath is "/Terms" or "/Privacy" or "/Login";
+    var isPublicPage = isHomePage || isReleasePage
+        || pagePath is "/Terms" or "/Privacy" or "/Login" or "/LoginSettings" or "/Error" or "/Logout" or "/Reauthenticate";
     var signedIn = User.Identity?.IsAuthenticated == true;
     var metaDescription = publicSite.IsOpenAlpha
         ? "Minecraft RPGサーバー Astral Record。Java版オープンアルファ公開中。"
@@ -21,7 +22,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="@metaDescription" />
-    <meta name="theme-color" content="#1e1c17" />
+    <meta name="theme-color" content="#0c0e12" />
     <title>@ViewData["Title"] - Astral Record</title>
     <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -42,7 +43,7 @@
     }
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Cinzel:wght@400;700;900&family=Shippori+Mincho:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Cinzel:wght@400;700;900&family=DotGothic16&family=Shippori+Mincho:wght@500;600;700&display=swap" rel="stylesheet" />
 </head>
 <body class="ar-journal @(isHomePage ? "ar-journal--home" : "ar-journal--inner") @(isAdminPage ? "ar-admin" : isPublicPage ? "ar-public" : "ar-player")">
     <a class="ar-skip-link" href="#main-content">本文へ移動</a>
@@ -54,7 +55,7 @@
                 <span class="ar-brand-text">Astral Record</span>
             </a>
             <div class="ar-nav-explore">
-                <a asp-page="/Index" asp-fragment="features">ゲーム紹介</a>
+                <a asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">ゲーム紹介</a>
                 <a asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
                 @if (signedIn)
                 {
@@ -65,27 +66,42 @@
                     <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
                 }
             </div>
-            <a class="ar-plate ar-nav-join" asp-page="/Index" asp-fragment="join">参加方法</a>
-            @if (signedIn)
-            {
-                <button class="ar-menu-toggle" type="button" data-bs-toggle="offcanvas" data-bs-target="#site-menu"
-                        aria-controls="site-menu" aria-expanded="false" aria-label="プレイヤーメニュー">
-                    <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i></span><span>メニュー</span>
-                </button>
-            }
+            <a class="ar-btn-gilded ar-nav-join d-md-none" asp-page="/Index" asp-fragment="join">参加</a>
+            <button class="ar-btn-stone ar-menu-toggle @(signedIn ? "" : "d-md-none")" type="button"
+                    data-bs-toggle="offcanvas" data-bs-target="#site-menu" aria-controls="site-menu" aria-expanded="false"
+                    aria-label="@(signedIn ? "プレイヤーメニュー" : "メニュー")">
+                <span class="ar-menu-lines" aria-hidden="true"><i></i><i></i></span><span class="d-none d-md-inline">メニュー</span>
+            </button>
+            <a class="ar-btn-gilded ar-nav-join d-none d-md-inline-flex" asp-page="/Index" asp-fragment="join">今すぐ参加</a>
         </div>
     </nav>
-    @if (signedIn)
-    {
-        <div class="offcanvas offcanvas-end ar-menu" tabindex="-1" id="site-menu" aria-labelledby="site-menu-title">
-            <div class="offcanvas-header">
-                <div>
-                    <h2 class="offcanvas-title" id="site-menu-title">プレイヤーメニュー</h2>
+    <div class="offcanvas offcanvas-end ar-menu" tabindex="-1" id="site-menu" aria-labelledby="site-menu-title">
+        <div class="offcanvas-header">
+            <div>
+                <h2 class="offcanvas-title" id="site-menu-title">@(signedIn ? "プレイヤーメニュー" : "メニュー")</h2>
+                @if (signedIn)
+                {
                     <span class="ar-menu-player">@User.Identity?.Name</span>
-                </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="メニューを閉じる"></button>
+                }
             </div>
-            <div class="offcanvas-body">
+            <button type="button" class="ar-btn-stone ar-menu-close" data-bs-dismiss="offcanvas" aria-label="メニューを閉じる"></button>
+        </div>
+        <div class="offcanvas-body">
+            <nav class="ar-menu-section" aria-label="公開ページ">
+                <a asp-page="/Index" asp-fragment="features" aria-current="@(isHomePage ? "location" : null)">ゲーム紹介</a>
+                <a asp-page="/Releases/Index" aria-current="@(isReleasePage ? "page" : null)">お知らせ</a>
+                @if (signedIn)
+                {
+                    <a asp-page="/MyPage" aria-current="@(pagePath == "/MyPage" ? "page" : null)">マイページ</a>
+                }
+                else
+                {
+                    <a asp-page="/Login" aria-current="@(pagePath == "/Login" ? "page" : null)">ログイン</a>
+                }
+                <a asp-page="/Index" asp-fragment="join">参加方法</a>
+            </nav>
+            @if (signedIn)
+            {
                 <nav class="ar-menu-section" aria-label="ゲーム">
                     <p class="ar-menu-label">ゲーム</p>
                     <a asp-page="/Bestiary/Index">討伐モブ図鑑</a>
@@ -99,10 +115,8 @@
                     <a asp-page="/Donations/Index">寄付フォーム・履歴</a>
                     <a asp-page="/LoginSettings">ログイン設定</a>
                 </nav>
-                @{
-                    var webAdminAuthorization = await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "WebAdminVisible");
-                }
-                @if (webAdminAuthorization.Succeeded)
+                var webAdminAuthorization = await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "WebAdminVisible");
+                if (webAdminAuthorization.Succeeded)
                 {
                     var pendingDonationCount = 0;
                     var verifiedAdmin = await AuthorizationService.AuthorizeAsync(User, Context, "WebAdminOnly");
@@ -128,8 +142,11 @@
                     </nav>
                 }
                 <a class="ar-menu-logout" asp-page="/Logout" data-logout-open>ログアウト</a>
-            </div>
+            }
         </div>
+    </div>
+    @if (signedIn)
+    {
         <dialog class="ar-confirm" id="logout-confirm" aria-labelledby="logout-title" aria-describedby="logout-description">
             <h2 id="logout-title">ログアウトしますか？</h2>
             <p id="logout-description">現在の Web セッションを終了します。</p>
@@ -158,21 +175,32 @@
 
     <footer class="ar-footer" aria-label="Astral Record">
         <div class="container">
-            <div class="ar-footer-bottom">
+            <div class="ar-footer-grid">
                 <div>
-                    <a class="ar-footer-wordmark" asp-page="/Index">Astral Record</a>
-                    <p class="ar-footer-sub mb-0">Minecraft RPG サーバー</p>
+                    <a class="ar-footer-wordmark" asp-page="/Index">
+                        <img src="~/images/icon-128.webp" width="36" height="36" alt="" loading="lazy" />
+                        Astral Record
+                    </a>
+                    <p class="ar-footer-sub">Minecraft RPG サーバー</p>
+                    <p class="ar-footer-description">クラスを育て、仲間とダンジョンやボスに挑もう。</p>
                 </div>
                 <nav class="ar-footer-links" aria-label="フッターナビゲーション">
-                        <a asp-page="/Index" asp-fragment="join">参加方法</a>
-                        <a asp-page="/Terms">利用規約</a>
-                        <a asp-page="/Privacy">プライバシーポリシー</a>
-                        <a href="https://discord.gg/Fja6zmpjGX" target="_blank" rel="noopener noreferrer"
-                           aria-label="Astral Record公式Discordを新しいタブで開く">公式Discord</a>
+                    <h2>サイト</h2>
+                    <a asp-page="/Index" asp-fragment="join">参加方法</a>
+                    <a asp-page="/Releases/Index">お知らせ</a>
+                    <a asp-page="/Terms">利用規約</a>
+                    <a asp-page="/Privacy">プライバシーポリシー</a>
                 </nav>
+                <div class="ar-footer-links">
+                    <h2>コミュニティ</h2>
+                    <a href="https://discord.gg/Fja6zmpjGX" target="_blank" rel="noopener noreferrer"
+                       aria-label="Astral Record公式Discordを新しいタブで開く">公式Discord</a>
+                </div>
             </div>
+            <div class="ar-divider ar-footer-divider" aria-hidden="true"></div>
             <div class="ar-footer-meta">
                 <p class="ar-footer-copy mb-0">&copy; 2026 Astral Record</p>
+                <p class="ar-footer-copy mb-0">Minecraft は Mojang Studios の商標です。本サイトは Mojang Studios および Microsoft とは関係ありません。</p>
             </div>
         </div>
     </footer>

@@ -9,9 +9,6 @@
 }
 <div class="ar-portal ar-skilltree-editor" data-skilltree-editor data-account-id="@Model.AccountId">
     <div class="container">
-    <nav class="ar-skilltree-page-nav" aria-label="マイページへの移動">
-        <a asp-page="/MyPage">マイページに戻る</a>
-    </nav>
     @Html.AntiForgeryToken()
     @if (Model.ErrorMessage is not null)
     {
@@ -27,7 +24,10 @@
     }
     else
     {
-        <h1 class="ar-tree-title">スキルツリー</h1>
+        <header class="ar-tree-title-row">
+            <a asp-page="/MyPage" class="ar-tree-back ar-btn-stone" aria-label="マイページに戻る"><span>マイページに戻る</span></a>
+            <h1 class="ar-tree-title">スキルツリー</h1>
+        </header>
         <p class="ar-empty">参加先のスキルツリーを確認できません。サーバーの更新完了後に再取得してください。</p>
         <a href="" class="ar-btn-outline">最新の状態を再取得</a>
     }

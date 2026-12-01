@@ -2,6 +2,7 @@ import { projectNodes, graphBounds, fitCamera, zoomCamera, pinchCamera, wheelZoo
 import { loadIcon } from './minecraft-icons.mjs';
 import { searchNodes } from './skilltree-draft.mjs';
 import { initializeStarfield } from './skilltree-stars.mjs';
+import { initializeMobileTree, mobileTreeQuery } from './skilltree-mobile.mjs';
 import { nodeClassId, inClassScope, mergeClassTree, selectableTreeClasses, classPointUsage } from './skilltree-scope.mjs';
 
 // Selection never changes player state. The editor submits explicit server-validated operations.
@@ -125,6 +126,7 @@ export function initializeViewer(viewer, viewState) {
     const scopedNodes = () => [...nodes.values()].filter(inScope);
     let bounds = graphBounds(scopedNodes());
     const viewport = viewer.querySelector('.ar-tree-viewport');
+    let mobile;
     const mapAction = viewport.querySelector('[data-editor-map-action]');
     const lifecycle = new AbortController();
     const starsContainer = viewport.querySelector('[data-tree-stars]');
@@ -281,7 +283,7 @@ export function initializeViewer(viewer, viewState) {
     const miniViewport = make('rect', { class: 'ar-tree-mini-viewport' });
     minimap.append(miniViewport);
     const placeMapAction = artScale => {
-        if (!mapAction) return;
+        if (!mapAction || mobile?.active()) return;
         const node = showNodeAction ? nodes.get(selectedId) : null;
         let position;
         if (node && mapActionSize) {
@@ -374,7 +376,9 @@ export function initializeViewer(viewer, viewState) {
         cullBounds = null;
         const scale = node.nodeId ? artScaleFor(node, nodeVisualScale(camera.zoom)) * camera.zoom : 0;
         const labelCenter = node.nodeId && nodeDetailLevel(camera.zoom) === 'full' ? 9 + node.labelExtent / 2 : 0;
-        let x = viewportWidth / 2, y = viewportHeight / 2 - labelCenter * scale;
+        const centerY = mobile?.active() ? mobile.centerY() : viewportHeight / 2;
+        let x = viewportWidth / 2, y = centerY - labelCenter * scale;
+        if (mobile?.active()) y = Math.max(centerY / 2, y);
         const radius = 55 * scale;
         const summaryWidth = summary.offsetWidth, summaryTop = summary.offsetTop;
         const summaryRight = summary.offsetLeft + summaryWidth;
@@ -435,7 +439,13 @@ export function initializeViewer(viewer, viewState) {
             [node.name, nodeState(node), nodeCost(node), ...(node.displayEffects ?? [])].join('。');
         viewer.dispatchEvent(new CustomEvent('skilltree:select', { bubbles: true, detail: node }));
     };
-    const selectNode = node => {
+    const selectNode = (node, source) => {
+        if (mobile?.active()) {
+            showDetails(node);
+            mobile.openDetail(source);
+            focusNode(node);
+            return;
+        }
         setDetailVisible(true);
         showDetails(node);
         const panel = detail.getBoundingClientRect();
@@ -465,7 +475,7 @@ export function initializeViewer(viewer, viewState) {
     const editable = sanctum.dataset.treeMode === 'edit';
     const notifyNodeAction = action => viewer.dispatchEvent(new CustomEvent('skilltree:activate', { bubbles: true, detail: action }));
     const openNodeActions = (node, action) => {
-        selectNode(node);
+        selectNode(node, groups.get(node.nodeId));
         notifyNodeAction(action);
     };
     // Context menus can fire before or after release. Wait for both signals.
@@ -515,11 +525,11 @@ export function initializeViewer(viewer, viewState) {
                 && (!event.pointerType || event.pointerType === 'mouse');
             leftMouseNodeId = undefined;
             if (dragged && event.detail !== 0) return;
-            selectNode(node);
-            if (editable && mouse) notifyNodeAction('UNLOCK');
+            selectNode(node, g);
+            if (editable && mouse && !mobile?.active()) notifyNodeAction('UNLOCK');
         });
         g.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); selectNode(node); }
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); selectNode(node, g); }
             else if (editable && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) {
                 event.preventDefault();
                 openNodeActions(node);
@@ -580,7 +590,7 @@ export function initializeViewer(viewer, viewState) {
         cullBounds = null;
         draw();
     });
-    const zoomBy = (factor, x = viewportWidth / 2, y = viewportHeight / 2) => {
+    const zoomBy = (factor, x = viewportWidth / 2, y = mobile?.active() ? mobile.centerY() : viewportHeight / 2) => {
         camera = zoomCamera(camera, Math.max(minZoom(), Math.min(maxZoom, camera.zoom * factor)), x, y); draw();
     };
     viewer.querySelector('[data-tree-zoom="in"]').addEventListener('click', () => zoomBy(1.25));
@@ -897,9 +907,12 @@ export function initializeViewer(viewer, viewState) {
             button.textContent = [node.name, ...effects].join(' · ');
             button.addEventListener('click', () => {
                 matchIndex = matches.indexOf(node);
-                showDetails(node);
-                focusNode(node);
-                query.focus({ preventScroll: true });
+                if (mobile?.active()) selectNode(node, button);
+                else {
+                    showDetails(node);
+                    focusNode(node);
+                    query.focus({ preventScroll: true });
+                }
                 results.hidden = true;
                 updateMatchCount();
             });
@@ -918,7 +931,11 @@ export function initializeViewer(viewer, viewState) {
     const stepMatch = direction => {
         if (!matches.length) return;
         matchIndex = matchIndex < 0 && direction < 0 ? matches.length - 1 : (matchIndex + direction + matches.length) % matches.length;
-        showDetails(matches[matchIndex]); focusNode(matches[matchIndex]); results.hidden = true; updateMatchCount();
+        const node = matches[matchIndex];
+        if (mobile?.active()) selectNode(node, query);
+        else { showDetails(node); focusNode(node); }
+        results.hidden = true;
+        updateMatchCount();
     };
     query.addEventListener('input', () => { cancelAnimationFrame(searchFrame); searchFrame = requestAnimationFrame(() => search()); });
     searchMode.addEventListener('change', () => search());
@@ -979,10 +996,11 @@ export function initializeViewer(viewer, viewState) {
             mapActionSize = { width: mapAction.offsetWidth, height: mapAction.offsetHeight };
         const width = viewport.clientWidth, height = viewport.clientHeight;
         if (width <= 0 || height <= 0) return;
-        if (!detail.hidden) updateResizeHandle();
+        if (!detail.hidden && !mobile?.active()) updateResizeHandle();
         viewportWidth = width; viewportHeight = height;
         camera.x += (width - previousWidth) / 2; camera.y += (height - previousHeight) / 2;
         previousWidth = width; previousHeight = height;
+        mobile?.updateMapControls();
         draw();
     });
     observer.observe(viewport);
@@ -991,10 +1009,10 @@ export function initializeViewer(viewer, viewState) {
         observer.observe(mapAction, { box: 'border-box' });
     }
     viewer.dispose = () => { disposed = true; stars.dispose(); lifecycle.abort(); observer.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(searchFrame); };
-    viewer.getViewState = () => ({ camera: { ...camera }, scopeClass, spacingPercent, selectedId, detailVisible: !detail.hidden, detailWidth, showNodeAction, width: previousWidth, height: previousHeight, search: { query: query.value, mode: searchMode.value, effect: effectFilter.value } });
+    viewer.getViewState = () => ({ camera: { ...camera }, scopeClass, spacingPercent, selectedId, detailVisible: mobile.detailVisible(), ...mobile.viewState(), detailWidth, showNodeAction, width: previousWidth, height: previousHeight, search: { query: query.value, mode: searchMode.value, effect: effectFilter.value } });
     viewer.isInteracting = () => pointers.size > 0 || mapActionPointer !== undefined
-        || Boolean(rightPress && !rightPress.released) || Boolean(resizing) || performance.now() < interactionUntil;
-    viewer.openDetails = () => setDetailVisible(true);
+        || Boolean(rightPress && !rightPress.released) || Boolean(resizing) || mobile?.isInteracting() || performance.now() < interactionUntil;
+    viewer.openDetails = () => mobile.active() ? mobile.openDetail(groups.get(selectedId), 'large') : setDetailVisible(true);
     viewer.isReadOnlyNode = nodeId => Boolean(nodes.get(nodeId)?.readOnly);
     const applyRemoteClasses = () => {
         if (loadingClass || !canApplyClass()) return;
@@ -1037,12 +1055,18 @@ export function initializeViewer(viewer, viewState) {
             applyRemoteClasses();
         });
     };
-    viewer.refreshClasses();
     const remembered = nodes.get(viewState?.selectedId);
     const initialNode = remembered && inScope(remembered) ? remembered : root;
     showNodeAction = Boolean(viewState?.showNodeAction && initialNode.nodeId === viewState.selectedId);
     showDetails(initialNode, false);
-    setDetailVisible(viewState?.detailVisible ?? !window.matchMedia('(max-width: 760px)').matches);
+    setDetailVisible(viewState?.detailVisible ?? true);
+    mobile = initializeMobileTree(viewer, {
+        detail, viewport, state: viewState, signal: lifecycle.signal,
+        focusSelection: () => focusNode(nodes.get(selectedId) ?? root),
+        setDesktopDetail: setDetailVisible,
+        leaveExpanded: () => setExpanded(false)
+    });
+    mobile.sync();
     if (viewState) {
         camera = { ...viewState.camera };
         if (viewState.recenter && initialNode.nodeId === root.nodeId) {
@@ -1059,5 +1083,9 @@ export function initializeViewer(viewer, viewState) {
     }
     viewer.querySelector('[data-tree-controls]').hidden = false;
     viewer.querySelector('[data-tree-empty]')?.setAttribute('hidden', '');
+    viewer.refreshClasses();
 }
-for (const viewer of document.querySelectorAll('[data-skilltree-viewer]')) initializeViewer(viewer);
+for (const viewer of document.querySelectorAll('[data-skilltree-viewer]')) {
+    if (!viewer.closest('.ar-tree-inline-editor') || !window.matchMedia(mobileTreeQuery).matches)
+        initializeViewer(viewer);
+}

@@ -26,7 +26,6 @@
 .ar-light-veils i:nth-child(2) { right: 25%; width: 18%; opacity: .6; }
 .ar-light-veils i:nth-child(3) { right: -15%; width: 55%; background: linear-gradient(90deg, transparent, #83e6d74d, transparent); }
 .ar-astrolabe { position: absolute; width: min(48vw, 620px); aspect-ratio: 1; right: -12%; top: 28%; transform: translateY(-50%) rotate(-16deg); color: #f5dfa6; opacity: .45; filter: drop-shadow(0 0 12px #e8cb7fa0); }
-.ar-home-hero .ar-astrolabe { opacity: .3; }
 .ar-astrolabe svg { width: 100%; height: 100%; stroke: currentColor; stroke-width: 1; }
 .ar-astrolabe-outer, .ar-astrolabe-inner { transform-origin: 300px 300px; }
 .ar-astral-particles { opacity: .9; }
@@ -36,11 +35,11 @@
 .ar-star-trails i:nth-child(3) { top: 8%; left: 26%; width: 140px; }
 .ar-star-trails i:nth-child(4) { top: 64%; left: 95%; width: 280px; }
 .ar-star-trails i:nth-child(5) { top: 34%; left: 46%; width: 180px; }
-.ar-motion-control { position: absolute; z-index: 4; right: 12px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: transparent; border: 0; border-radius: 50%; color: #fff3d7; }
-.ar-motion-control::before { content: ''; position: absolute; inset: 9px; border: 1px solid #ad915f; border-radius: 50%; background: #1e1c17e8; }
+.ar-motion-control { position: absolute; z-index: 4; right: 12px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: transparent; border: 0; color: var(--ar-gold-bright); }
+.ar-motion-control::before { content: ''; position: absolute; inset: 0; clip-path: var(--ar-cut); box-shadow: inset 0 0 0 1px var(--ar-button-line, var(--ar-gold-deep)), var(--ar-stone-bevel); background: #20242de6; }
 .ar-motion-control[hidden] { display: none; }
-.ar-motion-control:hover::before, .ar-motion-control:focus-visible::before { background: #4a3924; border-color: #ffe1a1; }
-.ar-motion-control:disabled { color: #d1d8c8; cursor: default; }
+.ar-motion-control:is(:hover, :focus-visible):not(:disabled)::before { --ar-button-line: var(--ar-gold); background: var(--ar-surface-3); }
+.ar-motion-control:disabled { opacity: .5; cursor: not-allowed; }
 .ar-motion-control-icon { position: relative; display: block; width: 7px; height: 9px; border-inline: 2px solid currentColor; }
 [data-motion-state="paused"] .ar-motion-control-icon { height: 0; width: 0; border: 5px solid transparent; border-right: 0; border-left: 7px solid currentColor; }
 .ar-legal-hero .ar-astrolabe { width: 480px; right: -160px; opacity: .2; }
@@ -64,15 +63,11 @@
 .ar-motion-ready .ar-star-trails i:nth-child(3) { animation-delay: 2s; animation-duration: 7s; }
 .ar-motion-ready .ar-star-trails i:nth-child(4) { animation-delay: 4s; animation-duration: 9s; }
 .ar-motion-ready .ar-star-trails i:nth-child(5) { animation-delay: .5s; animation-duration: 10s; }
-.ar-scene-reveal { opacity: .8; transform: translateY(8px); transition: opacity .6s ease, transform .6s ease; }
-.ar-scene-reveal.ar-scene-visible { opacity: 1; transform: none; }
 
 /* Freeze continuous effects outside the viewport, on hidden tabs, or at the user's request. */
 .ar-motion-ready [data-astral-scene][data-scene-visible="false"] *,
 .ar-motion-ready[data-motion-state="paused"] [data-astral-scene] *,
 .ar-motion-ready[data-motion-state="reduced"] [data-astral-scene] * { animation-play-state: paused; }
-.ar-motion-ready[data-motion-state="paused"] .ar-scene-reveal,
-.ar-motion-ready[data-motion-state="reduced"] .ar-scene-reveal,
 .ar-motion-ready[data-motion-state="paused"] .ar-reveal-ready { opacity: 1; transform: none; transition: none; }
 .ar-motion-ready[data-motion-state="paused"] .ar-legal-hero .ar-page-hero-title { animation: none; }
 .ar-motion-ready[data-motion-state="reduced"] .ar-astral-particles,
@@ -102,6 +97,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .ar-atmosphere .ar-astral-particles, .ar-star-trails, .ar-scene-video, .ar-aurora-ribbons, .ar-magic-ripples { display: none; }
-    .ar-motion-ready .ar-journal-landscape, .ar-scene-reveal { transform: none; opacity: 1; }
+    .ar-motion-ready .ar-journal-landscape { transform: none; opacity: 1; }
     .ar-astrolabe { opacity: .18; }
 }

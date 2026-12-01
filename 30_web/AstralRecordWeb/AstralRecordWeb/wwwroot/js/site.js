@@ -1,6 +1,11 @@
 (() => {
     'use strict';
 
+    const updateHeader = () => document.body.classList.toggle('is-scrolled', window.scrollY > 12);
+    updateHeader();
+    window.addEventListener('scroll', updateHeader, { passive: true });
+    window.addEventListener('pageshow', updateHeader);
+
     document.querySelectorAll('[data-player-avatar]').forEach(image => {
         image.addEventListener('error', () => { image.hidden = true; }, { once: true });
         if (image.complete && image.naturalWidth === 0) image.hidden = true;

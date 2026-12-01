@@ -1,9 +1,62 @@
 import { initializeViewer } from './skilltree-viewer.js';
+import { mobileTreeQuery } from './skilltree-mobile.mjs';
 import { createDraft, draftContext, settleDraft, directNodeChanges } from './skilltree-draft.mjs';
 import { loadPreferences, savePreferences, createTreeSound } from './skilltree-preferences.mjs';
 
+const mobileView = window.matchMedia(mobileTreeQuery);
 const editor = document.querySelector('[data-skilltree-editor]');
-if (editor?.querySelector('[data-editor-state]')) startEditor(editor);
+if (editor?.querySelector('[data-editor-state]')) {
+    const inline = editor.matches('.ar-tree-inline-editor');
+    const startWhenVisible = () => {
+        if (inline && mobileView.matches) return;
+        mobileView.removeEventListener('change', startWhenVisible);
+        const viewer = editor.querySelector('[data-skilltree-viewer]');
+        if (viewer && !viewer.getViewState) initializeViewer(viewer);
+        startEditor(editor);
+    };
+    if (inline && mobileView.matches) mobileView.addEventListener('change', startWhenVisible);
+    else startWhenVisible();
+}
+
+const profileNav = document.querySelector('[data-profile-nav]');
+if (profileNav) {
+    const links = [...profileNav.querySelectorAll('a')];
+    const sections = links.map(link => document.getElementById(link.hash.slice(1)));
+    const markCurrent = active => {
+        for (const link of links) {
+            if (link === active) link.setAttribute('aria-current', 'location');
+            else link.removeAttribute('aria-current');
+        }
+        if (mobileView.matches) {
+            const left = active.getBoundingClientRect().left - profileNav.getBoundingClientRect().left;
+            if (left < 0) profileNav.scrollLeft += left;
+            else if (left + active.offsetWidth > profileNav.clientWidth)
+                profileNav.scrollLeft += left + active.offsetWidth - profileNav.clientWidth;
+        }
+    };
+    const navbar = document.querySelector('.ar-navbar');
+    let observer;
+    const observeSections = () => {
+        observer?.disconnect();
+        const top = (navbar?.offsetHeight ?? 0) + (mobileView.matches ? profileNav.offsetHeight : 0) + 12;
+        const update = () => {
+            const index = sections.findLastIndex(section => section.getBoundingClientRect().top <= top + 2);
+            markCurrent(links[Math.max(0, index)]);
+        };
+        observer = new IntersectionObserver(update, { rootMargin: '-' + top + 'px 0px -' + Math.max(0, window.innerHeight - top - 2) + 'px 0px' });
+        for (const section of sections) observer.observe(section);
+        update();
+    };
+    window.addEventListener('resize', observeSections);
+    observeSections();
+    const treeLink = document.querySelector('[data-mypage-tree-link]');
+    treeLink?.addEventListener('click', event => {
+        if (event.defaultPrevented || mobileView.matches || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (location.hash === '#skilltree') document.getElementById('skilltree').scrollIntoView();
+        else location.hash = 'skilltree';
+    });
+}
 
 function startEditor(editor) {
     let state = JSON.parse(editor.querySelector('[data-editor-state]').textContent);
@@ -230,13 +283,13 @@ function startEditor(editor) {
         text('[data-editor-heading-account]', state.accountName);
         text('[data-editor-balance-kind]', !fresh ? '残高未確認' : state.balanceKind === 'SAVED' ? 'オフライン・保存済み残高' : '確定残高');
         text('[data-editor-pp]', number(before.pp));
-        text('[data-editor-pp-after]', fresh && changes.length ? `変更後 ${number(after.pp)} PP ${delta(before.pp, after.pp)}` : '');
+        text('[data-editor-pp-after]', fresh && changes.length ? '→ ' + number(after.pp) : '');
         const currentClassId = state.currentClassId?.toLowerCase();
         const current = before.classes?.find(item => item.classId.toLowerCase() === currentClassId);
         const plannedCurrent = after.classes?.find(item => item.classId === current?.classId);
-        text('[data-editor-current-class]', current ? `就職中 · ${current.className} CP` : '就職中クラスのCP');
+        text('[data-editor-current-class]', current ? current.className + 'CP' : 'クラスCP');
         text('[data-editor-current-cp]', number(current?.availableCp));
-        text('[data-editor-current-cp-after]', current && changes.length ? `変更後 ${number(plannedCurrent?.availableCp)} CP ${delta(current.availableCp, plannedCurrent?.availableCp)}` : '');
+        text('[data-editor-current-cp-after]', current && changes.length ? '→ ' + number(plannedCurrent?.availableCp) : '');
         text('[data-editor-gold]', number(before.gold));
         text('[data-editor-gold-after]', draft.goldCost ? `必要 ${number(draft.goldCost)} Gold ／ 変更後 ${number(after.gold)}` : '解除費用なし');
         const cpView = JSON.stringify([before.classes, after.classes, changes.length > 0]);
@@ -431,7 +484,7 @@ function startEditor(editor) {
     rebuildDraft(); render();
     if (unknownSubmission || operation) pollOperation();
     setInterval(async () => {
-        if (document.hidden || submitting || viewer.isInteracting?.()) return;
+        if (document.hidden || !editor.getClientRects().length || submitting || viewer.isInteracting?.()) return;
         await refresh();
         if (unknownSubmission || operation && !terminal.has(operation.status)) await pollOperation();
     }, 5000);

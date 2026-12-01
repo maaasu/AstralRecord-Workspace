@@ -2,7 +2,7 @@
 @model AstralRecordWeb.Pages.Donations.IndexModel
 @{ ViewData["Title"] = "寄付フォーム・申請履歴"; }
 <section class="ar-portal"><div class="container">
-    <header class="ar-portal-heading"><div><p class="ar-portal-eyebrow">活動への応援</p><h1>寄付フォーム</h1><p>お送りいただく内容と金額を入力して、管理者へ申請してください。</p></div></header>
+    <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">DONATIONS</p><h1>寄付フォーム</h1><p>お送りいただく内容と金額を入力して、管理者へ申請してください。</p></div></header>
     @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
     @if (Model.ErrorMessage is not null) { <div class="alert alert-warning" role="alert">@Model.ErrorMessage</div> }
     <section class="ar-panel"><h2>申請の前に</h2>

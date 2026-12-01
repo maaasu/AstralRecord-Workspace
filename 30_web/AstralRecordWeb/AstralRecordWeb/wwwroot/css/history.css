@@ -90,3 +90,9 @@
     .ar-history-entry-main { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:600px) { .ar-history-table th,.ar-history-table td { padding:.6rem; } }
+
+/* Player transaction history shares the marketplace surface and row treatments. */
+.ar-player .ar-history-entry { border-radius: 0; }
+.ar-player .ar-history-entry:nth-child(even) { background: color-mix(in srgb, var(--ar-surface-2) 60%, var(--ar-surface)); }
+.ar-player .ar-history-entry > summary { min-height: 48px; }
+.ar-player .ar-history-value { text-align: right; white-space: normal; overflow-wrap: anywhere; }

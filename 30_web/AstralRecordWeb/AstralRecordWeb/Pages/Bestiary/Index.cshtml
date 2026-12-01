@@ -10,12 +10,12 @@
 
 <section class="ar-portal ar-bestiary" aria-labelledby="bestiary-title">
     <div class="container">
-        <header class="ar-portal-heading">
+        <header class="ar-portal-heading ar-panel-block">
             <div>
-                <h1 id="bestiary-title">討伐モブ図鑑</h1>
+                <p class="ar-kicker">BESTIARY</p><h1 id="bestiary-title">討伐モブ図鑑</h1>
                 <p class="ar-portal-sub">自分が討伐したモブの記録を確認できます。</p>
             </div>
-            <a asp-page="/MyPage" class="btn ar-btn-outline">マイページ</a>
+            <a asp-page="/MyPage" class="ar-btn-stone">マイページ</a>
         </header>
 
         @if (Model.ErrorMessage is not null)

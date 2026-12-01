@@ -1,8 +1,8 @@
 @page
 @model LoginSettingsModel
 @{ ViewData["Title"] = "ログイン設定"; }
-<section class="ar-portal"><div class="container">
-    <header class="ar-portal-heading"><h1>ログイン設定</h1><a asp-page="/MyPage" class="btn ar-btn-outline">マイページに戻る</a></header>
+<section class="ar-portal ar-login-settings"><div class="container">
+    <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">LOGIN SETTINGS</p><h1>ログイン設定</h1></div><a asp-page="/MyPage" class="ar-btn-stone">マイページに戻る</a></header>
     @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
     <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
     @if (Model.Credentials is { } settings)
@@ -45,3 +45,5 @@
     }
 </div></section>
 @section Scripts { <script src="~/js/login-settings.js" asp-append-version="true"></script> }
+
+@section Styles { <link rel="stylesheet" href="~/css/player.css" asp-append-version="true" /> }
