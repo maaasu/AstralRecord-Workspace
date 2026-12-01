@@ -286,6 +286,54 @@
       "java_gui_sprite": true
     },
     {
+      "id": "moss_mail_helmet",
+      "base_item": "minecraft:leather_helmet",
+      "custom_model_data": 220462,
+      "java_virtual_trident": false,
+      "grip": [
+        8,
+        5.2,
+        10.9
+      ],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "moss_mail_plate",
+      "base_item": "minecraft:leather_chestplate",
+      "custom_model_data": 220463,
+      "java_virtual_trident": false,
+      "grip": [
+        8,
+        4.4,
+        5.8
+      ],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "moss_mail_leggings",
+      "base_item": "minecraft:leather_leggings",
+      "custom_model_data": 220464,
+      "java_virtual_trident": false,
+      "grip": [
+        8,
+        12.0,
+        6.1
+      ],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "moss_mail_boots",
+      "base_item": "minecraft:leather_boots",
+      "custom_model_data": 220465,
+      "java_virtual_trident": false,
+      "grip": [
+        9.9,
+        3.3,
+        7.5
+      ],
+      "java_gui_sprite": true
+    },
+    {
       "id": "grassboar_meat",
       "base_item": "minecraft:porkchop",
       "custom_model_data": 230001,
@@ -1992,6 +2040,27 @@
       "custom_model_data": 230419,
       "java_virtual_trident": false,
       "render_mode": "generated"
+    },
+    {
+      "id": "bone_plate",
+      "base_item": "minecraft:bone",
+      "custom_model_data": 230420,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
+    },
+    {
+      "id": "bone_shaft",
+      "base_item": "minecraft:stick",
+      "custom_model_data": 230421,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
+    },
+    {
+      "id": "moss_fiber",
+      "base_item": "minecraft:string",
+      "custom_model_data": 230422,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
     }
   ]
 }

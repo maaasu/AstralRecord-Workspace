@@ -1,0 +1,1308 @@
+{
+  "id": "moss_mail_plate",
+  "master_id": "20a00463",
+  "kind": "armor",
+  "intent": "苔むした地下墓所の骨板、織った苔繊維、矢の木軸を使い回した帯留め具。",
+  "grip": [
+    8,
+    4.4,
+    5.8
+  ],
+  "materials": {
+    "weave": {
+      "palette": [
+        "263025",
+        "3b4733",
+        "505e3e",
+        "66734c",
+        "7c8657"
+      ]
+    },
+    "hide": {
+      "palette": [
+        "332a22",
+        "483a2b",
+        "5d4d38",
+        "746148",
+        "8a7356"
+      ]
+    },
+    "bone": {
+      "palette": [
+        "4d4e35",
+        "706c4a",
+        "a39b69",
+        "c9be89",
+        "e1d5aa"
+      ]
+    },
+    "bone_edge": {
+      "palette": [
+        "4c4c37",
+        "6e6747",
+        "9b8d5d",
+        "bdb07a",
+        "d5c497"
+      ]
+    },
+    "moss": {
+      "palette": [
+        "35402b",
+        "4b5b34",
+        "667d3f",
+        "809b50",
+        "a1b96b"
+      ]
+    },
+    "shaft": {
+      "palette": [
+        "3b2e23",
+        "58402b",
+        "7c5838",
+        "a3784c",
+        "bc935d"
+      ]
+    },
+    "cord": {
+      "palette": [
+        "3b3828",
+        "5c5439",
+        "7a6d46",
+        "a59158",
+        "bead72"
+      ]
+    },
+    "sole": {
+      "palette": [
+        "211f1b",
+        "302d24",
+        "443c2c",
+        "534835",
+        "695c40"
+      ]
+    }
+  },
+  "parts": [
+    {
+      "name": "Woven coat",
+      "bone": "weapon",
+      "from": [
+        4.0576,
+        4.5,
+        6.2352
+      ],
+      "to": [
+        11.9424,
+        14.224,
+        10.5648
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        9.362,
+        8.4
+      ],
+      "uv": null
+    },
+    {
+      "name": "Front yoke",
+      "bone": "weapon",
+      "from": [
+        4.4448,
+        11.5664,
+        5.9272
+      ],
+      "to": [
+        11.5552,
+        13.2912,
+        6.3056
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        12.4288,
+        6.1164
+      ],
+      "uv": null
+    },
+    {
+      "name": "Paired shaft clasps",
+      "bone": "weapon",
+      "from": [
+        7.6656,
+        9.3576,
+        5.3552
+      ],
+      "to": [
+        8.264,
+        12.1208,
+        6.0064
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        7.9648,
+        10.7392,
+        5.6808
+      ],
+      "uv": null
+    },
+    {
+      "name": "Binding at sternum",
+      "bone": "weapon",
+      "from": [
+        7.0144,
+        11.2936,
+        5.5136
+      ],
+      "to": [
+        8.9856,
+        11.7424,
+        5.9184
+      ],
+      "material": "cord",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        11.518,
+        5.716
+      ],
+      "uv": null
+    },
+    {
+      "name": "Woven waist band",
+      "bone": "weapon",
+      "from": [
+        4.2424,
+        4.588,
+        5.9536
+      ],
+      "to": [
+        11.7576,
+        5.8552,
+        10.82
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        5.2216,
+        8.3868
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back support band A",
+      "bone": "weapon",
+      "from": [
+        7.5072,
+        5.1424,
+        10.5208
+      ],
+      "to": [
+        8.4928,
+        12.6752,
+        10.8816
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        8.0,
+        8.9088,
+        10.7012
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back support band B",
+      "bone": "weapon",
+      "from": [
+        7.5072,
+        5.1424,
+        10.5912
+      ],
+      "to": [
+        8.4928,
+        12.6752,
+        10.996
+      ],
+      "material": "hide",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        8.0,
+        8.9088,
+        10.7936
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back worn bone buckle",
+      "bone": "weapon",
+      "from": [
+        7.2872,
+        8.1696,
+        10.9168
+      ],
+      "to": [
+        8.7128,
+        9.164,
+        11.2248
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        8.0,
+        8.6668,
+        11.0708
+      ],
+      "uv": null
+    },
+    {
+      "name": "left upper bone rib",
+      "bone": "weapon",
+      "from": [
+        4.5592,
+        9.9208,
+        5.3904
+      ],
+      "to": [
+        7.4896,
+        12.0592,
+        5.9712
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        6.0244,
+        10.99,
+        5.6808
+      ],
+      "uv": null
+    },
+    {
+      "name": "left middle bone rib",
+      "bone": "weapon",
+      "from": [
+        4.6384,
+        8.3632,
+        5.628
+      ],
+      "to": [
+        7.3664,
+        9.9032,
+        6.1296
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        6.0024,
+        9.1332,
+        5.8788
+      ],
+      "uv": null
+    },
+    {
+      "name": "left lower bone lamella",
+      "bone": "weapon",
+      "from": [
+        4.964,
+        7.14,
+        5.7688
+      ],
+      "to": [
+        7.1288,
+        8.6712,
+        6.2264
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        6.0464,
+        7.9056,
+        5.9976
+      ],
+      "uv": null
+    },
+    {
+      "name": "left ribbed moss edge",
+      "bone": "weapon",
+      "from": [
+        4.6296,
+        8.46,
+        5.408
+      ],
+      "to": [
+        5.5888,
+        9.5776,
+        5.8656
+      ],
+      "material": "moss",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        5.1092,
+        9.0188,
+        5.6368
+      ],
+      "uv": null
+    },
+    {
+      "name": "left sleeve underlayer",
+      "bone": "weapon",
+      "from": [
+        0.608,
+        6.4536,
+        6.2616
+      ],
+      "to": [
+        4.524,
+        14.8048,
+        10.5472
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.566,
+        10.6292,
+        8.4044
+      ],
+      "uv": null
+    },
+    {
+      "name": "left shoulder bone cap",
+      "bone": "weapon",
+      "from": [
+        0.4584,
+        12.5432,
+        5.8568
+      ],
+      "to": [
+        4.2864,
+        14.2064,
+        10.9784
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        2.3724,
+        13.3748,
+        8.4176
+      ],
+      "uv": null
+    },
+    {
+      "name": "left shoulder side scale",
+      "bone": "weapon",
+      "from": [
+        0.2032,
+        10.8888,
+        6.0416
+      ],
+      "to": [
+        1.3384,
+        13.0536,
+        10.8376
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        0.7708,
+        11.9712,
+        8.4396
+      ],
+      "uv": null
+    },
+    {
+      "name": "left forearm bone splint",
+      "bone": "weapon",
+      "from": [
+        0.9688,
+        6.392,
+        5.8656
+      ],
+      "to": [
+        3.116,
+        8.7856,
+        6.3056
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        2.0424,
+        7.5888,
+        6.0856
+      ],
+      "uv": null
+    },
+    {
+      "name": "left cuff binding",
+      "bone": "weapon",
+      "from": [
+        0.5288,
+        6.4976,
+        6.068
+      ],
+      "to": [
+        4.4536,
+        7.1136,
+        10.732
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.4912,
+        6.8056,
+        8.4
+      ],
+      "uv": null
+    },
+    {
+      "name": "right upper bone rib",
+      "bone": "weapon",
+      "from": [
+        8.5104,
+        9.9208,
+        5.3904
+      ],
+      "to": [
+        11.4408,
+        12.0592,
+        5.9712
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        9.9756,
+        10.99,
+        5.6808
+      ],
+      "uv": null
+    },
+    {
+      "name": "right middle bone rib",
+      "bone": "weapon",
+      "from": [
+        8.6336,
+        8.3632,
+        5.628
+      ],
+      "to": [
+        11.3616,
+        9.9032,
+        6.1296
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        9.9976,
+        9.1332,
+        5.8788
+      ],
+      "uv": null
+    },
+    {
+      "name": "right lower bone lamella",
+      "bone": "weapon",
+      "from": [
+        8.8712,
+        7.14,
+        5.7688
+      ],
+      "to": [
+        11.036,
+        8.6712,
+        6.2264
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        9.9536,
+        7.9056,
+        5.9976
+      ],
+      "uv": null
+    },
+    {
+      "name": "right ribbed moss edge",
+      "bone": "weapon",
+      "from": [
+        10.4112,
+        8.46,
+        5.408
+      ],
+      "to": [
+        11.3704,
+        9.5776,
+        5.8656
+      ],
+      "material": "moss",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        10.8908,
+        9.0188,
+        5.6368
+      ],
+      "uv": null
+    },
+    {
+      "name": "right sleeve underlayer",
+      "bone": "weapon",
+      "from": [
+        11.476,
+        6.4536,
+        6.2616
+      ],
+      "to": [
+        15.392,
+        14.8048,
+        10.5472
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        13.434,
+        10.6292,
+        8.4044
+      ],
+      "uv": null
+    },
+    {
+      "name": "right shoulder bone cap",
+      "bone": "weapon",
+      "from": [
+        11.7136,
+        12.5432,
+        5.8568
+      ],
+      "to": [
+        15.5416,
+        14.2064,
+        10.9784
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        13.6276,
+        13.3748,
+        8.4176
+      ],
+      "uv": null
+    },
+    {
+      "name": "right shoulder side scale",
+      "bone": "weapon",
+      "from": [
+        14.6616,
+        10.8888,
+        6.0416
+      ],
+      "to": [
+        15.7968,
+        13.0536,
+        10.8376
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        15.2292,
+        11.9712,
+        8.4396
+      ],
+      "uv": null
+    },
+    {
+      "name": "right forearm bone splint",
+      "bone": "weapon",
+      "from": [
+        12.884,
+        6.392,
+        5.8656
+      ],
+      "to": [
+        15.0312,
+        8.7856,
+        6.3056
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        13.9576,
+        7.5888,
+        6.0856
+      ],
+      "uv": null
+    },
+    {
+      "name": "right cuff binding",
+      "bone": "weapon",
+      "from": [
+        11.5464,
+        6.4976,
+        6.068
+      ],
+      "to": [
+        15.4712,
+        7.1136,
+        10.732
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        13.5088,
+        6.8056,
+        8.4
+      ],
+      "uv": null
+    },
+    {
+      "name": "Carrying loop",
+      "bone": "weapon",
+      "from": [
+        7.37,
+        3.9800000000000004,
+        5.35
+      ],
+      "to": [
+        8.63,
+        4.82,
+        6.25
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        4.4,
+        5.8
+      ],
+      "uv": null
+    }
+  ],
+  "worn_parts": [
+    {
+      "name": "Woven coat",
+      "bone": "body",
+      "from": [
+        -4.48,
+        12.5,
+        -2.46
+      ],
+      "to": [
+        4.48,
+        23.55,
+        2.46
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        18.025,
+        0.0
+      ],
+      "uv": null
+    },
+    {
+      "name": "Front yoke",
+      "bone": "body",
+      "from": [
+        -4.04,
+        20.53,
+        -2.81
+      ],
+      "to": [
+        4.04,
+        22.49,
+        -2.38
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        21.509999999999998,
+        -2.5949999999999998
+      ],
+      "uv": null
+    },
+    {
+      "name": "Paired shaft clasps",
+      "bone": "body",
+      "from": [
+        -0.38,
+        18.02,
+        -3.46
+      ],
+      "to": [
+        0.3,
+        21.16,
+        -2.72
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -0.04000000000000001,
+        19.59,
+        -3.09
+      ],
+      "uv": null
+    },
+    {
+      "name": "Binding at sternum",
+      "bone": "body",
+      "from": [
+        -1.12,
+        20.22,
+        -3.28
+      ],
+      "to": [
+        1.12,
+        20.73,
+        -2.82
+      ],
+      "material": "cord",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        20.475,
+        -3.05
+      ],
+      "uv": null
+    },
+    {
+      "name": "Woven waist band",
+      "bone": "body",
+      "from": [
+        -4.27,
+        12.6,
+        -2.78
+      ],
+      "to": [
+        4.27,
+        14.04,
+        2.75
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        13.32,
+        -0.014999999999999902
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back support band A",
+      "bone": "body",
+      "from": [
+        -0.56,
+        13.23,
+        2.41
+      ],
+      "to": [
+        0.56,
+        21.79,
+        2.82
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": 32,
+      "pivot": [
+        0.0,
+        17.509999999999998,
+        2.615
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back support band B",
+      "bone": "body",
+      "from": [
+        -0.56,
+        13.23,
+        2.49
+      ],
+      "to": [
+        0.56,
+        21.79,
+        2.95
+      ],
+      "material": "hide",
+      "axis": "z",
+      "angle": -32,
+      "pivot": [
+        0.0,
+        17.509999999999998,
+        2.72
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back worn bone buckle",
+      "bone": "body",
+      "from": [
+        -0.81,
+        16.67,
+        2.86
+      ],
+      "to": [
+        0.81,
+        17.8,
+        3.21
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        0.0,
+        17.235,
+        3.035
+      ],
+      "uv": null
+    },
+    {
+      "name": "left upper bone rib",
+      "bone": "body",
+      "from": [
+        -3.91,
+        18.66,
+        -3.42
+      ],
+      "to": [
+        -0.58,
+        21.09,
+        -2.76
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        -2.245,
+        19.875,
+        -3.09
+      ],
+      "uv": null
+    },
+    {
+      "name": "left middle bone rib",
+      "bone": "body",
+      "from": [
+        -3.82,
+        16.89,
+        -3.15
+      ],
+      "to": [
+        -0.72,
+        18.64,
+        -2.58
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        -2.27,
+        17.765,
+        -2.865
+      ],
+      "uv": null
+    },
+    {
+      "name": "left lower bone lamella",
+      "bone": "body",
+      "from": [
+        -3.45,
+        15.5,
+        -2.99
+      ],
+      "to": [
+        -0.99,
+        17.24,
+        -2.47
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        -2.22,
+        16.369999999999997,
+        -2.7300000000000004
+      ],
+      "uv": null
+    },
+    {
+      "name": "left ribbed moss edge",
+      "bone": "body",
+      "from": [
+        -3.83,
+        17.0,
+        -3.4
+      ],
+      "to": [
+        -2.74,
+        18.27,
+        -2.88
+      ],
+      "material": "moss",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        -3.285,
+        17.634999999999998,
+        -3.1399999999999997
+      ],
+      "uv": null
+    },
+    {
+      "name": "left sleeve underlayer",
+      "bone": "leftArm",
+      "from": [
+        -8.4,
+        14.72,
+        -2.43
+      ],
+      "to": [
+        -3.95,
+        24.21,
+        2.44
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -6.175000000000001,
+        19.465,
+        0.004999999999999893
+      ],
+      "uv": null
+    },
+    {
+      "name": "left shoulder bone cap",
+      "bone": "leftArm",
+      "from": [
+        -8.57,
+        21.64,
+        -2.89
+      ],
+      "to": [
+        -4.22,
+        23.53,
+        2.93
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        -6.395,
+        22.585,
+        0.020000000000000018
+      ],
+      "uv": null
+    },
+    {
+      "name": "left shoulder side scale",
+      "bone": "leftArm",
+      "from": [
+        -8.86,
+        19.76,
+        -2.68
+      ],
+      "to": [
+        -7.57,
+        22.22,
+        2.77
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        -8.215,
+        20.990000000000002,
+        0.04499999999999993
+      ],
+      "uv": null
+    },
+    {
+      "name": "left forearm bone splint",
+      "bone": "leftArm",
+      "from": [
+        -7.99,
+        14.65,
+        -2.88
+      ],
+      "to": [
+        -5.55,
+        17.37,
+        -2.38
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        -6.77,
+        16.01,
+        -2.63
+      ],
+      "uv": null
+    },
+    {
+      "name": "left cuff binding",
+      "bone": "leftArm",
+      "from": [
+        -8.49,
+        14.77,
+        -2.65
+      ],
+      "to": [
+        -4.03,
+        15.47,
+        2.65
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -6.26,
+        15.120000000000001,
+        0.0
+      ],
+      "uv": null
+    },
+    {
+      "name": "right upper bone rib",
+      "bone": "body",
+      "from": [
+        0.58,
+        18.66,
+        -3.42
+      ],
+      "to": [
+        3.91,
+        21.09,
+        -2.76
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        2.245,
+        19.875,
+        -3.09
+      ],
+      "uv": null
+    },
+    {
+      "name": "right middle bone rib",
+      "bone": "body",
+      "from": [
+        0.72,
+        16.89,
+        -3.15
+      ],
+      "to": [
+        3.82,
+        18.64,
+        -2.58
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        2.27,
+        17.765,
+        -2.865
+      ],
+      "uv": null
+    },
+    {
+      "name": "right lower bone lamella",
+      "bone": "body",
+      "from": [
+        0.99,
+        15.5,
+        -2.99
+      ],
+      "to": [
+        3.45,
+        17.24,
+        -2.47
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        2.22,
+        16.369999999999997,
+        -2.7300000000000004
+      ],
+      "uv": null
+    },
+    {
+      "name": "right ribbed moss edge",
+      "bone": "body",
+      "from": [
+        2.74,
+        17.0,
+        -3.4
+      ],
+      "to": [
+        3.83,
+        18.27,
+        -2.88
+      ],
+      "material": "moss",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        3.285,
+        17.634999999999998,
+        -3.1399999999999997
+      ],
+      "uv": null
+    },
+    {
+      "name": "right sleeve underlayer",
+      "bone": "rightArm",
+      "from": [
+        3.95,
+        14.72,
+        -2.43
+      ],
+      "to": [
+        8.4,
+        24.21,
+        2.44
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        6.175000000000001,
+        19.465,
+        0.004999999999999893
+      ],
+      "uv": null
+    },
+    {
+      "name": "right shoulder bone cap",
+      "bone": "rightArm",
+      "from": [
+        4.22,
+        21.64,
+        -2.89
+      ],
+      "to": [
+        8.57,
+        23.53,
+        2.93
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        6.395,
+        22.585,
+        0.020000000000000018
+      ],
+      "uv": null
+    },
+    {
+      "name": "right shoulder side scale",
+      "bone": "rightArm",
+      "from": [
+        7.57,
+        19.76,
+        -2.68
+      ],
+      "to": [
+        8.86,
+        22.22,
+        2.77
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        8.215,
+        20.990000000000002,
+        0.04499999999999993
+      ],
+      "uv": null
+    },
+    {
+      "name": "right forearm bone splint",
+      "bone": "rightArm",
+      "from": [
+        5.55,
+        14.65,
+        -2.88
+      ],
+      "to": [
+        7.99,
+        17.37,
+        -2.38
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        6.77,
+        16.01,
+        -2.63
+      ],
+      "uv": null
+    },
+    {
+      "name": "right cuff binding",
+      "bone": "rightArm",
+      "from": [
+        4.03,
+        14.77,
+        -2.65
+      ],
+      "to": [
+        8.49,
+        15.47,
+        2.65
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        6.26,
+        15.120000000000001,
+        0.0
+      ],
+      "uv": null
+    }
+  ]
+}

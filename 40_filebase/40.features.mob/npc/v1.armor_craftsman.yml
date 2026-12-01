@@ -33,7 +33,7 @@ interactions:
   leftClick:
     - id: message
       params:
-        message: '&6防具職人&7: 今は仕立てられる防具がない。'
+        message: '&6防具職人&7: モス・トゥームの地下遺跡の素材があれば、モス・メイルを仕立てよう。欲しい部位を選んでくれ。'
   rightClick:
     - id: gui
       params:

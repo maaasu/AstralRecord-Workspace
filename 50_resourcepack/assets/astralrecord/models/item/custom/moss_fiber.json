@@ -1,0 +1,899 @@
+{
+  "credit": "Made with Blockbench",
+  "texture_size": [
+    64,
+    64
+  ],
+  "textures": {
+    "particle": "astralrecord:item/custom/moss_fiber",
+    "surface": "astralrecord:item/custom/moss_fiber"
+  },
+  "elements": [
+    {
+      "name": "Main stem",
+      "from": [
+        6.7,
+        2.5,
+        7.4
+      ],
+      "to": [
+        7.65,
+        12.8,
+        8.45
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            5.25,
+            5.25,
+            7.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            7.75,
+            5.25,
+            9.75,
+            7.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Brittle stem",
+      "from": [
+        7.9,
+        3,
+        8
+      ],
+      "to": [
+        8.84,
+        13.75,
+        9.08
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            10.25,
+            5.25,
+            12.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            12.75,
+            5.25,
+            14.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            10.25,
+            5.25,
+            12.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            12.75,
+            5.25,
+            14.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            0.25,
+            7.75,
+            2.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            2.75,
+            7.75,
+            4.75,
+            9.75
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Back tendril",
+      "from": [
+        8.38,
+        3.2,
+        6.65
+      ],
+      "to": [
+        9.42,
+        11.65,
+        7.5
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            5.25,
+            5.25,
+            7.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            7.75,
+            5.25,
+            9.75,
+            7.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Dark root end",
+      "from": [
+        6.86,
+        1.85,
+        7.4
+      ],
+      "to": [
+        7.55,
+        4.3,
+        8.25
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            10.25,
+            5.25,
+            12.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            12.75,
+            5.25,
+            14.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            10.25,
+            5.25,
+            12.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            12.75,
+            5.25,
+            14.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            0.25,
+            7.75,
+            2.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            2.75,
+            7.75,
+            4.75,
+            9.75
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Forward frond",
+      "from": [
+        8.64,
+        8.35,
+        8.26
+      ],
+      "to": [
+        9.63,
+        13,
+        9.18
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            5.25,
+            5.25,
+            7.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            7.75,
+            5.25,
+            9.75,
+            7.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Trailing frond",
+      "from": [
+        7.02,
+        6.36,
+        6.59
+      ],
+      "to": [
+        8.03,
+        12,
+        7.6
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7.02,
+          6.36,
+          6.59
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            0.25,
+            5.25,
+            2.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            2.75,
+            5.25,
+            4.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            5.25,
+            5.25,
+            7.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            7.75,
+            5.25,
+            9.75,
+            7.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Loose branch",
+      "from": [
+        9.25,
+        7.6,
+        7.24
+      ],
+      "to": [
+        10,
+        11.8,
+        7.92
+      ],
+      "rotation": {
+        "angle": -45,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            10.25,
+            5.25,
+            12.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            12.75,
+            5.25,
+            14.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            10.25,
+            5.25,
+            12.25,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            12.75,
+            5.25,
+            14.75,
+            7.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            0.25,
+            7.75,
+            2.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            2.75,
+            7.75,
+            4.75,
+            9.75
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Wrap lower",
+      "from": [
+        7,
+        5.25,
+        7.05
+      ],
+      "to": [
+        9.88,
+        5.9,
+        9.17
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            5.25,
+            7.75,
+            7.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            7.75,
+            7.75,
+            9.75,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            5.25,
+            7.75,
+            7.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            7.75,
+            7.75,
+            9.75,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            10.25,
+            7.75,
+            12.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            12.75,
+            7.75,
+            14.75,
+            9.75
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Wrap upper",
+      "from": [
+        7.06,
+        6,
+        7.04
+      ],
+      "to": [
+        9.93,
+        6.55,
+        9.18
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            5.25,
+            7.75,
+            7.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            7.75,
+            7.75,
+            9.75,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            5.25,
+            7.75,
+            7.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            7.75,
+            7.75,
+            9.75,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            10.25,
+            7.75,
+            12.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            12.75,
+            7.75,
+            14.75,
+            9.75
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "Wrap knot",
+      "from": [
+        9.55,
+        5.5,
+        8.54
+      ],
+      "to": [
+        10.53,
+        6.49,
+        9.37
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "z",
+        "origin": [
+          8,
+          4,
+          8
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            5.25,
+            7.75,
+            7.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            7.75,
+            7.75,
+            9.75,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            5.25,
+            7.75,
+            7.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            7.75,
+            7.75,
+            9.75,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            10.25,
+            7.75,
+            12.25,
+            9.75
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            12.75,
+            7.75,
+            14.75,
+            9.75
+          ],
+          "texture": "#surface"
+        }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        40,
+        -5.5,
+        -21
+      ],
+      "translation": [
+        1.1415,
+        1.56197,
+        3.9399
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        40,
+        -5.5,
+        -21
+      ],
+      "translation": [
+        1.1415,
+        1.56197,
+        3.9399
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        161,
+        -9,
+        164
+      ],
+      "translation": [
+        -0.11826,
+        -0.26256,
+        -1.21816
+      ],
+      "scale": [
+        0.43,
+        0.43,
+        0.43
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        161,
+        -9,
+        164
+      ],
+      "translation": [
+        -0.11826,
+        -0.26256,
+        -1.21816
+      ],
+      "scale": [
+        0.43,
+        0.43,
+        0.43
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        2.4,
+        0
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "gui": {
+      "rotation": [
+        15,
+        154,
+        -12
+      ],
+      "translation": [
+        0,
+        -0.3,
+        0
+      ],
+      "scale": [
+        1.1,
+        1.1,
+        1.1
+      ]
+    },
+    "fixed": {
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    }
+  }
+}

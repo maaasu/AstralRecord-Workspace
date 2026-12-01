@@ -1,0 +1,25 @@
+# design:
+#   motif: "建築 / 地下墓所の番人の防具"
+#   progression: 5
+schemaVersion: 1
+id: moss_tomb_armor_pool
+type: LOOT_POOL
+pick: 1
+# 同率の候補4件を独立抽選し、標準倍率で1 - (1 - rate / 100)^4 = 5%。
+contents:
+  - itemId:
+      ref: item:20a00462
+    rate: 1.274145509857
+    amount: 1
+  - itemId:
+      ref: item:20a00463
+    rate: 1.274145509857
+    amount: 1
+  - itemId:
+      ref: item:20a00464
+    rate: 1.274145509857
+    amount: 1
+  - itemId:
+      ref: item:20a00465
+    rate: 1.274145509857
+    amount: 1

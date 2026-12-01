@@ -1,0 +1,42 @@
+{
+  "format_version": 1,
+  "id": "moss_mail_leggings",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "d": "#263025FF",
+    "w": "#3B4733FF",
+    "v": "#505E3EFF",
+    "y": "#66734CFF",
+    "l": "#483A2BFF",
+    "h": "#5D4D38FF",
+    "a": "#746148FF",
+    "c": "#706C4AFF",
+    "b": "#A39B69FF",
+    "f": "#C9BE89FF",
+    "B": "#E1D5AAFF",
+    "q": "#7C5838FF",
+    "Q": "#A3784CFF"
+  },
+  "pixels": [
+    "................",
+    "................",
+    "...ddllllldd....",
+    "...dahQQaahd....",
+    "...dBbyvwbfd....",
+    "...dbcywwbBd....",
+    "...dvvw.wcbd....",
+    "...dwvw.wyvd....",
+    "...dfby.vbyd....",
+    "...dbcy.vBbd....",
+    "...dqw...yqd....",
+    "...dvw...yvd....",
+    "...ddd...ddd....",
+    "................",
+    "................",
+    "................"
+  ],
+  "png_sha256": "b2270dddaf0b4ce76893f79ccd70fd614e4e717e5fb398e60ec4ef4cb6e5e6a1"
+}
