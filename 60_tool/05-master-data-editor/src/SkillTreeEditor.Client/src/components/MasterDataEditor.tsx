@@ -27,9 +27,10 @@ import { Modal } from './Modal'
 import { useConfirmationDialog } from './ConfirmationDialog'
 import { masterDisplayName } from '../data/masterDataPresentation'
 import { closestContainerPointer, parentPointer, valueAtPointer } from '../data/masterDataNavigation'
-import { inCategory } from '../data/masterDataFilters'
+import { inCategory, isSkillDirectory } from '../data/masterDataFilters'
 import { MasterFileBrowser } from './MasterFileBrowser'
 import { MasterQuickSearch } from './MasterQuickSearch'
+import { nodeSkillIconId } from '../data/nodeEffectPresentation'
 import { MinecraftIcon } from './MinecraftIcon'
 import { MinecraftText } from './MinecraftText'
 import { stripMinecraftFormatting } from '../utils/minecraft'
@@ -463,10 +464,14 @@ function MasterDataEditorPane({ android, selected = true, preview = false, works
   const displayedIcon = displayedContent?.icon ?? (document?.path.startsWith('42.features.gathering/') ? displayedContent?.displayBlock
     : /^(41\.features\.mob\.spawner|43\.features\.gathering\.spawner)\//.test(document?.path ?? '') ? displayedContent?.itemMaterial : undefined)
   const { customModelData, iconTexture, iconModel } = displayedContent ?? {}
+  const documentPath = document?.path ?? ''
+  const skillIconId = isSkillDirectory(documentPath) && typeof displayedContent?.id === 'string'
+    ? displayedContent.id : documentPath.startsWith('35.features.skilltree/nodes/')
+      ? nodeSkillIconId(displayedContent?.effects) : undefined
   const referencePrefixes = catalog?.referencePrefixes
   const visualReferences = useMemo(() => ({
-    documentPath: document?.path ?? '', files: filesByPath, openFile: onOpenFile, referencePrefixes, customModelData, iconTexture, iconModel,
-  }), [document?.path, filesByPath, onOpenFile, referencePrefixes, customModelData, iconTexture, iconModel])
+    documentPath, files: filesByPath, openFile: onOpenFile, referencePrefixes, skillIconId, customModelData, iconTexture, iconModel,
+  }), [documentPath, filesByPath, onOpenFile, referencePrefixes, skillIconId, customModelData, iconTexture, iconModel])
   const displayedName = masterDisplayName(displayedValue)
   const readOnly = Boolean(document && filesByPath.get(document.path)?.readOnly)
   const nodeDocument = Boolean(document?.path.includes('/nodes/'))
@@ -913,7 +918,7 @@ function MasterDataEditorPane({ android, selected = true, preview = false, works
   return <main ref={editorElement} className="master-editor master-document-only">{dialog}
     <input hidden ref={importInput} type="file" accept=".yml,.yaml,.json,text/yaml,application/json" onChange={(event) => { const file = event.target.files?.[0]; if (file) void replaceRaw(file); event.target.value = '' }} />
     <section className="master-workspace">
-      <header className="master-document-header">{!android && sidebarCollapsed && <button type="button" className="button compact subtle" aria-expanded={false} onClick={() => setSidebarCollapsed(false)}>ナビを表示</button>}{typeof displayedIcon === 'string' && <span role="img" aria-label={`${draft.source === 'form' ? '編集中' : '保存済み'}のアイコン: ${displayedIcon}`}><MinecraftIcon icon={displayedIcon} customModelData={customModelData} iconTexture={iconTexture} iconModel={iconModel} className="master-header-icon" /></span>}<div><h2>{displayedName ? <MinecraftText value={displayedName} /> : initialPath ? baseName(initialPath) : 'ファイルを選択してください'}</h2><code>{initialPath ?? 'YAML / JSONをフォームまたは原稿で編集できます。'}</code></div>{document && <span className={`save-state ${dirty ? 'dirty' : ''}`}>{readOnly ? '閲覧のみ' : dirty ? '未保存' : '保存済み'}</span>}</header>
+      <header className="master-document-header">{!android && sidebarCollapsed && <button type="button" className="button compact subtle" aria-expanded={false} onClick={() => setSidebarCollapsed(false)}>ナビを表示</button>}{(skillIconId || typeof displayedIcon === 'string') && <span role="img" aria-label={`${draft.source === 'form' ? '編集中' : '保存済み'}のアイコン: ${displayedIcon ?? skillIconId}`}><MinecraftIcon icon={displayedIcon ?? null} skillId={skillIconId} customModelData={customModelData} iconTexture={iconTexture} iconModel={iconModel} className="master-header-icon" /></span>}<div><h2>{displayedName ? <MinecraftText value={displayedName} /> : initialPath ? baseName(initialPath) : 'ファイルを選択してください'}</h2><code>{initialPath ?? 'YAML / JSONをフォームまたは原稿で編集できます。'}</code></div>{document && <span className={`save-state ${dirty ? 'dirty' : ''}`}>{readOnly ? '閲覧のみ' : dirty ? '未保存' : '保存済み'}</span>}</header>
       {loadState === 'loading' && <div className={document ? 'master-message master-file-loading' : 'master-empty master-file-loading'} role="status"><span className="master-load-spinner" aria-hidden="true" />ファイルを読み込んでいます…</div>}
       {recovery && document && <section className="master-recovery-panel" aria-label="未保存の下書きの復元"><strong>再読込前の下書きがあります</strong><p>{recovery.document.revision === document.revision && !recovery.requiresDiffReview ? '下書きを復元して編集を続けられます。ファイルへは明示保存するまで反映しません。' : '保存済みファイルは下書き作成後に変更されています。復元後の保存には最新原稿との差分確認が必要です。'}</p><div className="button-row"><button type="button" className="button primary" disabled={readOnly} onClick={() => {
         const invalidPaths = Object.keys(recovery.invalidValues)

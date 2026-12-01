@@ -9,7 +9,7 @@ export const lootIcons: Readonly<Record<string, string>> = { loot_table: 'CHEST'
 
 export function FlowReferenceIcon({ kind, resolved }: { kind: string; resolved?: ResolvedRef }) {
   const material = resolved?.icon ?? lootIcons[kind]
-  if (!resolved?.file?.icon && !resolved?.file?.iconModel && material) return <MinecraftIcon icon={material} />
+  if (!resolved?.file?.icon && !resolved?.file?.iconModel && material) return <MinecraftIcon icon={material} skillId={kind === 'skill' ? resolved?.file?.id : undefined} />
   return <ReferenceIcon file={resolved?.file} kind={kind} />
 }
 

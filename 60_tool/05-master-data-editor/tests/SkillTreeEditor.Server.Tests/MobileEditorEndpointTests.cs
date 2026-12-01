@@ -36,6 +36,8 @@ public sealed class MobileEditorEndpointTests : IDisposable
 
         const string skinApi = "/api/minecraft-npc-skins/abc123?revision=1";
         Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, skinApi));
+        const string skillIconApi = "/api/minecraft-skill-icons/adventurer_smash?revision=1";
+        Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, skillIconApi));
 
         var code = new MobileDeviceRegistry(_workspace).CreatePairingCode().Code;
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -77,6 +79,19 @@ public sealed class MobileEditorEndpointTests : IDisposable
         Assert.Equal(skinBytes, await skin.Content.ReadAsByteArrayAsync());
         Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, skinApi, fetchSite: "cross-site"));
         Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, "/api/minecraft-npc-skins/invalid"));
+
+        const string skillPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+        var workspacePaths = new MasterDataPaths(new WorkspacePaths(_workspace));
+        var tileDirectory = Path.Combine(workspacePaths.ResourcePackRoot, "bedrock");
+        Directory.CreateDirectory(tileDirectory);
+        await File.WriteAllTextAsync(workspacePaths.SkillIconRegistry, """{ "adventurer_smash": 11 }""");
+        await File.WriteAllTextAsync(Path.Combine(tileDirectory, "action-ring-icon-tiles.json"), $$"""{ "11": "{{skillPng}}" }""");
+        using var skillIcon = await host.SendAsync(HttpMethod.Get, skillIconApi, fetchSite: "same-origin");
+        Assert.Equal(HttpStatusCode.OK, skillIcon.StatusCode);
+        Assert.Equal("image/png", skillIcon.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(Convert.FromBase64String(skillPng), await skillIcon.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, skillIconApi, fetchSite: "cross-site"));
+        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, "/api/minecraft-skill-icons/unknown"));
 
         using var file = await host.SendAsync(HttpMethod.Get, MasterFileApi + "?path=" + FileName);
         Assert.Equal(HttpStatusCode.OK, file.StatusCode);

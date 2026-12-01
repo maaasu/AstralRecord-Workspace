@@ -418,6 +418,35 @@ describe('master editor workflow', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(original.path, `id: new\nname: '${name}'\n`, original.revision))
   })
 
+  it('shows the skill pack icon in the list and previews with the edited material as fallback', async () => {
+    const path = '30.features.skill/v1.adventurer_smash.yml'
+    const id = 'adventurer_smash'
+    const icon = 'IRON_SWORD'
+    const name = 'スマッシュ'
+    vi.mocked(masterDataApi.catalog).mockResolvedValue({ ...catalog, categories: [
+      { ...catalog.categories[0], id: 'skill', label: 'スキル', directory: '30.features.skill' },
+    ] })
+    vi.mocked(masterDataApi.files).mockResolvedValue([{ path, category: '30.features.skill', format: 'yaml', name, id, icon,
+      revision: original.revision, size: 20, modifiedUtc: '' }])
+    vi.mocked(masterDataApi.file).mockResolvedValue({ ...original, path, content: { id, name, icon } })
+
+    render(<MasterDataEditor />)
+    const listed = await screen.findByRole('button', { name: /スマッシュ.*adventurer_smash/ })
+    const packUrl = '/api/minecraft-skill-icons/adventurer_smash?revision=0'
+    expect(listed.querySelector('img')).toHaveAttribute('src', packUrl)
+    fireEvent.click(listed)
+    const heading = await screen.findByRole('img', { name: '編集中のアイコン: IRON_SWORD' })
+    const field = screen.getByRole('img', { name: '素材アイコン: IRON_SWORD' })
+    expect(heading.querySelector('img')).toHaveAttribute('src', packUrl)
+    expect(field.querySelector('img')).toHaveAttribute('src', packUrl)
+
+    fireEvent.change(screen.getByRole('combobox', { name: '/icon' }), { target: { value: 'DIAMOND_SWORD' } })
+    const edited = screen.getByRole('img', { name: '編集中のアイコン: DIAMOND_SWORD' })
+    expect(edited.querySelector('img')).toHaveAttribute('src', packUrl)
+    fireEvent.error(edited.querySelector('img')!)
+    expect(edited.querySelector('img')).toHaveAttribute('src', '/api/minecraft-icons/DIAMOND_SWORD?revision=0')
+  })
+
   it('updates the header and icon field from an unsaved mob head model', async () => {
     vi.mocked(masterDataApi.file).mockResolvedValue({ ...original, content: { id: 'old', icon: 'WOLF_SPAWN_EGG', iconModel: 'mob_head_wolf' } })
     await openFile()

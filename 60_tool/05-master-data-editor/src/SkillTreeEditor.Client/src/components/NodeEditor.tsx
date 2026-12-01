@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { nodeSkillIconId } from '../data/nodeEffectPresentation'
 import { defaultFromSchema, SchemaForm } from './SchemaForm'
 import { schemaForDocument } from '../state/schemaSelection'
 import type { FieldSuggestionValue, JsonObject, JsonValue, LoadedSchema, NodeMaster } from '../types/editor'
@@ -159,6 +160,7 @@ export function NodeEditor({ node, schemas, isNew, saving, errorMessage, onDirty
               onChange={updateDraft}
               disabledPaths={disabledPaths}
               suggestionsByPath={suggestionsByPath}
+              skillId={nodeSkillIconId(draft.effects)}
               onInvalid={handleInvalid}
               navigationDisabled={invalidNumbers}
             />

@@ -453,6 +453,7 @@ dotnet run --project .\src\SkillTreeEditor.Server -- --SkillTreeEditor:Workspace
 - スキルツリーのノード編集フォームと配置インスペクターでも同じ選択ダイアログを使えます。選択は編集中の原稿へ反映し、ファイルへの反映には従来どおり保存操作が必要です。
 - キャンセル・Escapeでは値を変更しません。自由入力も可能です。「画像を再読込」は取得に失敗した画像の再試行に使います。
 
+- スキルと、一種類のスキルを習得するスキルツリーノードには、スキルIDに対応するリソースパックの専用アイコンを使います。専用画像が見つからない場合は、設定された素材アイコンを表示します。編集中の素材自体の画像は、「画像一覧から選択」で確認できます。
 - `icon` と `customModelData` が `50_resourcepack/item-models.json` に一致する場合、リソースパックのインベントリ用PNGを表示します。専用PNGが使えない場合、`PLAYER_HEAD` は `iconTexture` で指定された Minecraft の頭部画像を表示し、それ以外は通常の素材アイコンに戻ります。画像選択ダイアログは素材の一覧です。
 - 通常の素材アイコンは[MC Icons API](https://mc-icons.com/api)の `download/{id}/thumb` からASP.NET Core経由で取得します。取得できない場合は、[mc-assets のMinecraft 1.21.11固定版](https://github.com/Owen1212055/mc-assets/blob/551e4a68f23a59eecc84a310902f7e10864945f9/README.md) のゲーム内在庫表示画像を使用します。
 - `NETHER_STAR` や `minecraft:nether_star` はMC Icons用の `nether_star` に正規化され、初回取得後は `.cache/minecraft-icons/` のPNGを利用します。キャッシュはGit管理対象外です。

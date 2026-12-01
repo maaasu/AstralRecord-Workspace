@@ -67,6 +67,13 @@ public static class EditorEndpoints
 
         if (endpoints.ServiceProvider.GetService<WorkspaceItemTextures>() is not null)
         {
+            api.MapGet("/minecraft-skill-icons/{skillId}",
+                (string skillId, WorkspaceItemTextures textures, HttpContext context) =>
+                {
+                    context.Response.Headers.CacheControl = "no-cache";
+                    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                    return textures.FindSkillIcon(skillId) is { } icon ? Results.Bytes(icon, "image/png") : Results.NotFound();
+                }).AllowMobileEdit();
             api.MapGet("/minecraft-mob-heads/{role}", (string role, WorkspaceItemTextures textures, HttpContext context) =>
             {
                 context.Response.Headers.CacheControl = "no-cache";

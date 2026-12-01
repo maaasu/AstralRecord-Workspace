@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -12,6 +13,72 @@ public sealed partial class WorkspaceItemTextures(MasterDataPaths safePaths)
 
     private (DateTime Modified, long Length)? guiRegistryVersion;
     private IReadOnlyList<string>? mobHeadRoles;
+
+    private readonly record struct FileStamp(DateTime Modified, long Length);
+    private (FileStamp Registry, FileStamp Tiles)? skillIconVersion;
+    private Dictionary<string, ReadOnlyMemory<byte>> skillIcons = new(StringComparer.Ordinal);
+
+    public ReadOnlyMemory<byte>? FindSkillIcon(string skillId)
+    {
+        if (!AssetId().IsMatch(skillId)) return null;
+
+        var registry = safePaths.SkillIconRegistry;
+        var tiles = Path.Combine(pack, "bedrock", "action-ring-icon-tiles.json");
+        lock (gate)
+        {
+            try
+            {
+                if (GetFileStamp(registry) is { } registryStamp && GetFileStamp(tiles) is { } tileStamp)
+                {
+                    var version = (registryStamp, tileStamp);
+                    if (version != skillIconVersion)
+                    {
+                        skillIcons = ReadSkillIcons(registry, tiles);
+                        skillIconVersion = version;
+                    }
+                    if (skillIcons.TryGetValue(skillId, out var png)) return png;
+                    return null;
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // スキル画像を読み込めない場合は、画面側の素材アイコンに戻す。
+            }
+            skillIconVersion = null;
+            skillIcons.Clear();
+            return null;
+        }
+    }
+
+    private FileStamp? GetFileStamp(string path)
+    {
+        safePaths.RequireNoLinks(path);
+        var file = new FileInfo(path);
+        return file.Exists ? new(file.LastWriteTimeUtc, file.Length) : null;
+    }
+
+    private static Dictionary<string, ReadOnlyMemory<byte>> ReadSkillIcons(string registry, string tiles)
+    {
+        using var registryStream = File.OpenRead(registry);
+        using var tileStream = File.OpenRead(tiles);
+        using var catalog = JsonDocument.Parse(registryStream);
+        using var tileBundle = JsonDocument.Parse(tileStream);
+        var result = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal);
+        if (catalog.RootElement.ValueKind != JsonValueKind.Object || tileBundle.RootElement.ValueKind != JsonValueKind.Object)
+            return result;
+
+        // タイル束と Java 版のアトラスは、同じスプライトから生成される。
+        ReadOnlySpan<byte> pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+        foreach (var skill in catalog.RootElement.EnumerateObject())
+        {
+            if (skill.Value.ValueKind == JsonValueKind.Number && skill.Value.TryGetInt32(out var code) && code > 0
+                && tileBundle.RootElement.TryGetProperty(code.ToString(CultureInfo.InvariantCulture), out var tile)
+                && tile.ValueKind == JsonValueKind.String && tile.TryGetBytesFromBase64(out var png)
+                && png.AsSpan().StartsWith(pngSignature))
+                result[skill.Name] = png;
+        }
+        return result;
+    }
 
     public string? FindPath(string material, int modelData)
     {
@@ -125,6 +192,6 @@ public sealed partial class WorkspaceItemTextures(MasterDataPaths safePaths)
     [GeneratedRegex(@"\Amob_head_[a-z0-9]+(?:_[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex MobHeadRole();
 
-    [GeneratedRegex("^[a-z0-9_]+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[a-z0-9_]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex AssetId();
 }

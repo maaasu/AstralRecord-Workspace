@@ -61,7 +61,7 @@ const positionByPort: Record<GameFlowPort, Position> = {
 function FlowNodeIcon({ data }: { data: FlowNodeData }) {
   if (data.icon?.trim()) return <MinecraftIcon icon={data.icon} />
   const npc = data.kind === 'npc'
-  const masterIcon = data.file?.icon || data.file?.iconModel
+  const masterIcon = data.file?.icon || data.file?.iconModel || (data.kind === 'skill' && data.file?.id)
     ? <ReferenceIcon file={data.file} kind={data.kind} revision={npc ? undefined : data.skinRevision} />
     : null
   if (npc) {

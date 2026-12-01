@@ -4,6 +4,7 @@ import { MinecraftText } from './MinecraftText'
 import { MapEffectList, MapNodeIcon, MapNodeName, NODE_KIND_LABEL, connectedNodeIds, mapNodeCost, mapNodeEffects, nodeClassId, nodeClassName, nodeKind, nodeLevel, pointType, type NodeKind } from './skillTreeMapPresentation'
 import { stripMinecraftFormatting } from '../utils/minecraft'
 import { parsePlacementCoordinate as parseCoordinate } from '../state/placementCoordinates'
+import { nodeSkillIconId } from '../data/nodeEffectPresentation'
 import { MaterialIconInput } from './MaterialIconInput'
 import { MINECRAFT_MATERIAL_VERSION } from '../data/nodeFieldSuggestions'
 import { describeNodeCost, describeNodeEffects } from '../data/nodeEffectPresentation'
@@ -242,6 +243,7 @@ export function PlacementInspector({
                 <MaterialIconInput
                   ariaLabel="Minecraft Material"
                   value={String(draft.icon)}
+                  skillId={nodeSkillIconId(draft.effects)}
                   suggestions={materialSuggestions}
                   revision={iconRevision}
                   disabled={busy}

@@ -10,6 +10,11 @@ export function minecraftIconUrl(icon: JsonValue, revision = 0): string | null {
   return `/api/minecraft-icons/${encodeURIComponent(name)}?revision=${revision}`
 }
 
+export function minecraftSkillIconUrl(skillId: string | null | undefined, revision = 0): string | null {
+  const id = skillId?.trim()
+  return id && /^[a-z0-9_]+$/.test(id) ? `/api/minecraft-skill-icons/${id}?revision=${revision}` : null
+}
+
 export function minecraftItemTextureUrl(icon: JsonValue, modelData: JsonValue | undefined, revision = 0): string | null {
   const name = minecraftIconName(icon).toLowerCase().replace(/^minecraft:/, '')
   if (!/^[a-z0-9_]+$/.test(name) || typeof modelData !== 'number' || !Number.isInteger(modelData)

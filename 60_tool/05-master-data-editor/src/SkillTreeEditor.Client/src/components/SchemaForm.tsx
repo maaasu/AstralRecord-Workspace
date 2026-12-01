@@ -13,6 +13,7 @@ interface SchemaFormProps {
   rootSchema?: JsonObject
   path?: string
   disabledPaths?: Set<string>
+  skillId?: string
   suggestionsByPath?: Readonly<Record<string, readonly FieldSuggestionValue[]>>
   onInvalid?: (path: string, message: string | null) => void
   navigationDisabled?: boolean
@@ -28,6 +29,7 @@ export function SchemaForm({
   path = '',
   disabledPaths = new Set(),
   suggestionsByPath = {},
+  skillId,
   onInvalid,
   navigationDisabled = false,
   validateInitial = true,
@@ -70,6 +72,7 @@ export function SchemaForm({
           path={path}
           disabledPaths={disabledPaths}
           suggestionsByPath={suggestionsByPath}
+          skillId={skillId}
           onInvalid={onInvalid}
           navigationDisabled={navigationDisabled}
           validateInitial={validateInitial}
@@ -126,6 +129,7 @@ export function SchemaForm({
                 suggestionsByPath={suggestionsByPath}
                 onInvalid={onInvalid}
                 navigationDisabled={navigationDisabled}
+                skillId={childPath === '/icon' ? skillId : undefined}
                 validateInitial={validateInitial && Object.hasOwn(objectValue, key)}
               />
             </label>
@@ -201,7 +205,7 @@ export function SchemaForm({
   const suggestions = providedSuggestions.length ? providedSuggestions : referenceKind === 'status' ? masterStatusSuggestions : referenceKind === 'tag' ? masterTagSuggestions : []
   if (path === '/icon' || /^\/statusChoice\/options\/\d+\/icon$/.test(path)) return <MaterialIconInput value={typeof value === 'string' ? value : ''} onChange={onChange}
     disabled={disabledPaths.has(path)} suggestions={suggestions.length ? suggestions.filter((suggestion): suggestion is string => typeof suggestion === 'string') : undefined}
-    placeholder={resolved.description ? String(resolved.description) : undefined} />
+    skillId={path === '/icon' ? skillId : undefined} placeholder={resolved.description ? String(resolved.description) : undefined} />
   const labeledSuggestions = suggestions.filter(isLabeledSuggestion)
   if (labeledSuggestions.length > 0) {
     const currentValue = typeof value === 'string' ? value : ''

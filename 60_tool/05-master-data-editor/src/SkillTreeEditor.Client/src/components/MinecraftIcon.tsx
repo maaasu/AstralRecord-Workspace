@@ -1,30 +1,34 @@
 import { useState, type ReactNode } from 'react'
 import type { JsonValue } from '../types/editor'
-import { minecraftHeadTextureUrl, minecraftIconName, minecraftIconUrl, minecraftItemTextureUrl, minecraftMobHeadUrl, minecraftSkinUrl } from '../utils/minecraft'
+import { minecraftHeadTextureUrl, minecraftIconName, minecraftIconUrl, minecraftItemTextureUrl, minecraftMobHeadUrl, minecraftSkillIconUrl, minecraftSkinUrl } from '../utils/minecraft'
 
 interface MinecraftIconProps {
   icon: JsonValue
+  skillId?: string | null
   customModelData?: JsonValue
   iconTexture?: JsonValue
   iconModel?: JsonValue
   revision?: number
   className?: string
+  fallback?: ReactNode
 }
 
 interface IconSource { url: string; head: boolean }
 
-export function MinecraftIcon({ icon, customModelData, iconTexture, iconModel, revision = 0, className = '' }: MinecraftIconProps) {
+export function MinecraftIcon({ icon, skillId, customModelData, iconTexture, iconModel, revision = 0, className = '', fallback }: MinecraftIconProps) {
   const name = minecraftIconName(icon)
   const sources: IconSource[] = []
+  const skill = minecraftSkillIconUrl(skillId, revision)
   const custom = minecraftItemTextureUrl(icon, customModelData, revision)
   const head = minecraftHeadTextureUrl(icon, iconTexture, revision)
   const mobHead = minecraftMobHeadUrl(iconModel, revision)
   const vanilla = minecraftIconUrl(icon, revision)
+  if (skill) sources.push({ url: skill, head: false })
   if (custom) sources.push({ url: custom, head: false })
   if (head) sources.push({ url: head, head: true })
   if (mobHead) sources.push({ url: mobHead, head: false })
   if (vanilla) sources.push({ url: vanilla, head: false })
-  return <IconPreview key={JSON.stringify(sources)} sources={sources} name={name} className={className} />
+  return <IconPreview key={JSON.stringify(sources)} sources={sources} name={name} className={className} fallback={fallback} />
 }
 
 export function MinecraftSkinIcon({ texture, revision, fallback, className }: {

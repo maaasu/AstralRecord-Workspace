@@ -9,6 +9,7 @@ export interface MasterVisualReferences {
   referencePrefixes?: Readonly<Record<string, string>> | null
   openFile: (path: string) => void
   selectCategorizedItem?: (path: string, reference: string, file: MasterFileSummary) => void
+  skillIconId?: string
   customModelData?: JsonValue
   iconTexture?: JsonValue
   iconModel?: JsonValue

@@ -29,7 +29,7 @@ import '@xyflow/react/dist/style.css'
 import type { ClassMasterSummary, NodeMaster, SkillMasterSummary, StructureDocument } from '../types/editor'
 import { MinecraftIcon } from './MinecraftIcon'
 import { stripMinecraftFormatting } from '../utils/minecraft'
-import { nodeTooltip } from '../data/nodeEffectPresentation'
+import { nodeSkillIconId, nodeTooltip } from '../data/nodeEffectPresentation'
 import { BLOCK_SCALE, DEFAULT_NODE_SIZE, LABEL_GAP, LABEL_HALF_WIDTH, LABEL_HEIGHT, clippedEdgePath, measureLabelZoom, measureNodeSpacing, nodeDiameter } from '../state/skillTreeMapLayout'
 import { MapEffectList, NODE_KIND_LABEL, mapNodeCost, mapNodeEffects, nodeClassName, nodeKind, nodeLevel, pointType, shortNodeName, type MapEffect, type NodeKind } from './skillTreeMapPresentation'
 import { MinecraftText } from './MinecraftText'
@@ -67,6 +67,7 @@ interface SkillTreeCanvasProps {
 interface NodePresentation {
   label: string
   icon: NodeMaster['icon']
+  skillId?: string
   name: string
   shortName: string
   master?: NodeMaster
@@ -824,7 +825,7 @@ const SkillNode = memo(function SkillNode({ data, selected, isConnectable }: Nod
       <Handle type="source" position={Position.Bottom} id="bottom" {...handleProps} />
       <Handle type="target" position={Position.Top} id="top" {...handleProps} />
       <span className="tree-node-frame" aria-hidden="true">
-        <MinecraftIcon icon={presentation.icon} revision={data.iconRevision} className="canvas-node-icon" />
+        <MinecraftIcon icon={presentation.icon} skillId={presentation.skillId} revision={data.iconRevision} className="canvas-node-icon" />
       </span>
       {data.overlapOffset !== undefined && <span className="tree-node-overlap"
         style={{ bottom: `calc(50% + ${data.overlapOffset}px)` }}>重なり {data.coincidentIds.length}</span>}
@@ -849,6 +850,7 @@ function describeMaster(
   return {
     label: stripMinecraftFormatting(master.name),
     icon: master.icon ?? '',
+    skillId: nodeSkillIconId(master.effects),
     effects,
     name: master.name,
     shortName: shortNodeName(master.name),

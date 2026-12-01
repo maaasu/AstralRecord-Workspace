@@ -708,6 +708,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
       return [{
         id, name: entry.name, category: entry.file?.category, icon: entry.file?.icon ?? entry.icon, customModelData: entry.file?.customModelData,
         iconTexture: entry.file?.iconTexture, iconModel: entry.file?.iconModel, symbol: referenceSymbol(picker.kind),
+        skillId: picker.kind === 'skill' ? id : undefined,
       }]
     })
   }, [picker, references])

@@ -61,6 +61,18 @@ export function describeNodeEffects(
   return effects
 }
 
+export function nodeSkillIconId(effects: JsonValue | undefined): string | undefined {
+  if (!Array.isArray(effects)) return undefined
+  const skillIds = effects.map(asObject).filter(effect => effect?.type === 'skill')
+    .map(effect => stringValue(effect?.skillId).trim()).filter(Boolean)
+  return singleSkillIconId(skillIds)
+}
+
+export function singleSkillIconId(skillIds: readonly string[] = []): string | undefined {
+  const ids = new Set(skillIds)
+  return ids.size === 1 ? skillIds[0] : undefined
+}
+
 export function nodeTooltip(
   node: NodeMaster,
   effects: readonly NodeEffectPresentation[],

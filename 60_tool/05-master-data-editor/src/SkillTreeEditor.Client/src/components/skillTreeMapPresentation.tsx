@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { describeNodeEffects } from '../data/nodeEffectPresentation'
+import { describeNodeEffects, nodeSkillIconId } from '../data/nodeEffectPresentation'
 import { STATUS_TYPE_BY_ID, isStatusTypeId } from '../data/statusTypes.generated'
 import type { ClassMasterSummary, NodeMaster, SkillMasterSummary, StructureDocument } from '../types/editor'
 import { parseMinecraftText, stripMinecraftFormatting } from '../utils/minecraft'
@@ -78,7 +78,7 @@ export function MapNodeIcon({ node, kind, size, revision }: {
 }) {
   return <span className="tree-map-icon-frame" data-point-type={pointType(node)} data-node-kind={kind}
     style={{ '--tree-icon-size': `${size}px` } as CSSProperties}>
-    <MinecraftIcon icon={node?.icon ?? ''} revision={revision} />
+    <MinecraftIcon icon={node?.icon ?? ''} skillId={nodeSkillIconId(node?.effects)} revision={revision} />
   </span>
 }
 
