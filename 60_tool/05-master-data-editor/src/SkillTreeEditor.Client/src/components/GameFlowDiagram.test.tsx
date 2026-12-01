@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { gameFlowApi } from '../api/gameFlowApi'
 import { masterDataApi } from '../api/masterDataApi'
 import { gameFlowCategory, gameFlowPath, gameFlowPorts, kindLabels, type GameFlowPort } from '../data/gameFlow'
@@ -34,9 +34,13 @@ function mockNpcSkin(skinTexture?: string, withIcon = true) {
 }
 
 const skinProfile = (url: string) => btoa(JSON.stringify({ textures: { SKIN: { url } } }))
+const originalSvgBox = Object.getOwnPropertyDescriptor(SVGElement.prototype, 'getBBox')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  if (!originalSvgBox) Object.defineProperty(SVGElement.prototype, 'getBBox', {
+    configurable: true, value: () => ({ x: 0, y: 0, width: 40, height: 12 }),
+  })
   vi.mocked(masterDataApi.catalog).mockResolvedValue({ root: '', backups: '', categories: [] })
   mockNpcSkin()
   vi.mocked(masterDataApi.candidates).mockResolvedValue([{
@@ -51,6 +55,10 @@ beforeEach(() => {
     path, format: 'yaml', raw, revision: '2', issues: [], content: JSON.parse(raw) as JsonValue,
   }))
   vi.mocked(gameFlowApi.context).mockResolvedValue({ shops: [], itemClasses: {} })
+})
+
+afterEach(() => {
+  if (!originalSvgBox) Reflect.deleteProperty(SVGElement.prototype, 'getBBox')
 })
 
 function drawConnection(from: HTMLElement, fromPort: GameFlowPort, to: HTMLElement, toPort: GameFlowPort) {
@@ -69,6 +77,143 @@ function drawConnection(from: HTMLElement, fromPort: GameFlowPort, to: HTMLEleme
 }
 
 const visiblePath = (edge: HTMLElement) => edge.querySelector('.react-flow__edge-path')
+
+it('中身をホバーで10件まで表示し、全件表示から既存ノードへの移動と配置を行える', async () => {
+  const gold = { ref: 'currency:gold', name: 'ゴールド', icon: 'GOLD_NUGGET', description: '取引通貨' }
+  const astrald = { ref: 'item:99a00008', name: '無償アストラルド', icon: 'AMETHYST_SHARD', description: '無償の通貨' }
+  const login = { ref: 'plugin:login_bonus', name: 'ログインボーナス', icon: 'CHEST', description: '1日1回の受取報酬' }
+  const pool = { ...fileMetadata, path: '80.shared.loot/pool/v1.reward.yml', category: '80.shared.loot', id: 'reward', name: '報酬プール' }
+  vi.mocked(masterDataApi.files).mockResolvedValue([...(await masterDataApi.files()), pool])
+  vi.mocked(masterDataApi.candidates).mockResolvedValue([...(await masterDataApi.candidates()), {
+    path: pool.path, pointer: '/id', value: pool.id, label: pool.name, kind: 'loot_pool',
+  }])
+  vi.mocked(gameFlowApi.context).mockResolvedValue({
+    shops: [], itemClasses: {}, builtins: [gold, astrald, login],
+    contents: {
+      [login.ref]: [
+        { title: '毎日（1日1回）', entries: [{ ref: gold.ref, amount: '1,000' }] },
+        { title: '抽選', source: 'loot_pool:reward', note: '個別に判定', entries: [
+          { ref: astrald.ref, amount: '2~3', rate: 0.1, notes: ['幸運補正'] },
+          ...Array.from({ length: 9 }, (_, index) => ({ ref: `item:extra_${index}` })),
+        ] },
+      ],
+    },
+  })
+  vi.mocked(masterDataApi.file).mockResolvedValue({ path, format: 'yaml', raw: '', revision: '1', issues: [], content: {
+    ...content, nodes: [...content.nodes, { id: 'daily', ref: login.ref, x: 600, y: 0 },
+      { id: 'gold', ref: gold.ref, x: 900, y: 0 }, { id: 'pool', ref: 'loot_pool:reward', x: 600, y: 200 },
+      { id: 'table', ref: 'loot_table:reward', x: 900, y: 200 }],
+  } })
+  const onOpenMaster = vi.fn()
+  render(<GameFlowWorkspace onOpenMaster={onOpenMaster} />)
+  const daily = await screen.findByRole('group', { name: 'Plugin定義 ログインボーナス' })
+  expect(within(daily).getByLabelText('中身 11 件')).toHaveTextContent('11')
+  expect(daily.querySelector('img')).toHaveAttribute('src', '/api/minecraft-icons/CHEST?revision=0')
+  expect(screen.getByRole('group', { name: 'ルートプール 報酬プール' }).querySelector('img'))
+    .toHaveAttribute('src', '/api/minecraft-icons/BUNDLE?revision=0')
+  expect(screen.getByRole('group', { name: 'ルートテーブル loot_table:reward' }).querySelector('img'))
+    .toHaveAttribute('src', '/api/minecraft-icons/CHEST?revision=0')
+
+  fireEvent.mouseEnter(daily)
+  const tooltip = within(await screen.findByRole('tooltip'))
+  expect(tooltip.getAllByRole('listitem')).toHaveLength(10)
+  expect(tooltip.getByText('ほか 1 件（クリックでプロパティに全件表示）')).toBeVisible()
+  expect(tooltip.getByText('×2~3')).toBeVisible()
+  expect(tooltip.getByText('0.1%')).toBeVisible()
+  expect(tooltip.getByTitle('AMETHYST_SHARD')).toBeVisible()
+  expect(tooltip.getByText('×1,000')).toBeVisible()
+  expect(tooltip.getAllByText('確定', { selector: '.game-flow-chip' })[0]).toBeVisible()
+
+  fireEvent.click(daily)
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  const inspector = within(screen.getByRole('complementary', { name: 'プロパティ' }))
+  const contentList = () => within(inspector.getByRole('region', { name: '中身' }))
+  const contents = contentList()
+  expect(contents.getAllByRole('listitem')).toHaveLength(11)
+  expect(contents.getByText('幸運補正')).toBeVisible()
+  expect(inspector.getByText(login.description)).toBeVisible()
+  expect(inspector.queryByRole('button', { name: /マスターを開く/ })).toBeNull()
+  fireEvent.click(contents.getByRole('button', { name: '開く ↗' }))
+  expect(onOpenMaster).toHaveBeenCalledWith(pool.path)
+  fireEvent.click(contents.getByRole('button', { name: '図のゴールドへ移動' }))
+  expect(inspector.getByText(gold.ref)).toBeVisible()
+
+  fireEvent.click(daily)
+  fireEvent.click(contentList().getByRole('button', { name: 'ゴールドを配置してつなぐ' }))
+  const goldEdge = await screen.findByTestId('rf__edge-daily->gold')
+  expect(goldEdge).toHaveTextContent('受取')
+  expect(screen.getAllByRole('group', { name: '通貨 ゴールド' })).toHaveLength(1)
+  fireEvent.click(contentList().getByRole('button', { name: '無償アストラルドを配置してつなぐ' }))
+  const added = await screen.findByRole('group', { name: 'アイテム 無償アストラルド' })
+  expect(added.querySelector('img')).toHaveAttribute('src', '/api/minecraft-icons/AMETHYST_SHARD?revision=0')
+  expect(await screen.findByTestId('rf__edge-daily->99a00008')).toHaveTextContent('受取')
+  fireEvent.click(screen.getByRole('button', { name: '元に戻す' }))
+  await waitFor(() => expect(added).not.toBeInTheDocument())
+  expect(screen.queryByTestId('rf__edge-daily->99a00008')).not.toBeInTheDocument()
+  expect(goldEdge).toBeInTheDocument()
+})
+
+it('ホバーと選択で関連する矢印・注釈線と端点を強調する', async () => {
+  vi.mocked(masterDataApi.file).mockResolvedValue({ path, format: 'yaml', raw: '', revision: '1', issues: [], content: {
+    ...content, nodes: [...content.nodes, { id: 'extra', role: 'action', label: '別の操作', x: 520, y: 200 }],
+    edges: [...content.edges, { from: 'npc', to: 'extra' }, { from: 'buy', to: 'extra' }],
+  } })
+  const { container } = render(<GameFlowWorkspace onOpenMaster={vi.fn()} />)
+  const npc = await screen.findByRole('group', { name: 'NPC 受付へ行く' })
+  const buy = screen.getByRole('group', { name: '操作 買い物する' })
+  const extra = screen.getByRole('group', { name: '操作 別の操作' })
+  const annotation = await screen.findByTestId('rf__edge-memo->npc')
+  const connected = await screen.findByTestId('rf__edge-npc->extra')
+  const unrelated = await screen.findByTestId('rf__edge-buy->extra')
+  expect(connected).not.toHaveClass('related')
+  fireEvent.mouseEnter(npc)
+  await waitFor(() => expect(connected).toHaveClass('related'))
+  expect(annotation).toHaveClass('annotation', 'related')
+  expect(unrelated).toHaveClass('faded')
+  expect(buy.firstElementChild).toHaveClass('faded')
+  expect(extra.firstElementChild).not.toHaveClass('faded')
+
+  fireEvent.click(npc)
+  fireEvent.mouseLeave(npc)
+  await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+  expect(connected).toHaveClass('related')
+  fireEvent.click(unrelated)
+  await waitFor(() => expect(unrelated).toHaveClass('related'))
+  expect(connected).toHaveClass('faded')
+  expect(buy.firstElementChild).toHaveClass('related')
+  expect(extra.firstElementChild).toHaveClass('related')
+  expect(npc.firstElementChild).toHaveClass('faded')
+  fireEvent.click(container.querySelector('.react-flow__pane')!)
+  await waitFor(() => expect(connected).not.toHaveClass('faded'))
+})
+
+it('ゴールドの追加と右クリックから図上編集し、Plugin定義をピッカーで選べる', async () => {
+  vi.mocked(gameFlowApi.context).mockResolvedValue({ shops: [], itemClasses: {}, builtins: [
+    { ref: 'currency:gold', name: 'ゴールド', icon: 'GOLD_NUGGET', description: '取引通貨' },
+    { ref: 'plugin:login_bonus', name: 'ログインボーナス', icon: 'CHEST', description: '1日1回' },
+    { ref: 'item:99a00008', name: '無償アストラルド', icon: 'AMETHYST_SHARD', description: '無償の通貨' },
+  ] })
+  const { container } = render(<GameFlowWorkspace onOpenMaster={vi.fn()} />)
+  const gold = screen.getByRole('button', { name: 'ゴールドを追加' })
+  await waitFor(() => expect(gold).toBeEnabled())
+  fireEvent.click(gold)
+  const label = await screen.findByRole('textbox', { name: 'ノードの表示名' })
+  expect(label).toHaveValue('ゴールド')
+  fireEvent.change(label, { target: { value: '1,500ゴールド' } })
+  fireEvent.keyDown(label, { key: 'Enter' })
+  expect((await screen.findByRole('group', { name: '通貨 1,500ゴールド' })).querySelector('img'))
+    .toHaveAttribute('src', '/api/minecraft-icons/GOLD_NUGGET?revision=0')
+  fireEvent.contextMenu(container.querySelector('.react-flow__pane')!, { clientX: 200, clientY: 150 })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'ゴールドを置く' }))
+  expect(screen.getByRole('textbox', { name: 'ノードの表示名' })).toHaveValue('ゴールド')
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'ノードの表示名' }), { key: 'Escape' })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Plugin定義を追加' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Plugin定義を選択' })).getByRole('button', { name: /ログインボーナス/ }))
+  expect(await screen.findByRole('group', { name: 'Plugin定義 ログインボーナス' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'アイテムを追加' }))
+  expect(within(screen.getByRole('dialog', { name: 'アイテムを選択' })).getByRole('button', { name: /無償アストラルド/ })).toBeVisible()
+})
 
 it('renders NPC hover and keyboard details outside the canvas, with four reusable ports and a separate sticky note', async () => {
   mockNpcSkin(undefined, false)

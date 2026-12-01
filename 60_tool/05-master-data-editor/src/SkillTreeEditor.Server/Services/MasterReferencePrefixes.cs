@@ -29,6 +29,8 @@ internal static class MasterReferencePrefixes
         {
             result["game_flow"] = "game_flow";
             result["progression_preset"] = "progression_preset";
+            result["currency"] = "currency";
+            result["plugin"] = "plugin";
         }
         return result;
     }

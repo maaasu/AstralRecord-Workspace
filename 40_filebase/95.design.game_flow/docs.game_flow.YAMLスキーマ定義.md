@@ -13,7 +13,7 @@
 | `classes` | このフローで扱う職業の `class:<id>` 一覧（任意）。エディタの職業フィルタの候補。省略時は全職業 |
 | `nodes` | ノードの一覧 |
 | `nodes[].id` | フロー内で一意のノードID。英小文字・数字・`_` |
-| `nodes[].ref` | マスター参照。`config.yml` の `referenceResolver` の接頭辞付きID（例 `dungeon:eriva_windscar_steppe`、`shop:weapon_craftsman_shop`、`item:20a00002`、`mob:eriva_grassboar`）。エディタでは章の詳細図を `game_flow:<id>`、装備・入手経路のビルドを `progression_preset:<id>` でも参照できる |
+| `nodes[].ref` | マスター参照。`config.yml` の `referenceResolver` の接頭辞付きID（例 `dungeon:eriva_windscar_steppe`、`shop:weapon_craftsman_shop`、`item:20a00002`、`mob:eriva_grassboar`）。エディタでは `game_flow:<id>`、`progression_preset:<id>`、`currency:gold`、`plugin:login_bonus`、Plugin 定義の `item:99a00001`〜`item:99a00008` も使用できる |
 | `nodes[].icon` | ノードに表示する Minecraft の素材名（任意）。指定すると参照先のアイコンより優先 |
 | `nodes[].role` | 参照なしで進行上の操作を表す場合に `action` を指定する。`ref` と `role` のどちらも省略したノードはメモ |
 | `nodes[].label` | 操作・メモの表示名、または参照ありの場合の表示名の上書き。`ref` と `label` のどちらかは必須 |
@@ -35,6 +35,10 @@
 - 職業ごとに異なる進行は、該当するノードまたは矢印へ `classes` を付けます。ある職業の流れは、`classes` が未指定のノード・矢印と、その職業を含むノード・矢印で構成されます。矢印は両端のノードが表示される場合だけ有効です。
 - ノードのアイコンは通常、参照先のマスターに従います。ビルドはビルドが参照する職業のアイコンを使います。参照先にアイコンがないノードや、操作・付箋にアイコンを付ける場合は、ノードに `icon` を指定します。`label` は補足が必要な場合だけ使います。
 - 1ファイルは1つの進行テーマにまとめます。保存するフローの範囲と追加条件は [ゲーム進行フローの事前確認と更新](../../00_docs/10_AIパーソナライズ/ファイルベース/ゲーム進行フローの事前確認と更新.md#進行フローを保存する範囲) に従います。
+
+ゴールドの量を図に示す場合は `ref: currency:gold` と `label: "75ゴールド"` のように書きます。`plugin:login_bonus` はログインボーナス、`item:99a00001`〜`item:99a00007` は額面アイテム、`item:99a00008` は無償アストラルドです。
+
+モブのドロップ、ルートテーブルやルートプール、バンドル、ガイド報酬、メール添付、ショップの商品は参照先から展開されます。ログインボーナスもエディタの「中身」で確認できます。個々の品は、進行上のつながりを示す必要がある場合にノードとして置きます。
 
 ノードや矢印を配置する際は、[図の作成ルール](../../00_docs/10_AIパーソナライズ/ファイルベース/feature/95-game_flow.md#図の作成ルール)を参照してください。
 

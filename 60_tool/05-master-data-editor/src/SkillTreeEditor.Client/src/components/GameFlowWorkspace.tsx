@@ -10,7 +10,7 @@ import { ApiError } from '../api/editorApi'
 import { gameFlowApi } from '../api/gameFlowApi'
 import { masterDataApi } from '../api/masterDataApi'
 import {
-  addNode, addShopPurchases, addableKinds, applySuggestions, canConnect, connect, freeSlot, planSuggestions, edgeKey, edgeLabelSuggestions, edgePorts, emptyGameFlow, flowIdPattern,
+  addNode, addShopPurchases, addableKinds, applySuggestions, canonicalFlowRef, canConnect, connect, freeSlot, planSuggestions, edgeKey, edgeLabelSuggestions, edgePorts, emptyGameFlow, flowIdPattern,
   gameFlowCategory, gameFlowOutline, gameFlowPath, gameFlowPort, isAnnotationEdge, kindLabels, nodeKind, parseGameFlow, refId, refKind, removeNodes, rowSpacing,
   serializeGameFlow, suggestFor, suggestedClasses, suggestionBatchSize, visibleFlow,
   type FlowSuggestion, type GameFlow, type GameFlowContext, type GameFlowEdge, type GameFlowNode, type GameFlowPort,
@@ -74,8 +74,7 @@ const savePanelOpen = (document: Document, key: string, open: boolean) => {
   try { document.defaultView?.localStorage.setItem(key, open ? '1' : '0') } catch { /* 保存できなくても表示は切り替える */ }
 }
 
-function AddFlowButton({ kind, disabled, onClick }: { kind: string; disabled: boolean; onClick: () => void }) {
-  const label = kindLabels[kind]
+function AddFlowButton({ kind, disabled, onClick, label = kindLabels[kind] }: { kind: string; disabled: boolean; onClick: () => void; label?: string }) {
   return <button type="button" className="game-flow-add" data-kind={kind} disabled={disabled}
     title={`${label}のノードを追加（右クリックでも図の上に置けます）`} aria-label={`${label}を追加`} onClick={onClick}>
     <span className="game-flow-add-swatch" data-shape={kind} aria-hidden="true" />{label}
@@ -179,7 +178,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
 
   const fileByPath = useMemo(() => new Map(files.map(file => [file.path, file])), [files])
   const flowReadOnly = document ? fileByPath.get(document.path)?.readOnly : false
-  const editingBlocked = loading || operation === 'replace' || flowReadOnly
+  const editingBlocked = loading || operation === 'replace' || Boolean(flowReadOnly)
   const flowFiles = useMemo(() => files.filter(file => file.category === gameFlowCategory && file.format === 'yaml')
     .sort((left, right) => left.path.localeCompare(right.path)), [files])
 
@@ -193,9 +192,11 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
       const file = fileByPath.get(candidate.path)
       index.set(key, { name: candidate.label || file?.name || candidate.value, file })
     }
+    for (const { ref, name, icon, description } of context?.builtins ?? [])
+      if (!index.has(ref)) index.set(ref, { name, icon, description, builtin: true })
     return index
-  }, [candidates, fileByPath])
-  const resolve = useCallback((ref: string) => references.get(`${refKind(ref, prefixes)}:${refId(ref)}`), [references, prefixes])
+  }, [candidates, context, fileByPath])
+  const resolve = useCallback((ref: string) => references.get(canonicalFlowRef(ref, prefixes)), [references, prefixes])
   const resolveName = useCallback((ref: string) => {
     const found = resolve(ref)
     return found ? plain(found.name) : undefined
@@ -389,6 +390,27 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
   const visible = useMemo(() => flow ? visibleFlow(flow, classFilter) : null, [flow, classFilter])
   const nodeName = useCallback((node: GameFlowNode) => node.label?.trim() || (node.ref && resolve(node.ref)?.name) || node.ref || node.id, [resolve])
   const nodeById = useMemo(() => new Map(flow?.nodes.map(node => [node.id, node])), [flow])
+  const selectedNode = selection?.type === 'node' ? nodeById.get(selection.id) : undefined
+  const selectedEdge = selection?.type === 'edge' ? flow?.edges.find(edge => edgeKey(edge) === selection.key) : undefined
+  const focusNodeId = (detail && nodeById.has(detail.id) ? detail.id : undefined) ?? selectedNode?.id
+  const highlighting = useMemo(() => {
+    const nodes = new Set<string>()
+    const edges = new Set<string>()
+    if (focusNodeId) {
+      nodes.add(focusNodeId)
+      for (const edge of flow?.edges ?? []) {
+        if (edge.from !== focusNodeId && edge.to !== focusNodeId) continue
+        nodes.add(edge.from)
+        nodes.add(edge.to)
+        edges.add(edgeKey(edge))
+      }
+    } else if (selectedEdge) {
+      nodes.add(selectedEdge.from)
+      nodes.add(selectedEdge.to)
+      edges.add(edgeKey(selectedEdge))
+    }
+    return nodes.size ? { nodes, edges } : null
+  }, [flow, focusNodeId, selectedEdge])
   const resizeNote = useCallback((id: string, width: number, height: number) => {
     if (editingBlocked || operationRef.current === 'replace') return
     update(current => {
@@ -418,13 +440,16 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
       id: node.id, type: 'flow', ariaLabel: `${kindLabels[kind] ?? kind} ${plain(nodeName(node))}`, position: { x: node.x, y: node.y },
       selected: selection?.type === 'node' && selection.id === node.id,
       data: {
-        name: nodeName(node), kind, icon: node.icon, file: resolved?.file, ref: node.ref, referenceName: resolved?.name, classNames: node.classes.map(className), skinRevision,
+        name: nodeName(node), kind, icon: node.icon?.trim() || resolved?.icon, file: resolved?.file, ref: node.ref, referenceName: resolved?.name, classNames: node.classes.map(className), skinRevision,
         note: node.note?.trim() || undefined, dimmed: !visible?.nodes.has(node.id), missing: Boolean(node.ref && !resolved),
+        contents: node.ref ? context?.contents?.[canonicalFlowRef(node.ref, prefixes)] : undefined,
+        faded: Boolean(highlighting && !highlighting.nodes.has(node.id)),
+        related: !focusNodeId && Boolean(selectedEdge && highlighting?.nodes.has(node.id)),
         connectedPorts: connectedPorts.get(node.id),
         noteWidth: node.width, noteHeight: node.height, onNoteResize: editingBlocked ? undefined : resizeNote,
       },
     }
-  }) ?? [], [className, connectedPorts, editingBlocked, flow, nodeName, prefixes, resizeNote, resolve, selection, skinRevision, visible])
+  }) ?? [], [className, connectedPorts, context, editingBlocked, flow, focusNodeId, highlighting, nodeName, prefixes, resizeNote, resolve, selectedEdge, selection, skinRevision, visible])
   const derivedEdges = useMemo<Edge[]>(() => flow?.edges.map((edge, index) => {
     const key = edgeKey(edge)
     const chips = edge.classes.length ? ` [${edge.classes.map(className).join('・')}]` : ''
@@ -433,16 +458,18 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
     const to = nodeById.get(edge.to)
     const ports = edgePorts(edge, from, to)
     const annotation = isAnnotationEdge(from, to)
+    const related = highlighting?.edges.has(key)
     return {
       id: key, source: edge.from, target: edge.to, type: 'flow', sourceHandle: ports.fromPort, targetHandle: ports.toPort, label: (edge.label ?? '') + chips || undefined,
       data: { kind: annotation ? 'annotation' : 'progression' },
       ariaLabel: annotation ? `注釈線 ${plain(from ? nodeName(from) : edge.from)} — ${plain(to ? nodeName(to) : edge.to)}` : undefined,
       selected: selection?.type === 'edge' && selection.key === key,
-      markerEnd: annotation ? undefined : { type: MarkerType.ArrowClosed, width: 18, height: 18 },
-      className: [annotation && 'annotation', !shown && 'dimmed'].filter(Boolean).join(' ') || undefined,
+      markerEnd: annotation ? undefined : { type: MarkerType.ArrowClosed, width: 18, height: 18, color: related ? 'var(--text)' : undefined },
+      zIndex: related ? 1 : undefined,
+      className: [annotation && 'annotation', !shown && 'dimmed', highlighting && (related ? 'related' : 'faded')].filter(Boolean).join(' ') || undefined,
       labelBgPadding: [6, 3] as [number, number], labelBgBorderRadius: 4,
     }
-  }) ?? [], [className, flow, nodeById, nodeName, selection, visible])
+  }) ?? [], [className, flow, highlighting, nodeById, nodeName, selection, visible])
   const [nodes, setNodes] = useState<Node<FlowNodeData>[]>([])
   const [edges, setEdges] = useState<Edge[]>([])
   // 測定済みの寸法を引き継ぎ、編集のたびに全ノードを測り直さない。
@@ -502,7 +529,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
         id: ghostId(node.id), type: 'flow', position: { x: node.x, y: node.y },
         draggable: false, selectable: false, connectable: false, focusable: false,
         data: {
-          name: resolved?.name ?? node.ref ?? node.id, kind: nodeKind(node, prefixes, resolved?.file?.path), file: resolved?.file,
+          name: resolved?.name ?? node.ref ?? node.id, kind: nodeKind(node, prefixes, resolved?.file?.path), file: resolved?.file, icon: resolved?.icon,
           ref: node.ref, referenceName: resolved?.name, classNames: node.classes.map(className), skinRevision,
           dimmed: false, missing: Boolean(node.ref && !resolved), suggestion: labels,
         },
@@ -536,6 +563,17 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
     }))
   }
   const acceptSuggestions = (list: readonly FlowSuggestion[]) => { if (suggestionNodeId) placeSuggestions(suggestionNodeId, list) }
+  const selectContentNode = (id: string) => {
+    clearHoverTimer()
+    setDetail(null)
+    setSelection({ type: 'node', id })
+    setSuggestHiddenFor(null)
+    const zoom = flowApi.getZoom()
+    setView('graph')
+    panelDocument.defaultView?.requestAnimationFrame(() => {
+      void flowApi.fitView({ nodes: [{ id }], minZoom: zoom, maxZoom: zoom, duration: 250 })
+    })
+  }
   const displayNodes = useMemo(() => ghosts ? [...nodes, ...ghosts.nodes] : nodes, [ghosts, nodes])
   const detailNode = detail ? displayNodes.find(node => node.id === detail.id) : undefined
   const displayEdges = useMemo(() => ghosts ? [...edges, ...ghosts.edges] : edges, [ghosts, edges])
@@ -576,8 +614,14 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
   }
 
   const centerPosition = () => {
-    const rect = canvas.current?.getBoundingClientRect()
-    const point = rect ? flowApi.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }) : { x: 0, y: 0 }
+    const element = canvas.current
+    const rect = element?.getBoundingClientRect()
+    let point = rect ? flowApi.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }) : { x: 0, y: 0 }
+    if (element?.hidden) {
+      const textPane = element.parentElement?.querySelector('.game-flow-text')?.getBoundingClientRect()
+      const { x, y, zoom } = flowApi.getViewport()
+      if (textPane) point = { x: (textPane.width / 2 - x) / zoom, y: (textPane.height / 2 - y) / zoom }
+    }
     const offset = (flow?.nodes.length ?? 0) % 5 * 24
     return { x: Math.round(point.x - 75 + offset), y: Math.round(point.y - 40 + offset) }
   }
@@ -589,6 +633,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
     })
     update(() => result.flow)
     setSelection({ type: 'node', id: result.id })
+    return result.id
   }
   const addLocalNode = (kind: 'action' | 'note', position?: { x: number; y: number }, annotate?: string) => {
     if (!current.current) return
@@ -620,10 +665,21 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
     const original = node.label ?? ''
     startInlineEdit({
       type: 'node', id, multiline, original, value: node.label ?? referenceName ?? '', focusTarget: target, referenceName,
-      anchor: { canvas: canvas.current, element: target?.querySelector(multiline ? '.game-flow-token-shape' : '.game-flow-token-name'), position: node },
+      anchor: {
+        canvas: canvas.current, element: target?.querySelector(multiline ? '.game-flow-token-shape' : '.game-flow-token-name'),
+        // 追加直後は DOM が未生成のため、トークン上段の表示名の位置を使う。
+        position: target ? node : { x: node.x + 78, y: node.y + 16 },
+      },
     })
     setSelection({ type: 'node', id })
     return true
+  }
+  const addGold = (position?: XYPosition) => {
+    if (editingBlocked || operationRef.current) return
+    finishInlineEdit()
+    setView('graph')
+    const id = addReference('currency', 'gold', position)
+    if (id) editNodeLabel(id)
   }
   const editEdgeLabel = (key: string, element: Element, position: XYPosition) => {
     if (editingBlocked || operationRef.current === 'replace' || !canvas.current || key.startsWith(ghostPrefix)) return
@@ -650,7 +706,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
       if (!key.startsWith(picker.kind + ':') || key === 'class:administrator') return []
       const id = key.slice(picker.kind.length + 1)
       return [{
-        id, name: entry.name, category: entry.file?.category, icon: entry.file?.icon, customModelData: entry.file?.customModelData,
+        id, name: entry.name, category: entry.file?.category, icon: entry.file?.icon ?? entry.icon, customModelData: entry.file?.customModelData,
         iconTexture: entry.file?.iconTexture, iconModel: entry.file?.iconModel, symbol: referenceSymbol(picker.kind),
       }]
     })
@@ -761,9 +817,6 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
   const referenceTarget = (ref: string) => flowReferenceCopyTarget(ref, resolve(ref))
   const currentFileTarget = { name: flow?.name, path: document?.path, values: [{ label: 'フローIDをコピー', value: flow?.id }] }
 
-  const selectedNode = selection?.type === 'node' ? flow?.nodes.find(node => node.id === selection.id) : undefined
-  const selectedEdge = selection?.type === 'edge' ? flow?.edges.find(edge => edgeKey(edge) === selection.key) : undefined
-
   // ---- 右クリックメニュー ----
   const closeMenu = useCallback(() => setMenu(null), [])
   /** 表示中のゴーストと同じ位置に置けるよう、候補に表示位置を付ける。 */
@@ -775,6 +828,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
       title: 'ここに追加',
       commands: [
         ...addableKinds.map(kind => ({ label: `${kindLabels[kind]}を置く…`, run: () => setPicker({ kind, position: target.at }) })),
+        { label: 'ゴールドを置く', disabled: editingBlocked, run: () => addGold(target.at) },
         { label: '操作を置く', run: () => addLocalNode('action', target.at) },
         { label: 'メモを置く', run: () => addLocalNode('note', target.at) },
         null,
@@ -890,6 +944,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
           <div className="game-flow-toolbar-group game-flow-add-group" role="group" aria-label="追加">
             <span className="game-flow-toolbar-heading">追加</span>
             {addableKinds.map(kind => <AddFlowButton key={kind} kind={kind} disabled={!flow || busy} onClick={() => setPicker({ kind })} />)}
+            <AddFlowButton kind="currency" label="ゴールド" disabled={!flow || busy || editingBlocked} onClick={() => addGold()} />
             <span className="game-flow-toolbar-divided">
               <AddFlowButton kind="action" disabled={!flow || busy} onClick={() => addLocalNode('action')} />
               <AddFlowButton kind="note" disabled={!flow || busy} onClick={() => addLocalNode('note')} />
@@ -1021,18 +1076,25 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
           onNodeMouseEnter={(event, node) => {
             clearHoverTimer()
             if (event.buttons !== 0) return
+            setDetail(current => current?.focus || current?.id === node.id ? current : null)
             const anchor = event.currentTarget as HTMLElement
             hoverTimer.current = panelDocument.defaultView?.setTimeout(() => setDetail({ id: node.id, anchor, focus: false }), 250)
           }}
           onNodeMouseLeave={(_, node) => {
             clearHoverTimer()
-            setDetail(current => current?.id === node.id && !current.focus ? null : current)
+            hoverTimer.current = panelDocument.defaultView?.setTimeout(() =>
+              setDetail(current => current?.id === node.id && !current.focus ? null : current), 180)
           }}
           onMoveStart={() => { clearHoverTimer(); setDetail(current => current?.focus ? current : null) }}
           onNodeClick={(_, node) => {
             const list = ghosts?.byGhostId.get(node.id)
             if (list) acceptSuggestions(list)
-            else if (!node.id.startsWith(ghostPrefix)) { setSelection({ type: 'node', id: node.id }); setSuggestHiddenFor(null) }
+            else if (!node.id.startsWith(ghostPrefix)) {
+              clearHoverTimer()
+              setDetail(null)
+              setSelection({ type: 'node', id: node.id })
+              setSuggestHiddenFor(null)
+            }
           }}
           onNodeDoubleClick={(event, node) => {
             if (!(event.target as Element).closest('.game-flow-port, .game-flow-note-resize, button')) editNodeLabel(node.id, event.currentTarget as HTMLElement)
@@ -1040,11 +1102,15 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
           onEdgeClick={(_, edge) => {
             const list = ghosts?.byGhostId.get(edge.id)
             if (list) acceptSuggestions(list)
-            else if (!edge.id.startsWith(ghostPrefix)) setSelection({ type: 'edge', key: edge.id })
+            else if (!edge.id.startsWith(ghostPrefix)) {
+              clearHoverTimer()
+              setDetail(null)
+              setSelection({ type: 'edge', key: edge.id })
+            }
           }}
           onEdgeDoubleClick={(event, edge) => editEdgeLabel(edge.id, event.currentTarget,
             flowApi.screenToFlowPosition({ x: event.clientX, y: event.clientY }, { snapToGrid: false }))}
-          onPaneClick={() => { setSelection(null); canvas.current?.focus({ preventScroll: true }) }}
+          onPaneClick={() => { clearHoverTimer(); setDetail(null); setSelection(null); canvas.current?.focus({ preventScroll: true }) }}
           onPaneContextMenu={event => {
             event.preventDefault()
             const at = flowApi.screenToFlowPosition({ x: event.clientX, y: event.clientY })
@@ -1075,7 +1141,8 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
           </svg></ViewportPortal>}
           <Controls showInteractive={false} />
           <MiniMap pannable zoomable />
-          {view === 'graph' && detail && detailNode && <FlowNodeTooltip anchor={detail.anchor} data={detailNode.data} />}
+          {view === 'graph' && detail && detailNode && <FlowNodeTooltip anchor={detail.anchor} data={detailNode.data} resolve={resolve}
+            onMouseEnter={clearHoverTimer} onMouseLeave={() => setDetail(current => current?.focus ? current : null)} />}
           {allSuggestions && (allSuggestions.next.length > 0 || allSuggestions.previous.length > 0) && <Panel position="top-center" className="game-flow-hint">
             {ghosts ? <>
               {ghosts.next.length > 0 && <span><kbd>Tab</kbd> 次の候補 {ghosts.next.length} 件を配置</span>}
@@ -1119,9 +1186,10 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
         classes={flowClasses} context={context} flow={flow} resolveName={resolveName} copyContextMenu={onCopyContextMenu}
         onChange={change => changeNode(selectedNode.id, change)} onPick={kind => setPicker({ kind: kind === 'npc' ? 'mob' : kind, replace: selectedNode.id })}
         onOpenMaster={onOpenMaster} onShopItems={() => setShopDialog(selectedNode.id)}
+        onSelectNode={selectContentNode} editingBlocked={editingBlocked}
         suggestions={allSuggestions}
         resolve={resolve} prefixes={prefixes} onAccept={list => placeSuggestions(selectedNode.id,
-          list.map(entry => ghosts?.[entry.direction].find(shown => shown.ref === entry.ref) ?? entry))}
+          list.map(entry => ({ ...entry, position: ghosts?.[entry.direction].find(shown => shown.ref === entry.ref)?.position ?? entry.position })))}
         onDelete={() => { update(current => removeNodes(current, new Set([selectedNode.id]))); setSelection(null) }} />}
       {flow && selectedEdge && <EdgeProperties edge={selectedEdge} flow={flow} nodeName={nodeName} classes={flowClasses} resolve={resolve} copyContextMenu={onCopyContextMenu}
         onChange={change => changeEdge(edgeKey(selectedEdge), change)}
@@ -1133,6 +1201,9 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
           <li>ノードにポインターを重ねると上下左右に接続点が出ます。始点の接続点から終点の接続点へドラッグすると、その向きに矢印がつながります。</li>
           <li>ドラッグ中に近くのアイコンの中心線や、両側のアイコンの中間へ近づくと、ガイドが出て位置が揃います。</li>
           <li>ポインターを重ねるか、Tab キーでノードにフォーカスすると詳細が表示されます。</li>
+          <li>ドロップ・報酬などはノードの「中身」に表示されます。クリックでプロパティに全件を表示し、「＋」で品を図に置いてつなげます。</li>
+          <li>ノードにポインターを重ねるか選択すると、つながっている線が強調されます。</li>
+          <li>「ゴールド」を追加すると、その場で「1,500ゴールド」などの表示名を入力できます。</li>
           <li>「操作」はマスター参照のない手順を表します。「メモ」は付箋です。付箋に結んだ線は破線の注釈線になります。</li>
           <li>ノードや矢印をダブルクリックすると図上で文字を編集できます。ノードを選んで F2 でも編集できます。空白をダブルクリックすると付箋を追加します。</li>
           <li>Enter または外側をクリックして確定し、Esc で取り消します。付箋は Shift+Enter で改行します。</li>

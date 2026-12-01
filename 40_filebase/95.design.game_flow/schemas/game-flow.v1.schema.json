@@ -38,7 +38,7 @@
         }],
         "properties": {
           "id": { "title": "ノードID", "description": "フロー内で一意。矢印の from / to で使う。", "type": "string", "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*$" },
-          "ref": { "title": "マスター参照", "description": "config.yml の接頭辞付きID（dungeon:<id>、shop:<id>、item:<id> など）。エディタでは game_flow:<id> と progression_preset:<id> も使用できる。", "type": "string", "pattern": "^[a-z_]+:[A-Za-z0-9_.\\-]+$" },
+          "ref": { "title": "マスター参照", "description": "config.yml の接頭辞付きID（dungeon:<id>、shop:<id>、item:<id> など）。エディタでは game_flow:<id>、progression_preset:<id>、currency:gold、plugin:login_bonus、Plugin 定義の item:99a00001〜item:99a00008 も使用できる。", "type": "string", "pattern": "^[a-z_]+:[A-Za-z0-9_.\\-]+$" },
           "icon": { "title": "ノードのアイコン", "description": "表示する Minecraft の素材名（例 CHEST）。指定すると参照先のアイコンより優先する。", "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
           "role": { "title": "参照のないノードの役割", "description": "操作は action。マスターを参照しない付箋のメモでは省略する。", "type": "string", "enum": ["action"] },
           "label": { "title": "表示名", "description": "参照なしの操作やメモの名前。参照ありの場合は表示名の上書き。", "type": "string", "pattern": "\\S" },

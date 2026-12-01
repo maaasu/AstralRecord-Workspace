@@ -440,7 +440,12 @@ public sealed class MasterDataService(MasterDataPaths paths, WorkspacePaths work
     {
         var name = DisplayName(content);
         if (name is not null || kind != "loot_table") return name;
-        // Loot tables can omit a display name. Use their checked-in design motif when present.
+        return ReadDesignMotif(raw);
+    }
+
+    // Loot masters can omit a display name. Use their checked-in design motif when present.
+    internal static string? ReadDesignMotif(string raw)
+    {
         var motif = Regex.Match(raw, """(?m)^# design:\r?\n#[ \t]+motif:[ \t]*"([^"\r\n]+)"[ \t]*\r?$""");
         return motif.Success ? motif.Groups[1].Value : null;
     }

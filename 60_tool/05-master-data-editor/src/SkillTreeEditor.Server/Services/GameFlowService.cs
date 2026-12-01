@@ -7,7 +7,7 @@ namespace SkillTreeEditor.Server.Services;
 /// ゲーム進行フローの編集補助。ショップの商品、バンドルの開封報酬、装備の職業制限と、
 /// 次に置くノードの候補になるマスター同士のつながりをまとめる。
 /// </summary>
-public sealed class GameFlowService(FilebaseSnapshotCache snapshots, ProgressionDesignService design)
+public sealed partial class GameFlowService(FilebaseSnapshotCache snapshots, ProgressionDesignService design)
 {
     private volatile Latest? _latest;
     private sealed record Latest(FilebaseSnapshot Snapshot, ProgressionDesignCatalog Design, GameFlowContext Context);
@@ -45,6 +45,8 @@ public sealed class GameFlowService(FilebaseSnapshotCache snapshots, Progression
         var shops = new List<GameFlowShop>();
         var itemClasses = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var refs = new Dictionary<string, string>(StringComparer.Ordinal);
+        var masters = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        var lootNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var itemRefs = new HashSet<string>(StringComparer.Ordinal);
         var bundles = new List<(string Ref, JsonObject Rewards)>();
         var links = new List<GameFlowLink>();
@@ -63,6 +65,10 @@ public sealed class GameFlowService(FilebaseSnapshotCache snapshots, Progression
             if (MasterDataValidation.Text(root["id"]) is not { Length: > 0 } id) continue;
             var self = kind + ":" + id;
             refs[document.Path] = self;
+            masters.TryAdd(self, root);
+            if (kind is "loot_table" or "loot_pool"
+                && (MasterDataService.DisplayName(root) ?? MasterDataService.ReadDesignMotif(document.Raw)) is { } lootName)
+                lootNames.TryAdd(self, lootName);
             switch (kind)
             {
                 case "guide" when root["rewards"] is JsonObject guideRewards:
@@ -147,7 +153,7 @@ public sealed class GameFlowService(FilebaseSnapshotCache snapshots, Progression
                 if (UsageLabels.TryGetValue(usage.Kind, out var label))
                     Link("item:" + usage.ItemId, refs.GetValueOrDefault(usage.Path), label);
         }
-        return new(shops, itemClasses, links);
+        return new(shops, itemClasses, links, PluginBuiltinReferences.All, BuildContents(masters, lootNames, catalog, token));
     }
 
     /// <summary>`item:&lt;id&gt;`、別名、`{ ref: ... }` のいずれからも接頭辞を除いたIDを得る。</summary>

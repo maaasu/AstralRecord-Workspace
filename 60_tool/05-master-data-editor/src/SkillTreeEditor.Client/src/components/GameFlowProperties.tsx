@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  edgeLabelSuggestions, gameFlowNoteSize, isAnnotationEdge, kindLabels, refId, refKind, suggestedClasses,
+  canonicalFlowRef, canConnect, contentLinkLabel, edgeLabelSuggestions, gameFlowNoteSize, isAnnotationEdge, kindLabels, refId, refKind, suggestedClasses,
   type FlowSuggestion, type GameFlow, type GameFlowContext, type GameFlowEdge, type GameFlowNode,
 } from '../data/gameFlow'
 import { stripMinecraftFormatting } from '../utils/minecraft'
@@ -13,6 +13,7 @@ import { ReferenceIcon } from './MasterReferenceCollection'
 import { MaterialIconInput } from './MaterialIconInput'
 import { MinecraftText } from './MinecraftText'
 import { Modal } from './Modal'
+import { FlowReferenceIcon, GameFlowContents } from './GameFlowContents'
 
 type ResolveRef = (ref: string) => ResolvedRef | undefined
 type FlowClass = { ref: string; name: string }
@@ -156,7 +157,7 @@ function SuggestionList({ title, items, resolve, prefixes, onAccept, copyContext
       return <li key={item.direction + item.ref}>
         <button type="button" className="game-flow-suggestion" title={item.existingNodeId ? '配置済みのノードへ矢印をつなぎます' : 'ノードを配置して矢印でつなぎます'}
           onClick={() => onAccept([item])} onContextMenu={copyContextMenu?.(target, '候補')}>
-          <ReferenceIcon file={resolved?.file} kind={kind} />
+          <FlowReferenceIcon resolved={resolved} kind={kind} />
           <MinecraftText value={resolved?.name ?? item.ref} />
           <small>{item.label}{item.existingNodeId ? '・接続のみ' : ''}</small>
         </button>
@@ -166,7 +167,7 @@ function SuggestionList({ title, items, resolve, prefixes, onAccept, copyContext
 }
 
 export function NodeProperties({ node, kind, resolved, classes, context, flow, resolveName, onChange, onPick, onOpenMaster, onShopItems, onDelete,
-  suggestions, resolve, prefixes, onAccept, copyContextMenu }: {
+  suggestions, resolve, prefixes, onAccept, onSelectNode, editingBlocked, copyContextMenu }: {
   node: GameFlowNode; kind: string; resolved?: ResolvedRef; classes: FlowClass[]
   context: GameFlowContext | null; flow: GameFlow; resolveName: (ref: string) => string | undefined
   onChange: (change: Partial<GameFlowNode>) => void; onPick: (kind: string) => void; onOpenMaster: (path: string) => void
@@ -174,6 +175,7 @@ export function NodeProperties({ node, kind, resolved, classes, context, flow, r
   suggestions: { next: FlowSuggestion[]; previous: FlowSuggestion[] } | null
   resolve: ResolveRef; prefixes: Readonly<Record<string, string>>
   onAccept: (list: FlowSuggestion[]) => void; copyContextMenu?: FlowCopyContextMenu
+  onSelectNode?: (id: string) => void; editingBlocked?: boolean
 }) {
   const shop = kind === 'shop' ? context?.shops.find(entry => entry.id === refId(node.ref)) : undefined
   const neighbors = new Map(flow.nodes.map(entry => [entry.id, entry]))
@@ -191,23 +193,41 @@ export function NodeProperties({ node, kind, resolved, classes, context, flow, r
   const title = kind === 'note' ? '付箋' : kind === 'action' ? '操作' : `${kindLabel}のノード`
   const nameLabel = kind === 'note' ? 'メモ' : '表示名'
   const reference = flowReferenceCopyTarget(node.ref, resolved)
+  const content = node.ref ? context?.contents?.[canonicalFlowRef(node.ref, prefixes)] : undefined
+  const targets = new Map<string, string>()
+  if (content?.length)
+    for (const entry of flow.nodes) {
+      if (!entry.ref || entry.id === node.id) continue
+      const ref = canonicalFlowRef(entry.ref, prefixes)
+      if (!targets.has(ref) || !canConnect(flow, node.id, entry.id)) targets.set(ref, entry.id)
+    }
   const suggestionName = (ref: string) => resolveName(ref) ?? ref
   return <section className="game-flow-props" data-kind={kind}>
-    <h3>{title}</h3>
-    <label onContextMenu={copyContextMenu?.({ nodeId: node.id }, 'ノードID')}>
-      ノードID<input value={node.id} readOnly />
-    </label>
+    {!node.ref && <h3>{title}</h3>}
     {node.ref && <div className="game-flow-ref">
       <span className="game-flow-ref-name" onContextMenu={copyContextMenu?.(reference, 'マスター参照')}>
-        {resolved ? <><ReferenceIcon file={resolved.file} kind={kind} /><MinecraftText value={resolved.name} /></> : <em>参照先が見つかりません</em>}
+        <FlowReferenceIcon resolved={resolved} kind={kind} />
+        <span className="game-flow-ref-identity">
+          <span className="game-flow-kind-chip">{kindLabel}</span>
+          {resolved ? <MinecraftText value={resolved.name} /> : <em>参照先が見つかりません</em>}
+        </span>
       </span>
       <code onContextMenu={copyContextMenu?.(reference, 'マスター参照')}>{node.ref}</code>
+      {resolved?.description && <p className="game-flow-muted">{resolved.description}</p>}
       <div className="game-flow-actions">
-        <button type="button" className="button compact" onClick={() => onPick(kind)}>参照を変更</button>
-        {resolved?.file && <button type="button" className="button compact" onContextMenu={copyContextMenu?.(reference, 'マスター参照')}
+        <button type="button" className="button compact" disabled={editingBlocked} onClick={() => onPick(kind)}>参照を変更</button>
+        {!resolved?.builtin && resolved?.file && <button type="button" className="button compact" onContextMenu={copyContextMenu?.(reference, 'マスター参照')}
           onClick={() => onOpenMaster(resolved.file!.path)}>マスターを開く ↗</button>}
       </div>
     </div>}
+    {content && <GameFlowContents groups={content} resolve={resolve} actions={{
+      target: ref => targets.get(ref), onSelect: id => onSelectNode?.(id), onOpenMaster, copyContextMenu,
+      canAdd: id => !editingBlocked && (!id || canConnect(flow, node.id, id)),
+      onAdd: (ref, existingNodeId) => onAccept([{ ref, existingNodeId, label: contentLinkLabel(kind), direction: 'next' }]),
+    }} />}
+    <label onContextMenu={copyContextMenu?.({ nodeId: node.id }, 'ノードID')}>
+      ノードID<input value={node.id} readOnly />
+    </label>
     <label onContextMenu={copyContextMenu?.(inputCopyTarget(nameLabel, node.label), nameLabel)}>
       {node.ref ? '表示名の上書き（任意）' : nameLabel}
       <input value={node.label ?? ''} placeholder={node.ref ? '参照先の名前を表示' : ''} onChange={event => onChange({ label: event.target.value })} />

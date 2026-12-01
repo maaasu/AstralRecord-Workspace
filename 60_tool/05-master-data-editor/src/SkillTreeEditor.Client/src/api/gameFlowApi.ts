@@ -7,7 +7,7 @@ export const gameFlowApi = {
     try { response = await fetch(`/api/master-data/game-flow/context${reload ? '?reload=true' : ''}`) }
     catch { throw new ApiError('エディタのサーバーに接続できません。サーバーの起動と接続を確認して再試行してください。', 0) }
     const result = await response.json().catch(() => ({}))
-    if (!response.ok) throw new ApiError(result.message ?? result.title ?? 'ショップの商品を取得できませんでした。', response.status, result)
+    if (!response.ok) throw new ApiError(result.message ?? result.title ?? 'ゲーム進行フローの参照情報を取得できませんでした。', response.status, result)
     return result
   },
 }
