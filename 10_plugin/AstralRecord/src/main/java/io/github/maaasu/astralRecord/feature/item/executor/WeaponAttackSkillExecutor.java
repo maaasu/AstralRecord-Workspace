@@ -482,18 +482,17 @@ public final class WeaponAttackSkillExecutor implements SkillExecutor {
             @NotNull Set<DamageElement> inheritedElements,
             @NotNull java.util.function.Consumer<InheritanceImpact> inheritanceHit
     ) {
+        boolean spearNormalAttack = BuiltInWeaponAttackDefinitions.NORMAL_ATTACK_SPEAR.equals(skill.getId());
         for (AstEntity victim : victims) {
             if (!isAttackableTarget(attacker, victim)) {
                 continue;
             }
-            DamageResult result = applyNormalAttackDamage(
-                    attacker,
-                    victim,
-                    AttackType.MELEE,
-                    damageComponents,
-                    victim.isMob() ? normalAttackDamageMultiplier : 1.0D,
-                    inheritedElements
-            );
+            double damageMultiplier = victim.isMob() ? normalAttackDamageMultiplier : 1.0D;
+            DamageResult result = spearNormalAttack
+                    ? damageService.spearNormalAttack(attacker, victim, damageComponents, damageMultiplier, inheritedElements)
+                    : applyNormalAttackDamage(
+                            attacker, victim, AttackType.MELEE, damageComponents, damageMultiplier, inheritedElements
+                    );
             applyConditions(skill, attacker, victim, AttackType.MELEE, result);
             spawnInheritedElementEffects(victim.location().add(0.0D, 1.0D, 0.0D), inheritedElements, true);
             inheritanceHit.accept(new InheritanceImpact(victim.location(), victim, result));

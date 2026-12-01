@@ -680,7 +680,20 @@ public final class DamageService {
     ) {
         return applyDamage(attacker, victim, 0.0D, attackType, components,
                 DamageScaling.ATTACKER_STATUS, source, attackerDamageMultiplier, 1.0D,
-                SuperStarCriticalMode.ROLL, 0.0D, null, null, Set.copyOf(additiveElements));
+                SuperStarCriticalMode.ROLL, 0.0D, null, null, Set.copyOf(additiveElements), false);
+    }
+
+    /** 槍の通常攻撃の一段を、槍専用のシールドブレイク計算で適用します。 */
+    public @NotNull DamageResult spearNormalAttack(
+            @NotNull AstEntity attacker,
+            @NotNull AstEntity victim,
+            @NotNull List<DamageComponent> components,
+            double attackerDamageMultiplier,
+            @NotNull Set<DamageElement> additiveElements
+    ) {
+        return applyDamage(attacker, victim, 0.0D, AttackType.MELEE, components,
+                DamageScaling.ATTACKER_STATUS, DamageSource.NORMAL_ATTACK, attackerDamageMultiplier, 1.0D,
+                SuperStarCriticalMode.ROLL, 0.0D, null, null, Set.copyOf(additiveElements), true);
     }
 
     /**
@@ -1258,7 +1271,7 @@ public final class DamageService {
     ) {
         return applyDamage(attacker, victim, baseDamage, attackType, components, scaling, source,
                 attackerDamageMultiplier, shieldBreakMultiplier, superStarCriticalMode,
-                attackerAccuracyBonus, shieldBreakRatio, superStarCriticalRateOverride, Set.of());
+                attackerAccuracyBonus, shieldBreakRatio, superStarCriticalRateOverride, Set.of(), false);
     }
 
     /** 基礎成分と独立した加算属性を含め、共通の反映・Shield・追尾弾処理を実行します。 */
@@ -1276,7 +1289,8 @@ public final class DamageService {
             double attackerAccuracyBonus,
             @Nullable Double shieldBreakRatio,
             @Nullable Double superStarCriticalRateOverride,
-            @NotNull Set<DamageElement> additiveElements
+            @NotNull Set<DamageElement> additiveElements,
+            boolean spearNormalAttack
     ) {
         if (!canDamageFishing(attacker, victim)) {
             return new DamageResult(0.0D);
@@ -1370,12 +1384,12 @@ public final class DamageService {
         boolean shieldWasActive = hasActiveShield(victim);
         if (bastionStrikeSkillRuntimeService != null
                 && shieldWouldBreak(attacker, victim, calculated, shieldBreakMultiplier,
-                        shieldBreakRatio)
+                        shieldBreakRatio, spearNormalAttack)
                 && bastionStrikeSkillRuntimeService.tryNegateShieldBreakingDirectDamage(victim, source)) {
             return new DamageResult(0.0D);
         }
         DamageResult result = applyShieldDamage(attacker, victim, calculated, shieldBreakMultiplier,
-                shieldBreakRatio);
+                shieldBreakRatio, spearNormalAttack);
         if (!shieldWasActive && isDirectDamage(source) && !result.evaded()) {
             result = result.withAddedFixedHealthDamage(
                     fixedHealthDamage(attacker) * bossIncomingDamageMultiplier(victim));
@@ -1577,7 +1591,8 @@ public final class DamageService {
                 0.0D,
                 null,
                 null,
-                additiveElements
+                additiveElements,
+                false
         ));
     }
 
@@ -1727,7 +1742,8 @@ public final class DamageService {
             @NotNull AstEntity victim,
             @NotNull DamageResult result,
             double shieldBreakMultiplier,
-            @Nullable Double shieldBreakRatio
+            @Nullable Double shieldBreakRatio,
+            boolean spearNormalAttack
     ) {
         if (result.finalDamage() <= 0.0D || !hasActiveShield(victim)) {
             return result;
@@ -1735,7 +1751,7 @@ public final class DamageService {
 
         double currentShield = currentShield(victim);
         double shieldDamage = calculateAppliedShieldDamage(attacker, victim, result, shieldBreakMultiplier,
-                shieldBreakRatio, currentShield);
+                shieldBreakRatio, currentShield, spearNormalAttack);
         boolean shieldBroken = currentShield > 0.0D && currentShield - shieldDamage <= 0.0D;
         consumeShield(victim, shieldDamage);
         return DamageResult.shield(shieldDamage, shieldBroken, result);
@@ -1747,14 +1763,15 @@ public final class DamageService {
             @NotNull AstEntity victim,
             @NotNull DamageResult result,
             double shieldBreakMultiplier,
-            @Nullable Double shieldBreakRatio
+            @Nullable Double shieldBreakRatio,
+            boolean spearNormalAttack
     ) {
         if (result.finalDamage() <= 0.0D || !hasActiveShield(victim)) {
             return false;
         }
         double currentShield = currentShield(victim);
         double shieldDamage = calculateAppliedShieldDamage(attacker, victim, result, shieldBreakMultiplier,
-                shieldBreakRatio, currentShield);
+                shieldBreakRatio, currentShield, spearNormalAttack);
         return currentShield > 0.0D && currentShield - shieldDamage <= 0.0D;
     }
 
@@ -1765,7 +1782,8 @@ public final class DamageService {
             @NotNull DamageResult result,
             double shieldBreakMultiplier,
             @Nullable Double shieldBreakRatio,
-            double currentShield
+            double currentShield,
+            boolean spearNormalAttack
     ) {
         double shieldBreak = attacker == null ? 0.0D : Math.max(0.0D, attacker.statValue(StatusType.SHIELD_BREAK));
         double rawShieldDamage = shieldBreakRatio == null
@@ -1774,7 +1792,8 @@ public final class DamageService {
                         victim.maxHealth(),
                         shieldBreak,
                         shieldBreakMultiplier,
-                        Double.POSITIVE_INFINITY
+                        Double.POSITIVE_INFINITY,
+                        spearNormalAttack
                 )
                 : calculateShieldDamageFromBreakRatio(shieldBreak, shieldBreakRatio, Double.POSITIVE_INFINITY);
         return Math.min(currentShield, rawShieldDamage);
@@ -1788,14 +1807,17 @@ public final class DamageService {
             double victimMaxHealth,
             double shieldBreak,
             double shieldBreakMultiplier,
-            double currentShield
+            double currentShield,
+            boolean spearNormalAttack
     ) {
         double baseShieldDamage = Math.max(
                 1.0D,
                 Math.floor(Math.max(0.0D, finalDamage) / Math.max(1.0D, victimMaxHealth * 0.1D))
         );
-        double calculated = (baseShieldDamage + Math.max(0.0D, shieldBreak))
-                * Math.max(0.0D, shieldBreakMultiplier);
+        double shieldBreakContribution = spearNormalAttack
+                ? Math.max(1.0D, shieldBreak / 4.0D)
+                : Math.max(0.0D, shieldBreak);
+        double calculated = (baseShieldDamage + shieldBreakContribution) * Math.max(0.0D, shieldBreakMultiplier);
         return Math.min(Math.max(0.0D, currentShield), calculated);
     }
 
