@@ -1,0 +1,43 @@
+{
+  "format_version": 1,
+  "id": "moss_mail_helmet",
+  "width": 16,
+  "height": 16,
+  "transparent_char": ".",
+  "palette": {
+    ".": "#00000000",
+    "d": "#263025FF",
+    "w": "#3B4733FF",
+    "v": "#505E3EFF",
+    "y": "#66734CFF",
+    "l": "#483A2BFF",
+    "c": "#706C4AFF",
+    "b": "#A39B69FF",
+    "f": "#C9BE89FF",
+    "B": "#E1D5AAFF",
+    "m": "#4B5B34FF",
+    "M": "#809B50FF",
+    "N": "#A1B96BFF",
+    "k": "#58402BFF",
+    "q": "#7C5838FF"
+  },
+  "pixels": [
+    "................",
+    ".....ddwd.......",
+    "....dyyvvd......",
+    "...dyMMywvd.....",
+    "..dwvvNNwvld....",
+    "..dbfBfbbbcd....",
+    ".dbfBbqbbcvld...",
+    ".dcbbbvbfbcdld..",
+    ".dbbmdwwmbcdld..",
+    ".dcc......cbd...",
+    ".dcl.......bd...",
+    "..kl.......cl...",
+    "..d..........d..",
+    "................",
+    "................",
+    "................"
+  ],
+  "png_sha256": "7424697a843663ee015e85fb5106d9cf6db0a88e219ae94a0925e04d3afe541f"
+}

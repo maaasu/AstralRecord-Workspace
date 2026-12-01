@@ -1,0 +1,986 @@
+{
+  "id": "moss_mail_helmet",
+  "master_id": "20a00462",
+  "kind": "armor",
+  "intent": "苔むした地下墓所の骨板、織った苔繊維、矢の木軸を使い回した帯留め具。",
+  "grip": [
+    8,
+    5.2,
+    10.9
+  ],
+  "materials": {
+    "weave": {
+      "palette": [
+        "263025",
+        "3b4733",
+        "505e3e",
+        "66734c",
+        "7c8657"
+      ]
+    },
+    "hide": {
+      "palette": [
+        "332a22",
+        "483a2b",
+        "5d4d38",
+        "746148",
+        "8a7356"
+      ]
+    },
+    "bone": {
+      "palette": [
+        "4d4e35",
+        "706c4a",
+        "a39b69",
+        "c9be89",
+        "e1d5aa"
+      ]
+    },
+    "bone_edge": {
+      "palette": [
+        "4c4c37",
+        "6e6747",
+        "9b8d5d",
+        "bdb07a",
+        "d5c497"
+      ]
+    },
+    "moss": {
+      "palette": [
+        "35402b",
+        "4b5b34",
+        "667d3f",
+        "809b50",
+        "a1b96b"
+      ]
+    },
+    "shaft": {
+      "palette": [
+        "3b2e23",
+        "58402b",
+        "7c5838",
+        "a3784c",
+        "bc935d"
+      ]
+    },
+    "cord": {
+      "palette": [
+        "3b3828",
+        "5c5439",
+        "7a6d46",
+        "a59158",
+        "bead72"
+      ]
+    },
+    "sole": {
+      "palette": [
+        "211f1b",
+        "302d24",
+        "443c2c",
+        "534835",
+        "695c40"
+      ]
+    }
+  },
+  "parts": [
+    {
+      "name": "Woven cap",
+      "bone": "weapon",
+      "from": [
+        3.6586,
+        10.141,
+        2.7096
+      ],
+      "to": [
+        12.3414,
+        12.1696,
+        11.4414
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        11.1553,
+        7.0755
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back shell",
+      "bone": "weapon",
+      "from": [
+        3.6586,
+        4.849,
+        10.7946
+      ],
+      "to": [
+        12.3414,
+        10.1704,
+        11.5296
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        7.5097,
+        11.1621
+      ],
+      "uv": null
+    },
+    {
+      "name": "Nape binding",
+      "bone": "weapon",
+      "from": [
+        3.9134,
+        4.6824,
+        10.8632
+      ],
+      "to": [
+        12.0866,
+        5.29,
+        11.6276
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        4.9862,
+        11.2454
+      ],
+      "uv": null
+    },
+    {
+      "name": "Forehead lining",
+      "bone": "weapon",
+      "from": [
+        3.6586,
+        8.916,
+        2.641
+      ],
+      "to": [
+        12.3414,
+        10.2096,
+        3.3172
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        9.5628,
+        2.9791
+      ],
+      "uv": null
+    },
+    {
+      "name": "Keystone bone",
+      "bone": "weapon",
+      "from": [
+        6.8534,
+        9.3668,
+        2.3274
+      ],
+      "to": [
+        8.9506,
+        11.0034,
+        2.7292
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        7.902,
+        10.1851,
+        2.5283
+      ],
+      "uv": null
+    },
+    {
+      "name": "Moss inset",
+      "bone": "weapon",
+      "from": [
+        7.4708,
+        9.9646,
+        2.2392
+      ],
+      "to": [
+        8.3528,
+        10.6702,
+        2.5038
+      ],
+      "material": "moss",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        7.9118,
+        10.3174,
+        2.3715
+      ],
+      "uv": null
+    },
+    {
+      "name": "Occiput cross pin",
+      "bone": "weapon",
+      "from": [
+        5.697,
+        7.1226,
+        11.5296
+      ],
+      "to": [
+        10.303,
+        7.5048,
+        11.7648
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        8.0,
+        7.3137,
+        11.6472
+      ],
+      "uv": null
+    },
+    {
+      "name": "left temple cloth",
+      "bone": "weapon",
+      "from": [
+        3.6096,
+        6.074,
+        3.2094
+      ],
+      "to": [
+        4.3446,
+        10.1704,
+        10.9808
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        3.9771,
+        8.1222,
+        7.0951
+      ],
+      "uv": null
+    },
+    {
+      "name": "left crown lamella",
+      "bone": "weapon",
+      "from": [
+        4.1094,
+        9.161,
+        2.347
+      ],
+      "to": [
+        7.2846,
+        10.5428,
+        2.739
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        5.697,
+        9.8519,
+        2.543
+      ],
+      "uv": null
+    },
+    {
+      "name": "left cheek lamella",
+      "bone": "weapon",
+      "from": [
+        3.639,
+        5.5252,
+        2.445
+      ],
+      "to": [
+        4.7562,
+        8.6122,
+        2.8076
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        4.1976,
+        7.0687,
+        2.6263
+      ],
+      "uv": null
+    },
+    {
+      "name": "left temple splint",
+      "bone": "weapon",
+      "from": [
+        3.2764,
+        6.76,
+        3.5524
+      ],
+      "to": [
+        3.6782,
+        8.6318,
+        8.8346
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": 22.5,
+      "pivot": [
+        3.4773,
+        7.6959,
+        6.1935
+      ],
+      "uv": null
+    },
+    {
+      "name": "left temple shaft pin",
+      "bone": "weapon",
+      "from": [
+        3.1784,
+        7.1128,
+        4.0522
+      ],
+      "to": [
+        3.3646,
+        7.6224,
+        5.7868
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        3.2715,
+        7.3676,
+        4.9195
+      ],
+      "uv": null
+    },
+    {
+      "name": "left moss under plating",
+      "bone": "weapon",
+      "from": [
+        3.7272,
+        11.8364,
+        3.3172
+      ],
+      "to": [
+        5.9322,
+        12.297,
+        6.1298
+      ],
+      "material": "moss",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        4.8297,
+        12.0667,
+        4.7235
+      ],
+      "uv": null
+    },
+    {
+      "name": "right temple cloth",
+      "bone": "weapon",
+      "from": [
+        11.6554,
+        6.074,
+        3.2094
+      ],
+      "to": [
+        12.3904,
+        10.1704,
+        10.9808
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        12.0229,
+        8.1222,
+        7.0951
+      ],
+      "uv": null
+    },
+    {
+      "name": "right crown lamella",
+      "bone": "weapon",
+      "from": [
+        8.7154,
+        9.161,
+        2.347
+      ],
+      "to": [
+        11.8906,
+        10.5428,
+        2.739
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        10.303,
+        9.8519,
+        2.543
+      ],
+      "uv": null
+    },
+    {
+      "name": "right cheek lamella",
+      "bone": "weapon",
+      "from": [
+        11.2438,
+        5.5252,
+        2.445
+      ],
+      "to": [
+        12.361,
+        8.6122,
+        2.8076
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        11.8024,
+        7.0687,
+        2.6263
+      ],
+      "uv": null
+    },
+    {
+      "name": "right temple splint",
+      "bone": "weapon",
+      "from": [
+        12.3218,
+        6.76,
+        3.5524
+      ],
+      "to": [
+        12.7236,
+        8.6318,
+        8.8346
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        12.5227,
+        7.6959,
+        6.1935
+      ],
+      "uv": null
+    },
+    {
+      "name": "right temple shaft pin",
+      "bone": "weapon",
+      "from": [
+        12.6354,
+        7.1128,
+        4.0522
+      ],
+      "to": [
+        12.8216,
+        7.6224,
+        5.7868
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        12.7285,
+        7.3676,
+        4.9195
+      ],
+      "uv": null
+    },
+    {
+      "name": "right moss under plating",
+      "bone": "weapon",
+      "from": [
+        10.0678,
+        11.8364,
+        3.3172
+      ],
+      "to": [
+        12.2728,
+        12.297,
+        6.1298
+      ],
+      "material": "moss",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        11.1703,
+        12.0667,
+        4.7235
+      ],
+      "uv": null
+    },
+    {
+      "name": "Carrying loop",
+      "bone": "weapon",
+      "from": [
+        7.37,
+        4.78,
+        10.450000000000001
+      ],
+      "to": [
+        8.63,
+        5.62,
+        11.35
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        8.0,
+        5.2,
+        10.9
+      ],
+      "uv": null
+    }
+  ],
+  "worn_parts": [
+    {
+      "name": "Woven cap",
+      "bone": "head",
+      "from": [
+        -4.43,
+        30.45,
+        -4.48
+      ],
+      "to": [
+        4.43,
+        32.52,
+        4.43
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        31.485,
+        -0.025000000000000355
+      ],
+      "uv": null
+    },
+    {
+      "name": "Back shell",
+      "bone": "head",
+      "from": [
+        -4.43,
+        25.05,
+        3.77
+      ],
+      "to": [
+        4.43,
+        30.48,
+        4.52
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        27.765,
+        4.145
+      ],
+      "uv": null
+    },
+    {
+      "name": "Nape binding",
+      "bone": "head",
+      "from": [
+        -4.17,
+        24.88,
+        3.84
+      ],
+      "to": [
+        4.17,
+        25.5,
+        4.62
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        25.189999999999998,
+        4.23
+      ],
+      "uv": null
+    },
+    {
+      "name": "Forehead lining",
+      "bone": "head",
+      "from": [
+        -4.43,
+        29.2,
+        -4.55
+      ],
+      "to": [
+        4.43,
+        30.52,
+        -3.86
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        0.0,
+        29.86,
+        -4.205
+      ],
+      "uv": null
+    },
+    {
+      "name": "Keystone bone",
+      "bone": "head",
+      "from": [
+        -1.17,
+        29.66,
+        -4.87
+      ],
+      "to": [
+        0.97,
+        31.33,
+        -4.46
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        -0.09999999999999998,
+        30.494999999999997,
+        -4.665
+      ],
+      "uv": null
+    },
+    {
+      "name": "Moss inset",
+      "bone": "head",
+      "from": [
+        -0.54,
+        30.27,
+        -4.96
+      ],
+      "to": [
+        0.36,
+        30.99,
+        -4.69
+      ],
+      "material": "moss",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        -0.09000000000000002,
+        30.63,
+        -4.825
+      ],
+      "uv": null
+    },
+    {
+      "name": "Occiput cross pin",
+      "bone": "head",
+      "from": [
+        -2.35,
+        27.37,
+        4.52
+      ],
+      "to": [
+        2.35,
+        27.76,
+        4.76
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        0.0,
+        27.565,
+        4.64
+      ],
+      "uv": null
+    },
+    {
+      "name": "left temple cloth",
+      "bone": "head",
+      "from": [
+        -4.48,
+        26.3,
+        -3.97
+      ],
+      "to": [
+        -3.73,
+        30.48,
+        3.96
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -4.105,
+        28.39,
+        -0.0050000000000001155
+      ],
+      "uv": null
+    },
+    {
+      "name": "left crown lamella",
+      "bone": "head",
+      "from": [
+        -3.97,
+        29.45,
+        -4.85
+      ],
+      "to": [
+        -0.73,
+        30.86,
+        -4.45
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        -2.35,
+        30.155,
+        -4.65
+      ],
+      "uv": null
+    },
+    {
+      "name": "left cheek lamella",
+      "bone": "head",
+      "from": [
+        -4.45,
+        25.74,
+        -4.75
+      ],
+      "to": [
+        -3.31,
+        28.89,
+        -4.38
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        -3.88,
+        27.314999999999998,
+        -4.5649999999999995
+      ],
+      "uv": null
+    },
+    {
+      "name": "left temple splint",
+      "bone": "head",
+      "from": [
+        -4.82,
+        27.0,
+        -3.62
+      ],
+      "to": [
+        -4.41,
+        28.91,
+        1.77
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": 22.5,
+      "pivot": [
+        -4.615,
+        27.955,
+        -0.925
+      ],
+      "uv": null
+    },
+    {
+      "name": "left temple shaft pin",
+      "bone": "head",
+      "from": [
+        -4.92,
+        27.36,
+        -3.11
+      ],
+      "to": [
+        -4.73,
+        27.88,
+        -1.34
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -4.825,
+        27.619999999999997,
+        -2.225
+      ],
+      "uv": null
+    },
+    {
+      "name": "left moss under plating",
+      "bone": "head",
+      "from": [
+        -4.36,
+        32.18,
+        -3.86
+      ],
+      "to": [
+        -2.11,
+        32.65,
+        -0.99
+      ],
+      "material": "moss",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -3.2350000000000003,
+        32.415,
+        -2.425
+      ],
+      "uv": null
+    },
+    {
+      "name": "right temple cloth",
+      "bone": "head",
+      "from": [
+        3.73,
+        26.3,
+        -3.97
+      ],
+      "to": [
+        4.48,
+        30.48,
+        3.96
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        4.105,
+        28.39,
+        -0.0050000000000001155
+      ],
+      "uv": null
+    },
+    {
+      "name": "right crown lamella",
+      "bone": "head",
+      "from": [
+        0.73,
+        29.45,
+        -4.85
+      ],
+      "to": [
+        3.97,
+        30.86,
+        -4.45
+      ],
+      "material": "bone",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        2.35,
+        30.155,
+        -4.65
+      ],
+      "uv": null
+    },
+    {
+      "name": "right cheek lamella",
+      "bone": "head",
+      "from": [
+        3.31,
+        25.74,
+        -4.75
+      ],
+      "to": [
+        4.45,
+        28.89,
+        -4.38
+      ],
+      "material": "bone_edge",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        3.88,
+        27.314999999999998,
+        -4.5649999999999995
+      ],
+      "uv": null
+    },
+    {
+      "name": "right temple splint",
+      "bone": "head",
+      "from": [
+        4.41,
+        27.0,
+        -3.62
+      ],
+      "to": [
+        4.82,
+        28.91,
+        1.77
+      ],
+      "material": "bone_edge",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        4.615,
+        27.955,
+        -0.925
+      ],
+      "uv": null
+    },
+    {
+      "name": "right temple shaft pin",
+      "bone": "head",
+      "from": [
+        4.73,
+        27.36,
+        -3.11
+      ],
+      "to": [
+        4.92,
+        27.88,
+        -1.34
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        4.825,
+        27.619999999999997,
+        -2.225
+      ],
+      "uv": null
+    },
+    {
+      "name": "right moss under plating",
+      "bone": "head",
+      "from": [
+        2.11,
+        32.18,
+        -3.86
+      ],
+      "to": [
+        4.36,
+        32.65,
+        -0.99
+      ],
+      "material": "moss",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        3.2350000000000003,
+        32.415,
+        -2.425
+      ],
+      "uv": null
+    }
+  ]
+}

@@ -1,0 +1,940 @@
+{
+  "id": "moss_mail_boots",
+  "master_id": "20a00465",
+  "kind": "armor",
+  "intent": "苔むした地下墓所の骨板、織った苔繊維、矢の木軸を使い回した帯留め具。",
+  "grip": [
+    9.9,
+    3.3,
+    7.5
+  ],
+  "materials": {
+    "weave": {
+      "palette": [
+        "263025",
+        "3b4733",
+        "505e3e",
+        "66734c",
+        "7c8657"
+      ]
+    },
+    "hide": {
+      "palette": [
+        "332a22",
+        "483a2b",
+        "5d4d38",
+        "746148",
+        "8a7356"
+      ]
+    },
+    "bone": {
+      "palette": [
+        "4d4e35",
+        "706c4a",
+        "a39b69",
+        "c9be89",
+        "e1d5aa"
+      ]
+    },
+    "bone_edge": {
+      "palette": [
+        "4c4c37",
+        "6e6747",
+        "9b8d5d",
+        "bdb07a",
+        "d5c497"
+      ]
+    },
+    "moss": {
+      "palette": [
+        "35402b",
+        "4b5b34",
+        "667d3f",
+        "809b50",
+        "a1b96b"
+      ]
+    },
+    "shaft": {
+      "palette": [
+        "3b2e23",
+        "58402b",
+        "7c5838",
+        "a3784c",
+        "bc935d"
+      ]
+    },
+    "cord": {
+      "palette": [
+        "3b3828",
+        "5c5439",
+        "7a6d46",
+        "a59158",
+        "bead72"
+      ]
+    },
+    "sole": {
+      "palette": [
+        "211f1b",
+        "302d24",
+        "443c2c",
+        "534835",
+        "695c40"
+      ]
+    }
+  },
+  "parts": [
+    {
+      "name": "left boot hide shell",
+      "bone": "weapon",
+      "from": [
+        3.5696,
+        2.9248,
+        5.5312
+      ],
+      "to": [
+        7.8128,
+        7.2096,
+        10.6064
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        5.6912,
+        5.0672,
+        8.0688
+      ],
+      "uv": null
+    },
+    {
+      "name": "left stacked foot sole",
+      "bone": "weapon",
+      "from": [
+        3.4552,
+        2.6752,
+        4.9592
+      ],
+      "to": [
+        7.8648,
+        3.2472,
+        10.752
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        5.66,
+        2.9612,
+        7.8556
+      ],
+      "uv": null
+    },
+    {
+      "name": "left foot sole heel",
+      "bone": "weapon",
+      "from": [
+        3.4344,
+        3.1744,
+        9.3272
+      ],
+      "to": [
+        7.8128,
+        3.6944,
+        10.8248
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        5.6236,
+        3.4344,
+        10.076
+      ],
+      "uv": null
+    },
+    {
+      "name": "left leather toe base",
+      "bone": "weapon",
+      "from": [
+        3.4448,
+        3.2264,
+        4.9488
+      ],
+      "to": [
+        7.8024,
+        4.5784,
+        6.3944
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        5.6236,
+        3.9024,
+        5.6716
+      ],
+      "uv": null
+    },
+    {
+      "name": "left bone toe cap",
+      "bone": "weapon",
+      "from": [
+        3.7152,
+        3.58,
+        4.8032
+      ],
+      "to": [
+        7.5528,
+        4.8384,
+        5.708
+      ],
+      "material": "bone",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        5.634,
+        4.2092,
+        5.2556
+      ],
+      "uv": null
+    },
+    {
+      "name": "left ankle moss cuff",
+      "bone": "weapon",
+      "from": [
+        3.5072,
+        6.3776,
+        5.3544
+      ],
+      "to": [
+        7.8648,
+        7.4384,
+        10.804
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        5.686,
+        6.908,
+        8.0792
+      ],
+      "uv": null
+    },
+    {
+      "name": "left crossed ankle strap",
+      "bone": "weapon",
+      "from": [
+        3.9544,
+        5.3688,
+        5.292
+      ],
+      "to": [
+        7.3552,
+        5.92,
+        5.6248
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        5.6548,
+        5.6444,
+        5.4584
+      ],
+      "uv": null
+    },
+    {
+      "name": "left ankle pin",
+      "bone": "weapon",
+      "from": [
+        3.6216,
+        5.6496,
+        5.0736
+      ],
+      "to": [
+        4.4848,
+        6.0448,
+        5.4792
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        4.0532,
+        5.8472,
+        5.2764
+      ],
+      "uv": null
+    },
+    {
+      "name": "left heel panel",
+      "bone": "weapon",
+      "from": [
+        4.1,
+        3.8712,
+        10.6064
+      ],
+      "to": [
+        7.2824,
+        6.0968,
+        10.8352
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        5.6912,
+        4.984,
+        10.7208
+      ],
+      "uv": null
+    },
+    {
+      "name": "right boot hide shell",
+      "bone": "weapon",
+      "from": [
+        8.1872,
+        2.9248,
+        5.5312
+      ],
+      "to": [
+        12.4304,
+        7.2096,
+        10.6064
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        10.3088,
+        5.0672,
+        8.0688
+      ],
+      "uv": null
+    },
+    {
+      "name": "right stacked foot sole",
+      "bone": "weapon",
+      "from": [
+        8.1352,
+        2.6752,
+        4.9592
+      ],
+      "to": [
+        12.5448,
+        3.2472,
+        10.752
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        10.34,
+        2.9612,
+        7.8556
+      ],
+      "uv": null
+    },
+    {
+      "name": "right foot sole heel",
+      "bone": "weapon",
+      "from": [
+        8.1872,
+        3.1744,
+        9.3272
+      ],
+      "to": [
+        12.5656,
+        3.6944,
+        10.8248
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        10.3764,
+        3.4344,
+        10.076
+      ],
+      "uv": null
+    },
+    {
+      "name": "right leather toe base",
+      "bone": "weapon",
+      "from": [
+        8.1976,
+        3.2264,
+        4.9488
+      ],
+      "to": [
+        12.5552,
+        4.5784,
+        6.3944
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        10.3764,
+        3.9024,
+        5.6716
+      ],
+      "uv": null
+    },
+    {
+      "name": "right bone toe cap",
+      "bone": "weapon",
+      "from": [
+        8.4472,
+        3.58,
+        4.8032
+      ],
+      "to": [
+        12.2848,
+        4.8384,
+        5.708
+      ],
+      "material": "bone",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        10.366,
+        4.2092,
+        5.2556
+      ],
+      "uv": null
+    },
+    {
+      "name": "right ankle moss cuff",
+      "bone": "weapon",
+      "from": [
+        8.1352,
+        6.3776,
+        5.3544
+      ],
+      "to": [
+        12.4928,
+        7.4384,
+        10.804
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        10.314,
+        6.908,
+        8.0792
+      ],
+      "uv": null
+    },
+    {
+      "name": "right crossed ankle strap",
+      "bone": "weapon",
+      "from": [
+        8.6448,
+        5.3688,
+        5.292
+      ],
+      "to": [
+        12.0456,
+        5.92,
+        5.6248
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        10.3452,
+        5.6444,
+        5.4584
+      ],
+      "uv": null
+    },
+    {
+      "name": "right ankle pin",
+      "bone": "weapon",
+      "from": [
+        11.5152,
+        5.6496,
+        5.0736
+      ],
+      "to": [
+        12.3784,
+        6.0448,
+        5.4792
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        11.9468,
+        5.8472,
+        5.2764
+      ],
+      "uv": null
+    },
+    {
+      "name": "right heel panel",
+      "bone": "weapon",
+      "from": [
+        8.7176,
+        3.8712,
+        10.6064
+      ],
+      "to": [
+        11.9,
+        6.0968,
+        10.8352
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        10.3088,
+        4.984,
+        10.7208
+      ],
+      "uv": null
+    },
+    {
+      "name": "Carrying loop",
+      "bone": "weapon",
+      "from": [
+        9.27,
+        2.88,
+        7.05
+      ],
+      "to": [
+        10.530000000000001,
+        3.7199999999999998,
+        7.95
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        9.9,
+        3.3,
+        7.5
+      ],
+      "uv": null
+    }
+  ],
+  "worn_parts": [
+    {
+      "name": "left boot hide shell",
+      "bone": "leftLeg",
+      "from": [
+        -4.26,
+        0.12,
+        -2.47
+      ],
+      "to": [
+        -0.18,
+        4.24,
+        2.41
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -2.2199999999999998,
+        2.18,
+        -0.030000000000000027
+      ],
+      "uv": null
+    },
+    {
+      "name": "left stacked foot sole",
+      "bone": "leftLeg",
+      "from": [
+        -4.37,
+        -0.12,
+        -3.02
+      ],
+      "to": [
+        -0.13,
+        0.43,
+        2.55
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -2.25,
+        0.155,
+        -0.2350000000000001
+      ],
+      "uv": null
+    },
+    {
+      "name": "left foot sole heel",
+      "bone": "leftLeg",
+      "from": [
+        -4.39,
+        0.36,
+        1.18
+      ],
+      "to": [
+        -0.18,
+        0.86,
+        2.62
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -2.2849999999999997,
+        0.61,
+        1.9
+      ],
+      "uv": null
+    },
+    {
+      "name": "left leather toe base",
+      "bone": "leftLeg",
+      "from": [
+        -4.38,
+        0.41,
+        -3.03
+      ],
+      "to": [
+        -0.19,
+        1.71,
+        -1.64
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -2.285,
+        1.06,
+        -2.335
+      ],
+      "uv": null
+    },
+    {
+      "name": "left bone toe cap",
+      "bone": "leftLeg",
+      "from": [
+        -4.12,
+        0.75,
+        -3.17
+      ],
+      "to": [
+        -0.43,
+        1.96,
+        -2.3
+      ],
+      "material": "bone",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        -2.275,
+        1.355,
+        -2.735
+      ],
+      "uv": null
+    },
+    {
+      "name": "left ankle moss cuff",
+      "bone": "leftLeg",
+      "from": [
+        -4.32,
+        3.44,
+        -2.64
+      ],
+      "to": [
+        -0.13,
+        4.46,
+        2.6
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -2.225,
+        3.95,
+        -0.020000000000000018
+      ],
+      "uv": null
+    },
+    {
+      "name": "left crossed ankle strap",
+      "bone": "leftLeg",
+      "from": [
+        -3.89,
+        2.47,
+        -2.7
+      ],
+      "to": [
+        -0.62,
+        3.0,
+        -2.38
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": -22.5,
+      "pivot": [
+        -2.255,
+        2.7350000000000003,
+        -2.54
+      ],
+      "uv": null
+    },
+    {
+      "name": "left ankle pin",
+      "bone": "leftLeg",
+      "from": [
+        -4.21,
+        2.74,
+        -2.91
+      ],
+      "to": [
+        -3.38,
+        3.12,
+        -2.52
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -3.795,
+        2.93,
+        -2.715
+      ],
+      "uv": null
+    },
+    {
+      "name": "left heel panel",
+      "bone": "leftLeg",
+      "from": [
+        -3.75,
+        1.03,
+        2.41
+      ],
+      "to": [
+        -0.69,
+        3.17,
+        2.63
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        -2.2199999999999998,
+        2.1,
+        2.52
+      ],
+      "uv": null
+    },
+    {
+      "name": "right boot hide shell",
+      "bone": "rightLeg",
+      "from": [
+        0.18,
+        0.12,
+        -2.47
+      ],
+      "to": [
+        4.26,
+        4.24,
+        2.41
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.2199999999999998,
+        2.18,
+        -0.030000000000000027
+      ],
+      "uv": null
+    },
+    {
+      "name": "right stacked foot sole",
+      "bone": "rightLeg",
+      "from": [
+        0.13,
+        -0.12,
+        -3.02
+      ],
+      "to": [
+        4.37,
+        0.43,
+        2.55
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.25,
+        0.155,
+        -0.2350000000000001
+      ],
+      "uv": null
+    },
+    {
+      "name": "right foot sole heel",
+      "bone": "rightLeg",
+      "from": [
+        0.18,
+        0.36,
+        1.18
+      ],
+      "to": [
+        4.39,
+        0.86,
+        2.62
+      ],
+      "material": "sole",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.2849999999999997,
+        0.61,
+        1.9
+      ],
+      "uv": null
+    },
+    {
+      "name": "right leather toe base",
+      "bone": "rightLeg",
+      "from": [
+        0.19,
+        0.41,
+        -3.03
+      ],
+      "to": [
+        4.38,
+        1.71,
+        -1.64
+      ],
+      "material": "hide",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.285,
+        1.06,
+        -2.335
+      ],
+      "uv": null
+    },
+    {
+      "name": "right bone toe cap",
+      "bone": "rightLeg",
+      "from": [
+        0.43,
+        0.75,
+        -3.17
+      ],
+      "to": [
+        4.12,
+        1.96,
+        -2.3
+      ],
+      "material": "bone",
+      "axis": "x",
+      "angle": -22.5,
+      "pivot": [
+        2.275,
+        1.355,
+        -2.735
+      ],
+      "uv": null
+    },
+    {
+      "name": "right ankle moss cuff",
+      "bone": "rightLeg",
+      "from": [
+        0.13,
+        3.44,
+        -2.64
+      ],
+      "to": [
+        4.32,
+        4.46,
+        2.6
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.225,
+        3.95,
+        -0.020000000000000018
+      ],
+      "uv": null
+    },
+    {
+      "name": "right crossed ankle strap",
+      "bone": "rightLeg",
+      "from": [
+        0.62,
+        2.47,
+        -2.7
+      ],
+      "to": [
+        3.89,
+        3.0,
+        -2.38
+      ],
+      "material": "shaft",
+      "axis": "z",
+      "angle": 22.5,
+      "pivot": [
+        2.255,
+        2.7350000000000003,
+        -2.54
+      ],
+      "uv": null
+    },
+    {
+      "name": "right ankle pin",
+      "bone": "rightLeg",
+      "from": [
+        3.38,
+        2.74,
+        -2.91
+      ],
+      "to": [
+        4.21,
+        3.12,
+        -2.52
+      ],
+      "material": "shaft",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        3.795,
+        2.93,
+        -2.715
+      ],
+      "uv": null
+    },
+    {
+      "name": "right heel panel",
+      "bone": "rightLeg",
+      "from": [
+        0.69,
+        1.03,
+        2.41
+      ],
+      "to": [
+        3.75,
+        3.17,
+        2.63
+      ],
+      "material": "weave",
+      "axis": null,
+      "angle": null,
+      "pivot": [
+        2.2199999999999998,
+        2.1,
+        2.52
+      ],
+      "uv": null
+    }
+  ]
+}

@@ -4,15 +4,16 @@
     "weapon": 7,
     "accessory": 16,
     "subweapon": 4,
-    "armor": 4,
+    "armor": 8,
     "tool": 14
   },
-  "new_3d_items": 26,
+  "new_3d_items": 30,
   "new_2d_items": 16,
   "preexisting_3d_items": 3,
-  "native_editor": "Blockbench 5.2.2",
+  "native_editor": "Blockbench 5.2.2 / 5.2.4",
   "armor_sets": [
-    "nox_traveler"
+    "nox_traveler",
+    "moss_mail"
   ],
   "items": [
     {
@@ -583,6 +584,117 @@
       }
     },
     {
+      "id": "moss_mail_helmet",
+      "master_id": "20a00462",
+      "category": "armor",
+      "slot": "HEAD",
+      "base_item": "minecraft:leather_helmet",
+      "custom_model_data": 220462,
+      "sha256": {
+        "assets/astralrecord/equipment/moss_mail.json": "1a1ad1d4234e2083433c984f3abe970d273116e8e085f2968bd0c54a6703f84e",
+        "assets/astralrecord/models/item/custom/moss_mail_helmet.json": "0d4759aad13bdb2d1a8c15db8f42eb15b9b1f8a3400646795181cc1817165c0f",
+        "assets/astralrecord/models/item/custom/moss_mail_helmet_worn.json": "0d60ea687d6fe54853340586caa064232327449618f7ceca21a114720c6a23fa",
+        "assets/astralrecord/textures/entity/equipment/humanoid/moss_mail.png": "8c88313ed4d2603abdac1267e844438acd581a1103b3da63d0148a7c879c3b57",
+        "assets/astralrecord/textures/item/custom/moss_mail_helmet.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "assets/astralrecord/textures/item/custom/moss_mail_helmet_worn.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/animations/moss_mail_helmet.animation.json": "d6d8cf0c4abcc4906830d0d5114ae51b2d5d9f677f1fd975918c2884618f7ccb",
+        "bedrock/attachables/moss_mail_helmet.json": "5d4a4e0d89c2029557e4cd1575b69b8944ac82dbf05a61268b1ea6cd543f6a7d",
+        "bedrock/models/entity/armor/moss_mail_helmet.geo.json": "692a882bdd2c7e61b8a02f7bf40721850a361df1fb5976d8315e921fc37356b9",
+        "bedrock/models/entity/items/moss_mail_helmet.geo.json": "11f82d5af509a876212751f4a10c53f4d52da85dca852a3428f28d8411ca01d7",
+        "bedrock/textures/entity/items/moss_mail_helmet.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/textures/items/moss_mail_helmet.png": "7424697a843663ee015e85fb5106d9cf6db0a88e219ae94a0925e04d3afe541f",
+        "bedrock/textures/models/armor/moss_mail_helmet.png": "fdaacba78cd894ae3c5580f38f8796c4bcaa157af856e38e5639522310ab4477",
+        "blockbench/armor-pixels/moss_mail.pixels.json": "6d9ffef2ec81db3eacfa79781d38ba42dc4c12ed38f52a20460659d441c3c7a3",
+        "blockbench/equipment-drafts/moss_mail_helmet.json": "d5ec3058d56da6a1fcc6e50fe3c80d0999b8fc4ce0624448710c78c19475fd28",
+        "blockbench/items/moss_mail_helmet.bedrock.bbmodel": "667e7f1b6f1180ba594cf9aa8e48d25237d5bcfb73715373291d884c5b169e36",
+        "blockbench/items/moss_mail_helmet.java.bbmodel": "cb491fd50e28fe4b0c2f728a122e95de52af60118733ecca1a3d3f87ee31029f",
+        "blockbench/items/moss_mail_helmet_worn.bedrock.bbmodel": "40034631a29ee978e13f5e8020dd323e14b24db6d02dbd166f8f67893183bc0e",
+        "blockbench/items/moss_mail_helmet_worn.java.bbmodel": "81f4fe7ea7b96bfa88f288659bc284ada631acfb7e997fad76dec99e4d78455e",
+        "blockbench/pixel-art/moss_mail_helmet.pixel.json": "28b668e18a8659acea948613e47708433d9add34068921321851a01a10eef059"
+      }
+    },
+    {
+      "id": "moss_mail_plate",
+      "master_id": "20a00463",
+      "category": "armor",
+      "slot": "CHEST",
+      "base_item": "minecraft:leather_chestplate",
+      "custom_model_data": 220463,
+      "sha256": {
+        "assets/astralrecord/equipment/moss_mail.json": "1a1ad1d4234e2083433c984f3abe970d273116e8e085f2968bd0c54a6703f84e",
+        "assets/astralrecord/models/item/custom/moss_mail_plate.json": "aa6138126d22d1ebecfdaa9841a2f5daca293c6ff9ee5ab4d1cf38756a7a8c9e",
+        "assets/astralrecord/textures/entity/equipment/humanoid/moss_mail.png": "8c88313ed4d2603abdac1267e844438acd581a1103b3da63d0148a7c879c3b57",
+        "assets/astralrecord/textures/item/custom/moss_mail_plate.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/animations/moss_mail_plate.animation.json": "4a2be7cbdb6d772ac61f44347a72803bb58736fbd6546a3d85fb516200f20e21",
+        "bedrock/attachables/moss_mail_plate.json": "f4964f4d7a78bce196deb7cd0e4a8b5c3088848ed8dcadfc99ff424c1ce6cb29",
+        "bedrock/models/entity/armor/moss_mail_plate.geo.json": "6ac188f7d1c79e54860206f4e0a2553f570ab93d831bb2244648497a7eb2b9bb",
+        "bedrock/models/entity/items/moss_mail_plate.geo.json": "91f671b71022bb8d197b9ed03bca323521fce4a64f3ef243857b034b14fd146a",
+        "bedrock/textures/entity/items/moss_mail_plate.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/textures/items/moss_mail_plate.png": "45e7f0f468710b31f424744eb7024aebfd116301e228c4c3c3e208423ed35c5e",
+        "bedrock/textures/models/armor/moss_mail_plate.png": "fdaacba78cd894ae3c5580f38f8796c4bcaa157af856e38e5639522310ab4477",
+        "blockbench/armor-pixels/moss_mail.pixels.json": "6d9ffef2ec81db3eacfa79781d38ba42dc4c12ed38f52a20460659d441c3c7a3",
+        "blockbench/equipment-drafts/moss_mail_plate.json": "baf3efca5fa22e6eb17e1aafe570dfa81986003665099b01fbe84c777b95db42",
+        "blockbench/items/moss_mail_plate.bedrock.bbmodel": "c2ebaf4bc1663ba2370a4070d33679bb244de5e46449fd30073b4a6da5842445",
+        "blockbench/items/moss_mail_plate.java.bbmodel": "7c013b859c268c75a0670479f62dff2039777a3c17637b45a16f6fb9915f9897",
+        "blockbench/items/moss_mail_plate_worn.bedrock.bbmodel": "590e94a11824c58cbd98aa59c48bc5b8ea8a612db9092612bf85389641275e25",
+        "blockbench/pixel-art/moss_mail_plate.pixel.json": "a2522e092decfc733b9fd774a2708f923005b8c727e04d519f5ff6468ddf4628"
+      }
+    },
+    {
+      "id": "moss_mail_leggings",
+      "master_id": "20a00464",
+      "category": "armor",
+      "slot": "LEGS",
+      "base_item": "minecraft:leather_leggings",
+      "custom_model_data": 220464,
+      "sha256": {
+        "assets/astralrecord/equipment/moss_mail.json": "1a1ad1d4234e2083433c984f3abe970d273116e8e085f2968bd0c54a6703f84e",
+        "assets/astralrecord/models/item/custom/moss_mail_leggings.json": "d6178e41a03033ecc1b5e6526c78622664708033005bb990d7e10f1820e5c03b",
+        "assets/astralrecord/textures/entity/equipment/humanoid_leggings/moss_mail.png": "e5c05b574323e0da84b91bb007e0d948d3f185a5b549a9c4a3ce4e55223fe81f",
+        "assets/astralrecord/textures/item/custom/moss_mail_leggings.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/animations/moss_mail_leggings.animation.json": "f84a8126ca47d588419aa5190bb0168d52f3af2f57b9bf814f188723fadf5a93",
+        "bedrock/attachables/moss_mail_leggings.json": "12dab8f4f05d9586b02b32fa3b29ba27c199e4f6f8532ca2d8b6a3d5c1587bb9",
+        "bedrock/models/entity/armor/moss_mail_leggings.geo.json": "823bd61bd1d9020de33073cc6bb941f4f45f4172144a03db357cefb114139608",
+        "bedrock/models/entity/items/moss_mail_leggings.geo.json": "5a4bee31fbe0308251337db5997f3cf9ca48eb33ac83d02e0623d736112b73e5",
+        "bedrock/textures/entity/items/moss_mail_leggings.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/textures/items/moss_mail_leggings.png": "b2270dddaf0b4ce76893f79ccd70fd614e4e717e5fb398e60ec4ef4cb6e5e6a1",
+        "bedrock/textures/models/armor/moss_mail_leggings.png": "fdaacba78cd894ae3c5580f38f8796c4bcaa157af856e38e5639522310ab4477",
+        "blockbench/armor-pixels/moss_mail.pixels.json": "6d9ffef2ec81db3eacfa79781d38ba42dc4c12ed38f52a20460659d441c3c7a3",
+        "blockbench/equipment-drafts/moss_mail_leggings.json": "714e1810df77d28cb8a16f4b3da5a11b86a0ec5932de6ac596b454220e6b0a1f",
+        "blockbench/items/moss_mail_leggings.bedrock.bbmodel": "123ca2237783c106812a4ea4f0a61fbe9c785828d68ed00a0fa3ee3c30db0df8",
+        "blockbench/items/moss_mail_leggings.java.bbmodel": "c1c8ff9ab902801730215d69dc3fd2556c4ed59e71e62201545e2cb05720124b",
+        "blockbench/items/moss_mail_leggings_worn.bedrock.bbmodel": "95c3220fdde81063dc8eefc2ac0f1395531b1cd59e8ccbe63a0d70f9e4ebc8bb",
+        "blockbench/pixel-art/moss_mail_leggings.pixel.json": "4d95457f799a1dc0ae226b78cf4976d93f7220f31f20914a33173e3d5b6a425b"
+      }
+    },
+    {
+      "id": "moss_mail_boots",
+      "master_id": "20a00465",
+      "category": "armor",
+      "slot": "FEET",
+      "base_item": "minecraft:leather_boots",
+      "custom_model_data": 220465,
+      "sha256": {
+        "assets/astralrecord/equipment/moss_mail.json": "1a1ad1d4234e2083433c984f3abe970d273116e8e085f2968bd0c54a6703f84e",
+        "assets/astralrecord/models/item/custom/moss_mail_boots.json": "3db262a57b26cee037fbcb7e0e6c69956fff1f7bebecc0da232954184132031a",
+        "assets/astralrecord/textures/entity/equipment/humanoid/moss_mail.png": "8c88313ed4d2603abdac1267e844438acd581a1103b3da63d0148a7c879c3b57",
+        "assets/astralrecord/textures/item/custom/moss_mail_boots.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/animations/moss_mail_boots.animation.json": "474120d25aa57da1d0abf29d9be7e655555c4aae9e118b5ab120b93980fc6148",
+        "bedrock/attachables/moss_mail_boots.json": "05ef2641edca05294404f0af2f4bb00c3fd001121a59745a2772e80dd170bffc",
+        "bedrock/models/entity/armor/moss_mail_boots.geo.json": "83a820e824f1ceaaebe5c20f00516a8678ff8862324d200b81879e93cf567fea",
+        "bedrock/models/entity/items/moss_mail_boots.geo.json": "d92025679041fba8274b2d314950fca8d1a95e2f87edfacd66109e8337d382a6",
+        "bedrock/textures/entity/items/moss_mail_boots.png": "b3bcf81a602c5bbd4ee780d14f3d7e6a47dcbdb859d50650cbacd82b4437b1fe",
+        "bedrock/textures/items/moss_mail_boots.png": "bde1f3d362801f96455e54cfec2d7a72c0afb515ba8e28e8c05fbc6d4ea89df9",
+        "bedrock/textures/models/armor/moss_mail_boots.png": "fdaacba78cd894ae3c5580f38f8796c4bcaa157af856e38e5639522310ab4477",
+        "blockbench/armor-pixels/moss_mail.pixels.json": "6d9ffef2ec81db3eacfa79781d38ba42dc4c12ed38f52a20460659d441c3c7a3",
+        "blockbench/equipment-drafts/moss_mail_boots.json": "dbb24f0b27eacadc3b8307f76b53a6cc70d11f58749abd219c4fb73f0b26357c",
+        "blockbench/items/moss_mail_boots.bedrock.bbmodel": "cda6ae853ab693c531db068207378e1185769f540404c87a49450a0f507385cb",
+        "blockbench/items/moss_mail_boots.java.bbmodel": "b8c8bb3469714d66df0e39bd906765e665459bcb6d8084baacd1e90324234c8c",
+        "blockbench/items/moss_mail_boots_worn.bedrock.bbmodel": "653862e030a7fa1b88fb62b54c42e2ac9e12d7be9aa98cc8829778e49f28b97a",
+        "blockbench/pixel-art/moss_mail_boots.pixel.json": "ff13074d8e91c56eddfde4620c3f632304311de8198f9955a2c67bc263a5a9f8"
+      }
+    },
+    {
       "id": "nox_pickaxe",
       "master_id": "20a00006",
       "category": "tool",
@@ -862,7 +974,10 @@
   "shared_sha256": {
     "assets/astralrecord/equipment/nox_traveler.json": "7a4f28372ecea69d80bcf6921cec5ac696e4da629a3c57638098366596b97b88",
     "assets/astralrecord/textures/entity/equipment/humanoid/nox_traveler.png": "dbd01bbf993230fef604249707492511c1aa61a50e6eb7bcadb1656cb70be522",
-    "assets/astralrecord/textures/entity/equipment/humanoid_leggings/nox_traveler.png": "838c47819d0bb9d34a64030b0c1afe0f47dcf8dcf2aa75bd7058b921c2beae41"
+    "assets/astralrecord/textures/entity/equipment/humanoid_leggings/nox_traveler.png": "838c47819d0bb9d34a64030b0c1afe0f47dcf8dcf2aa75bd7058b921c2beae41",
+    "assets/astralrecord/equipment/moss_mail.json": "1a1ad1d4234e2083433c984f3abe970d273116e8e085f2968bd0c54a6703f84e",
+    "assets/astralrecord/textures/entity/equipment/humanoid/moss_mail.png": "8c88313ed4d2603abdac1267e844438acd581a1103b3da63d0148a7c879c3b57",
+    "assets/astralrecord/textures/entity/equipment/humanoid_leggings/moss_mail.png": "e5c05b574323e0da84b91bb007e0d948d3f185a5b549a9c4a3ce4e55223fe81f"
   },
   "validation": {
     "source_and_pack_reference_checks": true,
