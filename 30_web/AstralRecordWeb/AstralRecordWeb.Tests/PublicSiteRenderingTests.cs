@@ -67,6 +67,8 @@ public sealed class PublicSiteRenderingTests
         Assert.Contains("data-mob-id=\"morgras\"", features);
         Assert.Contains("href=\"/Login\"", features);
         Assert.Matches(@"/js/mob-viewer(\.[0-9a-z]+)?\.mjs", body);
+        Assert.DoesNotContain("Lv@", body);
+        Assert.Matches(@"推奨 Lv\d+", body);
         Assert.Contains("/media/action-ring-teaser-1280.mp4", body);
 
         foreach (var forbiddenPhrase in new[]

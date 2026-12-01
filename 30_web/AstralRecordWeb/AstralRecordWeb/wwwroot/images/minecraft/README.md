@@ -44,7 +44,14 @@ amethyst_shard, blaze_rod, book, bow, clock, iron_axe, iron_sword,
 netherite_chestplate, shield
 ```
 
-残りの29種類は同日に MC Icons API の `/download/{material}/thumb` から取得を試み、すべて HTTP 502 でした。これらのスロットには汎用アイコン「✦」とアイテム名を表示します。
+残りの29種類は同日に MC Icons API の `/download/{material}/thumb` から取得を試みましたが、すべて HTTP 502 でした。そのため、図鑑の外見描画で取得した正規の Minecraft Java Edition 26.1 クライアント JAR（`C:/AstralRecord-Worktrees/.tools/mob-equipment-render/cache/26.1.jar`、リポジトリ外）から次の方法で作成しました。
+
+- `assets/minecraft/textures/item/<material>.png`（16×16）を最近傍補間で 128×128 に拡大。
+- 革防具は既定の革の色 `#A06540` で着色し、`_overlay` テクスチャを重ねる。
+- アイテム用テクスチャの無いブロック（`carved_pumpkin`, `moss_block`, `spruce_leaves`, `flowering_azalea`, `end_rod`）は `textures/block/` の代表面を使い、`spruce_leaves` はトウヒの葉の固定色 `#619961` で着色。
+- 作成日: 2026-12-02。画像は Mojang Studios / Microsoft の著作物に由来し、[Minecraft Usage Guidelines](https://www.minecraft.net/en-us/usage-guidelines) に従って利用します。
+
+アイコンが見つからない Material のスロットには、汎用アイコン「✦」とアイテム名を表示します。
 
 ```text
 bell, carved_pumpkin, chainmail_boots, chainmail_chestplate, chainmail_helmet,

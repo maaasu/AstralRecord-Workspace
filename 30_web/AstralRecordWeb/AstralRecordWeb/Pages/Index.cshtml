@@ -165,7 +165,7 @@
                                                     <div class="ar-home-class-node">
                                                         <strong>@stage.Next</strong>
                                                         <small>@stage.Role</small>
-                                                        <small>@stage.Name Lv80<br />プレイヤー Lv1</small>
+                                                        <small>@stage.Name Lv80</small>
                                                     </div>
                                                 </li>
                                             }
@@ -208,7 +208,7 @@
                             @foreach (var dungeon in dungeons)
                             {
                                 <li>
-                                    <span class="ar-home-dungeon-level">推奨 Lv@dungeon.Level</span>
+                                    <span class="ar-home-dungeon-level">推奨 Lv@(dungeon.Level)</span>
                                     <div>
                                         <strong>@dungeon.Name</strong>
                                         <span class="ar-home-dungeon-meta">
