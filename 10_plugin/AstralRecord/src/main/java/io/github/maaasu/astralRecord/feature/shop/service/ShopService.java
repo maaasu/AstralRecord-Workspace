@@ -149,8 +149,17 @@ public final class ShopService {
     }
 
     public @Nullable ItemModel resolveItem(@NotNull ShopEntry entry) {
-        ItemModel model = itemService.findLoadedById(entry.itemId());
+        ItemModel model = findLoadedItem(entry);
         return model != null ? model : itemService.loadItem(entry.itemId(), entry.category());
+    }
+
+    /**
+     * 読み込み済みキャッシュからショップ商品のマスターを探します。
+     * @param entry ショップの商品定義
+     * @return 読み込み済みの商品マスター。キャッシュにない場合は null
+     */
+    public @Nullable ItemModel findLoadedItem(@NotNull ShopEntry entry) {
+        return itemService.findLoadedById(entry.itemId());
     }
 
     /**

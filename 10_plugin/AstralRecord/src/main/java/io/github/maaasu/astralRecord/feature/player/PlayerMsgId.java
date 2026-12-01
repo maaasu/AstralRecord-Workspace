@@ -1451,6 +1451,13 @@ public enum PlayerMsgId {
     P_5937(5937),
     /** 武器の種類から商品一覧を開く操作案内。 */
     P_5938(5938),
+    /** 武器の種類に表示する販売商品の見出し。 */
+    P_5939(5939),
+    // endregion
+
+    // region /feature/shop 7500
+    /** 武器の種類に販売中の商品がない場合の案内。 */
+    P_7500(7500),
     // endregion
 
     // region /feature/trade 6200-6212

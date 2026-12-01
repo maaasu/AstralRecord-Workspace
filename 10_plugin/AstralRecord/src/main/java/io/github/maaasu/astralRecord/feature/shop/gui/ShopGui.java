@@ -39,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 
 public final class ShopGui {
     private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.legacySection();
@@ -112,7 +113,8 @@ public final class ShopGui {
         int pageIndex,
         @Nullable WeaponShopCategory category
     ) {
-        List<ShopProduct> products = category == null ? List.of() : categoryProducts(shop, category);
+        List<ShopProduct> products = category == null ? List.of()
+            : categoryProducts(resolveProducts(shop, shopService::resolveItem), category);
         int pageCount = category == null ? totalPages(shop) : Math.max(1, Math.ceilDiv(products.size(), PRODUCTS_PER_PAGE));
         int normalizedPage = Math.clamp(pageIndex, 0, pageCount - 1);
         String title = ColorCodeUtil.toLegacyText(shop.name(), shop.id());
@@ -143,9 +145,12 @@ public final class ShopGui {
         Inventory inventory = Bukkit.createInventory(
             new CategoryHolder(shop.id()), LIST_SIZE, inventoryTitle(title, true));
         fillFrame(inventory);
-        List<String> lore = List.of(PlayerMsgResource.getMessage(PlayerMsgId.P_5938.getId()));
+        List<ShopProduct> availableProducts = resolveProducts(shop, shopService::findLoadedItem).stream()
+            .filter(product -> shopService.isRecipeAvailable(product.entry()))
+            .toList();
         for (WeaponShopCategory category : WeaponShopCategory.values()) {
-            inventory.setItem(category.selectorSlot(), categoryIcon(category, lore));
+            List<ShopProduct> products = categoryProducts(availableProducts, category);
+            inventory.setItem(category.selectorSlot(), categoryIcon(category, categoryPreviewLore(products)));
         }
         GuiOpenSupport.open(player, inventory);
     }
@@ -171,18 +176,46 @@ public final class ShopGui {
             });
     }
 
-    /** 選んだカテゴリの解決済み商品をマスターの登録順で取得します。 */
-    private @NotNull List<ShopProduct> categoryProducts(
-        @NotNull ShopDefinition shop, @NotNull WeaponShopCategory category
+    /** ショップの商品モデルをマスターの登録順で解決します。 */
+    private @NotNull List<ShopProduct> resolveProducts(
+        @NotNull ShopDefinition shop, @NotNull Function<ShopEntry, @Nullable ItemModel> resolveItem
     ) {
         List<ShopProduct> products = new ArrayList<>();
         for (ShopEntry entry : shop.entries()) {
-            ItemModel model = shopService.resolveItem(entry);
-            if (model != null && category.matches(model)) {
+            ItemModel model = resolveItem.apply(entry);
+            if (model != null) {
                 products.add(new ShopProduct(entry, model));
             }
         }
         return products;
+    }
+
+    private @NotNull List<ShopProduct> categoryProducts(
+        @NotNull List<ShopProduct> products, @NotNull WeaponShopCategory category
+    ) {
+        return products.stream().filter(product -> category.matches(product.model())).toList();
+    }
+
+    /** カテゴリにカーソルを合わせたときに、販売中の商品名と操作案内を表示します。 */
+    private @NotNull List<Component> categoryPreviewLore(@NotNull List<ShopProduct> products) {
+        List<Component> lore = new ArrayList<>();
+        if (products.isEmpty()) {
+            lore.add(Component.text(PlayerMsgResource.getMessage(PlayerMsgId.P_7500.getId()), NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false));
+        } else {
+            lore.add(Component.text(PlayerMsgResource.getMessage(PlayerMsgId.P_5939.getId()),
+                NamedTextColor.GOLD, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false));
+            String fallbackName = PlayerMsgResource.getMessage(PlayerMsgId.P_5748.getId());
+            for (ShopProduct product : products) {
+                Component name = ColorCodeUtil.toComponent(product.model().getName(), fallbackName, NamedTextColor.WHITE)
+                    .decoration(TextDecoration.ITALIC, false);
+                lore.add(ItemLoreReference.name(product.entry().itemId(), name));
+            }
+        }
+        lore.add(Component.empty());
+        lore.add(Component.text(PlayerMsgResource.getMessage(PlayerMsgId.P_5938.getId()), NamedTextColor.GRAY)
+            .decoration(TextDecoration.ITALIC, false));
+        return lore;
     }
 
     /** 商品の表示枠をカテゴリ内の連番で割り当て、商品が空なら画面内に案内を表示します。 */
@@ -210,8 +243,10 @@ public final class ShopGui {
     }
 
     /** 共通台帳のカテゴリ用モデルを適用した表示専用アイテムを生成します。 */
-    private @NotNull ItemStack categoryIcon(@NotNull WeaponShopCategory category, @NotNull List<String> lore) {
-        return GuiResourcePackIcons.apply(actionItem(category.icon(), category.displayName(), lore), category.iconRole());
+    private @NotNull ItemStack categoryIcon(@NotNull WeaponShopCategory category, @NotNull List<Component> lore) {
+        Component name = Component.text(category.displayName(), NamedTextColor.WHITE, TextDecoration.BOLD)
+            .decoration(TextDecoration.ITALIC, false);
+        return GuiResourcePackIcons.apply(GuiItems.create(category.icon(), name, lore), category.iconRole());
     }
 
     /**
