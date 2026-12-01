@@ -29,11 +29,14 @@ import io.github.maaasu.astralRecord.feature.skill.service.SkillActionRingServic
 import io.github.maaasu.astralRecord.feature.skill.service.SkillBindPresetService;
 import io.github.maaasu.astralRecord.feature.skill.service.SkillService;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeNodeDefinition;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreePointType;
+import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockCondition;
 import io.github.maaasu.astralRecord.feature.skilltree.model.SkillTreeUnlockedNode;
 import io.github.maaasu.astralRecord.feature.skilltree.service.SkillTreeService;
 import io.github.maaasu.astralRecord.feature.status.service.StatusService;
 import io.github.maaasu.astralRecord.feature.user.model.UserModel;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
@@ -144,7 +147,9 @@ class ProgressionPresetApplicationServiceTest {
             when(tree.isStateReady(player)).thenReturn(true);
             when(tree.prepareProgressionPresetNodes(player, "fighter", 1, Map.of("fighter", 1), List.of(1047)))
                 .thenReturn(unlockedNodes);
-            when(tree.getNode("1047")).thenReturn(mock(SkillTreeNodeDefinition.class));
+            when(tree.getNode("1047")).thenReturn(new SkillTreeNodeDefinition(
+                "1047", "1047", Material.CAMPFIRE, List.of(), SkillTreePointType.PASSIVE_POINT, 0,
+                new SkillTreeUnlockCondition(null, 0), List.of()));
             when(classes.progressionPresetClassLevels("fighter", 1)).thenReturn(Map.of("fighter", 1));
             when(classes.progressionPresetUsableSkills("fighter")).thenReturn(List.of("skill:strike", "skill:ward"));
             when(bindings.hasLoadedPresets(accountId)).thenReturn(true);

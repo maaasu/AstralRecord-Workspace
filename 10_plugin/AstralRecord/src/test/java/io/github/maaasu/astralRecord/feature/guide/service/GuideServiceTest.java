@@ -49,8 +49,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
@@ -951,9 +949,17 @@ class GuideServiceTest {
     }
 
     /** 全条件が既に揃っていれば第3章の後に第4章の完了だけを通知します。 */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void notifiesInstantFourthChapterCompletionOnceAndRespectsDisplaySettings(boolean showGuide) {
+    @Test
+    void notifiesInstantFourthChapterCompletionOnce() {
+        verifyInstantFourthChapterCompletion(true);
+    }
+
+    @Test
+    void suppressesInstantFourthChapterNotificationWhenGuideDisplayIsOff() {
+        verifyInstantFourthChapterCompletion(false);
+    }
+
+    private void verifyInstantFourthChapterCompletion(boolean showGuide) {
         var fixture = new Fixture();
         var account = UUID.randomUUID();
         var player = fixture.player(account);

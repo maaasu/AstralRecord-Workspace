@@ -1214,6 +1214,7 @@ public class GuideService {
         if (!node.skillEffects().isEmpty()) {
             recordCondition(player, GuideConditionType.SKILLTREE_SKILL_NODE_UNLOCKED, nodeId);
         }
+        reconcileFourthChapterSkillProgress(player, true);
     }
 
     /** 章別の確定操作の条件を含まないイベントを記録します。 */
