@@ -5,7 +5,7 @@ from functools import cache
 import re
 
 from astral_common import FILEBASE, ROOT_ID, STRUCTURE, WORK, distances, edge_pair, graph, read_json, read_node, require
-from rebalance import initial_points
+from rebalance import earned_class_points, initial_points
 
 PRESETS = FILEBASE / "90.shared.progression_preset"
 BINDING = re.compile(r'^      - \{slot: (\d+), skill: "skill:(\w+)"[^\n]*\}', re.M)
@@ -32,13 +32,13 @@ def load_classes():
 
 
 def budgets(classes, cls, level, class_level):
-    initial_pp, initial_cp = initial_points()
+    initial_pp, _ = initial_points()
     result = {"PP": level - 1 + initial_pp}
 
     def collect(current, value):
         maximum, parents, _ = classes[current]
         require(1 <= value <= maximum, f"{current} の職業Lv{value}が範囲外")
-        points = value - 1 + initial_cp
+        points = earned_class_points(current, value)
         if result.get(current, -1) >= points:
             return
         result[current] = points
@@ -271,7 +271,8 @@ def rebuild(text, route, tree, classes):
                 bindings = [m for m in BINDING.finditer(row) if ("    passives:" in row[:m.start()]) == passive]
                 slots = {int(m[1]) for m in bindings}
                 require(len(slots) == len(bindings) == len({m[2] for m in bindings}), "技能または枠が重複")
-                require(passive or 1 in slots, "アクションリング1番が空")
+                empty_active = re.search(r"(?m)^    skills:[ \t]*\[[ \t]*\][ \t]*(?:#[^\n]*)?$", row)
+                require(passive or 1 in slots or empty_active, "アクションリング1番が空")
                 for binding in bindings:
                     require(binding[2] in permitted and compatible(binding[2], passive, level, binding[0]),
                             f"Lv{level} の技能 {binding[2]} が使用条件を満たさない")

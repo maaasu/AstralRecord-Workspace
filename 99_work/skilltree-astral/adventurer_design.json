@@ -13,18 +13,6 @@
         "STRENGTH": 1
       }
     },
-    "max_health_5": {
-      "name": "&dライフ",
-      "icon": "RED_CANDLE",
-      "tags": [
-        "status",
-        "resource",
-        "health"
-      ],
-      "values": {
-        "MAX_HEALTH": 5
-      }
-    },
     "vitality_1": {
       "name": "&dタフネス",
       "icon": "OAK_SAPLING",
@@ -60,19 +48,7 @@
       ],
       "values": {
         "STRENGTH": 1,
-        "ATTACK": 1
-      }
-    },
-    "normal_attack_damage_increase_0p5": {
-      "name": "&dノーマルダメージ",
-      "icon": "STONE_SWORD",
-      "tags": [
-        "status",
-        "offense",
-        "strength"
-      ],
-      "values": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5
+        "MELEE_ATTACK": 1
       }
     },
     "NW_K": {
@@ -85,9 +61,9 @@
         "offense"
       ],
       "values": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.9,
-        "SHIELD_BREAK": 0.54,
-        "ATTACK_SPEED": -4
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.6,
+        "SHIELD_BREAK": 0.35,
+        "ATTACK_SPEED": -2
       }
     },
     "defense_1": {
@@ -114,9 +90,7 @@
         "durability"
       ],
       "values": {
-        "MAX_HEALTH": 5,
-        "DEFENSE": 1,
-        "KNOCKBACK_RESISTANCE": 1.3
+        "KNOCKBACK_RESISTANCE": 1.1
       }
     },
     "magic_defense_1": {
@@ -143,7 +117,7 @@
       ],
       "values": {
         "ATTACK": 1,
-        "MAX_ENERGY": 4
+        "MAX_ENERGY": 2
       }
     },
     "agility_1": {
@@ -159,18 +133,6 @@
         "AGILITY": 1
       }
     },
-    "max_mana_5": {
-      "name": "&dマナ",
-      "icon": "LIGHT_BLUE_DYE",
-      "tags": [
-        "status",
-        "resource",
-        "mana"
-      ],
-      "values": {
-        "MAX_MANA": 5
-      }
-    },
     "NW_W2H": {
       "name": "&6重撃",
       "icon": "NETHERITE_SWORD",
@@ -182,31 +144,7 @@
       ],
       "values": {
         "NORMAL_ATTACK_DAMAGE_INCREASE": 0.5,
-        "SHIELD_BREAK": 0.27
-      }
-    },
-    "max_energy_5": {
-      "name": "&dエナジーII",
-      "icon": "ENDER_PEARL",
-      "tags": [
-        "status",
-        "resource",
-        "energy"
-      ],
-      "values": {
-        "MAX_ENERGY": 5
-      }
-    },
-    "max_energy_3": {
-      "name": "&dエナジー",
-      "icon": "STRING",
-      "tags": [
-        "status",
-        "resource",
-        "energy"
-      ],
-      "values": {
-        "MAX_ENERGY": 3
+        "SHIELD_BREAK": 0.25
       }
     },
     "dexterity_1": {
@@ -246,18 +184,6 @@
         "ACCURACY": 0.5
       }
     },
-    "accuracy_0p5": {
-      "name": "&dエイム",
-      "icon": "SPYGLASS",
-      "tags": [
-        "status",
-        "offense",
-        "agility"
-      ],
-      "values": {
-        "ACCURACY": 0.5
-      }
-    },
     "NE_K": {
       "name": "&c一点集中",
       "icon": "SPECTRAL_ARROW",
@@ -270,8 +196,8 @@
       ],
       "values": {
         "ACCURACY": 0.5,
-        "CRITICAL_RATE": 1.3,
-        "MAX_HEALTH": -10
+        "CRITICAL_RATE": 0.5,
+        "MAX_HEALTH": -5
       }
     },
     "NE_W2L": {
@@ -285,19 +211,8 @@
         "energy"
       ],
       "values": {
-        "AGILITY": 1,
-        "ENERGY_REGEN": 1
-      }
-    },
-    "critical_rate_0p5": {
-      "name": "&dクリティカル",
-      "icon": "QUARTZ",
-      "tags": [
-        "status",
-        "offense"
-      ],
-      "values": {
-        "CRITICAL_RATE": 0.5
+        "ENERGY_REGEN": 1,
+        "ENERGY_COST_REDUCTION": 0.2
       }
     },
     "NE_G3L": {
@@ -312,7 +227,7 @@
       ],
       "values": {
         "AGILITY": 1,
-        "MAX_ENERGY": 4
+        "MAX_ENERGY": 2
       }
     },
     "energy_cost_reduction_0p2": {
@@ -339,8 +254,8 @@
         "energy"
       ],
       "values": {
-        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.6,
-        "ENERGY_COST_REDUCTION": 0.4
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.3,
+        "RANGED_DEFENSE_PENETRATION_RATE": 0.1
       }
     },
     "intelligence_1": {
@@ -371,19 +286,6 @@
         "MAX_MANA": 5
       }
     },
-    "skill_damage_increase_0p5": {
-      "name": "&dスキルダメージ",
-      "icon": "BOOK",
-      "tags": [
-        "status",
-        "offense",
-        "intelligence",
-        "astral"
-      ],
-      "values": {
-        "SKILL_DAMAGE_INCREASE": 0.5
-      }
-    },
     "SW_K": {
       "name": "&c星詠みの代償",
       "icon": "DRAGON_BREATH",
@@ -395,9 +297,9 @@
         "mana"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 1.1,
-        "MAX_MANA": 7,
-        "MAX_HEALTH": -14
+        "SKILL_DAMAGE_INCREASE": 0.7,
+        "MAGIC_DEFENSE_PENETRATION_RATE": 0.1,
+        "MAX_HEALTH": -7
       }
     },
     "SW_W2L": {
@@ -410,9 +312,8 @@
         "mana"
       ],
       "values": {
-        "MP_REGEN": 1.4,
-        "MANA_COST_REDUCTION": 0.3,
-        "SUPPORT_POWER": 1
+        "MP_REGEN": 1,
+        "MANA_COST_REDUCTION": 0.2
       }
     },
     "SW_G3L": {
@@ -423,23 +324,11 @@
         "gateway",
         "astral",
         "mana",
-        "offense"
+        "energy"
       ],
       "values": {
-        "ATTACK": 1,
-        "MAX_MANA": 5
-      }
-    },
-    "mana_cost_reduction_0p2": {
-      "name": "&dマナセーブ",
-      "icon": "INK_SAC",
-      "tags": [
-        "status",
-        "resource",
-        "mana"
-      ],
-      "values": {
-        "MANA_COST_REDUCTION": 0.2
+        "MAX_MANA": 4,
+        "MAX_ENERGY": 2
       }
     },
     "SW_W2H": {
@@ -453,8 +342,7 @@
         "offense"
       ],
       "values": {
-        "SKILL_DAMAGE_INCREASE": 0.5,
-        "CAST_TIME_REDUCTION": 0.4
+        "CAST_TIME_REDUCTION": 0.3
       }
     },
     "ice_resistance_0p5": {
@@ -481,7 +369,7 @@
       "values": {
         "VITALITY": 1,
         "MAX_HEALTH": 5,
-        "HP_REGEN": 0.8
+        "HP_REGEN": 0.5
       }
     },
     "fire_resistance_0p5": {
@@ -507,9 +395,9 @@
         "health"
       ],
       "values": {
-        "DAMAGE_REDUCTION_RATE": 2.2,
-        "MAX_HEALTH": 9,
-        "FINAL_DAMAGE_MULTIPLIER": -2.6
+        "DAMAGE_REDUCTION_RATE": 0.5,
+        "MAX_HEALTH": 5,
+        "FINAL_DAMAGE_MULTIPLIER": -1.4
       }
     },
     "lightning_resistance_0p5": {
@@ -557,11 +445,11 @@
         "gateway",
         "durability",
         "health",
-        "offense"
+        "defense"
       ],
       "values": {
-        "ATTACK": 1,
-        "MAX_HEALTH": 5
+        "MAX_HEALTH": 3,
+        "DAMAGE_REDUCTION_RATE": 0.2
       }
     },
     "SE_W2H": {
@@ -575,108 +463,273 @@
         "element"
       ],
       "values": {
-        "FIRE_RESISTANCE": 1.1,
-        "ICE_RESISTANCE": 1.1,
-        "LIGHTNING_RESISTANCE": 1.1,
+        "FIRE_RESISTANCE": 0.5,
+        "ICE_RESISTANCE": 0.5,
+        "LIGHTNING_RESISTANCE": 0.5,
         "NONE_RESISTANCE": 1
+      }
+    },
+    "normal_attack_damage_increase_0p2": {
+      "name": "&dライトノーマルダメージ",
+      "icon": "STONE_SWORD",
+      "tags": [
+        "status",
+        "offense",
+        "strength"
+      ],
+      "values": {
+        "NORMAL_ATTACK_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "energy_regen_1": {
+      "name": "&dエナジーリジェネ",
+      "icon": "BAMBOO",
+      "tags": [
+        "status",
+        "energy"
+      ],
+      "values": {
+        "ENERGY_REGEN": 1
+      }
+    },
+    "melee_defense_1": {
+      "name": "&d近接ガード",
+      "icon": "IRON_CHESTPLATE",
+      "tags": [
+        "status",
+        "defense"
+      ],
+      "values": {
+        "MELEE_DEFENSE": 1
+      }
+    },
+    "accuracy_0p2": {
+      "name": "&dライトエイム",
+      "icon": "SPYGLASS",
+      "tags": [
+        "status",
+        "offense",
+        "agility"
+      ],
+      "values": {
+        "ACCURACY": 0.2
+      }
+    },
+    "critical_rate_0p2": {
+      "name": "&dライトクリティカル",
+      "icon": "FLINT",
+      "tags": [
+        "status",
+        "offense",
+        "accuracy"
+      ],
+      "values": {
+        "CRITICAL_RATE": 0.2
+      }
+    },
+    "ranged_attack_1": {
+      "name": "&d射撃アタック",
+      "icon": "BOW",
+      "tags": [
+        "status",
+        "offense",
+        "wind"
+      ],
+      "values": {
+        "RANGED_ATTACK": 1
+      }
+    },
+    "luck_1": {
+      "name": "&dラック",
+      "icon": "GOLD_NUGGET",
+      "tags": [
+        "status",
+        "primary",
+        "luck"
+      ],
+      "values": {
+        "LUCK": 1
+      }
+    },
+    "ranged_defense_1": {
+      "name": "&d射撃ガード",
+      "icon": "SHIELD",
+      "tags": [
+        "status",
+        "defense"
+      ],
+      "values": {
+        "RANGED_DEFENSE": 1
+      }
+    },
+    "skill_damage_increase_0p2": {
+      "name": "&dライトスキルダメージ",
+      "icon": "BOOK",
+      "tags": [
+        "status",
+        "offense",
+        "intelligence",
+        "astral"
+      ],
+      "values": {
+        "SKILL_DAMAGE_INCREASE": 0.2
+      }
+    },
+    "magic_attack_1": {
+      "name": "&d魔法アタック",
+      "icon": "BLAZE_ROD",
+      "tags": [
+        "status",
+        "offense",
+        "astral"
+      ],
+      "values": {
+        "MAGIC_ATTACK": 1
+      }
+    },
+    "support_power_1": {
+      "name": "&dサポートパワー",
+      "icon": "BELL",
+      "tags": [
+        "status",
+        "light"
+      ],
+      "values": {
+        "SUPPORT_POWER": 1
+      }
+    },
+    "max_health_3": {
+      "name": "&dミニライフ",
+      "icon": "RED_CANDLE",
+      "tags": [
+        "status",
+        "resource",
+        "health"
+      ],
+      "values": {
+        "MAX_HEALTH": 3
+      }
+    },
+    "max_mana_3": {
+      "name": "&dミニマナ",
+      "icon": "LIGHT_BLUE_DYE",
+      "tags": [
+        "status",
+        "resource",
+        "mana"
+      ],
+      "values": {
+        "MAX_MANA": 3
+      }
+    },
+    "max_energy_2": {
+      "name": "&dミニエナジー",
+      "icon": "STRING",
+      "tags": [
+        "status",
+        "resource",
+        "energy"
+      ],
+      "values": {
+        "MAX_ENERGY": 2
       }
     }
   },
   "assign": {
     "NW": {
       "E": "strength_1",
-      "A1": "max_health_5",
+      "A1": "max_health_3",
       "B1": "vitality_1",
       "A2": "shield_break_0p25",
-      "B2": "strength_1",
+      "B2": "max_energy_2",
       "N1": "NW_N1",
-      "D1": "normal_attack_damage_increase_0p5",
-      "D2": "normal_attack_damage_increase_0p5",
-      "D3": "normal_attack_damage_increase_0p5",
+      "D1": "normal_attack_damage_increase_0p2",
+      "D2": "normal_attack_damage_increase_0p2",
+      "D3": "normal_attack_damage_increase_0p2",
       "K": "NW_K",
       "C1L": "shield_break_0p25",
-      "W0L": "defense_1",
-      "W1L": "max_health_5",
+      "W0L": "max_health_3",
+      "W1L": "max_health_3",
       "W2L": "NW_W2L",
-      "W3L": "shield_break_0p25",
-      "W4L": "normal_attack_damage_increase_0p5",
-      "ML": "shield_break_0p25",
-      "G1L": "magic_defense_1",
-      "G2L": "max_health_5",
+      "W3L": "max_health_3",
+      "W4L": "normal_attack_damage_increase_0p2",
+      "ML": "energy_regen_1",
+      "G1L": "max_mana_3",
+      "G2L": "defense_1",
       "G3L": "NW_G3L",
       "C1H": "agility_1",
-      "W0H": "max_mana_5",
-      "W1H": "normal_attack_damage_increase_0p5",
+      "W0H": "max_mana_3",
+      "W1H": "normal_attack_damage_increase_0p2",
       "W2H": "NW_W2H",
-      "W3H": "shield_break_0p25",
-      "W4H": "max_energy_5",
-      "MH": "max_energy_3",
-      "G1H": "max_mana_5",
-      "G2H": "max_mana_5",
+      "W3H": "max_mana_3",
+      "W4H": "max_energy_2",
+      "MH": "melee_defense_1",
+      "G1H": "magic_defense_1",
+      "G2H": "defense_1",
       "G3H": "NW_G3L"
     },
     "NE": {
       "E": "dexterity_1",
-      "A1": "max_health_5",
-      "B1": "vitality_1",
+      "A1": "max_health_3",
+      "B1": "critical_rate_0p2",
       "A2": "attack_1",
-      "B2": "dexterity_1",
+      "B2": "critical_rate_0p2",
       "N1": "NE_N1",
-      "D1": "accuracy_0p5",
-      "D2": "accuracy_0p5",
-      "D3": "accuracy_0p5",
+      "D1": "accuracy_0p2",
+      "D2": "accuracy_0p2",
+      "D3": "accuracy_0p2",
       "K": "NE_K",
-      "C1L": "max_energy_5",
-      "W0L": "accuracy_0p5",
-      "W1L": "max_energy_3",
+      "C1L": "max_energy_2",
+      "W0L": "accuracy_0p2",
+      "W1L": "max_energy_2",
       "W2L": "NE_W2L",
-      "W3L": "max_mana_5",
-      "W4L": "max_health_5",
-      "ML": "accuracy_0p5",
-      "G1L": "defense_1",
-      "G2L": "critical_rate_0p5",
+      "W3L": "max_mana_3",
+      "W4L": "luck_1",
+      "ML": "accuracy_0p2",
+      "G1L": "max_health_3",
+      "G2L": "magic_defense_1",
       "G3L": "NE_G3L",
-      "C1H": "attack_1",
+      "C1H": "ranged_attack_1",
       "W0H": "energy_cost_reduction_0p2",
-      "W1H": "max_health_5",
+      "W1H": "max_mana_3",
       "W2H": "NE_W2H",
-      "W3H": "magic_defense_1",
-      "W4H": "max_mana_5",
-      "MH": "max_mana_5",
-      "G1H": "max_mana_5",
-      "G2H": "max_mana_5",
+      "W3H": "ranged_defense_1",
+      "W4H": "max_mana_3",
+      "MH": "max_mana_3",
+      "G1H": "defense_1",
+      "G2H": "magic_defense_1",
       "G3H": "NE_G3L"
     },
     "SW": {
       "E": "intelligence_1",
-      "A1": "max_health_5",
+      "A1": "max_health_3",
       "B1": "vitality_1",
-      "A2": "max_mana_5",
-      "B2": "intelligence_1",
+      "A2": "max_mana_3",
+      "B2": "magic_attack_1",
       "N1": "SW_N1",
-      "D1": "skill_damage_increase_0p5",
-      "D2": "skill_damage_increase_0p5",
-      "D3": "skill_damage_increase_0p5",
+      "D1": "skill_damage_increase_0p2",
+      "D2": "skill_damage_increase_0p2",
+      "D3": "skill_damage_increase_0p2",
       "K": "SW_K",
-      "C1L": "max_mana_5",
-      "W0L": "magic_defense_1",
-      "W1L": "max_mana_5",
+      "C1L": "max_mana_3",
+      "W0L": "agility_1",
+      "W1L": "max_mana_3",
       "W2L": "SW_W2L",
-      "W3L": "magic_defense_1",
-      "W4L": "max_mana_5",
-      "ML": "max_mana_5",
-      "G1L": "defense_1",
-      "G2L": "max_mana_5",
+      "W3L": "attack_1",
+      "W4L": "max_health_3",
+      "ML": "max_mana_3",
+      "G1L": "max_mana_3",
+      "G2L": "magic_defense_1",
       "G3L": "SW_G3L",
-      "C1H": "skill_damage_increase_0p5",
-      "W0H": "mana_cost_reduction_0p2",
-      "W1H": "max_health_5",
+      "C1H": "skill_damage_increase_0p2",
+      "W0H": "skill_damage_increase_0p2",
+      "W1H": "skill_damage_increase_0p2",
       "W2H": "SW_W2H",
-      "W3H": "max_mana_5",
-      "W4H": "max_health_5",
-      "MH": "skill_damage_increase_0p5",
-      "G1H": "max_energy_5",
-      "G2H": "max_energy_3",
+      "W3H": "skill_damage_increase_0p2",
+      "W4H": "support_power_1",
+      "MH": "skill_damage_increase_0p2",
+      "G1H": "max_mana_3",
+      "G2H": "defense_1",
       "G3H": "SW_G3L"
     },
     "SE": {
@@ -684,31 +737,31 @@
       "A1": "strength_1",
       "B1": "dexterity_1",
       "A2": "intelligence_1",
-      "B2": "max_health_5",
+      "B2": "damage_reduction_rate_0p2",
       "N1": "SE_N1",
       "D1": "fire_resistance_0p5",
       "D2": "fire_resistance_0p5",
-      "D3": "fire_resistance_0p5",
+      "D3": "damage_reduction_rate_0p2",
       "K": "SE_K",
-      "C1L": "defense_1",
+      "C1L": "max_energy_2",
       "W0L": "lightning_resistance_0p5",
-      "W1L": "magic_defense_1",
+      "W1L": "max_energy_2",
       "W2L": "SE_W2L",
       "W3L": "damage_reduction_rate_0p2",
       "W4L": "agility_1",
       "ML": "ice_resistance_0p5",
-      "G1L": "max_energy_5",
-      "G2L": "max_energy_3",
+      "G1L": "attack_1",
+      "G2L": "max_health_3",
       "G3L": "SE_G3L",
       "C1H": "lightning_resistance_0p5",
-      "W0H": "damage_reduction_rate_0p2",
-      "W1H": "ice_resistance_0p5",
+      "W0H": "max_mana_3",
+      "W1H": "dexterity_1",
       "W2H": "SE_W2H",
-      "W3H": "lightning_resistance_0p5",
-      "W4H": "max_health_5",
-      "MH": "max_mana_5",
-      "G1H": "max_mana_5",
-      "G2H": "max_mana_5",
+      "W3H": "intelligence_1",
+      "W4H": "strength_1",
+      "MH": "max_mana_3",
+      "G1H": "max_mana_3",
+      "G2H": "vitality_1",
       "G3H": "SE_G3L"
     }
   }

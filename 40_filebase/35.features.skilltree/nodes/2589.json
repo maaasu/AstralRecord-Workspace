@@ -2,20 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2589",
-  "name": "&dクリティカル",
-  "icon": "QUARTZ",
+  "name": "&d魔法ガード",
+  "icon": "ENCHANTED_GOLDEN_APPLE",
   "tags": [
     "status",
-    "offense"
+    "defense",
+    "astral"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "CRITICAL_RATE",
+      "status": "MAGIC_DEFENSE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 1
     }
   ],
   "unlockCondition": {

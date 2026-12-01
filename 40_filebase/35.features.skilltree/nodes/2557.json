@@ -2,21 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2557",
-  "name": "&bシールドブレイク",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&dエナジーリジェネ",
+  "icon": "BAMBOO",
   "tags": [
     "status",
-    "offense",
-    "shield"
+    "energy"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SHIELD_BREAK",
+      "status": "ENERGY_REGEN",
       "modifierType": "FLAT",
-      "value": 0.25
+      "value": 1
     }
   ],
   "unlockCondition": {

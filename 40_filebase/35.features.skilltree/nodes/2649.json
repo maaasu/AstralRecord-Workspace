@@ -2,19 +2,19 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2649",
-  "name": "&dエナジー",
-  "icon": "STRING",
+  "name": "&dミニライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
     "resource",
-    "energy"
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
       "value": 3
     }

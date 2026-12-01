@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2555",
-  "name": "&bシールドブレイク",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&dミニライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
-    "offense",
-    "shield"
+    "resource",
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SHIELD_BREAK",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 0.25
+      "value": 3
     }
   ],
   "unlockCondition": {

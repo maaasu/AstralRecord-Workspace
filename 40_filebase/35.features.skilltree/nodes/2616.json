@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2616",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&dミニライフ",
+  "icon": "RED_CANDLE",
   "tags": [
     "status",
     "resource",
-    "mana"
+    "health"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 3
     }
   ],
   "unlockCondition": {

@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2547",
-  "name": "&dノーマルダメージ",
+  "name": "&dライトノーマルダメージ",
   "icon": "STONE_SWORD",
   "tags": [
     "status",
@@ -16,7 +16,7 @@
       "type": "status",
       "status": "NORMAL_ATTACK_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 0.5
+      "value": 0.2
     }
   ],
   "unlockCondition": {

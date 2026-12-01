@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2628",
-  "name": "&dエナジーII",
-  "icon": "ENDER_PEARL",
+  "name": "&dミニマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
     "resource",
-    "energy"
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_ENERGY",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 3
     }
   ],
   "unlockCondition": {

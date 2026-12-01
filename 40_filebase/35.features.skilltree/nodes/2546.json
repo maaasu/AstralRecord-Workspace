@@ -21,7 +21,7 @@
     },
     {
       "type": "status",
-      "status": "ATTACK",
+      "status": "MELEE_ATTACK",
       "modifierType": "FLAT",
       "value": 1
     }

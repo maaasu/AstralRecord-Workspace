@@ -2,21 +2,22 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2559",
-  "name": "&dライフ",
-  "icon": "RED_CANDLE",
+  "name": "&dガード",
+  "icon": "OBSIDIAN",
   "tags": [
     "status",
-    "resource",
-    "health"
+    "defense",
+    "durability",
+    "stone"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_HEALTH",
+      "status": "DEFENSE",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 1
     }
   ],
   "unlockCondition": {

@@ -51,6 +51,7 @@ import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
 import io.github.maaasu.astralRecord.shared.gui.HeadTextureItemStackSupport;
 import io.github.maaasu.astralRecord.shared.interaction.PlayerInteractionRayTrace;
 import io.github.maaasu.astralRecord.shared.interaction.PlayerInteractionSnapshot;
+import io.github.maaasu.astralRecord.shared.masterdata.tag.MasterTagIds;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -2167,7 +2168,7 @@ public class SkillTreeService {
                 Integer presetClassLevel = classLevels.get(source);
                 int classBudget = presetClassLevel == null
                         ? earnedClassPoints(player, source)
-                        : earnedClassPoints(presetClassLevel);
+                        : earnedClassPoints(source, presetClassLevel);
                 if (spent > classBudget) {
                     return null;
                 }
@@ -2345,12 +2346,32 @@ public class SkillTreeService {
     /** 指定クラスの登録済み進行度に対する CP 獲得量を返します。未開放なら 0 です。 */
     private int earnedClassPoints(@NotNull AstPlayer astPlayer, @NotNull String classId) {
         var progress = astPlayer.findClassProgress(classId);
-        return progress == null ? 0 : earnedClassPoints(progress.getLevel());
+        return progress == null ? 0 : earnedClassPoints(progress.getClassId(), progress.getLevel());
     }
 
     /** 開放済みクラスのレベルに対する初期値込みの CP 獲得量を返します。 */
-    private int earnedClassPoints(int classLevel) {
-        return earnedPoints(classLevel, publishedConfig.initialClassPoints());
+    private int earnedClassPoints(@NotNull String classId, int classLevel) {
+        return (int) Math.min(Integer.MAX_VALUE, classLevelPoints(classId, classLevel)
+                + publishedConfig.initialClassPoints());
+    }
+
+    /**
+     * クラスのレベル上昇による CP 獲得量を返します。初期 CP は含みません。
+     *
+     * @param classId レベルが上がったクラスの ID
+     * @param previousLevel 更新前のクラスレベル
+     * @param updatedLevel 更新後のクラスレベル
+     * @return レベル上昇で獲得した CP
+     */
+    public static int classPointsGained(@NotNull String classId, int previousLevel, int updatedLevel) {
+        long gained = classLevelPoints(classId, updatedLevel) - classLevelPoints(classId, previousLevel);
+        return (int) Math.clamp(gained, 0L, Integer.MAX_VALUE);
+    }
+
+    /** クラスを開放した Lv.1 からのレベル上昇で獲得した CP を返します。 */
+    private static long classLevelPoints(@NotNull String classId, int classLevel) {
+        int pointsPerLevel = MasterTagIds.Theme.ADVENTURER.equalsIgnoreCase(classId.trim()) ? 2 : 1;
+        return levelsAboveInitial(classLevel) * pointsPerLevel;
     }
 
     /** アカウントの現在レベルと最高到達レベルに対する PP 獲得量を返します。 */
@@ -2366,8 +2387,12 @@ public class SkillTreeService {
 
     /** 初期値とレベルによる獲得量を合計し、ポイントの int 上限に収めます。 */
     private static int earnedPoints(int level, int initialPoints) {
-        long levelPoints = Math.max(0L, (long) level - 1);
-        return (int) Math.min(Integer.MAX_VALUE, levelPoints + initialPoints);
+        return (int) Math.min(Integer.MAX_VALUE, levelsAboveInitial(level) + initialPoints);
+    }
+
+    /** 初期レベルを超えたレベル数を返します。 */
+    private static long levelsAboveInitial(int level) {
+        return Math.max(0L, (long) level - 1);
     }
 
     private int spentClassPoints(@NotNull SkillTreePlayerState state, @NotNull String classId) {

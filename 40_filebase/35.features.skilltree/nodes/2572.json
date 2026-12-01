@@ -2,7 +2,7 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2572",
-  "name": "&dライフ",
+  "name": "&dミニライフ",
   "icon": "RED_CANDLE",
   "tags": [
     "status",
@@ -16,7 +16,7 @@
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 3
     }
   ],
   "unlockCondition": {

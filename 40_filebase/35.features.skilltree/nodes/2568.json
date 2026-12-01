@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2568",
-  "name": "&dマナ",
-  "icon": "LIGHT_BLUE_DYE",
+  "name": "&d魔法ガード",
+  "icon": "ENCHANTED_GOLDEN_APPLE",
   "tags": [
     "status",
-    "resource",
-    "mana"
+    "defense",
+    "astral"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "MAGIC_DEFENSE",
       "modifierType": "FLAT",
-      "value": 5
+      "value": 1
     }
   ],
   "unlockCondition": {

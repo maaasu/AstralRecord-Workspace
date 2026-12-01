@@ -2,21 +2,21 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2565",
-  "name": "&bシールドブレイク",
-  "icon": "PRISMARINE_CRYSTALS",
+  "name": "&dミニマナ",
+  "icon": "LIGHT_BLUE_DYE",
   "tags": [
     "status",
-    "offense",
-    "shield"
+    "resource",
+    "mana"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "SHIELD_BREAK",
+      "status": "MAX_MANA",
       "modifierType": "FLAT",
-      "value": 0.25
+      "value": 3
     }
   ],
   "unlockCondition": {

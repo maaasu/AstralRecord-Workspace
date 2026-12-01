@@ -2,19 +2,20 @@
   "$schema": "../schemas/node.v1.schema.json",
   "schemaVersion": 1,
   "nodeId": "2612",
-  "name": "&d魔法ガード",
-  "icon": "ENCHANTED_GOLDEN_APPLE",
+  "name": "&dアジリティ",
+  "icon": "FEATHER",
   "tags": [
     "status",
-    "defense",
-    "astral"
+    "primary",
+    "agility",
+    "wind"
   ],
   "pointType": "CP",
   "pointCost": 1,
   "effects": [
     {
       "type": "status",
-      "status": "MAGIC_DEFENSE",
+      "status": "AGILITY",
       "modifierType": "FLAT",
       "value": 1
     }

@@ -18,19 +18,19 @@
       "type": "status",
       "status": "SKILL_DAMAGE_INCREASE",
       "modifierType": "FLAT",
-      "value": 1.1
+      "value": 0.7
     },
     {
       "type": "status",
-      "status": "MAX_MANA",
+      "status": "MAGIC_DEFENSE_PENETRATION_RATE",
       "modifierType": "FLAT",
-      "value": 7
+      "value": 0.1
     },
     {
       "type": "status",
       "status": "MAX_HEALTH",
       "modifierType": "FLAT",
-      "value": -14
+      "value": -7
     }
   ],
   "unlockCondition": {
