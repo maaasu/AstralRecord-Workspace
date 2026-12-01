@@ -1,0 +1,17 @@
+# design:
+#   motif: "建築 / 地下墓所の射手の骨軸"
+#   progression: 5
+schemaVersion: 1
+id: 10a00421
+category: material
+name: "&fボーン・シャフト"
+icon: STICK
+customModelData: 230421
+rarity: COMMON
+maxStack: 64
+saleValue: 4
+lore:
+  - "&7ルイン・アーチャーの矢に使われていた、細長い骨の軸。"
+  - "&7防具職人でモス・メイルの交換に使える。"
+unTradeable: false
+unSellable: false

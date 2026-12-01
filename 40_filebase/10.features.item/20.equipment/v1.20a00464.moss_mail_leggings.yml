@@ -1,0 +1,99 @@
+# design:
+#   motif: "建築 / 苔むした地下墓所の防具"
+#   progression: 5
+schemaVersion: 1
+id: 20a00464
+category: equipment
+name: "&aモス・メイル レギンス"
+icon: LEATHER_LEGGINGS
+customModelData: 220464
+rarity: UNCOMMON
+maxStack: 1
+saleValue: 35
+appearance:
+  equipmentAsset: "astralrecord:moss_mail"
+lore:
+  - "&7膝とすねに骨板を重ね、苔の繊維で留めた脚防具。"
+  - "&7防具職人で交換できる。モルグラスからもまれに手に入る。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: LEGS
+  requiredLevel: 5
+  stats:
+    - status: DEFENSE
+      type: FLAT
+      value: 9
+      random: { offsetMin: -1, offsetMax: 1, step: 1 }
+    - status: MAX_ENERGY
+      type: FLAT
+      value: 8
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.85 }
+    - status: KNOCKBACK_RESISTANCE
+      type: FLAT
+      value: 3
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.90 }
+    - status: NONE_RESISTANCE
+      type: FLAT
+      value: 1
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.95 }
+    - status: FIRE_RESISTANCE
+      type: FLAT
+      value: 1
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.95 }
+    - status: ICE_RESISTANCE
+      type: FLAT
+      value: 1
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.95 }
+    - status: LIGHTNING_RESISTANCE
+      type: FLAT
+      value: 1
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.95 }
+  durability:
+    max: 105
+    consume: 1
+  enchant:
+    maxSlots: 3
+  enhance:
+    maxLevel: 10
+    levels:
+      - level: 1
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 1.00
+        failAction: NONE
+      - level: 2
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.75
+        failAction: NONE
+      - level: 3
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.75
+        failAction: NONE
+      - level: 4
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.75
+        failAction: NONE
+      - level: 5
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.50
+        failAction: NONE
+      - level: 6
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.50
+        failAction: NONE
+      - level: 7
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.35
+        failAction: NONE
+      - level: 8
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.35
+        failAction: NONE
+      - level: 9
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.20
+        failAction: NONE
+      - level: 10
+        statIncrease: [{ status: DEFENSE, type: FLAT, value: 1 }]
+        successRate: 0.05
+        failAction: NONE
