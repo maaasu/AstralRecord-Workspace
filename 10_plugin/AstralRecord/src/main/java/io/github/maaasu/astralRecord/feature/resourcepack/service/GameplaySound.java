@@ -6,7 +6,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** 通常攻撃・GUI・ダンジョンクリアのリソースパック音を、対応する接続へ送ります。 */
+/** 通常攻撃・GUI・ダンジョンクリア・レベルアップのリソースパック音を、対応する接続へ送ります。 */
 public final class GameplaySound {
     private static final String NAMESPACE = "astralrecord:";
     private static @Nullable ResourcePackService resourcePacks;
@@ -53,6 +53,21 @@ public final class GameplaySound {
             return false;
         }
         player.playSound(player.getLocation(), NAMESPACE + "dungeon.clear", SoundCategory.PLAYERS, 0.9F, 1.0F);
+        return true;
+    }
+
+    /**
+     * メインスレッドから、専用音に対応した接続へレベルアップ音を送ります。
+     *
+     * @param player 再生対象
+     * @param eventPath astralrecord 名前空間のイベントパス
+     * @return 専用音を送信した場合は true
+     */
+    public static boolean tryPlayLevelUp(@NotNull Player player, @NotNull String eventPath) {
+        if (resourcePacks == null || !resourcePacks.hasLevelUpSounds(player)) {
+            return false;
+        }
+        player.playSound(player.getLocation(), NAMESPACE + eventPath, SoundCategory.PLAYERS, 0.85F, 1.0F);
         return true;
     }
 }

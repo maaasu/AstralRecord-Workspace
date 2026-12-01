@@ -34,6 +34,11 @@ final class GeyserPackCapabilities {
         return supports(playerId, "hasDungeonClearSound");
     }
 
+    /** 統合版接続でレベルアップ専用音を使えるか照会します。 */
+    static boolean hasLevelUpSounds(UUID playerId) {
+        return supports(playerId, "hasLevelUpSounds");
+    }
+
     /** @return 拡張が専用効果音の対応を確認した場合true */
     static boolean hasGameplaySounds(UUID playerId) {
         return supports(playerId, "hasGameplaySounds");

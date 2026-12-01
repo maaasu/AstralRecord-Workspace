@@ -1604,6 +1604,22 @@ public final class SharedParticleDefinitions {
     /** マナヴェールのMP再生を示す上昇光。 */
     public static final SharedParticleDefinition WIZARD_MANA_VEIL_RECOVERY =
         new SharedParticleDefinition("wizard_mana_veil_recovery", Particle.END_ROD, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+    public static final SharedParticleDefinition LEVEL_UP_GOLD =
+        levelUpDust("level_up_gold", Color.fromRGB(255, 211, 110), 1.10F);
+    public static final SharedParticleDefinition LEVEL_UP_AMBER =
+        levelUpDust("level_up_amber", Color.fromRGB(243, 151, 46), 0.78F);
+    public static final SharedParticleDefinition LEVEL_UP_BLUE =
+        levelUpDust("level_up_blue", Color.fromRGB(90, 156, 248), 0.78F);
+    public static final SharedParticleDefinition LEVEL_UP_AQUA =
+        levelUpDust("level_up_aqua", Color.fromRGB(137, 225, 255), 0.65F);
+    public static final SharedParticleDefinition LEVEL_UP_VIOLET =
+        levelUpDust("level_up_violet", Color.fromRGB(205, 154, 255), 0.75F);
+    /** レベルアップの輪郭を、地点ごとに1粒の色付きダストで描きます。 */
+    private static SharedParticleDefinition levelUpDust(String id, Color color, float size) {
+        return new SharedParticleDefinition(id, Particle.DUST, 1, 0, 0, 0, 0,
+            new Particle.DustOptions(color, size));
+    }
+
     public static final SharedParticleDefinition CLASS_LEVEL_UP_DUST =
         new SharedParticleDefinition(
             "class_level_up_dust",

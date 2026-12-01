@@ -60,6 +60,7 @@ public class ResourcePackService {
     private final Set<UUID> readyBedrockSkillEffects = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockChallengeCountdown = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockDungeonClearSound = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> readyBedrockLevelUpSounds = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaque = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaqueTiming = ConcurrentHashMap.newKeySet();
     private final Set<UUID> readyBedrockCombatRewardPlaqueWidth = ConcurrentHashMap.newKeySet();
@@ -857,6 +858,27 @@ public class ResourcePackService {
     }
 
     /**
+     * プレイヤーの現在の接続で、レベルアップ専用音を使用できるか判定します。
+     *
+     * @param player 接続を確認するプレイヤー
+     * @return 対応する Java 版パックの適用、または統合版の専用音対応を確認済みなら true
+     */
+    public boolean hasLevelUpSounds(Player player) {
+        UUID viewer = player.getUniqueId();
+        var pack = appliedJavaPack(viewer);
+        return readyBedrockLevelUpSounds.contains(viewer) || (pack != null && pack.levelUpSounds());
+    }
+
+    /**
+     * プロキシが通知した統合版セッションのレベルアップ音対応を記録します。
+     *
+     * @param player 現在のバックエンドに接続中のプレイヤー
+     */
+    public void markBedrockLevelUpSoundsReady(Player player) {
+        if (player.isOnline()) readyBedrockLevelUpSounds.add(player.getUniqueId());
+    }
+
+    /**
      * 受付モデル対応の管理Javaパックが現在の接続で適用済みか確認します。
      * @param playerId 閲覧者のUUID
      * @return 受付モデル対応を宣言したパックの適用が成功済みならtrue
@@ -937,6 +959,7 @@ public class ResourcePackService {
         readyBedrockGameplaySounds.remove(playerId);
         readyBedrockChallengeCountdown.remove(playerId);
         readyBedrockDungeonClearSound.remove(playerId);
+        readyBedrockLevelUpSounds.remove(playerId);
         readyBedrockSeleneaPresentation.remove(playerId);
         readyBedrockArchmagePhoenixPresentation.remove(playerId);
         readyBedrockNyxeronPresentation.remove(playerId);

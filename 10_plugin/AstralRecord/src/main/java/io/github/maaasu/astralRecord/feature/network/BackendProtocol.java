@@ -24,6 +24,7 @@ final class BackendProtocol {
     private static final String PREPARE_CONNECT = "prepare_connect";
     private static final byte[] CHALLENGE_COUNTDOWN_READY = emptyNotification("challenge_countdown_v1_ready");
     private static final byte[] DUNGEON_CLEAR_SOUND_READY = emptyNotification("dungeon_clear_sound_v1_ready");
+    private static final byte[] LEVEL_UP_SOUNDS_READY = emptyNotification("level_up_sounds_v1_ready");
     private static final byte[] GAMEPLAY_SOUNDS_READY = emptyNotification("gameplay_sounds_ready");
     private static final byte[] VERIFIED_ITEM_TOOLTIPS_READY =
         emptyNotification("item_tooltips_v1_verified_ready");
@@ -53,6 +54,11 @@ final class BackendProtocol {
     /** ダンジョンクリア音を収録した統合版パックの対応通知を判定します。 */
     static boolean isDungeonClearSoundReady(byte[] payload) {
         return Arrays.equals(DUNGEON_CLEAR_SOUND_READY, payload);
+    }
+
+    /** レベルアップ専用音の対応通知か判定します。 */
+    static boolean isLevelUpSoundsReady(byte[] payload) {
+        return Arrays.equals(LEVEL_UP_SOUNDS_READY, payload);
     }
 
     /** 専用効果音の対応通知を判定します。 */

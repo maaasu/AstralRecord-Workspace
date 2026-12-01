@@ -500,6 +500,9 @@ public final class AstralRecordProxyPlugin {
                     if (GeyserPackCapabilities.hasDungeonClearSound(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.dungeonClearSoundReady());
                     }
+                    if (GeyserPackCapabilities.hasLevelUpSounds(update.playerId())) {
+                        connection.sendPluginMessage(CHANNEL, BackendProtocol.levelUpSoundsReady());
+                    }
                     if (GeyserPackCapabilities.hasGameplaySounds(update.playerId())) {
                         connection.sendPluginMessage(CHANNEL, BackendProtocol.gameplaySoundsReady());
                     }
