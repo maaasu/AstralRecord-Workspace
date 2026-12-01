@@ -850,16 +850,17 @@ public final class SkillActionRingService {
 
     /**
      * 戦闘検証プリセットへの切り替え時に、以前の選択を解除します。
-     * Java 版は次の右クリックで第1枠を発動するよう予約します。
+     * Java 版で第1枠が設定されている場合は、次の右クリックで発動するよう予約します。
      *
      * @param astPlayer 対象プレイヤー
+     * @param hasFirstSlot 第1枠にスキルが設定されている場合は true
      */
-    public void prepareProgressionPresetSelection(@NotNull AstPlayer astPlayer) {
+    public void prepareProgressionPresetSelection(@NotNull AstPlayer astPlayer, boolean hasFirstSlot) {
         Player player = astPlayer.getBukkit();
         close(player);
         if (astPlayer.isBedrock()) {
             forgetBedrockHotbar(player);
-        } else {
+        } else if (hasFirstSlot) {
             progressionPresetSelections.add(player.getUniqueId());
         }
     }

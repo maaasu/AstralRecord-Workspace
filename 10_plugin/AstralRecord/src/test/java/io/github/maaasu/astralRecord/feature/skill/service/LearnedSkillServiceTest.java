@@ -40,6 +40,39 @@ import static org.mockito.Mockito.when;
 
 class LearnedSkillServiceTest {
 
+    @Test
+    void progressionPresetWithoutConfigurationReusesUpgradedSkillAndItsSigils() {
+        UUID accountId = UUID.randomUUID();
+        var attachment = sigil("70a00001", "power", 0);
+        var existing = learned(accountId, 3, 4, List.of(attachment));
+        var service = service(accountId, mock(InventoryService.class), mock(LearnedSkillRepository.class),
+            List.of(existing));
+
+        String first = service.ensureProgressionPresetSkill(accountId, existing.getSkillId(), 1, List.of(), false);
+        String second = service.ensureProgressionPresetSkill(accountId, existing.getSkillId(), 1, List.of(), false);
+
+        assertEquals(existing.getLearnedSkillId().toString(), first);
+        assertEquals(first, second);
+        assertEquals(List.of(existing), service.getLearnedSkills(accountId));
+        assertNull(service.snapshotPlayerState(accountId));
+    }
+
+    @Test
+    void progressionPresetCreatesEachRequestedConfigurationOnlyOnce() {
+        UUID accountId = UUID.randomUUID();
+        var service = service(accountId, mock(InventoryService.class), mock(LearnedSkillRepository.class), List.of());
+        String skillId = "test_skill";
+        String base = service.ensureProgressionPresetSkill(accountId, skillId, 1, List.of(), false);
+        assertEquals(base, service.ensureProgressionPresetSkill(accountId, skillId, 1, List.of(), false));
+
+        var sigils = List.of(new LearnedSkillService.ProgressionPresetSigil("test_sigil", "power", 0));
+        String configured = service.ensureProgressionPresetSkill(accountId, skillId, 3, sigils, true);
+        assertEquals(configured, service.ensureProgressionPresetSkill(accountId, skillId, 3, sigils, true));
+        assertEquals(2, service.getLearnedSkills(accountId).size());
+        assertEquals(3, service.findInstance(accountId, configured).getLevel());
+        assertEquals("test_sigil", service.findInstance(accountId, configured).getSigils().getFirst().getSigilId());
+    }
+
     /**
      * 素材不要の習得はAPIを呼ばずローカルキャッシュへ個体を追加し、player-state保存を予約する。
      */

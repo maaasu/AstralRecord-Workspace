@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from 'react'
-import { accountPermittedSkillIds, accountSigilSlots, setAccountCompletedGuide, setAccountNode, setAccountNodes, setAccountSigil, setAccountSkill, type AccountSkillList } from '../data/progressionAccount'
+import { accountPermittedSkillIds, accountSigilSlots, convertAccountLearnedSkills, setAccountCompletedGuide, setAccountLearnedSkill, setAccountNode, setAccountNodes, setAccountSigil, setAccountSkill, type AccountSkillList, type AccountSkillTarget } from '../data/progressionAccount'
 import type { JsonValue } from '../types/editor'
-import type { DesignCheckpoint, DesignField, DesignItem, DesignPreset, ProgressionDesignCatalog } from '../types/progressionDesign'
+import type { DesignCheckpoint, DesignField, DesignLearnedSkill, DesignPreset, ProgressionDesignCatalog } from '../types/progressionDesign'
+import { stripMinecraftFormatting } from '../utils/minecraft'
 import { MinecraftIcon } from './MinecraftIcon'
 import { MinecraftText } from './MinecraftText'
 import { MasterEntityPicker, type MasterEntityPickerChoice } from './MasterEntityPicker'
 import { ProgressionSkillTreePicker } from './ProgressionSkillTreePicker'
 
-type PickTarget = { kind: 'skill'; list: AccountSkillList; slot: number } | { kind: 'sigil'; list: AccountSkillList; slot: number; sigilSlot: number } | { kind: 'guide' }
+type PickTarget = { kind: 'skill'; list: AccountSkillList; slot: number }
+  | { kind: 'sigil'; target: AccountSkillTarget; sigilSlot: number }
+  | { kind: 'learned' } | { kind: 'guide' }
 
 interface Props {
   catalog: ProgressionDesignCatalog
@@ -36,15 +39,23 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
   const nodes = checkpoint.nodes ?? []
   const classMax = catalog.classes.find(entry => entry.id === preset.classId)?.maxLevel
   const permittedSkills = accountPermittedSkillIds(catalog, preset, checkpoint)
+  const learnedSkills = checkpoint.learnedSkills
+  const learnedById = new Map((learnedSkills ?? []).map(entry => [entry.skillId, entry]))
+  const skillsInSlots = new Set([...(checkpoint.skills ?? []), ...(checkpoint.passives ?? [])].map(entry => entry.skillId))
+  const getSkill = (target: AccountSkillTarget) => target.list === 'learnedSkills'
+    ? learnedById.get(target.skillId) : (checkpoint[target.list] ?? []).find(entry => entry.slot === target.slot)
 
-  const choices: MasterEntityPickerChoice[] = picker?.kind === 'skill' ? (catalog.skills ?? []).filter(skill => skill.passive === (picker.list === 'passives')).map(skill => ({
-    ...skill, category: skill.passive ? 'パッシブ' : 'アクティブ',
-    description: `必要プレイヤーLv.${skill.requiredLevel} · 最大スキルLv.${skill.maxLevel}`,
-    disabledReason: permittedSkills && !permittedSkills.has(skill.id) ? 'この職業・習得ノード・スキルブックでは使用できません。対応するノードか本を先に設定してください'
-      : skill.requiredLevel > checkpoint.level ? `この段階のLv.${checkpoint.level}では習得できません`
-      : (checkpoint[picker.list] ?? []).some(entry => entry.slot !== picker.slot && entry.skillId === skill.id) ? '別の枠に設定済みです' : undefined,
-  })) : picker?.kind === 'sigil' ? (() => {
-    const assignment = (checkpoint[picker.list] ?? []).find(entry => entry.slot === picker.slot)
+  const choices: MasterEntityPickerChoice[] = picker?.kind === 'skill' || picker?.kind === 'learned' ? (catalog.skills ?? []).filter(skill =>
+    picker.kind === 'learned' ? !learnedById.has(skill.id)
+      : skill.passive === (picker.list === 'passives') && (!learnedSkills || (learnedById.has(skill.id) && (!skill.passive || skill.bindRequired))))
+    .map(skill => ({
+      ...skill, category: skill.passive ? 'パッシブ' : 'アクティブ',
+      description: `必要プレイヤーLv.${skill.requiredLevel} · 最大スキルLv.${skill.maxLevel}`,
+      disabledReason: skill.requiredLevel > checkpoint.level ? `この段階のLv.${checkpoint.level}では習得できません`
+        : picker.kind === 'skill' && permittedSkills && !permittedSkills.has(skill.id) ? 'この職業・習得ノード・スキルブックでは使用できません。対応するノードか本を先に設定してください'
+        : picker.kind === 'skill' && (checkpoint[picker.list] ?? []).some(entry => entry.slot !== picker.slot && entry.skillId === skill.id) ? '別の枠に設定済みです' : undefined,
+    })) : picker?.kind === 'sigil' ? (() => {
+    const assignment = getSkill(picker.target)
     const skill = assignment && skillsById.get(assignment.skillId)
     return catalog.items.filter(item => item.category === 'sigil' && skill?.allowedSigilIds.includes(item.id)).map(item => ({
       ...item, category: 'シジル', disabledReason: assignment?.sigils.some(entry => {
@@ -55,22 +66,56 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
     }))
   })() : picker?.kind === 'guide' ? availableGuides : []
   const pickerValue = picker?.kind === 'skill' ? (checkpoint[picker.list] ?? []).find(entry => entry.slot === picker.slot)?.skillId
-    : picker?.kind === 'sigil' ? (checkpoint[picker.list] ?? []).find(entry => entry.slot === picker.slot)?.sigils.find(entry => entry.slot === picker.sigilSlot)?.itemId : undefined
+    : picker?.kind === 'sigil' ? getSkill(picker.target)?.sigils.find(entry => entry.slot === picker.sigilSlot)?.itemId : undefined
   const pickerTitle = picker?.kind === 'skill' ? `${skillLabel(picker.list)} ${picker.slot}番枠のスキル`
-    : picker?.kind === 'guide' ? '達成済みガイドを選択' : `シジル ${picker?.sigilSlot}番枠を選択`
+    : picker?.kind === 'guide' ? '達成済みガイドを選択'
+    : picker?.kind === 'learned' ? '習得済みスキルを追加' : `シジル ${picker?.sigilSlot}番枠を選択`
   const select = async (id: string) => {
     if (!picker || disabled) return
     const target = picker
     const success = await edit(preset.path, content => {
       switch (target.kind) {
         case 'skill': return setAccountSkill(content, checkpoint, target.list, target.slot, id)
-        case 'sigil': return setAccountSigil(content, checkpoint, target.list, target.slot, target.sigilSlot, id)
+        case 'learned': return setAccountLearnedSkill(content, checkpoint, id, true)
+        case 'sigil': return setAccountSigil(content, checkpoint, target.target, target.sigilSlot, id)
         case 'guide': return setAccountCompletedGuide(content, checkpoint, id, true)
       }
     })
     if (success) setPicker(null)
   }
   const remove = (transform: (content: JsonValue) => JsonValue) => { void edit(preset.path, transform) }
+
+  const skillConfiguration = (entry: DesignLearnedSkill, target: AccountSkillTarget, label: string) => {
+    const skill = skillsById.get(entry.skillId)
+    const bindFree = skill?.passive === true && !skill.bindRequired
+    const unlocked = bindFree ? 0 : Math.max(0, ...(skill?.sigilSlotsByLevel ?? []).filter(row => row.level <= entry.skillLevel).map(row => row.slots))
+    const visibleSigils = accountSigilSlots(unlocked, entry.sigils.map(sigil => sigil.slot))
+    return <>
+      {renderNumber({ path: preset.path, pointer: `${entry.pointer}/skillLevel`, value: entry.skillLevel }, `スキルLv.（${label}）`, bindFree ? 1 : skill?.maxLevel)}
+      {bindFree && <p className="design-caption">バインド不要のパッシブはスキルLv.1固定で、シジルは装着できません。</p>}
+      {visibleSigils.limited && <p className="design-caption">解放枠は先頭24枠まで表示します。設定済みの枠はすべて表示しています。</p>}
+      {visibleSigils.slots.length > 0 && <div className="design-account-sigils" role="group" aria-label={`${label}のシジル`}>
+        {visibleSigils.slots.map(sigilSlot => {
+          const assigned = entry.sigils.find(sigil => sigil.slot === sigilSlot)
+          const item = assigned && itemsById.get(assigned.itemId)
+          return <div className="design-account-sigil" key={sigilSlot}>
+            <span>シジル {sigilSlot}</span>
+            <span className="design-account-identity">{item && <MinecraftIcon icon={item.icon} customModelData={item.customModelData} iconTexture={item.iconTexture} />}{item ? <MinecraftText value={item.name} /> : assigned?.itemId ?? '未設定'}</span>
+            <button className="text-button" disabled={disabled || sigilSlot < 1 || sigilSlot > unlocked} onClick={() => setPicker({ kind: 'sigil', target, sigilSlot })}>{assigned ? '変更' : '設定'}</button>
+            {assigned && <button className="text-button" disabled={disabled} onClick={() => onExploreItem(assigned.itemId)}>入手経路</button>}
+            {assigned && <button className="text-button" disabled={disabled} onClick={() => remove(content => setAccountSigil(content, checkpoint, target, sigilSlot, null))}>外す</button>}
+          </div>
+        })}
+      </div>}
+    </>
+  }
+
+  const switchToLearnedSkills = () => {
+    const bindFreeSkillIds = (catalog.skills ?? []).filter(skill => skill.passive && !skill.bindRequired
+      && (permittedSkills?.has(skill.id) || skillsInSlots.has(skill.id)) && skill.requiredLevel <= checkpoint.level)
+      .map(skill => skill.id)
+    remove(content => convertAccountLearnedSkills(content, checkpoint, bindFreeSkillIds))
+  }
 
   const skillGroup = (list: AccountSkillList) => {
     const assignments = [...(checkpoint[list] ?? [])].sort((a, b) => a.slot - b.slot)
@@ -81,22 +126,15 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
       <div className="design-account-skills">{assignments.map(entry => {
         const skill = skillsById.get(entry.skillId)
         const validSlot = Number.isInteger(entry.slot) && entry.slot >= 1 && entry.slot <= max
-        const bindFree = skill?.passive === true && !skill.bindRequired
-        const unlocked = bindFree ? 0 : Math.max(0, ...(skill?.sigilSlotsByLevel ?? []).filter(row => row.level <= entry.skillLevel).map(row => row.slots))
-        const visibleSigils = accountSigilSlots(unlocked, entry.sigils.map(sigil => sigil.slot))
+        const configured = learnedSkills ? learnedById.get(entry.skillId) : entry
         return <article className="design-account-skill" key={entry.slot} aria-label={`${skillLabel(list)} ${entry.slot}番枠`}>
-          <div className="design-account-skill-main"><span className="design-account-slot">{entry.slot}</span><MinecraftIcon icon={skill?.icon ?? null} customModelData={skill?.customModelData} iconTexture={skill?.iconTexture} /><div><strong>{skill ? <MinecraftText value={skill.name} /> : entry.skillId}</strong><small>スキルLv.{entry.skillLevel}{skill && ` / ${skill.maxLevel}`}</small></div></div>
-          <div className="design-account-actions"><button className="button compact" disabled={disabled || !validSlot} onClick={() => setPicker({ kind: 'skill', list, slot: entry.slot })}>変更</button>{!(list === 'skills' && entry.slot === 1) && <button className="text-button" disabled={disabled} onClick={() => remove(content => setAccountSkill(content, checkpoint, list, entry.slot, null))}>外す</button>}</div>
+          <div className="design-account-skill-main"><span className="design-account-slot">{entry.slot}</span><MinecraftIcon icon={skill?.icon ?? null} customModelData={skill?.customModelData} iconTexture={skill?.iconTexture} /><div><strong>{skill ? <MinecraftText value={skill.name} /> : entry.skillId}</strong>{configured && <small>スキルLv.{configured.skillLevel}{skill && ` / ${skill.maxLevel}`}</small>}</div></div>
+          <div className="design-account-actions"><button className="button compact" disabled={disabled || !validSlot} onClick={() => setPicker({ kind: 'skill', list, slot: entry.slot })}>変更</button><button className="text-button" disabled={disabled} onClick={() => remove(content => setAccountSkill(content, checkpoint, list, entry.slot, null))}>外す</button></div>
           {!validSlot && <p role="alert" className="design-caption">この枠番号は無効です。外してから有効な枠に設定してください。</p>}
-          {renderNumber({ path: preset.path, pointer: `${entry.pointer}/skillLevel`, value: entry.skillLevel }, `スキルLv.（${skillLabel(list)}${entry.slot}番枠）`, skill?.passive && !skill.bindRequired ? 1 : skill?.maxLevel)}
+          {!learnedSkills && skillConfiguration(entry, { list, slot: entry.slot }, `${skillLabel(list)} ${entry.slot}番枠`)}
+          {!configured && <p role="alert" className="design-caption">同じレベル段階の習得済みスキルに追加してください。</p>}
+          {learnedSkills && skill?.passive && !skill.bindRequired && <p role="alert" className="design-caption">バインド不要のパッシブは、習得済みスキルに設定するだけで有効になります。この枠から外してください。</p>}
           {permittedSkills && !permittedSkills.has(entry.skillId) && <p role="alert" className="design-caption">このスキルは現在の職業・習得ノード・スキルブックでは使用できません。対応するノード・本かスキルを設定してください。</p>}
-          {bindFree && <p className="design-caption">バインド不要のパッシブはスキルLv.1固定で、シジルは装着できません。</p>}
-          {visibleSigils.limited && <p className="design-caption">解放枠は先頭24枠まで表示します。設定済みの枠はすべて表示しています。</p>}
-          {visibleSigils.slots.length > 0 && <div className="design-account-sigils" role="group" aria-label={`${skillLabel(list)} ${entry.slot}番枠のシジル`}>{visibleSigils.slots.map(sigilSlot => {
-            const assigned = entry.sigils.find(sigil => sigil.slot === sigilSlot)
-            const item: DesignItem | undefined = assigned && itemsById.get(assigned.itemId)
-            return <div className="design-account-sigil" key={sigilSlot}><span>シジル {sigilSlot}</span><span className="design-account-identity">{item && <MinecraftIcon icon={item.icon} customModelData={item.customModelData} iconTexture={item.iconTexture} />}{item ? <MinecraftText value={item.name} /> : assigned?.itemId ?? '未設定'}</span><button className="text-button" disabled={disabled || sigilSlot < 1 || sigilSlot > unlocked} onClick={() => setPicker({ kind: 'sigil', list, slot: entry.slot, sigilSlot })}>{assigned ? '変更' : '設定'}</button>{assigned && <button className="text-button" disabled={disabled} onClick={() => onExploreItem(assigned.itemId)}>入手経路</button>}{assigned && <button className="text-button" disabled={disabled} onClick={() => remove(content => setAccountSigil(content, checkpoint, list, entry.slot, sigilSlot, null))}>外す</button>}</div>
-          })}</div>}
         </article>
       })}</div>
       {vacantSlots.length > 0 && <div className="design-account-add-slots">{vacantSlots.map(slot => <button className="button compact" key={slot} disabled={disabled} onClick={() => setPicker({ kind: 'skill', list, slot })}>＋ {skillLabel(list)} {slot}番枠</button>)}</div>}
@@ -125,8 +163,29 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
         <button className="button compact" disabled={disabled} onClick={() => setTreeOpen(true)}>スキルツリーで選択</button>
         <p className="design-caption">ノードの接続・ポイント予算はゲーム適用時にも確認してください。</p>
       </section>
+      <section className="design-account-group" aria-label="習得済みスキル">
+        <div className="design-account-heading"><h3>習得済みスキル</h3>{learnedSkills && <span>{learnedSkills.length}件</span>}</div>
+        {learnedSkills ? <>
+          <p className="design-caption">スキルレベルとシジルを設定します。スロットにはこの進行段階と職業で使うスキルを選びます。</p>
+          <div className="design-account-skills">{learnedSkills.map(entry => {
+            const skill = skillsById.get(entry.skillId)
+            const name = skill?.name ?? entry.skillId
+            const assigned = skillsInSlots.has(entry.skillId)
+            return <article className="design-account-skill" key={entry.pointer}>
+              <div className="design-account-skill-main"><MinecraftIcon icon={skill?.icon ?? null} customModelData={skill?.customModelData} iconTexture={skill?.iconTexture} /><strong><MinecraftText value={name} /></strong></div>
+              <button className="text-button" disabled={disabled || assigned} onClick={() => remove(content => setAccountLearnedSkill(content, checkpoint, entry.skillId, false))}>習得から外す</button>
+              {assigned && <p className="design-caption">先に設定中の枠から外してください。</p>}
+              {skillConfiguration(entry, { list: 'learnedSkills', skillId: entry.skillId }, stripMinecraftFormatting(name))}
+            </article>
+          })}</div>
+          <button className="button compact" disabled={disabled} onClick={() => setPicker({ kind: 'learned' })}>＋ スキルを追加</button>
+        </> : <>
+          <p className="design-caption">以前の形式ではスロット設定から習得済みスキルを読み取ります。切り替えると、習得済みスキルとスロットを個別に設定できます。</p>
+          <button className="button compact" disabled={disabled} onClick={switchToLearnedSkills}>習得済みスキルを個別に設定</button>
+        </>}
+      </section>
       <div className="design-account-skill-groups">{skillGroup('skills')}{skillGroup('passives')}</div>
-      <p className="design-caption">スキルを変更すると、その枠のスキルレベルは1になり、装着シジルは解除されます。</p>
+      {!learnedSkills && <p className="design-caption">スキルを変更すると、その枠のスキルレベルは1になり、装着シジルは解除されます。</p>}
     </div>
     {picker && <MasterEntityPicker title={pickerTitle} choices={choices} value={pickerValue} loading={disabled} onSelect={id => { void select(id) }} onClose={() => { if (!disabled) setPicker(null) }} />}
     {treeOpen && <ProgressionSkillTreePicker key={`${preset.path}:${preset.classId}:${checkpoint.pointer}:${checkpoint.level}:${checkpoint.classLevel}`} context={{ classId: preset.classId, playerLevel: checkpoint.level, classLevel: checkpoint.classLevel }} values={nodes} disabled={disabled}

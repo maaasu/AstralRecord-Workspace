@@ -70,4 +70,29 @@ describe('account progression safety', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: /選択できない候補も表示/ }))
     expect(within(dialog).getByRole('button', { name: /流星魔術/ })).toBeDisabled()
   })
+
+  it('keeps an inherited skill available to learn and restricts slots to suitable learned skills', async () => {
+    const edit = show(catalog, { ...checkpoint, learnedSkills: [{ ...checkpoint.skills![0], skillLevel: 3, pointer: '/levels/0/learnedSkills/0' }] })
+    const learned = screen.getByRole('region', { name: '習得済みスキル' })
+    expect(within(learned).getByText('剣撃')).toBeVisible()
+    const firstSlot = screen.getByRole('article', { name: 'アクションリング 1番枠' })
+    expect(within(firstSlot).getByText('スキルLv.3 / 5')).toBeVisible()
+    fireEvent.click(within(firstSlot).getByRole('button', { name: '変更' }))
+    const slots = within(screen.getByRole('dialog', { name: 'アクションリング 1番枠のスキル' }))
+    expect(slots.getByRole('button', { name: /剣撃/ })).toBeEnabled()
+    expect(slots.queryByRole('button', { name: /ノードの技/ })).not.toBeInTheDocument()
+    fireEvent.click(slots.getByRole('button', { name: 'キャンセル' }))
+
+    fireEvent.click(within(learned).getByRole('button', { name: '＋ スキルを追加' }))
+    const learnedPicker = within(screen.getByRole('dialog', { name: '習得済みスキルを追加' }))
+    expect(learnedPicker.getByRole('button', { name: /流星魔術/ })).toBeEnabled()
+    fireEvent.click(learnedPicker.getByRole('button', { name: /流星魔術/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const original = { levels: [{ level: 10, learnedSkills: [{ skill: 'skill:slash', skillLevel: 3 }], skills: [{ slot: 1, skill: 'skill:slash' }] }] }
+    const added = edit.mock.calls[0][1](original)
+    fireEvent.click(within(firstSlot).getByRole('button', { name: '外す' }))
+    expect(edit.mock.calls[1][1](added)).toEqual({ levels: [{ level: 10, learnedSkills: [
+      { skill: 'skill:slash', skillLevel: 3 }, { skill: 'skill:meteor' },
+    ], skills: [] }] })
+  })
 })

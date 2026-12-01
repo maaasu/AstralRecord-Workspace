@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -61,7 +62,7 @@ class ProgressionPresetInventoryTest {
         assertEquals(1L, bag.get(4).getQuantity());
         assertEquals(fixture.egg.getInstanceId(), bag.get(5).getInstanceId());
         assertEquals(fixture.pet.getInstanceId(), bag.get(6).getInstanceId());
-        assertEquals(1, fixture.state.getSelectedHotbarSlot());
+        assertNull(fixture.state.getSelectedHotbarSlot());
         assertTrue(fixture.state.snapshotLoadouts(InventoryProfile.GAME).getFirst().getSlots().isEmpty());
         assertEquals(List.of(fixture.gold), fixture.state.snapshotEntries(fixture.currency));
         assertEquals(List.of(fixture.stored), fixture.state.snapshotEntries(fixture.storage));

@@ -5,10 +5,13 @@ import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Che
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Enchant;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Equipment;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Holding;
+import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.LearnedSkill;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.Sigil;
 import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.SkillBinding;
+import io.github.maaasu.astralRecord.feature.account.model.ProgressionPreset.SkillConfiguration;
 import io.github.maaasu.astralRecord.feature.skill.model.SkillBindPreset;
 import io.github.maaasu.astralRecord.infrastructure.api.RuntimeFilebaseSnapshot;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -26,6 +29,7 @@ public final class ProgressionPresetRepository {
     private static final Pattern ID = Pattern.compile("[a-z0-9]+(?:_[a-z0-9]+)*");
     private static final Pattern ENCHANT_VALUE = Pattern.compile("-?(0|[1-9][0-9]{0,11})([.][0-9]{1,4})?");
     private static final BigDecimal MAX_ENCHANT_VALUE = new BigDecimal("100000000000");
+    private static final Set<String> SKILL_CONFIGURATION_FIELDS = Set.of("skillLevel", "sigils");
     private static final Set<String> EQUIPMENT_SLOTS = Set.of(
         "MAIN_HAND", "OFF_HAND", "HEAD", "CHEST", "LEGS", "FEET", "SKILLBOOK",
         "AMULET", "TALISMAN_1", "TALISMAN_2", "CHARM_1", "CHARM_2", "CHARM_3",
@@ -86,7 +90,7 @@ public final class ProgressionPresetRepository {
 
     private static Checkpoint parseCheckpoint(Map<?, ?> row) {
         fields(row, Set.of("level", "classLevel", "nodes", "equipment", "skills"),
-            Set.of("passives", "hotbar", "inventory", "completedGuideIds"));
+            Set.of("learnedSkills", "passives", "hotbar", "inventory", "completedGuideIds"));
         int level = number(row.get("level"), "level");
         int classLevel = number(row.get("classLevel"), "classLevel");
         List<Integer> nodes = list(row.get("nodes"), "nodes").stream().map(value -> number(value, "nodes")).toList();
@@ -105,16 +109,21 @@ public final class ProgressionPresetRepository {
             equipment.add(new Equipment(slot, reference(entry, "item"), enhanceLevel, enchants));
         }
         require(equipmentSlots.contains("MAIN_HAND"), "MAIN_HAND equipment is required");
-        List<SkillBinding> skills = bindings(row.get("skills"), "skills", SkillBindPreset.ACTION_RING_SLOT_COUNT);
-        require(skills.stream().anyMatch(binding -> binding.slot() == 1), "skills must assign slot 1");
+        Set<String> learnedReferences = row.containsKey("learnedSkills") ? new HashSet<>() : null;
+        List<LearnedSkill> learnedSkills = learnedReferences == null
+            ? null : learnedSkills(row.get("learnedSkills"), learnedReferences);
+        List<SkillBinding> skills = bindings(row.get("skills"), "skills", SkillBindPreset.ACTION_RING_SLOT_COUNT,
+            learnedReferences);
         List<SkillBinding> passives = row.containsKey("passives")
-            ? bindings(row.get("passives"), "passives", SkillBindPreset.PASSIVE_SLOT_COUNT) : List.of();
+            ? bindings(row.get("passives"), "passives", SkillBindPreset.PASSIVE_SLOT_COUNT, learnedReferences)
+            : List.of();
         List<Holding> hotbar = row.containsKey("hotbar") ? holdings(row.get("hotbar"), "hotbar", true) : List.of();
         List<Holding> inventory = row.containsKey("inventory")
             ? holdings(row.get("inventory"), "inventory", false) : List.of();
         List<String> completedGuideIds = row.containsKey("completedGuideIds")
             ? completedGuideIds(row.get("completedGuideIds")) : List.of();
-        return new Checkpoint(level, classLevel, nodes, equipment, skills, passives, hotbar, inventory, completedGuideIds);
+        return new Checkpoint(level, classLevel, nodes, equipment, learnedSkills, skills, passives, hotbar, inventory,
+            completedGuideIds);
     }
 
     private static List<String> completedGuideIds(Object value) {
@@ -170,23 +179,45 @@ public final class ProgressionPresetRepository {
         return result;
     }
 
-    private static List<SkillBinding> bindings(Object value, String key, int max) {
+    /** 習得する個体を読み込み、スキル参照の重複を拒否します。 */
+    private static List<LearnedSkill> learnedSkills(Object value, Set<String> references) {
+        List<LearnedSkill> result = new ArrayList<>();
+        for (Object entry : list(value, "learnedSkills")) {
+            Map<?, ?> skillRow = map(entry, "learnedSkills");
+            fields(skillRow, Set.of("skill"), SKILL_CONFIGURATION_FIELDS);
+            String skill = reference(skillRow, "skill");
+            require(references.add(skill), "duplicate learned skill: " + skill);
+            result.add(new LearnedSkill(skill, skillConfiguration(skillRow, "learnedSkills")));
+        }
+        return result;
+    }
+
+    /** スキル枠の範囲・重複・明示された習得一覧への参照を検証します。 */
+    private static List<SkillBinding> bindings(Object value, String key, int max,
+                                               @Nullable Set<String> learnedReferences) {
         Set<Integer> slots = new HashSet<>();
         Set<String> skills = new HashSet<>();
         List<SkillBinding> result = new ArrayList<>();
         for (Object entry : list(value, key)) {
             Map<?, ?> binding = map(entry, key);
-            fields(binding, Set.of("slot", "skill"), Set.of("skillLevel", "sigils"));
+            fields(binding, Set.of("slot", "skill"), learnedReferences == null ? SKILL_CONFIGURATION_FIELDS : Set.of());
             int slot = number(binding.get("slot"), key + ".slot");
             String skill = reference(binding, "skill");
             require(slot <= max && slots.add(slot), "invalid or duplicate " + key + " slot: " + slot);
             require(skills.add(skill), "duplicate " + key + " skill: " + skill);
-            int skillLevel = binding.containsKey("skillLevel")
-                ? number(binding.get("skillLevel"), key + ".skillLevel") : 1;
-            List<Sigil> sigils = binding.containsKey("sigils") ? sigils(binding.get("sigils"), key) : List.of();
-            result.add(new SkillBinding(slot, skill, skillLevel, sigils));
+            require(learnedReferences == null || learnedReferences.contains(skill),
+                key + " references a skill missing from learnedSkills: " + skill);
+            result.add(new SkillBinding(slot, skill, skillConfiguration(binding, key)));
         }
         return result;
+    }
+
+    /** 個体設定の省略と、既定値を含む明示設定を区別して読み込みます。 */
+    private static @Nullable SkillConfiguration skillConfiguration(Map<?, ?> entry, String key) {
+        if (!entry.containsKey("skillLevel") && !entry.containsKey("sigils")) return null;
+        int level = entry.containsKey("skillLevel") ? number(entry.get("skillLevel"), key + ".skillLevel") : 1;
+        List<Sigil> sigils = entry.containsKey("sigils") ? sigils(entry.get("sigils"), key) : List.of();
+        return new SkillConfiguration(level, sigils);
     }
 
     private static List<Sigil> sigils(Object value, String key) {

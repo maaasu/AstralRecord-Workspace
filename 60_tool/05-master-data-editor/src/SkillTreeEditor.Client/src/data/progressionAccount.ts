@@ -5,6 +5,9 @@ import { equipmentRestriction, objectValue, setDesignValue } from './progression
 
 export interface AccountCheckpointLocation { pointer: string; level: number }
 export type AccountSkillList = 'skills' | 'passives'
+export type AccountSkillTarget = { list: AccountSkillList; slot: number } | { list: 'learnedSkills'; skillId: string }
+
+const skillLists = ['skills', 'passives'] as const
 
 export function accountPermittedSkillIds(catalog: ProgressionDesignCatalog, preset: DesignPreset, checkpoint: DesignCheckpoint) {
   const selectedClass = catalog.classes.find(entry => entry.id === preset.classId)
@@ -66,23 +69,64 @@ export function setAccountNodes(content: JsonValue, checkpoint: AccountCheckpoin
 export function setAccountSkill(content: JsonValue, checkpoint: AccountCheckpointLocation, listName: AccountSkillList, slot: number, skillId: string | null) {
   const max = listName === 'skills' ? 8 : 12
   if (!Number.isInteger(slot) || (skillId !== null && (slot < 1 || slot > max))) throw new Error('有効なスキル枠を選択してください。')
-  if (!skillId && listName === 'skills' && slot === 1) throw new Error('アクションリングの1番枠は必須です。')
   const path = checkpointPath(content, checkpoint, listName)
   const current = list(content, path)
   const index = current.findIndex(entry => objectValue(entry).slot === slot)
   if (!skillId) return setDesignValue(content, path, current.filter((_, i) => i !== index))
-  if (index >= 0 && objectValue(current[index]).skill === `skill:${skillId}`) return content
-  const replacement = { slot, skill: `skill:${skillId}`, skillLevel: 1 }
+  const skill = `skill:${skillId}`
+  if (index >= 0 && objectValue(current[index]).skill === skill) return content
+  const learnedPath = checkpointPath(content, checkpoint, 'learnedSkills')
+  const explicitSkills = valueAtPointer(content, learnedPath) !== undefined
+  if (explicitSkills && !list(content, learnedPath).some(entry => objectValue(entry).skill === skill)) throw new Error('習得済みスキルから選択してください。')
+  if (current.some(entry => objectValue(entry).skill === skill)) throw new Error('別の枠に同じスキルが設定済みです。')
+  const replacement = { slot, skill }
   return setDesignValue(content, path, (index < 0 ? [...current, replacement] : current.map((entry, i) => i === index ? replacement : entry))
     .sort((a, b) => Number(objectValue(a).slot) - Number(objectValue(b).slot)))
 }
 
-export function setAccountSigil(content: JsonValue, checkpoint: AccountCheckpointLocation, listName: AccountSkillList, skillSlot: number, sigilSlot: number, itemId: string | null) {
-  if (!Number.isInteger(sigilSlot) || (itemId !== null && (sigilSlot < 1 || sigilSlot > 2147483647))) throw new Error('有効なシジル枠を選択してください。')
-  const path = checkpointPath(content, checkpoint, listName)
+export function convertAccountLearnedSkills(content: JsonValue, checkpoint: AccountCheckpointLocation, bindFreeSkillIds: readonly string[]) {
+  const path = checkpointPath(content, checkpoint, 'learnedSkills')
+  if (valueAtPointer(content, path) !== undefined) return content
+  const bindFree = new Set(bindFreeSkillIds.map(id => `skill:${id}`))
+  const learnedSkills = new Map<string, JsonValue>()
+  let result = content
+  for (const key of skillLists) {
+    const slotPath = checkpointPath(content, checkpoint, key)
+    if (valueAtPointer(content, slotPath) === undefined) continue
+    const slots = list(content, slotPath).flatMap(entry => {
+      const { skill, skillLevel, sigils, ...binding } = objectValue(entry)
+      if (typeof skill !== 'string' || learnedSkills.has(skill)) throw new Error('重複または不明なスキルを詳細編集で修正してください。')
+      learnedSkills.set(skill, { skill, ...(skillLevel !== undefined && { skillLevel }), ...(sigils !== undefined && { sigils }) })
+      return bindFree.has(skill) ? [] : [{ ...binding, skill }]
+    })
+    result = setDesignValue(result, slotPath, slots)
+  }
+  for (const skill of bindFree) if (!learnedSkills.has(skill)) learnedSkills.set(skill, { skill })
+  return setDesignValue(result, path, [...learnedSkills.values()])
+}
+
+export function setAccountLearnedSkill(content: JsonValue, checkpoint: AccountCheckpointLocation, skillId: string, present: boolean) {
+  const path = checkpointPath(content, checkpoint, 'learnedSkills')
+  if (valueAtPointer(content, path) === undefined) throw new Error('先に習得済みスキルを個別設定に切り替えてください。')
   const current = list(content, path)
-  const index = current.findIndex(entry => objectValue(entry).slot === skillSlot)
-  if (index < 0) throw new Error('スキル枠が変わっています。図の更新を待って選び直してください。')
+  const skill = `skill:${skillId}`
+  if (current.some(entry => objectValue(entry).skill === skill) === present) return content
+  if (!present && skillLists.some(key => list(content, checkpointPath(content, checkpoint, key)).some(entry => objectValue(entry).skill === skill))) {
+    throw new Error('先にスキルを設定している枠から外してください。')
+  }
+  return setDesignValue(content, path, present ? [...current, { skill }] : current.filter(entry => objectValue(entry).skill !== skill))
+}
+
+export function setAccountSigil(content: JsonValue, checkpoint: AccountCheckpointLocation, target: AccountSkillTarget, sigilSlot: number, itemId: string | null) {
+  if (!Number.isInteger(sigilSlot) || (itemId !== null && (sigilSlot < 1 || sigilSlot > 2147483647))) throw new Error('有効なシジル枠を選択してください。')
+  if (target.list !== 'learnedSkills' && valueAtPointer(content, checkpointPath(content, checkpoint, 'learnedSkills')) !== undefined) {
+    throw new Error('シジルは習得済みスキルから設定してください。')
+  }
+  const path = checkpointPath(content, checkpoint, target.list)
+  const current = list(content, path)
+  const index = current.findIndex(entry => target.list === 'learnedSkills'
+    ? objectValue(entry).skill === `skill:${target.skillId}` : objectValue(entry).slot === target.slot)
+  if (index < 0) throw new Error('スキルが変わっています。図の更新を待って選び直してください。')
   const assigned = objectValue(current[index])
   const sigils = list(content, `${path}/${index}/sigils`)
   const sigilIndex = sigils.findIndex(entry => objectValue(entry).slot === sigilSlot)

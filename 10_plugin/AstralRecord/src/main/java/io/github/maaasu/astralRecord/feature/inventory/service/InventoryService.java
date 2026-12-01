@@ -5634,7 +5634,7 @@ public class InventoryService {
                     state.upsertActiveLoadoutSlot(DEFAULT_PROFILE, slot.slotType(), slot.slotIndex(), null, accountId);
                 }
             }
-            state.setSelectedHotbarSlot(HotbarLayout.DB_SLOT_START);
+            state.setSelectedHotbarSlot(null);
             applyProgress.run();
             discarded.forEach(id -> itemService.evictEquipmentInstanceFromCache(id.toString()));
             applied = true;

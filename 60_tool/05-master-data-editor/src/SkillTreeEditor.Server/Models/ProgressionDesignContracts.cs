@@ -24,11 +24,13 @@ public sealed record ProgressionDesignPreset(string Id, string Name, string Path
 public sealed record ProgressionDesignCheckpoint(int Level, int ClassLevel, string Pointer,
     IReadOnlyList<ProgressionDesignEquipment> Equipment, IReadOnlyList<int> Nodes,
     IReadOnlyList<ProgressionDesignSkillAssignment> Skills, IReadOnlyList<ProgressionDesignSkillAssignment> Passives,
-    IReadOnlyList<string> CompletedGuideIds);
+    IReadOnlyList<string> CompletedGuideIds, IReadOnlyList<ProgressionDesignLearnedSkill>? LearnedSkills);
 
 public sealed record ProgressionDesignGuide(string Id, string Name);
 
 public sealed record ProgressionDesignSkillAssignment(int Slot, string SkillId, string Pointer, int SkillLevel,
+    IReadOnlyList<ProgressionDesignSigilAssignment> Sigils);
+public sealed record ProgressionDesignLearnedSkill(string SkillId, string Pointer, int SkillLevel,
     IReadOnlyList<ProgressionDesignSigilAssignment> Sigils);
 public sealed record ProgressionDesignSigilAssignment(int Slot, string ItemId, string Pointer);
 public sealed record ProgressionDesignSigilSlots(int Level, int Slots);

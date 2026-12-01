@@ -29,7 +29,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 50,
-      "default": [{ "level": 1, "classLevel": 1, "nodes": [], "equipment": [{ "slot": "MAIN_HAND", "item": "" }], "skills": [{ "slot": 1, "skill": "" }] }],
+      "default": [{ "level": 1, "classLevel": 1, "nodes": [], "equipment": [{ "slot": "MAIN_HAND", "item": "" }], "learnedSkills": [], "skills": [] }],
       "items": {
         "title": "戦闘構成",
         "type": "object",
@@ -135,13 +135,46 @@
               }
             }
           },
+          "learnedSkills": {
+            "title": "習得済みスキル",
+            "description": "この進行地点までに習得したスキルを指定します。スロットに設定しないスキルも含めます。",
+            "type": "array",
+            "items": {
+              "title": "習得するスキル",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["skill"],
+              "properties": {
+                "skill": { "title": "スキル", "type": "string", "pattern": "^skill:[a-z0-9]+(?:_[a-z0-9]+)*$" },
+                "skillLevel": {
+                  "title": "スキルレベル",
+                  "description": "新規習得時の既定値はLv.1。シジル枠数はこのスキルレベルで決まります。",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "sigils": {
+                  "title": "装着シジル",
+                  "description": "このスキルで使えるシジルを、開放済みの枠に指定します。",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["slot", "item"],
+                    "properties": {
+                      "slot": { "title": "シジル枠", "type": "integer", "default": 1, "minimum": 1, "maximum": 2147483647 },
+                      "item": { "title": "シジル", "type": "string", "pattern": "^item:[a-z0-9]+(?:_[a-z0-9]+)*$" }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "skills": {
             "title": "アクションリング",
-            "description": "右クリックですぐ発動するスキルを1番枠に指定します。",
+            "description": "習得済みスキルから、この進行段階と職業で使うアクティブスキルを選びます。割り当てがなければ空配列にします。",
             "type": "array",
-            "minItems": 1,
             "maxItems": 8,
-            "contains": { "properties": { "slot": { "const": 1 } }, "required": ["slot"] },
             "items": {
               "title": "アクティブスキル設定",
               "type": "object",
@@ -177,6 +210,7 @@
           },
           "passives": {
             "title": "パッシブスキル設定",
+            "description": "習得済みスキルから、この進行段階と職業で使う、設定枠が必要なパッシブスキルを選びます。",
             "type": "array",
             "maxItems": 12,
             "items": {
@@ -211,6 +245,13 @@
                 }
               }
             }
+          }
+        },
+        "if": { "required": ["learnedSkills"] },
+        "then": {
+          "properties": {
+            "skills": { "items": { "not": { "anyOf": [{ "required": ["skillLevel"] }, { "required": ["sigils"] }] } } },
+            "passives": { "items": { "not": { "anyOf": [{ "required": ["skillLevel"] }, { "required": ["sigils"] }] } } }
           }
         }
       }

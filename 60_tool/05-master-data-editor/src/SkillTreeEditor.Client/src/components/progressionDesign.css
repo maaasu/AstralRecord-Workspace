@@ -104,6 +104,7 @@
 .design-account-slot { display: grid; place-items: center; flex: 0 0 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
 .design-account-actions { display: flex; gap: 6px; }
 .design-account-skill > .design-number { grid-column: 1 / -1; max-width: 160px; }
+.design-account-skill > .design-caption { grid-column: 1 / -1; margin: 0; }
 .design-account-sigils { grid-column: 1 / -1; display: grid; gap: 5px; }
 .design-account-sigil { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 10px; }
 .design-account-identity { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }

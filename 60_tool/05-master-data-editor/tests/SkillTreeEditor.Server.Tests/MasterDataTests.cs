@@ -143,6 +143,55 @@ public sealed class MasterDataTests : IDisposable
     }
 
     [Fact]
+    public async Task ProgressionPresetSavesLearnedSkillsSeparatelyFromCurrentSlotReferences()
+    {
+        const string path = "90.shared.progression_preset/v1.test.yml";
+        var repository = new MasterDataPaths(new WorkspacePaths(WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory)));
+        var schema = ProgressionPresetValidation.SchemaPath;
+        Write(schema, await File.ReadAllTextAsync(repository.Resolve(schema)));
+        Write("20.features.class/v1.fighter.yml", "id: fighter\nusableSkills: [slash, guard, aura, other]\n");
+        Write("10.features.item/20.equipment/v1.sword.yml", "id: sword\nequipment: {slot: WEAPON}\n");
+        Write("30.features.skill/v1.slash.yml", "id: slash\nmaxLevel: 3\n");
+        Write("30.features.skill/v1.guard.yml", "id: guard\npassive: {}\n");
+        Write("30.features.skill/v1.aura.yml", "id: aura\npassive: {bindRequired: false}\n");
+        Write("30.features.skill/v1.other.yml", "id: other\n");
+        Write("30.features.skill/v1.inherited.yml", "id: inherited\n");
+        const string raw = """
+            schemaVersion: 1
+            type: PROGRESSION_PRESET
+            id: test
+            name: Test
+            classId: fighter
+            buildId: custom
+            levels:
+              - level: 1
+                classLevel: 1
+                nodes: []
+                equipment: [{slot: MAIN_HAND, item: "item:sword"}]
+                learnedSkills:
+                  - {skill: "skill:inherited"}
+                  - {skill: "skill:slash", skillLevel: 3}
+                  - {skill: "skill:guard"}
+                  - {skill: "skill:aura"}
+                skills: [{slot: 2, skill: "skill:slash"}]
+                passives: [{slot: 1, skill: "skill:guard"}]
+            """;
+        var metadata = await _catalog.GetAsync(ProgressionPresetValidation.Category, default);
+        Assert.Contains(metadata.Fields, field => field.Path == "/levels/*/learnedSkills/*/skill" && field.Reference == "skill");
+        await _service.CreateAsync(new(path, raw), default);
+        var saved = await _service.ReadAsync(path, default);
+        Assert.Equal("skill:inherited", saved.Content!["levels"]![0]!["learnedSkills"]![0]!["skill"]!.GetValue<string>());
+        Assert.Equal(3L, saved.Content["levels"]![0]!["learnedSkills"]![1]!["skillLevel"]!.GetValue<long>());
+
+        var unlearned = await _validation.ValidateAsync(path, raw.Replace("slot: 2, skill: \"skill:slash\"", "slot: 2, skill: \"skill:other\""), default);
+        Assert.Contains(unlearned.Issues, issue => issue.Code == "PROGRESSION_PRESET_SKILL_NOT_LEARNED");
+        var bindFree = await _validation.ValidateAsync(path, raw.Replace("slot: 1, skill: \"skill:guard\"", "slot: 1, skill: \"skill:aura\""), default);
+        Assert.Contains(bindFree.Issues, issue => issue.Code == "PROGRESSION_PRESET_BIND_FREE_PASSIVE");
+        var illegalLevel = await _validation.ValidateAsync(path, raw.Replace("slot: 2, skill: \"skill:slash\"", "slot: 2, skill: \"skill:slash\", skillLevel: 2"), default);
+        Assert.Contains(illegalLevel.Issues, issue => issue.Code == "PROGRESSION_PRESET_SKILL_BINDING_CONFIGURATION");
+    }
+
+    [Fact]
     public async Task MobHeadModelIsEditableAtBothLevelsAndIncludedInFileSummaries()
     {
         const string category = "40.features.mob/enemy";

@@ -408,6 +408,15 @@ public sealed class ProgressionDesignTests : IDisposable
                     skillLevel: 4
                     sigils: [{ slot: 1, item: "item:sigil_a" }]
                 passives: [{ slot: 1, skill: "skill:meditation" }]
+              - level: 30
+                classLevel: 16
+                nodes: []
+                equipment: [{ slot: MAIN_HAND, item: "item:advanced" }]
+                learnedSkills:
+                  - skill: skill:slash
+                    skillLevel: 4
+                    sigils: [{ slot: 1, item: "item:sigil_a" }]
+                skills: []
             """);
         var initial = await _service.ReadAsync(default);
         var level = Assert.Single(initial.Presets).Checkpoints[1];
@@ -426,6 +435,14 @@ public sealed class ProgressionDesignTests : IDisposable
             && usage.Pointer == sigil.Pointer && usage.Path == path && usage.Name.Contains("装着シジル"));
         Assert.Equal(1, Assert.Single(level.Passives).SkillLevel);
         Assert.Empty(initial.Presets[0].Checkpoints[0].Passives);
+        Assert.Null(level.LearnedSkills);
+        var explicitSkills = initial.Presets[0].Checkpoints[2];
+        Assert.Empty(explicitSkills.Skills);
+        var inherited = Assert.Single(explicitSkills.LearnedSkills!);
+        Assert.Equal("slash", inherited.SkillId);
+        Assert.Equal(4, inherited.SkillLevel);
+        Assert.Contains(initial.Usages, usage => usage.ItemId == "sigil_a" && usage.Path == path
+            && usage.Pointer == "/levels/2/learnedSkills/0/sigils/0");
 
         var content = new MasterDataCodec().Parse(path, File.ReadAllText(Path.Combine(_root, "40_filebase", path))).Content!.AsObject();
         content["levels"]![1]!["classLevel"] = 19;
@@ -510,12 +527,8 @@ public sealed class ProgressionDesignTests : IDisposable
             issues.Select(issue => (issue.Code, issue.Path)));
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public async Task CommittedChapterPresetPassesSchemaAndReferenceValidation(int chapter)
+    [Fact]
+    public async Task CommittedChapterPresetsPassSchemaAndReferenceValidation()
     {
         var workspace = new WorkspacePaths(WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory));
         var paths = new MasterDataPaths(workspace);
@@ -523,12 +536,16 @@ public sealed class ProgressionDesignTests : IDisposable
         var skillTree = new ValidationService(workspace, new SchemaCatalog(workspace),
             new PluginConfigService(workspace, backups), new MasterTagCatalog(workspace));
         var validation = new MasterDataValidation(paths, new MasterDataCodec(), new MasterDataCatalog(paths), skillTree);
-        var path = $"{ProgressionPresetValidation.Category}/v1.adventurer_chapter_{chapter}_clear.yml";
-
-        var report = await validation.ValidateAsync(path, await File.ReadAllTextAsync(paths.Resolve(path)), default);
-
-        Assert.True(report.IsValid, string.Join(Environment.NewLine,
-            report.Issues.Select(issue => $"{issue.Code} {issue.Path} {issue.Message}")));
+        var presets = Directory.GetFiles(paths.Resolve(ProgressionPresetValidation.Category, directory: true),
+            "v1.adventurer_chapter_*_clear.yml");
+        Assert.NotEmpty(presets);
+        foreach (var file in presets)
+        {
+            var path = paths.Relative(file);
+            var report = await validation.ValidateAsync(path, await File.ReadAllTextAsync(file), default);
+            Assert.True(report.IsValid, path + Environment.NewLine + string.Join(Environment.NewLine,
+                report.Issues.Select(issue => $"{issue.Code} {issue.Path} {issue.Message}")));
+        }
     }
 
     [Fact]

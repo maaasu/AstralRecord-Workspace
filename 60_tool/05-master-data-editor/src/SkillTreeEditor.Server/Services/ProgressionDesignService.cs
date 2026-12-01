@@ -143,9 +143,11 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
             {
                 foreach (var assignment in checkpoint.Equipment)
                     usages.Add(new(assignment.ItemId, "preset", preset.Name, preset.Path, assignment.Pointer, null, []));
-                foreach (var assignment in checkpoint.Skills.Concat(checkpoint.Passives))
-                    foreach (var sigil in assignment.Sigils)
-                        usages.Add(new(sigil.ItemId, "preset", preset.Name + "（装着シジル）", preset.Path, sigil.Pointer, null, []));
+                var sigils = checkpoint.LearnedSkills is { } learned
+                    ? learned.SelectMany(skill => skill.Sigils)
+                    : checkpoint.Skills.Concat(checkpoint.Passives).SelectMany(skill => skill.Sigils);
+                foreach (var sigil in sigils)
+                    usages.Add(new(sigil.ItemId, "preset", preset.Name + "（装着シジル）", preset.Path, sigil.Pointer, null, []));
             }
 
         var uniqueSources = sources.Select(source => source with
@@ -214,7 +216,8 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
             checkpoints.Add(new(level, classLevel, pointer, equipment, nodes,
                 ReadSkillAssignments(checkpoint["skills"], pointer + "/skills"),
                 ReadSkillAssignments(checkpoint["passives"], pointer + "/passives"),
-                (checkpoint["completedGuideIds"] as JsonArray ?? []).Select(JsonValueReader.String).OfType<string>().ToArray()));
+                (checkpoint["completedGuideIds"] as JsonArray ?? []).Select(JsonValueReader.String).OfType<string>().ToArray(),
+                checkpoint["learnedSkills"] is JsonArray learnedSkills ? ReadLearnedSkills(learnedSkills, pointer + "/learnedSkills") : null));
         }
         return new(master.Id, master.Name, master.Path, classId, buildId, checkpoints);
     }
@@ -226,11 +229,18 @@ public sealed class ProgressionDesignService(FilebaseSnapshotCache snapshots, Ma
     private static ProgressionDesignSkillAssignment[] ReadSkillAssignments(JsonNode? assignments, string pointer) =>
         Rows(assignments, pointer).Where(row => Integer(row.Data["slot"]) is not null && Id(row.Data["skill"]) is not null)
             .Select(row => new ProgressionDesignSkillAssignment(Integer(row.Data["slot"])!.Value, Id(row.Data["skill"])!,
-                row.Pointer, Integer(row.Data["skillLevel"]) ?? 1,
-                Rows(row.Data["sigils"], row.Pointer + "/sigils")
-                    .Where(sigil => Integer(sigil.Data["slot"]) is not null && Id(sigil.Data["item"]) is not null)
-                    .Select(sigil => new ProgressionDesignSigilAssignment(Integer(sigil.Data["slot"])!.Value,
-                        Id(sigil.Data["item"])!, sigil.Pointer)).ToArray())).ToArray();
+                row.Pointer, Integer(row.Data["skillLevel"]) ?? 1, ReadSkillSigils(row.Data, row.Pointer))).ToArray();
+
+    private static ProgressionDesignLearnedSkill[] ReadLearnedSkills(JsonArray learnedSkills, string pointer) =>
+        Rows(learnedSkills, pointer).Where(row => Id(row.Data["skill"]) is not null)
+            .Select(row => new ProgressionDesignLearnedSkill(Id(row.Data["skill"])!, row.Pointer,
+                Integer(row.Data["skillLevel"]) ?? 1, ReadSkillSigils(row.Data, row.Pointer))).ToArray();
+
+    private static ProgressionDesignSigilAssignment[] ReadSkillSigils(JsonObject skill, string pointer) =>
+        Rows(skill["sigils"], pointer + "/sigils")
+            .Where(sigil => Integer(sigil.Data["slot"]) is not null && Id(sigil.Data["item"]) is not null)
+            .Select(sigil => new ProgressionDesignSigilAssignment(Integer(sigil.Data["slot"])!.Value,
+                Id(sigil.Data["item"])!, sigil.Pointer)).ToArray();
 
     private static ProgressionDesignSkill ReadSkill(Master master) => new(master.Id, master.Name, master.Path,
         Text(master.Data["icon"]), Text(master.Data["iconTexture"]), Integer(master.Data["customModelData"]),

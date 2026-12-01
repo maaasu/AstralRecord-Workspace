@@ -103,11 +103,14 @@ internal static class ProgressionPresetValidation
                     && MasterDataValidation.Text(bookDefinition["slot"]) == "SKILLBOOK")
                     AddSkills(permitted, bookDefinition["usableSkills"]);
 
-            foreach (var key in new[] { "equipment", "skills", "passives" })
+            var explicitSkills = snapshot.ContainsKey("learnedSkills");
+            var learnedReferences = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var key in new[] { "equipment", "learnedSkills", "skills", "passives" })
             {
                 if (snapshot[key] is not JsonArray assignments) continue;
                 var slots = new HashSet<string>(StringComparer.Ordinal);
-                var skillIds = new HashSet<string>(StringComparer.Ordinal);
+                var learning = key == "learnedSkills";
+                var skillIds = learning ? learnedReferences : new HashSet<string>(StringComparer.Ordinal);
                 for (var slotIndex = 0; slotIndex < assignments.Count; slotIndex++)
                 {
                     if (assignments[slotIndex] is not JsonObject assignment) continue;
@@ -128,10 +131,14 @@ internal static class ProgressionPresetValidation
                     if (!skillIds.Add(skill))
                         issues.Add(new("error", "PROGRESSION_PRESET_DUPLICATE_SKILL", assignmentPath + "/skill",
                             $"スキル '{skill}' が重複しています。"));
-                    if (!permitted.Contains(skill))
+                    if (!learning && !permitted.Contains(skill))
                         issues.Add(new("error", "PROGRESSION_PRESET_SKILL_PERMISSION", assignmentPath + "/skill",
                             "この段階の職業・習得ノード・スキルブックでは使用できないスキルです。"));
-                    ValidateSkill(assignment, skill, skills, sigils, key == "passives", level, assignmentPath, issues);
+                    if (!learning && explicitSkills && !learnedReferences.Contains(skill))
+                        issues.Add(new("error", "PROGRESSION_PRESET_SKILL_NOT_LEARNED", assignmentPath + "/skill",
+                            "同じレベル段階の習得済みスキルに追加してください。"));
+                    ValidateSkill(assignment, skill, skills, sigils, learning ? null : key == "passives",
+                        explicitSkills && !learning, level, assignmentPath, issues);
                 }
             }
         }
@@ -308,16 +315,27 @@ internal static class ProgressionPresetValidation
     }
 
     private static void ValidateSkill(JsonObject assignment, string reference, IReadOnlyDictionary<string, JsonObject> skills,
-        IReadOnlyDictionary<string, JsonObject> sigils, bool passive, int level, string pointer, List<MasterDataIssue> issues)
+        IReadOnlyDictionary<string, JsonObject> sigils, bool? passive, bool bindingOnly, int level, string pointer, List<MasterDataIssue> issues)
     {
         if (!skills.TryGetValue(reference, out var skill))
         {
             issues.Add(new("error", "REFERENCE_NOT_FOUND", pointer + "/skill", $"スキル '{reference}' がありません。"));
             return;
         }
-        if ((skill["passive"] is JsonObject) != passive)
+        if (passive is { } expectedPassive && (skill["passive"] is JsonObject) != expectedPassive)
             issues.Add(new("error", "PROGRESSION_PRESET_SKILL_KIND", pointer + "/skill",
-                passive ? "パッシブスキルを指定してください。" : "アクティブスキルを指定してください。"));
+                expectedPassive ? "パッシブスキルを指定してください。" : "アクティブスキルを指定してください。"));
+        var bindFree = (skill["passive"] as JsonObject)?["bindRequired"]?.GetValueKind() == JsonValueKind.False;
+        if (bindingOnly)
+        {
+            if (bindFree)
+                issues.Add(new("error", "PROGRESSION_PRESET_BIND_FREE_PASSIVE", pointer + "/skill",
+                    "バインド不要のパッシブは習得済みスキルに設定すると有効になります。パッシブ枠から外してください。"));
+            if (assignment.ContainsKey("skillLevel") || assignment.ContainsKey("sigils"))
+                issues.Add(new("error", "PROGRESSION_PRESET_SKILL_BINDING_CONFIGURATION", pointer,
+                    "スキルレベルとシジルは習得済みスキルの項目で指定してください。"));
+            return;
+        }
         if (level > 0 && ReadInteger(skill["requiredLevel"]) > level)
             issues.Add(new("error", "PROGRESSION_PRESET_SKILL_LEVEL", pointer + "/skill", "このスキルの必要プレイヤーレベルが適用開始レベルを超えています。"));
 
@@ -327,8 +345,7 @@ internal static class ProgressionPresetValidation
             issues.Add(new("error", "PROGRESSION_PRESET_SKILL_MAX_LEVEL", pointer + "/skillLevel",
                 $"このスキルの最大レベルは {maxSkillLevel} です。"));
         var attachments = assignment["sigils"] as JsonArray;
-        if ((skill["passive"] as JsonObject)?["bindRequired"]?.GetValueKind() == JsonValueKind.False
-            && (skillLevel > 1 || attachments?.Count > 0))
+        if (bindFree && (skillLevel > 1 || attachments?.Count > 0))
         {
             issues.Add(new("error", "PROGRESSION_PRESET_BIND_FREE_PASSIVE", pointer,
                 "バインド不要のパッシブにはスキルレベルの変更やシジルの装着を指定できません。"));

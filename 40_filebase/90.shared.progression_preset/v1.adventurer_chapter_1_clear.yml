@@ -4,6 +4,7 @@
 # 初ログインバンドルを開封し、各オーブ5個と原石4個を取得済みとする。
 # グラスボア1体の抽選ドロップは討伐数×確率×平均個数の期待値を四捨五入し、肉2個とする。
 # 第1章の達成報酬メールは未受取とする。
+# アストラルエッジの初回習得は第2章で行うため、ここではアクションリングが空。
 schemaVersion: 1
 type: PROGRESSION_PRESET
 id: adventurer_chapter_1_clear
@@ -18,8 +19,8 @@ levels:
     nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1056, 1057, 1058, 1059, 1074, 2541, 2542, 2543, 2544]
     equipment:
       - {slot: MAIN_HAND, item: "item:20a00001"}
-    skills:
-      - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    learnedSkills: []
+    skills: []
     hotbar:
       - {slot: 9, item: "item:20a00013"}
     inventory:

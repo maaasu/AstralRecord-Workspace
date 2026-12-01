@@ -4,6 +4,7 @@
 # 第2章の昼ルートにLv.1のモスシェル1体を加える。基礎経験値217で冒険者Lv.4。
 # 累計12体の共通ドロップとモスシェルの素材は、抽選ごとの期待値を四捨五入する。
 # 第2章までの依頼・章報酬を含む。強化でテュール、修理でシンドリのオーブを各1個消費。
+# 第2章の構成を引き継ぎ、アストラルエッジと任意のメディテーションの習得に使った原石を各1個引く。
 schemaVersion: 1
 type: PROGRESSION_PRESET
 id: adventurer_chapter_3_clear
@@ -20,8 +21,13 @@ levels:
     nodes: [1047, 1048, 1049, 1050, 1052, 1054, 1055, 1068, 1069, 1070, 1071, 1078, 2601, 2602, 2603, 2604, 2605, 2606, 2611]
     equipment:
       - {slot: MAIN_HAND, item: "item:20a00001", enhanceLevel: 1}
+    learnedSkills:
+      - {skill: "skill:adventurer_astral_edge"}
+      - {skill: "skill:adventurer_meditation"}
     skills:
       - {slot: 1, skill: "skill:adventurer_astral_edge"}
+    passives:
+      - {slot: 1, skill: "skill:adventurer_meditation"}
     hotbar:
       - {slot: 9, item: "item:20a00013"}
     inventory:
@@ -29,7 +35,7 @@ levels:
       - {item: "item:40a00001", amount: 6}
       - {item: "item:40a00002", amount: 5}
       - {item: "item:40a00011", amount: 15}
-      - {item: "item:10a00019", amount: 5}
+      - {item: "item:10a00019", amount: 4}
       - {item: "item:10a00001", amount: 22}
       - {item: "item:10a00002", amount: 4}
       - {item: "item:10a00311", amount: 4}
