@@ -1,5 +1,9 @@
+import { mobileTreeQuery } from './skilltree-mobile.mjs';
+
 const storageKey = 'astralrecord:skilltree-fullscreen-panels';
+const hintKey = 'astralrecord:skilltree-fullscreen-hint';
 const expandedViews = new WeakMap();
+let hintSeen = false;
 
 export function initializeFullscreen(viewer, { detail, setDetailVisible, state, signal }) {
     const sanctum = viewer.closest('.ar-tree-sanctum');
@@ -7,12 +11,18 @@ export function initializeFullscreen(viewer, { detail, setDetailVisible, state, 
     const search = viewer.querySelector('[data-tree-search]');
     const options = viewer.querySelector('[data-tree-display-options]');
     const expand = options.querySelector('[data-tree-expand]');
+    const label = expand.querySelector('[data-tree-expand-label]');
+    const escapeNote = options.querySelector('.ar-tree-fullscreen-escape');
+    const hint = options.querySelector('[data-tree-fullscreen-hint]');
+    const dismiss = hint.querySelector('[data-tree-fullscreen-dismiss]');
+    const mobile = window.matchMedia(mobileTreeQuery);
     const detailToggle = options.querySelector('[data-tree-detail-toggle]');
     const toolsToggle = viewer.querySelector('[data-tree-full-tools]');
     const rail = viewer.querySelector('.ar-tree-rail');
     const isExpanded = () => sanctum.classList.contains('is-expanded');
     let nativeFullscreen = document.fullscreenElement === sanctum;
     let desktopDetail = state?.desktopDetail ?? state?.detailVisible ?? true;
+    let hintTimer;
     let saved;
     try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch { /* Storage is optional. */ }
     let toolsOpen = state?.fullscreenTools ?? saved?.tools ?? false;
@@ -39,15 +49,23 @@ export function initializeFullscreen(viewer, { detail, setDetailVisible, state, 
         }
     };
     const render = () => {
-        const label = isExpanded() ? '全画面を終了' : sanctum.dataset.treeMode === 'edit' ? '全画面で編集' : '全画面で表示';
-        expand.title = label;
-        expand.setAttribute('aria-label', label);
-        expand.setAttribute('aria-pressed', String(isExpanded()));
+        const expanded = isExpanded();
+        label.textContent = expanded ? '全画面を終了' : sanctum.dataset.treeMode === 'edit' ? '全画面で編集' : '全画面で表示';
+        expand.setAttribute('aria-pressed', String(expanded));
+        escapeNote.hidden = !expanded;
+        if (expanded) expand.setAttribute('aria-describedby', escapeNote.id);
+        else expand.removeAttribute('aria-describedby');
         renderTools();
+    };
+    const closeHint = (restoreFocus = false) => {
+        clearTimeout(hintTimer);
+        hint.hidden = true;
+        if (restoreFocus && document.activeElement === dismiss) expand.focus({ preventScroll: true });
     };
     const setExpanded = (expanded, restoreFocus = true) => {
         if (expanded === isExpanded()) return;
         if (expanded) {
+            closeHint();
             desktopDetail = !detail.hidden;
             expandedViews.set(sanctum, { focus: document.activeElement, x: window.scrollX, y: window.scrollY });
         }
@@ -69,6 +87,7 @@ export function initializeFullscreen(viewer, { detail, setDetailVisible, state, 
     };
 
     expand.addEventListener('click', () => {
+        if (mobile.matches) return;
         const enter = !isExpanded();
         setExpanded(enter);
         if (enter && sanctum.requestFullscreen) {
@@ -77,6 +96,9 @@ export function initializeFullscreen(viewer, { detail, setDetailVisible, state, 
             }).catch(() => { /* CSS fullscreen remains active. */ });
         }
     }, { signal });
+    dismiss.addEventListener('click', () => closeHint(true), { signal });
+    mobile.addEventListener('change', () => { if (mobile.matches) closeHint(); }, { signal });
+    signal.addEventListener('abort', () => closeHint(), { once: true });
     toolsToggle.addEventListener('click', () => { toolsOpen = !toolsOpen; renderTools(); remember(); }, { signal });
     detailToggle.addEventListener('click', () => {
         if (isExpanded()) { fullscreenDetail = !detail.hidden; remember(); }
@@ -109,6 +131,18 @@ export function initializeFullscreen(viewer, { detail, setDetailVisible, state, 
     render();
     if (isExpanded()) { placeControls(); setDetailVisible(fullscreenDetail); }
     options.hidden = false;
+    if (!state && !mobile.matches && sanctum.closest('[data-tree-start-fullscreen="true"]')) {
+        // A navigation can open the fixed layout before a browser fullscreen gesture is available.
+        setExpanded(true);
+    } else if (!mobile.matches && !isExpanded() && !hintSeen) {
+        try { hintSeen = localStorage.getItem(hintKey) === 'true'; } catch { /* Storage is optional. */ }
+        if (!hintSeen) {
+            hintSeen = true;
+            try { localStorage.setItem(hintKey, 'true'); } catch { /* This visit still shows the hint once. */ }
+            hint.hidden = false;
+            hintTimer = setTimeout(() => closeHint(true), 5000);
+        }
+    }
     return {
         leave: (restoreFocus = true) => setExpanded(false, restoreFocus),
         viewState: () => ({ desktopDetail, fullscreenDetail, fullscreenTools: toolsOpen })

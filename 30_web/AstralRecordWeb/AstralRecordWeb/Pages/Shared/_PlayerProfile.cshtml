@@ -98,7 +98,11 @@
                         @if (cp.HasValue) { <div><dt>@account.ClassName の所持CP</dt><dd>@cp.Value.ToString("N0")</dd></div> }
                     </dl>
                 }
-                <a class="ar-btn-gilded" asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId" data-player-hub-link>スキルツリーを開く</a>
+                <div class="ar-tree-entry-actions">
+                    <a class="ar-btn-gilded" asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId" data-player-hub-link>スキルツリーを開く</a>
+                    <a class="ar-btn-outline ar-tree-entry-fullscreen" asp-page="/SkillTree/Index" asp-route-accountId="@account.AccountId"
+                       asp-route-view="fullscreen" data-player-hub-link>全画面で編集する</a>
+                </div>
             </div>
         }
         else

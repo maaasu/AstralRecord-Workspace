@@ -36,6 +36,7 @@ public sealed class SkillTreeEditorTests
         Assert.Matches($"href=\"{Path}\"[^>]*data-hub-page=\"/SkillTree/Index\"", html);
         Assert.Contains("<dt>所持PP</dt><dd>12</dd>", html);
         Assert.Contains("<dt>剣士 の所持CP</dt><dd>8</dd>", html);
+        Assert.Matches($"(?s)<a[^>]*data-player-hub-link[^>]*href=\"{Path}\\?view=fullscreen\"[^>]*>全画面で編集する</a>", html);
         Assert.DoesNotContain("data-editor-state", html);
         Assert.DoesNotContain("data-skilltree-viewer", html);
     }
@@ -87,10 +88,25 @@ public sealed class SkillTreeEditorTests
         Assert.Contains("data-tree-default-class=\"swordsman\"", html);
         Assert.Contains("\"cpSourceClassId\":\"mage\"", html);
         Assert.Contains("skilltree-editor.", html);
-        Assert.Contains("data-tree-expand aria-label=\"全画面で編集\"", html);
+        Assert.Contains("<span data-tree-expand-label>全画面で編集</span>", html);
+        Assert.Contains("全画面にすると、地図を広く使って編集できます。", html);
+        Assert.Contains("data-tree-start-fullscreen=\"false\"", html);
         Assert.Contains("data-editor-submission hidden", html);
         Assert.Contains(api.Calls, call => call == $"GET /api/skilltree/editor/{AccountId}?actor_user_id={Actor}");
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/skilltree/{Guid.NewGuid()}" )).StatusCode);
+    }
+
+    [Fact]
+    public async Task Editor_FullscreenLinkMarksTheFetchedPageForInitialExpansion()
+    {
+        await using var factory = new EditorFactory(new EditorHandler());
+        using var client = Client(factory);
+        client.DefaultRequestHeaders.Add("X-Editor-Test-Identity", "yes");
+
+        var html = await client.GetStringAsync(Path + "?view=fullscreen");
+
+        Assert.Contains("data-player-hub-content", html);
+        Assert.Contains("data-tree-start-fullscreen=\"true\"", html);
     }
 
     [Fact]

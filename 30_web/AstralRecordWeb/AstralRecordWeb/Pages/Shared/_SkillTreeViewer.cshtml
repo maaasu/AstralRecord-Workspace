@@ -3,6 +3,7 @@
 @using AstralRecordApi.Models
 @{
     var editable = ViewData["SkillTreeEditor"] as bool? == true;
+    var expandLabel = editable ? "全画面で編集" : "全画面で表示";
     var dedicated = ViewData["SkillTreePage"] as bool? == true;
     var account = ViewData["SkillTreeProfileAccount"] as AstralRecordWeb.Models.WebPlayerAccountProfileResponse;
     var defaultClassId = (ViewData["SkillTreeClassId"] as string ?? account?.ClassId)?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -213,15 +214,22 @@
                     <div class="ar-tree-display-home">
                         <div class="ar-tree-display-options" data-tree-display-options role="group" aria-label="地図の表示切り替え" hidden>
                             <button type="button" data-tree-detail-toggle aria-controls="tree-node-detail" aria-expanded="true">詳細を隠す</button>
-                            <button type="button" data-tree-expand aria-label="@(editable ? "全画面で編集" : "全画面で表示")"
-                                    title="@(editable ? "全画面で編集" : "全画面で表示")" aria-pressed="false">
-                                <svg class="ar-tree-expand-icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" />
-                                </svg>
-                                <svg class="ar-tree-collapse-icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" />
-                                </svg>
-                            </button>
+                            <div class="ar-tree-fullscreen-control">
+                                <button type="button" data-tree-expand aria-pressed="false">
+                                    <svg class="ar-tree-expand-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" />
+                                    </svg>
+                                    <svg class="ar-tree-collapse-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" />
+                                    </svg>
+                                    <span data-tree-expand-label>@expandLabel</span>
+                                </button>
+                                <small class="ar-tree-fullscreen-escape" id="tree-fullscreen-escape" hidden>Esc でも戻れます</small>
+                                <div class="ar-tree-fullscreen-hint" data-tree-fullscreen-hint hidden>
+                                    <p>@(editable ? "全画面にすると、地図を広く使って編集できます。" : "全画面にすると、地図を広く使って閲覧できます。")</p>
+                                    <button type="button" data-tree-fullscreen-dismiss aria-label="全画面の案内を閉じる">×</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <button type="button" class="ar-tree-tools-button ar-tree-mobile-only" data-tree-tools aria-expanded="false" aria-controls="tree-tools">ツール</button>
