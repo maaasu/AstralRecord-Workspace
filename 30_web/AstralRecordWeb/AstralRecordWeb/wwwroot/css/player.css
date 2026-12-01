@@ -1,4 +1,6 @@
 /* Deepslate & Gilded for authenticated player tools. */
+@view-transition { navigation: auto; }
+
 body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     --ar-bg-panel: var(--ar-surface);
     --ar-bg-panel-2: var(--ar-surface-2);
@@ -298,44 +300,76 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-profile-details summary { min-height: 48px; cursor: pointer; align-content: center; font-weight: 700; }
 .ar-profile-details .ar-profile-facts { padding-top: .75rem; }
 .ar-profile-details code { overflow-wrap: anywhere; user-select: all; }
-.ar-quick-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
-.ar-player .ar-portal a.ar-quick-action {
+.ar-player-hub {
+    position: sticky;
+    z-index: 5;
+    top: var(--ar-navbar-h);
+    background: var(--ar-bg);
+    border-bottom: 1px solid var(--ar-line);
+}
+.ar-player-hub.is-loading::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--ar-gold), transparent) 0 / 40% 100% no-repeat;
+    animation: ar-hub-loading 1s ease-in-out infinite alternate;
+    pointer-events: none;
+}
+@keyframes ar-hub-loading { to { background-position: 100% 0; } }
+.ar-player-hub .ar-quick-actions {
     display: flex;
+    max-width: var(--ar-wide);
+    gap: .35rem;
+    padding-block: .4rem;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ar-line-strong) transparent;
+}
+.ar-player-hub a.ar-quick-action {
+    display: flex;
+    flex: 1 0 auto;
     align-items: center;
-    gap: .65rem;
-    padding: .45rem .7rem;
-    min-width: 0;
-    min-height: 72px;
+    justify-content: center;
+    gap: .35rem;
+    padding: .25rem .45rem;
+    min-height: 56px;
     border: 1px solid var(--ar-line-strong);
     background: var(--ar-surface);
     box-shadow: var(--ar-stone-bevel);
     color: var(--ar-text);
-    font-size: .875rem;
+    font-size: .8125rem;
     font-weight: 700;
     line-height: 1.4;
     text-decoration: none;
+    white-space: nowrap;
 }
-.ar-player .ar-portal a.ar-quick-action:hover, .ar-player .ar-portal a.ar-quick-action:focus-visible { background: var(--ar-surface-2); border-color: var(--ar-gold); color: var(--ar-gold-light); }
-.ar-player .ar-portal a.ar-quick-action--primary { color: var(--ar-gold-bright); border-color: var(--ar-gold); background: color-mix(in srgb, var(--ar-gold) 10%, var(--ar-surface)); }
-.ar-quick-action .ar-slot { flex: none; width: 42px; height: 42px; }
-.ar-quick-action .ar-slot img { image-rendering: pixelated; }
-.ar-profile-nav { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: thin; margin-bottom: .75rem; background: var(--ar-surface); border-bottom: 1px solid var(--ar-line); }
-.ar-player .ar-portal .ar-profile-nav a { display: flex; align-items: center; flex: none; min-height: 48px; padding-inline: .75rem; color: var(--ar-text-muted); border-bottom: 2px solid transparent; font-size: .875rem; text-decoration: none; white-space: nowrap; }
-.ar-player .ar-portal .ar-profile-nav a[aria-current] { color: var(--ar-gold-bright); border-bottom-color: var(--ar-gold); }
-.ar-profile-nav a:focus-visible, .ar-quick-action:focus-visible { outline-offset: -3px; }
-.ar-tree-mobile-entry { display: none; }
+.ar-player-hub a.ar-quick-action:hover, .ar-player-hub a.ar-quick-action:focus-visible { background: var(--ar-surface-2); border-color: var(--ar-gold); color: var(--ar-gold-light); }
+.ar-player-hub a.ar-quick-action[aria-current="page"] {
+    color: var(--ar-gold-bright);
+    border-color: var(--ar-gold);
+    box-shadow: inset 0 0 0 1px var(--ar-gold-deep), var(--ar-stone-bevel);
+    background: color-mix(in srgb, var(--ar-gold) 10%, var(--ar-surface));
+}
+.ar-quick-action:focus-visible { outline-offset: -3px; }
+.ar-quick-action .ar-slot { flex: none; width: 28px; height: 28px; }
+.ar-quick-action .ar-slot img { width: 22px; height: 22px; }
+.ar-player [data-player-hub-content] :target { scroll-margin-top: 76px; }
+.ar-tree-expanded .ar-player-hub { visibility: hidden; }
+.ar-tree-entry-points { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
+.ar-tree-entry-points div { display: flex; align-items: baseline; gap: .5rem; }
+.ar-tree-entry-points dt { color: var(--ar-text-muted); }
+.ar-tree-entry-points dd { margin: 0; color: var(--ar-gold-bright); font-weight: 700; }
 
-@media (max-width: 1100px) {
-    .ar-quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    /* 3 columns: the editor tile spans two so eight tiles fill three rows. */
-    .ar-player .ar-portal a.ar-quick-action--primary { grid-column: span 2; }
+@media (prefers-reduced-motion: reduce) {
+    .ar-player-hub.is-loading::after { background: var(--ar-gold); animation: none; }
+    ::view-transition-group(root) { animation-duration: 0s; }
 }
 @media (max-width: 860px) {
     .ar-player .ar-profile-banner { grid-template-columns: minmax(0, 1fr); }
-    .ar-player .ar-profile-nav { position: sticky; top: var(--ar-navbar-h); z-index: 4; }
-    .ar-mypage :is(#skilltree, #classes, #benefits, #visibility) { scroll-margin-top: 50px; }
-    .ar-mypage :is(.ar-tree-inline-editor, #skilltree > .ar-tree-sanctum) { display: none; }
-    .ar-tree-mobile-entry { display: block; }
+    .ar-player-hub a.ar-quick-action { flex-grow: 0; min-height: 52px; padding-inline: .6rem; }
+    #main-content:has(.ar-skilltree-editor) > .ar-player-hub { display: none; }
     .ar-tree-entry .ar-btn-gilded { width: 100%; }
 }
 @media (max-width: 767px) {
@@ -344,9 +378,6 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 @media (max-width: 600px) {
     .ar-player .ar-mypage .ar-portal-heading { flex-wrap: nowrap; }
     .ar-mypage .ar-portal-heading .ar-btn-stone { padding-inline: .6rem; flex: none; font-size: .75rem; }
-    .ar-quick-actions, .ar-benefit-tiles, .ar-player .ar-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ar-player .ar-portal a.ar-quick-action { padding-inline: .45rem; font-size: .8125rem; gap: .4rem; }
-    /* 2 columns: the editor tile is full width, so the last tile closes the grid. */
-    .ar-player .ar-portal .ar-quick-actions > a.ar-quick-action:last-child:nth-child(even) { grid-column: span 2; }
+    .ar-benefit-tiles, .ar-player .ar-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .ar-player .ar-shop-help-content { width: min(18rem, calc(100vw - 4rem)); }
 }

@@ -1,0 +1,37 @@
+@{
+    var pagePath = ViewContext.RouteData.Values["page"] as string ?? string.Empty;
+    var accountId = ViewData["PlayerHubSkillTreeAccount"] as Guid?;
+    var actions = new (string Page, string Group, string Icon, string Label)[]
+    {
+        ("/MyPage", "/MyPage", "clock", "マイページ（概要）"),
+        ("/SkillTree/Index", "/SkillTree/", "enchanted_book", "スキルツリー"),
+        ("/Mail/Index", "/Mail/", "book", "メールと報酬"),
+        ("/Market/Index", "/Market/", "emerald", "マーケット"),
+        ("/Bestiary/Index", "/Bestiary/", "spyglass", "討伐モブ図鑑"),
+        ("/Players/Index", "/Players/", "target", "プレイヤー一覧"),
+        ("/AstraldShop/Index", "/AstraldShop/", "nether_star", "アストラルドショップ"),
+        ("/Donations/Index", "/Donations/", "heart_of_the_sea", "寄付とDiscord連携"),
+        ("/LoginSettings", "/LoginSettings", "recovery_compass", "ログイン設定")
+    };
+}
+<div class="ar-player-hub" data-player-hub>
+    <nav class="ar-quick-actions container" aria-label="プレイヤー機能">
+        @foreach (var action in actions)
+        {
+            var isTree = action.Group == "/SkillTree/";
+            var current = action.Group.EndsWith('/')
+                ? pagePath.StartsWith(action.Group, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(pagePath, action.Group, StringComparison.OrdinalIgnoreCase);
+            var fallback = isTree && accountId is null;
+            var url = fallback ? Url.Page("/MyPage", null, null, null, null, "skilltree")
+                : isTree ? Url.Page(action.Page, new { accountId })
+                : Url.Page(action.Page);
+            <a href="@url" class="ar-quick-action ar-block" data-hub-page="@action.Page"
+               data-hub-tree-fallback="@(fallback ? "true" : "false")" aria-current="@(current ? "page" : null)">
+                <span class="ar-slot"><img src="@Url.Content($"~/images/minecraft/{action.Icon}.png")" width="24" height="24" alt="" /></span>
+                <span>@action.Label</span>
+            </a>
+        }
+    </nav>
+</div>
+<p class="visually-hidden" data-player-hub-status role="status"></p>

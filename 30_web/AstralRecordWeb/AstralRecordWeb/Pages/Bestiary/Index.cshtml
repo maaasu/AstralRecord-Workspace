@@ -102,10 +102,25 @@
                                 <div class="ar-mob-card-top">
                                     <span class="ar-mob-category @(mob.Category == "BOSS" ? "is-boss" : "")">@BestiaryDisplay.Category(mob.Category)</span>
                                 </div>
-                                <div class="ar-mob-thumbnail" data-mob-thumbnail data-entity-type="@mob.EntityType" data-mob-name="@mob.Name">
+                                <div class="ar-mob-thumbnail" data-mob-thumbnail data-entity-type="@mob.EntityType" data-mob-id="@mob.MobId" data-mob-name="@mob.Name">
                                     <span data-mob-visual-fallback>@mob.EntityType</span>
                                 </div>
                                 <h2>@mob.Name</h2>
+                                @{
+                                    var equipment = mob.Equipment?.GetSlots().Where(slot => BestiaryDisplay.IsEquipped(slot.Material)).ToArray() ?? [];
+                                }
+                                @if (equipment.Length > 0)
+                                {
+                                    <ul class="ar-mob-card-equipment" aria-label="装備">
+                                        @foreach (var (slot, material) in equipment)
+                                        {
+                                            <li data-mob-equipment-tooltip="@material" data-slot-label="@slot" title="@($"{slot}：{material}")">
+                                                <partial name="_EquipmentIcon" model="@material" />
+                                                <span class="visually-hidden" data-mob-equipment-name="@material">@material</span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
                                 <div class="ar-mob-card-footer"><span>討伐数 <strong>@mob.DefeatCount.ToString("N0")</strong></span></div>
                             </a>
                         }

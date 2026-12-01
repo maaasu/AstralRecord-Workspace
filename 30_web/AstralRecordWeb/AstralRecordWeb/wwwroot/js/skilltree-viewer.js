@@ -2,12 +2,12 @@ import { projectNodes, graphBounds, fitCamera, zoomCamera, pinchCamera, wheelZoo
 import { loadIcon } from './minecraft-icons.mjs';
 import { searchNodes } from './skilltree-draft.mjs';
 import { initializeStarfield } from './skilltree-stars.mjs';
-import { initializeMobileTree, mobileTreeQuery } from './skilltree-mobile.mjs';
+import { initializeMobileTree } from './skilltree-mobile.mjs';
+import { initializeFullscreen } from './skilltree-fullscreen.mjs';
 import { nodeClassId, inClassScope, mergeClassTree, selectableTreeClasses, classPointUsage } from './skilltree-scope.mjs';
 
 // Selection never changes player state. The editor submits explicit server-validated operations.
 const ns = 'http://www.w3.org/2000/svg';
-const expandedViews = new WeakMap();
 const maxZoom = 2.5;
 const compactLabelWidth = 176;
 const classIndexIntervalMs = 60000;
@@ -76,6 +76,7 @@ function remoteClassSource(viewer) {
     };
 }
 export function initializeViewer(viewer, viewState) {
+    if (viewer.dispose) return;
     let tree;
     try { tree = JSON.parse(viewer.querySelector('[data-tree-json]').textContent); } catch { return; }
     if (!Array.isArray(tree.nodes) || !tree.nodes.length) return;
@@ -690,7 +691,7 @@ export function initializeViewer(viewer, viewState) {
         if (focused) replacement.querySelector(`[data-class-id="${CSS.escape(classId)}"]`)?.focus({ preventScroll: true });
     };
     let classRequest = 0, loadingClass = false, loadedClass = null;
-    const canApplyClass = () => !disposed && !viewer.isInteracting() && !viewer.querySelector('dialog[open]');
+    const canApplyClass = () => !disposed && !viewer.inert && !viewer.isInteracting() && !viewer.querySelector('dialog[open]');
     const applyLoadedClass = () => {
         if (loadedClass === null || !canApplyClass()) return false;
         const classId = loadedClass;
@@ -749,41 +750,7 @@ export function initializeViewer(viewer, viewState) {
     viewer.querySelector('[data-tree-home]').addEventListener('click', () => focusNode(nodes.get(selectedId) ?? root));
     viewer.querySelector('[data-tree-reset]')?.addEventListener('click', () => focusNode(root));
     detailToggle.addEventListener('click', () => setDetailVisible(viewer.classList.contains('is-detail-hidden')));
-    const expandButton = viewer.querySelector('[data-tree-expand]');
-    const renderExpand = () => {
-        const expanded = sanctum.classList.contains('is-expanded');
-        expandButton.textContent = expanded ? '通常表示に戻る' : '最大表示';
-        expandButton.setAttribute('aria-pressed', String(expanded));
-    };
-    renderExpand();
-    const setExpanded = expanded => {
-        if (expanded === sanctum.classList.contains('is-expanded')) return;
-        if (expanded) expandedViews.set(sanctum, { focus: document.activeElement, x: window.scrollX, y: window.scrollY });
-        sanctum.classList.toggle('is-expanded', expanded);
-        renderExpand();
-        document.body.classList.toggle('ar-tree-expanded', expanded);
-        if (!expanded) {
-            const previous = expandedViews.get(sanctum);
-            (previous?.focus?.isConnected ? previous.focus : expandButton).focus({ preventScroll: true });
-            if (previous) window.scrollTo({ left: previous.x, top: previous.y, behavior: 'instant' });
-            expandedViews.delete(sanctum);
-        }
-    };
-    expandButton.addEventListener('click', () => setExpanded(!sanctum.classList.contains('is-expanded')));
-    document.addEventListener('keydown', event => {
-        if (!sanctum.classList.contains('is-expanded') || event.defaultPrevented || sanctum.querySelector('dialog[open]')) return;
-        if (event.key === 'Escape') { event.preventDefault(); setExpanded(false); }
-        else if (event.key === 'Tab') {
-            const focusable = [...sanctum.querySelectorAll('button, input, select, a[href], summary, [tabindex="0"]')]
-                .filter(element => !element.disabled && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
-            const first = focusable[0], last = focusable.at(-1);
-            if (event.shiftKey && (document.activeElement === first || !sanctum.contains(document.activeElement))) {
-                event.preventDefault(); last?.focus({ preventScroll: true });
-            } else if (!event.shiftKey && (document.activeElement === last || !sanctum.contains(document.activeElement))) {
-                event.preventDefault(); first?.focus({ preventScroll: true });
-            }
-        }
-    }, { signal: lifecycle.signal });
+    const fullscreen = initializeFullscreen(viewer, { detail, setDetailVisible, state: viewState, signal: lifecycle.signal });
     const pointers = new Map();
     let pinch = null;
     viewport.addEventListener('pointerdown', event => {
@@ -1009,7 +976,11 @@ export function initializeViewer(viewer, viewState) {
         observer.observe(mapAction, { box: 'border-box' });
     }
     viewer.dispose = () => { disposed = true; stars.dispose(); lifecycle.abort(); observer.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(searchFrame); };
-    viewer.getViewState = () => ({ camera: { ...camera }, scopeClass, spacingPercent, selectedId, detailVisible: mobile.detailVisible(), ...mobile.viewState(), detailWidth, showNodeAction, width: previousWidth, height: previousHeight, search: { query: query.value, mode: searchMode.value, effect: effectFilter.value } });
+    viewer.closest('[data-player-hub-content]')?.addEventListener('playerhub:dispose', () => {
+        fullscreen.leave(false);
+        viewer.dispose();
+    }, { once: true, signal: lifecycle.signal });
+    viewer.getViewState = () => ({ camera: { ...camera }, scopeClass, spacingPercent, selectedId, detailVisible: mobile.detailVisible(), ...mobile.viewState(), ...fullscreen.viewState(), detailWidth, showNodeAction, width: previousWidth, height: previousHeight, search: { query: query.value, mode: searchMode.value, effect: effectFilter.value } });
     viewer.isInteracting = () => pointers.size > 0 || mapActionPointer !== undefined
         || Boolean(rightPress && !rightPress.released) || Boolean(resizing) || mobile?.isInteracting() || performance.now() < interactionUntil;
     viewer.openDetails = () => mobile.active() ? mobile.openDetail(groups.get(selectedId), 'large') : setDetailVisible(true);
@@ -1064,7 +1035,7 @@ export function initializeViewer(viewer, viewState) {
         detail, viewport, state: viewState, signal: lifecycle.signal,
         focusSelection: () => focusNode(nodes.get(selectedId) ?? root),
         setDesktopDetail: setDetailVisible,
-        leaveExpanded: () => setExpanded(false)
+        leaveExpanded: fullscreen.leave
     });
     mobile.sync();
     if (viewState) {
@@ -1086,6 +1057,5 @@ export function initializeViewer(viewer, viewState) {
     viewer.refreshClasses();
 }
 for (const viewer of document.querySelectorAll('[data-skilltree-viewer]')) {
-    if (!viewer.closest('.ar-tree-inline-editor') || !window.matchMedia(mobileTreeQuery).matches)
-        initializeViewer(viewer);
+    initializeViewer(viewer);
 }

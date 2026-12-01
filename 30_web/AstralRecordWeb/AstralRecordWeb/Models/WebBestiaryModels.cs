@@ -24,6 +24,7 @@ public sealed class WebBestiaryMobSummaryResponse
     public string Name { get; init; } = "";
     public int Level { get; init; }
     public string EntityType { get; init; } = "";
+    public WebBestiaryEquipmentResponse? Equipment { get; init; }
     public long DefeatCount { get; init; }
     public DateTime? LastDefeatedAt { get; init; }
 }
@@ -50,6 +51,7 @@ public sealed class WebBestiaryMobResponse
     public string? Title { get; init; }
     public int Level { get; init; }
     public string EntityType { get; init; } = "";
+    public WebBestiaryEquipmentResponse? Equipment { get; init; }
     public IReadOnlyList<string> Lore { get; init; } = [];
     public IReadOnlyList<WebBestiaryStatResponse> BaseStats { get; init; } = [];
     public WebBestiaryDropsResponse? Drops { get; init; }
@@ -63,9 +65,33 @@ public sealed class WebBestiaryMobLevelResponse
     public string? Title { get; init; }
     public string? Icon { get; init; }
     public string? IconTexture { get; init; }
+    public WebBestiaryEquipmentResponse? Equipment { get; init; }
     public IReadOnlyList<string> Lore { get; init; } = [];
     public IReadOnlyList<WebBestiaryStatResponse> BaseStats { get; init; } = [];
     public WebBestiaryDropsResponse? Drops { get; init; }
+}
+
+public sealed record WebBestiaryEquipmentResponse
+{
+    public string? MainHand { get; init; }
+    public string? OffHand { get; init; }
+    public string? Helmet { get; init; }
+    public string? Chestplate { get; init; }
+    public string? Leggings { get; init; }
+    public string? Boots { get; init; }
+    public WebBestiaryArmorTrimResponse? Trim { get; init; }
+
+    public (string Slot, string? Material)[] GetSlots() =>
+    [
+        ("頭", Helmet), ("胴", Chestplate), ("脚", Leggings), ("足", Boots),
+        ("利き手", MainHand), ("オフハンド", OffHand),
+    ];
+}
+
+public sealed record WebBestiaryArmorTrimResponse
+{
+    public string? Material { get; init; }
+    public string? Pattern { get; init; }
 }
 
 public sealed class WebBestiaryStatResponse
@@ -104,6 +130,9 @@ public sealed class WebBestiaryDropItemResponse
 
 public static class BestiaryDisplay
 {
+    public static bool IsEquipped(string? material) =>
+        !string.IsNullOrWhiteSpace(material) && !string.Equals(material, "AIR", StringComparison.OrdinalIgnoreCase);
+
     public static string Category(string category) => category switch { "BOSS" => "ボス", "ENEMY" => "通常モブ", _ => "モブ" };
     public static string Date(DateTime? date) => date.HasValue
         ? DateTime.SpecifyKind(date.Value, DateTimeKind.Utc).AddHours(9).ToString("yyyy/MM/dd HH:mm") : "—";

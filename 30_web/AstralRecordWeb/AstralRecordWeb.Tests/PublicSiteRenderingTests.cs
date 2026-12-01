@@ -24,12 +24,17 @@ public sealed class PublicSiteRenderingTests
         var body = await response.Content.ReadAsStringAsync();
         var hero = ExtractSection(body, "<section class=\"ar-home-hero\"");
         var connect = ExtractSection(body, "<section class=\"ar-home-connect\"");
+        var features = ExtractSection(body, "<section class=\"ar-home-section ar-home-features\"");
         var discord = ExtractSection(body, "<section class=\"ar-home-community ar-panel-block\" id=\"discord\"");
         var join = ExtractSection(body, "<section class=\"ar-home-join\" id=\"join\"");
 
         Assert.Contains("data-public-phase=\"open-alpha\"", body);
         Assert.Contains("href=\"#join\"", hero);
         Assert.Contains("今すぐ参加する", hero);
+        Assert.Contains("/media/home-snow-1920.webm", hero);
+        Assert.Contains("/media/home-snow-1280.mp4", hero);
+        Assert.Contains("/media/home-snow-854.mp4", hero);
+        Assert.DoesNotContain("data-video-open", hero);
         Assert.DoesNotContain("mc.astralrecord.com", hero);
         Assert.DoesNotContain("data-copy-server", hero);
         Assert.Contains("data-server-status", connect);
@@ -55,7 +60,15 @@ public sealed class PublicSiteRenderingTests
         Assert.Contains("https://discord.gg/Fja6zmpjGX", discord);
         Assert.Contains("href=\"/#features\"", body);
         Assert.Contains("href=\"/#join\"", body);
-        Assert.Contains("/images/bg-town-640.webp", body);
+        Assert.Contains("/media/hero-town-1920.webm", features);
+        Assert.Contains("/media/hero-town-1280.mp4", features);
+        Assert.Contains("/media/hero-town-854.mp4", features);
+        Assert.DoesNotContain("/images/bg-town-", features);
+        Assert.Contains("data-mob-id=\"morgras\"", features);
+        Assert.Contains("href=\"/Login\"", features);
+        Assert.Matches(@"/js/mob-viewer(\.[0-9a-z]+)?\.mjs", body);
+        Assert.DoesNotContain("Lv@", body);
+        Assert.Matches(@"推奨 Lv\d+", body);
         Assert.Contains("/media/action-ring-teaser-1280.mp4", body);
 
         foreach (var forbiddenPhrase in new[]

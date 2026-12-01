@@ -13,7 +13,7 @@
         var mob = record.Mob;
         var levels = mob.Levels.Count > 0
             ? mob.Levels.OrderBy(level => level.Level).ToList()
-            : [new WebBestiaryMobLevelResponse { Level = mob.Level, Name = mob.Name, Title = mob.Title, Icon = null, IconTexture = null, Lore = mob.Lore, BaseStats = mob.BaseStats, Drops = mob.Drops }];
+            : [new WebBestiaryMobLevelResponse { Level = mob.Level, Name = mob.Name, Title = mob.Title, Equipment = mob.Equipment, Lore = mob.Lore, BaseStats = mob.BaseStats, Drops = mob.Drops }];
         var selected = levels[0];
         <header class="ar-portal-heading ar-bestiary-cosmic-heading" data-astral-scene>
             <partial name="_AstralAtmosphere" model='"galaxy"' />
@@ -32,7 +32,22 @@
             <template data-bestiary-level-lore-template data-level="@level.Level">@foreach (var line in level.Lore) { <p class="ar-mob-lore">@line</p> }</template>
         }
         <div class="ar-mob-dossier">
-            <div class="ar-mob-stage"><div data-mob-viewer data-entity-type="@mob.EntityType" data-mob-name="@mob.Name"><span data-mob-visual-fallback>@mob.EntityType</span></div><p>バニラの外観イメージ · 装備や個体差はゲーム内と異なる場合があります。</p></div>
+            <div class="ar-mob-appearance">
+                <figure class="ar-mob-stage" data-mob-stage>
+                    <div data-mob-viewer data-entity-type="@mob.EntityType" data-mob-id="@mob.MobId" data-mob-name="@mob.Name">
+                        <span class="mob-viewer__fallback" data-mob-visual-fallback>外見画像なし</span>
+                    </div>
+                    <figcaption data-mob-visual-caption hidden></figcaption>
+                </figure>
+                @foreach (var level in levels)
+                {
+                    <div class="ar-mob-equipment-panel" data-bestiary-level-panel data-level="@level.Level"
+                         data-mob-standard-equipment="@(level.Equipment == selected.Equipment ? "true" : "false")"
+                         hidden="@(level.Level == selected.Level ? null : "hidden")">
+                        <partial name="_Equipment" model="@(level.Equipment ?? new WebBestiaryEquipmentResponse())" />
+                    </div>
+                }
+            </div>
             <div class="ar-mob-description"><h2>あなたの討伐記録</h2><p class="ar-mob-defeats">@record.DefeatCount.ToString("N0") <span>体討伐</span></p>
                 <dl class="ar-mob-dates"><div><dt>初討伐</dt><dd>@BestiaryDisplay.Date(record.FirstDefeatedAt)</dd></div><div><dt>最終討伐</dt><dd>@BestiaryDisplay.Date(record.LastDefeatedAt)</dd></div></dl><p class="ar-bestiary-note">日時は日本時間です。この記録はあなたにだけ表示されています。</p>
                 <div data-bestiary-level-lore>@foreach (var line in selected.Lore) { <p class="ar-mob-lore">@line</p> }</div>
@@ -41,7 +56,7 @@
         @if (levels.Count > 1)
         {
             <div class="ar-bestiary-level-picker">
-                <label for="bestiary-level">能力値・報酬の表示レベル</label>
+                <label for="bestiary-level">装備・能力値・報酬の表示レベル</label>
                 <select id="bestiary-level" class="form-select" data-bestiary-level-selector>
                     @foreach (var level in levels)
                     {

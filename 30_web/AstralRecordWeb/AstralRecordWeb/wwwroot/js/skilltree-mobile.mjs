@@ -20,7 +20,6 @@ export function initializeMobileTree(viewer, { detail, viewport, focusSelection,
     const query = selector => viewer.querySelector(selector);
     const media = window.matchMedia(mobileTreeQuery);
     const narrowMap = window.matchMedia('(width < 600px)');
-    const inline = Boolean(viewer.closest('.ar-tree-inline-editor'));
     const tools = query('[data-tree-tools]');
     const toolsSheet = query('.ar-tree-tools-sheet');
     const toolsDetail = query('[data-tree-tools-detail]');
@@ -105,7 +104,7 @@ export function initializeMobileTree(viewer, { detail, viewport, focusSelection,
     };
     const sync = () => {
         const wasActive = active;
-        active = media.matches && !inline;
+        active = media.matches;
         if (active && !wasActive) {
             leaveExpanded();
             if (!state?.mobileSheet) desktopDetail = !detail.hidden;

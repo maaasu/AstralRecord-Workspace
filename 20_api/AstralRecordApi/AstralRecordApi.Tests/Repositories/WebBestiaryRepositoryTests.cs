@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Repositories;
@@ -38,10 +39,12 @@ public sealed class WebBestiaryRepositoryTests
         Assert.Equal(2, list.Accounts.Count);
         Assert.Equal(5, Assert.Single(list.Mobs).Level);
         Assert.Equal("テストモブ", list.Mobs[0].Name);
+        Assert.Null(list.Mobs[0].Equipment);
         Assert.NotNull(detail);
         Assert.Equal(5, detail.Mob.Level);
         Assert.Equal([5, 8], detail.Mob.Levels.Select(level => level.Level));
         Assert.Equal("ZOMBIE", detail.Mob.EntityType);
+        Assert.Null(detail.Mob.Equipment);
         Assert.Equal("最大HP", Assert.Single(detail.Mob.BaseStats).DisplayName);
         Assert.Equal("1200", detail.Mob.BaseStats[0].DisplayValue);
         var visibleDrop = Assert.Single(detail.Mob.Drops.Items);
@@ -64,6 +67,68 @@ public sealed class WebBestiaryRepositoryTests
         Assert.Equal(220069, Assert.Single(levelEight.Drops.Items).CustomModelData);
         Assert.Null(forged);
         Assert.Null(unrecorded);
+    }
+
+    [Fact]
+    public async Task ListAndDetail_ReturnEffectiveEquipmentForEachLevel()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var user = Guid.NewGuid();
+        var account = Guid.NewGuid();
+        await fixture.AddAccountAsync(user, account, "main", active: true);
+        await fixture.AddRecordAsync(account, "test_mob", 1);
+        await fixture.AddMobAsync("\"visible_item\"");
+        var entry = await fixture.Master.Entries.SingleAsync();
+        var mob = JsonNode.Parse(entry.PayloadJson)!.AsObject();
+        mob["equipment"] = JsonNode.Parse("""
+            {
+                "mainHand":"IRON_SWORD","offHand":"SHIELD","helmet":"IRON_HELMET",
+                "chestplate":"IRON_CHESTPLATE","leggings":"IRON_LEGGINGS","boots":"IRON_BOOTS",
+                "trim":{"material":"EMERALD","pattern":"WILD"}
+            }
+            """);
+        mob["levels"] = JsonNode.Parse("""
+            [
+                {"level":8,"equipment":{"offHand":null,"trim":{"material":"AMETHYST"}}},
+                {"level":5,"equipment":{"mainHand":"STONE_SWORD"}},
+                {"level":12,"equipment":null},
+                {"level":14}
+            ]
+            """);
+        entry.PayloadJson = mob.ToJsonString();
+        await fixture.Master.SaveChangesAsync();
+
+        var list = await fixture.Repository.GetListAsync(user, null);
+        var detail = await fixture.Repository.GetDetailAsync(user, null, "test_mob");
+
+        var summaryEquipment = Assert.Single(list!.Mobs).Equipment;
+        Assert.NotNull(summaryEquipment);
+        Assert.Equal("STONE_SWORD", summaryEquipment.MainHand);
+        Assert.Equal("SHIELD", summaryEquipment.OffHand);
+        Assert.Equal("IRON_HELMET", summaryEquipment.Helmet);
+        Assert.Equal("IRON_CHESTPLATE", summaryEquipment.Chestplate);
+        Assert.Equal("IRON_LEGGINGS", summaryEquipment.Leggings);
+        Assert.Equal("IRON_BOOTS", summaryEquipment.Boots);
+        Assert.Equal("EMERALD", summaryEquipment.Trim!.Material);
+        Assert.Equal("WILD", summaryEquipment.Trim.Pattern);
+        var detailEquipment = detail!.Mob.Equipment;
+        Assert.Equal(summaryEquipment.MainHand, detailEquipment!.MainHand);
+        Assert.Equal([5, 8, 12, 14], detail.Mob.Levels.Select(level => level.Level));
+        Assert.Equal("STONE_SWORD", detail.Mob.Levels[0].Equipment!.MainHand);
+        var levelEight = detail.Mob.Levels[1].Equipment;
+        Assert.NotNull(levelEight);
+        Assert.Equal("IRON_SWORD", levelEight.MainHand);
+        Assert.Null(levelEight.OffHand);
+        Assert.Equal("AMETHYST", levelEight.Trim!.Material);
+        Assert.Equal("WILD", levelEight.Trim.Pattern);
+        Assert.Null(detail.Mob.Levels[2].Equipment);
+        Assert.Equal("SHIELD", detail.Mob.Levels[3].Equipment!.OffHand);
+
+        var json = JsonSerializer.SerializeToElement(detail, JsonSerializerOptions.Web);
+        var equipmentJson = json.GetProperty("mob").GetProperty("equipment");
+        Assert.Equal("STONE_SWORD", equipmentJson.GetProperty("mainHand").GetString());
+        Assert.Equal("WILD", equipmentJson.GetProperty("trim").GetProperty("pattern").GetString());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("mob").GetProperty("levels")[2].GetProperty("equipment").ValueKind);
     }
 
     [Theory]

@@ -36,6 +36,7 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
                 {
                     MobId = mob.Id, Category = mob.Category, Name = StripLegacyColors(mobs[record.MobId].Name), Level = mob.Level,
                     EntityType = mob.EntityType, Icon = mob.Icon, IconTexture = mob.IconTexture,
+                    Equipment = mob.Equipment,
                     DefeatCount = record.DefeatCount, LastDefeatedAt = Utc(record.LastDefeatedAt),
                 };
             }).ToList(),
@@ -121,6 +122,7 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
             MobId = mob.Id, Category = mob.Category, Name = StripLegacyColors(mob.Name), Title = StripOrNull(mob.Title),
             Level = mob.Level, EntityType = mob.EntityType, Icon = mob.Icon, IconTexture = mob.IconTexture,
             Lore = mob.Lore.Select(StripLegacyColors).ToList(), Variant = mob.Variant,
+            Equipment = mob.Equipment,
             BaseStats = mob.BaseStats.Where(stat => StatusTypes.TryGet(stat.Status, out _)).Select(MapStatus).ToList(),
             Drops = MapDrops(mob.Drops, items),
             Levels = levels.Select(level => MapLevel(level, items)).ToList(),
@@ -132,7 +134,8 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
     {
         Level = mob.Level, Name = StripLegacyColors(mob.Name), Title = StripOrNull(mob.Title),
         Icon = mob.Icon, IconTexture = mob.IconTexture, Lore = mob.Lore.Select(StripLegacyColors).ToList(),
-        Variant = mob.Variant, BaseStats = mob.BaseStats.Where(stat => StatusTypes.TryGet(stat.Status, out _)).Select(MapStatus).ToList(),
+        Variant = mob.Variant, Equipment = mob.Equipment,
+        BaseStats = mob.BaseStats.Where(stat => StatusTypes.TryGet(stat.Status, out _)).Select(MapStatus).ToList(),
         Drops = MapDrops(mob.Drops, items),
     };
 
@@ -204,7 +207,8 @@ public sealed class WebBestiaryRepository(AstralRecordDbContext gameDb, MasterDa
             IconTexture = ReadString(node, "iconTexture") ?? mob.IconTexture,
             Lore = ReadStrings(node, "lore") ?? mob.Lore, Tags = ReadStrings(node, "tags") ?? mob.Tags,
             Skin = mob.Skin, Variant = ReadMergedJson(node, "variant", mob.Variant),
-            Equipment = mob.Equipment, BaseStats = ReadStats(node, "baseStats") ?? mob.BaseStats,
+            Equipment = ReadMergedJson(node, "equipment", mob.Equipment),
+            BaseStats = ReadStats(node, "baseStats") ?? mob.BaseStats,
             Shield = mob.Shield, Ai = mob.Ai, Interactions = mob.Interactions,
             Drops = ReadDrops(node, "drops", mob.Drops), Challenge = mob.Challenge, Levels = mob.Levels,
         };

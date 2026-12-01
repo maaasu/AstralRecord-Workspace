@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { mobEntityType, mobImagePath } from '../AstralRecordWeb/wwwroot/js/mob-viewer.mjs';
+import { installMobViewers, mobEntityType, mobEquipmentName, mobImagePath } from '../AstralRecordWeb/wwwroot/js/mob-viewer.mjs';
 
 test('known Bukkit entity types resolve to local mob image paths', () => {
     assert.equal(mobEntityType(' zombie '), 'ZOMBIE');
@@ -25,4 +25,61 @@ test('entity types cannot form arbitrary image paths', () => {
         assert.equal(mobEntityType(value), null);
         assert.equal(mobImagePath(value), null);
     }
+});
+
+test('a bundled mob ID takes precedence over the entity type, including an entity without a base image', () => {
+    assert.equal(mobImagePath('ZOMBIE', 'eriva_camouflage_zombie'), '/images/mobs/id/eriva_camouflage_zombie.png');
+    assert.equal(mobImagePath('BOGGED', 'charon_ferryman'), '/images/mobs/id/charon_ferryman.png');
+    assert.equal(mobImagePath('ZOMBIE', 'unknown_mob'), '/images/mobs/zombie.png');
+    assert.equal(mobImagePath('BOGGED', 'unknown_mob'), null);
+});
+
+test('the bundled ID portraits are allowlisted and unrecognized IDs cannot form image paths', () => {
+    const images = readdirSync(resolve('30_web/AstralRecordWeb/AstralRecordWeb/wwwroot/images/mobs/id'));
+    assert.ok(images.length > 0);
+    for (const file of images) {
+        assert.equal(mobImagePath(null, file.slice(0, -4)), `/images/mobs/id/${file}`);
+    }
+    for (const id of ['../../zombie', 'eriva_camouflage_zombie.png', 'https://example.org/mob', '__proto__']) {
+        assert.equal(mobImagePath(null, id), null);
+        assert.equal(mobImagePath('ZOMBIE', id), '/images/mobs/zombie.png');
+    }
+});
+
+test('a failed ID image retries the entity image before showing the fallback', (context) => {
+    const fallback = { hidden: true };
+    const target = {
+        dataset: { mobId: 'eriva_camouflage_zombie', entityType: 'ZOMBIE' },
+        closest: () => null,
+        querySelector: () => fallback,
+        hasAttribute: () => false,
+        append(image) { image.parentElement = this; },
+    };
+    const image = new EventTarget();
+    image.remove = () => { image.parentElement = null; };
+    globalThis.window = {};
+    globalThis.document = {
+        querySelectorAll: selector => selector === '[data-mob-viewer]' ? [target] : [],
+        createElement: () => image,
+    };
+    context.after(() => {
+        delete globalThis.document;
+        delete globalThis.window;
+    });
+
+    installMobViewers();
+    assert.equal(image.src, '/images/mobs/id/eriva_camouflage_zombie.png');
+    image.dispatchEvent(new Event('error'));
+    assert.equal(image.src, '/images/mobs/zombie.png');
+    assert.equal(fallback.hidden, true);
+    image.dispatchEvent(new Event('error'));
+    assert.equal(target.dataset.mobVisualState, 'unavailable');
+    assert.equal(fallback.hidden, false);
+});
+
+test('equipment names use the Minecraft Japanese localization', () => {
+    assert.equal(mobEquipmentName('IRON_SWORD'), '鉄の剣');
+    assert.equal(mobEquipmentName('LEATHER_CHESTPLATE'), '革の上着');
+    assert.equal(mobEquipmentName('MOSS_BLOCK'), '苔ブロック');
+    assert.equal(mobEquipmentName('FUTURE_ITEM'), 'FUTURE_ITEM');
 });

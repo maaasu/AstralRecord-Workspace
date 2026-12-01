@@ -19,7 +19,7 @@ namespace AstralRecordWeb.Tests;
 public sealed class SkillTreeEditorTests
 {
     [Fact]
-    public async Task MyPage_EmbedsOnlyTheOwnedCurrentAccountEditor_AndUsesDedicatedOperationEndpoint()
+    public async Task MyPage_ShowsAccountSummaryAndLinksToDedicatedEditor()
     {
         var api = new EditorHandler();
         await using var factory = new EditorFactory(api);
@@ -30,36 +30,31 @@ public sealed class SkillTreeEditorTests
         client.DefaultRequestHeaders.Add("X-Editor-Test-Identity", "yes");
         var html = WebUtility.HtmlDecode(await client.GetStringAsync("/MyPage"));
         Assert.Contains($"GET /api/skilltree/editor/{AccountId}?actor_user_id={Actor}", api.Calls);
-        Assert.Contains("data-skilltree-editor", html);
-        Assert.Contains($"data-account-id=\"{AccountId}\"", html);
-        Assert.Contains($"data-editor-endpoint=\"/skilltree/{AccountId}\"", html);
-        Assert.Contains("data-editor-state", html);
-        Assert.Contains("<span data-editor-status role=\"status\">", html);
-        Assert.Contains("<select data-editor-status-choice>", html);
-        Assert.Single(Regex.Matches(html, @"\bdata-editor-status(?=[\s=>])"));
-        Assert.Contains("data-tree-mode=\"edit\"", html);
-        Assert.Contains("name=\"__RequestVerificationToken\"", html);
-        Assert.DoesNotContain("data-tree-mode=\"view\"", html);
-        Assert.Contains("skilltree-editor.", html);
-        Assert.Contains("data-tree-default-class=\"swordsman\"", html);
-        Assert.Contains("\"cpSourceClassId\":\"mage\"", html);
+        Assert.Contains("data-player-hub-content", html);
+        Assert.Equal(9, Regex.Matches(html, @"\bdata-hub-page=").Count);
+        Assert.Matches("data-hub-page=\"/MyPage\"[^>]*aria-current=\"page\"", html);
+        Assert.Matches($"href=\"{Path}\"[^>]*data-hub-page=\"/SkillTree/Index\"", html);
+        Assert.Contains("<dt>所持PP</dt><dd>12</dd>", html);
+        Assert.Contains("<dt>剣士 の所持CP</dt><dd>8</dd>", html);
+        Assert.DoesNotContain("data-editor-state", html);
+        Assert.DoesNotContain("data-skilltree-viewer", html);
     }
 
     [Fact]
-    public async Task MyPage_RejectsMismatchedOrUnavailableEditorState_AndKeepsReadonlyFallback()
+    public async Task MyPage_ShowsSummaryLinkWithoutVerifiedBalance_AndFallsBackWhenNoAccountIsSelected()
     {
         var api = new EditorHandler { StateOverride = new { accountId = Guid.NewGuid(), tree = JsonSerializer.SerializeToElement(EditorHandler.Fixture()).GetProperty("tree") } };
         await using var factory = new EditorFactory(api);
         using var client = Client(factory);
         client.DefaultRequestHeaders.Add("X-Editor-Test-Identity", "yes");
         var mismatch = WebUtility.HtmlDecode(await client.GetStringAsync("/MyPage"));
-        Assert.Contains("data-tree-mode=\"view\"", mismatch);
-        Assert.DoesNotContain("data-skilltree-editor", mismatch);
+        Assert.DoesNotContain("所持PP", mismatch);
+        Assert.DoesNotContain("data-skilltree-viewer", mismatch);
         Assert.Contains($"/skilltree/{AccountId}", mismatch);
 
         api.EditorUnavailable = true;
         var unavailable = WebUtility.HtmlDecode(await client.GetStringAsync("/MyPage"));
-        Assert.Contains("data-tree-mode=\"view\"", unavailable);
+        Assert.DoesNotContain("所持PP", unavailable);
         Assert.DoesNotContain("data-editor-state", unavailable);
         Assert.Contains($"/skilltree/{AccountId}", unavailable);
 
@@ -67,6 +62,7 @@ public sealed class SkillTreeEditorTests
         var noAccount = WebUtility.HtmlDecode(await client.GetStringAsync("/MyPage"));
         Assert.DoesNotContain("data-skilltree-editor", noAccount);
         Assert.DoesNotContain("data-editor-state", noAccount);
+        Assert.Matches("href=\"/MyPage#skilltree\"[^>]*data-hub-page=\"/SkillTree/Index\"[^>]*data-hub-tree-fallback=\"true\"", noAccount);
     }
 
     [Fact]
@@ -81,6 +77,18 @@ public sealed class SkillTreeEditorTests
         using var page = await client.GetAsync(Path + "?actor_user_id=" + Guid.NewGuid());
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.True(page.Headers.CacheControl?.NoStore);
+        var html = WebUtility.HtmlDecode(await page.Content.ReadAsStringAsync());
+        Assert.Matches("data-hub-page=\"/SkillTree/Index\"[^>]*aria-current=\"page\"", html);
+        Assert.Contains($"data-account-id=\"{AccountId}\"", html);
+        Assert.Contains("data-editor-state", html);
+        Assert.Contains("<select data-editor-status-choice>", html);
+        Assert.Single(Regex.Matches(html, @"\bdata-editor-status(?=[\s=>])"));
+        Assert.Contains("data-tree-mode=\"edit\"", html);
+        Assert.Contains("data-tree-default-class=\"swordsman\"", html);
+        Assert.Contains("\"cpSourceClassId\":\"mage\"", html);
+        Assert.Contains("skilltree-editor.", html);
+        Assert.Contains("data-tree-expand aria-label=\"全画面で編集\"", html);
+        Assert.Contains("data-editor-submission hidden", html);
         Assert.Contains(api.Calls, call => call == $"GET /api/skilltree/editor/{AccountId}?actor_user_id={Actor}");
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/skilltree/{Guid.NewGuid()}" )).StatusCode);
     }
@@ -160,7 +168,7 @@ public sealed class SkillTreeEditorTests
         Assert.Equal("focus", changes[1].GetProperty("nodeId").GetString());
         Assert.False(changes[0].TryGetProperty("gold", out _));
         Assert.DoesNotContain("data-editor-location", html);
-        Assert.Contains("最大表示", WebUtility.HtmlDecode(html));
+        Assert.Contains("全画面で編集", WebUtility.HtmlDecode(html));
         Assert.Contains("編集モード", WebUtility.HtmlDecode(html));
         Assert.DoesNotContain("閲覧専用", WebUtility.HtmlDecode(html));
     }
@@ -177,9 +185,11 @@ public sealed class SkillTreeEditorTests
         Assert.Contains("はじまりの街", html);
         Assert.Contains("src=\"/MyPage?handler=Avatar\"", html);
         Assert.Contains("data-player-avatar", html);
-        Assert.Contains("編集モード", html);
-        Assert.DoesNotContain("閲覧専用", html);
-        Assert.Contains("data-editor-submit", html);
+        Assert.DoesNotContain("data-editor-submit", html);
+        var editorHtml = WebUtility.HtmlDecode(await client.GetStringAsync(Path));
+        Assert.Contains("編集モード", editorHtml);
+        Assert.Contains("data-editor-submit", editorHtml);
+        Assert.DoesNotContain("はじまりの街", editorHtml);
     }
 
     [Fact]

@@ -54,17 +54,26 @@ async function showItemIcon(icon) {
     }
 }
 
-const icons = document.querySelectorAll('[data-item-icon]');
-if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-        for (const entry of entries) {
-            if (entry.isIntersecting) {
-                observer.unobserve(entry.target);
-                void showItemIcon(entry.target);
+const installed = new WeakSet();
+
+export function installItemIcons(root = document.querySelector('[data-player-hub-content]') ?? document) {
+    const icons = [...root.querySelectorAll('[data-item-icon]')].filter(icon => !installed.has(icon));
+    if (!icons.length) return;
+    icons.forEach(icon => installed.add(icon));
+    if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (entry.isIntersecting) {
+                    observer.unobserve(entry.target);
+                    void showItemIcon(entry.target);
+                }
             }
-        }
-    }, { rootMargin: '200px' });
-    icons.forEach(icon => observer.observe(icon));
-} else {
-    icons.forEach(icon => void showItemIcon(icon));
+        }, { rootMargin: '200px' });
+        icons.forEach(icon => observer.observe(icon));
+        root.addEventListener('playerhub:dispose', () => observer.disconnect(), { once: true });
+    } else {
+        icons.forEach(icon => void showItemIcon(icon));
+    }
 }
+
+installItemIcons();

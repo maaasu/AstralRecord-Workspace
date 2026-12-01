@@ -1,0 +1,20 @@
+@model string
+@using AstralRecordWeb.Models
+@inject IWebHostEnvironment WebEnvironment
+@{
+    var icon = new ItemIcon(Model, null, null);
+    var id = Model.ToLowerInvariant();
+    var path = $"images/minecraft/{id}.png";
+    var available = id.Length is > 0 and <= 80 && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '_')
+        && WebEnvironment.WebRootFileProvider.GetFileInfo(path).Exists;
+}
+<span class="ar-item-icon" aria-hidden="true" data-material="@Model">
+    @if (available)
+    {
+        <img src="@Url.Content($"~/{path}")" alt="" loading="lazy" />
+    }
+    else
+    {
+        <span data-item-icon-fallback>@icon.Fallback</span>
+    }
+</span>

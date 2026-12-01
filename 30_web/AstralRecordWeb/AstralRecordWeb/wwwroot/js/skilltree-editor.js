@@ -1,61 +1,12 @@
 import { initializeViewer } from './skilltree-viewer.js';
-import { mobileTreeQuery } from './skilltree-mobile.mjs';
 import { createDraft, draftContext, settleDraft, directNodeChanges } from './skilltree-draft.mjs';
 import { loadPreferences, savePreferences, createTreeSound } from './skilltree-preferences.mjs';
 
-const mobileView = window.matchMedia(mobileTreeQuery);
 const editor = document.querySelector('[data-skilltree-editor]');
 if (editor?.querySelector('[data-editor-state]')) {
-    const inline = editor.matches('.ar-tree-inline-editor');
-    const startWhenVisible = () => {
-        if (inline && mobileView.matches) return;
-        mobileView.removeEventListener('change', startWhenVisible);
-        const viewer = editor.querySelector('[data-skilltree-viewer]');
-        if (viewer && !viewer.getViewState) initializeViewer(viewer);
-        startEditor(editor);
-    };
-    if (inline && mobileView.matches) mobileView.addEventListener('change', startWhenVisible);
-    else startWhenVisible();
-}
-
-const profileNav = document.querySelector('[data-profile-nav]');
-if (profileNav) {
-    const links = [...profileNav.querySelectorAll('a')];
-    const sections = links.map(link => document.getElementById(link.hash.slice(1)));
-    const markCurrent = active => {
-        for (const link of links) {
-            if (link === active) link.setAttribute('aria-current', 'location');
-            else link.removeAttribute('aria-current');
-        }
-        if (mobileView.matches) {
-            const left = active.getBoundingClientRect().left - profileNav.getBoundingClientRect().left;
-            if (left < 0) profileNav.scrollLeft += left;
-            else if (left + active.offsetWidth > profileNav.clientWidth)
-                profileNav.scrollLeft += left + active.offsetWidth - profileNav.clientWidth;
-        }
-    };
-    const navbar = document.querySelector('.ar-navbar');
-    let observer;
-    const observeSections = () => {
-        observer?.disconnect();
-        const top = (navbar?.offsetHeight ?? 0) + (mobileView.matches ? profileNav.offsetHeight : 0) + 12;
-        const update = () => {
-            const index = sections.findLastIndex(section => section.getBoundingClientRect().top <= top + 2);
-            markCurrent(links[Math.max(0, index)]);
-        };
-        observer = new IntersectionObserver(update, { rootMargin: '-' + top + 'px 0px -' + Math.max(0, window.innerHeight - top - 2) + 'px 0px' });
-        for (const section of sections) observer.observe(section);
-        update();
-    };
-    window.addEventListener('resize', observeSections);
-    observeSections();
-    const treeLink = document.querySelector('[data-mypage-tree-link]');
-    treeLink?.addEventListener('click', event => {
-        if (event.defaultPrevented || mobileView.matches || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        if (location.hash === '#skilltree') document.getElementById('skilltree').scrollIntoView();
-        else location.hash = 'skilltree';
-    });
+    const viewer = editor.querySelector('[data-skilltree-viewer]');
+    if (viewer && !viewer.getViewState) initializeViewer(viewer);
+    startEditor(editor);
 }
 
 function startEditor(editor) {
@@ -63,12 +14,13 @@ function startEditor(editor) {
     let viewer = editor.querySelector('[data-skilltree-viewer]');
     if (!viewer) return;
     let selectedId = viewer.getViewState?.().selectedId, sourceClassId = '', selectedStatus = '';
-    let submitting = false, refreshing = false, lastRead = Date.now(), needsReview = false;
+    let submitting = false, refreshing, polling, lastRead = Date.now(), needsReview = false;
+    let submissionCount = 0, operationReadError = '';
     let changes = [], draft = createDraft(state), baseline = draftContext(state), confirmation = null, draftOperationId = null;
     let operation = state.pendingOperation ?? null, unknownSubmission = null;
     const storageKey = `skilltree-operation:${editor.dataset.accountId}`;
     const terminal = new Set(['APPLIED', 'RECONFIRMATION_REQUIRED', 'FAILED', 'CANCELED', 'EXPIRED']);
-    const labels = { PENDING_ONLINE: '適用待ち', PENDING_OFFLINE: '適用待ち（次回参加時に検証）', CLAIMED: '適用待ち（サーバーで確認中）', APPLIED: '適用済み', RECONFIRMATION_REQUIRED: '再確認が必要', FAILED: '失敗', CANCELED: '取消済み', EXPIRED: '期限切れ・再確認が必要' };
+    const labels = { PENDING_ONLINE: '適用待ち', PENDING_OFFLINE: '適用待ち（次回参加時に検証）', CLAIMED: '適用待ち（サーバーで確認中）', APPLIED: '反映しました', RECONFIRMATION_REQUIRED: '再確認が必要', FAILED: '失敗', CANCELED: '取消済み', EXPIRED: '期限切れ・再確認が必要' };
     const q = selector => editor.querySelector(selector);
     const text = (selector, value) => { const el = q(selector), next = value ?? ''; if (el && el.textContent !== next) el.textContent = next; };
     const preferences = loadPreferences(), sound = createTreeSound(preferences);
@@ -103,23 +55,24 @@ function startEditor(editor) {
     });
     const number = value => Number.isFinite(value) ? value.toLocaleString('ja-JP') : '—';
     const delta = (before, after) => Number.isFinite(before) && Number.isFinite(after) && after !== before ? `（${after > before ? '+' : ''}${number(after - before)}）` : '';
+    const editorUrl = new URL(editor.dataset.editorEndpoint || location.href, location.href);
+    const lifecycle = new AbortController();
+    const page = editor.closest('[data-player-hub-content]');
     const endpoint = (handler, extra = {}) => {
-        const url = new URL(editor.dataset.editorEndpoint || location.href, location.href);
+        const url = new URL(editorUrl);
+        url.hash = '';
         url.search = new URLSearchParams({ handler, ...extra }); return url;
     };
-    const request = async (handler, method = 'GET', body, extra) => {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10000);
-        try {
+    const request = async (handler, method = 'GET', body, extra, deadline = lifecycle.signal) => {
+        const signal = AbortSignal.any([lifecycle.signal, deadline, AbortSignal.timeout(10000)]);
         const response = await fetch(endpoint(handler, extra), {
             method, cache: 'no-store', credentials: 'same-origin',
-            signal: controller.signal,
+            signal,
             headers: { 'Content-Type': 'application/json', RequestVerificationToken: q('input[name="__RequestVerificationToken"]').value },
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         if (!response.ok || response.redirected) throw new Error(String(response.status));
-        return await response.json();
-        } finally { clearTimeout(timeout); }
+        return response.json();
     };
     const remember = payload => { try { sessionStorage.setItem(storageKey, JSON.stringify(payload)); } catch { /* The operation id is still held in memory. */ } };
     const forget = () => { try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ } };
@@ -305,7 +258,7 @@ function startEditor(editor) {
         }
         if (!cp.childElementCount) cp.textContent = '残高を確認できません';
         }
-        text('[data-editor-status]', unknownSubmission ? '適用結果を確認中' : needsReview ? operation?.status === 'CANCELED' ? '取消済み・変更案を再確認' : '再確認が必要' : operation ? (labels[operation.status] ?? '再確認が必要') + (operation.changes?.length ? `（${operation.changes.length}件）` : '') : '編集中');
+        text('[data-editor-status]', operationReadError || (unknownSubmission ? '適用結果を確認中' : needsReview ? operation?.status === 'CANCELED' ? '取消済み・変更案を再確認' : '再確認が必要' : operation ? (labels[operation.status] ?? '再確認が必要') + (operation.changes?.length ? `（${operation.changes.length}件）` : '') : '編集中'));
         text('[data-editor-draft-count]', changes.length ? `変更案 ${changes.length} 件` : '変更なし');
         text('[data-editor-reason]', reason() || draft.error || (operation && terminal.has(operation.status) ? operation.reason : '') || (needsReview ? operation?.status === 'CANCELED' ? '要求を取り消しました。未適用の変更案を再確認すると、編集を続けられます。' : '最新の残高・条件・状態で変更案を再確認してください。' : ''));
         q('[data-editor-cancel]').hidden = !operation || terminal.has(operation.status);
@@ -317,26 +270,33 @@ function startEditor(editor) {
         q('[data-editor-batch-review]').disabled = busy() || !changes.length || needsReview || Boolean(reason() || draft.error);
         renderSelection();
     };
-    const refresh = async (refreshClassIndex = false) => {
-        if (refreshing) return false;
-        refreshing = true;
+    const refreshState = async (refreshClassIndex, deadline) => {
         try {
-            const next = await request('State');
-            if (viewer.isInteracting?.()) return false;
+            const next = await request('State', 'GET', undefined, undefined, deadline);
+            if (lifecycle.signal.aborted || !submitting && viewer.isInteracting?.()) return false;
             const nextContext = draftContext(next);
             if (changes.length && nextContext !== baseline) { needsReview = true; invalidateConfirmation(); }
             state = next; lastRead = Date.now();
             // Other-class browsing must follow a new definition generation before the map is rebuilt.
             editor.dataset.treeGeneration = state.generationId ?? '';
             if (!changes.length) baseline = nextContext;
-            if (next.pendingOperation) operation = next.pendingOperation;
+            if (next.pendingOperation && !(operation?.operationId === next.pendingOperation.operationId && terminal.has(operation.status)))
+                operation = next.pendingOperation;
             rebuildDraft(); render();
             viewer.refreshClasses?.(refreshClassIndex);
             return true;
-        } catch { lastRead = 0; invalidateConfirmation(); render(); return false; }
-        finally { refreshing = false; }
+        } catch {
+            if (!lifecycle.signal.aborted) { lastRead = 0; invalidateConfirmation(); render(); }
+            return false;
+        }
     };
-    const acceptOperation = async result => {
+    const refresh = (refreshClassIndex = false, deadline) => {
+        refreshing ??= refreshState(refreshClassIndex, deadline).finally(() => { refreshing = undefined; });
+        return refreshing;
+    };
+    const acceptOperation = async (result, deadline) => {
+        if (lifecycle.signal.aborted) return;
+        operationReadError = '';
         if (result.operationId === audibleOperationId) {
             const cue = result.status === 'APPLIED' ? 'applied' : result.status === 'CANCELED' ? 'undo'
                 : terminal.has(result.status) ? 'error' : 'accepted';
@@ -348,23 +308,109 @@ function startEditor(editor) {
             forget();
             const settled = settleDraft(changes, draftOperationId, result);
             changes = settled.changes; needsReview = settled.needsReview;
-            await refresh();
+            await refresh(false, deadline);
         }
+        if (!lifecycle.signal.aborted) render();
+    };
+    const isRejected = error => ['400', '401', '403', '404', '409'].includes(error.message);
+    const rejectSubmission = id => {
+        unknownSubmission = null;
+        forget();
+        operation = { operationId: id, status: 'RECONFIRMATION_REQUIRED' };
+        needsReview = true;
+        operationReadError = '';
+        sound.play('error');
         render();
     };
-    const pollOperation = async () => {
+    const readOperation = async deadline => {
         const id = unknownSubmission?.operationId ?? operation?.operationId;
-        if (!id) return;
-        try { await acceptOperation(await request('Operation', 'GET', undefined, { operationId: id })); }
-        catch (error) {
+        if (!id || lifecycle.signal.aborted) return false;
+        try {
+            await acceptOperation(await request('Operation', 'GET', undefined, { operationId: id }, deadline), deadline);
+            return true;
+        } catch (error) {
             if (error.message === '404' && unknownSubmission) {
-                try { await acceptOperation(await request('Operation', 'POST', unknownSubmission)); }
-                catch (retryError) {
-                    if (['400', '401', '403', '404', '409'].includes(retryError.message)) {
-                        unknownSubmission = null; forget(); operation = { operationId: id, status: 'RECONFIRMATION_REQUIRED' }; needsReview = true; render();
-                    }
+                try {
+                    await acceptOperation(await request('Operation', 'POST', unknownSubmission, undefined, deadline), deadline);
+                    return true;
                 }
-            } else text('[data-editor-status]', '適用結果を確認できません。再取得で確認してください。');
+                catch (retryError) {
+                    if (isRejected(retryError)) { rejectSubmission(id); return true; }
+                }
+            }
+            return false;
+        }
+    };
+    const pollOperation = deadline => {
+        polling ??= readOperation(deadline).finally(() => { polling = undefined; });
+        return polling;
+    };
+    const reportOperationReadError = message => {
+        operationReadError = message;
+        text('[data-editor-status]', message);
+    };
+    const pollInBackground = async () => {
+        if (!unknownSubmission && !operation) return;
+        if (!await pollOperation() && !lifecycle.signal.aborted)
+            reportOperationReadError('適用結果を確認できません。再取得で確認してください。');
+    };
+    const setSubmission = count => {
+        const overlay = q('[data-editor-submission]');
+        submissionCount = count;
+        viewer.inert = count > 0;
+        overlay.hidden = count === 0;
+        text('[data-editor-submission-count]', count ? `変更 ${count} 件` : '');
+        if (count) overlay.querySelector('[role="status"]').focus({ preventScroll: true });
+    };
+    const sendChanges = async captured => {
+        const deadline = AbortSignal.any([lifecycle.signal, AbortSignal.timeout(25000)]);
+        submitting = true;
+        invalidateConfirmation();
+        operationReadError = '';
+        text('[data-editor-feedback]', '');
+        setSubmission(captured.changes.length);
+        try {
+            render();
+            const refreshed = await refresh(false, deadline);
+            deadline.throwIfAborted();
+            if (!refreshed || reason() || needsReview || draft.error || unknownSubmission
+                || operation && !terminal.has(operation.status) || captured.context !== draftContext(state)
+                || JSON.stringify(captured.changes) !== JSON.stringify(changes)) {
+                needsReview = true;
+                return;
+            }
+            const payload = { operationId: crypto.randomUUID(), targetServerId: state.connection?.serverId,
+                expectedDefinitionGenerationId: state.generationId, expectedPlayerStateVersion: state.stateRevision,
+                action: 'BATCH', nodeId: 'batch', changes: captured.changes };
+            audibleOperationId = payload.operationId;
+            unknownSubmission = payload; draftOperationId = payload.operationId; remember(payload);
+            try { await acceptOperation(await request('Operation', 'POST', payload, undefined, deadline), deadline); }
+            catch (error) {
+                if (isRejected(error)) rejectSubmission(payload.operationId);
+                else if (!await pollOperation(deadline)) throw error;
+            }
+            while (unknownSubmission || operation && !terminal.has(operation.status)) {
+                await new Promise(resolve => setTimeout(resolve, 1000));
+                deadline.throwIfAborted();
+                if (!await pollOperation(deadline)) throw deadline.reason ?? new Error('適用結果を取得できません。');
+            }
+        } catch {
+            if (!lifecycle.signal.aborted) {
+                reportOperationReadError(deadline.aborted
+                    ? '結果の確認がタイムアウトしました。最新の状態を取得して確認してください。'
+                    : '適用結果を確認できません。最新の状態を取得して確認してください。');
+            }
+        } finally {
+            const restoreFocus = q('[data-editor-submission]')?.contains(document.activeElement);
+            submitting = false;
+            setSubmission(0);
+            if (!lifecycle.signal.aborted) {
+                render();
+                if (restoreFocus) {
+                    const review = q('[data-editor-batch-review]');
+                    (review.disabled ? q('[data-editor-status]') : review)?.focus({ preventScroll: true });
+                }
+            }
         }
     };
     const showConfirmation = () => {
@@ -438,8 +484,8 @@ function startEditor(editor) {
         renderSelection();
     });
     editor.addEventListener('click', async event => {
-        const button = event.target.closest('button'); if (!button || button.disabled) return;
-        if (button.matches('[data-editor-refresh]')) { await refresh(true); await pollOperation(); }
+        const button = event.target.closest('button'); if (!button || button.disabled || submissionCount) return;
+        if (button.matches('[data-editor-refresh]')) { await refresh(true); await pollInBackground(); }
         if (button.matches('[data-editor-node-action]')) q('[data-editor-node-actions]').close();
         if (button.matches('[data-editor-node-action], [data-editor-map-action], [data-editor-submit]')) runNodeAction();
         if (button.matches('[data-editor-undo], [data-editor-clear]') && !busy()) {
@@ -454,27 +500,11 @@ function startEditor(editor) {
         if (button.matches('[data-editor-cancel]') && operation && !submitting) {
             submitting = true; render();
             try { await acceptOperation(await request('Cancel', 'POST', undefined, { operationId: operation.operationId })); }
-            catch { text('[data-editor-status]', '取消結果を確認できません。再取得してください。'); }
-            finally { submitting = false; render(); }
+            catch { if (!lifecycle.signal.aborted) reportOperationReadError('取消結果を確認できません。再取得してください。'); }
+            finally { submitting = false; if (!lifecycle.signal.aborted) render(); }
         }
         if (button.matches('[data-editor-confirm-send]') && confirmation && !busy()) {
-            const captured = confirmation;
-            submitting = true; invalidateConfirmation(); render();
-            if (!await refresh() || reason() || needsReview || draft.error || unknownSubmission || operation && !terminal.has(operation.status)
-                || captured.context !== draftContext(state) || JSON.stringify(captured.changes) !== JSON.stringify(changes)) {
-                submitting = false; needsReview = true; render(); return;
-            }
-            const payload = { operationId: crypto.randomUUID(), targetServerId: state.connection?.serverId,
-                expectedDefinitionGenerationId: state.generationId, expectedPlayerStateVersion: state.stateRevision,
-                action: 'BATCH', nodeId: 'batch', changes: captured.changes };
-            audibleOperationId = payload.operationId;
-            unknownSubmission = payload; draftOperationId = payload.operationId; remember(payload);
-            try { await acceptOperation(await request('Operation', 'POST', payload)); }
-            catch (error) {
-                if (['400', '401', '403', '404', '409'].includes(error.message)) { operation = { operationId: payload.operationId, status: 'RECONFIRMATION_REQUIRED' }; unknownSubmission = null; forget(); needsReview = true; sound.play('error'); }
-                else await pollOperation();
-            }
-            finally { submitting = false; render(); }
+            await sendChanges(confirmation);
         }
     });
     try { unknownSubmission = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { unknownSubmission = null; }
@@ -482,10 +512,14 @@ function startEditor(editor) {
     else if (operation && !terminal.has(operation.status) && operation.changes) { changes = operation.changes; draftOperationId = operation.operationId; }
     selectedId ??= state.tree?.rootNodeId ?? state.tree?.nodes[0]?.nodeId;
     rebuildDraft(); render();
-    if (unknownSubmission || operation) pollOperation();
-    setInterval(async () => {
+    if (unknownSubmission || operation) void pollInBackground();
+    const refreshTimer = setInterval(async () => {
         if (document.hidden || !editor.getClientRects().length || submitting || viewer.isInteracting?.()) return;
         await refresh();
-        if (unknownSubmission || operation && !terminal.has(operation.status)) await pollOperation();
+        if (!submitting && (unknownSubmission || operation && !terminal.has(operation.status))) await pollInBackground();
     }, 5000);
+    page?.addEventListener('playerhub:dispose', () => {
+        clearInterval(refreshTimer);
+        lifecycle.abort();
+    }, { once: true });
 }
