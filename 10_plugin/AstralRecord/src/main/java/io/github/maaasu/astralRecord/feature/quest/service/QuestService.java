@@ -17,9 +17,11 @@ import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.feature.player.service.LevelUpRewardService;
 import io.github.maaasu.astralRecord.feature.rebirth.service.RebirthService;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.playerclass.PlayerClassService;
+import io.github.maaasu.astralRecord.feature.playerclass.model.ClassExperienceResult;
 import io.github.maaasu.astralRecord.feature.quest.model.QuestBoardDefinition;
 import io.github.maaasu.astralRecord.feature.quest.model.QuestCompletionMode;
 import io.github.maaasu.astralRecord.feature.quest.model.QuestDefinition;
@@ -89,6 +91,7 @@ public final class QuestService {
     private final PlayerClassService playerClassService;
     private final StatusService statusService;
     private SkillTreeService skillTreeService;
+    private LevelUpRewardService levelUpRewardService;
     private RebirthService rebirthService;
     private final ParticleDisplayService particleDisplayService;
     private final Executor asyncExecutor;
@@ -147,6 +150,15 @@ public final class QuestService {
     /** クエスト報酬によるレベル変化をスキルツリーへ反映するサービスを設定します。 */
     public void setSkillTreeService(@NotNull SkillTreeService skillTreeService) {
         this.skillTreeService = skillTreeService;
+    }
+
+    /**
+     * クエスト報酬の保存成功後にレベルアップ演出と補充を実行するサービスを設定します。
+     *
+     * @param levelUpRewardService レベルアップの共通処理
+     */
+    public void setLevelUpRewardService(@NotNull LevelUpRewardService levelUpRewardService) {
+        this.levelUpRewardService = levelUpRewardService;
     }
 
     /**
@@ -965,7 +977,7 @@ public final class QuestService {
             inventoryService.refreshManagedInventoryUi(player);
             refreshRewardDerivedState(player, applied);
             finishRewardPersistence(player, currentState, quest, claimKey, claimId,
-                rewardProcessing, onCompleted);
+                rewardProcessing, applied, onCompleted);
         }));
         return true;
     }
@@ -979,6 +991,7 @@ public final class QuestService {
      * @param claimKey 多重受取防止キー
      * @param claimId 今回の受取要求 ID
      * @param rewardProcessing account単位報酬処理の完了 Future
+     * @param applied 報酬の反映結果
      * @param onCompleted 報酬処理と関連する永続化が成功した後に呼び出す処理
      */
     private void finishRewardPersistence(
@@ -988,6 +1001,7 @@ public final class QuestService {
         @NotNull RewardClaimKey claimKey,
         @NotNull UUID claimId,
         @NotNull CompletableFuture<Void> rewardProcessing,
+        @NotNull AppliedRewards applied,
         @NotNull Runnable onCompleted
     ) {
         if (!claimId.equals(pendingRewardClaims.get(claimKey))) {
@@ -997,7 +1011,15 @@ public final class QuestService {
         boolean completed = !stopping && states.get(expectedState.accountId()) == expectedState;
         try {
             if (completed) {
-                notifyComplete(player, quest);
+                boolean playedLevelUp = false;
+                try {
+                    if (levelUpRewardService != null && applied.accountProgress() != null) {
+                        playedLevelUp = levelUpRewardService.celebrate(
+                            player, applied.accountProgress(), applied.classProgress());
+                    }
+                } finally {
+                    notifyComplete(player, quest, playedLevelUp);
+                }
             }
         } catch (RuntimeException exception) {
             Logger.log(LogId.W_6605, exception, expectedState.accountId(), quest.id());
@@ -1050,7 +1072,9 @@ public final class QuestService {
         String previousClassId = player.getClassId();
         int previousClassLevel = player.getClassLevel();
         long previousClassExperience = player.getClassExperience();
-        boolean hasInventoryRewards = quest.rewards().gold() > 0L
+        boolean hasRebirthInventoryRewards = quest.rewards().exp() > 0
+            && rebirthService != null && rebirthService.isActive(previousAccount);
+        boolean hasInventoryRewards = hasRebirthInventoryRewards || quest.rewards().gold() > 0L
             || !prepared.stackRewards().isEmpty()
             || !prepared.instanceRewards().isEmpty();
         InventoryService.InventoryStateSnapshot inventorySnapshot = hasInventoryRewards
@@ -1059,7 +1083,8 @@ public final class QuestService {
         if (hasInventoryRewards && inventorySnapshot == null) {
             return null;
         }
-        boolean progressChanged = false;
+        AccountExperienceResult accountProgress = null;
+        ClassExperienceResult classProgress = null;
         try {
             if (quest.rewards().gold() > 0L && !inventoryService.addGoldStateOnly(accountId, quest.rewards().gold())) {
                 inventoryService.restoreState(inventorySnapshot);
@@ -1105,13 +1130,12 @@ public final class QuestService {
                 quest.rewards().exp()
             );
             if (adjustedExperience > 0) {
-                AccountExperienceResult result = rebirthService == null
+                accountProgress = rebirthService == null
                     ? accountService.grantExperienceCached(
                         player.getAccount(), adjustedExperience, player.getUser().getUuid())
                     : rebirthService.grantExperience(player, adjustedExperience);
-                progressChanged = true;
-                player.setAccount(result.updatedAccount());
-                playerClassService.grantClassExperienceStateOnly(
+                player.setAccount(accountProgress.updatedAccount());
+                classProgress = playerClassService.grantClassExperienceStateOnly(
                     player,
                     adjustedExperience
                 );
@@ -1122,7 +1146,8 @@ public final class QuestService {
                 previousClassId,
                 previousClassLevel,
                 previousClassExperience,
-                progressChanged
+                accountProgress,
+                classProgress
             );
         } catch (RuntimeException exception) {
             AppliedRewards partial = new AppliedRewards(
@@ -1131,7 +1156,8 @@ public final class QuestService {
                 previousClassId,
                 previousClassLevel,
                 previousClassExperience,
-                progressChanged
+                accountProgress,
+                classProgress
             );
             rollbackAppliedRewards(player, partial, quest.id());
             Logger.log(LogId.W_6604, exception, accountId, quest.id());
@@ -1519,10 +1545,22 @@ public final class QuestService {
         playQuestEffect(player.getBukkit());
     }
 
-    private void notifyComplete(@NotNull AstPlayer player, @NotNull QuestDefinition quest) {
-        send(player, PlayerMsgId.P_6608, quest.name());
-        playQuestEffect(player.getBukkit());
-        questCompletedListener.accept(player, quest.id());
+    /**
+     * 報酬の受け取りを通知します。昇格演出を実行済みの場合は共通の完了音と粒子を重ねません。
+     *
+     * @param player 報酬を受け取ったプレイヤー
+     * @param quest 完了したクエスト
+     * @param playedLevelUp 今回の報酬で昇格演出を実行済みなら true
+     */
+    private void notifyComplete(@NotNull AstPlayer player, @NotNull QuestDefinition quest, boolean playedLevelUp) {
+        try {
+            send(player, PlayerMsgId.P_6608, quest.name());
+            if (!playedLevelUp) {
+                playQuestEffect(player.getBukkit());
+            }
+        } finally {
+            questCompletedListener.accept(player, quest.id());
+        }
     }
 
     private void playQuestEffect(@NotNull Player player) {
@@ -1606,8 +1644,13 @@ public final class QuestService {
         @NotNull String previousClassId,
         int previousClassLevel,
         long previousClassExperience,
-        boolean progressChanged
+        @Nullable AccountExperienceResult accountProgress,
+        @Nullable ClassExperienceResult classProgress
     ) {
+        /** プレイヤー進行の状態更新が実行済みなら true を返します。 */
+        private boolean progressChanged() {
+            return accountProgress != null;
+        }
     }
 
     private record RewardClaimKey(@NotNull UUID accountId, @NotNull String questId) {

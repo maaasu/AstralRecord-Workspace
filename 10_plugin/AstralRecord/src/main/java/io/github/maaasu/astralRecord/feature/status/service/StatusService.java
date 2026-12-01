@@ -1135,6 +1135,32 @@ public class StatusService {
     }
 
     /**
+     * 昇格で確定した上限までHP・MP・エネルギー・通常シールド・回避チャージを補充します。
+     * 一時シールドが通常シールドに代わって表示されている間は、その残量と期限を維持します。
+     * レベルアップに伴う状態更新として扱い、通常回復の補正・禁止・回復通知は適用しません。
+     *
+     * @param player 派生ステータス更新済みの生存プレイヤー
+     */
+    public void restoreAfterLevelUp(@NotNull AstPlayer player) {
+        StatusSnapshot previous = getStatus(player);
+        UUID playerId = player.getBukkit().getUniqueId();
+        boolean shieldActivationEnabled = isShieldActivationEnabled(player);
+        StatusSnapshot restored = restoreAllInternal(previous, shieldActivationEnabled);
+        TemporaryShieldGrant temporaryShield = temporaryShieldGrants.get(playerId);
+        if (temporaryShield != null) {
+            restored = previous.withCurrentValues(
+                restored.getCurrentHp(), restored.getCurrentMp(), restored.getCurrentEnergy(), previous.getCurrentShield());
+            shieldDisplayCapacities.put(playerId, temporaryShield.amount());
+        } else if (shieldActivationEnabled) {
+            clearShieldRecharge(player);
+            shieldDisplayCapacities.put(playerId, restored.getMaxValue(StatusType.MAX_SHIELD));
+        }
+        player.setStatusSnapshot(restored);
+        shieldActivationStates.put(playerId, shieldActivationEnabled);
+        player.getDodgeCharges().reset(restored.getMaxValue(StatusType.DODGE_COUNT));
+    }
+
+    /**
      * 現在装備から有効化されているセット効果一覧を返します。
      *
      * @param player プレイヤー

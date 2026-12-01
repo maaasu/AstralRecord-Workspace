@@ -12,7 +12,7 @@ public final class DodgeCharges {
     private long nextRecoveryAtMs;
 
     /**
-     * セッション開始・死亡復帰時に最大数まで補充します。
+     * セッション開始・死亡復帰・レベルアップ時に最大数まで補充します。
      *
      * @param additionalCount ステータスによる追加チャージ数
      */

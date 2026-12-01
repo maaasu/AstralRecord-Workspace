@@ -3,25 +3,105 @@ package io.github.maaasu.astralRecord.feature.status.service;
 import io.github.maaasu.astralRecord.feature.combat.model.AstEntity;
 import io.github.maaasu.astralRecord.feature.condition.service.ConditionService;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
+import io.github.maaasu.astralRecord.feature.player.model.DodgeCharges;
+import io.github.maaasu.astralRecord.feature.skill.service.PassiveSkillService;
 import io.github.maaasu.astralRecord.feature.status.model.HealthRecoveryContext;
 import io.github.maaasu.astralRecord.feature.status.model.HealthRecoveryNotification;
 import io.github.maaasu.astralRecord.feature.status.model.StatusSnapshot;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
 import io.github.maaasu.astralRecord.support.DesignTestFixtures;
 import org.bukkit.entity.Player;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class StatusServiceConditionTest {
+
+    /** 昇格時は更新後の上限を使い、条件による阻害・半減や通常の回復通知を適用しない。 */
+    @Test
+    void levelUpRestoresAllCombatResourcesToTheirUpdatedMaximum() {
+        AstPlayer player = mock(AstPlayer.class);
+        Player bukkitPlayer = mock(Player.class);
+        when(bukkitPlayer.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(player.getBukkit()).thenReturn(bukkitPlayer);
+        DodgeCharges charges = new DodgeCharges();
+        charges.tryConsume(100L);
+        when(player.getDodgeCharges()).thenReturn(charges);
+        when(player.getStatusSnapshot()).thenReturn(DesignTestFixtures.statusSnapshot(Map.of(
+            StatusType.MAX_HEALTH, 120.0D,
+            StatusType.MAX_MANA, 75.0D,
+            StatusType.MAX_ENERGY, 40.0D,
+            StatusType.MAX_SHIELD, 30.0D,
+            StatusType.DODGE_COUNT, 2.0D
+        ), 5.0D, 2.0D, 3.0D));
+        PassiveSkillService passiveSkillService = mock(PassiveSkillService.class);
+        when(passiveSkillService.isPassiveSkillActive(player, StatusService.SHIELD_ACTIVATE_SKILL_ID)).thenReturn(true);
+        ConditionService conditionService = mock(ConditionService.class);
+        when(conditionService.isHealingBlocked(any(AstEntity.class))).thenReturn(true);
+        StatusService statusService = new StatusService();
+        statusService.setPassiveSkillService(passiveSkillService);
+        statusService.setConditionService(conditionService);
+        statusService.setPhoenixPresentPredicate(ignored -> true);
+        statusService.setHpRecoveryListener(notification -> fail("Level-up restoration counted as healing"));
+
+        statusService.restoreAfterLevelUp(player);
+
+        ArgumentCaptor<StatusSnapshot> captured = ArgumentCaptor.forClass(StatusSnapshot.class);
+        verify(player).setStatusSnapshot(captured.capture());
+        StatusSnapshot restored = captured.getValue();
+        assertEquals(120.0D, restored.getCurrentHp());
+        assertEquals(75.0D, restored.getCurrentMp());
+        assertEquals(40.0D, restored.getCurrentEnergy());
+        assertEquals(30.0D, restored.getCurrentShield());
+        assertEquals(new DodgeCharges.Snapshot(3, 3, 0L), charges.snapshot(100L));
+    }
+
+    /** 共通シールド枠で有効な一時シールドの残量と表示基準を昇格で上書きしない。 */
+    @Test
+    void levelUpPreservesTemporaryShieldWithoutRefillingIt() {
+        AstPlayer player = mock(AstPlayer.class);
+        Player bukkitPlayer = mock(Player.class);
+        when(bukkitPlayer.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(player.getBukkit()).thenReturn(bukkitPlayer);
+        when(player.getDodgeCharges()).thenReturn(new DodgeCharges());
+        AtomicReference<StatusSnapshot> state = new AtomicReference<>(DesignTestFixtures.statusSnapshot(Map.of(
+            StatusType.MAX_HEALTH, 120.0D,
+            StatusType.MAX_MANA, 75.0D,
+            StatusType.MAX_ENERGY, 40.0D,
+            StatusType.MAX_SHIELD, 30.0D
+        ), 5.0D, 2.0D, 3.0D));
+        when(player.getStatusSnapshot()).thenAnswer(invocation -> state.get());
+        doAnswer(invocation -> {
+            state.set(invocation.getArgument(0));
+            return null;
+        }).when(player).setStatusSnapshot(any(StatusSnapshot.class));
+        StatusService statusService = new StatusService();
+        statusService.grantTemporaryShield(player, 60.0D, 1200L);
+        StatusSnapshot granted = state.get();
+        long damagedAtMs = 100L;
+        StatusSnapshot damaged = new StatusSnapshot(granted.getValues(), granted.getCurrentHp(),
+            granted.getCurrentMp(), granted.getCurrentEnergy(), 12.0D, damagedAtMs, granted.getCalculatedAt());
+        state.set(damaged);
+
+        statusService.restoreAfterLevelUp(player);
+
+        assertEquals(120.0D, state.get().getCurrentHp());
+        assertEquals(12.0D, state.get().getCurrentShield());
+        assertEquals(60.0D, statusService.getShieldDisplayCapacity(player));
+        assertEquals(damagedAtMs, state.get().getShieldChangedAtMs());
+    }
 
     /**
      * 回復阻害中は通常回復を拒否し、administrative restoreAllは例外的に全回復する。
