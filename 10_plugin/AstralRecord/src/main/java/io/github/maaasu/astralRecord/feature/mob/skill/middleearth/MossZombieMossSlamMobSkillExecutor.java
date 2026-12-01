@@ -55,6 +55,9 @@ public final class MossZombieMossSlamMobSkillExecutor implements MobSkillExecuto
             return false;
         }
         Location center = entity.getLocation();
+        if (MossZombieSkillSupport.horizontalSquared(center, context.target().getLocation()) > RADIUS * RADIUS) {
+            return false;
+        }
         Vector direction = context.target().getLocation().toVector().subtract(center.toVector()).setY(0.0D);
         if (direction.lengthSquared() < 0.01D) {
             direction = new Vector(context.direction().getX(), 0.0D, context.direction().getZ());
@@ -63,7 +66,7 @@ public final class MossZombieMossSlamMobSkillExecutor implements MobSkillExecuto
             return false;
         }
         direction.normalize();
-        center.setDirection(direction);
+        MossZombieSkillSupport.faceAttack(entity, center, direction);
         Vector facing = direction.clone();
         List<Location> points = fanPoints(center, facing);
         center.getWorld().playSound(center, Sound.ENTITY_ZOMBIE_AMBIENT, 1.0F, 0.6F);
