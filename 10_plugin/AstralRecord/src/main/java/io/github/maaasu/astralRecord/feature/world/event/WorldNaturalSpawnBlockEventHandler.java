@@ -18,6 +18,7 @@ import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.TimeSkipEvent;
 import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -128,14 +129,28 @@ public class WorldNaturalSpawnBlockEventHandler extends AbstractEventHandler {
     }
 
     /**
-     * サーバー共通時計の対象ワールドで、外部操作による時間のスキップを防ぎます。
+     * プラグインが有効にした昼夜進行を、ワールドのアンロードに伴う保存前に止めます。
+     *
+     * @param event ワールドのアンロードイベント
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldUnload(WorldUnloadEvent event) {
+        worldService.releaseDaylightWorld(event.getWorld());
+    }
+
+    /**
+     * 共通時計を外部の時刻変更から保護し、就寝後の起床を維持します。
      *
      * @param event ワールドの時刻スキップイベント
      */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onTimeSkip(TimeSkipEvent event) {
         if (worldService.shouldBlockDaylightTimeSkip(event.getWorld())) {
-            event.setCancelled(true);
+            if (event.getSkipReason() == TimeSkipEvent.SkipReason.NIGHT_SKIP) {
+                event.setSkipAmount(0L);
+            } else {
+                event.setCancelled(true);
+            }
         }
     }
 

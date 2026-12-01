@@ -12,6 +12,7 @@ import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
@@ -24,6 +25,8 @@ import java.util.stream.Collectors;
  */
 public class WorldCommand extends AstCommand {
 
+    static final int REQUIRED_PERMISSION_LEVEL = UserPermission.ADMIN.getValue();
+
     private final WorldService worldService;
     private final Consumer<Player> openAdminWorldGui;
 
@@ -34,8 +37,9 @@ public class WorldCommand extends AstCommand {
      * @param openAdminWorldGui 管理者用ワールド GUI を開く処理
      */
     public WorldCommand(@NotNull WorldService worldService, @NotNull Consumer<Player> openAdminWorldGui) {
-        super("world", "ワールドのマスターデータを管理します。", "/world [list|info|tp|loaded|reload] [worldId|[temp]worldName]",
-                true, UserPermission.ADMIN.getValue());
+        super("world", "ワールドのマスターデータと時刻を管理します。",
+                "/world [list|info|tp|loaded|reload] [worldId|[temp]worldName] | /world time <時刻> [ワールド名]",
+                true, REQUIRED_PERMISSION_LEVEL);
         this.worldService = worldService;
         this.openAdminWorldGui = openAdminWorldGui;
     }
@@ -60,6 +64,7 @@ public class WorldCommand extends AstCommand {
             case "tp" -> handleTeleport(player, args);
             case "loaded" -> handleLoaded(player);
             case "reload" -> handleReload(player);
+            case "time" -> handleTime(player.getBukkit(), args);
             default -> sendUsage(player.getBukkit());
         }
     }
@@ -198,7 +203,7 @@ public class WorldCommand extends AstCommand {
 
     private void handleLoaded(@NotNull AstPlayer player) {
         String loaded = Bukkit.getWorlds().stream()
-                .map(org.bukkit.World::getName)
+                .map(World::getName)
                 .collect(Collectors.joining(", "));
         if (loaded.isBlank()) {
             loaded = "-";
@@ -209,6 +214,45 @@ public class WorldCommand extends AstCommand {
     private void handleReload(@NotNull AstPlayer player) {
         int count = worldService.reloadFromYaml();
         sendSuccess(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5763.getId(), count));
+    }
+
+    /**
+     * 指定された時刻を現在地または指定ワールドに適用します。
+     *
+     * @param player 実行者
+     * @param args 時刻と省略可能なロード済みワールド名を含むコマンド引数
+     */
+    private void handleTime(@NotNull Player player, @NotNull String[] args) {
+        if (args.length < 2 || args.length > 3) {
+            sendError(player, PlayerMsgResource.getMessage(PlayerMsgId.P_5782.getId()));
+            return;
+        }
+        var parsedTime = WorldTimeArgument.parse(args[1]);
+        if (parsedTime.isEmpty()) {
+            sendError(player, PlayerMsgResource.getMessage(PlayerMsgId.P_5783.getId()));
+            return;
+        }
+
+        World world = args.length == 2 ? player.getWorld() : Bukkit.getWorlds().stream()
+                .filter(loaded -> loaded.getName().equalsIgnoreCase(args[2]))
+                .findFirst()
+                .orElse(null);
+        if (world == null) {
+            sendError(player, PlayerMsgResource.format(PlayerMsgId.P_5784.getId(), args[2]));
+            return;
+        }
+        if (world.isFixedTime()) {
+            sendError(player, PlayerMsgResource.format(PlayerMsgId.P_5785.getId(), world.getName()));
+            return;
+        }
+
+        int ticks = parsedTime.getAsInt();
+        worldService.setWorldTime(world, ticks);
+        if (worldService.isDaylightCycleEnabled(world)) {
+            sendSuccess(player, PlayerMsgResource.format(PlayerMsgId.P_5786.getId(), ticks));
+        } else {
+            sendSuccess(player, PlayerMsgResource.format(PlayerMsgId.P_5787.getId(), world.getName(), ticks));
+        }
     }
 
     private @NotNull String enabledLabel(boolean enabled) {
