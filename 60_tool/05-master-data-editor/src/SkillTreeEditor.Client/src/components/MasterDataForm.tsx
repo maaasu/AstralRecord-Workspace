@@ -271,6 +271,7 @@ export function MasterDataForm({ value, onChange, fields, references = emptyRefe
   const mobIcon = visualReferences?.documentPath.startsWith('40.features.mob/') && /^\/levels\/\d+\/icon$/.test(path)
   if (materialKind) return <MaterialIconInput value={typeof value === 'string' ? value : ''} onChange={onChange} ariaLabel={path}
     suggestions={materialKind === 'ground' ? spawnGroundMaterialSuggestions : materialKind === 'block' ? minecraftBlockMaterials : undefined}
+    skillId={path === '/icon' ? visualReferences?.skillIconId : undefined}
     customModelData={path === '/icon' ? visualReferences?.customModelData : undefined}
     iconTexture={path === '/icon' || mobIcon ? visualReferences?.iconTexture : undefined}
     iconModel={path === '/icon' || mobIcon ? visualReferences?.iconModel : undefined} />

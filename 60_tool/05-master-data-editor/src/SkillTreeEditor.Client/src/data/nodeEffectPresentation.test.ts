@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeNodeCost, describeNodeEffects, nodeTooltip } from './nodeEffectPresentation'
+import { describeNodeCost, describeNodeEffects, nodeSkillIconId, nodeTooltip } from './nodeEffectPresentation'
 import type { ClassMasterSummary, NodeMaster, SkillMasterSummary } from '../types/editor'
 
 const node: NodeMaster = {
@@ -31,6 +31,14 @@ const classes: ClassMasterSummary[] = [{
 }]
 
 describe('nodeEffectPresentation', () => {
+  it('uses an icon only when the node grants a single distinct skill', () => {
+    const skill = { type: 'skill', skillId: 'adventurer_astral_edge' }
+    expect(nodeSkillIconId(node.effects)).toBe(skill.skillId)
+    expect(nodeSkillIconId([...node.effects, skill])).toBe(skill.skillId)
+    expect(nodeSkillIconId([...node.effects, { ...skill, skillId: 'adventurer_smash' }])).toBeUndefined()
+    expect(nodeSkillIconId([{ type: 'status', status: 'MAX_HEALTH' }])).toBeUndefined()
+  })
+
   it('formats Japanese status values and skill information without changing ids', () => {
     const effects = describeNodeEffects(node, skills)
 

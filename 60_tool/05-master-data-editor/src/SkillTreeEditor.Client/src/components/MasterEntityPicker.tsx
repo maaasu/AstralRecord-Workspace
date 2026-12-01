@@ -14,6 +14,7 @@ export interface MasterEntityPickerChoice {
   category?: string
   description?: string
   icon?: string | null
+  skillId?: string | null
   customModelData?: number | null
   iconTexture?: string | null
   iconModel?: string | null
@@ -249,9 +250,10 @@ export function MasterEntityPicker({
                 }}
               >
                 <span aria-hidden="true" className="master-entity-picker-art">
-                  {choice.symbol && !choice.icon && !choice.iconModel
-                    ? <span className="minecraft-icon master-reference-symbol">{choice.symbol}</span>
-                    : <MinecraftIcon icon={choice.icon ?? null} customModelData={choice.customModelData} iconTexture={choice.iconTexture} iconModel={choice.iconModel} />}
+                  <MinecraftIcon icon={choice.icon ?? null} skillId={choice.skillId} customModelData={choice.customModelData}
+                    iconTexture={choice.iconTexture} iconModel={choice.iconModel}
+                    fallback={choice.symbol && !choice.icon && !choice.iconModel
+                      ? <span className="minecraft-icon master-reference-symbol">{choice.symbol}</span> : undefined} />
                 </span>
                 <span className="master-entity-picker-details">
                   <span className="master-entity-picker-name">

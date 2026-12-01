@@ -202,9 +202,11 @@ export const referenceSymbol = (kind: string | undefined) => kind && Object.hasO
 
 export function ReferenceIcon({ file, kind, revision }: { file?: MasterFileSummary; kind?: string; revision?: number }) {
   const symbol = referenceSymbol(kind)
-  if (!file?.icon && !file?.iconModel && symbol) return <span className="minecraft-icon master-reference-icon master-reference-symbol" aria-hidden="true">{symbol}</span>
-  return <MinecraftIcon icon={file?.icon ?? null} customModelData={file?.customModelData} iconTexture={file?.iconTexture} iconModel={file?.iconModel}
-    revision={revision} className="master-reference-icon" />
+  const fallback = !file?.icon && !file?.iconModel && symbol
+    ? <span className="minecraft-icon master-reference-icon master-reference-symbol" aria-hidden="true">{symbol}</span> : undefined
+  return <MinecraftIcon icon={file?.icon ?? null} skillId={kind === 'skill' ? file?.id : undefined}
+    customModelData={file?.customModelData} iconTexture={file?.iconTexture} iconModel={file?.iconModel}
+    revision={revision} className="master-reference-icon" fallback={fallback} />
 }
 
 function ReferenceCollectionPicker({ choices, noun, kind, files, disabled, adding, onSelect, onClose }: {

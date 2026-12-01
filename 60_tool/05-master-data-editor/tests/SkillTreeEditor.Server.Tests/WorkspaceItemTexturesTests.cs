@@ -7,6 +7,36 @@ public sealed class WorkspaceItemTexturesTests : IDisposable
     private readonly string root = Path.Combine(Path.GetTempPath(), "skilltree-pack-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public void ResolvesSkillIconsByExactIdAndReloadsAfterBothFilesChange()
+    {
+        const string red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+        const string black = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==";
+        const string tileBundle = "bedrock/action-ring-icon-tiles.json";
+        var paths = new MasterDataPaths(new WorkspacePaths(root));
+        var textures = new WorkspaceItemTextures(paths);
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.SkillIconRegistry)!);
+        File.WriteAllText(paths.SkillIconRegistry, """{ "adventurer_smash": 11, "adventurer_astral_edge": 5, "missing": 3, "invalid_tile": 4 }""");
+        Assert.Null(textures.FindSkillIcon("adventurer_smash"));
+
+        var tiles = Write(tileBundle, $$"""{ "5": "{{black}}", "11": "{{red}}", "4": "Zm9v" }""");
+        Assert.Equal(Convert.FromBase64String(red), textures.FindSkillIcon("adventurer_smash")?.ToArray());
+        Assert.Equal(Convert.FromBase64String(black), textures.FindSkillIcon("adventurer_astral_edge")?.ToArray());
+        Assert.Null(textures.FindSkillIcon("ADVENTURER_SMASH"));
+        Assert.Null(textures.FindSkillIcon("../adventurer_smash"));
+        Assert.Null(textures.FindSkillIcon("unknown"));
+        Assert.Null(textures.FindSkillIcon("missing"));
+        Assert.Null(textures.FindSkillIcon("invalid_tile"));
+
+        File.WriteAllText(paths.SkillIconRegistry, """{ "adventurer_smash": 5 }""");
+        Assert.Equal(Convert.FromBase64String(black), textures.FindSkillIcon("adventurer_smash")?.ToArray());
+        Assert.Null(textures.FindSkillIcon("adventurer_astral_edge"));
+        Write(tileBundle, $$"""{ "5": "{{red}}" }""");
+        Assert.Equal(Convert.FromBase64String(red), textures.FindSkillIcon("adventurer_smash")?.ToArray());
+        File.Delete(tiles);
+        Assert.Null(textures.FindSkillIcon("adventurer_smash"));
+    }
+
+    [Fact]
     public void ResolvesTheExactMaterialAndModelAndRefreshesAfterRegistryEdits()
     {
         Write("item-models.json", """

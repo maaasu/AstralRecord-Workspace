@@ -5,6 +5,7 @@ import { isAndroidEditor } from '../androidEditor'
 import { usePanelDocument } from '../docking/dockPanel'
 import { isNodeVisibleInSimulation } from '../state/nodeVisibility'
 import type { ClassMasterSummary, JsonValue, NodeMaster, SkillMasterSummary, StructureDocument } from '../types/editor'
+import { nodeSkillIconId } from '../data/nodeEffectPresentation'
 import { MinecraftIcon } from './MinecraftIcon'
 import { MinecraftText } from './MinecraftText'
 import { Modal } from './Modal'
@@ -114,7 +115,7 @@ export function ProgressionSkillTreePicker({ context, values, disabled = false, 
             {!eligible && <p role="alert">職業の定義が見つかりません。プリセットの職業を確認してください。</p>}
             <p className="master-muted">チェック付きが習得ノードです。選択を確認して「選択を反映」を押してください。</p>
             {message && <p role="status">{message}</p>}
-            {selectedMaster && <div className="progression-tree-current"><MinecraftIcon icon={selectedMaster.icon} /><MinecraftText value={selectedMaster.name} /><small>{selectedIds.has(selectedMaster.nodeId) ? '習得' : '未習得'} · {selectedMaster.pointType} {selectedMaster.pointCost}ポイント</small></div>}
+            {selectedMaster && <div className="progression-tree-current"><MinecraftIcon icon={selectedMaster.icon} skillId={nodeSkillIconId(selectedMaster.effects)} /><MinecraftText value={selectedMaster.name} /><small>{selectedIds.has(selectedMaster.nodeId) ? '習得' : '未習得'} · {selectedMaster.pointType} {selectedMaster.pointCost}ポイント</small></div>}
             <h3>習得ノード {selection.length}件</h3>
             <div className="progression-tree-selected-list">{selection.map((value, index) => {
               const id = positiveNodeId(value) ? String(value) : ''
@@ -123,7 +124,7 @@ export function ProgressionSkillTreePicker({ context, values, disabled = false, 
               const missingPlacement = Boolean(node && !placedIds.has(id))
               const label = node?.name ?? `未登録のノード（${String(value)}）`
               return <div className="progression-tree-selected-node" key={index}>
-                {node && <MinecraftIcon icon={node.icon} />}
+                {node && <MinecraftIcon icon={node.icon} skillId={nodeSkillIconId(node.effects)} />}
                 <div>{node && !hidden && !missingPlacement ? <button type="button" className="text-button" onClick={() => { setFocusedNodeId(id); setFocusRequest({ nodeId: id }) }}><MinecraftText value={node.name} /></button> : <MinecraftText value={label} />}
                   {hidden && <small>この職業・レベルの表示範囲外</small>}{missingPlacement && <small>ツリーの配置外</small>}</div>
                 <button type="button" className="text-button" disabled={disabled} aria-label={`${stripMinecraftFormatting(label)}を習得から外す`} onClick={() => removeSelection(index)}>外す</button>

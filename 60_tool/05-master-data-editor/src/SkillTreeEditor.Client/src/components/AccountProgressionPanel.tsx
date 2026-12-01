@@ -3,6 +3,7 @@ import { accountPermittedSkillIds, accountSigilSlots, convertAccountLearnedSkill
 import type { JsonValue } from '../types/editor'
 import type { DesignCheckpoint, DesignField, DesignLearnedSkill, DesignPreset, ProgressionDesignCatalog } from '../types/progressionDesign'
 import { stripMinecraftFormatting } from '../utils/minecraft'
+import { singleSkillIconId } from '../data/nodeEffectPresentation'
 import { MinecraftIcon } from './MinecraftIcon'
 import { MinecraftText } from './MinecraftText'
 import { MasterEntityPicker, type MasterEntityPickerChoice } from './MasterEntityPicker'
@@ -49,7 +50,7 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
     picker.kind === 'learned' ? !learnedById.has(skill.id)
       : skill.passive === (picker.list === 'passives') && (!learnedSkills || (learnedById.has(skill.id) && (!skill.passive || skill.bindRequired))))
     .map(skill => ({
-      ...skill, category: skill.passive ? 'パッシブ' : 'アクティブ',
+      ...skill, skillId: skill.id, category: skill.passive ? 'パッシブ' : 'アクティブ',
       description: `必要プレイヤーLv.${skill.requiredLevel} · 最大スキルLv.${skill.maxLevel}`,
       disabledReason: skill.requiredLevel > checkpoint.level ? `この段階のLv.${checkpoint.level}では習得できません`
         : picker.kind === 'skill' && permittedSkills && !permittedSkills.has(skill.id) ? 'この職業・習得ノード・スキルブックでは使用できません。対応するノードか本を先に設定してください'
@@ -128,7 +129,7 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
         const validSlot = Number.isInteger(entry.slot) && entry.slot >= 1 && entry.slot <= max
         const configured = learnedSkills ? learnedById.get(entry.skillId) : entry
         return <article className="design-account-skill" key={entry.slot} aria-label={`${skillLabel(list)} ${entry.slot}番枠`}>
-          <div className="design-account-skill-main"><span className="design-account-slot">{entry.slot}</span><MinecraftIcon icon={skill?.icon ?? null} customModelData={skill?.customModelData} iconTexture={skill?.iconTexture} /><div><strong>{skill ? <MinecraftText value={skill.name} /> : entry.skillId}</strong>{configured && <small>スキルLv.{configured.skillLevel}{skill && ` / ${skill.maxLevel}`}</small>}</div></div>
+          <div className="design-account-skill-main"><span className="design-account-slot">{entry.slot}</span><MinecraftIcon icon={skill?.icon ?? null} skillId={entry.skillId} customModelData={skill?.customModelData} iconTexture={skill?.iconTexture} /><div><strong>{skill ? <MinecraftText value={skill.name} /> : entry.skillId}</strong>{configured && <small>スキルLv.{configured.skillLevel}{skill && ` / ${skill.maxLevel}`}</small>}</div></div>
           <div className="design-account-actions"><button className="button compact" disabled={disabled || !validSlot} onClick={() => setPicker({ kind: 'skill', list, slot: entry.slot })}>変更</button><button className="text-button" disabled={disabled} onClick={() => remove(content => setAccountSkill(content, checkpoint, list, entry.slot, null))}>外す</button></div>
           {!validSlot && <p role="alert" className="design-caption">この枠番号は無効です。外してから有効な枠に設定してください。</p>}
           {!learnedSkills && skillConfiguration(entry, { list, slot: entry.slot }, `${skillLabel(list)} ${entry.slot}番枠`)}
@@ -159,7 +160,7 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
         <button className="button compact" disabled={disabled || availableGuides.length === 0} onClick={() => setPicker({ kind: 'guide' })}>＋ ガイドを追加</button>
       </section>
       <section className="design-account-group" aria-label="習得ノード"><div className="design-account-heading"><h3>習得ノード</h3><span>{nodes.length}件</span></div>
-        <div className="design-account-nodes">{nodes.map(id => { const node = nodesById.get(id); return <div className="design-account-node" key={id}><MinecraftIcon icon={node?.icon ?? null} customModelData={node?.customModelData} iconTexture={node?.iconTexture} /><span>{node ? <MinecraftText value={node.name} /> : `ノード ${id}`}</span><button className="text-button" aria-label={`${node?.name ?? `ノード ${id}`}を外す`} disabled={disabled} onClick={() => remove(content => setAccountNode(content, checkpoint, id, false))}>外す</button></div> })}</div>
+        <div className="design-account-nodes">{nodes.map(id => { const node = nodesById.get(id); return <div className="design-account-node" key={id}><MinecraftIcon icon={node?.icon ?? null} skillId={singleSkillIconId(node?.skillIds)} customModelData={node?.customModelData} iconTexture={node?.iconTexture} /><span>{node ? <MinecraftText value={node.name} /> : `ノード ${id}`}</span><button className="text-button" aria-label={`${node?.name ?? `ノード ${id}`}を外す`} disabled={disabled} onClick={() => remove(content => setAccountNode(content, checkpoint, id, false))}>外す</button></div> })}</div>
         <button className="button compact" disabled={disabled} onClick={() => setTreeOpen(true)}>スキルツリーで選択</button>
         <p className="design-caption">ノードの接続・ポイント予算はゲーム適用時にも確認してください。</p>
       </section>
@@ -172,7 +173,7 @@ export function AccountProgressionPanel({ catalog, preset, checkpoint, disabled,
             const name = skill?.name ?? entry.skillId
             const assigned = skillsInSlots.has(entry.skillId)
             return <article className="design-account-skill" key={entry.pointer}>
-              <div className="design-account-skill-main"><MinecraftIcon icon={skill?.icon ?? null} customModelData={skill?.customModelData} iconTexture={skill?.iconTexture} /><strong><MinecraftText value={name} /></strong></div>
+              <div className="design-account-skill-main"><MinecraftIcon icon={skill?.icon ?? null} skillId={entry.skillId} customModelData={skill?.customModelData} iconTexture={skill?.iconTexture} /><strong><MinecraftText value={name} /></strong></div>
               <button className="text-button" disabled={disabled || assigned} onClick={() => remove(content => setAccountLearnedSkill(content, checkpoint, entry.skillId, false))}>習得から外す</button>
               {assigned && <p className="design-caption">先に設定中の枠から外してください。</p>}
               {skillConfiguration(entry, { list: 'learnedSkills', skillId: entry.skillId }, stripMinecraftFormatting(name))}

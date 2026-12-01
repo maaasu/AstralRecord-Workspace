@@ -7,6 +7,7 @@ import type { JsonValue } from '../types/editor'
 import type { DesignClass, DesignPreset, ProgressionDesignCatalog } from '../types/progressionDesign'
 import { stripMinecraftFormatting } from '../utils/minecraft'
 import { MasterEntityPicker, type MasterEntityPickerChoice } from './MasterEntityPicker'
+import { singleSkillIconId } from '../data/nodeEffectPresentation'
 import { MinecraftIcon } from './MinecraftIcon'
 import { Modal } from './Modal'
 import { ProgressionSkillTreePicker } from './ProgressionSkillTreePicker'
@@ -56,7 +57,7 @@ export function BuildManagementDialog({ action, catalog, selectedClass, preset, 
     category: 'スキルブック', description: `必要Lv.${item.requiredLevel}`,
     disabledReason: equipmentRestriction(item, 'SKILLBOOK', starter, starter.checkpoints[0], catalog),
   }))
-  const skillChoices: MasterEntityPickerChoice[] = (catalog.skills ?? []).filter(skill => !skill.passive).map(skill => ({ ...skill,
+  const skillChoices: MasterEntityPickerChoice[] = (catalog.skills ?? []).filter(skill => !skill.passive).map(skill => ({ ...skill, skillId: skill.id,
     category: 'アクティブスキル', description: `必要Lv.${skill.requiredLevel}`,
     disabledReason: skill.requiredLevel > 1 ? 'Lv.1の段階に設定できません'
       : permittedSkills && !permittedSkills.has(skill.id) ? 'この職業・習得ノード・スキルブックでは使用できません。対応するノードか本を先に設定してください' : undefined,
@@ -166,10 +167,10 @@ export function BuildManagementDialog({ action, catalog, selectedClass, preset, 
           <p>スキルの習得元（任意）</p>
           <button className="button" disabled={busy || !!prepared} onClick={() => setPicker('book')}>{selectedBook ? <><MinecraftIcon icon={selectedBook.icon} customModelData={selectedBook.customModelData} iconTexture={selectedBook.iconTexture} />{plain(selectedBook.name)}</> : 'スキルブックを選択'}</button>
           {skillbookId && <button className="text-button" disabled={busy || !!prepared} onClick={() => update(setSkillbookId, '')}>スキルブックを外す</button>}
-          <div className="design-account-nodes">{nodeIds.map(nodeId => { const node = catalog.nodes?.find(entry => entry.id === nodeId); return <div className="design-account-node" key={nodeId}><MinecraftIcon icon={node?.icon ?? null} customModelData={node?.customModelData} iconTexture={node?.iconTexture} /><span>{node ? plain(node.name) : `ノード ${nodeId}`}</span><button className="text-button" aria-label={`${node ? plain(node.name) : `ノード ${nodeId}`}を外す`} disabled={busy || !!prepared} onClick={() => { setNodeIds(current => current.filter(id => id !== nodeId)); setPrepared(null); setError('') }}>外す</button></div> })}</div>
+          <div className="design-account-nodes">{nodeIds.map(nodeId => { const node = catalog.nodes?.find(entry => entry.id === nodeId); return <div className="design-account-node" key={nodeId}><MinecraftIcon icon={node?.icon ?? null} skillId={singleSkillIconId(node?.skillIds)} customModelData={node?.customModelData} iconTexture={node?.iconTexture} /><span>{node ? plain(node.name) : `ノード ${nodeId}`}</span><button className="text-button" aria-label={`${node ? plain(node.name) : `ノード ${nodeId}`}を外す`} disabled={busy || !!prepared} onClick={() => { setNodeIds(current => current.filter(id => id !== nodeId)); setPrepared(null); setError('') }}>外す</button></div> })}</div>
           <button className="button" disabled={busy || !!prepared || classLevelInvalid} onClick={() => setTreeOpen(true)}>スキルツリーで選択</button>
           <p>1番枠のアクティブスキル（任意）</p>
-          <button className="button" disabled={busy || !!prepared} onClick={() => setPicker('skill')}>{selectedSkill ? <><MinecraftIcon icon={selectedSkill.icon} customModelData={selectedSkill.customModelData} iconTexture={selectedSkill.iconTexture} />{plain(selectedSkill.name)}</> : '1番枠のスキルを選択'}</button>
+          <button className="button" disabled={busy || !!prepared} onClick={() => setPicker('skill')}>{selectedSkill ? <><MinecraftIcon icon={selectedSkill.icon} skillId={selectedSkill.id} customModelData={selectedSkill.customModelData} iconTexture={selectedSkill.iconTexture} />{plain(selectedSkill.name)}</> : '1番枠のスキルを選択'}</button>
           {skillId && <button className="text-button" disabled={busy || !!prepared} onClick={() => update(setSkillId, '')}>1番枠を空にする</button>}
           {starterBookInvalid && <small role="alert" className="design-warning">このスキルブックはLv.1の職業・装備条件を満たしません。</small>}
           {starterSkillReason && <small role="alert" className="design-warning">{starterSkillReason}</small>}
