@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using SkillTreeEditor.Server.Services;
 
 namespace SkillTreeEditor.Server.Tests;
@@ -79,6 +81,77 @@ public sealed class GameFlowTests : IDisposable
     {
         var report = await _validation.ValidateAsync(FlowPath, Valid, CancellationToken.None);
         Assert.True(report.IsValid, string.Join("\n", report.Issues.Select(issue => $"{issue.Code} {issue.Path} {issue.Message}")));
+    }
+
+    [Fact]
+    public async Task PluginReferencesResolveOnlyInGameFlows()
+    {
+        var builtins = Valid.Replace("edges:", """
+              - { id: gold, ref: 'currency:gold' }
+              - { id: login_bonus, ref: 'plugin:login_bonus' }
+              - { id: astrald, ref: 'item:99a00008' }
+            edges:
+            """);
+        var valid = await _validation.ValidateAsync(FlowPath, builtins, CancellationToken.None);
+        Assert.True(valid.IsValid);
+        Assert.DoesNotContain(valid.Issues, issue => issue.Code.StartsWith("REFERENCE_", StringComparison.Ordinal));
+
+        var invalid = await _validation.ValidateAsync(FlowPath,
+            builtins.Replace("plugin:login_bonus", "plugin:unknown").Replace("currency:gold", "currency:unknown"),
+            CancellationToken.None);
+        Assert.False(invalid.IsValid);
+        Assert.Equal(["/nodes/3/ref", "/nodes/4/ref"],
+            invalid.Issues.Where(issue => issue.Code == "REFERENCE_NOT_FOUND").Select(issue => issue.Path));
+
+        var nonFlowPrefixes = await MasterReferencePrefixes.ReadAsync(_paths, new MasterDataCodec(), CancellationToken.None);
+        Assert.NotNull(nonFlowPrefixes);
+        Assert.DoesNotContain("currency", nonFlowPrefixes.Keys);
+        Assert.DoesNotContain("plugin", nonFlowPrefixes.Keys);
+        var master = await _validation.ValidateAsync("45.features.shop/v1.weapon.yml",
+            "id: weapon\nitems:\n  - itemId: { ref: 'item:99a00008' }\n", CancellationToken.None);
+        Assert.Contains(master.Issues, issue => issue.Code == "REFERENCE_NOT_FOUND" && issue.Path == "/items/0/itemId/ref");
+    }
+
+    [Fact]
+    public void BuiltinsMatchPluginCurrencyAndLoginBonusDefinitions()
+    {
+        var root = WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory);
+        var feature = Path.Combine(root, "10_plugin", "AstralRecord", "src", "main", "java", "io", "github", "maaasu", "astralRecord", "feature");
+        var gold = File.ReadAllText(Path.Combine(feature, "currency", "model", "GoldDenomination.java"));
+        var denominations = Regex.Matches(gold, """(?m)^\s*[A-Z_]+\("(99a\d+)", "([^"]+)", "([A-Z_]+)", ([\d_]+)L,""");
+        Assert.Equal(7, denominations.Count);
+        foreach (Match row in denominations)
+        {
+            var entry = Assert.Single(PluginBuiltinReferences.All, entry => entry.Ref == "item:" + row.Groups[1].Value);
+            Assert.Equal(row.Groups[2].Value, entry.Name);
+            Assert.Equal(row.Groups[3].Value, entry.Icon);
+            var amount = long.Parse(row.Groups[4].Value.Replace("_", ""), CultureInfo.InvariantCulture);
+            Assert.Equal($"Plugin が定義する通貨アイテム（{amount.ToString("N0", CultureInfo.InvariantCulture)}ゴールド相当）", entry.Description);
+        }
+        Assert.Equal(denominations[0].Groups[3].Value,
+            Assert.Single(PluginBuiltinReferences.All, entry => entry.Ref == PluginBuiltinReferences.Gold).Icon);
+
+        var items = File.ReadAllText(Path.Combine(feature, "item", "service", "ItemService.java"));
+        var astraldId = MatchValue(items, """ASTRALD_CURRENCY_ITEM_ID\s*=\s*"([^"]+)";""");
+        var astraldMaterial = MatchValue(items,
+            """createAstraldCurrencyItem\(\)\s*\{\s*return new ItemModel\(\s*1,\s*ASTRALD_CURRENCY_ITEM_ID,\s*ItemCategory\.CURRENCY\.getApiValue\(\),\s*"[^"]+",\s*"([^"]+)",""");
+        var astrald = Assert.Single(PluginBuiltinReferences.All, entry => entry.Ref == "item:" + astraldId);
+        Assert.Equal(PluginBuiltinReferences.Astrald, astrald.Ref);
+        Assert.Equal(astraldMaterial, astrald.Icon);
+
+        var login = File.ReadAllText(Path.Combine(feature, "loginbonus", "service", "LoginBonusService.java"));
+        Assert.Equal(PluginBuiltinReferences.DailyLoginBonusGold, ReadInt("DAILY_LOGIN_BONUS_GOLD"));
+        Assert.Equal(PluginBuiltinReferences.HolidayLoginBonusAstrald, ReadInt("HOLIDAY_LOGIN_BONUS_ASTRALD"));
+        Assert.Equal(PluginBuiltinReferences.FreyaOrbItemId, MatchValue(login, """FREYA_ORB_ITEM_ID\s*=\s*"([^"]+)";"""));
+        return;
+
+        int ReadInt(string key) => int.Parse(MatchValue(login, key + @"\s*=\s*([\d_]+);").Replace("_", ""), CultureInfo.InvariantCulture);
+        static string MatchValue(string code, string pattern)
+        {
+            var match = Regex.Match(code, pattern);
+            Assert.True(match.Success, pattern);
+            return match.Groups[1].Value;
+        }
     }
 
     [Theory]
@@ -336,6 +409,90 @@ public sealed class GameFlowTests : IDisposable
         Assert.Equal(rewards, context.Links.Where(link => link.From == bundle).Select(link => link.To));
         foreach (var reward in rewards)
             Assert.Single(context.Links, link => link.From == bundle && link.To == reward && link.Label == "開封");
+    }
+
+    [Fact]
+    public async Task CommittedContentsExpandMobPoolsAndAllBeginnerRewards()
+    {
+        var workspace = new WorkspacePaths(WorkspacePaths.ResolveWorkspaceRoot(null, AppContext.BaseDirectory));
+        var paths = new MasterDataPaths(workspace);
+        var cache = new FilebaseSnapshotCache(paths, new MasterDataCodec());
+        var service = new GameFlowService(cache, new ProgressionDesignService(cache, paths));
+        var context = await service.ReadContextAsync(CancellationToken.None);
+
+        Assert.Equal(10, context.Builtins.Count);
+        var mob = context.Contents["mob:midgard_grassboar"];
+        Assert.Equal(3, mob.Count);
+        Assert.Contains("Lv.1 8 / Lv.2 16 / Lv.3 24", mob[0].Note);
+        Assert.Equal<(string Ref, string? Amount, double? Rate)>([("item:10a00002", "1", 35), ("item:10a00001", "2~3", 80), ("item:10a00311", "1", 35)],
+            mob[0].Entries.Select(entry => (entry.Ref, entry.Amount, entry.Rate)));
+        Assert.All(mob[0].Entries, entry => Assert.Contains("幸運補正", entry.Notes!));
+        Assert.Equal("loot_pool:normal_enemy_enhancement_orb_pool_tier_1", mob[1].Source);
+        Assert.Equal("loot_pool:normal_enemy_support_pool_tier_1", mob[2].Source);
+        Assert.Equal(3, mob[1].Entries.Count);
+        Assert.Equal(2, mob[2].Entries.Count);
+        Assert.Equal(2, context.Contents["loot_table:normal_enemy_common_table_tier_1"].Count);
+        Assert.Equal(3, Assert.Single(context.Contents[mob[1].Source!]).Entries.Count);
+
+        var bundle = Assert.Single(context.Contents["item:50a00001"]).Entries;
+        Assert.Equal(["currency:gold", "item:10a00019", "item:40a00003", "item:40a00001", "item:40a00002", "item:40a00011"], bundle.Select(entry => entry.Ref));
+        Assert.Equal("1,500", bundle[0].Amount);
+        Assert.All(bundle, entry => Assert.Null(entry.Rate));
+        var guide = Assert.Single(context.Contents["guide:beginner_onboarding"]).Entries;
+        Assert.Equal(4, guide.Count);
+        Assert.Equal("currency:gold", guide[0].Ref);
+        Assert.Equal("1,500", guide[0].Amount);
+
+        var login = context.Contents["plugin:login_bonus"].Select(group => Assert.Single(group.Entries)).ToArray();
+        Assert.Equal(["currency:gold", "item:99a00008", "item:40a00002"], login.Select(entry => entry.Ref));
+        Assert.Equal(["1,000", "10", "アカウントLv.と同数（最低1）"], login.Select(entry => entry.Amount));
+    }
+
+    [Fact]
+    public async Task ContentsKeepBaseDropsAndShowMailAndShopCosts()
+    {
+        Write("40.features.mob/enemy/v1.test.yml", """
+            id: test
+            drops:
+              exp: 8
+              gold: 5
+              items:
+                - { itemId: 'im:sword', rate: 0.1, amount: '2~3', hidden: true }
+                - { itemId: 'item:bow', rate: broken }
+            levels:
+              - level: 1
+              - level: 2
+                drops:
+                  items: [{ itemId: 'item:bow', rate: 100 }]
+            """);
+        Write("40.features.mob/enemy/v1.broken.yml", "id: broken\ndrops: [");
+        Write("05.features.mail/v1.attachments.yml", "id: attachments\nrewards: [{ itemId: bow, category: equipment, amount: 2 }]\n");
+        Write("45.features.shop/v1.weapon.yml", """
+            id: weapon
+            items:
+              - itemId: { ref: 'item:sword' }
+                amount: 2
+                priceGold: 150
+                requiredItems: [{ itemId: 'item:99a00008', category: currency, amount: 1 }]
+            """);
+        var cache = new FilebaseSnapshotCache(_paths, new MasterDataCodec());
+        var service = new GameFlowService(cache, new ProgressionDesignService(cache, _paths));
+        var context = await service.ReadContextAsync(CancellationToken.None);
+        var drops = Assert.Single(context.Contents["mob:test"]);
+        Assert.Contains("Lv.1 8 / Lv.2 8", drops.Note);
+        Assert.Contains("レベル別のドロップ設定あり", drops.Note);
+        Assert.Equal(2, drops.Entries.Count);
+        Assert.Equal("5", drops.Entries[0].Amount);
+        Assert.Equal("item:sword", drops.Entries[1].Ref);
+        Assert.Equal(0.1, drops.Entries[1].Rate);
+        Assert.Equal(["図鑑に表示されない"], drops.Entries[1].Notes);
+        Assert.DoesNotContain("mob:broken", context.Contents.Keys);
+        var attachment = Assert.Single(Assert.Single(context.Contents["mail:attachments"]).Entries);
+        Assert.Equal("item:bow", attachment.Ref);
+        Assert.Equal("2", attachment.Amount);
+        var product = Assert.Single(Assert.Single(context.Contents["shop:weapon"]).Entries);
+        Assert.Equal("2", product.Amount);
+        Assert.Equal(["150ゴールド", "無償アストラルド ×1"], product.Notes);
     }
 
     [Fact]

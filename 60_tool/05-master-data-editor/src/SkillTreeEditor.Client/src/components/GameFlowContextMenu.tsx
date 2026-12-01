@@ -5,7 +5,13 @@ import { usePanelDocument, usePanelVisibility } from '../docking/dockPanel'
 import type { MasterFileSummary } from '../types/masterData'
 import { stripMinecraftFormatting } from '../utils/minecraft'
 
-export interface ResolvedRef { name: string; file?: MasterFileSummary }
+export interface ResolvedRef {
+  name: string
+  file?: MasterFileSummary
+  icon?: string
+  description?: string
+  builtin?: boolean
+}
 
 /** 右クリックメニューの項目。区切り線は null。 */
 export type ContextCommand = { label: string; run: () => void; disabled?: boolean } | null

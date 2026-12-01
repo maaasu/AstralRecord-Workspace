@@ -9,6 +9,14 @@ public sealed record GameFlowShop(string Id, string Path, IReadOnlyList<string> 
 /// </summary>
 public sealed record GameFlowLink(string From, string To, string Label);
 
+public sealed record GameFlowBuiltin(string Ref, string Name, string Icon, string Description);
+
+public sealed record GameFlowContentEntry(string Ref, string? Amount = null, double? Rate = null, IReadOnlyList<string>? Notes = null);
+
+public sealed record GameFlowContentGroup(string Title, IReadOnlyList<GameFlowContentEntry> Entries,
+    string? Source = null, string? Note = null);
+
 /// <summary>ゲーム進行フローの編集補助。<paramref name="ItemClasses"/> は装備の requiredClasses（クラスID）。</summary>
 public sealed record GameFlowContext(IReadOnlyList<GameFlowShop> Shops, IReadOnlyDictionary<string, IReadOnlyList<string>> ItemClasses,
-    IReadOnlyList<GameFlowLink> Links);
+    IReadOnlyList<GameFlowLink> Links, IReadOnlyList<GameFlowBuiltin> Builtins,
+    IReadOnlyDictionary<string, IReadOnlyList<GameFlowContentGroup>> Contents);

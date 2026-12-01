@@ -63,6 +63,22 @@ export interface GameFlowContext {
   shops: { id: string; path: string; items: string[] }[]
   itemClasses: Record<string, string[]>
   links?: GameFlowLink[]
+  builtins?: { ref: string; name: string; icon: string; description: string }[]
+  contents?: Record<string, GameFlowContentGroup[]>
+}
+
+export interface GameFlowContentGroup {
+  title: string
+  source?: string | null
+  note?: string | null
+  entries: GameFlowContentEntry[]
+}
+
+export interface GameFlowContentEntry {
+  ref: string
+  amount?: string | null
+  rate?: number | null
+  notes?: string[] | null
 }
 
 export const edgeLabelSuggestions = ['ドロップ', '素材', '購入', '交換', '挑戦', 'クリア報酬', '解放', '転職', '移動']
@@ -74,10 +90,17 @@ export const kindLabels: Record<string, string> = {
   set_effect: 'セット効果', mail: 'メール', guide: 'ガイド', pet: 'ペット', fishing_fish: '釣り魚',
   fishing_area: '釣りエリア', fishing_rules: '釣りルール', npc: 'NPC', action: '操作', note: 'メモ',
   game_flow: 'ゲーム進行フロー', progression_preset: 'ビルド',
+  currency: '通貨', plugin: 'Plugin定義',
 }
 
 /** ノード追加メニューに並べる参照の種類。 */
-export const addableKinds = ['dungeon', 'shop', 'item', 'mob', 'class', 'world', 'gathering', 'recipe', 'skill', 'game_flow', 'progression_preset'] as const
+export const addableKinds = ['dungeon', 'shop', 'item', 'mob', 'class', 'world', 'gathering', 'recipe', 'skill', 'game_flow', 'progression_preset', 'plugin'] as const
+
+const contentLabels: Record<string, string> = {
+  item: '開封', guide: '達成報酬', shop: '購入', plugin: '受取', mail: '受取',
+}
+
+export const contentLinkLabel = (kind: string) => contentLabels[kind] ?? 'ドロップ'
 
 const isObject = (value: JsonValue | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 /** 手書きの YAML で数値・真偽値になった文字列項目も、消さずに文字列として扱う。 */
@@ -170,6 +193,8 @@ export function refKind(ref: string | undefined, prefixes?: Readonly<Record<stri
 }
 
 export const refId = (ref: string | undefined) => ref ? ref.slice(ref.indexOf(':') + 1) : ''
+
+export const canonicalFlowRef = (ref: string, prefixes?: Readonly<Record<string, string>>) => `${refKind(ref, prefixes)}:${refId(ref)}`
 
 export function nodeKind(node: Pick<GameFlowNode, 'ref' | 'role'>,
   prefixes?: Readonly<Record<string, string>> | null, masterPath?: string) {

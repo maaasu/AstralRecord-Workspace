@@ -243,11 +243,14 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
     {
         var references = ReferenceValues(content).ToArray();
         if (references.Length == 0) return;
-        var prefixKinds = await MasterReferencePrefixes.ReadAsync(paths, codec, token, includeGameFlowReferences: GameFlowValidation.IsFlow(path));
+        var isGameFlow = GameFlowValidation.IsFlow(path);
+        var prefixKinds = await MasterReferencePrefixes.ReadAsync(paths, codec, token, includeGameFlowReferences: isGameFlow);
         if (prefixKinds is null) return;
+        if (isGameFlow) prefixKinds.TryAdd("item", "item");
         var wantedKinds = references.Select(reference => reference.Value.Split(':', 2)[0])
             .Where(prefixKinds.ContainsKey).Select(prefix => prefixKinds[prefix]).ToHashSet(StringComparer.Ordinal);
         var identifiers = new HashSet<string>(StringComparer.Ordinal);
+        if (isGameFlow) identifiers.UnionWith(PluginBuiltinReferences.All.Select(reference => reference.Ref));
         foreach (var file in paths.Enumerate().Where(MasterDataPaths.IsData))
         {
             var kind = MasterDataService.Kind(paths.Relative(file));

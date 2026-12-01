@@ -16,6 +16,8 @@
   --kind-note: #d9b66e;
   --kind-game-flow: #6bb9be;
   --kind-build: #cead77;
+  --kind-currency: #d4a72c;
+  --kind-plugin: #8b7cf6;
   --kind-default: #7086a5;
 }
 .game-flow {
@@ -44,6 +46,8 @@
 :is(.game-flow [data-kind], .game-flow-node-tooltip)[data-kind='note'] { --kind: var(--kind-note); }
 :is(.game-flow [data-kind], .game-flow-node-tooltip)[data-kind='game_flow'] { --kind: var(--kind-game-flow); }
 :is(.game-flow [data-kind], .game-flow-node-tooltip)[data-kind='progression_preset'] { --kind: var(--kind-build); }
+:is(.game-flow [data-kind], .game-flow-node-tooltip)[data-kind='currency'] { --kind: var(--kind-currency); }
+:is(.game-flow [data-kind], .game-flow-node-tooltip)[data-kind='plugin'] { --kind: var(--kind-plugin); }
 .game-flow .button { white-space: nowrap; }
 .game-flow:where([data-sidebar='closed']) { grid-template-columns: minmax(0, 1fr) 300px; }
 .game-flow:where([data-inspector='closed']) { grid-template-columns: 220px minmax(0, 1fr); }
@@ -171,11 +175,15 @@
   stroke-width: 1.4;
   stroke-dasharray: 6 4;
 }
-.game-flow-body .react-flow__edge.annotation:is(.selected, :focus-visible, :hover) .react-flow__edge-path {
+.game-flow-body .react-flow__edge.annotation:not(.related):is(.selected, :focus-visible, :hover) .react-flow__edge-path {
   stroke-width: 2;
 }
 .game-flow-body .react-flow__edge-text { fill: var(--text); font-size: 11px; }
 .game-flow-body .react-flow__edge-textbg { fill: var(--surface-raised); }
+.game-flow-body .react-flow__edge.faded { opacity: .18; }
+.game-flow-body .react-flow__edge.related .react-flow__edge-path { stroke: var(--text); stroke-width: 2.5px; }
+.game-flow-body .react-flow__edge.related .react-flow__edge-text { font-weight: 700; }
+.game-flow-body .react-flow__edge.related .react-flow__edge-textbg { fill: var(--accent-soft); }
 .game-flow-body .react-flow__controls button { background: var(--surface-raised); border-color: var(--line); fill: var(--text); }
 
 .game-flow-body .react-flow {
@@ -202,7 +210,9 @@
 .game-flow-props legend { padding: 0 4px; font-size: 12px; }
 .game-flow-ref { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); }
 .game-flow-ref-name { display: flex; align-items: center; gap: 6px; font-weight: 650; }
-.game-flow-ref-name .minecraft-icon { width: 20px; height: 20px; }
+.game-flow-ref-name :is(.minecraft-icon, .master-reference-symbol) { width: 40px; height: 40px; flex: none; }
+.game-flow-ref-identity { display: grid; justify-items: start; gap: 2px; overflow-wrap: anywhere; }
+.game-flow-kind-chip { padding: 0 6px; border: 1px solid currentColor; border-radius: 999px; color: var(--kind); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .game-flow-ref code { color: var(--text-muted); font-size: 11px; overflow-wrap: anywhere; }
 .game-flow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .game-flow-class-summary { display: flex; align-items: center; gap: 6px; font-size: 12px; }
@@ -282,6 +292,7 @@
 .game-flow-token-book::before { border-radius: 3px 0 0 3px; transform: skewY(9deg); }
 .game-flow-token-book::after { border-radius: 0 3px 3px 0; transform: skewY(-9deg); }
 .game-flow-token-warning { position: absolute; inset: -2px -2px auto auto; z-index: 2; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--danger); color: var(--surface); font-size: 11px; font-weight: 800; }
+.game-flow-token-content-count { position: absolute; z-index: 2; right: -3px; bottom: 3px; min-width: 16px; height: 16px; padding-inline: 4px; box-sizing: border-box; border-radius: 8px; background: #2b3442; color: #fff; font-size: 11px; line-height: 16px; text-align: center; pointer-events: none; }
 .game-flow-token .game-flow-ghost-badge { display: block; width: fit-content; }
 .game-flow-body .game-flow-port {
   z-index: 3;
@@ -345,10 +356,24 @@
   content: ''; position: absolute; z-index: 1; inset: 22% 4% 0; background: var(--kind); opacity: .55;
   clip-path: polygon(0 0, 50% 40%, 100% 0, 100% 5%, 50% 46%, 0 5%);
 }
-.game-flow [data-shape='loot_table'] {
-  --shape: polygon(0 0, 91% 0, 100% 12%, 100% 29%, 90% 29%, 90% 100%, 9% 100%, 0 88%, 0 72%, 10% 72%, 10% 13%, 0 13%);
+.game-flow :is([data-shape='loot_table'], [data-shape='loot_pool'], [data-shape='currency'], [data-shape='plugin']) {
+  --inner-frame: solid;
+  --frame-radius: var(--shape-corner);
 }
-.game-flow [data-shape='loot_pool'] { --shape: polygon(0 25%, 100% 25%, 94% 59%, 70% 87%, 30% 87%, 6% 59%); }
+.game-flow [data-shape='loot_pool'] { --inner-frame: dashed; }
+.game-flow [data-shape='currency'] { --frame-radius: 50%; }
+.game-flow-add-swatch:is([data-shape='loot_table'], [data-shape='loot_pool'], [data-shape='currency'], [data-shape='plugin']),
+:is([data-shape='loot_table'], [data-shape='loot_pool'], [data-shape='currency'], [data-shape='plugin']) .game-flow-token-fill {
+  clip-path: none; border: 2px solid var(--kind); border-radius: var(--frame-radius); background: var(--surface-raised);
+}
+.game-flow-add-swatch:is([data-shape='loot_table'], [data-shape='loot_pool'], [data-shape='currency'], [data-shape='plugin']) {
+  position: relative; border-width: 1px; box-sizing: border-box;
+}
+.game-flow-add-swatch:is([data-shape='loot_table'], [data-shape='loot_pool'], [data-shape='currency'], [data-shape='plugin'])::after,
+:is([data-shape='loot_table'], [data-shape='loot_pool'], [data-shape='currency'], [data-shape='plugin']) .game-flow-token-fill::after {
+  content: ''; position: absolute; inset: 3px; clip-path: none; border: 1px var(--inner-frame) var(--kind); border-radius: var(--frame-radius);
+}
+.game-flow-add-swatch:is([data-shape='loot_table'], [data-shape='loot_pool'], [data-shape='currency'], [data-shape='plugin'])::after { inset: 2px; }
 .game-flow [data-shape='buff'] { --shape: polygon(50% 0, 100% 39%, 78% 39%, 78% 100%, 22% 100%, 22% 39%, 0 39%); }
 .game-flow [data-shape='enchant'] { --shape: polygon(50% 0, 68% 29%, 100% 39%, 78% 65%, 80% 100%, 50% 83%, 20% 100%, 22% 65%, 0 39%, 32% 29%); }
 .game-flow [data-shape='set_effect'] { --shape: polygon(14% 0, 100% 0, 100% 84%, 86% 84%, 86% 100%, 0 100%, 0 16%, 14% 16%); }
@@ -449,8 +474,9 @@
 .game-flow-note-resize:is(:hover, :focus-visible) { color: var(--gold); }
 .game-flow-shape-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; }
 .game-flow-shape-legend li { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
-.game-flow-token.selected .game-flow-token-shape { filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 4px var(--gold)); }
+.game-flow-token:is(.selected, .related) .game-flow-token-shape { filter: drop-shadow(0 0 2px var(--gold)) drop-shadow(0 0 4px var(--gold)); }
 .game-flow-token.selected .game-flow-token-name { color: var(--gold); }
+.game-flow-token.faded { opacity: .45; }
 .game-flow-token.dimmed { opacity: .25; }
 .game-flow-token.ghost { opacity: .55; cursor: pointer; }
 .game-flow-token.ghost:hover { opacity: .95; }
@@ -461,11 +487,13 @@
 .game-flow-node-tooltip {
   position: fixed;
   z-index: 100;
-  width: max-content;
-  max-width: min(320px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(clamp(280px, 34vw, 340px), calc(100vw - 16px));
   max-height: calc(100vh - 16px);
-  overflow: auto;
-  padding: 12px 14px;
+  overflow: hidden;
+  padding: 10px 12px;
   border: 1px solid var(--line-bright);
   border-radius: var(--radius-control);
   background: var(--surface-raised);
@@ -474,16 +502,42 @@
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  pointer-events: none;
 }
-.game-flow-tooltip-kind { color: var(--kind); font-size: 12px; font-weight: 700; }
-.game-flow-node-tooltip > strong { display: block; margin-top: 2px; font-size: 17px; font-weight: 750; }
-.game-flow-node-tooltip dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 10px; margin: 8px 0 0; }
+.game-flow-tooltip-heading { display: flex; align-items: center; gap: 6px; line-height: 1.2; }
+.game-flow-tooltip-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; }
+.game-flow-tooltip-icon .minecraft-icon { width: 28px; height: 28px; }
+.game-flow-tooltip-ref { display: flex; flex-wrap: wrap; gap: 2px 6px; color: var(--text-muted); font-size: 11px; }
+.game-flow-node-tooltip dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 8px; margin: 6px 0 0; font-size: 12px; }
 .game-flow-node-tooltip dt { color: var(--text-muted); }
-.game-flow-node-tooltip dd { display: grid; gap: 2px; margin: 0; }
-.game-flow-node-tooltip code { color: var(--text-muted); font-size: 12px; }
-.game-flow-tooltip-note { white-space: pre-wrap; }
+.game-flow-node-tooltip dd { margin: 0; }
+.game-flow-tooltip-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-wrap; }
+.game-flow-tooltip-classes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .game-flow-node-tooltip p { margin: 6px 0 0; }
+
+.game-flow-contents { display: flex; flex-direction: column; gap: 4px; min-height: 0; font-size: 12px; }
+.game-flow-contents.preview { margin-top: 6px; }
+.game-flow-contents.preview .game-flow-content-list { overflow: auto; max-height: 60vh; overscroll-behavior: contain; }
+.game-flow-content-group { padding: 5px 0; border-top: 1px solid var(--line); }
+.game-flow-content-heading, .game-flow-content-note { color: var(--text-muted); font-size: 11px; }
+.game-flow-contents.preview .game-flow-content-note { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.game-flow-content-group ul { display: grid; gap: 3px; margin: 4px 0 0; padding: 0; list-style: none; }
+.game-flow-content-source { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 2px; overflow-wrap: anywhere; }
+.game-flow-content-source .minecraft-icon { width: 16px; height: 16px; }
+.game-flow-content-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; align-items: center; }
+.game-flow-contents.full .game-flow-content-entry { grid-template-columns: minmax(0, 1fr) auto auto; }
+.game-flow-content-identity { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 2px 5px; }
+button.game-flow-content-identity { padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.game-flow-content-entry[data-target] { border-radius: var(--radius-control); cursor: pointer; }
+.game-flow-content-entry[data-target]:is(:hover, :focus-within) { background: var(--surface-soft); }
+.game-flow-content-identity :is(.minecraft-icon, .master-reference-symbol) { width: 20px; height: 20px; flex: none; }
+.game-flow-contents.full .game-flow-content-identity :is(.minecraft-icon, .master-reference-symbol) { width: 24px; height: 24px; }
+.game-flow-content-name { min-width: 0; overflow-wrap: anywhere; }
+.game-flow-content-amount { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.game-flow-content-rate { display: grid; justify-items: end; gap: 3px; line-height: 1.2; }
+.game-flow-content-rate-track { width: 36px; height: 4px; border-radius: 2px; background: var(--line); }
+.game-flow-content-rate-track > span { display: block; height: 100%; border-radius: inherit; background: var(--kind-item); }
+.game-flow-content-notes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; padding-left: 28px; }
+.game-flow .game-flow-content-add { min-height: 24px; padding: 1px 5px; }
 
 /* ---- 右クリックメニュー ---- */
 .game-flow-context-menu { min-width: 240px; }
