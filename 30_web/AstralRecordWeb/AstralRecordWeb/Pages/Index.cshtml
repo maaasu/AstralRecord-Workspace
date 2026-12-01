@@ -6,39 +6,13 @@
     var javaEndpoint = site.JavaServerPort == 25565
         ? site.JavaServerAddress
         : $"{site.JavaServerAddress}:{site.JavaServerPort}";
+    const string duskWebm = "~/media/home-dusk-1600.webm";
 
-    // ホームで紹介するクラスとスキル。転職条件と効果は 40_filebase の定義に合わせる。
-    var classPaths = new (string Theme, string Icon, string Name, string Role,
-        (string Name, string Next, string Role)[] Advanced, (string Name, string Description)[] Skills)[]
+    var classes = new (string Id, string Theme, string Name, string Description)[]
     {
-        ("sword", "netherite_sword", "ソードマン", "前衛・防御",
-            new[] { ("パラディン", "ロイヤルクルセイダー", "防御"), ("ソードマスター", "グランドマスター", "近接火力") },
-            new[] { ("チャレンジングロア", "咆哮で周囲のモブを一時的に引きつける。"),
-                ("アストラルエッジ", "流れるような二段攻撃を繰り出す。"), ("スマッシュ", "重い一撃を落とし、着地点から衝撃波を放つ。") }),
-        ("bow", "bow", "ハンター", "遠距離火力",
-            new[] { ("シャープシューター", "エレメンタルシューター", "遠距離火力"), ("ファントムアーチャー", "スペクトラルアーチャー", "遠距離火力") },
-            new[] { ("アローレイン", "着弾地点に頭上から矢の雨を降らせる。"),
-                ("フェイドショット", "散弾を放ちながら後ろへ下がり、間合いを取る。"), ("ブラストアロー", "矢の着弾で周囲のモブを衝撃に巻き込む。") }),
-        ("magic", "blaze_rod", "メイジ", "魔法火力",
-            new[] { ("ウィザード", "アストラルウィザード", "魔法火力"), ("アークメイジ", "アークセージ", "支援") },
-            new[] { ("ライトニングボルト", "雷が命中すると、その周りで感電しているモブにも追撃する。"),
-                ("マナバースト", "凝縮した魔力を放つ範囲魔法。"), ("ヒールオーラ", "周囲のプレイヤーをすぐに回復する。") })
-    };
-    var dungeons = new (string Name, int Level, int Minutes, int DeathLimit)[]
-    {
-        ("モス・トゥームの地下遺跡", 5, 10, 5),
-        ("万象聖域の遺跡", 8, 12, 4),
-        ("アルダ始まりの遺跡", 15, 15, 5),
-        ("風切りの草原", 15, 15, 5),
-        ("幽翠のトウヒ館", 20, 20, 3),
-        ("大樹の根洞", 25, 20, 5)
-    };
-    var bosses = new (string Id, string EntityType, string Name, string Title)[]
-    {
-        ("morgras", "ZOMBIE", "苔骸の墓守 モルグラス", "モス・トゥームの地下遺跡の番人"),
-        ("all_manifestations_iluvatar", "BLAZE", "万象のイルーヴァタール", "万象の聖域主"),
-        ("forgotten_alda_colossus", "IRON_GOLEM", "忘れられたアルダの巨神兵", "始まりの遺跡の巨像"),
-        ("vesperala_manor_keeper", "WITCH", "幽翠の館主・ヴェスパーラ", "棘と灯の女主人")
+        ("swordsman", "sword", "ソードマン", "剣を手に前線に立ち、モブを引きつけながら仲間を守ります。"),
+        ("hunter", "bow", "ハンター", "動きながらモブとの間合いを取り、離れた場所から弓で狙い撃ちます。"),
+        ("mage", "magic", "メイジ", "雷などの属性魔法でモブを攻撃し、回復魔法で仲間を支えます。")
     };
     var webFeatures = new (string Icon, string Name, string Description)[]
     {
@@ -56,13 +30,13 @@
 <div class="ar-home" data-public-phase="@(site.IsOpenAlpha ? "open-alpha" : "release")">
     <section class="ar-home-hero" aria-labelledby="hero-title" data-astral-scene data-home-video-scene>
         <picture class="ar-home-media ar-home-hero__poster" aria-hidden="true" data-home-poster>
-            <source media="(max-width: 767px)" srcset="@Url.Content("~/media/home-snow-poster-640.webp")" />
-            <img src="~/media/home-snow-poster-1280.webp" width="1280" height="720" alt="" fetchpriority="high" />
+            <source media="(max-width: 767px)" srcset="@Url.Content("~/media/home-dusk-poster-640.webp")" />
+            <img src="~/media/home-dusk-poster-1280.webp" width="1280" height="720" alt="" fetchpriority="high" />
         </picture>
         <video class="ar-home-media" aria-hidden="true" muted loop playsinline autoplay preload="metadata"
-               data-home-video data-video-webm="@Url.Content("~/media/home-snow-1920.webm")"
-               data-video-desktop="@Url.Content("~/media/home-snow-1280.mp4")"
-               data-video-mobile="@Url.Content("~/media/home-snow-854.mp4")"></video>
+               data-home-video data-video-webm="@Url.Content(duskWebm)"
+               data-video-desktop="@Url.Content("~/media/home-dusk-1280.mp4")"
+               data-video-mobile="@Url.Content("~/media/home-dusk-854.mp4")"></video>
         <div class="ar-home-hero__shade" aria-hidden="true"></div>
         <div class="container ar-home-hero__content">
             <div class="ar-home-hero__copy">
@@ -127,112 +101,38 @@
             <div class="ar-home-heading" data-home-reveal>
                 <p class="ar-kicker">この世界でできること</p>
                 <h2 id="features-title">街を出たら、次はどこへ行こう。</h2>
+                <p>クラスを選び、スキルツリーで伸ばしたい能力やスキルを決めよう。剣・弓・魔法を軸に、自分好みの戦い方を組み立てられる RPG です。</p>
             </div>
             <div class="ar-home-feature-stack">
-                <article class="ar-panel-block ar-home-feature" data-home-reveal>
-                    <header class="ar-home-feature__intro">
-                        <p class="ar-kicker">冒険者からの転職</p>
-                        <h3>クラスとスキル</h3>
-                        <p>剣でモブを引きつけるソードマン、弓で間合いを取るハンター、雷や回復魔法を操るメイジ。冒険者を育てたら、好きな戦い方を選ぼう。</p>
-                        <p>スキルツリーでは全クラス共通の PP とクラスごとの CP を使い、能力やスキルを選んで育てられます。戦闘中はアクションリングを開き、視線で選んだスキルをキーを離して発動できます。</p>
-                    </header>
-                    <div class="ar-home-feature__body">
-                        <h4>クラスの系統図</h4>
-                        <div class="ar-home-class-tree">
-                            <div class="ar-home-class-origin">
-                                <strong>冒険者</strong>
-                                <small>最初のクラス・火力</small>
-                                <small>冒険者 Lv10<br />プレイヤー Lv3</small>
-                            </div>
-                            <ul class="ar-home-class-paths" role="list">
-                                @foreach (var path in classPaths)
-                                {
-                                    <li class="ar-home-class-path ar-home-class--@path.Theme">
-                                        <div class="ar-home-class-node ar-home-class-node--base">
-                                            <span class="ar-slot"><img src="@Url.Content($"~/images/minecraft/{path.Icon}.png")" width="32" height="32" alt="" loading="lazy" /></span>
-                                            <strong>@path.Name</strong>
-                                            <small>@path.Role</small>
-                                        </div>
-                                        <ul class="ar-home-class-routes" role="list">
-                                            @foreach (var stage in path.Advanced)
-                                            {
-                                                <li class="ar-home-class-route">
-                                                    <div class="ar-home-class-node">
-                                                        <strong>@stage.Name</strong>
-                                                        <small>@stage.Role</small>
-                                                        <small>@path.Name Lv50<br />プレイヤー Lv15</small>
-                                                    </div>
-                                                    <div class="ar-home-class-node">
-                                                        <strong>@stage.Next</strong>
-                                                        <small>@stage.Role</small>
-                                                        <small>@stage.Name Lv80</small>
-                                                    </div>
-                                                </li>
-                                            }
-                                        </ul>
-                                    </li>
-                                }
-                            </ul>
-                        </div>
-                        <p class="ar-home-feature__note">パラディンなどの上位クラスは現在調整中です。図には各クラスに設定されている転職条件を掲載しています。</p>
-                        <h4>クラスごとのスキル</h4>
-                        <div class="ar-home-skill-grid">
-                            @foreach (var path in classPaths)
-                            {
-                                <div class="ar-home-skill-card ar-home-class--@path.Theme">
-                                    <h5>@path.Name</h5>
-                                    <dl>
-                                        @foreach (var skill in path.Skills)
-                                        {
-                                            <div>
-                                                <dt>@skill.Name</dt>
-                                                <dd>@skill.Description</dd>
-                                            </div>
-                                        }
-                                    </dl>
+                <div class="ar-home-class-intro" data-home-reveal>
+                    <ul class="ar-home-class-grid" aria-label="クラス紹介" role="list">
+                        @foreach (var character in classes)
+                        {
+                            var image = Url.Content($"~/images/home/class-{character.Id}");
+                            <li class="ar-panel-block ar-home-class-card ar-home-class--@character.Theme">
+                                <div class="ar-home-class-art">
+                                    <img src="@(image).webp" srcset="@(image)-512.webp 512w, @(image).webp 1024w"
+                                         sizes="(max-width: 767px) 90vw, 33vw" width="1024" height="1024"
+                                         alt="" loading="lazy" decoding="async" />
                                 </div>
-                            }
-                        </div>
-                    </div>
-                </article>
-                <article class="ar-panel-block ar-home-feature" data-home-reveal>
-                    <header class="ar-home-feature__intro">
-                        <p class="ar-kicker">最大4人のパーティー</p>
-                        <h3>ダンジョンとボス</h3>
-                        <p>一人で腕試しをするもよし、仲間と前衛・火力・支援を分担するもよし。ダンジョンの最深部で待つボスを、制限時間内に倒そう。</p>
-                        <p>パーティー全体の死亡回数が上限以内なら、倒れても5秒後に開始地点で復活します。</p>
+                                <div class="ar-home-class-copy">
+                                    <h3>@character.Name</h3>
+                                    <p>@character.Description</p>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                    <p class="ar-home-class-teaser"><span aria-hidden="true">?</span> その先には、まだ見ぬ上位クラスが待っています。</p>
+                </div>
+                <article class="ar-panel-block ar-home-tree-intro" data-home-reveal>
+                    <header class="ar-home-tree-intro__copy">
+                        <h3>スキルツリー</h3>
+                        <p>全クラス共通の PP とクラスごとの CP を使って、伸ばしたい能力や覚えたいスキルを選べます。同じクラスでも、育て方しだいで戦い方が変わります。</p>
                     </header>
-                    <div class="ar-home-feature__body">
-                        <h4>ダンジョンの挑戦条件</h4>
-                        <ul class="ar-home-dungeon-list" role="list">
-                            @foreach (var dungeon in dungeons)
-                            {
-                                <li>
-                                    <span class="ar-home-dungeon-level">推奨 Lv@(dungeon.Level)</span>
-                                    <div>
-                                        <strong>@dungeon.Name</strong>
-                                        <span class="ar-home-dungeon-meta">
-                                            <span>1〜4人</span><span>制限時間 @(dungeon.Minutes)分</span><span>死亡上限 @(dungeon.DeathLimit)回</span>
-                                        </span>
-                                    </div>
-                                </li>
-                            }
-                        </ul>
-                        <p class="ar-home-feature__note">ほか2か所</p>
-                        <h4>ダンジョンで待ち受けるボス</h4>
-                        <ul class="ar-home-boss-grid" role="list">
-                            @foreach (var boss in bosses)
-                            {
-                                <li>
-                                    <div class="ar-home-boss-visual" data-mob-thumbnail data-entity-type="@boss.EntityType" data-mob-id="@boss.Id" data-mob-name="@boss.Name">
-                                        <span data-mob-visual-fallback>外見画像なし</span>
-                                    </div>
-                                    <strong>@boss.Name</strong>
-                                    <small>@boss.Title</small>
-                                </li>
-                            }
-                        </ul>
-                    </div>
+                    <img src="~/images/home/skilltree-overview.webp"
+                         srcset="@Url.Content("~/images/home/skilltree-overview-800.webp") 800w, @Url.Content("~/images/home/skilltree-overview.webp") 1600w"
+                         sizes="(max-width: 767px) 95vw, 1200px" width="1600" height="900"
+                         alt="丸い PP ノードと四角い CP ノードが、金色の線でつながったスキルツリー" loading="lazy" decoding="async" />
                 </article>
                 <article class="ar-panel-block ar-home-feature" data-home-reveal>
                     <header class="ar-home-feature__intro">
@@ -284,12 +184,13 @@
             </div>
             <div class="ar-home-heading" data-home-reveal>
                 <p class="ar-kicker">SKILL SYSTEM</p>
-                <h2 id="action-ring-title">視線で選び、<br />離して放つ。</h2>
-                <p>キーを押すと照準のまわりにリングが開き、視線で選んだスキルを、離した瞬間に発動。剣と魔法を思いどおりに切り替えて戦えます。</p>
+                <h2 id="action-ring-title"><span class="ar-nowrap">Astral Record</span> <span class="ar-nowrap">独自の</span><span class="ar-nowrap">スキル発動システム</span></h2>
+                <h3 class="ar-home-ring-title">アクションリング</h3>
+                <p>キーを押すと照準のまわりにアクションリングが開き、使いたいスキルを選んで発動できます。視線で選んでキーを離す操作と、クリックで発動する操作を設定で切り替えられます。戦闘中も剣と魔法をすばやく使い分けられます。</p>
                 <ol class="ar-home-ring-steps" role="list">
-                    <li><span class="ar-slot" aria-hidden="true">01</span><div><strong>押す</strong><span>キーを押してリングを開く</span></div></li>
-                    <li><span class="ar-slot" aria-hidden="true">02</span><div><strong>見る</strong><span>視線でスキルを選ぶ</span></div></li>
-                    <li><span class="ar-slot" aria-hidden="true">03</span><div><strong>離す</strong><span>キーを離して発動</span></div></li>
+                    <li><span class="ar-slot" aria-hidden="true">01</span><div><strong>開く</strong><span>アクションリングを開く</span></div></li>
+                    <li><span class="ar-slot" aria-hidden="true">02</span><div><strong>選ぶ</strong><span>使いたいスキルを選ぶ</span></div></li>
+                    <li><span class="ar-slot" aria-hidden="true">03</span><div><strong>放つ</strong><span>選んだスキルを発動する</span></div></li>
                 </ol>
             </div>
         </div>
@@ -427,5 +328,4 @@
 @section Scripts {
     <script src="~/js/server-status.js" asp-append-version="true"></script>
     <script src="~/js/home-media.js" asp-append-version="true"></script>
-    <script type="module" src="~/js/mob-viewer.mjs" asp-append-version="true"></script>
 }

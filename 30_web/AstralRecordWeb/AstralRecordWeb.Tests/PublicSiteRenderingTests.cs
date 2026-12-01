@@ -31,9 +31,11 @@ public sealed class PublicSiteRenderingTests
         Assert.Contains("data-public-phase=\"open-alpha\"", body);
         Assert.Contains("href=\"#join\"", hero);
         Assert.Contains("今すぐ参加する", hero);
-        Assert.Contains("/media/home-snow-1920.webm", hero);
-        Assert.Contains("/media/home-snow-1280.mp4", hero);
-        Assert.Contains("/media/home-snow-854.mp4", hero);
+        Assert.Matches(@"/media/home-dusk-(1920|1600)\.webm", hero);
+        Assert.Contains("/media/home-dusk-1280.mp4", hero);
+        Assert.Contains("/media/home-dusk-854.mp4", hero);
+        Assert.Matches(@"/media/home-dusk-poster-1280(?:\.[0-9a-z]+)?\.webp", hero);
+        Assert.Contains("/media/home-dusk-poster-640.webp", hero);
         Assert.DoesNotContain("data-video-open", hero);
         Assert.DoesNotContain("mc.astralrecord.com", hero);
         Assert.DoesNotContain("data-copy-server", hero);
@@ -64,11 +66,22 @@ public sealed class PublicSiteRenderingTests
         Assert.Contains("/media/hero-town-1280.mp4", features);
         Assert.Contains("/media/hero-town-854.mp4", features);
         Assert.DoesNotContain("/images/bg-town-", features);
-        Assert.Contains("data-mob-id=\"morgras\"", features);
         Assert.Contains("href=\"/Login\"", features);
-        Assert.Matches(@"/js/mob-viewer(\.[0-9a-z]+)?\.mjs", body);
-        Assert.DoesNotContain("Lv@", body);
-        Assert.Matches(@"推奨 Lv\d+", body);
+        Assert.Contains("交易と冒険の記録", features);
+        Assert.Equal(3, Regex.Matches(features, @"<li class=""ar-panel-block ar-home-class-card").Count);
+        foreach (var (id, name) in new[] { ("swordsman", "ソードマン"), ("hunter", "ハンター"), ("mage", "メイジ") })
+        {
+            Assert.Contains($"/images/home/class-{id}.webp", features);
+            Assert.Contains($"/images/home/class-{id}-512.webp", features);
+            Assert.Contains($"<h3>{name}</h3>", WebUtility.HtmlDecode(features));
+        }
+        Assert.Contains("/images/home/skilltree-overview.webp", features);
+        Assert.Contains("/images/home/skilltree-overview-800.webp", features);
+        Assert.DoesNotContain("ダンジョンとボス", features);
+        Assert.DoesNotContain("転職条件", features);
+        Assert.DoesNotContain("パラディン", features);
+        Assert.Contains("独自の</span><span class=\"ar-nowrap\">スキル発動システム", body);
+        Assert.Contains("クリックで発動する操作", body);
         Assert.Contains("/media/action-ring-teaser-1280.mp4", body);
 
         foreach (var forbiddenPhrase in new[]

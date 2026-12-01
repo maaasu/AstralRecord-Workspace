@@ -750,7 +750,6 @@ export function initializeViewer(viewer, viewState) {
     viewer.querySelector('[data-tree-home]').addEventListener('click', () => focusNode(nodes.get(selectedId) ?? root));
     viewer.querySelector('[data-tree-reset]')?.addEventListener('click', () => focusNode(root));
     detailToggle.addEventListener('click', () => setDetailVisible(viewer.classList.contains('is-detail-hidden')));
-    const fullscreen = initializeFullscreen(viewer, { detail, setDetailVisible, state: viewState, signal: lifecycle.signal });
     const pointers = new Map();
     let pinch = null;
     viewport.addEventListener('pointerdown', event => {
@@ -1031,6 +1030,7 @@ export function initializeViewer(viewer, viewState) {
     showNodeAction = Boolean(viewState?.showNodeAction && initialNode.nodeId === viewState.selectedId);
     showDetails(initialNode, false);
     setDetailVisible(viewState?.detailVisible ?? true);
+    const fullscreen = initializeFullscreen(viewer, { detail, setDetailVisible, state: viewState, signal: lifecycle.signal });
     mobile = initializeMobileTree(viewer, {
         detail, viewport, state: viewState, signal: lifecycle.signal,
         focusSelection: () => focusNode(nodes.get(selectedId) ?? root),

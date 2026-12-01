@@ -57,7 +57,7 @@
             const { videoMobile, videoDesktop, videoWebm } = video.dataset;
             if (mobile.matches) {
                 video.src = videoMobile;
-            } else if (videoWebm && video.canPlayType('video/webm')) {
+            } else if (videoWebm && video.canPlayType('video/webm; codecs="vp9"')) {
                 scene.fallback = videoDesktop;
                 video.src = videoWebm;
             } else {

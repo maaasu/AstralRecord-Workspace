@@ -20,18 +20,18 @@
 
 元の高解像度動画や加工ツールはリポジトリに含めない。配信時は同一オリジンの上記MP4だけを使用し、外部サイトへ動画の再生リクエストを送らない。
 
-`home-snow-1920.webm` / `home-snow-1280.mp4` / `home-snow-854.mp4` / `home-snow-poster-1280.webp` / `home-snow-poster-640.webp`
+`home-dusk-1600.webm` / `home-dusk-1280.mp4` / `home-dusk-854.mp4` / `home-dusk-poster-1280.webp` / `home-dusk-poster-640.webp`
 
-- 元作品: [Game, Play, Snow](https://pixabay.com/videos/game-play-snow-mountain-winter-168653/)、Pixabay、作者 Qkild。2026-12-02 取得。
-- 利用条件: [Pixabay Content License](https://pixabay.com/service/license-summary/)。クレジット表記不要。
-- 加工: 元映像の 2〜32 秒を切り出し、終端 2 秒を先頭へクロスフェードして 30 秒の無音ループにした。幅 1920 は VP9 WebM、幅 1280 と 854 は H.264 MP4。
-- ホーム最上部の背景で使用する。
+- 元作品は、運営が Astral Record サーバー内で影MODを使って撮影した `Minecraft 2026.12.02 - 01.20.23.07.mp4`（2560×1440、60 fps、2026-12-02）。
+- 夕暮れから星空へ移る時間帯に、街外れから森と丘を抜け、海辺の村まで歩く。
+- HUD を除くよう切り抜き、0.5 倍速にした映像の終端 3 秒を先頭にクロスフェードし、59 秒の無音ループに加工。PC 用は 1600×900 の VP9 WebM（CRF 44、約 9.9MB）、Safari 用は 1280×720、スマホ用は 854×480 の H.264 MP4。
+- ホーム最上部の背景に使用する。
 
 `hero-town-1920.webm` / `hero-town-1280.mp4` / `hero-town-854.mp4` / `hero-town-poster-1280.webp` / `hero-town-poster-640.webp`
 
 - 元作品: 運営が Astral Record のサーバー内で影MODを使って撮影した「街から草原へ」の移動映像（運営提供の 17.1 秒ループ素材）。
 - 加工: 運営提供の 1920/1280 版とポスター画像をそのまま使用。スマホ用に 854×480 の無音 H.264（CRF 29、faststart）を作成。
-- ホームのヒーロー背景で使用する。ゲーム内映像。
+- ホームの「街を出たら、次はどこへ行こう。」の背景に使用する。ゲーム内映像。
 
 `action-ring-teaser-1280.mp4` / `action-ring-teaser-640.mp4` / `action-ring-full-1080.mp4` / `action-ring-full-720.mp4` / `action-ring-poster-1280.webp` / `action-ring-title-1280.webp`
 

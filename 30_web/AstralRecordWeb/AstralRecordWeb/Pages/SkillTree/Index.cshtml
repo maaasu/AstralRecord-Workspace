@@ -8,7 +8,8 @@
     ViewData["SkillTreeClassId"] = Model.CurrentClassId;
     ViewData["PlayerHubSkillTreeAccount"] = Model.AccountId;
 }
-<div class="ar-portal ar-skilltree-editor" data-skilltree-editor data-account-id="@Model.AccountId">
+<div class="ar-portal ar-skilltree-editor" data-skilltree-editor data-account-id="@Model.AccountId"
+     data-tree-start-fullscreen="@(Model.Request.Query["view"] == "fullscreen" ? "true" : "false")">
     <div class="container">
     @Html.AntiForgeryToken()
     @if (Model.ErrorMessage is not null)
