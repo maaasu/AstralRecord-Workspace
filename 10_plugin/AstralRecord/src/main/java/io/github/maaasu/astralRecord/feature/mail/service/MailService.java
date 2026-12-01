@@ -161,7 +161,7 @@ public final class MailService {
     }
 
     /**
-     * メニュー用の短期未読状態を通信せず取得します。未取得と0件を区別します。
+     * 短期未読状態を通信せず取得します。未取得と0件を区別します。
      *
      * @param accountId メールを所有するアカウントUUID
      * @return 60秒以内の件数と更新中の状態。未取得・期限切れ時の件数はnull
@@ -176,12 +176,12 @@ public final class MailService {
     }
 
     /**
-     * メインメニューを開いた時だけ、期限切れの未読件数を非同期で更新します。
+     * 未取得または期限切れの未読件数を非同期で更新します。
      * 同一アカウントの要求をまとめ、失敗後は15秒間再取得を抑止します。
      * 主スレッドから呼び出してください。停止中は新しい取得を開始しません。
      *
      * @param accountId 対象アカウントUUID
-     * @param onChanged 主スレッドで呼ぶ表示更新。呼出側は画面とセッションを再検証すること
+     * @param onChanged 取得状態が変わったときに主スレッドで呼ぶ処理。呼出側はセッション等を再検証すること
      */
     public void refreshUnreadCountAsync(@NotNull UUID accountId, @NotNull Runnable onChanged) {
         if (!plugin.isEnabled()) return;

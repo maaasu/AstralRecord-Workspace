@@ -6,14 +6,20 @@ import io.github.maaasu.astralRecord.feature.item.service.ItemService;
 import io.github.maaasu.astralRecord.feature.item.service.RewardDisplayFormatter;
 import io.github.maaasu.astralRecord.feature.mail.model.MailEntry;
 import io.github.maaasu.astralRecord.feature.mail.model.MailFilter;
+import io.github.maaasu.astralRecord.feature.mail.model.MailReward;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
+import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
+import io.github.maaasu.astralRecord.feature.skill.gui.SkillLore;
 import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
+import io.github.maaasu.astralRecord.shared.gui.GuiItems;
 import io.github.maaasu.astralRecord.shared.gui.HeadTextureItemStackSupport;
 import io.github.maaasu.astralRecord.shared.gui.hotbar.HotbarShortcutGuiHolder;
 import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -27,9 +33,12 @@ import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * メール一覧 GUI を描画します。
@@ -53,6 +62,14 @@ public final class MailGuiView {
         this.itemService = itemService;
     }
 
+    /**
+     * メール一覧の指定ページをメインスレッドで開きます。
+     *
+     * @param player 表示先のプレイヤー
+     * @param mails フィルター適用後のメール全件
+     * @param filter 現在のフィルター
+     * @param pageIndex 表示するページ番号（0始まり）
+     */
     public void open(
         @NotNull Player player,
         @NotNull List<MailEntry> mails,
@@ -64,7 +81,8 @@ public final class MailGuiView {
         Inventory inventory = Bukkit.createInventory(
             new Holder(normalizedPage, filter, List.copyOf(mails)),
             SIZE,
-            Component.text("メール " + (normalizedPage + 1) + "/" + totalPages, NamedTextColor.AQUA)
+            PlayerMsgResource.formatPlainComponent(PlayerMsgId.P_7303.getId(),
+                Integer.toString(normalizedPage + 1), Integer.toString(totalPages)).color(NamedTextColor.AQUA)
         );
         render(inventory, mails, filter, normalizedPage);
         io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
@@ -124,7 +142,8 @@ public final class MailGuiView {
         @NotNull MailFilter filter,
         int pageIndex
     ) {
-        pagedGuiView.render(inventory, mails, pageIndex, this::createMailItem);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        pagedGuiView.render(inventory, mails, pageIndex, mail -> createMailItem(mail, now));
         inventory.setItem(FILTER_SLOT, createFilterItem(filter));
     }
 
@@ -133,9 +152,10 @@ public final class MailGuiView {
      * 省略時は添付アイテムのマスタから補います。
      *
      * @param mail 表示するメール
+     * @param now メール API と同じ UTC の基準日時
      * @return 一覧用アイテム
      */
-    private @NotNull ItemStack createMailItem(@NotNull MailEntry mail) {
+    private @NotNull ItemStack createMailItem(@NotNull MailEntry mail, @NotNull LocalDateTime now) {
         Material material = Material.matchMaterial(mail.icon());
         if (material == null || !material.isItem()) {
             material = Material.PAPER;
@@ -146,8 +166,11 @@ public final class MailGuiView {
             return itemStack;
         }
 
-        meta.displayName(Component.text(mail.title(), mail.read() ? NamedTextColor.GRAY : NamedTextColor.GOLD));
-        meta.lore(createMailLore(mail));
+        String title = ColorCodeUtil.toPlainText(mail.title(), "");
+        Component name = mail.read() ? Component.text(title, NamedTextColor.GRAY)
+            : Component.text(title, NamedTextColor.GOLD, TextDecoration.BOLD);
+        meta.displayName(GuiItems.noItalic(name));
+        meta.lore(createMailLore(mail, now, itemService::findLoadedById).stream().map(GuiItems::noItalic).toList());
         meta.getPersistentDataContainer().set(mailIdKey, PersistentDataType.STRING, mail.id());
         meta.addItemFlags(ItemFlag.values());
         if (!mail.read()) {
@@ -163,46 +186,115 @@ public final class MailGuiView {
                 }
             }
         }
-        return itemStack;
+        return SkillLore.style(itemStack, null);
     }
 
-    private @NotNull List<Component> createMailLore(@NotNull MailEntry mail) {
+    /**
+     * 一覧アイテムの説明文をスキル GUI の書式で組み立てます。
+     *
+     * @param mail 表示するメール
+     * @param now メール API と同じ UTC の基準日時
+     * @param findItem 読み込み済みの添付アイテム定義を調べる関数
+     * @return 整形済みの説明行
+     */
+    static @NotNull List<Component> createMailLore(
+        @NotNull MailEntry mail, @NotNull LocalDateTime now, @NotNull Function<String, ItemModel> findItem
+    ) {
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.text(mail.read() ? "既読" : "未読", mail.read() ? NamedTextColor.DARK_GRAY : NamedTextColor.YELLOW));
-        lore.add(Component.text("公開: " + DATE_FORMATTER.format(mail.publishFrom()), NamedTextColor.GRAY));
+        SkillLore.section(lore, label(PlayerMsgId.P_7305), NamedTextColor.AQUA);
+        Component state = mail.read() ? Component.text(MailFilter.READ.getDisplayNameJa(), NamedTextColor.DARK_GRAY)
+            : SkillLore.value(MailFilter.UNREAD.getDisplayNameJa());
+        lore.add(SkillLore.row(label(PlayerMsgId.P_7306), state));
+        lore.add(SkillLore.row(label(PlayerMsgId.P_7307), Component.text(DATE_FORMATTER.format(mail.publishFrom()))));
         if (mail.publishTo() != null) {
-            lore.add(Component.text("期限: " + DATE_FORMATTER.format(mail.publishTo()), NamedTextColor.GRAY));
+            Component deadline = Component.text(DATE_FORMATTER.format(mail.publishTo()));
+            if (!mail.publishTo().isAfter(now.plusDays(3))) {
+                deadline = deadline.color(NamedTextColor.RED);
+            }
+            lore.add(SkillLore.row(label(PlayerMsgId.P_7308), deadline));
         }
-        lore.add(Component.empty());
-        for (String line : mail.body().split("\\R")) {
-            if (!line.isBlank()) {
-                lore.add(ColorCodeUtil.toComponent(line, "", NamedTextColor.WHITE));
+
+        if (!ColorCodeUtil.toPlainText(mail.body(), "").isBlank()) {
+            lore.add(Component.empty());
+            SkillLore.section(lore, label(PlayerMsgId.P_7309), NamedTextColor.GOLD);
+            for (String line : mail.body().split("\\R")) {
+                Component body = ColorCodeUtil.toComponent(line, "");
+                lore.add(body.equals(Component.empty()) ? body : SkillLore.body(body));
             }
         }
-        if (!mail.rewards().isEmpty()) {
+        if (!mail.rewards().isEmpty() || mail.currencyClaimed()) {
             lore.add(Component.empty());
-            lore.add(Component.text("報酬:", NamedTextColor.AQUA));
-            mail.rewards().forEach(reward -> {
-                ItemModel model = itemService.findLoadedById(reward.itemId());
-                lore.add(RewardDisplayFormatter.rewardBullet(model, reward.itemId(), reward.amount()));
-            });
+            SkillLore.section(lore, label(PlayerMsgId.P_7310), NamedTextColor.GREEN);
+            for (MailReward reward : mail.rewards()) {
+                boolean received = mail.read() && mail.receiveOnRead() && reward.amount() > 0;
+                lore.add(createRewardRow(reward, findItem.apply(reward.itemId()), received));
+            }
+            if (mail.currencyClaimed()) {
+                lore.add(SkillLore.note(label(PlayerMsgId.P_7320)));
+            }
         }
+
         lore.add(Component.empty());
-        lore.add(Component.text("左クリック: 既読/受け取り", NamedTextColor.GREEN));
-        lore.add(Component.text("ドロップキー: 一覧から削除", NamedTextColor.RED));
-        return lore;
+        SkillLore.section(lore, label(PlayerMsgId.P_7311), NamedTextColor.GRAY);
+        boolean grantsOnRead = mail.receiveOnRead() && !mail.rewards().isEmpty();
+        lore.add(SkillLore.note(label(grantsOnRead ? PlayerMsgId.P_7313 : PlayerMsgId.P_7312)));
+        lore.add(SkillLore.note(label(PlayerMsgId.P_7314)));
+        return SkillLore.finish(lore);
     }
 
-    private @NotNull ItemStack createFilterItem(@NotNull MailFilter filter) {
-        ItemStack itemStack = new ItemStack(Material.HOPPER);
-        ItemMeta meta = itemStack.getItemMeta();
-        if (meta != null) {
-            meta.displayName(Component.text("フィルター: " + filter.getDisplayNameJa(), NamedTextColor.AQUA));
-            meta.lore(List.of(Component.text("クリックで切り替え", NamedTextColor.GRAY)));
-            meta.addItemFlags(ItemFlag.values());
-            itemStack.setItemMeta(meta);
+    /**
+     * 共通フォーマッターの名称と数量を、素材字形を持つ1行に組み直します。
+     *
+     * @param reward 添付報酬
+     * @param model 読み込み済みの報酬定義。未解決時は汎用名で表示する
+     * @param received この報酬を受け取り済みか
+     * @return 素材字形の情報を持つ説明行
+     */
+    private static @NotNull Component createRewardRow(
+        @NotNull MailReward reward, @Nullable ItemModel model, boolean received
+    ) {
+        Component bullet = RewardDisplayFormatter.rewardBullet(model, label(PlayerMsgId.P_7315), reward.amount());
+        // 先頭の箇条書きと名前側のアイテム参照を外し、素材行側だけで字形を選びます。
+        Component value = Component.empty().children(bullet.children().stream().map(part -> part.insertion(null)).toList());
+        if (received) {
+            value = value.append(Component.text(label(PlayerMsgId.P_7316), NamedTextColor.GREEN));
         }
-        return itemStack;
+        return SkillLore.materialRow(reward.itemId(), "", value);
+    }
+
+    /**
+     * 現在の選択を表示するメールフィルターアイテムを作ります。
+     *
+     * @param filter 選択中のフィルター
+     * @return 装飾済みのフィルターアイテム
+     */
+    private @NotNull ItemStack createFilterItem(@NotNull MailFilter filter) {
+        ItemStack itemStack = GuiItems.create(Material.HOPPER,
+            Component.text(label(PlayerMsgId.P_7317), NamedTextColor.AQUA), createFilterLore(filter));
+        return SkillLore.style(itemStack, null);
+    }
+
+    /**
+     * 現在のフィルターと切り替え操作を同じ説明文に表示します。
+     *
+     * @param filter 選択中のフィルター
+     * @return 整形済みの説明行
+     */
+    static @NotNull List<Component> createFilterLore(@NotNull MailFilter filter) {
+        return SkillLore.finish(List.of(
+            SkillLore.row(label(PlayerMsgId.P_7318), SkillLore.value(filter.getDisplayNameJa())),
+            SkillLore.note(label(PlayerMsgId.P_7319))
+        ));
+    }
+
+    /**
+     * GUI 用の表示文をプレイヤーメッセージリソースから取得します。
+     *
+     * @param id 表示文の ID
+     * @return 対応する表示文
+     */
+    private static @NotNull String label(@NotNull PlayerMsgId id) {
+        return PlayerMsgResource.getMessage(id.getId());
     }
 
     public record Holder(
@@ -210,9 +302,10 @@ public final class MailGuiView {
         @NotNull MailFilter filter,
         @NotNull List<MailEntry> mails
     ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
+        /** @return 画面履歴に記録するメール一覧の表示情報 */
         @Override
         public @NotNull GuiNavigationDestination getNavigationDestination() {
-            return new GuiNavigationDestination(Material.CHEST, "メール");
+            return new GuiNavigationDestination(Material.CHEST, label(PlayerMsgId.P_7304));
         }
 
         @Override
