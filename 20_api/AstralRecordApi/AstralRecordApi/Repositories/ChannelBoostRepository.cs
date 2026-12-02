@@ -129,6 +129,7 @@ public sealed class ChannelBoostRepository(
                 }
                 entry.Quantity--;
                 entry.IsDeleted = entry.Quantity == 0;
+                entry.DeletedAt = entry.IsDeleted ? now : null;
                 entry.UpdatedAt = now;
                 entry.UpdatedBy = request.AccountId;
                 operation.Status = "COMPLETED";

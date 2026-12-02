@@ -542,6 +542,10 @@ CREATE NONCLUSTERED INDEX [IX_web_login_challenge_user_expires]
     ON [dbo].[web_login_challenge] ([user_id], [expires_at]);
 GO
 
+CREATE NONCLUSTERED INDEX [IX_web_login_challenge_expires_at]
+    ON [dbo].[web_login_challenge] ([expires_at], [challenge_id]);
+GO
+
 -- ============================================================
 -- AstralRecord\dbo.skill_bind_preset.md
 -- ============================================================
@@ -1059,6 +1063,7 @@ CREATE TABLE [dbo].[inventory_entry] (
     [created_by]            UNIQUEIDENTIFIER  NOT NULL,
     [updated_by]            UNIQUEIDENTIFIER  NOT NULL,
     [is_deleted]            BIT               NOT NULL  CONSTRAINT [DF_inventory_entry_is_deleted] DEFAULT (0),
+    [deleted_at]            DATETIME2(3)          NULL,
 
     CONSTRAINT [PK_inventory_entry] PRIMARY KEY CLUSTERED ([inventory_entry_id]),
     CONSTRAINT [FK_inventory_entry_inventory] FOREIGN KEY ([inventory_id])
@@ -1107,6 +1112,11 @@ CREATE NONCLUSTERED INDEX [IX_inventory_entry_is_deleted]
     ON [dbo].[inventory_entry] ([is_deleted]);
 GO
 
+CREATE NONCLUSTERED INDEX [IX_inventory_entry_deleted_at]
+    ON [dbo].[inventory_entry] ([deleted_at], [inventory_entry_id])
+    WHERE [is_deleted] = 1 AND [deleted_at] IS NOT NULL;
+GO
+
 -- ============================================================
 -- AstralRecord\dbo.equipment_instance.md
 -- ============================================================
@@ -1129,6 +1139,7 @@ CREATE TABLE [dbo].[equipment_instance] (
     [created_by]             UNIQUEIDENTIFIER  NOT NULL,
     [updated_by]             UNIQUEIDENTIFIER  NOT NULL,
     [is_deleted]             BIT               NOT NULL  CONSTRAINT [DF_equipment_instance_is_deleted]         DEFAULT (0),
+    [deleted_at]             DATETIME2(3)          NULL,
 
     CONSTRAINT [PK_equipment_instance] PRIMARY KEY CLUSTERED ([equipment_instance_id]),
     CONSTRAINT [FK_equipment_instance_account] FOREIGN KEY ([account_id])
@@ -1161,6 +1172,11 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_equipment_instance_is_deleted]
     ON [dbo].[equipment_instance] ([is_deleted]);
+GO
+
+CREATE NONCLUSTERED INDEX [IX_equipment_instance_deleted_at]
+    ON [dbo].[equipment_instance] ([deleted_at], [equipment_instance_id])
+    WHERE [is_deleted] = 1 AND [deleted_at] IS NOT NULL;
 GO
 
 -- ============================================================
@@ -1224,6 +1240,7 @@ CREATE TABLE [dbo].[equipment_loadout_slot] (
     [created_by]                 UNIQUEIDENTIFIER  NOT NULL,
     [updated_by]                 UNIQUEIDENTIFIER  NOT NULL,
     [is_deleted]                 BIT               NOT NULL  CONSTRAINT [DF_equipment_loadout_slot_is_deleted] DEFAULT (0),
+    [deleted_at]                 DATETIME2(3)          NULL,
 
     CONSTRAINT [PK_equipment_loadout_slot] PRIMARY KEY CLUSTERED ([equipment_loadout_slot_id]),
     CONSTRAINT [FK_equipment_loadout_slot_loadout] FOREIGN KEY ([equipment_loadout_id])
@@ -1258,6 +1275,11 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_equipment_loadout_slot_is_deleted]
     ON [dbo].[equipment_loadout_slot] ([is_deleted]);
+GO
+
+CREATE NONCLUSTERED INDEX [IX_equipment_loadout_slot_deleted_at]
+    ON [dbo].[equipment_loadout_slot] ([deleted_at], [equipment_loadout_slot_id])
+    WHERE [is_deleted] = 1 AND [deleted_at] IS NOT NULL;
 GO
 
 -- ============================================================
@@ -1572,6 +1594,11 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_market_listing_is_deleted]
     ON [dbo].[market_listing] ([is_deleted]);
+GO
+
+CREATE NONCLUSTERED INDEX [IX_market_listing_source_inventory_entry_id]
+    ON [dbo].[market_listing] ([source_inventory_entry_id])
+    WHERE [source_inventory_entry_id] IS NOT NULL;
 GO
 
 -- ============================================================
@@ -2009,6 +2036,7 @@ CREATE TABLE [dbo].[pet_instance] (
     [created_by] UNIQUEIDENTIFIER NOT NULL,
     [updated_by] UNIQUEIDENTIFIER NOT NULL,
     [is_deleted] BIT NOT NULL CONSTRAINT [DF_pet_instance_is_deleted] DEFAULT (0),
+    [deleted_at] DATETIME2(3) NULL,
     CONSTRAINT [FK_pet_instance_account] FOREIGN KEY ([account_id]) REFERENCES [dbo].[account] ([uuid]),
     CONSTRAINT [CK_pet_instance_origin] CHECK ([origin] IN (N'WILD',N'BRED')),
     CONSTRAINT [CK_pet_instance_details_json] CHECK (ISJSON([details_json]) = 1),
@@ -2018,6 +2046,11 @@ CREATE TABLE [dbo].[pet_instance] (
 );
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.pet_instance') AND name=N'IX_pet_instance_owner')
 CREATE INDEX [IX_pet_instance_owner] ON [dbo].[pet_instance] ([account_id],[is_deleted]);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.pet_instance') AND name=N'IX_pet_instance_deleted_at')
+CREATE NONCLUSTERED INDEX [IX_pet_instance_deleted_at]
+    ON [dbo].[pet_instance] ([deleted_at], [instance_id])
+    WHERE [is_deleted] = 1 AND [deleted_at] IS NOT NULL;
 
 IF OBJECT_ID(N'dbo.account_pet_state', N'U') IS NULL
 CREATE TABLE [dbo].[account_pet_state] (

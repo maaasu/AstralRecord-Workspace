@@ -190,7 +190,14 @@ public class EquipmentRepository(AstralRecordDbContext dbContext) : IEquipmentRe
                 throw new PlayerAdminEditConflictException("A player edit is in progress.");
             var instance = await FindInstanceForUpdateAsync(instanceId);
             if (instance is null || instance.IsDeleted || instance.AccountId != owner.Value) return false;
+            var now = DateTime.UtcNow;
+            var protectedIds = await ItemInstanceReferences.FindReferencedIdsAsync(dbContext, owner.Value, true, [instanceId], now);
+            if (protectedIds.Contains(instanceId))
+                return false;
             instance.IsDeleted = true;
+            instance.DeletedAt = now;
+            instance.UpdatedAt = AdvanceParentUpdatedAt(instance.UpdatedAt, now);
+            await ItemInstanceReferences.StampDeletedLoadoutSlotsAsync(dbContext, [instanceId], now);
             await dbContext.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;

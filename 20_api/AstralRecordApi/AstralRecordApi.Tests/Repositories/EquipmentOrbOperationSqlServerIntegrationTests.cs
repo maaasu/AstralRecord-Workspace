@@ -616,6 +616,7 @@ public class EquipmentOrbOperationSqlServerIntegrationTests
                 created_by uniqueidentifier NOT NULL,
                 updated_by uniqueidentifier NOT NULL,
                 is_deleted bit NOT NULL,
+                deleted_at datetime2(3) NULL,
                 CONSTRAINT CK_orb_test_inventory_entry_payload CHECK (
                     (item_id IS NOT NULL AND instance_type IS NULL AND instance_id IS NULL)
                     OR (item_id IS NULL AND instance_type IS NOT NULL AND instance_id IS NOT NULL)
@@ -636,7 +637,8 @@ public class EquipmentOrbOperationSqlServerIntegrationTests
                 updated_at datetime2 NOT NULL,
                 created_by uniqueidentifier NOT NULL,
                 updated_by uniqueidentifier NOT NULL,
-                is_deleted bit NOT NULL
+                is_deleted bit NOT NULL,
+                deleted_at datetime2(3) NULL
             );
             CREATE TABLE dbo.equipment_loadout (
                 equipment_loadout_id uniqueidentifier NOT NULL PRIMARY KEY,
@@ -662,7 +664,8 @@ public class EquipmentOrbOperationSqlServerIntegrationTests
                 updated_at datetime2 NOT NULL,
                 created_by uniqueidentifier NOT NULL,
                 updated_by uniqueidentifier NOT NULL,
-                is_deleted bit NOT NULL
+                is_deleted bit NOT NULL,
+                deleted_at datetime2(3) NULL
             );
             CREATE TABLE dbo.equipment_instance_stat_roll (
                 stat_roll_id uniqueidentifier NOT NULL PRIMARY KEY,

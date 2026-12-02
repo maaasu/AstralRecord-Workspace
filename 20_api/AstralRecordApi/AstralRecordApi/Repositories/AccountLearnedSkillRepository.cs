@@ -548,7 +548,10 @@ public class AccountLearnedSkillRepository(
         if (entry.Quantity > 1)
             entry.Quantity -= 1;
         else
+        {
             entry.IsDeleted = true;
+            entry.DeletedAt = now;
+        }
         entry.UpdatedAt = now;
         entry.UpdatedBy = updatedBy;
     }
@@ -655,6 +658,7 @@ public class AccountLearnedSkillRepository(
         {
             entry.Quantity -= amount;
             entry.IsDeleted = entry.Quantity <= 0;
+            entry.DeletedAt = entry.IsDeleted ? now : null;
             entry.UpdatedAt = now;
             entry.UpdatedBy = updatedBy;
         }

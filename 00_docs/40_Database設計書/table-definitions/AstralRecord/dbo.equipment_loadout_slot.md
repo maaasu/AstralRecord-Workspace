@@ -31,6 +31,7 @@
 | `created_by` | `UNIQUEIDENTIFIER` |  | ○ |  | 作成者 UUID |
 | `updated_by` | `UNIQUEIDENTIFIER` |  | ○ |  | 更新者 UUID |
 | `is_deleted` | `BIT` |  | ○ | `0` | 論理削除フラグ |
+| `deleted_at` | `DATETIME2(3)` |  |  |  | 論理削除確定時刻（UTC）。未削除または旧データで日時不明の場合は NULL |
 
 ---
 
@@ -57,6 +58,7 @@
 | `UX_equipment_loadout_slot_equipment` | `equipment_loadout_id`, `equipment_instance_id` | UNIQUE FILTERED | 同一プリセット内で同一装備個体の二重装備を防止 |
 | `IX_equipment_loadout_slot_equipment_instance_id` | `equipment_instance_id` | NONCLUSTERED | 装備個体からの参照確認 |
 | `IX_equipment_loadout_slot_is_deleted` | `is_deleted` | NONCLUSTERED | 論理削除フィルタ |
+| `IX_equipment_loadout_slot_deleted_at` | `deleted_at`, `equipment_loadout_slot_id` | NONCLUSTERED FILTERED | 保持期間を過ぎた論理削除行の取得 |
 
 ---
 
@@ -74,6 +76,7 @@ CREATE TABLE [dbo].[equipment_loadout_slot] (
     [created_by]                 UNIQUEIDENTIFIER  NOT NULL,
     [updated_by]                 UNIQUEIDENTIFIER  NOT NULL,
     [is_deleted]                 BIT               NOT NULL  CONSTRAINT [DF_equipment_loadout_slot_is_deleted] DEFAULT (0),
+    [deleted_at]                 DATETIME2(3)          NULL,
 
     CONSTRAINT [PK_equipment_loadout_slot] PRIMARY KEY CLUSTERED ([equipment_loadout_slot_id]),
     CONSTRAINT [FK_equipment_loadout_slot_loadout] FOREIGN KEY ([equipment_loadout_id])
@@ -108,6 +111,11 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_equipment_loadout_slot_is_deleted]
     ON [dbo].[equipment_loadout_slot] ([is_deleted]);
+GO
+
+CREATE NONCLUSTERED INDEX [IX_equipment_loadout_slot_deleted_at]
+    ON [dbo].[equipment_loadout_slot] ([deleted_at], [equipment_loadout_slot_id])
+    WHERE [is_deleted] = 1 AND [deleted_at] IS NOT NULL;
 GO
 ```
 

@@ -18,6 +18,7 @@ public class PetInstanceEntity
     public Guid CreatedBy { get; set; }
     public Guid UpdatedBy { get; set; }
     public bool IsDeleted { get; set; }
+    public DateTime? DeletedAt { get; set; }
 }
 
 public class AccountPetStateEntity

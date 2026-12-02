@@ -39,6 +39,7 @@ YAMLマスタは保存せず、`item_id` を参照キーとして個体の動的
 | `created_by`                      | `UNIQUEIDENTIFIER` |    |    ○    |        | 作成者の UUID                               |
 | `updated_by`                      | `UNIQUEIDENTIFIER` |    |    ○    |        | 最終更新者の UUID                             |
 | `is_deleted`                      | `BIT`              |    |    ○    |  `0`   | 論理削除フラグ                                 |
+| `deleted_at` | `DATETIME2(3)` |  |  |  | 論理削除確定時刻（UTC）。未削除または旧データで日時不明の場合は NULL |
 
 ---
 
@@ -88,6 +89,7 @@ YAMLマスタは保存せず、`item_id` を参照キーとして個体の動的
 | `IX_equipment_instance_account_id` | `account_id`            | NONCLUSTERED   | 所有装備一覧取得  |
 | `IX_equipment_instance_item_id`    | `item_id`               | NONCLUSTERED   | itemId別検索 |
 | `IX_equipment_instance_is_deleted` | `is_deleted`            | NONCLUSTERED   | 論理削除フィルタ  |
+| `IX_equipment_instance_deleted_at` | `deleted_at`, `equipment_instance_id` | NONCLUSTERED FILTERED | 保持期間を過ぎた論理削除行の取得 |
 
 ---
 
@@ -112,6 +114,7 @@ CREATE TABLE [dbo].[equipment_instance] (
     [created_by]             UNIQUEIDENTIFIER  NOT NULL,
     [updated_by]             UNIQUEIDENTIFIER  NOT NULL,
     [is_deleted]             BIT               NOT NULL  CONSTRAINT [DF_equipment_instance_is_deleted]         DEFAULT (0),
+    [deleted_at]             DATETIME2(3)          NULL,
 
     CONSTRAINT [PK_equipment_instance] PRIMARY KEY CLUSTERED ([equipment_instance_id]),
     CONSTRAINT [FK_equipment_instance_account] FOREIGN KEY ([account_id])
@@ -145,6 +148,11 @@ GO
 CREATE NONCLUSTERED INDEX [IX_equipment_instance_is_deleted]
     ON [dbo].[equipment_instance] ([is_deleted]);
 GO
+
+CREATE NONCLUSTERED INDEX [IX_equipment_instance_deleted_at]
+    ON [dbo].[equipment_instance] ([deleted_at], [equipment_instance_id])
+    WHERE [is_deleted] = 1 AND [deleted_at] IS NOT NULL;
+GO
 ```
 
 ---
@@ -156,7 +164,7 @@ GO
 | 装備個体管理 | 生成済み装備を itemId 単位ではなく個体単位で保持する          |
 | 動的状態管理 | 強化レベル・ルーンスロット・状態変化ランクおよび上書き情報・現在耐久を管理する |
 | 個体保護   | `is_protected = 1` の個体はマーケット出品・トレードを拒否する。既存DBは `migrations/20261110_equipment_protection.sql` で既存行を未保護として列を追加する |
-| 論理削除   | `is_deleted = 1` で物理削除せず無効化する           |
+| 論理削除   | `is_deleted = 1` で無効化し、`deleted_at` を起点に保持期間を判定する           |
 
 ---
 

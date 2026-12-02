@@ -160,6 +160,15 @@ builder.Services.AddScoped<IEquipmentOrbOperationRepository, EquipmentOrbOperati
 builder.Services.AddScoped<IEquipmentLoadoutRepository, EquipmentLoadoutRepository>();
 builder.Services.AddScoped<IMarketRepository, MarketRepository>();
 builder.Services.AddHostedService<MarketExpirationHostedService>();
+builder.Services.AddOptions<ItemRetentionOptions>()
+    .Bind(builder.Configuration.GetSection(ItemRetentionOptions.SectionName))
+    .Validate(options => options.RetentionDays is >= 1 and <= 3650
+        && options.SweepIntervalMinutes is >= 1 and <= 10080
+        && options.BatchSize is >= 1 and <= 500
+        && options.MaxBatchesPerSweep is >= 1 and <= 30, "ItemRetention settings are out of range.")
+    .ValidateOnStart();
+builder.Services.AddScoped<IItemRetentionRepository, ItemRetentionRepository>();
+builder.Services.AddHostedService<ItemRetentionHostedService>();
 builder.Services.AddScoped<ITradeRepository, TradeRepository>();
 builder.Services.AddScoped<IPlayerActivityRepository, PlayerActivityRepository>();
 builder.Services.AddScoped<IWebAuthRepository, WebAuthRepository>();

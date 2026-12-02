@@ -252,7 +252,8 @@ public class PlayerStateUpdateLocksSqlServerTests
                 enhance_level int NOT NULL, rune_max_slots int NOT NULL, transcendence_rank int NOT NULL,
                 durability_max int NULL, durability_value int NULL, is_protected bit NOT NULL DEFAULT (0),
                 created_at datetime2 NOT NULL, updated_at datetime2 NOT NULL,
-                created_by uniqueidentifier NOT NULL, updated_by uniqueidentifier NOT NULL, is_deleted bit NOT NULL);
+                created_by uniqueidentifier NOT NULL, updated_by uniqueidentifier NOT NULL, is_deleted bit NOT NULL,
+                deleted_at datetime2(3) NULL);
             CREATE TABLE dbo.account_mob_record (
                 account_mob_record_id uniqueidentifier NOT NULL CONSTRAINT PK_account_mob_record PRIMARY KEY,
                 account_id uniqueidentifier NOT NULL, mob_id nvarchar(100) NOT NULL, mob_category nvarchar(20) NOT NULL,

@@ -301,14 +301,14 @@ public final class InventoryPersistence {
     }
 
     /**
-     * 次回保存へ持ち越されたインベントリまたは装備耐久度の変更があるかを返します。
+     * 次回保存へ持ち越されたプレイヤー状態の変更があるかを返します。
      *
      * @param state 判定対象 state
      * @return 未保存変更が残っている場合は {@code true}
      */
     public boolean hasPendingChanges(@NotNull PlayerInventoryState state) {
         synchronized (state) {
-            return state.isDirty() || pendingSnapshots.containsKey(state.getAccountId())
+            return state.isDirty() || state.hasPendingInstanceDeletions() || pendingSnapshots.containsKey(state.getAccountId())
                 || itemService.hasDirtyEquipmentDurability(state.getAccountId())
                 || !itemService.snapshotDirtyEquipmentState(state.getAccountId()).isEmpty()
                 || stateParticipants.stream().anyMatch(participant -> participant.apply(state.getAccountId()) != null);
@@ -386,6 +386,7 @@ public final class InventoryPersistence {
                 if (!state.isDirty()) state.acknowledgeDirtyScopes(snapshot.inventories.stream()
                     .map(InventoryModel::getInventoryId).toList(), snapshot.loadoutIds);
                 if (baselineTarget != null) baselineTarget.putAll(snapshot.baseline(ack).entriesByInventoryId());
+                state.acknowledgeInstanceDeletions(snapshot.deletedEquipmentInstanceIds, snapshot.deletedPetInstanceIds);
             }
             pendingSnapshots.remove(accountId, snapshot);
             blockedSnapshots.remove(snapshot.snapshotId);
@@ -468,7 +469,8 @@ public final class InventoryPersistence {
         List<PlayerStateSection> sections = stateParticipants.stream().map(participant -> participant.apply(accountId))
             .filter(java.util.Objects::nonNull).toList();
         var equipment = itemService.snapshotDirtyEquipmentState(accountId);
-        if (!state.isDirty() && equipment.isEmpty() && sections.isEmpty() && !includePendingInventories) return null;
+        if (!state.isDirty() && !state.hasPendingInstanceDeletions()
+            && equipment.isEmpty() && sections.isEmpty() && !includePendingInventories) return null;
         return new PlayerStateSnapshot(state, equipment, sections, persistedEntryIds.getOrDefault(accountId, Map.of()),
             persistedEntryVersions.getOrDefault(accountId, Map.of()),
             persistedInventoryIds.getOrDefault(accountId, Set.of()),

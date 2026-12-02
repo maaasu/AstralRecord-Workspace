@@ -191,6 +191,7 @@ internal static class GoldCurrencyBalanceSupport
             target.Quantity = quantity;
             target.MetadataJson = null;
             target.IsDeleted = false;
+            target.DeletedAt = null;
             target.UpdatedAt = now;
             target.UpdatedBy = updatedBy;
             affectedEntryIds.Add(target.InventoryEntryId);
@@ -199,6 +200,7 @@ internal static class GoldCurrencyBalanceSupport
         foreach (var entry in unused)
         {
             entry.IsDeleted = true;
+            entry.DeletedAt = now;
             entry.UpdatedAt = now;
             entry.UpdatedBy = updatedBy;
             affectedEntryIds.Add(entry.InventoryEntryId);

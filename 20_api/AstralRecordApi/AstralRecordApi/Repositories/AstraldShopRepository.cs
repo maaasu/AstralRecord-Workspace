@@ -204,6 +204,7 @@ public sealed class AstraldShopRepository(AstralRecordDbContext db, MasterDataDb
             entry.Quantity -= debit;
             remaining -= checked((int)debit);
             entry.IsDeleted = entry.Quantity == 0;
+            entry.DeletedAt = entry.IsDeleted ? now : null;
             entry.UpdatedAt = now;
             entry.UpdatedBy = account.Uuid;
             affected.Add(entry.InventoryEntryId);

@@ -386,6 +386,7 @@ public class InventoryRepository(AstralRecordDbContext dbContext) : IInventoryRe
             foreach (var entity in entriesToDisable)
             {
                 entity.IsDeleted = true;
+                entity.DeletedAt ??= now;
                 entity.UpdatedAt = AdvanceUpdatedAt(entity.UpdatedAt, now);
                 entity.UpdatedBy = request.UpdatedBy;
             }
@@ -423,6 +424,7 @@ public class InventoryRepository(AstralRecordDbContext dbContext) : IInventoryRe
                 entity.UpdatedAt = AdvanceUpdatedAt(entity.UpdatedAt, now);
                 entity.UpdatedBy = request.UpdatedBy;
                 entity.IsDeleted = false;
+                entity.DeletedAt = null;
             }
 
             foreach (var affectedInventory in affectedInventories)
@@ -591,6 +593,7 @@ public class InventoryRepository(AstralRecordDbContext dbContext) : IInventoryRe
 
         var now = DateTime.UtcNow;
         entity.IsDeleted = true;
+        entity.DeletedAt ??= now;
         entity.UpdatedAt = AdvanceUpdatedAt(entity.UpdatedAt, now);
         entity.UpdatedBy = updatedBy;
         inventory.UpdatedAt = AdvanceUpdatedAt(inventory.UpdatedAt, now);

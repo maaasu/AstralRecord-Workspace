@@ -142,6 +142,7 @@ public class EquipmentLoadoutRepository(AstralRecordDbContext dbContext) : IEqui
         foreach (var slot in slots)
         {
             slot.IsDeleted = true;
+            slot.DeletedAt = now;
             slot.UpdatedAt = AdvanceUpdatedAt(slot.UpdatedAt, now);
             slot.UpdatedBy = updatedBy;
         }
@@ -286,6 +287,7 @@ public class EquipmentLoadoutRepository(AstralRecordDbContext dbContext) : IEqui
 
         var now = DateTime.UtcNow;
         slot.IsDeleted = true;
+        slot.DeletedAt = now;
         slot.UpdatedAt = AdvanceUpdatedAt(slot.UpdatedAt, now);
         slot.UpdatedBy = updatedBy;
         loadout.UpdatedAt = AdvanceUpdatedAt(loadout.UpdatedAt, now);

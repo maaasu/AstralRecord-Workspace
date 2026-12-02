@@ -30,6 +30,7 @@ Web ログインチャレンジのハッシュ、状態、有効期限を管理�
 
 - `UX_web_login_challenge_login_code_hash`: コードハッシュを一意にし、消費時の検索に使用する。
 - `IX_web_login_challenge_user_expires`: ユーザーと有効期限によるチャレンジ検索用。
+- `IX_web_login_challenge_expires_at`: 期限切れチャレンジの定期削除用。
 
 ## 関連設計書
 

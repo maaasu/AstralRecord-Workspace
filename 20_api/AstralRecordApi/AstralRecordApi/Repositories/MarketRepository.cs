@@ -1149,6 +1149,7 @@ public class MarketRepository(
                 entry.Quantity = 0;
                 entry.IsDeleted = true;
                 entry.UpdatedAt = DateTime.UtcNow;
+                entry.DeletedAt = entry.UpdatedAt;
                 entry.UpdatedBy = request.CreatedBy;
                 continue;
             }
@@ -1162,7 +1163,10 @@ public class MarketRepository(
             entry.UpdatedAt = DateTime.UtcNow;
             entry.UpdatedBy = request.CreatedBy;
             if (entry.Quantity == 0)
+            {
                 entry.IsDeleted = true;
+                entry.DeletedAt = entry.UpdatedAt;
+            }
         }
 
         return MarketOperationResult<bool>.Success(true);
@@ -1526,6 +1530,7 @@ public class MarketRepository(
             sourceEntry.SlotIndex = null;
             sourceEntry.Quantity = 1;
             sourceEntry.IsDeleted = false;
+            sourceEntry.DeletedAt = null;
             sourceEntry.UpdatedAt = DateTime.UtcNow;
             sourceEntry.UpdatedBy = updatedBy;
             return MarketOperationResult<IReadOnlyList<Guid>>.Success([sourceEntry.InventoryEntryId]);
@@ -1679,6 +1684,7 @@ public class MarketRepository(
                     destination.UpdatedBy = updatedBy;
                     entry.Quantity = 0L;
                     entry.IsDeleted = true;
+                    entry.DeletedAt ??= mergedAt;
                     entry.UpdatedAt = mergedAt;
                     entry.UpdatedBy = updatedBy;
                     if (!affectedEntryIds.Contains(destination.InventoryEntryId))
@@ -1688,6 +1694,7 @@ public class MarketRepository(
                 }
             }
             entry.IsDeleted = false;
+            entry.DeletedAt = null;
             entry.UpdatedAt = DateTime.UtcNow;
             entry.UpdatedBy = updatedBy;
             affectedEntryIds.Add(entry.InventoryEntryId);

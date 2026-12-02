@@ -118,6 +118,11 @@ public sealed class PlayerStateSnapshotRepository(
             result = sectionResult;
 
             await dbContext.SaveChangesAsync();
+            if (request.DeletedEquipmentInstanceIds is { Count: > 0 } || request.DeletedPetInstanceIds is { Count: > 0 })
+            {
+                await ApplyDiscardedInstancesAsync(request, now);
+                await dbContext.SaveChangesAsync();
+            }
             var ack = await ReadCoreAckAsync(request, result.Ack!, now);
             dbContext.PlayerStateSnapshots.Add(new PlayerStateSnapshotEntity
             {
@@ -133,6 +138,44 @@ public sealed class PlayerStateSnapshotRepository(
             await transaction.CommitAsync();
             return Success(ack);
         });
+    }
+
+    private async Task ApplyDiscardedInstancesAsync(PlayerStateSnapshotSaveRequest request, DateTime now)
+    {
+        if (request.DeletedEquipmentInstanceIds is { Count: > 0 } equipmentIds)
+        {
+            var entries = await dbContext.EquipmentInstances
+                .Where(row => equipmentIds.Contains(row.EquipmentInstanceId) && row.AccountId == request.AccountId && !row.IsDeleted)
+                .ToListAsync();
+            var protectedIds = await ItemInstanceReferences.FindReferencedIdsAsync(dbContext, request.AccountId,
+                true, entries.Select(row => row.EquipmentInstanceId).ToArray(), now);
+            var discarded = entries.Where(row => !protectedIds.Contains(row.EquipmentInstanceId)).ToArray();
+            foreach (var entry in discarded)
+            {
+                entry.IsDeleted = true;
+                entry.DeletedAt = now;
+                entry.UpdatedAt = AdvanceUpdatedAt(entry.UpdatedAt, now);
+                entry.UpdatedBy = request.UpdatedBy;
+            }
+            await ItemInstanceReferences.StampDeletedLoadoutSlotsAsync(
+                dbContext, discarded.Select(row => row.EquipmentInstanceId).ToArray(), now);
+        }
+
+        if (request.DeletedPetInstanceIds is { Count: > 0 } petIds)
+        {
+            var entries = await dbContext.PetInstances
+                .Where(row => petIds.Contains(row.InstanceId) && row.AccountId == request.AccountId && !row.IsDeleted)
+                .ToListAsync();
+            var protectedIds = await ItemInstanceReferences.FindReferencedIdsAsync(dbContext, request.AccountId,
+                false, entries.Select(row => row.InstanceId).ToArray(), now);
+            foreach (var entry in entries.Where(row => !protectedIds.Contains(row.InstanceId)))
+            {
+                entry.IsDeleted = true;
+                entry.DeletedAt = now;
+                entry.UpdatedAt = AdvanceUpdatedAt(entry.UpdatedAt, now);
+                entry.UpdatedBy = request.UpdatedBy;
+            }
+        }
     }
 
     public async Task<PlayerStateSnapshotAck?> FindCompletedAsync(Guid snapshotId, Guid accountId)
@@ -172,6 +215,7 @@ public sealed class PlayerStateSnapshotRepository(
             .Select(row => row.EquipmentInstanceId).ToArray();
         var equipmentById = await PlayerStateUpdateLocks.EquipmentAsync(dbContext,
             request.Equipment.Select(row => row.EquipmentInstanceId).Concat(referencedEquipmentIds)
+                .Concat(request.DeletedEquipmentInstanceIds ?? [])
                 .Concat(request.Inventories.SelectMany(row => row.Entries)
                     .Where(row => string.Equals(row.InstanceType?.Trim(), "EQUIPMENT", StringComparison.OrdinalIgnoreCase)
                         && row.InstanceId.HasValue).Select(row => row.InstanceId!.Value)),
@@ -314,6 +358,7 @@ public sealed class PlayerStateSnapshotRepository(
         foreach (var entry in entriesToDisable)
         {
             entry.IsDeleted = true;
+            entry.DeletedAt ??= now;
             entry.UpdatedAt = AdvanceUpdatedAt(entry.UpdatedAt, now);
             entry.UpdatedBy = request.UpdatedBy;
         }
@@ -350,6 +395,7 @@ public sealed class PlayerStateSnapshotRepository(
                 entry.Quantity = entrySnapshot.Quantity;
                 entry.MetadataJson = entrySnapshot.MetadataJson;
                 entry.IsDeleted = false;
+                entry.DeletedAt = null;
                 entry.UpdatedAt = AdvanceUpdatedAt(entry.UpdatedAt, now);
                 entry.UpdatedBy = request.UpdatedBy;
             }
@@ -561,6 +607,7 @@ public sealed class PlayerStateSnapshotRepository(
             foreach (var slot in slotsToDisable)
             {
                 slot.IsDeleted = true;
+                slot.DeletedAt = now;
                 slot.UpdatedAt = AdvanceUpdatedAt(slot.UpdatedAt, now);
                 slot.UpdatedBy = request.UpdatedBy;
             }
@@ -586,6 +633,7 @@ public sealed class PlayerStateSnapshotRepository(
                 slot.SlotIndex = slotSnapshot.SlotIndex;
                 slot.EquipmentInstanceId = slotSnapshot.EquipmentInstanceId;
                 slot.IsDeleted = false;
+                slot.DeletedAt = null;
                 slot.UpdatedAt = AdvanceUpdatedAt(slot.UpdatedAt, now);
                 slot.UpdatedBy = request.UpdatedBy;
             }
@@ -2093,6 +2141,11 @@ public sealed class PlayerStateSnapshotRepository(
             || HasDuplicates(request.Equipment.SelectMany(e => e.StatRolls).Select(e => e.StatRollId))
             || HasDuplicates(request.Equipment.SelectMany(e => e.Enchants).Select(e => e.EnchantId))
             || HasDuplicates(request.Equipment.SelectMany(e => e.Runes).Select(e => e.RuneId)))
+            return false;
+        if (request.DeletedEquipmentInstanceIds is { } deletedEquipmentIds
+                && (deletedEquipmentIds.Contains(Guid.Empty) || HasDuplicates(deletedEquipmentIds))
+            || request.DeletedPetInstanceIds is { } deletedPetIds
+                && (deletedPetIds.Contains(Guid.Empty) || HasDuplicates(deletedPetIds)))
             return false;
         if (!ValidateSections(request))
             return false;

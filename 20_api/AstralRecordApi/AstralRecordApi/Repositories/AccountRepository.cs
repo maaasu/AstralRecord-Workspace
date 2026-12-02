@@ -438,11 +438,32 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
         }));
 
+        var sourceInventoryIds = inventoryIds.Keys.ToArray();
+        var sourceEntries = await dbContext.InventoryEntries.AsNoTracking()
+            .Where(entry => sourceInventoryIds.Contains(entry.InventoryId) && !entry.IsDeleted
+                && entry.ItemId != DonationRules.PaidAstraldItemId).ToListAsync();
+        var loadouts = await dbContext.EquipmentLoadouts.AsNoTracking()
+            .Where(loadout => loadout.AccountId == sourceAccountId && !loadout.IsDeleted).ToListAsync();
+        var sourceLoadoutIds = loadouts.Select(loadout => loadout.EquipmentLoadoutId).ToArray();
+        var loadoutSlots = await dbContext.EquipmentLoadoutSlots.AsNoTracking()
+            .Where(slot => sourceLoadoutIds.Contains(slot.EquipmentLoadoutId) && !slot.IsDeleted).ToListAsync();
+        var petState = await dbContext.AccountPetStates.AsNoTracking()
+            .SingleOrDefaultAsync(state => state.AccountId == sourceAccountId);
+
+        // 倉庫・所持品・装備プリセットなど、実際に複製する状態から到達できる個体だけを複製する。
+        var referencedInstanceIds = sourceEntries.Where(entry => entry.InstanceId.HasValue)
+            .Select(entry => entry.InstanceId!.Value).ToHashSet();
+        var referencedEquipmentIds = referencedInstanceIds
+            .Concat(loadoutSlots.Select(slot => slot.EquipmentInstanceId)).Distinct().ToArray();
+        if (petState?.EquippedPetId is Guid equippedPetId)
+            referencedInstanceIds.Add(equippedPetId);
         var equipment = await dbContext.EquipmentInstances.AsNoTracking()
-            .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted).ToListAsync();
+            .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted
+                && referencedEquipmentIds.Contains(instance.EquipmentInstanceId)).ToListAsync();
         var equipmentIds = equipment.ToDictionary(instance => instance.EquipmentInstanceId, _ => Guid.NewGuid());
         var pets = await dbContext.PetInstances.AsNoTracking()
-            .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted).ToArrayAsync();
+            .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted
+                && referencedInstanceIds.Contains(instance.InstanceId)).ToArrayAsync();
         var petIds = pets.ToDictionary(instance => instance.InstanceId, _ => Guid.NewGuid());
         await dbContext.PetInstances.AddRangeAsync(pets.Select(instance => new PetInstanceEntity
         {
@@ -453,7 +474,6 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             FemaleParentId = instance.FemaleParentId is Guid femaleId && petIds.TryGetValue(femaleId, out var clonedFemaleId) ? clonedFemaleId : instance.FemaleParentId,
             CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId,
         }));
-        var petState = await dbContext.AccountPetStates.AsNoTracking().SingleOrDefaultAsync(state => state.AccountId == sourceAccountId);
         if (petState is not null)
             dbContext.AccountPetStates.Add(new AccountPetStateEntity
             {
@@ -499,27 +519,18 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             }));
         }
 
-        if (inventoryIds.Count > 0)
+        await dbContext.InventoryEntries.AddRangeAsync(sourceEntries.Select(entry => new InventoryEntryEntity
         {
-            var sourceInventoryIds = inventoryIds.Keys.ToList();
-            var entries = await dbContext.InventoryEntries.AsNoTracking()
-                .Where(entry => sourceInventoryIds.Contains(entry.InventoryId) && !entry.IsDeleted
-                    && entry.ItemId != DonationRules.PaidAstraldItemId).ToListAsync();
-            await dbContext.InventoryEntries.AddRangeAsync(entries.Select(entry => new InventoryEntryEntity
-            {
-                InventoryEntryId = Guid.NewGuid(), InventoryId = inventoryIds[entry.InventoryId],
-                SlotIndex = entry.SlotIndex, ItemCategory = entry.ItemCategory, ItemId = entry.ItemId,
-                InstanceType = entry.InstanceType,
-                InstanceId = entry.InstanceId is Guid sourceInstanceId && equipmentIds.TryGetValue(sourceInstanceId, out var targetInstanceId)
-                    ? targetInstanceId : entry.InstanceId is Guid sourcePetId && petIds.TryGetValue(sourcePetId, out var targetPetId)
-                        ? targetPetId : entry.InstanceId,
-                Quantity = entry.Quantity, MetadataJson = entry.MetadataJson,
-                CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
-            }));
-        }
+            InventoryEntryId = Guid.NewGuid(), InventoryId = inventoryIds[entry.InventoryId],
+            SlotIndex = entry.SlotIndex, ItemCategory = entry.ItemCategory, ItemId = entry.ItemId,
+            InstanceType = entry.InstanceType,
+            InstanceId = entry.InstanceId is Guid sourceInstanceId && equipmentIds.TryGetValue(sourceInstanceId, out var targetInstanceId)
+                ? targetInstanceId : entry.InstanceId is Guid sourcePetId && petIds.TryGetValue(sourcePetId, out var targetPetId)
+                    ? targetPetId : entry.InstanceId,
+            Quantity = entry.Quantity, MetadataJson = entry.MetadataJson,
+            CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
+        }));
 
-        var loadouts = await dbContext.EquipmentLoadouts.AsNoTracking()
-            .Where(loadout => loadout.AccountId == sourceAccountId && !loadout.IsDeleted).ToListAsync();
         var loadoutIds = loadouts.ToDictionary(loadout => loadout.EquipmentLoadoutId, _ => Guid.NewGuid());
         await dbContext.EquipmentLoadouts.AddRangeAsync(loadouts.Select(loadout => new EquipmentLoadoutEntity
         {
@@ -528,20 +539,14 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             IsActive = loadout.IsActive, MetadataJson = loadout.MetadataJson,
             CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
         }));
-        if (loadoutIds.Count > 0)
-        {
-            var sourceLoadoutIds = loadoutIds.Keys.ToList();
-            var loadoutSlots = await dbContext.EquipmentLoadoutSlots.AsNoTracking()
-                .Where(slot => sourceLoadoutIds.Contains(slot.EquipmentLoadoutId) && !slot.IsDeleted).ToListAsync();
-            await dbContext.EquipmentLoadoutSlots.AddRangeAsync(loadoutSlots
-                .Where(slot => equipmentIds.ContainsKey(slot.EquipmentInstanceId))
-                .Select(slot => new EquipmentLoadoutSlotEntity
-                {
-                    EquipmentLoadoutSlotId = Guid.NewGuid(), EquipmentLoadoutId = loadoutIds[slot.EquipmentLoadoutId],
-                    SlotType = slot.SlotType, SlotIndex = slot.SlotIndex, EquipmentInstanceId = equipmentIds[slot.EquipmentInstanceId],
-                    CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
-                }));
-        }
+        await dbContext.EquipmentLoadoutSlots.AddRangeAsync(loadoutSlots
+            .Where(slot => equipmentIds.ContainsKey(slot.EquipmentInstanceId))
+            .Select(slot => new EquipmentLoadoutSlotEntity
+            {
+                EquipmentLoadoutSlotId = Guid.NewGuid(), EquipmentLoadoutId = loadoutIds[slot.EquipmentLoadoutId],
+                SlotType = slot.SlotType, SlotIndex = slot.SlotIndex, EquipmentInstanceId = equipmentIds[slot.EquipmentInstanceId],
+                CreatedAt = now, UpdatedAt = now, CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
+            }));
 
         var skillTreeStates = await dbContext.AccountSkillTreeStates.AsNoTracking()
             .Include(state => state.UnlockedNodes)
@@ -1220,6 +1225,7 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
         await dbContext.AccountPetStates.Where(state => state.AccountId == accountId).ExecuteDeleteAsync();
         await dbContext.PetInstances.Where(pet => pet.AccountId == accountId && !pet.IsDeleted)
             .ExecuteUpdateAsync(setters => setters.SetProperty(pet => pet.IsDeleted, true)
+                .SetProperty(pet => pet.DeletedAt, deletedAt)
                 .SetProperty(pet => pet.UpdatedAt, deletedAt).SetProperty(pet => pet.UpdatedBy, deletedBy));
         // 操作台帳は他機能と同様に再送の追跡用として削除済みアカウントに残す。
         await dbContext.InventoryEntries
@@ -1229,6 +1235,7 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
                 .Contains(entity.InventoryId) && !entity.IsDeleted)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(entity => entity.IsDeleted, true)
+                .SetProperty(entity => entity.DeletedAt, deletedAt)
                 .SetProperty(entity => entity.UpdatedAt, deletedAt)
                 .SetProperty(entity => entity.UpdatedBy, deletedBy));
         await dbContext.Inventories
@@ -1237,15 +1244,16 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
                 .SetProperty(entity => entity.IsDeleted, true)
                 .SetProperty(entity => entity.UpdatedAt, deletedAt)
                 .SetProperty(entity => entity.UpdatedBy, deletedBy));
-        await dbContext.EquipmentLoadoutSlots
-            .Where(entity => dbContext.EquipmentLoadouts
-                .Where(loadout => loadout.AccountId == accountId)
-                .Select(loadout => loadout.EquipmentLoadoutId)
-                .Contains(entity.EquipmentLoadoutId) && !entity.IsDeleted)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(entity => entity.IsDeleted, true)
-                .SetProperty(entity => entity.UpdatedAt, deletedAt)
-                .SetProperty(entity => entity.UpdatedBy, deletedBy));
+        var ownedLoadoutSlots = dbContext.EquipmentLoadoutSlots
+            .Where(entity => dbContext.EquipmentLoadouts.Any(loadout =>
+                loadout.AccountId == accountId && loadout.EquipmentLoadoutId == entity.EquipmentLoadoutId));
+        await ownedLoadoutSlots.Where(entity => !entity.IsDeleted).ExecuteUpdateAsync(setters => setters
+            .SetProperty(entity => entity.IsDeleted, true)
+            .SetProperty(entity => entity.DeletedAt, deletedAt)
+            .SetProperty(entity => entity.UpdatedAt, deletedAt)
+            .SetProperty(entity => entity.UpdatedBy, deletedBy));
+        await ownedLoadoutSlots.Where(entity => entity.IsDeleted && entity.DeletedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(entity => entity.DeletedAt, deletedAt));
         await dbContext.EquipmentInstanceStatRolls
             .Where(entity => dbContext.EquipmentInstances
                 .Where(instance => instance.AccountId == accountId)
@@ -1268,6 +1276,7 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             .Where(entity => entity.AccountId == accountId && !entity.IsDeleted)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(entity => entity.IsDeleted, true)
+                .SetProperty(entity => entity.DeletedAt, deletedAt)
                 .SetProperty(entity => entity.UpdatedAt, deletedAt)
                 .SetProperty(entity => entity.UpdatedBy, deletedBy));
         await dbContext.EquipmentLoadouts

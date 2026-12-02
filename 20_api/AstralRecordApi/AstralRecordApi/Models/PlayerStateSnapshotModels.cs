@@ -12,6 +12,12 @@ public sealed class PlayerStateSnapshotSaveRequest
     public IReadOnlyList<PlayerStateInventorySnapshot> Inventories { get; init; } = [];
     public IReadOnlyList<PlayerStateLoadoutSnapshot> Loadouts { get; init; } = [];
     public IReadOnlyList<PlayerStateEquipmentSnapshot> Equipment { get; init; } = [];
+    /// <summary>破棄や売却など、プラグインで消失が確定した装備個体です。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? DeletedEquipmentInstanceIds { get; init; }
+    /// <summary>破棄など、プラグインで消失が確定したペット・卵の個体です。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? DeletedPetInstanceIds { get; init; }
 
     // Section の payload は Plugin と API の section 契約に従って段階的に追加する。
     public JsonElement? LearnedSkills { get; init; }
