@@ -19,6 +19,7 @@ def main():
     ap.add_argument("output", type=Path)
     ap.add_argument("--port", type=int, default=27367)
     ap.add_argument("--control-only", action="store_true")
+    ap.add_argument("--items", nargs="+", help="撮影する武器のアセット名を空白区切りで指定")
     ap.add_argument("--side", choices=["left", "right","both"], default="both")
     args = ap.parse_args()
     spec = importlib.util.spec_from_file_location("stable", args.fixture / "client-proof-stable.py")
@@ -33,12 +34,17 @@ def main():
     with zipfile.ZipFile(args.pack) as pack:
         assert "assets/minecraft/items/trident.json" in pack.namelist()
     items = json.loads((Path(__file__).resolve().parents[2] / "item-models.json").read_bytes())["items"]
+    selected = {row["id"] for row in items if row["id"].startswith("stone_moss_")}
+    if args.items:
+        if set(args.items) - selected or args.control_only:
+            ap.error("対象には登録済みのストーンモス武器を指定してください。")
+        selected = set(args.items)
     runner.ITEMS = {row["id"]: (row["base_item"].split(":")[1], row["custom_model_data"]) for row in items}
     runner.ITEMS["plain_trident"] = ("trident", 0)
     runner.SHOTS = [("nox_reference","nox_sword",None,"idle","right"),
                     ("plain_trident","plain_trident",None,"idle","right")]
     if not args.control_only:
-        for item in (i for i in items if i["id"].startswith("stone_moss_")):
+        for item in (i for i in items if i["id"] in selected):
             name, number = item["id"], item["custom_model_data"]
             runner.ITEMS[name+"_virtual"] = ("trident", number)
             runner.SHOTS.extend([(name+"_first",name,None,"idle","right"),
