@@ -3914,6 +3914,23 @@ public final class DungeonService {
         return mobBindings.containsKey(mobInstanceId);
     }
 
+
+    /**
+     * Mobの技を予告するとき、候補となる床が攻略中の部屋に属するかを調べる判定を取得します。
+     * 部屋形状とworldは呼び出し時に固定します。床・頭上の通行可否は呼び出し元で確認します。
+     * @param mobInstanceId 発動するMobの個体ID
+     * @return ダンジョン外は位置を制約せず、終了中・無効な部屋は全候補を拒否する判定
+     */
+    public @NotNull java.util.function.Predicate<Location> activeMobRoomArea(@NotNull UUID mobInstanceId) {
+        MobBinding binding = mobBindings.get(mobInstanceId);
+        if (binding == null) return point -> true;
+        Session session = sessionsById.get(binding.sessionId());
+        if (!isActiveDungeonMobRoom(session, binding)) return point -> false;
+        DungeonLayout.Room activeRoom = room(session, binding.roomId());
+        World world = session.instanceWorld.world();
+        return point -> point.getWorld() == world && contains(activeRoom, point.getBlockX(), point.getBlockZ());
+    }
+
     /**
      * Mob個体に紐付くダンジョンの開始時参加人数を、メインスレッドで返します。
      *
