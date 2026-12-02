@@ -114,6 +114,8 @@ public sealed class PlayerStateLoadoutSlotKeySnapshot
 
 public sealed class PlayerStateEquipmentSnapshot
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NexusOrigin { get; init; }
     public Guid EquipmentInstanceId { get; init; }
     /// <summary>true の場合は Plugin が確定した新規個体をこの snapshot transaction 内で作成する。</summary>
     public bool IsNew { get; init; }

@@ -5,6 +5,7 @@ using System.Text.Json;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Utilities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -251,7 +252,8 @@ public sealed class TradeRepository(AstralRecordDbContext dbContext) : ITradeRep
                 return TradeOperationResult<bool>.Failure(404, "trade.instance_not_found", "Equipment instance was not found.");
             if (equipment.AccountId != sourceAccountId)
                 return TradeOperationResult<bool>.Failure(409, "trade.instance_owner_changed", "Equipment owner changed.");
-            if (equipment.IsProtected)
+            if (equipment.IsProtected || NexusScripture.IsScripture(equipment.ItemId)
+                && await dbContext.EquipmentNexusRegistrations.AnyAsync(row => row.NexusInstanceId == equipment.EquipmentInstanceId))
                 return TradeOperationResult<bool>.Failure(409, "trade.instance_protected", "Protected equipment cannot be traded.");
             equipment.AccountId = destinationBag.AccountId;
             equipment.UpdatedAt = now;

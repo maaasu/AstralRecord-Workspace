@@ -1,6 +1,7 @@
 using System.Data;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
+using AstralRecordApi.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace AstralRecordApi.Repositories;
@@ -50,6 +51,20 @@ public class EquipmentRepository(AstralRecordDbContext dbContext) : IEquipmentRe
             .AsNoTracking()
             .Where(x => x.EquipmentInstanceId == instanceId)
             .OrderBy(x => x.SlotIndex)
+            .ToListAsync();
+
+    public Task<IReadOnlyList<EquipmentNexusRegisteredBookResponse>> FindNexusRegisteredBooksAsync(
+        EquipmentInstanceEntity instance) => ReadNexusRegisteredBooksAsync(dbContext, instance);
+
+    internal static async Task<IReadOnlyList<EquipmentNexusRegisteredBookResponse>> ReadNexusRegisteredBooksAsync(
+        AstralRecordDbContext dbContext, EquipmentInstanceEntity instance) =>
+        await (from registration in dbContext.EquipmentNexusRegistrations.AsNoTracking()
+               join book in dbContext.EquipmentInstances.AsNoTracking()
+                   on registration.BookInstanceId equals book.EquipmentInstanceId
+               where registration.NexusInstanceId == instance.EquipmentInstanceId
+                   && !book.IsDeleted && book.AccountId == instance.AccountId
+               orderby registration.Position
+               select new EquipmentNexusRegisteredBookResponse(book.EquipmentInstanceId, book.ItemId))
             .ToListAsync();
 
     public async Task<bool> DeleteEnchantBySlotIndexAsync(Guid instanceId, int slotIndex, Guid accountId)
@@ -219,7 +234,7 @@ public class EquipmentRepository(AstralRecordDbContext dbContext) : IEquipmentRe
             .SingleOrDefaultAsync(instance => instance.EquipmentInstanceId == instanceId);
     }
 
-    private static DateTime AdvanceParentUpdatedAt(DateTime current, DateTime candidate)
+    internal static DateTime AdvanceParentUpdatedAt(DateTime current, DateTime candidate)
     {
         var roundedCandidate = new DateTime(candidate.Ticks - candidate.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
         var next = new DateTime(current.Ticks - current.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc).AddMilliseconds(1);

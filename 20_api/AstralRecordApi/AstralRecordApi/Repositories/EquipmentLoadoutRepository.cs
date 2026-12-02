@@ -207,7 +207,8 @@ public class EquipmentLoadoutRepository(AstralRecordDbContext dbContext) : IEqui
         var equipmentExists = await dbContext.EquipmentInstances
             .AnyAsync(x => x.EquipmentInstanceId == request.EquipmentInstanceId
                 && x.AccountId == loadout.AccountId
-                && !x.IsDeleted);
+                && !x.IsDeleted
+                && !dbContext.EquipmentNexusRegistrations.Any(row => row.BookInstanceId == x.EquipmentInstanceId));
 
         if (!equipmentExists)
             return null;

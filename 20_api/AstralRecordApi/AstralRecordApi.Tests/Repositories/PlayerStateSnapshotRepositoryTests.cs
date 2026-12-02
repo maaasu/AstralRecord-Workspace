@@ -534,6 +534,47 @@ public sealed partial class PlayerStateSnapshotRepositoryTests
             .Where(roll => roll.StatRollId == statRollId).ToListAsync());
     }
 
+    [Theory]
+    [InlineData("morgras", true)]
+    [InlineData("test_a", true)]
+    [InlineData("test_b", true)]
+    [InlineData("unknown", false)]
+    [InlineData(null, false)]
+    public async Task SaveAsync_ScriptureOriginCanOnlyBeSetOnceOnCreation(string? origin, bool allowed)
+    {
+        await using var fixture = await SnapshotFixture.CreateAsync();
+        var id = Guid.NewGuid();
+        var repo = new PlayerStateSnapshotRepository(fixture.DbContext);
+        var created = await repo.SaveAsync(new PlayerStateSnapshotSaveRequest
+        {
+            SnapshotId = Guid.NewGuid(), AccountId = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            Equipment = [new PlayerStateEquipmentSnapshot
+            {
+                EquipmentInstanceId = id, IsNew = true, ItemId = "20a00474", NexusOrigin = origin,
+            }],
+        });
+
+        Assert.Equal(allowed, created.Succeeded);
+        var instance = await fixture.DbContext.EquipmentInstances.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.EquipmentInstanceId == id);
+        if (!allowed)
+        {
+            Assert.Null(instance);
+            return;
+        }
+
+        Assert.Equal($"[\"{origin}\"]", instance!.NexusOriginsJson);
+        var changed = await repo.SaveAsync(new PlayerStateSnapshotSaveRequest
+        {
+            SnapshotId = Guid.NewGuid(), AccountId = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            Equipment = [new PlayerStateEquipmentSnapshot
+            {
+                EquipmentInstanceId = id, ExpectedUpdatedAt = instance.UpdatedAt, NexusOrigin = "test_a",
+            }],
+        });
+        Assert.False(changed.Succeeded);
+    }
+
     [Fact]
     public async Task SaveAsync_RollsBackNewInventoryLoadoutAndEquipmentWhenSectionConflicts()
     {

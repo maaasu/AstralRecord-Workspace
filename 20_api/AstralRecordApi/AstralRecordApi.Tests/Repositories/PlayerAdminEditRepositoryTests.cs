@@ -259,6 +259,21 @@ public sealed class PlayerAdminEditRepositoryTests
     }
 
     [Fact]
+    public async Task GenericGrantExcludesNexusScriptureAndRejectsDirectRequests()
+    {
+        await using var fixture = await Fixture.CreateAsync(bagCapacity: 3);
+        var sessionId = await fixture.StartAndDrainAsync();
+        var editor = (await fixture.Repository.GetEditorAsync(sessionId, fixture.Actor)).Value!;
+        Assert.DoesNotContain(editor.AvailableItems, item => item.ItemId == "20a00474");
+
+        var request = fixture.Apply(editor, 50, "mage", [new("GRANT", "20a00474", null, 1, null)]);
+        var result = await fixture.Repository.ApplyAsync(sessionId, fixture.Actor, request);
+
+        Assert.Equal(409, result.StatusCode);
+        Assert.False(await fixture.Db.EquipmentInstances.AnyAsync(row => row.ItemId == "20a00474"));
+    }
+
+    [Fact]
     public async Task ApplyReceiptReplayKeepsGrantedEquipmentIdsAndAtomicLevelClassProgress()
     {
         await using var fixture = await Fixture.CreateAsync(bagCapacity: 3);
@@ -441,6 +456,9 @@ public sealed class PlayerAdminEditRepositoryTests
     {
         private static readonly ItemResponse[] Items =
         [
+            new() { SchemaVersion = 1, Id = "20a00474", Category = "equipment", Name = "Nexus Scripture",
+                Icon = "BOOK", Rarity = "rare", MaxStack = 1,
+                Equipment = new ItemEquipmentResponse { Slot = "SKILLBOOK" } },
             new() { SchemaVersion = 1, Id = "iron", Category = "material", Name = "Iron",
                 Icon = "IRON_INGOT", Rarity = "common", MaxStack = 64 },
             new() { SchemaVersion = 1, Id = "sword", Category = "equipment", Name = "Sword",

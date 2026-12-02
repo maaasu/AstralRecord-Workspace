@@ -95,6 +95,8 @@ player-state snapshot は既存DB向け migration を持たない。新しい `i
 | `dbo.equipment_instance_enchant` | `AstralRecord/dbo.equipment_instance_enchant.md` |
 | `dbo.equipment_instance_rune` | `AstralRecord/dbo.equipment_instance_rune.md` |
 | `dbo.equipment_orb_operation` | `AstralRecord/dbo.equipment_orb_operation.md` |
+| `dbo.equipment_nexus_registration` | `AstralRecord/dbo.equipment_nexus_registration.md` |
+| `dbo.equipment_nexus_operation` | `AstralRecord/dbo.equipment_nexus_operation.md` |
 | `dbo.equipment_loadout` | `AstralRecord/dbo.equipment_loadout.md` |
 | `dbo.equipment_loadout_slot` | `AstralRecord/dbo.equipment_loadout_slot.md` |
 | `dbo.market_account_state` | `AstralRecord/dbo.market_account_state.md` |

@@ -455,11 +455,15 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             .Select(entry => entry.InstanceId!.Value).ToHashSet();
         var referencedEquipmentIds = referencedInstanceIds
             .Concat(loadoutSlots.Select(slot => slot.EquipmentInstanceId)).Distinct().ToArray();
+        var nexusRegistrations = await dbContext.EquipmentNexusRegistrations.AsNoTracking()
+            .Where(row => referencedEquipmentIds.Contains(row.NexusInstanceId)).ToListAsync();
+        var clonedEquipmentIds = referencedEquipmentIds.Concat(nexusRegistrations.Select(row => row.BookInstanceId))
+            .Distinct().ToArray();
         if (petState?.EquippedPetId is Guid equippedPetId)
             referencedInstanceIds.Add(equippedPetId);
         var equipment = await dbContext.EquipmentInstances.AsNoTracking()
             .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted
-                && referencedEquipmentIds.Contains(instance.EquipmentInstanceId)).ToListAsync();
+                && clonedEquipmentIds.Contains(instance.EquipmentInstanceId)).ToListAsync();
         var equipmentIds = equipment.ToDictionary(instance => instance.EquipmentInstanceId, _ => Guid.NewGuid());
         var pets = await dbContext.PetInstances.AsNoTracking()
             .Where(instance => instance.AccountId == sourceAccountId && !instance.IsDeleted
@@ -486,11 +490,20 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             ItemId = instance.ItemId, EnhanceLevel = instance.EnhanceLevel, RuneMaxSlots = instance.RuneMaxSlots,
             TranscendenceRank = instance.TranscendenceRank, DurabilityMax = instance.DurabilityMax,
             DurabilityValue = instance.DurabilityValue, IsProtected = instance.IsProtected,
+            NexusOriginsJson = instance.NexusOriginsJson,
             CreatedAt = now, UpdatedAt = now,
             CreatedBy = actorId, UpdatedBy = actorId, IsDeleted = false,
         }));
         if (equipmentIds.Count > 0)
         {
+            await dbContext.EquipmentNexusRegistrations.AddRangeAsync(nexusRegistrations
+                .Where(row => equipmentIds.ContainsKey(row.NexusInstanceId) && equipmentIds.ContainsKey(row.BookInstanceId))
+                .Select(row => new EquipmentNexusRegistrationEntity
+                {
+                    NexusInstanceId = equipmentIds[row.NexusInstanceId],
+                    BookInstanceId = equipmentIds[row.BookInstanceId],
+                    Position = row.Position,
+                }));
             var sourceEquipmentIds = equipmentIds.Keys.ToList();
             var statRolls = await dbContext.EquipmentInstanceStatRolls.AsNoTracking()
                 .Where(stat => sourceEquipmentIds.Contains(stat.EquipmentInstanceId)).ToListAsync();
@@ -1254,6 +1267,11 @@ public class AccountRepository(AstralRecordDbContext dbContext) : IAccountReposi
             .SetProperty(entity => entity.UpdatedBy, deletedBy));
         await ownedLoadoutSlots.Where(entity => entity.IsDeleted && entity.DeletedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(entity => entity.DeletedAt, deletedAt));
+        var ownedEquipmentIds = dbContext.EquipmentInstances.Where(instance => instance.AccountId == accountId)
+            .Select(instance => instance.EquipmentInstanceId);
+        await dbContext.EquipmentNexusRegistrations
+            .Where(row => ownedEquipmentIds.Contains(row.NexusInstanceId) || ownedEquipmentIds.Contains(row.BookInstanceId))
+            .ExecuteDeleteAsync();
         await dbContext.EquipmentInstanceStatRolls
             .Where(entity => dbContext.EquipmentInstances
                 .Where(instance => instance.AccountId == accountId)

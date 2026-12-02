@@ -11,6 +11,7 @@ public class EquipmentInstanceEntity
     public int? DurabilityMax { get; set; }
     public int? DurabilityValue { get; set; }
     public bool IsProtected { get; set; }
+    public string? NexusOriginsJson { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public Guid CreatedBy { get; set; }

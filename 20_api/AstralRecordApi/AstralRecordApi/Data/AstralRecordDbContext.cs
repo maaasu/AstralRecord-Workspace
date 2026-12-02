@@ -28,6 +28,8 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
     public DbSet<EquipmentLoadoutSlotEntity> EquipmentLoadoutSlots => Set<EquipmentLoadoutSlotEntity>();
     public DbSet<EquipmentInstanceStatRollEntity> EquipmentInstanceStatRolls => Set<EquipmentInstanceStatRollEntity>();
     public DbSet<EquipmentInstanceEnchantEntity> EquipmentInstanceEnchants => Set<EquipmentInstanceEnchantEntity>();
+    public DbSet<EquipmentNexusRegistrationEntity> EquipmentNexusRegistrations => Set<EquipmentNexusRegistrationEntity>();
+    public DbSet<EquipmentNexusOperationEntity> EquipmentNexusOperations => Set<EquipmentNexusOperationEntity>();
     public DbSet<EquipmentOrbOperationEntity> EquipmentOrbOperations => Set<EquipmentOrbOperationEntity>();
     public DbSet<EquipmentInstanceRuneEntity> EquipmentInstanceRunes => Set<EquipmentInstanceRuneEntity>();
     public DbSet<PlayerMailStateEntity> PlayerMailStates => Set<PlayerMailStateEntity>();
@@ -1066,6 +1068,7 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(e => e.DurabilityMax).HasColumnName("durability_max");
             entity.Property(e => e.DurabilityValue).HasColumnName("durability_value");
             entity.Property(e => e.IsProtected).HasColumnName("is_protected").HasDefaultValue(false);
+            entity.Property(e => e.NexusOriginsJson).HasColumnName("nexus_origins_json").HasMaxLength(100);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
             entity.Property(e => e.CreatedBy).HasColumnName("created_by");
@@ -1075,6 +1078,33 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.HasIndex(e => new { e.DeletedAt, e.EquipmentInstanceId })
                 .HasDatabaseName("IX_equipment_instance_deleted_at")
                 .HasFilter("[is_deleted] = 1 AND [deleted_at] IS NOT NULL");
+        });
+
+        modelBuilder.Entity<EquipmentNexusRegistrationEntity>(entity =>
+        {
+            entity.ToTable("equipment_nexus_registration", "dbo");
+            entity.HasKey(row => row.BookInstanceId);
+            entity.Property(row => row.BookInstanceId).HasColumnName("book_instance_id");
+            entity.Property(row => row.NexusInstanceId).HasColumnName("nexus_instance_id");
+            entity.Property(row => row.Position).HasColumnName("position");
+            entity.HasIndex(row => new { row.NexusInstanceId, row.Position }).IsUnique();
+            entity.HasOne<EquipmentInstanceEntity>().WithMany().HasForeignKey(row => row.BookInstanceId)
+                .OnDelete(DeleteBehavior.NoAction);
+            entity.HasOne<EquipmentInstanceEntity>().WithMany().HasForeignKey(row => row.NexusInstanceId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<EquipmentNexusOperationEntity>(entity =>
+        {
+            entity.ToTable("equipment_nexus_operation", "dbo");
+            entity.HasKey(operation => operation.OperationId);
+            entity.Property(operation => operation.OperationId).HasColumnName("operation_id");
+            entity.Property(operation => operation.AccountId).HasColumnName("account_id");
+            entity.Property(operation => operation.EquipmentInstanceId).HasColumnName("equipment_instance_id");
+            entity.Property(operation => operation.RequestHash).HasColumnName("request_hash").HasMaxLength(64);
+            entity.Property(operation => operation.ResultPayloadJson).HasColumnName("result_payload_json");
+            entity.Property(operation => operation.CreatedAt).HasColumnName("created_at").HasColumnType("datetime2(3)");
+            entity.HasIndex(operation => new { operation.AccountId, operation.CreatedAt });
         });
 
         modelBuilder.Entity<EquipmentLoadoutEntity>(entity =>

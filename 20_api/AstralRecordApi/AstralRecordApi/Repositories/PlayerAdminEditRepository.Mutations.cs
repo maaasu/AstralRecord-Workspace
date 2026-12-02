@@ -32,7 +32,8 @@ public sealed partial class PlayerAdminEditRepository
         var inventories = await GetInventoryViewAsync(account.Uuid);
         var itemList = itemRepository.GetAllSummaries().OrderBy(x => x.Id, StringComparer.Ordinal)
             .Select(summary => itemRepository.GetById(summary.Id))
-            .Where(item => item is not null && (item.Category == "equipment"
+            .Where(item => item is not null && !NexusScripture.IsScripture(item.Id)
+                && (item.Category == "equipment"
                 || EditableCategories.Contains(item.Category) && item.MaxStack > 0))
             .Select(item => new PlayerAdminItemResponse(item!.Id, item.Name, item.Category, item.MaxStack))
             .ToArray();
@@ -281,7 +282,7 @@ public sealed partial class PlayerAdminEditRepository
                     || change.InventoryEntryId.HasValue || change.ExpectedUpdatedAt.HasValue)
                     return "Invalid grant payload.";
                 var item = itemRepository.GetById(change.ItemId);
-                if (item is null || item.Category != "equipment"
+                if (item is null || NexusScripture.IsScripture(item.Id) || item.Category != "equipment"
                     && (!EditableCategories.Contains(item.Category) || item.MaxStack < 1))
                     return "Item is not supported by the editor.";
                 if (item.Category == "equipment" && change.Quantity.Value != 1)

@@ -13,6 +13,8 @@ public class EquipmentService(
 {
     public async Task<EquipmentInstanceResponse?> CreateAsync(EquipmentCreateRequest request)
     {
+        if (!NexusScripture.TryResolveCreation(request.EquipmentId, request.NexusOrigin, out var nexusOriginsJson))
+            return null;
         var account = await accountRepository.GetByUuidAsync(request.AccountId);
         if (account is null)
             return null;
@@ -33,6 +35,7 @@ public class EquipmentService(
             EquipmentInstanceId = instanceId,
             AccountId = request.AccountId,
             ItemId = request.EquipmentId,
+            NexusOriginsJson = nexusOriginsJson,
             EnhanceLevel = 0,
             RuneMaxSlots = runeMaxSlots,
             TranscendenceRank = 0,
@@ -163,7 +166,10 @@ public class EquipmentService(
         var statRolls = await equipmentRepository.FindStatRollsAsync(instance.EquipmentInstanceId);
         var enchants = await equipmentRepository.FindEnchantsAsync(instance.EquipmentInstanceId);
         var runes = await equipmentRepository.FindRunesAsync(instance.EquipmentInstanceId);
-        return MapToResponse(instance, statRolls, enchants, runes);
+        var registeredBooks = NexusScripture.IsScripture(instance.ItemId)
+            ? await equipmentRepository.FindNexusRegisteredBooksAsync(instance)
+            : [];
+        return MapToResponse(instance, statRolls, enchants, runes, registeredBooks);
     }
 
     private static IReadOnlyList<EquipmentInstanceStatRollEntity> BuildStatRolls(
@@ -234,7 +240,8 @@ public class EquipmentService(
         EquipmentInstanceEntity instance,
         IEnumerable<EquipmentInstanceStatRollEntity> statRolls,
         IEnumerable<EquipmentInstanceEnchantEntity> enchants,
-        IEnumerable<EquipmentInstanceRuneEntity> runes) => new()
+        IEnumerable<EquipmentInstanceRuneEntity> runes,
+        IReadOnlyList<EquipmentNexusRegisteredBookResponse>? registeredBooks = null) => new()
     {
         EquipmentInstanceId = instance.EquipmentInstanceId,
         AccountId = instance.AccountId,
@@ -245,6 +252,8 @@ public class EquipmentService(
         DurabilityMax = instance.DurabilityMax,
         DurabilityValue = instance.DurabilityValue,
         IsProtected = instance.IsProtected,
+        NexusOrigins = NexusScripture.ReadOrigins(instance.NexusOriginsJson),
+        NexusRegisteredBooks = registeredBooks ?? [],
         CreatedAt = instance.CreatedAt,
         UpdatedAt = instance.UpdatedAt,
         StatRolls = statRolls.Select(r => new EquipmentInstanceStatRollResponse
