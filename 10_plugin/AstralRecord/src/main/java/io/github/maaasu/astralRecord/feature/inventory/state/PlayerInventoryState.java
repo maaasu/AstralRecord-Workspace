@@ -52,6 +52,8 @@ public final class PlayerInventoryState {
     private final Set<UUID> dirtyLoadoutIds = new HashSet<>();
     /** loadout ごとの変更・削除された slot key（slotType + slotIndex）。 */
     private final Map<UUID, Set<String>> dirtyLoadoutSlotKeys = new HashMap<>();
+    private final Set<UUID> pendingEquipmentDeletions = new HashSet<>();
+    private final Set<UUID> pendingPetDeletions = new HashSet<>();
 
     /** GUI 表示中のインベントリ種別。所持品統合後は BAG 固定。非永続。 */
     private @NotNull InventoryType displayedType = InventoryType.BAG;
@@ -112,6 +114,42 @@ public final class PlayerInventoryState {
     }
 
     /**
+     * 確定済みの廃棄を次の保存へ登録します。
+     * @param equipmentIds 廃棄した装備個体 ID
+     * @param petIds 廃棄したペットと卵の個体 ID
+     */
+    public synchronized void queueInstanceDeletions(@NotNull Collection<UUID> equipmentIds,
+                                                     @NotNull Collection<UUID> petIds) {
+        pendingEquipmentDeletions.addAll(equipmentIds);
+        pendingPetDeletions.addAll(petIds);
+    }
+
+    /** @return 保存応答をまだ確認していない個体廃棄があれば true */
+    synchronized boolean hasPendingInstanceDeletions() {
+        return !pendingEquipmentDeletions.isEmpty() || !pendingPetDeletions.isEmpty();
+    }
+
+    /** @return 保存待ちの装備個体 ID の不変コピー */
+    synchronized @NotNull Set<UUID> snapshotPendingEquipmentDeletions() {
+        return Set.copyOf(pendingEquipmentDeletions);
+    }
+
+    /** @return 保存待ちのペット個体 ID の不変コピー */
+    synchronized @NotNull Set<UUID> snapshotPendingPetDeletions() {
+        return Set.copyOf(pendingPetDeletions);
+    }
+
+    /**
+     * 確認した保存要求に含まれる廃棄だけを保存待ちから除きます。
+     * @param equipmentIds 送信した装備個体 ID
+     * @param petIds 送信したペット個体 ID
+     */
+    synchronized void acknowledgeInstanceDeletions(@NotNull Set<UUID> equipmentIds, @NotNull Set<UUID> petIds) {
+        pendingEquipmentDeletions.removeAll(equipmentIds);
+        pendingPetDeletions.removeAll(petIds);
+    }
+
+    /**
      * 所持品とロードアウトの差し替えに失敗した場合に、保存差分ごと復元する処理を作ります。
      * 呼出元は取得から復元までこの state のロックを保持してください。
      * @return 差し替え前の状態を復元する処理
@@ -120,6 +158,7 @@ public final class PlayerInventoryState {
         var inventoryBefore = snapshotInventoryMutationState();
         var previousLoadouts = List.copyOf(loadouts);
         var loadoutIds = Set.copyOf(dirtyLoadoutIds);
+        var equipmentDeletions = Set.copyOf(pendingEquipmentDeletions);
         Map<UUID, Set<String>> slotKeys = new HashMap<>();
         dirtyLoadoutSlotKeys.forEach((id, values) -> slotKeys.put(id, Set.copyOf(values)));
         Integer selectedSlot = selectedHotbarSlot;
@@ -131,6 +170,8 @@ public final class PlayerInventoryState {
             dirtyLoadoutIds.addAll(loadoutIds);
             dirtyLoadoutSlotKeys.clear();
             slotKeys.forEach((id, values) -> dirtyLoadoutSlotKeys.put(id, new HashSet<>(values)));
+            pendingEquipmentDeletions.clear();
+            pendingEquipmentDeletions.addAll(equipmentDeletions);
             selectedHotbarSlot = selectedSlot;
         };
     }

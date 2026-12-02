@@ -37,6 +37,7 @@
 | `created_by` | `UNIQUEIDENTIFIER` |  | ✓ |  | 作成者 UUID |
 | `updated_by` | `UNIQUEIDENTIFIER` |  | ✓ |  | 更新者 UUID |
 | `is_deleted` | `BIT` |  | ✓ | `0` | 論理削除フラグ |
+| `deleted_at` | `DATETIME2(3)` |  |  |  | 論理削除確定時刻（UTC）。未削除または旧データで日時不明の場合は NULL |
 
 ---
 
@@ -73,6 +74,7 @@
 | `UX_inventory_entry_inventory_item` | `inventory_id`, `item_id` | UNIQUE FILTERED | スロットレスなスタック型重複防止 |
 | `IX_inventory_entry_instance` | `instance_type`, `instance_id` | NONCLUSTERED | インスタンス紐付き |
 | `IX_inventory_entry_is_deleted` | `is_deleted` | NONCLUSTERED | 論理削除フィルタ |
+| `IX_inventory_entry_deleted_at` | `deleted_at`, `inventory_entry_id` | NONCLUSTERED FILTERED | 保持期間を過ぎた論理削除行の取得 |
 
 ---
 
@@ -94,6 +96,7 @@ CREATE TABLE [dbo].[inventory_entry] (
     [created_by]            UNIQUEIDENTIFIER  NOT NULL,
     [updated_by]            UNIQUEIDENTIFIER  NOT NULL,
     [is_deleted]            BIT               NOT NULL  CONSTRAINT [DF_inventory_entry_is_deleted] DEFAULT (0),
+    [deleted_at]            DATETIME2(3)          NULL,
 
     CONSTRAINT [PK_inventory_entry] PRIMARY KEY CLUSTERED ([inventory_entry_id]),
     CONSTRAINT [FK_inventory_entry_inventory] FOREIGN KEY ([inventory_id])
@@ -140,6 +143,11 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_inventory_entry_is_deleted]
     ON [dbo].[inventory_entry] ([is_deleted]);
+GO
+
+CREATE NONCLUSTERED INDEX [IX_inventory_entry_deleted_at]
+    ON [dbo].[inventory_entry] ([deleted_at], [inventory_entry_id])
+    WHERE [is_deleted] = 1 AND [deleted_at] IS NOT NULL;
 GO
 ```
 

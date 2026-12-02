@@ -97,6 +97,7 @@
 | `IX_market_listing_item_status_price` | `item_category`, `item_id`, `status`, `unit_price` | NONCLUSTERED | 商品検索 |
 | `IX_market_listing_instance_active_status` | `instance_type`, `instance_id`, `is_deleted`, `status` | NONCLUSTERED | 個体出品状態の key-range 更新ロック |
 | `IX_market_listing_is_deleted` | `is_deleted` | NONCLUSTERED | 論理削除フィルタ |
+| `IX_market_listing_source_inventory_entry_id` | `source_inventory_entry_id` | NONCLUSTERED FILTERED | 所持品行の掃除と外部キー参照の検査 |
 
 ---
 
@@ -187,5 +188,10 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_market_listing_is_deleted]
     ON [dbo].[market_listing] ([is_deleted]);
+GO
+
+CREATE NONCLUSTERED INDEX [IX_market_listing_source_inventory_entry_id]
+    ON [dbo].[market_listing] ([source_inventory_entry_id])
+    WHERE [source_inventory_entry_id] IS NOT NULL;
 GO
 ```

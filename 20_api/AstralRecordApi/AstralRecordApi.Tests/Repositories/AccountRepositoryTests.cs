@@ -808,6 +808,11 @@ public class AccountRepositoryTests
                 EquipmentInstanceId = equipmentId, AccountId = sourceAccountId, ItemId = "sword", EnhanceLevel = 2, IsProtected = true,
                 CreatedAt = now, UpdatedAt = now, CreatedBy = sourceUserId, UpdatedBy = sourceUserId,
             });
+            setup.EquipmentInstances.Add(new EquipmentInstanceEntity
+            {
+                EquipmentInstanceId = Guid.NewGuid(), AccountId = sourceAccountId, ItemId = "unreferenced_sword",
+                CreatedAt = now, UpdatedAt = now, CreatedBy = sourceUserId, UpdatedBy = sourceUserId,
+            });
             setup.EquipmentInstanceEnchants.Add(new EquipmentInstanceEnchantEntity
             {
                 EnchantId = Guid.NewGuid(), EquipmentInstanceId = equipmentId, SlotIndex = 2,
@@ -859,8 +864,9 @@ public class AccountRepositoryTests
         Assert.Equal(2, clonedEnchant.SlotIndex);
         Assert.Equal("enchant003", clonedEnchant.EnchantMasterId);
         Assert.Equal(20, clonedEnchant.Value);
-        Assert.True(await dbContext.EquipmentInstances.AnyAsync(row =>
-            row.AccountId == cloned.Account.Uuid && row.EquipmentInstanceId == cloneEntry.InstanceId && row.IsProtected));
+        var clonedEquipment = await dbContext.EquipmentInstances.SingleAsync(row => row.AccountId == cloned.Account.Uuid);
+        Assert.Equal(cloneEntry.InstanceId, clonedEquipment.EquipmentInstanceId);
+        Assert.True(clonedEquipment.IsProtected);
         var cloneState = await dbContext.AccountSkillTreeStates.SingleAsync(row => row.AccountId == cloned.Account.Uuid);
         Assert.True(await dbContext.AccountSkillTreeUnlockedNodes.AnyAsync(row => row.AccountSkillTreeStateId == cloneState.AccountSkillTreeStateId));
         var cloneLearnedSkillId = await dbContext.AccountLearnedSkills

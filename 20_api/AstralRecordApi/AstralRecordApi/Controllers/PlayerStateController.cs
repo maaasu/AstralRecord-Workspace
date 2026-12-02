@@ -8,7 +8,7 @@ namespace AstralRecordApi.Controllers;
 [Route("api/player-state")]
 public sealed class PlayerStateController(IPlayerStateSnapshotRepository repository) : ControllerBase
 {
-    /// <summary>装備個体の保護状態やアカウント操作状態を含む Plugin のローカル確定 player state を、snapshotId により冪等な単一 transaction で保存します。</summary>
+    /// <summary>装備個体の保護状態、破棄が確定した装備・ペット個体、アカウント操作状態を含む Plugin のローカル確定 player state を、snapshotId により冪等な単一 transaction で保存します。</summary>
     [HttpPost("snapshots")]
     [ProducesResponseType(typeof(PlayerStateSnapshotAck), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

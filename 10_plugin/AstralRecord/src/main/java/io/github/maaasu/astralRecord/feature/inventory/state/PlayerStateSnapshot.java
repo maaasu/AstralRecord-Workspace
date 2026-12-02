@@ -21,6 +21,8 @@ final class PlayerStateSnapshot {
     /** 選択 inventory の保存後完全状態。次回差分の baseline 更新にだけ使う。 */
     final Map<UUID, List<InventoryEntryModel>> fullEntries = new LinkedHashMap<>();
     final List<EquipmentInstance> equipment;
+    final Set<UUID> deletedEquipmentInstanceIds;
+    final Set<UUID> deletedPetInstanceIds;
     final List<PlayerStateSection> sections;
     final String payload;
 
@@ -70,6 +72,8 @@ final class PlayerStateSnapshot {
                         JsonElement runtimeAuthority) {
         this.accountId = state.getAccountId();
         this.equipment = List.copyOf(equipment);
+        this.deletedEquipmentInstanceIds = state.snapshotPendingEquipmentDeletions();
+        this.deletedPetInstanceIds = state.snapshotPendingPetDeletions();
         this.sections = List.copyOf(sections);
         Set<UUID> selectedInventoryIds = new LinkedHashSet<>(state.snapshotDirtyInventoryIds());
         state.snapshotDirtyMetadataInventories().forEach(value -> selectedInventoryIds.add(value.getInventoryId()));
@@ -97,6 +101,8 @@ final class PlayerStateSnapshot {
         body.addProperty("snapshotId", snapshotId.toString());
         body.addProperty("accountId", accountId.toString());
         body.addProperty("updatedBy", accountId.toString());
+        addInstanceDeletions(body, "deletedEquipmentInstanceIds", deletedEquipmentInstanceIds);
+        addInstanceDeletions(body, "deletedPetInstanceIds", deletedPetInstanceIds);
         JsonArray inventoryArray = new JsonArray();
         Set<UUID> persistedEntryIds = new HashSet<>();
         persistedEntries.values().forEach(persistedEntryIds::addAll);
@@ -249,6 +255,14 @@ final class PlayerStateSnapshot {
             body.add(section.name(), section.payload());
         }
         payload = body.toString();
+    }
+
+    /** 空の廃棄一覧は省略し、廃棄 ID を一定の順番で保存要求に含めます。 */
+    private static void addInstanceDeletions(JsonObject body, String property, Set<UUID> instanceIds) {
+        if (instanceIds.isEmpty()) return;
+        JsonArray ids = new JsonArray();
+        instanceIds.stream().sorted().forEach(id -> ids.add(id.toString()));
+        body.add(property, ids);
     }
 
     void validateAck(JsonObject ack) {

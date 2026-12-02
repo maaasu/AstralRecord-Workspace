@@ -474,6 +474,7 @@ public class InventorySqlServerIntegrationTests
                 created_by uniqueidentifier NOT NULL,
                 updated_by uniqueidentifier NOT NULL,
                 is_deleted bit NOT NULL,
+                deleted_at datetime2(3) NULL,
                 CONSTRAINT FK_inventory_entry_inventory FOREIGN KEY (inventory_id)
                     REFERENCES dbo.inventory(inventory_id)
             );

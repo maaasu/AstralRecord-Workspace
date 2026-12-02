@@ -125,6 +125,7 @@ public sealed class AccountBenefitsRepository(AstralRecordDbContext db, IItemRep
                         else AccountBenefitsPolicy.AddVip(state, effect.Type == "VIP_DONER" ? "DONER" : "ASTRALDER", amount, now);
                         entry.Quantity--;
                         entry.IsDeleted = entry.Quantity == 0;
+                        entry.DeletedAt = entry.IsDeleted ? now : null;
                         entry.UpdatedAt = now;
                         entry.UpdatedBy = accountId;
                     }

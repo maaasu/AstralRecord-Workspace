@@ -983,7 +983,10 @@ public class EquipmentOrbOperationRepository(
         if (amount <= 0 || entry.Quantity < amount)
             throw new InvalidOperationException("Inventory payment changed during orb operation.");
         if (entry.Quantity == amount)
+        {
             entry.IsDeleted = true;
+            entry.DeletedAt = now;
+        }
         else
             entry.Quantity -= amount;
         entry.UpdatedAt = now;

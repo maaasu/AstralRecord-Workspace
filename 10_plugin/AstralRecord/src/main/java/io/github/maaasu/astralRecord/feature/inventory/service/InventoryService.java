@@ -44,6 +44,7 @@ import io.github.maaasu.astralRecord.feature.item.service.EquipmentRequirementSe
 import io.github.maaasu.astralRecord.feature.item.service.ItemService;
 import io.github.maaasu.astralRecord.feature.item.service.PresetEquipmentEnchant;
 import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
+import io.github.maaasu.astralRecord.feature.pet.view.PetItemView;
 import io.github.maaasu.astralRecord.feature.player.GameModeChangeGuard;
 import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
@@ -4863,6 +4864,45 @@ public class InventoryService {
         return addGoldStateOnly(astPlayer.getAccount().getUuid(), amount);
     }
 
+    /**
+     * GUI 上で確定した個体の廃棄を、売却代金と同じプレイヤー状態に記録します。
+     * @param astPlayer 廃棄・売却する所持品の所有者
+     * @param items GUI で保護状態を確認済みの確定対象
+     * @param saleValue 加算する売却代金。ゴミ箱では 0
+     * @return ローカル状態で確定できた場合は true。呼び出し元で GUI 確定後に保存を予約します
+     */
+    public boolean finalizeOwnedItemDisposal(@NotNull AstPlayer astPlayer, @NotNull List<ItemStack> items,
+                                             long saleValue) {
+        UUID accountId = astPlayer.getAccount().getUuid();
+        PlayerInventoryState state = getState(accountId);
+        if (state == null) return false;
+
+        Set<UUID> equipmentIds = new HashSet<>();
+        Set<UUID> petIds = new HashSet<>();
+        for (ItemStack item : items) {
+            UUID petId = PetItemView.instanceId(item);
+            if (petId != null) {
+                petIds.add(petId);
+                continue;
+            }
+            String equipmentKey = ItemStackFactory.getEquipmentInstanceId(item);
+            UUID equipmentId = equipmentKey == null ? null : parseUuidOrNull(equipmentKey);
+            if (equipmentId != null) equipmentIds.add(equipmentId);
+        }
+
+        synchronized (state) {
+            try {
+                return saveCoordinator.executeLocalMutation(accountId, () -> {
+                    if (getState(accountId) != state || !addGoldStateOnly(accountId, saleValue)) return false;
+                    state.queueInstanceDeletions(equipmentIds, petIds);
+                    return true;
+                });
+            } catch (InventorySaveCoordinator.ExternalOperationPendingException pending) {
+                return false;
+            }
+        }
+    }
+
     /** Bukkit API を呼ばず、重要操作の保存 lane 内でゴールドを加算します。 */
     public boolean addGoldStateOnly(@NotNull UUID accountId, long amount) {
         if (amount <= 0L) {
@@ -5637,6 +5677,7 @@ public class InventoryService {
             state.setSelectedHotbarSlot(null);
             applyProgress.run();
             discarded.forEach(id -> itemService.evictEquipmentInstanceFromCache(id.toString()));
+            state.queueInstanceDeletions(discarded, Set.of());
             applied = true;
             return ProgressionPresetInventoryResult.APPLIED;
         } finally {

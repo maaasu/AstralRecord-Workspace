@@ -28,6 +28,10 @@ internal static class PetMapping
             e.Property(p => p.CreatedBy).HasColumnName("created_by");
             e.Property(p => p.UpdatedBy).HasColumnName("updated_by");
             e.Property(p => p.IsDeleted).HasColumnName("is_deleted");
+            e.Property(p => p.DeletedAt).HasColumnName("deleted_at").HasColumnType("datetime2(3)");
+            e.HasIndex(p => new { p.DeletedAt, p.InstanceId })
+                .HasDatabaseName("IX_pet_instance_deleted_at")
+                .HasFilter("[is_deleted] = 1 AND [deleted_at] IS NOT NULL");
             e.HasOne<AccountEntity>().WithMany().HasForeignKey(p => p.AccountId).OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(p => new { p.AccountId, p.IsDeleted }).HasDatabaseName("IX_pet_instance_owner");
         });

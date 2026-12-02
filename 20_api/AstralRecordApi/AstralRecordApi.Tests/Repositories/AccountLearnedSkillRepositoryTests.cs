@@ -969,7 +969,7 @@ public class AccountLearnedSkillRepositoryTests
                     inventory_entry_id TEXT NOT NULL PRIMARY KEY, inventory_id TEXT NOT NULL, slot_index INTEGER NULL,
                     item_category TEXT NOT NULL, item_id TEXT NULL, instance_type TEXT NULL, instance_id TEXT NULL,
                     quantity INTEGER NOT NULL, metadata_json TEXT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-                    created_by TEXT NOT NULL, updated_by TEXT NOT NULL, is_deleted INTEGER NOT NULL);
+                    created_by TEXT NOT NULL, updated_by TEXT NOT NULL, is_deleted INTEGER NOT NULL, deleted_at TEXT NULL);
                 CREATE TABLE account_learned_skill (
                     learned_skill_id TEXT NOT NULL PRIMARY KEY, account_id TEXT NOT NULL, skill_id TEXT NOT NULL,
                     level INTEGER NOT NULL, version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,

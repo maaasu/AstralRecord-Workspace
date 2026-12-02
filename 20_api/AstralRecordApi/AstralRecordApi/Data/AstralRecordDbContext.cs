@@ -501,6 +501,8 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
                 .HasDatabaseName("UX_web_login_challenge_login_code_hash");
             entity.HasIndex(challenge => new { challenge.UserId, challenge.ExpiresAt })
                 .HasDatabaseName("IX_web_login_challenge_user_expires");
+            entity.HasIndex(challenge => new { challenge.ExpiresAt, challenge.ChallengeId })
+                .HasDatabaseName("IX_web_login_challenge_expires_at");
         });
 
         modelBuilder.Entity<ReleaseNoteEntity>(entity =>
@@ -1034,6 +1036,10 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(entry => entry.CreatedBy).HasColumnName("created_by");
             entity.Property(entry => entry.UpdatedBy).HasColumnName("updated_by");
             entity.Property(entry => entry.IsDeleted).HasColumnName("is_deleted");
+            entity.Property(entry => entry.DeletedAt).HasColumnName("deleted_at").HasColumnType("datetime2(3)");
+            entity.HasIndex(entry => new { entry.DeletedAt, entry.InventoryEntryId })
+                .HasDatabaseName("IX_inventory_entry_deleted_at")
+                .HasFilter("[is_deleted] = 1 AND [deleted_at] IS NOT NULL");
             entity.HasIndex(entry => entry.InventoryId)
                 .HasDatabaseName("IX_inventory_entry_inventory_id");
             entity.HasIndex(entry => new { entry.InventoryId, entry.InventoryEntryId })
@@ -1065,6 +1071,10 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(e => e.CreatedBy).HasColumnName("created_by");
             entity.Property(e => e.UpdatedBy).HasColumnName("updated_by");
             entity.Property(e => e.IsDeleted).HasColumnName("is_deleted");
+            entity.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("datetime2(3)");
+            entity.HasIndex(e => new { e.DeletedAt, e.EquipmentInstanceId })
+                .HasDatabaseName("IX_equipment_instance_deleted_at")
+                .HasFilter("[is_deleted] = 1 AND [deleted_at] IS NOT NULL");
         });
 
         modelBuilder.Entity<EquipmentLoadoutEntity>(entity =>
@@ -1101,6 +1111,10 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.Property(e => e.CreatedBy).HasColumnName("created_by");
             entity.Property(e => e.UpdatedBy).HasColumnName("updated_by");
             entity.Property(e => e.IsDeleted).HasColumnName("is_deleted");
+            entity.Property(e => e.DeletedAt).HasColumnName("deleted_at").HasColumnType("datetime2(3)");
+            entity.HasIndex(e => new { e.DeletedAt, e.EquipmentLoadoutSlotId })
+                .HasDatabaseName("IX_equipment_loadout_slot_deleted_at")
+                .HasFilter("[is_deleted] = 1 AND [deleted_at] IS NOT NULL");
         });
 
         modelBuilder.Entity<EquipmentInstanceStatRollEntity>(entity =>
@@ -1257,6 +1271,9 @@ public class AstralRecordDbContext(DbContextOptions<AstralRecordDbContext> optio
             entity.HasIndex(e => new { e.ItemCategory, e.ItemId, e.Status, e.UnitPrice }).HasDatabaseName("IX_market_listing_item_status_price");
             entity.HasIndex(e => new { e.InstanceType, e.InstanceId, e.IsDeleted, e.Status })
                 .HasDatabaseName("IX_market_listing_instance_active_status");
+            entity.HasIndex(e => e.SourceInventoryEntryId)
+                .HasFilter("[source_inventory_entry_id] IS NOT NULL")
+                .HasDatabaseName("IX_market_listing_source_inventory_entry_id");
         });
 
         modelBuilder.Entity<MarketListingCreateReceiptEntity>(entity =>

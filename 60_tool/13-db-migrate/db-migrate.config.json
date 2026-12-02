@@ -2157,6 +2157,78 @@
           ]
         }
       ]
+    },
+    {
+      "id": "20261202_item_data_retention",
+      "fileName": "20261202_item_data_retention.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "equipment_instance",
+        "primaryKey": "PK_equipment_instance",
+        "columns": [
+          { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+        ],
+        "indexes": [ "IX_equipment_instance_deleted_at" ],
+        "indexDefinitions": [
+          { "name": "IX_equipment_instance_deleted_at", "columns": [ "deleted_at", "equipment_instance_id" ], "isUnique": false }
+        ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "inventory_entry",
+          "primaryKey": "PK_inventory_entry",
+          "columns": [
+            { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+          ],
+          "indexes": [ "IX_inventory_entry_deleted_at" ],
+          "indexDefinitions": [
+            { "name": "IX_inventory_entry_deleted_at", "columns": [ "deleted_at", "inventory_entry_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "equipment_loadout_slot",
+          "primaryKey": "PK_equipment_loadout_slot",
+          "columns": [
+            { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+          ],
+          "indexes": [ "IX_equipment_loadout_slot_deleted_at" ],
+          "indexDefinitions": [
+            { "name": "IX_equipment_loadout_slot_deleted_at", "columns": [ "deleted_at", "equipment_loadout_slot_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "pet_instance",
+          "primaryKey": "PK_pet_instance",
+          "columns": [
+            { "name": "deleted_at", "sqlType": "datetime2", "isNullable": true }
+          ],
+          "indexes": [ "IX_pet_instance_deleted_at" ],
+          "indexDefinitions": [
+            { "name": "IX_pet_instance_deleted_at", "columns": [ "deleted_at", "instance_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "web_login_challenge",
+          "primaryKey": "PK_web_login_challenge",
+          "indexes": [ "IX_web_login_challenge_expires_at" ],
+          "indexDefinitions": [
+            { "name": "IX_web_login_challenge_expires_at", "columns": [ "expires_at", "challenge_id" ], "isUnique": false }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "market_listing",
+          "primaryKey": "PK_market_listing",
+          "indexes": [ "IX_market_listing_source_inventory_entry_id" ],
+          "indexDefinitions": [
+            { "name": "IX_market_listing_source_inventory_entry_id", "columns": [ "source_inventory_entry_id" ], "isUnique": false }
+          ]
+        }
+      ]
     }
   ]
 }

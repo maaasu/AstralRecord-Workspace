@@ -115,6 +115,7 @@ public class EquipmentController(IEquipmentService equipmentService) : Controlle
         return Ok(instance);
     }
 
+    /// <summary>所持品や配送などで使用中の参照がない装備個体を論理削除します。</summary>
     [HttpDelete("instances/{instanceId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

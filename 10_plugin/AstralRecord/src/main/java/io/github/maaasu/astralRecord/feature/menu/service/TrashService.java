@@ -319,12 +319,19 @@ public final class TrashService {
                 sendTrashMessage(player, PlayerMsgId.P_5680);
                 return;
             }
+            AstPlayer astPlayer = AstPlayerCache.get(player);
+            if (astPlayer == null || !inventoryService.finalizeOwnedItemDisposal(astPlayer, disposedItems, 0L)) {
+                GuiSound.DENY.play(player);
+                player.updateInventory();
+                return;
+            }
             GuiSound.SELECT.play(player);
             GuiSound.TRASH_DISPOSE.play(player);
             discard(player);
             notifyTrashDisposed(player, disposedItems);
             menuGuiTransitionService.restorePlayerInventory(player);
             player.closeInventory();
+            inventoryService.queueLocalPlayerSave(astPlayer.getAccount().getUuid());
             return;
         }
         if (rawSlot == MenuView.TRASH_CONFIRM_RETURN_SLOT) {

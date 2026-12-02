@@ -170,7 +170,10 @@ public sealed class TradeRepository(AstralRecordDbContext dbContext) : ITradeRep
             source.UpdatedAt = now;
             source.UpdatedBy = updatedBy;
             if (source.Quantity == 0)
+            {
                 source.IsDeleted = true;
+                source.DeletedAt = now;
+            }
 
             // 提示元を減算した後に、未保存の複数受取を含む現在値でオーブの収納先を決めます。
             var destination = OrbStorageDestination.IsOrbStack(source.ItemCategory, source.InstanceType, source.InstanceId)
@@ -271,6 +274,7 @@ public sealed class TradeRepository(AstralRecordDbContext dbContext) : ITradeRep
         source.UpdatedAt = now;
         source.UpdatedBy = updatedBy;
         source.IsDeleted = false;
+        source.DeletedAt = null;
         return TradeOperationResult<bool>.Success(true);
     }
 

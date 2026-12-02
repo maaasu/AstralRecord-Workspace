@@ -296,6 +296,7 @@ public class PetRepository(AstralRecordDbContext db, MasterDataDbContext masters
                 if (incoming is not null)
                 {
                     equippedEntry.IsDeleted = true;
+                    equippedEntry.DeletedAt = now;
                     equippedEntry.UpdatedAt = Advance(equippedEntry.UpdatedAt, now);
                     equippedEntry.UpdatedBy = request.UpdatedBy;
                     await db.SaveChangesAsync();
@@ -305,6 +306,7 @@ public class PetRepository(AstralRecordDbContext db, MasterDataDbContext masters
                 }
                 Move(equippedEntry, bag.InventoryId, request.ReturnBagSlotIndex.Value, now, request.UpdatedBy);
                 equippedEntry.IsDeleted = false;
+                equippedEntry.DeletedAt = null;
                 affected.Add(equippedEntry.InventoryEntryId);
                 Touch(bag, now, request.UpdatedBy);
                 Touch(equip, now, request.UpdatedBy);
@@ -476,6 +478,7 @@ public class PetRepository(AstralRecordDbContext db, MasterDataDbContext masters
     {
         var remaining = entry.Quantity - quantity;
         entry.IsDeleted = remaining == 0;
+        entry.DeletedAt = entry.IsDeleted ? now : null;
         // inventory_entryの既存CHECK(quantity >= 1)を削除済み行でも満たす。
         entry.Quantity = Math.Max(1, remaining); entry.UpdatedAt = Advance(entry.UpdatedAt, now); entry.UpdatedBy = actor;
     }

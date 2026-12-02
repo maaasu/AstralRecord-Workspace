@@ -313,7 +313,8 @@ public final class SellService {
             }
             long totalSaleValue = totalSaleValue(soldItems);
             AstPlayer astPlayer = AstPlayerCache.get(player);
-            if (!AccountModeGuard.isGameplayPlayer(astPlayer) || !inventoryService.addGold(astPlayer, totalSaleValue)) {
+            if (!AccountModeGuard.isGameplayPlayer(astPlayer)
+                || !inventoryService.finalizeOwnedItemDisposal(astPlayer, soldItems, totalSaleValue)) {
                 GuiSound.DENY.play(player);
                 player.updateInventory();
                 return;
@@ -323,6 +324,7 @@ public final class SellService {
             notifySellCompleted(player, soldItems, totalSaleValue);
             menuGuiTransitionService.restorePlayerInventory(player);
             player.closeInventory();
+            inventoryService.queueLocalPlayerSave(astPlayer.getAccount().getUuid());
             return;
         }
         if (rawSlot == MenuView.SELL_CONFIRM_RETURN_SLOT) {

@@ -357,6 +357,7 @@ public sealed partial class PlayerAdminEditRepository
                 {
                     if (change.Quantity.HasValue) return "Delete does not accept quantity.";
                     entry.IsDeleted = true;
+                    entry.DeletedAt = now;
                     entries.Remove(entry);
                 }
                 else
