@@ -1673,6 +1673,54 @@ class GuideServiceTest {
         ));
     }
 
+    /** 連続する章の解放時にも、次章の通知と個々の達成を一度だけ記録します。 */
+    @Test
+    void unlockingConsecutiveChaptersAnnouncesTheLatestOnlyOnce() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        GuideEntry first = tutorialGuide();
+        GuideEntry second = secondChapter();
+        GuideEntry third = thirdChapter();
+        GuideEntry fourth = fourthChapter();
+        GuideEntry fifth = new GuideEntry(3, GuideEntry.FIFTH_CHAPTER_ID, "beginner", 50, "Fifth",
+            null, null, List.of(
+                tutorialStep("accept", GuideConditionType.QUEST_ACCEPTED, "quest"),
+                tutorialStep("buy", GuideConditionType.SHOP_PURCHASED, "weapon"),
+                tutorialStep("report", GuideConditionType.QUEST_COMPLETED, "quest")
+            ));
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth));
+        Set<GuideStepKey> saved = completedSteps(first, second, third, fourth);
+        saved.remove(new GuideStepKey(third.id(), "defeat_moss_shell"));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(saved);
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "quest");
+        fixture.service.recordCondition(player, GuideConditionType.SHOP_PURCHASED, "weapon");
+        assertFalse(fixture.service.isFifthChapterUnlocked(accountId));
+        assertEquals(0, fixture.service.completedStepCount(accountId, fifth));
+        verifyNoInteractions(fixture.messages);
+
+        fixture.service.recordCondition(player, GuideConditionType.MOB_DEFEATED, "midgard_moss_shell");
+        assertTrue(fixture.service.isFifthChapterUnlocked(accountId));
+        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5178, "/guide", "Fifth", "accept");
+
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "quest");
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "quest");
+        assertEquals(2, fixture.service.completedStepCount(accountId, fifth));
+        assertEquals("buy", fixture.service.nextIncompleteStep(accountId, fifth).id());
+        verify(fixture.messages).send(player, PlayerMsgId.P_5180, "accept");
+        verify(fixture.messages).send(player, PlayerMsgId.P_5180, "report");
+
+        fixture.service.recordCondition(player, GuideConditionType.SHOP_PURCHASED, "weapon");
+        fixture.service.recordCondition(player, GuideConditionType.SHOP_PURCHASED, "weapon");
+        assertTrue(fixture.service.isGuideCompleted(accountId, fifth));
+        verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Fifth");
+        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5178, "/guide", "Fifth", "accept");
+    }
+
     /** 第3章の手順と条件を再現します。 */
     private static GuideEntry thirdChapter() {
         return new GuideEntry(3, GuideEntry.THIRD_CHAPTER_ID, "beginner", 30, "Third", null, null, List.of(

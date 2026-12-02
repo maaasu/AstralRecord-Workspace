@@ -1034,11 +1034,12 @@ public class PlayerJoinEventHandler extends AbstractEventHandler {
                 return;
             }
             appliedPlayer = AstPlayerCache.get(player);
+            CompletableFuture<Boolean> menuGrant = CompletableFuture.completedFuture(false);
             if (menuToolJoinGrantService != null && preparedMenuGrant != null) {
                 if (appliedPlayer == null) {
                     throw new IllegalStateException("AstPlayer was not published after join application");
                 }
-                menuToolJoinGrantService.grantPreparedIfMissing(appliedPlayer, preparedMenuGrant)
+                menuGrant = menuToolJoinGrantService.grantPreparedIfMissing(appliedPlayer, preparedMenuGrant)
                     .exceptionally(failure -> {
                         Logger.log(LogId.E_5070, failure, playerName);
                         return false;
@@ -1062,6 +1063,9 @@ public class PlayerJoinEventHandler extends AbstractEventHandler {
                 if (appliedPlayer != null) {
                     reconcileQuestGuideProgress(appliedPlayer);
                     scheduleGuideStateReconciliationAfterProgressLoad(appliedPlayer, guideProgressLoad);
+                    if (!menuGrant.isDone()) {
+                        scheduleFifthChapterReconciliationAfterMenuGrant(appliedPlayer, guideProgressLoad, menuGrant);
+                    }
                 }
                 if (appliedPlayer != null && completionListener == null) {
                     guideService.recordCondition(appliedPlayer, GuideConditionType.PLAYER_LOGGED_IN, null);
@@ -1135,6 +1139,26 @@ public class PlayerJoinEventHandler extends AbstractEventHandler {
         if (status == QuestDisplayState.COMPLETED) {
             guideService.recordConditionSilently(player, GuideConditionType.QUEST_COMPLETED, questId);
         }
+    }
+
+    /**
+     * 案内具の初回配布がガイド進行の読み込みより遅い場合、保存境界が閉じてから第5章を補完します。
+     * @param player ロードを完了したセッション
+     * @param guideProgressLoad ガイド進行のロード結果
+     * @param menuGrant 配布の保存境界が閉じた時点で完了する処理
+     */
+    private void scheduleFifthChapterReconciliationAfterMenuGrant(
+        AstPlayer player, CompletableFuture<Boolean> guideProgressLoad, CompletableFuture<Boolean> menuGrant
+    ) {
+        UUID accountId = player.getAccount().getUuid();
+        guideProgressLoad.thenCombine(menuGrant, (loaded, ignored) -> loaded).thenAccept(loaded -> {
+            if (!loaded || !plugin.isEnabled()) return;
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (player.getBukkit().isOnline() && AstPlayerCache.getByAccount(accountId) == player) {
+                    guideService.reconcileFifthChapterProgress(player);
+                }
+            });
+        });
     }
 
     /**

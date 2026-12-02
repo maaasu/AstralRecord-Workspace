@@ -389,6 +389,9 @@ public class MenuView {
         if (detail == DetailChapter.FOURTH && astPlayer != null) {
             guideService.reconcileFourthChapterSkillProgress(astPlayer, false);
         }
+        if (detail == DetailChapter.FIFTH && astPlayer != null) {
+            guideService.reconcileFifthChapterProgress(astPlayer);
+        }
         GuideStep next = guideService.nextIncompleteStep(accountId, chapter);
         String name = ColorCodeUtil.toPlainText(guideService.resolveText(chapter.title()), "チャプター");
         Inventory inventory = Bukkit.createInventory(
@@ -444,7 +447,8 @@ public class MenuView {
         if (accountId == null || !guideService.isProgressLoaded(accountId)
             || (detail == DetailChapter.SECOND && !guideService.isFirstChapterCompleted(accountId))
             || (detail == DetailChapter.THIRD && !guideService.isThirdChapterUnlocked(accountId))
-            || (detail == DetailChapter.FOURTH && !guideService.isFourthChapterUnlocked(accountId))) return null;
+            || (detail == DetailChapter.FOURTH && !guideService.isFourthChapterUnlocked(accountId))
+            || (detail == DetailChapter.FIFTH && !guideService.isFifthChapterUnlocked(accountId))) return null;
         return guideService.getById(detail.guideId());
     }
 
@@ -463,6 +467,7 @@ public class MenuView {
         if (chapterList && astPlayer != null && guideService.isFirstChapterCompleted(accountId)) {
             guideService.reconcileSecondChapterSkillProgress(astPlayer, false);
             guideService.reconcileFourthChapterSkillProgress(astPlayer, false);
+            guideService.reconcileFifthChapterProgress(astPlayer);
         }
         String holderId = chapterList ? GuideScreenView.CHAPTER_LIST : contentId;
         String title = chapterList ? "チャプター一覧"
@@ -497,7 +502,8 @@ public class MenuView {
                 GuideEntry second = viewableChapter(accountId, DetailChapter.SECOND);
                 GuideEntry third = viewableChapter(accountId, DetailChapter.THIRD);
                 GuideEntry fourth = viewableChapter(accountId, DetailChapter.FOURTH);
-                guideScreenView.renderChapterList(inventory, first, second, third, fourth, guideService, accountId);
+                GuideEntry fifth = viewableChapter(accountId, DetailChapter.FIFTH);
+                guideScreenView.renderChapterList(inventory, first, second, third, fourth, fifth, guideService, accountId);
                 return;
             }
         }
