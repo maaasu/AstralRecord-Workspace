@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -12,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * 苔むしたゾンビの技が要求する攻撃姿勢を、外観表示へ受け渡します。
@@ -154,6 +156,35 @@ public final class MossZombieMotion {
         @NotNull Runnable show(@NotNull UUID mobInstanceId, @NotNull List<Effect> effects, long durationTicks);
     }
 
+    /** 儀式の判定側から実際の安全なタイルと、現在の参加者だけを表示側へ渡します。 */
+    public interface RefugeSink {
+        Runnable show(UUID bossId, List<Location> safeTiles, long warningTicks, Supplier<List<Player>> participants);
+        void impact(UUID bossId);
+    }
+
+    private @Nullable RefugeSink refugeSink;
+
+    public void setRefugeSink(@Nullable RefugeSink sink) {
+        this.refugeSink = sink;
+    }
+
+    /** 予兆を開始できない場合はnull。判定側は見えない波でダメージを与えません。 */
+    public @Nullable Runnable showRefuge(UUID bossId, List<Location> safeTiles, long warningTicks,
+                                        Supplier<List<Player>> participants) {
+        if (refugeSink == null || safeTiles.isEmpty() || warningTicks <= 0) return null;
+        return guarded(() -> refugeSink.show(bossId, safeTiles, warningTicks, participants));
+    }
+
+    /** 波の判定時にだけ安全島の閃光を起動します。中断時は起動しません。 */
+    public void impactRefuge(UUID bossId) {
+        if (refugeSink == null) return;
+        try {
+            refugeSink.impact(bossId);
+        } catch (RuntimeException exception) {
+            Logger.log(LogId.E_6515, exception);
+        }
+    }
+
     private static final Runnable NO_EFFECT = () -> { };
     private final Map<UUID, Entry> poses = new HashMap<>();
     private @Nullable EffectSink effectSink;
@@ -177,13 +208,18 @@ public final class MossZombieMotion {
         if (sink == null || effects.isEmpty() || durationTicks <= 0L) {
             return NO_EFFECT;
         }
+        Runnable remove = guarded(() -> sink.show(mobInstanceId, effects, durationTicks));
+        return remove != null ? remove : NO_EFFECT;
+    }
+
+    private static @Nullable Runnable guarded(Supplier<Runnable> start) {
         // 演出の失敗で技の進行（通常AIの復帰・ダメージ）を止めないよう、表示側の例外はここで止める。
         Runnable remove;
         try {
-            remove = sink.show(mobInstanceId, effects, durationTicks);
+            remove = start.get();
         } catch (RuntimeException exception) {
             Logger.log(LogId.E_6515, exception);
-            return NO_EFFECT;
+            return null;
         }
         return () -> {
             try {
