@@ -23,9 +23,10 @@ spawnTimes:
     endTick: 23999
 
 itemMaterial: SPAWNER
-spawnIntervalTicks: 100
+spawnIntervalTicks: 60
+spawnChancePercent: 100.0
 
 spawnLimit:
-  maxAlivePerSpawner: 2
-  maxNearbyMobs: 18
-  spawnPerPlayer: 1
+  maxAlivePerSpawner: 30
+  maxNearbyMobs: 30
+  spawnPerPlayer: 5
