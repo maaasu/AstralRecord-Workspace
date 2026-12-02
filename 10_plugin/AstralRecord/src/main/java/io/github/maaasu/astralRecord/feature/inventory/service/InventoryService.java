@@ -2660,6 +2660,11 @@ public class InventoryService {
         purgeUnknownAstralItemsFromReflectedSlots(astPlayer);
     }
 
+    /** 決済済みの装備交換を、交換前の Bukkit 装備を読み戻さずに描画します。 */
+    public void applyCommittedEquipmentExchangeToGui(@NotNull AstPlayer astPlayer) {
+        applyInventoryToGuiInternal(astPlayer, InventoryType.BAG, false);
+    }
+
     public void applyInventoryToGui(@NotNull AstPlayer astPlayer, @NotNull InventoryType inventoryType) {
         applyInventoryToGuiInternal(astPlayer, inventoryType, true);
     }
@@ -5089,6 +5094,78 @@ public class InventoryService {
         }
     }
 
+    /** ショップの装備対価に使える個体数を返します。 */
+    public long getSpendableEquipmentCostAmount(
+        @NotNull UUID accountId, @NotNull String itemId, boolean includeStorage
+    ) {
+        PlayerInventoryState state = getState(accountId);
+        if (state == null) return 0L;
+        synchronized (state) {
+            return spendableEquipmentCostIds(state, itemId, includeStorage).size();
+        }
+    }
+
+    /**
+     * 購入操作内で装備個体への参照とキャッシュを破棄します。
+     * 呼び出し側は購入前のインベントリと装備キャッシュの補償を用意します。
+     */
+    public boolean consumeEquipmentCostStateOnly(
+        @NotNull UUID accountId, @NotNull String itemId, int amount, boolean includeStorage
+    ) {
+        if (amount <= 0) return true;
+        PlayerInventoryState state = getState(accountId);
+        if (state == null) return false;
+        synchronized (state) {
+            List<UUID> available = spendableEquipmentCostIds(state, itemId, includeStorage);
+            if (available.size() < amount) return false;
+            Set<UUID> consumed = new LinkedHashSet<>(available.subList(0, amount));
+            InventoryModel hotbar = state.findInventory(DEFAULT_PROFILE, InventoryType.HOTBAR);
+            if (hotbar != null && state.snapshotEntries(hotbar.getInventoryId()).stream()
+                .anyMatch(entry -> !entry.isDeleted() && consumed.contains(equipmentProtectionInstanceId(entry))
+                    && Objects.equals(entry.getSlotIndex(), state.getSelectedHotbarSlot()))) {
+                state.setSelectedHotbarSlot(null);
+            }
+            state.discardUnavailableEquipmentInstances(consumed);
+            consumed.forEach(id -> itemService.evictEquipmentInstanceFromCache(id.toString()));
+            return true;
+        }
+    }
+
+    /** プレビューと決済で共通の装備候補を、通常の消費順に返します。 */
+    private @NotNull List<UUID> spendableEquipmentCostIds(
+        @NotNull PlayerInventoryState state, @NotNull String itemId, boolean includeStorage
+    ) {
+        UUID accountId = state.getAccountId();
+        List<InventoryType> sources = includeStorage
+            ? List.of(InventoryType.BAG, InventoryType.HOTBAR, InventoryType.STORAGE)
+            : List.of(InventoryType.BAG, InventoryType.HOTBAR);
+        Set<UUID> candidates = new LinkedHashSet<>();
+        Set<UUID> reserved = new HashSet<>();
+        for (InventoryType type : sources) {
+            InventoryModel inventory = state.findInventory(DEFAULT_PROFILE, type);
+            if (inventory == null || !inventory.isEnabled() || inventory.isDeleted()) continue;
+            List<InventoryEntryModel> orderedEntries = orderNormalItemConsumptionEntries(
+                state.snapshotEntries(inventory.getInventoryId()), List.of(inventory.getInventoryId()));
+            for (InventoryEntryModel entry : orderedEntries) {
+                UUID instanceId = equipmentProtectionInstanceId(entry);
+                if (instanceId == null || entry.isDeleted() || entry.getQuantity() != 1L) continue;
+                UUID entryId = entry.getInventoryEntryId();
+                if (reservedQuantity(accountId, entryId) > 0 || reservedEntryAmount(accountId, entryId) > 0) {
+                    reserved.add(instanceId);
+                    continue;
+                }
+                EquipmentInstance instance = itemService.findLoadedEquipmentInstanceById(instanceId.toString());
+                if (instance != null && !instance.isProtected()
+                    && accountId.toString().equalsIgnoreCase(instance.getAccountId())
+                    && itemId.equalsIgnoreCase(instance.getItemId())) {
+                    candidates.add(instanceId);
+                }
+            }
+        }
+        candidates.removeAll(reserved);
+        return List.copyOf(candidates);
+    }
+
     public boolean consumeNormalItem(@NotNull UUID accountId, @NotNull String itemId, long amount) {
         if (amount <= 0L) {
             return true;
@@ -5332,6 +5409,28 @@ public class InventoryService {
         }
     }
 
+    /**
+     * 状態を変更せず、装備対価の消費後に商品が収まるかを判定します。
+     */
+    public boolean canAddItemAfterEquipmentCosts(
+        @NotNull AstPlayer astPlayer, @NotNull ItemModel model, int amount,
+        @NotNull Map<String, Integer> costs, boolean includeStorage
+    ) {
+        PlayerInventoryState state = getState(astPlayer.getAccount().getUuid());
+        if (state == null) return false;
+        synchronized (state) {
+            Set<UUID> consumed = new HashSet<>();
+            for (Map.Entry<String, Integer> cost : costs.entrySet()) {
+                List<UUID> candidates = spendableEquipmentCostIds(state, cost.getKey(), includeStorage);
+                int take = Math.clamp(cost.getValue(), 0, candidates.size());
+                consumed.addAll(candidates.subList(0, take));
+            }
+            int safeAmount = Math.max(1, amount);
+            return canAutoStoreAcquiredOrb(state, model, safeAmount)
+                || canAddItemToNormalInventory(state, model, safeAmount, false, consumed);
+        }
+    }
+
     /** シジル脱着の事前確認結果です。実際の消費と返却は保存 lane で行います。 */
     public enum SigilReturnPreview {
         READY,
@@ -5423,6 +5522,16 @@ public class InventoryService {
         int safeAmount,
         boolean createMissingInventory
     ) {
+        return canAddItemToNormalInventory(state, model, safeAmount, createMissingInventory, Set.of());
+    }
+
+    private boolean canAddItemToNormalInventory(
+        @NotNull PlayerInventoryState state,
+        @NotNull ItemModel model,
+        int safeAmount,
+        boolean createMissingInventory,
+        @NotNull Set<UUID> consumedEquipment
+    ) {
         InventoryType targetType = resolveTargetInventoryType(model);
         if (targetType == InventoryType.CURRENCY) {
             return true;
@@ -5434,7 +5543,12 @@ public class InventoryService {
             }
             inventory = ensureInventory(state, targetType);
         }
-        Set<Integer> usedSlots = collectUsedSlots(state, inventory);
+        List<InventoryEntryModel> entries = state.snapshotEntries(inventory.getInventoryId());
+        if (!consumedEquipment.isEmpty()) {
+            entries = entries.stream()
+                .filter(entry -> !consumedEquipment.contains(equipmentProtectionInstanceId(entry))).toList();
+        }
+        Set<Integer> usedSlots = collectUsedSlots(state, inventory, entries);
         ItemCategory category = ItemCategory.fromApiValue(model.getCategory());
         if (category == ItemCategory.EQUIPMENT || category == ItemCategory.PET || category == ItemCategory.PET_EGG) {
             int freeSlots = 0;
@@ -5452,7 +5566,7 @@ public class InventoryService {
 
         int maxStack = Math.max(1, model.getMaxStack());
         int capacityLimit = inventoryCapacity(inventory);
-        long capacity = state.snapshotEntries(inventory.getInventoryId()).stream()
+        long capacity = entries.stream()
             .filter(entry -> !entry.isDeleted())
             .filter(entry -> isManagedNormalInventoryEntry(entry, capacityLimit))
             .filter(entry -> isStackableEntry(entry, model, maxStack))
@@ -9997,7 +10111,14 @@ public class InventoryService {
         @NotNull PlayerInventoryState state,
         @NotNull InventoryModel inventory
     ) {
-        List<InventoryEntryModel> entries = state.snapshotEntries(inventory.getInventoryId());
+        return collectUsedSlots(state, inventory, state.snapshotEntries(inventory.getInventoryId()));
+    }
+
+    private @NotNull Set<Integer> collectUsedSlots(
+        @NotNull PlayerInventoryState state,
+        @NotNull InventoryModel inventory,
+        @NotNull List<InventoryEntryModel> entries
+    ) {
         if (inventory.getInventoryType() != InventoryType.CURRENCY) {
             Set<Integer> usedSlots = NormalInventoryLayout.collectUsedSlots(entries, inventoryCapacity(inventory));
             if (inventory.getInventoryType() == InventoryType.BAG) {

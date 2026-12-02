@@ -159,6 +159,43 @@ class ShopServiceRecipeValidationTest {
         }
     }
 
+    @Test
+    void equipmentCostUsesCriticalPurchaseAndRollsBackWhenTheSaveFails() {
+        Fixture f = new Fixture();
+        ShopEntry entry = new ShopEntry("exchange", "product", "equipment", 1, 1, 0, null, null,
+            0, List.of(new ShopCostItem("weapon_base", "equipment", 1)), null);
+        ItemModel product = f.items.findLoadedById("product");
+        when(f.inventory.getSpendableEquipmentCostAmount(f.accountId, "weapon_base", false)).thenReturn(1L);
+        when(f.inventory.canAddItemAfterEquipmentCosts(
+            f.player, product, 1, Map.of("weapon_base", 1), false)).thenReturn(true);
+        var before = mock(InventoryService.InventoryStateSnapshot.class);
+        Runnable equipmentRollback = mock(Runnable.class);
+        when(f.inventory.snapshotState(f.accountId)).thenReturn(before);
+        when(f.inventory.consumeEquipmentCostStateOnly(f.accountId, "weapon_base", 1, false)).thenReturn(true);
+        when(f.inventory.addItemToNormalInventoryStateOnly(f.player, product, 1, "shop")).thenReturn(1);
+        when(f.items.captureEquipmentStateRollback(f.accountId)).thenReturn(equipmentRollback);
+        when(f.inventory.restoreState(before)).thenReturn(true);
+        IllegalStateException failedSave = new IllegalStateException("save rejected");
+        when(f.inventory.<Boolean>executeCriticalPlayerMutation(eq(f.accountId), any())).thenAnswer(call -> {
+            Supplier<InventorySaveCoordinator.CriticalMutation<Boolean>> mutation = call.getArgument(1);
+            mutation.get().rollback().run();
+            return CompletableFuture.failedFuture(failedSave);
+        });
+        try (var logs = mockStatic(Logger.class)) {
+            assertTrue(f.service.preview(f.player, entry, 1).canPurchase());
+            var failure = assertThrows(java.util.concurrent.CompletionException.class,
+                () -> f.service.purchase(f.player, entry, 1).join());
+            assertSame(failedSave, failure.getCause());
+            var ordered = inOrder(f.inventory, equipmentRollback);
+            ordered.verify(f.inventory).snapshotState(f.accountId);
+            ordered.verify(f.inventory).consumeEquipmentCostStateOnly(f.accountId, "weapon_base", 1, false);
+            ordered.verify(f.inventory).addItemToNormalInventoryStateOnly(f.player, product, 1, "shop");
+            ordered.verify(f.inventory).restoreState(before);
+            ordered.verify(equipmentRollback).run();
+            verify(f.inventory, never()).consumeNormalItem(any(), anyString(), anyLong());
+        }
+    }
+
     private static ShopEntry entry(String recipeId) {
         return new ShopEntry("entry", "product", "material", 1, 1, 0, null, null,
             10, List.of(new ShopCostItem("material", "material", 2)), recipeId);
