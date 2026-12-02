@@ -20,7 +20,7 @@
 | `equipment[].requiredStatuses[]` | List<Object> | × | [] | 装備に必要な基本能力値の一覧。すべての条件を満たす必要があります。 |
 | `equipment[].requiredStatuses[].status` | String | ○ | - | 共有ステータス定義の `PRIMARY` の ID。同じ ID は1回だけ指定できます。 |
 | `equipment[].requiredStatuses[].value` | Number | ○ | - | 装備に必要な下限値。有限の正数を指定します。 |
-| `equipment[].usableSkills[]`                              | List<String>  | ×  | []    | `slot: SKILLBOOK` 専用。装備中に使用を許可するスキルの `skill:<id>` 参照。SKILLBOOK では1件以上必須、空値・重複・未定義参照は不可。 |
+| `equipment[].usableSkills[]`                              | List<String>  | ×  | []    | `slot: SKILLBOOK` 専用。装備中に使用を許可するスキルの `skill:<id>` 参照。通常のスキルブックでは1件以上必須。空値・重複・未定義参照は不可。 |
 | `equipment[].setId`                                       | String        | ×  | -     | このアイテムが属するセット効果ID（架空例: `example_guardian_set`）。セット効果定義は `set_effect/docs.set_effect.YAMLスキーマ定義.md` を参照。                                                  |
 | `equipment[].stats[]`                                     | List          | ×  | -     | 装備中に適用される基礎ステータス補正のリスト（後述）。                                                                                                                    |
 | `equipment[].stats[].status`                              | String        | ×  | -     | 対象ステータス（`StatusType`）。例: `ATTACK` / `DEFENSE` / `MOVEMENT_SPEED`。                                                                              |
@@ -74,6 +74,8 @@
 - `TOOL`
 
 `SKILLBOOK` は装備 GUI の頭防具左（slot 10）に1個装備できます。`usableSkills` に複数の `skill:<id>` を指定でき、装備中だけ使用許可に加わります。スキルの習得状態とバインド条件は別に判定されます。スキルブックに `enchant` は指定しません。
+
+ネクサスの聖典（`20a00474`）は同じ装備枠を使い、使用できるスキルは個体に登録した通常のスキルブックから取得します。マスターの `usableSkills` は省略します。
 
 `SUBWEAPON` は表示名「補助装備」の装備種別で、オフハンドにだけ装備できます。補助装備ではない武器・道具・通常アイテムをオフハンドへ割り当てることはできません。
 

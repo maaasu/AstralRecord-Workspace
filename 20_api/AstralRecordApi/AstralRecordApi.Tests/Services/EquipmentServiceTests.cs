@@ -373,6 +373,9 @@ public class EquipmentServiceTests
         public Task<IReadOnlyList<EquipmentInstanceEnchantEntity>> FindEnchantsAsync(Guid instanceId) =>
             Task.FromResult<IReadOnlyList<EquipmentInstanceEnchantEntity>>([]);
 
+        public Task<IReadOnlyList<EquipmentNexusRegisteredBookResponse>> FindNexusRegisteredBooksAsync(EquipmentInstanceEntity instance)
+            => Task.FromResult<IReadOnlyList<EquipmentNexusRegisteredBookResponse>>([]);
+
         public Task<IReadOnlyList<EquipmentInstanceRuneEntity>> FindRunesAsync(Guid instanceId) =>
             Task.FromResult<IReadOnlyList<EquipmentInstanceRuneEntity>>([]);
 

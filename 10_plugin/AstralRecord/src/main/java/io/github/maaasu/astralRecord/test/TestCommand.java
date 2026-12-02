@@ -1,19 +1,28 @@
 package io.github.maaasu.astralRecord.test;
 
+import io.github.maaasu.astralRecord.AstralRecord;
+import io.github.maaasu.astralRecord.feature.item.model.NexusScripture;
+import io.github.maaasu.astralRecord.feature.mob.model.MobSkin;
+import io.github.maaasu.astralRecord.feature.mob.service.MobService;
+import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
-import io.github.maaasu.astralRecord.feature.mob.model.MobSkin;
-import io.github.maaasu.astralRecord.feature.mob.service.MobService;
+import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
 import io.github.maaasu.astralRecord.feature.user.model.UserPermission;
 import io.github.maaasu.astralRecord.infrastructure.command.AstCommand;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Locale;
+import java.util.UUID;
 
 /**
- * 指定されたプレイヤースキンを仮想 Player として一時表示するテストコマンド。
+ * 固定スキン表示とネクサスの聖典のテスト用付与を実行します。
  */
 public final class TestCommand extends AstCommand {
     private static final long DISPLAY_DURATION_TICKS = 10L * 20L;
@@ -24,13 +33,22 @@ public final class TestCommand extends AstCommand {
     private final MobService mobService;
 
     public TestCommand(@NotNull MobService mobService) {
-        super("test", "固定のプレイヤースキンを一時表示します。", "/test",
+        super("test", "固定スキン表示とネクサスの聖典の付与をテストします。", "/test [nexus <a|b>]",
                 true, UserPermission.ADMIN.getValue());
         this.mobService = mobService;
     }
 
     @Override
     protected void executePlayerCommand(@NotNull AstPlayer player, @NotNull String[] args) {
+        if (args.length > 0) {
+            String origin = testNexusOrigin(args);
+            if (origin == null) {
+                sendUsage(player.getBukkit());
+            } else if (requireGameplayMode(player)) {
+                grantTestNexusScripture(player, origin);
+            }
+            return;
+        }
         boolean displayed = mobService.showTemporaryPlayerSkin(
                 player.getBukkit(),
                 TEST_SKIN,
@@ -42,6 +60,40 @@ public final class TestCommand extends AstCommand {
             return;
         }
         sendSuccess(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_5051.getId()));
+    }
+
+    private @Nullable String testNexusOrigin(@NotNull String[] args) {
+        if (args.length != 2 || !args[0].equalsIgnoreCase("nexus")) {
+            return null;
+        }
+        return switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "a" -> NexusScripture.ORIGIN_TEST_A;
+            case "b" -> NexusScripture.ORIGIN_TEST_B;
+            default -> null;
+        };
+    }
+
+    private void grantTestNexusScripture(@NotNull AstPlayer player, @NotNull String origin) {
+        var plugin = AstralRecord.getInstance();
+        UUID accountId = player.getAccount().getUuid();
+        plugin.getInventoryService().grantNexusScripture(player, origin).whenComplete((granted, failure) -> {
+            if (!plugin.isEnabled()) {
+                return;
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player bukkitPlayer = player.getBukkit();
+                if (!bukkitPlayer.isOnline() || AstPlayerCache.get(bukkitPlayer) != player
+                        || !player.getAccount().getUuid().equals(accountId)) {
+                    return;
+                }
+                PlayerMessageService messages = PlayerMessageService.getInstance();
+                if (failure == null && Boolean.TRUE.equals(granted)) {
+                    messages.send(player, PlayerMsgId.P_5056, NexusScripture.originName(origin));
+                } else {
+                    messages.send(player, PlayerMsgId.P_5057);
+                }
+            });
+        });
     }
 
     private @NotNull Location displayBaseLocation(@NotNull Player player) {

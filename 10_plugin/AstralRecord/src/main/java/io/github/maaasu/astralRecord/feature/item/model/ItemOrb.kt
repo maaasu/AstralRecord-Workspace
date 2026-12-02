@@ -55,6 +55,7 @@ enum class ItemOrbEffectType {
     SIGIL_ATTACH,
     SIGIL_DETACH,
     PET_REVIVE,
+    NEXUS_FUSION,
     ;
 
     companion object {

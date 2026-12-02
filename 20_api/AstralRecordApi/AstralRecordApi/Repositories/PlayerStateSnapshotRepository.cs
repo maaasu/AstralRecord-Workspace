@@ -6,6 +6,7 @@ using System.Text.Json;
 using AstralRecordApi.Data;
 using AstralRecordApi.Data.Entities;
 using AstralRecordApi.Models;
+using AstralRecordApi.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AstralRecordApi.Repositories;
@@ -211,18 +212,25 @@ public sealed class PlayerStateSnapshotRepository(
     {
         var newEquipmentIds = request.Equipment.Where(row => row.IsNew)
             .Select(row => row.EquipmentInstanceId).ToHashSet();
-        var referencedEquipmentIds = request.Loadouts.SelectMany(row => row.Slots)
+        var slottedEquipmentIds = request.Loadouts.SelectMany(row => row.Slots)
             .Select(row => row.EquipmentInstanceId).ToArray();
+        var inventoryEquipmentIds = request.Inventories.SelectMany(row => row.Entries)
+            .Where(row => string.Equals(row.InstanceType?.Trim(), "EQUIPMENT", StringComparison.OrdinalIgnoreCase)
+                && row.InstanceId.HasValue).Select(row => row.InstanceId!.Value).ToArray();
         var equipmentById = await PlayerStateUpdateLocks.EquipmentAsync(dbContext,
-            request.Equipment.Select(row => row.EquipmentInstanceId).Concat(referencedEquipmentIds)
-                .Concat(request.DeletedEquipmentInstanceIds ?? [])
-                .Concat(request.Inventories.SelectMany(row => row.Entries)
-                    .Where(row => string.Equals(row.InstanceType?.Trim(), "EQUIPMENT", StringComparison.OrdinalIgnoreCase)
-                        && row.InstanceId.HasValue).Select(row => row.InstanceId!.Value)),
+            request.Equipment.Select(row => row.EquipmentInstanceId).Concat(slottedEquipmentIds)
+                .Concat(request.DeletedEquipmentInstanceIds ?? []).Concat(inventoryEquipmentIds),
             request.Equipment.Where(row => !row.IsNew).Select(row => row.EquipmentInstanceId)
-                .Concat(referencedEquipmentIds.Where(id => !newEquipmentIds.Contains(id))));
+                .Concat(slottedEquipmentIds.Where(id => !newEquipmentIds.Contains(id))));
         if (equipmentById is null)
             return Failure(PlayerStateSnapshotSaveFailure.Conflict, "Equipment is listed on the market.");
+
+        var movingEquipmentIds = slottedEquipmentIds.Concat(inventoryEquipmentIds)
+            .Concat(request.DeletedEquipmentInstanceIds ?? []).Distinct().ToArray();
+        var discardedEquipmentIds = request.DeletedEquipmentInstanceIds ?? [];
+        if (movingEquipmentIds.Length > 0 && await dbContext.EquipmentNexusRegistrations.AnyAsync(row =>
+                movingEquipmentIds.Contains(row.BookInstanceId) || discardedEquipmentIds.Contains(row.NexusInstanceId)))
+            return Failure(PlayerStateSnapshotSaveFailure.Conflict, "Equipment is held by a Nexus Scripture or has registered books.");
 
         var requestedPetIds = request.Inventories.SelectMany(i => i.Entries)
             .Where(e => AstralRecordApi.Utilities.PetInstanceAccess.IsPetType(e.InstanceType) && e.InstanceId.HasValue)
@@ -427,7 +435,9 @@ public sealed class PlayerStateSnapshotRepository(
 
         foreach (var snapshot in request.Equipment)
         {
-            if ((snapshot.IsNew && byId.ContainsKey(snapshot.EquipmentInstanceId))
+            if ((snapshot.IsNew && (byId.ContainsKey(snapshot.EquipmentInstanceId)
+                    || !NexusScripture.TryResolveCreation(snapshot.ItemId, snapshot.NexusOrigin, out _)))
+                || (!snapshot.IsNew && snapshot.NexusOrigin is not null)
                 || (!snapshot.IsNew && (!byId.TryGetValue(snapshot.EquipmentInstanceId, out var current)
                     || current.AccountId != request.AccountId || current.IsDeleted)))
                 return null;
@@ -438,11 +448,13 @@ public sealed class PlayerStateSnapshotRepository(
             EquipmentInstanceEntity entity;
             if (snapshot.IsNew)
             {
+                NexusScripture.TryResolveCreation(snapshot.ItemId, snapshot.NexusOrigin, out var nexusOriginsJson);
                 entity = new EquipmentInstanceEntity
                 {
                     EquipmentInstanceId = snapshot.EquipmentInstanceId,
                     AccountId = request.AccountId,
                     ItemId = snapshot.ItemId!.Trim(),
+                    NexusOriginsJson = nexusOriginsJson,
                     EnhanceLevel = snapshot.EnhanceLevel,
                     RuneMaxSlots = snapshot.RuneMaxSlots,
                     TranscendenceRank = snapshot.TranscendenceRank,

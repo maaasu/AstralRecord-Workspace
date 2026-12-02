@@ -1,4 +1,5 @@
 using AstralRecordApi.Data.Entities;
+using AstralRecordApi.Models;
 
 namespace AstralRecordApi.Repositories;
 
@@ -30,6 +31,8 @@ public interface IEquipmentRepository
     /// 指定した装備インスタンスに紐づくルーンを返す。
     /// </summary>
     Task<IReadOnlyList<EquipmentInstanceRuneEntity>> FindRunesAsync(Guid instanceId);
+
+    Task<IReadOnlyList<EquipmentNexusRegisteredBookResponse>> FindNexusRegisteredBooksAsync(EquipmentInstanceEntity instance);
 
     Task<bool> DeleteEnchantBySlotIndexAsync(Guid instanceId, int slotIndex, Guid accountId);
 

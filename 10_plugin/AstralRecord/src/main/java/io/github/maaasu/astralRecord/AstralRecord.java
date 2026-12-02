@@ -111,6 +111,8 @@ import io.github.maaasu.astralRecord.feature.item.service.ItemDropAnimationServi
 import io.github.maaasu.astralRecord.feature.item.service.ItemChatShareService;
 import io.github.maaasu.astralRecord.feature.item.service.ItemWeaponAttackService;
 import io.github.maaasu.astralRecord.feature.item.service.OrbService;
+import io.github.maaasu.astralRecord.feature.item.gui.NexusScriptureGui;
+import io.github.maaasu.astralRecord.feature.item.service.NexusScriptureService;
 import io.github.maaasu.astralRecord.feature.item.service.PotionUseService;
 import io.github.maaasu.astralRecord.feature.inventory.repository.InventoryRepository;
 import io.github.maaasu.astralRecord.feature.inventory.repository.EquipmentLoadoutRepository;
@@ -2008,6 +2010,10 @@ public final class AstralRecord extends JavaPlugin {
         );
         orbService.setStatusService(statusService);
         orbService.setUseSuccessListener(guideService::recordEquipmentOrbUse);
+        var nexusScriptureGui = new NexusScriptureGui(this, inventoryService, itemService, itemStackFactory,
+            new NexusScriptureService(this, inventoryService, inventorySaveCoordinator, itemService));
+        orbService.setNexusScriptureGui(nexusScriptureGui);
+        getServer().getPluginManager().registerEvents(nexusScriptureGui, this);
         equipmentDurabilityService = new EquipmentDurabilityService(inventoryService, itemService);
         equipmentDurabilityService.setStatusService(statusService);
         equipmentDurabilityService.setEquipmentBrokenListener((player, itemId) ->

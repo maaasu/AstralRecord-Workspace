@@ -6,7 +6,7 @@
 
 | キー | 型 | 必須 | デフォルト | 説明 |
 |:--|:--|:--:|:--|:--|
-| `type` | String | ○ | - | `ENHANCE` / `ENHANCE_BOOST` / `REPAIR` / `TRANSCENDENCE` / `ENCHANT` / `RUNE_ATTACH` / `RUNE_DETACH` / `SIGIL_ATTACH` / `SIGIL_DETACH` / `PET_REVIVE` |
+| `type` | String | ○ | - | `ENHANCE` / `ENHANCE_BOOST` / `REPAIR` / `TRANSCENDENCE` / `ENCHANT` / `RUNE_ATTACH` / `RUNE_DETACH` / `SIGIL_ATTACH` / `SIGIL_DETACH` / `PET_REVIVE` / `NEXUS_FUSION` |
 | `targetSlots[]` | List<String> | 条件 | emptyList | 強化対象スロット。`ENHANCE` で指定し、武器・防具・アクセサリを絞り込む |
 | `rank` | Integer | 条件 | Null | `ENHANCE` では現在状態ランク、`TRANSCENDENCE` では`rankBasis`で指定したランクの条件 |
 | `rankBasis` | String | × | TARGET | `TRANSCENDENCE`の比較基準。`TARGET`は次に到達するランク、`CURRENT`は使用前の現在ランク。強化・修理は常に現在ランク |
@@ -32,3 +32,5 @@
 `SIGIL_ATTACH` は操作可能な習得済みスキルを選択後、対応するオーブと所持シジルを各1個、同一 transaction で消費して装着します。`SIGIL_DETACH` は対応するオーブを1個消費し、装着済みシジルを1個選んで取り外し、通常インベントリへ返却します。空き枠なし、非許可シジル、対象不在などの業務失敗では、オーブとシジルを消費しません。
 
 `PET_REVIVE` は死亡した所有ペットの一覧を開き、復活に成功したときだけオーブを1個消費します。装備のrankやtargetSlotsは指定しません。ペットマスターの `rules.reviveOrbItemId` と一致するitem IDを使用し、施設の復活素材は併用しません。
+
+`NEXUS_FUSION` はネクサスのオーブ（`40a00044`）の効果です。所持するネクサスの聖典を2冊選び、起源の重複がない場合に合成できます。合成が成立すると、素材側の聖典とオーブを各1個消費し、本体に両方の起源を引き継ぎます。

@@ -123,6 +123,8 @@ internal static class ItemInstanceReferences
         return isEquipment
             ? references.Concat(dbContext.EquipmentLoadoutSlots
                 .Where(slot => !slot.IsDeleted).Select(slot => slot.EquipmentInstanceId))
+                .Concat(dbContext.EquipmentNexusRegistrations.Select(row => row.BookInstanceId))
+                .Concat(dbContext.EquipmentNexusRegistrations.Select(row => row.NexusInstanceId))
             : references.Concat(dbContext.AccountPetStates
                 .Where(state => state.EquippedPetId.HasValue).Select(state => state.EquippedPetId!.Value));
     }

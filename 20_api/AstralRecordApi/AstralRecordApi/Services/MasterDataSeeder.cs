@@ -715,7 +715,12 @@ public class MasterDataSeeder(
                 ?? throw new InvalidOperationException($"equipmentの解析に失敗しました: {entry.SourceFilePath}");
             var equipment = item.Equipment
                 ?? throw new InvalidOperationException($"equipment定義がありません: {entry.SourceFilePath}");
-            if (KeyComparer.Equals(equipment.Slot, "SKILLBOOK") && equipment.UsableSkills.Count == 0)
+            if (NexusScripture.IsScripture(item.Id))
+            {
+                if (!KeyComparer.Equals(equipment.Slot, "SKILLBOOK") || equipment.UsableSkills.Count > 0)
+                    throw new InvalidOperationException($"ネクサスの聖典にはSKILLBOOK枠と空のusableSkillsが必要です: {entry.SourceFilePath}");
+            }
+            else if (KeyComparer.Equals(equipment.Slot, "SKILLBOOK") && equipment.UsableSkills.Count == 0)
                 throw new InvalidOperationException($"SKILLBOOKにはusableSkillsが必要です: {entry.SourceFilePath}");
             if (!KeyComparer.Equals(equipment.Slot, "SKILLBOOK") && equipment.UsableSkills.Count > 0)
                 throw new InvalidOperationException($"usableSkillsはSKILLBOOK専用です: {entry.SourceFilePath}");

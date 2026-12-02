@@ -122,6 +122,28 @@ public class MasterDataSeederSkillSystemTests
         await InvokeAsync(fixture.Seeder, "ValidateSkillSystemMastersAsync", CancellationToken.None);
     }
 
+    [Theory]
+    [InlineData("20a00474", true)]
+    [InlineData("20a00085", false)]
+    public async Task ValidateSkillSystemMastersAsync_OnlyNexusScriptureAllowsEmptySkillbook(string id, bool allowed)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.AddEntry("item", id, "equipment", $$"""
+            {
+              "schemaVersion": 1, "id": "{{id}}", "category": "equipment",
+              "name": "Test", "icon": "BOOK", "rarity": "COMMON",
+              "equipment": {"slot": "SKILLBOOK", "usableSkills": []}
+            }
+            """);
+        await fixture.Db.SaveChangesAsync();
+
+        if (allowed)
+            await InvokeAsync(fixture.Seeder, "ValidateSkillSystemMastersAsync", CancellationToken.None);
+        else
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                InvokeAsync(fixture.Seeder, "ValidateSkillSystemMastersAsync", CancellationToken.None));
+    }
+
     [Fact]
     public async Task ValidateSkillSystemMastersAsync_RejectsMissingRequiredItemMaster()
     {

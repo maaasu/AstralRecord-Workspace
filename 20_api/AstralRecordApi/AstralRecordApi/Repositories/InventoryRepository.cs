@@ -698,7 +698,8 @@ public class InventoryRepository(AstralRecordDbContext dbContext) : IInventoryRe
             "EQUIPMENT" => await dbContext.EquipmentInstances
                 .Where(instance => instance.EquipmentInstanceId == instanceId.Value
                     && instance.AccountId == ownerAccountId
-                    && !instance.IsDeleted)
+                    && !instance.IsDeleted
+                    && !dbContext.EquipmentNexusRegistrations.Any(row => row.BookInstanceId == instance.EquipmentInstanceId))
                 .Select(instance => instance.ItemId)
                 .FirstOrDefaultAsync(),
             _ => null,

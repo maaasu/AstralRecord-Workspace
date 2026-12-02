@@ -21,6 +21,8 @@ public static class PlayerAdminEquipmentRoller
         Random? random = null)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (NexusScripture.IsScripture(item.Id))
+            throw new ArgumentException("Nexus Scripture requires an origin at creation.", nameof(item));
         var equipment = item.Equipment ?? throw new ArgumentException("Item must be equipment.", nameof(item));
         random ??= Random.Shared;
 

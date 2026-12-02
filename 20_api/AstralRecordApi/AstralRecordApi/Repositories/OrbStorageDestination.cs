@@ -40,18 +40,11 @@ internal sealed class OrbStorageDestination(AstralRecordDbContext dbContext)
         return checked(maxSlot + 1);
     }
 
-    /// <summary>
-    /// 新規取得オーブの収納先を同じ Serializable transaction 内で確定します。
-    /// 有効な GAME/CURRENCY の遠隔アクセストークンがない場合、または新種用の空き枠がない場合は
-    /// null を返し、呼出元が従来の BAG 付与へ戻します。同種の通常 stack は枠数にかかわらず併合できます。
-    /// 未作成の STORAGE は作成しますが、無効・削除済みの inventory は使用しません。
-    /// </summary>
-    /// <param name="accountId">受取人のアカウントID。</param>
-    /// <param name="itemId">取得する通常オーブのitem ID。</param>
-    /// <param name="updatedBy">新規inventoryの監査更新者。</param>
-    /// <returns>収納可能なSTORAGE、収納できない場合はnull。</returns>
-    internal async Task<InventoryEntity?> FindAsync(
-        Guid accountId, string itemId, Guid updatedBy)
+    /// <summary>GAME/CURRENCY に遠隔アクセストークンを所持しているか確認します。</summary>
+    internal async Task<bool> HasRemoteAccessAsync(Guid accountId) =>
+        (await FindTokensAsync(accountId)).Any(entry => KeyComparer.Equals(entry.ItemId, OrbRemoteAccessTokenItemId));
+
+    private async Task<List<InventoryEntryEntity>> FindTokensAsync(Guid accountId)
     {
         List<InventoryEntryEntity> tokens;
         if (dbContext.Database.IsSqlServer())
@@ -87,6 +80,23 @@ internal sealed class OrbStorageDestination(AstralRecordDbContext dbContext)
                                       || entry.ItemId == StorageExpansionTokenItemId)
                             select entry).ToListAsync();
         }
+        return tokens;
+    }
+
+    /// <summary>
+    /// 新規取得オーブの収納先を同じ Serializable transaction 内で確定します。
+    /// 有効な GAME/CURRENCY の遠隔アクセストークンがない場合、または新種用の空き枠がない場合は
+    /// null を返し、呼出元が従来の BAG 付与へ戻します。同種の通常 stack は枠数にかかわらず併合できます。
+    /// 未作成の STORAGE は作成しますが、無効・削除済みの inventory は使用しません。
+    /// </summary>
+    /// <param name="accountId">受取人のアカウントID。</param>
+    /// <param name="itemId">取得する通常オーブのitem ID。</param>
+    /// <param name="updatedBy">新規inventoryの監査更新者。</param>
+    /// <returns>収納可能なSTORAGE、収納できない場合はnull。</returns>
+    internal async Task<InventoryEntity?> FindAsync(
+        Guid accountId, string itemId, Guid updatedBy)
+    {
+        var tokens = await FindTokensAsync(accountId);
         if (!tokens.Any(entry => KeyComparer.Equals(entry.ItemId, OrbRemoteAccessTokenItemId)))
             return null;
 

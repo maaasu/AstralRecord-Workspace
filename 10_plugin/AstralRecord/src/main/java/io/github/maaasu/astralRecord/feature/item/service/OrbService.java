@@ -68,11 +68,18 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import io.github.maaasu.astralRecord.feature.item.gui.NexusScriptureGui;
+import io.github.maaasu.astralRecord.feature.item.model.NexusScripture;
 
 /**
  * 通常インベントリ上のオーブクリックから装備選択・実行・結果反映までを管理します。
  */
 public final class OrbService {
+    private NexusScriptureGui nexusScriptureGui;
+
+    public void setNexusScriptureGui(@NotNull NexusScriptureGui gui) {
+        this.nexusScriptureGui = gui;
+    }
 
     private static final int CONTENT_SLOT_COUNT = 45;
     private static final int PREVIOUS_PAGE_SLOT = 45;
@@ -268,6 +275,14 @@ public final class OrbService {
             return false;
         }
         InventoryEntryModel entry = inventoryService.getOwnedEntryAtBukkitSlot(astPlayer, event.getSlot());
+        if (nexusScriptureGui != null && entry != null && entry.getInstanceId() != null
+            && NexusScripture.ITEM_ID.equals(entry.getItemId())
+            && event.getClick() == org.bukkit.event.inventory.ClickType.RIGHT
+            && (event.getCursor() == null || event.getCursor().getType().isAir())) {
+            event.setCancelled(true);
+            nexusScriptureGui.openScripture(player, astPlayer, entry.getInstanceId());
+            return true;
+        }
         ItemModel orbModel = resolveOrbModel(entry);
         if (entry == null || orbModel == null) {
             return false;
@@ -299,6 +314,10 @@ public final class OrbService {
             return;
         }
         ItemOrbEffectType type = orbModel.getOrb().getEffect().getType();
+        if (type == ItemOrbEffectType.NEXUS_FUSION) {
+            if (nexusScriptureGui != null) nexusScriptureGui.openFusion(player, astPlayer);
+            return;
+        }
         if (type == ItemOrbEffectType.ENHANCE_BOOST) {
             PlayerMessageService.getInstance().send(player, PlayerMsgId.P_5997);
             return;
@@ -1886,7 +1905,7 @@ public final class OrbService {
             case ENCHANT -> OrbEligibility.canEnchant(effect, model, instance, enchantMaster);
             case RUNE_ATTACH -> instance.getRuneMaxSlots() > instance.getRunes().size();
             case RUNE_DETACH -> !instance.getRunes().isEmpty();
-            case ENHANCE_BOOST, SIGIL_ATTACH, SIGIL_DETACH, PET_REVIVE -> false;
+            case ENHANCE_BOOST, SIGIL_ATTACH, SIGIL_DETACH, PET_REVIVE, NEXUS_FUSION -> false;
         };
     }
 
@@ -1948,7 +1967,7 @@ public final class OrbService {
             }
             case RUNE_ATTACH -> lore.add(Component.text("クリックしてルーンを装着", NamedTextColor.GREEN));
             case RUNE_DETACH -> lore.add(Component.text("クリックしてルーンを取り外し", NamedTextColor.AQUA));
-            case ENHANCE_BOOST, SIGIL_ATTACH, SIGIL_DETACH, PET_REVIVE -> {
+            case ENHANCE_BOOST, SIGIL_ATTACH, SIGIL_DETACH, PET_REVIVE, NEXUS_FUSION -> {
                 // 装備選択画面を開かない操作は候補に表示されない。
             }
             case ENCHANT -> {
@@ -2832,7 +2851,7 @@ public final class OrbService {
             case RUNE_ATTACH, RUNE_DETACH -> MutationResult.rune(model, local.instance());
             case TRANSCENDENCE -> MutationResult.transcendence(
                 model, local.instance(), Objects.requireNonNull(local.transitionName()));
-            case ENHANCE_BOOST, SIGIL_ATTACH, SIGIL_DETACH, PET_REVIVE -> throw new LocalMutationRejectedException();
+            case ENHANCE_BOOST, SIGIL_ATTACH, SIGIL_DETACH, PET_REVIVE, NEXUS_FUSION -> throw new LocalMutationRejectedException();
         };
     }
 

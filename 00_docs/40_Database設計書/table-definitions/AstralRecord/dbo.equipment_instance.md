@@ -34,6 +34,7 @@ YAMLマスタは保存せず、`item_id` を参照キーとして個体の動的
 | `durability_max`                  | `INT`              |    |         |        | 耐久上限（YAMLで durability.max がある場合のみ保持）    |
 | `durability_value`                | `INT`              |    |         |        | 現在耐久値（耐久管理対象のときのみ保持）                    |
 | `is_protected`                    | `BIT`              |    |    ○    |  `0`   | 装備個体の保護状態                              |
+| `nexus_origins_json` | `NVARCHAR(100)` | | | | ネクサスの聖典の起源ID配列。通常装備は NULL |
 | `created_at`                      | `DATETIME2(3)`     |    |    ○    |        | レコード作成日時                                |
 | `updated_at`                      | `DATETIME2(3)`     |    |    ○    |        | レコード最終更新日時                              |
 | `created_by`                      | `UNIQUEIDENTIFIER` |    |    ○    |        | 作成者の UUID                               |

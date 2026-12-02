@@ -1439,6 +1439,14 @@ public class ItemStackFactory {
             var eq = model.getEquipment();
 
             appendInstanceStatLore(lore, eq, instance);
+            if (!instance.getNexusOrigins().isEmpty()) {
+                String origins = instance.getNexusOrigins().stream()
+                    .map(io.github.maaasu.astralRecord.feature.item.model.NexusScripture::originName)
+                    .collect(java.util.stream.Collectors.joining("、"));
+                lore.add(formatTooltipRow("起源", ColorCodeUtil.WHITE + origins));
+                lore.add(formatTooltipRow("登録枠", ColorCodeUtil.WHITE
+                    + instance.getNexusRegisteredBooks().size() + "/" + instance.getNexusOrigins().size()));
+            }
 
             appendEquipmentRequirements(lore, eq);
             if (instance.getDurabilityMax() > 0) {

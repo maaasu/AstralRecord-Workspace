@@ -43,6 +43,7 @@ import io.github.maaasu.astralRecord.feature.item.model.ItemOrbEnchantOperation
 import io.github.maaasu.astralRecord.feature.item.model.ItemOrbRankMode
 import io.github.maaasu.astralRecord.feature.item.model.ItemRune
 import io.github.maaasu.astralRecord.feature.item.model.ItemSummary
+import io.github.maaasu.astralRecord.feature.item.model.NexusRegisteredBook
 import io.github.maaasu.astralRecord.feature.item.model.ItemSigil
 import io.github.maaasu.astralRecord.feature.item.model.ItemSigilModifier
 import io.github.maaasu.astralRecord.feature.item.model.EnchantEntry
@@ -839,7 +840,7 @@ class ItemRepository {
         return parseEquipmentInstance(obj)
     }
 
-    private fun parseEquipmentInstance(obj: JsonObject): EquipmentInstance {
+    internal fun parseEquipmentInstance(obj: JsonObject): EquipmentInstance {
         return EquipmentInstance(
             equipmentInstanceId = obj.get("equipmentInstanceId").asString,
             accountId = obj.get("accountId").asString,
@@ -855,6 +856,11 @@ class ItemRepository {
             enchants = parseEnchants(parseArrayOrNull(obj, "enchants")),
             runes = parseRunes(parseArrayOrNull(obj, "runes")),
             isProtected = obj.get("isProtected")?.takeUnless { it.isJsonNull }?.asBoolean ?: false,
+            nexusOrigins = parseStringList(parseArrayOrNull(obj, "nexusOrigins")),
+            nexusRegisteredBooks = parseArrayOrNull(obj, "nexusRegisteredBooks")?.map { entry ->
+                val book = entry.asJsonObject
+                NexusRegisteredBook(book.get("equipmentInstanceId").asString, book.get("itemId").asString)
+            }.orEmpty(),
         )
     }
 

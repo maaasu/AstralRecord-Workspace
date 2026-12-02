@@ -2132,6 +2132,20 @@
       "custom_model_data": 233008,
       "java_virtual_trident": false,
       "render_mode": "generated"
+    },
+    {
+      "id": "nexus_scripture",
+      "base_item": "minecraft:enchanted_book",
+      "custom_model_data": 220474,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
+    },
+    {
+      "id": "nexus_orb",
+      "base_item": "minecraft:player_head",
+      "custom_model_data": 240044,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
     }
   ]
 }

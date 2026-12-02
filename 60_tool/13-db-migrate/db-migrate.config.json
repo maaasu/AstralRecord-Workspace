@@ -2229,6 +2229,54 @@
           ]
         }
       ]
+    },
+    {
+      "id": "20261203_nexus_scripture",
+      "fileName": "20261203_nexus_scripture.sql",
+      "expectation": {
+        "schema": "dbo",
+        "table": "equipment_instance",
+        "primaryKey": "PK_equipment_instance",
+        "columns": [
+          { "name": "nexus_origins_json", "sqlType": "nvarchar", "maxLengthBytes": 200, "isNullable": true }
+        ],
+        "checkConstraints": [ "CK_equipment_instance_nexus_origins" ]
+      },
+      "additionalExpectations": [
+        {
+          "schema": "dbo",
+          "table": "equipment_nexus_registration",
+          "primaryKey": "PK_equipment_nexus_registration",
+          "columns": [
+            { "name": "book_instance_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "nexus_instance_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "position", "sqlType": "int", "maxLengthBytes": 4, "isNullable": false }
+          ],
+          "checkConstraints": [ "CK_equipment_nexus_registration_position", "CK_equipment_nexus_registration_distinct" ],
+          "indexes": [ "UQ_equipment_nexus_registration_position" ],
+          "indexDefinitions": [
+            { "name": "UQ_equipment_nexus_registration_position", "columns": [ "nexus_instance_id", "position" ], "isUnique": true }
+          ]
+        },
+        {
+          "schema": "dbo",
+          "table": "equipment_nexus_operation",
+          "primaryKey": "PK_equipment_nexus_operation",
+          "columns": [
+            { "name": "operation_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "account_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "equipment_instance_id", "sqlType": "uniqueidentifier", "maxLengthBytes": 16, "isNullable": false },
+            { "name": "request_hash", "sqlType": "nvarchar", "maxLengthBytes": 128, "isNullable": false },
+            { "name": "result_payload_json", "sqlType": "nvarchar", "maxLengthBytes": -1, "isNullable": false },
+            { "name": "created_at", "sqlType": "datetime2", "precision": 23, "scale": 3, "isNullable": false }
+          ],
+          "checkConstraints": [ "CK_equipment_nexus_operation_json" ],
+          "indexes": [ "IX_equipment_nexus_operation_account_created_at" ],
+          "indexDefinitions": [
+            { "name": "IX_equipment_nexus_operation_account_created_at", "columns": [ "account_id", "created_at" ], "isUnique": false }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -687,6 +687,10 @@ public class EquipmentOrbOperationRepository(
             DurabilityMax = instance.DurabilityMax,
             DurabilityValue = instance.DurabilityValue,
             IsProtected = instance.IsProtected,
+            NexusOrigins = NexusScripture.ReadOrigins(instance.NexusOriginsJson),
+            NexusRegisteredBooks = NexusScripture.IsScripture(instance.ItemId)
+                ? await EquipmentRepository.ReadNexusRegisteredBooksAsync(dbContext, instance)
+                : [],
             CreatedAt = instance.CreatedAt,
             UpdatedAt = instance.UpdatedAt,
             StatRolls = statRolls.Select(roll => new EquipmentInstanceStatRollResponse

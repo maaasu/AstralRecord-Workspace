@@ -1,0 +1,889 @@
+{
+  "credit": "Made with Blockbench",
+  "texture_size": [
+    64,
+    64
+  ],
+  "textures": {
+    "particle": "astralrecord:item/custom/nexus_scripture",
+    "surface": "astralrecord:item/custom/nexus_scripture"
+  },
+  "elements": [
+    {
+      "name": "書板・表",
+      "from": [
+        3,
+        2,
+        9.45
+      ],
+      "to": [
+        13,
+        14,
+        10.35
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          3,
+          2,
+          9.45
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            5.75,
+            6.75
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "書板・背面",
+      "from": [
+        3,
+        2,
+        5.65
+      ],
+      "to": [
+        13,
+        14,
+        6.55
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          3,
+          2,
+          5.65
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            6,
+            0,
+            11.75,
+            6.75
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "綴じた紙束",
+      "from": [
+        3.75,
+        2.65,
+        6.56
+      ],
+      "to": [
+        12.4,
+        13.35,
+        9.44
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          3.75,
+          2.65,
+          6.56
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            7.25,
+            5.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            1.75,
+            7.25,
+            3.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            0,
+            7.25,
+            5.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            0,
+            7.25,
+            5.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            0,
+            7.25,
+            5.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            0,
+            7.25,
+            5.75,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "革の背",
+      "from": [
+        2.55,
+        2.16,
+        5.62
+      ],
+      "to": [
+        4.02,
+        13.84,
+        10.38
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          2.55,
+          2.16,
+          5.62
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            6,
+            7.25,
+            8.5,
+            12.75
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            6,
+            7.25,
+            8.5,
+            12.75
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            8.75,
+            7.25,
+            10.75,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "上端留め金",
+      "from": [
+        2.4,
+        11.45,
+        5.52
+      ],
+      "to": [
+        3.67,
+        12.12,
+        10.5
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          2.4,
+          11.45,
+          5.52
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "下端留め金",
+      "from": [
+        2.4,
+        3.83,
+        5.52
+      ],
+      "to": [
+        3.67,
+        4.5,
+        10.5
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          2.4,
+          3.83,
+          5.52
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "小口側の上留め具",
+      "from": [
+        11.68,
+        10.8,
+        8.7
+      ],
+      "to": [
+        13.36,
+        11.62,
+        10.52
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          11.68,
+          10.8,
+          8.7
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "小口側の下留め具",
+      "from": [
+        11.68,
+        4.38,
+        8.7
+      ],
+      "to": [
+        13.36,
+        5.2,
+        10.52
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          11.68,
+          4.38,
+          8.7
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            11,
+            7.25,
+            13,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "交点の宝玉",
+      "from": [
+        7.58,
+        7.58,
+        10.35
+      ],
+      "to": [
+        8.42,
+        8.42,
+        10.61
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          7.58,
+          7.58,
+          10.35
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            9.75,
+            2,
+            11.75
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            0,
+            9.75,
+            2,
+            11.75
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            0,
+            9.75,
+            2,
+            11.75
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            0,
+            9.75,
+            2,
+            11.75
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            0,
+            9.75,
+            2,
+            11.75
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            0,
+            9.75,
+            2,
+            11.75
+          ],
+          "texture": "#surface"
+        }
+      }
+    },
+    {
+      "name": "しおり",
+      "from": [
+        10.08,
+        1.08,
+        8.55
+      ],
+      "to": [
+        10.88,
+        2.68,
+        8.81
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          10.08,
+          1.08,
+          8.55
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            13.25,
+            7.25,
+            15.25,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "east": {
+          "uv": [
+            13.25,
+            7.25,
+            15.25,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "south": {
+          "uv": [
+            13.25,
+            7.25,
+            15.25,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "west": {
+          "uv": [
+            13.25,
+            7.25,
+            15.25,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "up": {
+          "uv": [
+            13.25,
+            7.25,
+            15.25,
+            9.25
+          ],
+          "texture": "#surface"
+        },
+        "down": {
+          "uv": [
+            13.25,
+            7.25,
+            15.25,
+            9.25
+          ],
+          "texture": "#surface"
+        }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        -42,
+        12
+      ],
+      "translation": [
+        0,
+        1.5,
+        1
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        -42,
+        12
+      ],
+      "translation": [
+        0,
+        1.5,
+        1
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        12,
+        -22,
+        15
+      ],
+      "translation": [
+        -0.6,
+        3.15,
+        -0.3
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        12,
+        -22,
+        15
+      ],
+      "translation": [
+        -0.6,
+        3.15,
+        -0.3
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        2.5,
+        0
+      ],
+      "scale": [
+        0.55,
+        0.55,
+        0.55
+      ]
+    },
+    "gui": {
+      "rotation": [
+        10,
+        -32,
+        -12
+      ]
+    },
+    "fixed": {
+      "scale": [
+        0.87,
+        0.87,
+        0.87
+      ]
+    }
+  }
+}

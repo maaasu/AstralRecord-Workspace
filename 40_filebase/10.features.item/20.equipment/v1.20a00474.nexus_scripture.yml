@@ -1,0 +1,21 @@
+# design:
+#   motif: "複数の起源を結ぶ聖典"
+#   progression: 5
+schemaVersion: 1
+id: 20a00474
+category: equipment
+name: "&6ネクサスの聖典"
+icon: ENCHANTED_BOOK
+customModelData: 220474
+rarity: LEGENDARY
+maxStack: 1
+saleValue: 0
+lore:
+  - "&7スキルブックを登録し、装備中に登録したスキルを使用できる。"
+  - "&7所持品で右クリックすると、登録と解除ができる。"
+  - "&7ネクサスのオーブで、起源が重ならない聖典と合成できる。"
+unTradeable: false
+unSellable: true
+equipment:
+  slot: SKILLBOOK
+  stats: []

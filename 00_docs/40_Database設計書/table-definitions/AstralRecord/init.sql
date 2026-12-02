@@ -1134,6 +1134,7 @@ CREATE TABLE [dbo].[equipment_instance] (
     [durability_max]         INT                   NULL,
     [durability_value]       INT                   NULL,
     [is_protected]           BIT               NOT NULL  CONSTRAINT [DF_equipment_instance_is_protected]     DEFAULT (0),
+    [nexus_origins_json]     NVARCHAR(100)         NULL,
     [created_at]             DATETIME2(3)      NOT NULL,
     [updated_at]             DATETIME2(3)      NOT NULL,
     [created_by]             UNIQUEIDENTIFIER  NOT NULL,
@@ -1146,6 +1147,7 @@ CREATE TABLE [dbo].[equipment_instance] (
         REFERENCES [dbo].[account] ([uuid])
         ON DELETE NO ACTION
         ON UPDATE NO ACTION,
+    CONSTRAINT [CK_equipment_instance_nexus_origins] CHECK ([nexus_origins_json] IS NULL OR ISJSON([nexus_origins_json]) = 1),
     CONSTRAINT [CK_equipment_instance_enhance_level] CHECK ([enhance_level] >= 0),
     CONSTRAINT [CK_equipment_instance_rune_max_slots] CHECK ([rune_max_slots] >= 0),
     CONSTRAINT [CK_equipment_instance_transcendence_rank] CHECK ([transcendence_rank] >= 0),
@@ -1342,6 +1344,45 @@ GO
 
 CREATE NONCLUSTERED INDEX [IX_equipment_instance_enchant_equipment_instance_id]
     ON [dbo].[equipment_instance_enchant] ([equipment_instance_id]);
+GO
+
+-- ============================================================
+-- AstralRecord\dbo.equipment_nexus_registration.md
+-- ============================================================
+
+CREATE TABLE [dbo].[equipment_nexus_registration] (
+    [book_instance_id] UNIQUEIDENTIFIER NOT NULL,
+    [nexus_instance_id] UNIQUEIDENTIFIER NOT NULL,
+    [position] INT NOT NULL,
+    CONSTRAINT [PK_equipment_nexus_registration] PRIMARY KEY CLUSTERED ([book_instance_id]),
+    CONSTRAINT [UQ_equipment_nexus_registration_position] UNIQUE ([nexus_instance_id], [position]),
+    CONSTRAINT [FK_equipment_nexus_registration_book] FOREIGN KEY ([book_instance_id])
+        REFERENCES [dbo].[equipment_instance] ([equipment_instance_id]),
+    CONSTRAINT [FK_equipment_nexus_registration_nexus] FOREIGN KEY ([nexus_instance_id])
+        REFERENCES [dbo].[equipment_instance] ([equipment_instance_id]),
+    CONSTRAINT [CK_equipment_nexus_registration_position] CHECK ([position] BETWEEN 0 AND 2),
+    CONSTRAINT [CK_equipment_nexus_registration_distinct] CHECK ([book_instance_id] <> [nexus_instance_id])
+);
+GO
+
+-- ============================================================
+-- AstralRecord\dbo.equipment_nexus_operation.md
+-- ============================================================
+
+CREATE TABLE [dbo].[equipment_nexus_operation] (
+    [operation_id] UNIQUEIDENTIFIER NOT NULL,
+    [account_id] UNIQUEIDENTIFIER NOT NULL,
+    [equipment_instance_id] UNIQUEIDENTIFIER NOT NULL,
+    [request_hash] NVARCHAR(64) NOT NULL,
+    [result_payload_json] NVARCHAR(MAX) NOT NULL,
+    [created_at] DATETIME2(3) NOT NULL,
+    CONSTRAINT [PK_equipment_nexus_operation] PRIMARY KEY CLUSTERED ([operation_id]),
+    CONSTRAINT [CK_equipment_nexus_operation_json] CHECK (ISJSON([result_payload_json]) = 1)
+);
+GO
+
+CREATE NONCLUSTERED INDEX [IX_equipment_nexus_operation_account_created_at]
+    ON [dbo].[equipment_nexus_operation] ([account_id], [created_at]);
 GO
 
 -- ============================================================

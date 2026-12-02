@@ -16,7 +16,11 @@ public class EquipmentInstanceResponse
     public IReadOnlyList<EquipmentInstanceStatRollResponse> StatRolls { get; init; } = [];
     public IReadOnlyList<EquipmentInstanceEnchantResponse> Enchants { get; init; } = [];
     public IReadOnlyList<EquipmentInstanceRuneResponse> Runes { get; init; } = [];
+    public IReadOnlyList<string> NexusOrigins { get; init; } = [];
+    public IReadOnlyList<EquipmentNexusRegisteredBookResponse> NexusRegisteredBooks { get; init; } = [];
 }
+
+public sealed record EquipmentNexusRegisteredBookResponse(Guid EquipmentInstanceId, string ItemId);
 
 public class EquipmentInstanceStatRollResponse
 {
