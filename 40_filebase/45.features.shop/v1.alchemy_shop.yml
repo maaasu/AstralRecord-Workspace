@@ -113,3 +113,16 @@ items:
           ref: item:10a00009
         category: material
         amount: 2
+  - id: nexus_orb_from_scripture
+    itemId:
+      ref: item:40a00044
+    category: orb
+    amount: 1
+    page: 1
+    slot: 21
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00474
+        category: equipment
+        amount: 1

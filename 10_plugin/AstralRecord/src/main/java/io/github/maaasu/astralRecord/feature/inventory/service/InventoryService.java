@@ -48,6 +48,7 @@ import io.github.maaasu.astralRecord.feature.pet.view.PetItemView;
 import io.github.maaasu.astralRecord.feature.player.GameModeChangeGuard;
 import io.github.maaasu.astralRecord.feature.player.AccountModeGuard;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
+import io.github.maaasu.astralRecord.feature.item.model.NexusScripture;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.shared.gui.playerinventory.PlayerInventoryOverlaySupport;
 import io.github.maaasu.astralRecord.shared.gui.sound.GuiSound;
@@ -766,6 +767,70 @@ public class InventoryService {
         @NotNull java.util.function.Supplier<InventorySaveCoordinator.CriticalMutation<T>> mutation
     ) {
         return saveCoordinator.executeCriticalMutation(accountId, mutation);
+    }
+
+    /** モンスター討伐またはテスト用の起源付き個体を、所持品と同じ保存処理で確定します。 */
+    public @NotNull CompletableFuture<Boolean> grantNexusScripture(
+        @NotNull AstPlayer player, @NotNull String origin
+    ) {
+        UUID accountId = player.getAccount().getUuid();
+        return grantNexusScripture(accountId, origin, 5).thenApply(granted -> {
+            AstralRecord plugin = AstralRecord.getInstance();
+            if (granted && plugin != null && plugin.isEnabled()) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (AstPlayerCache.get(player.getBukkit()) == player && accountId.equals(player.getAccount().getUuid())) {
+                        requestManagedInventoryUiRefresh(player, true);
+                    }
+                });
+            }
+            return granted;
+        });
+    }
+
+    private @NotNull CompletableFuture<Boolean> grantNexusScripture(
+        UUID accountId, String origin, int retries
+    ) {
+        ItemModel model = itemService.findLoadedById(NexusScripture.ITEM_ID);
+        if (model == null) return CompletableFuture.completedFuture(false);
+        CompletableFuture<Boolean> save = executeCriticalPlayerMutation(accountId, () -> {
+            PlayerInventoryState state = getState(accountId);
+            if (state == null) {
+                return new InventorySaveCoordinator.CriticalMutation<>(false, () -> {});
+            }
+            synchronized (state) {
+                InventoryModel bag = ensureInventory(state, InventoryType.BAG);
+                EquipmentInstance scripture = itemService.createLocalEquipmentInstance(model, accountId, 0, List.of(), origin);
+                if (scripture == null) return new InventorySaveCoordinator.CriticalMutation<>(false, () -> {});
+                UUID instanceId = UUID.fromString(scripture.getEquipmentInstanceId());
+                Runnable rollback = () -> {
+                    state.discardUnavailableEquipmentInstances(Set.of(instanceId));
+                    itemService.evictEquipmentInstanceFromCache(instanceId.toString());
+                };
+                try {
+                    appendEquipmentToBagWithOverflow(state, bag, instanceId, model.getId());
+                } catch (RuntimeException | Error failure) {
+                    rollback.run();
+                    throw failure;
+                }
+                return new InventorySaveCoordinator.CriticalMutation<>(true, rollback);
+            }
+        });
+        return save.exceptionallyCompose(error -> {
+            Throwable cause = error instanceof java.util.concurrent.CompletionException ? error.getCause() : error;
+            AstralRecord plugin = AstralRecord.getInstance();
+            if (!(cause instanceof InventorySaveCoordinator.ExternalOperationPendingException)
+                || retries == 0 || plugin == null || !plugin.isEnabled()) {
+                return CompletableFuture.failedFuture(error);
+            }
+            CompletableFuture<Boolean> retry = new CompletableFuture<>();
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                grantNexusScripture(accountId, origin, retries - 1).whenComplete((granted, failure) -> {
+                    if (failure == null) retry.complete(granted);
+                    else retry.completeExceptionally(failure);
+                });
+            }, 20L);
+            return retry;
+        });
     }
 
     /**
@@ -1866,6 +1931,20 @@ public class InventoryService {
             );
         }
     }
+
+    /** 容量内で予約したスキルブック返却枠をAPIへ渡します。 */
+    public @Nullable NexusReturnSlot reserveNexusReturnSlot(@NotNull AstPlayer owner, @NotNull ItemModel model) {
+        PreparedInstanceSlotReservation reservation = reserveBagSlotForPreparedInstance(owner, model).reservation();
+        if (reservation == null) return null;
+        PendingBagSlotReservation slot = findPendingBagSlotReservation(reservation);
+        if (slot == null) {
+            releasePreparedInstanceReservation(reservation);
+            return null;
+        }
+        return new NexusReturnSlot(reservation, slot.inventoryId(), slot.slotIndex());
+    }
+
+    public record NexusReturnSlot(PreparedInstanceSlotReservation reservation, UUID inventoryId, int slotIndex) {}
 
     /**
      * 予約済み BAG slot へ生成済みの装備個体を確定追加し、表示を更新します。
@@ -5228,6 +5307,7 @@ public class InventoryService {
                 }
                 EquipmentInstance instance = itemService.findLoadedEquipmentInstanceById(instanceId.toString());
                 if (instance != null && !instance.isProtected()
+                    && instance.getNexusRegisteredBooks().isEmpty()
                     && accountId.toString().equalsIgnoreCase(instance.getAccountId())
                     && itemId.equalsIgnoreCase(instance.getItemId())) {
                     candidates.add(instanceId);
@@ -6126,7 +6206,7 @@ public class InventoryService {
             return false;
         }
         EquipmentInstance instance = itemService.findLoadedEquipmentInstanceById(equipmentInstanceId);
-        return instance == null || instance.isProtected();
+        return instance == null || instance.isProtected() || !instance.getNexusRegisteredBooks().isEmpty();
     }
 
     /**
@@ -8171,7 +8251,43 @@ public class InventoryService {
             || !EquipmentRequirementService.check(astPlayer, model.getEquipment()).allowed()) {
             return List.of();
         }
-        return model.getEquipment().getUsableSkills();
+        if (!NexusScripture.ITEM_ID.equals(model.getId())) {
+            return model.getEquipment().getUsableSkills();
+        }
+        Set<String> skills = new LinkedHashSet<>();
+        for (var book : instance.getNexusRegisteredBooks()) {
+            ItemModel registered = itemService.findLoadedById(book.getItemId());
+            if (registered != null && registered.getEquipment() != null
+                && registered.getEquipment().getSlot() == ItemEquipmentSlot.SKILLBOOK
+                && EquipmentRequirementService.check(astPlayer, registered.getEquipment()).allowed()) {
+                skills.addAll(registered.getEquipment().getUsableSkills());
+            }
+        }
+        return List.copyOf(skills);
+    }
+
+    /** 装備交換や保管を経由せず編集画面から選べる、通常所持品のスキルブック一覧です。 */
+    public @NotNull List<EquipmentInstance> getInventorySkillbooks(@NotNull UUID accountId) {
+        PlayerInventoryState state = getState(accountId);
+        if (state == null) return List.of();
+        synchronized (state) {
+            List<EquipmentInstance> result = new ArrayList<>();
+            for (InventoryType type : List.of(InventoryType.BAG, InventoryType.HOTBAR)) {
+                InventoryModel inventory = state.findInventory(DEFAULT_PROFILE, type);
+                if (inventory == null || inventory.isDeleted() || !inventory.isEnabled()) continue;
+                for (InventoryEntryModel entry : state.snapshotEntries(inventory.getInventoryId())) {
+                    if (entry.isDeleted() || entry.getInstanceId() == null) continue;
+                    EquipmentInstance instance = itemService.findLoadedEquipmentInstanceById(entry.getInstanceId().toString());
+                    ItemModel item = instance == null ? null : itemService.findLoadedById(instance.getItemId());
+                    if (item != null && item.getEquipment() != null
+                        && item.getEquipment().getSlot() == ItemEquipmentSlot.SKILLBOOK
+                        && accountId.toString().equalsIgnoreCase(instance.getAccountId())) {
+                        result.add(instance);
+                    }
+                }
+            }
+            return List.copyOf(result);
+        }
     }
 
     /**
@@ -8683,20 +8799,27 @@ public class InventoryService {
             }
 
             InventoryModel bag = ensureInventory(state, InventoryType.BAG);
-            List<InventoryEntryModel> entries = new ArrayList<>(state.snapshotEntries(bag.getInventoryId()));
-            Set<Integer> occupiedSlots = collectUsedSlots(state, bag);
-            Integer slot = findNextFreeSlot(bag, occupiedSlots);
-            if (slot == null) {
-                entries.stream().filter(entry -> !entry.isDeleted()).map(InventoryEntryModel::getSlotIndex)
-                    .filter(Objects::nonNull).forEach(occupiedSlots::add);
-                slot = findNextBagOverflowSlot(occupiedSlots, inventoryCapacity(bag));
-            }
-            entries.add(newEntry(bag.getInventoryId(), slot, ItemCategory.EQUIPMENT.name(), instance.getItemId(),
-                InventoryInstanceType.EQUIPMENT.getCode(), instanceId, 1L, null, accountId));
-            state.replaceEntries(bag.getInventoryId(), entries);
+            appendEquipmentToBagWithOverflow(state, bag, instanceId, instance.getItemId());
         }
         saveNow(accountId);
         return InventoryType.BAG;
+    }
+
+    /** BAGの空きがなければ、受取済みの個体を容量外へ保持します。state lock 内で呼び出します。 */
+    private void appendEquipmentToBagWithOverflow(
+        PlayerInventoryState state, InventoryModel bag, UUID instanceId, String itemId
+    ) {
+        List<InventoryEntryModel> entries = new ArrayList<>(state.snapshotEntries(bag.getInventoryId()));
+        Set<Integer> occupiedSlots = collectUsedSlots(state, bag);
+        Integer slot = findNextFreeSlot(bag, occupiedSlots);
+        if (slot == null) {
+            entries.stream().filter(entry -> !entry.isDeleted()).map(InventoryEntryModel::getSlotIndex)
+                .filter(Objects::nonNull).forEach(occupiedSlots::add);
+            slot = findNextBagOverflowSlot(occupiedSlots, inventoryCapacity(bag));
+        }
+        entries.add(newEntry(bag.getInventoryId(), slot, ItemCategory.EQUIPMENT.name(), itemId,
+            InventoryInstanceType.EQUIPMENT.getCode(), instanceId, 1L, null, state.getAccountId()));
+        state.replaceEntries(bag.getInventoryId(), entries);
     }
 
     /**

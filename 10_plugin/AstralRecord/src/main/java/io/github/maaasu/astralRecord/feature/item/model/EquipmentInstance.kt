@@ -34,10 +34,15 @@ data class EquipmentInstance @JvmOverloads constructor(
     val runes: List<EquipmentRune> = emptyList(),
     /** 所有者が廃棄・売却・移管を制限しているか。既存個体の初期値は false。 */
     val isProtected: Boolean = false,
+    val nexusOrigins: List<String> = emptyList(),
+    val nexusRegisteredBooks: List<NexusRegisteredBook> = emptyList(),
 ) {
     /** 他の装備状態を保持して保護設定だけ変更した個体を返します。 */
     fun withProtection(protectedItem: Boolean): EquipmentInstance = copy(isProtected = protectedItem)
 }
+
+/** 聖典に保管された通常スキルブックの個体とマスターです。 */
+data class NexusRegisteredBook(val equipmentInstanceId: String, val itemId: String)
 
 /**
  * 装備インスタンスのステータスロール。

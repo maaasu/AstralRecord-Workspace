@@ -236,6 +236,9 @@ final class PlayerStateSnapshot {
             object.addProperty("equipmentInstanceId", instance.getEquipmentInstanceId());
             object.addProperty("isNew", isNew);
             object.addProperty("itemId", isNew ? instance.getItemId() : null);
+            if (isNew && !instance.getNexusOrigins().isEmpty()) {
+                object.addProperty("nexusOrigin", instance.getNexusOrigins().getFirst());
+            }
             object.addProperty("expectedUpdatedAt", isNew ? null : instance.getUpdatedAt());
             object.addProperty("enhanceLevel", instance.getEnhanceLevel());
             object.addProperty("runeMaxSlots", instance.getRuneMaxSlots());

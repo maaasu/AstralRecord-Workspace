@@ -588,6 +588,17 @@ public class ItemService {
         @NotNull ItemModel model, @NotNull UUID accountId, int enhanceLevel,
         @NotNull List<PresetEquipmentEnchant> enchants
     ) {
+        return createLocalEquipmentInstance(model, accountId, enhanceLevel, enchants, null);
+    }
+
+    public @Nullable EquipmentInstance createLocalEquipmentInstance(
+        @NotNull ItemModel model, @NotNull UUID accountId, int enhanceLevel,
+        @NotNull List<PresetEquipmentEnchant> enchants, @Nullable String nexusOrigin
+    ) {
+        boolean scripture = io.github.maaasu.astralRecord.feature.item.model.NexusScripture.ITEM_ID.equals(model.getId());
+        if (scripture != (nexusOrigin != null)) {
+            return null;
+        }
         try {
             var equipment = model.getEquipment();
             if (!supportsInitialEquipmentEnhancement(model, enhanceLevel)
@@ -638,6 +649,9 @@ public class ItemService {
                 now,
                 List.copyOf(statRolls),
                 List.copyOf(attachments),
+                List.of(),
+                false,
+                nexusOrigin == null ? List.of() : List.of(nexusOrigin),
                 List.of()
             );
             if (enhanceLevel > 0) {
@@ -757,6 +771,13 @@ public class ItemService {
             loadedEquipmentInstances.put(key, instance);
             markEquipmentStateDirty(key, instance);
             return instance;
+        }
+    }
+
+    /** APIの聖典操作で確定済みの個体を、保存対象を追加せずキャッシュに反映します。 */
+    public void applyCommittedNexusScripture(@NotNull EquipmentInstance instance) {
+        synchronized (equipmentStateMutex) {
+            loadedEquipmentInstances.put(normalize(instance.getEquipmentInstanceId()), instance);
         }
     }
 
@@ -959,7 +980,9 @@ public class ItemService {
             loaded.getStatRolls(),
             loaded.getEnchants(),
             loaded.getRunes(),
-            loaded.isProtected()
+            loaded.isProtected(),
+            loaded.getNexusOrigins(),
+            loaded.getNexusRegisteredBooks()
         );
         loadedEquipmentInstances.put(key, merged);
         long revision = ++durabilityRevision;
@@ -1229,7 +1252,8 @@ public class ItemService {
             current.getEquipmentInstanceId(), current.getAccountId(), current.getItemId(),
             current.getEnhanceLevel(), current.getRuneMaxSlots(), current.getTranscendenceRank(),
             current.getDurabilityMax(), current.getDurabilityValue(), current.getCreatedAt(), updatedAt,
-            current.getStatRolls(), current.getEnchants(), current.getRunes(), current.isProtected()
+            current.getStatRolls(), current.getEnchants(), current.getRunes(), current.isProtected(),
+            current.getNexusOrigins(), current.getNexusRegisteredBooks()
         );
     }
 
