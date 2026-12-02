@@ -1,0 +1,72 @@
+# design:
+#   motif: "アルネリア / 討伐依頼と武器の仕立て"
+#   progression: 3
+schemaVersion: 3
+id: beginner_weapon_crafting
+category: beginner
+displayOrder: 50
+title: "討伐依頼を進めて、武器を仕立てよう"
+iconMaterial: ANVIL
+summary: "&7ノクス武器を仕立て、アルネリアの討伐依頼を達成する。"
+steps:
+  - id: accept_arneria_hunt
+    text: "&fアルネリアの討伐依頼を受ける"
+    details:
+      - "&7星影の街ノクスで村長マルクスに話しかけ、&eアルネリアの討伐依頼&7を選ぶ。"
+      - "&7対象の敵を倒した数は、依頼を受けてから数える。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: village_elder
+      description: "&dクリックで村長マルクスの場所を表示する。"
+    condition:
+      type: QUEST_ACCEPTED
+      targetId: arneria_orb_hunt
+  - id: obtain_crafted_weapon
+    text: "&fノクス武器を仕立てる"
+    details:
+      - "&7星影の街ノクスで、錬金術師リゼットの「植物調合」で&e{item:10a00018}&7と&e{item:10a00014}&7を1個ずつ手に入れる。"
+      - "&7星映石1個の材料は、&e{item:10a00017}&7と&e{item:10a00012}&7各1個、&e{item:10a00010}&72個。"
+      - "&7月影石1個の材料は、&e{item:10a00016}&7と&e{item:10a00013}&7各1個、&e{item:10a00010}&72個。"
+      - "&7街の草花はノクスクワで、採掘エリアの洞窟の石ころはノクスツルハシで集める。"
+      - "&7道具は星影の街ノクスの雑貨商ミナの店で購入できる。"
+      - "&7武器職人ショップで星映石と月影石を1個ずつ使い、&e{item:20a00002}&7など好きな系統の武器1本に交換する。"
+      - "&7ノクス武器かストーンモス武器を持っているか装備していれば達成済みになる。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: weapon_craftsman
+      description: "&dクリックで武器職人の場所を表示する。"
+    condition:
+      type: SHOP_PURCHASED
+      targetIds:
+        - 20a00002
+        - 20a00003
+        - 20a00004
+        - 20a00466
+        - 20a00467
+        - 20a00468
+        - 20a00469
+        - 20a00470
+        - 20a00471
+        - 20a00472
+        - 20a00473
+  - id: report_arneria_hunt
+    text: "&fアルネリアの討伐依頼を報告する"
+    details:
+      - "&7街の初期スポーン地点でしゃがみ、&eアルネリア始まりの島&7を選ぶ。"
+      - "&7受注後、アルネリア草原で&eウォール・アーチャー&7と&eクレイ・センチネル&7を各45体倒す。"
+      - "&7アルネリア沿岸で&eアルネリア・モスシェル&7を30体倒す。"
+      - "&7草原の2種から落ちる&e{item:10a00415}&7と&e{item:10a00418}&7を各6個集めておくと、武器の交換に使える。"
+      - "&7ストーンモス武器はプレイヤーLv.4から装備できる。"
+      - "&7Lv.4に達したら、武器職人で対応するノクス武器1本と素材を使って交換する。"
+      - "&7交換は任意。必要Lvに達するまでは、ノクス武器で討伐を続ける。"
+      - "&7交換した武器を装備して、残りの討伐に挑める。"
+      - "&7討伐を終えたらメインメニューの「帰還」で星影の街ノクスへ戻る。"
+      - "&7村長マルクスに報告し、4種類のオーブを各4個受け取る。"
+      - "&7報酬の&e{item:40a00003}&7は装備の強化に、&e{item:40a00011}&7は武器の修理に使える。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: village_elder
+      description: "&dクリックで村長マルクスの場所を表示する。"
+    condition:
+      type: QUEST_COMPLETED
+      targetId: arneria_orb_hunt
