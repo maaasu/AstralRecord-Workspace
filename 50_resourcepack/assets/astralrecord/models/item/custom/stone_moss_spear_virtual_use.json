@@ -1,0 +1,39 @@
+{
+  "parent": "astralrecord:item/custom/stone_moss_spear",
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        -51.07312,
+        -9.58475,
+        27.1517
+      ],
+      "translation": [
+        1.996135,
+        0.750924,
+        -4.713729
+      ],
+      "scale": [
+        0.335735,
+        0.335735,
+        0.335735
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        128.92688,
+        9.58475,
+        152.8483
+      ],
+      "translation": [
+        1.996135,
+        0.750924,
+        -4.713729
+      ],
+      "scale": [
+        0.335735,
+        0.335735,
+        0.335735
+      ]
+    }
+  }
+}

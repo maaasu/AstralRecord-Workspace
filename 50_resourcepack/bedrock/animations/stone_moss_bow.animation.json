@@ -1,0 +1,154 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.astralrecord.stone_moss_bow.first_person": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            58.59553,
+            -26.65494,
+            174.8482
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 0.972
+        },
+        "arrow": {
+          "scale": "variable.stone_moss_bow_draw > 0.0 ? 1.0 : 0.0"
+        }
+      }
+    },
+    "animation.astralrecord.stone_moss_bow.third_person": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            78,
+            -9,
+            5
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 1.25
+        },
+        "arrow": {
+          "scale": "variable.stone_moss_bow_draw > 0.0 ? 1.0 : 0.0"
+        }
+      }
+    },
+    "animation.astralrecord.stone_moss_bow.first_person_off": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            -165.498174,
+            36.907334,
+            -149.587054
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 0.972
+        },
+        "arrow": {
+          "scale": 0
+        }
+      }
+    },
+    "animation.astralrecord.stone_moss_bow.attack": {
+      "loop": true,
+      "animation_length": 0.3,
+      "anim_time_update": "variable.stone_moss_bow_swing * 0.3",
+      "bones": {
+        "weapon": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.05": [
+              -6,
+              2,
+              -4
+            ],
+            "0.15": [
+              5,
+              -3,
+              6
+            ],
+            "0.2": [
+              1,
+              0,
+              2
+            ],
+            "0.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.astralrecord.stone_moss_bow.draw": {
+      "loop": true,
+      "bones": {
+        "arrow": {
+          "position": [
+            "(-3.72 * variable.stone_moss_bow_draw)",
+            0,
+            0
+          ]
+        },
+        "limb_upper": {
+          "rotation": [
+            0,
+            0,
+            "-8.5 * variable.stone_moss_bow_draw"
+          ]
+        },
+        "cord_upper": {
+          "rotation": [
+            0,
+            0,
+            "temp.t = 8.5 * variable.stone_moss_bow_draw; temp.s = math.sin(temp.t); temp.c = math.cos(temp.t); temp.x = 3.02 + 3.72 * variable.stone_moss_bow_draw - 3.02 * temp.c - 6.32 * temp.s; temp.y = 0.76 - 3.02 * temp.s + 6.32 * temp.c; return (temp.t + math.atan(temp.x / temp.y));"
+          ],
+          "scale": [
+            1,
+            "temp.t = 8.5 * variable.stone_moss_bow_draw; temp.s = math.sin(temp.t); temp.c = math.cos(temp.t); temp.x = 3.02 + 3.72 * variable.stone_moss_bow_draw - 3.02 * temp.c - 6.32 * temp.s; temp.y = 0.76 - 3.02 * temp.s + 6.32 * temp.c; return math.sqrt(temp.x * temp.x + temp.y * temp.y) / 7.08;",
+            1
+          ]
+        },
+        "limb_lower": {
+          "rotation": [
+            0,
+            0,
+            "8.5 * variable.stone_moss_bow_draw"
+          ]
+        },
+        "cord_lower": {
+          "rotation": [
+            0,
+            0,
+            "temp.t = 8.5 * variable.stone_moss_bow_draw; temp.s = math.sin(temp.t); temp.c = math.cos(temp.t); temp.x = 3.02 + 3.72 * variable.stone_moss_bow_draw - 3.02 * temp.c - 6.32 * temp.s; temp.y = 1.96 - 3.02 * temp.s + 6.32 * temp.c; return -(temp.t + math.atan(temp.x / temp.y));"
+          ],
+          "scale": [
+            1,
+            "temp.t = 8.5 * variable.stone_moss_bow_draw; temp.s = math.sin(temp.t); temp.c = math.cos(temp.t); temp.x = 3.02 + 3.72 * variable.stone_moss_bow_draw - 3.02 * temp.c - 6.32 * temp.s; temp.y = 1.96 - 3.02 * temp.s + 6.32 * temp.c; return math.sqrt(temp.x * temp.x + temp.y * temp.y) / 8.28;",
+            1
+          ]
+        }
+      }
+    }
+  }
+}

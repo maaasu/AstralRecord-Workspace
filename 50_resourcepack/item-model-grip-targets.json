@@ -2024,5 +2024,65 @@
     "thirdperson_lefthand": { "position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736] },
     "firstperson_righthand": { "position": [-1.0378, 0.83614, -1.09661], "up": [0.09589, 0.92898, 0.3575], "front": [0.32061, 0.31119, -0.89463] },
     "firstperson_lefthand": { "position": [1.0378, 0.83614, -1.09661], "up": [-0.09589, 0.92898, 0.3575], "front": [-0.32061, 0.31119, -0.89463] }
+  },
+  "astralrecord:stone_moss_sword": {
+    "thirdperson_righthand": {"position": [0, -2.1559, 1.5854], "up": [0, 0.9848, -0.1736]},
+    "thirdperson_lefthand": {"position": [0, -2.1559, 1.5854], "up": [0, 0.9848, -0.1736]},
+    "firstperson_righthand": {"position": [-1.01104021, -0.57846454, -1.12000846], "up": [0.01543476, 0.9541176, 0.29903406], "front": [0.77938859, 0.17586436, -0.60135277]},
+    "firstperson_lefthand": {"position": [1.01104021, -0.57846454, -1.12000846], "up": [-0.01543476, 0.9541176, 0.29903406], "front": [-0.77938859, 0.17586436, -0.60135277]}
+  },
+  "astralrecord:stone_moss_hammer": {
+    "thirdperson_righthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
+    "thirdperson_lefthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
+    "firstperson_righthand": {"position": [-0.01104, 0.77239, -1.12], "up": [0.09592, 0.92899, 0.35746], "front": [0.32068, 0.31113, -0.89463]},
+    "firstperson_lefthand": {"position": [0.01104, 0.77239, -1.12], "up": [-0.09592, 0.92899, 0.35746], "front": [-0.32068, 0.31113, -0.89463]}
+  },
+  "astralrecord:stone_moss_spear": {
+    "thirdperson_righthand": {"position": [0, -2.1559, 1.5854], "up": [0, 0.9848, -0.1736]},
+    "thirdperson_lefthand": {"position": [0, -2.1559, 1.5854], "up": [0, 0.9848, -0.1736]},
+    "firstperson_righthand": {"position": [1.95577, 0.5757, -1.12], "up": [-0.13791, 0.98103, -0.13623], "front": [0.01143, 0.13912, 0.99021]},
+    "firstperson_lefthand": {"position": [-1.95577, 0.5757, -1.12], "up": [0.13791, 0.98103, -0.13623], "front": [-0.01143, 0.13912, 0.99021]}
+  },
+  "astralrecord:stone_moss_bow": {
+    "thirdperson_righthand": {"position": [-0.9016, -2.0589, -0.3791], "up": [-0.171, 0.9853, -0.0026]},
+    "thirdperson_lefthand": {"position": [0.9016, -2.0589, -0.3791], "up": [0.171, 0.9853, -0.0026]},
+    "firstperson_righthand": {"position": [-0.47215, 2.67557, 0.16972], "up": [0.00591, 0.99478, 0.10183], "front": [0.99858, -0.00048, -0.05329]},
+    "firstperson_lefthand": {"position": [0.47215, 2.67557, 0.16972], "up": [-0.00591, 0.99478, 0.10183], "front": [0.99858, 0.00048, 0.05329]},
+    "draw": {
+      "firstperson_righthand": {"position": [0.98881, 4.90033, -2.30084], "up": [-0.03861, 0.97183, 0.23248]},
+      "firstperson_lefthand": {"position": [-0.98881, 4.90033, -2.30084], "up": [0.03861, 0.97183, 0.23248]}
+    }
+  },
+  "astralrecord:stone_moss_shortbow": {
+    "thirdperson_righthand": {"position": [-0.9016, -2.0589, -0.3791], "up": [-0.171, 0.9853, -0.0026]},
+    "thirdperson_lefthand": {"position": [0.9016, -2.0589, -0.3791], "up": [0.171, 0.9853, -0.0026]},
+    "firstperson_righthand": {"position": [-0.47215, 2.67557, 0.16972], "up": [0.00591, 0.99478, 0.10183], "front": [0.99858, -0.00048, -0.05329]},
+    "firstperson_lefthand": {"position": [0.47215, 2.67557, 0.16972], "up": [-0.00591, 0.99478, 0.10183], "front": [0.99858, 0.00048, 0.05329]},
+    "draw": {
+      "firstperson_righthand": {"position": [0.98881, 4.90033, -2.30084], "up": [-0.03861, 0.97183, 0.23248]},
+      "firstperson_lefthand": {"position": [-0.98881, 4.90033, -2.30084], "up": [0.03861, 0.97183, 0.23248]}
+    }
+  },
+  "astralrecord:stone_moss_longbow": {
+    "thirdperson_righthand": {"position": [-0.9016, -2.0589, -0.3791], "up": [-0.171, 0.9853, -0.0026]},
+    "thirdperson_lefthand": {"position": [0.9016, -2.0589, -0.3791], "up": [0.171, 0.9853, -0.0026]},
+    "firstperson_righthand": {"position": [-0.47215, 2.67557, 0.16972], "up": [0.00591, 0.99478, 0.10183], "front": [0.99858, -0.00048, -0.05329]},
+    "firstperson_lefthand": {"position": [0.47215, 2.67557, 0.16972], "up": [-0.00591, 0.99478, 0.10183], "front": [0.99858, 0.00048, 0.05329]},
+    "draw": {
+      "firstperson_righthand": {"position": [0.98881, 4.90033, -2.30084], "up": [-0.03861, 0.97183, 0.23248]},
+      "firstperson_lefthand": {"position": [-0.98881, 4.90033, -2.30084], "up": [0.03861, 0.97183, 0.23248]}
+    }
+  },
+  "astralrecord:stone_moss_wand": {
+    "thirdperson_righthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
+    "thirdperson_lefthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
+    "firstperson_righthand": {"position": [-0.01104, 0.77239, -1.12], "up": [0.09592, 0.92899, 0.35746], "front": [0.32068, 0.31113, -0.89463]},
+    "firstperson_lefthand": {"position": [0.01104, 0.77239, -1.12], "up": [-0.09592, 0.92899, 0.35746], "front": [-0.32068, 0.31113, -0.89463]}
+  },
+  "astralrecord:stone_moss_staff": {
+    "thirdperson_righthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
+    "thirdperson_lefthand": {"position": [0, -0.8328, 1.4742], "up": [0, 0.9848, -0.1736]},
+    "firstperson_righthand": {"position": [-0.01104, 0.77239, -1.12], "up": [0.09592, 0.92899, 0.35746], "front": [0.32068, 0.31113, -0.89463]},
+    "firstperson_lefthand": {"position": [0.01104, 0.77239, -1.12], "up": [-0.09592, 0.92899, 0.35746], "front": [-0.32068, 0.31113, -0.89463]}
   }
 }

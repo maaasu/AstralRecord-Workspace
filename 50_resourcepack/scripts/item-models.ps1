@@ -429,7 +429,7 @@ function Add-ItemModelEntries {
             }
         }
         $virtualUsePath = "assets/astralrecord/models/item/custom/${id}_virtual_use.json"
-        if ($item.java_virtual_trident -and $base -cne 'trident' -and
+        if ($item.java_virtual_trident -and
             (Test-Path -LiteralPath (Join-Path $root $virtualUsePath) -PathType Leaf)) {
             Add-JavaFirstPersonPose $JavaEntries $id $virtualUsePath
             $virtualModel = [ordered] @{
@@ -438,8 +438,8 @@ function Add-ItemModelEntries {
                 on_false = $rest
                 on_true = New-JavaModelReference "astralrecord:item/custom/${id}_virtual_use"
             }
-            if ($base.EndsWith('_spear', [StringComparison]::Ordinal)) {
-                # Native spear use also needs its own first-person pose.
+            if ($base -ceq 'trident' -or $base.EndsWith('_spear', [StringComparison]::Ordinal)) {
+                # A trident-backed weapon uses this same dispatch for native and action-ring use.
                 $model = $virtualModel
             }
         }
