@@ -26,6 +26,19 @@ record MorgrasRefugePlan(Set<Cell> tiles, Set<UUID> eligible) {
         Cell offset(int dx, int dz) { return new Cell(x + dx, z + dz); }
     }
 
+    /** 波の途中で離れた参加者は、同じ予告に戻っても判定に復帰しません。 */
+    MorgrasRefugePlan retainPresent(Set<UUID> present) {
+        if (present.containsAll(eligible)) return this;
+        Set<UUID> retained = new HashSet<>(eligible);
+        retained.retainAll(present);
+        return new MorgrasRefugePlan(tiles, Set.copyOf(retained));
+    }
+
+    /** 参加者に回避時間を与える表示が実際に届き、現在も島の外にいる場合だけ被弾します。 */
+    boolean hits(UUID player, Cell feet, boolean sawWarning) {
+        return sawWarning && eligible.contains(player) && !tiles.contains(feet);
+    }
+
     /** 各参加者から4近傍を最大6歩探索。通行可否は一波に各タイル一度だけ問い合わせます。 */
     static MorgrasRefugePlan select(Map<UUID, Walker> starts, Predicate<Cell> walkable,
                                     Set<Cell> previous, int wave) {

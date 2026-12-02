@@ -94,18 +94,18 @@ final class MorgrasSporeRitual {
         // 途中参加者・復帰者は次の予告から参加する。表示中に一度離れた参加者も同様です。
         Set<UUID> present = new HashSet<>();
         for (Player player : players) present.add(player.getUniqueId());
-        ritual.exposed.retainAll(present);
+        ritual.plan = ritual.plan.retainPresent(present);
         if (tick >= ritual.impactAt) {
             if (motion != null && ritual.hideRefuge != null) motion.impactRefuge(id);
             if (!players.isEmpty()) {
                 ritual.center.getWorld().playSound(ritual.center, Sound.BLOCK_ROOTED_DIRT_BREAK, 1.2F, 0.7F);
             }
             // 発動前に床が塞がれた場合、別の島へ差し替えず、この波の被害を免除します。
-            if (!ritual.exposed.isEmpty() && ritual.plan.tiles().stream().allMatch(ritual.walkable)) {
+            if (motion != null && !ritual.plan.eligible().isEmpty() && ritual.plan.tiles().stream().allMatch(ritual.walkable)) {
                 for (Player player : players) {
                     if (active.get(id) != ritual) return;
-                    if (ritual.exposed.contains(player.getUniqueId()) && player.getWorld() == ritual.center.getWorld()
-                        && !ritual.plan.tiles().contains(cell(player.getLocation()))) hit.accept(boss, player);
+                    if (player.getWorld() == ritual.center.getWorld() && ritual.plan.hits(player.getUniqueId(),
+                        cell(player.getLocation()), motion.canSeeRefuge(id, player))) hit.accept(boss, player);
                 }
             }
             if (active.get(id) != ritual) return;
@@ -147,14 +147,13 @@ final class MorgrasSporeRitual {
             }
         }
         ritual.plan = plan;
-        ritual.exposed.clear();
         if (!plan.tiles().isEmpty()) {
             List<Location> safe = plan.tiles().stream().map(tile -> tileCenter(ritual.center, tile)).toList();
             ritual.hideRefuge = motion.showRefuge(ritual.boss.instanceId(), safe, ritual.warningTicks,
                 () -> participants.apply(ritual.boss));
-            if (ritual.hideRefuge != null) ritual.exposed.addAll(plan.eligible());
+            if (ritual.hideRefuge == null) ritual.plan = plan.retainPresent(Set.of());
         }
-        PlayerMsgId title = ritual.exposed.isEmpty() ? PlayerMsgId.P_6753 : PlayerMsgId.P_6752;
+        PlayerMsgId title = ritual.plan.eligible().isEmpty() ? PlayerMsgId.P_6753 : PlayerMsgId.P_6752;
         ritual.bar.setTitle(PlayerMsgResource.format(title.getId(), ritual.wave + 1));
     }
 
@@ -224,7 +223,6 @@ final class MorgrasSporeRitual {
         final Location center;
         final boolean previousImmunity;
         final BossBar bar;
-        final Set<UUID> exposed = new HashSet<>();
         int wave;
         long impactAt;
         long warningTicks;

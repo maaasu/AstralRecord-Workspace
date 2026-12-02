@@ -57,6 +57,20 @@ class MorgrasRefugePlanTest {
     }
 
     @Test
+    void missedOrInterruptedWarningNeverDamagesAParticipant() {
+        UUID participant = new UUID(0, 1), latecomer = new UUID(0, 2);
+        Cell floor = new Cell(0, 0), outside = new Cell(1, 0);
+        var wave = new MorgrasRefugePlan(Set.of(floor), Set.of(participant));
+        assertFalse(wave.hits(participant, outside, false));
+        assertTrue(wave.hits(participant, outside, true));
+        assertFalse(wave.hits(participant, floor, true));
+        assertFalse(wave.hits(latecomer, outside, true));
+        var resumed = wave.retainPresent(Set.of()).retainPresent(Set.of(participant));
+        assertFalse(resumed.hits(participant, outside, true));
+        assertEquals(wave.tiles(), resumed.tiles());
+    }
+
+    @Test
     void fourIslandsAreTheLimitAndExcessPlayersAreExempt() {
         Map<UUID, Walker> starts = new HashMap<>();
         for (int i = 0; i < 6; i++) starts.put(new UUID(0, i), new Walker(new Cell(i * 20, 0), 6));
