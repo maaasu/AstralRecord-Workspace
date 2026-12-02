@@ -55,6 +55,7 @@ public final class BuiltInWeaponAttackDefinitions {
                 "&l通常攻撃 &r&cソード",
                 "ソードの近接通常攻撃です。",
                 Map.<String, Object>ofEntries(
+                    Map.entry("damageRatio", 1.00D),
                     Map.entry("particle", "SWEEP_ATTACK"),
                     Map.entry("particleCount", 1),
                     Map.entry("secondaryCastParticle", "weapon_sword_dust"),
@@ -77,6 +78,7 @@ public final class BuiltInWeaponAttackDefinitions {
                 "&l通常攻撃 &r&6ハンマー",
                 "ハンマーの小範囲近接通常攻撃です。",
                 Map.<String, Object>ofEntries(
+                    Map.entry("damageRatio", 1.90D),
                     Map.entry("particle", "EXPLOSION"),
                     Map.entry("particleCount", 1),
                     Map.entry("spreadX", 0.08D),
@@ -115,7 +117,7 @@ public final class BuiltInWeaponAttackDefinitions {
                     Map.entry("maxTargets", 3),
                     Map.entry("hitCount", 3),
                     Map.entry("hitIntervalTicks", 2),
-                    Map.entry("damageComponents", List.of(Map.of("element", "NONE", "ratio", 0.34D))),
+                    Map.entry("damageComponents", List.of(Map.of("element", "NONE", "ratio", 0.43D))),
                     Map.entry("trailSteps", 7),
                     Map.entry("trailIntervalTicks", 1),
                     Map.entry("trailStepDistance", 0.65D),
@@ -130,17 +132,18 @@ public final class BuiltInWeaponAttackDefinitions {
                 List.of("builtin", "equipment", "normal_attack", "melee"),
                 SkillResourceType.ENERGY
             ),
-            bowDefinition(NORMAL_ATTACK_BOW, "&l通常攻撃 &r&2ボウ", 15.75D, 12, 4, 1.15D, 1.35D, 0.7D, null),
-            bowDefinition(NORMAL_ATTACK_SHORTBOW, "&l通常攻撃 &r&aショートボウ", 10.5D, 8, 2, 1.5D, 1.8D, 0.48D, null),
-            bowDefinition(NORMAL_ATTACK_LONGBOW, "&l通常攻撃 &r&3ロングボウ", 23.1D, 18, 7, 0.75D, 1.0D, 1.0D, "weapon_long_bow_dust"),
-            magicDefinition(NORMAL_ATTACK_WAND, "&l通常攻撃 &r&eワンド", "HORN_CORAL_BLOCK", 0.28D, 18.0D, 1.45D, "weapon_wand_dust"),
-            magicDefinition(NORMAL_ATTACK_MAGIC, "&l通常攻撃 &r&dスタッフ", "TUBE_CORAL_BLOCK", 0.4D, 12.0D, 1.3D, "weapon_staff_dust")
+            bowDefinition(NORMAL_ATTACK_BOW, "&l通常攻撃 &r&2ボウ", 1.20D, 15.75D, 12, 4, 1.15D, 1.35D, 0.7D, null),
+            bowDefinition(NORMAL_ATTACK_SHORTBOW, "&l通常攻撃 &r&aショートボウ", 0.70D, 10.5D, 8, 2, 1.5D, 1.8D, 0.48D, null),
+            bowDefinition(NORMAL_ATTACK_LONGBOW, "&l通常攻撃 &r&3ロングボウ", 1.80D, 23.1D, 18, 7, 0.75D, 1.0D, 1.0D, "weapon_long_bow_dust"),
+            magicDefinition(NORMAL_ATTACK_WAND, "&l通常攻撃 &r&eワンド", 0.90D, "HORN_CORAL_BLOCK", 0.28D, 18.0D, 1.45D, "weapon_wand_dust"),
+            magicDefinition(NORMAL_ATTACK_MAGIC, "&l通常攻撃 &r&dスタッフ", 1.50D, "TUBE_CORAL_BLOCK", 0.4D, 12.0D, 1.3D, "weapon_staff_dust")
         );
     }
 
     private static @NotNull SkillDefinition bowDefinition(
         @NotNull String id,
         @NotNull String name,
+        double damageRatio,
         double range,
         int castParticleCount,
         int trailParticleCount,
@@ -150,6 +153,7 @@ public final class BuiltInWeaponAttackDefinitions {
         String secondaryTrailParticle
     ) {
         Map<String, Object> params = new java.util.LinkedHashMap<>();
+        params.put("damageRatio", damageRatio);
         params.put("particle", "CRIT");
         params.put("particleCount", castParticleCount);
         params.put("spreadX", 0.18D);
@@ -192,6 +196,7 @@ public final class BuiltInWeaponAttackDefinitions {
     private static @NotNull SkillDefinition magicDefinition(
         @NotNull String id,
         @NotNull String name,
+        double damageRatio,
         @NotNull String displayMaterial,
         double displayScale,
         double displaySpinDegrees,
@@ -203,6 +208,7 @@ public final class BuiltInWeaponAttackDefinitions {
             name,
             "回転する魔法弾表示を伴う魔法通常攻撃です。",
             Map.<String, Object>ofEntries(
+                Map.entry("damageRatio", damageRatio),
                 Map.entry("particle", "ENCHANT"),
                 Map.entry("particleCount", 7),
                 Map.entry("spreadX", 0.06D),
