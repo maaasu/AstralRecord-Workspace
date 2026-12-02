@@ -1,0 +1,21 @@
+# design:
+#   motif: "異なる聖典の起源を結ぶオーブ"
+#   progression: 5
+schemaVersion: 1
+id: 40a00044
+category: orb
+name: "&6ネクサスのオーブ"
+icon: PLAYER_HEAD
+iconTexture: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmVkYmU5NTc3ZTM1NDgwYTEyOTZiZDFjMTk3YmYxYTM1NzU3ZDBiMzVmZTUzYTZkZWI5MGM0Zjc2MjZiZDQ3YyJ9fX0=
+customModelData: 240044
+rarity: LEGENDARY
+maxStack: 64
+saleValue: 0
+lore:
+  - "&7起源が重ならないネクサスの聖典を2冊選んで合成する。"
+  - "&7合成すると起源を引き継ぎ、登録枠が増える。"
+unTradeable: false
+unSellable: true
+orb:
+  effect:
+    type: NEXUS_FUSION

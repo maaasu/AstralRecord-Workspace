@@ -1,0 +1,59 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.astralrecord.nexus_scripture.first_person": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            97,
+            -77,
+            119
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 0.5
+        }
+      }
+    },
+    "animation.astralrecord.nexus_scripture.first_person_off": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            10,
+            20,
+            -12
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 0.5
+        }
+      }
+    },
+    "animation.astralrecord.nexus_scripture.third_person": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            15,
+            "context.item_slot == 'main_hand' ? 65 : -65",
+            0
+          ],
+          "position": [
+            0,
+            24,
+            -2
+          ],
+          "scale": 0.86
+        }
+      }
+    }
+  }
+}

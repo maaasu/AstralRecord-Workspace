@@ -1,0 +1,40 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:attachable": {
+    "description": {
+      "identifier": "astralrecord:nexus_orb",
+      "materials": {
+        "default": "entity_alphatest",
+        "enchanted": "entity_alphatest_glint"
+      },
+      "textures": {
+        "default": "textures/entity/items/nexus_orb",
+        "enchanted": "textures/misc/enchanted_item_glint"
+      },
+      "geometry": {
+        "default": "geometry.astralrecord.nexus_orb"
+      },
+      "animations": {
+        "first_person": "animation.astralrecord.nexus_orb.first_person",
+        "first_person_off": "animation.astralrecord.nexus_orb.first_person_off",
+        "third_person": "animation.astralrecord.nexus_orb.third_person"
+      },
+      "scripts": {
+        "animate": [
+          {
+            "first_person": "context.is_first_person && context.item_slot == 'main_hand'"
+          },
+          {
+            "first_person_off": "context.is_first_person && context.item_slot == 'off_hand'"
+          },
+          {
+            "third_person": "!context.is_first_person"
+          }
+        ]
+      },
+      "render_controllers": [
+        "controller.render.item_default"
+      ]
+    }
+  }
+}
