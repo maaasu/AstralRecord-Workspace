@@ -21,7 +21,7 @@ Shop master data defines a named shop and the item entries shown by the plugin s
 | `items[].slot` | Integer | no | Logical sale slot. Valid range is `0` to `27`. |
 | `items[].row` | Integer | no | 1-based row in the sale area. Used with `column` when `slot` is absent. |
 | `items[].column` | Integer | no | 1-based column in the sale area. Used with `row` when `slot` is absent. |
-| `items[].priceGold` | Integer | no | Gold cost per purchase unit. Default `0`. |
+| `items[].priceGold` | Integer | no | 商品1単位のゴールド消費額。省略時は `0`。NPCの通常販売と装備職人の工賃は、設計上、正の整数を設定します。素材変換・設備加工・採集道具の素材交換・専用通貨交換は指定の交換対価に従います。 |
 | `items[].requiredItems[]` | List | no | Direct item or currency cost per purchase unit. |
 | `items[].requiredItems[].itemId` | String or `{ ref }` | yes | Required item ID. |
 | `items[].requiredItems[].category` | String | no | Required item category. Default `material`. `currency` consumes the matching CURRENCY balance. `equipment` consumes unprotected, unreserved equipment instances by item ID from BAG, HOTBAR, and (with remote access) STORAGE. |
@@ -50,7 +50,7 @@ items:
     category: equipment
     slot: 2
     page: 1
-    priceGold: 0
+    priceGold: 300
 ```
 
 ## NPC 専用両替所

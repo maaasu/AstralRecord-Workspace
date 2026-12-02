@@ -9,9 +9,9 @@ icon: warped_hanging_sign
 customModelData: 220024
 rarity: RARE
 maxStack: 1
-saleValue: 320
+saleValue: 60
 lore:
-  - "&7緑野の風を宿し、身のこなしを軽くする首飾り。"
+  - "&7苔むした墓所に伝わる首飾り。ドッジやスキルに使うENGの上限を伸ばす。"
 unTradeable: false
 unSellable: false
 equipment:
@@ -21,50 +21,44 @@ equipment:
   durability:
     max: 160
   stats:
-    - status: ATTACK
+    - status: MAX_ENERGY
       type: FLAT
-      value: 4~7
-    - status: MOVEMENT_SPEED
-      type: FLAT
-      value: 3~5
-    - status: EVASION
-      type: FLAT
-      value: 3~5
+      value: 10
   enhance:
     maxLevel: 10
     levels:
       - level: 1
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 1.0
         failAction: NONE
       - level: 2
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 1.0
         failAction: NONE
       - level: 3
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 1.0
         failAction: NONE
       - level: 4
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 1.0
         failAction: NONE
       - level: 5
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 1.0
         failAction: NONE
       - level: 6
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 0.75
       - level: 7
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 0.75
       - level: 8
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 0.75
       - level: 9
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 0.75
       - level: 10
-        statIncrease: [{ status: ATTACK, type: FLAT, value: 1 }]
+        statIncrease: [{ status: MAX_ENERGY, type: FLAT, value: 1 }]
         successRate: 0.75

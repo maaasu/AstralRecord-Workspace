@@ -36,8 +36,14 @@ nodes:
   - id: chapter_5_clear
     ref: game_flow:beginner_onboarding_chapter_5
     label: "第5章クリア"
-    note: "ノクス武器を仕立て、草原と沿岸で3種を討伐し、村長マルクスに報告した状態。ノクス武器に交換した星映石と月影石は消費済み。報告時に4種類のオーブを各4個受け取る。"
+    note: "ノクス武器を仕立て、草原と沿岸で3種を討伐し、村長マルクスに報告した状態。ノクス武器の星映石・月影石と工賃300ゴールドは消費済み。報告時に4種類のオーブを各4個受け取る。"
     x: 2600
+    y: 0
+  - id: chapter_6_clear
+    ref: game_flow:beginner_onboarding_chapter_6
+    label: "第6章クリア"
+    note: "モルグラスを倒して遺跡を初踏破し、確定の風化した遺跡貨などを報酬チェストで受け取った状態。章報酬のレリックはメールで届き、まだ受け取っていない。"
+    x: 3360
     y: 0
   - id: chapter_1_build
     ref: progression_preset:adventurer_chapter_1_clear
@@ -62,8 +68,14 @@ nodes:
 
   - id: chapter_5_build
     ref: progression_preset:adventurer_chapter_5_clear
-    note: "ノクスソードを装備し、第4章のスキル設定を引き継いだ代表例。ストーンモス武器はプレイヤーLv.4から装備できる。交換は任意。"
+    note: "ノクスソードを装備し、第4章のスキル設定を引き継いだ代表例。ストーンモス武器はプレイヤーLv.4から装備できる。工賃600ゴールドの交換は任意。"
     x: 2600
+    y: -210
+
+  - id: chapter_6_build
+    ref: progression_preset:adventurer_chapter_6_clear
+    note: "冒険者の代表例。プレイヤーLv.5、ストーンモス・ソードを装備。防具・アクセサリはまだ空欄。"
+    x: 3360
     y: -210
 
   # 初期支給・初ログインメール
@@ -125,17 +137,24 @@ nodes:
     x: 2080
     y: 210
   # 第5章の武器・討伐対象・報告報酬
-  - { id: chapter_5_nox_weapon, ref: "item:20a00002", label: "ノクス武器（例 ノクスソード）", note: "武器職人ショップで星映石と月影石を各1個使う。", x: 2340, y: 210 }
+  - { id: chapter_5_nox_weapon, ref: "item:20a00002", label: "ノクス武器（例 ノクスソード）", note: "武器職人ショップで星映石と月影石を各1個と、300ゴールドを使う。", x: 2340, y: 210 }
   - { id: chapter_5_wall_archer, ref: "mob:arneria_wall_archer", label: "ウォール・アーチャー ×45", note: "アルネリア草原。矢じりを6個集めると武器交換に使える。", x: 2600, y: 210 }
   - { id: chapter_5_clay_sentinel, ref: "mob:arneria_clay_sentinel", label: "クレイ・センチネル ×45", note: "アルネリア草原。かけらを6個集めると武器交換に使える。", x: 2840, y: 210 }
   - { id: chapter_5_moss_shell, ref: "mob:midgard_moss_shell", label: "アルネリア・モスシェル ×30", note: "アルネリア沿岸。第5章は受注後に30体討伐。", x: 3080, y: 210 }
   - { id: chapter_5_orb_rewards, role: action, icon: ENDER_PEARL, label: "討伐依頼のオーブ報酬", note: "報告時にテュール、イージス、フレイヤ、シンドリのオーブを各4個受け取る。", x: 2840, y: -210 }
+
+  # 第6章の攻略と報酬
+  - { id: chapter_6_dungeon, ref: "dungeon:middle_earth_ruins", note: "推奨プレイヤーLv.5。踏破ごとに宝物とアミュレットを参加者別で抽選する。", x: 3360, y: 210 }
+  - { id: chapter_6_boss, ref: "mob:morgras", note: "遺跡の番人。モス・メイル完成品が合計5%で出る。", x: 3600, y: 210 }
+  - { id: chapter_6_rewards, ref: "guide:beginner_moss_tomb_ruins", icon: PAPER, label: "ガイド達成報酬", note: "アース遺跡のレリックが自動メールで一度だけ届く。", x: 3600, y: 0 }
 edges:
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_2_clear, fromPort: right, toPort: left }
   - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
   - { from: chapter_3_clear, to: chapter_4_clear, fromPort: right, toPort: left }
   - { from: chapter_4_clear, to: chapter_5_clear, fromPort: right, toPort: left }
+  - { from: chapter_5_clear, to: chapter_6_clear, fromPort: right, toPort: left }
+  - { from: chapter_6_clear, to: chapter_6_build, fromPort: top, toPort: bottom }
   - { from: chapter_5_clear, to: chapter_5_build, fromPort: top, toPort: bottom }
   - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
   - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
@@ -160,8 +179,11 @@ edges:
   - { from: chapter_2_build, to: astral_edge, fromPort: right, toPort: left, label: "設定済み" }
   - { from: chapter_3_clear, to: moss_shell, fromPort: bottom, toPort: top, label: "第3章で1体" }
   - { from: chapter_4_clear, to: meditation, fromPort: bottom, toPort: top, label: "パッシブに設定" }
-  - { from: chapter_5_clear, to: chapter_5_nox_weapon, fromPort: bottom, toPort: top, label: "武器職人で交換" }
+  - { from: chapter_5_clear, to: chapter_5_nox_weapon, fromPort: bottom, toPort: top, label: "武器職人で仕立てる" }
   - { from: chapter_5_clear, to: chapter_5_wall_archer, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: chapter_5_clay_sentinel, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: chapter_5_moss_shell, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: chapter_5_orb_rewards, fromPort: right, toPort: bottom, label: "報告時に受取" }
+  - { from: chapter_6_clear, to: chapter_6_dungeon, fromPort: bottom, toPort: top }
+  - { from: chapter_6_dungeon, to: chapter_6_boss, fromPort: right, toPort: left, label: "最深部" }
+  - { from: chapter_6_clear, to: chapter_6_rewards, fromPort: right, toPort: left, label: "クリア時に自動メール" }

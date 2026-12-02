@@ -15,6 +15,20 @@ entry:
 challenge:
   deathLimit: 5
   reviveDelaySeconds: 5
+clearRewards:
+  items:
+    - itemId: item:10a00036
+      rate: 100.0
+      amount: "1"
+    - itemId: item:10a00031
+      rate: 35.0
+      amount: "1"
+    - itemId: item:10a00034
+      rate: 5.0
+      amount: "1"
+    - itemId: item:20a00024
+      rate: 20.0
+      amount: "1"
 generation:
   area:
     width: 112
