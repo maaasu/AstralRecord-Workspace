@@ -47,8 +47,14 @@ public enum GuiItemState {
      * @param reason 不可の理由。未習得の文言は既定で表示します
      * @return 使用状態を反映した表示スタック
      */
-    @SuppressWarnings("UnstableApiUsage")
     public ItemStack render(ItemStack item, @Nullable Component reason) {
+        ItemStack icon = renderReplacement(item, reason);
+        return this == UNAVAILABLE ? GuiResourcePackIcons.apply(icon, "skill_unavailable") : icon;
+    }
+
+    /** 元の表示名と説明を引き継ぎ、状態アイコンを設定できるコピーを作ります。 */
+    @SuppressWarnings("UnstableApiUsage")
+    private ItemStack renderReplacement(ItemStack item, @Nullable Component reason) {
         if (replacement == null) return item;
         ItemStack icon = item.withType(replacement);
         ItemMeta meta = icon.getItemMeta();
@@ -60,18 +66,22 @@ public enum GuiItemState {
         if (meta.lore() != null) lore.addAll(meta.lore());
         meta.lore(lore);
         icon.setItemMeta(meta);
-        return this == UNAVAILABLE ? GuiResourcePackIcons.apply(icon, "skill_unavailable") : icon;
+        return icon;
     }
 
     /**
      * 送信コピーに使用不可を表示し、元の装備を復元するための印を付けます。
      * @param display パケットの表示用スタック
      * @param original サーバーで操作・保存する元スタック
+     * @param iconRole 装備種別と状態に対応する GUI 台帳の役割
      * @param reason 先頭に表示する理由
      * @return 使用不可の表示スタック
      */
-    public static ItemStack renderUnavailableEquipment(ItemStack display, ItemStack original, Component reason) {
-        ItemStack icon = UNAVAILABLE.render(display, reason);
+    static ItemStack renderUnavailableEquipment(ItemStack display, ItemStack original, String iconRole,
+                                                 Component reason) {
+        ItemStack icon = UNAVAILABLE.renderReplacement(display, reason);
+        icon.editMeta(meta -> meta.setEnchantmentGlintOverride(false));
+        GuiResourcePackIcons.apply(icon, iconRole);
         rememberOriginalEquipment(icon, original);
         return icon;
     }
