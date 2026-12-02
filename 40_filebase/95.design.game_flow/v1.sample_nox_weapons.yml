@@ -33,7 +33,7 @@ nodes:
   - id: weapon_shop
     ref: shop:weapon_craftsman_shop
     icon: ANVIL
-    note: "武器のカテゴリを選ぶ。武器1本につき星映石と月影石が1個ずつ必要。"
+    note: "武器のカテゴリを選ぶ。武器1本につき星映石と月影石が1個ずつと、300ゴールドが必要。"
     x: 780
     y: 160
   - id: sword

@@ -50,7 +50,7 @@ nodes:
     y: -172
   - id: weapon_shop
     ref: shop:weapon_craftsman_shop
-    note: "星映石と月影石を1個ずつ使い、好きな系統のノクス武器1本に交換する。"
+    note: "星映石と月影石を1個ずつと300ゴールドを使い、好きな系統のノクス武器1本を仕立てる。"
     x: 464
     y: -172
   - { id: weapon_craftsman, ref: "mob:weapon_craftsman", label: "武器職人（NPC）", x: 464, y: -344 }
@@ -65,7 +65,7 @@ nodes:
     role: action
     icon: ANVIL
     label: "ストーンモス武器に交換（任意）"
-    note: "ストーンモス武器はプレイヤーLv.4から装備できる。必要Lvに達したら武器職人に戻り、対応するノクス武器1本と矢じり・かけら各6個を使う。"
+    note: "ストーンモス武器はプレイヤーLv.4から装備できる。必要Lvに達したら武器職人に戻り、対応するノクス武器1本、矢じり・かけら各6個、600ゴールドを使う。"
     x: 696
     y: 344
   - { id: stone_moss_sword, ref: "item:20a00466", note: "ノクスソードを使う交換先の一例。装備にはプレイヤーLv.4が必要。", x: 696, y: 516 }
@@ -86,7 +86,7 @@ edges:
   - { from: report_arneria_hunt, to: chapter_5_clear, fromPort: right, toPort: left }
   - { from: weapon_craftsman, to: weapon_shop, fromPort: bottom, toPort: top, label: "店を開く" }
   - { from: alchemy, to: weapon_shop, fromPort: right, toPort: left, label: "石を各1個" }
-  - { from: weapon_shop, to: obtain_crafted_weapon, fromPort: bottom, toPort: top, label: "交換" }
+  - { from: weapon_shop, to: obtain_crafted_weapon, fromPort: bottom, toPort: top, label: "工賃300G" }
   - { from: hunt_arneria_mobs, to: wall_archer, fromPort: bottom, toPort: top }
   - { from: hunt_arneria_mobs, to: moss_shell, fromPort: bottom, toPort: top }
   - { from: hunt_arneria_mobs, to: clay_sentinel, fromPort: bottom, toPort: top }
@@ -94,5 +94,5 @@ edges:
   - { from: clay_sentinel, to: clay_piece, fromPort: bottom, toPort: top, label: "ドロップ" }
   - { from: arrowhead, to: exchange_stone_moss_weapon, fromPort: right, toPort: left }
   - { from: clay_piece, to: exchange_stone_moss_weapon, fromPort: left, toPort: right }
-  - { from: exchange_stone_moss_weapon, to: stone_moss_sword, fromPort: bottom, toPort: top, label: "武器職人で交換" }
+  - { from: exchange_stone_moss_weapon, to: stone_moss_sword, fromPort: bottom, toPort: top, label: "工賃600G" }
   - { from: report_arneria_hunt, to: orb_rewards, fromPort: top, toPort: bottom, label: "報告時に受取" }

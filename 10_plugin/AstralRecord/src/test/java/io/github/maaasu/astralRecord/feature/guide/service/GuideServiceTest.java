@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.account.model.AccountModel;
 import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
+import io.github.maaasu.astralRecord.feature.adventurerecord.model.AdventureDungeonRecord;
+import io.github.maaasu.astralRecord.feature.adventurerecord.service.AdventureRecordService;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideCondition;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
@@ -51,6 +53,7 @@ import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -59,6 +62,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1719,6 +1723,90 @@ class GuideServiceTest {
         assertTrue(fixture.service.isGuideCompleted(accountId, fifth));
         verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Fifth");
         verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5178, "/guide", "Fifth", "accept");
+    }
+
+    /** 前章より先に踏破しても、報酬は章の解放後に一度だけ配信対象になります。 */
+    @Test
+    void dungeonClearBeforeChapterUnlockOnlyBecomesRewardEligibleWhenUnlocked() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        var fifth = guide(GuideEntry.FIFTH_CHAPTER_ID, "Fifth", "buy", GuideConditionType.SHOP_PURCHASED, 50);
+        var sixth = dungeonGuide();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(completedSteps(first, second, third, fourth));
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.removeFirst().run();
+        @SuppressWarnings("unchecked")
+        Consumer<AstPlayer> rewardListener = mock(Consumer.class);
+        fixture.service.setGuideRewardListener(rewardListener);
+
+        fixture.service.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins");
+        assertFalse(fixture.service.isSixthChapterUnlocked(accountId));
+        assertFalse(fixture.service.isRewardGuideComplete(accountId, sixth));
+        verifyNoInteractions(rewardListener);
+
+        fixture.service.recordCondition(player, GuideConditionType.SHOP_PURCHASED, "weapon");
+        assertTrue(fixture.service.isSixthChapterUnlocked(accountId));
+        assertTrue(fixture.service.isRewardGuideComplete(accountId, sixth));
+        fixture.service.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins");
+        verify(rewardListener).accept(player);
+    }
+
+    /** 照会中は多重起動せず、未踏破と応答した後は明示的な再表示で再照会します。 */
+    @Test
+    void reconcilesPersistedClearAfterAnEarlierNegativeLookup() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        when(player.getBukkit().isOnline()).thenReturn(true);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        var fifth = guide(GuideEntry.FIFTH_CHAPTER_ID, "Fifth", "buy", GuideConditionType.SHOP_PURCHASED, 50);
+        var sixth = dungeonGuide();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth));
+        when(fixture.progressRepository.findByAccountId(accountId))
+            .thenReturn(completedSteps(first, second, third, fourth, fifth));
+        AdventureRecordService adventureRecords = mock(AdventureRecordService.class);
+        var otherClear = new AdventureDungeonRecord(UUID.randomUUID(), accountId, "other_dungeon", 1, Instant.EPOCH, Instant.EPOCH);
+        var matchingClear = new AdventureDungeonRecord(UUID.randomUUID(), accountId, "middle_earth_ruins", 1, Instant.EPOCH, Instant.EPOCH);
+        when(adventureRecords.findDungeonRecords(accountId))
+            .thenReturn(List.of(otherClear)).thenReturn(List.of(otherClear, matchingClear));
+        fixture.service.setAdventureRecordService(adventureRecords);
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.removeFirst().run();
+
+        try (var cache = mockStatic(AstPlayerCache.class)) {
+            cache.when(() -> AstPlayerCache.getByAccount(accountId)).thenReturn(player);
+            fixture.syncTasks.removeFirst().run();
+            fixture.service.reconcileSixthChapterProgress(player);
+            assertEquals(1, fixture.asyncTasks.size());
+            fixture.asyncTasks.removeFirst().run();
+            fixture.syncTasks.removeFirst().run();
+            assertFalse(fixture.service.isGuideCompleted(accountId, sixth));
+
+            fixture.service.reconcileSixthChapterProgress(player);
+            fixture.asyncTasks.removeFirst().run();
+            fixture.syncTasks.removeFirst().run();
+        }
+
+        assertTrue(fixture.service.isRewardGuideComplete(accountId, sixth));
+        verify(adventureRecords, times(2)).findDungeonRecords(accountId);
+    }
+
+    /** 踏破によって報酬が発生するガイドの最小定義です。 */
+    private static GuideEntry dungeonGuide() {
+        return new GuideEntry(3, GuideEntry.SIXTH_CHAPTER_ID, "beginner", 60, "Sixth", null, null,
+            List.of(tutorialStep("clear_moss_tomb_ruins", GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins")),
+            new GuideRewards(1, List.of()));
     }
 
     /** 第3章の手順と条件を再現します。 */

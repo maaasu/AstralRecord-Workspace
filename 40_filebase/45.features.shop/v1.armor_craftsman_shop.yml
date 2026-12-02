@@ -15,7 +15,7 @@ items:
     amount: 1
     page: 1
     slot: 0
-    priceGold: 0
+    priceGold: 450
     requiredItems:
       - itemId:
           ref: item:10a00420
@@ -40,7 +40,7 @@ items:
     amount: 1
     page: 1
     slot: 7
-    priceGold: 0
+    priceGold: 450
     requiredItems:
       - itemId:
           ref: item:10a00420
@@ -65,7 +65,7 @@ items:
     amount: 1
     page: 1
     slot: 14
-    priceGold: 0
+    priceGold: 450
     requiredItems:
       - itemId:
           ref: item:10a00420
@@ -90,7 +90,7 @@ items:
     amount: 1
     page: 1
     slot: 21
-    priceGold: 0
+    priceGold: 450
     requiredItems:
       - itemId:
           ref: item:10a00420

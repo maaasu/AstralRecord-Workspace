@@ -15,7 +15,7 @@ items:
     amount: 1
     page: 1
     slot: 0
-    priceGold: 0
+    priceGold: 300
     requiredItems:
       - itemId:
           ref: item:10a00018
@@ -32,7 +32,7 @@ items:
     amount: 1
     page: 1
     slot: 1
-    priceGold: 0
+    priceGold: 300
     requiredItems:
       - itemId:
           ref: item:10a00018
@@ -49,7 +49,7 @@ items:
     amount: 1
     page: 1
     slot: 2
-    priceGold: 0
+    priceGold: 300
     requiredItems:
       - itemId:
           ref: item:10a00018
@@ -66,7 +66,7 @@ items:
     amount: 1
     page: 1
     slot: 3
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00002
@@ -87,7 +87,7 @@ items:
     amount: 1
     page: 1
     slot: 4
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00002
@@ -108,7 +108,7 @@ items:
     amount: 1
     page: 1
     slot: 5
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00002
@@ -129,7 +129,7 @@ items:
     amount: 1
     page: 1
     slot: 6
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00003
@@ -150,7 +150,7 @@ items:
     amount: 1
     page: 1
     slot: 7
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00003
@@ -171,7 +171,7 @@ items:
     amount: 1
     page: 1
     slot: 8
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00003
@@ -192,7 +192,7 @@ items:
     amount: 1
     page: 1
     slot: 9
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00004
@@ -213,7 +213,7 @@ items:
     amount: 1
     page: 1
     slot: 10
-    priceGold: 0
+    priceGold: 600
     requiredItems:
       - itemId:
           ref: item:20a00004
