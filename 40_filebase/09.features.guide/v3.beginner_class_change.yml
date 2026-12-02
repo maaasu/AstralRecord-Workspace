@@ -1,0 +1,29 @@
+# design:
+#   motif: "職業 / 冒険者からの転職"
+#   progression: 3
+schemaVersion: 3
+id: beginner_class_change
+category: beginner
+displayOrder: 60
+title: "自分に合った職業に転職しよう"
+iconMaterial: COMPASS
+summary: "&7転職後は武器とスキルを整え、モス・トゥームの地下遺跡（推奨プレイヤーLv.5）へ。"
+steps:
+  - id: change_class
+    text: "&fソードマン、ハンター、メイジのいずれかに転職する"
+    details:
+      - "&7星影の街ノクスの職業案内人ミラに話しかけて「クラス」を開く。"
+      - "&7転職したい職業を選ぶ。プレイヤーLv.3以上と冒険者Lv.10以上が必要。"
+      - "&7足りない条件は「クラス」で職業ごとに確認できる。"
+      - "&eソードマン &7前線で敵を引きつけ、味方を守る。"
+      - "&eハンター &7距離を保ちながら弓で戦う。"
+      - "&eメイジ &7属性魔術で攻める。"
+      - "&7初めて選んだ職業はLv.1から始まる。冒険者に戻ると育てたレベルを引き継げる。"
+      - "&7転職後は装備画面で武器を、スキルマネージャーで使えるスキルを確認しよう。"
+    action:
+      type: NAVIGATE_NPC
+      npcId: class_guide
+      description: "&dクリックで職業案内人ミラへの道案内を始める。"
+    condition:
+      type: CLASS_CHANGED
+      targetIds: [swordsman, hunter, mage]

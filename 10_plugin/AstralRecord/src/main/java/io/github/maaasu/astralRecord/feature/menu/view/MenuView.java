@@ -448,7 +448,8 @@ public class MenuView {
             || (detail == DetailChapter.SECOND && !guideService.isFirstChapterCompleted(accountId))
             || (detail == DetailChapter.THIRD && !guideService.isThirdChapterUnlocked(accountId))
             || (detail == DetailChapter.FOURTH && !guideService.isFourthChapterUnlocked(accountId))
-            || (detail == DetailChapter.FIFTH && !guideService.isFifthChapterUnlocked(accountId))) return null;
+            || (detail == DetailChapter.FIFTH && !guideService.isFifthChapterUnlocked(accountId))
+            || (detail == DetailChapter.SIXTH && !guideService.isSixthChapterUnlocked(accountId))) return null;
         return guideService.getById(detail.guideId());
     }
 
@@ -468,6 +469,7 @@ public class MenuView {
             guideService.reconcileSecondChapterSkillProgress(astPlayer, false);
             guideService.reconcileFourthChapterSkillProgress(astPlayer, false);
             guideService.reconcileFifthChapterProgress(astPlayer);
+            guideService.reconcileSixthChapterProgress(astPlayer);
         }
         String holderId = chapterList ? GuideScreenView.CHAPTER_LIST : contentId;
         String title = chapterList ? "チャプター一覧"
@@ -503,7 +505,8 @@ public class MenuView {
                 GuideEntry third = viewableChapter(accountId, DetailChapter.THIRD);
                 GuideEntry fourth = viewableChapter(accountId, DetailChapter.FOURTH);
                 GuideEntry fifth = viewableChapter(accountId, DetailChapter.FIFTH);
-                guideScreenView.renderChapterList(inventory, first, second, third, fourth, fifth, guideService, accountId);
+                GuideEntry sixth = viewableChapter(accountId, DetailChapter.SIXTH);
+                guideScreenView.renderChapterList(inventory, first, second, third, fourth, fifth, sixth, guideService, accountId);
                 return;
             }
         }

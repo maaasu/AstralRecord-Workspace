@@ -12,6 +12,54 @@ namespace AstralRecordApi.Tests.Repositories;
 public class GuideRepositoryTests
 {
     [Theory]
+    [InlineData("CLASS_CHANGED", "swordsman,hunter,mage", true)]
+    [InlineData("CLASS_CHANGED", "swordsman,hunter", false)]
+    [InlineData("CLASS_CHANGED", "swordsman,hunter,adventurer", false)]
+    [InlineData("SKILL_CAST", "swordsman,hunter,mage", false)]
+    public async Task PublishesClassChangeOnlyForTheThreeSpecializations(
+        string condition, string targets, bool published)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string classChangeId = "beginner_class_change";
+        var payload = JsonNode.Parse("""
+            {
+                "id": "beginner_class_change", "schemaVersion": 3, "category": "beginner",
+                "title": "自分に合った職業に転職しよう", "displayOrder": 60,
+                "steps": [{
+                    "id": "change_class", "text": "転職する",
+                    "action": {"type": "NAVIGATE_NPC", "npcId": "class_guide"},
+                    "condition": {}
+                }]
+            }
+            """)!;
+        var stepCondition = payload["steps"]![0]!["condition"]!;
+        stepCondition["type"] = condition;
+        stepCondition["targetIds"] = JsonSerializer.SerializeToNode(targets.Split(','));
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload.ToJsonString(), "guide", null);
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, HuntPayload("current"), "guide", null);
+
+        var repository = new GuideRepository(db);
+        Assert.Equal(published ? ["beginner_grassboar_hunt", classChangeId] : new[] { "beginner_grassboar_hunt" },
+            repository.GetAll().Select(guide => guide.Id));
+        var chapter = repository.GetById(classChangeId);
+        if (published)
+        {
+            Assert.NotNull(chapter);
+            Assert.Equal(60, chapter.DisplayOrder);
+            Assert.Null(chapter.Rewards);
+        }
+        else
+        {
+            Assert.Null(chapter);
+        }
+    }
+
+    [Theory]
     [InlineData("valid")]
     [InlineData("missing")]
     [InlineData("missing-weapon")]
