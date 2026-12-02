@@ -27,8 +27,10 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.IntPredicate;
 
-/** 装備の可否を、サーバー上のスタックを変更せずインベントリ送信時に表示します。 */
+/** 装備条件と破損を、サーバー上のスタックを変更せずインベントリ送信時に表示します。 */
 public final class EquipmentRequirementDisplay {
+    private static final Component BROKEN_REASON = Component.text("装備が破損しています", NamedTextColor.RED);
+
     private EquipmentRequirementDisplay() {}
 
     /**
@@ -83,7 +85,7 @@ public final class EquipmentRequirementDisplay {
         });
     }
 
-    /** パケット内の全カードに同じ能力値を使います。 */
+    /** パケット内の装備に、所有者ごとに同じ能力値を使います。 */
     private static final class Presentation {
         private final AstralRecord plugin;
         private final ItemService items;
@@ -105,7 +107,7 @@ public final class EquipmentRequirementDisplay {
             this.view = viewer.getBukkit().getOpenInventory();
         }
 
-        /** 所持装備のみ素材を切り替え、プレビューでは説明行を更新します。 */
+        /** 所持装備の条件不足と破損を表示し、商品プレビューでは能力値の説明行を更新します。 */
         @Nullable ItemStack render(@Nullable ItemStack stack, int slot) {
             if (stack == null || stack.getType().isAir()) return stack;
             String itemId = ItemStackFactory.getAstralItemId(stack);
@@ -118,7 +120,7 @@ public final class EquipmentRequirementDisplay {
             String instanceId = ItemStackFactory.getEquipmentInstanceId(stack);
             if (instanceId != null) {
                 if (window > 0 && slot >= 0 && slot < view.getTopInventory().getSize()
-                    && view.getTopInventory().getHolder() instanceof MenuInventoryHolder holder) {
+                    && BedrockMenuInventory.holder(view.getTopInventory(), false) instanceof MenuInventoryHolder holder) {
                     if (holder.screen() == MenuScreen.EQUIPMENT_GUI) {
                         owner = holder.equipmentTargetId() == null ? viewer : AstPlayerCache.get(holder.equipmentTargetId());
                         serverStack = view.getTopInventory().getItem(slot);
@@ -135,20 +137,31 @@ public final class EquipmentRequirementDisplay {
             if (owner == null) return stack;
             boolean ownedDisplay = serverStack != null
                 && instanceId.equals(ItemStackFactory.getEquipmentInstanceId(serverStack));
+            var instance = ownedDisplay ? items.findLoadedEquipmentInstanceById(instanceId) : null;
+            if (instance != null && (!owner.getAccount().getUuid().toString().equalsIgnoreCase(instance.getAccountId())
+                || !itemId.equalsIgnoreCase(instance.getItemId()))) {
+                ownedDisplay = false;
+            }
             if (!ownedDisplay && equipment.getRequiredStatuses().isEmpty()) return stack;
 
             Map<StatusType, Double> current = equipment.getRequiredStatuses().isEmpty() ? Map.of()
                 : currentByPlayer.computeIfAbsent(owner, plugin.getStatusService()::getEquipmentRequirementStatuses);
             ItemStack display = factory.withEquipmentRequirementLore(stack, equipment, current);
             if (!ownedDisplay) return display;
-            var result = EquipmentRequirementService.check(owner, equipment, current);
-            Component reason = switch (result.failure()) {
-                case NONE -> null;
-                case STATUS -> Component.text("必要能力値が不足しています", NamedTextColor.RED);
-                case PLAYER_LEVEL -> Component.text("必要レベルが不足しています", NamedTextColor.RED);
-                case CLASS, CLASS_LEVEL -> Component.text("必要クラスの条件を満たしていません", NamedTextColor.RED);
-            };
-            return reason == null ? display : GuiItemState.renderUnavailableEquipment(display, serverStack, reason);
+            boolean broken = ItemStackFactory.isBrokenEquipmentForDisplay(serverStack, instance);
+            Component reason = BROKEN_REASON;
+            if (!broken) {
+                var result = EquipmentRequirementService.check(owner, equipment, current);
+                reason = switch (result.failure()) {
+                    case NONE -> null;
+                    case STATUS -> Component.text("必要能力値が不足しています", NamedTextColor.RED);
+                    case PLAYER_LEVEL -> Component.text("必要レベルが不足しています", NamedTextColor.RED);
+                    case CLASS, CLASS_LEVEL -> Component.text("必要クラスの条件を満たしていません", NamedTextColor.RED);
+                };
+            }
+            if (reason == null) return display;
+            String iconRole = EquipmentUnavailableIcon.resolve(equipment, model.getIcon()).role(broken);
+            return GuiItemState.renderUnavailableEquipment(display, serverStack, iconRole, reason);
         }
     }
 }

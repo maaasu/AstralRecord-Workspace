@@ -682,6 +682,23 @@ public class ItemStackFactory {
     }
 
     /**
+     * 装備の表示に使う破損状態を求めます。個体が未ロードの場合は正本スタックに記録した耐久値を使います。
+     *
+     * @param item 装備のサーバー上の正本スタック
+     * @param instance 読み込み済みの同じ装備個体。未ロードの場合は null
+     * @return 最大耐久値があり、現在耐久値が 0 以下なら true
+     */
+    public static boolean isBrokenEquipmentForDisplay(@NotNull ItemStack item, @Nullable EquipmentInstance instance) {
+        if (instance != null) {
+            return isBroken(instance);
+        }
+        var pdc = item.getPersistentDataContainer();
+        Integer max = pdc.get(KEY_DURABILITY_MAX, PersistentDataType.INTEGER);
+        Integer value = pdc.get(KEY_DURABILITY_VALUE, PersistentDataType.INTEGER);
+        return max != null && value != null && isBroken(max, value);
+    }
+
+    /**
      * ItemStack が装填済みフックショットの表示状態を持つか判定します。
      *
      * @param item 判定対象
@@ -2157,8 +2174,14 @@ public class ItemStackFactory {
         return ColorCodeUtil.RED;
     }
 
-    private boolean isBroken(@NotNull EquipmentInstance instance) {
-        return instance.getDurabilityMax() > 0 && instance.getDurabilityValue() <= 0;
+    /** 装備個体の耐久値から破損を判定します。 */
+    private static boolean isBroken(@NotNull EquipmentInstance instance) {
+        return isBroken(instance.getDurabilityMax(), instance.getDurabilityValue());
+    }
+
+    /** 耐久値が設定された装備のうち、使い切ったものを破損と判定します。 */
+    private static boolean isBroken(int max, int value) {
+        return max > 0 && value <= 0;
     }
 
     /**

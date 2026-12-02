@@ -139,7 +139,8 @@ public class InventoryService {
     private final ItemStackFactory itemStackFactory;
     private final ItemReferenceResolver itemReferenceResolver;
     private final InventoryItemStackResolver itemStackResolver;
-    private final Map<UUID, Map<StatusType, Double>> equipmentRequirementDisplayValues = new ConcurrentHashMap<>();
+    private final Map<UUID, EquipmentRequirementDisplayState> equipmentRequirementDisplayStates =
+        new ConcurrentHashMap<>();
     private io.github.maaasu.astralRecord.feature.pet.service.PetService petService;
     private final InventorySnapshotCodec snapshotCodec;
     private final HotbarRenderer hotbarRenderer;
@@ -2567,8 +2568,8 @@ public class InventoryService {
     }
 
     /**
-     * StatusService が算出した現在のセット数を装備表示へ反映します。
-     * 装備欄・アクセサリ・現在保持中の主手 HOTBAR だけを再描画し、BAG と他の HOTBAR は静的表示を維持します。
+     * 現在のセット数と装備条件をアイテム表示へ反映します。
+     * レベル・職業・基本能力値の変化だけの場合は、表示用パケットを再送します。
      *
      * @param astPlayer 対象プレイヤー
      * @param equippedSetCounts セット ID ごとの有効装備数
@@ -2579,19 +2580,21 @@ public class InventoryService {
         @NotNull Map<String, Integer> equippedSetCounts,
         @NotNull Map<StatusType, Double> requirementValues
     ) {
-        UUID accountId = astPlayer.getAccount().getUuid();
+        var account = astPlayer.getAccount();
+        UUID accountId = account.getUuid();
         Map<String, Integer> normalized = Map.copyOf(equippedSetCounts);
         Map<String, Integer> previousCounts = equippedSetCountsByAccount.put(accountId, normalized);
         int heldDbSlot = HotbarLayout.toDbSlot(astPlayer.getBukkit().getInventory().getHeldItemSlot());
         Integer previousHeldDbSlot = equippedMainHandSlotByAccount.put(accountId, heldDbSlot);
         boolean countsChanged = !normalized.equals(previousCounts);
         boolean heldSlotChanged = !Objects.equals(heldDbSlot, previousHeldDbSlot);
-        boolean requirementsChanged = !requirementValues.equals(
-            equipmentRequirementDisplayValues.put(accountId, Map.copyOf(requirementValues)));
+        var requirements = new EquipmentRequirementDisplayState(
+            account.getLevel(), astPlayer.getClassId(), astPlayer.getClassLevel(), Map.copyOf(requirementValues));
+        boolean requirementsChanged = !requirements.equals(equipmentRequirementDisplayStates.put(accountId, requirements));
         if (!countsChanged && !heldSlotChanged && !requirementsChanged) {
             return;
         }
-        if (!astPlayer.getAccount().getMode().shouldReflectInventoryToGui()) {
+        if (!account.getMode().shouldReflectInventoryToGui()) {
             return;
         }
         if (countsChanged) {
@@ -2609,15 +2612,20 @@ public class InventoryService {
     }
 
     /**
-     * プレイヤー退出時に装備表示用の一時セット数を破棄します。
+     * プレイヤー退出時に装備表示用の一時状態を破棄します。
      *
      * @param accountId 対象アカウント ID
      */
     public void clearEquippedSetEffectDisplayCounts(@NotNull UUID accountId) {
         equippedSetCountsByAccount.remove(accountId);
         equippedMainHandSlotByAccount.remove(accountId);
-        equipmentRequirementDisplayValues.remove(accountId);
+        equipmentRequirementDisplayStates.remove(accountId);
     }
+
+    /** 装備条件が変化したときの再送判定に必要な値を保持します。 */
+    private record EquipmentRequirementDisplayState(
+        int playerLevel, String classId, int classLevel, Map<StatusType, Double> values
+    ) {}
 
     /**
      * ツールモードから通常プレイヤーモードへ戻る際に GUI インベントリを再反映します。
@@ -6475,7 +6483,8 @@ public class InventoryService {
         if (equipment.getRequiredStatuses().isEmpty()) return true;
         if (current != null) return EquipmentRequirementService.check(player, equipment, current).allowed();
         if (org.bukkit.Bukkit.isPrimaryThread()) return EquipmentRequirementService.check(player, equipment).allowed();
-        Map<StatusType, Double> published = equipmentRequirementDisplayValues.getOrDefault(player.getAccount().getUuid(), Map.of());
+        var snapshot = equipmentRequirementDisplayStates.get(player.getAccount().getUuid());
+        Map<StatusType, Double> published = snapshot == null ? Map.of() : snapshot.values();
         return EquipmentRequirementService.check(player, equipment, published).allowed();
     }
 

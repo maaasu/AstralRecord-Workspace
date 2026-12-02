@@ -1314,6 +1314,306 @@
       "role": "weapon_category_offhand",
       "base_item": "minecraft:shield",
       "custom_model_data": 910219
+    },
+    {
+      "id": "gui_equipment_unavailable_sword_barrier",
+      "role": "equipment_unavailable_sword",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910220
+    },
+    {
+      "id": "gui_equipment_unavailable_hammer_barrier",
+      "role": "equipment_unavailable_hammer",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910221
+    },
+    {
+      "id": "gui_equipment_unavailable_spear_barrier",
+      "role": "equipment_unavailable_spear",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910222
+    },
+    {
+      "id": "gui_equipment_unavailable_bow_barrier",
+      "role": "equipment_unavailable_bow",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910223
+    },
+    {
+      "id": "gui_equipment_unavailable_shortbow_barrier",
+      "role": "equipment_unavailable_shortbow",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910224
+    },
+    {
+      "id": "gui_equipment_unavailable_longbow_barrier",
+      "role": "equipment_unavailable_longbow",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910225
+    },
+    {
+      "id": "gui_equipment_unavailable_wand_barrier",
+      "role": "equipment_unavailable_wand",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910226
+    },
+    {
+      "id": "gui_equipment_unavailable_staff_barrier",
+      "role": "equipment_unavailable_staff",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910227
+    },
+    {
+      "id": "gui_equipment_unavailable_offhand_barrier",
+      "role": "equipment_unavailable_offhand",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910228
+    },
+    {
+      "id": "gui_equipment_unavailable_fishing_rod_barrier",
+      "role": "equipment_unavailable_fishing_rod",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910229
+    },
+    {
+      "id": "gui_equipment_unavailable_pickaxe_barrier",
+      "role": "equipment_unavailable_pickaxe",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910230
+    },
+    {
+      "id": "gui_equipment_unavailable_axe_barrier",
+      "role": "equipment_unavailable_axe",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910231
+    },
+    {
+      "id": "gui_equipment_unavailable_hoe_barrier",
+      "role": "equipment_unavailable_hoe",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910232
+    },
+    {
+      "id": "gui_equipment_unavailable_helmet_barrier",
+      "role": "equipment_unavailable_helmet",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910233
+    },
+    {
+      "id": "gui_equipment_unavailable_chestplate_barrier",
+      "role": "equipment_unavailable_chestplate",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910234
+    },
+    {
+      "id": "gui_equipment_unavailable_leggings_barrier",
+      "role": "equipment_unavailable_leggings",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910235
+    },
+    {
+      "id": "gui_equipment_unavailable_boots_barrier",
+      "role": "equipment_unavailable_boots",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910236
+    },
+    {
+      "id": "gui_equipment_unavailable_amulet_barrier",
+      "role": "equipment_unavailable_amulet",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910237
+    },
+    {
+      "id": "gui_equipment_unavailable_charm_barrier",
+      "role": "equipment_unavailable_charm",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910238
+    },
+    {
+      "id": "gui_equipment_unavailable_talisman_barrier",
+      "role": "equipment_unavailable_talisman",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910239
+    },
+    {
+      "id": "gui_equipment_unavailable_core_barrier",
+      "role": "equipment_unavailable_core",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910240
+    },
+    {
+      "id": "gui_equipment_unavailable_relic_barrier",
+      "role": "equipment_unavailable_relic",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910241
+    },
+    {
+      "id": "gui_equipment_unavailable_skillbook_barrier",
+      "role": "equipment_unavailable_skillbook",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910242
+    },
+    {
+      "id": "gui_equipment_unavailable_special_tool_barrier",
+      "role": "equipment_unavailable_special_tool",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910243
+    },
+    {
+      "id": "gui_equipment_unavailable_generic_barrier",
+      "role": "equipment_unavailable_generic",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910244
+    },
+    {
+      "id": "gui_equipment_broken_sword_barrier",
+      "role": "equipment_broken_sword",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910245
+    },
+    {
+      "id": "gui_equipment_broken_hammer_barrier",
+      "role": "equipment_broken_hammer",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910246
+    },
+    {
+      "id": "gui_equipment_broken_spear_barrier",
+      "role": "equipment_broken_spear",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910247
+    },
+    {
+      "id": "gui_equipment_broken_bow_barrier",
+      "role": "equipment_broken_bow",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910248
+    },
+    {
+      "id": "gui_equipment_broken_shortbow_barrier",
+      "role": "equipment_broken_shortbow",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910249
+    },
+    {
+      "id": "gui_equipment_broken_longbow_barrier",
+      "role": "equipment_broken_longbow",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910250
+    },
+    {
+      "id": "gui_equipment_broken_wand_barrier",
+      "role": "equipment_broken_wand",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910251
+    },
+    {
+      "id": "gui_equipment_broken_staff_barrier",
+      "role": "equipment_broken_staff",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910252
+    },
+    {
+      "id": "gui_equipment_broken_offhand_barrier",
+      "role": "equipment_broken_offhand",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910253
+    },
+    {
+      "id": "gui_equipment_broken_fishing_rod_barrier",
+      "role": "equipment_broken_fishing_rod",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910254
+    },
+    {
+      "id": "gui_equipment_broken_pickaxe_barrier",
+      "role": "equipment_broken_pickaxe",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910255
+    },
+    {
+      "id": "gui_equipment_broken_axe_barrier",
+      "role": "equipment_broken_axe",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910256
+    },
+    {
+      "id": "gui_equipment_broken_hoe_barrier",
+      "role": "equipment_broken_hoe",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910257
+    },
+    {
+      "id": "gui_equipment_broken_helmet_barrier",
+      "role": "equipment_broken_helmet",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910258
+    },
+    {
+      "id": "gui_equipment_broken_chestplate_barrier",
+      "role": "equipment_broken_chestplate",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910259
+    },
+    {
+      "id": "gui_equipment_broken_leggings_barrier",
+      "role": "equipment_broken_leggings",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910260
+    },
+    {
+      "id": "gui_equipment_broken_boots_barrier",
+      "role": "equipment_broken_boots",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910261
+    },
+    {
+      "id": "gui_equipment_broken_amulet_barrier",
+      "role": "equipment_broken_amulet",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910262
+    },
+    {
+      "id": "gui_equipment_broken_charm_barrier",
+      "role": "equipment_broken_charm",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910263
+    },
+    {
+      "id": "gui_equipment_broken_talisman_barrier",
+      "role": "equipment_broken_talisman",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910264
+    },
+    {
+      "id": "gui_equipment_broken_core_barrier",
+      "role": "equipment_broken_core",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910265
+    },
+    {
+      "id": "gui_equipment_broken_relic_barrier",
+      "role": "equipment_broken_relic",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910266
+    },
+    {
+      "id": "gui_equipment_broken_skillbook_barrier",
+      "role": "equipment_broken_skillbook",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910267
+    },
+    {
+      "id": "gui_equipment_broken_special_tool_barrier",
+      "role": "equipment_broken_special_tool",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910268
+    },
+    {
+      "id": "gui_equipment_broken_generic_barrier",
+      "role": "equipment_broken_generic",
+      "base_item": "minecraft:barrier",
+      "custom_model_data": 910269
     }
   ]
 }
