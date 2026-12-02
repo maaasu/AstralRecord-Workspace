@@ -5308,6 +5308,7 @@ public class InventoryService {
                 EquipmentInstance instance = itemService.findLoadedEquipmentInstanceById(instanceId.toString());
                 if (instance != null && !instance.isProtected()
                     && instance.getNexusRegisteredBooks().isEmpty()
+                    && (!NexusScripture.ITEM_ID.equals(instance.getItemId()) || !instance.getNexusOrigins().isEmpty())
                     && accountId.toString().equalsIgnoreCase(instance.getAccountId())
                     && itemId.equalsIgnoreCase(instance.getItemId())) {
                     candidates.add(instanceId);
