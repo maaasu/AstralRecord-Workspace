@@ -970,17 +970,17 @@
       "base_item": "minecraft:iron_sword",
       "custom_model_data": 220466,
       "sha256": {
-        "assets/astralrecord/models/item/custom/stone_moss_sword.json": "8356397f9ba317480675605798469364e2f26982d29b0c7bd2c4b49d2f73b25a",
+        "assets/astralrecord/models/item/custom/stone_moss_sword.json": "5a05d8ed2ba373a7635349269dcb08ed0b2568c50caf8d65349a6e1ba34e5b74",
         "assets/astralrecord/models/item/custom/stone_moss_sword_virtual_use.json": "4e3f8a384c84e7a76961c69b16f304b2697c5551c9f7a1df42f1dc1055439611",
-        "assets/astralrecord/textures/item/custom/stone_moss_sword.png": "a5d6e92d25ce87e99c9015ea7d0af1c6fc7cedda6d5c60ab1dd057c1d5b3c39b",
+        "assets/astralrecord/textures/item/custom/stone_moss_sword.png": "7cca3e9898032bcd044447bc4ca0ea2f0bdc8fc12c494aa3caae97bb3bdfe684",
         "bedrock/animations/stone_moss_sword.animation.json": "e109c519d5e5e2722f0a166f00d44d4ae95d501c35c3a7c21a4fc26fd20e5055",
         "bedrock/attachables/stone_moss_sword.json": "2ca357560a1f6ac19056fe23c3a087a9a51737038c6777e8140d794e0e577e67",
-        "bedrock/models/entity/items/stone_moss_sword.geo.json": "1ef0b82e2cd909bcdff8209b59f17c64ad88ecfc3ef9dafe37716c3cf56a3e75",
-        "bedrock/textures/entity/items/stone_moss_sword.png": "a5d6e92d25ce87e99c9015ea7d0af1c6fc7cedda6d5c60ab1dd057c1d5b3c39b",
-        "bedrock/textures/items/stone_moss_sword.png": "3ebf84677124310da7c8aa2a034ad23642d983cbcb3bd93b5f233bf0cb157d77",
-        "blockbench/items/stone_moss_sword.bedrock.bbmodel": "50ec7a18fd5670f721061ac0ea760cc4c1409175527c066c1aab72e67e956a11",
-        "blockbench/items/stone_moss_sword.java.bbmodel": "a18bf76f1320c95f64b073cab2aaa32ae55835935b9cd3aa2f11b7c9d456f927",
-        "blockbench/pixel-art/stone_moss_sword.pixel.json": "e0a59ed11489cf20d36cc03b158ee7cf04feaa52a1c581e8b27cf7c130387b01"
+        "bedrock/models/entity/items/stone_moss_sword.geo.json": "6df097287ce0ed837492bbfb3fba50e1e7fd448438529108810e512293d0ef61",
+        "bedrock/textures/entity/items/stone_moss_sword.png": "7cca3e9898032bcd044447bc4ca0ea2f0bdc8fc12c494aa3caae97bb3bdfe684",
+        "bedrock/textures/items/stone_moss_sword.png": "c36ff99038c3806a8b1af6fee177e2ac12a658b8e7ba01684a570b128a546732",
+        "blockbench/items/stone_moss_sword.bedrock.bbmodel": "ebdbd1b7705ad9186b17066c53cf1224b8720bb37ca025c6e811551e1d8e68df",
+        "blockbench/items/stone_moss_sword.java.bbmodel": "3264b782480202f57fc0846193a99d2d9db53acdf2cdaa44e38ed42b95a7a180",
+        "blockbench/pixel-art/stone_moss_sword.pixel.json": "e23be29d0f91f66496717b72fd6602feab773cbcab92932d58dec63e597496cb"
       }
     },
     {

@@ -187,16 +187,18 @@ def gallery(pack, output, pilot=False):
 def compare_profiles(previous, current, output):
     width, height = 340, 255
     rows = []
-    # 鍔の左右端は真正面から、ワンドの軸と留め石は握りを合わせて同じ縮尺で比べる。
+    # 剣は全形と鍔の正面、ワンドは握りを合わせて、新旧を同じ縮尺で比べる。
     for kind, label, camera, center, scale, baseline in (
+        ("sword", "剣の全形", (.46,.17,1), (8,8.55,8), 12.5, 142),
         ("sword", "鍔の正面", (0,0,1), (8,5.6,8), 44, 129),
         ("wand", "ワンドの全形", (.32,.09,1), (8,4.7,8), 19, 196),
     ):
-        for stage, pack in (("修正前",previous),("修正後",current)):
+        stages = ("初版の石鍔","高さ調整後") if kind == "sword" else ("初版","現在")
+        for stage, pack in zip(stages,(previous,current)):
             mesh = java(pack,PREFIX+kind)
             tile = raster(mesh,width,height,camera,scale,center=center,anchor=(width/2,baseline))
             rows.append((label+"　"+stage,tile))
-    sheet("剣の鍔とワンドの輪郭","配布モデルの修正前後　／　各段でカメラ・照明・縮尺を共通に設定",
+    sheet("ストーンモスの剣とワンド","左は初版、右は今回の配布モデル　／　各段は同じ照明・向き・縮尺",
           rows,output/"sword-wand-shapes.png",width,height,2)
 
 
