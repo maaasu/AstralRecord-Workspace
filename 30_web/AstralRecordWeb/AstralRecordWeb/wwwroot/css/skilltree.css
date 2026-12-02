@@ -137,6 +137,12 @@
 .ar-tree-detail-resize:is(:hover, :focus-visible)::after, .is-resizing .ar-tree-detail-resize::after { background: var(--tree-gold); }
 .ar-tree-layout.is-resizing { user-select: none; }
 
+/* An empty editor still needs its request status and refresh action. */
+[data-tree-empty]:not([hidden]) ~ .ar-tree-layout { grid-template-columns: minmax(0, 1fr); }
+[data-tree-empty]:not([hidden]) ~ .ar-tree-layout :is(.ar-tree-rail, .ar-tree-stage, .ar-tree-detail-resize, .ar-tree-detail, .ar-tree-scope-chip),
+[data-tree-empty]:not([hidden]) ~ :is(.ar-tree-map-footer, .ar-tree-accessible),
+[data-tree-mode="view"] [data-tree-empty]:not([hidden]) ~ .ar-tree-layout { display: none; }
+
 /* Left rail: class switcher, search, settings, legend. */
 .ar-tree-rail { display: flex; flex-direction: column; gap: .9rem; min-width: 0; max-height: calc(var(--tree-map-height) + 3.25rem); padding: .9rem .75rem; overflow: auto; border-right: 1px solid var(--tree-line); background: var(--tree-panel); scrollbar-width: thin; }
 .ar-tree-rail h3, .ar-tree-search > label { margin: 0 0 .3rem; color: var(--tree-muted); font: 700 .75rem var(--ar-ui, "Noto Sans JP", sans-serif); letter-spacing: .04em; }
