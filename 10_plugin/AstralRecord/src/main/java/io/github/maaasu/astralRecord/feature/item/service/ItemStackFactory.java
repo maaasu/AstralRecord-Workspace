@@ -1628,6 +1628,7 @@ public class ItemStackFactory {
         int level = instance.getEnhanceLevel();
         int rank = instance.getTranscendenceRank();
         Map<EquipmentStatKey, StatBounds> enhancements = calculateEnhanceStats(equipment, level);
+        Map<EquipmentStatKey, StatBounds> optionalRollMultipliers = separateOptionalRollMultipliers(equipment, enhancements);
         Set<EquipmentStatKey> futureStats = null;
         Set<EquipmentStatKey> baseStats = new HashSet<>();
         for (var roll : instance.getStatRolls()) {
@@ -1638,7 +1639,13 @@ public class ItemStackFactory {
 
             StatBounds base = new StatBounds(parseStatDecimal(roll.getMin()), parseStatDecimal(roll.getMax()));
             StatBounds bonus = enhancements.getOrDefault(key, StatBounds.ZERO);
+            var scalarKey = new EquipmentStatKey(key.status(), ItemEquipmentStatType.SCALAR);
+            StatBounds multiplier = optionalRollMultipliers.get(scalarKey);
             StatBounds current = base.add(bonus);
+            if (multiplier != null && EquipmentStatContributionCalculator.isOptionalFlatRoll(definition)) {
+                current = base.multiply(multiplier).add(bonus);
+                bonus = bonus.add(base.multiply(multiplier.subtract(StatBounds.ONE)));
+            }
             if (current.isZero()) {
                 if (futureStats == null) futureStats = futureEnhanceStats(equipment, level, rank);
                 if (!futureStats.contains(key) && !isSuppressingZeroMultiplier(equipment, instance, key)) continue;
@@ -1696,6 +1703,20 @@ public class ItemStackFactory {
         return accum;
     }
 
+    private Map<EquipmentStatKey, StatBounds> separateOptionalRollMultipliers(
+            ItemEquipment equipment, Map<EquipmentStatKey, StatBounds> enhancements) {
+        if (enhancements.isEmpty()) return Map.of();
+
+        Map<EquipmentStatKey, StatBounds> multipliers = new HashMap<>();
+        for (ItemEquipmentStat definition : equipment.getStats()) {
+            if (!EquipmentStatContributionCalculator.isOptionalFlatRoll(definition)) continue;
+            EquipmentStatKey key = statKey(definition.getStatus(), ItemEquipmentStatType.SCALAR);
+            StatBounds multiplier = enhancements.remove(key);
+            if (multiplier != null) multipliers.put(key, multiplier);
+        }
+        return multipliers;
+    }
+
     /** 現在の超越状態で到達できる後続段階で、値が変わる性能項目を返します。 */
     private Set<EquipmentStatKey> futureEnhanceStats(ItemEquipment equipment, int currentLevel, int rank) {
         if (equipment.getEnhance() == null) return Set.of();
@@ -1731,6 +1752,7 @@ public class ItemStackFactory {
     /** 表示上の値または区間を、加算時に丸め誤差が出ない十進数で保持します。 */
     private record StatBounds(BigDecimal min, BigDecimal max) {
         private static final StatBounds ZERO = new StatBounds(BigDecimal.ZERO, BigDecimal.ZERO);
+        private static final StatBounds ONE = new StatBounds(BigDecimal.ONE, BigDecimal.ONE);
 
         /** 保存上の下端と上端を十進数に変換します。 */
         private static StatBounds of(double min, double max) {
@@ -1740,6 +1762,19 @@ public class ItemStackFactory {
         /** 対応する端同士を加算します。 */
         private StatBounds add(StatBounds other) {
             return new StatBounds(min.add(other.min), max.add(other.max));
+        }
+
+        private StatBounds subtract(StatBounds other) {
+            return new StatBounds(min.subtract(other.min), max.subtract(other.max));
+        }
+
+        private StatBounds multiply(StatBounds multiplier) {
+            BigDecimal lowerFirst = min.multiply(multiplier.min);
+            BigDecimal lowerSecond = min.multiply(multiplier.max);
+            BigDecimal upperFirst = max.multiply(multiplier.min);
+            BigDecimal upperSecond = max.multiply(multiplier.max);
+            return new StatBounds(lowerFirst.min(lowerSecond).min(upperFirst).min(upperSecond),
+                    lowerFirst.max(lowerSecond).max(upperFirst).max(upperSecond));
         }
 
         /** 両端がゼロのときに真を返します。 */
