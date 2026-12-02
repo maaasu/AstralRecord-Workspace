@@ -392,6 +392,9 @@ public class MenuView {
         if (detail == DetailChapter.FIFTH && astPlayer != null) {
             guideService.reconcileFifthChapterProgress(astPlayer);
         }
+        if (detail == DetailChapter.SIXTH && astPlayer != null) {
+            guideService.reconcileSixthChapterProgress(astPlayer);
+        }
         GuideStep next = guideService.nextIncompleteStep(accountId, chapter);
         String name = ColorCodeUtil.toPlainText(guideService.resolveText(chapter.title()), "チャプター");
         Inventory inventory = Bukkit.createInventory(
@@ -448,7 +451,8 @@ public class MenuView {
             || (detail == DetailChapter.SECOND && !guideService.isFirstChapterCompleted(accountId))
             || (detail == DetailChapter.THIRD && !guideService.isThirdChapterUnlocked(accountId))
             || (detail == DetailChapter.FOURTH && !guideService.isFourthChapterUnlocked(accountId))
-            || (detail == DetailChapter.FIFTH && !guideService.isFifthChapterUnlocked(accountId))) return null;
+            || (detail == DetailChapter.FIFTH && !guideService.isFifthChapterUnlocked(accountId))
+            || (detail == DetailChapter.SIXTH && !guideService.isSixthChapterUnlocked(accountId))) return null;
         return guideService.getById(detail.guideId());
     }
 
@@ -503,7 +507,8 @@ public class MenuView {
                 GuideEntry third = viewableChapter(accountId, DetailChapter.THIRD);
                 GuideEntry fourth = viewableChapter(accountId, DetailChapter.FOURTH);
                 GuideEntry fifth = viewableChapter(accountId, DetailChapter.FIFTH);
-                guideScreenView.renderChapterList(inventory, first, second, third, fourth, fifth, guideService, accountId);
+                GuideEntry sixth = viewableChapter(accountId, DetailChapter.SIXTH);
+                guideScreenView.renderChapterList(inventory, first, second, third, fourth, fifth, sixth, guideService, accountId);
                 return;
             }
         }

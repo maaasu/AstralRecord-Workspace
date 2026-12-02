@@ -87,6 +87,45 @@ public class GuideRepositoryTests
     }
 
     [Theory]
+    [InlineData("DUNGEON_CLEARED", "middle_earth_ruins", true)]
+    [InlineData("DUNGEON_CLEARED", "other_dungeon", false)]
+    [InlineData("MOB_DEFEATED", "middle_earth_ruins", false)]
+    public async Task PublishesDungeonChapterOnlyForItsRequiredClear(string type, string targetId, bool published)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string id = "beginner_moss_tomb_ruins";
+        var payload = JsonSerializer.Serialize(new
+        {
+            id, schemaVersion = 3, category = "beginner", title = "遺跡を攻略しよう", displayOrder = 60,
+            rewards = new { items = new[] { new { itemId = new { @ref = "item:20a00027" }, category = "equipment", amount = 1 } } },
+            steps = new[] { new { id = "clear_moss_tomb_ruins", text = "踏破", condition = new { type, targetId } } }
+        });
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload, "guide", null);
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, HuntPayload("current"), "guide", null);
+
+        var repository = new GuideRepository(db);
+        var chapter = repository.GetById(id);
+        if (published)
+        {
+            Assert.Equal(["beginner_grassboar_hunt", id], repository.GetAll().Select(guide => guide.Id));
+            Assert.NotNull(chapter);
+            var reward = Assert.Single(chapter.Rewards!.Items);
+            Assert.Equal("20a00027", reward.ItemId);
+            Assert.Equal(1, reward.Amount);
+        }
+        else
+        {
+            Assert.Null(chapter);
+            Assert.DoesNotContain(repository.GetAll(), guide => guide.Id == id);
+        }
+    }
+
+    [Theory]
     [InlineData(null, null)]
     [InlineData(0, "1048")]
     [InlineData(1, "2542")]
