@@ -29,6 +29,10 @@ items:
           ref: item:10a00422
         category: material
         amount: 7
+      - itemId:
+          ref: item:10a00312
+        category: material
+        amount: 4
   - id: moss_mail_plate
     itemId:
       ref: item:20a00463
@@ -50,6 +54,10 @@ items:
           ref: item:10a00422
         category: material
         amount: 7
+      - itemId:
+          ref: item:10a00312
+        category: material
+        amount: 4
   - id: moss_mail_leggings
     itemId:
       ref: item:20a00464
@@ -71,6 +79,10 @@ items:
           ref: item:10a00422
         category: material
         amount: 7
+      - itemId:
+          ref: item:10a00312
+        category: material
+        amount: 4
   - id: moss_mail_boots
     itemId:
       ref: item:20a00465
@@ -92,3 +104,7 @@ items:
           ref: item:10a00422
         category: material
         amount: 7
+      - itemId:
+          ref: item:10a00312
+        category: material
+        amount: 4
