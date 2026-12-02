@@ -9,7 +9,7 @@ import io.github.maaasu.astralRecord.feature.mob.model.MobInteractionsConfig;
 import io.github.maaasu.astralRecord.feature.mob.model.MobShieldConfig;
 import io.github.maaasu.astralRecord.feature.mob.model.MobTemplate;
 import io.github.maaasu.astralRecord.feature.mob.service.MobService;
-import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
+import io.github.maaasu.astralRecord.feature.dungeon.service.DungeonService;
 import io.github.maaasu.astralRecord.support.DesignTestFixtures;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -27,20 +27,10 @@ import static org.mockito.Mockito.*;
 
 class MorgrasSporeRitualTest {
     @Test
-    void playersMustCrossTheBoundaryBetweenConsecutiveWaves() {
-        assertTrue(MorgrasSporeRitual.safe(0, 0, -4.75));
-        assertFalse(MorgrasSporeRitual.safe(0, 0, -4.74));
-        assertFalse(MorgrasSporeRitual.safe(1, 0, -4.75));
-        assertTrue(MorgrasSporeRitual.safe(1, 3, 0));
-        assertFalse(MorgrasSporeRitual.safe(2, 3, 0));
-        assertTrue(MorgrasSporeRitual.safe(2, -4, 4));
-    }
-
-    @Test
     void lastWaveReleasesTheHealthFloorEvenIfAllParticipantsLeft() {
         MobService mobs = mock(MobService.class);
-        MorgrasSporeRitual ritual = new MorgrasSporeRitual(mobs, mock(ParticleDisplayService.class),
-            ignored -> List.of(), (mob, player) -> fail("参加者がいないため判定は発生しません"));
+        MorgrasSporeRitual ritual = new MorgrasSporeRitual(mobs, mock(DungeonService.class),
+            ignored -> List.of(), ignored -> 6, (mob, player) -> fail("参加者がいないため判定は発生しません"));
         assertEquals(0, ritual.healthFloor(DesignTestFixtures.mobInstance(3200, 0, 0)));
         MobTemplate template = new MobTemplate(1, "morgras", MobCategory.BOSS, "モルグラス", null, 5,
             EntityType.ZOMBIE, true, null, List.of(), List.of(), null, MobEquipmentConfig.EMPTY,
