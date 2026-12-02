@@ -83,6 +83,9 @@ public sealed class PublicSiteRenderingTests
         Assert.Contains("独自の</span><span class=\"ar-nowrap\">スキル発動システム", body);
         Assert.Contains("クリックで発動する操作", body);
         Assert.Contains("/media/action-ring-teaser-1280.mp4", body);
+        Assert.Contains("/media/dungeon-teaser-1280.mp4", body);
+        Assert.Contains("data-video-desktop=\"/media/dungeon-full-1080.mp4\"", body);
+        Assert.Contains("id=\"dungeon-title\"", body);
 
         foreach (var forbiddenPhrase in new[]
                  {

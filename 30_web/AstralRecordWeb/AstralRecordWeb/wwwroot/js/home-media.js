@@ -165,10 +165,15 @@
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             opener = trigger;
+            // Each trigger may carry its own film; the dialog's own data is the default.
+            const film = { ...fullVideo.dataset, ...trigger.dataset };
+            const title = dialog.querySelector('[data-video-title]');
+            if (title && film.videoTitle) title.textContent = film.videoTitle;
+            if (film.videoPoster) fullVideo.poster = film.videoPoster;
             dialog.showModal();
             document.documentElement.classList.add('ar-video-open');
             syncVideos();
-            const source = mobile.matches ? fullVideo.dataset.videoMobile : fullVideo.dataset.videoDesktop;
+            const source = mobile.matches ? film.videoMobile : film.videoDesktop;
             if (fullVideo.getAttribute('src') !== source) fullVideo.src = source;
             fullVideo.play().catch(() => { /* Native controls remain available. */ });
         });
