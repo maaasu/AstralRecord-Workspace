@@ -92,6 +92,24 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
 .ar-player .ar-panel { padding: clamp(1rem, 3vw, 1.75rem); }
 .ar-player :is(.ar-panel, .ar-shop-section-heading, .market-results-heading) h2 { font-family: var(--ar-display); font-weight: 600; line-height: 1.55; }
 .ar-player .ar-panel > p { line-height: 1.85; }
+.ar-discord-settings .ar-discord-badge {
+    color: var(--ar-text-muted);
+    background: var(--ar-surface-2);
+}
+.ar-discord-settings .ar-discord-badge.is-linked { color: var(--ar-emerald); }
+.ar-discord-details {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    align-items: baseline;
+    gap: .45rem 1.25rem;
+    padding: .85rem 1rem;
+    border: 1px solid var(--ar-line);
+    background: var(--ar-surface-2);
+}
+.ar-discord-details dt, .ar-discord-help { color: var(--ar-text-muted); font-size: .875rem; }
+.ar-discord-details dd { margin: 0; }
+.ar-discord-name { font-size: 1.2rem; font-weight: 700; }
+.ar-discord-id { font: .875rem var(--bs-font-monospace); }
 .ar-player .ar-section-dark .ar-card-title { color: var(--ar-ink); }
 .ar-player :is(.ar-class-chip, .ar-profile-presence, .market-detail-grid > section) {
     background: var(--ar-bg-panel-2);
@@ -376,6 +394,8 @@ body:is(.ar-player, .ar-public:has(.ar-login-settings)) {
     :is(.ar-player, .ar-public:has(.ar-login-settings)) .ar-portal-heading { min-height: 96px; }
 }
 @media (max-width: 600px) {
+    .ar-discord-details { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+    .ar-discord-details dd:not(:last-child) { margin-bottom: .55rem; }
     .ar-player .ar-mypage .ar-portal-heading { flex-wrap: nowrap; }
     .ar-mypage .ar-portal-heading .ar-btn-stone { padding-inline: .6rem; flex: none; font-size: .75rem; }
     .ar-benefit-tiles, .ar-player .ar-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

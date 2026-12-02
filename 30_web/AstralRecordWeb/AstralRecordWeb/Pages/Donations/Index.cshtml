@@ -1,8 +1,8 @@
 @page
 @model AstralRecordWeb.Pages.Donations.IndexModel
-@{ ViewData["Title"] = "寄付フォーム・申請履歴"; }
+@{ ViewData["Title"] = "寄付"; }
 <section class="ar-portal"><div class="container">
-    <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">DONATIONS</p><h1>寄付フォーム</h1><p>お送りいただく内容と金額を入力して、管理者へ申請してください。</p></div></header>
+    <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">DONATIONS</p><h1>寄付</h1><p>お送りいただく内容と金額を入力して、管理者へ申請してください。</p></div></header>
     @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
     @if (Model.ErrorMessage is not null) { <div class="alert alert-warning" role="alert">@Model.ErrorMessage</div> }
     <section class="ar-panel"><h2>申請の前に</h2>
@@ -11,17 +11,9 @@
         <p>最低500円から、同時に2件まで申請できます。申請中は取消し可能ですが、管理者が確認を開始すると取り消せません。申告額と実際の金額が異なる場合は、実際の受領額で処理します。否認の場合は受領しません。</p>
         <a asp-page="/Terms" asp-fragment="donation-terms">寄付に関する利用規約を読む</a>
     </section>
-    <section class="ar-panel"><h2>Discord連携</h2>
-        @if (Model.History?.DiscordLink is { } discord)
-        {
-            <p>連携先：@discord.DiscordName / @(discord.IsGuildMember ? "公式サーバー参加確認済み" : "公式サーバーへの参加確認が必要です")</p>
-        }
-        <p>本人のDiscordアカウントとの連携と、公式Discordサーバーへの参加が必須です。問い合わせ時の連絡に使用します。申請の結果はこのページでも確認できます。</p>
-        <a href="https://discord.gg/Fja6zmpjGX" target="_blank" rel="noopener noreferrer" class="btn ar-btn-outline">公式Discordに参加</a>
-        <form method="post" asp-page="/Donations/Discord" class="d-inline"><button class="btn ar-btn-primary" type="submit">Discordを連携・再確認</button></form>
-    </section>
-    @if (Model.History?.DiscordLink?.IsGuildMember == true)
+    @if (Model.History?.DiscordLink is { IsGuildMember: true } discord)
     {
+        <p class="small mb-3">Discord連携中：@discord.DiscordName <a asp-page="/LoginSettings" asp-fragment="discord" class="ms-2">ログイン・連携設定で確認・変更</a></p>
         <section class="ar-panel"><h2>新しい申請</h2>
             <form method="post" data-donation-form autocomplete="off">
                 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
@@ -46,6 +38,13 @@
                 <button type="submit" class="btn ar-btn-primary">寄付を申請する</button>
             </form>
         </section>
+    }
+    else
+    {
+        <div class="mb-3">
+            <p class="mb-2">寄付の申請には、Discord連携と公式Discordサーバーへの参加が必要です。</p>
+            <a asp-page="/LoginSettings" asp-fragment="discord" class="ar-btn-gilded">ログイン・連携設定で連携する</a>
+        </div>
     }
     <section class="ar-panel"><h2>自分の申請履歴</h2>
         @if (Model.History is { } history)

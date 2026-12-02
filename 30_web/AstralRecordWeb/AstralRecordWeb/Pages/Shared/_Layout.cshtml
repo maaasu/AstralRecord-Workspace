@@ -114,8 +114,8 @@
                     <p class="ar-menu-label">アカウント</p>
                     <a asp-page="/Mail/Index">メール</a>
                     <a asp-page="/AstraldShop/Index">有償アストラルドショップ</a>
-                    <a asp-page="/Donations/Index">寄付フォーム・履歴</a>
-                    <a asp-page="/LoginSettings">ログイン設定</a>
+                    <a asp-page="/Donations/Index">寄付</a>
+                    <a asp-page="/LoginSettings">ログイン・連携設定</a>
                 </nav>
                 var webAdminAuthorization = await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "WebAdminVisible");
                 if (webAdminAuthorization.Succeeded)

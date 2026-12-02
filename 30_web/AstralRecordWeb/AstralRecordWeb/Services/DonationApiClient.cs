@@ -21,6 +21,8 @@ public sealed class DonationApiClient(HttpClient client)
         SendAsync<DonationRequest>(HttpMethod.Post, "", actor, new { operationId, declaredAmount = amount, termsVersion = "2026-09-26", entries }, ct);
     public Task<DonationApiResult<DonationRequest>> ActAsync(Guid actor, Guid id, string action, object body, CancellationToken ct) =>
         SendAsync<DonationRequest>(HttpMethod.Post, $"{id:D}/{action}", actor, body, ct);
+    public Task<DonationApiResult<DiscordLink>> GetDiscordLinkAsync(Guid actor, CancellationToken ct) =>
+        SendAsync<DiscordLink>(HttpMethod.Get, "discord", actor, null, ct);
     public Task<DonationApiResult<DiscordLink>> LinkAsync(Guid actor, string accessToken, string refreshToken, CancellationToken ct) =>
         SendAsync<DiscordLink>(HttpMethod.Post, "discord", actor, new { accessToken, refreshToken }, ct);
 

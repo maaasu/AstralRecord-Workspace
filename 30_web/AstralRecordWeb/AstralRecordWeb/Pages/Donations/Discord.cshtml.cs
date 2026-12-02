@@ -23,13 +23,14 @@ public sealed class DiscordModel(IOptions<DonationOptions> options, IDataProtect
     [TempData] public string? StatusMessage { get; set; }
     private IDataProtector Protector => protection.CreateProtector("AstralRecord.DiscordLink.v1");
 
-    public IActionResult OnPost()
+    public IActionResult OnPost([FromForm] string? returnUrl)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor)) return Challenge();
-        if (!options.Value.DiscordConfigured) return Failure("Discord連携の準備ができていません。運営へお問い合わせください。");
+        returnUrl = returnUrl == "/Donations" ? "/Donations" : "/LoginSettings";
+        if (!options.Value.DiscordConfigured) return Finish(returnUrl, "Discord連携の準備ができていません。運営へお問い合わせください。");
         var state = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-        var payload = new OAuthState(actor, User.FindFirstValue(WebSession.VersionClaim), state, verifier, clock.GetUtcNow().AddMinutes(10));
+        var payload = new OAuthState(actor, User.FindFirstValue(WebSession.VersionClaim), state, verifier, clock.GetUtcNow().AddMinutes(10), returnUrl);
         Response.Cookies.Append(StateCookie, Protector.Protect(JsonSerializer.Serialize(payload)), new CookieOptions
         {
             HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, Path = "/", IsEssential = true,
@@ -53,21 +54,27 @@ public sealed class DiscordModel(IOptions<DonationOptions> options, IDataProtect
         OAuthState? saved = null;
         try { if (cookie is not null) saved = JsonSerializer.Deserialize<OAuthState>(Protector.Unprotect(cookie)); }
         catch (Exception ex) when (ex is CryptographicException or JsonException) { }
-        if (!options.Value.DiscordConfigured || saved is null || saved.Actor != actor
-            || saved.SessionVersion != User.FindFirstValue(WebSession.VersionClaim) || saved.ExpiresAt <= clock.GetUtcNow()
+        if (saved is not null && (saved.Actor != actor || saved.SessionVersion != User.FindFirstValue(WebSession.VersionClaim)))
+            saved = null;
+        var returnUrl = saved?.ReturnUrl;
+        if (!options.Value.DiscordConfigured || saved is null || saved.ExpiresAt <= clock.GetUtcNow()
             || string.IsNullOrEmpty(state) || state.Length != saved.State.Length
             || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(state), Encoding.ASCII.GetBytes(saved.State)))
-            return Failure("Discord連携の確認期限が切れたか、確認情報が一致しません。もう一度連携してください。");
+            return Finish(returnUrl, "Discord連携の確認期限が切れたか、確認情報が一致しません。もう一度連携してください。");
         if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code) || code.Length > 2048)
-            return Failure("Discord連携は完了していません。必要な権限を確認して再度お試しください。");
+            return Finish(returnUrl, "Discord連携は完了していません。必要な権限を確認して再度お試しください。");
         var tokens = await oauth.ExchangeAsync(code, saved.Verifier, ct);
-        if (tokens is null) return Failure("Discordとの認証に失敗しました。もう一度連携してください。");
+        if (tokens is null) return Finish(returnUrl, "Discordとの認証に失敗しました。もう一度連携してください。");
         var linked = await api.LinkAsync(actor, tokens.AccessToken, tokens.RefreshToken, ct);
-        if (!linked.Succeeded) return Failure(linked.ErrorMessage ?? "Discord連携を保存できませんでした。公式サーバーへの参加後、再度連携してください。");
-        StatusMessage = "Discordを連携し、公式サーバーへの参加を確認しました。";
-        return RedirectToPage("/Donations/Index");
+        if (!linked.Succeeded) return Finish(returnUrl, linked.ErrorMessage ?? "Discord連携を保存できませんでした。公式サーバーへの参加後、再度連携してください。");
+        return Finish(returnUrl, "Discordを連携し、公式サーバーへの参加を確認しました。");
     }
 
-    private IActionResult Failure(string message) { StatusMessage = message; return RedirectToPage("/Donations/Index"); }
-    private sealed record OAuthState(Guid Actor, string? SessionVersion, string State, string Verifier, DateTimeOffset ExpiresAt);
+    private IActionResult Finish(string? returnUrl, string message)
+    {
+        StatusMessage = message;
+        return RedirectToPage(returnUrl == "/Donations" ? "/Donations/Index" : "/LoginSettings");
+    }
+
+    private sealed record OAuthState(Guid Actor, string? SessionVersion, string State, string Verifier, DateTimeOffset ExpiresAt, string? ReturnUrl);
 }

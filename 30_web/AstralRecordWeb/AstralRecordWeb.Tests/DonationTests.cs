@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using AstralRecordWeb.Models;
 using AstralRecordWeb.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -80,6 +80,86 @@ public sealed class DonationTests
         Assert.DoesNotContain("Discord", response.Headers.Location.OriginalString);
         Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
         Assert.True(response.Headers.CacheControl!.NoStore);
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    [InlineData(false, false, false)]
+    public async Task LoginSettings_ShowsDiscordStatusAndAppropriateAction(bool linked, bool guildMember, bool statusAvailable)
+    {
+        var api = new DonationHandler { HasDiscordLink = linked, IsGuildMember = guildMember, DiscordStatusAvailable = statusAvailable };
+        await using var factory = new DonationFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/LoginSettings?actor_user_uuid=" + Guid.NewGuid()));
+
+        Assert.Contains("<h1>ログイン・連携設定</h1>", html);
+        Assert.Contains("ID・パスワードでのログイン", html);
+        Assert.Contains("id=\"discord\"", html);
+        Assert.Contains("rel=\"noopener noreferrer\"", html);
+        Assert.Contains("公式Discordに参加", html);
+        Assert.Equal(DonationHandler.Actor, api.LastActor);
+        Assert.Equal("fixture-donation-key", api.LastWebKey);
+        if (!statusAvailable)
+        {
+            Assert.Contains("連携状態を確認できませんでした", html);
+            Assert.DoesNotContain("未連携", html);
+            return;
+        }
+
+        Assert.Contains("action=\"/Donations/Discord\"", html);
+        Assert.Contains("name=\"returnUrl\" value=\"/LoginSettings\"", html);
+        if (linked)
+        {
+            Assert.Contains("連携済み", html);
+            Assert.Contains("Fixture", html);
+            Assert.Contains("100000000000000001", html);
+            Assert.Contains(guildMember ? "参加を確認済み" : "参加を確認できていません", html);
+            Assert.Contains("2026/11/28 02:30（日本時間）", html);
+            Assert.Contains("連携情報を更新する", html);
+            Assert.DoesNotContain("Discordを連携する", html);
+        }
+        else
+        {
+            Assert.Contains("未連携", html);
+            Assert.Contains("Discordを連携する", html);
+            Assert.DoesNotContain("Discordユーザー ID", html);
+            Assert.DoesNotContain("連携情報を更新する", html);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    public async Task Donations_ShowsShortDiscordNoticeAndOnlyShowsFormForGuildMembers(bool linked, bool guildMember, bool canApply)
+    {
+        await using var factory = new DonationFactory(new DonationHandler { HasDiscordLink = linked, IsGuildMember = guildMember });
+        using var client = Client(factory);
+        await Login(client);
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync("/Donations"));
+
+        Assert.Contains("<h1>寄付</h1>", html);
+        Assert.Contains("href=\"/Donations\">寄付</a>", html);
+        Assert.Contains("href=\"/LoginSettings\">ログイン・連携設定</a>", html);
+        Assert.DoesNotContain("寄付とDiscord連携", html);
+        Assert.DoesNotContain("<h2>Discord連携</h2>", html);
+        Assert.Contains("href=\"/LoginSettings#discord\"", html);
+        Assert.Equal(canApply, html.Contains("data-donation-form", StringComparison.Ordinal));
+        if (canApply)
+        {
+            Assert.Contains("Discord連携中：Fixture", html);
+            Assert.Contains("ログイン・連携設定で確認・変更", html);
+        }
+        else
+        {
+            Assert.Contains("寄付の申請には、Discord連携と公式Discordサーバーへの参加が必要です。", html);
+            Assert.Contains("ログイン・連携設定で連携する", html);
+        }
     }
 
     [Fact]
@@ -164,7 +244,7 @@ public sealed class DonationTests
         var start = await client.PostAsync("/Donations/Discord", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(html) }));
         Assert.Equal(HttpStatusCode.Found, start.StatusCode);
         Assert.Equal("discord.com", start.Headers.Location!.Host);
-        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(start.Headers.Location.Query);
+        var query = QueryHelpers.ParseQuery(start.Headers.Location.Query);
         Assert.Equal("identify guilds.members.read", query["scope"].ToString());
         Assert.Equal("S256", query["code_challenge_method"].ToString());
         var cookie = start.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith("__Host-AstralRecordDiscord="));
@@ -181,26 +261,52 @@ public sealed class DonationTests
     public void PayPayUrlAllowsOnlyOfficialHttpsHost(string value, bool valid) =>
         Assert.Equal(valid, AstralRecordWeb.Pages.Donations.IndexModel.IsPayPayUrl(value));
 
-    [Fact]
-    public async Task OAuth_ValidCallbackExchangesCodeServerSide_AndConsumedStateCannotReplay()
+    [Theory]
+    [InlineData("/LoginSettings", "/LoginSettings")]
+    [InlineData("/Donations", "/Donations")]
+    [InlineData(null, "/LoginSettings")]
+    [InlineData("https://example.test/Donations", "/LoginSettings")]
+    [InlineData("//example.test/Donations", "/LoginSettings")]
+    [InlineData("/Donations?next=https://example.test", "/LoginSettings")]
+    public async Task OAuth_ValidCallbackUsesAllowedReturnPageAndConsumedStateCannotReplay(string? returnUrl, string destination)
     {
         var api = new DonationHandler();
         await using var factory = new DonationFactory(api);
         using var client = Client(factory);
         await Login(client);
-        var html = await client.GetStringAsync("/Donations");
-        var start = await client.PostAsync("/Donations/Discord", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(html) }));
-        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(start.Headers.Location!.Query);
-        var callbackUrl = "/Donations/Discord?code=fixture-code&state=" + query["state"].ToString();
+        var state = await StartDiscordLink(client, returnUrl);
+        var callbackUrl = "/Donations/Discord?code=fixture-code&returnUrl=https://example.test&state=" + state;
         var callback = await client.GetAsync(callbackUrl);
         Assert.Equal(HttpStatusCode.Found, callback.StatusCode);
+        Assert.Equal(destination, callback.Headers.Location?.OriginalString);
         Assert.Equal(1, api.TokenExchanges);
         Assert.Equal(1, api.Links);
         Assert.Contains("fixture-access", api.LastBody);
         Assert.DoesNotContain("fixture-access", callback.Headers.ToString());
+        Assert.Contains("Discordを連携し、公式サーバーへの参加を確認しました。", WebUtility.HtmlDecode(await client.GetStringAsync(destination)));
         await client.GetAsync(callbackUrl);
         Assert.Equal(1, api.TokenExchanges);
         Assert.Equal(1, api.Links);
+    }
+
+    [Theory]
+    [InlineData("/LoginSettings")]
+    [InlineData("/Donations")]
+    public async Task OAuth_DeniedCallbackUsesSavedReturnPageAndShowsMessage(string destination)
+    {
+        var api = new DonationHandler();
+        await using var factory = new DonationFactory(api);
+        using var client = Client(factory);
+        await Login(client);
+
+        var state = await StartDiscordLink(client, destination);
+        var callback = await client.GetAsync("/Donations/Discord?error=access_denied&state=" + state);
+
+        Assert.Equal(HttpStatusCode.Found, callback.StatusCode);
+        Assert.Equal(destination, callback.Headers.Location?.OriginalString);
+        Assert.Equal(0, api.TokenExchanges);
+        Assert.Equal(0, api.Links);
+        Assert.Contains("Discord連携は完了していません。", WebUtility.HtmlDecode(await client.GetStringAsync(destination)));
     }
 
     [Fact]
@@ -210,11 +316,22 @@ public sealed class DonationTests
         await using var factory = new DonationFactory(api);
         using var client = Client(factory);
         await Login(client);
-        var html = await client.GetStringAsync("/Donations");
-        await client.PostAsync("/Donations/Discord", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(html) }));
-        await client.GetAsync("/Donations/Discord?code=fixture-code&state=" + new string('A', 43));
+        var state = await StartDiscordLink(client, "/Donations");
+        var mismatchedState = (state[0] == 'A' ? 'B' : 'A') + state[1..];
+        var callback = await client.GetAsync("/Donations/Discord?code=fixture-code&state=" + mismatchedState);
+        Assert.Equal("/Donations", callback.Headers.Location?.OriginalString);
         Assert.Equal(0, api.TokenExchanges);
         Assert.Equal(0, api.Links);
+    }
+
+    private static async Task<string> StartDiscordLink(HttpClient client, string? returnUrl)
+    {
+        var html = await client.GetStringAsync("/LoginSettings");
+        var fields = new Dictionary<string, string> { ["__RequestVerificationToken"] = Token(html) };
+        if (returnUrl is not null) fields["returnUrl"] = returnUrl;
+        var response = await client.PostAsync("/Donations/Discord", new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        return QueryHelpers.ParseQuery(response.Headers.Location!.Query)["state"].ToString();
     }
 
     private static Dictionary<string, string> Form(string? token = null)
@@ -259,6 +376,9 @@ public sealed class DonationTests
         public bool Admin { get; init; }
         public IReadOnlyList<DonationEntry> Entries { get; init; } = [];
         public bool Verified { get; init; } = true;
+        public bool HasDiscordLink { get; init; } = true;
+        public bool IsGuildMember { get; init; } = true;
+        public bool DiscordStatusAvailable { get; init; } = true;
         public int PendingCount { get; init; }
         public bool CountAvailable { get; init; } = true;
         public int CountCalls { get; private set; }
@@ -270,6 +390,12 @@ public sealed class DonationTests
         public Guid? LastActor { get; private set; }
         public string? LastWebKey { get; private set; }
         public string LastBody { get; private set; } = "";
+        private DiscordLink? DiscordProfile => HasDiscordLink ? new()
+        {
+            DiscordUserId = "100000000000000001", DiscordName = "Fixture", IsGuildMember = IsGuildMember,
+            VerifiedAtUtc = new DateTimeOffset(2026, 11, 27, 17, 30, 0, TimeSpan.Zero),
+        } : null;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -284,7 +410,7 @@ public sealed class DonationTests
             if (path.EndsWith("/challenges/consume")) return Json(new { codeAuthenticatedAt = DateTimeOffset.UtcNow, codeAuthenticationProof = Verified ? "fixture-proof" : null, sessionVersion = Actor, userUuid = Actor, mcid = "TestPlayer", permission = 0, accountIds = Array.Empty<Guid>() });
             if (path.EndsWith("/credentials")) return Json(new { sessionVersion = Actor, enabled = false });
             if (path.EndsWith("/authorization")) return Json(new { webAdmin = Admin });
-            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(request.RequestUri.Query);
+            var query = QueryHelpers.ParseQuery(request.RequestUri.Query);
             if (query.TryGetValue("actor_user_uuid", out var value) && Guid.TryParse(value, out var actor)) LastActor = actor;
             LastWebKey = request.Headers.TryGetValues("X-Donation-Web-Key", out var keys) ? keys.Single() : null;
             if (request.Content is not null) LastBody = await request.Content.ReadAsStringAsync(ct);
@@ -293,13 +419,22 @@ public sealed class DonationTests
                 CountCalls++;
                 return CountAvailable ? Json(new { pendingCount = PendingCount }) : new(HttpStatusCode.ServiceUnavailable);
             }
-            if (path == "/api/donations/discord") { Links++; return Json(new { }); }
+            if (path == "/api/donations/discord")
+            {
+                if (request.Method == HttpMethod.Get)
+                {
+                    if (!DiscordStatusAvailable) return new(HttpStatusCode.ServiceUnavailable);
+                    return DiscordProfile is { } profile ? Json(profile) : new(HttpStatusCode.NotFound);
+                }
+                Links++;
+                return Json(DiscordProfile!);
+            }
             if (path.EndsWith("/approve")) { Approvals++; return Json(Donation()); }
             if (path == "/api/donations" && request.Method == HttpMethod.Post) { Creates++; return Json(Donation()); }
             if (path == "/api/donations" || path == "/api/donations/admin")
             {
                 if (path.EndsWith("/admin")) AdminLists++;
-                return Json(new { totalApprovedAmount = 500, totalCount = 1, requests = new[] { Donation() }, discordLink = new { discordUserId = "123", discordName = "Fixture", isGuildMember = true } });
+                return Json(new { totalApprovedAmount = 500, totalCount = 1, requests = new[] { Donation() }, discordLink = DiscordProfile });
             }
             if (path == "/api/donations/" + Id) return Json(Donation());
             return new(HttpStatusCode.NotFound);
