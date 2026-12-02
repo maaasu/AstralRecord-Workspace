@@ -17,6 +17,31 @@ public sealed partial class BalanceRuntimeIntegrationTests
         Assert.True(hit["damage"]!.GetValue<double>() > 0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HammerUsesItsConfiguredRatioInBothDamagePaths(bool dynamic)
+    {
+        var catalog = Catalog();
+        catalog["masters"]![1]!["content"]!["equipment"]!["tag"] = "HAMMER";
+        var request = Request(.05, 2);
+        if (!dynamic) request.Remove("world");
+        var result = Run(catalog, request, Build(normal: true));
+        var normal = Assert.Single(result["contributions"]!.AsArray(), value => value?["id"]?.ToString() == "normal_attack");
+        Assert.Equal(76, normal!["damage"]!.GetValue<double>(), 10);
+    }
+
+    [Fact]
+    public void SpearUsesItsRatioForEachOfThreeScheduledHits()
+    {
+        var catalog = Catalog();
+        catalog["masters"]![1]!["content"]!["equipment"]!["tag"] = "SPEAR";
+        var result = Run(catalog, Request(.25, 2), Build(normal: true));
+        var hits = Timeline(result, "normal_hit");
+        Assert.Equal(new[] { 0, 2, 4 }, hits.Select(hit => hit["tick"]!.GetValue<int>()));
+        Assert.All(hits, hit => Assert.Equal(17.2, hit["damage"]!.GetValue<double>(), 10));
+    }
+
     [Fact]
     public void NormalAttackInputsRespectTheSharedCooldown()
     {
