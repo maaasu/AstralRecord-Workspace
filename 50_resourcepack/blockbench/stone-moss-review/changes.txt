@@ -125,6 +125,8 @@
 50_resourcepack/blockbench/stone-moss-review/render_models.py
 50_resourcepack/blockbench/stone-moss-review/slots.png
 50_resourcepack/blockbench/stone-moss-review/slots.py
+50_resourcepack/blockbench/stone-moss-review/sword-wand-revision.png
+50_resourcepack/blockbench/stone-moss-review/sword-wand-shapes.png
 50_resourcepack/blockbench/stone-moss-review/verify_pack.py
 50_resourcepack/blockbench/stone-moss-review/weapons.png
 50_resourcepack/item-model-grip-targets.json

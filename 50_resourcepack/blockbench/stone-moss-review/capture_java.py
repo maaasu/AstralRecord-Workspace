@@ -48,6 +48,8 @@ def main():
             if item["base_item"] == "minecraft:bow":
                 for state in ("swing2","draw_early","draw_mid","draw_full"):
                     runner.SHOTS.append((name+"_"+state,name,None,state,"right"))
+            elif name in ("stone_moss_sword","stone_moss_wand"):
+                runner.SHOTS.append((name+"_swing2",name,None,"swing2","right"))
     shutil.copy2(args.fixture/"client-agent.jar",work/"client-agent.jar")
     server = work/"server"
     server.mkdir(exist_ok=True)
@@ -83,6 +85,7 @@ def main():
                     time.sleep(.5)
             if link is None:
                 raise RuntimeError(f"検証サーバーを起動できませんでした。詳細は {log.name}")
+            link.command("gamerule minecraft:show_advancement_messages false")
             for side in sides:
                 runner.run(side,args.pack.resolve(),None,70,left_main=side=="left")
         finally:

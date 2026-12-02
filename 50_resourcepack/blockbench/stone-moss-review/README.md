@@ -8,13 +8,13 @@
 
 | 表示名 | アセット名 | マスターID | base_item | customModelData | 握り [x, y, z] | 遠目で残す形 |
 |---|---|---|---|---:|---|---|
-| ストーンモス・ソード | `stone_moss_sword` | `20a00466` | `minecraft:iron_sword` | 220466 | [8, 2.96, 8] | 切先へ収束する刃の稜線、石を載せた低い鍔 |
+| ストーンモス・ソード | `stone_moss_sword` | `20a00466` | `minecraft:iron_sword` | 220466 | [8, 2.96, 8] | 一本の切先へつながる鋼の両刃、中央に小石を留めた左右水平の鍔 |
 | ストーンモス・ハンマー | `stone_moss_hammer` | `20a00467` | `minecraft:mace` | 220467 | [8, 4.7, 8] | 厚い打面、頭をまたいで柄を挟むクレイの帯 |
 | ストーンモス・スピア | `stone_moss_spear` | `20a00468` | `minecraft:trident` | 220468 | [8, 4, 8] | 長い木軸、小さな留め具から立つ石の穂 |
 | ストーンモス・ボウ | `stone_moss_bow` | `20a00469` | `minecraft:bow` | 220469 | [5.94, 8, 8] | 上下へ弧を描く木の弓身と中央の握り |
 | ストーンモス・ショートボウ | `stone_moss_shortbow` | `20a00470` | `minecraft:bow` | 220470 | [5.94, 8, 8] | 短く張り出す弓身と幅のある開口 |
 | ストーンモス・ロングボウ | `stone_moss_longbow` | `20a00471` | `minecraft:bow` | 220471 | [5.94, 8, 8] | 長く浅い弧と細い開口 |
-| ストーンモス・ワンド | `stone_moss_wand` | `20a00472` | `minecraft:blaze_rod` | 220472 | [8, 4.7, 8] | 短い握りと片側へ露出する焦点の石 |
+| ストーンモス・ワンド | `stone_moss_wand` | `20a00472` | `minecraft:blaze_rod` | 220472 | [8, 4.7, 8] | 短い革巻きの握りから伸びる細い木軸。側面の小さな石を越えて木の先端が細く伸びる |
 | ストーンモス・スタッフ | `stone_moss_staff` | `20a00473` | `minecraft:wooden_shovel` | 220473 | [8, 4.7, 8] | 二股で石を受け、杖頭の中央に窓を残す長軸 |
 
 ## 原稿と配布ファイル
@@ -42,7 +42,11 @@ Java版は各弓の待機・引き3段階、統合版は引き量0～1を0.01刻
 
 ## 実クライアントと確認範囲
 
-**Java Edition 1.21.11**　隔離したサーバーと製品版クライアントで、配布ZIPを適用して撮影。1280×720、画角70°、GUI倍率2。利き手を切り替え、各46枚、計92枚のフレームバッファを保存した。各手の2枚は既存ノクス剣・通常トライデントの対照。8種全ての一人称待機、三人称の前後、実際にトライデント使用入力を押したときの専用姿勢を確認した。3弓は腕振り2 tickと、引き5・15・22 tickも左右で撮影した。[左右の握り](java-hands.png)・[背面の握り](java-rear.png)・[弓の実機撮影](java-client-bows.png)・[長押しの実機撮影](java-ring.png)・[原寸撮影92枚](../../dist/stone-moss-java-1.21.11.zip)
+剣の鍔は刃軸に直角の一本の帯にして、左右の端の高さと張り出しを揃えた。欠けて見えていた切先には両刃の芯を通した。ワンドは革巻きの握りから細い木の軸が伸びる片手杖へ作り直し、先端寄りの側面に小さな灰石を留めた。鍔の両端は中心から左右各1.93モデルpxで、高さと奥行きが揃う。ワンドの木軸は5.89モデルpx、革巻きは3.15モデルpx。石の先には1.75モデルpxの木が残り、スロットの16px表示でも石から先に3～4画素の木が見える。[鍔の正面とワンドの全形](sword-wand-shapes.png)
+
+両版ともこの2種の手持ちアトラスは不透明で、スロット用PNGには背景の透過を残した。Java版の長押しは、右手と左手それぞれで、刃の面・焦点の石が見えるよう握りを中心に構えを調整した。[修正前後の実機比較](sword-wand-revision.png)
+
+**Java Edition 1.21.11**　隔離したサーバーと製品版クライアントで、配布ZIPを適用して撮影。1280×720、画角70°、GUI倍率2。利き手を切り替え、各48枚、計96枚のフレームバッファを保存した。各手の2枚は既存ノクス剣・通常トライデントの対照。8種全ての一人称待機、三人称の前後、実際にトライデント使用入力を押したときの専用姿勢を確認した。剣・ワンド・3弓は腕振り2 tickを、3弓は引き5・15・22 tickも左右で撮影した。[左右の握り](java-hands.png)・[背面の握り](java-rear.png)・[弓の実機撮影](java-client-bows.png)・[長押しの実機撮影](java-ring.png)・[原寸撮影96枚](../../dist/stone-moss-java-1.21.11.zip)
 
 実機撮影は正式マスターと一致する基本素材・番号を装備させて行った。RPGプラグイン経由の交換、プレイヤーがアクションリング設定を切り替えてからの解放・持ち替え、Java 26.xでの製品クライアント描画は未確認。1.21.11の起動ログには既存モデル181件のテクスチャ参照警告があり、追加前の `develop` と同じ181件だった。今回の8種を指す警告は0件。
 
@@ -70,8 +74,8 @@ python scripts/generate-pixel-item-assets.py --check @ids
 
 | 配布パック | アーカイブ内のファイル数 | SHA-256 |
 |---|---:|---|
-| [Java ZIP](../../dist/AstralRecordResourcePack.zip) | 2,217 | `be07ed618107f71da1d1e3373a53bd45ab3642b8df47d5e7835cfb14441693b8` |
-| [統合版 MCPACK](../../dist/AstralRecordResourcePack.mcpack) | 2,149 | `f93d32c7cd8a71891f918dfb79e13e42eab976079e62c2649ed41e9bdb44d634` |
+| [Java ZIP](../../dist/AstralRecordResourcePack.zip) | 2,217 | `d97fe56603baf35ea5e6c9f2b15effec9c0a6175e258465ba33be4f3c3d57b81` |
+| [統合版 MCPACK](../../dist/AstralRecordResourcePack.mcpack) | 2,149 | `efc3a4a4c2f2bae8a470fb49f80a6d29d4f9c3e552f487db0a3f4a534f22df6f` |
 
 画像の再生成にはPillowとNumPyを使う。以下の環境変数は手元の検証環境に合わせる。`MC_JAVA_12111` は1.21.11の公式client.jar、`MC_BEDROCK_VANILLA` は統合版の `data/resource_packs/vanilla`、`AR_CLIENT_FIXTURE` は既存の `client-proof-stable.py` と `client-agent.jar` を含むWindows用隔離フィクスチャを指す。
 
@@ -84,3 +88,5 @@ $session = Join-Path $env:TEMP ('stone-moss-client-' + [guid]::NewGuid())
 python "$review/capture_java.py" $javaPack $env:AR_CLIENT_FIXTURE $session
 python "$review/compose_client.py" $javaPack "$session/right" "$session/left" $review --originals 'dist/stone-moss-java-1.21.11.zip'
 ```
+
+修正前後の比較画像を作り直す場合は、最後のコマンドに `--previous <修正前の原寸撮影ZIP>` を付ける。形状の比較画像は描画コマンドの `--previous-java <修正前のJava版ZIP>` で再生成できる。今回の比較元はコミット `788fc2565` のJavaパックを同じクライアント・画角・GUI倍率で撮影した原本である。
