@@ -160,6 +160,7 @@ public final class MossZombieMotion {
     public interface RefugeSink {
         Runnable show(UUID bossId, List<Location> safeTiles, long warningTicks, Supplier<List<Player>> participants);
         void impact(UUID bossId);
+        boolean canSee(UUID bossId, Player player);
     }
 
     private @Nullable RefugeSink refugeSink;
@@ -173,6 +174,17 @@ public final class MossZombieMotion {
                                         Supplier<List<Player>> participants) {
         if (refugeSink == null || safeTiles.isEmpty() || warningTicks <= 0) return null;
         return guarded(() -> refugeSink.show(bossId, safeTiles, warningTicks, participants));
+    }
+
+    /** この波の全候補床が40tick以上続けて表示できた参加者だけを判定します。 */
+    public boolean canSeeRefuge(UUID bossId, Player player) {
+        if (refugeSink == null) return false;
+        try {
+            return refugeSink.canSee(bossId, player);
+        } catch (RuntimeException exception) {
+            Logger.log(LogId.E_6515, exception);
+            return false;
+        }
     }
 
     /** 波の判定時にだけ安全島の閃光を起動します。中断時は起動しません。 */
@@ -217,6 +229,7 @@ public final class MossZombieMotion {
         Runnable remove;
         try {
             remove = start.get();
+            if (remove == null) return null;
         } catch (RuntimeException exception) {
             Logger.log(LogId.E_6515, exception);
             return null;
