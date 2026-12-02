@@ -1,0 +1,98 @@
+# design:
+#   motif: "進行設計 / アルネリアの討伐依頼と武器の仕立て"
+#   progression: 0
+schemaVersion: 1
+type: GAME_FLOW
+id: beginner_onboarding_chapter_5
+name: "第5章 討伐依頼を進めて、武器を仕立てよう"
+icon: ANVIL
+description: "第4章クリア後に解放する。主線はガイドの案内順。受注・報告済みの依頼と、所持・装備中の対象武器で手順を補完する。討伐の順序は自由。"
+nodes:
+  - { id: chapter_4_clear, ref: "game_flow:beginner_onboarding_chapter_4", label: "第4章クリア", x: 0, y: 0 }
+  - id: accept_arneria_hunt
+    ref: mob:village_elder
+    label: "アルネリアの討伐依頼を受ける"
+    note: "星影の街ノクスの村長マルクスから受注する。受注後に倒した敵を数える。"
+    x: 232
+    y: 0
+  - id: obtain_crafted_weapon
+    ref: item:20a00002
+    label: "ノクス武器を仕立てる"
+    note: "ノクスソードは一例。ノクス武器かストーンモス武器を所持・装備していれば手順を達成する。"
+    x: 464
+    y: 0
+  - id: hunt_arneria_mobs
+    role: action
+    icon: IRON_SWORD
+    label: "アルネリアで3種を討伐"
+    note: "街の初期スポーン地点でしゃがみ、アルネリア始まりの島を選ぶ。島の到着地点から東へ進むと草原、南東の砂浜付近が沿岸。残り討伐数はクエスト進捗で確認する。Lv.4未満ならノクス武器を使い続ける。"
+    x: 696
+    y: 0
+  - id: report_arneria_hunt
+    ref: mob:village_elder
+    label: "村長マルクスに報告"
+    note: "3種すべての討伐を終えたらメインメニューの「帰還」で星影の街ノクスに戻って報告する。"
+    x: 928
+    y: 0
+  - id: chapter_5_clear
+    ref: guide:beginner_weapon_crafting
+    label: "第5章クリア"
+    note: "受注、対象武器の入手、報告の3手順を達成する。オーブは村長への報告時に受け取る。"
+    x: 1160
+    y: 0
+
+  # ノクス武器の入手
+  - id: alchemy
+    ref: game_flow:sample_nox_weapons
+    label: "植物調合で星映石・月影石を入手"
+    note: "星影の街ノクスの錬金術師リゼットの「植物調合」で各1個入手する。詳しい入手経路はノクス武器のフローを参照。"
+    x: 232
+    y: -172
+  - id: weapon_shop
+    ref: shop:weapon_craftsman_shop
+    note: "星映石と月影石を1個ずつ使い、好きな系統のノクス武器1本に交換する。"
+    x: 464
+    y: -172
+  - { id: weapon_craftsman, ref: "mob:weapon_craftsman", label: "武器職人（NPC）", x: 464, y: -344 }
+
+  # 討伐と任意の武器更新
+  - { id: wall_archer, ref: "mob:arneria_wall_archer", label: "ウォール・アーチャー ×45", note: "アルネリア草原に出現。", x: 464, y: 172 }
+  - { id: moss_shell, ref: "mob:midgard_moss_shell", label: "アルネリア・モスシェル ×30", note: "アルネリア沿岸に出現。", x: 696, y: 172 }
+  - { id: clay_sentinel, ref: "mob:arneria_clay_sentinel", label: "クレイ・センチネル ×45", note: "アルネリア草原に出現。", x: 928, y: 172 }
+  - { id: arrowhead, ref: "item:10a00415", label: "アーチャーの矢じり ×6", x: 464, y: 344 }
+  - { id: clay_piece, ref: "item:10a00418", label: "クレイのかけら ×6", x: 928, y: 344 }
+  - id: exchange_stone_moss_weapon
+    role: action
+    icon: ANVIL
+    label: "ストーンモス武器に交換（任意）"
+    note: "ストーンモス武器はプレイヤーLv.4から装備できる。必要Lvに達したら武器職人に戻り、対応するノクス武器1本と矢じり・かけら各6個を使う。"
+    x: 696
+    y: 344
+  - { id: stone_moss_sword, ref: "item:20a00466", note: "ノクスソードを使う交換先の一例。装備にはプレイヤーLv.4が必要。", x: 696, y: 516 }
+
+  # 報告報酬
+  - id: orb_rewards
+    role: action
+    icon: ENDER_PEARL
+    label: "討伐依頼の報酬"
+    note: "テュール、イージス、フレイヤ、シンドリのオーブ各4個。テュールは強化、シンドリは武器の修理に使える。"
+    x: 928
+    y: -172
+edges:
+  - { from: chapter_4_clear, to: accept_arneria_hunt, fromPort: right, toPort: left, label: "第5章を解放" }
+  - { from: accept_arneria_hunt, to: obtain_crafted_weapon, fromPort: right, toPort: left }
+  - { from: obtain_crafted_weapon, to: hunt_arneria_mobs, fromPort: right, toPort: left }
+  - { from: hunt_arneria_mobs, to: report_arneria_hunt, fromPort: right, toPort: left, label: "3種の討伐後" }
+  - { from: report_arneria_hunt, to: chapter_5_clear, fromPort: right, toPort: left }
+  - { from: weapon_craftsman, to: weapon_shop, fromPort: bottom, toPort: top, label: "店を開く" }
+  - { from: alchemy, to: weapon_shop, fromPort: right, toPort: left, label: "石を各1個" }
+  - { from: weapon_shop, to: obtain_crafted_weapon, fromPort: bottom, toPort: top, label: "交換" }
+  - { from: hunt_arneria_mobs, to: wall_archer, fromPort: bottom, toPort: top }
+  - { from: hunt_arneria_mobs, to: moss_shell, fromPort: bottom, toPort: top }
+  - { from: hunt_arneria_mobs, to: clay_sentinel, fromPort: bottom, toPort: top }
+  - { from: wall_archer, to: arrowhead, fromPort: bottom, toPort: top, label: "ドロップ" }
+  - { from: clay_sentinel, to: clay_piece, fromPort: bottom, toPort: top, label: "ドロップ" }
+  - { from: arrowhead, to: exchange_stone_moss_weapon, fromPort: right, toPort: left }
+  - { from: clay_piece, to: exchange_stone_moss_weapon, fromPort: left, toPort: right }
+  - { from: exchange_stone_moss_weapon, to: stone_moss_sword, fromPort: bottom, toPort: top, label: "武器職人で交換" }
+  - { from: report_arneria_hunt, to: orb_rewards, fromPort: top, toPort: bottom, label: "報告時に受取" }

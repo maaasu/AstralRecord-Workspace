@@ -13,6 +13,8 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
     private const string ChapterTwoId = "beginner_grassboar_hunt";
     private const string ChapterThreeId = "beginner_weapon_care";
     private const string ChapterFourId = "beginner_skill_tree";
+    private const string ChapterFiveId = "beginner_weapon_crafting";
+    private const string ArneriaHuntId = "arneria_orb_hunt";
     private const string AstralEdgeId = "adventurer_astral_edge";
 
     private static readonly string[] ChapterOneSteps =
@@ -45,13 +47,22 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         ("bind_meditation", "SKILL_BOUND", ["adventurer_meditation"]),
     ];
 
+    private static readonly (string Id, string ConditionType, string[] TargetIds)[] ChapterFiveRequirements =
+    [
+        ("accept_arneria_hunt", "QUEST_ACCEPTED", [ArneriaHuntId]),
+        ("obtain_crafted_weapon", "SHOP_PURCHASED",
+            ["20a00002", "20a00003", "20a00004", "20a00466", "20a00467", "20a00468",
+             "20a00469", "20a00470", "20a00471", "20a00472", "20a00473"]),
+        ("report_arneria_hunt", "QUEST_COMPLETED", [ArneriaHuntId]),
+    ];
+
     public IReadOnlyList<GuideResponse> GetAll() =>
-        new[] { GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId), GetById(ChapterFourId) }
+        new[] { GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId), GetById(ChapterFourId), GetById(ChapterFiveId) }
             .OfType<GuideResponse>().ToArray();
 
     public GuideResponse? GetById(string guideId)
     {
-        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId)) return null;
+        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId or ChapterFiveId)) return null;
 
         var payload = dbContext.Entries
             .AsNoTracking()
@@ -81,6 +92,7 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
             ChapterTwoId => MatchesRequirements(chapter, ChapterTwoRequirements),
             ChapterThreeId => MatchesRequirements(chapter, ChapterThreeRequirements),
             ChapterFourId => MatchesRequirements(chapter, ChapterFourRequirements),
+            ChapterFiveId => MatchesRequirements(chapter, ChapterFiveRequirements),
             _ => false,
         };
         return valid ? chapter : null;

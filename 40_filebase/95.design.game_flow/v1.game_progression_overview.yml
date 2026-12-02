@@ -33,6 +33,12 @@ nodes:
     note: "中央のメディテーション、PPを使うノード、冒険者のCPを使うノードを解放し、メディテーションをパッシブスロットに設定した状態。未習得だった場合は原石を1個消費する。章の達成報酬はなし。"
     x: 2080
     y: 0
+  - id: chapter_5_clear
+    ref: game_flow:beginner_onboarding_chapter_5
+    label: "第5章クリア"
+    note: "ノクス武器を仕立て、草原と沿岸で3種を討伐し、村長マルクスに報告した状態。ノクス武器に交換した星映石と月影石は消費済み。報告時に4種類のオーブを各4個受け取る。"
+    x: 2600
+    y: 0
   - id: chapter_1_build
     ref: progression_preset:adventurer_chapter_1_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
@@ -52,6 +58,12 @@ nodes:
     ref: progression_preset:adventurer_chapter_4_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.4で、簡素な武器＋1を装備。第3章の想定ビルドですでに必要なPP・CPノードの解放とメディテーションの設定を済ませているため、所持品とスキル構成を引き継ぐ。"
     x: 2080
+    y: -210
+
+  - id: chapter_5_build
+    ref: progression_preset:adventurer_chapter_5_clear
+    note: "ノクスソードを装備し、第4章のスキル設定を引き継いだ代表例。ストーンモス武器はプレイヤーLv.4から装備できる。交換は任意。"
+    x: 2600
     y: -210
 
   # 初期支給・初ログインメール
@@ -112,11 +124,19 @@ nodes:
     note: "中央のノードを0 PPで解放し、未習得ならスキルマネージャーでスキルジェムの原石(無印)を1個使って習得する。パッシブスロットに設定すると、戦闘後に3秒間しゃがみ続けてMPとENGを回復できる。"
     x: 2080
     y: 210
+  # 第5章の武器・討伐対象・報告報酬
+  - { id: chapter_5_nox_weapon, ref: "item:20a00002", label: "ノクス武器（例 ノクスソード）", note: "武器職人ショップで星映石と月影石を各1個使う。", x: 2340, y: 210 }
+  - { id: chapter_5_wall_archer, ref: "mob:arneria_wall_archer", label: "ウォール・アーチャー ×45", note: "アルネリア草原。矢じりを6個集めると武器交換に使える。", x: 2600, y: 210 }
+  - { id: chapter_5_clay_sentinel, ref: "mob:arneria_clay_sentinel", label: "クレイ・センチネル ×45", note: "アルネリア草原。かけらを6個集めると武器交換に使える。", x: 2840, y: 210 }
+  - { id: chapter_5_moss_shell, ref: "mob:midgard_moss_shell", label: "アルネリア・モスシェル ×30", note: "アルネリア沿岸。第5章は受注後に30体討伐。", x: 3080, y: 210 }
+  - { id: chapter_5_orb_rewards, role: action, icon: ENDER_PEARL, label: "討伐依頼のオーブ報酬", note: "報告時にテュール、イージス、フレイヤ、シンドリのオーブを各4個受け取る。", x: 2840, y: -210 }
 edges:
   - { from: action, to: chapter_1_clear, fromPort: right, toPort: left }
   - { from: chapter_1_clear, to: chapter_2_clear, fromPort: right, toPort: left }
   - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
   - { from: chapter_3_clear, to: chapter_4_clear, fromPort: right, toPort: left }
+  - { from: chapter_4_clear, to: chapter_5_clear, fromPort: right, toPort: left }
+  - { from: chapter_5_clear, to: chapter_5_build, fromPort: top, toPort: bottom }
   - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
   - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }
   - { from: chapter_3_clear, to: chapter_3_build, fromPort: top, toPort: bottom }
@@ -140,3 +160,8 @@ edges:
   - { from: chapter_2_build, to: astral_edge, fromPort: right, toPort: left, label: "設定済み" }
   - { from: chapter_3_clear, to: moss_shell, fromPort: bottom, toPort: top, label: "第3章で1体" }
   - { from: chapter_4_clear, to: meditation, fromPort: bottom, toPort: top, label: "パッシブに設定" }
+  - { from: chapter_5_clear, to: chapter_5_nox_weapon, fromPort: bottom, toPort: top, label: "武器職人で交換" }
+  - { from: chapter_5_clear, to: chapter_5_wall_archer, fromPort: bottom, toPort: top }
+  - { from: chapter_5_clear, to: chapter_5_clay_sentinel, fromPort: bottom, toPort: top }
+  - { from: chapter_5_clear, to: chapter_5_moss_shell, fromPort: bottom, toPort: top }
+  - { from: chapter_5_clear, to: chapter_5_orb_rewards, fromPort: right, toPort: bottom, label: "報告時に受取" }

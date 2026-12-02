@@ -12,6 +12,81 @@ namespace AstralRecordApi.Tests.Repositories;
 public class GuideRepositoryTests
 {
     [Theory]
+    [InlineData("valid")]
+    [InlineData("missing")]
+    [InlineData("missing-weapon")]
+    [InlineData("duplicate-weapon")]
+    [InlineData("wrong-quest")]
+    [InlineData("wrong-condition")]
+    [InlineData("wrong-order")]
+    public async Task PublishesWeaponCraftingOnlyForItsCurrentMaster(string masterState)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string weaponCraftingId = "beginner_weapon_crafting";
+        if (masterState != "missing")
+        {
+            var payload = JsonNode.Parse("""
+                {
+                    "id": "beginner_weapon_crafting", "schemaVersion": 3, "category": "beginner",
+                    "title": "討伐依頼を進めて、武器を仕立てよう", "displayOrder": 50,
+                    "steps": [
+                        {"id": "accept_arneria_hunt", "text": "受注", "condition": {"type": "QUEST_ACCEPTED", "targetId": "arneria_orb_hunt"}},
+                        {"id": "obtain_crafted_weapon", "text": "交換", "condition": {"type": "SHOP_PURCHASED",
+                            "targetIds": ["20a00002", "20a00003", "20a00004", "20a00466", "20a00467", "20a00468",
+                                          "20a00469", "20a00470", "20a00471", "20a00472", "20a00473"]}},
+                        {"id": "report_arneria_hunt", "text": "報告", "condition": {"type": "QUEST_COMPLETED", "targetId": "arneria_orb_hunt"}}
+                    ]
+                }
+                """)!;
+            var steps = payload["steps"]!.AsArray();
+            var weaponIds = steps[1]!["condition"]!["targetIds"]!.AsArray();
+            switch (masterState)
+            {
+                case "missing-weapon":
+                    weaponIds.RemoveAt(10);
+                    break;
+                case "duplicate-weapon":
+                    weaponIds[10] = "20a00002";
+                    break;
+                case "wrong-quest":
+                    steps[2]!["condition"]!["targetId"] = "arneria_grassboar_hunt";
+                    break;
+                case "wrong-condition":
+                    steps[1]!["condition"]!["type"] = "ITEM_EQUIPPED";
+                    break;
+                case "wrong-order":
+                    var acceptStep = steps[0];
+                    steps.RemoveAt(0);
+                    steps.Add(acceptStep);
+                    break;
+            }
+            await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload.ToJsonString(), "guide", null);
+        }
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, HuntPayload("current"), "guide", null);
+
+        var repository = new GuideRepository(db);
+        var chapterIds = repository.GetAll().Select(chapter => chapter.Id);
+        var weaponCrafting = repository.GetById(weaponCraftingId);
+        if (masterState == "valid")
+        {
+            Assert.Equal(["beginner_grassboar_hunt", weaponCraftingId], chapterIds);
+            Assert.NotNull(weaponCrafting);
+            Assert.Equal(50, weaponCrafting.DisplayOrder);
+            Assert.Null(weaponCrafting.Rewards);
+        }
+        else
+        {
+            Assert.Equal(["beginner_grassboar_hunt"], chapterIds);
+            Assert.Null(weaponCrafting);
+        }
+    }
+
+    [Theory]
     [InlineData(null, null)]
     [InlineData(0, "1048")]
     [InlineData(1, "2542")]
