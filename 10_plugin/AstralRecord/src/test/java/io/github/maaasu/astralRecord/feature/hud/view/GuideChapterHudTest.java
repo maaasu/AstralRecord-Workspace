@@ -65,6 +65,12 @@ class GuideChapterHudTest {
             new GuideCondition(GuideConditionType.SKILLTREE_NODE_UNLOCKED, "1047"), null);
         var fourth = new GuideEntry(3, GuideEntry.FOURTH_CHAPTER_ID, "beginner", 40, "スキルツリーで冒険者を育てよう",
             null, null, List.of(unlock));
+        var changeClass = new GuideStep("change_class", "転職する", List.of(),
+            new GuideCondition(GuideConditionType.CLASS_CHANGED, "swordsman"), null);
+        var sixth = new GuideEntry(3, GuideEntry.SIXTH_CHAPTER_ID, "beginner", 60, "自分に合った職業に転職しよう",
+            null, null, List.of(changeClass));
+        when(guide.getById(sixth.id())).thenReturn(sixth);
+        when(guide.nextIncompleteStep(account, sixth)).thenReturn(changeClass);
         when(guide.getById(second.id())).thenReturn(second);
         when(guide.getById(third.id())).thenReturn(third);
         when(guide.getById(fourth.id())).thenReturn(fourth);
@@ -99,6 +105,10 @@ class GuideChapterHudTest {
 
             when(guide.nextIncompleteStep(account, fourth)).thenReturn(null);
             assertEquals(Component.empty(), renderer.getValue().apply(player));
+            when(guide.isSixthChapterUnlocked(account)).thenReturn(true);
+            var sixthHud = QuestHudGlyphs.render(
+                QuestHudGlyphs.guideRows(6, sixth.title(), 0, 1, 1, changeClass.text(), format), format);
+            assertEquals(sixthHud, renderer.getValue().apply(player));
         }
     }
 

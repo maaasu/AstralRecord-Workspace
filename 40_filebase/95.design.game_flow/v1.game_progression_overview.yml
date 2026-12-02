@@ -39,6 +39,12 @@ nodes:
     note: "ノクス武器を仕立て、草原と沿岸で3種を討伐し、村長マルクスに報告した状態。ノクス武器の星映石・月影石と工賃300ゴールドは消費済み。報告時に4種類のオーブを各4個受け取る。"
     x: 2600
     y: 0
+  - id: chapter_6_clear
+    ref: game_flow:beginner_onboarding_chapter_6
+    label: "第6章クリア"
+    note: "ソードマン、ハンター、メイジのうち1職へ転職済み。初めての職はLv.1で、冒険者の進行や第5章で用意した武器と報酬を引き継ぐ。"
+    x: 3360
+    y: 0
   - id: chapter_1_build
     ref: progression_preset:adventurer_chapter_1_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
@@ -64,6 +70,13 @@ nodes:
     ref: progression_preset:adventurer_chapter_5_clear
     note: "ノクスソードを装備し、第4章のスキル設定を引き継いだ代表例。ストーンモス武器はプレイヤーLv.4から装備できる。工賃600ゴールドの交換は任意。"
     x: 2600
+    y: -210
+
+  - id: chapter_6_build
+    ref: progression_preset:adventurer_chapter_5_clear
+    label: "転職の開始ビルド"
+    note: "第5章クリアの代表例を使う。プレイヤーLv.3、冒険者Lv.11でミラの「クラス」からソードマンに転職すると、ノクスソードを持ったソードマンLv.1の状態を再現できる。"
+    x: 3360
     y: -210
 
   # 初期支給・初ログインメール
@@ -136,6 +149,8 @@ edges:
   - { from: chapter_2_clear, to: chapter_3_clear, fromPort: right, toPort: left }
   - { from: chapter_3_clear, to: chapter_4_clear, fromPort: right, toPort: left }
   - { from: chapter_4_clear, to: chapter_5_clear, fromPort: right, toPort: left }
+  - { from: chapter_5_clear, to: chapter_6_clear, fromPort: right, toPort: left }
+  - { from: chapter_6_clear, to: chapter_6_build, fromPort: top, toPort: bottom }
   - { from: chapter_5_clear, to: chapter_5_build, fromPort: top, toPort: bottom }
   - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
   - { from: chapter_2_clear, to: chapter_2_build, fromPort: top, toPort: bottom }

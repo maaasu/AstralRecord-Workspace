@@ -1684,12 +1684,7 @@ class GuideServiceTest {
         GuideEntry second = secondChapter();
         GuideEntry third = thirdChapter();
         GuideEntry fourth = fourthChapter();
-        GuideEntry fifth = new GuideEntry(3, GuideEntry.FIFTH_CHAPTER_ID, "beginner", 50, "Fifth",
-            null, null, List.of(
-                tutorialStep("accept", GuideConditionType.QUEST_ACCEPTED, "quest"),
-                tutorialStep("buy", GuideConditionType.SHOP_PURCHASED, "weapon"),
-                tutorialStep("report", GuideConditionType.QUEST_COMPLETED, "quest")
-            ));
+        GuideEntry fifth = fifthChapter();
         fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth));
         Set<GuideStepKey> saved = completedSteps(first, second, third, fourth);
         saved.remove(new GuideStepKey(third.id(), "defeat_moss_shell"));
@@ -1719,6 +1714,130 @@ class GuideServiceTest {
         assertTrue(fixture.service.isGuideCompleted(accountId, fifth));
         verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Fifth");
         verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5178, "/guide", "Fifth", "accept");
+    }
+
+    /** 第5章クリア後に第6章を案内し、対象職への転職だけを達成として記録します。 */
+    @Test
+    void sixthChapterAnnouncesOnlyAfterFifthChapterAndCompletesForAnyOfTheThreeClasses() {
+        for (String classId : List.of("swordsman", "hunter", "mage")) {
+            Fixture fixture = new Fixture();
+            UUID accountId = UUID.randomUUID();
+            AstPlayer player = fixture.player(accountId);
+            when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+            GuideEntry first = tutorialGuide();
+            GuideEntry second = secondChapter();
+            GuideEntry third = thirdChapter();
+            GuideEntry fourth = fourthChapter();
+            GuideEntry fifth = fifthChapter();
+            GuideEntry sixth = sixthChapter();
+            fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth));
+            Set<GuideStepKey> saved = completedSteps(first, second, third, fourth, fifth);
+            saved.remove(new GuideStepKey(fifth.id(), "report"));
+            when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(saved);
+            fixture.service.loadProgressAsync(accountId);
+            fixture.asyncTasks.getFirst().run();
+
+            fixture.service.sendNextStepHint(player);
+            assertFalse(fixture.service.isSixthChapterUnlocked(accountId));
+            verify(fixture.messages).send(player, PlayerMsgId.P_5185, "Fifth");
+            verify(fixture.messages, never()).send(player, PlayerMsgId.P_5185, "Sixth");
+
+            fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "quest");
+            assertTrue(fixture.service.isSixthChapterUnlocked(accountId));
+            verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5177, "/guide", "Sixth", "転職する");
+
+            fixture.service.recordCondition(player, GuideConditionType.CLASS_CHANGED, "adventurer");
+            assertFalse(fixture.service.isGuideCompleted(accountId, sixth));
+            fixture.service.recordCondition(player, GuideConditionType.CLASS_CHANGED, classId);
+            fixture.service.recordCondition(player, GuideConditionType.CLASS_CHANGED, classId);
+            assertTrue(fixture.service.isGuideCompleted(accountId, sixth));
+            verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Sixth");
+        }
+    }
+
+    /** 先に転職した後で冒険者に戻っても、保存した達成が第6章解放時に使われます。 */
+    @Test
+    void sixthChapterRetainsAnEarlyClassChangeWithoutAnnouncingWhileLocked() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        GuideEntry first = tutorialGuide();
+        GuideEntry second = secondChapter();
+        GuideEntry third = thirdChapter();
+        GuideEntry fourth = fourthChapter();
+        GuideEntry fifth = fifthChapter();
+        GuideEntry sixth = sixthChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth));
+        Set<GuideStepKey> saved = completedSteps(first, second, third, fourth, fifth);
+        saved.remove(new GuideStepKey(fifth.id(), "report"));
+        when(fixture.progressRepository.findByAccountId(accountId)).thenReturn(saved);
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.getFirst().run();
+
+        fixture.service.recordCondition(player, GuideConditionType.CLASS_CHANGED, "hunter");
+        fixture.service.recordCondition(player, GuideConditionType.CLASS_CHANGED, "adventurer");
+        when(player.getClassId()).thenReturn("adventurer");
+        assertFalse(fixture.service.isSixthChapterUnlocked(accountId));
+        assertTrue(savedKeys(fixture, accountId).contains(new GuideStepKey(sixth.id(), "change_class")));
+        verifyNoInteractions(fixture.messages);
+
+        fixture.service.recordCondition(player, GuideConditionType.QUEST_COMPLETED, "quest");
+        assertTrue(fixture.service.isSixthChapterUnlocked(accountId));
+        assertTrue(fixture.service.isGuideCompleted(accountId, sixth));
+        verify(fixture.messages).send(player, PlayerMsgId.P_5181, "Sixth");
+        verify(fixture.messages, never()).sendClickable(player.getBukkit(), PlayerMsgId.P_5177, "/guide",
+            "Sixth", "転職する");
+    }
+
+    /** 第5章の進行を復元したとき、現在の職業が対象であれば転職手順を補完します。 */
+    @Test
+    void sixthChapterReconcilesTheCurrentClassAfterProgressIsRestored() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        when(player.getBukkit().isOnline()).thenReturn(true);
+        when(player.getClassId()).thenReturn("mage");
+        GuideEntry first = tutorialGuide();
+        GuideEntry second = secondChapter();
+        GuideEntry third = thirdChapter();
+        GuideEntry fourth = fourthChapter();
+        GuideEntry fifth = fifthChapter();
+        GuideEntry sixth = sixthChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth));
+        when(fixture.progressRepository.findByAccountId(accountId))
+            .thenReturn(completedSteps(first, second, third, fourth, fifth));
+
+        try (var cache = mockStatic(AstPlayerCache.class)) {
+            cache.when(() -> AstPlayerCache.getByAccount(accountId)).thenReturn(player);
+            fixture.service.loadProgressAsync(accountId);
+            fixture.asyncTasks.getFirst().run();
+            assertTrue(fixture.service.isSixthChapterUnlocked(accountId));
+            assertFalse(fixture.service.isGuideCompleted(accountId, sixth));
+            fixture.syncTasks.getFirst().run();
+        }
+
+        assertTrue(fixture.service.isGuideCompleted(accountId, sixth));
+        verify(fixture.inventoryService).queueLocalPlayerSave(accountId);
+        verifyNoInteractions(fixture.messages);
+    }
+
+    /** 第5章の進行境界を再現するための最小定義です。 */
+    private static GuideEntry fifthChapter() {
+        return new GuideEntry(3, GuideEntry.FIFTH_CHAPTER_ID, "beginner", 50, "Fifth",
+            null, null, List.of(
+                tutorialStep("accept", GuideConditionType.QUEST_ACCEPTED, "quest"),
+                tutorialStep("buy", GuideConditionType.SHOP_PURCHASED, "weapon"),
+                tutorialStep("report", GuideConditionType.QUEST_COMPLETED, "quest")
+            ));
+    }
+
+    /** 第6章の転職条件を再現するための最小定義です。 */
+    private static GuideEntry sixthChapter() {
+        return new GuideEntry(3, GuideEntry.SIXTH_CHAPTER_ID, "beginner", 60, "Sixth",
+            null, null, List.of(new GuideStep("change_class", "転職する", List.of(),
+                new GuideCondition(GuideConditionType.CLASS_CHANGED, null, List.of("swordsman", "hunter", "mage"), null), null)));
     }
 
     /** 第3章の手順と条件を再現します。 */

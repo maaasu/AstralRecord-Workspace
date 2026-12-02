@@ -1,0 +1,30 @@
+# design:
+#   motif: "進行設計 / 初めての転職"
+#   progression: 0
+schemaVersion: 1
+type: GAME_FLOW
+id: beginner_onboarding_chapter_6
+name: "第6章 自分に合った職業に転職しよう"
+icon: COMPASS
+description: "第5章クリア後に解放する。矢印は案内順。対象職への転職を解放前から記録し、解放時に現在の職業も照合する。"
+nodes:
+  - { id: chapter_5_clear, ref: "game_flow:beginner_onboarding_chapter_5", label: "第5章クリア", x: 0, y: 0 }
+  - { id: starting_build, ref: "progression_preset:adventurer_chapter_5_clear", label: "転職の開始ビルド", note: "代表例はプレイヤーLv.3、冒険者Lv.11。主手にノクスソードを装備し、第5章までに取得したオーブとスキルを引き継ぐ。", x: 0, y: -172 }
+  - { id: class_guide, ref: "mob:class_guide", note: "ガイドの手順をクリックして星影の街ノクスにいるミラへの道案内を始める。ミラに話しかけて「クラス」を開く。転職にはプレイヤーLv.3と冒険者Lv.10が必要。", x: 260, y: 0 }
+  - { id: swordsman, ref: "class:swordsman", note: "前線で敵を引きつけ、味方を守る。", x: 540, y: -172 }
+  - { id: hunter, ref: "class:hunter", note: "距離を保ちながら弓で戦う。", x: 540, y: 0 }
+  - { id: mage, ref: "class:mage", note: "属性魔術で攻める。", x: 540, y: 172 }
+  - { id: chapter_6_clear, ref: "guide:beginner_class_change", label: "第6章クリア", note: "いずれか1職への転職でクリア。初めての職はLv.1。冒険者の進行と所持品を引き継ぐ。", x: 820, y: 0 }
+  - { id: prepare_new_class, role: action, label: "武器とスキルを確認（任意）", note: "転職後に使う武器を装備し、スキルマネージャーで使えるスキルを確認する。", x: 1090, y: 0 }
+  - { id: next_goal, ref: "dungeon:middle_earth_ruins", note: "推奨プレイヤーLv.5。転職後の任意の目標。", x: 1360, y: 0 }
+edges:
+  - { from: starting_build, to: chapter_5_clear, fromPort: bottom, toPort: top }
+  - { from: chapter_5_clear, to: class_guide, fromPort: right, toPort: left, label: "第6章を解放" }
+  - { from: class_guide, to: swordsman, fromPort: top, toPort: left }
+  - { from: class_guide, to: hunter, fromPort: right, toPort: left }
+  - { from: class_guide, to: mage, fromPort: bottom, toPort: left }
+  - { from: swordsman, to: chapter_6_clear, fromPort: right, toPort: top }
+  - { from: hunter, to: chapter_6_clear, fromPort: right, toPort: left }
+  - { from: mage, to: chapter_6_clear, fromPort: right, toPort: bottom }
+  - { from: chapter_6_clear, to: prepare_new_class, fromPort: right, toPort: left }
+  - { from: prepare_new_class, to: next_goal, fromPort: right, toPort: left }

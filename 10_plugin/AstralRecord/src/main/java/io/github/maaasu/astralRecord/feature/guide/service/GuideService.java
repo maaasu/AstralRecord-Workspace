@@ -185,6 +185,11 @@ public class GuideService {
         new TutorialRequirement(ARNERIA_HUNT_REPORT_STEP_ID, GuideConditionType.QUEST_COMPLETED, ARNERIA_HUNT_QUEST_ID)
     );
 
+    private static final Set<String> FIRST_SPECIALIZATION_CLASS_IDS = Set.of("swordsman", "hunter", "mage");
+    private static final List<TutorialRequirement> SIXTH_CHAPTER_REQUIREMENTS = List.of(
+        new TutorialRequirement("change_class", GuideConditionType.CLASS_CHANGED, FIRST_SPECIALIZATION_CLASS_IDS)
+    );
+
     private final AstralRecord plugin;
     private final GuideRepository repository;
     private final GuideProgressRepository progressRepository;
@@ -263,7 +268,8 @@ public class GuideService {
                     || matchesChapter(guide, GuideEntry.SECOND_CHAPTER_ID, SECOND_CHAPTER_REQUIREMENTS)
                     || matchesChapter(guide, GuideEntry.THIRD_CHAPTER_ID, THIRD_CHAPTER_REQUIREMENTS)
                     || matchesChapter(guide, GuideEntry.FOURTH_CHAPTER_ID, FOURTH_CHAPTER_REQUIREMENTS)
-                    || matchesChapter(guide, GuideEntry.FIFTH_CHAPTER_ID, FIFTH_CHAPTER_REQUIREMENTS))
+                    || matchesChapter(guide, GuideEntry.FIFTH_CHAPTER_ID, FIFTH_CHAPTER_REQUIREMENTS)
+                    || matchesChapter(guide, GuideEntry.SIXTH_CHAPTER_ID, SIXTH_CHAPTER_REQUIREMENTS))
                 .sorted(Comparator
                     .comparingInt((GuideEntry guide) -> categoryOrder(guide.category()))
                     .thenComparingInt(GuideEntry::displayOrder)
@@ -363,6 +369,7 @@ public class GuideService {
         }
         reconcileFourthChapterSkillProgress(player, false, unlockedNodes);
         reconcileFifthChapterProgress(player);
+        reconcileSixthChapterProgress(player);
     }
 
     /**
@@ -533,7 +540,8 @@ public class GuideService {
         return guide.rewards().configured() && isGuideCompleted(accountId, guide)
             && (!GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) || isThirdChapterUnlocked(accountId))
             && (!GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()) || isFourthChapterUnlocked(accountId))
-            && (!GuideEntry.FIFTH_CHAPTER_ID.equals(guide.id()) || isFifthChapterUnlocked(accountId));
+            && (!GuideEntry.FIFTH_CHAPTER_ID.equals(guide.id()) || isFifthChapterUnlocked(accountId))
+            && (!GuideEntry.SIXTH_CHAPTER_ID.equals(guide.id()) || isSixthChapterUnlocked(accountId));
     }
 
     /** ガイド進行のロードまたはキャッシュ復帰後、メインスレッドで現在のセッションを補完します。 */
@@ -544,6 +552,7 @@ public class GuideService {
             reconcileThirdChapterEquipmentProgress(current);
             reconcileFourthChapterSkillProgress(current, false);
             reconcileFifthChapterProgress(current);
+            reconcileSixthChapterProgress(current);
             if (hasRestoredReward) {
                 guideRewardListener.accept(current);
             }
@@ -732,6 +741,26 @@ public class GuideService {
         if (getById(GuideEntry.FIFTH_CHAPTER_ID) == null || !hasFourthChapterAccess(state)) return false;
         GuideEntry fourth = getById(GuideEntry.FOURTH_CHAPTER_ID);
         return fourth != null && !fourth.steps().isEmpty() && firstIncompleteStep(fourth, state.completed) == null;
+    }
+
+    /**
+     * 第5章の全手順を達成したアカウントに、第6章が解放されているかを確認します。
+     * @param accountId 対象アカウントID
+     * @return 第6章が存在し、第5章まで達成済みなら true
+     */
+    public boolean isSixthChapterUnlocked(@NotNull UUID accountId) {
+        ProgressState state = progressByAccount.get(accountId);
+        if (state == null) return false;
+        synchronized (state) {
+            return !state.released && hasSixthChapterAccess(state);
+        }
+    }
+
+    /** 進行のロック内で、第5章の解放状態と全手順の達成を照合します。 */
+    private boolean hasSixthChapterAccess(ProgressState state) {
+        if (getById(GuideEntry.SIXTH_CHAPTER_ID) == null || !hasFifthChapterAccess(state)) return false;
+        GuideEntry fifth = getById(GuideEntry.FIFTH_CHAPTER_ID);
+        return fifth != null && !fifth.steps().isEmpty() && firstIncompleteStep(fifth, state.completed) == null;
     }
 
     /**
@@ -1036,6 +1065,21 @@ public class GuideService {
             if (weaponId != null) {
                 recordConditionSilently(player, GuideConditionType.SHOP_PURCHASED, weaponId);
             }
+        }
+    }
+
+    /**
+     * 第6章の解放後、現在の職業が対象なら通知なしで転職手順の達成を保存対象にします。
+     * @param player 現在のプレイヤーセッション。主スレッドで呼び出します
+     */
+    public void reconcileSixthChapterProgress(@NotNull AstPlayer player) {
+        UUID accountId = player.getAccount().getUuid();
+        GuideEntry chapter = getById(GuideEntry.SIXTH_CHAPTER_ID);
+        String classId = player.getClassId();
+        if (chapter != null && classId != null && FIRST_SPECIALIZATION_CLASS_IDS.contains(classId)
+            && AccountModeGuard.isGameplayPlayer(player) && isSixthChapterUnlocked(accountId)
+            && !isGuideCompleted(accountId, chapter)) {
+            recordConditionSilently(player, GuideConditionType.CLASS_CHANGED, classId);
         }
     }
 
@@ -1365,6 +1409,7 @@ public class GuideService {
         boolean thirdChapterUnlockedNow;
         boolean fourthChapterWasUnlocked;
         boolean fifthChapterUnlockedNow;
+        boolean sixthChapterUnlockedNow;
         boolean opened;
         synchronized (state) {
             if (state.released || progressByAccount.get(accountId) != state) {
@@ -1378,6 +1423,7 @@ public class GuideService {
             boolean thirdChapterWasUnlocked = secondChapterEvent && hasThirdChapterAccess(state);
             fourthChapterWasUnlocked = hasFourthChapterAccess(state);
             boolean fifthChapterWasUnlocked = hasFifthChapterAccess(state);
+            boolean sixthChapterWasUnlocked = hasSixthChapterAccess(state);
             for (GuideEntry guide : getAll()) {
                 // 習得と登録は現在状態から照合し、発動だけを解放後の成功イベントから判定する。
                 boolean huntChapter = GuideEntry.SECOND_CHAPTER_ID.equals(guide.id());
@@ -1395,6 +1441,10 @@ public class GuideService {
                 }
                 boolean craftingChapter = GuideEntry.FIFTH_CHAPTER_ID.equals(guide.id());
                 if (craftingChapter && (!fifthChapterWasUnlocked || !AccountModeGuard.isGameplayPlayer(player))) {
+                    continue;
+                }
+                // 先に転職した場合も、達成を保存して第6章の解放後に表示します。
+                if (GuideEntry.SIXTH_CHAPTER_ID.equals(guide.id()) && !AccountModeGuard.isGameplayPlayer(player)) {
                     continue;
                 }
                 if ((huntChapter || craftingChapter) && eventType == GuideConditionType.QUEST_COMPLETED) {
@@ -1436,6 +1486,7 @@ public class GuideService {
             }
             thirdChapterUnlockedNow = secondChapterEvent && !thirdChapterWasUnlocked && hasThirdChapterAccess(state);
             fifthChapterUnlockedNow = !fifthChapterWasUnlocked && hasFifthChapterAccess(state);
+            sixthChapterUnlockedNow = !sixthChapterWasUnlocked && hasSixthChapterAccess(state);
         }
         if (tutorialCompleted) {
             reconcileSecondChapterSkillProgress(player, false);
@@ -1446,7 +1497,8 @@ public class GuideService {
         boolean fourthChapterUnlockedNow = !fourthChapterWasUnlocked && isFourthChapterUnlocked(accountId);
         if (notifyPlayer && !newlyCompleted.isEmpty()) {
             notifyCompletedSteps(player, newlyCompleted,
-                tutorialCompleted || thirdChapterUnlockedNow || fourthChapterUnlockedNow || fifthChapterUnlockedNow);
+                tutorialCompleted || thirdChapterUnlockedNow || fourthChapterUnlockedNow
+                    || fifthChapterUnlockedNow || sixthChapterUnlockedNow);
         }
         if (notifyPlayer && thirdChapterUnlockedNow) {
             announceNextChapter(player, accountId, GuideEntry.THIRD_CHAPTER_ID, PlayerMsgId.P_5190);
@@ -1455,6 +1507,8 @@ public class GuideService {
             onFourthChapterUnlocked(player, notifyPlayer);
         } else if (fifthChapterUnlockedNow) {
             onFifthChapterUnlocked(player, notifyPlayer);
+        } else if (sixthChapterUnlockedNow) {
+            onSixthChapterUnlocked(player, notifyPlayer);
         }
         if (opened || !newlyCompleted.isEmpty()) inventoryService.queueLocalPlayerSave(accountId);
         if (!newlyCompleted.isEmpty()) {
@@ -1505,7 +1559,8 @@ public class GuideService {
             if ((GuideEntry.SECOND_CHAPTER_ID.equals(completed.guide().id()) && !isFirstChapterCompleted(accountId))
                 || (GuideEntry.THIRD_CHAPTER_ID.equals(completed.guide().id()) && !isThirdChapterUnlocked(accountId))
                 || (GuideEntry.FOURTH_CHAPTER_ID.equals(completed.guide().id()) && !isFourthChapterUnlocked(accountId))
-                || (GuideEntry.FIFTH_CHAPTER_ID.equals(completed.guide().id()) && !isFifthChapterUnlocked(accountId))) {
+                || (GuideEntry.FIFTH_CHAPTER_ID.equals(completed.guide().id()) && !isFifthChapterUnlocked(accountId))
+                || (GuideEntry.SIXTH_CHAPTER_ID.equals(completed.guide().id()) && !isSixthChapterUnlocked(accountId))) {
                 continue;
             }
             playerMessageService.send(player, PlayerMsgId.P_5180, resolveText(completed.step().text()));
@@ -1561,8 +1616,25 @@ public class GuideService {
         if (chapter == null || !isFifthChapterUnlocked(accountId)) return;
         if (isGuideCompleted(accountId, chapter)) {
             notifyGuideCompletion(player, chapter);
+            if (isSixthChapterUnlocked(accountId)) {
+                onSixthChapterUnlocked(player, true);
+            }
         } else {
             announceNextChapter(player, accountId, chapter.id(), PlayerMsgId.P_5178);
+        }
+    }
+
+    /** 第6章を補完し、プレイヤーの表示設定に従って次の手順か章完了を案内します。 */
+    private void onSixthChapterUnlocked(@NotNull AstPlayer player, boolean notifyPlayer) {
+        reconcileSixthChapterProgress(player);
+        if (!notifyPlayer || !isGuideDisplayEnabled(player)) return;
+        UUID accountId = player.getAccount().getUuid();
+        GuideEntry chapter = getById(GuideEntry.SIXTH_CHAPTER_ID);
+        if (chapter == null || !isSixthChapterUnlocked(accountId)) return;
+        if (isGuideCompleted(accountId, chapter)) {
+            notifyGuideCompletion(player, chapter);
+        } else {
+            announceNextChapter(player, accountId, chapter.id(), PlayerMsgId.P_5177);
         }
     }
 
@@ -1611,11 +1683,13 @@ public class GuideService {
         boolean thirdChapterUnlocked = isThirdChapterUnlocked(accountId);
         boolean fourthChapterUnlocked = isFourthChapterUnlocked(accountId);
         boolean fifthChapterUnlocked = isFifthChapterUnlocked(accountId);
+        boolean sixthChapterUnlocked = isSixthChapterUnlocked(accountId);
         GuideStep nextStep = preferredGuide == null
             || (GuideEntry.SECOND_CHAPTER_ID.equals(preferredGuide.id()) && !firstChapterCompleted)
             || (GuideEntry.THIRD_CHAPTER_ID.equals(preferredGuide.id()) && !thirdChapterUnlocked)
             || (GuideEntry.FOURTH_CHAPTER_ID.equals(preferredGuide.id()) && !fourthChapterUnlocked)
             || (GuideEntry.FIFTH_CHAPTER_ID.equals(preferredGuide.id()) && !fifthChapterUnlocked)
+            || (GuideEntry.SIXTH_CHAPTER_ID.equals(preferredGuide.id()) && !sixthChapterUnlocked)
             ? null : firstIncompleteStep(preferredGuide, completed);
         GuideEntry nextGuide = nextStep == null ? null : preferredGuide;
         if (nextStep == null) {
@@ -1632,6 +1706,9 @@ public class GuideService {
                 if (GuideEntry.FIFTH_CHAPTER_ID.equals(guide.id()) && !fifthChapterUnlocked) {
                     continue;
                 }
+                if (GuideEntry.SIXTH_CHAPTER_ID.equals(guide.id()) && !sixthChapterUnlocked) {
+                    continue;
+                }
                 if (REPAIR_GUIDE_ID.equals(guide.id())
                     && !completed.contains(new GuideStepKey(REPAIR_GUIDE_ID, REPAIR_NOTICE_STEP_ID))) {
                     continue;
@@ -1646,7 +1723,7 @@ public class GuideService {
         if (nextGuide != null && nextStep != null
             && !((INITIAL_GUIDE_ID.equals(nextGuide.id()) || GuideEntry.SECOND_CHAPTER_ID.equals(nextGuide.id())
                     || GuideEntry.THIRD_CHAPTER_ID.equals(nextGuide.id()) || GuideEntry.FOURTH_CHAPTER_ID.equals(nextGuide.id())
-                    || GuideEntry.FIFTH_CHAPTER_ID.equals(nextGuide.id()))
+                    || GuideEntry.FIFTH_CHAPTER_ID.equals(nextGuide.id()) || GuideEntry.SIXTH_CHAPTER_ID.equals(nextGuide.id()))
                 && usesJavaGuideHud(player))) {
             playerMessageService.send(player, PlayerMsgId.P_5185, resolveText(nextGuide.title()));
             playerMessageService.send(player, PlayerMsgId.P_5186, resolveText(nextStep.text()));
