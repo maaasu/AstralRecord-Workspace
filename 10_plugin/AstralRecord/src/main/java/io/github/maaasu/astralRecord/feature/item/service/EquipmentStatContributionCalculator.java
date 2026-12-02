@@ -157,6 +157,14 @@ public final class EquipmentStatContributionCalculator {
             return new Range(min, max);
         }
 
+        /** ゼロの最終乗数が、同一装備内の非ゼロの加算補正を打ち消す場合に真を返します。 */
+        boolean hasSuppressingZeroMultiplier(@NotNull StatusType status) {
+            Amount base = flat.get(status);
+            Amount multiplier = scalar.get(status);
+            return base != null && (base.min != 0.0D || base.max != 0.0D)
+                && multiplier != null && multiplier.min == 0.0D && multiplier.max == 0.0D;
+        }
+
         /**
          * 付与済みSCALARが集計へ適用されない理由を返します。
          *

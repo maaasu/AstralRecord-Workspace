@@ -15,7 +15,6 @@ import io.github.maaasu.astralRecord.feature.item.model.ItemConsumable;
 import io.github.maaasu.astralRecord.feature.item.model.ItemConsumableEffect;
 import io.github.maaasu.astralRecord.feature.item.model.ItemConsumableEffectType;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipment;
-import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentEnhanceStatIncrease;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentHandType;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentSlot;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentStat;
@@ -241,8 +240,8 @@ public class ItemStackFactory {
     }
 
     /**
-     * ショップ用の表示アイテムを生成し、未確定のステータス主値をランダム表記にします。
-     * 数値範囲の補足行は通常と同じ内部マーカーを保持し、受信者の設定で表示を制御します。
+     * ショップ用の表示アイテムを生成します。
+     * 抽選で性能がゼロになり得る項目を省き、表示する抽選範囲は主値に含めます。
      * キャッシュや購入後の装備インスタンスは変更しません。
      *
      * @param model 商品のアイテム定義
@@ -780,7 +779,7 @@ public class ItemStackFactory {
     }
 
     /**
-     * ショップ表示では未確定のステータス主値だけをランダム表記にして Lore を構築します。
+     * ショップ表示では購入前に公開するステータスと抽選範囲を使って Lore を構築します。
      *
      * @param model アイテム定義
      * @param shopDisplay ショップ用の主値表示にする場合は true
@@ -889,7 +888,7 @@ public class ItemStackFactory {
 
     /**
      * Equipment 情報を Lore に追加します。
-     * ショップでは乱数指定のある主値をランダム表記にし、範囲の補足行は設定による表示用に保持します。
+     * ショップでは抽選結果に基づき、通常のマスタ表示では基礎値と強化の伸びに基づき、性能行を選びます。
      *
      * @param lore 追加先の Lore 行
      * @param equipment 装備マスタ定義
@@ -897,24 +896,29 @@ public class ItemStackFactory {
      */
     private void appendEquipmentLore(
             @NotNull List<String> lore, @NotNull ItemEquipment equipment, boolean shopDisplay) {
-        // ステータス
-        if (!equipment.getStats().isEmpty()) {
-            appendTooltipSection(lore, ColorCodeUtil.GOLD + "❖ 性能");
-            for (ItemEquipmentStat stat : equipment.getStats()) {
-                StatusType statusType = resolveStatusTypeOrNull(stat.getStatus());
-                String statColor = statusCategoryColor(stat.getStatus(), statusType);
-                String displayName = resolveStatusDisplayName(stat.getStatus(), statusType, stat.getType());
-                String randomRange = formatRandomRangeLabel(stat, stat.getMin(), stat.getMax());
-                appendStatLore(lore,
-                        statColor,
-                        displayName,
-                        shopDisplay && randomRange != null
-                                ? PlayerMsgResource.getMessage(PlayerMsgId.P_5932.getId())
-                                : formatStatValueWithType(stat.getType(), statusType, stat.displayValue()),
-                        randomRange,
-                        null);
+        List<String> statLore = new ArrayList<>();
+        Set<EquipmentStatKey> futureStats = null;
+        for (ItemEquipmentStat stat : equipment.getStats()) {
+            StatusType statusType = resolveStatusTypeOrNull(stat.getStatus());
+            StatBounds base = StatBounds.of(stat.getMin(), stat.getMax());
+            String displayValue;
+            String randomRange = null;
+            if (shopDisplay) {
+                displayValue = formatShopStatValue(stat, statusType, base);
+                if (displayValue == null) continue;
+            } else {
+                if (base.isZero()) {
+                    if (futureStats == null) futureStats = futureEnhanceStats(equipment, 0, 0);
+                    if (!futureStats.contains(statKey(stat.getStatus(), stat.getType()))) continue;
+                }
+                displayValue = formatEquipmentStatBounds(stat.getType(), statusType, base, false);
+                randomRange = formatRandomRangeLabel(stat, stat.getMin(), stat.getMax());
             }
+            String statColor = statusCategoryColor(stat.getStatus(), statusType);
+            String displayName = resolveStatusDisplayName(stat.getStatus(), statusType, stat.getType());
+            appendStatLore(statLore, statColor, displayName, displayValue, randomRange, null);
         }
+        appendEquipmentStatSection(lore, statLore);
 
         appendEquipmentRequirements(lore, equipment);
 
@@ -926,6 +930,14 @@ public class ItemStackFactory {
 
         appendSetEffectLore(lore, equipment);
         lore.add("");
+    }
+
+    /** 表示する性能行がある場合にだけ、装備性能の見出しと行を追加します。 */
+    private static void appendEquipmentStatSection(List<String> lore, List<String> statLore) {
+        if (!statLore.isEmpty()) {
+            appendTooltipSection(lore, ColorCodeUtil.GOLD + "❖ 性能");
+            lore.addAll(statLore);
+        }
     }
 
     /** 仕切り付きの見出しと、装備部位、持ち手、装備条件を追加します。 */
@@ -1409,66 +1421,7 @@ public class ItemStackFactory {
         if (model.getEquipment() != null) {
             var eq = model.getEquipment();
 
-            // --- ステータス表示（ベース + enhance 累積） ---
-            if (!instance.getStatRolls().isEmpty() || !eq.getStats().isEmpty()) {
-                appendTooltipSection(lore, ColorCodeUtil.GOLD + "❖ 性能");
-
-                // enhance 累積計算 (status#type → [minAccum, maxAccum])
-                Map<String, double[]> enhanceAccum = calculateEnhanceStats(eq, instance.getEnhanceLevel());
-
-                for (var roll : instance.getStatRolls()) {
-                    ItemEquipmentStat statDefinition = eq.findStatDefinition(roll);
-                    ItemEquipmentStatType rollType = statDefinition == null
-                            ? ItemEquipmentStatType.FLAT
-                            : statDefinition.getType();
-                    double baseMin = parseStatDouble(roll.getMin());
-                    double baseMax = parseStatDouble(roll.getMax());
-
-                    String enhanceKey = roll.getStatus() + "#" + rollType.name();
-                    double[] enhAdd = enhanceAccum.getOrDefault(enhanceKey, new double[]{0.0, 0.0});
-
-                    double totalMin = baseMin + enhAdd[0];
-                    double totalMax = baseMax + enhAdd[1];
-
-                    StatusType statusType = resolveStatusTypeOrNull(roll.getStatus());
-                    String statColor = statusCategoryColor(roll.getStatus(), statusType);
-                    String displayValue = totalMin == totalMax
-                            ? formatStatValueWithType(rollType, statusType, totalMin)
-                            : formatStatRange(rollType, statusType, totalMin, totalMax);
-                    String randomRangeLabel = formatRandomRangeLabel(statDefinition, baseMin, baseMax);
-
-                    // enhance 加算分の表示注釈
-                    String enhanceLabel = (enhAdd[0] != 0.0 || enhAdd[1] != 0.0)
-                            ? formatStatValueWithType(rollType, statusType, enhAdd[0])
-                                    + (enhAdd[0] != enhAdd[1] ? "～" + formatStatValueWithType(rollType, statusType, enhAdd[1]) : "")
-                            : null;
-
-                    String displayName = resolveStatusDisplayName(roll.getStatus(), statusType, rollType);
-                    appendStatLore(lore, statColor, displayName, displayValue, randomRangeLabel, enhanceLabel);
-                }
-
-                // enhance の statIncrease に含まれるが statRolls にないステータス（SCALAR など追加分）を別表示
-                for (var entry : enhanceAccum.entrySet()) {
-                    String[] parts = entry.getKey().split("#", 2);
-                    if (parts.length < 2) continue;
-                    String status = parts[0];
-                    ItemEquipmentStatType type = ItemEquipmentStatType.FLAT;
-                    try { type = ItemEquipmentStatType.valueOf(parts[1]); } catch (IllegalArgumentException ignored) { }
-
-                    boolean alreadyShown = instance.getStatRolls().stream()
-                            .anyMatch(r -> r.getStatus().equals(status));
-                    if (alreadyShown) continue;
-
-                    double[] enhAdd = entry.getValue();
-                    StatusType statusType = resolveStatusTypeOrNull(status);
-                    String statColor = statusCategoryColor(status, statusType);
-                    String displayValue = enhAdd[0] == enhAdd[1]
-                            ? formatStatValueWithType(type, statusType, enhAdd[0])
-                            : formatStatRange(type, statusType, enhAdd[0], enhAdd[1]);
-                    String displayName = resolveStatusDisplayName(status, statusType, type);
-                    lore.add(formatTooltipRow(statColor + displayName, displayValue) + ColorCodeUtil.YELLOW + " [強化]");
-                }
-            }
+            appendInstanceStatLore(lore, eq, instance);
 
             appendEquipmentRequirements(lore, eq);
             if (instance.getDurabilityMax() > 0) {
@@ -1669,27 +1622,149 @@ public class ItemStackFactory {
                 + ColorCodeUtil.RESET;
     }
 
-    /**
-     * enhance.levels の statIncrease を Lv1〜enhanceLevel まで累積します。
-     * キーは "status#TYPE"（例: "ATTACK#FLAT"）、値は [minAccum, maxAccum]。
-     */
-    private @NotNull Map<String, double[]> calculateEnhanceStats(@NotNull ItemEquipment eq, int enhanceLevel) {
-        Map<String, double[]> accum = new LinkedHashMap<>();
+    /** 個体の確定値と現在までの強化を表示します。今後もゼロのままの行は省きます。 */
+    private void appendInstanceStatLore(List<String> lore, ItemEquipment equipment, EquipmentInstance instance) {
+        List<String> statLore = new ArrayList<>();
+        int level = instance.getEnhanceLevel();
+        int rank = instance.getTranscendenceRank();
+        Map<EquipmentStatKey, StatBounds> enhancements = calculateEnhanceStats(equipment, level);
+        Set<EquipmentStatKey> futureStats = null;
+        Set<EquipmentStatKey> baseStats = new HashSet<>();
+        for (var roll : instance.getStatRolls()) {
+            ItemEquipmentStat definition = equipment.findStatDefinition(roll);
+            ItemEquipmentStatType type = definition == null ? ItemEquipmentStatType.FLAT : definition.getType();
+            EquipmentStatKey key = statKey(roll.getStatus(), type);
+            baseStats.add(key);
+
+            StatBounds base = new StatBounds(parseStatDecimal(roll.getMin()), parseStatDecimal(roll.getMax()));
+            StatBounds bonus = enhancements.getOrDefault(key, StatBounds.ZERO);
+            StatBounds current = base.add(bonus);
+            if (current.isZero()) {
+                if (futureStats == null) futureStats = futureEnhanceStats(equipment, level, rank);
+                if (!futureStats.contains(key) && !isSuppressingZeroMultiplier(equipment, instance, key)) continue;
+            }
+
+            StatusType statusType = resolveStatusTypeOrNull(key.status());
+            String displayValue = formatEquipmentStatBounds(type, statusType, current, false);
+            String enhanceLabel = bonus.isZero() ? null : formatEquipmentStatBounds(type, statusType, bonus, false);
+            String randomRange = formatRandomRangeLabel(definition, base.min().doubleValue(), base.max().doubleValue());
+            appendStatLore(statLore, statusCategoryColor(key.status(), statusType),
+                    resolveStatusDisplayName(key.status(), statusType, type), displayValue, randomRange, enhanceLabel);
+        }
+
+        // 基礎ロールにない補正方式を含め、強化のみで付く性能も表示します。
+        for (var entry : enhancements.entrySet()) {
+            EquipmentStatKey key = entry.getKey();
+            StatBounds bonus = entry.getValue();
+            if (baseStats.contains(key)) continue;
+            if (bonus.isZero()) {
+                if (futureStats == null) futureStats = futureEnhanceStats(equipment, level, rank);
+                if (!futureStats.contains(key) && !isSuppressingZeroMultiplier(equipment, instance, key)) continue;
+            }
+
+            StatusType statusType = resolveStatusTypeOrNull(key.status());
+            String name = statusCategoryColor(key.status(), statusType)
+                    + resolveStatusDisplayName(key.status(), statusType, key.type());
+            String value = formatEquipmentStatBounds(key.type(), statusType, bonus, false);
+            statLore.add(formatTooltipRow(name, value) + ColorCodeUtil.YELLOW + " [強化]");
+        }
+        appendEquipmentStatSection(lore, statLore);
+    }
+
+    /** 加算補正を打ち消す最終乗数は、効果があるためゼロでも表示します。 */
+    private boolean isSuppressingZeroMultiplier(ItemEquipment equipment, EquipmentInstance instance, EquipmentStatKey key) {
+        if (key.type() != ItemEquipmentStatType.SCALAR) return false;
+        StatusType status = resolveStatusTypeOrNull(key.status());
+        return status != null
+                && EquipmentStatContributionCalculator.calculate(equipment, instance, id -> itemService.findLoadedById(id))
+                        .hasSuppressingZeroMultiplier(status);
+    }
+
+    /** 現在の強化段階までに適用される差分を、補正方式ごとに累積します。 */
+    private Map<EquipmentStatKey, StatBounds> calculateEnhanceStats(ItemEquipment eq, int enhanceLevel) {
+        Map<EquipmentStatKey, StatBounds> accum = new LinkedHashMap<>();
         if (eq.getEnhance() == null || enhanceLevel <= 0) {
             return accum;
         }
         for (var level : eq.getEnhance().getLevels()) {
-            if (level.getLevel() > enhanceLevel) {
-                continue;
-            }
-            for (ItemEquipmentEnhanceStatIncrease inc : level.getStatIncrease()) {
-                String key = inc.getStatus() + "#" + inc.getType().name();
-                double[] cur = accum.computeIfAbsent(key, k -> new double[]{0.0, 0.0});
-                cur[0] += inc.getMin();
-                cur[1] += inc.getMax();
+            if (level.getLevel() > enhanceLevel) continue;
+            for (var inc : level.getStatIncrease()) {
+                accum.merge(statKey(inc.getStatus(), inc.getType()), StatBounds.of(inc.getMin(), inc.getMax()),
+                        StatBounds::add);
             }
         }
         return accum;
+    }
+
+    /** 現在の超越状態で到達できる後続段階で、値が変わる性能項目を返します。 */
+    private Set<EquipmentStatKey> futureEnhanceStats(ItemEquipment equipment, int currentLevel, int rank) {
+        if (equipment.getEnhance() == null) return Set.of();
+        int maxLevel = EquipmentEnhanceCalculator.maxLevel(equipment, rank);
+        if (currentLevel >= maxLevel) return Set.of();
+
+        Map<Integer, Map<EquipmentStatKey, StatBounds>> changesByLevel = new HashMap<>();
+        for (var level : equipment.getEnhance().getLevels()) {
+            if (level.getLevel() <= currentLevel || level.getLevel() > maxLevel) continue;
+            var changes = changesByLevel.computeIfAbsent(level.getLevel(), ignored -> new HashMap<>());
+            for (var inc : level.getStatIncrease()) {
+                changes.merge(statKey(inc.getStatus(), inc.getType()), StatBounds.of(inc.getMin(), inc.getMax()),
+                        StatBounds::add);
+            }
+        }
+        Set<EquipmentStatKey> changedStats = new HashSet<>();
+        for (var changes : changesByLevel.values()) {
+            changes.forEach((key, change) -> {
+                if (!change.isZero()) changedStats.add(key);
+            });
+        }
+        return changedStats;
+    }
+
+    /** 補正方式を区別しながら、ステータスに対する既存の表記正規化を適用します。 */
+    private EquipmentStatKey statKey(String status, ItemEquipmentStatType type) {
+        return new EquipmentStatKey(normalizeStatusKey(status), type);
+    }
+
+    /** ステータス名と補正方式の組み合わせです。 */
+    private record EquipmentStatKey(String status, ItemEquipmentStatType type) { }
+
+    /** 表示上の値または区間を、加算時に丸め誤差が出ない十進数で保持します。 */
+    private record StatBounds(BigDecimal min, BigDecimal max) {
+        private static final StatBounds ZERO = new StatBounds(BigDecimal.ZERO, BigDecimal.ZERO);
+
+        /** 保存上の下端と上端を十進数に変換します。 */
+        private static StatBounds of(double min, double max) {
+            return new StatBounds(BigDecimal.valueOf(min), BigDecimal.valueOf(max));
+        }
+
+        /** 対応する端同士を加算します。 */
+        private StatBounds add(StatBounds other) {
+            return new StatBounds(min.add(other.min), max.add(other.max));
+        }
+
+        /** 両端がゼロのときに真を返します。 */
+        private boolean isZero() {
+            return min.signum() == 0 && max.signum() == 0;
+        }
+
+        /** 下端と上端が等しいときに真を返します。 */
+        private boolean isFixed() {
+            return min.compareTo(max) == 0;
+        }
+
+        /** ゼロを含む区間のときに真を返します。 */
+        private boolean includesZero() {
+            return min.signum() <= 0 && max.signum() >= 0;
+        }
+    }
+
+    /** 確定済みの端点を十進数として読み込み、旧形式では従来と同じ先頭値を使います。 */
+    private BigDecimal parseStatDecimal(String value) {
+        try {
+            return new BigDecimal(value.trim().split("[~～]", 2)[0].trim());
+        } catch (NumberFormatException ignored) {
+            return BigDecimal.ZERO;
+        }
     }
 
     /**
@@ -1775,6 +1850,84 @@ public class ItemStackFactory {
         return formatStatValueWithType(type, statusType, min)
                 + ColorCodeUtil.DARK_GRAY + "～"
                 + formatStatValueWithType(type, statusType, max);
+    }
+
+    /**
+     * 公開できる購入前の主値を整形します。ゼロを引ける性能は行ごと省くため null を返します。
+     * 旧方式の下限と上限は個別に確定するため、両方にゼロがある場合に性能全体がゼロになり得ます。
+     */
+    private @Nullable String formatShopStatValue(ItemEquipmentStat stat, @Nullable StatusType statusType,
+                                                  StatBounds base) {
+        ItemEquipmentStatType type = stat.getType();
+        if (stat.getRandom() != null) {
+            var random = stat.getRandom();
+            if (random.zeroChance() > 0) return null;
+            StatBounds range = StatBounds.of(random.bound(stat.getMin(), false), random.bound(stat.getMin(), true));
+            if (range.includesZero() && range.min().remainder(BigDecimal.valueOf(random.step())).signum() == 0) {
+                return null;
+            }
+            String value = formatEquipmentStatBounds(type, statusType, range, true);
+            return range.isFixed() ? value : formatShopRandomValue(value);
+        }
+
+        if (!isRandomRange(stat.getRawMin()) && !isRandomRange(stat.getRawMax())) {
+            return base.isZero() ? null : formatEquipmentStatBounds(type, statusType, base, false);
+        }
+        StatBounds min = resolveLegacyShopBounds(stat.getRawMin(), base.min());
+        StatBounds max = resolveLegacyShopBounds(stat.getRawMax(), base.max());
+        if (min.includesZero() && max.includesZero()) return null;
+        if (min.isFixed() && max.isFixed()) {
+            return formatEquipmentStatBounds(type, statusType, new StatBounds(min.min(), max.max()), true);
+        }
+        return formatShopRandomValue("下限 " + formatEquipmentStatBounds(type, statusType, min, true)
+                + ColorCodeUtil.GRAY + " / 上限 " + formatEquipmentStatBounds(type, statusType, max, true));
+    }
+
+    /**
+     * 旧方式の片側で生成し得る最小値と最大値を求めます。
+     * 小数の抽選上端は未満で、個体への保存時と同じく小数第4位へ丸めます。
+     * int の抽選では上端も選ばれますが、その範囲幅なら丸め後の結果は同じです。
+     */
+    private StatBounds resolveLegacyShopBounds(@Nullable String rawValue, BigDecimal fallback) {
+        if (rawValue == null || rawValue.isBlank()) return new StatBounds(fallback, fallback);
+        String[] bounds = rawValue.trim().split("[~～]", 2);
+        try {
+            BigDecimal first = new BigDecimal(bounds[0].trim());
+            if (bounds.length == 1) return new StatBounds(first, first);
+            BigDecimal second = new BigDecimal(bounds[1].trim());
+            BigDecimal min = first.min(second);
+            BigDecimal width = first.max(second).subtract(min);
+            BigDecimal highestSample = min.add(width.multiply(BigDecimal.valueOf(Math.nextDown(1.0))));
+            return new StatBounds(min.setScale(4, RoundingMode.HALF_UP),
+                    highestSample.setScale(4, RoundingMode.HALF_UP));
+        } catch (NumberFormatException ignored) {
+            return new StatBounds(fallback, fallback);
+        }
+    }
+
+    /** 範囲を購入前の主値に含め、任意表示の補足行とは別の行として扱います。 */
+    private String formatShopRandomValue(String value) {
+        return PlayerMsgResource.getMessage(PlayerMsgId.P_5932.getId()) + "（" + value + ColorCodeUtil.GRAY + "）";
+    }
+
+    /** 下端と上端が等しいときは単一値、異なるときは両端を単位付きで表示します。 */
+    private String formatEquipmentStatBounds(ItemEquipmentStatType type, @Nullable StatusType statusType,
+                                             StatBounds bounds, boolean exact) {
+        String min = formatEquipmentStatBound(type, statusType, bounds.min(), exact);
+        return bounds.isFixed() ? min
+                : min + ColorCodeUtil.DARK_GRAY + "～" + formatEquipmentStatBound(type, statusType, bounds.max(), exact);
+    }
+
+    /** 装備の値を単位付きで整形します。抽選の端や、切り捨てるとゼロになる非ゼロ値は精度を保持します。 */
+    private String formatEquipmentStatBound(ItemEquipmentStatType type, @Nullable StatusType statusType,
+                                            BigDecimal value, boolean exact) {
+        boolean scalar = type == ItemEquipmentStatType.SCALAR;
+        BigDecimal shown = scalar ? value.movePointRight(2) : value;
+        BigDecimal rounded = shown.setScale(2, RoundingMode.DOWN);
+        String number = (exact || rounded.signum() == 0 ? shown : rounded).stripTrailingZeros().toPlainString();
+        String prefix = scalar ? "×" : value.signum() < 0 ? "" : "+";
+        boolean percentage = scalar || (statusType != null && statusType.isPercentage());
+        return STATUS_VALUE_COLOR + prefix + number + (percentage ? "%" : "");
     }
 
     /**
