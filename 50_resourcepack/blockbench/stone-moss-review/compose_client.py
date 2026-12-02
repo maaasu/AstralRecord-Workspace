@@ -29,8 +29,8 @@ def compare_sword_wand(previous, current, output):
                 raise ValueError(f"撮影条件が異なります {field}")
         for kind, state, label, crop in views:
             name = f"{PREFIX}{kind}_{state}.png"
-            sources = (("修正前", archive.read("right/" + name)),
-                       ("修正後", (current / "screenshots" / name).read_bytes()))
+            sources = (("初版", archive.read("right/" + name)),
+                       ("今回の配布版", (current / "screenshots" / name).read_bytes()))
             for revision, data in sources:
                 with Image.open(io.BytesIO(data)) as original:
                     detail = original.convert("RGB").crop(crop)
