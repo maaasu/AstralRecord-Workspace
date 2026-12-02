@@ -1,0 +1,95 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.astralrecord.stone_moss_staff.first_person": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            52.68361,
+            5.58551,
+            169.70005
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 0.75871
+        }
+      }
+    },
+    "animation.astralrecord.stone_moss_staff.third_person": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            82,
+            0,
+            0
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 1.25
+        }
+      }
+    },
+    "animation.astralrecord.stone_moss_staff.attack": {
+      "loop": true,
+      "animation_length": 0.3,
+      "anim_time_update": "variable.stone_moss_swing * 0.3",
+      "bones": {
+        "weapon": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.05": [
+              -9,
+              0,
+              -4
+            ],
+            "0.15": [
+              13,
+              -6,
+              8
+            ],
+            "0.2": [
+              5,
+              -2,
+              3
+            ],
+            "0.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.astralrecord.stone_moss_staff.first_person_off": {
+      "loop": true,
+      "bones": {
+        "grip": {
+          "rotation": [
+            52.68361,
+            5.58551,
+            20
+          ],
+          "position": [
+            0,
+            24,
+            0
+          ],
+          "scale": 0.75871
+        }
+      }
+    }
+  }
+}

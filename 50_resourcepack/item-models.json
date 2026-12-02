@@ -2061,6 +2061,70 @@
       "custom_model_data": 230422,
       "java_virtual_trident": false,
       "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_sword",
+      "base_item": "minecraft:iron_sword",
+      "custom_model_data": 220466,
+      "java_virtual_trident": true,
+      "grip": [8, 2.96, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_hammer",
+      "base_item": "minecraft:mace",
+      "custom_model_data": 220467,
+      "java_virtual_trident": true,
+      "grip": [8, 4.7, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_spear",
+      "base_item": "minecraft:trident",
+      "custom_model_data": 220468,
+      "java_virtual_trident": true,
+      "grip": [8, 4, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_bow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220469,
+      "java_virtual_trident": true,
+      "grip": [5.94, 8, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_shortbow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220470,
+      "java_virtual_trident": true,
+      "grip": [5.94, 8, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_longbow",
+      "base_item": "minecraft:bow",
+      "custom_model_data": 220471,
+      "java_virtual_trident": true,
+      "grip": [5.94, 8, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_wand",
+      "base_item": "minecraft:blaze_rod",
+      "custom_model_data": 220472,
+      "java_virtual_trident": true,
+      "grip": [8, 4.7, 8],
+      "java_gui_sprite": true
+    },
+    {
+      "id": "stone_moss_staff",
+      "base_item": "minecraft:wooden_shovel",
+      "custom_model_data": 220473,
+      "java_virtual_trident": true,
+      "grip": [8, 4.7, 8],
+      "java_gui_sprite": true
     }
   ]
 }
