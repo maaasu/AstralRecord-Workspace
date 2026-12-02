@@ -11,10 +11,11 @@
     const automaticMediaAllowed = () => !reducedMotion.matches && !connection?.saveData;
     const motionIsRunning = () => document.body.dataset.motionState === 'running';
 
-    const scenes = [...home.querySelectorAll('[data-home-video-scene]')].map(element => ({
-        element,
-        video: element.querySelector('[data-home-video]'),
-        poster: element.querySelector('[data-home-poster]'),
+    // 背景動画の可視性は、最上部からゲーム紹介までを囲むステージ全体で判定する。
+    const scenes = [...home.querySelectorAll('[data-home-video-scene]')].map(region => ({
+        region,
+        video: region.querySelector('[data-home-video]'),
+        poster: region.querySelector('[data-home-poster]'),
         visible: false,
         requested: false,
         failed: false,
@@ -112,16 +113,16 @@
     });
 
     if ('IntersectionObserver' in window) {
-        const sceneByElement = new Map(scenes.map(scene => [scene.element, scene]));
+        const sceneByRegion = new Map(scenes.map(scene => [scene.region, scene]));
         const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-            const scene = sceneByElement.get(entry.target);
+            const scene = sceneByRegion.get(entry.target);
             scene.visible = entry.isIntersecting;
             syncVideo(scene);
         }));
-        scenes.forEach(scene => observer.observe(scene.element));
+        scenes.forEach(scene => observer.observe(scene.region));
     } else {
         const syncGeometry = () => scenes.forEach(scene => {
-            const rect = scene.element.getBoundingClientRect();
+            const rect = scene.region.getBoundingClientRect();
             scene.visible = rect.bottom > 0 && rect.top < window.innerHeight;
             syncVideo(scene);
         });

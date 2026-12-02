@@ -5,11 +5,12 @@
 }
 .ar-home-section, .ar-home-join { padding-block: var(--ar-section-space); }
 .ar-home-band, .ar-home-join {
-    background: var(--ar-hairline) top / 100% 1px no-repeat,
+    background: var(--ar-home-band-top, var(--ar-hairline) top / 100% 1px no-repeat),
         var(--ar-hairline) bottom / 100% 1px no-repeat,
         radial-gradient(ellipse at 50% 0, #d8b26a08, transparent 65%),
         var(--ar-grid), var(--ar-bg-band);
 }
+.ar-home-stage + .ar-home-band { --ar-home-band-top: linear-gradient(var(--ar-bg-band), transparent 96px); }
 .ar-home-heading { max-width: 760px; margin: 0; }
 .ar-home-heading h2, .ar-home-community h2 {
     margin: 0 0 16px;
@@ -22,6 +23,26 @@
 .ar-home a.ar-home-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--ar-gold); text-underline-offset: 3px; }
 .ar-home a.ar-home-link:hover { color: var(--ar-gold-bright); }
 
+.ar-home-stage {
+    --ar-home-features-fill: rgb(8 10 14 / .82);
+    position: relative;
+    isolation: isolate;
+    background: var(--ar-bg);
+}
+.ar-home-stage__backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+/* ステージ全体を固定範囲にし、下端が画面に入ると映像も一緒に流す。 */
+.ar-home-stage__viewport {
+    position: relative;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+}
 .ar-journal .ar-home-hero {
     position: relative;
     display: flex;
@@ -30,9 +51,9 @@
     height: min(100svh, 940px);
     min-height: 600px;
     padding-block: calc(var(--ar-navbar-h) + 80px) 112px;
-    background: var(--ar-bg);
+    background: transparent;
 }
-.ar-home-media, .ar-home-media img, .ar-home-hero__shade {
+.ar-home-media, .ar-home-media img, .ar-home-stage__shade {
     position: absolute;
     inset: 0;
     display: block;
@@ -43,12 +64,14 @@
 }
 video.ar-home-media { opacity: 0; }
 video.ar-home-media[data-video-ready="true"] { opacity: 1; }
-.ar-home-hero .ar-home-media img, .ar-home-hero video.ar-home-media { object-position: 50% 48%; }
-.ar-home-hero__shade {
-    background:
-        linear-gradient(180deg, #080a0eaa, transparent 120px),
-        linear-gradient(0deg, var(--ar-bg), transparent 35%),
-        linear-gradient(90deg, #080a0ebd, #080a0eaa max(48%, calc(50% + 24px)), #080a0e14 100%);
+.ar-home-stage .ar-home-media img, .ar-home-stage video.ar-home-media { object-position: 50% 48%; }
+.ar-home-stage__shade {
+    --ar-home-shade-top: #080a0eaa;
+    --ar-home-shade-near: #080a0ebd;
+    --ar-home-shade-middle: #080a0eaa;
+    --ar-home-shade-far: #080a0e14;
+    background: linear-gradient(var(--ar-home-shade-top), transparent 120px),
+        linear-gradient(90deg, var(--ar-home-shade-near), var(--ar-home-shade-middle) calc(50% + 24px), var(--ar-home-shade-far));
 }
 .ar-journal .ar-home-hero__content { position: relative; z-index: 1; padding-block: 0; }
 .ar-home-hero__copy { max-width: 700px; }
@@ -162,25 +185,36 @@ video.ar-home-media[data-video-ready="true"] { opacity: 1; }
 .ar-home-connect__checked { display: block; color: var(--ar-text-muted); font-size: 12px; }
 
 .ar-home-features {
-    position: relative;
-    isolation: isolate;
-    background: var(--ar-bg);
+    background: linear-gradient(0deg, var(--ar-bg-band), transparent 200px),
+        linear-gradient(transparent, var(--ar-home-features-fill) var(--ar-section-space));
 }
-.ar-home-features__backdrop { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
-/* セクション内で映像をビューポートに留め、長い本文でも映像の構図を保つ。 */
-.ar-home-features__viewport { position: sticky; top: 0; height: 100svh; max-height: 100%; }
-.ar-home-features__backdrop::after,
-.ar-home-features__viewport::after {
-    content: '';
-    position: absolute;
-    inset: 0;
+@property --ar-home-shade-progress {
+    syntax: '<percentage>';
+    inherits: false;
+    initial-value: 0%;
 }
-.ar-home-features__viewport::after { background: rgb(8 10 14 / .78); }
-.ar-home-features__backdrop::after {
-    background:
-        linear-gradient(var(--ar-bg), transparent 200px),
-        linear-gradient(0deg, var(--ar-bg-band), transparent 200px);
+@supports (timeline-scope: --ar-home-features) and (view-timeline-name: --ar-home-features)
+    and (animation-timeline: --ar-home-features) and (animation-range: entry 12% entry 60%) {
+    @media (prefers-reduced-motion: no-preference) {
+        .ar-home-stage { timeline-scope: --ar-home-features; }
+        .ar-home-features {
+            view-timeline-name: --ar-home-features;
+            --ar-home-features-fill: transparent;
+        }
+        .ar-home-stage__shade {
+            --ar-home-shade-dark: rgb(8 10 14 / .82);
+            background: linear-gradient(var(--ar-home-shade-top), transparent 120px),
+                linear-gradient(90deg,
+                    color-mix(in srgb, var(--ar-home-shade-near), var(--ar-home-shade-dark) var(--ar-home-shade-progress)),
+                    color-mix(in srgb, var(--ar-home-shade-middle), var(--ar-home-shade-dark) var(--ar-home-shade-progress)) calc(50% + 24px),
+                    color-mix(in srgb, var(--ar-home-shade-far), var(--ar-home-shade-dark) var(--ar-home-shade-progress)));
+            animation: ar-home-stage-darken 1ms ease-in-out both;
+            animation-timeline: --ar-home-features;
+            animation-range: entry 12% entry 60%;
+        }
+    }
 }
+@keyframes ar-home-stage-darken { to { --ar-home-shade-progress: 100%; } }
 .ar-home-feature-stack { display: grid; gap: 24px; margin-top: 28px; }
 .ar-home-feature {
     --ar-panel-fill: rgb(24 27 34 / .96);
@@ -475,13 +509,14 @@ html.ar-video-open body { overflow: hidden; }
 }
 @media (max-width: 767px) {
     .ar-journal .ar-home-hero { height: auto; min-height: max(88svh, 560px); padding-block: calc(var(--ar-navbar-h) + 52px) 124px; }
-    .ar-home-hero__shade {
-        background:
-            linear-gradient(180deg, #080a0e99, transparent 120px),
-            linear-gradient(0deg, var(--ar-bg), transparent 42%),
-            linear-gradient(90deg, #080a0ebf, #080a0eb5);
+    .ar-home-stage { --ar-home-features-fill: rgb(8 10 14 / .45); }
+    .ar-home-stage__shade {
+        --ar-home-shade-top: #080a0e99;
+        --ar-home-shade-near: #080a0ebf;
+        --ar-home-shade-middle: #080a0eba;
+        --ar-home-shade-far: #080a0eb5;
     }
-    .ar-home-hero .ar-home-media img, .ar-home-hero video.ar-home-media { object-position: 58% center; }
+    .ar-home-stage .ar-home-media img, .ar-home-stage video.ar-home-media { object-position: 58% center; }
     .ar-home .ar-home-title { font-size: clamp(2.15rem, 9.35vw, 3.5rem); margin-bottom: 16px; }
     .ar-home .ar-home-intro { margin-bottom: 24px; }
     .ar-home .ar-home-intro br { display: none; }
