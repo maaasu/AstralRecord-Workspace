@@ -14,6 +14,8 @@ import io.github.maaasu.astralRecord.feature.resourcepack.service.ResourcePackSe
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
 import io.github.maaasu.astralRecord.shared.display.PacketEntityIdAllocator;
+import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
+import io.papermc.paper.event.packet.PlayerChunkUnloadEvent;
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -63,6 +65,7 @@ final class MossZombiePackDisplay implements Listener {
     private static final double EFFECT_VIEW_DISTANCE = 64.0D;
     private final Plugin plugin;
     private final ResourcePackService packs;
+    private final MorgrasRefugeDisplay refuges;
     private final NamespacedKey templateKey;
     private final ProtocolManager protocol = ProtocolLibrary.getProtocolManager();
     private final Map<Integer, Tracking> tracking = new ConcurrentHashMap<>();
@@ -75,9 +78,11 @@ final class MossZombiePackDisplay implements Listener {
     private @Nullable MossZombieMotion motion;
     private long clock;
 
-    MossZombiePackDisplay(Plugin plugin, ResourcePackService packs) {
+    MossZombiePackDisplay(Plugin plugin, ResourcePackService packs, ParticleDisplayService particles) {
         this.plugin = plugin;
         this.packs = packs;
+        this.refuges = new MorgrasRefugeDisplay(plugin, particles,
+            player -> !isBedrock(player) && packs.hasJavaMossZombieRefuge(player.getUniqueId()));
         this.templateKey = new NamespacedKey(plugin, "mob_template_id");
         packets = new PacketAdapter(plugin, PacketType.Play.Server.BUNDLE,
             PacketType.Play.Server.SPAWN_ENTITY, PacketType.Play.Server.ENTITY_METADATA) {
@@ -100,14 +105,20 @@ final class MossZombiePackDisplay implements Listener {
      *               演出の受け口は {@link #start()} で接続し、期限切れを回収できる間だけ受け付けます
      */
     void setMotion(@Nullable MossZombieMotion motion) {
-        if (this.motion != null) this.motion.setEffectSink(null);
+        if (this.motion != null) {
+            this.motion.setEffectSink(null);
+            this.motion.setRefugeSink(null);
+        }
         this.motion = motion;
     }
 
     void start() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         protocol.addPacketListener(packets);
-        if (motion != null) motion.setEffectSink(this::showEffects);
+        if (motion != null) {
+            motion.setEffectSink(this::showEffects);
+            motion.setRefugeSink(refuges);
+        }
     }
 
     void stop() {
@@ -116,8 +127,10 @@ final class MossZombiePackDisplay implements Listener {
         protocol.removePacketListener(packets);
         HandlerList.unregisterAll(this);
         tracking.clear();
+        refuges.clearAll();
         if (motion != null) {
             motion.setEffectSink(null);
+            motion.setRefugeSink(null);
             motion.clearAll();
         }
     }
@@ -145,6 +158,7 @@ final class MossZombiePackDisplay implements Listener {
     /** @param tick 毎tickの共通時計。期限切れと閲覧者を確認し、Java版のフレームを進めます */
     void animate(long tick) {
         clock = tick;
+        refuges.tick(tick);
         for (var entry : bodies.entrySet()) {
             Body body = entry.getValue();
             if (!body.source.isValid() || body.source.isDead()
@@ -196,6 +210,11 @@ final class MossZombiePackDisplay implements Listener {
                 Logger.log(LogId.E_6515, exception);
             }
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChunkUnload(PlayerChunkUnloadEvent event) {
+        refuges.forgetChunk(event.getPlayer(), event.getChunk());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -340,6 +359,7 @@ final class MossZombiePackDisplay implements Listener {
     }
 
     void clear(UUID bossId) {
+        refuges.clear(bossId);
         if (motion != null) motion.clear(bossId);
         clearEffects(bossId);
         Body body = bodies.remove(bossId);

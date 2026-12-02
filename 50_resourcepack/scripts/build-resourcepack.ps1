@@ -587,11 +587,22 @@ foreach ($style in @('warning_ring', 'warning_spore', 'warning_vine', 'impact_sp
 }
 Add-PackEntries $java $root $mossZombieEffectPaths
 $mossZombieVersionMarker = 'midgard-moss-zombie-presentation-version.txt'
-# 2: attack poses and skill effects (1 was the body and walk poses only).
-if ($utf8.GetString($java[$mossZombieVersionMarker]) -cne '2') {
+$refugePaths = @(
+    'assets/astralrecord/textures/item/morgras_refuge.png'
+    'assets/astralrecord/items/morgras_refuge_ward.json'
+    'assets/astralrecord/models/item/morgras_refuge_ward.json'
+)
+foreach ($shape in @('tile', 'lantern')) {
+    $name = "morgras_refuge_${shape}"
+    $refugePaths += "assets/astralrecord/items/$name.json", "assets/astralrecord/models/item/$name.json"
+    $refugePaths += 1..2 | ForEach-Object { "assets/astralrecord/models/item/${name}_$_.json" }
+}
+Add-PackEntries $java $root $refugePaths
+# 3 adds Java-only refuge floor and lantern assets. Bedrock uses ordinary floor blocks.
+if ($utf8.GetString($java[$mossZombieVersionMarker]) -cne '3') {
     throw 'Invalid Moss Zombie presentation version marker in resource pack.'
 }
-$bedrock.Add($mossZombieVersionMarker, $java[$mossZombieVersionMarker])
+$bedrock.Add($mossZombieVersionMarker, $utf8.GetBytes('2'))
 $seleneaVersionMarker = 'selenea-presentation-version.txt'
 if ($utf8.GetString($java[$seleneaVersionMarker]) -cne '1') {
     throw 'Invalid Selenea presentation version marker in resource pack.'

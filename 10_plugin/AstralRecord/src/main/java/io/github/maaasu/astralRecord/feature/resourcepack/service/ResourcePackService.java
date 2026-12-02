@@ -724,6 +724,12 @@ public class ResourcePackService {
         return pack != null && pack.mossZombiePresentation();
     }
 
+    /** 安全床と灯籠を収録した互換版3のJavaパックを適用済みの場合だけ表示します。 */
+    public boolean hasJavaMossZombieRefuge(UUID playerId) {
+        var pack = appliedJavaPack(playerId);
+        return pack != null && pack.mossZombieVersion() == 3;
+    }
+
     /**
      * Proxyが確認した統合版パックの対応状態を調べます。
      * @param playerId 閲覧者のUUID

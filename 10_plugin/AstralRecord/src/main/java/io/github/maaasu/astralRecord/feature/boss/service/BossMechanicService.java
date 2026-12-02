@@ -235,7 +235,7 @@ public final class BossMechanicService {
         this.particleDisplayService = particleDisplayService;
         this.sunbirdDisplay = new SunbirdPackDisplay(plugin, resourcePackService);
         this.seleneaDisplay = new SeleneaPackDisplay(plugin, resourcePackService);
-        this.mossZombieDisplay = new MossZombiePackDisplay(plugin, resourcePackService);
+        this.mossZombieDisplay = new MossZombiePackDisplay(plugin, resourcePackService, particleDisplayService);
         this.morgrasRitual = new MorgrasSporeRitual(mobService, dungeonService, this::morgrasParticipants,
             this::morgrasWalkingSteps,
             (boss, player) -> damagePlayer(boss, player, AttackType.MAGIC, DamageElement.NONE, 0.45D));
