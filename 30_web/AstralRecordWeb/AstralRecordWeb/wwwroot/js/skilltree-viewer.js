@@ -123,6 +123,8 @@ export function initializeViewer(viewer, viewState) {
     const artScaleFor = (node, visualScale) => nodeArtScale(visualScale, node.nearest * layoutScale);
     const nodes = new Map(projected.nodes.map(node => [node.nodeId, node]));
     if (!nodes.size) return;
+    // Reveal the map before measuring its viewport after an empty state.
+    viewer.querySelector('[data-tree-empty]')?.setAttribute('hidden', '');
     const inScope = node => node.nodeId === tree.rootNodeId || inClassScope(node, scopeIds, scopeClass === currentClassId);
     const scopedNodes = () => [...nodes.values()].filter(inScope);
     let bounds = graphBounds(scopedNodes());
@@ -1053,7 +1055,6 @@ export function initializeViewer(viewer, viewState) {
         focusNode(root);
     }
     viewer.querySelector('[data-tree-controls]').hidden = false;
-    viewer.querySelector('[data-tree-empty]')?.setAttribute('hidden', '');
     viewer.refreshClasses();
 }
 for (const viewer of document.querySelectorAll('[data-skilltree-viewer]')) {
