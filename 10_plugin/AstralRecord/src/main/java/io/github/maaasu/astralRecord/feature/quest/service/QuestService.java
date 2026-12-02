@@ -473,6 +473,17 @@ public final class QuestService {
     /** HUDに表示するクエスト目標と安全化済み進捗です。 */
     public record HudObjective(@NotNull String label, int current, int required) { }
 
+    /**
+     * 読み込み済みクエスト状態から過去の報告を確認します。保存境界が閉じてから主スレッドで呼び出してください。
+     * @param player 対象プレイヤー
+     * @param questId クエスト ID
+     * @return 報告時刻が保存されている場合は true
+     */
+    public boolean hasReportedQuest(@NotNull AstPlayer player, @NotNull String questId) {
+        QuestPlayerState loaded = states.get(player.getAccount().getUuid());
+        return loaded != null && loaded.completedAt().containsKey(stripPrefix(questId));
+    }
+
     public @Nullable QuestProgress progress(@NotNull AstPlayer player, @NotNull String questId) {
         return state(player).activeQuests().get(stripPrefix(questId));
     }

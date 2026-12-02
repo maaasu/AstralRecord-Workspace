@@ -47,7 +47,8 @@ public final class GuideScreenView extends BaseMenuScreenView {
     public enum DetailChapter {
         SECOND(2, GuideEntry.SECOND_CHAPTER_ID),
         THIRD(3, GuideEntry.THIRD_CHAPTER_ID),
-        FOURTH(4, GuideEntry.FOURTH_CHAPTER_ID);
+        FOURTH(4, GuideEntry.FOURTH_CHAPTER_ID),
+        FIFTH(5, GuideEntry.FIFTH_CHAPTER_ID);
 
         private final int number;
         private final String guideId;
@@ -200,16 +201,17 @@ public final class GuideScreenView extends BaseMenuScreenView {
      * @param second 第2章。未解放または定義なしの場合は null
      * @param third 第3章。未解放または定義なしの場合は null
      * @param fourth 第4章。未解放または定義なしの場合は null
+     * @param fifth 第5章。未解放または定義なしの場合は null
      * @param service 保存済み手順と参照テキストを解決するサービス
      * @param accountId 表示対象のアカウント ID
      */
     public void renderChapterList(Inventory inventory, GuideEntry first, @Nullable GuideEntry second,
-                                  @Nullable GuideEntry third, @Nullable GuideEntry fourth,
+                                  @Nullable GuideEntry third, @Nullable GuideEntry fourth, @Nullable GuideEntry fifth,
                                   GuideService service, UUID accountId) {
         inventory.clear();
         inventory.setItem(BACK_SLOT, backItem());
         List<String> guideIds = new ArrayList<>();
-        GuideEntry[] chapters = {first, second, third, fourth};
+        GuideEntry[] chapters = {first, second, third, fourth, fifth};
         for (int i = 0; i < chapters.length; i++) {
             GuideEntry chapter = chapters[i];
             if (chapter == null) continue;

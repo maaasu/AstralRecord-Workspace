@@ -5112,6 +5112,51 @@ public class InventoryService {
         }
     }
 
+    /**
+     * 所持品・ホットバー・装備にある装備品から、指定 ID に一致するものを返します。
+     * @param accountId 読み込み済みプレイヤーのアカウント ID
+     * @param itemIds 小文字の装備品マスター ID
+     * @return 一致するマスター ID。含まれなければ null
+     */
+    public @Nullable String findHeldEquipmentItemId(@NotNull UUID accountId, @NotNull Set<String> itemIds) {
+        PlayerInventoryState state = getState(accountId);
+        if (state == null) return null;
+        synchronized (state) {
+            for (InventoryType type : List.of(InventoryType.BAG, InventoryType.HOTBAR,
+                InventoryType.EQUIP_SLOT, InventoryType.ACCESSORY_SLOT)) {
+                InventoryModel inventory = state.findInventory(DEFAULT_PROFILE, type);
+                if (inventory == null || !inventory.isEnabled() || inventory.isDeleted()) continue;
+                for (InventoryEntryModel entry : state.snapshotEntries(inventory.getInventoryId())) {
+                    if (entry.isDeleted() || entry.getQuantity() <= 0) continue;
+                    if (entry.getInstanceId() == null) {
+                        String id = entry.getItemId();
+                        if (id != null && itemIds.contains(id.toLowerCase(Locale.ROOT))) return id.toLowerCase(Locale.ROOT);
+                        continue;
+                    }
+                    String match = matchingHeldEquipmentId(accountId, entry.getInstanceId(), itemIds);
+                    if (match != null) return match;
+                }
+            }
+            for (EquipmentLoadoutModel loadout : state.snapshotLoadouts(DEFAULT_PROFILE)) {
+                if (loadout.isDeleted()) continue;
+                for (EquipmentLoadoutSlotModel slot : loadout.getSlots()) {
+                    if (slot.isDeleted()) continue;
+                    String match = matchingHeldEquipmentId(accountId, slot.getEquipmentInstanceId(), itemIds);
+                    if (match != null) return match;
+                }
+            }
+            return null;
+        }
+    }
+
+    /** 読み込み済み装備個体について、所有者とマスター ID を照合します。 */
+    private @Nullable String matchingHeldEquipmentId(UUID accountId, UUID instanceId, Set<String> itemIds) {
+        EquipmentInstance instance = itemService.findLoadedEquipmentInstanceById(instanceId.toString());
+        if (instance == null || !accountId.toString().equalsIgnoreCase(instance.getAccountId())) return null;
+        String id = instance.getItemId().toLowerCase(Locale.ROOT);
+        return itemIds.contains(id) ? id : null;
+    }
+
     /** ショップの装備対価に使える個体数を返します。 */
     public long getSpendableEquipmentCostAmount(
         @NotNull UUID accountId, @NotNull String itemId, boolean includeStorage

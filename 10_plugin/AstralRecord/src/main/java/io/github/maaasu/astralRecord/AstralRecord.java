@@ -2098,6 +2098,7 @@ public final class AstralRecord extends JavaPlugin {
             statusService,
             particleDisplayService
         );
+        guideService.setFifthChapterServices(questService, inventorySaveCoordinator);
         questService.setQuestAcceptedListener((player, questId) ->
             guideService.recordCondition(player, GuideConditionType.QUEST_ACCEPTED, questId)
         );
@@ -4026,10 +4027,12 @@ public final class AstralRecord extends JavaPlugin {
         var previousHuntGuide = guideService.getById(GuideEntry.SECOND_CHAPTER_ID);
         var previousWeaponGuide = guideService.getById(GuideEntry.THIRD_CHAPTER_ID);
         var previousSkillTreeGuide = guideService.getById(GuideEntry.FOURTH_CHAPTER_ID);
+        var previousCraftingGuide = guideService.getById(GuideEntry.FIFTH_CHAPTER_ID);
         if (guideSnapshot.stream().anyMatch(guide ->
             (GuideEntry.SECOND_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousHuntGuide))
                 || (GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousWeaponGuide))
-                || (GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousSkillTreeGuide)))) {
+                || (GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousSkillTreeGuide))
+                || (GuideEntry.FIFTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousCraftingGuide)))) {
             activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
                 .filter(player -> player.getBukkit().isOnline())
                 .forEach(player -> {
@@ -4037,6 +4040,7 @@ public final class AstralRecord extends JavaPlugin {
                     guideService.reconcileSecondChapterSkillProgress(player, false);
                     guideService.reconcileThirdChapterEquipmentProgress(player);
                     guideService.reconcileFourthChapterSkillProgress(player, false);
+                    guideService.reconcileFifthChapterProgress(player);
                     refreshQuestHud(player);
                 })));
         }
@@ -4137,6 +4141,7 @@ public final class AstralRecord extends JavaPlugin {
                 if (player.getBukkit().isOnline() && AstPlayerCache.getByAccount(accountId) == player
                     && !inventorySaveCoordinator.hasUnresolvedExternalOperation(accountId)) {
                     playerJoinEventHandler.reconcileQuestGuideProgress(player);
+                    guideService.reconcileFifthChapterProgress(player);
                     refreshQuestHud(player);
                 }
             });
