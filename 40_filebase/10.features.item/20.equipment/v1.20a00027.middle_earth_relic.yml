@@ -1,17 +1,18 @@
 # design:
-#   motif: "中つ国 / 遺跡アクセサリ / レリック"
+#   motif: "モルグラス / 墓守の石片"
 #   progression: 5
 schemaVersion: 1
 id: 20a00027
 category: equipment
-name: "&bアース遺跡のレリック"
+name: "&bモルグラスのレリック"
 icon: stone_brick_wall
 customModelData: 220027
 rarity: RARE
 maxStack: 1
 saleValue: 320
 lore:
-  - "&7遺跡の守りを閉じ込めた、冷たい遺物。"
+  - "&7苔骸の墓守モルグラスの体から欠け落ちた石片。"
+  - "&7石片ごとに守りの強さが異なり、属性の力を宿すものもある。"
 unTradeable: false
 unSellable: false
 equipment:
@@ -21,47 +22,106 @@ equipment:
   durability:
     max: 160
   stats:
-    - status: MAX_HEALTH
-      type: FLAT
-      value: 20~35
     - status: DEFENSE
       type: FLAT
-      value: 4~6
+      value: 3
+      random: { offsetMin: -1, offsetMax: 1, step: 1 }
+    - status: NONE_DAMAGE_INCREASE
+      type: FLAT
+      value: 0
+      random: { offsetMin: 0.5, offsetMax: 1.0, step: 0.1, zeroChance: 0.8 }
+    - status: FIRE_DAMAGE_INCREASE
+      type: FLAT
+      value: 0
+      random: { offsetMin: 0.5, offsetMax: 1.0, step: 0.1, zeroChance: 0.8 }
+    - status: ICE_DAMAGE_INCREASE
+      type: FLAT
+      value: 0
+      random: { offsetMin: 0.5, offsetMax: 1.0, step: 0.1, zeroChance: 0.8 }
+    - status: LIGHTNING_DAMAGE_INCREASE
+      type: FLAT
+      value: 0
+      random: { offsetMin: 0.5, offsetMax: 1.0, step: 0.1, zeroChance: 0.8 }
   enhance:
     maxLevel: 10
     levels:
       - level: 1
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 1.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 1.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 1.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 1.02 }
         successRate: 1.0
         failAction: NONE
       - level: 2
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 1.0
         failAction: NONE
       - level: 3
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 1.0
         failAction: NONE
       - level: 4
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 1.0
         failAction: NONE
       - level: 5
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 1.0
         failAction: NONE
       - level: 6
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 0.75
       - level: 7
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 0.75
       - level: 8
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 0.75
       - level: 9
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 0.75
       - level: 10
-        statIncrease: [{ status: MAX_HEALTH, type: FLAT, value: 3 }]
+        statIncrease:
+          - { status: DEFENSE, type: FLAT, value: 1 }
+          - { status: NONE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: FIRE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: ICE_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
+          - { status: LIGHTNING_DAMAGE_INCREASE, type: SCALAR, value: 0.02 }
         successRate: 0.75
