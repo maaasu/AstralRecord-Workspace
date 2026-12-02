@@ -177,7 +177,11 @@
                            data-home-video data-video-desktop="@Url.Content("~/media/action-ring-teaser-1280.mp4")"
                            data-video-mobile="@Url.Content("~/media/action-ring-teaser-640.mp4")"></video>
                 </div>
-                <a href="~/media/action-ring-full-1080.mp4" class="ar-home-showcase__play" data-video-open>
+                <a href="~/media/action-ring-full-1080.mp4" class="ar-home-showcase__play" data-video-open
+                   data-video-title="アクションリング紹介映像"
+                   data-video-desktop="@Url.Content("~/media/action-ring-full-1080.mp4")"
+                   data-video-mobile="@Url.Content("~/media/action-ring-full-720.mp4")"
+                   data-video-poster="@Url.Content("~/media/action-ring-title-1280.webp")">
                     <span class="ar-btn-gilded ar-home-showcase__icon" aria-hidden="true"><span class="ar-play-icon"></span></span>
                     <span class="ar-home-showcase__label">音声付きで全編を見る <span>0:46</span></span>
                 </a>
@@ -191,6 +195,39 @@
                     <li><span class="ar-slot" aria-hidden="true">01</span><div><strong>開く</strong><span>アクションリングを開く</span></div></li>
                     <li><span class="ar-slot" aria-hidden="true">02</span><div><strong>選ぶ</strong><span>使いたいスキルを選ぶ</span></div></li>
                     <li><span class="ar-slot" aria-hidden="true">03</span><div><strong>放つ</strong><span>選んだスキルを発動する</span></div></li>
+                </ol>
+            </div>
+        </div>
+    </section>
+
+    <section class="ar-home-section ar-home-showcase ar-home-showcase--reverse" aria-labelledby="dungeon-title">
+        <div class="container ar-home-showcase__layout">
+            <div class="ar-home-showcase__media" data-home-video-scene data-home-reveal>
+                <div class="ar-home-showcase__frame ar-block">
+                    <img class="ar-home-media" data-home-poster src="~/media/dungeon-poster-1280.webp"
+                         width="1280" height="720" alt="" loading="lazy" decoding="async" />
+                    <video class="ar-home-media" aria-hidden="true" muted loop playsinline autoplay preload="metadata"
+                           data-home-video data-video-desktop="@Url.Content("~/media/dungeon-teaser-1280.mp4")"
+                           data-video-mobile="@Url.Content("~/media/dungeon-teaser-640.mp4")"></video>
+                </div>
+                <a href="~/media/dungeon-full-1080.mp4" class="ar-home-showcase__play" data-video-open
+                   data-video-title="ランダムダンジョン紹介映像"
+                   data-video-desktop="@Url.Content("~/media/dungeon-full-1080.mp4")"
+                   data-video-mobile="@Url.Content("~/media/dungeon-full-720.mp4")"
+                   data-video-poster="@Url.Content("~/media/dungeon-title-1280.webp")">
+                    <span class="ar-btn-gilded ar-home-showcase__icon" aria-hidden="true"><span class="ar-play-icon"></span></span>
+                    <span class="ar-home-showcase__label">音声付きで全編を見る <span>1:08</span></span>
+                </a>
+            </div>
+            <div class="ar-home-heading" data-home-reveal>
+                <p class="ar-kicker">RANDOM DUNGEON</p>
+                <h2 id="dungeon-title"><span class="ar-nowrap">潜るたび、</span><span class="ar-nowrap">ちがう迷宮。</span></h2>
+                <h3 class="ar-home-ring-title">ランダムダンジョン</h3>
+                <p>部屋の数も、つながり方も、挑むたびに変わります。地図を頼りに迷宮を進み、スキルを駆使してモブの群れを切り抜け、最奥で待つボスに挑みましょう。一人でも、最大4人のパーティーでも挑戦できます。</p>
+                <ol class="ar-home-ring-steps" role="list">
+                    <li><span class="ar-slot" aria-hidden="true">01</span><div><strong>潜る</strong><span>毎回ちがう迷宮へ</span></div></li>
+                    <li><span class="ar-slot" aria-hidden="true">02</span><div><strong>探る</strong><span>地図を頼りに部屋を進む</span></div></li>
+                    <li><span class="ar-slot" aria-hidden="true">03</span><div><strong>倒す</strong><span>最奥のボスに挑む</span></div></li>
                 </ol>
             </div>
         </div>
@@ -317,7 +354,7 @@
         </div>
     </section>
     <dialog class="ar-video-dialog" aria-labelledby="action-ring-video-title" data-home-dialog>
-        <h2 class="visually-hidden" id="action-ring-video-title">アクションリング紹介映像</h2>
+        <h2 class="visually-hidden" id="action-ring-video-title" data-video-title>アクションリング紹介映像</h2>
         <button type="button" class="ar-btn-stone ar-video-dialog__close" aria-label="閉じる" data-video-close autofocus></button>
         <video controls playsinline preload="none" poster="@Url.Content("~/media/action-ring-title-1280.webp")"
                data-video-desktop="@Url.Content("~/media/action-ring-full-1080.mp4")"
