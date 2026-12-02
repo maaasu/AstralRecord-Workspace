@@ -15,6 +15,7 @@ import io.github.maaasu.astralRecord.feature.mob.service.MobService;
 import io.github.maaasu.astralRecord.feature.mob.skill.MobSkillContext;
 import io.github.maaasu.astralRecord.shared.effect.ParticleDisplayService;
 import io.github.maaasu.astralRecord.shared.effect.SharedParticleDefinition;
+import org.bukkit.Bukkit;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -24,7 +25,12 @@ import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -49,6 +55,10 @@ public final class MossZombieSkillSupport {
     private final ConditionService conditionService;
     private final ParticleDisplayService particles;
     private final MossZombieMotion motion;
+    private final Function<UUID, Predicate<Location>> roomArea;
+    private final Map<UUID, MossZombieEscapeRoutes> currentRoutes = new HashMap<>();
+    private final Map<MobInstance, Map<String, Integer>> retryTerrainAt = new WeakHashMap<>();
+    private int routesTick = -1;
 
     /**
      * @param mobService Mob実体とSchedulerの取得先
@@ -56,15 +66,17 @@ public final class MossZombieSkillSupport {
      * @param conditionService 行動不能状態の取得先
      * @param particles 予告・着弾の描画先
      * @param motion 攻撃姿勢の受け渡し先
+     * @param roomArea 現在攻略中のボス部屋の範囲
      */
     public MossZombieSkillSupport(@NotNull MobService mobService, @NotNull DamageService damageService,
                            @NotNull ConditionService conditionService, @NotNull ParticleDisplayService particles,
-                           @NotNull MossZombieMotion motion) {
+                           @NotNull MossZombieMotion motion, @NotNull Function<UUID, Predicate<Location>> roomArea) {
         this.mobService = mobService;
         this.damageService = damageService;
         this.conditionService = conditionService;
         this.particles = particles;
         this.motion = motion;
+        this.roomArea = roomArea;
     }
 
     /** @return 範囲候補とダメージ適用先 */
@@ -108,11 +120,53 @@ public final class MossZombieSkillSupport {
      * @return 技を開始できる実体。対象が無効、別world、発動者が行動不能なら null
      */
     @Nullable Entity startingCaster(@NotNull MobSkillContext context) {
+        var retries = retryTerrainAt.get(context.mob());
+        if (retries != null && retries.getOrDefault(context.binding().id(), 0) > Bukkit.getCurrentTick()) return null;
         if (!damageService.isMobCombatTarget(context.target())) {
             return null;
         }
         Entity entity = activeCaster(context.mob(), context.target().getWorld());
         return entity == null || entity.getWorld() != context.origin().getWorld() ? null : entity;
+    }
+
+    /** 同一tickの優先順巡回やサイズ調整で、候補プレイヤーと実ブロックの検査を共有します。 */
+    boolean canTelegraph(MobSkillContext context, Location center, long warningTicks, Predicate<Location> danger) {
+        int tick = Bukkit.getCurrentTick();
+        if (routesTick != tick) {
+            currentRoutes.clear();
+            routesTick = tick;
+            Bukkit.getScheduler().runTask(mobService.plugin(), () -> {
+                if (routesTick == tick) currentRoutes.clear();
+            });
+        }
+        UUID id = context.mob().instanceId();
+        var routes = currentRoutes.get(id);
+        if (routes == null) {
+            Entity caster = mobService.entityController().getEntity(context.mob());
+            if (caster == null) return false;
+            double targetDistance = Math.sqrt(horizontalSquared(caster.getLocation(), context.target().getLocation()));
+            routes = new MossZombieEscapeRoutes(caster.getLocation(), caster.getBoundingBox(), targetDistance,
+                    roomArea.apply(id), damageService, conditionService);
+            currentRoutes.put(id, routes);
+        }
+        return routes.allCanEscape(center, warningTicks, danger);
+    }
+
+    /** 標準、3/4、1/2の順で試し、安全側に歩ける最大の円または環を固定します。 */
+    @Nullable MossZombieEscapeRoutes.Ring fitRing(MobSkillContext context, Location center, long ticks,
+                                                  MossZombieEscapeRoutes.Ring standard) {
+        for (double scale : new double[]{1.0D, 0.75D, 0.5D}) {
+            var ring = new MossZombieEscapeRoutes.Ring(standard.inner() * scale, standard.outer() * scale);
+            if (canTelegraph(context, center, ticks, point -> ring.contains(center, point))) return ring;
+        }
+        return null;
+    }
+
+    /** 閉塞中の技だけを0.5秒休ませ、同じAI判断で次の候補と通常攻撃へ移れます。 */
+    boolean deferUnsafe(MobSkillContext context) {
+        retryTerrainAt.computeIfAbsent(context.mob(), ignored -> new HashMap<>())
+                .put(context.binding().id(), Bukkit.getCurrentTick() + 10);
+        return false;
     }
 
     /** 扇形・直線の固定方向を、判定座標と実体・パック外観の両方へ適用します。 */
@@ -200,6 +254,7 @@ public final class MossZombieSkillSupport {
      */
     void hitArea(@NotNull MobInstance mob, @NotNull Location center, double radius,
                  @NotNull Predicate<Location> contains, @NotNull AttackType attackType, double ratio, double knockback) {
+        Predicate<Location> room = roomArea.apply(mob.instanceId());
         for (LivingEntity target : damageService.mobCombatTargets(center, radius, VERTICAL_REACH)) {
             if (activeCaster(mob, center.getWorld()) == null) {
                 return;
@@ -207,12 +262,13 @@ public final class MossZombieSkillSupport {
             Location feet = target.getLocation();
             if (!target.isValid() || target.isDead()
                     || Math.abs(feet.getY() - center.getY()) > VERTICAL_REACH
-                    || !contains.test(feet) || !hasClearPath(center, target)) {
+                    || !room.test(feet) || !contains.test(feet) || !hasClearPath(center, target)) {
                 continue;
             }
             DamageResult result = damageService.attack(AstEntity.mob(mob), damageService.resolveEntity(target),
                     attackType, List.of(new DamageComponent(DamageElement.NONE, ratio)), DamageSource.SKILL);
-            if (knockback > 0.0D && !result.evaded() && target.isValid() && !target.isDead()) {
+            if (knockback > 0.0D && (result.finalDamage() > 0.0D || result.shieldDamage() > 0.0D)
+                    && target.isValid() && !target.isDead()) {
                 Vector away = feet.toVector().subtract(center.toVector()).setY(0.0D);
                 if (away.lengthSquared() < 0.01D) {
                     away = center.getDirection().setY(0.0D);

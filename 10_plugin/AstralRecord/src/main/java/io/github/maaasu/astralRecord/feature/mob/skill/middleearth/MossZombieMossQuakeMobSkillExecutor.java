@@ -18,7 +18,7 @@ import java.util.List;
 /**
  * {@code mob_moss_zombie_moss_quake}: 残りHPが半分を切った苔むしたゾンビが、周囲の地面を揺らします。
  *
- * <p>HPが最大値の50%以下の時だけ発動します。開始時のゾンビ足元を中心に半径4.5mの円を40tick予告し、
+ * <p>HPが最大値の50%以下の時だけ発動します。開始時のゾンビ足元を中心に最大半径4.5mの円を40tick予告し、
  * 予告中は通常AIを止めて腕を振り上げます。期限で円の中へ近接・無属性の攻撃力90%と外向きの押し出しを
  * 一度だけ与えます。円の外へ歩いて出れば当たりません。高低差1.25m超・壁の向こうへは当たりません。
  * paramsは受け付けません。既定は発動距離4.5m、300tick再使用、詠唱0tick（予告は技内で行う）です。
@@ -28,6 +28,7 @@ public final class MossZombieMossQuakeMobSkillExecutor implements MobSkillExecut
     public static final String SKILL_ID = "mob_moss_zombie_moss_quake";
     static final double HEALTH_RATIO = 0.50D;
     static final double RADIUS = 4.5D;
+    private static final MossZombieEscapeRoutes.Ring STANDARD = new MossZombieEscapeRoutes.Ring(0.0D, RADIUS);
     static final long WARNING_TICKS = 40L;
     static final double DAMAGE_RATIO = 0.90D;
     static final double KNOCKBACK = 0.55D;
@@ -64,52 +65,48 @@ public final class MossZombieMossQuakeMobSkillExecutor implements MobSkillExecut
             return false;
         }
         Location center = entity.getLocation();
-        if (!inQuake(center, context.target().getLocation())) {
+        if (!STANDARD.contains(center, context.target().getLocation())) {
             return false;
         }
+        var ring = support.fitRing(context, center, WARNING_TICKS, STANDARD);
+        if (ring == null) return support.deferUnsafe(context);
+        double radius = ring.outer();
         List<Location> points = new ArrayList<>(104);
-        MossZombieSkillSupport.ring(center, RADIUS, 56, points);
-        MossZombieSkillSupport.ring(center, RADIUS * 2.0D / 3.0D, 32, points);
-        MossZombieSkillSupport.ring(center, RADIUS / 3.0D, 16, points);
+        MossZombieSkillSupport.ring(center, radius, 56, points);
+        MossZombieSkillSupport.ring(center, radius * 2.0D / 3.0D, 32, points);
+        MossZombieSkillSupport.ring(center, radius / 3.0D, 16, points);
         center.getWorld().playSound(center, Sound.ENTITY_ZOMBIE_VILLAGER_CONVERTED, 1.0F, 0.55F);
         support.warnThenImpact(context, center, points, WARNING_TICKS, MossZombieMotion.Pose.RAISE,
                 MossZombieMotion.Pose.SLAM, SharedParticleDefinitions.MOB_MOSS_ZOMBIE_WARNING,
-                List.of(MossZombieMotion.Effect.circle(MossZombieMotion.EffectStyle.RING, center, RADIUS, 1.3D)),
-                impactEffects(center), () -> impact(context, center, points));
+                List.of(MossZombieMotion.Effect.circle(MossZombieMotion.EffectStyle.RING, center, radius, 1.3D)),
+                impactEffects(center, radius), () -> impact(context, center, points, ring));
         return true;
     }
 
     /** 円の中心・内側6か所・外側10か所から苔の棘を伸ばします。 */
-    static @NotNull List<MossZombieMotion.Effect> impactEffects(@NotNull Location center) {
+    static @NotNull List<MossZombieMotion.Effect> impactEffects(@NotNull Location center, double radius) {
+        double scale = radius / RADIUS;
         List<MossZombieMotion.Effect> effects = new ArrayList<>(17);
-        effects.add(MossZombieMotion.Effect.circle(MossZombieMotion.EffectStyle.SPIKES, center, 0.9D, 1.2D));
+        effects.add(MossZombieMotion.Effect.circle(MossZombieMotion.EffectStyle.SPIKES, center, 0.9D * scale, 1.2D));
         for (int index = 0; index < 6; index++) {
             effects.add(MossZombieMotion.Effect.circle(MossZombieMotion.EffectStyle.SPIKES,
-                    MossZombieSkillSupport.offset(center, Math.PI * 2.0D * index / 6.0D, 2.0D), 0.9D, 1.2D));
+                    MossZombieSkillSupport.offset(center, Math.PI * 2.0D * index / 6.0D, 2.0D * scale), 0.9D * scale, 1.2D));
         }
         for (int index = 0; index < 10; index++) {
             effects.add(MossZombieMotion.Effect.circle(MossZombieMotion.EffectStyle.SPIKES,
-                    MossZombieSkillSupport.offset(center, Math.PI * 2.0D * (index + 0.5D) / 10.0D, 3.6D), 0.9D, 1.2D));
+                    MossZombieSkillSupport.offset(center, Math.PI * 2.0D * (index + 0.5D) / 10.0D, 3.6D * scale), 0.9D * scale, 1.2D));
         }
         return effects;
     }
 
-    /**
-     * @param center 円の中心
-     * @param point 判定地点
-     * @return 半径4.5mの円の中なら true
-     */
-    static boolean inQuake(@NotNull Location center, @NotNull Location point) {
-        return MossZombieSkillSupport.horizontalSquared(center, point) <= RADIUS * RADIUS;
-    }
-
     /** 固定した円の中へ一度だけ地鳴りを与えます。 */
-    private void impact(@NotNull MobSkillContext context, @NotNull Location center, @NotNull List<Location> points) {
+    private void impact(@NotNull MobSkillContext context, @NotNull Location center, @NotNull List<Location> points,
+                        @NotNull MossZombieEscapeRoutes.Ring ring) {
         support.particles().spawnForNearbyViewers(center, points, SharedParticleDefinitions.MOB_MOSS_ZOMBIE_IMPACT);
-        BossMobDamageEffect.showCircle(support.particles(), center, RADIUS);
+        BossMobDamageEffect.showCircle(support.particles(), center, ring.outer());
         center.getWorld().playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.7F, 0.6F);
         center.getWorld().playSound(center, Sound.BLOCK_MOSS_BREAK, 1.4F, 0.5F);
-        support.hitArea(context.mob(), center, RADIUS, point -> inQuake(center, point), AttackType.MELEE,
+        support.hitArea(context.mob(), center, ring.outer(), point -> ring.contains(center, point), AttackType.MELEE,
                 DAMAGE_RATIO, KNOCKBACK);
     }
 }

@@ -66,8 +66,11 @@ public final class MossZombieMossSlamMobSkillExecutor implements MobSkillExecuto
             return false;
         }
         direction.normalize();
-        MossZombieSkillSupport.faceAttack(entity, center, direction);
         Vector facing = direction.clone();
+        if (!support.canTelegraph(context, center, WARNING_TICKS, point -> inFan(center, facing, point))) {
+            return support.deferUnsafe(context);
+        }
+        MossZombieSkillSupport.faceAttack(entity, center, direction);
         List<Location> points = fanPoints(center, facing);
         center.getWorld().playSound(center, Sound.ENTITY_ZOMBIE_AMBIENT, 1.0F, 0.6F);
         support.warnThenImpact(context, center, points, WARNING_TICKS, MossZombieMotion.Pose.RAISE,
@@ -143,11 +146,7 @@ public final class MossZombieMossSlamMobSkillExecutor implements MobSkillExecuto
         if (squared > RADIUS * RADIUS) {
             return false;
         }
-        if (squared < 0.25D) {
-            return true;
-        }
-        double length = Math.sqrt(squared);
-        return (x * facing.getX() + z * facing.getZ()) / length >= Math.cos(HALF_ANGLE_RADIANS);
+        return x * facing.getX() + z * facing.getZ() >= Math.sqrt(squared) * Math.cos(HALF_ANGLE_RADIANS);
     }
 
     /** 固定した扇形内の対象へ一度だけ叩きつけを与えます。 */

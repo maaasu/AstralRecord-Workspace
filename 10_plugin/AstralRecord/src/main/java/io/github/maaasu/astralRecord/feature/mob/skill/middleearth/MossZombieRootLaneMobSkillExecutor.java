@@ -20,6 +20,7 @@ public final class MossZombieRootLaneMobSkillExecutor implements MobSkillExecuto
     public static final String SKILL_ID = "mob_moss_zombie_root_lane";
     static final double LENGTH = 14.0D;
     static final double HALF_WIDTH = 1.2D;
+    private static final long WARNING_TICKS = 25L;
     private final MossZombieSkillSupport support;
 
     /** @param support 固定予告と範囲攻撃の実行先 */
@@ -49,6 +50,9 @@ public final class MossZombieRootLaneMobSkillExecutor implements MobSkillExecuto
         if (length < 1.0D) {
             return false;
         }
+        if (!support.canTelegraph(context, center, WARNING_TICKS, point -> inLane(center, forward, length, point))) {
+            return support.deferUnsafe(context);
+        }
         MossZombieSkillSupport.faceAttack(entity, center, forward);
         Vector side = new Vector(-forward.getZ(), 0, forward.getX()).multiply(HALF_WIDTH);
         Location end = center.clone().add(forward.clone().multiply(length));
@@ -74,7 +78,7 @@ public final class MossZombieRootLaneMobSkillExecutor implements MobSkillExecuto
                 MossZombieMotion.Effect.segment(MossZombieMotion.EffectStyle.VINE,
                         center.clone().subtract(side), end.clone().subtract(side), 0.35D, 1.0D));
         center.getWorld().playSound(center, Sound.BLOCK_ROOTED_DIRT_BREAK, 1.1F, 0.65F);
-        support.warnThenImpact(context, center, points, 25L, MossZombieMotion.Pose.RAISE, MossZombieMotion.Pose.SLAM,
+        support.warnThenImpact(context, center, points, WARNING_TICKS, MossZombieMotion.Pose.RAISE, MossZombieMotion.Pose.SLAM,
                 SharedParticleDefinitions.MOB_MOSS_ZOMBIE_WARNING, edges, spikes, () -> {
                     support.particles().spawnForNearbyViewers(center, points, SharedParticleDefinitions.MOB_MOSS_ZOMBIE_IMPACT);
                     center.getWorld().playSound(center, Sound.ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR, 0.9F, 0.7F);
