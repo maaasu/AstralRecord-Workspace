@@ -29,6 +29,9 @@ clearRewards:
     - itemId: item:20a00024
       rate: 20.0
       amount: "1"
+    - itemId: item:20a00027
+      rate: 10.0
+      amount: "1"
 generation:
   area:
     width: 112
