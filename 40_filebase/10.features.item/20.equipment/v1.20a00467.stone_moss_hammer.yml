@@ -1,0 +1,115 @@
+# design:
+#   motif: "ストーンモス / 石と粘土で補強した武器"
+#   progression: 4
+schemaVersion: 1
+id: 20a00467
+category: equipment
+name: "&aストーンモス・ハンマー"
+icon: MACE
+customModelData: 220467
+rarity: UNCOMMON
+maxStack: 1
+saleValue: 15
+lore:
+  - "&7厚い石の打面を粘土の継ぎ目で柄に固定した両手槌。"
+  - "&7武器職人で交換できる。"
+unTradeable: false
+unSellable: false
+equipment:
+  slot: WEAPON
+  handType: TWO
+  tag: HAMMER
+  requiredLevel: 4
+  stats:
+    - status: MELEE_ATTACK
+      type: FLAT
+      value: 22
+      random: { offsetMin: -1, offsetMax: 2, step: 1 }
+    - status: STRENGTH
+      type: FLAT
+      value: 0.20
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.30 }
+    - status: SHIELD_BREAK
+      type: FLAT
+      value: 0.14
+      random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.30 }
+  durability:
+    max: 150
+    consume: 1
+  enchant:
+    maxSlots: 2
+  rune:
+    maxSlots: 1
+  enhance:
+    maxLevel: 10
+    levels:
+      - level: 1
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 1.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 1.10 }
+        successRate: 1.00
+        failAction: NONE
+      - level: 2
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 3
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 4
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.75
+        failAction: NONE
+      - level: 5
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.50
+        failAction: NONE
+      - level: 6
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.50
+        failAction: NONE
+      - level: 7
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.35
+        failAction: NONE
+      - level: 8
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.35
+        failAction: NONE
+      - level: 9
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.20
+        failAction: NONE
+      - level: 10
+        statIncrease:
+          - { status: MELEE_ATTACK, type: FLAT, value: 1 }
+          - { status: STRENGTH, type: SCALAR, value: 0.10 }
+          - { status: SHIELD_BREAK, type: SCALAR, value: 0.10 }
+        successRate: 0.05
+        failAction: NONE

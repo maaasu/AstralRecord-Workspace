@@ -32,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 public final class ShopService {
     private static final String PURCHASE_SOURCE = "shop";
@@ -238,7 +239,7 @@ public final class ShopService {
         ItemModel model = resolveItem(entry);
         int amount = Math.max(1, entry.amount()) * safeQuantity;
         boolean inventoryFull = model != null
-            && !inventoryService.canAddItemToNormalInventory(player, model, amount);
+            && !canStorePurchase(player, model, amount, requiredItems, hasStorageRemoteAccess);
         return new ShopPurchasePreview(
             safeQuantity,
             requiredGold,
@@ -273,19 +274,21 @@ public final class ShopService {
         UUID accountId = player.getAccount().getUuid();
         String playerName = player.getBukkit().getName();
         int amount = Math.max(1, entry.amount()) * preview.quantity();
-        if (!inventoryService.canAddItemToNormalInventory(player, model, amount)) {
+        if (!canStorePurchase(player, model, amount, preview.requiredItems(),
+                inventoryService.hasStorageRemoteAccessToken(accountId))) {
             return CompletableFuture.completedFuture(false);
         }
 
         CompletableFuture<Boolean> persistence = inventoryService.executeCriticalPlayerMutation(accountId, () -> {
             ShopPurchasePreview currentPreview = preview(player, entry, quantity);
+            boolean hasStorageRemoteAccess = inventoryService.hasStorageRemoteAccessToken(accountId);
             if (!currentPreview.canPurchase()
-                || !inventoryService.canAddItemToNormalInventory(player, model, amount)) {
+                || !canStorePurchase(player, model, amount, currentPreview.requiredItems(), hasStorageRemoteAccess)) {
                 throw new PurchaseRejectedException("purchase_precondition_changed");
             }
 
-            InventoryService.InventoryStateSnapshot inventoryBefore = inventoryService.snapshotState(accountId);
-            if (inventoryBefore == null) {
+            BooleanSupplier inventoryRollback = inventoryService.captureShopPurchaseInventoryRollback(accountId);
+            if (inventoryRollback == null) {
                 throw new PurchaseRejectedException("inventory_state_unavailable");
             }
             Runnable equipmentRollback = itemService.captureEquipmentStateRollback(accountId);
@@ -294,7 +297,6 @@ public final class ShopService {
                     && !inventoryService.consumeGold(accountId, currentPreview.requiredGold())) {
                     throw new PurchaseRejectedException("gold_consume_failed");
                 }
-                boolean hasStorageRemoteAccess = inventoryService.hasStorageRemoteAccessToken(accountId);
                 for (ShopCostItem cost : currentPreview.requiredItems()) {
                     if (!consumeCost(accountId, cost, hasStorageRemoteAccess)) {
                         throw new PurchaseRejectedException("cost_consume_failed:" + cost.itemId());
@@ -305,10 +307,10 @@ public final class ShopService {
                     throw new PurchaseRejectedException("item_grant_failed:" + granted);
                 }
                 return new InventorySaveCoordinator.CriticalMutation<>(true, () ->
-                    restorePurchase(inventoryBefore, equipmentRollback, playerName, entry, amount,
+                    restorePurchase(inventoryRollback, equipmentRollback, playerName, entry, amount,
                         "snapshot_save_failed"));
             } catch (RuntimeException | Error failure) {
-                restorePurchase(inventoryBefore, equipmentRollback, playerName, entry, amount,
+                restorePurchase(inventoryRollback, equipmentRollback, playerName, entry, amount,
                     failure.getMessage() == null ? "purchase_mutation_failed" : failure.getMessage());
                 throw failure;
             }
@@ -323,7 +325,9 @@ public final class ShopService {
     /** SQL ACK 後に Bukkit main thread から購入結果を反映します。 */
     public void applyCommittedPurchase(@NotNull AstPlayer player, @NotNull ShopEntry entry) {
         ItemModel model = resolveItem(entry);
-        if (model != null) {
+        if (resolveRequiredItems(entry).stream().anyMatch(this::isEquipmentCost)) {
+            inventoryService.applyCommittedEquipmentExchangeToGui(player);
+        } else if (model != null) {
             InventoryType type = inventoryService.resolveInventoryType(model);
             if (type != InventoryType.CURRENCY) {
                 inventoryService.applyInventoryToGui(player, type);
@@ -335,14 +339,14 @@ public final class ShopService {
 
 
     private void restorePurchase(
-        @NotNull InventoryService.InventoryStateSnapshot snapshot,
+        @NotNull BooleanSupplier inventoryRollback,
         @NotNull Runnable equipmentRollback,
         @NotNull String playerName,
         @NotNull ShopEntry entry,
         int amount,
         @NotNull String reason
     ) {
-        boolean restored = inventoryService.restoreState(snapshot);
+        boolean restored = inventoryRollback.getAsBoolean();
         equipmentRollback.run();
         Logger.log(
             LogId.W_6300,
@@ -491,6 +495,9 @@ public final class ShopService {
                 ? inventoryService.getSpendableCurrencyAmountIncludingStorage(accountId, cost.itemId())
                 : inventoryService.getCurrencyAmount(accountId, cost.itemId());
         }
+        if (isEquipmentCost(cost)) {
+            return inventoryService.getSpendableEquipmentCostAmount(accountId, cost.itemId(), hasStorageRemoteAccess);
+        }
         return hasStorageRemoteAccess
             ? inventoryService.getSpendableNormalItemAmountIncludingStorage(accountId, cost.itemId())
             : inventoryService.getSpendableNormalItemAmount(accountId, cost.itemId());
@@ -509,9 +516,31 @@ public final class ShopService {
                 ? inventoryService.consumeCurrencyIncludingStorage(accountId, cost.itemId(), cost.amount())
                 : inventoryService.consumeCurrency(accountId, cost.itemId(), cost.amount());
         }
+        if (isEquipmentCost(cost)) {
+            return inventoryService.consumeEquipmentCostStateOnly(
+                accountId, cost.itemId(), cost.amount(), hasStorageRemoteAccess);
+        }
         return hasStorageRemoteAccess
             ? inventoryService.consumeNormalItemIncludingStorage(accountId, cost.itemId(), cost.amount())
             : inventoryService.consumeNormalItem(accountId, cost.itemId(), cost.amount());
+    }
+
+    private boolean canStorePurchase(
+        @NotNull AstPlayer player, @NotNull ItemModel model, int amount,
+        @NotNull List<ShopCostItem> costs, boolean hasStorageRemoteAccess
+    ) {
+        Map<String, Integer> equipmentCosts = new LinkedHashMap<>();
+        for (ShopCostItem cost : costs) {
+            if (isEquipmentCost(cost)) equipmentCosts.put(cost.itemId(), cost.amount());
+        }
+        return equipmentCosts.isEmpty()
+            ? inventoryService.canAddItemToNormalInventory(player, model, amount)
+            : inventoryService.canAddItemAfterEquipmentCosts(
+                player, model, amount, equipmentCosts, hasStorageRemoteAccess);
+    }
+
+    private boolean isEquipmentCost(@NotNull ShopCostItem cost) {
+        return "equipment".equalsIgnoreCase(cost.category());
     }
 
     private boolean isCurrencyCost(@NotNull ShopCostItem cost) {

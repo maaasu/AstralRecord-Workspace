@@ -23,7 +23,7 @@ public static partial class BalanceCombat
     }
 
     private static JsonObject Run(JsonObject request, int seed, double maxSeconds, Dictionary<string, double> player,
-        Dictionary<string, double> enemy, JsonObject mob, JsonObject? enemyNormal, (string Type, int Ticks) weapon,
+        Dictionary<string, double> enemy, JsonObject mob, JsonObject? enemyNormal, (string Type, int Ticks, double DamageRatio, int HitCount) weapon,
         string weaponName, IReadOnlyList<Skill> skills, string classId,
         List<(string Code, string Message, string Severity)> diagnostics, List<string> assumptions,
         JsonObject catalog, JsonObject build, CancellationToken token, IReadOnlyList<Skill> passives, string weaponTag, bool dynamic)
@@ -193,7 +193,8 @@ public static partial class BalanceCombat
                 normalCount++; lastNormalTick = tick;
                 var delay = (int)Math.Floor(Math.Max(0, Stat(stats, "NORMAL_ATTACK_DEGRADATION_DELAY")));
                 var stage = classId.Equals("adventurer", StringComparison.OrdinalIgnoreCase) || normalCount < 5 + delay ? 0 : Math.Min(11, normalCount - (5 + delay) + 1);
-                var hit = BalanceSkillDamage.Calculate(stats, Stats(enemy, "enemy"), weapon.Type, [new("NONE", 1)], "NORMAL_ATTACK",
+                var hit = BalanceSkillDamage.Calculate(stats, Stats(enemy, "enemy"), weapon.Type,
+                    [new("NONE", weapon.DamageRatio * weapon.HitCount)], "NORMAL_ATTACK",
                     BalanceCombatMath.DegradationDamageMultiplier(stage) * Multiplier("outgoing"), true, rng);
                 var damage = ApplyEnemyDamage(hit.Damage, stats, 1, out _);
                 var old = contributions.GetValueOrDefault("normal_attack", (weaponName, 0, 0));
@@ -627,7 +628,7 @@ public static partial class BalanceCombat
             normalCount++; lastNormalTick = currentTick;
             var delay = (int)Math.Floor(Math.Max(0, Stat(stats, "NORMAL_ATTACK_DEGRADATION_DELAY")));
             var stage = classId == "adventurer" || normalCount < 5 + delay ? 0 : Math.Min(11, normalCount - (5 + delay) + 1);
-            runtime.NormalDamageMultiplier = 1; runtime.NormalDamageComponents.Clear(); runtime.NormalDamageComponents.Add(new("NONE", 1));
+            runtime.NormalDamageMultiplier = 1; runtime.NormalDamageComponents.Clear(); runtime.NormalDamageComponents.Add(new("NONE", weapon.DamageRatio));
             runtime.NormalAdditiveElements.Clear(); runtime.NormalDirections.Clear(); runtime.NormalDirections.Add(runtime.Facing); runtime.NormalImpact = null;
             Dispatch(new("normal_launch", cast));
             var components = runtime.NormalDamageComponents.Select(component => component with { Ratio = component.Ratio * runtime.NormalDamageMultiplier * BalanceCombatMath.DegradationDamageMultiplier(stage) }).ToArray();
@@ -644,8 +645,8 @@ public static partial class BalanceCombat
                 var radius = spear ? .45 : weaponTag == "HAMMER" ? 1.2 : .85;
                 var target = Enumerable.Range(0, (int)Math.Ceiling(range / step) + 1).Any(index =>
                     BalanceRuntimeGeometry.SegmentHitsBox(origin + runtime.Facing * (step * index), origin + runtime.Facing * (step * index), runtime.EnemyPosition, runtime.EnemyHalfWidth, runtime.EnemyHeight, radius, out _));
-                if (target) for (var index = 0; index < (spear ? 3 : 1); index++)
-                    runtime.Schedule(cast, index * 2, () => { var hit = RuntimeHit(cast, weapon.Type, components.Select(component => component with { Ratio = component.Ratio * (spear ? .34 : 1) }).ToArray(), "NORMAL_ATTACK", 1, false, null); First(origin, hit); });
+                if (target) for (var index = 0; index < weapon.HitCount; index++)
+                    runtime.Schedule(cast, index * 2, () => { var hit = RuntimeHit(cast, weapon.Type, components, "NORMAL_ATTACK", 1, false, null); First(origin, hit); });
             }
             else foreach (var direction in runtime.NormalDirections.ToArray())
             {

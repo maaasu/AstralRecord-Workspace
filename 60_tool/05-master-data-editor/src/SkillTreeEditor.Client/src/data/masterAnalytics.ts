@@ -62,7 +62,20 @@ export function equipmentStatRange(definition: MasterObject): StatRange | null {
   }
 }
 
-// Mirrors StatusService.addItemBonus / calculateEnhanceStats: FLAT adds; SCALAR replaces.
+function multiplyRanges(flat: StatRange, scalar: StatRange): StatRange {
+  const products = [flat.min * scalar.min, flat.min * scalar.max, flat.max * scalar.min, flat.max * scalar.max]
+  return {
+    min: Math.min(...products), max: Math.max(...products),
+    ...(flat.expected === undefined && scalar.expected === undefined ? {} : {
+      expected: (flat.expected ?? (flat.min + flat.max) / 2) * (scalar.expected ?? (scalar.min + scalar.max) / 2),
+    }),
+  }
+}
+
+const optionalFlat = (definition: MasterObject): boolean => String(definition.type).toUpperCase() !== 'SCALAR'
+  && numeric(asObject(definition.random).zeroChance) > 0
+
+// Mirrors EquipmentStatContributionCalculator: FLAT adds; the last general SCALAR applies to the item.
 export function equipmentRows(masters: AnalyticsMaster[], enhanceLevel: number): EquipmentRow[] {
   return masters.map(master => {
     const item = master.content
@@ -73,10 +86,11 @@ export function equipmentRows(masters: AnalyticsMaster[], enhanceLevel: number):
     const baseDefinitions = asList(equipment.stats).map(asObject)
     const definitions = [...baseDefinitions, ...(requestedLevel > 0 ? increments.map(asObject) : [])]
     const groups = new Map<string, { flat?: StatRange; scalar?: StatRange }>()
-    const addItemBonus = (definition: MasterObject) => {
+    const addItemBonus = (definition: MasterObject, baseMultiplier?: StatRange) => {
       const status = normalizeStatus(definition.status)
-      const amount = equipmentStatRange(definition)
-      if (!status || !amount) return
+      const range = equipmentStatRange(definition)
+      if (!status || !range) return
+      const amount = baseMultiplier ? multiplyRanges(range, baseMultiplier) : range
       const group = groups.get(status) ?? {}
       const kind = String(definition.type).toUpperCase() === 'SCALAR' ? 'scalar' : 'flat'
       const existing: StatRange = group[kind] ?? { min: 0, max: 0 }
@@ -88,8 +102,7 @@ export function equipmentRows(masters: AnalyticsMaster[], enhanceLevel: number):
       }
       groups.set(status, group)
     }
-    baseDefinitions.forEach(addItemBonus)
-    // Plugin sums each enhancement status/type before adding that one result to the item.
+    // Plugin sums each enhancement status/type before applying the cumulative result.
     const cumulative = new Map<string, MasterObject>()
     for (const raw of requestedLevel > 0 ? increments : []) {
       const definition = asObject(raw), status = normalizeStatus(definition.status)
@@ -100,20 +113,19 @@ export function equipmentRows(masters: AnalyticsMaster[], enhanceLevel: number):
       const old = rangeOf(cumulative.get(key)?.value) ?? { min: 0, max: 0 }
       cumulative.set(key, { status, type, value: { min: old.min + amount.min, max: old.max + amount.max } })
     }
-    cumulative.forEach(addItemBonus)
+    const optionalStatuses = new Set(baseDefinitions.filter(optionalFlat).map(definition => normalizeStatus(definition.status)))
+    for (const definition of baseDefinitions) {
+      const status = normalizeStatus(definition.status)
+      const multiplier = optionalFlat(definition) ? rangeOf(cumulative.get(`${status}#SCALAR`)?.value) : null
+      addItemBonus(definition, multiplier ?? undefined)
+    }
+    for (const definition of cumulative.values()) {
+      if (definition.type !== 'SCALAR' || !optionalStatuses.has(normalizeStatus(definition.status))) addItemBonus(definition)
+    }
     const stats: Record<string, StatRange> = {}
     for (const [status, group] of groups) {
       if (!group.flat) continue
-      if (!group.scalar) stats[status] = group.flat
-      else {
-        const products = [group.flat.min * group.scalar.min, group.flat.min * group.scalar.max, group.flat.max * group.scalar.min, group.flat.max * group.scalar.max]
-        stats[status] = {
-          min: Math.min(...products), max: Math.max(...products),
-          ...(group.flat.expected === undefined && group.scalar.expected === undefined ? {} : {
-            expected: (group.flat.expected ?? (group.flat.min + group.flat.max) / 2) * (group.scalar.expected ?? (group.scalar.min + group.scalar.max) / 2),
-          }),
-        }
-      }
+      stats[status] = group.scalar ? multiplyRanges(group.flat, group.scalar) : group.flat
     }
     return {
       path: master.path, id: String(item.id ?? ''), name: plainName(item.name), slot: String(equipment.slot ?? ''), tag: String(equipment.tag ?? ''), hand: String(equipment.handType ?? 'ONE'), rarity: String(item.rarity ?? ''),

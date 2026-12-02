@@ -49,13 +49,18 @@ public static class PlayerAdminEquipmentRoller
             if (string.IsNullOrWhiteSpace(stat.Status))
                 continue;
 
+            var minimum = stat.Random is { } rule
+                ? ResolveSteppedStat(stat.Value?.Min, rule, random)
+                : ResolveNumericString(stat.Value?.Min, random);
+            var maximum = stat.Random is null ? ResolveNumericString(stat.Value?.Max, random) : minimum;
+
             rolls.Add(new EquipmentInstanceStatRollEntity
             {
                 StatRollId = Guid.NewGuid(),
                 EquipmentInstanceId = instanceId,
                 Status = stat.Status.Trim(),
-                RandomMin = ResolveNumericString(stat.Value?.Min, random),
-                RandomMax = ResolveNumericString(stat.Value?.Max, random),
+                RandomMin = minimum,
+                RandomMax = maximum,
                 SortOrder = rolls.Count,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -82,6 +87,23 @@ public static class PlayerAdminEquipmentRoller
         // A long upper bound keeps int.MaxValue inclusive without overflow.
         return min == max ? min : (int)random.NextInt64(min, (long)max + 1);
     }
+
+    private static string ResolveSteppedStat(string? rawBasis, ItemEquipmentStatRandomResponse rule, Random random)
+    {
+        // MasterDataPayloadJson has already validated the decimal grid and normalized the basis.
+        if (rule.ZeroChance > 0 && random.NextDouble() < rule.ZeroChance)
+            return "0";
+
+        var basis = decimal.Parse(Normalize(rawBasis ?? ""), NumberStyles.Float, Invariant);
+        var offsetMin = RoundTripDecimal(rule.OffsetMin);
+        var offsetMax = RoundTripDecimal(rule.OffsetMax);
+        var step = RoundTripDecimal(rule.Step);
+        var candidateCount = (long)((offsetMax - offsetMin) / step) + 1;
+        return Format(basis + offsetMin + step * random.NextInt64(candidateCount));
+    }
+
+    private static decimal RoundTripDecimal(double value) =>
+        decimal.Parse(value.ToString("R", Invariant), NumberStyles.Float, Invariant);
 
     private static string ResolveNumericString(string? raw, Random random)
     {

@@ -1,13 +1,17 @@
 package io.github.maaasu.astralRecord.feature.item.service;
 
 import io.github.maaasu.astralRecord.feature.item.model.*;
+import io.github.maaasu.astralRecord.feature.loot.service.LootService;
 import io.github.maaasu.astralRecord.feature.status.model.StatusType;
+import io.github.maaasu.astralRecord.infrastructure.util.ColorCodeUtil;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static io.github.maaasu.astralRecord.feature.item.service.EquipmentStatContributionCalculator.ScalarInactiveReason.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 class EquipmentStatContributionCalculatorTest {
     /**
@@ -97,6 +101,106 @@ class EquipmentStatContributionCalculatorTest {
         assertEquals(NO_FLAT, result.scalarInactiveReason(0));
         assertEquals(UNKNOWN_STATUS, result.scalarInactiveReason(1));
         assertEquals(new EquipmentStatContributionCalculator.Range(0, 0), result.resolve(StatusType.DEFENSE));
+    }
+
+    @Test
+    void optionalRollEnhancementLeavesZeroRollAndAddedFlatUnchanged() {
+        var equipment = equipment(List.of(optionalAttack()), attackScalarEnhancement());
+        var zeroRoll = List.of(roll("ATTACK", 0, 0, 0));
+        var zero = calculate(equipment, instance(zeroRoll, List.of(), List.of(), 2), null);
+        assertEquals(new EquipmentStatContributionCalculator.Range(0, 0), zero.resolve(StatusType.ATTACK));
+
+        var withEnchantAndRune = calculate(equipment, instance(zeroRoll, List.of(enchant("ATTACK", "FLAT", 4)),
+            List.of(new EquipmentRune("r", "i", 0, "rune")), 2),
+            rune(List.of(stat("ATTACK", ItemEquipmentStatType.FLAT, 5, 5))));
+        assertEquals(new EquipmentStatContributionCalculator.Range(9, 9), withEnchantAndRune.resolve(StatusType.ATTACK));
+    }
+
+    @Test
+    void optionalRollEnhancementMultipliesOnlyTheRollBeforeEnchantments() {
+        var equipment = equipment(List.of(optionalAttack()), attackScalarEnhancement());
+        var nonZeroRoll = List.of(roll("ATTACK", 10, 12, 0));
+        var flat = enchant("ATTACK", "FLAT", 4);
+        var withFlat = calculate(equipment, instance(nonZeroRoll, List.of(flat), List.of(), 2), null);
+        assertEquals(new EquipmentStatContributionCalculator.Range(19, 22), withFlat.resolve(StatusType.ATTACK));
+
+        var withScalar = calculate(equipment,
+            instance(nonZeroRoll, List.of(flat, enchant("ATTACK", "SCALAR", 2)), List.of(), 2), null);
+        assertEquals(NONE, withScalar.scalarInactiveReason(1));
+        assertEquals(new EquipmentStatContributionCalculator.Range(38, 44), withScalar.resolve(StatusType.ATTACK));
+    }
+
+    @Test
+    void optionalRollEnhancementDoesNotReplaceMissingLegacyRoll() {
+        var equipment = equipment(List.of(optionalAttack()), attackScalarEnhancement());
+        var missing = calculate(equipment, instance(List.of(), List.of(), List.of(), 2), null);
+        assertNull(missing.resolve(StatusType.ATTACK));
+
+        var withEnchant = calculate(equipment,
+            instance(List.of(), List.of(enchant("ATTACK", "FLAT", 4)), List.of(), 2), null);
+        assertEquals(new EquipmentStatContributionCalculator.Range(4, 4), withEnchant.resolve(StatusType.ATTACK));
+    }
+
+    @Test
+    void enhancementScalarOnNonOptionalRollRetainsEquipmentWideEffect() {
+        var guaranteed = new ItemEquipmentStat("ATTACK", ItemEquipmentStatType.FLAT, 10, 10, null, null,
+            new EquipmentStatRandom(0, 2, 1, 0));
+        var equipment = equipment(List.of(guaranteed), attackScalarEnhancement());
+        var result = calculate(equipment, instance(List.of(roll("ATTACK", 10, 12, 0)),
+            List.of(enchant("ATTACK", "FLAT", 4)), List.of(), 2), null);
+        assertEquals(new EquipmentStatContributionCalculator.Range(21, 24), result.resolve(StatusType.ATTACK));
+    }
+
+    @Test
+    void optionalRollTooltipShowsOnlyEnhancedValueAndItsIncrease() throws ReflectiveOperationException {
+        var equipment = equipment(List.of(optionalAttack()), attackScalarEnhancement());
+        var factory = new ItemStackFactory(mock(LootService.class), mock(ItemService.class));
+        var hit = instanceStatLore(factory, equipment, instance(List.of(roll("ATTACK", 10, 10, 0)),
+            List.of(), List.of(), 2));
+        assertTrue(hit.stream().anyMatch(line -> line.contains("+15 [+5]")), hit::toString);
+        assertFalse(hit.stream().anyMatch(line -> line.contains("\u00d7")), hit::toString);
+
+        var zero = instance(List.of(roll("ATTACK", 0, 0, 0)), List.of(), List.of(), 2);
+        assertTrue(instanceStatLore(factory, equipment, zero).isEmpty());
+        var missing = instance(List.of(), List.of(), List.of(), 2);
+        assertTrue(instanceStatLore(factory, equipment, missing).isEmpty());
+    }
+
+    @Test
+    void ordinarySuppressingZeroScalarRemainsVisibleInTooltip() throws ReflectiveOperationException {
+        var enhancement = new ItemEquipmentEnhance(1, List.of(new ItemEquipmentEnhanceLevel(1,
+            List.of(new ItemEquipmentEnhanceStatIncrease("ATTACK", ItemEquipmentStatType.SCALAR, 0, 0)),
+            null, 1, ItemEquipmentEnhanceFailAction.NONE, null)));
+        var equipment = equipment(List.of(stat("ATTACK", ItemEquipmentStatType.FLAT, 10, 10)), enhancement);
+        var factory = new ItemStackFactory(mock(LootService.class), mock(ItemService.class));
+        var lore = instanceStatLore(factory, equipment,
+            instance(List.of(roll("ATTACK", 10, 10, 0)), List.of(), List.of(), 1));
+        assertTrue(lore.stream().anyMatch(line -> line.contains("\u00d70%")), lore::toString);
+    }
+
+    private static List<String> instanceStatLore(ItemStackFactory factory, ItemEquipment equipment,
+                                                 EquipmentInstance instance) throws ReflectiveOperationException {
+        var method = ItemStackFactory.class.getDeclaredMethod("appendInstanceStatLore",
+            List.class, ItemEquipment.class, EquipmentInstance.class);
+        method.setAccessible(true);
+        List<String> lore = new ArrayList<>();
+        method.invoke(factory, lore, equipment, instance);
+        return lore.stream().map(line -> ColorCodeUtil.toPlainText(line, "")).toList();
+    }
+
+    private static ItemEquipmentStat optionalAttack() {
+        return new ItemEquipmentStat("ATTACK", ItemEquipmentStatType.FLAT, 10, 10, null, null,
+            new EquipmentStatRandom(0, 2, 1, 0.9));
+    }
+
+    private static ItemEquipmentEnhance attackScalarEnhancement() {
+        return new ItemEquipmentEnhance(2, List.of(
+            new ItemEquipmentEnhanceLevel(1,
+                List.of(new ItemEquipmentEnhanceStatIncrease("ATTACK", ItemEquipmentStatType.SCALAR, 1.25, 1.25)),
+                null, 1, ItemEquipmentEnhanceFailAction.NONE, null),
+            new ItemEquipmentEnhanceLevel(2,
+                List.of(new ItemEquipmentEnhanceStatIncrease("ATTACK", ItemEquipmentStatType.SCALAR, 0.25, 0.25)),
+                null, 1, ItemEquipmentEnhanceFailAction.NONE, null)));
     }
 
     private static EquipmentStatContributionCalculator.Result calculate(ItemEquipment equipment, EquipmentInstance instance, ItemModel rune) {

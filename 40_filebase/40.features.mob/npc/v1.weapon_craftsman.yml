@@ -16,7 +16,7 @@ nameVisible: true
 damageImmune: true
 icon: ANVIL
 lore:
-  - '&7星映石と月影石を使ってノクスの武器を仕立てる職人。'
+  - '&7ノクスとストーンモスの武器を仕立てる職人。'
   - '&7右クリックで武器職人ショップを開ける。'
 tags:
   - npc
@@ -33,7 +33,7 @@ interactions:
   leftClick:
     - id: message
       params:
-        message: '&6武器職人&7: 星映石と月影石を1個ずつ持ってくれば、ノクスの武器に仕立てよう。'
+        message: '&6武器職人&7: 星映石と月影石が各1個あればノクス武器を仕立てるよ。ストーンモス武器には、対応するノクス武器1本とアーチャーの矢じり・クレイのかけらが各6個必要だ。'
   rightClick:
     - id: gui
       params:

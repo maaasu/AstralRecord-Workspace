@@ -21,6 +21,55 @@ public sealed class BalanceCombatTests
         Assert.Equal(12.5, BalanceCombatData.Stat(stats, "CRITICAL_RATE", source: "NORMAL_ATTACK"));
     }
 
+    [Theory]
+    [InlineData(-1, 18)]
+    [InlineData(0, 18)]
+    [InlineData(5, 38)]
+    public void OptionalEnhancementOnlyScalesTheOptionalBaseRoll(double roll, double expected)
+    {
+        var equipment = JsonNode.Parse("""
+            {"stats":[{"status":"ATTACK","type":"FLAT","value":2},
+              {"status":"ATTACK","type":"FLAT","value":5,"random":{"offsetMin":0,"offsetMax":0,"step":1,"zeroChance":0.3}}],
+             "enhance":{"levels":[
+              {"level":1,"statIncrease":[{"status":"ATTACK","type":"SCALAR","value":1.5}]},
+              {"level":2,"statIncrease":[{"status":"ATTACK","type":"SCALAR","value":0.5}]}]}}
+            """)!.AsObject();
+        var selected = JsonNode.Parse("""
+            {"enhanceLevel":2,"statRolls":[{"status":"ATTACK","sortOrder":0,"min":2,"max":2}],
+             "enchants":[{"status":"ATTACK","type":"FLAT","value":3},{"status":"ATTACK","type":"SCALAR","value":2}],"runes":["rune"]}
+            """)!.AsObject();
+        if (roll >= 0)
+            selected["statRolls"]!.AsArray().Add(new JsonObject { ["status"] = "ATTACK", ["sortOrder"] = 1, ["min"] = roll, ["max"] = roll });
+        var rune = JsonNode.Parse("""
+            {"id":"rune","rune":{"stats":[{"status":"ATTACK","type":"FLAT","value":4}]}}
+            """)!.AsObject();
+        var totals = new Dictionary<string, double>();
+        var unsupported = new List<string>();
+        BalanceCombatData.ApplyEquipmentItem(totals, equipment, selected, [new("item", "rune.yml", rune)], true, [], unsupported);
+        Assert.Empty(unsupported);
+        Assert.Equal(expected, totals["ATTACK"]);
+    }
+
+    [Theory]
+    [InlineData(22.0, -1.0, 2.0, 0.0, 22.5)]
+    [InlineData(5.0, 0.0, 0.0, 0.3, 3.5)]
+    public void UnresolvedEquipmentRollUsesExpectedValueAndIsDiagnosedInStrictMode(
+        double basis, double min, double max, double zeroChance, double expected)
+    {
+        var definition = new JsonObject
+        {
+            ["status"] = "ATTACK", ["value"] = basis,
+            ["random"] = new JsonObject { ["offsetMin"] = min, ["offsetMax"] = max, ["step"] = 1, ["zeroChance"] = zeroChance }
+        };
+        var assumptions = new List<string>();
+        var unsupported = new List<string>();
+        Assert.Equal(expected, BalanceCombatData.EquipmentValue(definition, false, assumptions, unsupported), 10);
+        Assert.Single(assumptions);
+        Assert.Empty(unsupported);
+        BalanceCombatData.EquipmentValue(definition, true, [], unsupported);
+        Assert.Single(unsupported);
+    }
+
     [Fact]
     public void DamageAndTimingMatchPluginGoldenHarness()
     {
