@@ -72,10 +72,12 @@ $ids = (Get-Content -Raw item-models.json | ConvertFrom-Json).items.id | Where-O
 python scripts/generate-pixel-item-assets.py --check @ids
 ```
 
+以下は石鍔の高さ調整を取り込んだ `f59ed5b94` の配布入力で検証した値。両版とも作業ツリーとローカル `develop` のビルドがバイト単位で一致した。
+
 | 配布パック | アーカイブ内のファイル数 | SHA-256 |
 |---|---:|---|
-| [Java ZIP](../../dist/AstralRecordResourcePack.zip) | 2,217 | `04fc757978196ca75392c98ecb6e59e04d2be2857b93074ecd5e672a0262fd26` |
-| [統合版 MCPACK](../../dist/AstralRecordResourcePack.mcpack) | 2,149 | `8dbb1184a0ab51b0671bbfe61c0d22474ae55acd18281a8e0a4ef70ad5e57df1` |
+| [Java ZIP](../../dist/AstralRecordResourcePack.zip) | 2,317 | `c28e64d6824a2d61b7fd8c7b57b0c1337bed45ee695700784bc5a941a3c93839` |
+| [統合版 MCPACK](../../dist/AstralRecordResourcePack.mcpack) | 2,249 | `57837d9979170f8269ffc0c6e79f50ad39827921755ab01b38f72434f8076367` |
 
 画像の再生成にはPillowとNumPyを使う。以下の環境変数は手元の検証環境に合わせる。`MC_JAVA_12111` は1.21.11の公式client.jar、`MC_BEDROCK_VANILLA` は統合版の `data/resource_packs/vanilla`、`AR_CLIENT_FIXTURE` は既存の `client-proof-stable.py` と `client-agent.jar` を含むWindows用隔離フィクスチャを指す。
 
@@ -88,5 +90,7 @@ $session = Join-Path $env:TEMP ('stone-moss-client-' + [guid]::NewGuid())
 python "$review/capture_java.py" $javaPack $env:AR_CLIENT_FIXTURE $session
 python "$review/compose_client.py" $javaPack "$session/right" "$session/left" $review --originals 'dist/stone-moss-java-1.21.11.zip'
 ```
+
+後続の統合ビルドで剣とワンドに絞って実機確認するときは、撮影コマンドに `--items stone_moss_sword stone_moss_wand` を付ける。
 
 修正前後の比較画像を作り直す場合は、最後のコマンドに `--previous <修正前の原寸撮影ZIP>` を付ける。形状の比較画像は描画コマンドの `--previous-java <修正前のJava版ZIP>` で再生成できる。今回の比較元はコミット `788fc2565` のJavaパックを同じクライアント・画角・GUI倍率で撮影した原本である。
