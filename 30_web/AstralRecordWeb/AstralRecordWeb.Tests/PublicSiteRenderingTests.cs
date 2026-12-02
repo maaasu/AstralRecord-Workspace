@@ -25,17 +25,27 @@ public sealed class PublicSiteRenderingTests
         var hero = ExtractSection(body, "<section class=\"ar-home-hero\"");
         var connect = ExtractSection(body, "<section class=\"ar-home-connect\"");
         var features = ExtractSection(body, "<section class=\"ar-home-section ar-home-features\"");
+        var stage = Regex.Match(body,
+            @"(?s)<div class=""ar-home-stage"" data-home-video-scene>.*?</section>\s*</div>\s*(?=<section class=""ar-home-section ar-home-band ar-home-showcase"")").Value;
         var discord = ExtractSection(body, "<section class=\"ar-home-community ar-panel-block\" id=\"discord\"");
         var join = ExtractSection(body, "<section class=\"ar-home-join\" id=\"join\"");
 
         Assert.Contains("data-public-phase=\"open-alpha\"", body);
         Assert.Contains("href=\"#join\"", hero);
         Assert.Contains("今すぐ参加する", hero);
-        Assert.Matches(@"/media/home-dusk-(1920|1600)\.webm", hero);
-        Assert.Contains("/media/home-dusk-1280.mp4", hero);
-        Assert.Contains("/media/home-dusk-854.mp4", hero);
-        Assert.Matches(@"/media/home-dusk-poster-1280(?:\.[0-9a-z]+)?\.webp", hero);
-        Assert.Contains("/media/home-dusk-poster-640.webp", hero);
+        Assert.NotEmpty(stage);
+        Assert.Matches(@"(?s)data-home-video-scene>\s*<div class=""ar-home-stage__backdrop"".*?<video\b.*?</video>.*?<section class=""ar-home-hero""", stage);
+        Assert.Matches(@"/media/home-dusk-(1920|1600)\.webm", stage);
+        Assert.Contains("/media/home-dusk-1280.mp4", stage);
+        Assert.Contains("/media/home-dusk-854.mp4", stage);
+        Assert.Matches(@"/media/home-dusk-poster-1280(?:\.[0-9a-z]+)?\.webp", stage);
+        Assert.Contains("/media/home-dusk-poster-640.webp", stage);
+        Assert.Single(Regex.Matches(stage, @"\bdata-home-video(?:\s|>)").Cast<Match>());
+        Assert.Single(Regex.Matches(stage, @"\bdata-home-video-scene(?:\s|>)").Cast<Match>());
+        Assert.Contains(hero, stage);
+        Assert.Contains(connect, stage);
+        Assert.Contains(features, stage);
+        Assert.DoesNotContain("<video", hero);
         Assert.DoesNotContain("data-video-open", hero);
         Assert.DoesNotContain("mc.astralrecord.com", hero);
         Assert.DoesNotContain("data-copy-server", hero);
@@ -62,9 +72,7 @@ public sealed class PublicSiteRenderingTests
         Assert.Contains("https://discord.gg/Fja6zmpjGX", discord);
         Assert.Contains("href=\"/#features\"", body);
         Assert.Contains("href=\"/#join\"", body);
-        Assert.Contains("/media/hero-town-1920.webm", features);
-        Assert.Contains("/media/hero-town-1280.mp4", features);
-        Assert.Contains("/media/hero-town-854.mp4", features);
+        Assert.DoesNotContain("<video", features);
         Assert.DoesNotContain("/images/bg-town-", features);
         Assert.Contains("href=\"/Login\"", features);
         Assert.Contains("交易と冒険の記録", features);

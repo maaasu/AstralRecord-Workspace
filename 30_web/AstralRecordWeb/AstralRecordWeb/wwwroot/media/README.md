@@ -25,13 +25,7 @@
 - 元作品は、運営が Astral Record サーバー内で影MODを使って撮影した `Minecraft 2026.12.02 - 01.20.23.07.mp4`（2560×1440、60 fps、2026-12-02）。
 - 夕暮れから星空へ移る時間帯に、街外れから森と丘を抜け、海辺の村まで歩く。
 - HUD を除くよう切り抜き、0.5 倍速にした映像の終端 3 秒を先頭にクロスフェードし、59 秒の無音ループに加工。PC 用は 1600×900 の VP9 WebM（CRF 44、約 9.9MB）、Safari 用は 1280×720、スマホ用は 854×480 の H.264 MP4。
-- ホーム最上部の背景に使用する。
-
-`hero-town-1920.webm` / `hero-town-1280.mp4` / `hero-town-854.mp4` / `hero-town-poster-1280.webp` / `hero-town-poster-640.webp`
-
-- 元作品: 運営が Astral Record のサーバー内で影MODを使って撮影した「街から草原へ」の移動映像（運営提供の 17.1 秒ループ素材）。
-- 加工: 運営提供の 1920/1280 版とポスター画像をそのまま使用。スマホ用に 854×480 の無音 H.264（CRF 29、faststart）を作成。
-- ホームの「街を出たら、次はどこへ行こう。」の背景に使用する。ゲーム内映像。
+- ホーム最上部から「この世界でできること」の下端まで、共通の背景に使用する。
 
 `action-ring-teaser-1280.mp4` / `action-ring-teaser-640.mp4` / `action-ring-full-1080.mp4` / `action-ring-full-720.mp4` / `action-ring-poster-1280.webp` / `action-ring-title-1280.webp`
 
