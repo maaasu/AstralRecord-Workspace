@@ -21,7 +21,8 @@ public final class EquipmentStatContributionCalculator {
 
     /**
      * 確定roll、未移行の採集・釣りレベル、強化、enchant、runeの順に集計します。
-     * FLATは加算し、SCALARは同ステータスの最後の値を採用します。装備可否・耐久判定は呼出側で行います。
+     * 未付与になり得る基礎FLATの強化SCALARは確定rollにだけ適用します。
+     * その他のFLATは加算し、SCALARは同ステータスの最後の値を採用します。装備可否・耐久判定は呼出側で行います。
      *
      * @param equipment 装備マスタ
      * @param instance 装備個体。変更しません
@@ -30,6 +31,8 @@ public final class EquipmentStatContributionCalculator {
      */
     public static @NotNull Result calculate(@NotNull ItemEquipment equipment, @NotNull EquipmentInstance instance,
                                            @NotNull Function<String, ItemModel> runeResolver) {
+        Map<String, Amount> enhancement = collectEnhancement(equipment, instance.getEnhanceLevel());
+        Map<StatusType, Amount> optionalRollMultipliers = separateOptionalRollMultipliers(equipment, enhancement);
         Result result = new Result();
         boolean gatheringRoll = false;
         boolean fishingRoll = false;
@@ -39,26 +42,20 @@ public final class EquipmentStatContributionCalculator {
             if (status == StatusType.GATHERING_LEVEL) gatheringRoll = true;
             if (status == StatusType.FISHING_LEVEL) fishingRoll = true;
             ItemEquipmentStat definition = equipment.findStatDefinition(roll);
-            result.add(status, definition == null ? ItemEquipmentStatType.FLAT : definition.getType(),
-                parseRoll(roll.getMin()), parseRoll(roll.getMax()), -1);
+            double min = parseRoll(roll.getMin());
+            double max = parseRoll(roll.getMax());
+            Amount multiplier = optionalRollMultipliers.get(status);
+            if (multiplier != null && isOptionalFlatRoll(definition)) {
+                Range scaled = multiplyRange(min, max, multiplier);
+                min = scaled.min();
+                max = scaled.max();
+            }
+            result.add(status, definition == null ? ItemEquipmentStatType.FLAT : definition.getType(), min, max, -1);
         }
         // 従来の補完順序も維持します。
         if (!gatheringRoll) supplement(equipment, result, StatusType.GATHERING_LEVEL);
         if (!fishingRoll) supplement(equipment, result, StatusType.FISHING_LEVEL);
 
-        Map<String, Amount> enhancement = new LinkedHashMap<>();
-        if (equipment.getEnhance() != null && instance.getEnhanceLevel() > 0) {
-            for (var level : equipment.getEnhance().getLevels()) {
-                if (level.getLevel() > instance.getEnhanceLevel()) continue;
-                for (var increase : level.getStatIncrease()) {
-                    StatusType status = resolveStatus(increase.getStatus());
-                    if (status == null) continue;
-                    String key = status.name() + "#" + increase.getType().name();
-                    enhancement.computeIfAbsent(key, ignored -> new Amount(status, increase.getType()))
-                        .addEnhancement(increase.getMin(), increase.getMax());
-                }
-            }
-        }
         for (Amount amount : enhancement.values()) {
             result.add(amount.status, amount.type, amount.min, amount.max, -1);
         }
@@ -80,6 +77,57 @@ public final class EquipmentStatContributionCalculator {
             }
         }
         return result;
+    }
+
+    private static Map<String, Amount> collectEnhancement(ItemEquipment equipment, int enhanceLevel) {
+        Map<String, Amount> enhancement = new LinkedHashMap<>();
+        var definition = equipment.getEnhance();
+        if (definition == null || enhanceLevel <= 0) return enhancement;
+        for (var level : definition.getLevels()) {
+            if (level.getLevel() > enhanceLevel) continue;
+            for (var increase : level.getStatIncrease()) {
+                StatusType status = resolveStatus(increase.getStatus());
+                if (status == null) continue;
+                ItemEquipmentStatType type = increase.getType();
+                enhancement.computeIfAbsent(enhancementKey(status, type), ignored -> new Amount(status, type))
+                    .addEnhancement(increase.getMin(), increase.getMax());
+            }
+        }
+        return enhancement;
+    }
+
+    private static Map<StatusType, Amount> separateOptionalRollMultipliers(ItemEquipment equipment,
+                                                                          Map<String, Amount> enhancement) {
+        if (enhancement.isEmpty()) return Map.of();
+        Map<StatusType, Amount> optionalRollMultipliers = new EnumMap<>(StatusType.class);
+        for (ItemEquipmentStat definition : equipment.getStats()) {
+            if (!isOptionalFlatRoll(definition)) continue;
+            StatusType status = resolveStatus(definition.getStatus());
+            if (status == null) continue;
+            Amount multiplier = enhancement.remove(enhancementKey(status, ItemEquipmentStatType.SCALAR));
+            if (multiplier != null) optionalRollMultipliers.put(status, multiplier);
+        }
+        return optionalRollMultipliers;
+    }
+
+    private static String enhancementKey(StatusType status, ItemEquipmentStatType type) {
+        return status.name() + "#" + type.name();
+    }
+
+    private static boolean isOptionalFlatRoll(@Nullable ItemEquipmentStat definition) {
+        return definition != null && definition.getType() == ItemEquipmentStatType.FLAT
+            && definition.getRandom() != null && definition.getRandom().zeroChance() > 0;
+    }
+
+    private static Range multiplyRange(double baseMin, double baseMax, Amount multiplier) {
+        double[] values = { baseMin * multiplier.min, baseMin * multiplier.max,
+            baseMax * multiplier.min, baseMax * multiplier.max };
+        double min = values[0], max = values[0];
+        for (double value : values) {
+            min = Math.min(min, value);
+            max = Math.max(max, value);
+        }
+        return new Range(min, max);
     }
 
     /** rollを持たない旧個体に、マスタで明示された対象レベルだけを補完します。 */
@@ -147,14 +195,7 @@ public final class EquipmentStatContributionCalculator {
             if (base == null) return null;
             Amount multiplier = scalar.get(status);
             if (multiplier == null) return new Range(base.min, base.max);
-            double[] values = { base.min * multiplier.min, base.min * multiplier.max,
-                base.max * multiplier.min, base.max * multiplier.max };
-            double min = values[0], max = values[0];
-            for (double value : values) {
-                min = Math.min(min, value);
-                max = Math.max(max, value);
-            }
-            return new Range(min, max);
+            return multiplyRange(base.min, base.max, multiplier);
         }
 
         /** ゼロの最終乗数が、同一装備内の非ゼロの加算補正を打ち消す場合に真を返します。 */
