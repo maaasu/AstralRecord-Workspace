@@ -5144,6 +5144,7 @@ public class InventoryService {
                 state.setSelectedHotbarSlot(null);
             }
             state.discardUnavailableEquipmentInstances(consumed);
+            state.queueInstanceDeletions(consumed, Set.of());
             consumed.forEach(id -> itemService.evictEquipmentInstanceFromCache(id.toString()));
             return true;
         }

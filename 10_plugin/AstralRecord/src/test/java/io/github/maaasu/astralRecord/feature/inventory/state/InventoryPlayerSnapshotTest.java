@@ -214,6 +214,7 @@ class InventoryPlayerSnapshotTest {
         synchronized (state) {
             var rollback = state.captureProgressionPresetRollback();
             state.discardUnavailableEquipmentInstances(Set.of(equipmentId));
+            state.queueInstanceDeletions(Set.of(equipmentId), Set.of());
             state.setSelectedHotbarSlot(1);
             var snapshot = new PlayerStateSnapshot(state, List.of(), List.of(), Map.of(inventoryId, Set.of(entryId)),
                 Map.of(entryId, originalTime), Set.of(inventoryId), Set.of(loadoutId), Set.of(), false);
@@ -224,12 +225,14 @@ class InventoryPlayerSnapshotTest {
                 .getAsJsonArray("deletedSlots").get(0).getAsJsonObject();
             assertEquals("HEAD", deletedSlot.get("slotType").getAsString());
             assertEquals(0, deletedSlot.get("slotIndex").getAsInt());
+            assertEquals(equipmentId.toString(), body.getAsJsonArray("deletedEquipmentInstanceIds").get(0).getAsString());
 
             rollback.run();
         }
         assertEquals(List.of(equipment), state.snapshotEntries(inventoryId));
         assertEquals(List.of(slot), state.snapshotLoadouts(InventoryProfile.GAME).getFirst().getSlots());
         assertEquals(3, state.getSelectedHotbarSlot());
+        assertFalse(state.hasPendingInstanceDeletions());
         assertFalse(state.isDirty());
         assertTrue(state.snapshotDirtyInventoryIds().isEmpty());
         assertTrue(state.snapshotDirtyLoadoutIds().isEmpty());
