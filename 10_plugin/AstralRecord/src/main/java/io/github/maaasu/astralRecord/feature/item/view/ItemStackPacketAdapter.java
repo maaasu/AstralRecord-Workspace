@@ -514,7 +514,9 @@ public class ItemStackPacketAdapter {
      * @return 表示に使うモデル番号。モデル指定がなければ null
      */
     private @Nullable Integer resolveCustomModelData(@Nullable String itemId, @Nullable Integer embedded) {
-        var master = itemId == null ? null : itemService.findLoadedById(itemId);
+        String modelItemId = ItemService.LEGACY_ASTRALD_CURRENCY_ITEM_ID.equals(itemId)
+            ? ItemService.ASTRALD_CURRENCY_ITEM_ID : itemId;
+        var master = modelItemId == null ? null : itemService.findLoadedById(modelItemId);
         return master == null ? embedded : master.getCustomModelData();
     }
 
