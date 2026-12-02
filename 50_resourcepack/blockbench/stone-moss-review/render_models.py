@@ -184,6 +184,22 @@ def gallery(pack, output, pilot=False):
           "斜め正面　／　共通の照明・正投影・縮尺",rows,output,width,height,3 if pilot else 4)
 
 
+def compare_profiles(previous, current, output):
+    width, height = 340, 255
+    rows = []
+    # 鍔の左右端は真正面から、ワンドの軸と留め石は握りを合わせて同じ縮尺で比べる。
+    for kind, label, camera, center, scale, baseline in (
+        ("sword", "鍔の正面", (0,0,1), (8,5.6,8), 44, 129),
+        ("wand", "ワンドの全形", (.32,.09,1), (8,4.7,8), 19, 196),
+    ):
+        for stage, pack in (("修正前",previous),("修正後",current)):
+            mesh = java(pack,PREFIX+kind)
+            tile = raster(mesh,width,height,camera,scale,center=center,anchor=(width/2,baseline))
+            rows.append((label+"　"+stage,tile))
+    sheet("剣の鍔とワンドの輪郭","配布モデルの修正前後　／　各段でカメラ・照明・縮尺を共通に設定",
+          rows,output/"sword-wand-shapes.png",width,height,2)
+
+
 @lru_cache(maxsize=1)
 def bow_verifier():
     path = Path(__file__).resolve().parents[2] / "scripts/verify-stone-moss-bows.py"
@@ -371,10 +387,13 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--bedrock", type=Path)
+    parser.add_argument("--previous-java",type=Path,help="剣の鍔とワンドの比較元として使うJava版ZIP")
     parser.add_argument("--client-jar",type=Path,help="手の模型に使う1.21.11標準スキンの入ったクライアントJAR")
     args = parser.parse_args()
     args.output.mkdir(parents=True,exist_ok=True)
     gallery(Pack(args.java), args.output/("pilot.png" if args.pilot else "weapons.png"), args.pilot)
+    if args.previous_java:
+        compare_profiles(Pack(args.previous_java),Pack(args.java),args.output)
     if args.bedrock:
         je,be=Pack(args.java),Pack(args.bedrock)
         skin=Pack(args.client_jar).texture("assets/minecraft/textures/entity/player/wide/steve.png") if args.client_jar else None
