@@ -466,7 +466,7 @@ public class ItemService {
             "rare",
             64,
             0,
-            null,
+            233008,
             null,
             List.of("サーバへの支援で受け取れる特別な通貨です。"),
             true,

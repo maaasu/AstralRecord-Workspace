@@ -2125,6 +2125,13 @@
       "java_virtual_trident": true,
       "grip": [8, 4.7, 8],
       "java_gui_sprite": true
+    },
+    {
+      "id": "astrald",
+      "base_item": "minecraft:amethyst_shard",
+      "custom_model_data": 233008,
+      "java_virtual_trident": false,
+      "render_mode": "generated"
     }
   ]
 }
