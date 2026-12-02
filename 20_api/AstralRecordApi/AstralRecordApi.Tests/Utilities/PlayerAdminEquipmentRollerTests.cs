@@ -85,10 +85,11 @@ public class PlayerAdminEquipmentRollerTests
         for (var seed = 0; seed < 64; seed++)
         {
             var (instance, rolls) = PlayerAdminEquipmentRoller.Create(item, AccountId, Actor, Now, new Random(seed));
-            Assert.InRange(instance.RuneMaxSlots, Math.Max(0, min), Math.Max(0, max));
+            var legacy = new Random(seed);
+            Assert.Equal(Math.Max(0L, legacy.NextInt64(min, (long)max + 1)), instance.RuneMaxSlots);
             var roll = Assert.Single(rolls);
-            Assert.InRange(int.Parse(roll.RandomMin, CultureInfo.InvariantCulture), min, max);
-            Assert.InRange(int.Parse(roll.RandomMax, CultureInfo.InvariantCulture), min, max);
+            Assert.Equal(legacy.NextInt64(min, (long)max + 1), int.Parse(roll.RandomMin, CultureInfo.InvariantCulture));
+            Assert.Equal(legacy.NextInt64(min, (long)max + 1), int.Parse(roll.RandomMax, CultureInfo.InvariantCulture));
         }
     }
 
@@ -113,6 +114,76 @@ public class PlayerAdminEquipmentRollerTests
             Assert.Equal(decimal.Round(max, 4), max);
             Assert.DoesNotContain('~', roll.RandomMin);
             Assert.DoesNotContain('~', roll.RandomMax);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.29, 2L, "0")]
+    [InlineData(0.30, 0L, "1.2001")]
+    [InlineData(0.31, 1L, "1.2002")]
+    [InlineData(0.99, 2L, "1.2003")]
+    public void CreateAppliesZeroChanceBeforeSamplingTheExactDecimalGrid(double chanceRoll, long index, string expected)
+    {
+        var item = MakeItem(new ItemEquipmentResponse
+        {
+            Slot = "WEAPON",
+            Stats =
+            [
+                new()
+                {
+                    Status = "ATTACK", Value = new() { Min = "1.2002", Max = "1.2002" },
+                    Random = new() { OffsetMin = -0.0001, OffsetMax = 0.0001, Step = 0.0001, ZeroChance = 0.30 },
+                },
+            ],
+        });
+        var random = new SteppedRandom(chanceRoll, index);
+
+        var (instance, rolls) = PlayerAdminEquipmentRoller.Create(item, AccountId, Actor, Now, random);
+
+        AssertRoll(Assert.Single(rolls), instance.EquipmentInstanceId, "ATTACK", expected, expected, 0);
+        Assert.Equal(chanceRoll < 0.30 ? new[] { "chance" } : new[] { "chance", "3 candidates" }, random.Calls);
+    }
+
+    [Theory]
+    [InlineData(0L, "21")]
+    [InlineData(3L, "24")]
+    public void CreateSamplesTheInclusiveStoneMossAttackRange(long index, string expected)
+    {
+        var item = MakeItem(new ItemEquipmentResponse
+        {
+            Slot = "WEAPON",
+            Stats =
+            [
+                new()
+                {
+                    Status = "MELEE_ATTACK", Value = new() { Min = "22", Max = "22" },
+                    Random = new() { OffsetMin = -1, OffsetMax = 2, Step = 1 },
+                },
+            ],
+        });
+        var random = new SteppedRandom(0, index);
+
+        var (instance, rolls) = PlayerAdminEquipmentRoller.Create(item, AccountId, Actor, Now, random);
+
+        AssertRoll(Assert.Single(rolls), instance.EquipmentInstanceId, "MELEE_ATTACK", expected, expected, 0);
+        Assert.Equal(["4 candidates"], random.Calls);
+    }
+
+    private sealed class SteppedRandom(double chanceRoll, long index) : Random
+    {
+        public List<string> Calls { get; } = [];
+
+        public override double NextDouble()
+        {
+            Calls.Add("chance");
+            return chanceRoll;
+        }
+
+        public override long NextInt64(long maxValue)
+        {
+            Calls.Add($"{maxValue} candidates");
+            Assert.InRange(index, 0, maxValue - 1);
+            return index;
         }
     }
 
