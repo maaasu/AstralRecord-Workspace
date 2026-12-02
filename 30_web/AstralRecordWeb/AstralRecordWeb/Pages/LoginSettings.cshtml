@@ -1,8 +1,8 @@
 @page
 @model LoginSettingsModel
-@{ ViewData["Title"] = "ログイン設定"; }
+@{ ViewData["Title"] = "ログイン・連携設定"; }
 <section class="ar-portal ar-login-settings"><div class="container">
-    <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">LOGIN SETTINGS</p><h1>ログイン設定</h1></div><a asp-page="/MyPage" class="ar-btn-stone">マイページに戻る</a></header>
+    <header class="ar-portal-heading ar-panel-block"><div><p class="ar-kicker">LOGIN SETTINGS</p><h1>ログイン・連携設定</h1></div><a asp-page="/MyPage" class="ar-btn-stone">マイページに戻る</a></header>
     @if (Model.StatusMessage is not null) { <div class="alert alert-success" role="status">@Model.StatusMessage</div> }
     <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
     @if (Model.Credentials is { } settings)
@@ -43,6 +43,47 @@
             </form>
         </section>
     }
+    <section id="discord" class="ar-panel ar-discord-settings" aria-labelledby="discord-heading">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h2 id="discord-heading" class="mb-0">Discord連携</h2>
+            @if (!Model.DiscordStatusUnavailable)
+            {
+                <span class="badge ar-discord-badge @(Model.DiscordLink is not null ? "is-linked" : null)">@(Model.DiscordLink is not null ? "連携済み" : "未連携")</span>
+            }
+        </div>
+        <p>Discord連携は、寄付の申請とお問い合わせ時の連絡に使います。寄付の申請には、Discord連携と公式Discordサーバーへの参加が必要です。</p>
+        @if (Model.DiscordStatusUnavailable)
+        {
+            <p class="alert alert-warning" role="alert">連携状態を確認できませんでした</p>
+        }
+        else if (Model.DiscordLink is { } discord)
+        {
+            var verifiedAt = discord.VerifiedAtUtc.ToOffset(TimeSpan.FromHours(9));
+            <dl class="ar-discord-details">
+                <dt>Discordアカウント名</dt>
+                <dd class="ar-discord-name">@discord.DiscordName</dd>
+                <dt>Discordユーザー ID</dt>
+                <dd class="ar-discord-id">@discord.DiscordUserId</dd>
+                <dt>公式Discordサーバー</dt>
+                <dd>@(discord.IsGuildMember ? "参加を確認済み" : "参加を確認できていません")</dd>
+                <dt>最終確認日時</dt>
+                <dd><time datetime="@verifiedAt.ToString("O")">@verifiedAt.ToString("yyyy/MM/dd HH:mm")（日本時間）</time></dd>
+            </dl>
+            <p id="discord-update-help" class="ar-discord-help">連携するアカウントを変更したいときや、公式サーバーへの参加状況を再確認するときは、連携情報を更新してください。</p>
+        }
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (!Model.DiscordStatusUnavailable)
+            {
+                var linked = Model.DiscordLink is not null;
+                <form method="post" asp-page="/Donations/Discord">
+                    <input type="hidden" name="returnUrl" value="/LoginSettings" />
+                    <button class="@(linked ? "ar-btn-stone" : "ar-btn-gilded")" type="submit" aria-describedby="@(linked ? "discord-update-help" : null)">@(linked ? "連携情報を更新する" : "Discordを連携する")</button>
+                </form>
+            }
+            <a href="https://discord.gg/Fja6zmpjGX" target="_blank" rel="noopener noreferrer" class="ar-btn-stone"
+               aria-label="Astral Record公式Discordを新しいタブで開く">公式Discordに参加</a>
+        </div>
+    </section>
 </div></section>
 @section Scripts { <script src="~/js/login-settings.js" asp-append-version="true"></script> }
 

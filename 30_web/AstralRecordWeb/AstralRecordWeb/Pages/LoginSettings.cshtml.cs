@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using AstralRecordWeb.Authorization;
 using AstralRecordWeb.Models;
@@ -16,9 +17,11 @@ namespace AstralRecordWeb.Pages;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [RequestSizeLimit(16384)]
 [RequestFormLimits(ValueLengthLimit = 1024, ValueCountLimit = 16)]
-public class LoginSettingsModel(WebAuthApiClient api, TimeProvider clock) : PageModel
+public class LoginSettingsModel(WebAuthApiClient api, DonationApiClient donations, TimeProvider clock) : PageModel
 {
     public WebCredentialState? Credentials { get; private set; }
+    public DiscordLink? DiscordLink { get; private set; }
+    public bool DiscordStatusUnavailable { get; private set; }
     public bool HasRecentCode => WebSession.RecentCodeTime(User, clock).HasValue;
     [BindProperty] public string? CurrentPassword { get; set; }
     [BindProperty] public string? NewPassword { get; set; }
@@ -28,8 +31,15 @@ public class LoginSettingsModel(WebAuthApiClient api, TimeProvider clock) : Page
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uuid)) return Challenge();
-        Credentials = await api.GetCredentialsAsync(uuid, ct);
-        if (Credentials is null) ModelState.AddModelError(string.Empty, "ログイン設定を取得できませんでした。時間をおいて再度お試しください。");
+        var credentials = api.GetCredentialsAsync(uuid, ct);
+        var discord = donations.GetDiscordLinkAsync(uuid, ct);
+        await Task.WhenAll(credentials, discord);
+        Credentials = await credentials;
+        if (Credentials is null) ModelState.AddModelError(string.Empty, "ID・パスワードの設定を取得できませんでした。時間をおいて再度お試しください。");
+
+        var result = await discord;
+        DiscordLink = result.Value;
+        DiscordStatusUnavailable = !result.Succeeded && result.Status != HttpStatusCode.NotFound;
         return Page();
     }
 
