@@ -24,7 +24,7 @@ Shop master data defines a named shop and the item entries shown by the plugin s
 | `items[].priceGold` | Integer | no | Gold cost per purchase unit. Default `0`. |
 | `items[].requiredItems[]` | List | no | Direct item or currency cost per purchase unit. |
 | `items[].requiredItems[].itemId` | String or `{ ref }` | yes | Required item ID. |
-| `items[].requiredItems[].category` | String | no | Required item category. Default `material`. `currency` consumes the matching CURRENCY balance. |
+| `items[].requiredItems[].category` | String | no | Required item category. Default `material`. `currency` consumes the matching CURRENCY balance. `equipment` consumes unprotected, unreserved equipment instances by item ID from BAG, HOTBAR, and (with remote access) STORAGE. |
 | `items[].requiredItems[].amount` | Integer | yes | Required amount per purchase unit. |
 | `items[].recipeId` | String or `{ ref }` | no | Additional cost source. A `recipe` with `category: SHOP` may be referenced. |
 
