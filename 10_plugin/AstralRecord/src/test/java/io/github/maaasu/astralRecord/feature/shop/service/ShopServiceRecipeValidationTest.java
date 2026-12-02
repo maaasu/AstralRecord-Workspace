@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -153,7 +154,7 @@ class ShopServiceRecipeValidationTest {
         });
         try (var logs = mockStatic(Logger.class)) {
             assertFalse(f.service.purchase(f.player, entry, 1).join());
-            verify(f.inventory, never()).snapshotState(any());
+            verify(f.inventory, never()).captureShopPurchaseInventoryRollback(any());
             verify(f.inventory, never()).consumeGold(any(), anyLong());
             verify(f.inventory, never()).addItemToNormalInventoryStateOnly(any(), any(), anyInt(), anyString());
         }
@@ -168,13 +169,13 @@ class ShopServiceRecipeValidationTest {
         when(f.inventory.getSpendableEquipmentCostAmount(f.accountId, "weapon_base", false)).thenReturn(1L);
         when(f.inventory.canAddItemAfterEquipmentCosts(
             f.player, product, 1, Map.of("weapon_base", 1), false)).thenReturn(true);
-        var before = mock(InventoryService.InventoryStateSnapshot.class);
+        BooleanSupplier inventoryRollback = mock(BooleanSupplier.class);
         Runnable equipmentRollback = mock(Runnable.class);
-        when(f.inventory.snapshotState(f.accountId)).thenReturn(before);
+        when(f.inventory.captureShopPurchaseInventoryRollback(f.accountId)).thenReturn(inventoryRollback);
         when(f.inventory.consumeEquipmentCostStateOnly(f.accountId, "weapon_base", 1, false)).thenReturn(true);
         when(f.inventory.addItemToNormalInventoryStateOnly(f.player, product, 1, "shop")).thenReturn(1);
         when(f.items.captureEquipmentStateRollback(f.accountId)).thenReturn(equipmentRollback);
-        when(f.inventory.restoreState(before)).thenReturn(true);
+        when(inventoryRollback.getAsBoolean()).thenReturn(true);
         IllegalStateException failedSave = new IllegalStateException("save rejected");
         when(f.inventory.<Boolean>executeCriticalPlayerMutation(eq(f.accountId), any())).thenAnswer(call -> {
             Supplier<InventorySaveCoordinator.CriticalMutation<Boolean>> mutation = call.getArgument(1);
@@ -186,11 +187,11 @@ class ShopServiceRecipeValidationTest {
             var failure = assertThrows(java.util.concurrent.CompletionException.class,
                 () -> f.service.purchase(f.player, entry, 1).join());
             assertSame(failedSave, failure.getCause());
-            var ordered = inOrder(f.inventory, equipmentRollback);
-            ordered.verify(f.inventory).snapshotState(f.accountId);
+            var ordered = inOrder(f.inventory, inventoryRollback, equipmentRollback);
+            ordered.verify(f.inventory).captureShopPurchaseInventoryRollback(f.accountId);
             ordered.verify(f.inventory).consumeEquipmentCostStateOnly(f.accountId, "weapon_base", 1, false);
             ordered.verify(f.inventory).addItemToNormalInventoryStateOnly(f.player, product, 1, "shop");
-            ordered.verify(f.inventory).restoreState(before);
+            ordered.verify(inventoryRollback).getAsBoolean();
             ordered.verify(equipmentRollback).run();
             verify(f.inventory, never()).consumeNormalItem(any(), anyString(), anyLong());
         }

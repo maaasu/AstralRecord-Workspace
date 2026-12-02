@@ -32,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 public final class ShopService {
     private static final String PURCHASE_SOURCE = "shop";
@@ -286,8 +287,8 @@ public final class ShopService {
                 throw new PurchaseRejectedException("purchase_precondition_changed");
             }
 
-            InventoryService.InventoryStateSnapshot inventoryBefore = inventoryService.snapshotState(accountId);
-            if (inventoryBefore == null) {
+            BooleanSupplier inventoryRollback = inventoryService.captureShopPurchaseInventoryRollback(accountId);
+            if (inventoryRollback == null) {
                 throw new PurchaseRejectedException("inventory_state_unavailable");
             }
             Runnable equipmentRollback = itemService.captureEquipmentStateRollback(accountId);
@@ -306,10 +307,10 @@ public final class ShopService {
                     throw new PurchaseRejectedException("item_grant_failed:" + granted);
                 }
                 return new InventorySaveCoordinator.CriticalMutation<>(true, () ->
-                    restorePurchase(inventoryBefore, equipmentRollback, playerName, entry, amount,
+                    restorePurchase(inventoryRollback, equipmentRollback, playerName, entry, amount,
                         "snapshot_save_failed"));
             } catch (RuntimeException | Error failure) {
-                restorePurchase(inventoryBefore, equipmentRollback, playerName, entry, amount,
+                restorePurchase(inventoryRollback, equipmentRollback, playerName, entry, amount,
                     failure.getMessage() == null ? "purchase_mutation_failed" : failure.getMessage());
                 throw failure;
             }
@@ -338,14 +339,14 @@ public final class ShopService {
 
 
     private void restorePurchase(
-        @NotNull InventoryService.InventoryStateSnapshot snapshot,
+        @NotNull BooleanSupplier inventoryRollback,
         @NotNull Runnable equipmentRollback,
         @NotNull String playerName,
         @NotNull ShopEntry entry,
         int amount,
         @NotNull String reason
     ) {
-        boolean restored = inventoryService.restoreState(snapshot);
+        boolean restored = inventoryRollback.getAsBoolean();
         equipmentRollback.run();
         Logger.log(
             LogId.W_6300,

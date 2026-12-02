@@ -91,6 +91,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -4695,6 +4696,23 @@ public class InventoryService {
             }
         }
         return true;
+    }
+
+    /**
+     * ショップ購入の決済前状態へ戻す補償を取得します。
+     * 装備対価を含む場合も、収納枠・ロードアウト・選択中のホットバーを同じ境界で戻します。
+     */
+    public @Nullable BooleanSupplier captureShopPurchaseInventoryRollback(@NotNull UUID accountId) {
+        PlayerInventoryState state = getState(accountId);
+        if (state == null) return null;
+        Runnable rollback = state.captureProgressionPresetRollback();
+        return () -> {
+            synchronized (state) {
+                if (getState(accountId) != state) return false;
+                rollback.run();
+                return true;
+            }
+        };
     }
 
     /**

@@ -1,8 +1,10 @@
 package io.github.maaasu.astralRecord.feature.inventory.service;
 
 import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
+import io.github.maaasu.astralRecord.feature.inventory.model.EquipmentLoadoutModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryEntryModel;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryModel;
+import io.github.maaasu.astralRecord.feature.inventory.model.InventoryProfile;
 import io.github.maaasu.astralRecord.feature.inventory.model.InventoryType;
 import io.github.maaasu.astralRecord.feature.inventory.repository.EquipmentLoadoutRepository;
 import io.github.maaasu.astralRecord.feature.inventory.repository.InventoryRepository;
@@ -23,6 +25,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
@@ -90,6 +93,31 @@ class InventoryServiceEquipmentCostTest {
         assertFalse(fixture.service.canAddItemAfterEquipmentCosts(
             fixture.player, product, 2, Map.of(COST_ITEM, 1), false));
         assertEquals(List.of(instance), fixture.ids(fixture.bag));
+    }
+
+    @Test
+    void rollbackRestoresConsumedInstanceMappingAndSelection() {
+        var fixture = new Fixture(27);
+        UUID instance = UUID.randomUUID();
+        fixture.load(instance);
+        var state = fixture.state;
+        state.replaceEntriesFromLoad(fixture.hotbar.getInventoryId(),
+            List.of(fixture.entry(fixture.hotbar, instance, 2)));
+        state.setSelectedHotbarSlot(2);
+        LocalDateTime now = LocalDateTime.now();
+        state.putLoadout(new EquipmentLoadoutModel(UUID.randomUUID(), fixture.account,
+            InventoryProfile.GAME.getCode(), "active", 0, true, null, List.of(),
+            now, now, fixture.account, fixture.account, false));
+        state.upsertActiveLoadoutSlot(InventoryProfile.GAME, "OFF_HAND", 1, instance, fixture.account);
+        var rollback = fixture.service.captureShopPurchaseInventoryRollback(fixture.account);
+
+        assertTrue(fixture.service.consumeEquipmentCostStateOnly(fixture.account, COST_ITEM, 1, false));
+        assertNull(state.getSelectedHotbarSlot());
+        assertTrue(state.findActiveLoadout(InventoryProfile.GAME).getSlots().isEmpty());
+        assertTrue(rollback.getAsBoolean());
+        assertEquals(2, state.getSelectedHotbarSlot());
+        assertEquals(List.of(instance), fixture.ids(fixture.hotbar));
+        assertEquals(instance, state.findActiveLoadout(InventoryProfile.GAME).getSlots().getFirst().getEquipmentInstanceId());
     }
 
     private static final class Fixture {
