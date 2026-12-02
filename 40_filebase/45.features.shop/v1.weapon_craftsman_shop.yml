@@ -59,3 +59,171 @@ items:
           ref: item:10a00014
         category: material
         amount: 1
+  - id: 20a00466
+    itemId:
+      ref: item:20a00466
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 3
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00002
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
+  - id: 20a00467
+    itemId:
+      ref: item:20a00467
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 4
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00002
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
+  - id: 20a00468
+    itemId:
+      ref: item:20a00468
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 5
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00002
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
+  - id: 20a00469
+    itemId:
+      ref: item:20a00469
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 6
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00003
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
+  - id: 20a00470
+    itemId:
+      ref: item:20a00470
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 7
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00003
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
+  - id: 20a00471
+    itemId:
+      ref: item:20a00471
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 8
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00003
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
+  - id: 20a00472
+    itemId:
+      ref: item:20a00472
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 9
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00004
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
+  - id: 20a00473
+    itemId:
+      ref: item:20a00473
+    category: equipment
+    amount: 1
+    page: 1
+    slot: 10
+    priceGold: 0
+    requiredItems:
+      - itemId:
+          ref: item:20a00004
+        category: equipment
+        amount: 1
+      - itemId:
+          ref: item:10a00415
+        category: material
+        amount: 6
+      - itemId:
+          ref: item:10a00418
+        category: material
+        amount: 6
