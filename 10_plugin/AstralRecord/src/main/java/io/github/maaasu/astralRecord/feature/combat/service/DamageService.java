@@ -81,7 +81,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
-import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -124,7 +123,7 @@ public final class DamageService {
     private PaladinGuardianProtectRuntimeService paladinGuardianProtectRuntimeService;
     private PetRuntimeService petRuntimeService;
     private Consumer<AstPlayer> playerDamageListener = player -> { };
-    private BiConsumer<UUID, Location> mobDeathListener = (mobInstanceId, deathLocation) -> { };
+    private MobDeathListener mobDeathListener = (mob, deathLocation, killer) -> { };
     private MobPlayerDamageListener mobPlayerDamageListener = (mob, victim, damage, lethal) -> { };
     private @Nullable BossMechanicService bossMechanicService;
 
@@ -332,10 +331,10 @@ public final class DamageService {
      * Mob の報酬・破棄処理が完了した直後に呼ぶリスナーを設定します。
      * ダンジョンなど、Mob インスタンス単位で全滅を追跡する機能が利用します。
      *
-     * @param mobDeathListener Mob インスタンス UUID と破棄前の死亡位置の通知先。null で無効化
+     * @param mobDeathListener 死亡確定した Mob と死亡位置、最後の一撃のプレイヤー所有者の通知先。null で無効化
      */
-    public void setMobDeathListener(@Nullable BiConsumer<UUID, Location> mobDeathListener) {
-        this.mobDeathListener = mobDeathListener == null ? (mobInstanceId, deathLocation) -> { } : mobDeathListener;
+    public void setMobDeathListener(@Nullable MobDeathListener mobDeathListener) {
+        this.mobDeathListener = mobDeathListener == null ? (mob, deathLocation, killer) -> { } : mobDeathListener;
     }
 
     /**
@@ -1993,7 +1992,7 @@ public final class DamageService {
             } else {
                 mobCombatService.handleDeath(mob);
             }
-            mobDeathListener.accept(mob.instanceId(), deathLocation.clone());
+            mobDeathListener.onDefeated(mob, deathLocation.clone(), attacker == null ? null : attacker.combatOwner());
         }
     }
 
@@ -2046,6 +2045,12 @@ public final class DamageService {
         UUID mobId = victim.mob().instanceId();
         if (bossChallengeService != null) bossChallengeService.recordBossDamage(mobId, ownerId, amount);
         if (dungeonService != null) dungeonService.recordMobDamage(mobId, ownerId, amount);
+    }
+
+    /** Mob の死亡確定を破棄前の報告位置とともに受け取ります。 */
+    @FunctionalInterface
+    public interface MobDeathListener {
+        void onDefeated(@NotNull MobInstance mob, @NotNull Location deathLocation, @Nullable AstPlayer killer);
     }
 
     /** Mob によるプレイヤーへの実 HP 被害を、死亡判定とともに受け取ります。 */

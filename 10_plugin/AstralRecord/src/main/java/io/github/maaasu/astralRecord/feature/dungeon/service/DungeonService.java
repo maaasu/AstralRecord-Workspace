@@ -31,9 +31,10 @@ import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonEntryText;
 import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonGenerationCutin;
 import io.github.maaasu.astralRecord.feature.dungeon.view.DungeonRoomStatusText;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
-import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.model.ItemEquipmentSlot;
+import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.model.ItemReference;
+import io.github.maaasu.astralRecord.feature.item.model.NexusScripture;
 import io.github.maaasu.astralRecord.feature.item.service.ItemService;
 import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
 import io.github.maaasu.astralRecord.feature.mob.model.MobInstance;
@@ -160,6 +161,8 @@ public final class DungeonService {
     private static final double RETURN_GATE_RADIUS_SQUARED = 2.25D * 2.25D;
     private static final Material ACTIVE_ROOM_GATE_MATERIAL = Material.GLASS;
     private static final String REWARD_SOURCE = "dungeon_clear";
+    private static final String MOSS_TOMB_DUNGEON_ID = "middle_earth_ruins";
+    private static final double NEXUS_SCRIPTURE_DROP_CHANCE = 0.002D;
     private static final Title.Times COUNTDOWN_TITLE_TIMES = Title.Times.times(
             Duration.ofMillis(100L), Duration.ofMillis(900L), Duration.ofMillis(100L));
     private final AstralRecord plugin;
@@ -2350,12 +2353,14 @@ public final class DungeonService {
     /**
      * DamageService の死亡確定後フックから呼ばれ、対象部屋の全滅を判定します。
      *
-     * @param mobInstanceId 死亡確定した Mob instance UUID
+     * @param mob 死亡確定した Mob
      * @param deathLocation 破棄前に保存した死亡位置。最終Mobの位置へクリア戦績を表示します
+     * @param killer 最後の一撃を与えたプレイヤー。ペットの攻撃なら主人
      * @implNote Bukkit のブロック更新とセッション状態を変更するため、メインスレッドから呼び出す必要があります。
      */
-    public void handleMobDefeated(@NotNull UUID mobInstanceId, @NotNull Location deathLocation) {
+    public void handleMobDefeated(@NotNull MobInstance mob, @NotNull Location deathLocation, @Nullable AstPlayer killer) {
         requireMainThread();
+        UUID mobInstanceId = mob.instanceId();
         MobBinding binding = mobBindings.remove(mobInstanceId);
         nextMobReturnSearchTick.remove(mobInstanceId);
         if (binding == null) {
@@ -2366,15 +2371,56 @@ public final class DungeonService {
             return;
         }
         Set<UUID> live = session.liveMobsByRoom.get(binding.roomId());
-        if (live == null) {
+        if (live == null || !live.remove(mobInstanceId)) {
             return;
         }
-        live.remove(mobInstanceId);
         session.roomBossBars.updateNormalRoom(binding.roomId(), live.size());
         if (live.isEmpty() && session.roomStates.get(binding.roomId()) == DungeonMapRoomState.ACTIVE) {
             session.lastMobDeathLocation = deathLocation.clone();
+            if (room(session, binding.roomId()).role() == DungeonLayout.RoomRole.BOSS) {
+                rollNexusScriptureDrop(session, mob, killer);
+            }
             clearRoom(session, binding.roomId());
         }
+    }
+
+    private void rollNexusScriptureDrop(@NotNull Session session, @NotNull MobInstance mob, @Nullable AstPlayer killer) {
+        if (killer == null || session.cleared || session.instanceWorld == null
+                || !MOSS_TOMB_DUNGEON_ID.equals(session.loaded.definition().id())
+                || !NexusScripture.ORIGIN_MORGRAS.equals(mob.template().id())
+                || !AccountModeGuard.isGameplayPlayer(killer)) {
+            return;
+        }
+        Player player = killer.getBukkit();
+        if (!player.isOnline() || !session.participants.contains(player.getUniqueId())
+                || !session.instanceWorld.world().getUID().equals(player.getWorld().getUID())
+                || ThreadLocalRandom.current().nextDouble() >= NEXUS_SCRIPTURE_DROP_CHANCE) {
+            return;
+        }
+
+        UUID accountId = killer.getAccount().getUuid();
+        UUID sessionId = session.id;
+        try {
+            inventoryService.grantNexusScripture(killer, NexusScripture.ORIGIN_MORGRAS)
+                    .whenComplete((granted, failure) -> completeNexusScriptureDrop(
+                            killer, accountId, sessionId, failure == null && Boolean.TRUE.equals(granted), failure));
+        } catch (RuntimeException failure) {
+            completeNexusScriptureDrop(killer, accountId, sessionId, false, failure);
+        }
+    }
+
+    private void completeNexusScriptureDrop(@NotNull AstPlayer killer, @NotNull UUID accountId,
+                                           @NotNull UUID sessionId, boolean granted, @Nullable Throwable failure) {
+        if (!granted) {
+            Logger.log(LogId.E_7007, failure, accountId, sessionId);
+        }
+        runMain(() -> {
+            Player player = killer.getBukkit();
+            if (player.isOnline() && AstPlayerCache.get(player) == killer
+                    && killer.getAccount().getUuid().equals(accountId)) {
+                messageService.send(killer, granted ? PlayerMsgId.P_7231 : PlayerMsgId.P_7232);
+            }
+        });
     }
 
     /**
