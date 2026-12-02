@@ -2332,7 +2332,8 @@ public final class AstralRecord extends JavaPlugin {
         mobSkillRegistry.register(new SavannaWitchEmberBoltMobSkillExecutor(damageService, conditionService, mobProjectileService));
         mobSkillRegistry.register(new AllThingsElChargeMobSkillExecutor(mobService, damageService, particleDisplayService));
         var mossZombieSkillSupport = new MossZombieSkillSupport(
-            mobService, damageService, conditionService, particleDisplayService, mossZombieMotion);
+            mobService, damageService, conditionService, particleDisplayService, mossZombieMotion,
+            dungeonService::activeMobRoomArea);
         mobSkillRegistry.register(new MossZombieMossSlamMobSkillExecutor(mossZombieSkillSupport));
         mobSkillRegistry.register(new MossZombieSporePoolMobSkillExecutor(mossZombieSkillSupport));
         mobSkillRegistry.register(new MossZombieMossQuakeMobSkillExecutor(mossZombieSkillSupport));

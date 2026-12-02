@@ -235,8 +235,9 @@ public final class BossMechanicService {
         this.particleDisplayService = particleDisplayService;
         this.sunbirdDisplay = new SunbirdPackDisplay(plugin, resourcePackService);
         this.seleneaDisplay = new SeleneaPackDisplay(plugin, resourcePackService);
-        this.mossZombieDisplay = new MossZombiePackDisplay(plugin, resourcePackService);
-        this.morgrasRitual = new MorgrasSporeRitual(mobService, particleDisplayService, this::morgrasParticipants,
+        this.mossZombieDisplay = new MossZombiePackDisplay(plugin, resourcePackService, particleDisplayService);
+        this.morgrasRitual = new MorgrasSporeRitual(mobService, dungeonService, this::morgrasParticipants,
+            this::morgrasWalkingSteps,
             (boss, player) -> damagePlayer(boss, player, AttackType.MAGIC, DamageElement.NONE, 0.45D));
         this.nyxeronDisplay = new NyxeronPackDisplay(plugin, resourcePackService);
         this.charonRitualController = new CharonRitualController(
@@ -320,6 +321,7 @@ public final class BossMechanicService {
      */
     public void setMossZombieMotion(@Nullable io.github.maaasu.astralRecord.feature.mob.skill.middleearth.MossZombieMotion motion) {
         mossZombieDisplay.setMotion(motion);
+        morgrasRitual.setMotion(motion);
     }
 
     /**
@@ -3136,6 +3138,15 @@ public final class BossMechanicService {
                 .filter(damageService::isMobCombatTarget).toList();
         }
         return knockerParticipants(boss);
+    }
+
+    /** 移動速度と拘束を考慮して、3秒の予告内で余裕を持って歩ける距離を返します。 */
+    private int morgrasWalkingSteps(Player player) {
+        if (!conditionService.canMove(damageService.resolveEntity(player))
+            || bindCircleRuntimeService != null && bindCircleRuntimeService.isBound(player.getUniqueId())) return 0;
+        var speed = player.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED);
+        double ratio = speed == null ? 1.0D : speed.getValue() / 0.1D;
+        return (int) Math.clamp(Math.floor(MorgrasRefugePlan.MAX_STEPS * ratio), 0, MorgrasRefugePlan.MAX_STEPS);
     }
 
     /** 胞子が届くのはモルグラスと同じ攻略部屋の参加者。直接召喚時は標的のパーティーを使います。 */

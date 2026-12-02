@@ -648,7 +648,7 @@ function Publish-ResourcePacks {
             $reader = [IO.StreamReader]::new($mossZombieEntry.Open())
             try { $mossZombiePresentation = $reader.ReadToEnd() }
             finally { $reader.Dispose() }
-            if ($mossZombiePresentation -cne '2') { throw 'Unsupported Moss Zombie presentation version.' }
+            if ($mossZombiePresentation -cnotin @('2', '3')) { throw 'Unsupported Moss Zombie presentation version.' }
             foreach ($asset in @(
                 'assets/astralrecord/items/midgard_moss_zombie.json'
                 'assets/astralrecord/models/item/midgard_moss_zombie.json'
@@ -667,6 +667,22 @@ function Publish-ResourcePacks {
             )) {
                 $entry = $archive.GetEntry($asset)
                 if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Moss Zombie asset in Java pack: $asset" }
+            }
+            if ($mossZombiePresentation -ceq '3') {
+                $refugeAssets = @(
+                    'assets/astralrecord/textures/item/morgras_refuge.png'
+                    'assets/astralrecord/items/morgras_refuge_ward.json'
+                    'assets/astralrecord/models/item/morgras_refuge_ward.json'
+                )
+                foreach ($shape in @('tile', 'lantern')) {
+                    $name = "morgras_refuge_$shape"
+                    $refugeAssets += "assets/astralrecord/items/$name.json", "assets/astralrecord/models/item/$name.json"
+                    $refugeAssets += 1..2 | ForEach-Object { "assets/astralrecord/models/item/${name}_$_.json" }
+                }
+                foreach ($asset in $refugeAssets) {
+                    $entry = $archive.GetEntry($asset)
+                    if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing Morgras refuge asset: $asset" }
+                }
             }
         }
         $sunbirdEntry = $archive.GetEntry('sunbird-presentation-version.txt')

@@ -24,13 +24,33 @@ public final class ResourcePackRepository {
     /** 配布物のハッシュと演出機能の互換情報を識別します。 */
     public record JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
                            boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2, boolean seleneaPresentation,
-                           boolean mossZombiePresentation,
+                           int mossZombieVersion,
                            boolean archmagePhoenixPresentation, boolean nyxeronPresentation, boolean itemTooltips, boolean skillTooltips,
                            boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
                            boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay,
                            int locationHudVersion, Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
                            boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery,
                            boolean dungeonGeneration, boolean challengeEntry, boolean dodgeChargesHud, boolean levelUpSounds) {
+        public boolean mossZombiePresentation() { return mossZombieVersion >= 2; }
+
+        /** 互換版2までの既存呼び出しでは、本体と通常技だけが利用できます。 */
+        public JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
+                        boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2,
+                        boolean seleneaPresentation, boolean mossZombiePresentation, boolean archmagePhoenixPresentation,
+                        boolean nyxeronPresentation, boolean itemTooltips, boolean skillTooltips,
+                        boolean weaponAttackProjectiles, @Nullable ProfileHud profileHud, boolean skillEffects,
+                        boolean combatRewardPlaque, int questHudVersion, boolean receptionDisplay, int locationHudVersion,
+                        Set<Integer> wornHelmetModels, boolean fishingRodTip, boolean challengeCountdown,
+                        boolean dungeonClearSound, boolean actionRingCooldownHud, boolean campfireRecovery,
+                        boolean dungeonGeneration, boolean challengeEntry, boolean dodgeChargesHud, boolean levelUpSounds) {
+            this(sha1, actionRingPanel, guiTheme, hasGameplaySounds, sunbirdPresentation, sunbirdPresentationV2,
+                seleneaPresentation, mossZombiePresentation ? 2 : 0, archmagePhoenixPresentation, nyxeronPresentation,
+                itemTooltips, skillTooltips, weaponAttackProjectiles, profileHud, skillEffects, combatRewardPlaque,
+                questHudVersion, receptionDisplay, locationHudVersion, wornHelmetModels, fishingRodTip,
+                challengeCountdown, dungeonClearSound, actionRingCooldownHud, campfireRecovery, dungeonGeneration,
+                challengeEntry, dodgeChargesHud, levelUpSounds);
+        }
+
         /** 従来の配布情報では、ダンジョン生成用フォントは未確認として扱います。 */
         public JavaPack(String sha1, @Nullable String actionRingPanel, @Nullable String guiTheme,
                         boolean hasGameplaySounds, boolean sunbirdPresentation, boolean sunbirdPresentationV2,
@@ -138,8 +158,12 @@ public final class ResourcePackRepository {
                 boolean sunbirdPresentationV2 = "2".equals(sunbirdVersion);
                 boolean sunbirdPresentation = "1".equals(sunbirdVersion) || sunbirdPresentationV2;
                 JsonElement mossZombie = java.get("mossZombiePresentation");
-                boolean mossZombiePresentation = mossZombie != null && mossZombie.isJsonPrimitive()
-                    && mossZombie.getAsJsonPrimitive().isString() && "2".equals(mossZombie.getAsString());
+                int mossZombieVersion = mossZombie != null && mossZombie.isJsonPrimitive()
+                    && mossZombie.getAsJsonPrimitive().isString() ? switch (mossZombie.getAsString()) {
+                        case "2" -> 2;
+                        case "3" -> 3;
+                        default -> 0;
+                    } : 0;
                 JsonElement selenea = java.get("seleneaPresentation");
                 boolean seleneaPresentation = selenea != null && selenea.isJsonPrimitive()
                     && selenea.getAsJsonPrimitive().isString() && "1".equals(selenea.getAsString());
@@ -201,7 +225,7 @@ public final class ResourcePackRepository {
                 boolean challengeEntry = challengeCountdown && dungeonGeneration
                         && VERSION_ONE.equals(java.get("challengeEntry"));
                 return new JavaPack(sha1.getAsString(), panel, guiTheme, hasGameplaySounds, sunbirdPresentation, sunbirdPresentationV2,
-                    seleneaPresentation, mossZombiePresentation, archmagePhoenixPresentation, nyxeronPresentation, itemTooltips, skillTooltips,
+                    seleneaPresentation, mossZombieVersion, archmagePhoenixPresentation, nyxeronPresentation, itemTooltips, skillTooltips,
                     weaponAttackProjectiles, profileHud,
                     skillEffects, combatRewardPlaque,
                     questHudVersion(java.get("questTrackingHud")), receptionDisplay, locationHudVersion(java.get("locationHud")),

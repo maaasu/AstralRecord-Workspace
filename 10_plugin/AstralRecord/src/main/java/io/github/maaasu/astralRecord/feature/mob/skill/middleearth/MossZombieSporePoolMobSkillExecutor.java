@@ -55,6 +55,9 @@ public final class MossZombieSporePoolMobSkillExecutor implements MobSkillExecut
                 || !MossZombieSkillSupport.hasClearPath(entity.getLocation(), context.target())) {
             return false;
         }
+        if (!support.canTelegraph(context, center, WARNING_TICKS, point -> inPool(center, point))) {
+            return support.deferUnsafe(context);
+        }
         List<Location> points = new ArrayList<>(56);
         MossZombieSkillSupport.ring(center, RADIUS, 40, points);
         MossZombieSkillSupport.ring(center, RADIUS * 0.5D, 16, points);
