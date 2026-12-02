@@ -1963,7 +1963,6 @@ public final class AstralRecord extends JavaPlugin {
             playerMessageService,
             inventoryService
         );
-        guideService.setAdventureRecordService(adventureRecordService);
         inventoryPersistence.registerStateParticipant(guideService::snapshotPlayerState);
         petService.setHatchSuccessListener(player ->
             guideService.recordCondition(player, GuideConditionType.PET_HATCHED, null)
@@ -4035,13 +4034,11 @@ public final class AstralRecord extends JavaPlugin {
         var previousWeaponGuide = guideService.getById(GuideEntry.THIRD_CHAPTER_ID);
         var previousSkillTreeGuide = guideService.getById(GuideEntry.FOURTH_CHAPTER_ID);
         var previousCraftingGuide = guideService.getById(GuideEntry.FIFTH_CHAPTER_ID);
-        var previousDungeonGuide = guideService.getById(GuideEntry.SIXTH_CHAPTER_ID);
         if (guideSnapshot.stream().anyMatch(guide ->
             (GuideEntry.SECOND_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousHuntGuide))
                 || (GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousWeaponGuide))
                 || (GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousSkillTreeGuide))
-                || (GuideEntry.FIFTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousCraftingGuide))
-                || (GuideEntry.SIXTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousDungeonGuide)))) {
+                || (GuideEntry.FIFTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousCraftingGuide)))) {
             activations.add(new MasterDataActivation(ActivationTarget.GUIDE, () -> AstPlayerCache.getAll().stream()
                 .filter(player -> player.getBukkit().isOnline())
                 .forEach(player -> {
@@ -4050,7 +4047,6 @@ public final class AstralRecord extends JavaPlugin {
                     guideService.reconcileThirdChapterEquipmentProgress(player);
                     guideService.reconcileFourthChapterSkillProgress(player, false);
                     guideService.reconcileFifthChapterProgress(player);
-                    guideService.reconcileSixthChapterProgress(player);
                     refreshQuestHud(player);
                 })));
         }

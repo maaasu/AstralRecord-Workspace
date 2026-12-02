@@ -14,7 +14,6 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
     private const string ChapterThreeId = "beginner_weapon_care";
     private const string ChapterFourId = "beginner_skill_tree";
     private const string ChapterFiveId = "beginner_weapon_crafting";
-    private const string ChapterSixId = "beginner_moss_tomb_ruins";
     private const string ArneriaHuntId = "arneria_orb_hunt";
     private const string AstralEdgeId = "adventurer_astral_edge";
 
@@ -57,18 +56,13 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
         ("report_arneria_hunt", "QUEST_COMPLETED", [ArneriaHuntId]),
     ];
 
-    private static readonly (string Id, string ConditionType, string[] TargetIds)[] ChapterSixRequirements =
-    [
-        ("clear_moss_tomb_ruins", "DUNGEON_CLEARED", ["middle_earth_ruins"]),
-    ];
-
     public IReadOnlyList<GuideResponse> GetAll() =>
-        new[] { ChapterOneId, ChapterTwoId, ChapterThreeId, ChapterFourId, ChapterFiveId, ChapterSixId }
-            .Select(GetById).OfType<GuideResponse>().ToArray();
+        new[] { GetById(ChapterOneId), GetById(ChapterTwoId), GetById(ChapterThreeId), GetById(ChapterFourId), GetById(ChapterFiveId) }
+            .OfType<GuideResponse>().ToArray();
 
     public GuideResponse? GetById(string guideId)
     {
-        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId or ChapterFiveId or ChapterSixId)) return null;
+        if (guideId is not (ChapterOneId or ChapterTwoId or ChapterThreeId or ChapterFourId or ChapterFiveId)) return null;
 
         var payload = dbContext.Entries
             .AsNoTracking()
@@ -99,7 +93,6 @@ public class GuideRepository(MasterDataDbContext dbContext) : IGuideRepository
             ChapterThreeId => MatchesRequirements(chapter, ChapterThreeRequirements),
             ChapterFourId => MatchesRequirements(chapter, ChapterFourRequirements),
             ChapterFiveId => MatchesRequirements(chapter, ChapterFiveRequirements),
-            ChapterSixId => MatchesRequirements(chapter, ChapterSixRequirements),
             _ => false,
         };
         return valid ? chapter : null;
