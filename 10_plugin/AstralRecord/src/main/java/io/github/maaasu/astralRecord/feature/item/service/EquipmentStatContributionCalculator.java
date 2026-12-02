@@ -114,7 +114,7 @@ public final class EquipmentStatContributionCalculator {
         return status.name() + "#" + type.name();
     }
 
-    private static boolean isOptionalFlatRoll(@Nullable ItemEquipmentStat definition) {
+    static boolean isOptionalFlatRoll(@Nullable ItemEquipmentStat definition) {
         return definition != null && definition.getType() == ItemEquipmentStatType.FLAT
             && definition.getRandom() != null && definition.getRandom().zeroChance() > 0;
     }
