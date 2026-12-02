@@ -314,7 +314,7 @@ export function MasterAnalytics() {
         <button type="button" className="button" disabled={matchingSelectedCount === 0} onClick={() => updateMatchingSelection(false)}>条件一致の選択を解除（{matchingSelectedCount}件）</button>
       </div>
       <p id={bulkSelectionHelpId} className="analytics-note">全ページの絞り込み結果 {filtered.length}件が対象です。ボタンの件数は追加・解除する件数です。条件外の選択は保持し、操作後は「選択した装備」を表示します。</p>
-      <details className="analytics-explanation"><summary>比較の計算方法と対象範囲</summary><p className="analytics-note">マスターの下限〜上限を比較します。強化は上限Lvまでの差分を累積し、同じ装備のFLAT合計 × 最後に採用されるSCALARを計算します。強化SCALARがある場合は基礎SCALARを置き換えます。SCALARだけのステータスは効果を持ちません。個体の乱数・エンチャント・ルーン・セット・超越・装備可否による無効化は含みません。</p></details>
+      <details className="analytics-explanation"><summary>比較の計算方法と対象範囲</summary><p className="analytics-note">マスターの下限〜上限を比較します。強化は上限Lvまでの差分を累積し、同じ装備のFLAT合計 × 最後に採用されるSCALARを計算します。確率で付く基礎ステータスの強化SCALARは、その基礎値だけに先に掛けます。その他の強化SCALARは基礎SCALARを置き換えます。SCALARだけのステータスは効果を持ちません。個体の乱数・エンチャント・ルーン・セット・超越・装備可否による無効化は含みません。</p></details>
       </section>
       {settingsDivider}
       <section className="analytics-panel analytics-results" aria-labelledby="equipment-results-heading">

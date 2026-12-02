@@ -270,7 +270,7 @@ public static partial class BalanceCombat
         assumptions.Add("乱数列は Plugin の ThreadLocalRandom と一致しません。指定seedで本モデルの判定を再現します。");
         assumptions.Add("skillIds はLv1・習得/装着/使用許可済みとし、記載順に使用します。実アカウント解放状態は参照しません。");
         if (unsupported.Count > 0) assumptions.Add("未対応のスキル・エンチャント・ルーン効果は近似モードで省略します。");
-        return Run(request, seed, maxSeconds, player, enemy, effectiveMob, enemyNormal, weapon ?? ("MELEE", 10),
+        return Run(request, seed, maxSeconds, player, enemy, effectiveMob, enemyNormal, weapon ?? ("MELEE", 10, 1, 1),
             weaponName ?? "通常攻撃", skills, classId, diagnostics, assumptions, catalog, build, token, passives, weaponTag ?? "", dynamic);
     }
 
@@ -342,11 +342,11 @@ public static partial class BalanceCombat
         };
     }
 
-    private static (string Type, int Ticks)? Weapon(string? tag) => tag?.ToUpperInvariant() switch
+    private static (string Type, int Ticks, double DamageRatio, int HitCount)? Weapon(string? tag) => tag?.ToUpperInvariant() switch
     {
-        "SWORD" => ("MELEE", 10), "HAMMER" => ("MELEE", 22), "SPEAR" => ("MELEE", 14),
-        "BOW" => ("RANGED", 12), "SHORTBOW" => ("RANGED", 7), "LONGBOW" => ("RANGED", 17),
-        "WAND" => ("MAGIC", 9), "STAFF" => ("MAGIC", 14), _ => null
+        "SWORD" => ("MELEE", 10, 1, 1), "HAMMER" => ("MELEE", 22, 1.90, 1), "SPEAR" => ("MELEE", 14, .43, 3),
+        "BOW" => ("RANGED", 12, 1.20, 1), "SHORTBOW" => ("RANGED", 7, .70, 1), "LONGBOW" => ("RANGED", 17, 1.80, 1),
+        "WAND" => ("MAGIC", 9, .90, 1), "STAFF" => ("MAGIC", 14, 1.50, 1), _ => null
     };
 
     // Nonzero battle effects outside this list must be diagnosed, including unknown future IDs.

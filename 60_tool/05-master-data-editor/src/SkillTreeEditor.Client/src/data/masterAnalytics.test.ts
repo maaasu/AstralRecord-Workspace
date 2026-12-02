@@ -39,6 +39,20 @@ describe('master comparison math', () => {
     expect(equipmentRows([master], 1)[0].stats).toEqual({ ATTACK: { min: 6.5, max: 46 } })
     expect(equipmentRows([master], 99)[0].stats.ATTACK).toEqual({ min: 8.5, max: 54 })
   })
+  it('scales only the optional base row before the general scalar is applied', () => {
+    const master: AnalyticsMaster = { path: 'equipment.yml', progression: 4, content: { equipment: {
+      stats: [
+        { status: 'ATTACK', type: 'FLAT', value: 2 },
+        { status: 'ATTACK', type: 'FLAT', value: 5, random: { offsetMin: 0, offsetMax: 0, step: 1, zeroChance: 0.25 } },
+        { status: 'ATTACK', type: 'SCALAR', value: 2 },
+      ],
+      enhance: { maxLevel: 2, levels: [
+        { level: 1, statIncrease: [{ status: 'ATTACK', type: 'SCALAR', value: 1.5 }] },
+        { level: 2, statIncrease: [{ status: 'ATTACK', type: 'SCALAR', value: 0.5 }] },
+      ] },
+    } } }
+    expect(equipmentRows([master], 2)[0].stats.ATTACK).toEqual({ min: 4, max: 24, expected: 19 })
+  })
   it('uses the first class stat, applies growth from Lv1 and clamps to maxLevel', () => {
     const master: AnalyticsMaster = { path: 'class.yml', progression: null, content: { maxLevel: 3, baseStats: [{ status: 'attack', value: 10 }, { status: 'ATTACK', value: 99 }], growthPerLevel: [{ status: 'ATTACK', value: 1.5 }] } }
     expect(classBonus(master, 'ATTACK', 1)).toBe(10)

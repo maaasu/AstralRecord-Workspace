@@ -200,11 +200,26 @@ internal static class BalanceCombatData
     {
         var (min, max) = Range(definition["value"] ?? definition["min"]);
         if (definition["value"] is null && definition["max"] is not null) max = Range(definition["max"]).Max;
+        if (definition["random"] is JsonObject random)
+        {
+            var lower = min + Number(random["offsetMin"]);
+            var upper = max + Number(random["offsetMax"]);
+            var zeroChance = Number(random["zeroChance"]);
+            if (zeroChance == 1) return 0;
+            if (zeroChance == 0 && lower == upper) return lower;
+            if (strict) unsupported.Add($"装備能力値 {Text(definition["status"])} の個体ロールが未確定です。statRolls を指定してください。");
+            else assumptions.Add($"装備能力値 {Text(definition["status"])} は未付与確率を含む個体抽選の期待値を使います。");
+            return (1 - zeroChance) * (lower / 2 + upper / 2);
+        }
         if (min == max) return min;
         if (strict) unsupported.Add("装備能力値の乱数が未確定です。個体 statRolls を指定してください。");
         else assumptions.Add($"装備能力値 {Text(definition["status"])} の範囲 {min}..{max} は中点を使います。");
         return (min + max) / 2;
     }
+
+    private static bool IsOptionalEquipmentFlat(JsonObject stat)
+        => !Text(stat["type"]).Equals("SCALAR", StringComparison.OrdinalIgnoreCase)
+            && Number(Object(stat["random"])?["zeroChance"]) > 0;
 
     internal static void ApplyEquipmentItem(IDictionary<string, double> allStats, JsonObject equipment, JsonObject selected,
         IEnumerable<Master> masters,
@@ -212,15 +227,27 @@ internal static class BalanceCombatData
     {
         var flats = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         var scalars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var optionalFlats = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var definitions = Array(equipment["stats"]).ToArray();
+        var optionalStatuses = definitions.OfType<JsonObject>().Where(IsOptionalEquipmentFlat)
+            .Select(stat => Text(stat["status"])).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        void AddBase(string status, double value, JsonObject? definition)
+        {
+            if (Text(definition?["type"]).Equals("SCALAR", StringComparison.OrdinalIgnoreCase)) scalars[status] = value;
+            else Add(definition is not null && IsOptionalEquipmentFlat(definition) ? optionalFlats : flats, status, value);
+        }
+
         var rolls = Array(selected["statRolls"]).OfType<JsonObject>().ToArray();
         if (rolls.Length > 0)
         {
             foreach (var roll in rolls)
             {
                 var status = Text(roll["status"]);
-                var definition = Array(equipment["stats"]).OfType<JsonObject>()
-                    .FirstOrDefault(stat => Text(stat["status"]).Equals(status, StringComparison.OrdinalIgnoreCase));
-                var type = Text(definition?["type"]);
+                var sortOrder = Integer(roll["sortOrder"], -1);
+                var indexed = sortOrder >= 0 && sortOrder < definitions.Length ? Object(definitions[sortOrder]) : null;
+                bool Matches(JsonObject stat) => Text(stat["status"]).Trim().Equals(status.Trim(), StringComparison.OrdinalIgnoreCase);
+                var definition = indexed is not null && Matches(indexed) ? indexed
+                    : definitions.OfType<JsonObject>().FirstOrDefault(Matches);
                 var min = Range(roll["min"]).Min;
                 var max = Range(roll["max"]).Max;
                 var value = min == max ? min : (min + max) / 2;
@@ -229,19 +256,13 @@ internal static class BalanceCombatData
                     if (strict) unsupported.Add($"装備個体 {status} の戦闘時再抽選範囲は未対応です。");
                     else assumptions.Add($"装備個体 {status} の戦闘時再抽選範囲は中点を使います。");
                 }
-                if (type.Equals("SCALAR", StringComparison.OrdinalIgnoreCase)) scalars[status] = value;
-                else Add(flats, status, value);
+                AddBase(status, value, definition);
             }
         }
         else
         {
-            foreach (var stat in Array(equipment["stats"]).OfType<JsonObject>())
-            {
-                var status = Text(stat["status"]);
-                var value = EquipmentValue(stat, strict, assumptions, unsupported);
-                if (Text(stat["type"]).Equals("SCALAR", StringComparison.OrdinalIgnoreCase)) scalars[status] = value;
-                else Add(flats, status, value);
-            }
+            foreach (var stat in definitions.OfType<JsonObject>())
+                AddBase(Text(stat["status"]), EquipmentValue(stat, strict, assumptions, unsupported), stat);
         }
         var enhanceLevel = Math.Max(0, Integer(selected["enhanceLevel"]));
         var enhancementScalars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -256,7 +277,11 @@ internal static class BalanceCombatData
                 else Add(flats, status, value);
             }
         }
-        foreach (var (status, value) in enhancementScalars) scalars[status] = value;
+        // Optional-roll enhancement applies to that base roll only, even when it was omitted.
+        foreach (var (status, value) in enhancementScalars)
+            if (!optionalStatuses.Contains(status)) scalars[status] = value;
+        foreach (var (status, value) in optionalFlats)
+            Add(flats, status, value * enhancementScalars.GetValueOrDefault(status, 1));
         foreach (var enchant in Array(selected["enchants"]).OfType<JsonObject>())
         {
             var status = Text(enchant["status"]);
