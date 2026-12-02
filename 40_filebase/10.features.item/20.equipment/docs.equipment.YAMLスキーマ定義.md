@@ -169,6 +169,10 @@ APIと編集サイトでは.NETのdecimal型で表せる範囲の十進数を使
 
 後者は95%で0、残る5%で1.0～10.0を0.1刻みに抽選します。火・氷・雷の `*_DAMAGE_INCREASE` は `type: FLAT` で数値10が10%増加（倍率1.1）です。`SCALAR` は従来どおり係数であり、表示単位の%とは区別します。
 
+### equipment[].enhance.levels[].statIncrease
+
+同じステータス・補正方式の強化値を現在の強化段階まで合計します。ゼロ抽選（random.zeroChance > 0）がある基礎FLATと同じステータスの強化SCALARは、その基礎ロールに累積倍率を掛けます。未付与の基礎値は0のままで、同じステータスの別の基礎行、エンチャント、ルーンのFLATはこの強化倍率の対象外です。
+
 ### equipment[].enhance.levels[].failAction
 強化失敗時の挙動を指定します。
 
