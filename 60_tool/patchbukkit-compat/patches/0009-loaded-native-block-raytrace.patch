@@ -1,0 +1,73 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+index bc6d3a1..a923705 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+@@ -115,6 +115,8 @@ public final class WorldBridge {
+                 .redefine(Level.class)
+                 .method(ElementMatchers.named("getBlockState").and(ElementMatchers.takesArguments(BlockPos.class)))
+                 .intercept(MethodDelegation.to(LevelInterceptor.class))
++                .method(ElementMatchers.named("getBlockStateIfLoaded").and(ElementMatchers.takesArguments(BlockPos.class)))
++                .intercept(MethodDelegation.to(LevelInterceptor.class))
+                 .method(ElementMatchers.named("setBlock").and(ElementMatchers.takesArguments(4)))
+                 .intercept(MethodDelegation.to(LevelInterceptor.class))
+                 .method(ElementMatchers.named("hasChunk").and(ElementMatchers.takesArguments(int.class, int.class)))
+@@ -460,6 +462,25 @@ public final class WorldBridge {
+             return WorldBridge.getBlockState(level, pos);
+         }
+ 
++        /** Paper's block outline raytrace uses this query, including for CraftBlock.rayTrace. */
++        @RuntimeType
++        public static BlockState getBlockStateIfLoaded(@This Level level, @Argument(0) BlockPos pos) {
++            if (level.captureTreeGeneration) {
++                var captured = level.capturedBlockStates.get(pos);
++                if (captured != null) return captured.getHandle();
++            }
++            if (level.isOutsideBuildHeight(pos)) return Blocks.VOID_AIR.defaultBlockState();
++            if (level.getWorld() == null) return null;
++            try {
++                GetBlockDataResponse response = NativeBridgeFfi.getBlockData(GetBlockDataRequest.newBuilder()
++                    .setWorldUuid(BridgeUtils.convertUuid(level.getWorld().getUID()))
++                    .setX(pos.getX()).setY(pos.getY()).setZ(pos.getZ()).setLoadedOnly(true).build());
++                return response == null || response.getBlockState().isEmpty() ? null : parseBlockState(response.getBlockState());
++            } catch (RuntimeException | LinkageError unavailable) {
++                return null;
++            }
++        }
++
+         @RuntimeType
+         public static boolean setBlock(
+             @This Level level,
+diff --git a/proto/patchbukkit/world.proto b/proto/patchbukkit/world.proto
+index f10ea56..eb9f670 100644
+--- a/proto/patchbukkit/world.proto
++++ b/proto/patchbukkit/world.proto
+@@ -14,6 +14,8 @@ message GetBlockDataRequest {
+   int32 x = 2;
+   int32 y = 3;
+   int32 z = 4;
++  // Return no state when the chunk is not resident. Never fetch or generate it.
++  bool loaded_only = 5;
+ }
+ 
+ message GetBlockDataResponse {
+diff --git a/rust/src/java/native_callbacks/world.rs b/rust/src/java/native_callbacks/world.rs
+index cf2609d..b00ba17 100644
+--- a/rust/src/java/native_callbacks/world.rs
++++ b/rust/src/java/native_callbacks/world.rs
+@@ -71,7 +71,15 @@ pub fn ffi_native_bridge_get_block_data_impl(
+     let world = find_world(request.world_uuid.as_ref())?;
+     let pos = pumpkin_util::math::position::BlockPos::new(request.x, request.y, request.z);
+ 
+-    let state_id = super::world_writes::get(&world, &pos)?;
++    let state_id = if request.loaded_only {
++        let (coord, relative) = pos.chunk_and_chunk_relative_position();
++        world.level.read_chunk_sync(&coord, |chunk| {
++            chunk.section.get_block_absolute_y(relative.x as usize, relative.y, relative.z as usize)
++                .unwrap_or(pumpkin_data::Block::VOID_AIR.default_state.id)
++        })?
++    } else {
++        super::world_writes::get(&world, &pos)?
++    };
+     let block = pumpkin_data::Block::from_state_id(state_id);
+     let key = block.name;
+     let mut block_state = if key.starts_with("minecraft:") {
