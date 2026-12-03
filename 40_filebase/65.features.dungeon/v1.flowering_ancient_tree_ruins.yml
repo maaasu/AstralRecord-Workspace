@@ -24,6 +24,7 @@ clearRewards:
     - itemId: item:99a00022
       rate: 5.0
       amount: 1
+  lootTable: loot_table:dungeon_common_clear_rewards
 generation:
   area:
     width: 144

@@ -83,7 +83,7 @@ allowedSigilIds:
   - 70a00048
   - 70a00026
 learnRequiredItems: [{ itemId: 10a00019, amount: 3 }]
-levelUpRequiredItems: [{ itemId: 10a00019, amount: 3 }]
+levelUpRequiredItems: [{ itemId: 10a00025, amount: 3 }]
 params:
   radius: 1.0
   damageRatio: 1.10

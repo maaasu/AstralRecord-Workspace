@@ -24,7 +24,7 @@ clearRewards:
     - itemId: item:20a00069
       rate: 5.0
       amount: 1
-  lootTable: loot_table:dungeon_common_orb_table
+  lootTable: loot_table:dungeon_common_clear_rewards
 generation:
   area:
     width: 144

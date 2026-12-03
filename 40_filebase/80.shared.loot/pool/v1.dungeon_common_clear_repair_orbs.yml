@@ -1,0 +1,17 @@
+# design:
+#   motif: "冒険 / ダンジョン共通の修理素材"
+#   progression: 5
+schemaVersion: 1
+id: dungeon_common_clear_repair_orbs
+type: LOOT_POOL
+pick: 1
+# 標準倍率では中級候補が20%で当たり、両候補の半分を選ぶため中級が10%。
+contents:
+  - itemId:
+      ref: item:40a00011
+    rate: 100.0
+    amount: "0~3"
+  - itemId:
+      ref: item:40a00014
+    rate: 20.0
+    amount: "0~3"

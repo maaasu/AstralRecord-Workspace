@@ -1,0 +1,15 @@
+# design:
+#   motif: "冒険 / ダンジョン共通の技能素材"
+#   progression: 5
+schemaVersion: 1
+id: dungeon_common_skill_gem_pool
+type: LOOT_POOL
+contents:
+  - itemId:
+      ref: item:10a00019
+    rate: 100.0
+    amount: "1"
+  - itemId:
+      ref: item:10a00025
+    rate: 50.0
+    amount: "1"

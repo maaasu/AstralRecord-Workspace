@@ -1,0 +1,19 @@
+# design:
+#   motif: "冒険 / ダンジョン共通の強化素材"
+#   progression: 5
+schemaVersion: 1
+id: dungeon_common_clear_enhancement_orbs
+type: LOOT_POOL
+contents:
+  - itemId:
+      ref: item:40a00001
+    rate: 100.0
+    amount: "0~3"
+  - itemId:
+      ref: item:40a00003
+    rate: 100.0
+    amount: "0~3"
+  - itemId:
+      ref: item:40a00002
+    rate: 100.0
+    amount: "0~3"

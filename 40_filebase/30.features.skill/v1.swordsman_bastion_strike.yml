@@ -38,7 +38,7 @@ levels:
 sigilSlotsByLevel: []
 allowedSigilIds: []
 learnRequiredItems: [{ itemId: 10a00019, amount: 3 }]
-levelUpRequiredItems: [{ itemId: 10a00019, amount: 3 }]
+levelUpRequiredItems: [{ itemId: 10a00025, amount: 3 }]
 params:
   range: 6.0
   damageRatio: 1.875

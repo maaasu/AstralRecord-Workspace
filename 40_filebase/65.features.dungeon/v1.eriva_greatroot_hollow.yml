@@ -19,6 +19,8 @@ challenge:
   deathLimit: 5
   reviveDelaySeconds: 5
   timeLimitSeconds: 1200
+clearRewards:
+  lootTable: loot_table:dungeon_common_clear_rewards
 generation:
   area:
     width: 144

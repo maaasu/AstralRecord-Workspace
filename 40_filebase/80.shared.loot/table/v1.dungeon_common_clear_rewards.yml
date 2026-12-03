@@ -1,0 +1,11 @@
+# design:
+#   motif: "冒険 / ダンジョン共通のクリア報酬"
+#   progression: 5
+schemaVersion: 1
+id: dungeon_common_clear_rewards
+type: LOOT_TABLE
+rolls: 1
+pools:
+  - ref: loot_pool:dungeon_common_clear_enhancement_orbs
+  - ref: loot_pool:dungeon_common_clear_repair_orbs
+  - ref: loot_pool:dungeon_common_skill_gem_pool
