@@ -24,10 +24,10 @@ enum class EquipmentType {
     fun applyTo(inventory: PlayerInventory, itemStack: ItemStack?) {
         when (this) {
             MAIN_HAND -> inventory.setItemInMainHand(itemStack)
-            HEAD -> inventory.helmet = itemStack
-            CHEST -> inventory.chestplate = itemStack
-            LEGS -> inventory.leggings = itemStack
-            FEET -> inventory.boots = itemStack
+            HEAD -> inventory.setHelmet(itemStack)
+            CHEST -> inventory.setChestplate(itemStack)
+            LEGS -> inventory.setLeggings(itemStack)
+            FEET -> inventory.setBoots(itemStack)
             OFF_HAND -> inventory.setItemInOffHand(itemStack)
             SKILLBOOK -> Unit
             UNSUPPORTED -> Unit

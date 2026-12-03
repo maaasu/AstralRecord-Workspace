@@ -360,7 +360,8 @@ public final class NpcPlayerSkinPacketService {
         manager.addPacketListener(new PacketAdapter(
                 plugin,
                 ListenerPriority.NORMAL,
-                PacketType.Play.Client.USE_ENTITY
+                PacketType.Play.Client.USE_ENTITY,
+                PacketType.Play.Client.ATTACK
         ) {
             @Override
             public void onPacketReceiving(@NotNull PacketEvent event) {

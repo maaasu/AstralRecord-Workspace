@@ -6,6 +6,7 @@ import com.comphenix.protocol.ProtocolManager;
 import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.wrappers.WrappedDataValue;
 import com.comphenix.protocol.wrappers.WrappedDataWatcher;
+import com.comphenix.protocol.wrappers.WrappedVecDelta;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.resourcepack.service.ResourcePackService;
 import io.github.maaasu.astralRecord.infrastructure.logging.LogId;
@@ -342,7 +343,7 @@ public final class FishingVisuals {
     private PacketContainer move(int id, long dx, long dy, long dz) {
         PacketContainer packet = protocol.createPacket(PacketType.Play.Server.REL_ENTITY_MOVE);
         packet.getIntegers().write(0, id);
-        packet.getShorts().write(0, (short) dx).write(1, (short) dy).write(2, (short) dz);
+        packet.getVecDeltas().write(0, WrappedVecDelta.linear((short) dx, (short) dy, (short) dz));
         packet.getBooleans().write(0, false);
         return packet;
     }

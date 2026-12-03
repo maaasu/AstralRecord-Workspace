@@ -1,9 +1,7 @@
 package io.github.maaasu.astralRecord.shared.gui;
 
 import io.papermc.paper.persistence.PersistentDataContainerView;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.UnsafeValues;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -33,7 +31,6 @@ class GuiItemStateTest {
     }
 
     @Test
-    @SuppressWarnings("deprecation")
     void unavailableEquipmentKeepsTheOriginalForCursorMovementDropAndSave() {
         ItemStack original = mock(ItemStack.class);
         ItemStack barrier = mock(ItemStack.class);
@@ -53,11 +50,8 @@ class GuiItemStateTest {
             return null;
         }).when(written).set(any(), eq(PersistentDataType.BYTE_ARRAY), any(byte[].class));
         when(read.get(any(), eq(PersistentDataType.BYTE_ARRAY))).thenAnswer(call -> storedBytes.get());
-        UnsafeValues unsafe = mock(UnsafeValues.class);
-        when(unsafe.deserializeItem(originalBytes)).thenReturn(original);
-
-        try (var bukkit = mockStatic(Bukkit.class)) {
-            bukkit.when(Bukkit::getUnsafe).thenReturn(unsafe);
+        try (var items = mockStatic(ItemStack.class)) {
+            items.when(() -> ItemStack.deserializeBytes(originalBytes)).thenReturn(original);
             GuiItemState.rememberOriginalEquipment(barrier, original);
             assertArrayEquals(originalBytes, storedBytes.get());
             assertEquals(Material.IRON_SWORD, original.getType());

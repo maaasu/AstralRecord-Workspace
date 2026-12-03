@@ -124,7 +124,7 @@ final class NpcHighlightPacketService {
         }
         if (!interactionRemapperRegistered) {
             protocolManager.addPacketListener(new PacketAdapter(
-                    plugin, ListenerPriority.NORMAL, PacketType.Play.Client.USE_ENTITY
+                    plugin, ListenerPriority.NORMAL, PacketType.Play.Client.USE_ENTITY, PacketType.Play.Client.ATTACK
             ) {
                 @Override
                 public void onPacketReceiving(@NotNull PacketEvent event) {
