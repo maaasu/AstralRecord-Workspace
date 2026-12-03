@@ -67,20 +67,35 @@ foreach ($patch in $patches) {
 }
 if ($PrepareOnly) { Write-Output "適用済みのソース $source"; return }
 
+function Set-BuildEnvironment([hashtable]$Values, [object]$Unset) {
+    foreach ($key in $Values.Keys) {
+        if ([object]::ReferenceEquals($Values[$key], $Unset)) {
+            [Environment]::SetEnvironmentVariable($key, [System.Management.Automation.Language.NullString]::Value, 'Process')
+        } else {
+            [Environment]::SetEnvironmentVariable($key, [string]$Values[$key], 'Process')
+        }
+    }
+}
+
+$unsetVariable = [object]::new()
 $environment = @{
     JAVA_HOME = $java
     PATH = (Join-Path $java bin) + [IO.Path]::PathSeparator + $env:PATH
     RUST_MIN_STACK = '33554432'
     RUSTFLAGS = '-Dwarnings -C target-cpu=x86-64-v3'
-    CARGO_ENCODED_RUSTFLAGS = $null
+    CARGO_ENCODED_RUSTFLAGS = $unsetVariable
 }
 $saved = @{}
-foreach ($key in $environment.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
+foreach ($key in $environment.Keys) {
+    $previous = [Environment]::GetEnvironmentVariable($key, 'Process')
+    $saved[$key] = if ($null -eq $previous) { $unsetVariable } else { $previous }
+}
 $objectRoot = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR, (Get-Location).ProviderPath) }
     else { Join-Path $buildRoot 'target' }
 $targetLock = $null
 try {
-    foreach ($key in $environment.Keys) { [Environment]::SetEnvironmentVariable($key, $environment[$key], 'Process') }
+    Set-BuildEnvironment $environment $unsetVariable
+    if ($null -ne [Environment]::GetEnvironmentVariable('CARGO_ENCODED_RUSTFLAGS', 'Process')) { throw 'Cargo の優先フラグ設定を解除できませんでした。' }
     Push-Location -LiteralPath (Join-Path $source 'java')
     try {
         & .\gradlew.bat --no-daemon ':patchbukkit:jar'
@@ -118,5 +133,5 @@ try {
     foreach ($file in $report.files) { Write-Output "$($file.sha256)  $(Join-Path $output $file.name)" }
 } finally {
     if ($targetLock) { $targetLock.Dispose() }
-    foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
+    Set-BuildEnvironment $saved $unsetVariable
 }
