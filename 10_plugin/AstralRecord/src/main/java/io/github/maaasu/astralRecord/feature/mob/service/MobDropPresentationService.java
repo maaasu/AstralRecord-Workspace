@@ -9,6 +9,7 @@ import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.service.ItemDropAnimationService;
 import io.github.maaasu.astralRecord.feature.item.service.ItemService;
 import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
+import io.github.maaasu.astralRecord.feature.item.view.ItemTagLore;
 import io.github.maaasu.astralRecord.feature.mob.model.MobCategory;
 import io.github.maaasu.astralRecord.feature.mob.model.MobDropResult;
 import io.github.maaasu.astralRecord.feature.mob.model.MobDropResultItem;
@@ -728,7 +729,7 @@ public final class MobDropPresentationService {
             );
         }
 
-        ItemStack tooltip = itemStackFactory.createDisplay(item.model(), item.amount());
+        ItemStack tooltip = ItemTagLore.forHover(itemStackFactory.createDisplay(item.model(), item.amount()), item.model());
         if (!playerSettingService.isRandomStatusRangeDisplayEnabled(viewer.getUniqueId())) {
             ItemStackFactory.hideRandomStatusRangeLore(tooltip);
         }

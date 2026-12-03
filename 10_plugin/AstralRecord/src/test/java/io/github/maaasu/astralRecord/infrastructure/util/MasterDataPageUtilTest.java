@@ -102,6 +102,29 @@ class MasterDataPageUtilTest {
         });
     }
 
+    /** タグの表記を正規化し、旧マスター・明示的な null では空リストとして扱う。 */
+    @Test
+    void readsOptionalTagsOnBothItemEndpoints() throws Exception {
+        List<String> masters = List.of(
+            master("tagged").replace("}", ", \"tags\": [\" first \", \"\", null, 1, \"second\", \"first\"]}"),
+            master("untagged"),
+            master("null").replace("}", ", \"tags\": null}"));
+        String summariesBody = "[" + String.join(",", masters) + "]";
+        String entries = masters.stream().map(body -> "{\"master\":" + body + ",\"responseBodySha256\":\"" + HASH + "\"}")
+            .collect(Collectors.joining(","));
+        withServer((path, query) -> new Reply(200,
+            path.equals("/api/item") ? summariesBody : page("g1", masters.size(), entries)), () -> {
+            var summaries = new ItemRepository().findAll();
+            assertEquals(List.of("first", "second"), summaries.get(0).getTags());
+            assertTrue(summaries.get(1).getTags().isEmpty());
+            assertTrue(summaries.get(2).getTags().isEmpty());
+            var details = new ItemRepository().findAllDetails();
+            assertEquals(List.of("first", "second"), details.get(0).getTags());
+            assertTrue(details.get(1).getTags().isEmpty());
+            assertTrue(details.get(2).getTags().isEmpty());
+        });
+    }
+
     private static final String HASH = "0123456789abcdef".repeat(4);
     private static String master(String id) {
         return "{\"schemaVersion\":1,\"id\":\"" + id + "\",\"category\":\"material\",\"name\":\"星\",\"icon\":\"PAPER\",\"rarity\":\"COMMON\"}";
