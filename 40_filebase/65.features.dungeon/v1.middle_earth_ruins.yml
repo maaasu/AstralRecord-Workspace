@@ -19,10 +19,10 @@ clearRewards:
   items:
     - itemId: item:10a00036
       rate: 100.0
-      amount: "1"
+      amount: "5"
     - itemId: item:10a00031
       rate: 35.0
-      amount: "1"
+      amount: "3"
     - itemId: item:10a00034
       rate: 5.0
       amount: "1"
@@ -32,6 +32,13 @@ clearRewards:
     - itemId: item:20a00027
       rate: 10.0
       amount: "1"
+    - itemId: item:20a00475
+      rate: 5.0
+      amount: "1"
+    - itemId: item:20a00476
+      rate: 5.0
+      amount: "1"
+  lootTable: loot_table:dungeon_common_clear_rewards
 generation:
   area:
     width: 112

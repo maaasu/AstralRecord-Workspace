@@ -4,12 +4,12 @@
 schemaVersion: 1
 id: 10a00031
 category: material
-name: "&b古代遺跡の銀章"
+name: "&bシルバー・メダル"
 icon: IRON_INGOT
 customModelData: 230031
 rarity: UNCOMMON
 maxStack: 64
-saleValue: 90
+saleValue: 30
 lore:
   - "&7古い紋章が刻まれた、保存状態のよい銀章。"
   - "&7店で売却するとゴールドになる。"
