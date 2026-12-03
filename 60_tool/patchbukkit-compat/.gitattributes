@@ -1,0 +1,2 @@
+# Keep patch bytes stable. A unified diff uses a literal space to mark an empty context line.
+*.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
