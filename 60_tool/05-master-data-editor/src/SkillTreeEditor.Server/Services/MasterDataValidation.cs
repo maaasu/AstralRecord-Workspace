@@ -149,6 +149,8 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
             {
                 if (id is null || !Regex.IsMatch(id, "^" + code + "[a-z][0-9]{5}$") || id.EndsWith("00000", StringComparison.Ordinal))
                     issues.Add(new("error", "ITEM_ID_FORMAT", "/id", $"ID は {code} + a～z + 00001～99999 の形式です。z はデバッグ専用です。"));
+                if (obj.TryGetPropertyValue("tags", out var itemTags) && itemTags is null)
+                    issues.Add(new("error", "ITEM_TAGS", "/tags", "アイテムタグは ID のリストで指定してください。"));
                 var logical = Path.GetFileName(Path.GetDirectoryName(full)!).Split('.', 2)[1].ToLowerInvariant();
                 if (Text(obj["category"]) != logical)
                     issues.Add(new("error", "ITEM_CATEGORY", "/category", $"category はフォルダに合わせ '{logical}' を指定してください。"));
@@ -338,6 +340,12 @@ public sealed class MasterDataValidation(MasterDataPaths paths, MasterDataCodec 
     {
         if (index == segments.Length)
         {
+            if (field.Path == "/tags/*" && field.Enum is { } tags
+                && !tags.Any(tag => JsonNode.DeepEquals(tag, current)))
+            {
+                issues.Add(new("error", "ITEM_TAG", pointer, "アイテムに使用できる共有タグの ID を指定してください。"));
+                return;
+            }
             if (field.Key == MasterDataCatalog.MobSpawnTimeOfDayFieldKey && field.Enum is { } times
                 && !times.Any(time => JsonNode.DeepEquals(time, current)))
             {

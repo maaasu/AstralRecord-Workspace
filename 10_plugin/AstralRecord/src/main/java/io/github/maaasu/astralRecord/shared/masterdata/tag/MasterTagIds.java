@@ -12,6 +12,42 @@ public final class MasterTagIds {
     private MasterTagIds() {
     }
 
+    /** アイテム用途タグです。 */
+    public static final class Item {
+        private Item() {
+        }
+
+        /** スキルジェム: スキルの習得に用いるジェムやその原石。 */
+        public static final String SKILL_GEM = "skill_gem";
+
+        /** オーブ: オーブとして使用するアイテム。 */
+        public static final String ORB = "orb";
+
+        /** エンチャント: 装備のエンチャント枠やその効果を操作する。 */
+        public static final String ENCHANT = "enchant";
+
+        /** 装備強化: 装備の強化レベル上昇や強化成功率の補助に使用する。 */
+        public static final String EQUIPMENT_ENHANCE = "equipment_enhance";
+
+        /** 修復: 装備の耐久値を回復する。 */
+        public static final String REPAIR = "repair";
+
+        /** 状態変化: 装備を次の状態ランクへ進める。 */
+        public static final String TRANSCENDENCE = "transcendence";
+
+        /** ルーン: 装備へのルーンの装着や取り外しに使用する。 */
+        public static final String RUNE = "rune";
+
+        /** シジル: スキルへのシジルの装着や取り外しに使用する。 */
+        public static final String SIGIL = "sigil";
+
+        /** ペット復活: 倒れたペットを復活させる。 */
+        public static final String PET_REVIVE = "pet_revive";
+
+        /** 聖典合成: ネクサスの聖典を合成する。 */
+        public static final String NEXUS_FUSION = "nexus_fusion";
+    }
+
     /** 装備種別タグです。 */
     public static final class Equipment {
         private Equipment() {
@@ -500,6 +536,16 @@ public final class MasterTagIds {
     }
 
     private static final Map<String, Definition> DEFINITIONS = Map.ofEntries(
+        Map.entry("skill_gem", new Definition("skill_gem", "スキルジェム", "スキルの習得に用いるジェムやその原石。", "ITEM", List.of("ITEM"))),
+        Map.entry("orb", new Definition("orb", "オーブ", "オーブとして使用するアイテム。", "ITEM", List.of("ITEM"))),
+        Map.entry("enchant", new Definition("enchant", "エンチャント", "装備のエンチャント枠やその効果を操作する。", "ITEM", List.of("ITEM"))),
+        Map.entry("equipment_enhance", new Definition("equipment_enhance", "装備強化", "装備の強化レベル上昇や強化成功率の補助に使用する。", "ITEM", List.of("ITEM"))),
+        Map.entry("repair", new Definition("repair", "修復", "装備の耐久値を回復する。", "ITEM", List.of("ITEM"))),
+        Map.entry("transcendence", new Definition("transcendence", "状態変化", "装備を次の状態ランクへ進める。", "ITEM", List.of("ITEM"))),
+        Map.entry("rune", new Definition("rune", "ルーン", "装備へのルーンの装着や取り外しに使用する。", "ITEM", List.of("ITEM"))),
+        Map.entry("sigil", new Definition("sigil", "シジル", "スキルへのシジルの装着や取り外しに使用する。", "ITEM", List.of("ITEM"))),
+        Map.entry("pet_revive", new Definition("pet_revive", "ペット復活", "倒れたペットを復活させる。", "ITEM", List.of("ITEM"))),
+        Map.entry("nexus_fusion", new Definition("nexus_fusion", "聖典合成", "ネクサスの聖典を合成する。", "ITEM", List.of("ITEM"))),
         Map.entry("AMULET", new Definition("AMULET", "アミュレット", "アミュレット用アクセサリ枠へ装着できる装備。", "EQUIPMENT", List.of("EQUIPMENT"))),
         Map.entry("TALISMAN", new Definition("TALISMAN", "タリスマン", "タリスマン用アクセサリ枠へ装着できる装備。", "EQUIPMENT", List.of("EQUIPMENT"))),
         Map.entry("CHARM", new Definition("CHARM", "チャーム", "チャーム用アクセサリ枠へ装着できる装備。", "EQUIPMENT", List.of("EQUIPMENT"))),

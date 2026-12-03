@@ -212,7 +212,7 @@ internal static class FilebaseTagAudit
     private static readonly IReadOnlyDictionary<string, string> DirectoryTargets =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["10.features.item"] = "EQUIPMENT",
+            ["10.features.item"] = "ITEM",
             ["20.features.class"] = "CLASS",
             ["30.features.skill"] = "SKILL",
             ["35.features.skilltree"] = "SKILLTREE_NODE",
@@ -273,6 +273,8 @@ internal static class FilebaseTagAudit
         IReadOnlyDictionary<string, TagDefinition> definitions,
         List<string> issues)
     {
+        // 装備種別・ルーン適合条件はアイテム共通の分類タグと異なる適用対象を持つ。
+        if (target == "ITEM" && field is "tag" or "targetTags") target = "EQUIPMENT";
         if (!definitions.TryGetValue(id, out var definition))
         {
             issues.Add($"{file}: {field} uses unknown tag '{id}'.");

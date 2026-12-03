@@ -4,6 +4,9 @@
 schemaVersion: 1
 id: 40a00009
 category: orb
+tags:
+  - orb
+  - repair
 name: "&6ヘパイストスのオーブ"
 icon: ANVIL
 rarity: RARE

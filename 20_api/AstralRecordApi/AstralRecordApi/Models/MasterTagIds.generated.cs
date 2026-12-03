@@ -11,6 +11,30 @@ namespace AstralRecordApi.Models;
 /// <summary>共有タグID定数。</summary>
 public static class MasterTagIds
 {
+    /// <summary>アイテム用途タグ。</summary>
+    public static class Item
+    {
+        /// <summary>スキルジェム。</summary>
+        public const string SKILL_GEM = "skill_gem";
+        /// <summary>オーブ。</summary>
+        public const string ORB = "orb";
+        /// <summary>エンチャント。</summary>
+        public const string ENCHANT = "enchant";
+        /// <summary>装備強化。</summary>
+        public const string EQUIPMENT_ENHANCE = "equipment_enhance";
+        /// <summary>修復。</summary>
+        public const string REPAIR = "repair";
+        /// <summary>状態変化。</summary>
+        public const string TRANSCENDENCE = "transcendence";
+        /// <summary>ルーン。</summary>
+        public const string RUNE = "rune";
+        /// <summary>シジル。</summary>
+        public const string SIGIL = "sigil";
+        /// <summary>ペット復活。</summary>
+        public const string PET_REVIVE = "pet_revive";
+        /// <summary>聖典合成。</summary>
+        public const string NEXUS_FUSION = "nexus_fusion";
+    }
     /// <summary>装備種別タグ。</summary>
     public static class Equipment
     {
@@ -346,6 +370,16 @@ public static class MasterTags
         new ReadOnlyDictionary<string, MasterTagDefinition>(
             new Dictionary<string, MasterTagDefinition>(StringComparer.Ordinal)
             {
+                ["skill_gem"] = new("skill_gem", "スキルジェム", "スキルの習得に用いるジェムやその原石。", "ITEM", ["ITEM"]),
+                ["orb"] = new("orb", "オーブ", "オーブとして使用するアイテム。", "ITEM", ["ITEM"]),
+                ["enchant"] = new("enchant", "エンチャント", "装備のエンチャント枠やその効果を操作する。", "ITEM", ["ITEM"]),
+                ["equipment_enhance"] = new("equipment_enhance", "装備強化", "装備の強化レベル上昇や強化成功率の補助に使用する。", "ITEM", ["ITEM"]),
+                ["repair"] = new("repair", "修復", "装備の耐久値を回復する。", "ITEM", ["ITEM"]),
+                ["transcendence"] = new("transcendence", "状態変化", "装備を次の状態ランクへ進める。", "ITEM", ["ITEM"]),
+                ["rune"] = new("rune", "ルーン", "装備へのルーンの装着や取り外しに使用する。", "ITEM", ["ITEM"]),
+                ["sigil"] = new("sigil", "シジル", "スキルへのシジルの装着や取り外しに使用する。", "ITEM", ["ITEM"]),
+                ["pet_revive"] = new("pet_revive", "ペット復活", "倒れたペットを復活させる。", "ITEM", ["ITEM"]),
+                ["nexus_fusion"] = new("nexus_fusion", "聖典合成", "ネクサスの聖典を合成する。", "ITEM", ["ITEM"]),
                 ["AMULET"] = new("AMULET", "アミュレット", "アミュレット用アクセサリ枠へ装着できる装備。", "EQUIPMENT", ["EQUIPMENT"]),
                 ["TALISMAN"] = new("TALISMAN", "タリスマン", "タリスマン用アクセサリ枠へ装着できる装備。", "EQUIPMENT", ["EQUIPMENT"]),
                 ["CHARM"] = new("CHARM", "チャーム", "チャーム用アクセサリ枠へ装着できる装備。", "EQUIPMENT", ["EQUIPMENT"]),

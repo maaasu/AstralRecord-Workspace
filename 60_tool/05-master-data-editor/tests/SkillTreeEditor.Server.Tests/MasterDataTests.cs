@@ -825,6 +825,39 @@ public sealed class MasterDataTests : IDisposable
     }
 
     [Fact]
+    public async Task ItemTagLabelsUseTheCommonSchemaAndRoundTripThroughTheEditor()
+    {
+        Write("10.features.item/docs.item.YAMLスキーマ定義.md",
+            "# ITEM\n| キー | 型 | 必須 | 説明 |\n|:--|:--|:--|:--|\n| `tags` | List<String> | × | アイテムの表示タグ |\n");
+        Write("76.shared.tag/v1.tags.yml", """
+            schemaVersion: 1
+            categories: [{ id: GROUP }]
+            targets: [{ id: ITEM }, { id: EQUIPMENT }]
+            tags:
+              - { id: orb, displayName: オーブ, description: オーブ。, category: GROUP, appliesTo: [ITEM] }
+              - { id: repair, displayName: 修復, description: 耐久値を回復。, category: GROUP, appliesTo: [ITEM] }
+              - { id: SWORD, displayName: 剣, description: 武器。, category: GROUP, appliesTo: [EQUIPMENT] }
+            """);
+        const string path = "10.features.item/40.orb/v1.40a00001.example.yml";
+        const string raw = "schemaVersion: 1\nid: 40a00001\ncategory: orb\nname: 試験球\n";
+        Write(path, raw);
+        var category = await _catalog.GetAsync("10.features.item/40.orb", CancellationToken.None);
+        var field = Assert.Single(category.Fields, candidate => candidate.Path == "/tags");
+        Assert.False(field.Required);
+        Assert.Equal("tag", field.Reference);
+        var itemTag = Assert.Single(category.Fields, candidate => candidate.Path == "/tags/*");
+        Assert.Equal(["orb", "repair"], itemTag.Enum!.Select(value => value!.GetValue<string>()).ToArray());
+        Assert.Equal("List<String>", field.Type);
+        Assert.True((await _validation.ValidateAsync(path, raw, CancellationToken.None)).IsValid);
+
+        var original = await _service.ReadAsync(path, CancellationToken.None);
+        var saved = await _service.SaveAsync(new(path, raw + "tags: [orb, repair]\n", original.Revision), CancellationToken.None);
+        Assert.Equal("repair", saved.Content!["tags"]![1]!.GetValue<string>());
+        var invalid = await _validation.ValidateAsync(path, raw + "tags: [SWORD]\n", CancellationToken.None);
+        Assert.Contains(invalid.Issues, issue => issue.Path == "/tags/0" && issue.Code == "ITEM_TAG");
+    }
+
+    [Fact]
     public async Task OrbGoldAndIconGlintFieldsUseDocumentedBooleanTypesAndEffectRestriction()
     {
         Write("10.features.item/docs.item.YAMLスキーマ定義.md", "# ITEM\n| キー | 型 | 必須 | デフォルト | 説明 |\n|:--|:--|:--|:--|:--|\n| `iconGlint` | Boolean | × | false | アイコンだけを光らせる |\n");

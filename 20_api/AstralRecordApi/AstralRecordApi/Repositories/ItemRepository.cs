@@ -70,7 +70,7 @@ public class ItemRepository(MasterDataDbContext dbContext, MasterDataCache? cach
             if (!entry.Deleted)
             {
                 active.Add(detail);
-                summaries.Add(new() { Id = entry.Id, Category = entry.Category, Name = name });
+                summaries.Add(new() { Id = entry.Id, Category = entry.Category, Name = name, Tags = detail.Tags });
             }
         }
         return new(active, summaries, byId);

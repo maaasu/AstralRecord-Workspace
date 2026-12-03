@@ -4,6 +4,8 @@
 schemaVersion: 1
 id: 10a00053
 category: material
+tags:
+  - skill_gem
 name: "&eスキルジェムの原石(神級)"
 icon: BUBBLE_CORAL_BLOCK
 customModelData: 230053

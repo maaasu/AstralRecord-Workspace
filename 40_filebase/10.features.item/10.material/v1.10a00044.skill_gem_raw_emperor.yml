@@ -4,6 +4,8 @@
 schemaVersion: 1
 id: 10a00044
 category: material
+tags:
+  - skill_gem
 name: "&cスキルジェムの原石(帝級)"
 icon: FIRE_CORAL_BLOCK
 customModelData: 230044
