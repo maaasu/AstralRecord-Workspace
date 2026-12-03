@@ -50,6 +50,7 @@ import java.util.stream.Collectors;
 public class WorldService {
     private static final String DEFAULT_BOSS_FIELD_DISPLAY_NAME = "ボスフィールド";
     private static final String TEMP_WORLD_DISPLAY_PREFIX = "[temp]";
+    private static final Path PLUGIN_WORLDS_PATH = Path.of("plugins", "AstralRecord", "worlds");
 
     private static final long TELEPORT_PREPARE_DELAY_TICKS = 2L;
     private static final long TELEPORT_RESUME_DELAY_TICKS = 10L;
@@ -63,6 +64,7 @@ public class WorldService {
     private final Supplier<File> worldContainerSupplier;
     private final Supplier<Collection<org.bukkit.World>> bukkitWorldsSupplier;
     private final Supplier<File> tempWorldRootSupplier;
+    private final @Nullable Path pluginWorldsRoot;
     private volatile Map<String, WorldMasterData> loadedWorlds = Map.of();
     private final Map<String, org.bukkit.World> resolvedBukkitWorldsById = new LinkedHashMap<>();
     private final Map<String, Location> loadedSpawnLocationsById = new LinkedHashMap<>();
@@ -82,7 +84,8 @@ public class WorldService {
      * @param repository WorldMasterData リポジトリ
      */
     public WorldService(@NotNull WorldRepository repository) {
-        this(repository, Bukkit::getWorldContainer, Bukkit::getWorlds, WorldService::defaultTempWorldRoot);
+        this(repository, Bukkit::getWorldContainer, Bukkit::getWorlds, WorldService::defaultTempWorldRoot,
+                defaultPluginDataFolder());
     }
 
     WorldService(
@@ -106,10 +109,30 @@ public class WorldService {
             @NotNull Supplier<Collection<org.bukkit.World>> bukkitWorldsSupplier,
             @NotNull Supplier<File> tempWorldRootSupplier
     ) {
+        this(repository, worldContainerSupplier, bukkitWorldsSupplier, tempWorldRootSupplier, null);
+    }
+
+    /**
+     * Bukkit のワールドコンテナと、プラグインに配置された地形を別々の保存先から解決します。
+     * @param repository ワールドマスターの取得元
+     * @param worldContainerSupplier Bukkit のワールドコンテナ
+     * @param bukkitWorldsSupplier 読み込み済みワールドの取得元
+     * @param tempWorldRootSupplier 一時ワールドの格納先
+     * @param pluginDataFolder プラグインのデータディレクトリ。省略時は従来の探索先を使います。
+     */
+    WorldService(
+            @NotNull WorldRepository repository,
+            @NotNull Supplier<File> worldContainerSupplier,
+            @NotNull Supplier<Collection<org.bukkit.World>> bukkitWorldsSupplier,
+            @NotNull Supplier<File> tempWorldRootSupplier,
+            @Nullable File pluginDataFolder
+    ) {
         this.repository = repository;
         this.worldContainerSupplier = worldContainerSupplier;
         this.bukkitWorldsSupplier = bukkitWorldsSupplier;
         this.tempWorldRootSupplier = tempWorldRootSupplier;
+        this.pluginWorldsRoot = pluginDataFolder == null ? null
+                : pluginDataFolder.toPath().toAbsolutePath().normalize().resolve("worlds");
     }
 
     /**
@@ -1278,6 +1301,12 @@ public class WorldService {
             return List.copyOf(candidates);
         }
 
+        Path logical = folder.toPath().normalize();
+        if (pluginWorldsRoot != null && logical.startsWith(PLUGIN_WORLDS_PATH)
+                && !logical.equals(PLUGIN_WORLDS_PATH)) {
+            // WorldCreator の論理名を保ち、プラグインの実データフォルダで登録ワールドを照合する。
+            candidates.add(pluginWorldsRoot.resolve(PLUGIN_WORLDS_PATH.relativize(logical)).toFile());
+        }
         for (File searchRoot : worldSearchRoots()) {
             candidates.add(new File(searchRoot, worldName));
         }
@@ -1437,11 +1466,15 @@ public class WorldService {
 
     @Nullable
     private static File defaultTempWorldRoot() {
+        File dataFolder = defaultPluginDataFolder();
+        return dataFolder == null ? null : new File(dataFolder, "worlds/system/_temp");
+    }
+
+    /** @return 稼働中のプラグインのデータディレクトリ。初期化前は {@code null} */
+    @Nullable
+    private static File defaultPluginDataFolder() {
         AstralRecord plugin = AstralRecord.getInstance();
-        if (plugin == null || plugin.getDataFolder() == null) {
-            return null;
-        }
-        return new File(plugin.getDataFolder(), "worlds/system/_temp");
+        return plugin == null ? null : plugin.getDataFolder();
     }
 
     /**

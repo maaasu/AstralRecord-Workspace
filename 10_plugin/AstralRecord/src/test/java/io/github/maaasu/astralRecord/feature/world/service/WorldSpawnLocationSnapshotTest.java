@@ -5,12 +5,19 @@ import io.github.maaasu.astralRecord.feature.world.model.WorldSpawnLocation;
 import io.github.maaasu.astralRecord.feature.world.model.WorldType;
 import io.github.maaasu.astralRecord.feature.world.repository.WorldRepository;
 import io.github.maaasu.astralRecord.infrastructure.logging.Logger;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.WorldCreator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,11 +27,54 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class WorldSpawnLocationSnapshotTest {
+    @Test
+    void autoloadUsesTheConfiguredLogicalNameForWorldsInTheActualDataFolder(@TempDir Path root) throws IOException {
+        String logical = "plugins/AstralRecord/worlds/hub/skill_tree";
+        Path actualData = root.resolve("paper-data");
+        Path folder = Files.createDirectories(actualData.resolve("worlds/hub/skill_tree"));
+        Files.writeString(folder.resolve("level.dat"), "world");
+        var service = new WorldService(mock(WorldRepository.class), () -> root.resolve("container").toFile(),
+                List::of, () -> null, actualData.toFile());
+        var world = data("skill_tree", logical, 2.5, true);
+        var requestedNames = new ArrayList<String>();
+        try (var bukkit = mockStatic(Bukkit.class); var logger = mockStatic(Logger.class);
+             var creators = mockConstruction(WorldCreator.class,
+                     (creator, context) -> requestedNames.add((String) context.arguments().getFirst()))) {
+            service.activateDefinitionSnapshot(new WorldService.DefinitionSnapshot(List.of(world), Map.of(world.id(), world)));
+            bukkit.verify(() -> Bukkit.createWorld(creators.constructed().getFirst()));
+        }
+        assertEquals(List.of(logical), requestedNames);
+    }
+
+    @Test
+    void matchesTheFullDataPathAndRejectsAnUnrelatedWorldWithTheSameLeaf(@TempDir Path root) {
+        Path actualData = root.resolve("paper-data");
+        Path actualWorld = actualData.resolve("worlds/hub/skill_tree");
+        World world = mock(World.class);
+        UUID id = UUID.randomUUID();
+        when(world.getUID()).thenReturn(id);
+        when(world.getWorldFolder()).thenReturn(actualWorld.toFile());
+        when(world.getName()).thenReturn("skill_tree");
+        var service = new WorldService(mock(WorldRepository.class), () -> root.resolve("container").toFile(),
+                () -> List.of(world), () -> null, actualData.toFile());
+        var definition = data("tree", "plugins/AstralRecord/worlds/hub/skill_tree", 2.5);
+        try (var bukkit = mockStatic(Bukkit.class); var logger = mockStatic(Logger.class)) {
+            bukkit.when(() -> Bukkit.getWorld(id)).thenReturn(world);
+            bukkit.when(() -> Bukkit.getWorld("skill_tree")).thenReturn(world);
+            assertSame(world, service.resolveLoadedWorld(definition));
+            assertSame(world, service.resolveLoadedWorld(definition));
+            assertSame(world, service.resolveLoadedWorld(data("absolute", actualWorld.toString(), 2.5)));
+            assertNull(service.resolveLoadedWorld(data("other", "plugins/Other/worlds/hub/skill_tree", 2.5)));
+            assertNull(service.resolveLoadedWorld(data("other", "plugins/AstralRecord/worlds/base/skill_tree", 2.5)));
+        }
+    }
+
     /**
      * 非同期用スポーン地点は独立したコピーとして取得でき、Bukkitのワールド状態に触れない。
      */
@@ -105,7 +155,11 @@ class WorldSpawnLocationSnapshotTest {
     }
 
     private static WorldMasterData data(String id, String path, double x) {
-        return new WorldMasterData(1, id, "Base", WorldType.BASE, path, "", false, false,
+        return data(id, path, x, false);
+    }
+
+    private static WorldMasterData data(String id, String path, double x, boolean autoLoad) {
+        return new WorldMasterData(1, id, "Base", WorldType.BASE, path, "", autoLoad, false,
                 0, false, false, false, false, new WorldSpawnLocation(x, 72, -4.5, 0, 0), "",
                 null, null, null, null);
     }
