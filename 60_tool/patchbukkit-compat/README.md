@@ -25,3 +25,25 @@ Java 部分を上流の `gradlew.bat --no-daemon :patchbukkit:jar` で作成し�
 同じ `CARGO_TARGET_DIR` でこのスクリプトを並行実行すると、先行ビルドの Cargo 実行・成果物のコピー・ハッシュ記録が終わるまで後続ビルドが待機します。
 
 `output` には `patchbukkit-X64-Windows.dll` と組み込んだ `patchbukkit.jar`、上流コミット・パッチと両成果物の SHA-256 を記録した `build.json` が出力されます。配布時はこのハッシュを使って展開先と照合できます。
+
+## Pumpkin に組み込んだ EXE を作る
+
+`Build-PumpkinBuiltin.ps1` は Pumpkin の `0.2.2+26.3-26.60` タグ（`eda69440e6369c5f8a05c3f69fc809c40dab93a6`）と上記の PatchBukkit を別々に確認します。新しい作業先の `source` にホスト、`source/compat/PatchBukkit` に互換層を置きます。[Pumpkin の対象リリース](https://github.com/Pumpkin-MC/Pumpkin/releases/tag/0.2.2%2B26.3-26.60)
+
+```powershell
+./60_tool/patchbukkit-compat/Build-PumpkinBuiltin.ps1 `
+    -BuildDirectory C:\build\ar-pumpkin-001 `
+    -JavaHome 'C:\Program Files\AstralRecordControl\Java\jdk-25.0.4.1+1'
+```
+
+| パッチの置き場 | 対象 |
+|---|---|
+| `builtin/pumpkin` | ホストの組込みローダー・feature とワークスペースの `Cargo.lock` |
+| `patches` | DLL 版と共通の PatchBukkit 修正 |
+| `builtin/patchbukkit` | 共通修正後の互換層を、ホストのローカル Rust クレートに接続する差分 |
+
+各置き場の番号順に適用します。別の確定済みセットを比較するときは、順に `-HostPatchDirectory`、`-PatchDirectory`、`-BridgeWorkspacePatchDirectory` で指定できます。ローカルの上流 Git チェックアウトはホストを `-HostCheckout`、互換層を `-UpstreamCheckout` で指定します。`-PrepareOnly` は両ソースと適用したパッチのコピーを残します。
+
+通常ビルドでは `cargo metadata --locked` で `pumpkin-world` を含む各 Pumpkin クレートがホストの同じソースを参照していることを照合します。Java JAR の生成後に、ワークスペースのロックファイルと `-p pumpkin --bin pumpkin --features builtin-patchbukkit` でコンパイルします。Windows x64-v3 の release プロファイルは LTO 無効、codegen-units 16、debug 1、strip none です。
+
+`output` に `pumpkin-X64-Windows.exe`、空の `plugins/patchbukkit.builtin`、組み込まれた `patchbukkit.jar` が生成されます。`build.json` には両方の上流コミット、3種類のパッチ、ホストの `Cargo.lock`、EXE・JAR・マーカーの SHA-256 を記録します。組込み版の検証・配置時はこの EXE とマーカーを組み合わせ、サーバーの `plugins` から外付け PatchBukkit DLL を退避します。
