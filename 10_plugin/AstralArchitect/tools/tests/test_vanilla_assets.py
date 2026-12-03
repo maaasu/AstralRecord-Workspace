@@ -50,6 +50,16 @@ class VanillaAssetTests(unittest.TestCase):
         with self.assertRaisesRegex(TicketError, r"1\.21\.11"):
             VanillaAssets(self.path)
 
+    def test_26_3_assets_report_their_version_and_keep_legacy_tickets_separate(self) -> None:
+        with ZipFile(self.path, "w") as jar:
+            jar.writestr("version.json", '{"id":"26.3"}')
+            _asset(jar, "textures/block/poplar_planks.png", _png((150, 130, 80)))
+        assets = VanillaAssets(self.path, "26.3")
+        self.addCleanup(assets.close)
+        self.assertEqual("26.3", assets.version)
+        with self.assertRaisesRegex(TicketError, r"1\.21\.11"):
+            VanillaAssets(self.path, "1.21.11")
+
     def test_inheritance_multipart_rotation_and_stable_texture_selection(self) -> None:
         part_png = _png((200, 100, 10))
         with ZipFile(self.path, "w") as jar:

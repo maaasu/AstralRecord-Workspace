@@ -1,7 +1,7 @@
 name: AstralArchitect
 version: ${project.version}
 main: io.github.maaasu.astralarchitect.AstralArchitectPlugin
-api-version: '1.21'
+api-version: '26.3'
 authors: [ "AstralRecord" ]
 description: CodexとFastAsyncWorldEditを接続する局所建築チケットプラグイン
 depend: [ FastAsyncWorldEdit ]

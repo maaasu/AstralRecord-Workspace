@@ -98,7 +98,7 @@ def _parser() -> JsonArgumentParser:
 
     live = command("live", "start a local browser viewer for an editable draft")
     live.add_argument("--session", required=True, help="absolute path for a new session JSON file")
-    live.add_argument("--minecraft-jar", help="absolute path to the Minecraft Java 1.21.11 client JAR")
+    live.add_argument("--minecraft-jar", help="absolute path to the Minecraft Java client JAR matching the ticket")
 
     live_ops = command("live-ops", "submit one operation batch to a running live viewer")
     live_ops.add_argument("--session", required=True, help="absolute path to the live session file")
@@ -568,11 +568,11 @@ def _write_new_file(output: Path, data: bytes, mode: int = 0o666) -> None:
         raise
 
 
-def _minecraft_client_jar(explicit: str | None) -> Path | None:
+def _minecraft_client_jar(explicit: str | None, versions: tuple[str, ...]) -> Path | None:
     if explicit is not None:
         jar = Path(explicit)
         if not jar.is_absolute() or ".." in jar.parts or jar.suffix.casefold() != ".jar" or not jar.is_file():
-            raise TicketError("--minecraft-jar must be an absolute path to a Minecraft Java 1.21.11 client JAR")
+            raise TicketError("--minecraft-jar must be an absolute path to a Minecraft Java client JAR")
         reject_reparse_chain(jar, "Minecraft client JAR path")
         return jar
 
@@ -581,26 +581,30 @@ def _minecraft_client_jar(explicit: str | None) -> Path | None:
         minecraft = Path(os.environ["APPDATA"]) / ".minecraft"
     elif sys.platform == "darwin":
         minecraft = Path.home() / "Library" / "Application Support" / "minecraft"
-    locations = [minecraft / "versions" / "1.21.11" / "1.21.11.jar"]
-    if os.environ.get("LOCALAPPDATA"):
-        locations.append(Path(os.environ["LOCALAPPDATA"]) / "AstralArchitect" / "minecraft" / "1.21.11.jar")
-    for jar in locations:
-        if jar.is_file():
-            reject_reparse_chain(jar, "Minecraft client JAR path")
-            return jar
+    for version in versions:
+        locations = [minecraft / "versions" / version / f"{version}.jar"]
+        if os.environ.get("LOCALAPPDATA"):
+            locations.append(Path(os.environ["LOCALAPPDATA"]) / "AstralArchitect" / "minecraft" / f"{version}.jar")
+        for jar in locations:
+            if jar.is_file():
+                reject_reparse_chain(jar, "Minecraft client JAR path")
+                return jar
     return None
 
 
 def _serve_live(args: argparse.Namespace) -> None:
+    from .vanilla_assets import SUPPORTED_VERSIONS, VanillaAssets
+
     ticket = load_ticket(args.ticket)
     _output_path(args.session, ticket.directory, ".json", "--session")
-    jar = _minecraft_client_jar(args.minecraft_jar)
+    recorded_version = ticket.metadata.get("minecraftVersion")
+    ticket_version = recorded_version if recorded_version in SUPPORTED_VERSIONS else None
+    versions = (ticket_version,) if ticket_version else SUPPORTED_VERSIONS
+    jar = _minecraft_client_jar(args.minecraft_jar, versions)
     with ExitStack() as stack:
         assets = None
         if jar is not None:
-            from .vanilla_assets import VanillaAssets
-
-            assets = VanillaAssets(jar)
+            assets = VanillaAssets(jar, ticket_version)
             stack.callback(assets.close)
         server = stack.enter_context(LiveServer(ticket, assets))
         session = _output_path(args.session, ticket.directory, ".json", "--session")

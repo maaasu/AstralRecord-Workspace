@@ -4,10 +4,10 @@ AstralArchitectは、FastAsyncWorldEditで選択した局所的な範囲をチ�
 
 ## 対象環境
 
-- Minecraft Java Edition 1.21.11
-- Java 21
-- Paper/Purpur 1.21.11
-- FastAsyncWorldEdit-Paper 2.15.2（必須）
+- Minecraft Java Edition 26.3
+- Java 25
+- Paper 26.3（ビルド 205。Dev は PumpkinMC と PatchBukkit を使用）
+- FastAsyncWorldEdit-Paper 2.16.3（必須）
 - Python 3.10以上（Codex用CLI）
 - Codex workspace skill `$astralarchitect-builder`
 
@@ -122,7 +122,7 @@ python scripts/invoke_ticket_cli.py --ticket <チケットの絶対パス> -- pr
 
 屋根の上縁を作るブロックを調べるときは、カメラ・解像度・段階を揃え、上縁から屋根側に 1 ピクセル入った数点を照会します。意匠の採否は固定視点の全体画像で判断します。
 
-作業中の変更を見る場合は `live` を起動してローカル URL を開き、AI が `live-ops` で送った操作を3D画面で確認できます。カメラを操作している間も作業結果が反映されます。Java 1.21.11 のクライアント JAR を指定すると、草・葉・柵を含むブロックをゲームのモデルとテクスチャで表示できます。詳しくは[ライブ3Dビューアーの手順](../../.codex/skills/astralarchitect-builder/references/ticket-contract.md#ライブ3dビューアー)を参照してください。
+作業中の変更を見る場合は `live` を起動してローカル URL を開き、AI が `live-ops` で送った操作を3D画面で確認できます。カメラを操作している間も作業結果が反映されます。チケットと同じ版（Java 26.3 または 1.21.11）のクライアント JAR を指定すると、草・葉・柵を含むブロックをゲームのモデルとテクスチャで表示できます。詳しくは[ライブ3Dビューアーの手順](../../.codex/skills/astralarchitect-builder/references/ticket-contract.md#ライブ3dビューアー)を参照してください。
 
 新築・全体改修では AI が部品を持つ JSON 設計書を作成し、全体の粗モデルを撮影してから、柱列・窓・塔を反復・鏡映して仕上げます。画像と水平断面を見て設計書を修正し、採用した仕上げを候補に反映します。局所編集には従来の `set`、`fill`、`line`、`replace` も使えます。[設計と撮影の手順](../../.codex/skills/astralarchitect-builder/references/blueprint.md)
 

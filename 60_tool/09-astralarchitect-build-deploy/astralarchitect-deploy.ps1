@@ -160,6 +160,9 @@ if (-not (Test-Path -LiteralPath $projectDirectory -PathType Container)) {
 if (-not (Test-Path -LiteralPath (Join-Path $projectDirectory 'pom.xml') -PathType Leaf)) {
     throw "AstralArchitect pom.xml does not exist under: $projectDirectory"
 }
+$descriptor = Join-Path $projectDirectory 'src/main/resources/plugin.yml'
+$requiredVersion = Get-BukkitMinimumVersion (Get-Content -Raw -Encoding UTF8 -LiteralPath $descriptor)
+if (!$requiredVersion) { throw 'AstralArchitect の plugin.yml に api-version が必要です。' }
 if (Test-Path -LiteralPath $distDirectory -PathType Leaf) {
     throw "AstralArchitect output directory points to a file: $distDirectory"
 }
@@ -200,6 +203,8 @@ if (-not $BuildOnly) {
     }
 
     $resolvedPluginsDirectory = Resolve-PluginsDirectory -Path $PluginsDirectory
+    $serverRoot = Get-BukkitServerRoot $resolvedPluginsDirectory
+    Assert-BukkitTargetVersion $requiredVersion $serverRoot $resolvedPluginsDirectory
     $destinationJar = Join-Path $resolvedPluginsDirectory 'AstralArchitect.jar'
     $jarStaging = Join-Path $resolvedPluginsDirectory 'AstralArchitect.jar.new'
     $jarBackup = Join-Path $resolvedPluginsDirectory 'AstralArchitect.jar.old'
@@ -263,6 +268,8 @@ try {
         throw "Expected exactly one AstralArchitect JAR in $distDirectory, found $($jars.Count)."
     }
     Assert-ReadableRegularFile -Path $jars[0].FullName -Label 'Built JAR'
+    $builtVersion = Get-BukkitJarMinimumVersion $jars[0].FullName
+    if ($builtVersion -ne $requiredVersion) { throw 'AstralArchitect のビルド済み JAR と plugin.yml の api-version が一致しません。' }
 
     Write-Host "Built: $($jars[0].FullName)"
     if ($BuildOnly) {
@@ -271,6 +278,7 @@ try {
     else {
         # Re-check every live path after the potentially long build and before
         # changing the server directory.
+        Assert-BukkitTargetVersion $builtVersion $serverRoot $resolvedPluginsDirectory
         Assert-RegularFileOrMissing -Path $destinationJar -Label 'Deployed JAR'
         Assert-RegularFileOrMissing -Path $jarStaging -Label 'Staged JAR'
         Assert-RegularFileOrMissing -Path $jarBackup -Label 'Backup JAR'

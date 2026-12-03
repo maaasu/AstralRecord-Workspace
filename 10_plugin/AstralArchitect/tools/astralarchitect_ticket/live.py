@@ -57,7 +57,7 @@ class LiveDraft:
             raise TicketError(f"live viewer supports at most {MAX_TICKET_VOLUME} ticket cells")
         self.ticket = ticket
         self.assets = assets
-        self.minecraft_version = "1.21.11" if assets is not None else None
+        self.minecraft_version = assets.version if assets is not None else None
         self.condition = Condition()
         self.closing = False
         self.initial = ticket.candidate.states()
