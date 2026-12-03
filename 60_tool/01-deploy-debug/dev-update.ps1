@@ -73,6 +73,13 @@ try {
     if ($ServerAlreadyRunning -and !$workflow.seedMasterData) { throw 'A running Dev requires devWorkflow.seedMasterData=true so its automatic master reload can be confirmed.' }
     if ($PluginOnly -and !$config.plugin.enabled) { throw 'PluginOnly requires plugin.enabled=true.' }
     if ($mode -eq 'Full' -and !$config.plugin.enabled -and !$config.fileDatabase.enabled -and !$config.api.enabled -and !$config.web.enabled) { throw 'No enabled deployment component.' }
+    $pluginServerRoot = Get-BukkitServerRoot $config.plugin.deployPath
+    $requiredVersion = $null
+    if ($config.plugin.enabled -and !$MasterDataOnly -and $config.plugin['projectPath']) {
+        $descriptor = Join-Path $config.plugin.projectPath 'src/main/resources/plugin.yml'
+        $requiredVersion = Get-BukkitMinimumVersion (Get-Content -Raw -Encoding UTF8 -LiteralPath $descriptor)
+        Assert-BukkitTargetVersion $requiredVersion $pluginServerRoot $config.plugin.deployPath
+    }
     if (!$Plan) {
         # The three output roots still share one Dev deployment boundary.
         $lockPath=Get-MaintenanceAbsolutePath (Join-Path $PSScriptRoot 'dev-workflow.lock')
@@ -81,7 +88,7 @@ try {
     $workflow['runRoot']=Resolve-DevRunRoot -ToolRoot (Split-Path -Parent $PSScriptRoot) -ConfigPath $ConfigPath -ConfiguredRunRoot $workflow['runRoot'] -Mode $mode
     # A pure JAR deployment does not reseed unchanged master data.
     if ($PluginOnly -or !$config.fileDatabase.enabled) { $workflow.seedMasterData=$false }
-    $roots=@([IO.Path]::GetDirectoryName((Get-MaintenanceAbsolutePath $config.plugin.deployPath)))
+    $roots=@($pluginServerRoot)
     foreach ($name in @('api','web','fileDatabase')) {
         if ($config[$name].enabled) { $roots+=Get-MaintenanceAbsolutePath $config[$name].deployPath }
     }
@@ -91,6 +98,8 @@ try {
         Write-Host "Dev update mode: $mode"
         Write-Host "Run records root: $($workflow.runRoot)"
         if ($config.plugin.enabled -and !$MasterDataOnly) {
+            Write-Host "Plugin deployment: $($config.plugin.deployPath)"
+            if ($requiredVersion) { Write-Host "Plugin API: $requiredVersion" }
             Write-Host "Plugin tests: $($testSelection.Mode); build: clean package"
             if ($testSelection.Tests) { Write-Host "Selected tests: $($testSelection.Tests)" }
         }

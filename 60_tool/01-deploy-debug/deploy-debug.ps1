@@ -1425,19 +1425,20 @@ function Deploy-FolderArtifact {
     Invoke-RobocopyMirror -Source $Component.sourcePath -Destination $Component.deployPath -ExcludeDirectories $excludeDirectories -ExcludeFiles $excludeFiles
 }
 
-function Deploy-PluginArtifact {
-    param($Component)
-
+function Get-DevPluginArtifact($Component) {
     Assert-PathExists -Label "Plugin build output" -Path $Component.buildOutputPath
-    Assert-PathExists -Label "Plugin deploy path" -Path $Component.deployPath
-
     $artifact = Get-ChildItem -LiteralPath $Component.buildOutputPath -Filter $Component.artifactPattern -File |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
-
     if ($null -eq $artifact) {
         throw "Plugin artifact not found in $($Component.buildOutputPath) with pattern $($Component.artifactPattern)."
     }
+    return $artifact
+}
+
+function Deploy-PluginArtifact {
+    param($Component, [IO.FileInfo]$Artifact)
+    Assert-PathExists -Label "Plugin deploy path" -Path $Component.deployPath
 
     $destinationFileName = if ([string]::IsNullOrWhiteSpace($Component.deployFileName)) {
         $artifact.Name
@@ -1458,15 +1459,20 @@ function Deploy-PluginArtifact {
         Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
         Select-Object -Unique
 
-    foreach ($pattern in $cleanupPatterns) {
-        Get-ChildItem -LiteralPath $Component.deployPath -Filter $pattern -File -ErrorAction SilentlyContinue |
-            Remove-Item -Force
-    }
-
-    $destination = Join-Path $Component.deployPath $destinationFileName
+    $destination = Resolve-MaintenanceChild (Get-MaintenanceAbsolutePath $Component.deployPath) $destinationFileName
+    $staged = Join-Path $Component.deployPath ('.astral-' + [Guid]::NewGuid().ToString('N') + '.tmp')
 
     Write-Step "Copying plugin artifact to $destination"
-    Copy-Item -LiteralPath $artifact.FullName -Destination $destination -Force
+    try {
+        [IO.File]::Copy($artifact.FullName, $staged)
+        [IO.File]::Move($staged, $destination, $true)
+    } finally {
+        if (Test-Path -LiteralPath $staged -PathType Leaf) { Remove-Item -LiteralPath $staged -Force }
+    }
+    foreach ($pattern in $cleanupPatterns) {
+        Get-ChildItem -LiteralPath $Component.deployPath -Filter $pattern -File -ErrorAction SilentlyContinue |
+            Where-Object FullName -ine $destination | Remove-Item -Force
+    }
 
     $paperRemappedPath = Join-Path $Component.deployPath ".paper-remapped"
     if (-not (Test-Path -LiteralPath $paperRemappedPath)) {
@@ -1599,6 +1605,7 @@ $script:iisResetCommand = Resolve-IisResetCommand -IisConfig $config.iis
 
 $iisStopped = $false
 $progressLock=$null
+$pluginServerLock=$null
 $progressStage='Build'
 $script:devBuildIsolated=if ($WorkflowRunDirectory) { Test-DevBuildIsolation $config } else { $false }
 
@@ -1631,7 +1638,17 @@ try {
     }
 
     if ($config.plugin.enabled) {
+        . (Join-Path $PSScriptRoot '../16-maintenance/Distribution.ps1')
+        $pluginRoot = Get-BukkitServerRoot $config.plugin.deployPath
+        $pluginServerLock = Enter-MaintenanceServerLock $pluginRoot
+        $descriptor = Join-Path $config.plugin.projectPath 'src/main/resources/plugin.yml'
+        $projectVersion = Get-BukkitMinimumVersion (Get-Content -Raw -Encoding UTF8 -LiteralPath $descriptor)
+        Assert-BukkitTargetVersion $projectVersion $pluginRoot $config.plugin.deployPath
         $pluginBuildComponent = Build-Plugin -Component $config.plugin -TestSelection $testSelection
+        $pluginArtifact = Get-DevPluginArtifact $pluginBuildComponent
+        $builtVersion = Get-BukkitJarMinimumVersion $pluginArtifact.FullName
+        if ($builtVersion -ne $projectVersion) { throw 'ビルドした JAR の api-version がソースの plugin.yml と一致しません。' }
+        Assert-BukkitTargetVersion $builtVersion $pluginRoot $config.plugin.deployPath
     }
 
     if ($config.api.enabled) {
@@ -1656,7 +1673,7 @@ try {
     }
 
     if ($config.plugin.enabled) {
-        Deploy-PluginArtifact -Component $pluginBuildComponent
+        Deploy-PluginArtifact -Component $pluginBuildComponent -Artifact $pluginArtifact
         Cleanup-PluginWorkspace -Component $pluginBuildComponent
     }
 
@@ -1684,5 +1701,6 @@ finally {
 Write-DevDeploymentProgress 'Completed' 'Completed'
 Write-Step "Deployment completed successfully"
 } finally {
+    if ($pluginServerLock) { $pluginServerLock.Dispose() }
     if ($progressLock) { $progressLock.Dispose() }
 }

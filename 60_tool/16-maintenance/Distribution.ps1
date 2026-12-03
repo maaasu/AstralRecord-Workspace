@@ -47,6 +47,92 @@ function Resolve-MaintenanceChild([string]$Root, [string]$Relative) {
     return $full
 }
 
+function Enter-MaintenanceServerLock([string]$Root) {
+    if (!(Test-Path -LiteralPath $Root -PathType Container)) { throw "Missing server root: $Root" }
+    $lockPath = Resolve-MaintenanceChild $Root '.astral-maintenance/distribution.lock'
+    New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($lockPath)) -Force | Out-Null
+    return [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+}
+
+function Get-BukkitServerRoot([string]$PluginDirectory) {
+    $path = Get-MaintenanceAbsolutePath $PluginDirectory
+    $nested = [IO.Path]::DirectorySeparatorChar + [IO.Path]::Combine('plugins','data','patchbukkit','patchbukkit-plugins')
+    if ($path.EndsWith($nested, [StringComparison]::OrdinalIgnoreCase)) {
+        return Get-MaintenanceAbsolutePath $path.Substring(0, $path.Length - $nested.Length)
+    }
+    if ($path -match '[\\/]plugins[\\/]data[\\/]patchbukkit(?:[\\/]|$)') {
+        throw "PatchBukkit の JAR 配布先には patchbukkit-plugins を指定してください: $path"
+    }
+    return [IO.Path]::GetDirectoryName($path)
+}
+
+function Get-BukkitArtifactPath([string]$Root, [string]$Relative) {
+    $Root = [IO.Path]::GetFullPath($Root)
+    if ($Relative.StartsWith('plugins/', [StringComparison]::OrdinalIgnoreCase)) {
+        $patchConfig = Join-Path $Root 'plugins/data/patchbukkit/patchbukkit.config.toml'
+        if (Test-Path -LiteralPath $patchConfig -PathType Leaf) {
+            $base = if ($Relative -match '^plugins/[^/]+\.jar$') { 'plugins/data/patchbukkit/patchbukkit-plugins' }
+                else { 'plugins/data/patchbukkit/paper-runtime/plugins' }
+            $Relative = $base + '/' + $Relative.Substring('plugins/'.Length)
+        } elseif (Test-Path -LiteralPath (Join-Path $Root 'pumpkin.toml') -PathType Leaf) {
+            throw "PumpkinMC の Bukkit 配布先を確認できません。PatchBukkit 設定が必要です: $patchConfig"
+        }
+    }
+    return Resolve-MaintenanceChild $Root $Relative
+}
+
+function Get-BukkitMinimumVersion([string]$Descriptor) {
+    $pattern = '(?m)^api-version[ \t]*:[ \t]*[''"]?(?<version>\d+\.\d+(?:\.\d+)?)[''"]?[ \t]*(?:#.*)?\r?$'
+    if ($Descriptor -match $pattern) { return [version]$Matches.version }
+    if ($Descriptor -match '(?m)^api-version[ \t]*:') { throw 'plugin.yml の api-version を判定できません。' }
+}
+
+function Get-BukkitJarMinimumVersion([string]$Path) {
+    # Distribution also accepts opaque legacy artifacts. Bukkit JARs declare their minimum in plugin.yml.
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        if ($stream.ReadByte() -ne 0x50 -or $stream.ReadByte() -ne 0x4B) { return }
+        $stream.Position = 0
+        $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
+        try {
+            $descriptor = $archive.GetEntry('plugin.yml')
+            if (!$descriptor) { return }
+            $reader = [IO.StreamReader]::new($descriptor.Open(), [Text.Encoding]::UTF8)
+            try { return Get-BukkitMinimumVersion $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+        } finally { $archive.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
+function Assert-BukkitTargetVersion([version]$RequiredVersion, [string]$Root, [string]$PluginDirectory) {
+    if (!$RequiredVersion -or $RequiredVersion.Major -lt 26) { return }
+    $expected = [IO.Path]::GetDirectoryName((Get-BukkitArtifactPath $Root 'plugins/AstralRecord.jar'))
+    if ((Get-MaintenanceAbsolutePath $PluginDirectory) -ine $expected) {
+        throw "Bukkit JAR の配布先がサーバーの設定と一致しません。配布先は $expected です。"
+    }
+    $patchConfig = Join-Path $Root 'plugins/data/patchbukkit/patchbukkit.config.toml'
+    $history = Join-Path $Root 'version_history.json'
+    $actual = $null
+    if (Test-Path -LiteralPath $patchConfig -PathType Leaf) {
+        Assert-MaintenanceNoLinks $patchConfig
+        $section = ''
+        foreach ($line in [IO.File]::ReadLines($patchConfig)) {
+            if ($line -match '^\s*\[([^\]]+)\]') { $section = $Matches[1] }
+            elseif ($section -ceq 'paper' -and $line -match '^\s*version\s*=\s*["''](\d+\.\d+(?:\.\d+)?)["'']\s*(?:#.*)?$') {
+                $actual = [version]$Matches[1]
+            }
+        }
+    } elseif (Test-Path -LiteralPath $history -PathType Leaf) {
+        Assert-MaintenanceNoLinks $history
+        $current = (Get-Content -Raw -Encoding UTF8 -LiteralPath $history | ConvertFrom-Json -AsHashtable)['currentVersion']
+        if ($current -match '\(MC: (?<mc>\d+\.\d+(?:\.\d+)?)\)' -or $current -match '^(?<mc>\d+\.\d+(?:\.\d+)?)(?:-|$)') {
+            $actual = [version]$Matches.mc
+        }
+    }
+    if (!$actual) { throw "配布先 $Root の Minecraft バージョンを確認できません。JAR には $RequiredVersion 以上が必要です。" }
+    if ($actual -lt $RequiredVersion) { throw "配布先 $Root は Minecraft $actual です。JAR には $RequiredVersion 以上が必要です。" }
+}
+
 function Get-MaintenancePlan($Config) {
     if ($Config.schemaVersion -ne 1) { throw 'Unsupported schemaVersion.' }
     $servers = @{}
@@ -84,19 +170,21 @@ function Get-MaintenancePlan($Config) {
                 }
             }
         }
-        $source = Resolve-MaintenanceChild $sourceRoot $relative
+        $source = Get-BukkitArtifactPath $sourceRoot $relative
         if (!(Test-Path -LiteralPath $source)) { throw "Missing source artifact: $source" }
         $directory = (Get-Item -LiteralPath $source).PSIsContainer
         if ($directory -ne ($entry.kind -in @('Filebase','World'))) { throw "Wrong artifact type: $source" }
         if ($entry.kind -eq 'World' -and !(Test-Path -LiteralPath (Join-Path $source 'level.dat') -PathType Leaf)) { throw "World has no level.dat: $source" }
         if ($entry.kind -eq 'Filebase' -and !(Test-Path -LiteralPath (Join-Path $source 'config.yml') -PathType Leaf)) { throw "Filebase has no config.yml: $source" }
         if (@($entry.targets).Count -eq 0) { throw 'Enabled distribution has no targets.' }
+        $requiredVersion = if ($entry.kind -eq 'Jar') { Get-BukkitJarMinimumVersion $source }
         foreach ($targetId in $entry.targets) {
             if (!$servers.ContainsKey($targetId)) { throw "Unknown target server: $targetId" }
             if (!$servers[$targetId].enabled) { Write-Host "SKIP disabled server: $targetId"; continue }
             $root = Get-MaintenanceAbsolutePath $servers[$targetId].rootPath
             if (!(Test-Path -LiteralPath $root -PathType Container)) { throw "Missing destination server root: $root" }
-            $destination = Resolve-MaintenanceChild $root $relative
+            $destination = Get-BukkitArtifactPath $root $relative
+            if ($requiredVersion) { Assert-BukkitTargetVersion $requiredVersion $root ([IO.Path]::GetDirectoryName($destination)) }
             if (Test-MaintenanceOverlap $source $destination) { throw 'Source and destination overlap.' }
             if ((Test-Path -LiteralPath $destination) -and (Get-Item -LiteralPath $destination).PSIsContainer -ne $directory) { throw 'Destination type differs.' }
             $plan.Add([ordered]@{ index=$plan.Count; kind=$entry.kind; source=$source; destination=$destination; serverId=$targetId; root=$root; directory=$directory })
@@ -122,8 +210,13 @@ function Get-MaintenancePlan($Config) {
                     [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($deployDirectory)) -ne 'Geyser-Velocity' -or
                     [IO.Path]::GetFileName($plugins) -ne 'plugins') { throw 'Geyser extension destination must be plugins/Geyser-Velocity/extensions.' }
                 $root=Get-MaintenanceAbsolutePath ([IO.Path]::GetDirectoryName($plugins))
+            } elseif ($entry.artifact -eq 'AstralRecordLobby.jar') {
+                $root = Get-BukkitServerRoot $deployDirectory
+                $expected = Get-BukkitArtifactPath $root 'plugins/AstralRecordLobby.jar'
+                if ([IO.Path]::GetDirectoryName($expected) -ine $deployDirectory) { throw "Lobby JAR の配布先は $([IO.Path]::GetDirectoryName($expected)) です。" }
+                Assert-BukkitTargetVersion (Get-BukkitJarMinimumVersion $source) $root $deployDirectory
             } else {
-                if ([IO.Path]::GetFileName($deployDirectory) -ne 'plugins') { throw 'Lobby/Proxy destination must be a plugins directory.' }
+                if ([IO.Path]::GetFileName($deployDirectory) -ne 'plugins') { throw 'Proxy destination must be a plugins directory.' }
                 $root=Get-MaintenanceAbsolutePath ([IO.Path]::GetDirectoryName($deployDirectory))
             }
             $destination=Resolve-MaintenanceChild $root ([IO.Path]::GetRelativePath($root,(Join-Path $deployDirectory $entry.artifact)))
@@ -142,7 +235,7 @@ function Get-MaintenancePlan($Config) {
 
 function Test-MaintenanceWorldLocal([string]$Relative) {
     # Identity and vanilla per-player state belong to each destination, never to Build.
-    return ($Relative.Replace('\','/').Split('/')[0] -in @('uid.dat','session.lock','playerdata','stats','advancements'))
+    return ($Relative.Replace('\','/').Split('/')[0] -in @('uid.dat','session.lock','players','playerdata','stats','advancements'))
 }
 
 function Get-MaintenanceSharedManifest([string]$Manifest, [switch]$World) {
@@ -242,6 +335,9 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory) {
                 Write-MaintenanceDiagnostic 'capture.end' @{index=$op.index; source=$op.source}
             }
             $op.manifest = $snapshots[$op.source].manifest
+            if ($op.kind -eq 'Jar' -and ($plan[$op.index].serverId -ne 'network' -or [IO.Path]::GetFileName($op.source) -ieq 'AstralRecordLobby.jar')) {
+                Assert-BukkitTargetVersion (Get-BukkitJarMinimumVersion $snapshots[$op.source].path) $op.root ([IO.Path]::GetDirectoryName($op.destination))
+            }
         }
         foreach ($op in $journal.operations) {
             Write-Host "PREPARE [$($op.index + 1)/$($journal.operations.Count)] $($op.destination)"
@@ -262,7 +358,7 @@ function Invoke-MaintenanceDeploy($Config, [string]$RunDirectory) {
             if ($op.kind -eq 'World' -and $op.existed) {
                 # Only link detection is needed here. Content is rehashed before the atomic swap.
                 Assert-MaintenanceTreeNoLinks $op.destination
-                foreach ($name in @('uid.dat','playerdata','stats','advancements')) {
+                foreach ($name in @('uid.dat','players','playerdata','stats','advancements')) {
                     $local = Join-Path $op.destination $name
                     if (Test-Path -LiteralPath $local) { Copy-MaintenanceArtifact $local (Join-Path $op.stage $name) }
                 }

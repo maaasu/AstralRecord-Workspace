@@ -284,7 +284,7 @@ function Assert-MaintenanceNetworkRunBoundary([hashtable]$Config, [string]$RunRo
         $destination=Get-MaintenanceAbsolutePath $entry.deployDirectory
         $source=if ([string]::IsNullOrWhiteSpace($network['sourceDirectory'])) { Join-Path $PSScriptRoot '../12-build-network-plugins/output' } else { $network['sourceDirectory'] }
         $source=Get-MaintenanceAbsolutePath $source
-        $serverRoot=[IO.Path]::GetDirectoryName($destination)
+        $serverRoot=Get-BukkitServerRoot $destination
         if ($entry.artifact -eq 'AstralRecordGeyserExtension.jar') { $serverRoot=[IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($serverRoot)) }
         foreach ($boundary in @($source,$serverRoot)) {
             if (Test-MaintenanceOverlap $RunRoot $boundary) { throw 'Run directory overlaps a network source/server root.' }

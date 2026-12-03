@@ -254,10 +254,7 @@ try {
             @($journal.operations | ForEach-Object { Get-MaintenanceAbsolutePath $_.root })
         }
         foreach ($root in @($roots | Sort-Object -Unique)) {
-            if (!(Test-Path -LiteralPath $root -PathType Container)) { throw "Missing server root: $root" }
-            $lockPath = Resolve-MaintenanceChild $root '.astral-maintenance/distribution.lock'
-            New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($lockPath)) -Force | Out-Null
-            $locks.Add([IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None'))
+            $locks.Add((Enter-MaintenanceServerLock $root))
             Write-MaintenanceDiagnostic 'server.lock.acquired' @{root=$root}
         }
     }

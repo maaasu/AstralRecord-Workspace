@@ -91,6 +91,12 @@ New-Item -ItemType Directory -Path $ticketDirectory -Force | Out-Null
 $markerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $markerPath).Hash
 
 try {
+    $pumpkin = Join-Path $resolvedTestRoot 'pumpkin'
+    $patchPlugins = Join-Path $pumpkin 'plugins/data/patchbukkit/patchbukkit-plugins'
+    New-Item -ItemType Directory -Path $patchPlugins -Force | Out-Null
+    @('[paper]', 'version = "26.3"') | Set-Content -LiteralPath (Join-Path (Split-Path $patchPlugins) 'patchbukkit.config.toml')
+    Invoke-EntryPoint -Arguments @('-PluginsDirectory', $patchPlugins, '-Plan') -ExpectSuccess $true
+    Invoke-EntryPoint -Arguments @('-PluginsDirectory', (Join-Path $pumpkin 'plugins'), '-Plan') -ExpectSuccess $false
     Invoke-EntryPoint -Arguments @('-PluginsDirectory', 'relative\plugins') -ExpectSuccess $false
     Invoke-EntryPoint -Arguments @('-PluginsDirectory', ([System.IO.Path]::GetPathRoot($resolvedTestRoot))) `
         -ExpectSuccess $false

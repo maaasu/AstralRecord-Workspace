@@ -83,7 +83,7 @@
     "enabled": true,
     "projectPath": "C:\\AstralRecord-Workspace\\10_plugin\\AstralRecord",
     "buildOutputPath": "C:\\AstralRecord-Workspace\\10_plugin\\AstralRecord\\dist",
-    "deployPath": "C:\\server\\AstralRecord-Dev\\10_Dev\\plugins",
+    "deployPath": "C:\\server\\AstralRecord-Dev\\10_Dev\\plugins\\data\\patchbukkit\\patchbukkit-plugins",
     "artifactPattern": "AstralRecord-*.jar",
     "deployFileName": "AstralRecord.jar",
     "cleanupPatterns": [

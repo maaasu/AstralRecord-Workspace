@@ -32,10 +32,14 @@ try {
     Write-Fixture "$build/world/region/r.0.0.mca" 'new-region'
     Write-Fixture "$build/world/uid.dat" 'build-uuid'
     Write-Fixture "$build/world/playerdata/build.dat" 'build-player'
+    Write-Fixture "$build/world/players/data/build.dat" 'build-player-new'
     Write-Fixture "$channel/world/level.dat" 'old-level'
     Write-Fixture "$channel/world/region/stale.mca" 'obsolete-region'
     Write-Fixture "$channel/world/uid.dat" 'channel-uuid'
     Write-Fixture "$channel/world/playerdata/player.dat" 'channel-player'
+    Write-Fixture "$channel/world/players/data/player.dat" 'channel-player-new'
+    Write-Fixture "$channel/world/players/advancements/player.json" 'channel-advancements'
+    Write-Fixture "$channel/world/players/stats/player.json" 'channel-stats'
     $config = @{
         schemaVersion=1
         servers=@(@{id='dev';enabled=$true;rootPath=$dev}, @{id='build';enabled=$true;rootPath=$build}, @{id='channel';enabled=$true;rootPath=$channel})
@@ -57,6 +61,11 @@ try {
     Assert ((Get-Content -Raw "$channel/world/uid.dat") -eq 'channel-uuid') 'destination identity preserved'
     Assert ((Get-Content -Raw "$channel/world/playerdata/player.dat") -eq 'channel-player') 'destination player data preserved'
     Assert (!(Test-Path "$channel/world/playerdata/build.dat")) 'build player data not distributed'
+    Assert ((Get-Content -Raw "$channel/world/players/data/player.dat") -eq 'channel-player-new') '26.x destination player data preserved'
+    Assert ((Get-Content -Raw "$channel/world/players/advancements/player.json") -eq 'channel-advancements') '26.x advancements preserved'
+    Assert ((Get-Content -Raw "$channel/world/players/stats/player.json") -eq 'channel-stats') '26.x statistics preserved'
+    Assert (!(Test-Path "$channel/world/players/data/build.dat")) '26.x source player data not distributed'
+    Assert (!(Test-Path "$dev/world/players")) 'new destination must not clone the source players directory'
     Assert (!(Test-Path "$dev/world/uid.dat")) 'fresh destination does not clone build uuid'
     Reject { Invoke-MaintenanceDeploy $config $run } 'same run cannot redeploy'
     Restore-MaintenanceDeployment $run
