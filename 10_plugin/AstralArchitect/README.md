@@ -22,6 +22,7 @@ AstralArchitectは、FastAsyncWorldEditで選択した局所的な範囲をチ�
 - 適用は`source.schem`と検証済み`candidate.schem`、ロールバックは`source.schem`と固定済み`applied.schem`の差分だけを変更します。
 - Block Entity、Entity、Biomeの変更は初期版では拒否します。
 - 選択範囲外は変更しません。
+- PatchBukkit 上では FAWE の World Native Access を使用し、適用・ロールバック前後のブロックを Pumpkin のワールドから読み戻します。
 
 ## 基本フロー
 

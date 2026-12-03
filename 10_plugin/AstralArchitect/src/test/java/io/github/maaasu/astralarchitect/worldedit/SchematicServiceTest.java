@@ -1,14 +1,30 @@
 package io.github.maaasu.astralarchitect.worldedit;
 
 import org.junit.jupiter.api.Test;
+import org.patchbukkit.bootstrap.HeadlessPaperServer;
 
 import java.nio.file.Path;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SchematicServiceTest {
+
+    @Test
+    void selectsNativeAccessOnlyForAnActivePatchBukkitServer() {
+        assertFalse(SchematicService.isPatchBukkitBooted(ClassLoader.getPlatformClassLoader()));
+        ClassLoader server = SchematicServiceTest.class.getClassLoader();
+        assertFalse(SchematicService.isPatchBukkitBooted(server));
+        HeadlessPaperServer.booted = true;
+        try {
+            assertTrue(SchematicService.isPatchBukkitBooted(server));
+        } finally {
+            HeadlessPaperServer.booted = false;
+        }
+    }
 
     @Test
     void acceptsCompleteVarIntBlockData() {
