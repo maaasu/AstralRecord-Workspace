@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.feature.currency.model.GoldDenomination;
 import io.github.maaasu.astralRecord.feature.item.model.ItemCategory;
 import io.github.maaasu.astralRecord.feature.item.model.ItemCurrency;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
+import io.github.maaasu.astralRecord.feature.item.model.ItemTags;
 import io.github.maaasu.astralRecord.feature.item.model.ItemSummary;
 import io.github.maaasu.astralRecord.feature.item.model.ItemOrbEffectType;
 import io.github.maaasu.astralRecord.feature.item.model.EquipmentInstance;
@@ -287,6 +288,15 @@ public class ItemService {
     public @NotNull List<ItemModel> getLoadedItems() {
         return loadedMasterData.items().values().stream()
             .sorted(Comparator.comparing(ItemModel::getCategory).thenComparing(ItemModel::getId))
+            .toList();
+    }
+
+    /** 公開中のマスターに含まれるタグを、重複のない選択候補として返します。 */
+    public @NotNull List<String> getLoadedItemTags() {
+        return loadedMasterData.items().values().stream()
+            .flatMap(item -> item.getTags().stream())
+            .distinct()
+            .sorted(Comparator.comparing(ItemTags::displayName))
             .toList();
     }
 

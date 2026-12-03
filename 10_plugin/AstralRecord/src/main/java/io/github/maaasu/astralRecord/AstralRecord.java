@@ -1996,6 +1996,7 @@ public final class AstralRecord extends JavaPlugin {
         storageService = new StorageService(
             menuView,
             inventoryService,
+            itemService,
             inventorySaveCoordinator,
             menuGuiTransitionService,
             playerMessageService

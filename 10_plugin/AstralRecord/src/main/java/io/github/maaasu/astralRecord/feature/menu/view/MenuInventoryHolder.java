@@ -1,6 +1,7 @@
 package io.github.maaasu.astralRecord.feature.menu.view;
 
 import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
+import io.github.maaasu.astralRecord.feature.item.gui.ItemFilterPage;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuIconDefinition;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.GuideScreenView.DetailChapter;
@@ -28,7 +29,8 @@ public record MenuInventoryHolder(
     @Nullable String contentId,
     @Nullable UUID equipmentTargetId,
     boolean equipmentReadOnly,
-    List<String> chapterGuideIds
+    List<String> chapterGuideIds,
+    @Nullable ItemFilterPage storageFilterPage
 ) implements HotbarShortcutGuiHolder, BedrockMenuInventory.Page {
     MenuInventoryHolder(@NotNull MenuScreen screen) {
         this(screen, -1, 0, null, null, false);
@@ -44,6 +46,11 @@ public record MenuInventoryHolder(
 
     public MenuInventoryHolder(@NotNull MenuScreen screen, int shortcutSlotIndex, int pageIndex, @Nullable String contentId) {
         this(screen, shortcutSlotIndex, pageIndex, contentId, null, false);
+    }
+
+    /** ストレージの操作画面に、表示した時点の候補を保持します。 */
+    MenuInventoryHolder(@NotNull String contentId, @NotNull ItemFilterPage page) {
+        this(MenuScreen.STORAGE, -1, page.pageIndex(), contentId, null, false, List.of(), page);
     }
 
     /**
@@ -65,7 +72,7 @@ public record MenuInventoryHolder(
         boolean equipmentReadOnly
     ) {
         this(screen, shortcutSlotIndex, pageIndex, contentId, equipmentTargetId, equipmentReadOnly,
-            GuideScreenView.CHAPTER_LIST.equals(contentId) ? new ArrayList<>() : List.of());
+            GuideScreenView.CHAPTER_LIST.equals(contentId) ? new ArrayList<>() : List.of(), null);
     }
 
     /**

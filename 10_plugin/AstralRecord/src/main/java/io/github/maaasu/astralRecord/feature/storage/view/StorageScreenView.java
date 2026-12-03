@@ -5,6 +5,8 @@ import io.github.maaasu.astralRecord.feature.storage.model.StorageViewOptions;
 import io.github.maaasu.astralRecord.feature.storage.model.StorageSortDirection;
 import io.github.maaasu.astralRecord.feature.storage.model.StorageSortKey;
 import io.github.maaasu.astralRecord.feature.storage.model.StorageCapacity;
+import io.github.maaasu.astralRecord.feature.item.gui.ItemFilterPage;
+import io.github.maaasu.astralRecord.feature.item.gui.ItemListFilter;
 import io.github.maaasu.astralRecord.feature.item.model.ItemCategory;
 import io.github.maaasu.astralRecord.feature.item.model.ItemRarity;
 import io.github.maaasu.astralRecord.feature.menu.view.screen.BaseMenuScreenView;
@@ -23,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,6 +37,7 @@ public final class StorageScreenView extends BaseMenuScreenView {
     public static final int SORT_KEY_SLOT = 48;
     public static final int SORT_DIRECTION_SLOT = 50;
     public static final int GUIDE_SLOT = 51;
+    public static final int TAG_FILTER_SLOT = 52;
     public static final int NEXT_SLOT = 53;
 
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -46,96 +50,50 @@ public final class StorageScreenView extends BaseMenuScreenView {
         this.entryIdKey = entryIdKey;
     }
 
-    /**
-     * フィルター候補一覧を描画します。
-     *
-     * @param inventory 候補を表示するインベントリ
-     * @param filterType 候補種別
-     * @param selectedValue 現在選択中の値
-     */
-    public void renderFilterOptions(
-        @NotNull Inventory inventory,
-        @NotNull FilterType filterType,
-        @Nullable String selectedValue
-    ) {
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            inventory.setItem(slot, createItem(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of()));
-        }
-        List<FilterOption> options = filterType.options();
-        for (int index = 0; index < options.size() && index < inventory.getSize(); index++) {
-            FilterOption option = options.get(index);
-            NamedTextColor color = option.value() == null ? NamedTextColor.WHITE : filterType.color();
-            List<Component> lore = option.value() != null && option.value().equalsIgnoreCase(selectedValue)
-                ? List.of(Component.text("現在選択中", NamedTextColor.GREEN))
-                : List.of(Component.text("クリックで適用", NamedTextColor.GRAY));
-            inventory.setItem(index, createItem(option.material(), Component.text(option.label(), color), lore));
-        }
-    }
-
-    /** ストレージのフィルター候補種別です。 */
+    /** ストレージの絞り込み・並べ替えの選択画面を定義します。 */
     public enum FilterType {
-        CATEGORY("カテゴリを選択", NamedTextColor.AQUA) {
-            @Override List<FilterOption> options() {
-                List<FilterOption> options = new ArrayList<>();
-                options.add(new FilterOption(null, "すべて", Material.BARRIER));
-                for (ItemCategory category : ItemCategory.values()) {
-                    if (category != ItemCategory.UNKNOWN) {
-                        options.add(new FilterOption(
-                            category.getApiValue(),
-                            category.getDisplayNameJa(),
-                            categoryIcon(category)
-                        ));
-                    }
-                }
-                return options;
-            }
-        },
-        RARITY("レアリティを選択", NamedTextColor.LIGHT_PURPLE) {
-            @Override List<FilterOption> options() {
-                List<FilterOption> options = new ArrayList<>();
-                options.add(new FilterOption(null, "すべて", Material.BARRIER));
-                for (String value : ItemRarity.orderedValues()) {
-                    options.add(new FilterOption(value, ItemRarity.displayNameJa(value), Material.NETHER_STAR));
-                }
-                return options;
-            }
-        },
-        SORT_KEY("並び替えを選択", NamedTextColor.YELLOW) {
-            @Override List<FilterOption> options() {
-                List<FilterOption> options = new ArrayList<>();
-                for (StorageSortKey value : StorageSortKey.values()) {
-                    options.add(new FilterOption(value.name(), value.getDisplayNameJa(), Material.COMPASS));
-                }
-                return options;
-            }
-        },
-        SORT_DIRECTION("並び方向を選択", NamedTextColor.GREEN) {
-            @Override List<FilterOption> options() {
-                List<FilterOption> options = new ArrayList<>();
-                for (StorageSortDirection value : StorageSortDirection.values()) {
-                    options.add(new FilterOption(value.name(), value.getDisplayNameJa(), Material.ARROW));
-                }
-                return options;
-            }
-        };
+        CATEGORY(ItemListFilter.CATEGORY.title(), ItemListFilter.CATEGORY.color()),
+        RARITY(ItemListFilter.RARITY.title(), ItemListFilter.RARITY.color()),
+        TAG(ItemListFilter.TAG.title(), ItemListFilter.TAG.color()),
+        SORT_KEY("並び替えを選択", NamedTextColor.YELLOW),
+        SORT_DIRECTION("並び方向を選択", NamedTextColor.GREEN);
 
         private final String title;
         private final NamedTextColor color;
 
-        FilterType(@NotNull String title, @NotNull NamedTextColor color) {
+        FilterType(String title, NamedTextColor color) {
             this.title = title;
             this.color = color;
         }
 
-        /** @return 候補一覧GUIのタイトル */
         public @NotNull String title() { return title; }
-
-        /** @return 候補アイコンの表示色 */
         public @NotNull NamedTextColor color() { return color; }
-        abstract List<FilterOption> options();
+
+        /** 選択可能な候補を描画順に固定する。タグは現在のマスターから受け取る。 */
+        public @NotNull ItemFilterPage firstPage(@NotNull StorageViewOptions options, @NotNull List<String> tags) {
+            return switch (this) {
+                case CATEGORY -> ItemListFilter.CATEGORY.firstPage(ItemCategory.supportedApiValues(), options.categoryFilter());
+                case RARITY -> ItemListFilter.RARITY.firstPage(ItemRarity.orderedValues(), options.rarityFilter());
+                case TAG -> ItemListFilter.TAG.firstPage(tags, options.tagFilter());
+                case SORT_KEY -> new ItemFilterPage(Arrays.stream(StorageSortKey.values())
+                    .map(key -> new ItemFilterPage.Option(key.name(), key.getDisplayNameJa(), sortIcon(key)))
+                    .toList(), options.sortKey().name(), 0);
+                case SORT_DIRECTION -> new ItemFilterPage(Arrays.stream(StorageSortDirection.values())
+                    .map(direction -> new ItemFilterPage.Option(direction.name(), direction.getDisplayNameJa(),
+                        (name, lore) -> GuiItems.scrollButton(direction == StorageSortDirection.ASC, name, lore, 1, true)))
+                    .toList(), options.sortDirection().name(), 0);
+            };
+        }
     }
 
-    private record FilterOption(@Nullable String value, @NotNull String label, @NotNull Material material) {}
+    private static Material sortIcon(StorageSortKey key) {
+        return switch (key) {
+            case STORED_ORDER -> Material.CHEST;
+            case ACQUIRED_ORDER -> Material.CLOCK;
+            case RARITY -> Material.NETHER_STAR;
+            case SALE_VALUE -> Material.GOLD_NUGGET;
+        };
+    }
 
     public void render(
         @NotNull Inventory inventory,
@@ -243,26 +201,17 @@ public final class StorageScreenView extends BaseMenuScreenView {
             List.of(Component.text(pageIndex + " / " + totalPages(itemCount, maxPageCount), NamedTextColor.GRAY)),
             hasPreviousPage(pageIndex)
         ));
-        inventory.setItem(CATEGORY_FILTER_SLOT, createItem(
-            Material.HOPPER,
-            Component.text("カテゴリフィルター", NamedTextColor.AQUA),
-            filterLore("カテゴリ", categoryFilterLabel(options.categoryFilter()))
-        ));
-        inventory.setItem(RARITY_FILTER_SLOT, createItem(
-            Material.NETHER_STAR,
-            Component.text("レアリティフィルター", NamedTextColor.LIGHT_PURPLE),
-            filterLore("レアリティ", rarityFilterLabel(options.rarityFilter()))
-        ));
+        inventory.setItem(CATEGORY_FILTER_SLOT, ItemListFilter.CATEGORY.button(options.categoryFilter()));
+        inventory.setItem(RARITY_FILTER_SLOT, ItemListFilter.RARITY.button(options.rarityFilter()));
+        inventory.setItem(TAG_FILTER_SLOT, ItemListFilter.TAG.button(options.tagFilter()));
         inventory.setItem(SORT_KEY_SLOT, createItem(
             Material.COMPASS,
-            Component.text("並び替え", NamedTextColor.YELLOW),
-            filterLore("並び順", options.sortKey().getDisplayNameJa())
+            Component.text("並び替え ┃ " + options.sortKey().getDisplayNameJa(), NamedTextColor.YELLOW),
+            List.of(Component.text("クリックして並び順を選択", NamedTextColor.GRAY))
         ));
-        inventory.setItem(SORT_DIRECTION_SLOT, createItem(
-            Material.ARROW,
-            Component.text("方向", NamedTextColor.GREEN),
-            List.of(Component.text(options.sortDirection().getDisplayNameJa(), NamedTextColor.WHITE))
-        ));
+        inventory.setItem(SORT_DIRECTION_SLOT, GuiItems.scrollButton(options.sortDirection() == StorageSortDirection.ASC,
+            Component.text("方向 ┃ " + options.sortDirection().getDisplayNameJa(), NamedTextColor.GREEN),
+            List.of(Component.text("クリックして並び方向を選択", NamedTextColor.GRAY)), 1, true));
         inventory.setItem(GUIDE_SLOT, createItem(
             Material.PAPER,
             Component.text("ストレージガイド", NamedTextColor.YELLOW),
@@ -282,22 +231,6 @@ public final class StorageScreenView extends BaseMenuScreenView {
             )),
             hasNextPage(pageIndex, itemCount, maxPageCount)
         ));
-    }
-
-    private static @NotNull Material categoryIcon(@NotNull ItemCategory category) {
-        return switch (category) {
-            case BUNDLE -> Material.BUNDLE;
-            case CURRENCY -> Material.GOLD_INGOT;
-            case EQUIPMENT -> Material.DIAMOND_CHESTPLATE;
-            case PET -> Material.SADDLE;
-            case PET_EGG -> Material.EGG;
-            case MATERIAL -> Material.IRON_INGOT;
-            case ORB -> Material.END_CRYSTAL;
-            case CONSUMABLE -> Material.APPLE;
-            case RUNE -> Material.ENCHANTED_BOOK;
-            case SIGIL -> Material.FIREWORK_STAR;
-            case UNKNOWN -> Material.BARRIER;
-        };
     }
 
     private @NotNull ItemStack createEntryIcon(@NotNull StorageViewEntry entry) {
@@ -335,22 +268,6 @@ public final class StorageScreenView extends BaseMenuScreenView {
         meta.lore(lore.stream().map(GuiItems::noItalic).toList());
         displayItem.setItemMeta(meta);
         return displayItem;
-    }
-
-    private @NotNull String categoryFilterLabel(@Nullable String value) {
-        return value == null || value.isBlank() ? "すべて" : ItemCategory.displayNameJa(value);
-    }
-
-    private @NotNull String rarityFilterLabel(@Nullable String value) {
-        return value == null || value.isBlank() ? "すべて" : ItemRarity.displayNameJa(value);
-    }
-
-    private @NotNull List<Component> filterLore(@NotNull String label, @NotNull String value) {
-        return List.of(
-            Component.text("◇ " + label, NamedTextColor.DARK_AQUA),
-            Component.text("  現在: ", NamedTextColor.GRAY).append(Component.text(value, NamedTextColor.WHITE)),
-            Component.text("  クリックで候補一覧を表示", NamedTextColor.DARK_GRAY)
-        );
     }
 
     private @NotNull ItemStack createContentPlaceholder() {
