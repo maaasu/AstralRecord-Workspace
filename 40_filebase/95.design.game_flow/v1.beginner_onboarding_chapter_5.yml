@@ -43,9 +43,9 @@ nodes:
 
   # ノクス武器の入手
   - id: alchemy
-    ref: game_flow:sample_nox_weapons
+    ref: shop:alchemy_shop
     label: "植物調合で星映石・月影石を入手"
-    note: "星影の街ノクスの錬金術師リゼットの「植物調合」で各1個入手する。詳しい入手経路はノクス武器のフローを参照。"
+    note: "星影の街ノクスの錬金術師リゼットの「植物調合」で各1個入手する。"
     x: 232
     y: -172
   - id: weapon_shop
