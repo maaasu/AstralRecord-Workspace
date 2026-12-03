@@ -43,6 +43,7 @@ import java.util.stream.Stream;
 public final class BossFieldInstanceService {
     private static final String ASTRAIOS_FIELD_ID = "astral_observatory";
     private static final String HOROLOGIUM_FIELD_ID = "horologium_clockwork_field";
+    private static final Path PLUGIN_DATA_PATH = Path.of("plugins", "AstralRecord");
     private static final long FAILED_FIELD_CLEANUP_RETRY_TICKS = 20L;
     private static final long WORLD_LOAD_RETRY_DELAY_TICKS = 1L;
     private static final long WORLD_LOAD_SLOT_RELEASE_DELAY_TICKS = 1L;
@@ -75,12 +76,13 @@ public final class BossFieldInstanceService {
         CompletableFuture<BossFieldInstance> result = new CompletableFuture<>();
         PendingFieldCreation pending = new PendingFieldCreation(new AtomicBoolean(false));
         Path worldContainer = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
+        Path pluginDataFolder = plugin.getDataFolder().toPath().toAbsolutePath().normalize();
         pendingCreations.put(challenge.challengeId(), pending);
         result.whenComplete((ignored, throwable) -> pendingCreations.remove(challenge.challengeId(), pending));
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             PreparedField prepared = null;
             try {
-                prepared = prepareField(challenge, worldData, worldContainer);
+                prepared = prepareField(challenge, worldData, worldContainer, pluginDataFolder);
                 if (!isGeneratedField(worldData)) {
                     copyDirectory(prepared.source(), prepared.target(), pending.cancelled());
                 }
@@ -203,13 +205,15 @@ public final class BossFieldInstanceService {
      * @param challenge 対象挑戦
      * @param worldData ボスフィールドのマスタ
      * @param worldContainer 呼び出し元メインスレッドで取得済みのワールドコンテナ
+     * @param pluginDataFolder 呼び出し元で取得済みのプラグインデータフォルダ
      * @return 検証済みのコピー元・コピー先
      * @throws IOException パス検証またはディレクトリ作成に失敗した場合
      */
     private @NotNull PreparedField prepareField(
             @NotNull BossChallengeInstance challenge,
             @NotNull WorldMasterData worldData,
-            @NotNull Path worldContainer
+            @NotNull Path worldContainer,
+            @NotNull Path pluginDataFolder
     ) throws IOException {
         Path root = resolvePath(worldData.instanceRootPath(), worldContainer);
         Files.createDirectories(root);
@@ -227,7 +231,7 @@ public final class BossFieldInstanceService {
             // 専用 generator が Bukkit.createWorld 時にフォルダを作成する。
             return new PreparedField(target, target);
         }
-        Path source = resolvePath(worldData.baseWorldPath(), worldContainer);
+        Path source = resolveTemplatePath(worldData.baseWorldPath(), worldContainer, pluginDataFolder);
         if (!Files.isDirectory(source) || !Files.isRegularFile(source.resolve("level.dat"))) {
             Logger.log(LogId.W_6501, worldData.id(), source.toString());
             throw new IOException("Boss field base world folder is missing or invalid: " + source);
@@ -701,6 +705,29 @@ public final class BossFieldInstanceService {
 
     private @NotNull Path resolvePath(@NotNull String rawPath) {
         return resolvePath(rawPath, Bukkit.getWorldContainer().toPath());
+    }
+
+    /**
+     * 複製元に指定されたボスフィールドを探します。
+     *
+     * @param rawPath ワールドマスターの複製元パス
+     * @param worldContainer 従来の相対パスの基準ディレクトリ
+     * @param pluginDataFolder 起動中のプラグインのデータディレクトリ
+     * @return 検証またはエラー報告に使う複製元のパス
+     */
+    private @NotNull Path resolveTemplatePath(
+            @NotNull String rawPath, @NotNull Path worldContainer, @NotNull Path pluginDataFolder
+    ) {
+        Path legacy = resolvePath(rawPath, worldContainer);
+        Path configured = Path.of(rawPath.replace('\\', '/')).normalize();
+        if (!configured.startsWith(PLUGIN_DATA_PATH) || configured.equals(PLUGIN_DATA_PATH)) {
+            return legacy;
+        }
+        Path template = pluginDataFolder.resolve(PLUGIN_DATA_PATH.relativize(configured));
+        if (Files.isRegularFile(template.resolve("level.dat"))) {
+            return template;
+        }
+        return Files.isRegularFile(legacy.resolve("level.dat")) ? legacy : template;
     }
 
     /**
