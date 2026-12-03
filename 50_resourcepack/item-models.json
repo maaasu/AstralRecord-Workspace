@@ -2146,6 +2146,20 @@
       "custom_model_data": 240044,
       "java_virtual_trident": false,
       "java_gui_sprite": true
+    },
+    {
+      "id": "bone_charm",
+      "base_item": "minecraft:bone",
+      "custom_model_data": 220475,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
+    },
+    {
+      "id": "spore_charm",
+      "base_item": "minecraft:brown_mushroom",
+      "custom_model_data": 220476,
+      "java_virtual_trident": false,
+      "java_gui_sprite": true
     }
   ]
 }
