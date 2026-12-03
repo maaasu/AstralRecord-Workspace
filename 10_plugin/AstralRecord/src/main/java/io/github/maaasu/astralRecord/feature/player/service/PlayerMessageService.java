@@ -376,9 +376,9 @@ public final class PlayerMessageService {
             PlayerMsgId.P_5941.getId()
         ).append(Component.space()).append(playerLabel(sender, astPlayer)).append(Component.text(": ", NamedTextColor.WHITE));
         AstralRecord plugin = AstralRecord.getInstance();
-        String itemId = ItemStackFactory.getAstralItemId(itemTooltip);
-        var model = itemId == null || plugin == null || plugin.getItemService() == null
-            ? null : plugin.getItemService().findLoadedById(itemId);
+        var itemService = plugin == null ? null : plugin.getItemService();
+        String itemId = itemService != null && itemTooltip.hasItemMeta() ? ItemStackFactory.getAstralItemId(itemTooltip) : null;
+        var model = itemId == null ? null : itemService.findLoadedById(itemId);
         ItemStack taggedTooltip = ItemTagLore.forHover(itemTooltip, model);
         for (Player recipient : Bukkit.getOnlinePlayers()) {
             if (recipient.isOnline()) {
