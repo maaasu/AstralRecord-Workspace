@@ -618,6 +618,54 @@ index d8ce8c5..81caf9d 100644
              bedrock_translate: Some("commands.scoreboard.players.get.success".into()),
              with: vec![arg("7")],
          });
+diff --git a/crates/pumpkin-wasm-host-v0_1/src/generated_packets.rs b/crates/pumpkin-wasm-host-v0_1/src/generated_packets.rs
+index b7961dc..b53331e 100644
+--- a/crates/pumpkin-wasm-host-v0_1/src/generated_packets.rs
++++ b/crates/pumpkin-wasm-host-v0_1/src/generated_packets.rs
+@@ -28,8 +28,9 @@ pub fn serialize_java_packet(
+             Some(buf.into())
+         }
+         ClientboundPacket::ConfigCConfigDisconnect(data) => {
++            let component_reason = pumpkin_util::text::TextComponent::text(data.reason.clone());
+             let p = pumpkin_protocol::java::client::config::CConfigDisconnect {
+-                reason: &data.reason,
++                reason: &component_reason,
+             };
+             let mut buf = Vec::new();
+             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+@@ -1751,7 +1752,7 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::config::CConfigDis
+     fn to_wit(&self) -> ClientboundPacket {
+         ClientboundPacket::ConfigCConfigDisconnect(
+             crate::pumpkin::plugin::java_packets::ConfigCConfigDisconnect {
+-                reason: self.reason.to_string(),
++                reason: self.reason.clone().get_text(),
+             },
+         )
+     }
+diff --git a/crates/pumpkin-wasm-host-v0_2/src/generated_packets.rs b/crates/pumpkin-wasm-host-v0_2/src/generated_packets.rs
+index c29f058..592772c 100644
+--- a/crates/pumpkin-wasm-host-v0_2/src/generated_packets.rs
++++ b/crates/pumpkin-wasm-host-v0_2/src/generated_packets.rs
+@@ -28,8 +28,9 @@ pub fn serialize_java_packet(
+             Some(buf.into())
+         }
+         ClientboundPacket::ConfigCConfigDisconnect(data) => {
++            let component_reason = pumpkin_util::text::TextComponent::text(data.reason.clone());
+             let p = pumpkin_protocol::java::client::config::CConfigDisconnect {
+-                reason: &data.reason,
++                reason: &component_reason,
+             };
+             let mut buf = Vec::new();
+             pumpkin_core::net::java::JavaClient::write_packet_for_version(&p, version, &mut buf)
+@@ -1751,7 +1752,7 @@ impl ToWitClientboundJava for pumpkin_protocol::java::client::config::CConfigDis
+     fn to_wit(&self) -> ClientboundPacket {
+         ClientboundPacket::ConfigCConfigDisconnect(
+             crate::pumpkin::plugin::java_packets::ConfigCConfigDisconnect {
+-                reason: self.reason.to_string(),
++                reason: self.reason.clone().get_text(),
+             },
+         )
+     }
 diff --git a/tools/pumpkin-codegen/src/item.rs b/tools/pumpkin-codegen/src/item.rs
 index 386f724..44b8cfb 100644
 --- a/tools/pumpkin-codegen/src/item.rs
@@ -630,3 +678,20 @@ index 386f724..44b8cfb 100644
          } = *self.item_name.clone().0.content
          else {
              unreachable!()
+diff --git a/tools/pumpkin-codegen/src/wit/v0_2/packet_mapping.rs b/tools/pumpkin-codegen/src/wit/v0_2/packet_mapping.rs
+index 847735a..2ea7aa3 100644
+--- a/tools/pumpkin-codegen/src/wit/v0_2/packet_mapping.rs
++++ b/tools/pumpkin-codegen/src/wit/v0_2/packet_mapping.rs
+@@ -671,6 +671,12 @@ fn process_struct(
+             let wit_field = field_name.to_snake_case();
+             let (type_ident, is_ref, is_slice) = get_type_info(&field.ty);
+ 
++            // The published configuration disconnect record exposes a plain WIT string.
++            if struct_name == "CConfigDisconnect" && wit_field == "reason" && mode == MappingMode::ToWit {
++                field_inits.push_str("                reason: self.reason.clone().get_text(),\n");
++                continue;
++            }
++
+             if type_ident == "DynamicRecipe" {
+                 if mode == MappingMode::Serialize {
+                     field_inits.push_str(&format!("                {}: &[],\n", field_name));
