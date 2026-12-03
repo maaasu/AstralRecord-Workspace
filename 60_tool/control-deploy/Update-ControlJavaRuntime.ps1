@@ -16,44 +16,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Control.Deployment.psm1') -Force
 
-function Read-JavaRuntimeConfig([string]$Path) {
-    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw "設定がありません: $Path" }
-    $value = Get-Content -Raw -Encoding UTF8 -LiteralPath $Path | ConvertFrom-Json -AsHashtable
-    if ($value -isnot [Collections.IDictionary] -or $value['localResources'] -isnot [Collections.IDictionary] -or
-        $value['localResources']['executables'] -isnot [array] -or $value['localResources']['roots'] -isnot [array]) {
-        throw 'Agent/RunnerのlocalResources設定を確認できません。'
-    }
-    return $value
-}
-
-function Assert-JavaResourcePair($Agent, $Runner, [guid]$Id) {
-    if ($Id -eq [guid]::Empty -or [string]$Agent['hostId'] -ine [string]$Runner['hostId']) { throw 'HostIdまたはExecutableIdが一致しません。' }
-    $wanted = $Id.ToString('D')
-    $agentEntries = @($Agent['localResources']['executables'] | Where-Object { [string]$_['id'] -ieq $wanted })
-    $runnerEntries = @($Runner['localResources']['executables'] | Where-Object { [string]$_['id'] -ieq $wanted })
-    if ($agentEntries.Count -ne 1 -or $runnerEntries.Count -ne 1 -or
-        [string]$agentEntries[0]['kind'] -cne 'Java' -or [string]$runnerEntries[0]['kind'] -cne 'Java' -or
-        [string]$agentEntries[0]['path'] -ine [string]$runnerEntries[0]['path']) {
-        throw '指定IDは両設定で同じJava実行資源である必要があります。'
-    }
-    foreach ($key in @('roots', 'executables')) {
-        $left = @($Agent['localResources'][$key]); $right = @($Runner['localResources'][$key])
-        if ($left.Count -ne $right.Count -or @($left | ForEach-Object { [string]$_['id'] } | Select-Object -Unique).Count -ne $left.Count) { throw 'Agent/Runnerの資源一覧が一致しません。' }
-        foreach ($entry in $left) {
-            $match = @($right | Where-Object { [string]$_['id'] -ieq [string]$entry['id'] })
-            if ($match.Count -ne 1 -or [string]$entry['path'] -ine [string]$match[0]['path'] -or
-                ($key -eq 'executables' -and [string]$entry['kind'] -cne [string]$match[0]['kind'])) {
-                throw 'Agent/Runnerの資源一覧が一致しません。'
-            }
-        }
-    }
-    $path = [string]$agentEntries[0]['path']
-    if ([IO.Path]::GetFileName($path) -ine 'java.exe' -or !(Test-Path -LiteralPath (Get-ControlAbsolutePath $path) -PathType Leaf)) {
-        throw '登録済みJava実行ファイルが見つかりません。'
-    }
-    return $path
-}
-
 function Assert-JdkArchive([string]$Archive, [string]$Hash, [string]$RootName) {
     if ($RootName -cnotmatch '^[A-Za-z0-9._+-]+$' -or $RootName -in @('.', '..')) { throw 'JDK root名を確認してください。' }
     $archivePath = Get-ControlAbsolutePath $Archive
@@ -82,46 +44,11 @@ function Assert-JdkArchive([string]$Archive, [string]$Hash, [string]$RootName) {
     return $archivePath
 }
 
-function Get-JavaRuntimeService([string]$Component) {
-    $name = "AstralRecordControl.$Component"
-    $service = Get-Service -Name $name -ErrorAction Stop
-    if ($service.Status -notin @('Running', 'Stopped')) { throw "$name の状態を確認できません。" }
-    return $service
-}
-
-function Stop-JavaRuntimeService([string]$Component) {
-    $service = Get-JavaRuntimeService $Component
-    if ($service.Status -eq 'Stopped') { return }
-    Stop-Service -Name $service.Name -ErrorAction Stop
-    $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60))
-}
-
-function Start-JavaRuntimeService([string]$Component) {
-    $service = Get-JavaRuntimeService $Component
-    if ($service.Status -eq 'Running') { return }
-    Start-Service -Name $service.Name -ErrorAction Stop
-    $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
-}
-
 function Assert-JavaRuntimeStopped([string]$Cli, [string]$Pipe) {
     $lines = & $Cli runner check-update --pipe-name $Pipe
     if ($LASTEXITCODE -ne 0) { throw 'Runnerの停止・予約状態を確認できません。' }
     $snapshot = ($lines -join "`n") | ConvertFrom-Json
     Assert-ControlRunnerStoppedSnapshot $snapshot
-}
-
-function Test-Java25Executable([string]$JavaPath) {
-    $info = [Diagnostics.ProcessStartInfo]::new($JavaPath)
-    $info.ArgumentList.Add('-version')
-    $info.UseShellExecute = $false
-    $info.RedirectStandardError = $true
-    $info.RedirectStandardOutput = $true
-    $process = [Diagnostics.Process]::Start($info)
-    try {
-        if (!$process.WaitForExit(15000)) { $process.Kill($true); throw 'Java -versionが時間内に終了しません。' }
-        $output = $process.StandardError.ReadToEnd() + $process.StandardOutput.ReadToEnd()
-        if ($process.ExitCode -ne 0 -or $output -notmatch '(?i)(?:openjdk|java) version "25(?:\.|\")') { throw 'Java 25の実行を確認できません。' }
-    } finally { $process.Dispose() }
 }
 
 function Assert-TrustedCertificate([string]$Path, [string]$Hash) {
@@ -204,7 +131,7 @@ function Install-JavaRuntimeArchive([string]$Archive, [string]$Hash, [string]$Ro
         $null = Get-ControlAbsolutePath $release
         if (!(Test-Path -LiteralPath $java -PathType Leaf) -or !(Test-Path -LiteralPath $marker -PathType Leaf) -or
             (Get-Content -Raw -Encoding UTF8 -LiteralPath $marker).Trim() -ine $Hash) { throw '既存JDK releaseの検証に失敗しました。' }
-        Test-Java25Executable $java
+        Test-ControlJava25Executable $java
         Assert-JavaTrust $release $CertificatePath $CertificateHash $false
         return $java
     }
@@ -217,7 +144,7 @@ function Install-JavaRuntimeArchive([string]$Archive, [string]$Hash, [string]$Ro
         if (!(Test-Path -LiteralPath (Join-Path $unpacked 'bin\java.exe') -PathType Leaf)) { throw '展開したJDKを確認できません。' }
         [IO.File]::WriteAllText((Join-Path $unpacked 'control-java-archive.sha256'), $Hash.ToLowerInvariant() + "`n", [Text.UTF8Encoding]::new($false))
         Set-JavaRuntimeAcl $unpacked
-        Test-Java25Executable (Join-Path $unpacked 'bin\java.exe')
+        Test-ControlJava25Executable (Join-Path $unpacked 'bin\java.exe')
         Assert-JavaTrust $unpacked $CertificatePath $CertificateHash $true
         [IO.Directory]::Move($unpacked, $release)
         return $java
@@ -227,35 +154,6 @@ function Install-JavaRuntimeArchive([string]$Archive, [string]$Hash, [string]$Ro
             Remove-Item -LiteralPath $safeStaging -Recurse -Force
         }
     }
-}
-
-function Backup-JavaRuntimeConfig([string]$Path) {
-    $directory = Join-Path (Split-Path -Parent $Path) 'java-runtime-backups'
-    New-Item -ItemType Directory -Path $directory -Force | Out-Null
-    Set-Acl -LiteralPath $directory -AclObject (Get-Acl -LiteralPath (Split-Path -Parent $Path))
-    $backup = Join-Path $directory ("config.$([guid]::NewGuid().ToString('N')).backup")
-    Copy-Item -LiteralPath $Path -Destination $backup
-    Set-Acl -LiteralPath $backup -AclObject (Get-Acl -LiteralPath $Path)
-    return $backup
-}
-
-function Write-JavaRuntimeConfig([string]$Path, $Value) {
-    $temporary = $Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
-    try {
-        [IO.File]::WriteAllText($temporary, ($Value | ConvertTo-Json -Depth 64), [Text.UTF8Encoding]::new($false))
-        Set-Acl -LiteralPath $temporary -AclObject (Get-Acl -LiteralPath $Path)
-        [IO.File]::Move($temporary, $Path, $true)
-    } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
-}
-
-function Restore-JavaRuntimeConfig([string]$Path, [string]$Backup) {
-    if (!(Test-Path -LiteralPath $Backup -PathType Leaf)) { throw '設定のバックアップがありません。' }
-    $temporary = $Path + '.' + [guid]::NewGuid().ToString('N') + '.restore'
-    try {
-        Copy-Item -LiteralPath $Backup -Destination $temporary
-        Set-Acl -LiteralPath $temporary -AclObject (Get-Acl -LiteralPath $Backup)
-        [IO.File]::Move($temporary, $Path, $true)
-    } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
 }
 
 function Invoke-ControlJavaRuntimeUpdate {
@@ -272,13 +170,13 @@ function Invoke-ControlJavaRuntimeUpdate {
     $runnerPath = Join-Path (Get-ControlAbsolutePath $RunnerRoot) 'config.json'
     $cliPath = Get-ControlAbsolutePath $Cli
     if (!(Test-Path -LiteralPath $cliPath -PathType Leaf)) { throw 'Control CLIがありません。' }
-    $agent = Read-JavaRuntimeConfig $agentPath
-    $runner = Read-JavaRuntimeConfig $runnerPath
-    $oldPath = Assert-JavaResourcePair $agent $runner $Id
+    $agent = Read-ControlRuntimeConfig $agentPath
+    $runner = Read-ControlRuntimeConfig $runnerPath
+    $oldPath = Assert-ControlJavaResourcePair $agent $runner $Id
     $releasePath = Join-Path $installPath ($RootName + '-' + $Hash.Substring(0, 12).ToLowerInvariant())
     $newPath = Join-Path $releasePath 'bin\java.exe'
-    $runnerService = Get-JavaRuntimeService 'Runner'
-    $agentService = Get-JavaRuntimeService 'Agent'
+    $runnerService = Get-ControlRuntimeService 'Runner'
+    $agentService = Get-ControlRuntimeService 'Agent'
     if ($runnerService.Status -ne 'Running') { throw 'Runnerが稼働していません。' }
     $agentWasRunning = $agentService.Status -eq 'Running'
     $pipe = [string]$runner['pipeName']
@@ -295,43 +193,43 @@ function Invoke-ControlJavaRuntimeUpdate {
     $agentBackup = $null; $runnerBackup = $null; $agentStopped = $false; $runnerStopped = $false
     $configChanged = $false
     try {
-        if ($agentWasRunning) { Stop-JavaRuntimeService 'Agent'; $agentStopped = $true }
+        if ($agentWasRunning) { Stop-ControlRuntimeService 'Agent'; $agentStopped = $true }
         Assert-JavaRuntimeStopped $cliPath $pipe
-        $agentBackup = Backup-JavaRuntimeConfig $agentPath
-        $runnerBackup = Backup-JavaRuntimeConfig $runnerPath
-        Stop-JavaRuntimeService 'Runner'; $runnerStopped = $true
+        $agentBackup = Backup-ControlRuntimeConfig $agentPath
+        $runnerBackup = Backup-ControlRuntimeConfig $runnerPath
+        Stop-ControlRuntimeService 'Runner'; $runnerStopped = $true
         foreach ($config in @($agent, $runner)) {
             $entry = @($config['localResources']['executables'] | Where-Object { [string]$_['id'] -ieq $Id.ToString('D') })[0]
             $entry['path'] = $newJava
         }
         $configChanged = $true
-        Write-JavaRuntimeConfig $agentPath $agent
-        Write-JavaRuntimeConfig $runnerPath $runner
-        $verifyAgent = Read-JavaRuntimeConfig $agentPath
-        $verifyRunner = Read-JavaRuntimeConfig $runnerPath
-        if ((Assert-JavaResourcePair $verifyAgent $verifyRunner $Id) -ine $newJava) { throw '新しいJava設定の検証に失敗しました。' }
+        Write-ControlRuntimeConfig $agentPath $agent
+        Write-ControlRuntimeConfig $runnerPath $runner
+        $verifyAgent = Read-ControlRuntimeConfig $agentPath
+        $verifyRunner = Read-ControlRuntimeConfig $runnerPath
+        if ((Assert-ControlJavaResourcePair $verifyAgent $verifyRunner $Id) -ine $newJava) { throw '新しいJava設定の検証に失敗しました。' }
         Test-ControlConfiguration $AgentRoot 'Agent'
         Test-ControlConfiguration $RunnerRoot 'Runner'
-        Start-JavaRuntimeService 'Runner'; $runnerStopped = $false
+        Start-ControlRuntimeService 'Runner'; $runnerStopped = $false
         Assert-JavaRuntimeStopped $cliPath $pipe
-        if ($agentWasRunning) { Start-JavaRuntimeService 'Agent'; $agentStopped = $false }
+        if ($agentWasRunning) { Start-ControlRuntimeService 'Agent'; $agentStopped = $false }
         Write-Output "Java 25 runtimeを登録しました: $newJava"
         Write-Output "設定backup: $agentBackup ; $runnerBackup"
     } catch {
         $failure = $_
         $recoveryErrors = [Collections.Generic.List[string]]::new()
         try {
-            if ((Get-JavaRuntimeService 'Agent').Status -eq 'Running') { Stop-JavaRuntimeService 'Agent' }
-            if ($configChanged -and (Get-JavaRuntimeService 'Runner').Status -eq 'Running') {
+            if ((Get-ControlRuntimeService 'Agent').Status -eq 'Running') { Stop-ControlRuntimeService 'Agent' }
+            if ($configChanged -and (Get-ControlRuntimeService 'Runner').Status -eq 'Running') {
                 Assert-JavaRuntimeStopped $cliPath $pipe
-                Stop-JavaRuntimeService 'Runner'
+                Stop-ControlRuntimeService 'Runner'
             }
             if ($configChanged) {
-                Restore-JavaRuntimeConfig $agentPath $agentBackup
-                Restore-JavaRuntimeConfig $runnerPath $runnerBackup
+                Restore-ControlRuntimeConfig $agentPath $agentBackup
+                Restore-ControlRuntimeConfig $runnerPath $runnerBackup
             }
-            if ((Get-JavaRuntimeService 'Runner').Status -eq 'Stopped') { Start-JavaRuntimeService 'Runner' }
-            if ($agentWasRunning) { Start-JavaRuntimeService 'Agent' }
+            if ((Get-ControlRuntimeService 'Runner').Status -eq 'Stopped') { Start-ControlRuntimeService 'Runner' }
+            if ($agentWasRunning) { Start-ControlRuntimeService 'Agent' }
         } catch { $recoveryErrors.Add($_.Exception.Message) }
         if ($recoveryErrors.Count) { throw "Java更新失敗、復旧未完了: $($failure.Exception.Message); $($recoveryErrors -join '; '); backups: $agentBackup ; $runnerBackup" }
         throw "Java更新失敗、元の設定とサービス状態へ復旧: $($failure.Exception.Message)"

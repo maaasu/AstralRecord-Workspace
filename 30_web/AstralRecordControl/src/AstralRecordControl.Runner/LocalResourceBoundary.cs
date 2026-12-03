@@ -23,7 +23,7 @@ public static class LocalResourceBoundary
         }
     }
 
-    public static void ValidateInventory(InventorySnapshot inventory, HostResources resources)
+    public static void ValidateInventory(InventorySnapshot inventory, HostResources resources, PumpkinLaunchProfile[]? pumpkinProfiles = null)
     {
         ValidateResources(resources);
         var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -36,6 +36,7 @@ public static class LocalResourceBoundary
             if (executable is null || !ServerProcessSupport.IsExecutableCompatible(server.Kind, executable.Kind)) throw new RunnerFault(ErrorCode.PathOutsideRoot);
             var directory = Resolve(root.Path, server.ServerDirectory);
             if (File.Exists(directory) || !directories.Add(directory)) throw new RunnerFault(ErrorCode.PathOutsideRoot);
+            PumpkinLaunchProfile.ForServer(server, executable, directory, pumpkinProfiles ?? []);
             for (var index = 0; index < server.ArgumentList.Length; index++)
             {
                 var argument = server.ArgumentList[index];
