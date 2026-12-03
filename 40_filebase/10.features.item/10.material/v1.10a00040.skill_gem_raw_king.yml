@@ -4,6 +4,8 @@
 schemaVersion: 1
 id: 10a00040
 category: material
+tags:
+  - skill_gem
 name: "&6スキルジェムの原石(王級)"
 icon: TUBE_CORAL_BLOCK
 customModelData: 230040

@@ -2,8 +2,8 @@
 // 40_filebase/76.shared.tag/v1.tags.yml から生成されます。直接編集しないでください。
 // </auto-generated>
 
-export type MasterTagCategoryId = "EQUIPMENT" | "ACTIVITY" | "COMBAT_ROLE" | "ELEMENT" | "PROGRESSION" | "SKILLTREE" | "CREATURE" | "LOCATION" | "NPC_ROLE" | "CRAFTING" | "THEME"
-export type MasterTagTargetId = "EQUIPMENT" | "CLASS" | "SKILL" | "SKILLTREE_NODE" | "MOB" | "RECIPE" | "GATHERING_REQUIRED_TOOL"
+export type MasterTagCategoryId = "ITEM" | "EQUIPMENT" | "ACTIVITY" | "COMBAT_ROLE" | "ELEMENT" | "PROGRESSION" | "SKILLTREE" | "CREATURE" | "LOCATION" | "NPC_ROLE" | "CRAFTING" | "THEME"
+export type MasterTagTargetId = "ITEM" | "EQUIPMENT" | "CLASS" | "SKILL" | "SKILLTREE_NODE" | "MOB" | "RECIPE" | "GATHERING_REQUIRED_TOOL"
 
 export interface MasterTagDefinition {
   readonly id: string
@@ -14,6 +14,16 @@ export interface MasterTagDefinition {
 }
 
 export const MASTER_TAGS = [
+  { id: "skill_gem", displayName: "スキルジェム", description: "スキルの習得に用いるジェムやその原石。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "orb", displayName: "オーブ", description: "オーブとして使用するアイテム。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "enchant", displayName: "エンチャント", description: "装備のエンチャント枠やその効果を操作する。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "equipment_enhance", displayName: "装備強化", description: "装備の強化レベル上昇や強化成功率の補助に使用する。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "repair", displayName: "修復", description: "装備の耐久値を回復する。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "transcendence", displayName: "状態変化", description: "装備を次の状態ランクへ進める。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "rune", displayName: "ルーン", description: "装備へのルーンの装着や取り外しに使用する。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "sigil", displayName: "シジル", description: "スキルへのシジルの装着や取り外しに使用する。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "pet_revive", displayName: "ペット復活", description: "倒れたペットを復活させる。", category: "ITEM", appliesTo: ["ITEM"] },
+  { id: "nexus_fusion", displayName: "聖典合成", description: "ネクサスの聖典を合成する。", category: "ITEM", appliesTo: ["ITEM"] },
   { id: "AMULET", displayName: "アミュレット", description: "アミュレット用アクセサリ枠へ装着できる装備。", category: "EQUIPMENT", appliesTo: ["EQUIPMENT"] },
   { id: "TALISMAN", displayName: "タリスマン", description: "タリスマン用アクセサリ枠へ装着できる装備。", category: "EQUIPMENT", appliesTo: ["EQUIPMENT"] },
   { id: "CHARM", displayName: "チャーム", description: "チャーム用アクセサリ枠へ装着できる装備。", category: "EQUIPMENT", appliesTo: ["EQUIPMENT"] },

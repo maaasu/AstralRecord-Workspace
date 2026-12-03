@@ -4,6 +4,8 @@
 schemaVersion: 1
 id: 10a00019
 category: material
+tags:
+  - skill_gem
 name: "&fスキルジェムの原石(無印)"
 icon: GRAVEL
 customModelData: 230019

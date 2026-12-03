@@ -4,6 +4,9 @@
 schemaVersion: 1
 
 categories:
+  - id: ITEM
+    displayName: アイテム用途
+    description: アイテムの系列や使い道を示すタグ。
   - id: EQUIPMENT
     displayName: 装備種別
     description: 装備スロット、武器、道具を識別するタグ。
@@ -39,6 +42,9 @@ categories:
     description: 表示や世界観上の補助的なモチーフを識別するタグ。
 
 targets:
+  - id: ITEM
+    displayName: アイテムマスター
+    description: item の共通 tags[]。
   - id: EQUIPMENT
     displayName: 装備マスター
     description: item/equipment の equipment.tag。
@@ -62,6 +68,57 @@ targets:
     description: gathering の requiredToolTags[]。
 
 tags:
+  - id: skill_gem
+    displayName: スキルジェム
+    description: スキルの習得に用いるジェムやその原石。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: orb
+    displayName: オーブ
+    description: オーブとして使用するアイテム。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: enchant
+    displayName: エンチャント
+    description: 装備のエンチャント枠やその効果を操作する。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: equipment_enhance
+    displayName: 装備強化
+    description: 装備の強化レベル上昇や強化成功率の補助に使用する。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: repair
+    displayName: 修復
+    description: 装備の耐久値を回復する。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: transcendence
+    displayName: 状態変化
+    description: 装備を次の状態ランクへ進める。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: rune
+    displayName: ルーン
+    description: 装備へのルーンの装着や取り外しに使用する。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: sigil
+    displayName: シジル
+    description: スキルへのシジルの装着や取り外しに使用する。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: pet_revive
+    displayName: ペット復活
+    description: 倒れたペットを復活させる。
+    category: ITEM
+    appliesTo: [ITEM]
+  - id: nexus_fusion
+    displayName: 聖典合成
+    description: ネクサスの聖典を合成する。
+    category: ITEM
+    appliesTo: [ITEM]
+
   - id: AMULET
     displayName: アミュレット
     description: アミュレット用アクセサリ枠へ装着できる装備。

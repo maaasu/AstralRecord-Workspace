@@ -9,6 +9,7 @@ ITEMの基本的なスキーマ定義。
 | `schemaVersion`   | Integer      | ○  | -         | スキーマのバージョン（2026-01-17時点は `1`）                          |
 | `id`              | String       | ○  | -         | カテゴリ番号2桁 + 英字1桁 + 連番5桁のID（例: `10a00001`）。カテゴリ関係なく同id禁止。 |
 | `category`        | String       | ○  | -         | 論理カテゴリを入力。採番済みカテゴリフォルダとの一致を確認する                       |
+| `tags`            | List<String> | ×  | emptyList | 一覧の絞り込みとアイテム説明に使う共有タグ ID。適用対象 `ITEM` の ID を指定し、日本語名を記載順に表示する（例: `[orb, equipment_enhance]`）。 |
 | `name`            | String       | ○  | -         | ゲーム内に表示される名前                                           |
 | `icon`            | String       | ○  | -         | Bukkit Material名（例: `IRON_INGOT`）                      |
 | `iconTexture`     | String       | ×  | Null      | `icon: PLAYER_HEAD` 時だけ適用する Base64 の `textures` 値。復号JSONの`textures.SKIN.url`は`http(s)://textures.minecraft.net/texture/[hex 1..64]`に一致する必要がある |
