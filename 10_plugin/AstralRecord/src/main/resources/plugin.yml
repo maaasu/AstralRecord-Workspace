@@ -1,7 +1,7 @@
 name: AstralRecord
 version: ${project.version}
 main: io.github.maaasu.astralRecord.AstralRecord
-api-version: '1.21'
+api-version: '26.3'
 authors: [ "AstralRecord" ]
 depend: [ProtocolLib]
 softdepend: [DiscordSRV, WorldEdit, FastAsyncWorldEdit, floodgate]

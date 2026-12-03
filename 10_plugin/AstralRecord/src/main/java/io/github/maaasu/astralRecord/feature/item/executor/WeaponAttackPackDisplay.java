@@ -7,6 +7,7 @@ import com.comphenix.protocol.events.PacketContainer;
 import com.comphenix.protocol.wrappers.WrappedChatComponent;
 import com.comphenix.protocol.wrappers.WrappedDataValue;
 import com.comphenix.protocol.wrappers.WrappedDataWatcher;
+import com.comphenix.protocol.wrappers.WrappedVecDelta;
 import io.github.maaasu.astralRecord.feature.item.service.BuiltInWeaponAttackDefinitions;
 import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
 import io.github.maaasu.astralRecord.feature.playersetting.model.ParticleDensity;
@@ -350,7 +351,7 @@ public final class WeaponAttackPackDisplay {
         }
         PacketContainer packet = protocol.createPacket(PacketType.Play.Server.REL_ENTITY_MOVE);
         packet.getIntegers().write(0, entityId);
-        packet.getShorts().write(0, dx).write(1, dy).write(2, dz);
+        packet.getVecDeltas().write(0, WrappedVecDelta.linear(dx, dy, dz));
         packet.getBooleans().write(0, false);
         position.add(dx / RELATIVE_MOVE_UNITS, dy / RELATIVE_MOVE_UNITS, dz / RELATIVE_MOVE_UNITS);
         return packet;
