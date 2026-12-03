@@ -112,6 +112,14 @@ public class WorldService {
         this(repository, worldContainerSupplier, bukkitWorldsSupplier, tempWorldRootSupplier, null);
     }
 
+    /**
+     * Bukkit のワールドコンテナと、プラグインに配置された地形を別々の保存先から解決します。
+     * @param repository ワールドマスターの取得元
+     * @param worldContainerSupplier Bukkit のワールドコンテナ
+     * @param bukkitWorldsSupplier 読み込み済みワールドの取得元
+     * @param tempWorldRootSupplier 一時ワールドの格納先
+     * @param pluginDataFolder プラグインのデータディレクトリ。省略時は従来の探索先を使います。
+     */
     WorldService(
             @NotNull WorldRepository repository,
             @NotNull Supplier<File> worldContainerSupplier,
@@ -1462,6 +1470,7 @@ public class WorldService {
         return dataFolder == null ? null : new File(dataFolder, "worlds/system/_temp");
     }
 
+    /** @return 稼働中のプラグインのデータディレクトリ。初期化前は {@code null} */
     @Nullable
     private static File defaultPluginDataFolder() {
         AstralRecord plugin = AstralRecord.getInstance();
