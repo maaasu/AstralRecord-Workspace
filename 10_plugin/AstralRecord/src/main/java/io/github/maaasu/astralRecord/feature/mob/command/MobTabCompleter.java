@@ -2,13 +2,13 @@ package io.github.maaasu.astralRecord.feature.mob.command;
 
 import io.github.maaasu.astralRecord.feature.mob.model.MobCategory;
 import io.github.maaasu.astralRecord.feature.mob.service.MobService;
-import io.github.maaasu.astralRecord.feature.mob.service.NpcPlacementService;
 import io.github.maaasu.astralRecord.feature.spawner.service.MobSpawnerService;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.infrastructure.command.AstTabCompleter;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -20,23 +20,24 @@ public class MobTabCompleter extends AstTabCompleter {
 
     private final MobService mobService;
     private final MobSpawnerService spawnerService;
-    private final NpcPlacementService npcPlacementService;
+    private final NpcTabCompleter npcTabCompleter;
 
     /**
      * MobTabCompleter を初期化します。
      *
      * @param mobService Mob サービス
      * @param spawnerService Mob スポナーサービス
+     * @param npcTabCompleter NPC 配置のタブ補完
      */
     public MobTabCompleter(
             @NotNull MobService mobService,
             @NotNull MobSpawnerService spawnerService,
-            @NotNull NpcPlacementService npcPlacementService
+            @NotNull NpcTabCompleter npcTabCompleter
     ) {
         super(true);
         this.mobService = mobService;
         this.spawnerService = spawnerService;
-        this.npcPlacementService = npcPlacementService;
+        this.npcTabCompleter = npcTabCompleter;
     }
 
     @Override
@@ -58,14 +59,8 @@ public class MobTabCompleter extends AstTabCompleter {
         if (args.length == 3 && "spawner".equalsIgnoreCase(args[0]) && "item".equalsIgnoreCase(args[1])) {
             return List.copyOf(spawnerService.getLoadedSpawnerIds());
         }
-        if (args.length == 2 && "npc".equalsIgnoreCase(args[0])) {
-            return List.of("place", "remove", "list", "reload");
-        }
-        if (args.length == 3 && "npc".equalsIgnoreCase(args[0]) && "place".equalsIgnoreCase(args[1])) {
-            return List.copyOf(mobService.getLoadedMobSelectorsByCategory(List.of(MobCategory.NPC)));
-        }
-        if (args.length == 3 && "npc".equalsIgnoreCase(args[0]) && "remove".equalsIgnoreCase(args[1])) {
-            return List.copyOf(mobService.getLoadedMobSelectors(npcPlacementService.getPlacedNpcIds()));
+        if (args.length > 1 && "npc".equalsIgnoreCase(args[0])) {
+            return npcTabCompleter.getPlayerCompletions(player, Arrays.copyOfRange(args, 1, args.length));
         }
         return List.of();
     }

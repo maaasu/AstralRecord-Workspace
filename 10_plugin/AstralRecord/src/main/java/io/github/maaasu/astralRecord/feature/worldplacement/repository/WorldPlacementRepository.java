@@ -13,9 +13,11 @@ import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,7 +29,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-/** API の配置スナップショットを読み取り、Dev のウェイストーンを新規登録します。 */
+/** API の配置スナップショットを読み取り、Dev のウェイストーンと NPC の配置を更新します。 */
 public final class WorldPlacementRepository {
     private static final String DEV_ENVIRONMENT = "dev";
     private final Plugin plugin;
@@ -79,25 +81,15 @@ public final class WorldPlacementRepository {
      * @throws IllegalStateException 設定、通信、応答検証または API エラー時
      */
     public boolean createDevWaystone(@NotNull String worldId, @NotNull WaystoneDefinition definition) {
-        String writeKey = plugin.getConfig().getString("worldPlacements.writeKey", "");
-        if (!isDevApiMode() || writeKey.isBlank()) {
-            throw new IllegalStateException("Dev world placement write is disabled");
-        }
-        if (writeKey.chars().anyMatch(c -> c < 32 || c > 126)) {
-            throw new IllegalStateException("Invalid Dev world placement write key");
-        }
+        String writeKey = requireDevWriteKey();
         URI uri = snapshotUri(DEV_ENVIRONMENT);
         // 配置更新キーの通信には、共通 API の証明書検証無効設定を引き継がない。
         HttpClient client = HttpClient.newHttpClient();
         try {
             String revision = fetchSnapshot(client, uri).revision();
             String placementId = UUID.randomUUID().toString();
-            HttpRequest request = requestBuilder(URI.create(uri + "/" + placementId))
-                .header("Content-Type", "application/json")
-                .header("X-World-Placement-Key", writeKey)
-                .PUT(HttpRequest.BodyPublishers.ofString(createWaystoneBody(revision, placementId, worldId, definition)))
-                .build();
-            HttpResponse<String> response = send(client, request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = putDevPlacement(client, uri, placementId, writeKey,
+                createWaystoneBody(revision, placementId, worldId, definition));
             if (response.statusCode() == 409) {
                 return false;
             }
@@ -113,23 +105,141 @@ public final class WorldPlacementRepository {
         }
     }
 
+    /**
+     * Dev の最新 revision を取得して NPC 配置を一件登録します。非同期スレッドから呼び出します。
+     *
+     * @param worldId ワールドマスターの論理 ID
+     * @param npc 配置する NPC のテンプレートと位置
+     * @return 登録を確認できた場合 true、revision が競合した場合 false
+     */
+    public boolean createDevNpc(@NotNull String worldId, @NotNull NpcPlacement npc) {
+        String writeKey = requireDevWriteKey();
+        URI uri = snapshotUri(DEV_ENVIRONMENT);
+        HttpClient client = HttpClient.newHttpClient();
+        try {
+            String revision = fetchSnapshot(client, uri).revision();
+            String placementId = UUID.randomUUID().toString();
+            HttpResponse<String> response = putDevPlacement(client, uri, placementId, writeKey,
+                createNpcBody(revision, placementId, worldId, npc));
+            if (response.statusCode() == 409) {
+                return false;
+            }
+            requireSuccess(response.statusCode());
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            Snapshot saved = parseSnapshot(root);
+            JsonObject row = findPlacement(root, placementId);
+            if (saved.revision().equals(revision) || row == null || !isEnabledNpc(row, npc.npcId())) {
+                throw new IllegalStateException("Dev placement response did not confirm the saved NPC");
+            }
+            return true;
+        } finally {
+            client.shutdownNow();
+        }
+    }
+
+    /**
+     * Dev の有効な NPC 配置をテンプレート ID 単位で削除します。非同期スレッドから呼び出します。
+     *
+     * @param npcId 削除する NPC のテンプレート ID
+     * @return 削除を確認した件数と revision の競合有無
+     */
+    public @NotNull NpcRemovalResult removeDevNpcs(@NotNull String npcId) {
+        String writeKey = requireDevWriteKey();
+        URI uri = snapshotUri(DEV_ENVIRONMENT);
+        HttpClient client = HttpClient.newHttpClient();
+        try {
+            JsonObject root = fetchSnapshotJson(client, uri);
+            String revision = parseSnapshot(root).revision();
+            List<String> placementIds = new ArrayList<>();
+            for (JsonElement element : root.getAsJsonArray("placements")) {
+                JsonObject row = element.getAsJsonObject();
+                if (isEnabledNpc(row, npcId)) {
+                    placementIds.add(row.get("placementId").getAsString());
+                }
+            }
+
+            int removedCount = 0;
+            for (String placementId : placementIds) {
+                String query = "?expectedRevision=" + URLEncoder.encode(revision, StandardCharsets.UTF_8);
+                HttpRequest request = requestBuilder(URI.create(uri + "/" + placementId + query))
+                    .header("X-World-Placement-Key", writeKey)
+                    .DELETE()
+                    .build();
+                HttpResponse<String> response = send(client, request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 409) {
+                    return new NpcRemovalResult(removedCount, true);
+                }
+                requireSuccess(response.statusCode());
+                JsonObject updated = JsonParser.parseString(response.body()).getAsJsonObject();
+                String updatedRevision = parseSnapshot(updated).revision();
+                if (updatedRevision.equals(revision) || findPlacement(updated, placementId) != null) {
+                    throw new IllegalStateException("Dev placement response did not confirm the deleted NPC");
+                }
+                revision = updatedRevision;
+                removedCount++;
+            }
+            return new NpcRemovalResult(removedCount, false);
+        } finally {
+            client.shutdownNow();
+        }
+    }
+
+    /** 確認済み削除件数を保持します。競合前に成功した削除も件数に含みます。 */
+    public record NpcRemovalResult(int removedCount, boolean conflict) {}
+
+    private @NotNull String requireDevWriteKey() {
+        String writeKey = plugin.getConfig().getString("worldPlacements.writeKey", "");
+        if (!isDevApiMode() || writeKey.isBlank()) {
+            throw new IllegalStateException("Dev world placement write is disabled");
+        }
+        if (writeKey.chars().anyMatch(c -> c < 32 || c > 126)) {
+            throw new IllegalStateException("Invalid Dev world placement write key");
+        }
+        return writeKey;
+    }
+
+    private HttpResponse<String> putDevPlacement(HttpClient client, URI uri, String placementId,
+            String writeKey, String body) {
+        HttpRequest request = requestBuilder(URI.create(uri + "/" + placementId))
+            .header("Content-Type", "application/json")
+            .header("X-World-Placement-Key", writeKey)
+            .PUT(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+        return send(client, request, HttpResponse.BodyHandlers.ofString());
+    }
+
     /** 検証済み応答の同一行に、送信した両方の ID があることを確認します。 */
     private static boolean containsWaystone(JsonObject root, String placementId, String waystoneId) {
+        JsonObject row = findPlacement(root, placementId);
+        return row != null && "waystone".equals(row.get("kind").getAsString()) && row.get("enabled").getAsBoolean()
+            && waystoneId.equals(row.getAsJsonObject("waystone").get("id").getAsString());
+    }
+
+    private static boolean isEnabledNpc(JsonObject row, String npcId) {
+        return "npc".equals(row.get("kind").getAsString()) && row.get("enabled").getAsBoolean()
+            && npcId.equals(row.get("templateId").getAsString());
+    }
+
+    private static JsonObject findPlacement(JsonObject root, String placementId) {
         for (JsonElement element : root.getAsJsonArray("placements")) {
             JsonObject row = element.getAsJsonObject();
             if (placementId.equals(row.get("placementId").getAsString())) {
-                return "waystone".equals(row.get("kind").getAsString()) && row.get("enabled").getAsBoolean()
-                    && waystoneId.equals(row.getAsJsonObject("waystone").get("id").getAsString());
+                return row;
             }
         }
-        return false;
+        return null;
     }
 
     /** 指定環境の完全なスナップショットを読み込みます。 */
     private @NotNull Snapshot fetchSnapshot(HttpClient client, @NotNull URI uri) {
+        return parseSnapshot(fetchSnapshotJson(client, uri));
+    }
+
+    /** 配置 ID を含む API 応答を取得します。 */
+    private JsonObject fetchSnapshotJson(HttpClient client, URI uri) {
         HttpResponse<String> response = send(client, requestBuilder(uri).GET().build(), HttpResponse.BodyHandlers.ofString());
         requireSuccess(response.statusCode());
-        return parseSnapshot(response.body());
+        return JsonParser.parseString(response.body()).getAsJsonObject();
     }
 
     /** 配置 API 専用のエンドポイントを構成し、平文は loopback に限定します。 */
@@ -162,7 +272,12 @@ public final class WorldPlacementRepository {
             .header("Accept", "application/json");
         String apiKey = plugin.getConfig().getString("api.auth.apiKey", "");
         if (!apiKey.isBlank()) {
-            request.header("X-Api-Key", apiKey);
+            try {
+                request.header("X-Api-Key", apiKey);
+            } catch (IllegalArgumentException ex) {
+                // HTTP ビルダーの例外には無効なヘッダー値自体が含まれる。
+                throw new IllegalStateException("Invalid world placement API key");
+            }
         }
         return request;
     }
@@ -217,6 +332,28 @@ public final class WorldPlacementRepository {
         placement.addProperty("enabled", true);
         placement.add("waystone", detail);
 
+        return createUpsertBody(revision, placement);
+    }
+
+    /** 単件更新 API の JSON 契約へ NPC 配置を変換します。 */
+    private static String createNpcBody(String revision, String placementId, String worldId, NpcPlacement npc) {
+        JsonObject placement = new JsonObject();
+        placement.addProperty("placementId", placementId);
+        placement.addProperty("kind", "npc");
+        placement.addProperty("worldId", worldId);
+        placement.addProperty("worldName", npc.worldName());
+        placement.addProperty("templateId", npc.npcId());
+        placement.addProperty("x", npc.x());
+        placement.addProperty("y", npc.y());
+        placement.addProperty("z", npc.z());
+        placement.addProperty("yaw", npc.yaw());
+        placement.addProperty("pitch", npc.pitch());
+        placement.addProperty("enabled", true);
+        placement.add("waystone", JsonNull.INSTANCE);
+        return createUpsertBody(revision, placement);
+    }
+
+    private static String createUpsertBody(String revision, JsonObject placement) {
         JsonObject request = new JsonObject();
         request.addProperty("expectedRevision", revision);
         request.add("placement", placement);

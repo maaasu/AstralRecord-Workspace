@@ -1525,7 +1525,7 @@ public enum PlayerMsgId {
     P_6403(6403),
     P_6404(6404),
     // endregion
-    // region /feature/worldplacement 6410-6421
+    // region /feature/worldplacement 6410-6429
     /** この配置操作は World Placement Editor で行う。 */
     P_6410(6410),
     /** 配置 API の再読込を開始した。 */
@@ -1550,6 +1550,22 @@ public enum PlayerMsgId {
     P_6420(6420),
     /** Dev 配置への登録を開始した。 */
     P_6421(6421),
+    /** NPC 配置先にワールドマスターの固定ワールドが必要。 */
+    P_6422(6422),
+    /** NPC 配置の更新が競合した。 */
+    P_6423(6423),
+    /** NPC 配置の保存結果を確認できなかった。{0}: NPC ID */
+    P_6424(6424),
+    /** NPC 配置のゲーム内への反映を確認できなかった。{0}: NPC ID */
+    P_6425(6425),
+    /** Dev への NPC 配置登録を開始した。{0}: NPC ID */
+    P_6426(6426),
+    /** Dev からの NPC 配置削除を開始した。{0}: NPC ID */
+    P_6427(6427),
+    /** NPC の配置座標が Dev 配置 API の範囲外。 */
+    P_6428(6428),
+    /** NPC 配置を一部削除した後に競合した。{0}: NPC ID、{1}: 削除件数 */
+    P_6429(6429),
     // endregion
 
     // region /feature/boss 6500-6599

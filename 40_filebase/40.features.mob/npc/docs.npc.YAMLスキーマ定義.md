@@ -49,11 +49,11 @@ block Material の場合は `Interaction` entity を当たり判定に、`BlockD
 
 ## 配置運用
 
-NPC YAML はテンプレート定義のみを管理します。実際の配置座標は plugin データフォルダの `npc_locations.yml` に保存されます。
+NPC YAML はテンプレート定義のみを管理します。配置座標の保存先は、local モードではプラグインのデータフォルダにある `npc_locations.yml`、API モードでは配置 API です。
 
-- 配置コマンド: `/mob npc place <npcId> [x y z]`
+- 配置コマンド: `/npc place <npcId> [x y z]`（`/mob npc place` の短縮）。local モードと、更新キーを設定した Dev API モードで使用できます。
 - 座標変更: 既存配置を削除して再配置
-- 一括読込: `npc_locations.yml` の内容をワールド読込後に復元
+- 一括読込: local モードではワールド読込後に `npc_locations.yml` から復元し、API モードでは `/worldplacements reload` で再取得
 
 ---
 

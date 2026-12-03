@@ -3,17 +3,16 @@ package io.github.maaasu.astralRecord.feature.mob.command;
 import io.github.maaasu.astralRecord.feature.mob.model.MobInstance;
 import io.github.maaasu.astralRecord.feature.mob.model.MobCategory;
 import io.github.maaasu.astralRecord.feature.mob.service.MobService;
-import io.github.maaasu.astralRecord.feature.mob.service.NpcPlacementService;
 import io.github.maaasu.astralRecord.feature.spawner.service.MobSpawnerService;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.model.AstPlayer;
 import io.github.maaasu.astralRecord.feature.user.model.UserPermission;
 import io.github.maaasu.astralRecord.infrastructure.command.AstCommand;
-import org.bukkit.Location;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -23,7 +22,6 @@ import java.util.UUID;
  */
 public class MobCommand extends AstCommand {
     private static final List<MobCategory> SPAWNABLE_MOB_CATEGORIES = List.of(MobCategory.ENEMY, MobCategory.BOSS);
-    private static final List<MobCategory> NPC_MOB_CATEGORIES = List.of(MobCategory.NPC);
     private static final List<MobCategory> DELETABLE_MOB_CATEGORIES = List.of(
             MobCategory.ENEMY,
             MobCategory.BOSS,
@@ -33,24 +31,25 @@ public class MobCommand extends AstCommand {
 
     private final MobService mobService;
     private final MobSpawnerService spawnerService;
-    private final NpcPlacementService npcPlacementService;
+    private final NpcCommand npcCommand;
 
     /**
      * MobCommand を初期化します。
      *
      * @param mobService Mob サービス
      * @param spawnerService Mob スポナーサービス
+     * @param npcCommand NPC 配置コマンド
      */
     public MobCommand(
             @NotNull MobService mobService,
             @NotNull MobSpawnerService spawnerService,
-            @NotNull NpcPlacementService npcPlacementService
+            @NotNull NpcCommand npcCommand
     ) {
         super("mob", "AstralRecord のモブを管理します。", "/mob <load|list|spawn|delete|spawner|npc> [id]",
                 true, UserPermission.ADMIN.getValue());
         this.mobService = mobService;
         this.spawnerService = spawnerService;
-        this.npcPlacementService = npcPlacementService;
+        this.npcCommand = npcCommand;
     }
 
     @Override
@@ -67,7 +66,8 @@ public class MobCommand extends AstCommand {
             case "spawn" -> handleSpawn(player, args);
             case "delete" -> handleDelete(player, args);
             case "spawner" -> handleSpawner(player, args);
-            case "npc" -> handleNpc(player, args);
+            case "npc" -> npcCommand.executeNpcAction(player, Arrays.copyOfRange(args, 1, args.length),
+                    () -> sendUsage(player.getBukkit()));
             default -> sendUsage(player.getBukkit());
         }
     }
@@ -185,113 +185,6 @@ public class MobCommand extends AstCommand {
                 spawnerService.getSpawnerDisplayName(args[2]),
                 amount
         ));
-    }
-
-    private void handleNpc(@NotNull AstPlayer player, @NotNull String[] args) {
-        if (args.length < 2) {
-            sendUsage(player.getBukkit());
-            return;
-        }
-
-        String action = args[1].toLowerCase(Locale.ROOT);
-        switch (action) {
-            case "place" -> handleNpcPlace(player, args);
-            case "remove" -> handleNpcRemove(player, args);
-            case "reload" -> {
-                if (npcPlacementService.isPlacementReadOnly()) {
-                    sendWarning(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_6415.getId()));
-                    return;
-                }
-                int count = npcPlacementService.loadAll();
-                sendSuccess(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5715.getId(), count));
-            }
-            case "list" -> sendInfo(player.getBukkit(), PlayerMsgResource.format(
-                    PlayerMsgId.P_5716.getId(),
-                    npcPlacementService.getPlacements().size()
-            ));
-            default -> sendUsage(player.getBukkit());
-        }
-    }
-
-    private void handleNpcPlace(@NotNull AstPlayer player, @NotNull String[] args) {
-        if (npcPlacementService.isPlacementReadOnly()) {
-            sendError(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_6410.getId()));
-            return;
-        }
-        if (!spawnerService.isAdminMode(player)) {
-            sendError(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_5719.getId()));
-            return;
-        }
-        if (args.length < 3) {
-            sendUsage(player.getBukkit());
-            return;
-        }
-        if (args.length > 3 && args.length < 6) {
-            sendUsage(player.getBukkit());
-            return;
-        }
-        String npcId = mobService.resolveTemplateId(args[2], NPC_MOB_CATEGORIES);
-        if (npcId == null) {
-            sendError(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5703.getId(), args[2]));
-            return;
-        }
-
-        Location location = player.getBukkit().getLocation();
-        if (args.length >= 6) {
-            try {
-                location = location.clone();
-                location.setX(Double.parseDouble(args[3]));
-                location.setY(Double.parseDouble(args[4]));
-                location.setZ(Double.parseDouble(args[5]));
-            } catch (NumberFormatException ex) {
-                sendError(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_5717.getId()));
-                return;
-            }
-        }
-
-        MobInstance instance = npcPlacementService.place(npcId, location);
-        if (instance == null) {
-            sendError(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5703.getId(), args[2]));
-            return;
-        }
-
-        sendSuccess(player.getBukkit(), PlayerMsgResource.format(
-                PlayerMsgId.P_5718.getId(),
-                instance.template().id(),
-                location.getWorld() == null ? "world" : location.getWorld().getName(),
-                String.format(Locale.ROOT, "%.2f", location.getX()),
-                String.format(Locale.ROOT, "%.2f", location.getY()),
-                String.format(Locale.ROOT, "%.2f", location.getZ())
-        ));
-    }
-
-    private void handleNpcRemove(@NotNull AstPlayer player, @NotNull String[] args) {
-        if (npcPlacementService.isPlacementReadOnly()) {
-            sendError(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_6410.getId()));
-            return;
-        }
-        if (!spawnerService.isAdminMode(player)) {
-            sendError(player.getBukkit(), PlayerMsgResource.getMessage(PlayerMsgId.P_5719.getId()));
-            return;
-        }
-        if (args.length < 3) {
-            sendUsage(player.getBukkit());
-            return;
-        }
-
-        String npcId = mobService.resolveTemplateId(args[2], NPC_MOB_CATEGORIES);
-        if (npcId == null) {
-            sendError(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5703.getId(), args[2]));
-            return;
-        }
-
-        int count = npcPlacementService.removeByNpcId(npcId);
-        if (count <= 0) {
-            sendError(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5727.getId(), npcId));
-            return;
-        }
-
-        sendSuccess(player.getBukkit(), PlayerMsgResource.format(PlayerMsgId.P_5726.getId(), npcId, count));
     }
 
     private int parseAmount(@NotNull String value) {
