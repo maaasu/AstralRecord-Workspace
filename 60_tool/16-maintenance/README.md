@@ -11,7 +11,7 @@ Control管理を有効にしたPCで16を実行するときは、[既存ツー�
 - `servers[].enabled`: 配布対象に含めるサーバー。有効なら `rootPath` は必須です。
 - `distributions[].enabled`: 個々の配布を有効化します。無効な配布先サーバーは明示的にSKIP表示します。有効な配布のsourceが無効ならエラーです。
 - `source` / `targets`: `servers[].id`。Dev→Build/Channel と Build→Dev/Channel を設定できます。
-- `relativePath`: サーバールートからの相対パス。JAR は `plugins/<ファイル名>`、プラグインデータは `plugins/AstralRecord/...` と指定します。各サーバーの `plugins/data/patchbukkit/patchbukkit.config.toml` がある場合、JAR は同じフォルダーの `patchbukkit-plugins/`、設定・配置・ワールドは `paper-runtime/plugins/` から解決します。ワイルドカード、親への遡り、リンク・ジャンクションは拒否します。
+- `relativePath` はサーバールートからの相対パスです。JAR は `plugins/<ファイル名>`、プラグインデータは `plugins/AstralRecord/...` と指定します。PatchBukkit 環境では、JAR は `plugins/data/patchbukkit/patchbukkit-plugins/`、配置ファイルは `plugins/data/patchbukkit/paper-runtime/plugins/` を使用します。ワイルドカード、親への遡り、リンク・ジャンクションは拒否します。
 
 | kind | relativePath | 動作 |
 |---|---|---|
@@ -26,6 +26,10 @@ Control管理を有効にしたPCで16を実行するときは、[既存ツー�
 配置ファイルはPluginの `getDataFolder()` 直下が保存先です。`config.yml`、APIキー、server ID、ログ、プレイヤーDB、その他のPluginデータは一括配布しません。JAR名は安定した配置名に揃え、古い別名JARをpluginsに残さないでください。配置ファイル内のワールド名・座標が配布先と一致する必要があります。
 
 Worldは `level.dat` のある実ワールドだけを指定します。Buildを正本とするワールドだけを列挙してください。配布先の地形・建築・エンティティはBuildの内容に置換されます。`uid.dat`、26 系の `players/`、旧形式の `playerdata` / `stats` / `advancements` は配布先のものを保持し、Buildからはコピーしません。`session.lock` はコピーせず、起動時に生成させます。新しい配布先はワールドUUIDも新規生成させます。一時ダンジョンなどは対象にしません。
+
+PumpkinMC の `plugins/AstralRecord/worlds/...` は、ゲームで編集したワールドを `<default_level_name>/plugins/AstralRecord/worlds/...` から取得します。`default_level_name` は `pumpkin.toml` 先頭の設定で、既定値は `world` です。ネイティブ側に保存済みワールドがないテンプレートは PatchBukkit の `paper-runtime/plugins/AstralRecord/worlds/...` から取得します。配布先が PumpkinMC の場合、Plan にこの2箇所が表示されます。1つの配布・復旧記録で両方を更新し、それぞれの既存 UUID と個人データを保持します。片方の更新で停止した場合も、同じ実行フォルダーで Restore してください。
+
+Minecraft 26.3 以降の PumpkinMC にこれらのワールドを配布するとき、旧階層（ワールド直下、`DIM-1/`、`DIM1/` の `region/`、`entities/`、`poi/`）に `r.<x>.<z>.mca` が残っていると Plan と Deploy は変換を求めます。旧版を保持したままコピーを対象版でアップグレードし、`dimensions/minecraft/overworld/` などに変換済みチャンクがあることを確認してから配布してください。
 
 Filebase配布は各serverのローカル配置が対象です。APIが別の共有Filebaseを参照する場合は、その配置先も同じリリースに揃えてください。Workflowは `seedMasterData=true` なら配置後にAPIのseedも実行します。共有APIをDevとChannelで使う場合、APIのマスタ更新自体も影響を共有します。Channelをメンテナンスまで固定するには、その `masterData.autoReload.enabled` とFilebase/APIの分離方針も合わせて設定します。このツールは各serverの設定を書き換えません。
 
