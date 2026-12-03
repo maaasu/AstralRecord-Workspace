@@ -25,6 +25,8 @@ try {
     Put "$source/world/uid.dat" 'source-id'; Put "$target/world/uid.dat" 'target-id'
     Put "$source/world/playerdata/source.dat" 'source-player'
     Put "$target/world/playerdata/target.dat" 'target-player'
+    Put "$source/world/players/data/source.dat" 'new-source-player'
+    Put "$target/world/players/data/target.dat" 'new-target-player'
     Put "$target/world/session.lock" 'target-lock'
     Put "$target/world/stats/target.json" 'target-stats'
     Put "$target/world/advancements/target.json" 'target-advancements'

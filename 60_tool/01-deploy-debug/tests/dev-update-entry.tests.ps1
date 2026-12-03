@@ -50,6 +50,27 @@ function Invoke-UpdateWorkflow($WorkflowConfig,$MigrationConfig,$ConfigurationFi
     $entry=Join-Path $fixture '01-deploy-debug/dev-update.ps1'
     & pwsh -NoProfile -File $entry -ConfigPath $configPath -Plan
     Assert ($LASTEXITCODE -eq 0 -and !(Test-Path "$fixture/backend-result.json")) 'Plan must not run backend.'
+    $modern = Get-Content -Raw -Encoding UTF8 -LiteralPath $configPath | ConvertFrom-Json -AsHashtable
+    $pumpkin = Join-Path $fixture '10_Dev'
+    $patchPlugins = Join-Path $pumpkin 'plugins/data/patchbukkit/patchbukkit-plugins'
+    $modern.plugin.projectPath = Join-Path $fixture 'modern-plugin'
+    Write-TestFile "$($modern.plugin.projectPath)/src/main/resources/plugin.yml" "api-version: '26.3'"
+    Write-TestFile "$pumpkin/plugins/data/patchbukkit/patchbukkit.config.toml" "[paper]`nversion = '26.3'"
+    New-Item -ItemType Directory -Path $patchPlugins -Force | Out-Null
+    $modern.plugin.deployPath = $patchPlugins
+    $modernFile = Join-Path $fixture 'modern.json'
+    $modern | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $modernFile
+    $reply = @(& pwsh -NoProfile -File $entry -ConfigPath $modernFile -PluginOnly -Plan 2>&1)
+    Assert ($LASTEXITCODE -eq 0 -and "$reply".Contains($patchPlugins)) 'Plan lost the PatchBukkit JAR destination.'
+    $modern.devWorkflow.runRoot = Join-Path $pumpkin 'runs'
+    $modern | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $modernFile
+    $reply = @(& pwsh -NoProfile -File $entry -ConfigPath $modernFile -Plan 2>&1)
+    Assert ($LASTEXITCODE -ne 0 -and "$reply".Contains('overlaps')) 'Nested plugin directory failed to protect the full server root.'
+    $modern.plugin.deployPath = "$dev/plugins"
+    Write-TestFile "$dev/version_history.json" '{"currentVersion":"1.21.11-2560 (MC: 1.21.11)"}'
+    $modern | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $modernFile
+    $reply = @(& pwsh -NoProfile -File $entry -ConfigPath $modernFile -ServersStopped -AdmissionClosed 2>&1)
+    Assert ($LASTEXITCODE -ne 0 -and "$reply".Contains('1.21.11') -and !(Test-Path "$fixture/backend-result.json")) 'Old Dev must be rejected before its lifecycle or build starts.'
     $folders = @{Full='01-deploy-debug';PluginOnly='02-deploy-debug-plugin-only';MasterDataOnly='03-master-data-reload'}
     foreach ($mode in @('Full','PluginOnly','MasterDataOnly')) {
         $arguments=@('-NoProfile','-File',$entry,'-ConfigPath',$configPath,'-ServersStopped','-AdmissionClosed')

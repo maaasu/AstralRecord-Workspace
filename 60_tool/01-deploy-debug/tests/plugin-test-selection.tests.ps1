@@ -8,7 +8,7 @@ function Assert($Condition,$Message) { if (!$Condition) { throw $Message } }
 $previousPath=$env:Path
 $powerShell=(Get-Process -Id $PID).Path
 $savedEnvironment=@{}
-foreach ($name in @('AR_TEST_MAVEN_LOG','AR_TEST_MAVEN_PROJECT_LOG','AR_TEST_MAVEN_EXIT','AR_TEST_JAR','ProgramData')) { $savedEnvironment[$name]=[Environment]::GetEnvironmentVariable($name) }
+foreach ($name in @('AR_TEST_MAVEN_LOG','AR_TEST_MAVEN_PROJECT_LOG','AR_TEST_MAVEN_EXIT','AR_TEST_JAR','AR_TEST_BUILT_JAR','ProgramData')) { $savedEnvironment[$name]=[Environment]::GetEnvironmentVariable($name) }
 try {
     $env:ProgramData=Join-Path $root 'programdata'
     New-Item -ItemType Directory -Path $env:ProgramData | Out-Null
@@ -17,9 +17,13 @@ try {
     $configPath=Join-Path $root 'deploy.json'
     $project=Join-Path $root 'project'
     $output=Join-Path $project 'dist'
-    $destination=Join-Path $root 'server/plugins'
+    $destination=Join-Path $root 'server/plugins/data/patchbukkit/patchbukkit-plugins'
     $bin=Join-Path $root 'bin'
-    New-Item -ItemType Directory -Path "$project/src/main/java","$project/src/test/java","$project/target/test-classes",$output,$destination,$bin -Force | Out-Null
+    New-Item -ItemType Directory -Path "$project/src/main/java","$project/src/main/resources","$project/src/test/java","$project/target/test-classes",$output,$destination,$bin -Force | Out-Null
+    @('[paper]', 'version = "26.3"') | Set-Content -LiteralPath "$destination/../patchbukkit.config.toml"
+    "api-version: '26.3'" | Set-Content -LiteralPath "$project/src/main/resources/plugin.yml"
+    $env:AR_TEST_BUILT_JAR = Join-Path $root 'built.jar'
+    [IO.Compression.ZipFile]::CreateFromDirectory("$project/src/main/resources", $env:AR_TEST_BUILT_JAR)
     Set-Content -LiteralPath "$project/pom.xml" -Value '<project />' -Encoding ASCII
     Set-Content -LiteralPath "$project/src/main/java/Alpha.java" -Value 'class Alpha {}' -Encoding utf8BOM
     Set-Content -LiteralPath "$project/src/main/java/Beta.java" -Value 'class Beta {}' -Encoding ASCII
@@ -42,7 +46,7 @@ if not exist "src\test\java\Fixture.java" exit /b 32
 if exist "dist\AstralRecord-stale.jar" exit /b 33
 if not "%AR_TEST_MAVEN_EXIT%"=="0" exit /b %AR_TEST_MAVEN_EXIT%
 if not exist "dist" mkdir "dist"
-echo new jar>"dist\AstralRecord-test.jar"
+copy /b "%AR_TEST_BUILT_JAR%" "dist\AstralRecord-test.jar" >nul
 exit /b 0
 '@ | Set-Content -LiteralPath (Join-Path $bin 'mvn.cmd') -Encoding ASCII
     $env:Path="$bin;$previousPath"
@@ -95,7 +99,7 @@ exit /b 0
         $arguments=Get-Content -Raw -Encoding UTF8 -LiteralPath $env:AR_TEST_MAVEN_LOG
         Assert ($arguments -match '^clean package ') 'Every test mode must retain clean package.'
         foreach ($argument in $case.Expected) { Assert ($arguments.Contains($argument)) "Missing Maven option: $argument" }
-        Assert ((Get-Content -Raw -Encoding UTF8 -LiteralPath "$destination/AstralRecord.jar").Trim() -eq 'new jar') 'Fresh artifact was not deployed.'
+        Assert ((Get-FileHash -LiteralPath "$destination/AstralRecord.jar").Hash -ceq (Get-FileHash -LiteralPath $env:AR_TEST_BUILT_JAR).Hash) 'Fresh artifact was not deployed.'
         $buildRoot=(Get-Content -Raw -Encoding UTF8 -LiteralPath $env:AR_TEST_MAVEN_PROJECT_LOG).Trim()
         Assert ($buildRoot -ne $project -and !(Test-Path -LiteralPath $buildRoot)) 'Only the isolated build workspace should be cleaned after deployment.'
         Assert ((Get-Content -Raw -Encoding UTF8 -LiteralPath "$project/target/test-classes/Fixture.class").Trim() -eq 'concurrent test output') 'Deployment changed the concurrent test classes.'

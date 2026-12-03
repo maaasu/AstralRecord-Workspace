@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot '../16-maintenance/Distribution.ps1')
 
 function Assert-ChildPath {
     param(
@@ -93,10 +94,9 @@ function Resolve-PluginsDirectory {
         throw "PluginsDirectory must not be a filesystem or share root: $resolvedPath"
     }
 
-    $leafName = Split-Path -Leaf $resolvedPath
-    if (-not [string]::Equals($leafName, 'plugins', [System.StringComparison]::OrdinalIgnoreCase)) {
-        throw "PluginsDirectory must point to a directory named plugins: $resolvedPath"
-    }
+    $serverRoot = Get-BukkitServerRoot $resolvedPath
+    $expected = Get-BukkitArtifactPath $serverRoot 'plugins/AstralArchitect.jar'
+    if ([IO.Path]::GetDirectoryName($expected) -ine $resolvedPath) { throw "AstralArchitect の配布先は $([IO.Path]::GetDirectoryName($expected)) です。" }
     if (-not (Test-Path -LiteralPath $resolvedPath -PathType Container)) {
         throw "Server plugins directory does not exist: $resolvedPath"
     }

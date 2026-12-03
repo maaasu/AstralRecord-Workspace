@@ -11,7 +11,7 @@ Control管理を有効にしたPCで16を実行するときは、[既存ツー�
 - `servers[].enabled`: 配布対象に含めるサーバー。有効なら `rootPath` は必須です。
 - `distributions[].enabled`: 個々の配布を有効化します。無効な配布先サーバーは明示的にSKIP表示します。有効な配布のsourceが無効ならエラーです。
 - `source` / `targets`: `servers[].id`。Dev→Build/Channel と Build→Dev/Channel を設定できます。
-- `relativePath`: サーバールートからの相対パス。配布元・配布先は同じ相対配置を使用します。ワイルドカード、親への遡り、リンク・ジャンクションは拒否します。
+- `relativePath`: サーバールートからの相対パス。JAR は `plugins/<ファイル名>`、プラグインデータは `plugins/AstralRecord/...` と指定します。各サーバーの `plugins/data/patchbukkit/patchbukkit.config.toml` がある場合、JAR は同じフォルダーの `patchbukkit-plugins/`、設定・配置・ワールドは `paper-runtime/plugins/` から解決します。ワイルドカード、親への遡り、リンク・ジャンクションは拒否します。
 
 | kind | relativePath | 動作 |
 |---|---|---|
@@ -25,7 +25,7 @@ Control管理を有効にしたPCで16を実行するときは、[既存ツー�
 
 配置ファイルはPluginの `getDataFolder()` 直下が保存先です。`config.yml`、APIキー、server ID、ログ、プレイヤーDB、その他のPluginデータは一括配布しません。JAR名は安定した配置名に揃え、古い別名JARをpluginsに残さないでください。配置ファイル内のワールド名・座標が配布先と一致する必要があります。
 
-Worldは `level.dat` のある実ワールドだけを指定します。Buildを正本とするワールドだけを列挙してください。配布先の地形・建築・エンティティはBuildの内容に置換されます。`uid.dat` と `playerdata` / `stats` / `advancements` は配布先のものを保持し、Buildからはコピーしません。`session.lock` はコピーせず、起動時に生成させます。新しい配布先はワールドUUIDも新規生成させます。一時ダンジョンなどは対象にしません。
+Worldは `level.dat` のある実ワールドだけを指定します。Buildを正本とするワールドだけを列挙してください。配布先の地形・建築・エンティティはBuildの内容に置換されます。`uid.dat`、26 系の `players/`、旧形式の `playerdata` / `stats` / `advancements` は配布先のものを保持し、Buildからはコピーしません。`session.lock` はコピーせず、起動時に生成させます。新しい配布先はワールドUUIDも新規生成させます。一時ダンジョンなどは対象にしません。
 
 Filebase配布は各serverのローカル配置が対象です。APIが別の共有Filebaseを参照する場合は、その配置先も同じリリースに揃えてください。Workflowは `seedMasterData=true` なら配置後にAPIのseedも実行します。共有APIをDevとChannelで使う場合、APIのマスタ更新自体も影響を共有します。Channelをメンテナンスまで固定するには、その `masterData.autoReload.enabled` とFilebase/APIの分離方針も合わせて設定します。このツールは各serverの設定を書き換えません。
 
@@ -115,11 +115,11 @@ Managedの01で `Database/Failed` になった場合は、[01の確認済み復�
 
 配布時は全ソースを実行記録先へ先に固定し、SHA-256でコピー中の変更を検査します。各配布先へ準備後、旧ファイル/ディレクトリを各サーバーの `.astral-maintenance/<run ID>/<index>/backup` に移動して新しい内容へ交換します。古いJSONやregionが残らない置換方式です。全ソース・新旧ワールドを保持する空き容量が必要です。実行途中に失敗した場合は非0終了し、`deployment.json` に途中状態を残します。失敗時に入場再開してはいけません。
 
-同じ実行記録先でDeployを繰り返すことは拒否します。部分配布はRestoreで戻してから別の記録先でやり直します。サーバーごとの排他ファイルにより、このツール同士の同時配布を拒否します。他の自動デプロイツールとは排他共有しないため停止してください。
+同じ実行記録先でDeployを繰り返すことは拒否します。部分配布はRestoreで戻してから別の記録先でやり直します。サーバーごとの排他ファイルにより、このツール同士の同時配布を拒否します。01/02 の本体 JAR 配布もサーバールート単位の同じ排他を取得します。これらの排他を共有しない自動書込みは停止してください。
 
 同じRunDirectoryでは設定ファイルのSHA-256も固定します。配布後に設定を変えず、最初から今回の配布・公開の設定を揃えてください。設定を変更した場合は元の内容へ戻して再試行します。
 
-配布先が既に同じ内容なら、SHA-256とファイル/ディレクトリ一覧で一致を確認し、`UNCHANGED` と表示してステージ作成・コピー・バックアップ・置換を省略します。Worldの比較からはサーバー固有の `uid.dat` / `session.lock` / `playerdata` / `stats` / `advancements` を除き、そのまま保持します。日時やサイズだけの判定ではありません。適用段階でも共有内容のSHA-256を再検査し、途中で変化したら停止します。全体の `Deployed` は変更項目の適用と変更なし項目の再検証がすべて成功した場合だけ保存します。Restoreは `Unchanged` 項目に手を加えません。
+配布先が既に同じ内容なら、SHA-256とファイル/ディレクトリ一覧で一致を確認し、`UNCHANGED` と表示してステージ作成・コピー・バックアップ・置換を省略します。Worldの比較からはサーバー固有の `uid.dat` / `session.lock` / `players` / `playerdata` / `stats` / `advancements` を除き、そのまま保持します。日時やサイズだけの判定ではありません。適用段階でも共有内容のSHA-256を再検査し、途中で変化したら停止します。全体の `Deployed` は変更項目の適用と変更なし項目の再検証がすべて成功した場合だけ保存します。Restoreは `Unchanged` 項目に手を加えません。
 
 変更されたWorldも、プレイヤーデータ保持前の重複した全体ハッシュ検査を、リンク/ジャンクションのメタデータ検査に置き換えています。置換直前の元データ検査・ステージ検査・配置後検査・復旧時のバックアップ検査は維持します。追加設定は不要です。配布元のスナップショット作成は従来どおり行うため、未変更項目が多い更新で特に転送量を削減できます。初回や全ワールド変更時の所要時間短縮は限定的で、実環境の時間はネットワークとデータ量に依存します。
 
@@ -170,6 +170,8 @@ Restoreは適用済み/途中の項目を逆順で復元し、新しい側も `d
 | `AstralRecordGeyserExtension.jar` | Proxy等の `plugins/Geyser-Velocity/extensions` |
 
 `sourceDirectory` は空なら、このツールと同じチェックアウトの `60_tool/12-build-network-plugins/output` です。別の出力フォルダを使う場合だけ絶対パスで指定します。設定した配置先または出力JARがない場合は配布開始前にエラーにします。ビルド、12バッチの呼び出し、依存JARのダウンロードは行いません。Geyser本体ではなく、ネットワークビルドが生成するAstralRecordのGeyser拡張が対象です。
+
+Lobby の `deployDirectory` は、Paper では `plugins/`、PatchBukkit では `plugins/data/patchbukkit/patchbukkit-plugins/` を指定します。Minecraft 26 系 API を要求する Bukkit JAR は、PatchBukkit の `[paper].version` または Paper/Purpur の `version_history.json` で配布先の版を照合します。必要な版を確認できない配布先を含むと計画・配布は停止します。1.21.11 のチャンネルを残す間は対応済みの配布先だけを選択してください。
 
 各JARは従来の配布と同じスナップショット・バックアップ・復元対象です。他のPluginやconfigは変更しません。複数のLobby/Proxyへ配る場合は同じartifactの行を追加して配置先を指定します。起動確認APIはチャンネルのスキルツリーruntimeだけを確認するため、Lobby/Proxy/Geyserの起動成否まで自動検証するものではありません。
 

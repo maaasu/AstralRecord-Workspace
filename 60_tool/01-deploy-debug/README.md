@@ -58,6 +58,8 @@ Devを動かしたまま実行する場合も、プレイヤーの入場を閉�
 
 ## 一度だけ行う設定
 
+26.3 の Dev は `C:\server\AstralRecord-Dev\10_Dev` です。01/02 の `plugin.deployPath` と 09 の `pluginsDirectory` は、このルートの `plugins/data/patchbukkit/patchbukkit-plugins` を指定します。プラグインの設定とデータは `plugins/data/patchbukkit/paper-runtime/plugins/AstralRecord` にあります。Control の `bindings.paths` に登録する JAR 配布先の `path` と `relativePath` も同じディレクトリに合わせます。01/02 の `-Plan` で出力される配布先と Minecraft 版の照合を確認できます。旧 Purpur の `99_Dev` は独立して保管します。
+
 既存の `deploy-debug.config.json` に `devWorkflow` を追加しています。必要ならこのファイルを `deploy-debug.local.json` にコピーしてください。localが存在する場合はそちらが優先されます。明示の `-ConfigPath` も使用できます。配置先・API/Webの有効無効は既存設定を引き継ぎます。DevのJARとマスタだけなら `api.enabled` / `web.enabled` をfalseにして設定します。
 
 `devWorkflow.migration.serverIds` に実際のDevの `api.serverId` を1つ設定します。接続設定の名前は互換性のため `migration` のままですが、用途は起動確認とパッチ公開です。`scope`・`accountIds`・`accountUserIds` は不要です。以前の設定に残っていても、一括更新やキャラクター一覧取得には使用しません。DBの再構築は不要です。
