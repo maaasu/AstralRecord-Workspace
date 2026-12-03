@@ -283,6 +283,14 @@ public final class SchematicService {
         return analysis.changes().size();
     }
 
+    /**
+     * 選択範囲・補償分を含む変更上限を設定し、実行中のワールドへ通じる FAWE セッションを開きます。
+     *
+     * @param world チケットの対象ワールド
+     * @param bounds 編集を許可する包含範囲
+     * @param analysis 検証済みのブロック差分
+     * @return 呼び出し側が閉じる編集セッション
+     */
     private static EditSession createEditSession(
             com.sk89q.worldedit.world.World world,
             TicketBounds bounds,
@@ -293,13 +301,36 @@ public final class SchematicService {
                 toVector(bounds.max()));
         long editsWithCompensation = Math.max(1L, analysis.changes().size() * 2L);
         int maxBlocks = (int) Math.min(Integer.MAX_VALUE, editsWithCompensation);
-        return WorldEdit.getInstance()
+        var builder = WorldEdit.getInstance()
                 .newEditSessionBuilder()
                 .world(world)
                 .allowedRegions(new Region[]{allowedRegion})
                 .maxBlocks(maxBlocks)
-                .fastMode(false)
-                .build();
+                .fastMode(false);
+        // PatchBukkit のチャンクは EmptyLevelChunk で、ブロックの取得・設定を本体のワールドに転送する。
+        // FAWE のチャンクキューはそのセクションを直接読むため、チケット取得と同じワールド経路を使う。
+        if (isPatchBukkitBooted(org.bukkit.Bukkit.getServer().getClass().getClassLoader())) {
+            builder.forceWNA();
+        }
+        return builder.build();
+    }
+
+    /**
+     * Bukkit サーバーのクラスローダーで、PatchBukkit の headless Paper が起動済みか判定します。
+     *
+     * @param serverLoader サーバー実装をロードしたクラスローダー
+     * @return PatchBukkit がワールドを仲介している場合は true
+     * @throws IllegalStateException 存在する PatchBukkit の状態を取得できない場合
+     */
+    static boolean isPatchBukkitBooted(ClassLoader serverLoader) {
+        try {
+            Class<?> runtime = Class.forName("org.patchbukkit.bootstrap.HeadlessPaperServer", false, serverLoader);
+            return Boolean.TRUE.equals(runtime.getMethod("isBooted").invoke(null));
+        } catch (ClassNotFoundException ignored) {
+            return false;
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("PatchBukkit のワールド接続状態を確認できません。", failure);
+        }
     }
 
     private static WorldConflictException conflict(
