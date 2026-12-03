@@ -4,6 +4,8 @@
 schemaVersion: 1
 id: 10a00025
 category: material
+tags:
+  - skill_gem
 name: "&aスキルジェムの原石(初級)"
 icon: DEAD_TUBE_CORAL_BLOCK
 customModelData: 230025

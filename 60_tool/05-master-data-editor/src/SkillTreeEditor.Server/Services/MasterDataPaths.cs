@@ -6,6 +6,7 @@ public readonly record struct MasterDataEntry(string FullPath, long Length, Date
 // Both user paths and discovered filesystem entries pass the same boundary checks.
 public sealed class MasterDataPaths(WorkspacePaths workspace)
 {
+    internal WorkspacePaths Workspace => workspace;
     public string Root { get; } = Path.GetFullPath(Path.Combine(workspace.WorkspaceRoot, "40_filebase"));
     internal string ResourcePackRoot { get; } = Path.Combine(workspace.WorkspaceRoot, "50_resourcepack");
     internal string BuffHudIconRegistry { get; } = Path.Combine(workspace.WorkspaceRoot,

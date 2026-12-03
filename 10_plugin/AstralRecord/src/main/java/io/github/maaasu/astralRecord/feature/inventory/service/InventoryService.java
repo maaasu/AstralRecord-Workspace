@@ -9692,6 +9692,9 @@ public class InventoryService {
         @NotNull StorageViewEntry entry,
         @NotNull StorageViewOptions options
     ) {
+        if (options.tagFilter() != null && !entry.itemModel().getTags().contains(options.tagFilter())) {
+            return false;
+        }
         String categoryFilter = options.categoryFilter();
         if (categoryFilter != null
             && !categoryFilter.isBlank()

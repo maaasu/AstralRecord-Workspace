@@ -214,7 +214,7 @@ class ItemRepository {
             val obj = element.asJsonObject
             val id = obj.get("id")?.takeIf { !it.isJsonNull }?.asString ?: return@mapNotNull null
             val category = obj.get("category")?.takeIf { !it.isJsonNull }?.asString ?: return@mapNotNull null
-            ItemSummary(id = id, category = category)
+            ItemSummary(id = id, category = category, tags = parseTags(obj))
         }
     }
 
@@ -234,6 +234,7 @@ class ItemRepository {
             iconTexture = obj.get("iconTexture")?.takeIf { !it.isJsonNull }?.asString,
             iconGlint = obj.get("iconGlint")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
             rarity = obj.get("rarity").asString,
+            tags = parseTags(obj),
             maxStack = obj.get("maxStack")?.asInt ?: 64,
             saleValue = obj.get("saleValue")?.asInt ?: 0,
             customModelData = if (obj.has("customModelData") && !obj.get("customModelData").isJsonNull) {
@@ -704,6 +705,15 @@ class ItemRepository {
             normalized
         }
         return buffId.takeIf { it.isNotEmpty() }
+    }
+
+    /** マスターに記載した順序を保ち、空のタグや重複を除きます。 */
+    private fun parseTags(obj: JsonObject): List<String> {
+        val array = obj.get("tags")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+        return array.mapNotNull { element ->
+            element.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString?.trim()?.takeIf { it.isNotEmpty() }
+        }.distinct()
     }
 
     private fun parseStringList(array: JsonArray?): List<String> {

@@ -2,8 +2,9 @@ package io.github.maaasu.astralRecord.feature.storage.service;
 
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventorySaveCoordinator;
-import io.github.maaasu.astralRecord.feature.item.model.ItemCategory;
-import io.github.maaasu.astralRecord.feature.item.model.ItemRarity;
+import io.github.maaasu.astralRecord.feature.item.gui.ItemFilterPage;
+import io.github.maaasu.astralRecord.feature.item.service.ItemService;
+import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
 import io.github.maaasu.astralRecord.feature.item.service.ItemTransferSupport;
 import io.github.maaasu.astralRecord.feature.menu.model.MenuScreen;
 import io.github.maaasu.astralRecord.feature.menu.service.MenuGuiTransitionService;
@@ -41,6 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class StorageService {
     private final MenuView menuView;
     private final InventoryService inventoryService;
+    private final ItemService itemService;
     private final InventorySaveCoordinator inventorySaveCoordinator;
     private final MenuGuiTransitionService menuGuiTransitionService;
     private final PlayerMessageService playerMessageService;
@@ -54,6 +56,7 @@ public final class StorageService {
      *
      * @param menuView メニュー GUI 表示
      * @param inventoryService インベントリサービス
+     * @param itemService ロード済みのアイテムタグを取得するサービス
      * @param inventorySaveCoordinator インベントリ保存コーディネーター
      * @param menuGuiTransitionService GUI 切替サービス
      * @param playerMessageService プレイヤーメッセージサービス
@@ -61,12 +64,14 @@ public final class StorageService {
     public StorageService(
         @NotNull MenuView menuView,
         @NotNull InventoryService inventoryService,
+        @NotNull ItemService itemService,
         @NotNull InventorySaveCoordinator inventorySaveCoordinator,
         @NotNull MenuGuiTransitionService menuGuiTransitionService,
         @NotNull PlayerMessageService playerMessageService
     ) {
         this.menuView = menuView;
         this.inventoryService = inventoryService;
+        this.itemService = itemService;
         this.inventorySaveCoordinator = inventorySaveCoordinator;
         this.menuGuiTransitionService = menuGuiTransitionService;
         this.playerMessageService = playerMessageService;
@@ -156,22 +161,27 @@ public final class StorageService {
         }
         if (rawSlot == MenuView.STORAGE_CATEGORY_FILTER_SLOT) {
             GuiSound.SELECT.play(player);
-            openFilterSelection(player, StorageScreenView.FilterType.CATEGORY, options.categoryFilter());
+            openFilterSelection(player, StorageScreenView.FilterType.CATEGORY, options);
             return;
         }
         if (rawSlot == MenuView.STORAGE_RARITY_FILTER_SLOT) {
             GuiSound.SELECT.play(player);
-            openFilterSelection(player, StorageScreenView.FilterType.RARITY, options.rarityFilter());
+            openFilterSelection(player, StorageScreenView.FilterType.RARITY, options);
+            return;
+        }
+        if (rawSlot == MenuView.STORAGE_TAG_FILTER_SLOT) {
+            GuiSound.SELECT.play(player);
+            openFilterSelection(player, StorageScreenView.FilterType.TAG, options);
             return;
         }
         if (rawSlot == MenuView.STORAGE_SORT_KEY_SLOT) {
             GuiSound.SELECT.play(player);
-            openFilterSelection(player, StorageScreenView.FilterType.SORT_KEY, options.sortKey().name());
+            openFilterSelection(player, StorageScreenView.FilterType.SORT_KEY, options);
             return;
         }
         if (rawSlot == MenuView.STORAGE_SORT_DIRECTION_SLOT) {
             GuiSound.SELECT.play(player);
-            openFilterSelection(player, StorageScreenView.FilterType.SORT_DIRECTION, options.sortDirection().name());
+            openFilterSelection(player, StorageScreenView.FilterType.SORT_DIRECTION, options);
             return;
         }
         if (isStorageControlSlot(rawSlot)) {
@@ -212,9 +222,6 @@ public final class StorageService {
      */
     public void handleClose(@NotNull Player player, @NotNull Inventory inventory) {
         if (menuView.getMenuScreen(inventory) != MenuScreen.STORAGE) {
-            return;
-        }
-        if (resolveFilterType(menuView.getContentId(inventory)) != null) {
             return;
         }
         storageEntriesByPlayer.remove(player.getUniqueId());
@@ -417,6 +424,7 @@ public final class StorageService {
     private boolean isStorageControlSlot(int rawSlot) {
         return rawSlot == MenuView.STORAGE_PREVIOUS_SLOT
             || rawSlot == MenuView.STORAGE_CATEGORY_FILTER_SLOT
+            || rawSlot == MenuView.STORAGE_TAG_FILTER_SLOT
             || rawSlot == MenuView.STORAGE_RARITY_FILTER_SLOT
             || rawSlot == MenuView.STORAGE_SORT_KEY_SLOT
             || rawSlot == MenuView.STORAGE_SORT_DIRECTION_SLOT
@@ -427,11 +435,20 @@ public final class StorageService {
     private void openFilterSelection(
         @NotNull Player player,
         @NotNull StorageScreenView.FilterType filterType,
-        @Nullable String selectedValue
+        @NotNull StorageViewOptions options
+    ) {
+        List<String> tags = filterType == StorageScreenView.FilterType.TAG ? itemService.getLoadedItemTags() : List.of();
+        showFilterPage(player, filterType, filterType.firstPage(options, tags));
+    }
+
+    private void showFilterPage(
+        @NotNull Player player,
+        @NotNull StorageScreenView.FilterType filterType,
+        @NotNull ItemFilterPage page
     ) {
         menuGuiTransitionService.switchGuiWithoutInventoryReload(
             player,
-            () -> menuView.openStorageFilter(player, filterType, selectedValue)
+            () -> menuView.openStorageFilter(player, filterType, page)
         );
     }
 
@@ -441,20 +458,35 @@ public final class StorageService {
         @NotNull StorageScreenView.FilterType filterType
     ) {
         int rawSlot = event.getRawSlot();
-        List<String> values = filterValues(filterType);
-        if (rawSlot < 0 || rawSlot >= values.size()) {
+        ItemFilterPage page = menuView.getStorageFilterPage(event.getView().getTopInventory());
+        if (page == null) return;
+        if (rawSlot == PagedGuiView.BACK_SLOT) {
+            GuiSound.SELECT.play(player);
+            open(player, storagePageByPlayer.getOrDefault(player.getUniqueId(), 0));
+            return;
+        }
+        ItemFilterPage next = page.moveAt(rawSlot);
+        if (next != null) {
+            GuiSound.PAGE.play(player);
+            showFilterPage(player, filterType, next);
+            return;
+        }
+        ItemFilterPage.Option selection = page.optionAt(rawSlot);
+        if (selection == null) {
             GuiSound.DENY.play(player);
             return;
         }
-        String value = values.get(rawSlot);
+        String value = selection.value();
         StorageViewOptions options = storageOptions(player);
         StorageViewOptions updated = switch (filterType) {
             case CATEGORY -> options.withCategoryFilter(value);
             case RARITY -> options.withRarityFilter(value);
+            case TAG -> options.withTagFilter(value);
             case SORT_KEY -> options.withSortKey(StorageSortKey.valueOf(value));
             case SORT_DIRECTION -> options.withSortDirection(StorageSortDirection.valueOf(value));
         };
         storageOptionsByPlayer.put(player.getUniqueId(), updated);
+        storagePageByPlayer.put(player.getUniqueId(), 0);
         List<StorageViewEntry> entries = refreshStorageEntries(player, updated);
         int maxPageCount = storageMaxPageCount(player);
         GuiSound.SELECT.play(player);
@@ -462,25 +494,6 @@ public final class StorageService {
             player,
             () -> menuView.openStorage(player, entries, updated, 0, maxPageCount)
         );
-    }
-
-    private @NotNull List<String> filterValues(@NotNull StorageScreenView.FilterType filterType) {
-        return switch (filterType) {
-            case CATEGORY -> {
-                List<String> values = new java.util.ArrayList<>();
-                values.add(null);
-                values.addAll(ItemCategory.supportedApiValues());
-                yield values;
-            }
-            case RARITY -> {
-                List<String> values = new java.util.ArrayList<>();
-                values.add(null);
-                values.addAll(ItemRarity.orderedValues());
-                yield values;
-            }
-            case SORT_KEY -> java.util.Arrays.stream(StorageSortKey.values()).map(Enum::name).toList();
-            case SORT_DIRECTION -> java.util.Arrays.stream(StorageSortDirection.values()).map(Enum::name).toList();
-        };
     }
 
     private @Nullable StorageScreenView.FilterType resolveFilterType(@Nullable String contentId) {

@@ -4,6 +4,7 @@ import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.account.service.AccountDisplayNameFormatter;
 import io.github.maaasu.astralRecord.feature.discord.service.GlobalChatBridge;
 import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
+import io.github.maaasu.astralRecord.feature.item.view.ItemTagLore;
 import io.github.maaasu.astralRecord.feature.network.NetworkChatBridge;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
@@ -375,12 +376,16 @@ public final class PlayerMessageService {
             PlayerMsgId.P_5941.getId()
         ).append(Component.space()).append(playerLabel(sender, astPlayer)).append(Component.text(": ", NamedTextColor.WHITE));
         AstralRecord plugin = AstralRecord.getInstance();
+        var itemService = plugin == null ? null : plugin.getItemService();
+        String itemId = itemService != null && itemTooltip.hasItemMeta() ? ItemStackFactory.getAstralItemId(itemTooltip) : null;
+        var model = itemId == null ? null : itemService.findLoadedById(itemId);
+        ItemStack taggedTooltip = ItemTagLore.forHover(itemTooltip, model);
         for (Player recipient : Bukkit.getOnlinePlayers()) {
             if (recipient.isOnline()) {
-                ItemStack tooltip = itemTooltip;
-                if (itemTooltip.hasItemMeta() && (plugin == null || plugin.getPlayerSettingService() == null
+                ItemStack tooltip = taggedTooltip;
+                if (taggedTooltip.hasItemMeta() && (plugin == null || plugin.getPlayerSettingService() == null
                     || !plugin.getPlayerSettingService().isRandomStatusRangeDisplayEnabled(recipient.getUniqueId()))) {
-                    tooltip = itemTooltip.clone();
+                    tooltip = taggedTooltip.clone();
                     ItemStackFactory.hideRandomStatusRangeLore(tooltip);
                 }
                 recipient.sendMessage(prefix.append(Component.text(itemName)

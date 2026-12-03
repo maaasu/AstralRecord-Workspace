@@ -10,6 +10,7 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
 {
     // Filebase とアイコン登録が変わらない間は、前回組み立てたカタログをそのまま返す。
     private volatile Latest? _latest;
+    private readonly MasterTagCatalog _tagCatalog = new(paths.Workspace);
     private readonly WorkspaceItemTextures _textures = textures ?? new(paths);
 
     private sealed record Latest(MasterDataEntry[] Entries, BuffHudStamp BuffHud, IReadOnlyList<string>? MobHeadRoles,
@@ -158,6 +159,15 @@ public sealed partial class MasterDataCatalog(MasterDataPaths paths, WorkspaceIt
             documents.Add(new(paths.Relative(document), raw.Split('\n').FirstOrDefault(line => line.StartsWith("# ", StringComparison.Ordinal))?.TrimStart('#', ' ', '\r') ?? Path.GetFileName(document)));
             if (category is not ("55.features.pet" or ProgressionPresetValidation.Category or GameFlowValidation.Category))
                 foreach (var field in ParseFields(raw, paths.Relative(document), category)) fields[field.Path] = field;
+        }
+        if (ItemCode(category) is not null && fields.TryGetValue("/tags", out var tagsField))
+        {
+            var itemTags = (await _tagCatalog.ReadAllAsync(token)).Where(tag => tag.AppliesTo.Contains("ITEM"));
+            fields["/tags/*"] = tagsField with
+            {
+                Path = "/tags/*", Key = "tags[]", Type = "String", Required = true, Default = null,
+                Enum = new JsonArray(itemTags.Select(tag => (JsonNode?)JsonValue.Create(tag.Id)).ToArray())
+            };
         }
         if (category.Equals(BuffCategory, MasterDataPaths.Comparison)
             && fields.TryGetValue(BuffHudIconFieldPath, out var buffHudIcon))

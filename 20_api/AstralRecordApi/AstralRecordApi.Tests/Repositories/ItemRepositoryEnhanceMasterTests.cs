@@ -127,6 +127,25 @@ public class ItemRepositoryEnhanceMasterTests
     }
 
     [Fact]
+    public async Task ItemTagsAreOptionalAndSurviveSummaryAndDetailResponses()
+    {
+        await using var dbContext = await CreateSeededMasterDataDbContextAsync();
+        await MasterDataTestSeed.SeedInlinePayloadAsync(dbContext, """
+            {"schemaVersion":1,"id":"repair","name":"修復球","icon":"NETHER_STAR","rarity":"COMMON",
+             "tags":["orb","repair"]}
+            """, "item", "orb");
+        var repository = new ItemRepository(dbContext);
+
+        var summaries = await repository.GetAllSummariesAsync();
+        Assert.Equal(["orb", "repair"], summaries.Single(item => item.Id == "repair").Tags);
+        Assert.Empty(summaries.Single(item => item.Id == "energy_baked").Tags);
+        Assert.Equal(["orb", "repair"], (await repository.GetByIdAsync("repair"))!.Tags);
+        var details = await repository.GetDetailsAsync(0, 100);
+        Assert.Equal(["orb", "repair"], details.Items.Single(item => item.Id == "repair").Tags);
+        Assert.Empty(details.Items.Single(item => item.Id == "energy_baked").Tags);
+    }
+
+    [Fact]
     public async Task GetById_ReturnsEnhanceData_ForOrbEnhancementTargets()
     {
         await using var dbContext = await CreateSeededMasterDataDbContextAsync();

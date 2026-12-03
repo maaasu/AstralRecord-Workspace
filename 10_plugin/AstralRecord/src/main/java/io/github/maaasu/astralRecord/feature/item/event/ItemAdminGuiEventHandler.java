@@ -6,6 +6,9 @@ import io.github.maaasu.astralRecord.feature.pet.service.PetService.EggGrantFail
 import io.github.maaasu.astralRecord.feature.item.model.ItemCategory;
 import io.github.maaasu.astralRecord.feature.inventory.service.InventoryService;
 import io.github.maaasu.astralRecord.feature.item.gui.ItemAdminGuiView;
+import io.github.maaasu.astralRecord.feature.item.gui.ItemFilterPage;
+import io.github.maaasu.astralRecord.feature.item.gui.ItemListFilter;
+import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
 import io.github.maaasu.astralRecord.feature.item.model.ItemAdminViewOptions;
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
 import io.github.maaasu.astralRecord.feature.item.model.ItemRarity;
@@ -143,9 +146,9 @@ public final class ItemAdminGuiEventHandler extends AbstractEventHandler {
         }
 
         ItemAdminViewOptions options = options(player);
-        ItemAdminGuiView.FilterType filterType = view.getFilterType(topInventory);
-        if (filterType != null) {
-            handleFilterOptionClick(player, topInventory, rawSlot, options);
+        var holder = view.holder(topInventory);
+        if (holder != null && holder.page() != null && holder.filterType() != null) {
+            handleFilterOptionClick(player, holder.filterType(), holder.page(), rawSlot, options);
             return;
         }
         List<ItemModel> filteredItems = filteredItems(options);
@@ -173,9 +176,8 @@ public final class ItemAdminGuiEventHandler extends AbstractEventHandler {
             GuiSound.SELECT.play(player);
             view.openFilterSelection(
                 player,
-                ItemAdminGuiView.FilterType.CATEGORY,
-                availableCategories(),
-                options.categoryFilter()
+                ItemListFilter.CATEGORY,
+                ItemListFilter.CATEGORY.firstPage(availableCategories(), options.categoryFilter())
             );
             return;
         }
@@ -183,10 +185,15 @@ public final class ItemAdminGuiEventHandler extends AbstractEventHandler {
             GuiSound.SELECT.play(player);
             view.openFilterSelection(
                 player,
-                ItemAdminGuiView.FilterType.RARITY,
-                availableRarities(),
-                options.rarityFilter()
+                ItemListFilter.RARITY,
+                ItemListFilter.RARITY.firstPage(availableRarities(), options.rarityFilter())
             );
+            return;
+        }
+        if (rawSlot == ItemAdminGuiView.TAG_FILTER_SLOT) {
+            GuiSound.SELECT.play(player);
+            view.openFilterSelection(player, ItemListFilter.TAG,
+                ItemListFilter.TAG.firstPage(itemService.getLoadedItemTags(), options.tagFilter()));
             return;
         }
         if (rawSlot == ItemAdminGuiView.GUIDE_SLOT) {
@@ -293,6 +300,7 @@ public final class ItemAdminGuiEventHandler extends AbstractEventHandler {
         return itemService.getLoadedItems().stream()
             .filter(item -> matchesFilter(item.getCategory(), options.categoryFilter()))
             .filter(item -> matchesFilter(item.getRarity(), options.rarityFilter()))
+            .filter(item -> options.tagFilter() == null || item.getTags().contains(options.tagFilter()))
             .toList();
     }
 
@@ -335,18 +343,32 @@ public final class ItemAdminGuiEventHandler extends AbstractEventHandler {
 
     private void handleFilterOptionClick(
         @NotNull Player player,
-        @NotNull Inventory topInventory,
+        @NotNull ItemListFilter filterType,
+        @NotNull ItemFilterPage page,
         int rawSlot,
         @NotNull ItemAdminViewOptions options
     ) {
-        ItemAdminGuiView.FilterSelection selection = view.getFilterSelectionAtSlot(topInventory, rawSlot);
+        if (rawSlot == PagedGuiView.BACK_SLOT) {
+            GuiSound.SELECT.play(player);
+            open(player, pageByPlayer.getOrDefault(player.getUniqueId(), 0));
+            return;
+        }
+        ItemFilterPage next = page.moveAt(rawSlot);
+        if (next != null) {
+            GuiSound.PAGE.play(player);
+            view.openFilterSelection(player, filterType, next);
+            return;
+        }
+        ItemFilterPage.Option selection = page.optionAt(rawSlot);
         if (selection == null) {
             GuiSound.DENY.play(player);
             return;
         }
-        ItemAdminViewOptions updated = selection.filterType() == ItemAdminGuiView.FilterType.CATEGORY
-            ? options.withCategoryFilter(selection.value())
-            : options.withRarityFilter(selection.value());
+        ItemAdminViewOptions updated = switch (filterType) {
+            case CATEGORY -> options.withCategoryFilter(selection.value());
+            case RARITY -> options.withRarityFilter(selection.value());
+            case TAG -> options.withTagFilter(selection.value());
+        };
         optionsByPlayer.put(player.getUniqueId(), updated);
         GuiSound.SELECT.play(player);
         open(player, 0);

@@ -10,7 +10,7 @@ namespace AstralRecordApi.Controllers;
 [Route("api/[controller]")]
 public class ItemController(IItemRepository itemRepository, IOptions<JsonOptions>? jsonOptions = null) : ControllerBase
 {
-    /// <summary>アイテム一覧取得（最小項目）</summary>
+    /// <summary>アイテムの ID、カテゴリ、名前、表示タグを一覧で取得する。</summary>
     /// <response code="200">アイテム一覧取得成功</response>
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]

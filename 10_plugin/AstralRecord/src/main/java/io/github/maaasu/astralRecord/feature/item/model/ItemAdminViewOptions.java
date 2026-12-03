@@ -7,11 +7,13 @@ import org.jetbrains.annotations.Nullable;
  * 管理者用アイテム GUI のフィルタ状態を保持します。
  *
  * @param categoryFilter カテゴリフィルタ。未指定時は全件表示
+ * @param tagFilter タグフィルタ。未指定時は全件
  * @param rarityFilter レア度フィルタ。未指定時は全件表示
  */
 public record ItemAdminViewOptions(
     @Nullable String categoryFilter,
-    @Nullable String rarityFilter
+    @Nullable String rarityFilter,
+    @Nullable String tagFilter
 ) {
     /**
      * デフォルト状態のフィルタを返します。
@@ -19,7 +21,7 @@ public record ItemAdminViewOptions(
      * @return フィルタ未指定の初期状態
      */
     public static @NotNull ItemAdminViewOptions defaults() {
-        return new ItemAdminViewOptions(null, null);
+        return new ItemAdminViewOptions(null, null, null);
     }
 
     /**
@@ -29,7 +31,7 @@ public record ItemAdminViewOptions(
      * @return 更新後の状態
      */
     public @NotNull ItemAdminViewOptions withCategoryFilter(@Nullable String categoryFilter) {
-        return new ItemAdminViewOptions(categoryFilter, rarityFilter);
+        return new ItemAdminViewOptions(categoryFilter, rarityFilter, tagFilter);
     }
 
     /**
@@ -39,6 +41,11 @@ public record ItemAdminViewOptions(
      * @return 更新後の状態
      */
     public @NotNull ItemAdminViewOptions withRarityFilter(@Nullable String rarityFilter) {
-        return new ItemAdminViewOptions(categoryFilter, rarityFilter);
+        return new ItemAdminViewOptions(categoryFilter, rarityFilter, tagFilter);
+    }
+
+    /** タグだけを差し替えます。 */
+    public @NotNull ItemAdminViewOptions withTagFilter(@Nullable String tagFilter) {
+        return new ItemAdminViewOptions(categoryFilter, rarityFilter, tagFilter);
     }
 }

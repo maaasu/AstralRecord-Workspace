@@ -34,11 +34,14 @@ import io.github.maaasu.astralRecord.feature.sell.view.SellScreenView;
 import io.github.maaasu.astralRecord.feature.storage.model.StorageViewEntry;
 import io.github.maaasu.astralRecord.feature.storage.model.StorageViewOptions;
 import io.github.maaasu.astralRecord.feature.storage.view.StorageScreenView;
+import io.github.maaasu.astralRecord.feature.item.gui.ItemFilterPage;
+import io.github.maaasu.astralRecord.shared.gui.navigation.GuiNavigationDestination;
 import io.github.maaasu.astralRecord.shared.gui.BedrockMenuInventory;
 import io.github.maaasu.astralRecord.shared.gui.paging.PagedGuiView;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.CraftingInventory;
@@ -105,6 +108,7 @@ public class MenuView {
     public static final int STORAGE_PREVIOUS_SLOT = StorageScreenView.PREVIOUS_SLOT;
     public static final int STORAGE_CATEGORY_FILTER_SLOT = StorageScreenView.CATEGORY_FILTER_SLOT;
     public static final int STORAGE_RARITY_FILTER_SLOT = StorageScreenView.RARITY_FILTER_SLOT;
+    public static final int STORAGE_TAG_FILTER_SLOT = StorageScreenView.TAG_FILTER_SLOT;
     public static final int STORAGE_SORT_KEY_SLOT = StorageScreenView.SORT_KEY_SLOT;
     public static final int STORAGE_SORT_DIRECTION_SLOT = StorageScreenView.SORT_DIRECTION_SLOT;
     public static final int STORAGE_GUIDE_SLOT = StorageScreenView.GUIDE_SLOT;
@@ -626,20 +630,25 @@ public class MenuView {
      *
      * @param player 表示対象プレイヤー
      * @param filterType 候補種別
-     * @param selectedValue 現在選択中の値
+     * @param page 表示する候補とページ
      */
     public void openStorageFilter(
         @NotNull Player player,
         @NotNull StorageScreenView.FilterType filterType,
-        @Nullable String selectedValue
+        @NotNull ItemFilterPage page
     ) {
         Inventory inventory = Bukkit.createInventory(
-            new MenuInventoryHolder(MenuScreen.STORAGE, -1, 0, "filter:" + filterType.name()),
+            new MenuInventoryHolder("filter:" + filterType.name(), page),
             PagedGuiView.SIZE,
             Component.text(filterType.title(), filterType.color())
         );
-        storageScreenView.renderFilterOptions(inventory, filterType, selectedValue);
+        page.render(inventory, filterType.color(), new GuiNavigationDestination(Material.CHEST, "ストレージ"));
         io.github.maaasu.astralRecord.shared.gui.GuiOpenSupport.open(player, inventory);
+    }
+
+    /** 統合版では共通チェストの論理ページから、表示中の候補を参照します。 */
+    public @Nullable ItemFilterPage getStorageFilterPage(@NotNull Inventory inventory) {
+        return BedrockMenuInventory.holder(inventory) instanceof MenuInventoryHolder holder ? holder.storageFilterPage() : null;
     }
 
     public @NotNull ItemStack createCraftResultIcon() {

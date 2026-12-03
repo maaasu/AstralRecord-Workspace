@@ -8,6 +8,8 @@ public class ItemResponse
 
     public required string Category { get; init; }
 
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
     public required string Name { get; init; }
 
     public required string Icon { get; init; }
@@ -63,6 +65,8 @@ public class ItemSummaryResponse
     public required string Id { get; init; }
 
     public required string Category { get; init; }
+
+    public IReadOnlyList<string> Tags { get; init; } = [];
 
     public string Name { get; init; } = string.Empty;
 }

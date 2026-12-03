@@ -1,6 +1,7 @@
 package io.github.maaasu.astralRecord.feature.item.service;
 
 import io.github.maaasu.astralRecord.feature.item.model.ItemModel;
+import io.github.maaasu.astralRecord.feature.item.view.ItemTagLore;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgId;
 import io.github.maaasu.astralRecord.feature.player.PlayerMsgResource;
 import io.github.maaasu.astralRecord.feature.player.service.PlayerMessageService;
@@ -37,7 +38,7 @@ public final class MissingMaterialMessage {
             String name = model == null ? "未登録の素材" : ColorCodeUtil.toLegacyText(model.getName(), "未登録の素材");
             var line = PlayerMsgResource.formatPlainComponent(PlayerMsgId.P_5254.getId(), name, missing.amount());
             if (model != null) {
-                line = line.hoverEvent(factory.createDisplay(model, 1).asHoverEvent());
+                line = line.hoverEvent(ItemTagLore.forHover(factory.createDisplay(model, 1), model).asHoverEvent());
             }
             messages.sendComponent(player, line);
         }

@@ -29,4 +29,6 @@ data class ItemModel @JvmOverloads constructor(
     @field:Transient val responseBodySha256: String = "",
     /** 効果を付与せず、アイコンのエンチャント光沢だけを表示します。 */
     val iconGlint: Boolean = false,
+    /** カテゴリとは独立した表示・絞り込み用のタグ。 */
+    val tags: List<String> = emptyList(),
 )
