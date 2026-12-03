@@ -707,7 +707,14 @@ public final class BossFieldInstanceService {
         return resolvePath(rawPath, Bukkit.getWorldContainer().toPath());
     }
 
-    /** プラグイン配下に指定された複製元は、実際のデータフォルダを優先して探します。 */
+    /**
+     * 複製元に指定されたボスフィールドを探します。
+     *
+     * @param rawPath ワールドマスターの複製元パス
+     * @param worldContainer 従来の相対パスの基準ディレクトリ
+     * @param pluginDataFolder 起動中のプラグインのデータディレクトリ
+     * @return 検証またはエラー報告に使う複製元のパス
+     */
     private @NotNull Path resolveTemplatePath(
             @NotNull String rawPath, @NotNull Path worldContainer, @NotNull Path pluginDataFolder
     ) {
