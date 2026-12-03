@@ -52,6 +52,21 @@ if ([IO.File]::ReadAllText("$legacy/plugins/AstralRecord.jar") -cne 'keep-legacy
 $config.distributions[0].targets = @('unknown')
 ExpectFailure { Get-MaintenancePlan $config } 'バージョンを確認できません'
 
+# ProtocolLib declares the API only in paper-plugin.yml. A dual descriptor must enforce the higher minimum in either file.
+$config.distributions[0].targets = @('legacy')
+foreach ($case in @(
+    @{name='ProtocolLib';paper='26.3'},
+    @{name='DualPaper';paper='26.3';bukkit='1.21'},
+    @{name='DualBukkit';paper='1.21';bukkit='26.3'}
+)) {
+    $resources = Join-Path $fixture $case.name
+    Put "$resources/paper-plugin.yml" "api-version: '$($case.paper)'"
+    if ($case.ContainsKey('bukkit')) { Put "$resources/plugin.yml" "api-version: '$($case.bukkit)'" }
+    $config.distributions[0].relativePath = "plugins/$($case.name).jar"
+    [IO.Compression.ZipFile]::CreateFromDirectory($resources, (Join-Path $paper $config.distributions[0].relativePath))
+    ExpectFailure { Get-MaintenancePlan $config } '1\.21\.11.*26\.3'
+}
+
 $config.distributions = @()
 $output = Join-Path $fixture 'output'
 New-Item -ItemType Directory -Path $output | Out-Null

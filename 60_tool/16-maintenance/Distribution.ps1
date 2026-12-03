@@ -88,18 +88,23 @@ function Get-BukkitMinimumVersion([string]$Descriptor) {
 }
 
 function Get-BukkitJarMinimumVersion([string]$Path) {
-    # Distribution also accepts opaque legacy artifacts. Bukkit JARs declare their minimum in plugin.yml.
+    # General JAR distributions may also contain artifacts without Bukkit/Paper metadata.
     $stream = [IO.File]::OpenRead($Path)
     try {
         if ($stream.ReadByte() -ne 0x50 -or $stream.ReadByte() -ne 0x4B) { return }
         $stream.Position = 0
         $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
         try {
-            $descriptor = $archive.GetEntry('plugin.yml')
-            if (!$descriptor) { return }
-            $reader = [IO.StreamReader]::new($descriptor.Open(), [Text.Encoding]::UTF8)
-            try { return Get-BukkitMinimumVersion $reader.ReadToEnd() }
-            finally { $reader.Dispose() }
+            $minimum = $null
+            foreach ($name in @('plugin.yml', 'paper-plugin.yml')) {
+                $descriptor = $archive.GetEntry($name)
+                if (!$descriptor) { continue }
+                $reader = [IO.StreamReader]::new($descriptor.Open(), [Text.Encoding]::UTF8)
+                try { $declared = Get-BukkitMinimumVersion $reader.ReadToEnd() }
+                finally { $reader.Dispose() }
+                if ($declared -and (!$minimum -or $declared -gt $minimum)) { $minimum = $declared }
+            }
+            return $minimum
         } finally { $archive.Dispose() }
     } finally { $stream.Dispose() }
 }
