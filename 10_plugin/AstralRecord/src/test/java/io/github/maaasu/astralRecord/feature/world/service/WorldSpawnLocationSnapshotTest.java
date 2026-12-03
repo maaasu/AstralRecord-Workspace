@@ -25,6 +25,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -33,6 +34,37 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class WorldSpawnLocationSnapshotTest {
+    @Test
+    void discoversPluginTemporaryWorldUsingItsLogicalNameOutsideTheWorldContainer(@TempDir Path root) throws IOException {
+        Path pluginData = root.resolve("paper-data");
+        WorldMasterData world = discoverTemporaryWorld(root.resolve("container"), pluginData,
+                pluginData.resolve("worlds/system/_temp"));
+        assertEquals("plugins/AstralRecord/worlds/system/_temp/boss1", world.baseWorldPath());
+        assertTrue(world.autoLoad());
+    }
+
+    @Test
+    void preservesContainerRelativeAndAbsolutePathsForOtherTemporaryRoots(@TempDir Path root) throws IOException {
+        Path container = root.resolve("container");
+        Path pluginData = root.resolve("paper-data");
+        assertEquals("legacy/temp/boss1", discoverTemporaryWorld(container, pluginData,
+                container.resolve("legacy/temp")).baseWorldPath());
+        Path external = root.resolve("external");
+        assertEquals(external.resolve("boss1").toAbsolutePath().normalize().toString().replace('\\', '/'),
+                discoverTemporaryWorld(container, pluginData, external).baseWorldPath());
+    }
+
+    private static WorldMasterData discoverTemporaryWorld(Path container, Path pluginData, Path tempRoot)
+            throws IOException {
+        Path temporary = Files.createDirectories(tempRoot.resolve("boss1"));
+        Files.writeString(temporary.resolve("level.dat"), "world");
+        WorldRepository repository = mock(WorldRepository.class);
+        when(repository.findAll()).thenReturn(List.of());
+        WorldService service = new WorldService(repository, container::toFile, List::of,
+                tempRoot::toFile, pluginData.toFile());
+        return service.loadDefinitionSnapshot().worldsById().get("[temp]boss1");
+    }
+
     @Test
     void autoloadUsesTheConfiguredLogicalNameForWorldsInTheActualDataFolder(@TempDir Path root) throws IOException {
         String logical = "plugins/AstralRecord/worlds/hub/skill_tree";
