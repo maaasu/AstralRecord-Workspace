@@ -102,6 +102,17 @@ try {
         -ExpectSuccess $false
     Invoke-EntryPoint -Arguments @('-PluginsDirectory', $resolvedTestRoot) -ExpectSuccess $false
 
+    $history = Join-Path $resolvedTestRoot 'version_history.json'
+    '{"currentVersion":"1.21.11-2560 (MC: 1.21.11)"}' | Set-Content -LiteralPath $history
+    [IO.File]::WriteAllText($destinationJar, '旧サーバー用JAR')
+    $legacyHash = (Get-FileHash -LiteralPath $destinationJar).Hash
+    Invoke-EntryPoint -Arguments @('-PluginsDirectory', $pluginsDirectory, '-Plan') -ExpectSuccess $false
+    Invoke-EntryPoint -Arguments @('-PluginsDirectory', $pluginsDirectory) -ExpectSuccess $false
+    Assert-True ((Get-FileHash -LiteralPath $destinationJar).Hash -ceq $legacyHash) '旧版環境の既存 JAR が変更されました。'
+    Assert-NoTransientArtifacts -PluginsDirectory $pluginsDirectory
+    Remove-Item -LiteralPath $destinationJar
+    '{"currentVersion":"26.3-205 (MC: 26.3)"}' | Set-Content -LiteralPath $history
+
     Invoke-EntryPoint -Arguments @('-BuildOnly') -ExpectSuccess $true
     Assert-True -Condition (-not (Test-Path -LiteralPath $destinationJar)) `
         -Message 'BuildOnly unexpectedly deployed a JAR.'

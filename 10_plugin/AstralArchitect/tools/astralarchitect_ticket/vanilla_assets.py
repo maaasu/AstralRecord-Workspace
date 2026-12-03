@@ -1,4 +1,4 @@
-"""Compile vanilla 1.21.11 blockstate and model definitions to textured quads."""
+"""Compile supported vanilla blockstate and model definitions to textured quads."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import zlib
 
 from .schematic import TicketError
 
-_VERSION = "1.21.11"
+SUPPORTED_VERSIONS = ("26.3", "1.21.11")
 _ASSETS = "assets/minecraft/"
 _TEXTURES = _ASSETS + "textures/block/"
 _TEXTURE_FILE = re.compile(r"(?:[a-z0-9_-]+/)*[a-z0-9_-]+\.png\Z")
@@ -246,11 +246,11 @@ def _alpha_kind(data: bytes) -> int:
 class VanillaAssets:
     """Version-matched client JAR reader for local live view."""
 
-    def __init__(self, jar: Path) -> None:
+    def __init__(self, jar: Path, expected_version: str | None = None) -> None:
         try:
             self._archive = ZipFile(jar)
         except (OSError, BadZipFile) as error:
-            raise TicketError(f"cannot open the Minecraft Java {_VERSION} client JAR") from error
+            raise TicketError("cannot open the Minecraft Java client JAR") from error
         try:
             version = self._json("version.json")
             self._entries = sorted({
@@ -259,12 +259,14 @@ class VanillaAssets:
                 and _TEXTURE_FILE.fullmatch(entry.filename[len(_TEXTURES):])
                 and entry.file_size <= _MAX_MEMBER
             })
-            if version.get("id") != _VERSION or not self._entries:
+            self.version = version.get("id")
+            if self.version not in SUPPORTED_VERSIONS or (expected_version and self.version != expected_version) or not self._entries:
                 raise ValueError("incorrect version or missing block textures")
         except (KeyError, OSError, ValueError, TypeError, AttributeError, RuntimeError,
                 BadZipFile, zlib.error) as error:
             self._archive.close()
-            raise TicketError(f"expected a Minecraft Java {_VERSION} client JAR with block assets") from error
+            wanted = expected_version or " or ".join(SUPPORTED_VERSIONS)
+            raise TicketError(f"expected a Minecraft Java {wanted} client JAR with block assets") from error
         self._texture_ids = {path: index for index, path in enumerate(self._entries)}
         self._texture_alpha: dict[int, int] = {}
         self._blockstates: dict[str, dict] = {}
