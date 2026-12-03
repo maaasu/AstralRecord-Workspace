@@ -1,0 +1,35 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java
+index 3ec7d09..a6237a5 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java
+@@ -461,8 +461,19 @@ public final class CommandBridge {
+         try {
+             org.bukkit.command.CommandSender sender = resolveSender(senderUuid, senderName, isOp);
+             String rawMsg = commandLine.trim();
+-            String fullWithSlash = rawMsg.startsWith("/") ? rawMsg : ("/" + rawMsg);
+-            String cmdWithoutSlash = fullWithSlash.substring(1).trim();
++            String cmdWithoutSlash = rawMsg.startsWith("/") ? rawMsg.substring(1).trim() : rawMsg;
++            if (HeadlessPaperServer.isBooted() && !cmdWithoutSlash.startsWith("/")) {
++                int space = cmdWithoutSlash.indexOf(' ');
++                String label = space < 0 ? cmdWithoutSlash : cmdWithoutSlash.substring(0, space);
++                var map = HeadlessPaperServer.get().server.getCommandMap();
++                Command command = map.getCommand(label);
++                // The native dispatcher canonicalizes '/pos1' to 'pos1'. Preserve the plugin's
++                // actual Bukkit label and arguments for WorldEdit's double-slash commands.
++                if (command != null && command.getName().startsWith("/") && map.getCommand("/" + label) == command) {
++                    cmdWithoutSlash = "/" + cmdWithoutSlash;
++                }
++            }
++            String fullWithSlash = "/" + cmdWithoutSlash;
+ 
+             if (sender instanceof org.bukkit.entity.Player player) {
+                 try {
+@@ -489,7 +500,7 @@ public final class CommandBridge {
+                         LOGGER.info("[PatchBukkit] ServerCommandEvent was cancelled (handled by plugin) for: " + cmdWithoutSlash);
+                         return true;
+                     }
+-                    if (event.getCommand() != null) {
++                    if (event.getCommand() != null && !event.getCommand().equals(cmdWithoutSlash)) {
+                         cmdWithoutSlash = event.getCommand().trim();
+                         if (cmdWithoutSlash.startsWith("/")) {
+                             cmdWithoutSlash = cmdWithoutSlash.substring(1).trim();

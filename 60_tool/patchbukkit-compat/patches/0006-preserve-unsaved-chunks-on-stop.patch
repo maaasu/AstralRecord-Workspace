@@ -1,0 +1,231 @@
+diff --git a/rust/src/java/native_callbacks/world_writes.rs b/rust/src/java/native_callbacks/world_writes.rs
+index 2a948a7..a85eeb8 100644
+--- a/rust/src/java/native_callbacks/world_writes.rs
++++ b/rust/src/java/native_callbacks/world_writes.rs
+@@ -16,9 +16,31 @@ type ChangedChunks = HashMap<Vector2<i32>, SyncChunk>;
+ struct Pending {
+     by_world: HashMap<Uuid, (Arc<Level>, ChangedChunks)>,
+     scheduled: bool,
++    stopping: bool,
++    writers: usize,
+ }
+ static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(Pending::default()));
+ static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
++static QUIESCENT: tokio::sync::Notify = tokio::sync::Notify::const_new();
++
++struct ActiveEdit;
++
++impl ActiveEdit {
++    fn begin() -> Option<Self> {
++        let mut queue = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        if queue.stopping { return None; }
++        queue.writers += 1;
++        Some(Self)
++    }
++}
++
++impl Drop for ActiveEdit {
++    fn drop(&mut self) {
++        let mut queue = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        queue.writers -= 1;
++        if queue.stopping && queue.writers == 0 { QUIESCENT.notify_waiters(); }
++    }
++}
+ 
+ /// Bukkit reads can target a saved chunk without a player currently watching it.
+ pub(super) fn get(world: &Arc<World>, pos: &BlockPos) -> Option<BlockStateId> {
+@@ -47,6 +69,7 @@ pub(super) fn get(world: &Arc<World>, pos: &BlockPos) -> Option<BlockStateId> {
+ /// A Bukkit edit can load a chunk without a player ticket. Retain the actual changed
+ /// chunk until it reaches the native storage backend, even if Pumpkin evicts its holder.
+ pub(super) fn set(world: &Arc<World>, pos: &BlockPos, state: BlockStateId, flags: BlockFlags) -> bool {
++    let Some(_edit) = ActiveEdit::begin() else { return false; };
+     let Some(ctx) = CALLBACK_CONTEXT.get() else { return false; };
+     let coordinate = pos.chunk_and_chunk_relative_position().0;
+     let chunk = world.level.read_chunk_sync(&coordinate, Arc::clone).unwrap_or_else(|| {
+@@ -61,11 +84,18 @@ pub(super) fn set(world: &Arc<World>, pos: &BlockPos, state: BlockStateId, flags
+     let mut batch = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+     batch.by_world.entry(world.uuid).or_insert_with(|| (world.level.clone(), HashMap::new()))
+         .1.insert(coordinate, chunk);
+-    if !batch.scheduled {
++    if !batch.scheduled && !batch.stopping {
+         batch.scheduled = true;
+         ctx.runtime.spawn(async {
+             loop {
+                 tokio::time::sleep(Duration::from_millis(100)).await;
++                {
++                    let mut batch = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++                    if batch.stopping {
++                        batch.scheduled = false;
++                        break;
++                    }
++                }
+                 if let Err(error) = flush().await {
+                     tracing::error!("Failed to save Bukkit block edits: {error}");
+                     tokio::time::sleep(Duration::from_secs(1)).await;
+@@ -99,3 +129,129 @@ pub(crate) async fn flush() -> Result<(), String> {
+     }
+     if errors.is_empty() { Ok(()) } else { Err(errors.join(", ")) }
+ }
++
++
++/// Complete in-flight writes and keep the JVM/runtime alive while the storage backend is unavailable.
++pub(crate) async fn finish() {
++    loop {
++        let idle = QUIESCENT.notified();
++        tokio::pin!(idle);
++        idle.as_mut().enable();
++        let busy = {
++            let mut queue = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++            queue.stopping = true;
++            queue.writers != 0
++        };
++        if !busy { break; }
++        idle.await;
++    }
++    save_until_complete(flush, Duration::from_secs(1), Duration::from_secs(15)).await;
++}
++
++#[cfg(test)]
++mod shutdown_tests {
++    use super::save_until_complete;
++    use pumpkin_config::chunk::AnvilChunkConfig;
++    use pumpkin_data::Block;
++    use pumpkin_util::math::vector2::Vector2;
++    use pumpkin_world::{
++        chunk::{ChunkData, io::{Dirtiable, FileIO, LoadedData, file_manager::ChunkFileManager}},
++        level::{ChunkSaver, LevelFolder},
++    };
++    use std::{
++        fs,
++        path::Path,
++        sync::{Arc, atomic::{AtomicUsize, Ordering}},
++        time::Duration,
++    };
++
++    fn folder(root: &Path) -> LevelFolder {
++        LevelFolder {
++            root_folder: root.into(),
++            dim_folder: root.into(),
++            region_folder: root.join("region"),
++            entities_folder: root.join("entities"),
++            poi_folder: root.join("poi"),
++        }
++    }
++
++    #[tokio::test]
++    async fn transient_anvil_error_leaves_shutdown_pending_then_persists_the_edit() {
++        let temp = tempfile::tempdir().unwrap();
++        let folder = Arc::new(folder(temp.path()));
++        // Use a real filesystem error: a regular file occupies the region directory.
++        fs::write(&folder.region_folder, b"occupied").unwrap();
++        let already_saved = temp.path().join("existing-world.dat");
++        fs::write(&already_saved, b"already saved").unwrap();
++        let changed = ChunkData::empty_sync(0, 0);
++        let gold = Block::GOLD_BLOCK.default_state.id;
++        changed.set_block_absolute_y(1, 64, 2, gold);
++        let saver = Arc::new(ChunkSaver::Anvil(ChunkFileManager::new(AnvilChunkConfig::default())));
++        let failed = Arc::new(tokio::sync::Notify::new());
++        let task = tokio::spawn({
++            let folder = folder.clone();
++            let failed = failed.clone();
++            let saver = saver.clone();
++            async move {
++                save_until_complete(|| async {
++                    changed.mark_dirty(true);
++                    let result = saver.save_chunks(&folder, vec![(Vector2::new(0, 0), changed.clone())]).await;
++                    if result.is_err() { failed.notify_one(); }
++                    result.map_err(|err| err.to_string())
++                }, Duration::from_millis(5), Duration::from_millis(20)).await;
++            }
++        });
++        tokio::time::timeout(Duration::from_secs(10), failed.notified()).await.unwrap();
++        assert!(!task.is_finished());
++        assert_eq!(fs::read(&already_saved).unwrap(), b"already saved");
++        fs::rename(&folder.region_folder, temp.path().join("original-obstruction")).unwrap();
++        fs::create_dir(&folder.region_folder).unwrap();
++        tokio::time::timeout(Duration::from_secs(10), task).await.unwrap().unwrap();
++        saver.flush_all().await;
++        let reopened = ChunkSaver::Anvil(ChunkFileManager::new(AnvilChunkConfig::default()));
++        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
++        reopened.fetch_chunks(&folder, &[Vector2::new(0, 0)], tx).await;
++        let Some(LoadedData::Loaded(chunk)) = rx.recv().await else { panic!("recovered Anvil chunk missing"); };
++        assert_eq!(chunk.section.get_block_absolute_y(1, 64, 2), Some(gold));
++        assert_eq!(fs::read(&already_saved).unwrap(), b"already saved");
++    }
++
++    #[tokio::test]
++    async fn permanent_failure_cannot_complete_shutdown() {
++        let attempts = Arc::new(AtomicUsize::new(0));
++        let retried = Arc::new(tokio::sync::Notify::new());
++        let mut task = tokio::spawn({
++            let attempts = attempts.clone();
++            let retried = retried.clone();
++            async move {
++                save_until_complete(|| async {
++                    if attempts.fetch_add(1, Ordering::SeqCst) >= 2 { retried.notify_one(); }
++                    Err("storage unavailable".to_owned())
++                }, Duration::from_millis(2), Duration::from_millis(8)).await;
++            }
++        });
++        tokio::time::timeout(Duration::from_secs(5), retried.notified()).await.unwrap();
++        assert!(tokio::time::timeout(Duration::from_millis(20), &mut task).await.is_err());
++        assert!(attempts.load(Ordering::SeqCst) >= 3);
++        task.abort();
++        assert!(task.await.unwrap_err().is_cancelled());
++    }
++}
++
++async fn save_until_complete<F, Fut>(mut attempt: F, initial: Duration, maximum: Duration)
++where
++    F: FnMut() -> Fut,
++    Fut: std::future::Future<Output = Result<(), String>>,
++{
++    let mut delay = initial;
++    loop {
++        match attempt().await {
++            Ok(()) => return,
++            Err(error) => {
++                tracing::error!("Shutdown waiting for unsaved Bukkit edits: {error}; retry in {delay:?}");
++                tokio::time::sleep(delay).await;
++                delay = std::cmp::min(delay.saturating_mul(2), maximum);
++            }
++        }
++    }
++}
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index fd6c31e..c7090b0 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -122,7 +122,7 @@ pub async fn on_unload_inner(
+     _server: Arc<Context>,
+ ) -> Result<(), String> {
+     crate::events::handler::JVM_READY.store(false, Ordering::Release);
+-    {
++    let disable_result = async {
+         let (tx, rx) = oneshot::channel();
+         plugin
+             .command_tx
+@@ -131,10 +131,11 @@ pub async fn on_unload_inner(
+             .map_err(|e| format!("Failed to send command to disable all plugins: {e}"))?;
+         rx.await
+             .map_err(|e| format!("Unable to receive response from disable all plugins: {e}"))?
+-            .map_err(|e| format!("Failed to disable all plugins: {e}"))?;
+-    }
++            .map_err(|e| format!("Failed to disable all plugins: {e}"))
++    }.await;
+ 
+-    crate::java::native_callbacks::world_writes::flush().await?;
++    // An error disabling a Java plugin does not discard edits already accepted by the bridge.
++    crate::java::native_callbacks::world_writes::finish().await;
+ 
+     {
+         let (tx, rx) = oneshot::channel();
+@@ -148,7 +149,7 @@ pub async fn on_unload_inner(
+             .map_err(|e| format!("Failed to shutdown: {e}"))?;
+     }
+ 
+-    Ok(())
++    disable_result
+ }
+ 
+ #[plugin_method]
