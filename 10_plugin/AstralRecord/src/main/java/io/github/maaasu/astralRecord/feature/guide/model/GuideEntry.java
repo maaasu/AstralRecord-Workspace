@@ -35,6 +35,7 @@ public record GuideEntry(
     public static final String FOURTH_CHAPTER_ID = "beginner_skill_tree";
     public static final String FIFTH_CHAPTER_ID = "beginner_weapon_crafting";
     public static final String SIXTH_CHAPTER_ID = "beginner_class_change";
+    public static final String SEVENTH_CHAPTER_ID = "beginner_moss_tomb_ruins";
 
     public GuideEntry(int schemaVersion, @NotNull String id, @NotNull String category, int displayOrder,
                       @NotNull String title, @Nullable String iconMaterial, @Nullable String summary,

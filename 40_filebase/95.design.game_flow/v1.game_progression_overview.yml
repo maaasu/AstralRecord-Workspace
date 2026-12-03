@@ -45,6 +45,12 @@ nodes:
     note: "ソードマン、ハンター、メイジのうち1職へ転職済み。初めての職はLv.1で、冒険者の進行や第5章で用意した武器と報酬を引き継ぐ。"
     x: 3360
     y: 0
+  - id: chapter_7_clear
+    ref: game_flow:beginner_onboarding_chapter_7
+    label: "第7章クリア"
+    note: "モス・トゥームの地下遺跡を1回踏破。転職先で使う武器を装備している想定。踏破報酬の受け取りは任意で、受け取る前に章を達成する。"
+    x: 4120
+    y: 0
   - id: chapter_1_build
     ref: progression_preset:adventurer_chapter_1_clear
     note: "冒険者。プレイヤーLv.1・職業Lv.1。主手は雑貨店で購入した簡素な武器。副手・防具・アクセサリ・スキルブックは空欄。"
@@ -78,6 +84,10 @@ nodes:
     note: "第5章クリアの代表例を使う。プレイヤーLv.3、冒険者Lv.11でミラの「クラス」からソードマンに転職すると、ノクスソードを持ったソードマンLv.1の状態を再現できる。"
     x: 3360
     y: -210
+
+  # 第7章の討伐対象と踏破報酬
+  - { id: chapter_7_morgras, ref: "mob:morgras", note: "モス・トゥームの地下遺跡の最深部で討伐する。", x: 3880, y: 210 }
+  - { id: chapter_7_rewards, ref: "dungeon:middle_earth_ruins", label: "遺跡の踏破報酬", note: "討伐後に開く報酬画面で30秒以内に受け取る。ルイン・コインとスキルジェムの原石(無印)は確定枠。", x: 4120, y: 210 }
 
   # 初期支給・初ログインメール
   - { id: initial_login, role: action, label: "初回ログイン", x: 0, y: -210 }
@@ -150,6 +160,7 @@ edges:
   - { from: chapter_3_clear, to: chapter_4_clear, fromPort: right, toPort: left }
   - { from: chapter_4_clear, to: chapter_5_clear, fromPort: right, toPort: left }
   - { from: chapter_5_clear, to: chapter_6_clear, fromPort: right, toPort: left }
+  - { from: chapter_6_clear, to: chapter_7_clear, fromPort: right, toPort: left }
   - { from: chapter_6_clear, to: chapter_6_build, fromPort: top, toPort: bottom }
   - { from: chapter_5_clear, to: chapter_5_build, fromPort: top, toPort: bottom }
   - { from: chapter_1_clear, to: chapter_1_build, fromPort: top, toPort: bottom }
@@ -180,3 +191,5 @@ edges:
   - { from: chapter_5_clear, to: chapter_5_clay_sentinel, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: chapter_5_moss_shell, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: chapter_5_orb_rewards, fromPort: right, toPort: bottom, label: "報告時に受取" }
+  - { from: chapter_7_clear, to: chapter_7_morgras, fromPort: left, toPort: top }
+  - { from: chapter_7_clear, to: chapter_7_rewards, fromPort: bottom, toPort: top, label: "任意で受取" }

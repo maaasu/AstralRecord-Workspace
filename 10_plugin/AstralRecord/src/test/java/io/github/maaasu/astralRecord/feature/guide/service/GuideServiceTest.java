@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import io.github.maaasu.astralRecord.AstralRecord;
 import io.github.maaasu.astralRecord.feature.account.model.AccountModel;
 import io.github.maaasu.astralRecord.feature.account.model.AccountMode;
+import io.github.maaasu.astralRecord.feature.adventurerecord.model.AdventureDungeonRecord;
+import io.github.maaasu.astralRecord.feature.adventurerecord.service.AdventureRecordService;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideCondition;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideConditionType;
 import io.github.maaasu.astralRecord.feature.guide.model.GuideEntry;
@@ -51,6 +53,7 @@ import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -1821,6 +1824,192 @@ class GuideServiceTest {
         assertTrue(fixture.service.isGuideCompleted(accountId, sixth));
         verify(fixture.inventoryService).queueLocalPlayerSave(accountId);
         verifyNoInteractions(fixture.messages);
+    }
+
+    /** 第7章は第6章の達成後に解放し、対象遺跡の踏破だけで一度完了します。 */
+    @Test
+    void seventhChapterUnlocksAfterClassChangeAndCompletesOnlyForTheTargetDungeon() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        var fifth = fifthChapter();
+        var sixth = sixthChapter();
+        var seventh = seventhChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth, seventh));
+        when(fixture.progressRepository.findByAccountId(accountId))
+            .thenReturn(completedSteps(first, second, third, fourth, fifth));
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.removeFirst().run();
+
+        assertFalse(fixture.service.isSeventhChapterUnlocked(accountId));
+        fixture.service.sendNextStepHint(player);
+        verify(fixture.messages, never()).send(player, PlayerMsgId.P_5185, seventh.title());
+        fixture.service.recordCondition(player, GuideConditionType.CLASS_CHANGED, "swordsman");
+        assertTrue(fixture.service.isSeventhChapterUnlocked(accountId));
+        verify(fixture.messages).sendClickable(player.getBukkit(), PlayerMsgId.P_5176, "/guide",
+            seventh.title(), seventh.steps().getFirst().text());
+
+        fixture.service.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, "other_dungeon");
+        assertFalse(fixture.service.isGuideCompleted(accountId, seventh));
+        fixture.service.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins");
+        fixture.service.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins");
+        assertTrue(fixture.service.isGuideCompleted(accountId, seventh));
+        assertFalse(fixture.service.isRewardGuideComplete(accountId, seventh));
+        verify(fixture.messages).send(player, PlayerMsgId.P_5181, seventh.title());
+    }
+
+    /** 先行した踏破を保存し、第7章の完了は第6章を達成するまで案内しません。 */
+    @Test
+    void seventhChapterRetainsAnEarlyDungeonClearWithoutAnnouncingWhileLocked() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        var fifth = fifthChapter();
+        var sixth = sixthChapter();
+        var seventh = seventhChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth, seventh));
+        when(fixture.progressRepository.findByAccountId(accountId))
+            .thenReturn(completedSteps(first, second, third, fourth, fifth));
+        fixture.service.loadProgressAsync(accountId);
+        fixture.asyncTasks.removeFirst().run();
+
+        fixture.service.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins");
+        assertFalse(fixture.service.isSeventhChapterUnlocked(accountId));
+        assertTrue(savedKeys(fixture, accountId).contains(new GuideStepKey(seventh.id(), "clear_moss_tomb_ruins")));
+        verifyNoInteractions(fixture.messages);
+
+        fixture.service.recordCondition(player, GuideConditionType.CLASS_CHANGED, "hunter");
+        assertTrue(fixture.service.isSeventhChapterUnlocked(accountId));
+        assertTrue(fixture.service.isGuideCompleted(accountId, seventh));
+        verify(fixture.messages).send(player, PlayerMsgId.P_5181, seventh.title());
+        verify(fixture.messages, never()).sendClickable(player.getBukkit(), PlayerMsgId.P_5176, "/guide",
+            seventh.title(), seventh.steps().getFirst().text());
+    }
+
+    /** ログイン時に既存の踏破を照合し、照会の重複と前セッションの遅延結果を防ぎます。 */
+    @Test
+    void seventhChapterReconcilesPersistedClearOnlyForTheCurrentSession() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer firstSession = fixture.player(accountId);
+        AstPlayer currentSession = fixture.player(accountId);
+        for (AstPlayer player : List.of(firstSession, currentSession)) {
+            when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+            when(player.getBukkit().isOnline()).thenReturn(true);
+        }
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        var fifth = fifthChapter();
+        var sixth = sixthChapter();
+        var seventh = seventhChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth, seventh));
+        when(fixture.progressRepository.findByAccountId(accountId))
+            .thenReturn(completedSteps(first, second, third, fourth, fifth, sixth));
+        var adventureRecords = mock(AdventureRecordService.class);
+        var matching = new AdventureDungeonRecord(UUID.randomUUID(), accountId,
+            "middle_earth_ruins", 1, Instant.EPOCH, Instant.EPOCH);
+        when(adventureRecords.findDungeonRecords(accountId)).thenReturn(List.of(matching));
+        fixture.service.setAdventureRecordService(adventureRecords);
+
+        try (var cache = mockStatic(AstPlayerCache.class)) {
+            cache.when(() -> AstPlayerCache.getByAccount(accountId)).thenReturn(firstSession);
+            fixture.service.loadProgressAsync(accountId);
+            fixture.asyncTasks.removeFirst().run();
+            fixture.syncTasks.removeFirst().run();
+            fixture.service.reconcileSeventhChapterProgress(firstSession);
+            assertEquals(1, fixture.asyncTasks.size());
+            fixture.asyncTasks.removeFirst().run();
+
+            fixture.service.releaseProgress(accountId);
+            cache.when(() -> AstPlayerCache.getByAccount(accountId)).thenReturn(currentSession);
+            fixture.service.loadProgressAsync(accountId);
+            fixture.asyncTasks.removeFirst().run();
+            fixture.syncTasks.removeFirst().run();
+            assertFalse(fixture.service.isGuideCompleted(accountId, seventh));
+            fixture.syncTasks.removeFirst().run();
+            fixture.asyncTasks.removeFirst().run();
+            fixture.syncTasks.removeFirst().run();
+        }
+
+        assertTrue(fixture.service.isGuideCompleted(accountId, seventh));
+        verify(adventureRecords, times(2)).findDungeonRecords(accountId);
+        verify(fixture.inventoryService).queueLocalPlayerSave(accountId);
+        verifyNoInteractions(fixture.messages);
+    }
+
+    /** 踏破なしの応答をセッション内で再照会せず、その後の実際の踏破は直ちに達成へ反映します。 */
+    @Test
+    void seventhChapterCachesASuccessfulHistoryMissButStillRecordsLiveClears() {
+        Fixture fixture = new Fixture();
+        UUID accountId = UUID.randomUUID();
+        AstPlayer player = fixture.player(accountId);
+        when(player.getAccount().getMode()).thenReturn(AccountMode.PLAYER);
+        when(player.getBukkit().isOnline()).thenReturn(true);
+        var first = tutorialGuide();
+        var second = secondChapter();
+        var third = thirdChapter();
+        var fourth = fourthChapter();
+        var fifth = fifthChapter();
+        var sixth = sixthChapter();
+        var seventh = seventhChapter();
+        fixture.service.replaceEntrySnapshot(List.of(first, second, third, fourth, fifth, sixth, seventh));
+        when(fixture.progressRepository.findByAccountId(accountId))
+            .thenReturn(completedSteps(first, second, third, fourth, fifth, sixth));
+        var adventureRecords = mock(AdventureRecordService.class);
+        var unrelated = new AdventureDungeonRecord(UUID.randomUUID(), accountId,
+            "other_dungeon", 1, Instant.EPOCH, Instant.EPOCH);
+        when(adventureRecords.findDungeonRecords(accountId)).thenReturn(List.of(unrelated));
+        fixture.service.setAdventureRecordService(adventureRecords);
+
+        try (var cache = mockStatic(AstPlayerCache.class)) {
+            cache.when(() -> AstPlayerCache.getByAccount(accountId)).thenReturn(player);
+            fixture.service.loadProgressAsync(accountId);
+            fixture.asyncTasks.removeFirst().run();
+            fixture.syncTasks.removeFirst().run();
+            fixture.asyncTasks.removeFirst().run();
+            fixture.syncTasks.removeFirst().run();
+
+            assertFalse(fixture.service.isGuideCompleted(accountId, seventh));
+            fixture.service.reconcileSeventhChapterProgress(player);
+            assertTrue(fixture.asyncTasks.isEmpty());
+            fixture.service.recordCondition(player, GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins");
+            assertTrue(fixture.service.isGuideCompleted(accountId, seventh));
+        }
+
+        verify(adventureRecords).findDungeonRecords(accountId);
+    }
+
+    /** 取り消された第6章の遺跡マスターや、報酬付きの定義を現行第7章として公開しません。 */
+    @Test
+    void seventhChapterMasterRequiresExpectedOrderConditionAndNoChapterReward() {
+        Fixture fixture = new Fixture();
+        var seventh = seventhChapter();
+        var legacy = new GuideEntry(3, seventh.id(), "beginner", 60, "旧遺跡章", null, null, seventh.steps());
+        var rewarded = new GuideEntry(3, seventh.id(), "beginner", 70, "報酬付き", null, null,
+            seventh.steps(), new GuideRewards(1, List.of()));
+        var wrongDungeon = new GuideEntry(3, seventh.id(), "beginner", 70, "別の遺跡", null, null,
+            List.of(tutorialStep("clear_moss_tomb_ruins", GuideConditionType.DUNGEON_CLEARED, "other_dungeon")));
+        when(fixture.guideRepository.findAll()).thenReturn(List.of(legacy, rewarded, wrongDungeon, seventh));
+
+        assertEquals(List.of(seventh), fixture.service.loadEntrySnapshot());
+    }
+
+    /** 第7章の踏破条件を再現します。 */
+    private static GuideEntry seventhChapter() {
+        return new GuideEntry(3, GuideEntry.SEVENTH_CHAPTER_ID, "beginner", 70, "モス・トゥームの地下遺跡に挑もう",
+            null, null, List.of(tutorialStep("clear_moss_tomb_ruins", GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins")));
     }
 
     /** 第5章の進行境界を再現するための最小定義です。 */

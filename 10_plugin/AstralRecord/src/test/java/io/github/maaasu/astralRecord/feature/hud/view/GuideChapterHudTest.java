@@ -69,6 +69,12 @@ class GuideChapterHudTest {
             new GuideCondition(GuideConditionType.CLASS_CHANGED, "swordsman"), null);
         var sixth = new GuideEntry(3, GuideEntry.SIXTH_CHAPTER_ID, "beginner", 60, "自分に合った職業に転職しよう",
             null, null, List.of(changeClass));
+        var clearRuins = new GuideStep("clear_moss_tomb_ruins", "遺跡を踏破する", List.of(),
+            new GuideCondition(GuideConditionType.DUNGEON_CLEARED, "middle_earth_ruins"), null);
+        var seventh = new GuideEntry(3, GuideEntry.SEVENTH_CHAPTER_ID, "beginner", 70, "モス・トゥームの地下遺跡に挑もう",
+            null, null, List.of(clearRuins));
+        when(guide.getById(seventh.id())).thenReturn(seventh);
+        when(guide.nextIncompleteStep(account, seventh)).thenReturn(clearRuins);
         when(guide.getById(sixth.id())).thenReturn(sixth);
         when(guide.nextIncompleteStep(account, sixth)).thenReturn(changeClass);
         when(guide.getById(second.id())).thenReturn(second);
@@ -109,6 +115,15 @@ class GuideChapterHudTest {
             var sixthHud = QuestHudGlyphs.render(
                 QuestHudGlyphs.guideRows(6, sixth.title(), 0, 1, 1, changeClass.text(), format), format);
             assertEquals(sixthHud, renderer.getValue().apply(player));
+
+            when(guide.nextIncompleteStep(account, sixth)).thenReturn(null);
+            assertEquals(Component.empty(), renderer.getValue().apply(player));
+            when(guide.isSeventhChapterUnlocked(account)).thenReturn(true);
+            var seventhHud = QuestHudGlyphs.render(
+                QuestHudGlyphs.guideRows(7, seventh.title(), 0, 1, 1, clearRuins.text(), format), format);
+            assertEquals(seventhHud, renderer.getValue().apply(player));
+            when(guide.nextIncompleteStep(account, seventh)).thenReturn(null);
+            assertEquals(Component.empty(), renderer.getValue().apply(player));
         }
     }
 

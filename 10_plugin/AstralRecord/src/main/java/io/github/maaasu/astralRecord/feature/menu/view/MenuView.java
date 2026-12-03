@@ -396,6 +396,9 @@ public class MenuView {
         if (detail == DetailChapter.FIFTH && astPlayer != null) {
             guideService.reconcileFifthChapterProgress(astPlayer);
         }
+        if (detail == DetailChapter.SEVENTH && astPlayer != null) {
+            guideService.reconcileSeventhChapterProgress(astPlayer);
+        }
         GuideStep next = guideService.nextIncompleteStep(accountId, chapter);
         String name = ColorCodeUtil.toPlainText(guideService.resolveText(chapter.title()), "チャプター");
         Inventory inventory = Bukkit.createInventory(
@@ -453,7 +456,8 @@ public class MenuView {
             || (detail == DetailChapter.THIRD && !guideService.isThirdChapterUnlocked(accountId))
             || (detail == DetailChapter.FOURTH && !guideService.isFourthChapterUnlocked(accountId))
             || (detail == DetailChapter.FIFTH && !guideService.isFifthChapterUnlocked(accountId))
-            || (detail == DetailChapter.SIXTH && !guideService.isSixthChapterUnlocked(accountId))) return null;
+            || (detail == DetailChapter.SIXTH && !guideService.isSixthChapterUnlocked(accountId))
+            || (detail == DetailChapter.SEVENTH && !guideService.isSeventhChapterUnlocked(accountId))) return null;
         return guideService.getById(detail.guideId());
     }
 
@@ -474,6 +478,7 @@ public class MenuView {
             guideService.reconcileFourthChapterSkillProgress(astPlayer, false);
             guideService.reconcileFifthChapterProgress(astPlayer);
             guideService.reconcileSixthChapterProgress(astPlayer);
+            guideService.reconcileSeventhChapterProgress(astPlayer);
         }
         String holderId = chapterList ? GuideScreenView.CHAPTER_LIST : contentId;
         String title = chapterList ? "チャプター一覧"
@@ -499,6 +504,19 @@ public class MenuView {
         });
     }
 
+    /**
+     * ガイド進行が変わったとき、表示中のチャプター一覧だけをその場で再描画します。
+     * @param player 現在のプレイヤーセッション
+     * @param displayed 実際に表示中の上段インベントリ
+     */
+    public void refreshChapterList(@NotNull AstPlayer player, @NotNull Inventory displayed) {
+        UUID accountId = player.getAccount().getUuid();
+        int completed = guideService.tutorialCompletedStepCount(accountId);
+        if (completed >= 0) {
+            drawChapter(displayed, true, true, accountId, GuideScreenView.CHAPTER_LIST, completed);
+        }
+    }
+
     /** 第1章の詳細または閲覧可能な章の一覧を描画します。 */
     private void drawChapter(Inventory inventory, boolean overview, boolean chapterList,
                              UUID accountId, String contentId, int completed) {
@@ -510,7 +528,9 @@ public class MenuView {
                 GuideEntry fourth = viewableChapter(accountId, DetailChapter.FOURTH);
                 GuideEntry fifth = viewableChapter(accountId, DetailChapter.FIFTH);
                 GuideEntry sixth = viewableChapter(accountId, DetailChapter.SIXTH);
-                guideScreenView.renderChapterList(inventory, first, second, third, fourth, fifth, sixth, guideService, accountId);
+                GuideEntry seventh = viewableChapter(accountId, DetailChapter.SEVENTH);
+                guideScreenView.renderChapterList(inventory, first, second, third, fourth, fifth, sixth, seventh,
+                    guideService, accountId);
                 return;
             }
         }

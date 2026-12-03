@@ -1963,6 +1963,7 @@ public final class AstralRecord extends JavaPlugin {
             playerMessageService,
             inventoryService
         );
+        guideService.setAdventureRecordService(adventureRecordService);
         inventoryPersistence.registerStateParticipant(guideService::snapshotPlayerState);
         petService.setHatchSuccessListener(player ->
             guideService.recordCondition(player, GuideConditionType.PET_HATCHED, null)
@@ -3140,6 +3141,7 @@ public final class AstralRecord extends JavaPlugin {
             storageService,
             returnToBaseService
         );
+        guideService.setSeventhChapterReconciledListener(menuOpenEventHandler::refreshGuideProgress);
         eventManager.registerHandler(menuOpenEventHandler, getServer().getPluginManager());
         eventManager.registerHandler(currencyExchangeGuiEventHandler, getServer().getPluginManager());
         mailGuiEventHandler = new MailGuiEventHandler(new MailGuiView(this, itemService), mailService, inventoryService);
@@ -4036,7 +4038,11 @@ public final class AstralRecord extends JavaPlugin {
         var previousSkillTreeGuide = guideService.getById(GuideEntry.FOURTH_CHAPTER_ID);
         var previousCraftingGuide = guideService.getById(GuideEntry.FIFTH_CHAPTER_ID);
         var previousClassChangeGuide = guideService.getById(GuideEntry.SIXTH_CHAPTER_ID);
-        if (guideSnapshot.stream().anyMatch(guide ->
+        var previousDungeonGuide = guideService.getById(GuideEntry.SEVENTH_CHAPTER_ID);
+        var dungeonGuide = guideSnapshot.stream()
+            .filter(guide -> GuideEntry.SEVENTH_CHAPTER_ID.equals(guide.id()))
+            .findFirst().orElse(null);
+        if (!java.util.Objects.equals(previousDungeonGuide, dungeonGuide) || guideSnapshot.stream().anyMatch(guide ->
             (GuideEntry.SECOND_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousHuntGuide))
                 || (GuideEntry.THIRD_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousWeaponGuide))
                 || (GuideEntry.FOURTH_CHAPTER_ID.equals(guide.id()) && !guide.equals(previousSkillTreeGuide))
@@ -4051,6 +4057,7 @@ public final class AstralRecord extends JavaPlugin {
                     guideService.reconcileFourthChapterSkillProgress(player, false);
                     guideService.reconcileFifthChapterProgress(player);
                     guideService.reconcileSixthChapterProgress(player);
+                    guideService.reconcileSeventhChapterProgress(player);
                     refreshQuestHud(player);
                 })));
         }
