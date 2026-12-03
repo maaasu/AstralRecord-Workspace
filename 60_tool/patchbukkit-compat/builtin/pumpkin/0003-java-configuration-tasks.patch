@@ -1,0 +1,632 @@
+diff --git a/crates/pumpkin-core/src/entity/player.rs b/crates/pumpkin-core/src/entity/player.rs
+index ce56d66..752c0bd 100644
+--- a/crates/pumpkin-core/src/entity/player.rs
++++ b/crates/pumpkin-core/src/entity/player.rs
+@@ -5870,6 +5870,7 @@ impl Player {
+                 translate,
+                 bedrock_translate,
+                 with,
++                ..
+             } => {
+                 let key = bedrock_translate.as_deref().unwrap_or(translate.as_ref());
+                 let parameters = with
+diff --git a/crates/pumpkin-core/src/net/java/configuration_task.rs b/crates/pumpkin-core/src/net/java/configuration_task.rs
+new file mode 100644
+index 0000000..c20aa85
+--- /dev/null
++++ b/crates/pumpkin-core/src/net/java/configuration_task.rs
+@@ -0,0 +1,149 @@
++//! Host-side connection configuration for an optional server plugin. A connection owns its
++//! command stream from the authenticated configuration phase until the socket closes.
++use pumpkin_util::text::TextComponent;
++use std::{
++    net::SocketAddr,
++    sync::{Arc, OnceLock, atomic::{AtomicBool, Ordering}},
++    time::Duration,
++};
++use tokio::sync::mpsc;
++use uuid::Uuid;
++
++pub enum ConfigurationAction {
++    Push { id: Uuid, url: String, sha1: String, required: bool, prompt: Option<TextComponent> },
++    Remove(Option<Uuid>),
++    Finish,
++    Disconnect(TextComponent),
++}
++
++pub struct ConfigurationConnection {
++    pub id: u64,
++    pub player: Uuid,
++    pub name: String,
++    pub address: SocketAddr,
++    pub virtual_host: String,
++    pub transferred: bool,
++    pub actions: mpsc::UnboundedSender<ConfigurationAction>,
++}
++
++pub trait ConfigurationListener: Send + Sync {
++    /// Start asynchronous plugin work and return immediately so the socket can receive its replies.
++    fn begin(&self, connection: ConfigurationConnection);
++    fn response(&self, connection: u64, pack: Uuid, result: i32);
++    fn closed(&self, connection: u64);
++}
++
++static LISTENER: OnceLock<Arc<dyn ConfigurationListener>> = OnceLock::new();
++
++pub fn register_configuration_listener(listener: Arc<dyn ConfigurationListener>) -> bool {
++    LISTENER.set(listener).is_ok()
++}
++
++pub(crate) struct ConfigurationLease {
++    listener: Arc<dyn ConfigurationListener>,
++    id: u64,
++    closed: AtomicBool,
++}
++
++impl ConfigurationLease {
++    pub(crate) fn close(&self) {
++        if !self.closed.swap(true, Ordering::AcqRel) { self.listener.closed(self.id); }
++    }
++}
++impl Drop for ConfigurationLease {
++    fn drop(&mut self) { self.close(); }
++}
++
++pub(crate) struct ConfigurationTask {
++    pub(crate) lease: ConfigurationLease,
++    pub(crate) inbox: mpsc::UnboundedReceiver<ConfigurationAction>,
++    pub(crate) deadline: tokio::time::Instant,
++    issued: std::collections::HashSet<Uuid>,
++}
++
++impl ConfigurationTask {
++    pub(crate) fn begin(connection: &super::pending::PendingConnection) -> Option<Self> {
++        let listener = LISTENER.get()?.clone();
++        let profile = connection.gameprofile.as_ref()?;
++        let (actions, inbox) = mpsc::unbounded_channel();
++        let task = Self {
++            lease: ConfigurationLease { listener: listener.clone(), id: connection.id, closed: AtomicBool::new(false) },
++            inbox, issued: Default::default(),
++            deadline: tokio::time::Instant::now() + Duration::from_secs(120),
++        };
++        listener.begin(ConfigurationConnection {
++            id: connection.id, player: profile.id, name: profile.name.clone(),
++            address: connection.address, virtual_host: connection.server_address.split('\0').next().unwrap_or_default().to_owned(),
++            transferred: connection.transferred, actions,
++        });
++        Some(task)
++    }
++
++    pub(crate) fn pushed(&mut self, id: Uuid) { self.issued.insert(id); }
++
++    pub(crate) fn response(&mut self, pack: Uuid, result: i32) {
++        if !(0..=7).contains(&result) || !self.issued.contains(&pack) { return; }
++        if result != 3 && result != 4 { self.issued.remove(&pack); }
++        self.lease.listener.response(self.lease.id, pack, result);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::sync::Mutex;
++    use tokio::io::{AsyncReadExt, AsyncWriteExt};
++    use crate::net::{PacketRateLimiter, java::pending::PendingConnection};
++
++    #[derive(Default)]
++    struct Recorder {
++        responses: Mutex<Vec<(u64, Uuid, i32)>>,
++        closes: Mutex<Vec<u64>>,
++    }
++    impl ConfigurationListener for Recorder {
++        fn begin(&self, _: ConfigurationConnection) {}
++        fn response(&self, id: u64, pack: Uuid, r: i32) { self.responses.lock().unwrap().push((id, pack, r)); }
++        fn closed(&self, id: u64) { self.closes.lock().unwrap().push(id); }
++    }
++    fn task(id: u64, listener: Arc<Recorder>) -> (ConfigurationTask, mpsc::UnboundedSender<ConfigurationAction>) {
++        let (tx, inbox)=mpsc::unbounded_channel();
++        (ConfigurationTask {
++            lease: ConfigurationLease { listener, id, closed: AtomicBool::new(false) }, inbox,
++            issued: Default::default(), deadline: tokio::time::Instant::now()+Duration::from_secs(5),
++        }, tx)
++    }
++
++    #[tokio::test]
++    async fn statuses_require_the_issuing_session_and_only_the_first_terminal_result() {
++        let recorder=Arc::new(Recorder::default());
++        let (mut a,_)=task(10,recorder.clone());
++        let (mut b,_)=task(11,recorder.clone());
++        let first=Uuid::new_v4();let second=Uuid::new_v4();
++        a.pushed(first);b.pushed(second);
++        b.response(first,0); a.response(second,0); a.response(first,199);
++        a.response(first,3); a.response(first,4); a.response(first,0); a.response(first,1);
++        b.response(second,1);
++        assert_eq!(*recorder.responses.lock().unwrap(),[(10,first,3),(10,first,4),(10,first,0),(11,second,1)]);
++        a.lease.close();drop(a);drop(b);
++        assert_eq!(*recorder.closes.lock().unwrap(),[10,11]);
++    }
++
++    #[tokio::test]
++    async fn sending_configuration_actions_keeps_a_partially_read_client_frame() {
++        let (mut client,server)=tokio::io::duplex(512);
++        let (rd,wr)=tokio::io::split(server);let addr="127.0.0.1:15000".parse().unwrap();
++        let mut pending=PendingConnection::from_transport(Box::new(rd),Box::new(wr),addr,19,PacketRateLimiter::new(false,10.0,20.0),std::sync::Weak::new());
++        pending.connection_state.store(pumpkin_protocol::ConnectionState::Config);
++        let (session,tx)=task(19,Arc::new(Recorder::default()));pending.configuration=Some(session);
++        // A three-byte payload. Only its length and packet ID have arrived.
++        client.write_all(&[3,42]).await.unwrap();
++        let read=tokio::spawn(async move {pending.get_packet().await.unwrap()});
++        tokio::task::yield_now().await;
++        tx.send(ConfigurationAction::Remove(None)).unwrap();
++        let len=tokio::time::timeout(Duration::from_secs(2),client.read_u8()).await.unwrap().unwrap();
++        assert_ne!(len,0);let mut packet=vec![0;usize::from(len)];client.read_exact(&mut packet).await.unwrap();
++        assert!(!read.is_finished());
++        client.write_all(&[17,34]).await.unwrap();
++        let packet=read.await.unwrap();assert_eq!(packet.id,42);assert_eq!(&packet.payload[..],&[17,34]);
++    }
++}
+diff --git a/crates/pumpkin-core/src/net/java/handshake.rs b/crates/pumpkin-core/src/net/java/handshake.rs
+index 8f41268..bebf2bb 100644
+--- a/crates/pumpkin-core/src/net/java/handshake.rs
++++ b/crates/pumpkin-core/src/net/java/handshake.rs
+@@ -18,6 +18,7 @@ impl PendingConnection {
+ 
+         debug!("Handshake: next state is {:?}", &handshake.next_state);
+         self.connection_state.store(handshake.next_state);
++        self.transferred = handshake.next_state == ConnectionState::Transfer;
+         if handshake.next_state == ConnectionState::Transfer
+             && !server.basic_config.accepts_transfers
+         {
+diff --git a/crates/pumpkin-core/src/net/java/login/known_packs.rs b/crates/pumpkin-core/src/net/java/login/known_packs.rs
+index 1e688ac..78cc32e 100644
+--- a/crates/pumpkin-core/src/net/java/login/known_packs.rs
++++ b/crates/pumpkin-core/src/net/java/login/known_packs.rs
+@@ -3,6 +3,7 @@ use super::*;
+ 
+ impl PendingConnection {
+     pub async fn handle_known_packs(&mut self, server: &Server) {
++        if self.configuration.is_some() || self.finish_config_sent { return; }
+         let version = CURRENT_MC_VERSION;
+         let synced = server.datapack_manager.get_all_synced_registries();
+         for reg in &synced {
+@@ -18,6 +19,10 @@ impl PendingConnection {
+             }
+         }
+         self.send_packet_now(&CUpdateTags::new(&tags)).await;
+-        self.send_packet_now(&CFinishConfig).await;
++        self.configuration = crate::net::java::configuration_task::ConfigurationTask::begin(self);
++        if self.configuration.is_none() {
++            self.finish_config_sent = true;
++            self.send_packet_now(&CFinishConfig).await;
++        }
+     }
+ }
+diff --git a/crates/pumpkin-core/src/net/java/mod.rs b/crates/pumpkin-core/src/net/java/mod.rs
+index ff503ef..16824ca 100644
+--- a/crates/pumpkin-core/src/net/java/mod.rs
++++ b/crates/pumpkin-core/src/net/java/mod.rs
+@@ -57,6 +57,7 @@ pub type JavaReadHalf = Box<dyn AsyncRead + Send + Sync + Unpin>;
+ pub type JavaWriteHalf = Box<dyn AsyncWrite + Send + Sync + Unpin>;
+ 
+ pub mod chunk_data;
++pub mod configuration_task;
+ pub mod handshake;
+ pub mod login;
+ mod outgoing;
+@@ -139,6 +140,7 @@ pub struct JavaClient {
+     pub packet_limiter: PacketRateLimiter,
+     /// Vanilla `suspendFlushingOnServerThread`.
+     suspend_flushing: Arc<AtomicBool>,
++    configuration_lease: Option<configuration_task::ConfigurationLease>,
+ }
+ 
+ impl JavaClient {
+@@ -152,6 +154,7 @@ impl JavaClient {
+ 
+         Self {
+             id: pending.id,
++            configuration_lease: pending.configuration.map(|task| task.lease),
+             gameprofile,
+             config: ArcSwap::from_pointee(config),
+             server_address: pending.server_address,
+@@ -165,7 +168,7 @@ impl JavaClient {
+             pending_bytes: Arc::new(AtomicUsize::new(0)),
+             version: pending.version,
+             network_writer: std::sync::Mutex::new(Some(pending.network_writer)),
+-            network_reader: std::sync::Mutex::new(Some(pending.network_reader)),
++            network_reader: std::sync::Mutex::new(pending.network_reader),
+             brand: ArcSwap::from_pointee(pending.brand),
+             player: ArcSwap::from_pointee(None),
+             wait_for_keep_alive: AtomicBool::new(false),
+@@ -555,8 +558,7 @@ impl JavaClient {
+                 self.serialize_packet(&packet).ok()
+             }
+             ConnectionState::Config => {
+-                let reason_text = reason.clone().get_text();
+-                let packet = CConfigDisconnect::new(&reason_text);
++                let packet = CConfigDisconnect::new(reason);
+                 self.serialize_packet(&packet).ok()
+             }
+             ConnectionState::Play => {
+@@ -737,6 +739,7 @@ impl JavaClient {
+     /// This function does not attempt to send any disconnect packets to the client.
+     /// Packets already queued are still written and flushed, bounded by `DISCONNECT_FLUSH_TIMEOUT`.
+     pub fn close(&self) {
++        if let Some(lease) = &self.configuration_lease { lease.close(); }
+         self.close_token.cancel();
+     }
+ 
+diff --git a/crates/pumpkin-core/src/net/java/pending.rs b/crates/pumpkin-core/src/net/java/pending.rs
+index febad02..908ee49 100644
+--- a/crates/pumpkin-core/src/net/java/pending.rs
++++ b/crates/pumpkin-core/src/net/java/pending.rs
+@@ -43,7 +43,7 @@ use crate::{
+     server::Server,
+ };
+ 
+-use super::{JavaClient, JavaReadHalf, JavaWriteHalf};
++use super::{JavaClient, JavaReadHalf, JavaWriteHalf, configuration_task::{ConfigurationAction, ConfigurationTask}};
+ 
+ const BRAND_CHANNEL_PREFIX: &str = "minecraft:brand";
+ 
+@@ -65,7 +65,10 @@ pub struct PendingConnection {
+     pub connection_state: AtomicCell<ConnectionState>,
+     pub close_token: CancellationToken,
+     pub network_writer: TCPNetworkEncoder<BufWriter<JavaWriteHalf>>,
+-    pub network_reader: TCPNetworkDecoder<BufReader<JavaReadHalf>>,
++    pub network_reader: Option<TCPNetworkDecoder<BufReader<JavaReadHalf>>>,
++    pub(crate) configuration: Option<ConfigurationTask>,
++    pub(crate) finish_config_sent: bool,
++    pub(crate) transferred: bool,
+     pub gameprofile: Option<GameProfile>,
+     pub config: Option<PlayerConfig>,
+     pub brand: Option<String>,
+@@ -120,7 +123,10 @@ impl PendingConnection {
+             connection_state: AtomicCell::new(ConnectionState::HandShake),
+             close_token: CancellationToken::new(),
+             network_writer: TCPNetworkEncoder::new(BufWriter::new(write)),
+-            network_reader: TCPNetworkDecoder::new(BufReader::new(read)),
++            network_reader: Some(TCPNetworkDecoder::new(BufReader::new(read))),
++            configuration: None,
++            finish_config_sent: false,
++            transferred: false,
+             gameprofile: None,
+             config: None,
+             brand: None,
+@@ -134,6 +140,7 @@ impl PendingConnection {
+     }
+ 
+     pub fn close(&self) {
++        if let Some(task) = &self.configuration { task.lease.close(); }
+         self.close_token.cancel();
+     }
+ 
+@@ -149,7 +156,7 @@ impl PendingConnection {
+         let crypt_key: [u8; 16] = shared_secret
+             .try_into()
+             .map_err(|_| EncryptionError::SharedWrongLength)?;
+-        self.network_reader
++        self.network_reader.as_mut().expect("pending reader is present outside packet polling")
+             .set_encryption(&crypt_key)
+             .map_err(|_| EncryptionError::AlreadyEncrypted)?;
+         self.network_writer
+@@ -163,7 +170,7 @@ impl PendingConnection {
+             error!("Invalid compression level! Clients will not be able to read this!");
+         }
+ 
+-        self.network_reader
++        self.network_reader.as_mut().expect("pending reader is present outside packet polling")
+             .set_compression(compression.threshold as usize);
+ 
+         self.network_writer
+@@ -171,23 +178,10 @@ impl PendingConnection {
+     }
+ 
+     pub async fn get_packet(&mut self) -> Option<RawPacket> {
+-        let close_token = self.close_token.clone();
+-        let packet_result = tokio::select! {
+-            () = close_token.cancelled() => {
+-                debug!("Canceling pending connection packet processing");
+-                return None;
+-            },
+-            () = tokio::time::sleep(HANDSHAKE_IDLE_TIMEOUT) => {
+-                debug!(
+-                    "Client {} sent nothing for {}s before finishing login, dropping it",
+-                    self.id,
+-                    HANDSHAKE_IDLE_TIMEOUT.as_secs()
+-                );
+-                return None;
+-            },
+-            res = self.network_reader.get_raw_packet() => res,
+-        };
+-
++        let mut reader = self.network_reader.take()?;
++        let packet_result = self.read_with_configuration_commands(&mut reader).await;
++        self.network_reader = Some(reader);
++        let packet_result = packet_result?;
+         match packet_result {
+             Ok(packet) => Some(packet),
+             Err(err) => {
+@@ -201,6 +195,52 @@ impl PendingConnection {
+         }
+     }
+ 
++    async fn read_with_configuration_commands(
++        &mut self, reader: &mut TCPNetworkDecoder<BufReader<JavaReadHalf>>,
++    ) -> Option<Result<RawPacket, PacketDecodeError>> {
++        use pumpkin_protocol::java::client::config::{CConfigAddResourcePack, CConfigRemoveResourcePack, CFinishConfig};
++        let close = self.close_token.clone();
++        let deadline = self.configuration.as_ref().filter(|_| !self.finish_config_sent)
++            .map_or_else(|| tokio::time::Instant::now()+HANDSHAKE_IDLE_TIMEOUT, |task| task.deadline);
++        let read = reader.get_raw_packet();
++        tokio::pin!(read);
++        loop {
++            // Keep the same decode future alive while sending server actions. A partially read frame
++            // may span multiple writes; cancelling/restarting its decoder would lose its boundary.
++            let action = tokio::select! {
++                () = close.cancelled() => return None,
++                () = tokio::time::sleep_until(deadline) => {
++                    if self.configuration.is_some() && !self.finish_config_sent {
++                        self.kick(TextComponent::text("Connection configuration timed out")).await;
++                    }
++                    return None;
++                }
++                packet = &mut read => return Some(packet),
++                action = async {
++                    match &mut self.configuration {
++                        Some(task) if !self.finish_config_sent => task.inbox.recv().await,
++                        _ => std::future::pending().await,
++                    }
++                } => action,
++            };
++            match action {
++                Some(ConfigurationAction::Push { id, url, sha1, required, prompt }) => {
++                    self.configuration.as_mut()?.pushed(id);
++                    self.send_packet_now(&CConfigAddResourcePack::new(&id, &url, &sha1, required, prompt)).await;
++                }
++                Some(ConfigurationAction::Remove(id)) => {
++                    self.send_packet_now(&CConfigRemoveResourcePack::new(id.as_ref())).await;
++                }
++                Some(ConfigurationAction::Finish) => {
++                    self.finish_config_sent = true;
++                    self.send_packet_now(&CFinishConfig).await;
++                }
++                Some(ConfigurationAction::Disconnect(reason)) => { self.kick(reason).await; return None; }
++                None => { self.kick(TextComponent::text("Connection configuration was interrupted")).await; return None; }
++            }
++        }
++    }
++
+     /// Server for the connection packet events, only for clients below 26.3 after handshake.
+     fn translating_server(&self) -> Option<Arc<Server>> {
+         if self.version.load() == CURRENT_MC_VERSION
+@@ -304,7 +344,7 @@ impl PendingConnection {
+                 .await;
+             }
+             ConnectionState::Config => {
+-                self.send_packet_now(&CConfigDisconnect::new(&reason.get_text()))
++                self.send_packet_now(&CConfigDisconnect::new(&reason))
+                     .await;
+             }
+             ConnectionState::Play => {
+@@ -529,6 +569,10 @@ impl PendingConnection {
+                 Ok(None)
+             }
+             id if id == SAcknowledgeFinishConfig::to_id(version) => {
++                if !self.finish_config_sent {
++                    self.kick(TextComponent::text("Configuration is not complete")).await;
++                    return Ok(Some(PacketHandlerResult::Stop));
++                }
+                 let Some(profile) = self.gameprofile.clone() else {
+                     return Ok(Some(PacketHandlerResult::Stop));
+                 };
+@@ -625,6 +669,10 @@ impl PendingConnection {
+         server: &Server,
+         packet: SConfigResourcePack,
+     ) {
++        if let Some(task) = &mut self.configuration {
++            task.response(packet.uuid, packet.result.0);
++            return;
++        }
+         let resource_config = &server.advanced_config.resource_pack.java;
+         if resource_config.enabled {
+             use pumpkin_protocol::java::server::config::ResourcePackResponseResult;
+diff --git a/crates/pumpkin-core/src/world/mod.rs b/crates/pumpkin-core/src/world/mod.rs
+index 56f690c..6f3c6d1 100644
+--- a/crates/pumpkin-core/src/world/mod.rs
++++ b/crates/pumpkin-core/src/world/mod.rs
+@@ -1107,6 +1107,7 @@ impl World {
+                 translate,
+                 bedrock_translate,
+                 with,
++                ..
+             } => {
+                 let key = bedrock_translate.as_deref().unwrap_or(translate.as_ref());
+                 let parameters = with
+diff --git a/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs b/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs
+index 8581679..191283d 100644
+--- a/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs
++++ b/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs
+@@ -3,16 +3,16 @@ use pumpkin_macros::java_packet;
+ 
+ use crate::ClientPacket;
+ use crate::ser::NetworkWriteExt;
+-use pumpkin_util::version::JavaMinecraftVersion;
++use pumpkin_util::{text::TextComponent, version::JavaMinecraftVersion};
+ 
+ #[java_packet(DISCONNECT)]
+ pub struct CConfigDisconnect<'a> {
+-    pub reason: &'a str,
++    pub reason: &'a TextComponent,
+ }
+ 
+ impl<'a> CConfigDisconnect<'a> {
+     #[must_use]
+-    pub const fn new(reason: &'a str) -> Self {
++    pub const fn new(reason: &'a TextComponent) -> Self {
+         Self { reason }
+     }
+ }
+@@ -21,9 +21,26 @@ impl ClientPacket for CConfigDisconnect<'_> {
+     fn write_packet_data(
+         &self,
+         mut write: impl std::io::Write,
+-        _version: &JavaMinecraftVersion,
++        version: &JavaMinecraftVersion,
+     ) -> Result<(), crate::ser::WritingError> {
+-        write.write_string(self.reason)?;
+-        Ok(())
++        write.write_component(self.reason, version)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn encodes_the_java_translation_fallback_in_the_configuration_disconnect() {
++        let text: TextComponent = serde_json::from_str(r#"{"translate":"sample.required","fallback":"リソースパックを有効にしてください","color":"red"}"#).unwrap();
++        let mut bytes = Vec::new();
++        CConfigDisconnect::new(&text).write_packet_data(&mut bytes, &JavaMinecraftVersion::V_26_3).unwrap();
++        let mut play = Vec::new();
++        crate::java::client::play::CPlayDisconnect::new(&text).write_packet_data(&mut play, &JavaMinecraftVersion::V_26_3).unwrap();
++        assert_eq!(bytes, play);
++        assert_eq!(bytes[0], 10); // Network NBT compound.
++        for field in ["sample.required", "fallback", "リソースパックを有効にしてください", "red"] {
++            assert!(bytes.windows(field.len()).any(|w| w == field.as_bytes()));
++        }
+     }
+ }
+diff --git a/crates/pumpkin-util/src/text/legacy.rs b/crates/pumpkin-util/src/text/legacy.rs
+index dc75477..b8a6f5c 100644
+--- a/crates/pumpkin-util/src/text/legacy.rs
++++ b/crates/pumpkin-util/src/text/legacy.rs
+@@ -270,6 +270,7 @@ impl TextComponent {
+                 translate,
+                 bedrock_translate: _,
+                 with,
++                ..
+             } => {
+                 text.push_str(&get_translation_text(
+                     format!("minecraft:{translate}"),
+diff --git a/crates/pumpkin-util/src/text/mod.rs b/crates/pumpkin-util/src/text/mod.rs
+index b2b6401..571aec4 100644
+--- a/crates/pumpkin-util/src/text/mod.rs
++++ b/crates/pumpkin-util/src/text/mod.rs
+@@ -116,9 +116,10 @@ impl TextComponentBase {
+                 compound.put_string("text", text.to_string());
+             }
+             TextContent::Translate {
+-                translate, with, ..
++                translate, fallback, with, ..
+             } => {
+                 compound.put_string("translate", translate.to_string());
++                if let Some(fallback) = fallback { compound.put_string("fallback", fallback.to_string()); }
+                 if !with.is_empty() {
+                     let list = with
+                         .iter()
+@@ -464,12 +465,13 @@ impl TextComponentBase {
+                 );
+             }
+             TextContent::Translate {
+-                translate, with, ..
++                translate, fallback, with, ..
+             } => {
+                 map.insert(
+                     "translate".to_string(),
+                     serde_json::Value::String(translate.to_string()),
+                 );
++                if let Some(fallback) = fallback { map.insert("fallback".to_owned(), serde_json::Value::String(fallback.to_string())); }
+                 if !with.is_empty() {
+                     let list: Vec<serde_json::Value> = with
+                         .iter()
+@@ -1069,6 +1071,7 @@ impl TextComponentBase {
+                 translate,
+                 bedrock_translate,
+                 with: _,
++                ..
+             } => {
+                 let key = bedrock_translate.as_deref().unwrap_or(translate.as_ref());
+                 let _ = write!(text, "%{key}");
+@@ -1134,6 +1137,7 @@ impl TextComponentBase {
+                 translate,
+                 bedrock_translate,
+                 with,
++                ..
+             } => {
+                 let key = bedrock_translate.as_ref().unwrap_or(translate);
+                 text.push_str(&get_translation_text(key.to_string(), locale, with.clone()));
+@@ -1176,6 +1180,7 @@ impl TextComponentBase {
+                 translate,
+                 bedrock_translate,
+                 with,
++                ..
+             } => {
+                 let key = bedrock_translate.as_ref().unwrap_or(&translate);
+                 get_translation_text(format!("minecraft:{key}"), locale, with)
+@@ -1257,6 +1262,7 @@ impl TextComponentBase {
+             TextContent::Translate {
+                 translate,
+                 bedrock_translate,
++                fallback,
+                 with,
+             } => {
+                 let mut translated_with = vec![];
+@@ -1267,6 +1273,7 @@ impl TextComponentBase {
+                     content: Box::new(TextContent::Translate {
+                         translate,
+                         bedrock_translate,
++                        fallback,
+                         with: translated_with,
+                     }),
+                     style: self.style,
+@@ -1392,6 +1399,7 @@ impl TextComponent {
+             content: Box::new(TextContent::Translate {
+                 translate: key.into(),
+                 bedrock_translate: None,
++                fallback: None,
+                 with: with.into().into_iter().map(|x| x.0).collect(),
+             }),
+             style: Box::new(Style::default()),
+@@ -1426,6 +1434,7 @@ impl TextComponent {
+             content: Box::new(TextContent::Translate {
+                 translate: java_key.into(),
+                 bedrock_translate: Some(bedrock_key.into()),
++                fallback: None,
+                 with: with.into().into_iter().map(|x| x.0).collect(),
+             }),
+             style: Box::new(Style::default()),
+@@ -2050,6 +2059,9 @@ pub enum TextContent {
+     Translate {
+         /// The translation key (e.g. "multiplayer.player.joined").
+         translate: Cow<'static, str>,
++        /// Literal client fallback for an unknown Java translation key.
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        fallback: Option<Cow<'static, str>>,
+         /// Bedrock translation key. If specified, Bedrock clients receive an `SText::translation` packet.
+         #[serde(skip, default)]
+         bedrock_translate: Option<Cow<'static, str>>,
+diff --git a/crates/pumpkin-util/src/translation.rs b/crates/pumpkin-util/src/translation.rs
+index d8ce8c5..81caf9d 100644
+--- a/crates/pumpkin-util/src/translation.rs
++++ b/crates/pumpkin-util/src/translation.rs
+@@ -792,6 +792,7 @@ mod tests {
+         );
+         let message = TextComponent::from_content(TextContent::Translate {
+             translate: "commands.scoreboard.players.get.success".into(),
++            fallback: None,
+             bedrock_translate: Some("commands.scoreboard.players.get.success".into()),
+             with: vec![arg("7")],
+         });
+diff --git a/tools/pumpkin-codegen/src/item.rs b/tools/pumpkin-codegen/src/item.rs
+index 386f724..44b8cfb 100644
+--- a/tools/pumpkin-codegen/src/item.rs
++++ b/tools/pumpkin-codegen/src/item.rs
+@@ -284,6 +284,7 @@ impl ToTokens for ItemComponents {
+             translate: text,
+             bedrock_translate: _,
+             with: _,
++            ..
+         } = *self.item_name.clone().0.content
+         else {
+             unreachable!()

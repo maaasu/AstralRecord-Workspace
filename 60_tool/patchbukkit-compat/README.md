@@ -34,6 +34,13 @@ Dev では PumpkinMC と PatchBukkit を一つの EXE に組み込み、RPG の�
 
 Dev の台帳は `10_Dev`、ポート `25567`、停止コマンド `stop` を使用します。EXE を交換した際は、`build.json` の SHA-256 と配置ファイルを照合し、既存の実行ファイル ID に新しいハッシュを登録します。[コントローラの登録手順](../control-deploy/README.md)
 
+### Dev への反映と確認
+
+1. コントローラから Dev を正常停止し、現在の EXE、互換層、`pumpkin.toml` とワールドを復旧できる状態にします。
+2. `output/pumpkin-X64-Windows.exe` をサーバー直下、空の `output/plugins/patchbukkit.builtin` を `plugins` に配置します。旧 PatchBukkit DLL はサーバー外に退避します。起動時に EXE が展開する `plugins/data/patchbukkit/jassets/patchbukkit.jar` は `output/patchbukkit.jar` と同じ SHA-256 になります。
+3. DEV-01 の Runner に、既存の実行ファイル ID と Java 25 を使って新しい EXE のハッシュを登録します。台帳の引数は空です。Java プラグインの JAR は `plugins/data/patchbukkit/patchbukkit-plugins`、各プラグインのデータは `plugins/data/patchbukkit/paper-runtime/plugins` に配置します。
+4. コントローラから Dev を起動し、Minecraft の状態応答、RPG の起動ログ、スキルツリーのワールド名を確認します。管理パックの適用を完了した Java 26.3 クライアントで参加を確認します。旧 Dev は `99_Dev` から同じポートを使うため、切り替え時は起動中のサーバーを先に停止します。
+
 ## 互換層の DLL を単体で検証する
 
 ```powershell

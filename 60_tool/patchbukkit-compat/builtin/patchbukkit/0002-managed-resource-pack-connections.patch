@@ -1,0 +1,517 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+index fa535cc..142f4b0 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+@@ -1320,7 +1320,21 @@ public class PatchBukkitEventFactory {
+             }
+             case PLAYER_RESOURCE_PACK_STATUS -> {
+                 var ev = event.getPlayerResourcePackStatus();
+-                yield createGenericBukkitEvent("org.bukkit.event.player.PlayerResourcePackStatusEvent", ev);
++                Player player = ev.hasPlayerUuid() ? getPlayer(ev.getPlayerUuid().getValue()) : null;
++                if (player == null) yield null;
++                var status = switch (ev.getStatus()) {
++                    case "DownloadSuccess" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED;
++                    case "Declined" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.DECLINED;
++                    case "DownloadFail" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.FAILED_DOWNLOAD;
++                    case "Accepted" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.ACCEPTED;
++                    case "Downloaded" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.DOWNLOADED;
++                    case "InvalidUrl" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.INVALID_URL;
++                    case "ReloadFailed" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.FAILED_RELOAD;
++                    case "Discarded" -> org.bukkit.event.player.PlayerResourcePackStatusEvent.Status.DISCARDED;
++                    default -> null;
++                };
++                yield status == null ? null : new org.bukkit.event.player.PlayerResourcePackStatusEvent(player,
++                    java.util.UUID.fromString(ev.getPackId()), status);
+             }
+             case PLAYER_RESPAWN -> {
+                 var ev = event.getPlayerRespawn();
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/ConfigurationBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/ConfigurationBridge.java
+new file mode 100644
+index 0000000..968fd1f
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/ConfigurationBridge.java
+@@ -0,0 +1,200 @@
++package org.patchbukkit.network;
++
++import com.destroystokyo.paper.ClientOption;
++import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent;
++import com.destroystokyo.paper.profile.CraftPlayerProfile;
++import com.destroystokyo.paper.profile.PlayerProfile;
++import io.papermc.paper.connection.PlayerConfigurationConnection;
++import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
++import io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent;
++import java.net.InetAddress;
++import java.net.InetSocketAddress;
++import java.net.SocketAddress;
++import java.util.Map;
++import java.util.Set;
++import java.util.UUID;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicBoolean;
++import java.util.logging.Level;
++import java.util.logging.Logger;
++import net.kyori.adventure.audience.Audience;
++import net.kyori.adventure.resource.ResourcePackCallback;
++import net.kyori.adventure.resource.ResourcePackRequest;
++import net.kyori.adventure.resource.ResourcePackStatus;
++import net.kyori.adventure.text.Component;
++import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
++import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
++import org.bukkit.Bukkit;
++import org.bukkit.NamespacedKey;
++import org.bukkit.ServerLinks;
++import org.bukkit.plugin.Plugin;
++import patchbukkit.bridge.NativeBridgeFfi;
++import patchbukkit.server.ConfigurationPackAction;
++import patchbukkit.server.ConfigurationWireEvent;
++
++/** A Paper configuration connection backed by the authenticated Pumpkin socket, before a player exists. */
++public final class ConfigurationBridge implements PlayerConfigurationConnection, Audience {
++    private static final Logger LOG = Logger.getLogger("PatchBukkit");
++    private static final Map<Long, ConfigurationBridge> CONNECTIONS = new ConcurrentHashMap<>();
++    private final long id;
++    private final PlayerProfile profile;
++    private final InetSocketAddress address;
++    private final InetSocketAddress virtualHost;
++    private final boolean transferred;
++    private final AtomicBoolean disconnected = new AtomicBoolean();
++    private final Map<UUID, ResourcePackCallback> callbacks = new ConcurrentHashMap<>();
++
++    private ConfigurationBridge(ConfigurationWireEvent wire) throws Exception {
++        id = wire.getConnectionId();
++        profile = new CraftPlayerProfile(UUID.fromString(wire.getPlayerUuid()), wire.getPlayerName());
++        address = new InetSocketAddress(InetAddress.ofLiteral(wire.getAddress()), wire.getPort());
++        virtualHost = wire.getVirtualHost().isEmpty() ? null : InetSocketAddress.createUnresolved(wire.getVirtualHost(), 0);
++        transferred = wire.getTransferred();
++    }
++
++    public static void handle(byte[] data) throws Exception {
++        ConfigurationWireEvent event = ConfigurationWireEvent.parseFrom(data);
++        long id = event.getConnectionId();
++        switch (event.getKind()) {
++            case OPEN -> {
++                var connection = new ConfigurationBridge(event);
++                if (CONNECTIONS.putIfAbsent(id, connection) != null) throw new IllegalStateException("Duplicate configuration connection " + id);
++                Thread.ofVirtual().name("Paper connection configuration " + id).start(connection::configure);
++            }
++            case STATUS -> {
++                var connection = CONNECTIONS.get(id);
++                if (connection != null) connection.status(UUID.fromString(event.getPackUuid()), event.getStatus());
++            }
++            case CLOSE -> {
++                var connection = CONNECTIONS.remove(id);
++                if (connection != null) {
++                    connection.disconnected.set(true);
++                    connection.callbacks.clear();
++                    new PlayerConnectionCloseEvent(connection.profile.getId(), connection.profile.getName(),
++                        connection.address, !Bukkit.isPrimaryThread()).callEvent();
++                }
++            }
++            default -> throw new IllegalArgumentException("Unknown configuration event");
++        }
++    }
++
++    private void configure() {
++        try {
++            new AsyncPlayerConnectionConfigureEvent(this).callEvent();
++            if (!isConnected()) return;
++            // Paper's validation event is synchronous. Schedule it on the real Bukkit heartbeat;
++            // the async configuration listener may spend a minute waiting for resource-pack replies.
++            Plugin owner = null;
++            for (var listener : PlayerConnectionValidateLoginEvent.getHandlerList().getRegisteredListeners()) {
++                if (listener.getPlugin().isEnabled()) { owner = listener.getPlugin(); break; }
++            }
++            if (owner != null) {
++                var task = Bukkit.getScheduler().callSyncMethod(owner, () -> {
++                    if (!isConnected()) return Component.text("Disconnected");
++                    var validation = new PlayerConnectionValidateLoginEvent(this, null);
++                    validation.callEvent();
++                    return validation.getKickMessage();
++                });
++                Component reason = task.get(30, TimeUnit.SECONDS);
++                if (reason != null) { disconnect(reason); return; }
++            }
++            if (isConnected()) submit(ConfigurationPackAction.newBuilder().setKind(ConfigurationPackAction.Kind.COMPLETE));
++        } catch (Exception failure) {
++            LOG.log(Level.WARNING, "Paper connection configuration failed", failure);
++            disconnect(Component.text("接続設定に失敗しました。"));
++        }
++    }
++
++    static boolean hasConfiguration(UUID player) {
++        return CONNECTIONS.values().stream().anyMatch(connection ->
++            player.equals(connection.profile.getId()) && connection.isConnected());
++    }
++
++    public static InetSocketAddress gameAddress(UUID player) {
++        var id = patchbukkit.common.UUID.newBuilder().setValue(player.toString()).build();
++        var endpoint = NativeBridgeFfi.getConfigurationGameEndpoint(id);
++        if (endpoint == null || !endpoint.getFound()) return null;
++        var connection = CONNECTIONS.get(endpoint.getConnectionId());
++        if (connection != null && player.equals(connection.profile.getId())) return connection.address;
++        return new InetSocketAddress(InetAddress.ofLiteral(endpoint.getAddress()), endpoint.getPort());
++    }
++
++    @Override public Audience getAudience() { return this; }
++    @Override public PlayerProfile getProfile() { return profile; }
++    @Override public boolean isConnected() { return !disconnected.get(); }
++    @Override public boolean isTransferred() { return transferred; }
++    @Override public SocketAddress getAddress() { return address; }
++    @Override public InetSocketAddress getClientAddress() { return address; }
++    @Override public InetSocketAddress getVirtualHost() { return virtualHost; }
++    @Override public InetSocketAddress getHAProxyAddress() { return null; }
++
++    @Override public void disconnect(Component reason) {
++        if (disconnected.compareAndSet(false, true))
++            submit(withText(ConfigurationPackAction.newBuilder().setKind(ConfigurationPackAction.Kind.DISCONNECT), reason));
++    }
++
++    @Override public void sendResourcePacks(ResourcePackRequest request) {
++        if (!isConnected()) throw new IllegalStateException("Connection closed");
++        if (request.replace()) clearResourcePacks();
++        for (var info : request.packs()) {
++            callbacks.put(info.id(), request.callback());
++            var push = ConfigurationPackAction.newBuilder().setKind(ConfigurationPackAction.Kind.PUSH)
++                .setPackUuid(info.id().toString()).setUrl(info.uri().toASCIIString()).setSha1(info.hash()).setRequired(request.required());
++            if (!submit(withText(push, request.prompt()))) {
++                callbacks.remove(info.id(), request.callback());
++                throw new IllegalStateException("Resource pack request could not be sent");
++            }
++        }
++    }
++
++    @Override public void clearResourcePacks() {
++        submit(ConfigurationPackAction.newBuilder().setKind(ConfigurationPackAction.Kind.REMOVE));
++    }
++
++    @Override public void removeResourcePacks(Iterable<UUID> ids) {
++        for (UUID pack : ids) submit(ConfigurationPackAction.newBuilder().setKind(ConfigurationPackAction.Kind.REMOVE).setPackUuid(pack.toString()));
++    }
++
++    private static ConfigurationPackAction.Builder withText(ConfigurationPackAction.Builder action, Component text) {
++        if (text != null) action.setComponentJson(GsonComponentSerializer.gson().serialize(text))
++            .setPlainText(PlainTextComponentSerializer.plainText().serialize(text));
++        return action;
++    }
++
++    private boolean submit(ConfigurationPackAction.Builder action) {
++        var result = NativeBridgeFfi.submitConfigurationPackAction(action.setConnectionId(id).build());
++        return result != null && result.getAccepted();
++    }
++
++    private void status(UUID pack, int wire) {
++        ResourcePackStatus status = switch (wire) {
++            case 0 -> ResourcePackStatus.SUCCESSFULLY_LOADED;
++            case 1 -> ResourcePackStatus.DECLINED;
++            case 2 -> ResourcePackStatus.FAILED_DOWNLOAD;
++            case 3 -> ResourcePackStatus.ACCEPTED;
++            case 4 -> ResourcePackStatus.DOWNLOADED;
++            case 5 -> ResourcePackStatus.INVALID_URL;
++            case 6 -> ResourcePackStatus.FAILED_RELOAD;
++            case 7 -> ResourcePackStatus.DISCARDED;
++            default -> null;
++        };
++        if (status == null || !isConnected()) return;
++        var callback = status.intermediate() ? callbacks.get(pack) : callbacks.remove(pack);
++        if (callback != null) callback.packEventReceived(pack, status, this);
++    }
++
++    @Override public Set<String> getListeningPluginChannels() { return Set.of(); }
++    @Override public String getClientBrandName() { return null; }
++    private static UnsupportedOperationException unavailable() { return new UnsupportedOperationException("Operation unavailable during native connection configuration"); }
++    @Override public void clearChat() { throw unavailable(); }
++    @Override public void completeReconfiguration() { throw unavailable(); }
++    @Override public void transfer(String host, int port) { throw unavailable(); }
++    @Override public void sendReportDetails(Map<String,String> details) { throw unavailable(); }
++    @Override public void sendLinks(ServerLinks links) { throw unavailable(); }
++    @Override public <T> T getClientOption(ClientOption<T> option) { throw unavailable(); }
++    @Override public CompletableFuture<byte[]> retrieveCookie(NamespacedKey key) { return CompletableFuture.failedFuture(unavailable()); }
++    @Override public void storeCookie(NamespacedKey key, byte[] value) { throw unavailable(); }
++    @Override public void sendPluginMessage(Plugin source, String channel, byte[] payload) { throw unavailable(); }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/PatchBukkitVirtualChannel.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/PatchBukkitVirtualChannel.java
+index 46dcb44..2440937 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/PatchBukkitVirtualChannel.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/PatchBukkitVirtualChannel.java
+@@ -28,7 +28,7 @@ public class PatchBukkitVirtualChannel extends EmbeddedChannel {
+ 
+     private final UUID playerUuid;
+     private final SocketAddress localAddress;
+-    private final SocketAddress remoteAddress;
++    private volatile SocketAddress remoteAddress;
+     private int compressionThreshold = 256;
+     private boolean encrypted = false;
+     private boolean suppressOutboundBridge = false;
+@@ -399,6 +399,10 @@ public class PatchBukkitVirtualChannel extends EmbeddedChannel {
+         return localAddress;
+     }
+ 
++    void bindRemoteAddress(InetSocketAddress address) {
++        this.remoteAddress = address;
++    }
++
+     @Override
+     public SocketAddress remoteAddress() {
+         return remoteAddress;
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+index 7fb4cd5..6cc3f2b 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+@@ -124,7 +124,9 @@ public final class VirtualChannelManager {
+             net.minecraft.network.Connection connection =
+                     new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+             connection.channel = channel;
+-            connection.address = new java.net.InetSocketAddress("127.0.0.1", 54321);
++            var endpoint = ConfigurationBridge.gameAddress(uuid);
++            if (endpoint != null) channel.bindRemoteAddress(endpoint);
++            connection.address = endpoint != null ? endpoint : new java.net.InetSocketAddress("127.0.0.1", 54321);
+ 
+             net.minecraft.server.network.CommonListenerCookie cookie =
+                     net.minecraft.server.network.CommonListenerCookie.createInitial(profile, false);
+@@ -484,9 +486,19 @@ public final class VirtualChannelManager {
+             // In authentic Paper/Spigot, placing a player into the server dispatches
+             // PlayerJoinEvent so all plugins associate the player before play packets are processed.
+             try {
+-                org.bukkit.event.player.PlayerJoinEvent joinEvent =
++                var address = ConfigurationBridge.gameAddress(bukkitPlayer.getUniqueId());
++                if (address != null && bukkitPlayer instanceof org.bukkit.craftbukkit.entity.CraftPlayer craft && craft.getHandle().connection != null) {
++                    var nativeConnection = craft.getHandle().connection.connection;
++                    nativeConnection.address = address;
++                    if (nativeConnection.channel instanceof PatchBukkitVirtualChannel virtual) virtual.bindRemoteAddress(address);
++                }
++                // A native Java connection dispatches Pumpkin's real PLAYER_JOIN. Firing a second
++                // event while constructing its Netty channel consumes single-use admission state twice.
++                if (address == null && !ConfigurationBridge.hasConfiguration(bukkitPlayer.getUniqueId())) {
++                    org.bukkit.event.player.PlayerJoinEvent joinEvent =
+                         new org.bukkit.event.player.PlayerJoinEvent(bukkitPlayer, net.kyori.adventure.text.Component.empty());
+-                org.bukkit.Bukkit.getPluginManager().callEvent(joinEvent);
++                    org.bukkit.Bukkit.getPluginManager().callEvent(joinEvent);
++                }
+             } catch (Throwable t) {
+                 LOGGER.log(Level.WARNING, "[VirtualChannelManager] Failed dispatching PlayerJoinEvent for " + name, t);
+             }
+diff --git a/proto/patchbukkit/bridge.proto b/proto/patchbukkit/bridge.proto
+index 8475c6a..29865ab 100644
+--- a/proto/patchbukkit/bridge.proto
++++ b/proto/patchbukkit/bridge.proto
+@@ -18,6 +18,9 @@ import "patchbukkit/sound.proto";
+ import "patchbukkit/world.proto";
+ 
+ service NativeBridge {
++  rpc SubmitConfigurationPackAction(patchbukkit.server.ConfigurationPackAction) returns (patchbukkit.server.ConfigurationActionResult);
++  rpc GetConfigurationGameEndpoint(patchbukkit.common.UUID) returns (patchbukkit.server.ConfigurationGameEndpoint);
++
+   rpc GetAbilities(patchbukkit.common.UUID) returns (patchbukkit.abilities.Abilities);
+   rpc SetAbilities(patchbukkit.abilities.SetAbilitiesRequest) returns (patchbukkit.abilities.SetAbilitiesResponse);
+ 
+diff --git a/proto/patchbukkit/server.proto b/proto/patchbukkit/server.proto
+index 2603679..ffa9817 100644
+--- a/proto/patchbukkit/server.proto
++++ b/proto/patchbukkit/server.proto
+@@ -162,3 +162,38 @@ message UnloadWorldRequest {
+ message UnloadWorldResponse {
+   bool success = 1;
+ }
++
++message ConfigurationWireEvent {
++  enum Kind { OPEN = 0; STATUS = 1; CLOSE = 2; }
++  Kind kind = 1;
++  uint64 connection_id = 2;
++  string player_uuid = 3;
++  string player_name = 4;
++  string address = 5;
++  uint32 port = 6;
++  string virtual_host = 7;
++  bool transferred = 8;
++  string pack_uuid = 9;
++  int32 status = 10;
++}
++
++message ConfigurationPackAction {
++  enum Kind { PUSH = 0; REMOVE = 1; COMPLETE = 2; DISCONNECT = 3; }
++  Kind kind = 1;
++  uint64 connection_id = 2;
++  string pack_uuid = 3;
++  string url = 4;
++  string sha1 = 5;
++  bool required = 6;
++  string component_json = 7;
++  string plain_text = 8;
++}
++
++message ConfigurationActionResult { bool accepted = 1; }
++
++message ConfigurationGameEndpoint {
++  bool found = 1;
++  uint64 connection_id = 2;
++  string address = 3;
++  uint32 port = 4;
++}
+diff --git a/rust/src/java/jvm/worker.rs b/rust/src/java/jvm/worker.rs
+index cd87817..a9c7f64 100644
+--- a/rust/src/java/jvm/worker.rs
++++ b/rust/src/java/jvm/worker.rs
+@@ -615,3 +615,21 @@ fn disable_headless_paper_plugins(env: &mut Env) -> anyhow::Result<()> {
+         }
+     }
+ }
++
++pub(crate) fn configuration_event(payload: &[u8]) -> anyhow::Result<()> {
++    let jvm = GLOBAL_JVM.get().ok_or_else(|| anyhow::anyhow!("Paper JVM is unavailable"))?;
++    jvm.attach_current_thread(|env| -> anyhow::Result<()> {
++        let bytes = env.byte_array_from_slice(payload)?;
++        let result = env.call_static_method(
++            jni::jni_str!("org/patchbukkit/network/ConfigurationBridge"),
++            jni::jni_str!("handle"),
++            jni::jni_sig!("([B)V"),
++            &[(&bytes).into()],
++        );
++        if result.is_err() && env.exception_check() {
++            env.exception_clear();
++        }
++        result?;
++        Ok(())
++    })
++}
+diff --git a/rust/src/java/native_callbacks/configuration.rs b/rust/src/java/native_callbacks/configuration.rs
+new file mode 100644
+index 0000000..ebf9773
+--- /dev/null
++++ b/rust/src/java/native_callbacks/configuration.rs
+@@ -0,0 +1,109 @@
++use super::{CALLBACK_CONTEXT, utils::with_player};
++use crate::{
++    events::handler::JVM_READY,
++    java::jvm::worker,
++    proto::patchbukkit::{
++        common::Uuid as ProtoUuid,
++        server::{ConfigurationActionResult, ConfigurationGameEndpoint, ConfigurationPackAction,
++            ConfigurationWireEvent, configuration_pack_action, configuration_wire_event},
++    },
++};
++use prost::Message;
++use pumpkin::net::{ClientPlatform, java::configuration_task::{
++    ConfigurationAction, ConfigurationConnection, ConfigurationListener, register_configuration_listener,
++}};
++use pumpkin_util::text::TextComponent;
++use std::{collections::HashMap, sync::{Arc, LazyLock, Mutex, atomic::Ordering}};
++use tokio::sync::mpsc;
++use uuid::Uuid;
++
++struct Session {
++    actions: mpsc::UnboundedSender<ConfigurationAction>,
++    events: mpsc::UnboundedSender<ConfigurationWireEvent>,
++}
++static SESSIONS: LazyLock<Mutex<HashMap<u64, Session>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
++struct PaperConfiguration;
++
++pub(crate) fn install() -> Result<(), String> {
++    if register_configuration_listener(Arc::new(PaperConfiguration)) { Ok(()) }
++    else { Err("A Java configuration listener is already registered".to_owned()) }
++}
++
++impl ConfigurationListener for PaperConfiguration {
++    fn begin(&self, connection: ConfigurationConnection) {
++        let Some(ctx) = CALLBACK_CONTEXT.get().filter(|_| JVM_READY.load(Ordering::Acquire)) else {
++            let _ = connection.actions.send(ConfigurationAction::Disconnect(TextComponent::text("サーバーが接続の準備中です。しばらくしてから再接続してください。")));
++            return;
++        };
++        let id = connection.id;
++        let (events, mut incoming) = mpsc::unbounded_channel::<ConfigurationWireEvent>();
++        let mut sessions = SESSIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        if sessions.contains_key(&id) {
++            let _ = connection.actions.send(ConfigurationAction::Disconnect(TextComponent::text("接続設定を開始できませんでした。")));
++            return;
++        }
++        let _ = events.send(ConfigurationWireEvent {
++            kind: configuration_wire_event::Kind::Open as i32,
++            connection_id: id, player_uuid: connection.player.to_string(), player_name: connection.name,
++            address: connection.address.ip().to_string(), port: u32::from(connection.address.port()),
++            virtual_host: connection.virtual_host, transferred: connection.transferred, ..Default::default()
++        });
++        sessions.insert(id, Session { actions: connection.actions.clone(), events });
++        drop(sessions);
++        ctx.runtime.spawn(async move {
++            // Status/close callbacks are ordered per connection and run off Pumpkin's socket reader.
++            while let Some(event) = incoming.recv().await {
++                let result = tokio::task::spawn_blocking(move || worker::configuration_event(&event.encode_to_vec())).await;
++                if !matches!(result, Ok(Ok(()))) {
++                    tracing::error!("Paper configuration callback failed for connection {id}: {result:?}");
++                    let _ = connection.actions.send(ConfigurationAction::Disconnect(TextComponent::text("接続設定に失敗しました。")));
++                    SESSIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&id);
++                    break;
++                }
++            }
++        });
++    }
++
++    fn response(&self, id: u64, pack: Uuid, result: i32) {
++        if let Some(session) = SESSIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&id) {
++            let _ = session.events.send(ConfigurationWireEvent {
++                kind: configuration_wire_event::Kind::Status as i32, connection_id: id, pack_uuid: pack.to_string(), status: result, ..Default::default()
++            });
++        }
++    }
++
++    fn closed(&self, id: u64) {
++        if let Some(session) = SESSIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&id) {
++            let _ = session.events.send(ConfigurationWireEvent {
++                kind: configuration_wire_event::Kind::Close as i32, connection_id: id, ..Default::default()
++            });
++        }
++    }
++}
++
++pub fn ffi_native_bridge_submit_configuration_pack_action_impl(request: ConfigurationPackAction) -> Option<ConfigurationActionResult> {
++    let text = if request.component_json.is_empty() && request.plain_text.is_empty() { None }
++        else { Some(serde_json::from_str(&request.component_json).unwrap_or_else(|_| TextComponent::text(request.plain_text))) };
++    let pack = if request.pack_uuid.is_empty() { None } else { Some(Uuid::parse_str(&request.pack_uuid).ok()?) };
++    let action = match configuration_pack_action::Kind::try_from(request.kind).ok()? {
++        configuration_pack_action::Kind::Push => {
++            if request.url.is_empty() || request.url.len() > 32_767 ||
++                !(request.sha1.is_empty() || request.sha1.len() == 40 && request.sha1.bytes().all(|v| v.is_ascii_hexdigit())) { return None; }
++            ConfigurationAction::Push { id: pack?, url: request.url, sha1: request.sha1, required: request.required, prompt: text }
++        }
++        configuration_pack_action::Kind::Remove => ConfigurationAction::Remove(pack),
++        configuration_pack_action::Kind::Complete => ConfigurationAction::Finish,
++        configuration_pack_action::Kind::Disconnect => ConfigurationAction::Disconnect(text.unwrap_or_else(|| TextComponent::text("Disconnected"))),
++    };
++    let sessions = SESSIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++    Some(ConfigurationActionResult { accepted: sessions.get(&request.connection_id).is_some_and(|session| session.actions.send(action).is_ok()) })
++}
++
++pub fn ffi_native_bridge_get_configuration_game_endpoint_impl(request: ProtoUuid) -> Option<ConfigurationGameEndpoint> {
++    with_player(Some(&request), |player| match player.client.as_ref() {
++        ClientPlatform::Java(client) => ConfigurationGameEndpoint {
++            found: true, connection_id: client.id, address: client.address.ip().to_string(), port: u32::from(client.address.port()),
++        },
++        ClientPlatform::Bedrock(_) => ConfigurationGameEndpoint::default(),
++    })
++}
+diff --git a/rust/src/java/native_callbacks/mod.rs b/rust/src/java/native_callbacks/mod.rs
+index cdd0713..57e66e7 100644
+--- a/rust/src/java/native_callbacks/mod.rs
++++ b/rust/src/java/native_callbacks/mod.rs
+@@ -28,6 +28,8 @@ pub mod sound;
+ pub use sound::*;
+ 
+ pub mod utils;
++pub(crate) mod configuration;
++pub use configuration::{ffi_native_bridge_get_configuration_game_endpoint_impl, ffi_native_bridge_submit_configuration_pack_action_impl};
+ pub(crate) mod world_identity;
+ pub(crate) mod world_writes;
+ mod world_storage;
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index fd6c31e..015072c 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -26,6 +26,7 @@ use crate::{
+ pub async fn on_load_inner(plugin: &PatchBukkitPlugin, server: Arc<Context>) -> Result<(), String> {
+     server.init_log();
+     tracing::info!("Starting PatchBukkit");
++    crate::java::native_callbacks::configuration::install()?;
+ 
+     let base = get_base_directory(&server)?;
+     std::fs::create_dir_all(&base)

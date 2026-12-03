@@ -8,7 +8,7 @@ APP-01 / MC-01 / DEV-01の配置と移行時の確認事項は[新環境への�
 
 既存 Dev のサーバー ID と参加先を使って、Runner が PumpkinMC を直接起動します。DEV-01 の管理対象サーバーを Control から正常停止し、進行中の予約が完了した状態で、対応版 Runner を通常の手順で更新します。Pumpkin を有効な `10_Dev` に配置し、`pumpkin.toml` の待受ポートを Dev の登録値に合わせます。
 
-管理者 PowerShell 7 で、公式配布物と照合した SHA-256 を指定して起動設定を登録します。
+管理者 PowerShell 7 で、配置した EXE の SHA-256 を指定して起動設定を登録します。Dev の組込み版はビルド時の `output/build.json`、公式配布版はリリースに掲載されたハッシュと照合します。[Dev 用の組込みビルド](../patchbukkit-compat/README.md)
 
 ```powershell
 ./60_tool/control-deploy/Register-ControlPumpkinRuntime.ps1 `
