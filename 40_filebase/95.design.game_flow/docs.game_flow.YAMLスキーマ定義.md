@@ -50,7 +50,7 @@
 #   progression: 0
 schemaVersion: 1
 type: GAME_FLOW
-id: sample_nox_weapons
+id: example_weapon_flow
 name: "武器職人でノクス武器を入手する例"
 nodes:
   - { id: weapon_craftsman, ref: mob:weapon_craftsman, label: "武器職人（NPC）", x: 600, y: -80 }
