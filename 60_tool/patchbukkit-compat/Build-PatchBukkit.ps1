@@ -78,6 +78,7 @@ $saved = @{}
 foreach ($key in $environment.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 $objectRoot = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR, (Get-Location).ProviderPath) }
     else { Join-Path $buildRoot 'target' }
+$targetLock = $null
 try {
     foreach ($key in $environment.Keys) { [Environment]::SetEnvironmentVariable($key, $environment[$key], 'Process') }
     Push-Location -LiteralPath (Join-Path $source 'java')
@@ -85,27 +86,37 @@ try {
         & .\gradlew.bat --no-daemon ':patchbukkit:jar'
         if ($LASTEXITCODE -ne 0) { throw 'PatchBukkit の Java ビルドに失敗しました。' }
     } finally { Pop-Location }
+    $null = [IO.Directory]::CreateDirectory($objectRoot)
+    $lockFile = Join-Path $objectRoot '.astral-patchbukkit-release.lock'
+    # cargo releases its target lock before its caller can copy or hash the DLL.
+    while (!$targetLock) {
+        try { $targetLock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') }
+        catch [IO.IOException] {
+            if (($_.Exception.HResult -band 65535) -notin @(32,33)) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
     Push-Location -LiteralPath (Join-Path $source 'rust')
     try {
         & $cargo +1.99.1 build --release --locked --target $target --target-dir $objectRoot
         if ($LASTEXITCODE -ne 0) { throw 'PatchBukkit の Rust ビルドに失敗しました。' }
     } finally { Pop-Location }
+    $output = Join-Path $buildRoot 'output'
+    $null = New-Item -ItemType Directory -Path $output
+    $dll = Join-Path $output 'patchbukkit-X64-Windows.dll'
+    $jar = Join-Path $output 'patchbukkit.jar'
+    Copy-Item -LiteralPath (Join-Path $objectRoot "$target/release/patchbukkit.dll") -Destination $dll
+    Copy-Item -LiteralPath (Join-Path $source 'java/patchbukkit/build/libs/patchbukkit.jar') -Destination $jar
+    $report = [ordered]@{
+        upstream = $upstreamCommit
+        patches = @($patches | Select-Object name, sha256)
+        files = @(Get-FileHash -Algorithm SHA256 -LiteralPath $dll, $jar | ForEach-Object {
+            [ordered]@{ name = [IO.Path]::GetFileName($_.Path); sha256 = $_.Hash.ToLowerInvariant() }
+        })
+    }
+    $report | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM -LiteralPath (Join-Path $output 'build.json')
+    foreach ($file in $report.files) { Write-Output "$($file.sha256)  $(Join-Path $output $file.name)" }
 } finally {
+    if ($targetLock) { $targetLock.Dispose() }
     foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
 }
-
-$output = Join-Path $buildRoot 'output'
-$null = New-Item -ItemType Directory -Path $output
-$dll = Join-Path $output 'patchbukkit-X64-Windows.dll'
-$jar = Join-Path $output 'patchbukkit.jar'
-Copy-Item -LiteralPath (Join-Path $objectRoot "$target/release/patchbukkit.dll") -Destination $dll
-Copy-Item -LiteralPath (Join-Path $source 'java/patchbukkit/build/libs/patchbukkit.jar') -Destination $jar
-$report = [ordered]@{
-    upstream = $upstreamCommit
-    patches = @($patches | Select-Object name, sha256)
-    files = @(Get-FileHash -Algorithm SHA256 -LiteralPath $dll, $jar | ForEach-Object {
-        [ordered]@{ name = [IO.Path]::GetFileName($_.Path); sha256 = $_.Hash.ToLowerInvariant() }
-    })
-}
-$report | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM -LiteralPath (Join-Path $output 'build.json')
-foreach ($file in $report.files) { Write-Output "$($file.sha256)  $(Join-Path $output $file.name)" }

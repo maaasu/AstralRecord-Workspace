@@ -22,4 +22,6 @@ AstralRecord Dev 用の PatchBukkit を Windows x64 でビルドします。上�
 
 Java 部分を上流の `gradlew.bat --no-daemon :patchbukkit:jar` で作成した後、`cargo +1.99.1 build --release --locked --target x86_64-pc-windows-msvc` を実行します。上流の Windows x64 リリースと同じ `-C target-cpu=x86-64-v3` を使用します。既存キャッシュを使う場合は、呼び出すシェルで `GRADLE_USER_HOME`、`CARGO_HOME`、`RUSTUP_HOME`、必要に応じて `CARGO_TARGET_DIR` を設定できます。
 
+同じ `CARGO_TARGET_DIR` でこのスクリプトを並行実行すると、先行ビルドの Cargo 実行・成果物のコピー・ハッシュ記録が終わるまで後続ビルドが待機します。
+
 `output` には `patchbukkit-X64-Windows.dll` と組み込んだ `patchbukkit.jar`、上流コミット・パッチと両成果物の SHA-256 を記録した `build.json` が出力されます。配布時はこのハッシュを使って展開先と照合できます。
