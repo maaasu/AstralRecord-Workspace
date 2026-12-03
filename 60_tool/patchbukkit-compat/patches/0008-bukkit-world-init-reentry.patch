@@ -1,0 +1,62 @@
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index b2299c8..6101b8e 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -276,10 +276,40 @@ impl_cancellable_event!(
+     )
+ );
+ 
+-impl_non_cancellable_event!(
+-    pumpkin::plugin::world::world_init::WorldInitEvent,
+-    |self| (Data::WorldInit(WorldInitEvent { world_uuid: None }), None)
+-);
++tokio::task_local! {
++    static BUKKIT_WORLD_CREATION: (std::path::PathBuf, &'static str);
++}
++
++/// Paper fires WorldInit on the new CraftWorld after the native world has been registered.
++/// Keep the initiating call and storage identity together so independent native events still pass.
++pub(crate) fn create_world_from_bukkit(
++    server: &Arc<Server>,
++    storage_name: String,
++    dimension: pumpkin_data::dimension::Dimension,
++) -> Arc<pumpkin::world::World> {
++    let directory = server.basic_config.get_world_path().join(&storage_name);
++    BUKKIT_WORLD_CREATION.sync_scope((directory, dimension.minecraft_name), || {
++        server.create_world(storage_name, dimension)
++    })
++}
++
++impl PatchBukkitEvent for pumpkin::plugin::world::world_init::WorldInitEvent {
++    fn should_dispatch(&self) -> bool {
++        !BUKKIT_WORLD_CREATION
++            .try_with(|(directory, dimension)| {
++                directory == &self.world.level.level_folder.root_folder
++                    && *dimension == self.world.dimension.minecraft_name
++            })
++            .unwrap_or(false)
++    }
++
++    fn to_payload(&self, server: Arc<Server>) -> JvmEventPayload {
++        JvmEventPayload {
++            event: Event { data: Some(Data::WorldInit(WorldInitEvent { world_uuid: None })) },
++            context: EventContext { server, player: None },
++        }
++    }
++}
+ 
+ impl_non_cancellable_event!(
+     pumpkin::plugin::world::world_load::WorldLoadEvent,
+diff --git a/rust/src/java/native_callbacks/server.rs b/rust/src/java/native_callbacks/server.rs
+index 1c9c58a..e8be4b6 100644
+--- a/rust/src/java/native_callbacks/server.rs
++++ b/rust/src/java/native_callbacks/server.rs
+@@ -477,7 +477,7 @@ pub fn ffi_native_bridge_create_world_impl(
+             // A qualified path cannot match an unrelated world's leaf in Pumpkin's create_world.
+             let storage_name = if directory.is_absolute() { directory.to_string_lossy().into_owned() }
+                 else { format!("./{}", relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")) };
+-            server.create_world(storage_name, dim)
++            crate::events::handler::create_world_from_bukkit(&server, storage_name, dim)
+         };
+         let result = super::world_identity::register(&server, &world, Some(&logical_name))
+             .map_err(|e| tracing::error!("Cannot register Bukkit world {}: {e:#}", directory.display()));

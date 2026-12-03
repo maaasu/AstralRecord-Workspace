@@ -1,0 +1,1376 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java
+index 3ec7d09..3ea5dab 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/CommandBridge.java
+@@ -61,14 +61,6 @@ public final class CommandBridge {
+                 ))
+                 .make()
+                 .load(org.bukkit.command.SimpleCommandMap.class.getClassLoader(), ClassReloadingStrategy.fromInstalledAgent());
+-            byteBuddy
+-                .redefine(CraftServer.class)
+-                .visit(Advice.to(SyncCommandsAdvice.class).on(
+-                    ElementMatchers.named("syncCommands")
+-                        .and(ElementMatchers.takesNoArguments())
+-                ))
+-                .make()
+-                .load(CraftServer.class.getClassLoader(), ClassReloadingStrategy.fromInstalledAgent());
+             try {
+                 byteBuddy
+                     .redefine(io.papermc.paper.command.brigadier.bukkit.BukkitBrigForwardingMap.class)
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+index 2f60def..d2ae85b 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+@@ -228,14 +228,14 @@ public final class EntityBridge {
+         } catch (Throwable ignored) {}
+     }
+ 
+-    public static void handleEntityTeleported(CraftEntity craftEntity, Location location) {
+-        if (craftEntity == null || location == null) return;
++    public static boolean handleEntityTeleported(CraftEntity craftEntity, Location location) {
++        if (craftEntity == null || location == null || location.getWorld() == null) return false;
+         Entity handle = craftEntity.getHandle();
+-        if (handle == null) return;
++        if (handle == null) return false;
+         try {
+-            UUID worldUuid = location.getWorld() != null ? location.getWorld().getUID() : null;
++            UUID worldUuid = location.getWorld().getUID();
+             if (NativeFastPathFfi.isInitialized()) {
+-                NativeFastPathFfi.teleportEntity(
++                return NativeFastPathFfi.teleportEntity(
+                     handle.getUUID(),
+                     worldUuid,
+                     location.getX(),
+@@ -244,14 +244,14 @@ public final class EntityBridge {
+                     location.getYaw(),
+                     location.getPitch()
+                 );
+-                return;
+             }
+             TeleportEntityRequest req = TeleportEntityRequest.newBuilder()
+                 .setUuid(BridgeUtils.convertUuid(handle.getUUID()))
+                 .setLocation(BridgeUtils.convertLocation(location))
+                 .build();
+             NativeBridgeFfi.teleportEntity(req);
+-        } catch (Throwable ignored) {}
++            return true;
++        } catch (RuntimeException failure) { return false; }
+     }
+ 
+     public static void handleEntityVelocitySet(CraftEntity craftEntity, Vector velocity) {
+@@ -399,11 +399,9 @@ public final class EntityBridge {
+         public static void onExit(
+             @Advice.This CraftEntity craftEntity,
+             @Advice.Argument(0) Location location,
+-            @Advice.Return boolean success
++            @Advice.Return(readOnly = false) boolean success
+         ) {
+-            if (success) {
+-                EntityBridge.handleEntityTeleported(craftEntity, location);
+-            }
++            if (success) success = EntityBridge.handleEntityTeleported(craftEntity, location);
+         }
+     }
+ 
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+index dc39063..d188392 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+@@ -84,6 +84,37 @@ public final class PlayerBridge {
+ 
+     private PlayerBridge() {}
+ 
++    public static final class NativePlayerTeleport {
++        public static boolean teleportPlayer(
++            @net.bytebuddy.implementation.bind.annotation.This CraftPlayer player,
++            @net.bytebuddy.implementation.bind.annotation.Argument(0) Location requested,
++            @net.bytebuddy.implementation.bind.annotation.Argument(1) org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause,
++            @net.bytebuddy.implementation.bind.annotation.Argument(2) io.papermc.paper.entity.TeleportFlag[] flags
++        ) {
++            if (requested == null || requested.getWorld() == null || !NativeFastPathFfi.isInitialized()) return false;
++            var id = BridgeUtils.convertUuid(player.getUniqueId());
++            var nativeLocation = NativeBridgeFfi.getLocation(id);
++            if (nativeLocation == null || !nativeLocation.hasWorld()) return false;
++            Location from = BridgeUtils.convertLocation(nativeLocation);
++            if (from == null || from.getWorld() == null) return false;
++            java.util.Set<io.papermc.paper.entity.TeleportFlag.Relative> relative = java.util.EnumSet.noneOf(io.papermc.paper.entity.TeleportFlag.Relative.class);
++            for (var flag : flags) if (flag instanceof io.papermc.paper.entity.TeleportFlag.Relative r) relative.add(r);
++            var event = new org.bukkit.event.player.PlayerTeleportEvent(player, from, requested.clone(), cause, relative);
++            if (!event.callEvent()) return false;
++            Location to = event.getTo();
++            if (to == null || !(to.getWorld() instanceof org.bukkit.craftbukkit.CraftWorld world)
++                || org.bukkit.Bukkit.getWorld(world.getUID()) != world || (from.getWorld() != world && player.getHandle().isVehicle())) return false;
++            to.checkFinite();
++            if (!NativeFastPathFfi.teleportEntity(player.getUniqueId(), world.getUID(), to.getX(), to.getY(), to.getZ(), to.getYaw(), to.getPitch())) return false;
++            var handle = player.getHandle();
++            if (handle.level() != world.getHandle()) handle.setServerLevel(world.getHandle());
++            handle.setPos(to.getX(), to.getY(), to.getZ());
++            handle.setYRot(to.getYaw());
++            handle.setXRot(to.getPitch());
++            return true;
++        }
++    }
++
+     public static void patch() {
+         try {
+             ByteBuddyAgent.install();
+@@ -134,6 +165,9 @@ public final class PlayerBridge {
+             try {
+                 byteBuddy
+                     .redefine(CraftPlayer.class)
++                    .method(ElementMatchers.named("teleport0"))
++                    .intercept(net.bytebuddy.implementation.MethodDelegation.withDefaultConfiguration()
++                        .filter(ElementMatchers.named("teleportPlayer")).to(NativePlayerTeleport.class))
+                     .visit(Advice.to(OnGetHealthAdvice.class).on(ElementMatchers.named("getHealth").and(ElementMatchers.takesNoArguments())))
+                     .visit(Advice.to(OnSetRealHealthAdvice.class).on(ElementMatchers.named("setRealHealth").and(ElementMatchers.takesArguments(double.class))))
+                     .visit(Advice.to(OnGetGameModeAdvice.class).on(ElementMatchers.named("getGameMode").and(ElementMatchers.takesNoArguments())))
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java
+index 86abbc2..e798a89 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java
+@@ -31,6 +31,9 @@ import net.minecraft.world.level.storage.LevelData;
+ import net.minecraft.world.level.storage.LevelDataAndDimensions;
+ import net.minecraft.world.level.storage.PlayerDataStorage;
+ import org.bukkit.World;
++import org.bukkit.WorldCreator;
++import org.bukkit.craftbukkit.CraftServer;
++import patchbukkit.server.CreateWorldRequest;
+ import org.spigotmc.SpigotConfig;
+ import patchbukkit.bridge.NativeBridgeFfi;
+ import patchbukkit.common.EmptyRequest;
+@@ -119,6 +122,43 @@ public final class PumpkinDedicatedServer {
+      * Creates the "shadow" overworld: a real {@link ServerLevel} with a void generator that
+      * is never ticked, so it never loads or generates chunks.
+      */
++    public static World createWorld(CraftServer craft, WorldCreator creator) {
++        java.util.Objects.requireNonNull(creator, "WorldCreator");
++        World byName = craft.getWorld(creator.name());
++        World byKey = craft.getWorld(creator.key());
++        if (byName != null || byKey != null) {
++            if (byName != byKey) throw new IllegalArgumentException("World name and key refer to different worlds: " + creator.name());
++            return byName;
++        }
++        String dimension = switch (creator.environment()) {
++            case NORMAL -> "minecraft:overworld";
++            case NETHER -> "minecraft:the_nether";
++            case THE_END -> "minecraft:the_end";
++            default -> throw new IllegalArgumentException("Unsupported world environment: " + creator.environment());
++        };
++        var created = NativeBridgeFfi.createWorld(CreateWorldRequest.newBuilder().setName(creator.name())
++            .setDimension(dimension).setSeed(creator.seed()).build());
++        if (created == null || !created.getSuccess() || !created.hasWorldUuid())
++            throw new IllegalStateException("Pumpkin could not open world " + creator.name());
++        UUID uid = UUID.fromString(created.getWorldUuid().getValue());
++        if (craft.getWorld(uid) != null) throw new IllegalStateException("Another loaded Bukkit world already uses " + uid);
++        var info = NativeBridgeFfi.getWorldInfo(GetWorldInfoRequest.newBuilder().setWorldUuid(created.getWorldUuid()).build());
++        if (info == null) throw new IllegalStateException("Pumpkin returned no metadata for " + creator.name());
++        DedicatedServer server = craft.getServer();
++        var id = Identifier.fromNamespaceAndPath(creator.key().getNamespace(), creator.key().getKey());
++        var type = switch (creator.environment()) {
++            case NORMAL -> BuiltinDimensionTypes.OVERWORLD;
++            case NETHER -> BuiltinDimensionTypes.NETHER;
++            case THE_END -> BuiltinDimensionTypes.END;
++            default -> throw new IllegalArgumentException("Unsupported dimension: " + dimension);
++        };
++        createPumpkinLevel(server, creator.name(), uid, creator.environment(),
++            ResourceKey.create(Registries.LEVEL_STEM, id), ResourceKey.create(Registries.DIMENSION, id),
++            server.registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(type),
++            info.getSpawnX(), info.getSpawnY(), info.getSpawnZ(), info.getSpawnAngle());
++        return java.util.Objects.requireNonNull(craft.getWorld(uid), "Paper did not register " + creator.name());
++    }
++
+     public static void createPumpkinLevel(
+         DedicatedServer server,
+         String name,
+@@ -230,25 +270,32 @@ public final class PumpkinDedicatedServer {
+             ResourceKey<Level> dimKey;
+             Holder<DimensionType> dimType;
+ 
+-            if (dim.contains("nether")) {
++            String mainName = overworld == null ? server.settings.getProperties().levelName : overworld.res.getName();
++            String name = info.res.getName();
++            if ("minecraft:the_nether".equals(dim)) {
+                 env = World.Environment.NETHER;
+-                stemKey = LevelStem.NETHER;
+-                dimKey = Level.NETHER;
+                 dimType = netherType;
+-            } else if (dim.contains("end")) {
++            } else if ("minecraft:the_end".equals(dim)) {
+                 env = World.Environment.THE_END;
+-                stemKey = LevelStem.END;
+-                dimKey = Level.END;
+                 dimType = endType;
+             } else {
+                 env = World.Environment.NORMAL;
+-                String safeName = info.res.getName().toLowerCase().replace(' ', '_');
+-                stemKey = ResourceKey.create(Registries.LEVEL_STEM, Identifier.fromNamespaceAndPath("minecraft", safeName));
+-                dimKey = ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath("minecraft", safeName));
+                 dimType = overworldType;
+             }
++            if (env == World.Environment.NETHER && (name.equals(mainName) || name.equals(mainName + "_nether"))) {
++                name = mainName + "_nether";
++                stemKey = LevelStem.NETHER;
++                dimKey = Level.NETHER;
++            } else if (env == World.Environment.THE_END && (name.equals(mainName) || name.equals(mainName + "_the_end"))) {
++                name = mainName + "_the_end";
++                stemKey = LevelStem.END;
++                dimKey = Level.END;
++            } else {
++                var id = Identifier.fromNamespaceAndPath("minecraft", name.toLowerCase(java.util.Locale.ROOT).replace(' ', '_'));
++                stemKey = ResourceKey.create(Registries.LEVEL_STEM, id);
++                dimKey = ResourceKey.create(Registries.DIMENSION, id);
++            }
+ 
+-            String name = info.res.getName().isEmpty() ? "world_" + env.name().toLowerCase() : info.res.getName();
+             createPumpkinLevel(
+                 server,
+                 name,
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ServerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ServerBridge.java
+index 41ac72a..d7baf06 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ServerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ServerBridge.java
+@@ -26,7 +26,6 @@ import patchbukkit.bridge.NativeBridgeFfi;
+ import patchbukkit.common.EmptyRequest;
+ import patchbukkit.server.BanEntryProto;
+ import patchbukkit.server.BroadcastMessageRequest;
+-import patchbukkit.server.CreateWorldRequest;
+ import patchbukkit.server.GetBanListRequest;
+ import patchbukkit.server.GetBanListResponse;
+ import patchbukkit.server.GetOperatorsResponse;
+@@ -68,6 +67,7 @@ public final class ServerBridge {
+             try {
+                 byteBuddy
+                     .redefine(CraftServer.class)
++                    .visit(Advice.to(CommandBridge.SyncCommandsAdvice.class).on(ElementMatchers.named("syncCommands").and(ElementMatchers.takesNoArguments())))
+                     .visit(Advice.to(OnSyncServerInfoAdvice.class).on(
+                         ElementMatchers.named("getMotd")
+                             .or(ElementMatchers.named("motd").and(ElementMatchers.takesNoArguments()))
+@@ -499,28 +499,6 @@ public final class ServerBridge {
+         }
+     }
+ 
+-    public static void pushCreateWorldToPumpkin(WorldCreator creator) {
+-        if (creator == null || !NativeFastPathFfi.isInitialized() || SYNCING.get()) return;
+-        SYNCING.set(true);
+-        try {
+-            String dim = switch (creator.environment()) {
+-                case NETHER -> "minecraft:the_nether";
+-                case THE_END -> "minecraft:the_end";
+-                default -> "minecraft:overworld";
+-            };
+-            NativeBridgeFfi.createWorld(
+-                CreateWorldRequest.newBuilder()
+-                    .setName(creator.name())
+-                    .setDimension(dim)
+-                    .setSeed(creator.seed())
+-                    .build()
+-            );
+-        } catch (Throwable ignored) {
+-        } finally {
+-            SYNCING.set(false);
+-        }
+-    }
+-
+     public static void pushUnloadWorldToPumpkin(World world, boolean save) {
+         if (world == null || !NativeFastPathFfi.isInitialized() || SYNCING.get()) return;
+         SYNCING.set(true);
+@@ -660,16 +638,20 @@ public final class ServerBridge {
+     }
+ 
+     public static final class OnCreateWorldAdvice {
+-        @Advice.OnMethodEnter
+-        public static void onEnter(@Advice.Argument(0) WorldCreator creator) {
+-            ServerBridge.pushCreateWorldToPumpkin(creator);
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static World onEnter(@Advice.This CraftServer server, @Advice.Argument(0) WorldCreator creator) {
++            return PumpkinDedicatedServer.createWorld(server, creator);
++        }
++        @Advice.OnMethodExit
++        public static void onExit(@Advice.Enter World created, @Advice.Return(readOnly = false) World returned) {
++            if (created != null) returned = created;
+         }
+     }
+ 
+     public static final class OnUnloadWorldAdvice {
+         @Advice.OnMethodExit
+-        public static void onExit(@Advice.Argument(0) World world, @Advice.Argument(1) boolean save) {
+-            ServerBridge.pushUnloadWorldToPumpkin(world, save);
++        public static void onExit(@Advice.Argument(0) World world, @Advice.Argument(1) boolean save, @Advice.Return boolean unloaded) {
++            if (unloaded) ServerBridge.pushUnloadWorldToPumpkin(world, save);
+         }
+     }
+ 
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+index 92b01d1..bc6d3a1 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+@@ -433,14 +433,9 @@ public final class WorldBridge {
+                 .build();
+             NativeBridgeFfi.setBlockData(req);
+ 
+-            if (NativeFastPathFfi.isInitialized()) {
+-                int id = NativeFastPathFfi.getBlockStateId(uuid, pos.getX(), pos.getY(), pos.getZ());
+-                if (id >= 0 && id < STATE_BY_PUMPKIN_ID.length) {
+-                    STATE_BY_PUMPKIN_ID[id] = state;
+-                    PUMPKIN_ID_BY_STATE.putIfAbsent(state, id);
+-                }
+-            }
+-            return true;
++            var actual = NativeBridgeFfi.getBlockData(GetBlockDataRequest.newBuilder()
++                .setWorldUuid(BridgeUtils.convertUuid(uuid)).setX(pos.getX()).setY(pos.getY()).setZ(pos.getZ()).build());
++            return actual != null && !actual.getBlockState().isEmpty() && parseBlockState(actual.getBlockState()) == state;
+         } catch (Throwable ignored) {
+             return false;
+         }
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bridge/BridgeUtils.java b/java/patchbukkit/src/main/java/org/patchbukkit/bridge/BridgeUtils.java
+index 5dac803..9e1c800 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bridge/BridgeUtils.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bridge/BridgeUtils.java
+@@ -37,9 +37,7 @@ public class BridgeUtils {
+             if (org.patchbukkit.bootstrap.HeadlessPaperServer.isBooted()) {
+                 var server = org.patchbukkit.bootstrap.HeadlessPaperServer.get();
+                 world = server.server.getWorld(worldUid);
+-                if (world == null && server.overworld() != null) {
+-                    world = server.overworld().getWorld();
+-                }
++                if (world == null) return null;
+             }
+         }
+         double x = location.hasPosition() ? location.getPosition().getX() : 0.0;
+diff --git a/rust/Cargo.lock b/rust/Cargo.lock
+index 0b23d29..2defd54 100644
+--- a/rust/Cargo.lock
++++ b/rust/Cargo.lock
+@@ -2199,6 +2199,7 @@ dependencies = [
+  "pumpkin-nbt",
+  "pumpkin-protocol",
+  "pumpkin-util",
++ "pumpkin-world",
+  "rand 0.10.3",
+  "rust-embed",
+  "serde",
+diff --git a/rust/Cargo.toml b/rust/Cargo.toml
+index ca96160..795e1cc 100644
+--- a/rust/Cargo.toml
++++ b/rust/Cargo.toml
+@@ -15,6 +15,7 @@ pumpkin = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3
+ pumpkin-data = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-data" }
+ pumpkin-protocol = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-protocol" }
+ pumpkin-util = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-util" }
++pumpkin-world = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-world" }
+ pumpkin-config = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-config" }
+ pumpkin-nbt = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-nbt" }
+ pumpkin-api-macros = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-api-macros" }
+diff --git a/rust/src/commands/mod.rs b/rust/src/commands/mod.rs
+index 97cbabb..4dfc59e 100644
+--- a/rust/src/commands/mod.rs
++++ b/rust/src/commands/mod.rs
+@@ -51,7 +51,7 @@ impl SuggestionProvider for JavaSuggestionProvider {
+             };
+ 
+             Some(Location::new(
+-                world.uuid, position.x, position.y, position.z, rotation,
++                crate::java::native_callbacks::world_identity::bukkit_id(world.uuid), position.x, position.y, position.z, rotation,
+             ))
+         } else {
+             None
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index c6fb6cf..93c1e11 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -2130,8 +2130,8 @@ impl_cancellable_event!(
+             player_uuid: Some(Uuid {
+                 value: self.player.gameprofile.id.to_string(),
+             }),
+-            previous_world_uuid: None,
+-            new_world_uuid: None,
++            previous_world_uuid: Some(Uuid { value: crate::java::native_callbacks::world_identity::bukkit_id(self.previous_world.uuid).to_string() }),
++            new_world_uuid: Some(Uuid { value: crate::java::native_callbacks::world_identity::bukkit_id(self.new_world.uuid).to_string() }),
+             pos_x: self.position.x,
+             pos_y: self.position.y,
+             pos_z: self.position.z,
+@@ -2149,8 +2149,8 @@ impl_cancellable_event!(
+             player_uuid: Some(Uuid {
+                 value: self.player.gameprofile.id.to_string(),
+             }),
+-            from_world_uuid: None,
+-            to_world_uuid: None,
++            from_world_uuid: Some(Uuid { value: crate::java::native_callbacks::world_identity::bukkit_id(self.from_world.uuid).to_string() }),
++            to_world_uuid: Some(Uuid { value: crate::java::native_callbacks::world_identity::bukkit_id(self.to_world.uuid).to_string() }),
+         }),
+         Some(self.player.clone())
+     )
+diff --git a/rust/src/java/native_callbacks/entity.rs b/rust/src/java/native_callbacks/entity.rs
+index 21fa96f..011f2b7 100644
+--- a/rust/src/java/native_callbacks/entity.rs
++++ b/rust/src/java/native_callbacks/entity.rs
+@@ -2,7 +2,6 @@ use std::collections::HashMap;
+ use std::str::FromStr;
+ use std::sync::{LazyLock, Mutex};
+ 
+-use pumpkin::entity::EntityBase;
+ 
+ type CompassTargets = HashMap<uuid::Uuid, (f64, f64, f64)>;
+ 
+@@ -270,40 +269,23 @@ pub fn ffi_native_bridge_set_gamemode_impl(
+ }
+ 
+ pub fn ffi_native_bridge_teleport_entity_impl(request: TeleportEntityRequest) -> Option<()> {
+-    let ctx = CALLBACK_CONTEXT.get()?;
+-    let loc = request.location?;
+-    let pos = loc.position?;
+-    let yaw = loc.yaw;
+-    let pitch = loc.pitch;
+-
+-    if let Some(()) = with_player(request.uuid.as_ref(), |player| {
+-        let position = pumpkin_util::math::vector3::Vector3::new(pos.x, pos.y, pos.z);
+-        player.living_entity.entity.pos.store(position);
+-        player.living_entity.entity.yaw.store(yaw);
+-        player.living_entity.entity.pitch.store(pitch);
+-        let world = player.living_entity.entity.world.load_full();
+-        ctx.runtime.spawn(async move {
+-            player.teleport(position, Some(yaw), Some(pitch), world);
+-        });
+-    }) {
+-        return Some(());
+-    }
+-
+-    let uuid_str = &request.uuid.as_ref()?.value;
+-    let uuid = uuid::Uuid::parse_str(uuid_str).ok()?;
+-    let position = pumpkin_util::math::vector3::Vector3::new(pos.x, pos.y, pos.z);
+-    for world in ctx.plugin_context.server.worlds.load().iter() {
+-        if let Some(entity) = world.get_entity_by_uuid(uuid) {
+-            let base = entity.get_entity();
+-            base.pos.store(position);
+-            base.yaw.store(yaw);
+-            base.pitch.store(pitch);
+-            base.teleport(position, Some(yaw), Some(pitch), world);
+-            return Some(());
++    let entity = uuid::Uuid::parse_str(&request.uuid?.value).ok()?;
++    let location = request.location?;
++    let position = location.position?;
++    let destination = match location.world {
++        Some(world) => {
++            let id = uuid::Uuid::parse_str(&world.uuid?.value).ok()?;
++            if id.is_nil() { return None; }
++            id
+         }
+-    }
+-
+-    None
++        None => uuid::Uuid::nil(),
++    };
++    let (entity_msb, entity_lsb) = entity.as_u64_pair();
++    let (world_msb, world_lsb) = destination.as_u64_pair();
++    (super::fast_path::ffi_fast_teleport_entity(
++        entity_msb as i64, entity_lsb as i64, world_msb as i64, world_lsb as i64,
++        position.x, position.y, position.z, location.yaw, location.pitch,
++    ) == 1).then_some(())
+ }
+ 
+ pub fn ffi_native_bridge_remove_entity_impl(request: Uuid) -> Option<()> {
+@@ -767,7 +749,7 @@ pub fn ffi_native_bridge_get_respawn_point_impl(
+                         z: pt.position.0.z as f64,
+                     },
+                     pt.yaw,
+-                    player.world().uuid.to_string(),
++                    super::world_identity::bukkit_id(player.world().uuid).to_string(),
+                 ),
+                 None => {
+                     let info = player.world().level_info.load();
+@@ -778,7 +760,7 @@ pub fn ffi_native_bridge_get_respawn_point_impl(
+                             z: info.spawn_z as f64,
+                         },
+                         info.spawn_yaw,
+-                        player.world().uuid.to_string(),
++                        super::world_identity::bukkit_id(player.world().uuid).to_string(),
+                     )
+                 }
+             }
+@@ -791,7 +773,7 @@ pub fn ffi_native_bridge_get_respawn_point_impl(
+                     z: info.spawn_z as f64,
+                 },
+                 info.spawn_yaw,
+-                player.world().uuid.to_string(),
++                super::world_identity::bukkit_id(player.world().uuid).to_string(),
+             )
+         };
+         crate::proto::patchbukkit::common::Location {
+diff --git a/rust/src/java/native_callbacks/fast_path.rs b/rust/src/java/native_callbacks/fast_path.rs
+index 88ae9ba..da833c3 100644
+--- a/rust/src/java/native_callbacks/fast_path.rs
++++ b/rust/src/java/native_callbacks/fast_path.rs
+@@ -104,17 +104,12 @@ pub extern "C" fn ffi_fast_get_block_state_id(
+         return -1;
+     };
+     let world_uuid = uuid::Uuid::from_u64_pair(world_msb as u64, world_lsb as u64);
+-    let worlds = ctx.plugin_context.server.worlds.load();
+-    let Some(world) = worlds
+-        .iter()
+-        .find(|w| w.uuid == world_uuid)
+-        .or_else(|| worlds.first())
+-    else {
++    let Some(world) = super::world_identity::find(&ctx.plugin_context.server, world_uuid) else {
+         return -1;
+     };
+ 
+     let pos = BlockPos::new(x, y, z);
+-    i32::from(world.get_block_state(&pos).id.as_u16())
++    super::world_writes::get(&world, &pos).map_or(-1, |id| i32::from(id.as_u16()))
+ }
+ 
+ /// Fast-path FFI entrypoint to write a block state ID (`u16`) directly
+@@ -136,12 +131,7 @@ pub extern "C" fn ffi_fast_set_block_state_id(
+         return 0;
+     };
+     let world_uuid = uuid::Uuid::from_u64_pair(world_msb as u64, world_lsb as u64);
+-    let worlds = ctx.plugin_context.server.worlds.load();
+-    let Some(world) = worlds
+-        .iter()
+-        .find(|w| w.uuid == world_uuid)
+-        .or_else(|| worlds.first())
+-    else {
++    let Some(world) = super::world_identity::find(&ctx.plugin_context.server, world_uuid) else {
+         return 0;
+     };
+ 
+@@ -152,13 +142,7 @@ pub extern "C" fn ffi_fast_set_block_state_id(
+     } else {
+         pumpkin::world::BlockFlags::NOTIFY_LISTENERS
+     };
+-    let (chunk_coordinate, _) = pos.chunk_and_chunk_relative_position();
+-    if !world.level.is_chunk_loaded(&chunk_coordinate) {
+-        ctx.runtime
+-            .block_on(world.level.get_or_fetch_chunk(chunk_coordinate, |_| ()));
+-    }
+-    world.set_block_state(&pos, id, flags);
+-    1
++    i32::from(super::world_writes::set(&world, &pos, id, flags))
+ }
+ 
+ /// Fast-path FFI entrypoint to teleport an entity or player by UUID (`msb`, `lsb`).
+@@ -180,39 +164,33 @@ pub extern "C" fn ffi_fast_teleport_entity(
+     let entity_uuid = uuid::Uuid::from_u64_pair(entity_msb as u64, entity_lsb as u64);
+     let position = Vector3::new(x, y, z);
+ 
+-    if let Some(()) = with_player_uuid(entity_uuid, |player| {
+-        player.living_entity.entity.pos.store(position);
+-        player.living_entity.entity.yaw.store(yaw);
+-        player.living_entity.entity.pitch.store(pitch);
+-        let target_world = if world_msb != 0 || world_lsb != 0 {
+-            let world_uuid = uuid::Uuid::from_u64_pair(world_msb as u64, world_lsb as u64);
+-            ctx.plugin_context
+-                .server
+-                .worlds
+-                .load()
+-                .iter()
+-                .find(|w| w.uuid == world_uuid)
+-                .cloned()
+-                .unwrap_or_else(|| player.living_entity.entity.world.load_full())
+-        } else {
+-            player.living_entity.entity.world.load_full()
+-        };
+-        player
+-            .living_entity
+-            .entity
+-            .teleport(position, Some(yaw), Some(pitch), &target_world);
+-    }) {
+-        return 1;
+-    }
++    let destination = if world_msb == 0 && world_lsb == 0 {
++        None
++    } else {
++        let requested = uuid::Uuid::from_u64_pair(world_msb as u64, world_lsb as u64);
++        let Some(world) = super::world_identity::find(&ctx.plugin_context.server, requested) else { return 0; };
++        Some(world)
++    };
++
++    if with_player_uuid(entity_uuid, |player| {
++        let world = destination.clone().unwrap_or_else(|| player.living_entity.entity.world.load_full());
++        // The JVM calls FFM on its own thread. Player transfers load destination chunks and
++        // fire engine events, so start that operation on the Pumpkin Tokio runtime.
++        ctx.runtime.spawn(async move {
++            if std::sync::Arc::ptr_eq(&player.living_entity.entity.world.load_full(), &world) {
++                player.request_teleport(position, yaw, pitch);
++            } else {
++                player.teleport_world(world, position, Some(yaw), Some(pitch)).await;
++            }
++        });
++    }).is_some() { return 1; }
+ 
+     let worlds = ctx.plugin_context.server.worlds.load();
+     for world in worlds.iter() {
+         if let Some(entity) = world.get_entity_by_uuid(entity_uuid) {
+-            let base = entity.get_entity();
+-            base.pos.store(position);
+-            base.yaw.store(yaw);
+-            base.pitch.store(pitch);
+-            base.teleport(position, Some(yaw), Some(pitch), world);
++            // Pumpkin's non-player EntityBase implementation does not transfer tracker ownership between worlds.
++            if destination.as_ref().is_some_and(|target| target.uuid != world.uuid) { return 0; }
++            entity.teleport(position, Some(yaw), Some(pitch), world.clone());
+             return 1;
+         }
+     }
+@@ -355,12 +333,7 @@ pub extern "C" fn ffi_fast_load_chunk(
+         return 0;
+     };
+     let world_uuid = uuid::Uuid::from_u64_pair(world_msb as u64, world_lsb as u64);
+-    let worlds = ctx.plugin_context.server.worlds.load();
+-    let Some(world) = worlds
+-        .iter()
+-        .find(|w| w.uuid == world_uuid)
+-        .or_else(|| worlds.first())
+-    else {
++    let Some(world) = super::world_identity::find(&ctx.plugin_context.server, world_uuid) else {
+         return 0;
+     };
+ 
+@@ -392,12 +365,7 @@ pub extern "C" fn ffi_fast_is_chunk_generated(
+         return 0;
+     };
+     let world_uuid = uuid::Uuid::from_u64_pair(world_msb as u64, world_lsb as u64);
+-    let worlds = ctx.plugin_context.server.worlds.load();
+-    let Some(world) = worlds
+-        .iter()
+-        .find(|w| w.uuid == world_uuid)
+-        .or_else(|| worlds.first())
+-    else {
++    let Some(world) = super::world_identity::find(&ctx.plugin_context.server, world_uuid) else {
+         return 0;
+     };
+ 
+@@ -406,33 +374,16 @@ pub extern "C" fn ffi_fast_is_chunk_generated(
+         return 1;
+     }
+ 
+-    let region_x = chunk_x.div_euclid(32);
+-    let region_z = chunk_z.div_euclid(32);
+-    let region_path = world
+-        .level
+-        .level_folder
+-        .region_folder
+-        .join(format!("r.{region_x}.{region_z}.mca"));
+-    if let Ok(mut file) = std::fs::File::open(&region_path) {
+-        use std::io::{Read, Seek, SeekFrom};
+-        let rel_x = chunk_x.rem_euclid(32) as u64;
+-        let rel_z = chunk_z.rem_euclid(32) as u64;
+-        let index = rel_x + rel_z * 32;
+-        let offset_pos = index * 4;
+-        if file.seek(SeekFrom::Start(offset_pos)).is_ok() {
+-            let mut buf = [0u8; 4];
+-            if file.read_exact(&mut buf).is_ok() {
+-                let sector_offset =
+-                    ((buf[0] as u32) << 16) | ((buf[1] as u32) << 8) | (buf[2] as u32);
+-                let sector_count = buf[3];
+-                if sector_offset > 0 && sector_count > 0 {
+-                    return 1;
+-                }
+-            }
+-        }
+-    }
+-
+-    0
++    use pumpkin_world::chunk::io::{FileIO, LoadedData};
++    let exists = async {
++        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
++        world.level.chunk_saver.fetch_chunks(&world.level.level_folder, &[chunk_pos], tx).await;
++        matches!(rx.recv().await, Some(LoadedData::Loaded(_)))
++    };
++    let generated = if tokio::runtime::Handle::try_current().is_ok() {
++        tokio::task::block_in_place(|| ctx.runtime.block_on(exists))
++    } else { ctx.runtime.block_on(exists) };
++    i32::from(generated)
+ }
+ 
+ pub fn initialize_fast_path_callbacks(env: &mut jni::Env) -> anyhow::Result<()> {
+diff --git a/rust/src/java/native_callbacks/location.rs b/rust/src/java/native_callbacks/location.rs
+index d5bc0e5..9b294fe 100644
+--- a/rust/src/java/native_callbacks/location.rs
++++ b/rust/src/java/native_callbacks/location.rs
+@@ -20,7 +20,7 @@ pub fn ffi_native_bridge_get_location_impl(entity_uuid: Uuid) -> Option<Location
+         Location {
+             world: Some(World {
+                 uuid: Some(Uuid {
+-                    value: world.to_string(),
++                    value: super::world_identity::bukkit_id(world).to_string(),
+                 }),
+             }),
+             position: Some(Vec3 {
+@@ -55,7 +55,7 @@ pub fn ffi_native_bridge_get_location_impl(entity_uuid: Uuid) -> Option<Location
+     Some(Location {
+         world: Some(World {
+             uuid: Some(Uuid {
+-                value: world.to_string(),
++                value: super::world_identity::bukkit_id(world).to_string(),
+             }),
+         }),
+         position: Some(Vec3 {
+diff --git a/rust/src/java/native_callbacks/mod.rs b/rust/src/java/native_callbacks/mod.rs
+index 23111b3..189dfd7 100644
+--- a/rust/src/java/native_callbacks/mod.rs
++++ b/rust/src/java/native_callbacks/mod.rs
+@@ -28,6 +28,8 @@ pub mod sound;
+ pub use sound::*;
+ 
+ pub mod utils;
++pub(crate) mod world_identity;
++pub(crate) mod world_writes;
+ 
+ pub mod log;
+ pub use log::*;
+diff --git a/rust/src/java/native_callbacks/server.rs b/rust/src/java/native_callbacks/server.rs
+index de39350..a5c7ddb 100644
+--- a/rust/src/java/native_callbacks/server.rs
++++ b/rust/src/java/native_callbacks/server.rs
+@@ -211,7 +211,10 @@ pub fn ffi_native_bridge_shutdown_server_impl(request: ShutdownServerRequest) ->
+     let server = ctx.plugin_context.server.clone();
+     ctx.runtime.spawn(async move {
+         if request.save {
+-            let _ = server.save_all().await;
++            if let Err(error) = super::world_writes::flush().await {
++            tracing::error!("Failed to persist Bukkit edits before saving all worlds: {error}");
++        }
++        let _ = server.save_all().await;
+         }
+         server.shutdown().await;
+     });
+@@ -446,14 +449,28 @@ pub fn ffi_native_bridge_create_world_impl(
+         _ => pumpkin_data::dimension::Dimension::OVERWORLD,
+     };
+ 
+-    let world_name = name.clone();
++    let relative = super::world_identity::relative_name(&name).map_err(|e| tracing::warn!("{e}")).ok()?;
+     let (tx, rx) = tokio::sync::oneshot::channel();
+     ctx.runtime.spawn(async move {
+-        let world = server.create_world(world_name, dim);
+-        let _ = tx.send(world.uuid);
++        let _create = super::world_identity::WORLD_LIFECYCLE.lock().await;
++        let directory = server.basic_config.get_world_path().join(&relative);
++        let loaded = server.worlds.load().iter().find(|world|
++            world.dimension == dim && world.level.level_folder.root_folder == directory
++        ).cloned();
++        let world = if let Some(world) = loaded { world } else {
++            if let Err(error) = super::world_identity::validate_new_directory(&server, &directory) {
++                tracing::error!("Cannot open Bukkit world {}: {error:#}", directory.display());
++                let _ = tx.send(Err(()));
++                return;
++            }
++            // A qualified path cannot match an unrelated world's leaf in Pumpkin's create_world.
++            server.create_world(format!("./{}", relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")), dim)
++        };
++        let result = super::world_identity::register(&server, &world)
++            .map_err(|e| tracing::error!("Cannot register Bukkit world {}: {e:#}", directory.display()));
++        let _ = tx.send(result);
+     });
+-
+-    let world_uuid = rx.blocking_recv().ok()?;
++    let world_uuid = rx.blocking_recv().ok()?.ok()?;
+     Some(CreateWorldResponse {
+         world_uuid: Some(ProtoUuid {
+             value: world_uuid.to_string(),
+@@ -468,11 +485,24 @@ pub fn ffi_native_bridge_unload_world_impl(
+ ) -> Option<UnloadWorldResponse> {
+     let ctx = CALLBACK_CONTEXT.get()?;
+     let server = ctx.plugin_context.server.clone();
+-    let name = request.world_name;
++    let requested = uuid::Uuid::parse_str(&request.world_uuid?.value).ok()?;
+     let (tx, rx) = tokio::sync::oneshot::channel();
+     ctx.runtime.spawn(async move {
+-        let res = server.unload_world(&name).await;
+-        let _ = tx.send(res.is_ok());
++        let _lifecycle = super::world_identity::WORLD_LIFECYCLE.lock().await;
++        let Some(world) = super::world_identity::find(&server, requested) else { let _ = tx.send(false); return; };
++        if world.level.level_folder.root_folder == server.basic_config.get_world_path() || !world.players.load().is_empty() {
++            let _ = tx.send(false); return;
++        }
++        if let Err(error) = super::world_writes::flush().await {
++            tracing::error!("Cannot unload a world with unsaved Bukkit block edits: {error}");
++            let _ = tx.send(false);
++            return;
++        }
++        world.shutdown().await;
++        world.unload().await;
++        server.worlds.rcu(|current| current.iter().filter(|other| other.uuid != world.uuid).cloned().collect::<Vec<_>>());
++        super::world_identity::forget(world.uuid);
++        let _ = tx.send(true);
+     });
+     let success = rx.blocking_recv().unwrap_or(false);
+     Some(UnloadWorldResponse { success })
+@@ -482,6 +512,9 @@ pub fn ffi_native_bridge_save_all_worlds_impl(_request: EmptyRequest) -> Option<
+     let ctx = CALLBACK_CONTEXT.get()?;
+     let server = ctx.plugin_context.server.clone();
+     ctx.runtime.spawn(async move {
++        if let Err(error) = super::world_writes::flush().await {
++            tracing::error!("Failed to persist Bukkit edits before saving all worlds: {error}");
++        }
+         let _ = server.save_all().await;
+     });
+     Some(())
+diff --git a/rust/src/java/native_callbacks/world.rs b/rust/src/java/native_callbacks/world.rs
+index 333b6e3..1de2dec 100644
+--- a/rust/src/java/native_callbacks/world.rs
++++ b/rust/src/java/native_callbacks/world.rs
+@@ -62,12 +62,7 @@ fn find_world(world_uuid_proto: Option<&ProtoUuid>) -> Option<Arc<pumpkin::world
+     let ctx = CALLBACK_CONTEXT.get()?;
+     let uuid_str = &world_uuid_proto?.value;
+     let world_uuid = uuid::Uuid::parse_str(uuid_str).ok()?;
+-    let worlds = ctx.plugin_context.server.worlds.load();
+-    worlds
+-        .iter()
+-        .find(|w| w.uuid == world_uuid)
+-        .cloned()
+-        .or_else(|| worlds.first().cloned())
++    super::world_identity::find(&ctx.plugin_context.server, world_uuid)
+ }
+ 
+ pub fn ffi_native_bridge_get_block_data_impl(
+@@ -76,7 +71,7 @@ pub fn ffi_native_bridge_get_block_data_impl(
+     let world = find_world(request.world_uuid.as_ref())?;
+     let pos = pumpkin_util::math::position::BlockPos::new(request.x, request.y, request.z);
+ 
+-    let state_id = world.get_block_state(&pos).id;
++    let state_id = super::world_writes::get(&world, &pos)?;
+     let block = pumpkin_data::Block::from_state_id(state_id);
+     let key = block.name;
+     let mut block_state = if key.starts_with("minecraft:") {
+@@ -141,16 +136,7 @@ pub fn ffi_native_bridge_set_block_data_impl(request: SetBlockDataRequest) -> Op
+     } else {
+         pumpkin::world::BlockFlags::NOTIFY_LISTENERS
+     };
+-    let (chunk_coordinate, _) = pos.chunk_and_chunk_relative_position();
+-    if !world.level.is_chunk_loaded(&chunk_coordinate)
+-        && let Some(ctx) = CALLBACK_CONTEXT.get()
+-    {
+-        ctx.runtime
+-            .block_on(world.level.get_or_fetch_chunk(chunk_coordinate, |_| ()));
+-    }
+-    world.set_block_state(&pos, state_id, flags);
+-
+-    Some(())
++    super::world_writes::set(&world, &pos, state_id, flags).then_some(())
+ }
+ 
+ pub fn ffi_native_bridge_spawn_particle_impl(request: SpawnParticleRequest) -> Option<()> {
+@@ -207,12 +193,13 @@ pub fn ffi_native_bridge_spawn_particle_impl(request: SpawnParticleRequest) -> O
+ pub fn ffi_native_bridge_get_worlds_impl(_request: EmptyRequest) -> Option<GetWorldsResponse> {
+     let ctx = CALLBACK_CONTEXT.get()?;
+     let worlds = ctx.plugin_context.server.worlds.load();
+-    let world_uuids = worlds
+-        .iter()
+-        .map(|w| ProtoUuid {
+-            value: w.uuid.to_string(),
+-        })
+-        .collect();
++    let mut world_uuids = Vec::with_capacity(worlds.len());
++    for world in worlds.iter() {
++        match super::world_identity::register(&ctx.plugin_context.server, world) {
++            Ok(id) => world_uuids.push(ProtoUuid { value: id.to_string() }),
++            Err(error) => tracing::error!("Cannot register Bukkit world {}: {error:#}", world.uuid),
++        }
++    }
+ 
+     Some(GetWorldsResponse { world_uuids })
+ }
+@@ -276,7 +263,7 @@ pub fn ffi_native_bridge_get_world_info_impl(
+     let dimension = world.dimension.minecraft_name.to_string();
+ 
+     let level_data = world.level_info.load();
+-    let name = level_data.level_name.clone();
++    let name = super::world_identity::name(&ctx.plugin_context.server, &world).ok()?;
+     let seed = 0i64;
+     let difficulty = format!("{:?}", level_data.difficulty);
+     let hardcore = false;
+@@ -611,7 +598,10 @@ pub fn ffi_native_bridge_save_world_impl(request: SaveWorldRequest) -> Option<()
+     let world = find_world(request.world_uuid.as_ref())?;
+ 
+     ctx.runtime.spawn(async move {
+-        let _ = world.save().await;
++        if let Err(error) = super::world_writes::flush().await {
++            tracing::error!("Failed to persist Bukkit block edits before world save: {error}");
++        }
++        world.save().await;
+     });
+ 
+     Some(())
+diff --git a/rust/src/java/native_callbacks/world_identity.rs b/rust/src/java/native_callbacks/world_identity.rs
+new file mode 100644
+index 0000000..9293aed
+--- /dev/null
++++ b/rust/src/java/native_callbacks/world_identity.rs
+@@ -0,0 +1,175 @@
++use anyhow::{Context, Result, bail, ensure};
++use pumpkin::{server::Server, world::World};
++use std::{
++    collections::HashMap,
++    fs,
++    io::{ErrorKind, Write},
++    path::{Component, Path, PathBuf},
++    sync::{Arc, LazyLock, RwLock},
++};
++use uuid::Uuid;
++
++#[derive(Default)]
++struct Ids {
++    to_native: HashMap<Uuid, Uuid>,
++    to_bukkit: HashMap<Uuid, Uuid>,
++}
++
++static IDS: LazyLock<RwLock<Ids>> = LazyLock::new(|| RwLock::new(Ids::default()));
++// Pumpkin's public create_world does not compare the full storage path when checking for reuse.
++pub(super) static WORLD_LIFECYCLE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
++
++pub(crate) fn bukkit_id(native: Uuid) -> Uuid {
++    IDS.read().unwrap_or_else(std::sync::PoisonError::into_inner).to_bukkit.get(&native).copied().unwrap_or(native)
++}
++
++pub(super) fn find(server: &Server, id: Uuid) -> Option<Arc<World>> {
++    let native = IDS.read().unwrap_or_else(std::sync::PoisonError::into_inner).to_native.get(&id).copied().unwrap_or(id);
++    server.worlds.load().iter().find(|world| world.uuid == native).cloned()
++}
++
++pub(super) fn relative_name(name: &str) -> Result<PathBuf> {
++    ensure!(!name.is_empty() && !name.contains(['\\', ':', '\0']) &&
++        name.split('/').all(|part| !part.is_empty() && part != "." && part != ".."),
++        "Bukkit world name must be a relative world directory: {name}");
++    let path = PathBuf::from(name);
++    ensure!(path.components().all(|part| matches!(part, Component::Normal(_))), "Invalid Bukkit world directory: {name}");
++    Ok(path)
++}
++
++pub(super) fn name(server: &Server, world: &World) -> Result<String> {
++    let base = server.basic_config.get_world_path();
++    let parts = world.level.level_folder.root_folder.strip_prefix(&base)
++        .context("World storage is outside the configured world root")?;
++    if parts.components().next().is_none() {
++        let main = base.file_name().and_then(|part| part.to_str()).context("Invalid main world name")?;
++        return Ok(match world.dimension.minecraft_name {
++            "minecraft:the_nether" => format!("{main}_nether"),
++            "minecraft:the_end" => format!("{main}_the_end"),
++            _ => main.to_owned(),
++        });
++    }
++    Ok(parts.components().filter_map(|part| match part {
++        Component::Normal(name) => Some(name.to_string_lossy()),
++        _ => None,
++    }).collect::<Vec<_>>().join("/"))
++}
++
++fn read_uid(path: &Path) -> Result<Uuid> {
++    let bytes = fs::read(path).with_context(|| format!("Reading {}", path.display()))?;
++    let id = Uuid::from_slice(&bytes).with_context(|| format!("Invalid Bukkit uid.dat at {}", path.display()))?;
++    ensure!(!id.is_nil(), "Empty UUID at {}", path.display());
++    Ok(id)
++}
++
++fn persistent_id(path: &Path, candidate: Uuid) -> Result<Uuid> {
++    if path.try_exists()? { return read_uid(path); }
++    // Publish all 16 big-endian bytes at once without replacing a concurrently created Bukkit id.
++    let temp = path.with_extension(format!("{}.tmp", Uuid::new_v4()));
++    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
++    let result = (|| -> Result<Uuid> {
++        file.write_all(candidate.as_bytes())?;
++        file.sync_all()?;
++        drop(file);
++        match fs::hard_link(&temp, path) {
++            Ok(()) => Ok(candidate),
++            Err(error) if error.kind() == ErrorKind::AlreadyExists => read_uid(path),
++            Err(error) => Err(error).with_context(|| format!("Publishing {}", path.display())),
++        }
++    })();
++    let _ = fs::remove_file(temp);
++    result
++}
++
++/// Validate an existing world save before exposing another native world for it.
++pub(super) fn validate_new_directory(server: &Server, directory: &Path) -> Result<()> {
++    let path = directory.join("uid.dat");
++    if path.try_exists()? {
++        let id = read_uid(&path)?;
++        ensure!(find(server, id).is_none(), "Duplicate Bukkit UUID {id} in {}", path.display());
++    }
++    Ok(())
++}
++
++pub(super) fn register(server: &Server, world: &World) -> Result<Uuid> {
++    let mut ids = IDS.write().unwrap_or_else(std::sync::PoisonError::into_inner);
++    if let Some(id) = ids.to_bukkit.get(&world.uuid) { return Ok(*id); }
++    let folder = &world.level.level_folder;
++    let main = server.basic_config.get_world_path();
++    let uid_directory = if folder.root_folder == main && world.dimension.minecraft_name != "minecraft:overworld" {
++        &folder.dim_folder
++    } else { &folder.root_folder };
++    let id = persistent_id(&uid_directory.join("uid.dat"), world.uuid)?;
++    ids.bind(world.uuid, id, |candidate| server.worlds.load().iter().any(|world| world.uuid == candidate))?;
++    Ok(id)
++}
++
++impl Ids {
++    fn bind(&mut self, native: Uuid, public: Uuid, live: impl Fn(Uuid) -> bool) -> Result<()> {
++        if public != native && (live(public) || self.to_native.contains_key(&native)) {
++            bail!("Bukkit and native UUIDs collide for {public} and {native}");
++        }
++        if let Some(other) = self.to_native.get(&public).copied() && other != native {
++            ensure!(!live(other), "Bukkit UUID {public} already belongs to another loaded world");
++            self.forget(other);
++        }
++        self.to_native.insert(public, native);
++        self.to_bukkit.insert(native, public);
++        Ok(())
++    }
++
++    fn forget(&mut self, native: Uuid) {
++        if let Some(public) = self.to_bukkit.remove(&native)
++            && self.to_native.get(&public) == Some(&native) { self.to_native.remove(&public); }
++    }
++}
++
++pub(super) fn forget(native: Uuid) {
++    IDS.write().unwrap_or_else(std::sync::PoisonError::into_inner).forget(native);
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn retains_bukkit_uuid_on_reopen_and_rejects_invalid_files() {
++        let dir = tempfile::tempdir().unwrap();
++        let target = dir.path().join("uid.dat");
++        let id = Uuid::new_v4();
++        fs::write(&target, id.as_bytes()).unwrap();
++        assert_eq!(persistent_id(&target, Uuid::new_v4()).unwrap(), id);
++        fs::write(&target, []).unwrap();
++        assert!(persistent_id(&target, Uuid::new_v4()).is_err());
++        assert!(fs::read(target).unwrap().is_empty());
++    }
++
++    #[test]
++    fn publishes_one_uid_when_missing() {
++        let dir = tempfile::tempdir().unwrap();
++        let target = dir.path().join("uid.dat");
++        let first = persistent_id(&target, Uuid::new_v4()).unwrap();
++        assert_eq!(persistent_id(&target, Uuid::new_v4()).unwrap(), first);
++        assert_eq!(fs::read(target).unwrap(), first.as_bytes());
++    }
++
++    #[test]
++    fn maps_separate_worlds_and_discards_stale_runtime_uuid_after_recreation() {
++        let a = Uuid::new_v4(); let b = Uuid::new_v4();
++        let runtime_a = Uuid::new_v4(); let runtime_b = Uuid::new_v4(); let next_a = Uuid::new_v4();
++        let mut ids = Ids::default();
++        ids.bind(runtime_a, a, |_| false).unwrap(); ids.bind(runtime_b, b, |_| false).unwrap();
++        assert!(ids.bind(next_a, a, |id| id == runtime_a).is_err());
++        assert_eq!(ids.to_native.get(&a), Some(&runtime_a));
++        assert_eq!(ids.to_native.get(&b), Some(&runtime_b));
++        assert_eq!(ids.to_native.get(&Uuid::new_v4()), None);
++        ids.bind(next_a, a, |_| false).unwrap(); ids.forget(runtime_a);
++        assert_eq!(ids.to_native.get(&a), Some(&next_a));
++        assert_eq!(ids.to_bukkit.get(&runtime_a), None);
++        ids.forget(next_a);
++        assert_eq!(ids.to_native.get(&a), None);
++        assert_eq!(ids.to_native.get(&b), Some(&runtime_b));
++        assert_ne!(relative_name("a/level").unwrap(), relative_name("b/level").unwrap());
++        assert!(relative_name("../outside").is_err());
++    }
++}
+diff --git a/rust/src/java/native_callbacks/world_writes.rs b/rust/src/java/native_callbacks/world_writes.rs
+new file mode 100644
+index 0000000..2a948a7
+--- /dev/null
++++ b/rust/src/java/native_callbacks/world_writes.rs
+@@ -0,0 +1,101 @@
++use std::{
++    collections::HashMap,
++    sync::{Arc, LazyLock, Mutex},
++    time::Duration,
++};
++use pumpkin::world::{BlockFlags, World};
++use pumpkin_data::BlockStateId;
++use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
++use pumpkin_world::{chunk::io::{Dirtiable, FileIO}, level::{Level, SyncChunk}};
++use uuid::Uuid;
++
++use super::CALLBACK_CONTEXT;
++
++type ChangedChunks = HashMap<Vector2<i32>, SyncChunk>;
++#[derive(Default)]
++struct Pending {
++    by_world: HashMap<Uuid, (Arc<Level>, ChangedChunks)>,
++    scheduled: bool,
++}
++static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(|| Mutex::new(Pending::default()));
++static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
++
++/// Bukkit reads can target a saved chunk without a player currently watching it.
++pub(super) fn get(world: &Arc<World>, pos: &BlockPos) -> Option<BlockStateId> {
++    let ctx = CALLBACK_CONTEXT.get()?;
++    let (coordinate, relative) = pos.chunk_and_chunk_relative_position();
++    let read = |chunk: &SyncChunk| chunk.section.get_block_absolute_y(
++        relative.x as usize, relative.y, relative.z as usize,
++    ).unwrap_or(pumpkin_data::Block::VOID_AIR.default_state.id);
++    if let Some(id) = world.level.read_chunk_sync(&coordinate, read) { return Some(id); }
++    {
++        let pending = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        if let Some(chunk) = pending.by_world.get(&world.uuid).and_then(|(_, chunks)| chunks.get(&coordinate)) {
++            return Some(read(chunk));
++        }
++    }
++    let fetch = async {
++        // A flush can have claimed this chunk after it left the active map and before its disk image is ready.
++        drop(SAVING.lock().await);
++        world.level.get_or_fetch_chunk(coordinate, read).await
++    };
++    Some(if tokio::runtime::Handle::try_current().is_ok() {
++        tokio::task::block_in_place(|| ctx.runtime.block_on(fetch))
++    } else { ctx.runtime.block_on(fetch) })
++}
++
++/// A Bukkit edit can load a chunk without a player ticket. Retain the actual changed
++/// chunk until it reaches the native storage backend, even if Pumpkin evicts its holder.
++pub(super) fn set(world: &Arc<World>, pos: &BlockPos, state: BlockStateId, flags: BlockFlags) -> bool {
++    let Some(ctx) = CALLBACK_CONTEXT.get() else { return false; };
++    let coordinate = pos.chunk_and_chunk_relative_position().0;
++    let chunk = world.level.read_chunk_sync(&coordinate, Arc::clone).unwrap_or_else(|| {
++        let fetch = world.level.get_or_fetch_chunk(coordinate, Arc::clone);
++        if tokio::runtime::Handle::try_current().is_ok() {
++            tokio::task::block_in_place(|| ctx.runtime.block_on(fetch))
++        } else { ctx.runtime.block_on(fetch) }
++    });
++    let previous = world.set_block_state(pos, state, flags);
++    if world.get_block_state(pos).id != state { return false; }
++    if previous == state { return true; }
++    let mut batch = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++    batch.by_world.entry(world.uuid).or_insert_with(|| (world.level.clone(), HashMap::new()))
++        .1.insert(coordinate, chunk);
++    if !batch.scheduled {
++        batch.scheduled = true;
++        ctx.runtime.spawn(async {
++            loop {
++                tokio::time::sleep(Duration::from_millis(100)).await;
++                if let Err(error) = flush().await {
++                    tracing::error!("Failed to save Bukkit block edits: {error}");
++                    tokio::time::sleep(Duration::from_secs(1)).await;
++                }
++                let mut batch = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++                if batch.by_world.is_empty() { batch.scheduled = false; break; }
++            }
++        });
++    }
++    true
++}
++
++pub(crate) async fn flush() -> Result<(), String> {
++    let _saving = SAVING.lock().await;
++    let changes = {
++        let mut batch = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        std::mem::take(&mut batch.by_world)
++    };
++    let mut errors = Vec::new();
++    for (id, (level, chunks)) in changes {
++        let to_write = chunks.iter().map(|(&coordinate, chunk)| {
++            chunk.mark_dirty(true);
++            (coordinate, chunk.clone())
++        }).collect();
++        if let Err(error) = level.chunk_saver.save_chunks(&level.level_folder, to_write).await {
++            let mut batch = PENDING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++            let pending = &mut batch.by_world.entry(id).or_insert_with(|| (level, HashMap::new())).1;
++            for (pos, chunk) in chunks { pending.entry(pos).or_insert(chunk); }
++            errors.push(error.to_string());
++        }
++    }
++    if errors.is_empty() { Ok(()) } else { Err(errors.join(", ")) }
++}
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index cdb6539..fd6c31e 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -134,6 +134,8 @@ pub async fn on_unload_inner(
+             .map_err(|e| format!("Failed to disable all plugins: {e}"))?;
+     }
+ 
++    crate::java::native_callbacks::world_writes::flush().await?;
++
+     {
+         let (tx, rx) = oneshot::channel();
+         plugin
+diff --git a/tests/world-identity/README.md b/tests/world-identity/README.md
+new file mode 100644
+index 0000000..61bcd5b
+--- /dev/null
++++ b/tests/world-identity/README.md
+@@ -0,0 +1,12 @@
++# ワールド UUID と保存の隔離試験
++
++Pumpkin 0.2.2+26.3-26.60、PatchBukkit 0.2.2 の修正済み DLL と、Paper 26.3 build 205 を使う。この試験は専用コピーの2ワールドの (2,250,2) を変更する。
++
++1. 空の専用ディレクトリの `world` に変換済みの通常ワールドを置く。`world/qa-worlds/left/shared` と `world/qa-worlds/right/shared` に、異なる既存の Bukkit `uid.dat` を持つ26.3 Anvil ワールドを配置する。左は (0,140,0) が黒色のコンクリートのセーブを使う。両方の (0,0) チャンクは生成済みであることを確かめる。
++2. 同梱の `WorldIdentityProbe.java` を JDK 25 でコンパイルする。クラスパスに PatchBukkit の `jassets/patchbukkit.jar`、Paper API `26.3.build.205-stable` と同版の Paper ライブラリを指定する。生成したクラスと同梱の `plugin.yml` を `WorldIdentityProbe.jar` にまとめ、隔離した `patchbukkit-plugins` に配置する。
++3. `patchbukkit.config.toml` の `jvm.extra-args` に `-Dqa.world.isolated=true` と `-Dqa.world.persist=true` を追加する。`pumpkin.toml` は `default_level_name="world"`、`world.chunk.type="anvil"`、Java の待受を空いている `127.0.0.1` ポート、proxy、Bedrock、LAN、management、query をすべて無効にする。この構成とローカルの試験専用データ、テスト用プラグインのみの一覧を起動直前に確認する。
++4. 初回起動で `WORLD_RESULT PASS` と `WORLD_BLOCKS marker=BLACK_CONCRETE left=GOLD_BLOCK right=LAPIS_BLOCK` を確認し、コンソールの `stop` で停止する。両ワールドの Anvil の該当座標を独立して読むと、それぞれ金ブロックとラピスラズリブロックになっている。
++5. 同じコピーで再起動し `WORLD_RESULT PASS` を確認する。プローブは前回の UUID とブロックを変更前に再照合し、ランダムな未登録 UUID への書込みが拒否され、通常世界にも影響がないことを検査する。
++6. Rust の `world_identity::tests` は無効な uid.dat、競合する UUID、同名末尾の別パス、終了したネイティブワールドのマッピング破棄・再登録を検査する。`cargo test --release world_identity::tests` で実行する。
++
++通常クライアントで転送も調べる場合、追加で `-Dqa.world.client=true` を設定する。`WORLD_CLIENT_WAITING` を待ち、隔離した26.3クライアント `ArchitectQA` から `/worldqatransfer go left` を実行する。転送パケットの座標 (2.5,251.0,2.5) と `/worldqatransfer check left` の結果を確認する。続いて `go right` で (3.5,251.0,2.5) へ移動し、`check right` でネイティブ側のUUIDと座標が一致することを確認する。
+diff --git a/tests/world-identity/WorldIdentityProbe.java b/tests/world-identity/WorldIdentityProbe.java
+new file mode 100644
+index 0000000..9f6b8e1
+--- /dev/null
++++ b/tests/world-identity/WorldIdentityProbe.java
+@@ -0,0 +1,143 @@
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.ByteBuffer;
++import java.util.UUID;
++import org.bukkit.Bukkit;
++import org.bukkit.Material;
++import org.bukkit.World;
++import org.bukkit.WorldCreator;
++import org.bukkit.plugin.java.JavaPlugin;
++import org.patchbukkit.bridge.NativeFastPathFfi;
++
++/** Run only on the isolated fixture described in README.md. */
++public final class WorldIdentityProbe extends JavaPlugin {
++    private static final String LEFT = "qa-worlds/left/shared";
++    private static final String RIGHT = "qa-worlds/right/shared";
++    private boolean checkPersistentIds;
++    private boolean ready;
++
++    private static void require(boolean ok, String message) {
++        if (!ok) throw new IllegalStateException(message);
++    }
++
++    @Override public void onEnable() {
++        checkPersistentIds = Boolean.getBoolean("qa.world.persist");
++        Bukkit.getScheduler().runTaskLater(this, () -> {
++            try { verify(); ready=true; getLogger().info(Boolean.getBoolean("qa.world.client") ? "WORLD_CLIENT_WAITING" : "WORLD_RESULT PASS"); }
++            catch (Throwable t) { getLogger().log(java.util.logging.Level.SEVERE, "WORLD_RESULT FAIL", t); }
++        }, 50L);
++    }
++
++    @Override public boolean onCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
++        if (!ready || !Boolean.getBoolean("qa.world.client") || !(sender instanceof org.bukkit.entity.Player player)
++                || !player.getName().equals("ArchitectQA") || args.length != 2) return false;
++        String which = args[1];
++        if (!which.equals("left") && !which.equals("right")) return false;
++        World destination = Bukkit.getWorld(which.equals("left") ? LEFT : RIGHT);
++        double x = which.equals("left") ? 2.5 : 3.5;
++        if (args[0].equals("go")) {
++            destination.getBlockAt((int)x, 250, 2).setType(Material.GOLD_BLOCK, false);
++            org.bukkit.Location location = new org.bukkit.Location(destination, x, 251.0, 2.5);
++            var beforeTeleport = patchbukkit.bridge.NativeBridgeFfi.getLocation(
++                patchbukkit.common.UUID.newBuilder().setValue(player.getUniqueId().toString()).build());
++            getLogger().info("WORLD_CLIENT_BEFORE id="+player.getUniqueId()+" world="+player.getWorld().getUID()+" native="+beforeTeleport);
++            boolean accepted = player.teleport(location);
++            if (!accepted && Boolean.getBoolean("qa.world.diagnoseTeleport")) {
++                boolean direct = NativeFastPathFfi.teleportEntity(player.getUniqueId(), destination.getUID(), x,251,2.5,0f,0f);
++                getLogger().info("WORLD_CLIENT_NATIVE_DIAGNOSTIC "+which+" accepted="+direct);
++            }
++            getLogger().info("WORLD_CLIENT_REQUEST " + which + " accepted=" + accepted + " world=" + destination.getUID());
++            return true;
++        }
++        if (args[0].equals("check")) {
++            var uuid = patchbukkit.common.UUID.newBuilder().setValue(player.getUniqueId().toString()).build();
++            var actual = patchbukkit.bridge.NativeBridgeFfi.getLocation(uuid);
++            boolean matched = actual != null && actual.hasWorld() && actual.getWorld().hasUuid()
++                && destination.getUID().toString().equals(actual.getWorld().getUuid().getValue())
++                && Math.abs(actual.getPosition().getX()-x)<0.1 && Math.abs(actual.getPosition().getZ()-2.5)<0.1;
++            getLogger().info("WORLD_CLIENT_CHECK " + which + " " + matched + " native=" + (actual == null ? "absent" : actual));
++            if (matched && which.equals("right")) getLogger().info("WORLD_RESULT PASS");
++            return true;
++        }
++        return false;
++    }
++
++    private static UUID savedId(String logicalName) throws Exception {
++        byte[] uid = Files.readAllBytes(Path.of("world", logicalName, "uid.dat"));
++        require(uid.length == 16, "fixture uid.dat must be 16 bytes");
++        ByteBuffer bytes = ByteBuffer.wrap(uid);
++        return new UUID(bytes.getLong(), bytes.getLong());
++    }
++
++    private static World load(String logicalName) {
++        World world = Bukkit.createWorld(new WorldCreator(logicalName));
++        require(world != null, "could not load " + logicalName);
++        require(world == Bukkit.createWorld(new WorldCreator(logicalName)), "duplicate world registration");
++        require(world == Bukkit.getWorld(world.getUID()), "UUID lookup lost " + logicalName);
++        require(world.loadChunk(0, 0, false), "existing chunk was not loaded");
++        return world;
++    }
++
++    private static String nativeBlock(World world, int x, int y, int z) {
++        var uuid = patchbukkit.common.UUID.newBuilder().setValue(world.getUID().toString()).build();
++        var request = patchbukkit.world.GetBlockDataRequest.newBuilder().setWorldUuid(uuid).setX(x).setY(y).setZ(z).build();
++        return patchbukkit.bridge.NativeBridgeFfi.getBlockData(request).getBlockState();
++    }
++
++    private void verify() throws Exception {
++        require(Boolean.getBoolean("qa.world.isolated"), "isolated fixture flag required");
++        for (World entry : Bukkit.getWorlds()) getLogger().info("WORLD_DEFAULT name="+entry.getName()+" key="+entry.getKey()+" uid="+entry.getUID()+" env="+entry.getEnvironment());
++        var listing = patchbukkit.bridge.NativeBridgeFfi.getWorlds(patchbukkit.common.EmptyRequest.getDefaultInstance());
++        for (var handle:listing.getWorldUuidsList()) {
++            var info=patchbukkit.bridge.NativeBridgeFfi.getWorldInfo(patchbukkit.world.GetWorldInfoRequest.newBuilder().setWorldUuid(handle).build());
++            getLogger().info("WORLD_REGISTRY name="+info.getName()+" uid="+handle.getValue()+" dim="+info.getDimension());
++        }
++        World main = Bukkit.getWorld("world");
++        World nether = Bukkit.getWorld("world_nether");
++        World end = Bukkit.getWorld("world_the_end");
++        require(main != null && nether != null && end != null &&
++                main.getEnvironment() == World.Environment.NORMAL && nether.getEnvironment() == World.Environment.NETHER &&
++                end.getEnvironment() == World.Environment.THE_END, "default dimensions were lost");
++        World left = load(LEFT);
++        World right = load(RIGHT);
++        require(!left.getUID().equals(right.getUID()), "worlds with matching leaf names were merged");
++        getLogger().info("WORLD_BIND left=" + left.getUID() + " right=" + right.getUID() +
++                " main=" + main.getUID() + " nether=" + nether.getUID() + " end=" + end.getUID());
++        if (checkPersistentIds) {
++            require(left.getUID().equals(savedId(LEFT)) && right.getUID().equals(savedId(RIGHT)), "Purpur UUID was not preserved");
++            require(main.getUID().equals(savedId("")), "default overworld UUID was not preserved");
++        }
++        require(left.getBlockAt(0, 140, 0).getType() == Material.BLACK_CONCRETE, "legacy terrain marker not found");
++        var leftCell = left.getBlockAt(2, 250, 2);
++        var rightCell = right.getBlockAt(2, 250, 2);
++        var before = Path.of("world-identity-result.txt");
++        if (Files.exists(before)) {
++            String ids = Files.readString(before).trim();
++            require(ids.equals(left.getUID() + " " + right.getUID()), "world UUIDs changed on restart");
++            require(leftCell.getType() == Material.GOLD_BLOCK && rightCell.getType() == Material.LAPIS_BLOCK, "world writes were not persisted");
++        }
++        leftCell.setType(Material.GOLD_BLOCK, false);
++        rightCell.setType(Material.LAPIS_BLOCK, false);
++        String nativeLeft = nativeBlock(left, 2,250,2), nativeRight = nativeBlock(right, 2,250,2);
++        getLogger().info("WORLD_NATIVE left=" + nativeLeft + " right=" + nativeRight);
++        require(nativeLeft.equals("minecraft:gold_block") && nativeRight.equals("minecraft:lapis_block"), "Bukkit writes were not applied to native chunks");
++        require(leftCell.getType() == Material.GOLD_BLOCK && rightCell.getType() == Material.LAPIS_BLOCK, "writes crossed worlds");
++        if (checkPersistentIds) {
++            require(main.loadChunk(0,0,false), "main chunk unavailable");
++            var original = main.getBlockAt(3,250,2).getBlockData();
++            int state = NativeFastPathFfi.getBlockStateId(left.getUID(),2,250,2);
++            require(state >= 0 && !NativeFastPathFfi.setBlockStateId(UUID.randomUUID(),3,250,2,state,false),
++                    "unknown UUID write accepted");
++            require(original.equals(main.getBlockAt(3,250,2).getBlockData()), "unknown write reached the default world");
++            UUID persistent = left.getUID();
++            require(Bukkit.unloadWorld(left, true) && Bukkit.getWorld(persistent) == null, "world unload failed");
++            require(!NativeFastPathFfi.setBlockStateId(persistent,3,250,2,state,false), "unloaded UUID remained active");
++            left = load(LEFT);
++            require(left.getUID().equals(persistent) && left.getBlockAt(2,250,2).getType() == Material.GOLD_BLOCK, "world recreation lost its identity or edits");
++            require(right.getBlockAt(2,250,2).getType() == Material.LAPIS_BLOCK, "recreating one world affected its sibling");
++            Files.writeString(before,left.getUID() + " " + right.getUID());
++        }
++        getLogger().info("WORLD_BLOCKS marker=" + left.getBlockAt(0,140,0).getType() +
++            " left=" + leftCell.getType() + " right=" + rightCell.getType());
++    }
++}
+diff --git a/tests/world-identity/plugin.yml b/tests/world-identity/plugin.yml
+new file mode 100644
+index 0000000..891a846
+--- /dev/null
++++ b/tests/world-identity/plugin.yml
+@@ -0,0 +1,7 @@
++name: WorldIdentityProbe
++version: 1.0.0
++main: WorldIdentityProbe
++api-version: '26.3'
++commands:
++  worldqatransfer:
++    description: "隔離した26.3クライアントのワールド転送を検証する"

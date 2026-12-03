@@ -1,6 +1,6 @@
 # APP-01 / MC-01 / DEV-01への導入
 
-2026-10-19に確認した配置を正本とする導入メモ。秘密値はこのファイルへ記載しない。
+2026-10-19に確認した配置と、2026-12-03のDev移行を反映した導入メモ。秘密値は各ホストの設定で管理する。
 
 ## 配置
 
@@ -8,6 +8,7 @@
 |---|---|---|
 | リポジトリ・Tool | DEV-01 `C:\AstralRecord-Workspace` | 同左 |
 | Dev | DEV-01 `C:\server\AstralRecord-Dev\10_Dev` | 同左 |
+| 旧Dev（Purpur 1.21.11） | DEV-01 `C:\server\AstralRecord-Dev\99_Dev` | 同左 |
 | API | APP-01 `C:\app-01\AstralRecordApi` | `\\192.168.0.88\app-01\AstralRecordApi` |
 | 公開Web | APP-01 `C:\app-01\AstralRecordWeb` | `\\192.168.0.88\app-01\AstralRecordWeb` |
 | API用Filebase | APP-01 `C:\app-01\workspace\40_filebase` | `\\192.168.0.88\app-01\workspace\40_filebase` |
@@ -24,18 +25,18 @@ Agent/RunnerはDEV-01・MC-01に加え、APP-01にも各1組導入する。APP-0
 
 | サーバー | 種別 | listen port | 既存runtime serverId |
 |---|---|---|---|
-| Dev | Purpur Java | 25567 | `Dev` |
+| Dev | PumpkinMC 26.3 / PatchBukkit（Java 25） | 25567 | `Dev` |
 | Proxy | Velocity | 25565 | 基本運転にruntime連携は不要。対応版Web/Agent/Runnerと`P1.Velocity`能力が必要 |
 | Lobby | Purpur Java | 25569 | `Lobby` |
 | Channel1 | Purpur Java | 25570 | `Channel1` |
 | Channel2 | Purpur Java | 25571 | `Channel2` |
 | Build | Purpur Java | 25568 | `Build` |
 
-PurpurのJARは`purpur-1.21.11-2560.jar`。既存起動BATには`E:\PurpurServer`と未確認のJavaパスが残るため、そのまま使用しない。Runnerは登録済みJavaを直接起動し、Server directoryを作業ディレクトリとして扱う。Java 21の実パスとメモリ割当を各PCで確定して登録する。
+Dev は既存のサーバー台帳を使い、実行ファイルを `PumpkinMC (PatchBukkit)`、相対ディレクトリを `10_Dev`、引数を空、停止コマンドを `stop` とする。Velocity の Dev 転送先と Runner のローカル起動確認はどちらも 25567 番ポートを使う。旧Devを運転する際は新Devを停止し、台帳の実行ファイルを旧Java、起動引数を `-jar purpur-1.21.11-2560.jar nogui`（必要なJVM引数は `-jar` の前）、相対ディレクトリを `99_Dev` に戻す。MC-01 の各 Purpur は各ホストに登録した Java とメモリ割当で運転する。
 
 ## Tool設定
 
-01/02/03は`01-deploy-debug/deploy-debug.config.json`を使用する。新Devの`plugins`、新API/Web、APP-01上のFilebaseへ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
+01/02/03は`01-deploy-debug/deploy-debug.config.json`を使用する。Dev の Bukkit JAR 配布先は `10_Dev/plugins/data/patchbukkit/patchbukkit-plugins`、プラグイン設定・建築チケットの正本は `10_Dev/plugins/data/patchbukkit/paper-runtime/plugins`。API/Web と Filebase は APP-01 へ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
 
 16/17はGit管理外の`maintenance.local.json` / `player-patch-migration.local.json`を使用する。上表のrootと実際のruntime serverIdを対応させる。配布対象・公開対象は今回の更新範囲から決め、サンプルの小文字`channel1`/`channel2`をそのまま採用しない。ControlのHost/Server/Environment GUIDはWebで発行後に`controlGate`へ設定する。GUID未発行の状態でManaged設定や管理運用markerを作成しない。
 

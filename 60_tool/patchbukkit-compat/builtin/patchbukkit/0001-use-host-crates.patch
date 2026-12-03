@@ -1,0 +1,36 @@
+diff --git a/rust/Cargo.toml b/rust/Cargo.toml
+index 795e1cc..34956f8 100644
+--- a/rust/Cargo.toml
++++ b/rust/Cargo.toml
+@@ -11,14 +11,14 @@ build = "build/main.rs"
+ crate-type = ["cdylib", "rlib"]
+ 
+ [dependencies]
+-pumpkin = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-core" }
+-pumpkin-data = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-data" }
+-pumpkin-protocol = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-protocol" }
+-pumpkin-util = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-util" }
+-pumpkin-world = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-world" }
+-pumpkin-config = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-config" }
+-pumpkin-nbt = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-nbt" }
+-pumpkin-api-macros = { git = "https://github.com/Pumpkin-MC/Pumpkin.git", tag = "0.2.2+26.3-26.60", package = "pumpkin-api-macros" }
++pumpkin = { path = "../../../crates/pumpkin-core", package = "pumpkin-core" }
++pumpkin-data = { path = "../../../crates/pumpkin-data" }
++pumpkin-protocol = { path = "../../../crates/pumpkin-protocol" }
++pumpkin-util = { path = "../../../crates/pumpkin-util" }
++pumpkin-world = { path = "../../../crates/pumpkin-world" }
++pumpkin-config = { path = "../../../crates/pumpkin-config" }
++pumpkin-nbt = { path = "../../../crates/pumpkin-nbt" }
++pumpkin-api-macros = { path = "../../../crates/pumpkin-api-macros" }
+ 
+ tokio = "1"
+ tracing = { version = "0.1.44", default-features = false, features = ["std", "attributes"] }
+@@ -39,7 +39,7 @@ time = { version = "0.3", default-features = false, features = ["std"] }
+ 
+ toml = { version = "1.1", default-features = false, features = ["parse", "display", "serde"] }
+ ureq = { version = "3", features = ["json"] }
+-sha2 = { version = "=0.11.0", default-features = false, features = ["oid"] }
++sha2 = { version = "=0.11.1", default-features = false, features = ["oid"] }
+ 
+ [dev-dependencies]
+ tempfile = "3"

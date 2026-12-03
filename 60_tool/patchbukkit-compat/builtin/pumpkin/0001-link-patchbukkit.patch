@@ -1,0 +1,202 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 09a2d9c..76bee92 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,7 @@
+ [workspace]
+ resolver = "3"
+ members = [
++    "compat/PatchBukkit/rust",
+     "crates/pumpkin",
+     "crates/pumpkin-core",
+     "crates/pumpkin-api-macros",
+diff --git a/crates/pumpkin-core/Cargo.toml b/crates/pumpkin-core/Cargo.toml
+index 14c7a72..25fa246 100644
+--- a/crates/pumpkin-core/Cargo.toml
++++ b/crates/pumpkin-core/Cargo.toml
+@@ -10,6 +10,9 @@ license.workspace = true
+ [lib]
+ doctest = false
+ 
++[features]
++builtin-patchbukkit = []
++
+ [dependencies]
+ # pumpkin
+ arc-swap.workspace = true
+diff --git a/crates/pumpkin-core/src/plugin/loader/native.rs b/crates/pumpkin-core/src/plugin/loader/native.rs
+index 27fad69..9e1e18d 100644
+--- a/crates/pumpkin-core/src/plugin/loader/native.rs
++++ b/crates/pumpkin-core/src/plugin/loader/native.rs
+@@ -50,6 +50,13 @@ impl PluginLoader for NativePluginLoader {
+                 (**metadata).clone()
+             };
+ 
++            #[cfg(feature = "builtin-patchbukkit")]
++            if metadata.name.eq_ignore_ascii_case("patchbukkit") {
++                return Err(LoaderError::InitializationFailed(
++                    "This server embeds PatchBukkit. Activate it with plugins/patchbukkit.builtin instead of a native library.".to_owned(),
++                ));
++            }
++
+             // 3. Extract Plugin Factory (plugin)
+             // SAFETY: `plugin` is an exported constructor function symbol with signature `fn() -> Box<dyn Plugin>` created by `#[plugin_impl]`.
+             let plugin_factory = unsafe {
+@@ -67,6 +74,17 @@ impl PluginLoader for NativePluginLoader {
+     }
+ 
+     fn can_load(&self, path: &Path) -> bool {
++        #[cfg(feature = "builtin-patchbukkit")]
++        if path.file_name().is_some_and(|name| {
++            name.eq_ignore_ascii_case(&libloading::library_filename("patchbukkit"))
++                || [
++                    "patchbukkit-X64-Windows.dll", "patchbukkit-ARM64-Windows.dll",
++                    "libpatchbukkit-X64-Linux.so", "libpatchbukkit-ARM64-Linux.so",
++                    "libpatchbukkit-X64-macOS.dylib", "libpatchbukkit-ARM64-macOS.dylib",
++                ].iter().any(|known| name.eq_ignore_ascii_case(*known))
++        }) {
++            return false;
++        }
+         let ext = path.extension().unwrap_or_default();
+ 
+         if cfg!(target_os = "windows") {
+diff --git a/crates/pumpkin/Cargo.toml b/crates/pumpkin/Cargo.toml
+index f659f9a..313fc6a 100644
+--- a/crates/pumpkin/Cargo.toml
++++ b/crates/pumpkin/Cargo.toml
+@@ -13,6 +13,7 @@ OriginalFilename = "pumpkin.exe"
+ LegalCopyright = "Copyright © 2026 Aleksander Medvedev"
+ 
+ [dependencies]
++patchbukkit = { path = "../../compat/PatchBukkit/rust", optional = true }
+ pumpkin-core.workspace = true
+ pumpkin-wasm-host.workspace = true
+ pumpkin-config.workspace = true
+@@ -27,6 +28,7 @@ tracing.workspace = true
+ console-subscriber = { workspace = true, optional = true }
+ 
+ [features]
++builtin-patchbukkit = ["dep:patchbukkit", "pumpkin-core/builtin-patchbukkit"]
+ console-subscriber = ["dep:console-subscriber"]
+ # Load plugins built against the v0.2 API. Off until the v0.2 ABI is finished.
+ plugin-v0_2 = ["pumpkin-wasm-host/v0_2"]
+diff --git a/crates/pumpkin/src/builtin_patchbukkit.rs b/crates/pumpkin/src/builtin_patchbukkit.rs
+new file mode 100644
+index 0000000..6f60164
+--- /dev/null
++++ b/crates/pumpkin/src/builtin_patchbukkit.rs
+@@ -0,0 +1,85 @@
++use pumpkin_core::plugin::{
++    Context, Plugin, PluginFuture,
++    loader::{LoaderError, PluginLoadFuture, PluginLoader, PluginUnloadFuture},
++};
++use std::{
++    any::Any,
++    path::Path,
++    sync::{Arc, atomic::{AtomicBool, Ordering}},
++};
++use tokio::sync::RwLock;
++
++pub(super) struct PatchBukkitLoader;
++
++impl PluginLoader for PatchBukkitLoader {
++    fn can_load(&self, path: &Path) -> bool {
++        path.file_name().is_some_and(|name| name == "patchbukkit.builtin") && path.is_file()
++    }
++
++    fn load<'a>(&'a self, path: &'a Path) -> PluginLoadFuture<'a> {
++        Box::pin(async move {
++            if !self.can_load(path) {
++                return Err(LoaderError::InitializationFailed("Missing patchbukkit.builtin marker".into()));
++            }
++            // PluginManager checks the metadata, permissions and overrides before calling on_load.
++            Ok((
++                Arc::new(EmbeddedPatchBukkit::default()) as Arc<dyn Plugin>,
++                patchbukkit::METADATA.clone(),
++                Box::new(()) as Box<dyn Any + Send + Sync>,
++            ))
++        })
++    }
++
++    fn unload(&self, _data: Box<dyn Any + Send + Sync>) -> PluginUnloadFuture<'_> {
++        Box::pin(async { Ok(()) })
++    }
++
++    fn can_unload(&self) -> bool {
++        // PluginManager still calls on_unload. A new embedded JVM requires a process restart.
++        false
++    }
++}
++
++#[derive(Default)]
++struct EmbeddedPatchBukkit {
++    plugin: RwLock<Option<Box<dyn Plugin>>>,
++}
++
++impl Plugin for EmbeddedPatchBukkit {
++    fn on_load(&self, context: Arc<Context>) -> PluginFuture<'_, Result<(), String>> {
++        static STARTED: AtomicBool = AtomicBool::new(false);
++        if STARTED.swap(true, Ordering::AcqRel) {
++            return Box::pin(async { Err("Restart the server to load the embedded PatchBukkit again".into()) });
++        }
++        Box::pin(async move {
++            let mut state = self.plugin.write().await;
++            let plugin = state.insert(patchbukkit::plugin());
++            // The upstream plugin macro uses Runtime::block_on to construct its future.
++            tokio::task::block_in_place(|| plugin.on_load(context)).await
++        })
++    }
++
++    fn on_unload(&self, context: Arc<Context>) -> PluginFuture<'_, Result<(), String>> {
++        Box::pin(async move {
++            let Some(plugin) = self.plugin.write().await.take() else {
++                return Ok(());
++            };
++            let result = tokio::task::block_in_place(|| plugin.on_unload(context)).await;
++            // PatchBukkit owns a Tokio runtime. Dropping it on an async worker would panic.
++            tokio::task::spawn_blocking(move || drop(plugin))
++                .await
++                .map_err(|error| format!("Failed to finish shutting down PatchBukkit: {error}"))?;
++            result
++        })
++    }
++
++    fn on_ipc_message(&self, sender: &str, message: &[u8]) -> PluginFuture<'_, Result<Vec<u8>, String>> {
++        let sender = sender.to_owned();
++        let message = message.to_vec();
++        Box::pin(async move {
++            let state = self.plugin.read().await;
++            let plugin = state.as_ref().ok_or("PatchBukkit is not loaded")?;
++            tokio::task::block_in_place(|| plugin.on_ipc_message(&sender, &message)).await
++        })
++    }
++}
+diff --git a/crates/pumpkin/src/main.rs b/crates/pumpkin/src/main.rs
+index df51068..b07b927 100644
+--- a/crates/pumpkin/src/main.rs
++++ b/crates/pumpkin/src/main.rs
+@@ -6,6 +6,9 @@
+ #[cfg(target_os = "wasi")]
+ compile_error!("Compiling for WASI targets is not supported!");
+ 
++#[cfg(feature = "builtin-patchbukkit")]
++mod builtin_patchbukkit;
++
+ use pumpkin_data::packet::CURRENT_MC_VERSION;
+ use pumpkin_world::{CURRENT_BEDROCK_MC_PROTOCOL, CURRENT_BEDROCK_MC_VERSION};
+ use std::{
+@@ -162,9 +165,11 @@ async fn main() {
+         }
+     });
+ 
+-    let plugin_loaders: Vec<Arc<dyn PluginLoader>> = vec![Arc::new(WasmPluginLoader::new(
+-        config.advanced.plugins.verify_signatures,
+-    ))];
++    let plugin_loaders: Vec<Arc<dyn PluginLoader>> = vec![
++        Arc::new(WasmPluginLoader::new(config.advanced.plugins.verify_signatures)),
++        #[cfg(feature = "builtin-patchbukkit")]
++        Arc::new(builtin_patchbukkit::PatchBukkitLoader),
++    ];
+ 
+     let pumpkin_server = PumpkinServer::new(
+         config.basic,
