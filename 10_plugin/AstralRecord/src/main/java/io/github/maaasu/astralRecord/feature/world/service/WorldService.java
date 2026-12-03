@@ -1435,8 +1435,12 @@ public class WorldService {
 
     @NotNull
     private String worldPath(@NotNull File worldFolder) {
-        Path container = worldContainerSupplier.get().toPath().toAbsolutePath().normalize();
         Path absoluteFolder = worldFolder.toPath().toAbsolutePath().normalize();
+        if (pluginWorldsRoot != null && absoluteFolder.startsWith(pluginWorldsRoot)) {
+            Path relative = pluginWorldsRoot.relativize(absoluteFolder);
+            return normalizeWorldPath(PLUGIN_WORLDS_PATH.resolve(relative).toString());
+        }
+        Path container = worldContainerSupplier.get().toPath().toAbsolutePath().normalize();
         if (absoluteFolder.startsWith(container)) {
             return normalizeWorldPath(container.relativize(absoluteFolder).toString());
         }
