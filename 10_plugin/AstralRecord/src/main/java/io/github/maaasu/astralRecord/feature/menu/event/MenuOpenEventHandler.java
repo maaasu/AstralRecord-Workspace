@@ -288,6 +288,22 @@ public class MenuOpenEventHandler extends AbstractEventHandler
     }
 
     /**
+     * ガイド進行が変わったとき、現在開いているガイド画面に反映します。
+     * @param session 対象プレイヤーの現在のセッション
+     */
+    public void refreshGuideProgress(@NotNull AstPlayer session) {
+        Player player = session.getBukkit();
+        if (GuiOpenSupport.hasPendingTransition(player.getUniqueId())) return;
+        Inventory displayed = player.getOpenInventory().getTopInventory();
+        if (menuView.getMenuScreen(displayed) != MenuScreen.GUIDE) return;
+        if (GuideScreenView.CHAPTER_LIST.equals(menuView.getContentId(displayed))) {
+            menuView.refreshChapterList(session, displayed);
+        } else {
+            refreshChapterDetailAfterOpen(player, BedrockMenuInventory.page(displayed));
+        }
+    }
+
+    /**
      * 戻る履歴から古い第2章以降の詳細を開いた場合、同じ論理ページの表示中に現在の手順へ更新します。
      * @param player 表示対象プレイヤー
      * @param page 表示先の論理ページ

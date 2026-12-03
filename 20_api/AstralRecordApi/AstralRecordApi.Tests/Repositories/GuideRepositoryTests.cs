@@ -12,6 +12,62 @@ namespace AstralRecordApi.Tests.Repositories;
 public class GuideRepositoryTests
 {
     [Theory]
+    [InlineData(70, "DUNGEON_CLEARED", "middle_earth_ruins", false, true)]
+    [InlineData(60, "DUNGEON_CLEARED", "middle_earth_ruins", false, false)]
+    [InlineData(70, "DUNGEON_CLEARED", "alda_origin_ruins", false, false)]
+    [InlineData(70, "MOB_DEFEATED", "middle_earth_ruins", false, false)]
+    [InlineData(70, "DUNGEON_CLEARED", "middle_earth_ruins", true, false)]
+    public async Task PublishesMossTombRuinsOnlyAsTheCurrentSeventhChapter(
+        int displayOrder, string condition, string target, bool hasChapterReward, bool published)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MasterDataDbContext>().UseSqlite(connection).Options;
+        await using var db = new MasterDataDbContext(options);
+        await MasterDataTestSeed.CreateSchemaAsync(db);
+
+        const string classChangeId = "beginner_class_change";
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, """
+            {
+                "id": "beginner_class_change", "schemaVersion": 3, "category": "beginner",
+                "title": "自分に合った職業に転職しよう", "displayOrder": 60,
+                "steps": [{"id": "change_class", "text": "転職する",
+                    "condition": {"type": "CLASS_CHANGED", "targetIds": ["swordsman", "hunter", "mage"]}}]
+            }
+            """, "guide", null);
+
+        const string mossTombId = "beginner_moss_tomb_ruins";
+        var payload = JsonSerializer.Serialize(new
+        {
+            id = mossTombId, schemaVersion = 3, category = "beginner", displayOrder,
+            title = "モス・トゥームの地下遺跡に挑もう",
+            rewards = hasChapterReward ? new { items = new[] { new { itemId = "20a00027", category = "equipment", amount = 1 } } } : null,
+            steps = new[] { new { id = "clear_moss_tomb_ruins", text = "遺跡を1回踏破する",
+                condition = new { type = condition, targetId = target } } }
+        });
+        await MasterDataTestSeed.SeedInlinePayloadAsync(db, payload, "guide", null);
+
+        var repository = new GuideRepository(db);
+        Assert.Equal(published ? [classChangeId, mossTombId] : new[] { classChangeId },
+            repository.GetAll().Select(guide => guide.Id));
+        var chapter = repository.GetById(mossTombId);
+        if (published)
+        {
+            Assert.NotNull(chapter);
+            Assert.Equal(70, chapter.DisplayOrder);
+            Assert.Null(chapter.Rewards);
+            var step = Assert.Single(chapter.Steps);
+            Assert.Equal("clear_moss_tomb_ruins", step.Id);
+            Assert.Equal("DUNGEON_CLEARED", step.Condition.Type);
+            Assert.Equal("middle_earth_ruins", step.Condition.TargetId);
+        }
+        else
+        {
+            Assert.Null(chapter);
+        }
+    }
+
+    [Theory]
     [InlineData("CLASS_CHANGED", "swordsman,hunter,mage", true)]
     [InlineData("CLASS_CHANGED", "swordsman,hunter", false)]
     [InlineData("CLASS_CHANGED", "swordsman,hunter,adventurer", false)]

@@ -15,8 +15,7 @@ nodes:
   - { id: hunter, ref: "class:hunter", note: "距離を保ちながら弓で戦う。", x: 540, y: 0 }
   - { id: mage, ref: "class:mage", note: "属性魔術で攻める。", x: 540, y: 172 }
   - { id: chapter_6_clear, ref: "guide:beginner_class_change", label: "第6章クリア", note: "いずれか1職への転職でクリア。初めての職はLv.1。冒険者の進行と所持品を引き継ぐ。", x: 820, y: 0 }
-  - { id: prepare_new_class, role: action, label: "武器とスキルを確認（任意）", note: "転職後に使う武器を装備し、スキルマネージャーで使えるスキルを確認する。", x: 1090, y: 0 }
-  - { id: next_goal, ref: "dungeon:middle_earth_ruins", note: "推奨プレイヤーLv.5。転職後の任意の目標。", x: 1360, y: 0 }
+  - { id: next_chapter, ref: "dungeon:middle_earth_ruins", label: "第7章へ", note: "転職先の武器とスキルを整え、モス・トゥームの地下遺跡に挑む。推奨プレイヤーLv.5。", x: 1090, y: 0 }
 edges:
   - { from: starting_build, to: chapter_5_clear, fromPort: bottom, toPort: top }
   - { from: chapter_5_clear, to: class_guide, fromPort: right, toPort: left, label: "第6章を解放" }
@@ -26,5 +25,4 @@ edges:
   - { from: swordsman, to: chapter_6_clear, fromPort: right, toPort: top }
   - { from: hunter, to: chapter_6_clear, fromPort: right, toPort: left }
   - { from: mage, to: chapter_6_clear, fromPort: right, toPort: bottom }
-  - { from: chapter_6_clear, to: prepare_new_class, fromPort: right, toPort: left }
-  - { from: prepare_new_class, to: next_goal, fromPort: right, toPort: left }
+  - { from: chapter_6_clear, to: next_chapter, fromPort: right, toPort: left, label: "第7章を解放" }

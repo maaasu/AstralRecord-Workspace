@@ -106,7 +106,8 @@ public class GuideRepository {
         String id = stringValue(obj, "id", "");
         if (!GuideEntry.FIRST_CHAPTER_ID.equals(id) && !GuideEntry.SECOND_CHAPTER_ID.equals(id)
             && !GuideEntry.THIRD_CHAPTER_ID.equals(id) && !GuideEntry.FOURTH_CHAPTER_ID.equals(id)
-            && !GuideEntry.FIFTH_CHAPTER_ID.equals(id) && !GuideEntry.SIXTH_CHAPTER_ID.equals(id)) {
+            && !GuideEntry.FIFTH_CHAPTER_ID.equals(id) && !GuideEntry.SIXTH_CHAPTER_ID.equals(id)
+            && !GuideEntry.SEVENTH_CHAPTER_ID.equals(id)) {
             return null;
         }
 

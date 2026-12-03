@@ -1,0 +1,24 @@
+# design:
+#   motif: "進行設計 / モス・トゥームの地下遺跡の初踏破"
+#   progression: 0
+schemaVersion: 1
+type: GAME_FLOW
+id: beginner_onboarding_chapter_7
+name: "第7章 モス・トゥームの地下遺跡に挑もう"
+icon: MOSSY_STONE_BRICKS
+description: "第6章クリア後に解放する。矢印は案内順。達成条件は遺跡の踏破1回。解放後に冒険記録と照合し、踏破済みなら達成扱いになる。装備やスキルの準備、報酬の受け取りは任意。"
+nodes:
+  - { id: chapter_6_clear, ref: "game_flow:beginner_onboarding_chapter_6", label: "第6章クリア", x: 0, y: 0 }
+  - { id: prepare, role: action, icon: IRON_SWORD, label: "武器とスキルを整える", note: "転職先で使う武器をホットバーに入れて選び、スキルマネージャーでアクションスロットを設定する。", x: 260, y: 0 }
+  - { id: arneria, ref: "world:arneria_island", note: "プレイヤーLv.5に届いていなければ、アルネリア草原での戦闘を案内する。Lv.5未満でも確認画面から続行できる。", x: 520, y: 0 }
+  - { id: ruins, ref: "dungeon:middle_earth_ruins", note: "島の到着地点の南東にある受付（X:-327、Y:25、Z:-517付近）でしゃがむ。推奨プレイヤーLv.5。", x: 780, y: 0 }
+  - { id: morgras, ref: "mob:morgras", note: "最深部のボス。討伐で踏破となる。", x: 1040, y: 0 }
+  - { id: chapter_7_clear, ref: "guide:beginner_moss_tomb_ruins", label: "第7章クリア", note: "参加した遺跡を1回踏破すると達成。装備・スキルや報酬の受け取りは達成条件に含めない。", x: 1300, y: 0 }
+  - { id: claim_rewards, role: action, icon: CHEST, label: "踏破報酬を受け取る（任意）", note: "討伐後に開く報酬画面で30秒以内に「すべて受け取る」を選ぶ。閉じた場合はチェストから開き直す。ルイン・コインは買取係で売却でき、スキルジェムの原石はスキル習得に使える。", x: 1300, y: 185 }
+edges:
+  - { from: chapter_6_clear, to: prepare, fromPort: right, toPort: left, label: "第7章を解放" }
+  - { from: prepare, to: arneria, fromPort: right, toPort: left }
+  - { from: arneria, to: ruins, fromPort: right, toPort: left, label: "入場" }
+  - { from: ruins, to: morgras, fromPort: right, toPort: left }
+  - { from: morgras, to: chapter_7_clear, fromPort: right, toPort: left, label: "1回踏破" }
+  - { from: chapter_7_clear, to: claim_rewards, fromPort: bottom, toPort: top }
