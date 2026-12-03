@@ -49,6 +49,8 @@ import io.github.maaasu.astralRecord.feature.mob.command.MobCommand;
 import io.github.maaasu.astralRecord.feature.mob.command.MobSpawnerDisplayCommand;
 import io.github.maaasu.astralRecord.feature.mob.command.MobSpawnerDisplayTabCompleter;
 import io.github.maaasu.astralRecord.feature.mob.command.MobTabCompleter;
+import io.github.maaasu.astralRecord.feature.mob.command.NpcCommand;
+import io.github.maaasu.astralRecord.feature.mob.command.NpcTabCompleter;
 import io.github.maaasu.astralRecord.feature.mob.service.MobService;
 import io.github.maaasu.astralRecord.feature.mob.service.NpcPlacementService;
 import io.github.maaasu.astralRecord.feature.spawner.service.MobSpawnerService;
@@ -295,7 +297,12 @@ public class CommandRegister {
             itemService, AstralRecord.getInstance().getInventoryService(), itemChatShareService);
         cm.registerCommand("enhance", new EnhanceCommand(itemEnhanceService, AstralRecord.getInstance().getInventoryService()),
             new EnhanceTabCompleter(itemEnhanceService));
-        cm.registerCommand("mob", new MobCommand(mobService, spawnerService, npcPlacementService), new MobTabCompleter(mobService, spawnerService, npcPlacementService));
+        NpcCommand npcCommand = new NpcCommand(AstralRecord.getInstance(), mobService, spawnerService,
+            npcPlacementService, worldPlacementRepository);
+        NpcTabCompleter npcTabCompleter = new NpcTabCompleter(mobService, npcPlacementService);
+        cm.registerCommand("mob", new MobCommand(mobService, spawnerService, npcCommand),
+            new MobTabCompleter(mobService, spawnerService, npcTabCompleter));
+        cm.registerCommand("npc", npcCommand, npcTabCompleter);
         cm.registerCommand("mobspawnerdisplay", new MobSpawnerDisplayCommand(spawnerService, gatheringSpawnerService), new MobSpawnerDisplayTabCompleter(spawnerService));
         cm.registerCommand("dummy", new TrainingDummyCommand(trainingDummyService, trainingDummyGui), new TrainingDummyTabCompleter(trainingDummyService));
         cm.registerCommand("gathering", new GatheringCommand(gatheringService, gatheringSpawnerService), new GatheringTabCompleter(gatheringService, gatheringSpawnerService));
