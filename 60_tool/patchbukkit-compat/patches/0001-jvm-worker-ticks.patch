@@ -1,0 +1,346 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+index fb125f9..8a887a8 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+@@ -84,7 +84,6 @@ public final class HeadlessPaperServer {
+     public static Boolean enterPrimaryThread() {
+         Boolean prev = PRIMARY_THREAD_OVERRIDE.get();
+         PRIMARY_THREAD_OVERRIDE.set(Boolean.TRUE);
+-        MAIN_THREAD = Thread.currentThread();
+         return prev;
+     }
+ 
+@@ -210,19 +209,13 @@ public final class HeadlessPaperServer {
+ 
+     /** Entry point for the Rust side (JNI). Returns {@code true} on success. */
+     public static boolean boot(String rootDir) {
+-        try {
+-            boot(Path.of(rootDir));
+-            return true;
+-        } catch (Throwable t) {
+-            LOGGER.log(Level.SEVERE, "[PatchBukkit] Failed to boot headless Paper server, falling back", t);
+-            return false;
+-        }
++        return boot(rootDir, Path.of(rootDir).toAbsolutePath().resolve("plugins").toString());
+     }
+ 
+     /** Entry point for the Rust side (JNI) with explicit plugins directory. Returns {@code true} on success. */
+     public static boolean boot(String rootDir, String pluginsDir) {
+         try {
+-            boot(Path.of(rootDir), Path.of(pluginsDir));
++            boot(Path.of(rootDir), Path.of(pluginsDir), false);
+             return true;
+         } catch (Throwable t) {
+             LOGGER.log(Level.SEVERE, "[PatchBukkit] Failed to boot headless Paper server, falling back", t);
+@@ -232,6 +225,7 @@ public final class HeadlessPaperServer {
+ 
+     /** Disables all loaded plugins in reverse order via Paper's native plugin manager. */
+     public static boolean disablePlugins() {
++        SchedulerBridge.stopFallbackTicker();
+         Boolean prevThreadState = enterPrimaryThread();
+         try {
+             if (SERVER != null && SERVER.server != null) {
+@@ -290,6 +284,10 @@ public final class HeadlessPaperServer {
+     }
+ 
+     public static synchronized DedicatedServer boot(Path root, Path pluginsDir) throws Exception {
++        return boot(root, pluginsDir, true);
++    }
++
++    private static synchronized DedicatedServer boot(Path root, Path pluginsDir, boolean standalone) throws Exception {
+         if (SERVER != null) {
+             return SERVER;
+         }
+@@ -313,14 +311,14 @@ public final class HeadlessPaperServer {
+         long start = System.nanoTime();
+         realRegistries = true;
+         try {
+-            return doBoot(root, pluginsDir, start);
++            return doBoot(root, pluginsDir, start, standalone);
+         } catch (Throwable t) {
+             realRegistries = false;
+             throw t;
+         }
+     }
+ 
+-    private static DedicatedServer doBoot(Path root, Path pluginsDir, long start) throws Exception {
++    private static DedicatedServer doBoot(Path root, Path pluginsDir, long start, boolean standalone) throws Exception {
+ 
+         OptionSet options = createOptions(root, pluginsDir);
+ 
+@@ -407,7 +405,6 @@ public final class HeadlessPaperServer {
+         installInertWatchdog();
+         EventBridge.init(server);
+         CommandBridge.captureVanillaCommands(server);
+-        SchedulerBridge.startFallbackTicker();
+ 
+         Boolean prevThreadState = enterPrimaryThread();
+         SchedulerBridge.setInPluginBootstrap(true);
+@@ -436,7 +433,12 @@ public final class HeadlessPaperServer {
+         } finally {
+             SchedulerBridge.setInPluginBootstrap(false);
+             restoreThreadState(prevThreadState);
++        }
++
++        // The embedded host begins ticking once the native event bridge is ready.
++        if (standalone) {
+             SchedulerBridge.heartbeat();
++            SchedulerBridge.startFallbackTicker();
+         }
+ 
+         LOGGER.info(String.format(
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+index 84ebc25..e55a454 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+@@ -35,20 +35,20 @@ public final class SchedulerBridge {
+         fallbackTicker.scheduleAtFixedRate(SchedulerBridge::heartbeat, 50, 50, java.util.concurrent.TimeUnit.MILLISECONDS);
+     }
+ 
++    static synchronized void stopFallbackTicker() {
++        if (fallbackTicker != null) {
++            fallbackTicker.shutdown();
++            fallbackTicker = null;
++        }
++    }
++
+     /**
+      * Called when Pumpkin's native {@code ServerTickStartEvent} fires on the JVM worker thread.
+      * Shuts down the fallback ticker (used only in standalone JUnit tests) so all scheduler
+      * heartbeats run exclusively and deterministically on the worker thread.
+      */
+     public static void onServerTick() {
+-        if (fallbackTicker != null) {
+-            synchronized (SchedulerBridge.class) {
+-                if (fallbackTicker != null) {
+-                    fallbackTicker.shutdownNow();
+-                    fallbackTicker = null;
+-                }
+-            }
+-        }
++        stopFallbackTicker();
+         heartbeat();
+     }
+ 
+diff --git a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+index c9d4468..1f94606 100644
+--- a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
++++ b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+@@ -7,6 +7,8 @@ import io.papermc.paper.adventure.PaperAdventure;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.util.List;
++import java.util.concurrent.Executors;
++import java.util.concurrent.TimeUnit;
+ import net.kyori.adventure.text.Component;
+ import net.minecraft.core.registries.Registries;
+ import net.minecraft.network.RegistryFriendlyByteBuf;
+@@ -23,6 +25,7 @@ import org.bukkit.enchantments.Enchantment;
+ import org.bukkit.inventory.ItemStack;
+ import org.bukkit.inventory.meta.ItemMeta;
+ import org.bukkit.persistence.PersistentDataType;
++import org.junit.jupiter.api.AfterAll;
+ import org.junit.jupiter.api.BeforeAll;
+ import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.api.io.TempDir;
+@@ -42,6 +45,7 @@ public class HeadlessPaperServerTest {
+ 
+     static DedicatedServer server;
+     static Object bukkitServerAfterBoot;
++
+     public static final java.util.List<String> PLUGIN_LIFECYCLE_LOG =
+         new java.util.concurrent.CopyOnWriteArrayList<>();
+ 
+@@ -167,6 +171,27 @@ public class HeadlessPaperServerTest {
+         bukkitServerAfterBoot = Bukkit.getServer();
+     }
+ 
++    @AfterAll
++    static void disablePlugins() {
++        if (server != null) assertTrue(HeadlessPaperServer.disablePlugins());
++    }
++
++    @Test
++    void synchronousCallbackKeepsTheBootstrapThreadIdentity() throws Exception {
++        Thread owner = HeadlessPaperServer.getMainThread();
++        try (var executor = Executors.newSingleThreadExecutor()) {
++            executor.submit(() -> {
++                Boolean previous = HeadlessPaperServer.enterPrimaryThread();
++                try {
++                    assertTrue(HeadlessPaperServer.isMainThread(Thread.currentThread()));
++                    assertSame(owner, HeadlessPaperServer.getMainThread());
++                } finally {
++                    HeadlessPaperServer.restoreThreadState(previous);
++                }
++            }).get(5, TimeUnit.SECONDS);
++        }
++    }
++
+     @Test
+     void bootCreatesRealCraftServer() {
+         assertNotNull(server);
+diff --git a/java/patchbukkit/src/test/java/org/patchbukkit/loader/ProtocolPluginsLoadTest.java b/java/patchbukkit/src/test/java/org/patchbukkit/loader/ProtocolPluginsLoadTest.java
+index e0c3067..8cd7db5 100644
+--- a/java/patchbukkit/src/test/java/org/patchbukkit/loader/ProtocolPluginsLoadTest.java
++++ b/java/patchbukkit/src/test/java/org/patchbukkit/loader/ProtocolPluginsLoadTest.java
+@@ -2,6 +2,7 @@ package org.patchbukkit.loader;
+ 
+ import org.bukkit.Bukkit;
+ import org.bukkit.plugin.Plugin;
++import org.junit.jupiter.api.AfterAll;
+ import org.junit.jupiter.api.BeforeAll;
+ import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.api.io.TempDir;
+@@ -22,6 +23,11 @@ public class ProtocolPluginsLoadTest {
+     @TempDir
+     static Path root;
+ 
++    @AfterAll
++    static void disablePlugins() {
++        if (HeadlessPaperServer.isBooted()) assertTrue(HeadlessPaperServer.disablePlugins());
++    }
++
+     private static final String PROTOCOLLIB_URL =
+             "https://repo1.maven.org/maven2/net/dmulloy2/ProtocolLib/5.4.0/ProtocolLib-5.4.0.jar";
+     private static final String PACKETEVENTS_URL =
+diff --git a/rust/src/commands/mod.rs b/rust/src/commands/mod.rs
+index 97cbabb..2760190 100644
+--- a/rust/src/commands/mod.rs
++++ b/rust/src/commands/mod.rs
+@@ -60,11 +60,13 @@ impl SuggestionProvider for JavaSuggestionProvider {
+         let command_sender: SimpleCommandSender = sender.into();
+         let full_command = builder.input.clone();
+ 
+-        let res = if let Some(direct_res) = crate::java::jvm::worker::get_tab_complete_direct(
+-            command_sender.clone(),
+-            full_command.clone(),
+-            location,
+-        ) {
++        let res = if crate::java::jvm::worker::can_dispatch_command_reentrantly()
++            && let Some(direct_res) = crate::java::jvm::worker::get_tab_complete_direct(
++                command_sender.clone(),
++                full_command.clone(),
++                location,
++            )
++        {
+             direct_res
+         } else if let Ok(handle) = tokio::runtime::Handle::try_current() {
+             tokio::task::block_in_place(|| {
+@@ -152,10 +154,12 @@ impl CommandExecutor for JavaCommandExecutor {
+ 
+         let command_sender: SimpleCommandSender = (&context.source.output).into();
+ 
+-        if let Some(res) = crate::java::jvm::worker::trigger_command_direct(
+-            full_command.clone(),
+-            command_sender.clone(),
+-        ) {
++        if crate::java::jvm::worker::can_dispatch_command_reentrantly()
++            && let Some(res) = crate::java::jvm::worker::trigger_command_direct(
++                full_command.clone(),
++                command_sender.clone(),
++            )
++        {
+             if let Err(e) = res {
+                 tracing::error!("Failed to execute Java command directly: {e}");
+                 return Ok(0);
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index c6fb6cf..0b338ff 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -4398,7 +4398,7 @@ pub static JVM_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
+ 
+ pub struct PatchBukkitEventHandler<E: PatchBukkitEvent> {
+     plugin_name: String,
+-    _command_tx: mpsc::Sender<JvmCommand>,
++    command_tx: mpsc::Sender<JvmCommand>,
+     _phantom: PhantomData<E>,
+ }
+ 
+@@ -4407,10 +4407,33 @@ impl<E: PatchBukkitEvent> PatchBukkitEventHandler<E> {
+     pub const fn new(plugin_name: String, command_tx: mpsc::Sender<JvmCommand>) -> Self {
+         Self {
+             plugin_name,
+-            _command_tx: command_tx,
++            command_tx,
+             _phantom: PhantomData,
+         }
+     }
++
++    async fn dispatch(&self, payload: JvmEventPayload) -> Option<FireEventResponse> {
++        use crate::java::jvm::worker::{fire_event_direct, is_jvm_worker_thread};
++
++        // Scheduler heartbeats must run on the same Java Thread that loaded the plugins.
++        // A lock around a callback on a Tokio worker cannot provide Bukkit thread affinity.
++        if matches!(
++            &payload.event.data,
++            Some(Data::ServerTickStart(_) | Data::ServerTickEnd(_))
++        ) && !is_jvm_worker_thread() {
++            let (respond_to, response) = tokio::sync::oneshot::channel();
++            self.command_tx
++                .send(JvmCommand::FireEvent {
++                    payload,
++                    plugin: self.plugin_name.clone(),
++                    respond_to: Some(respond_to),
++                })
++                .await
++                .ok()?;
++            return response.await.ok();
++        }
++        fire_event_direct(payload, self.plugin_name.clone())
++    }
+ }
+ 
+ impl<E> EventHandler<E> for PatchBukkitEventHandler<E>
+@@ -4431,8 +4454,9 @@ where
+             crate::java::native_callbacks::utils::cache_player(player.clone());
+         }
+ 
+-        let _ = crate::java::jvm::worker::fire_event_direct(payload, self.plugin_name.clone());
+-        Box::pin(async {})
++        Box::pin(async move {
++            let _ = self.dispatch(payload).await;
++        })
+     }
+ 
+     fn handle_blocking<'a>(
+@@ -4460,14 +4484,13 @@ where
+             crate::java::native_callbacks::utils::cache_player(player.clone());
+         }
+ 
+-        if let Some(response) =
+-            crate::java::jvm::worker::fire_event_direct(payload, self.plugin_name.clone())
+-        {
+-            event.set_cancelled(response.cancelled);
+-            if let Some(event_data) = response.data.and_then(|d| d.data) {
+-                let _ = event.apply_modifications(server, event_data);
++        Box::pin(async move {
++            if let Some(response) = self.dispatch(payload).await {
++                event.set_cancelled(response.cancelled);
++                if let Some(event_data) = response.data.and_then(|d| d.data) {
++                    let _ = event.apply_modifications(server, event_data);
++                }
+             }
+-        }
+-        Box::pin(async {})
++        })
+     }
+ }
+diff --git a/rust/src/java/jvm/worker.rs b/rust/src/java/jvm/worker.rs
+index cd87817..86c83d3 100644
+--- a/rust/src/java/jvm/worker.rs
++++ b/rust/src/java/jvm/worker.rs
+@@ -152,7 +152,13 @@ pub fn ensure_thread_attached(jvm: &JavaVM) {
+ 
+ #[must_use]
+ pub fn is_jvm_worker_thread() -> bool {
+-    IS_JVM_WORKER_THREAD.with(Cell::get) || PRIMARY_LOCK.is_locked_by_current_thread()
++    IS_JVM_WORKER_THREAD.with(Cell::get)
++}
++
++/// A command sent from an existing synchronous Java callback cannot wait on its own lock.
++#[must_use]
++pub fn can_dispatch_command_reentrantly() -> bool {
++    is_jvm_worker_thread() || PRIMARY_LOCK.is_locked_by_current_thread()
+ }
+ 
+ /// Like [`dispatch_packet_direct`] but returns the Java upcall result (`None` if not dispatched).

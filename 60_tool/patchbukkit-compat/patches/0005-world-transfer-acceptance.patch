@@ -1,0 +1,90 @@
+diff --git a/tests/world-identity/README.md b/tests/world-identity/README.md
+index 61bcd5b..6d6ec9e 100644
+--- a/tests/world-identity/README.md
++++ b/tests/world-identity/README.md
+@@ -9,4 +9,5 @@ Pumpkin 0.2.2+26.3-26.60、PatchBukkit 0.2.2 の修正済み DLL と、Paper 26.
+ 5. 同じコピーで再起動し `WORLD_RESULT PASS` を確認する。プローブは前回の UUID とブロックを変更前に再照合し、ランダムな未登録 UUID への書込みが拒否され、通常世界にも影響がないことを検査する。
+ 6. Rust の `world_identity::tests` は無効な uid.dat、競合する UUID、同名末尾の別パス、終了したネイティブワールドのマッピング破棄・再登録を検査する。`cargo test --release world_identity::tests` で実行する。
+ 
+-通常クライアントで転送も調べる場合、追加で `-Dqa.world.client=true` を設定する。`WORLD_CLIENT_WAITING` を待ち、隔離した26.3クライアント `ArchitectQA` から `/worldqatransfer go left` を実行する。転送パケットの座標 (2.5,251.0,2.5) と `/worldqatransfer check left` の結果を確認する。続いて `go right` で (3.5,251.0,2.5) へ移動し、`check right` でネイティブ側のUUIDと座標が一致することを確認する。
++通常クライアントで転送も調べる場合、追加で `-Dqa.world.client=true` を設定する。`WORLD_CLIENT_WAITING` を待ち、隔離した26.3クライアント `ArchitectQA` からまず `/worldqatransfer cancel left` を実行し、`WORLD_CLIENT_CANCEL true` を確認する。続いて `/worldqatransfer go left` を実行する。転送パケットの座標 (2.5,251.0,2.5) と `/worldqatransfer check left` の結果を確認する。続いて `go right` で (3.5,251.0,2.5) へ移動し、`check right` でネイティブ側のUUIDと座標が一致することを確認する。
++クライアントの終了時は `WORLD_CLIENT_COMPLETE` と切断ログを確認し、その後でコンソールから `stop` を実行する。
+diff --git a/tests/world-identity/WorldIdentityProbe.java b/tests/world-identity/WorldIdentityProbe.java
+index 9f6b8e1..52ebf67 100644
+--- a/tests/world-identity/WorldIdentityProbe.java
++++ b/tests/world-identity/WorldIdentityProbe.java
+@@ -10,17 +10,19 @@ import org.bukkit.plugin.java.JavaPlugin;
+ import org.patchbukkit.bridge.NativeFastPathFfi;
+ 
+ /** Run only on the isolated fixture described in README.md. */
+-public final class WorldIdentityProbe extends JavaPlugin {
++public final class WorldIdentityProbe extends JavaPlugin implements org.bukkit.event.Listener {
+     private static final String LEFT = "qa-worlds/left/shared";
+     private static final String RIGHT = "qa-worlds/right/shared";
+     private boolean checkPersistentIds;
+     private boolean ready;
++    private boolean cancelNext;
+ 
+     private static void require(boolean ok, String message) {
+         if (!ok) throw new IllegalStateException(message);
+     }
+ 
+     @Override public void onEnable() {
++        Bukkit.getPluginManager().registerEvents(this, this);
+         checkPersistentIds = Boolean.getBoolean("qa.world.persist");
+         Bukkit.getScheduler().runTaskLater(this, () -> {
+             try { verify(); ready=true; getLogger().info(Boolean.getBoolean("qa.world.client") ? "WORLD_CLIENT_WAITING" : "WORLD_RESULT PASS"); }
+@@ -28,6 +30,14 @@ public final class WorldIdentityProbe extends JavaPlugin {
+         }, 50L);
+     }
+ 
++    @org.bukkit.event.EventHandler
++    public void cancelSelectedTeleport(org.bukkit.event.player.PlayerTeleportEvent event) {
++        if (cancelNext && event.getPlayer().getName().equals("ArchitectQA")) {
++            cancelNext=false;
++            event.setCancelled(true);
++        }
++    }
++
+     @Override public boolean onCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
+         if (!ready || !Boolean.getBoolean("qa.world.client") || !(sender instanceof org.bukkit.entity.Player player)
+                 || !player.getName().equals("ArchitectQA") || args.length != 2) return false;
+@@ -35,6 +45,18 @@ public final class WorldIdentityProbe extends JavaPlugin {
+         if (!which.equals("left") && !which.equals("right")) return false;
+         World destination = Bukkit.getWorld(which.equals("left") ? LEFT : RIGHT);
+         double x = which.equals("left") ? 2.5 : 3.5;
++        if (args[0].equals("cancel")) {
++            var id=patchbukkit.common.UUID.newBuilder().setValue(player.getUniqueId().toString()).build();
++            var original=patchbukkit.bridge.NativeBridgeFfi.getLocation(id);
++            cancelNext=true;
++            boolean accepted=player.teleport(new org.bukkit.Location(destination,x,251,2.5));
++            var after=patchbukkit.bridge.NativeBridgeFfi.getLocation(id);
++            boolean passed=!cancelNext && !accepted && original.getWorld().equals(after.getWorld());
++            cancelNext=false;
++            getLogger().info("WORLD_CLIENT_CANCEL "+passed);
++            if (!passed) getLogger().severe("WORLD_RESULT FAIL cancellation");
++            return true;
++        }
+         if (args[0].equals("go")) {
+             destination.getBlockAt((int)x, 250, 2).setType(Material.GOLD_BLOCK, false);
+             org.bukkit.Location location = new org.bukkit.Location(destination, x, 251.0, 2.5);
+@@ -42,10 +64,6 @@ public final class WorldIdentityProbe extends JavaPlugin {
+                 patchbukkit.common.UUID.newBuilder().setValue(player.getUniqueId().toString()).build());
+             getLogger().info("WORLD_CLIENT_BEFORE id="+player.getUniqueId()+" world="+player.getWorld().getUID()+" native="+beforeTeleport);
+             boolean accepted = player.teleport(location);
+-            if (!accepted && Boolean.getBoolean("qa.world.diagnoseTeleport")) {
+-                boolean direct = NativeFastPathFfi.teleportEntity(player.getUniqueId(), destination.getUID(), x,251,2.5,0f,0f);
+-                getLogger().info("WORLD_CLIENT_NATIVE_DIAGNOSTIC "+which+" accepted="+direct);
+-            }
+             getLogger().info("WORLD_CLIENT_REQUEST " + which + " accepted=" + accepted + " world=" + destination.getUID());
+             return true;
+         }
+@@ -56,7 +74,7 @@ public final class WorldIdentityProbe extends JavaPlugin {
+                 && destination.getUID().toString().equals(actual.getWorld().getUuid().getValue())
+                 && Math.abs(actual.getPosition().getX()-x)<0.1 && Math.abs(actual.getPosition().getZ()-2.5)<0.1;
+             getLogger().info("WORLD_CLIENT_CHECK " + which + " " + matched + " native=" + (actual == null ? "absent" : actual));
+-            if (matched && which.equals("right")) getLogger().info("WORLD_RESULT PASS");
++            if (matched && which.equals("right")) getLogger().info("WORLD_CLIENT_COMPLETE");
+             return true;
+         }
+         return false;

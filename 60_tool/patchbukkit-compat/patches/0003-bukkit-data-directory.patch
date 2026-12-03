@@ -1,0 +1,118 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+index 8a887a8776b03c65e5ca4dee29a4553d97de5fd9..3598abd59a27541e147206ab480968b9ec6e435a 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+@@ -5,11 +5,11 @@ import io.papermc.paper.datapack.DynamicBuiltinPacks;
+ import io.papermc.paper.plugin.PluginInitializerManager;
+ import io.papermc.paper.world.migration.WorldFolderMigration;
+ import java.io.File;
++import java.io.IOException;
+ import java.lang.reflect.Field;
+ import java.net.Proxy;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+-import java.util.Arrays;
+ import java.util.IdentityHashMap;
+ import java.util.List;
+ import java.util.Optional;
+@@ -326,6 +326,7 @@ public final class HeadlessPaperServer {
+         org.bukkit.craftbukkit.Main.useJline = false;
+         SharedConstants.tryDetectVersion();
+         PluginInitializerManager.load(options);
++        checkPluginDataDirectories(root.resolve("plugins"), pluginsDir);
+         Bootstrap.bootStrap();
+         Bootstrap.validate();
+ 
+@@ -502,11 +503,12 @@ public final class HeadlessPaperServer {
+     }
+ 
+     static OptionSet createOptions(Path root, Path pluginsDir) {
++        Path dataDir = root.resolve("plugins");
+         OptionParser parser = new OptionParser();
+         parser.acceptsAll(List.of("c", "config")).withRequiredArg().ofType(File.class)
+             .defaultsTo(root.resolve("server.properties").toFile());
+         parser.acceptsAll(List.of("P", "plugins")).withRequiredArg().ofType(File.class)
+-            .defaultsTo(pluginsDir.toFile());
++            .defaultsTo(dataDir.toFile());
+         parser.acceptsAll(List.of("h", "host", "server-ip")).withRequiredArg().ofType(String.class);
+         parser.acceptsAll(List.of("W", "world-dir", "universe", "world-container")).withRequiredArg().ofType(File.class)
+             .defaultsTo(root.resolve("worlds").toFile());
+@@ -544,6 +546,34 @@ public final class HeadlessPaperServer {
+             .defaultsTo(new File[0]);
+         parser.accepts("server-name").withRequiredArg().ofType(String.class).defaultsTo("Pumpkin");
+ 
+-        return parser.parse(Arrays.asList("--nogui", "--noconsole").toArray(new String[0]));
++        if (dataDir.toAbsolutePath().normalize().equals(pluginsDir.toAbsolutePath().normalize())) {
++            return parser.parse("--nogui", "--noconsole");
++        }
++        return parser.parse("--nogui", "--noconsole", "--add-plugin-dir", pluginsDir.toString());
++    }
++
++    private static void checkPluginDataDirectories(Path dataDir, Path jarDir) throws IOException {
++        if (dataDir.toAbsolutePath().normalize().equals(jarDir.toAbsolutePath().normalize())) return;
++        var providers = io.papermc.paper.plugin.entrypoint.LaunchEntryPointHandler.INSTANCE
++            .get(io.papermc.paper.plugin.entrypoint.Entrypoint.PLUGIN).getRegisteredProviders();
++        for (var provider : providers) {
++            String name = provider.getMeta().getName();
++            Path previous = jarDir.resolve(name);
++            if (!hasPluginData(previous)) continue;
++            Path current = dataDir.resolve(name);
++            if (!hasPluginData(current)) {
++                throw new IOException("Existing plugin data in " + previous + " must be migrated to " + current + " before starting");
++            }
++            if (!Files.isSameFile(previous, current)) {
++                LOGGER.warning("[PatchBukkit] Using plugin data in " + current + "; data also exists in " + previous);
++            }
++        }
++    }
++
++    private static boolean hasPluginData(Path directory) throws IOException {
++        if (!Files.isDirectory(directory)) return false;
++        try (var entries = Files.newDirectoryStream(directory)) {
++            return entries.iterator().hasNext();
++        }
+     }
+ }
+diff --git a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+index 1f9460698b663580bbcb75902a5d88fae6e40f12..3ff9d382beff30be0c8c3f52002b5d54ae618cac 100644
+--- a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
++++ b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+@@ -111,8 +111,10 @@ public class HeadlessPaperServerTest {
+ 
+     @BeforeAll
+     static void boot() throws Exception {
+-        Path pluginsDir = root.resolve("plugins");
++        Path pluginsDir = root.resolve("external-jars");
+         Files.createDirectories(pluginsDir);
++        Path existingData = Files.createDirectories(root.resolve("plugins/ZzCore"));
++        Files.writeString(existingData.resolve("existing.txt"), "keep");
+ 
+         // Intentionally name the JARs in reverse alphabetical order relative to their dependency graph:
+         // AaLeaf -> depends on MmMiddle & ZzCore (POSTWORLD)
+@@ -167,7 +169,7 @@ public class HeadlessPaperServerTest {
+             "testplugins.ZzCorePlugin"
+         );
+ 
+-        server = HeadlessPaperServer.boot(root);
++        server = HeadlessPaperServer.boot(root, pluginsDir);
+         bukkitServerAfterBoot = Bukkit.getServer();
+     }
+ 
+@@ -192,6 +194,17 @@ public class HeadlessPaperServerTest {
+         }
+     }
+ 
++    @Test
++    void externalPluginJarsUseTheExistingPaperPluginDataFolder() throws Exception {
++        var core = Bukkit.getPluginManager().getPlugin("ZzCore");
++        assertNotNull(core);
++        assertTrue(core.isEnabled());
++        assertEquals(root.resolve("plugins/ZzCore"), core.getDataFolder().toPath());
++        assertEquals("keep", Files.readString(core.getDataFolder().toPath().resolve("existing.txt")));
++        assertFalse(Files.exists(root.resolve("external-jars/ZzCore")));
++        assertTrue(HeadlessPaperServer.createOptions(root).valuesOf("add-plugin-dir").isEmpty());
++    }
++
+     @Test
+     void bootCreatesRealCraftServer() {
+         assertNotNull(server);

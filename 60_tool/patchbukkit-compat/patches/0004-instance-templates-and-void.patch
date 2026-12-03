@@ -1,0 +1,350 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java
+index e798a89..0bb2c18 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PumpkinDedicatedServer.java
+@@ -122,6 +122,19 @@ public final class PumpkinDedicatedServer {
+      * Creates the "shadow" overworld: a real {@link ServerLevel} with a void generator that
+      * is never ticked, so it never loads or generates chunks.
+      */
++    private static boolean requestsEmptyTerrain(WorldCreator creator) {
++        var generator = creator.generator();
++        if (generator == null || generator.shouldGenerateNoise() || generator.shouldGenerateSurface()
++                || generator.shouldGenerateCaves() || generator.shouldGenerateDecorations()
++                || generator.shouldGenerateMobs() || generator.shouldGenerateStructures()) return false;
++        // A Java generator may disable vanilla and still supply its own blocks or populators.
++        for (var method : generator.getClass().getMethods()) {
++            if (method.getDeclaringClass() != org.bukkit.generator.ChunkGenerator.class &&
++                (method.getName().startsWith("generate") || method.getName().equals("getDefaultPopulators"))) return false;
++        }
++        return true;
++    }
++
+     public static World createWorld(CraftServer craft, WorldCreator creator) {
+         java.util.Objects.requireNonNull(creator, "WorldCreator");
+         World byName = craft.getWorld(creator.name());
+@@ -137,7 +150,7 @@ public final class PumpkinDedicatedServer {
+             default -> throw new IllegalArgumentException("Unsupported world environment: " + creator.environment());
+         };
+         var created = NativeBridgeFfi.createWorld(CreateWorldRequest.newBuilder().setName(creator.name())
+-            .setDimension(dimension).setSeed(creator.seed()).build());
++            .setDimension(dimension).setSeed(creator.seed()).setEmptyGeneration(requestsEmptyTerrain(creator)).build());
+         if (created == null || !created.getSuccess() || !created.hasWorldUuid())
+             throw new IllegalStateException("Pumpkin could not open world " + creator.name());
+         UUID uid = UUID.fromString(created.getWorldUuid().getValue());
+diff --git a/proto/patchbukkit/server.proto b/proto/patchbukkit/server.proto
+index 2ea5e71..2603679 100644
+--- a/proto/patchbukkit/server.proto
++++ b/proto/patchbukkit/server.proto
+@@ -143,6 +143,8 @@ message CreateWorldRequest {
+   string name = 1;
+   string dimension = 2; // "minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"
+   int64 seed = 3;
++  // An empty Bukkit generator with all vanilla generation stages disabled.
++  bool empty_generation = 4;
+ }
+ 
+ message CreateWorldResponse {
+diff --git a/rust/src/java/native_callbacks/mod.rs b/rust/src/java/native_callbacks/mod.rs
+index 189dfd7..cdd0713 100644
+--- a/rust/src/java/native_callbacks/mod.rs
++++ b/rust/src/java/native_callbacks/mod.rs
+@@ -30,6 +30,7 @@ pub use sound::*;
+ pub mod utils;
+ pub(crate) mod world_identity;
+ pub(crate) mod world_writes;
++mod world_storage;
+ 
+ pub mod log;
+ pub use log::*;
+diff --git a/rust/src/java/native_callbacks/server.rs b/rust/src/java/native_callbacks/server.rs
+index a5c7ddb..1c9c58a 100644
+--- a/rust/src/java/native_callbacks/server.rs
++++ b/rust/src/java/native_callbacks/server.rs
+@@ -449,11 +449,22 @@ pub fn ffi_native_bridge_create_world_impl(
+         _ => pumpkin_data::dimension::Dimension::OVERWORLD,
+     };
+ 
++    let bukkit_container = crate::directories::get_base_directory(&ctx.plugin_context).ok()?.join("paper-runtime").join("worlds");
++    let logical_name = name.clone();
+     let relative = super::world_identity::relative_name(&name).map_err(|e| tracing::warn!("{e}")).ok()?;
+     let (tx, rx) = tokio::sync::oneshot::channel();
+     ctx.runtime.spawn(async move {
+         let _create = super::world_identity::WORLD_LIFECYCLE.lock().await;
+-        let directory = server.basic_config.get_world_path().join(&relative);
++        let native_root = server.basic_config.get_world_path();
++        let directory = match super::world_storage::storage(&native_root, &bukkit_container,
++                native_root.file_name().and_then(|s| s.to_str()).unwrap_or("world"), &relative,
++                &request.dimension, request.empty_generation, request.seed) {
++            Ok(directory) => directory,
++            Err(error) => {
++                tracing::error!("Cannot prepare Bukkit world {}: {error:#}", relative.display());
++                let _ = tx.send(Err(())); return;
++            }
++        };
+         let loaded = server.worlds.load().iter().find(|world|
+             world.dimension == dim && world.level.level_folder.root_folder == directory
+         ).cloned();
+@@ -464,9 +475,11 @@ pub fn ffi_native_bridge_create_world_impl(
+                 return;
+             }
+             // A qualified path cannot match an unrelated world's leaf in Pumpkin's create_world.
+-            server.create_world(format!("./{}", relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")), dim)
++            let storage_name = if directory.is_absolute() { directory.to_string_lossy().into_owned() }
++                else { format!("./{}", relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")) };
++            server.create_world(storage_name, dim)
+         };
+-        let result = super::world_identity::register(&server, &world)
++        let result = super::world_identity::register(&server, &world, Some(&logical_name))
+             .map_err(|e| tracing::error!("Cannot register Bukkit world {}: {e:#}", directory.display()));
+         let _ = tx.send(result);
+     });
+diff --git a/rust/src/java/native_callbacks/world.rs b/rust/src/java/native_callbacks/world.rs
+index 1de2dec..cf2609d 100644
+--- a/rust/src/java/native_callbacks/world.rs
++++ b/rust/src/java/native_callbacks/world.rs
+@@ -195,7 +195,7 @@ pub fn ffi_native_bridge_get_worlds_impl(_request: EmptyRequest) -> Option<GetWo
+     let worlds = ctx.plugin_context.server.worlds.load();
+     let mut world_uuids = Vec::with_capacity(worlds.len());
+     for world in worlds.iter() {
+-        match super::world_identity::register(&ctx.plugin_context.server, world) {
++        match super::world_identity::register(&ctx.plugin_context.server, world, None) {
+             Ok(id) => world_uuids.push(ProtoUuid { value: id.to_string() }),
+             Err(error) => tracing::error!("Cannot register Bukkit world {}: {error:#}", world.uuid),
+         }
+diff --git a/rust/src/java/native_callbacks/world_identity.rs b/rust/src/java/native_callbacks/world_identity.rs
+index 9293aed..c96c12e 100644
+--- a/rust/src/java/native_callbacks/world_identity.rs
++++ b/rust/src/java/native_callbacks/world_identity.rs
+@@ -13,6 +13,7 @@ use uuid::Uuid;
+ struct Ids {
+     to_native: HashMap<Uuid, Uuid>,
+     to_bukkit: HashMap<Uuid, Uuid>,
++    names: HashMap<Uuid, String>,
+ }
+ 
+ static IDS: LazyLock<RwLock<Ids>> = LazyLock::new(|| RwLock::new(Ids::default()));
+@@ -38,6 +39,9 @@ pub(super) fn relative_name(name: &str) -> Result<PathBuf> {
+ }
+ 
+ pub(super) fn name(server: &Server, world: &World) -> Result<String> {
++    if let Some(logical_name) = IDS.read().unwrap_or_else(std::sync::PoisonError::into_inner).names.get(&world.uuid) {
++        return Ok(logical_name.clone());
++    }
+     let base = server.basic_config.get_world_path();
+     let parts = world.level.level_folder.root_folder.strip_prefix(&base)
+         .context("World storage is outside the configured world root")?;
+@@ -91,9 +95,12 @@ pub(super) fn validate_new_directory(server: &Server, directory: &Path) -> Resul
+     Ok(())
+ }
+ 
+-pub(super) fn register(server: &Server, world: &World) -> Result<Uuid> {
++pub(super) fn register(server: &Server, world: &World, name: Option<&str>) -> Result<Uuid> {
+     let mut ids = IDS.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+-    if let Some(id) = ids.to_bukkit.get(&world.uuid) { return Ok(*id); }
++    if let Some(id) = ids.to_bukkit.get(&world.uuid).copied() {
++        if let Some(name) = name { ids.names.entry(world.uuid).or_insert_with(|| name.to_owned()); }
++        return Ok(id);
++    }
+     let folder = &world.level.level_folder;
+     let main = server.basic_config.get_world_path();
+     let uid_directory = if folder.root_folder == main && world.dimension.minecraft_name != "minecraft:overworld" {
+@@ -101,6 +108,7 @@ pub(super) fn register(server: &Server, world: &World) -> Result<Uuid> {
+     } else { &folder.root_folder };
+     let id = persistent_id(&uid_directory.join("uid.dat"), world.uuid)?;
+     ids.bind(world.uuid, id, |candidate| server.worlds.load().iter().any(|world| world.uuid == candidate))?;
++    if let Some(name) = name { ids.names.insert(world.uuid, name.to_owned()); }
+     Ok(id)
+ }
+ 
+@@ -119,6 +127,7 @@ impl Ids {
+     }
+ 
+     fn forget(&mut self, native: Uuid) {
++        self.names.remove(&native);
+         if let Some(public) = self.to_bukkit.remove(&native)
+             && self.to_native.get(&public) == Some(&native) { self.to_native.remove(&public); }
+     }
+diff --git a/rust/src/java/native_callbacks/world_storage.rs b/rust/src/java/native_callbacks/world_storage.rs
+new file mode 100644
+index 0000000..b240102
+--- /dev/null
++++ b/rust/src/java/native_callbacks/world_storage.rs
+@@ -0,0 +1,55 @@
++use std::{fs, path::{Path, PathBuf}};
++
++use anyhow::{Context, Result, ensure};
++use pumpkin_util::world_seed::Seed;
++use pumpkin_world::world_info::{LevelData, WorldInfoWriter, anvil::AnvilLevelInfo, data_files::read_world_gen_settings, GeneratorSettings};
++
++/// A prebuilt native save remains authoritative. For a newly copied Bukkit world the
++/// native storage owner uses the plugin's prepared directory, so its existing deletion
++/// and recovery lifecycle still applies. Paper stores its virtual dimension elsewhere.
++pub(super) fn storage(
++    native_root: &Path,
++    bukkit_container: &Path,
++    shadow_name: &str,
++    relative: &Path,
++    dimension: &str,
++    empty_generation: bool,
++    seed: i64,
++) -> Result<PathBuf> {
++    let native = native_root.join(relative);
++    if native.join("level.dat").is_file() || native.join("dimensions").is_dir() || native.join("region").is_dir() {
++        return Ok(native);
++    }
++    let prepared = bukkit_container.join(relative);
++    if !empty_generation && !prepared.join("level.dat").is_file() { return Ok(native); }
++    let container = bukkit_container.canonicalize()?;
++    let shadow = container.join(shadow_name);
++    let canonical = if prepared.exists() {
++        prepared.canonicalize()?
++    } else {
++        let ancestor = prepared.ancestors().find(|p| p.exists()).context("Missing Bukkit world container")?;
++        let existing = ancestor.canonicalize()?;
++        ensure!(existing.starts_with(&container) && !existing.starts_with(&shadow), "Bukkit world escapes its container");
++        existing.join(prepared.strip_prefix(ancestor)?)
++    };
++    ensure!(canonical.starts_with(&container) && canonical != container && !canonical.starts_with(&shadow),
++        "Prepared Bukkit world overlaps the Paper shadow save or leaves its world container: {}", canonical.display());
++    if !canonical.join("level.dat").is_file() && empty_generation {
++        ensure!(!canonical.exists() || fs::read_dir(&canonical)?.next().is_none(),
++            "Bukkit supplied a non-empty world without level.dat: {}", canonical.display());
++        let mut data = LevelData::default(Seed(seed as u64));
++        data.level_name = relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
++        let generator = &mut data.world_gen_settings.dimensions.get_mut(dimension)
++            .context("Unknown native dimension for empty world")?.generator;
++        generator.generator_type = "minecraft:flat".to_owned();
++        generator.biome_source = None;
++        generator.settings = Some(GeneratorSettings::Compound(serde_json::json!({
++            "biome": "minecraft:plains", "layers": [], "features": false, "lakes": false, "structure_overrides": []
++        })));
++        AnvilLevelInfo.write_world_info(&data, &canonical)?;
++        let settings = read_world_gen_settings(&canonical).context("Empty-world generator settings were not persisted")?;
++        ensure!(settings.dimensions.get(dimension).is_some_and(|d| d.generator.generator_type == "minecraft:flat"),
++            "Failed to configure empty native world");
++    }
++    Ok(canonical)
++}
+diff --git a/tests/world-instances/PreparedWorldProbe.java b/tests/world-instances/PreparedWorldProbe.java
+new file mode 100644
+index 0000000..b3eb9d3
+--- /dev/null
++++ b/tests/world-instances/PreparedWorldProbe.java
+@@ -0,0 +1,96 @@
++import java.io.IOException;
++import java.nio.file.*;
++import java.util.Comparator;
++import java.util.UUID;
++import org.bukkit.Bukkit;
++import org.bukkit.Material;
++import org.bukkit.World;
++import org.bukkit.WorldCreator;
++import org.bukkit.generator.ChunkGenerator;
++import org.bukkit.plugin.java.JavaPlugin;
++
++/** Exercises plugin-owned, ephemeral RPG worlds in a dedicated 26.3 fixture. */
++public final class PreparedWorldProbe extends JavaPlugin {
++    private static final class EmptyTerrain extends ChunkGenerator {
++        @Override public boolean shouldGenerateNoise() { return false; }
++        @Override public boolean shouldGenerateSurface() { return false; }
++        @Override public boolean shouldGenerateCaves() { return false; }
++        @Override public boolean shouldGenerateDecorations() { return false; }
++        @Override public boolean shouldGenerateMobs() { return false; }
++        @Override public boolean shouldGenerateStructures() { return false; }
++    }
++    private static void require(boolean condition, String message) {
++        if (!condition) throw new IllegalStateException(message);
++    }
++    @Override public void onEnable() {
++        Bukkit.getScheduler().runTaskLater(this, () -> {
++            try { verify(); getLogger().info("INSTANCE_RESULT PASS"); }
++            catch (Throwable failure) { getLogger().log(java.util.logging.Level.SEVERE, "INSTANCE_RESULT FAIL", failure); }
++        }, 35L);
++    }
++
++    private static void copyTemplate(Path from, Path to) throws IOException {
++        for (String rel : new String[]{"level.dat","data/minecraft/world_gen_settings.dat","dimensions/minecraft/overworld/region/r.0.0.mca"}) {
++            Path destination=to.resolve(rel);
++            Files.createDirectories(destination.getParent());
++            Files.copy(from.resolve(rel),destination);
++        }
++    }
++
++    private static void removeOwnInstance(Path root, Path folder) throws IOException {
++        require(folder.getParent().equals(root) && folder.getFileName().toString().startsWith("qa-")
++                && folder.toRealPath().startsWith(root.toRealPath()), "invalid fixture cleanup target");
++        try (var files = Files.walk(folder)) {
++            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
++        }
++    }
++
++    private void verify() throws Exception {
++        require(Boolean.getBoolean("qa.world.isolated"), "fixture flag required");
++        Path source=Path.of("world","qa-worlds","left","shared").toRealPath();
++        Path container=Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
++        Path root=container.resolve("plugins/PreparedWorldProbe/_world_instances");
++        Files.createDirectories(root);
++        String token="qa-"+UUID.randomUUID();
++        Path prepared=root.resolve(token+"-template"), duplicate=root.resolve(token+"-duplicate"), empty=root.resolve(token+"-empty");
++        String name=container.relativize(prepared).toString().replace('\\','/');
++        String duplicateName=container.relativize(duplicate).toString().replace('\\','/');
++        String emptyName=container.relativize(empty).toString().replace('\\','/');
++        copyTemplate(source,prepared);
++        World world=Bukkit.createWorld(new WorldCreator(name));
++        require(world!=null && world.loadChunk(0,0,false) && world.getBlockAt(0,140,0).getType()==Material.BLACK_CONCRETE,
++                "prepared RPG terrain did not load");
++        require(Files.isRegularFile(prepared.resolve("uid.dat")) && !Files.exists(Path.of("world").resolve(name)), "more than one native save");
++        copyTemplate(source,duplicate);
++        Files.copy(prepared.resolve("uid.dat"),duplicate.resolve("uid.dat"));
++        boolean rejected=false;
++        try { rejected=Bukkit.createWorld(new WorldCreator(duplicateName))==null; }
++        catch (RuntimeException expected) { rejected=true; }
++        require(rejected && Bukkit.getWorld(duplicateName)==null, "duplicate uid.dat accepted");
++        removeOwnInstance(root,duplicate);
++        world.getBlockAt(2,250,2).setType(Material.DIAMOND_BLOCK,false);
++        UUID persistent=world.getUID();
++        require(Bukkit.unloadWorld(world,true),"template unload failed");
++        world=Bukkit.createWorld(new WorldCreator(name));
++        require(world!=null && persistent.equals(world.getUID()) && world.getBlockAt(2,250,2).getType()==Material.DIAMOND_BLOCK,
++                "prepared world did not reopen with its edits");
++        require(Bukkit.unloadWorld(world,true),"second template unload failed");
++        removeOwnInstance(root,prepared);
++
++        World voidWorld=Bukkit.createWorld(new WorldCreator(emptyName).generator(new EmptyTerrain()).generateStructures(false));
++        require(voidWorld!=null && Files.isRegularFile(empty.resolve("level.dat")) && !Files.exists(Path.of("world").resolve(emptyName)), "void instance storage mismatch");
++        for (int x : new int[]{1,33,-19}) for (int y : new int[]{-64,-63,0,40,70,150,300}) {
++            Material material=voidWorld.getBlockAt(x,y,3).getType();
++            require(material.isAir(), "unexpected generated terrain at "+x+","+y+",3: "+material);
++        }
++        voidWorld.getBlockAt(1,70,3).setType(Material.IRON_BLOCK,false);
++        UUID emptyId=voidWorld.getUID();
++        require(Bukkit.unloadWorld(voidWorld,true),"void unload failed");
++        voidWorld=Bukkit.createWorld(new WorldCreator(emptyName));
++        require(voidWorld!=null && voidWorld.getUID().equals(emptyId) && voidWorld.getBlockAt(1,70,3).getType()==Material.IRON_BLOCK,
++                "post-generation build was not saved");
++        require(Bukkit.unloadWorld(voidWorld,true),"void reload cleanup failed");
++        removeOwnInstance(root,empty);
++        getLogger().info("INSTANCE_WORLDS template="+persistent+" void="+emptyId+" removed=true");
++    }
++}
+diff --git a/tests/world-instances/README.md b/tests/world-instances/README.md
+new file mode 100644
+index 0000000..321833d
+--- /dev/null
++++ b/tests/world-instances/README.md
+@@ -0,0 +1,5 @@
++# 動的ワールドの隔離検証
++
++ワールド識別のフィクスチャと同じ26.3環境で、`world/qa-worlds/left/shared` に (0,140,0) が黒色のコンクリートの変換済みAnvilワールドを配置する。`PreparedWorldProbe.java` を公式Paper 26.3 APIに対してJDK 25でコンパイルし、同梱の `plugin.yml` とまとめた `PreparedWorldProbe.jar` だけを `patchbukkit-plugins` に置く。`-Dqa.world.isolated=true`、ループバックのみの空きポート、プロキシ・Bedrock・LAN・管理・query無効の設定を起動前に照合する。
++
++プローブはBukkitのworldContainer内にインスタンスを準備し、テンプレート由来の地形と変更の保存、同じuid.datを持つ別ワールドの拒否、空生成チャンクの地下から上空までの状態、生成後に置いたブロックの保存を確認する。各ワールドをアンロードして元フォルダーを削除し、`INSTANCE_RESULT PASS` を確認したら `stop` で終了する。
+diff --git a/tests/world-instances/plugin.yml b/tests/world-instances/plugin.yml
+new file mode 100644
+index 0000000..9f6360e
+--- /dev/null
++++ b/tests/world-instances/plugin.yml
+@@ -0,0 +1,4 @@
++name: PreparedWorldProbe
++version: 1.0.0
++main: PreparedWorldProbe
++api-version: '26.3'
