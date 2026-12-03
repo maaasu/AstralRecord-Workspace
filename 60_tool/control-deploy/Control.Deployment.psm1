@@ -182,4 +182,106 @@ function Assert-ControlRunnerStoppedSnapshot($Snapshot) {
     }
 }
 
-Export-ModuleMember -Function Get-ControlAbsolutePath, Assert-ControlSeparatePaths, Assert-ControlPackage, Set-ControlAcl, Set-ControlServiceStartup, Test-ControlConfiguration, Assert-ControlRunnerStoppedSnapshot, Assert-ControlRunnerUpdateReady, Enable-ControlManagedOperations
+function Read-ControlRuntimeConfig([string]$Path) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw "設定がありません: $Path" }
+    $value = Get-Content -Raw -Encoding UTF8 -LiteralPath $Path | ConvertFrom-Json -AsHashtable
+    if ($value -isnot [Collections.IDictionary] -or $value['localResources'] -isnot [Collections.IDictionary] -or
+        $value['localResources']['executables'] -isnot [array] -or $value['localResources']['roots'] -isnot [array]) {
+        throw 'Agent/RunnerのlocalResources設定を確認できません。'
+    }
+    return $value
+}
+
+function Assert-ControlJavaResourcePair($Agent, $Runner, [guid]$Id) {
+    if ($Id -eq [guid]::Empty -or [string]$Agent['hostId'] -ine [string]$Runner['hostId']) { throw 'HostIdまたはExecutableIdが一致しません。' }
+    $wanted = $Id.ToString('D')
+    $agentEntries = @($Agent['localResources']['executables'] | Where-Object { [string]$_['id'] -ieq $wanted })
+    $runnerEntries = @($Runner['localResources']['executables'] | Where-Object { [string]$_['id'] -ieq $wanted })
+    if ($agentEntries.Count -ne 1 -or $runnerEntries.Count -ne 1 -or
+        [string]$agentEntries[0]['kind'] -cne 'Java' -or [string]$runnerEntries[0]['kind'] -cne 'Java' -or
+        [string]$agentEntries[0]['path'] -ine [string]$runnerEntries[0]['path']) {
+        throw '指定IDは両設定で同じJava実行資源である必要があります。'
+    }
+    foreach ($key in @('roots', 'executables')) {
+        $left = @($Agent['localResources'][$key]); $right = @($Runner['localResources'][$key])
+        if ($left.Count -ne $right.Count -or @($left | ForEach-Object { [string]$_['id'] } | Select-Object -Unique).Count -ne $left.Count) { throw 'Agent/Runnerの資源一覧が一致しません。' }
+        foreach ($entry in $left) {
+            $match = @($right | Where-Object { [string]$_['id'] -ieq [string]$entry['id'] })
+            if ($match.Count -ne 1 -or [string]$entry['path'] -ine [string]$match[0]['path'] -or
+                ($key -eq 'executables' -and [string]$entry['kind'] -cne [string]$match[0]['kind'])) {
+                throw 'Agent/Runnerの資源一覧が一致しません。'
+            }
+        }
+    }
+    $path = [string]$agentEntries[0]['path']
+    if ([IO.Path]::GetFileName($path) -ine 'java.exe' -or !(Test-Path -LiteralPath (Get-ControlAbsolutePath $path) -PathType Leaf)) {
+        throw '登録済みJava実行ファイルが見つかりません。'
+    }
+    return $path
+}
+
+function Get-ControlRuntimeService([string]$Component) {
+    $name = "AstralRecordControl.$Component"
+    $service = Get-Service -Name $name -ErrorAction Stop
+    if ($service.Status -notin @('Running', 'Stopped')) { throw "$name の状態を確認できません。" }
+    return $service
+}
+
+function Start-ControlRuntimeService([string]$Component) {
+    $service = Get-ControlRuntimeService $Component
+    if ($service.Status -eq 'Running') { return }
+    Start-Service -Name $service.Name -ErrorAction Stop
+    $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+}
+
+function Stop-ControlRuntimeService([string]$Component) {
+    $service = Get-ControlRuntimeService $Component
+    if ($service.Status -eq 'Stopped') { return }
+    Stop-Service -Name $service.Name -ErrorAction Stop
+    $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60))
+}
+
+function Test-ControlJava25Executable([string]$JavaPath) {
+    $info = [Diagnostics.ProcessStartInfo]::new($JavaPath)
+    $info.ArgumentList.Add('-version')
+    $info.UseShellExecute = $false
+    $info.RedirectStandardError = $true
+    $info.RedirectStandardOutput = $true
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        if (!$process.WaitForExit(15000)) { $process.Kill($true); throw 'Java -versionが時間内に終了しません。' }
+        $output = $process.StandardError.ReadToEnd() + $process.StandardOutput.ReadToEnd()
+        if ($process.ExitCode -ne 0 -or $output -notmatch '(?i)(?:openjdk|java) version "25(?:\.|\")') { throw 'Java 25の実行を確認できません。' }
+    } finally { $process.Dispose() }
+}
+
+function Backup-ControlRuntimeConfig([string]$Path, [string]$DirectoryName = 'java-runtime-backups') {
+    $directory = Join-Path (Split-Path -Parent $Path) $DirectoryName
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    Set-Acl -LiteralPath $directory -AclObject (Get-Acl -LiteralPath (Split-Path -Parent $Path))
+    $backup = Join-Path $directory ("config.$([guid]::NewGuid().ToString('N')).backup")
+    Copy-Item -LiteralPath $Path -Destination $backup
+    Set-Acl -LiteralPath $backup -AclObject (Get-Acl -LiteralPath $Path)
+    return $backup
+}
+
+function Write-ControlRuntimeConfig([string]$Path, $Value) {
+    $temporary = $Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [IO.File]::WriteAllText($temporary, ($Value | ConvertTo-Json -Depth 64), [Text.UTF8Encoding]::new($false))
+        Set-Acl -LiteralPath $temporary -AclObject (Get-Acl -LiteralPath $Path)
+        [IO.File]::Move($temporary, $Path, $true)
+    } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
+}
+
+function Restore-ControlRuntimeConfig([string]$Path, [string]$Backup) {
+    if (!(Test-Path -LiteralPath $Backup -PathType Leaf)) { throw '設定のバックアップがありません。' }
+    $temporary = $Path + '.' + [guid]::NewGuid().ToString('N') + '.restore'
+    try {
+        Copy-Item -LiteralPath $Backup -Destination $temporary
+        Set-Acl -LiteralPath $temporary -AclObject (Get-Acl -LiteralPath $Backup)
+        [IO.File]::Move($temporary, $Path, $true)
+    } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
+}
+
+Export-ModuleMember -Function Get-ControlAbsolutePath, Assert-ControlSeparatePaths, Assert-ControlPackage, Set-ControlAcl, Set-ControlServiceStartup, Test-ControlConfiguration, Assert-ControlRunnerStoppedSnapshot, Assert-ControlRunnerUpdateReady, Enable-ControlManagedOperations, Read-ControlRuntimeConfig, Assert-ControlJavaResourcePair, Get-ControlRuntimeService, Start-ControlRuntimeService, Stop-ControlRuntimeService, Test-ControlJava25Executable, Backup-ControlRuntimeConfig, Write-ControlRuntimeConfig, Restore-ControlRuntimeConfig

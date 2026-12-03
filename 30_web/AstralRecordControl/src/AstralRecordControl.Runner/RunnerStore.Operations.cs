@@ -175,6 +175,7 @@ public sealed partial class RunnerStore
         ServerConfig config;
         string executable;
         string directory;
+        PumpkinLaunchProfile? pumpkin;
         Guid sessionId;
         lock (sync)
         {
@@ -183,12 +184,12 @@ public sealed partial class RunnerStore
             var binary = configuration.LocalResources.Executables.Single(e => e.Id == config.ExecutableId);
             executable = binary.Path;
             directory = LocalResourceBoundary.Resolve(root.Path, config.ServerDirectory);
-            LocalResourceBoundary.ValidateResources(configuration.LocalResources);
-            LocalResourceBoundary.ValidateInventory(new InventorySnapshot { HostId = configuration.HostId, Revision = 1, Servers = [config] }, configuration.LocalResources);
+            LocalResourceBoundary.ValidateInventory(new InventorySnapshot { HostId = configuration.HostId, Revision = 1, Servers = [config] }, configuration.LocalResources, configuration.PumpkinLaunchProfiles);
+            pumpkin = configuration.PumpkinLaunchProfiles.SingleOrDefault(p => p.ExecutableId == binary.Id);
             if (!Directory.Exists(directory)) throw new RunnerFault(ErrorCode.PathOutsideRoot);
             if (fromRestart && (string?)Scalar("SELECT processState FROM Servers WHERE id=$id;", null, ("$id", serverId.ToString())) != ProcessState.Stopped.ToString()) throw new RunnerFault(ErrorCode.StateConflict);
             sessionId = Guid.NewGuid();
-            var fingerprint = Fingerprint(executable);
+            var fingerprint = pumpkin is null ? Fingerprint(executable) : Fingerprint(executable, pumpkin.Sha256);
             using var transaction = database.BeginTransaction();
             Execute("INSERT INTO ServerSessions(sessionId,serverId,startOperationId,runnerEpoch,executableFingerprint,configRevision,startedUtc) VALUES($session,$server,$operation,$epoch,$fingerprint,$revision,$now);", transaction,
                 ("$session", sessionId.ToString()), ("$server", serverId.ToString()), ("$operation", command.OperationId.ToString()), ("$epoch", Epoch.ToString()), ("$fingerprint", fingerprint), ("$revision", config.Revision), ("$now", clock.GetUtcNow().ToString("O")));
@@ -213,14 +214,22 @@ public sealed partial class RunnerStore
                 CreateNoWindow = true
             };
             PrepareProcessEnvironment(startInfo, serverId);
-            if (Path.GetFileNameWithoutExtension(executable).Equals("java", StringComparison.OrdinalIgnoreCase))
+            if (pumpkin is not null)
+            {
+                var home = pumpkin.JavaHome(configuration.LocalResources.Executables);
+                var bin = Path.Combine(home, "bin");
+                startInfo.Environment["JAVA_HOME"] = home;
+                startInfo.Environment["PATH"] = string.Join(Path.PathSeparator, bin, Path.Combine(bin, "server"));
+            }
+            else if (Path.GetFileNameWithoutExtension(executable).Equals("java", StringComparison.OrdinalIgnoreCase))
             {
                 // Java can use the Windows native code page for redirected stdout/stderr.
                 startInfo.ArgumentList.Add("-Dstdout.encoding=UTF-8");
                 startInfo.ArgumentList.Add("-Dstderr.encoding=UTF-8");
             }
             foreach (var arg in config.ArgumentList) startInfo.ArgumentList.Add(arg);
-            process = Process.Start(startInfo) ?? throw new RunnerFault(ErrorCode.RecoveryRequired);
+            using (pumpkin?.OpenVerified(executable))
+                process = Process.Start(startInfo) ?? throw new RunnerFault(ErrorCode.RecoveryRequired);
             var created = process.StartTime.ToUniversalTime();
             lock (sync)
             {
@@ -294,8 +303,10 @@ public sealed partial class RunnerStore
     {
         LocalResourceBoundary.ValidateLocalPath(executable);
         using var file = new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return Path.GetFullPath(executable).ToLowerInvariant() + ":" + Convert.ToHexStringLower(SHA256.HashData(file));
+        return Fingerprint(executable, Convert.ToHexStringLower(SHA256.HashData(file)));
     }
+
+    private static string Fingerprint(string executable, string hash) => Path.GetFullPath(executable).ToLowerInvariant() + ":" + hash;
 
     private async Task PumpLogAsync(StreamReader reader, Guid serverId, Guid sessionId, string stream)
     {

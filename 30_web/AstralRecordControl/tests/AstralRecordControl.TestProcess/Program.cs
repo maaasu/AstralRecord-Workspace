@@ -31,6 +31,12 @@ public static class Program
                 return;
             }
             if (line == "crash") Environment.Exit(17);
+            if (line == "pumpkin-probe")
+            {
+                Console.WriteLine("java-home:" + Environment.GetEnvironmentVariable("JAVA_HOME"));
+                Console.WriteLine("path:" + Environment.GetEnvironmentVariable("PATH"));
+                Console.WriteLine("working-directory:" + Environment.CurrentDirectory);
+            }
             if (line == "environment-probe")
             {
                 var temporary = Path.GetTempPath();

@@ -25,6 +25,7 @@ public sealed partial class RunnerStore : IDisposable
         if (configuration.EnableFileControl && !configuration.EnableProcessControl) throw new ArgumentException("File control requires process control.");
         LocalResourceBoundary.ValidateLocalPath(dataRoot);
         LocalResourceBoundary.ValidateResources(configuration.LocalResources);
+        PumpkinLaunchProfile.ValidateResources(configuration);
         Directory.CreateDirectory(dataRoot);
         var path = Path.Combine(dataRoot, "runner.db");
         LocalResourceBoundary.ValidateLocalPath(path);
@@ -99,7 +100,7 @@ public sealed partial class RunnerStore : IDisposable
             InventorySnapshot inventory;
             try { inventory = InventoryValidation.ReadEnvelope(envelope, configuration.HostId); }
             catch (Exception ex) when (ex is ArgumentException or System.Text.Json.JsonException) { throw new RunnerFault(ErrorCode.ProtocolMismatch); }
-            LocalResourceBoundary.ValidateInventory(inventory, configuration.LocalResources);
+            LocalResourceBoundary.ValidateInventory(inventory, configuration.LocalResources, configuration.PumpkinLaunchProfiles);
             var revision = Convert.ToInt64(Scalar("SELECT revision FROM State WHERE id=1;"));
             var hash = (string)Scalar("SELECT hash FROM State WHERE id=1;")!;
             if (envelope.Revision < revision) throw new RunnerFault(ErrorCode.StaleRevision);

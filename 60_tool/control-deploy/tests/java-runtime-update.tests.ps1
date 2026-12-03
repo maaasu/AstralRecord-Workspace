@@ -98,9 +98,9 @@ try {
     New-TestConfig (Join-Path $agentRoot 'config.json') 'Agent'
     New-TestConfig (Join-Path $runnerRoot 'config.json') 'Runner'
 
-    function Get-JavaRuntimeService([string]$Component) { [pscustomobject]@{ Status = $script:states[$Component] } }
-    function Stop-JavaRuntimeService([string]$Component) { $script:states[$Component] = 'Stopped' }
-    function Start-JavaRuntimeService([string]$Component) {
+    function Get-ControlRuntimeService([string]$Component) { [pscustomobject]@{ Status = $script:states[$Component] } }
+    function Stop-ControlRuntimeService([string]$Component) { $script:states[$Component] = 'Stopped' }
+    function Start-ControlRuntimeService([string]$Component) {
         if ($Component -eq 'Agent' -and $script:failAgentStartOnce) {
             $script:failAgentStartOnce = $false
             throw 'InjectedAgentStartFailure'
@@ -130,9 +130,9 @@ try {
     Assert ($script:installCalls -eq 0 -and $script:states.Agent -eq 'Running') 'Unsafe initial snapshot caused a change.'
     $script:rejectSafetyAt = 0
 
-    $wrong = Read-JavaRuntimeConfig (Join-Path $agentRoot 'config.json')
+    $wrong = Read-ControlRuntimeConfig (Join-Path $agentRoot 'config.json')
     $wrong.localResources.executables[0].id = [guid]::NewGuid().ToString('D')
-    Write-JavaRuntimeConfig (Join-Path $agentRoot 'config.json') $wrong
+    Write-ControlRuntimeConfig (Join-Path $agentRoot 'config.json') $wrong
     Expect-Failure { Invoke-ControlJavaRuntimeUpdate @arguments | Out-Null } 'Mismatched resource ID was accepted.'
     New-TestConfig (Join-Path $agentRoot 'config.json') 'Agent'
 
@@ -152,9 +152,9 @@ try {
 
     $script:safetyChecks = 0
     Invoke-ControlJavaRuntimeUpdate @arguments | Out-Null
-    $agentAfter = Read-JavaRuntimeConfig (Join-Path $agentRoot 'config.json')
-    $runnerAfter = Read-JavaRuntimeConfig (Join-Path $runnerRoot 'config.json')
-    $newPath = Assert-JavaResourcePair $agentAfter $runnerAfter $javaId
+    $agentAfter = Read-ControlRuntimeConfig (Join-Path $agentRoot 'config.json')
+    $runnerAfter = Read-ControlRuntimeConfig (Join-Path $runnerRoot 'config.json')
+    $newPath = Assert-ControlJavaResourcePair $agentAfter $runnerAfter $javaId
     Assert ($newPath -ne $oldJava -and $agentAfter.localResources.executables[1].path -eq $oldVelocity -and
         $runnerAfter.localResources.executables[1].path -eq $oldVelocity) 'Java changed incorrectly or Velocity was modified.'
     Assert ($agentAfter.customPreserved -eq 'agent-value' -and $runnerAfter.customPreserved -eq 'runner-value') 'Unrelated settings were modified.'

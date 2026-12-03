@@ -4,6 +4,23 @@
 
 APP-01 / MC-01 / DEV-01の配置と移行時の確認事項は[新環境への導入](APP-01-MC-01-DEV-01.md)を参照してください。
 
+## Dev を PumpkinMC で起動する
+
+既存 Dev のサーバー ID と参加先を使って、Runner が PumpkinMC を直接起動します。DEV-01 の管理対象サーバーを Control から正常停止し、進行中の予約が完了した状態で、対応版 Runner を通常の手順で更新します。Pumpkin を有効な `10_Dev` に配置し、`pumpkin.toml` の待受ポートを Dev の登録値に合わせます。
+
+管理者 PowerShell 7 で、公式配布物と照合した SHA-256 を指定して起動設定を登録します。
+
+```powershell
+./60_tool/control-deploy/Register-ControlPumpkinRuntime.ps1 `
+    -PumpkinExecutable 'C:\server\AstralRecord-Dev\10_Dev\pumpkin-X64-Windows.exe' `
+    -ExpectedSha256 $verifiedPumpkinSha256 `
+    -JavaExecutable 'C:\Program Files\AstralRecordControl\Java\jdk-25.0.4.1+1\bin\java.exe'
+```
+
+登録処理は Agent・Runner の設定を退避し、既存の Java 資源を再利用するか専用の登録を追加します。再実行時は同じパスの ID を再利用します。Pumpkin 本体を交換した場合は、配布元を確認した新版のハッシュで再登録します。
+
+Control の「サーバー台帳」で既存 Dev を開き、登録実行ファイルに「PumpkinMC (PatchBukkit)」、相対ディレクトリに `10_Dev`、停止コマンドに `stop`、ポートに `25567` を指定し、引数を空にします。希望版と適用版が一致したら「操作・ログ」から起動・正常停止できます。参加先の `runtimeServerId`、Environment と公開時の参加制御は Dev の既存設定を使います。退避した Purpur へ戻す場合は Dev を停止し、保持した Purpur のディレクトリ、Java 実行ファイル、旧 JAR の起動引数を選びます。
+
 ## パッケージ作成
 
 ```powershell

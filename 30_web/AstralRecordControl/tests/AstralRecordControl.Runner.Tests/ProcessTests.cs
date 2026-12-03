@@ -123,6 +123,51 @@ public sealed class ProcessTests
     }
 
     [Fact]
+    public async Task PumpkinRunsWithPinnedNativeImageAndRegisteredJvmThroughTheJavaInventory()
+    {
+        using var fixture = new Fixture();
+        var (native, javaHome) = fixture.RegisterPumpkin();
+        using var runner = fixture.Open();
+        runner.ApplyInventory(fixture.Envelope());
+        var hold = fixture.Hold(runner);
+        Assert.Equal(OperationStatus.Succeeded, (await WaitTerminal(runner, runner.Execute(fixture.Request(runner, hold, OperationKind.Start)).OperationId)).Status);
+        var inspection = runner.InspectRecovery(new(fixture.Server.ServerId));
+        fixture.Track(inspection);
+        Assert.True(inspection.IdentityMatches);
+        var probe = fixture.Request(runner, hold, OperationKind.ConsoleCommand, new { command = "pumpkin-probe" });
+        Assert.Equal(OperationStatus.Succeeded, (await WaitTerminal(runner, runner.Execute(probe).OperationId)).Status);
+        var logs = new ReadLogsRequest { ServerId = fixture.Server.ServerId, SessionId = inspection.Runtime.CurrentSessionId, Limit = 100 };
+        await WaitUntil(() => runner.ReadLogs(logs).Rows.Any(row => row.Text == "echo:pumpkin-probe"));
+        var lines = runner.ReadLogs(logs).Rows.Select(row => row.Text).ToArray();
+        Assert.Contains("java-home:" + javaHome, lines);
+        Assert.Contains("path:" + Path.Combine(javaHome, "bin") + Path.PathSeparator + Path.Combine(javaHome, "bin", "server"), lines);
+        Assert.Contains("working-directory:" + Path.GetDirectoryName(native), lines);
+        Assert.Equal(OperationStatus.Succeeded, (await WaitTerminal(runner, runner.Execute(fixture.Request(runner, hold, OperationKind.Stop)).OperationId)).Status);
+        await File.AppendAllTextAsync(native, "changed");
+        var failure = await WaitTerminal(runner, runner.Execute(fixture.Request(runner, hold, OperationKind.Start)).OperationId);
+        Assert.Equal(ErrorCode.HashMismatch.ToString(), failure.ErrorCode);
+        Assert.Equal(ProcessState.Stopped, runner.GetSnapshot().Servers.Single().ProcessState);
+    }
+
+    [Fact]
+    public void PumpkinProfileRejectsAnotherDirectoryArgumentsProxyUseAndAnOlderJvm()
+    {
+        using var fixture = new Fixture();
+        var (_, javaHome) = fixture.RegisterPumpkin();
+        var config = fixture.Configuration;
+        foreach (var server in new[] {
+            fixture.Server with { ArgumentList = ["-jar", "paper.jar"] },
+            fixture.Server with { ServerDirectory = "other" },
+            fixture.Server with { Kind = ServerKind.Velocity },
+            fixture.Server with { StopCommand = "shutdown" } })
+        {
+            Assert.Throws<RunnerFault>(() => LocalResourceBoundary.ValidateInventory(new InventorySnapshot { Servers = [server] }, config.LocalResources, config.PumpkinLaunchProfiles));
+        }
+        File.WriteAllText(Path.Combine(javaHome, "release"), "JAVA_VERSION=\"21.0.12\"");
+        Assert.Equal(ErrorCode.UnsupportedCapability, Assert.Throws<RunnerFault>(() => fixture.Open()).Code);
+    }
+
+    [Fact]
     public async Task InvalidTemporaryDirectoryRefusesLaunchAndLeavesNoOwnedProcess()
     {
         using var fixture = new Fixture();
@@ -720,8 +765,8 @@ public sealed class ProcessTests
     {
         private readonly string root = Path.Combine(Path.GetTempPath(), "control-process-test-" + Guid.NewGuid().ToString("N"));
         private readonly Dictionary<int, DateTimeOffset> startedPids = [];
-        public RunnerConfiguration Configuration { get; }
-        public ServerConfig Server { get; }
+        public RunnerConfiguration Configuration { get; private set; }
+        public ServerConfig Server { get; private set; }
         public ServerConfig? SecondServer { get; }
         public string DatabasePath => Path.Combine(root, "runner", "runner.db");
         public string TemporaryDirectory => Path.Combine(root, "runner", "process-temp", Server.ServerId.ToString("N"));
@@ -742,6 +787,39 @@ public sealed class ProcessTests
                 Directory.CreateDirectory(Path.Combine(managed, "server2"));
                 SecondServer = Server with { ServerId = Guid.NewGuid(), ServerDirectory = "server2" };
             }
+        }
+        public (string Native, string JavaHome) RegisterPumpkin()
+        {
+            var directory = Path.Combine(Configuration.LocalResources.Roots[0].Path, Server.ServerDirectory);
+            var assembly = typeof(Marker).Assembly.Location;
+            var native = Path.Combine(directory, "pumpkin-X64-Windows.exe");
+            File.Copy(Path.ChangeExtension(assembly, ".exe"), native);
+            foreach (var extension in new[] { ".dll", ".deps.json", ".runtimeconfig.json" })
+            {
+                var file = Path.ChangeExtension(assembly, extension);
+                File.Copy(file, Path.Combine(directory, Path.GetFileName(file)));
+            }
+            File.WriteAllText(Path.Combine(directory, "pumpkin.toml"), "");
+            var javaHome = Path.Combine(root, "test-jdk");
+            var java = Path.Combine(javaHome, "bin", "java.exe");
+            Directory.CreateDirectory(Path.Combine(javaHome, "bin", "server"));
+            File.WriteAllText(java, "");
+            File.WriteAllText(Path.Combine(javaHome, "bin", "server", "jvm.dll"), "");
+            File.WriteAllText(Path.Combine(javaHome, "release"), "JAVA_VERSION=\"25.0.4.1\"");
+            var nativeId = Guid.NewGuid();
+            var javaId = Guid.NewGuid();
+            using var image = File.OpenRead(native);
+            var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(image));
+            Configuration = Configuration with
+            {
+                LocalResources = Configuration.LocalResources with { Executables = [
+                    .. Configuration.LocalResources.Executables,
+                    new ManagedExecutable { Id = nativeId, Kind = ServerKind.Java, Path = native },
+                    new ManagedExecutable { Id = javaId, Kind = ServerKind.Java, Path = java }] },
+                PumpkinLaunchProfiles = [new(nativeId, javaId, hash)]
+            };
+            Server = Server with { ExecutableId = nativeId, ArgumentList = [] };
+            return (native, javaHome);
         }
         public RunnerStore Open(TimeProvider? clock = null) => new(Path.Combine(root, "runner"), Configuration, clock);
         public void AllowExit() => File.WriteAllText(Path.Combine(root, "managed", "server", "allow-fixture-exit"), "");

@@ -6,6 +6,7 @@ Minecraft本体・既存AstralRecordWeb/API・SQL Serverが停止していても
 
 - 単一ownerのパスワード認証とログイン保持、明示logout・全セッション失効、停止中のローカルCLIによるowner作成/リセット。
 - PC・Server・Environment台帳、初回CLIログインからのAgent自動登録、希望設定版と適用版の区別。手動トークン操作は復旧用の診断内に配置。
+- Java 版 Dev では、登録済みの PumpkinMC と PatchBukkit 用 JDK を選んで、同じサーバー ID で起動・停止・コンソール操作できます。設定方法は [PumpkinMC の起動設定](../../60_tool/control-deploy/README.md#dev-を-pumpkinmc-で起動する) を参照してください。
 - 各PCからHTTPS/WSSで接続するAgent。Hello/Reconcile/heartbeat、再接続、設定snapshotのhash検証と同期、イベントACK、storeId/巻戻り検出。
 - WebSocket/socket通信の切断も再接続待ちへ移り、通信例外だけでAgentサービスを終了しません。Runnerのプロセス・予約holdは維持します。storeの巻戻り等で`RecoveryRequired`となった場合は自動再接続を停止します。
 - 同一PCのRunnerへのACL付きnamed pipe。設定の原子的適用、snapshot、永続hold/fence。
