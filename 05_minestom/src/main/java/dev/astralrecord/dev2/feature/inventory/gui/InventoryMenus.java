@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
@@ -70,6 +71,7 @@ public final class InventoryMenus {
     }
 
     private static final Tag<String> PROJECTED = Tag.String("astralrecord.projected_item");
+    private static final Tag<String> PROJECTED_INSTANCE = Tag.String("astralrecord.instance");
     private static final Tag<Boolean> NATIVE_BAG = Tag.Boolean("astralrecord.bag_display");
     private static final LegacyComponentSerializer COLORS =
             LegacyComponentSerializer.legacyAmpersand();
@@ -296,9 +298,7 @@ public final class InventoryMenus {
             } else if (slot == INFO) {
                 icon = bagInfo(s);
             } else if (db != null && s.cells.containsKey(db)) {
-                icon = stack(s, db);
-                if (db.index() > capacity)
-                    icon = icon.withLore(appendLore(icon, text(msg(s, "overflow_item"))));
+                icon = bagItem(s, db);
             } else if (db == null || db.index() > capacity) {
                 icon =
                         control(s, Material.BLACK_STAINED_GLASS_PANE, "overflow")
@@ -351,11 +351,52 @@ public final class InventoryMenus {
         return lore;
     }
 
+    private ItemStack bagItem(State s, Slot cell) {
+        ItemStack icon = stack(s, cell);
+        return cell.index() > s.data.view().unlockedBagSlots()
+                ? icon.withLore(appendLore(icon, text(msg(s, "overflow_item"))))
+                : icon;
+    }
+
+    private static ItemStack markNative(ItemStack item) {
+        return item.withTag(PROJECTED, "bag_display").withTag(NATIVE_BAG, true);
+    }
+
     private static void nativeItem(Player p, int slot, ItemStack item) {
         ItemStack existing = p.getInventory().getItemStack(slot);
         if (!existing.isAir() && !Boolean.TRUE.equals(existing.getTag(NATIVE_BAG))) return;
-        ItemStack marked = item.withTag(PROJECTED, "bag_display").withTag(NATIVE_BAG, true);
+        ItemStack marked = markNative(item);
         if (!marked.equals(existing)) p.getInventory().setItemStack(slot, marked);
+    }
+
+    /** 倉庫に渡す版付き所持行を、下段の現在の表示と対応させる。 */
+    public InventoryStore.Entry storageSource(Player player, int slot) {
+        State state = states.get(player);
+        if (state == null || state.pending || slot < 0 || slot > 35 || slot == INFO) return null;
+        ItemStack shown = player.getInventory().getItemStack(slot);
+        if (shown.isAir()) return null;
+
+        if (slot < 9) return storageHotbarSource(state, slot, shown);
+        if (!Boolean.TRUE.equals(shown.getTag(NATIVE_BAG))) return null;
+        if (slot == UP || slot == DOWN) {
+            scroll(player, state, slot == UP ? -1 : 1);
+            return null;
+        }
+        Slot cell = bagAt(slot, state.row, state.data.view().bagCapacity());
+        InventoryStore.Entry entry = state.entries.get(cell);
+        return entry != null && markNative(bagItem(state, cell)).equals(shown) ? entry : null;
+    }
+
+    private static InventoryStore.Entry storageHotbarSource(State state, int slot, ItemStack shown) {
+        InventoryStore.Entry entry = state.entries.get(hotbar(slot + 1));
+        // CharacterState が描画した実アイテムを照合し、空枠表示を除外する。
+        if (entry == null || entry.itemId() == null || Boolean.TRUE.equals(shown.getTag(NATIVE_BAG))) return null;
+        String instance = entry.instanceId() == null ? null : entry.instanceId().toString();
+        return entry.itemId().equals(shown.getTag(PROJECTED))
+                        && Objects.equals(instance, shown.getTag(PROJECTED_INSTANCE))
+                        && shown.amount() == Math.clamp(entry.quantity(), 1L, shown.maxStackSize())
+                ? entry
+                : null;
     }
 
     /** 正規化済みスロットのみを受け取る。クリックパケットのアイテム情報を保存に使わない。 */

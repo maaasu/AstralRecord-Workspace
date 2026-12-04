@@ -41,6 +41,7 @@ public final class Dev2Server {
         var mail = new MailActions(root, api, sessions);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
+        var storage = new StorageActions(api, masters, sessions, inventories);
         var profiles = new PlayerProfiles(api, masters, inventories, sessions, login);
         transfers = new LobbyTransfers(api, sessions, login, inventories.menus, profiles);
 
@@ -48,7 +49,8 @@ public final class Dev2Server {
         worlds = new Worlds(root.resolve("worlds"), bootstrap);
         placementCount = bootstrap.getAsJsonArray("npcs").size();
         var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
-        GameEvents.inventory(sessions, inventories.menus);
+        GameEvents.inventory(sessions, inventories.menus, storage);
+        GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
         GameEvents.worlds(worlds);
         GameEvents.connections(sessions, profiles, transfers, packs);

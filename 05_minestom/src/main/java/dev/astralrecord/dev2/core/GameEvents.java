@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.world.Worlds;
@@ -7,12 +8,15 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.DisplayedItems;
 import java.util.List;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.entity.EntityAttackEvent;
+import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
@@ -30,9 +34,9 @@ import net.minestom.server.ping.Status;
 final class GameEvents {
     private GameEvents() {}
 
-    static void inventory(PlayerSessions sessions, InventoryMenus inventories) {
+    static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage) {
         var events = MinecraftServer.getGlobalEventHandler();
-        events.addListener(InventoryPreClickEvent.class, ActionMenu::click);
+        events.addListener(InventoryCloseEvent.class, storage.menus::close);
         events.addListener(
                 PlayerUseItemEvent.class,
                 event -> {
@@ -43,6 +47,8 @@ final class GameEvents {
         events.addListener(
                 InventoryPreClickEvent.class,
                 event -> {
+                    if (storage.menus.click(event)) return;
+                    ActionMenu.click(event);
                     Player player = event.getPlayer();
                     if (!(event.getInventory() instanceof PlayerInventory)) return;
                     Session session = sessions.get(player);
@@ -59,6 +65,19 @@ final class GameEvents {
                 player -> {
                     Session session = sessions.get(player);
                     return session != null && session.character != null;
+                });
+    }
+
+    static void storage(StorageActions storage, Function<Entity, JsonObject> npcLookup) {
+        MinecraftServer.getGlobalEventHandler().addListener(
+                PlayerEntityInteractEvent.class,
+                event -> {
+                    if (event.getHand() != PlayerHand.MAIN) return;
+                    var target = event.getTarget();
+                    var npc = npcLookup.apply(target);
+                    var template = npc == null ? null : npc.get("template");
+                    if (template != null && template.isJsonPrimitive() && "storage".equals(template.getAsString()))
+                        storage.visitNpc(event.getPlayer(), target);
                 });
     }
 

@@ -28,8 +28,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /** 倉庫の保存試験に必要な版照合・一括確定・確定結果照会だけをメモリで再現する。 */
-final class StorageTransportFixture implements AstralApi.Transport {
-    static final String ORE = "fixture-ore", HERB = "fixture-herb", BLADE = "fixture-blade";
+public final class StorageTransportFixture implements AstralApi.Transport {
+    public static final String ORE = "fixture-ore", BLADE = "fixture-blade";
+    static final String HERB = "fixture-herb";
     static final String TOKEN = "99a00009", COIN = "fixture-coin";
     static final String PET = "fixture-pet", PET_EGG = "fixture-pet-egg";
     static final String ORIGINAL_DATE = "2026-11-30T12:00:00";
@@ -43,7 +44,7 @@ final class StorageTransportFixture implements AstralApi.Transport {
     private final Map<String, JsonObject> equipment = new LinkedHashMap<>();
     private final Map<String, PetInstance> pets = new LinkedHashMap<>();
     private final Map<String, Receipt> receipts = new LinkedHashMap<>();
-    private final Map<String, Boolean> lostAck = new LinkedHashMap<>();
+    private final Map<String, ReceiptLookup> lostAck = new LinkedHashMap<>();
     final List<JsonObject> posts = new ArrayList<>();
     final List<String> probes = new ArrayList<>();
     final List<Integer> postStatuses = new ArrayList<>();
@@ -51,11 +52,13 @@ final class StorageTransportFixture implements AstralApi.Transport {
     private UUID lease;
     private long revision;
     private CyclicBarrier simultaneousPosts;
+    private ReceiptLookup nextReceiptLookup;
 
     private record Receipt(JsonObject request, JsonObject ack) {}
     private record PetInstance(String type, String itemId) {}
+    private enum ReceiptLookup { FOUND, MISSING, INTERRUPTED }
 
-    AstralApi connect(Path root) throws IOException {
+    public AstralApi connect(Path root) throws IOException {
         Path config = root.resolve("config");
         Files.createDirectories(config.resolve("lang"));
         Files.writeString(config.resolve("api.json"), """
@@ -69,7 +72,11 @@ final class StorageTransportFixture implements AstralApi.Transport {
         return new AstralApi(root, this);
     }
 
-    UUID join(AstralApi api) throws IOException {
+    public UUID playerId() {
+        return player;
+    }
+
+    public UUID join(AstralApi api) throws IOException {
         if (lease != null) api.closeCharacterRuntime(account, lease);
         lease = api.openCharacterRuntime(player, account);
         return lease;
@@ -84,10 +91,26 @@ final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     void interruptAck(UUID operation, boolean firstLookupMissing) {
-        lostAck.put(operation.toString(), firstLookupMissing);
+        lostAck.put(operation.toString(), firstLookupMissing ? ReceiptLookup.MISSING : ReceiptLookup.FOUND);
     }
 
-    int commitCount() {
+    public synchronized void loseNextAcknowledgement() {
+        nextReceiptLookup = ReceiptLookup.MISSING;
+    }
+
+    public synchronized void loseNextAcknowledgementAndLookup() {
+        nextReceiptLookup = ReceiptLookup.INTERRUPTED;
+    }
+
+    public synchronized int postCount() {
+        return posts.size();
+    }
+
+    public synchronized int probeCount() {
+        return probes.size();
+    }
+
+    public synchronized int commitCount() {
         return receipts.size();
     }
 
@@ -98,11 +121,11 @@ final class StorageTransportFixture implements AstralApi.Transport {
                 .findFirst().orElse(null);
     }
 
-    UUID addItem(Kind kind, Integer slot, String item, long amount) {
+    public UUID addItem(Kind kind, Integer slot, String item, long amount) {
         return seed(kind, slot, item, amount, null, null, null);
     }
 
-    UUID addEquipment(Kind kind, int slot, UUID instance, String metadata) {
+    public UUID addEquipment(Kind kind, int slot, UUID instance, String metadata) {
         JsonObject owned = new JsonObject();
         owned.addProperty("accountId", account.toString());
         owned.addProperty("equipmentInstanceId", instance.toString());
@@ -183,7 +206,7 @@ final class StorageTransportFixture implements AstralApi.Transport {
         return readStorage(path, query);
     }
 
-    private synchronized AstralApi.Reply readStorage(String path, String query) {
+    private synchronized AstralApi.Reply readStorage(String path, String query) throws IOException {
         if (path.equals("/api/Inventory") && query.equals("account_id=" + account)) {
             return ok(array(parents.values()));
         }
@@ -203,7 +226,9 @@ final class StorageTransportFixture implements AstralApi.Transport {
             String id = path.substring(SNAPSHOTS.length() + 1);
             probes.add(id);
             Receipt receipt = receipts.get(id);
-            if (Boolean.TRUE.equals(lostAck.remove(id)) || receipt == null) {
+            ReceiptLookup lookup = lostAck.remove(id);
+            if (lookup == ReceiptLookup.INTERRUPTED) throw new IOException("確定結果の照会喪失を模擬");
+            if (lookup == ReceiptLookup.MISSING || receipt == null) {
                 return new AstralApi.Reply(404, "");
             }
             JsonObject result = new JsonObject();
@@ -264,6 +289,10 @@ final class StorageTransportFixture implements AstralApi.Transport {
         parents.putAll(nextParents);
         rows.putAll(nextRows);
         receipts.put(snapshot, new Receipt(request, ack));
+        if (nextReceiptLookup != null) {
+            lostAck.put(snapshot, nextReceiptLookup);
+            nextReceiptLookup = null;
+        }
         if (lostAck.containsKey(snapshot)) throw new IOException("確定後の応答喪失を模擬");
         return committed(ack);
     }
@@ -394,6 +423,10 @@ final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     static MasterData.Snapshot masters() throws IOException {
+        return masterData().refresh();
+    }
+
+    public static MasterData masterData() {
         String revision = UUID.randomUUID().toString();
         return new MasterData(path -> {
             if (path.equals("master-data/health")) {
@@ -416,7 +449,7 @@ final class StorageTransportFixture implements AstralApi.Transport {
                         """).getAsJsonObject()));
             }
             throw new AssertionError("想定外の模擬マスター要求 " + path);
-        }).refresh();
+        });
     }
 
     private static JsonObject detailPage(List<JsonObject> masters) {

@@ -10,6 +10,7 @@ Dev2 のエントリーポイントは `dev.astralrecord.dev2.Main` です。起
 | キャラクター | [feature/character](../src/main/java/dev/astralrecord/dev2/feature/character/) | 選択結果、レベル・職業・経験値、スロットと装備のゲーム内反映 |
 | バッグ・装備の画面 | [feature/inventory/gui](../src/main/java/dev/astralrecord/dev2/feature/inventory/gui/) | Paperに合わせたスロット配置、操作の受付、GUI素材のモデル番号 |
 | 所持品・装備の保存 | [feature/inventory/persistence](../src/main/java/dev/astralrecord/dev2/feature/inventory/persistence/) | 所有行・装備個体ID、画面に表示した版での操作判定、交換・着替えの保存計画、旧Paperの補助データ |
+| 個人倉庫 | [feature/storage](../src/main/java/dev/astralrecord/dev2/feature/storage/)・[core/StorageActions](../src/main/java/dev/astralrecord/dev2/core/StorageActions.java) | 倉庫NPCからの入出庫、表示時点の所持行の版、移動元と移動先の一括保存 |
 | クエスト | [feature/quest/gui](../src/main/java/dev/astralrecord/dev2/feature/quest/gui/)・[feature/quest/service](../src/main/java/dev/astralrecord/dev2/feature/quest/service/) | 受付画面、受注条件、キャラクター別の進行と版付き保存 |
 | ログイン時の案内、言語設定 | [feature/login](../src/main/java/dev/astralrecord/dev2/feature/login/)・[feature/playersetting](../src/main/java/dev/astralrecord/dev2/feature/playersetting/) | 参加案内、UUID別設定ファイルの読み書き |
 | ワールド・NPC | [feature/world](../src/main/java/dev/astralrecord/dev2/feature/world/) | マスターのワールドID、スポーン・移動、地形形式の変換、通常NPCの配置 |
