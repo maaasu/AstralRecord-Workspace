@@ -4,7 +4,7 @@
 
 `ConnectionStrings:Management` を配置先APIの `appsettings.json` から優先して読み、未設定時は同じ `ConnectionStrings:SqlServer` のDB名だけを `ManagementDB` に置換します。レビュー済みSQL本文のSHA-256、接続先、SQLの `USE`、各バッチ後のDB名を検査し、ManagementDB以外へ接続・移動しません。`dbo.player` と `dbo.schema_migration` がない初回環境では変更せず、`ManagementDB/init.sql` の適用を案内して停止します。
 
-通常は `01-deploy-debug.bat` または `10-release-management-deploy.bat` がAPI/Web配置前に自動実行します。単独の手動復旧時だけ、次を実行します。
+通常は `paper-deploy-debug.bat` または `10-release-management-deploy.bat` がAPI/Web配置前に自動実行します。単独の手動復旧時だけ、次を実行します。
 
 ```powershell
 .\14-management-db-migrate.bat

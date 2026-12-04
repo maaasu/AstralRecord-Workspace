@@ -150,7 +150,7 @@ DEV-01の`deploy-debug.local.json`を作成し、01/02/03/10に共通のManaged�
 
 ```powershell
 # APIへの要求や配置を行わない計画
-.\60_tool\01-deploy-debug.bat -Plan
+.\60_tool\paper-deploy-debug.bat -Plan
 .\60_tool\16-maintenance.bat -Phase Plan -WorldCopy Skip -NetworkPlugins Skip
 
 # API/Webの既存設定の検査。TLS疎通やFilebase切替の完了は保証しない

@@ -99,10 +99,10 @@ final class CharacterLoader {
             requireOwner(skill, id);
             skills.add(new CharacterState.Skill(text(skill, "skillId"), skill.get("level").getAsInt()));
         }
-        var state = new CharacterState(playerId, id, text(a, "accountName"), a.get("mode").getAsInt(),
+        var state = new CharacterState(playerId, id, text(a, "accountName"), a.get("slotIndex").getAsInt(), a.get("mode").getAsInt(),
                 a.get("level").getAsInt(), a.get("totalExperience").getAsLong(), text(a,"classId"),
                 text(clazz,"name"), a.get("classLevel").getAsInt(), a.get("classExperience").getAsLong(),
-                a.get("selectedHotbarSlot").getAsInt(), a.get("viewYaw").getAsFloat(), a.get("viewPitch").getAsFloat(),
+                a.get("controlsVersion").getAsInt(), a.get("selectedHotbarSlot").getAsInt(), a.get("viewYaw").getAsFloat(), a.get("viewPitch").getAsFloat(),
                 text(a,"rebirthOriginalLevel") != null && a.get("rebirthOriginalLevel").getAsInt() > a.get("level").getAsInt(),
                 bonuses, entries, hotbar, worn, skills);
         return new CharacterLoad(READY, state);

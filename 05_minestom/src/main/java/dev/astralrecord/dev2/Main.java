@@ -13,6 +13,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
+import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
@@ -20,14 +21,20 @@ import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.event.server.ServerListPingEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.inventory.PlayerInventory;
+import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.ping.Status;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URI;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +48,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 
@@ -52,6 +60,13 @@ public final class Main {
     private static final class Session {
         volatile String language = "ja";
         volatile CharacterState character;
+        volatile boolean transferring;
+        volatile boolean joining = true;
+        LoginPresentation.Attempt login;
+        PlayerControls controls;
+        boolean controlsConflict;
+        int observedSlot = -1;
+        boolean uncertainInventory;
         // 次の2項目はこの接続の直列キューからだけ更新する。
         UUID leaseAccount;
         UUID leaseId;
@@ -81,7 +96,11 @@ public final class Main {
 
     private final ExecutorService requests = Executors.newVirtualThreadPerTaskExecutor();
     private final ConcurrentHashMap<Player, Session> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, CompletableFuture<Void>> departures = new ConcurrentHashMap<>();
     private final AstralApi api;
+    private final InventoryStore inventory;
+    private final InventoryMenus inventories;
+    private final LoginPresentation login;
     private final MasterData masters;
     private final QuestMenus questMenus;
     private final ScheduledExecutorService masterUpdates = Executors.newSingleThreadScheduledExecutor(
@@ -94,6 +113,9 @@ public final class Main {
         api = new AstralApi(root);
         masters = new MasterData(api);
         masters.refresh();
+        inventory = new InventoryStore(api);
+        inventories = new InventoryMenus(root, this::dispatchInventory);
+        login = new LoginPresentation(root, masters);
         questMenus = new QuestMenus(root, new QuestService(masters, api), this::submitQuest);
         JsonObject bootstrap = api.bootstrap();
         worlds = new Worlds(root.resolve("worlds"), bootstrap);
@@ -137,7 +159,21 @@ public final class Main {
 
     private void registerEvents() {
         var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerMoveEvent.class, event -> {
+            Session session = sessions.get(event.getPlayer());
+            if (session != null && (session.joining || session.transferring)) event.setCancelled(true);
+        });
         events.addListener(InventoryPreClickEvent.class, ActionMenu::click);
+        events.addListener(InventoryPreClickEvent.class, event -> {
+            Player player = event.getPlayer();
+            if (!(event.getInventory() instanceof PlayerInventory)) return;
+            Session session = sessions.get(player);
+            if (session == null || session.character == null || session.transferring) return;
+            if (event.getClick() instanceof Click.Left || event.getClick() instanceof Click.Right) {
+                event.setCancelled(true);
+                inventories.clickNative(player, event.getSlot());
+            }
+        });
         events.addListener(PlayerEntityInteractEvent.class, event -> {
             if (event.getHand() == PlayerHand.MAIN) visitBoard(event.getPlayer(), event.getTarget(), "rightClick");
         });
@@ -163,6 +199,9 @@ public final class Main {
             Player player = event.getPlayer();
             Session session = new Session();
             sessions.put(player, session);
+            try { session.language = api.playerLanguage(player.getUuid()); }
+            catch (IOException invalid) { System.err.println("表示言語を取得できないため日本語を使用します。"); }
+            session.login = login.begin(player, session.language);
             // Floodgateの識別情報は署名を検証したVelocityのプロフィールから取得する。
             boolean bedrock = player.getUuid().getMostSignificantBits() == 0 || player.getUsername().startsWith(".");
             if (!bedrock) {
@@ -173,6 +212,20 @@ public final class Main {
             requestPlayer(player, session, true, null);
         });
         events.addListener(PlayerDisconnectEvent.class, event -> endSession(event.getPlayer()));
+        // サーバー側の setHeldItemSlot はクライアントのスクロールイベントを発生させない。
+        // 両方の入口を同じ周期で集約し、変更がある接続だけを保存する。
+        MinecraftServer.getSchedulerManager().buildTask(() -> sessions.forEach((player, session) -> {
+            CharacterState character = session.character;
+            if (character == null || session.joining || session.transferring || !player.isOnline()
+                    || session.observedSlot == player.getHeldSlot()) return;
+            var values = captureControls(player);
+            boolean queued = session.submit(requests, () -> {
+                try { flushControls(session, character, values); }
+                catch (IOException failure) { System.err.println("選択スロットの保存応答を確認できません。移動・退出時に再照合します。"); }
+            });
+            if (queued) session.observedSlot = values.slot();
+        })).delay(net.minestom.server.timer.TaskSchedule.seconds(1))
+                .repeat(net.minestom.server.timer.TaskSchedule.seconds(1)).schedule();
         events.addListener(PlayerResourcePackStatusEvent.class, event -> {
             if (!PACK_ID.equals(event.getPackUuid()) || event.getStatus().intermediate()) return;
             Player player = event.getPlayer();
@@ -189,6 +242,9 @@ public final class Main {
     }
 
     private void registerCommands() {
+        registerPlayerCommand("inventory", inventories::openBag);
+        registerPlayerCommand("equipment", inventories::openEquipment);
+        registerPlayerCommand("lobby", this::returnToLobby);
         Command quest = new Command("quest");
         quest.setDefaultExecutor((sender, ctx) -> {
             if (sender instanceof Player p) questMenus.openList(p);
@@ -247,6 +303,12 @@ public final class Main {
         MinecraftServer.getCommandManager().register(astral);
     }
 
+    private static void registerPlayerCommand(String name, Consumer<Player> action) {
+        Command command = new Command(name);
+        command.setDefaultExecutor((sender, ctx) -> { if (sender instanceof Player player) action.accept(player); });
+        MinecraftServer.getCommandManager().register(command);
+    }
+
     private void showLanguageMenu(Player player) {
         Session session = sessions.get(player);
         if (session == null) return;
@@ -266,35 +328,76 @@ public final class Main {
     }
 
     private void requestPlayer(Player player, Session session, boolean joining, String language) {
-        if (session == null) return;
+        if (session == null || session.transferring) return;
         UUID id = player.getUuid();
         boolean accepted = session.submit(requests, () -> {
             if (sessions.get(player) != session) return;
             try {
-                JsonObject result = language == null ? api.player(id, joining) : api.language(id, language);
-                CharacterLoad loaded = language == null ? api.loadCharacter(id, masters.snapshot()) : null;
+                if (joining) {
+                    var previousDeparture = departures.get(id);
+                    if (previousDeparture != null) previousDeparture.join();
+                }
+                JsonObject result = joining ? null : language == null ? api.player(id, false) : api.language(id, language);
+                var snapshot = masters.snapshot();
+                CharacterLoad loaded = language == null ? api.loadCharacter(id, snapshot) : null;
                 boolean writable = loaded == null || updateLease(session, loaded.state());
+                CharacterState next = loaded == null ? null : loaded.state();
+                InventoryStore.View bag = next != null && next.gameplay() ? inventory.load(id, next.accountId(), snapshot) : null;
+                boolean resetControls = next != null && session.controlsConflict;
+                if (next != null && (session.controls == null || resetControls || !next.accountId().equals(session.controls.account()))) {
+                    session.controls = new PlayerControls(next);
+                    session.controlsConflict = false;
+                }
+                if (loaded != null) session.uncertainInventory = false;
+                Boolean sameIp = joining && next != null ? sameIp(player) : null;
+                int unread = joining && next != null ? unreadCount(next) : 0;
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     if (!player.isOnline() || sessions.get(player) != session) return;
-                    session.language = result.get("language").getAsString();
-                    result.getAsJsonArray("lines").forEach(line -> player.sendMessage(Component.text(line.getAsString())));
+                    if (joining) session.joining = false;
+                    if (result != null) {
+                        session.language = result.get("language").getAsString();
+                        result.getAsJsonArray("lines").forEach(line -> player.sendMessage(Component.text(line.getAsString())));
+                    }
                     if (loaded != null) {
                         CharacterState previous = session.character;
                         if (loaded.status() == CharacterLoad.Status.READY) {
                             CharacterState character = loaded.state();
                             boolean switched = previous == null || !previous.accountId().equals(character.accountId());
                             if (previous != null && switched) player.closeInventory();
-                            character.apply(player, switched);
+                            try {
+                                character.apply(player, switched);
+                                if (resetControls && !switched) {
+                                    player.setHeldItemSlot((byte)character.selectedHotbarSlot());
+                                    player.setView(character.yaw(), character.pitch());
+                                }
+                                if (bag != null) inventories.projectBag(player, new InventoryMenus.Data(bag, snapshot, session.language));
+                                else inventories.invalidate(player);
+                            } catch (RuntimeException badItem) {
+                                inventories.invalidate(player);
+                                CharacterState.clearProjection(player);
+                                session.character = null;
+                                if (joining) login.failed(session.login, null);
+                                else player.sendMessage(Component.text(api.message(session.language, "unavailable")));
+                                System.err.println("プレイヤーへの所持品反映に失敗しました　" + badItem.getClass().getSimpleName());
+                                return;
+                            }
                             session.character = character;
-                            player.sendMessage(Component.text(api.message(session.language, "character_ready")));
+                            if (switched || resetControls) session.observedSlot = character.selectedHotbarSlot();
+                            if (joining) {
+                                login.ready(session.login, character, character.slotIndex(), sameIp,
+                                        line -> MinecraftServer.getConnectionManager().getOnlinePlayers().forEach(viewer -> viewer.sendMessage(line)));
+                                login.unread(player, session.language, unread);
+                            } else player.sendMessage(Component.text(api.message(session.language, "character_ready")));
                             if (character.gameplay() && !writable) player.sendMessage(Component.text(api.message(session.language, "quest_read_only")));
                         } else {
                             session.character = null;
+                            inventories.invalidate(player);
                             if (previous != null) {
                                 player.closeInventory();
                                 CharacterState.clearProjection(player);
                             }
-                            player.sendMessage(Component.text(api.message(session.language, "character_not_selected")));
+                            if (joining) login.failed(session.login, loaded.status());
+                            else player.sendMessage(Component.text(api.message(session.language, "character_not_selected")));
                         }
                     }
                     if (language == null) System.out.println("参加者本人に登録情報の照会結果を表示しました。");
@@ -302,12 +405,83 @@ public final class Main {
             } catch (Exception error) {
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     if (!player.isOnline() || sessions.get(player) != session) return;
-                    player.sendMessage(Component.text(api.message(session.language, language == null ? "unavailable" : "setting_failed")));
+                    if (joining) { session.joining = false; login.failed(session.login, null); }
+                    else player.sendMessage(Component.text(api.message(session.language, language == null ? "unavailable" : "setting_failed")));
                     System.err.println(language == null ? "登録情報の取得に失敗しました。" : "言語設定の保存に失敗しました。");
                 });
             }
         });
         if (!accepted) player.sendMessage(Component.text(api.message(session.language, "request_pending")));
+    }
+
+    private Boolean sameIp(Player player) {
+        if (!(player.getPlayerConnection().getRemoteAddress() instanceof InetSocketAddress peer) || peer.getAddress() == null) return null;
+        try { return api.hasOtherByGlobalIp(player.getUuid(), peer.getAddress()); }
+        catch (IOException unavailable) { return null; }
+    }
+
+    private int unreadCount(CharacterState state) {
+        try { return api.unreadMailCount(state.accountId()); }
+        catch (IOException unavailable) { return 0; }
+    }
+
+    private void dispatchInventory(Player player, AbstractInventory expected, InventoryStore.View shown,
+                                   InventoryMenus.Change change, Consumer<InventoryMenus.Data> render) {
+        Session session = sessions.get(player);
+        if (session == null || session.transferring || player.getOpenInventory() != expected) return;
+        CharacterState character = session.character;
+        if (character == null || !character.gameplay()) {
+            player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            return;
+        }
+        UUID owner = player.getUuid(), account = character.accountId();
+        boolean accepted = session.submit(requests, () -> {
+            try {
+                if (!account.equals(session.leaseAccount) && change != null) throw new IOException("保存対象が変わりました");
+                if (change != null) {
+                    if (session.uncertainInventory || shown == null || !api.hasCharacterRuntime(owner, account, session.leaseId)) {
+                        throw new IOException("所持品の状態または保存権限を確認できません");
+                    }
+                    UUID operation = UUID.randomUUID();
+                    if (change instanceof InventoryMenus.Move m) inventory.move(shown, m.from(), m.to(), session.leaseId, operation);
+                    else if (change instanceof InventoryMenus.ApplyPreset preset) inventory.applyPreset(shown, preset.id(), session.leaseId, operation);
+                }
+                var snapshot = masters.snapshot();
+                var view = inventory.load(owner, account, snapshot);
+                var updated = api.loadCharacter(owner, snapshot).state();
+                if (updated == null || !account.equals(updated.accountId())) throw new IOException("キャラクターの選択が変わりました");
+                session.uncertainInventory = false;
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (!player.isOnline() || sessions.get(player) != session || session.character == null
+                            || !account.equals(session.character.accountId())) return;
+                    updated.apply(player, false);
+                    session.character = updated;
+                    var data = new InventoryMenus.Data(view, snapshot, session.language);
+                    if (player.getOpenInventory() == expected) render.accept(data);
+                    else inventories.projectBag(player, data);
+                });
+            } catch (InventoryStore.InvalidMove denied) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (!player.isOnline() || sessions.get(player) != session || shown == null) return;
+                    player.sendMessage(Component.text(denied.getMessage()));
+                    var data = new InventoryMenus.Data(shown, masters.snapshot(), session.language);
+                    if (player.getOpenInventory() == expected) render.accept(data);
+                    else inventories.projectBag(player, data);
+                });
+            } catch (Exception error) {
+                if (change != null) session.uncertainInventory = true;
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (!player.isOnline() || sessions.get(player) != session) return;
+                    inventories.invalidate(player);
+                    player.sendMessage(Component.text(api.message(session.language, "inventory_retry")));
+                });
+                System.err.println("所持品操作の完了を確認できません　" + error.getClass().getSimpleName());
+            }
+        });
+        if (!accepted) {
+            inventories.invalidate(player);
+            player.sendMessage(Component.text(api.message(session.language, "request_pending")));
+        }
     }
 
     private boolean updateLease(Session session, CharacterState next) {
@@ -343,8 +517,90 @@ public final class Main {
 
     private CompletableFuture<Void> endSession(Player player) {
         Session session = sessions.remove(player);
-        return session == null ? CompletableFuture.completedFuture(null)
-                : session.finish(requests, () -> closeLease(session));
+        if (session == null) return CompletableFuture.completedFuture(null);
+        session.transferring = true;
+        login.cancel(session.login);
+        inventories.forget(player);
+        CharacterState character = session.character;
+        PlayerControls.Values last = captureControls(player);
+        CompletableFuture<Void> done = session.finish(requests, () -> {
+            try {
+                flushControls(session, character, last);
+            } catch (IOException failure) {
+                System.err.println("退出時の選択スロット・視線の保存結果を確認できませんでした。");
+            } finally { closeLease(session); }
+        });
+        departures.put(player.getUuid(), done);
+        done.whenComplete((ignored, failure) -> departures.remove(player.getUuid(), done));
+        return done;
+    }
+
+    private static PlayerControls.Values captureControls(Player player) {
+        var position = player.getPosition();
+        return new PlayerControls.Values(player.getHeldSlot(), position.yaw(), position.pitch());
+    }
+
+    private void flushControls(Session session, CharacterState character, PlayerControls.Values values) throws IOException {
+        if (character == null || !character.gameplay() || session.leaseId == null || session.controls == null
+                || !session.controls.account().equals(character.accountId())) return;
+        if (session.controlsConflict) throw new IOException("保存先の版を再取得してください");
+        try {
+            session.controls.flush(values, (operation, version, v) -> api.saveControls(character.playerId(),
+                    character.accountId(), session.leaseId, operation, version, v.slot(), v.yaw(), v.pitch()));
+        } catch (AstralApi.SnapshotConflict conflict) {
+            session.controlsConflict = true;
+            throw conflict;
+        }
+    }
+
+    private void returnToLobby(Player player) {
+        Session session = sessions.get(player);
+        if (session == null || session.transferring) return;
+        if (session.character == null) {
+            player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            return;
+        }
+        session.transferring = true;
+        player.closeInventory();
+        var controls = captureControls(player);
+        CharacterState character = session.character;
+        session.finish(requests, () -> {
+            try {
+                if (sessions.get(player) != session) return;
+                if (session.uncertainInventory) throw new IOException("所持品の保存結果を確認できません");
+                flushControls(session, character, controls);
+                if (session.leaseId != null) {
+                    api.closeCharacterRuntime(session.leaseAccount, session.leaseId);
+                    session.leaseId = null;
+                    session.leaseAccount = null;
+                }
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (!player.isOnline() || sessions.get(player) != session) return;
+                    player.sendPluginMessage("astralrecord:network", lobbyPayload());
+                    MinecraftServer.getSchedulerManager().buildTask(() -> {
+                        if (sessions.get(player) != session || !player.isOnline()) return;
+                        session.transferring = false;
+                        player.sendMessage(Component.text(api.message(session.language, "transfer_retry")));
+                        requestPlayer(player, session, false, null);
+                    }).delay(net.minestom.server.timer.TaskSchedule.seconds(10)).schedule();
+                });
+            } catch (Exception error) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    session.transferring = false;
+                    if (player.isOnline() && sessions.get(player) == session)
+                        player.sendMessage(Component.text(api.message(session.language, "transfer_save_failed")));
+                });
+            }
+        });
+    }
+
+    static byte[] lobbyPayload() {
+        var bytes = new ByteArrayOutputStream();
+        try (var data = new DataOutputStream(bytes)) {
+            data.writeUTF("connect");
+            data.writeUTF("Lobby");
+        } catch (IOException impossible) { throw new IllegalStateException(impossible); }
+        return bytes.toByteArray();
     }
 
     private void visitBoard(Player player, Entity entity, String click) {
@@ -362,7 +618,7 @@ public final class Main {
 
     private void submitQuest(Player player, QuestMenus.Work work) {
         Session session = sessions.get(player);
-        if (session == null) return;
+        if (session == null || session.transferring) return;
         CharacterState character = session.character;
         if (character == null || !character.gameplay()) {
             player.sendMessage(Component.text(api.message(session.language, "quest_character_required")));
@@ -431,7 +687,13 @@ public final class Main {
                 }
                 case "npcs", "astral npcs", "/astral npcs" -> System.out.println(npcStatus("ja"));
                 case "masters" -> System.out.println(masterStatus());
-                default -> System.out.println("使用可能なコマンド　npcs、masters、stop");
+                default -> {
+                    if (line.startsWith("hotswap ")) {
+                        try { Dev2HotSwap.apply(Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParent(),
+                                UUID.fromString(line.substring(8).strip())); }
+                        catch (Exception failed) { System.err.println("ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName()); }
+                    } else System.out.println("使用可能なコマンド　npcs、masters、stop");
+                }
             }
         }
     }

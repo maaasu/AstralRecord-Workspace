@@ -18,9 +18,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /** DBの既存状態から作るセッション内の表示。MinestomのスロットをDBに書き戻さない。 */
-public record CharacterState(UUID playerId, UUID accountId, String name, int mode,
+public record CharacterState(UUID playerId, UUID accountId, String name, int slotIndex, int mode,
                              int level, long experience, String classId, String className, int classLevel,
-                             long classExperience, int selectedHotbarSlot, float yaw, float pitch, boolean rebirth,
+                             long classExperience, int controlsVersion, int selectedHotbarSlot, float yaw, float pitch, boolean rebirth,
                              Map<String, Double> classBonuses, List<Entry> entries, Map<Integer, Item> hotbar,
                              List<Equipped> equipment, List<Skill> skills) {
     private static final Tag<String> ITEM_ID = Tag.String("astralrecord.projected_item");
@@ -56,7 +56,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int mod
         equipment = List.copyOf(equipment);
         skills = List.copyOf(skills);
         if (level < 1 || level > 100 || classLevel < 1 || experience < 0 || classExperience < 0 ||
-                selectedHotbarSlot < 0 || selectedHotbarSlot > 8 || !Float.isFinite(yaw) || !Float.isFinite(pitch)) {
+                controlsVersion < 0 || selectedHotbarSlot < 0 || selectedHotbarSlot > 8 || !Float.isFinite(yaw) || !Float.isFinite(pitch)) {
             throw new IllegalArgumentException("キャラクターの保存値が不正です");
         }
     }
@@ -95,7 +95,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int mod
         if (gameplay()) {
             hotbar.forEach((index,item) -> bar.put(index,item.stack()));
             for (var eq : equipment) {
-                var slot = ARMOR.get(eq.slotType());
+                var slot = "ACCESSORY".equals(eq.slotType()) ? EquipmentSlot.OFF_HAND : ARMOR.get(eq.slotType());
                 if (slot != null && eq.slot() == 0) armor.put(slot,eq.item().stack());
             }
         }
@@ -116,7 +116,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int mod
             if (next != null || isProjected(player.getInventory().getItemStack(i)))
                 player.getInventory().setItemStack(i, next == null ? ItemStack.AIR : next);
         }
-        if (bar.containsKey(10)) armor.put(EquipmentSlot.OFF_HAND,bar.get(10));
+        if (bar.containsKey(10)) armor.putIfAbsent(EquipmentSlot.OFF_HAND,bar.get(10));
         for (var slot : List.of(EquipmentSlot.OFF_HAND,EquipmentSlot.HELMET,EquipmentSlot.CHESTPLATE,EquipmentSlot.LEGGINGS,EquipmentSlot.BOOTS)) {
             ItemStack next = armor.get(slot);
             if (next != null || isProjected(player.getEquipment(slot))) player.setEquipment(slot, next == null ? ItemStack.AIR : next);

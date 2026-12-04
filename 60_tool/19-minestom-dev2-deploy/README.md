@@ -7,12 +7,12 @@ DEV-01 で `60_tool\19-minestom-dev2-deploy.bat` を実行します。呼び出�
 | `19-minestom-dev2-deploy.bat` | 稼働中の Dev2 が無人なら通常停止し、配布して再起動します。停止中ならファイル更新まで行います。 |
 | `19-minestom-dev2-deploy.bat -BuildOnly -Offline` | ローカルにある依存関係を使ってテスト・ビルドします。成果物は `05_minestom/target/server.jar` です。 |
 | `19-minestom-dev2-deploy.bat -Offline -StartIfStopped` | オフラインでビルド・配布し、事前に停止していた Dev2 も起動します。 |
-| `19-minestom-dev2-deploy.bat -RecoverOnly` | 中断記録がある場合に、配布前の4ファイルと稼働状態を復旧します。 |
+| `19-minestom-dev2-deploy.bat -RecoverOnly` | 中断記録がある場合に、配布前のファイルと稼働状態を復旧します。 |
 
-配布先は `C:\server\AstralRecord-Dev\99_Dev` 固定です。配布するのは `server.jar`、`config/lang/ja.json`、`config/lang/quest-ja.json`、`Start-Minestom.ps1` の4ファイルです。接続先の確認にはローカルの Java Edition ステータス照会を使い、MOTD・プロトコル777・参加人数を確認します。稼働中は起動した Windows セッションから実行してください。配布中に別の起動操作を行わないでください。
+配布先は `C:\server\AstralRecord-Dev\99_Dev` 固定です。配布対象は `server.jar`、`Start-Minestom.ps1` と `config/lang` の日本語辞書（`ja.json`、`quest-ja.json`、`inventory-ja.json`、`login-ja.json`）です。接続先の確認にはローカルの Java Edition ステータス照会を使い、MOTD・プロトコル777・参加人数を確認します。稼働中は起動した Windows セッションから実行してください。配布中に別の起動操作を行わないでください。
 
 JDK は Dev2 の `tools/jdk25`、次に `JAVA_HOME` を使います。Maven は `tools/maven/bin/mvn.cmd`、次に PATH 上の `mvn.cmd` を使います。依存関係は `tools/m2` があればそこを、ほかの環境ではユーザーの `.m2/repository` を使います。`-Offline` は必要な依存関係と Maven プラグインのキャッシュがそろった環境用です。
 
-コピー前に4ファイルの旧版を Dev2 直下の `.minestom-deploy` に退避し、ファイルごとに同一ボリュームで置換します。更新または起動確認が失敗すると自動復旧します。電源断などで処理自体が中断された場合、次回配布の最初または `-RecoverOnly` で復旧します。復旧処理も無人を確認します。復旧中にエラーが出た場合は退避ディレクトリを保持し、表示された原因を取り除いて再実行してください。単体起動ログは Dev2 の `logs/minestom-deploy-*.log` に残ります。
+コピー前に配布対象ファイルの旧版を Dev2 直下の `.minestom-deploy` に退避し、ファイルごとに同一ボリュームで置換します。更新または起動確認が失敗すると自動復旧します。電源断などで処理自体が中断された場合、次回配布の最初または `-RecoverOnly` で復旧します。復旧処理も無人を確認します。復旧中にエラーが出た場合は退避ディレクトリを保持し、表示された原因を取り除いて再実行してください。単体起動ログは Dev2 の `logs/minestom-deploy-*.log` に残ります。
 
 中断後に第三者が変更したファイルを検出した場合、旧版・配布版のハッシュを照合して復旧処理を止めます。対象ファイルを別の場所へ保存して、意図した版を確認してください。別途起動した Dev2 は自動停止しません。起動確認に失敗した場合は、その配布で起動したラッパーの PID と開始時刻を照合して通常停止を試みます。Java の初期化自体が停止要求に応答しない場合は `logs/minestom-deploy-*.log` と `.minestom-deploy/owner` を照合し、該当ラッパー配下の Dev2 Java プロセスを運用者が確認して解消してから `-RecoverOnly` を実行してください。

@@ -1,6 +1,4 @@
 @echo off
-setlocal
-
-rem Compatibility shortcut: same startup/migration workflow as 01.
-call "%~dp001-deploy-debug.bat" -PluginOnly %*
+setlocal EnableExtensions DisableDelayedExpansion
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0invoke-powershell7.ps1" "%~dp002-deploy-debug-plugin-only\HotSwap-MinestomDev2.ps1" %*
 exit /b %ERRORLEVEL%
