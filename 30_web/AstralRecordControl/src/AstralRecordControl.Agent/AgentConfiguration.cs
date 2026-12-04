@@ -15,6 +15,7 @@ public sealed record AgentConfiguration
     public HostResources LocalResources { get; init; } = new();
     public bool EnableFileControl { get; init; }
     public bool EnableSchedules { get; init; }
+    public int[] ExternalJavaStatusPorts { get; init; } = [];
     public static string DefaultDataRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AstralRecordControl", "Agent");
     public Uri Validate()
     {
@@ -22,6 +23,10 @@ public sealed record AgentConfiguration
             || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.AbsolutePath != "/"
             || !ControlProtocol.IsRelativePath(TokenFile) || string.IsNullOrWhiteSpace(RunnerPipeName) || RunnerPipeName.Contains('\\') || RunnerPipeName.Contains('/'))
             throw new ArgumentException("Invalid Agent configuration. An HTTPS origin and HostId are required.");
+        // Leave room for the Agent's other capabilities in Hello.
+        if (ExternalJavaStatusPorts is null or { Length: > 32 } || ExternalJavaStatusPorts.Any(port => port is < 1 or > 65535)
+            || ExternalJavaStatusPorts.Distinct().Count() != ExternalJavaStatusPorts.Length)
+            throw new ArgumentException("externalJavaStatusPorts must contain up to 32 distinct TCP ports between 1 and 65535.");
         AgentResourceBoundary.ValidateResources(LocalResources);
         return uri;
     }

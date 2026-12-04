@@ -24,8 +24,20 @@
     } else {
         <div class="table-scroll"><table class="data-table server-register"><thead><tr><th scope="col">サーバー</th><th scope="col">稼働状態</th><th scope="col">配置PC / 種類</th><th scope="col">設定</th><th scope="col">操作</th></tr></thead><tbody>
         @foreach (var server in Model.Servers) {
-            var kind = Model.Configuration(server).Kind;
+            var config = Model.Configuration(server);
+            var kind = config.Kind;
             var status = Model.Status(server);
+            if (config.ObserveOnly)
+            {
+                <tr>
+                    <td><strong>@server.DisplayName</strong><span class="entity-key">@server.ServerKey</span></td>
+                    <td><span class="state-badge @status.CssClass">@status.Label</span><span class="entity-key">@status.Detail</span></td>
+                    <td>@(Model.Hosts.FirstOrDefault(h => h.HostId == server.HostId)?.DisplayName ?? "PC未確認")<span class="entity-key">@ControlDisplay.Kind(kind)</span></td>
+                    <td><span class="state-badge">状態監視のみ</span></td>
+                    <td><a class="button-link" asp-page="Edit" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-edit")">設定・詳細</a></td>
+                </tr>
+                continue;
+            }
             var actions = Model.Actions(server);
             <tr><td><strong>@server.DisplayName</strong><span class="entity-key">@server.ServerKey</span></td><td><span class="state-badge @status.CssClass">@status.Label</span><span class="entity-key">@status.Detail</span></td><td>@(Model.Hosts.FirstOrDefault(h => h.HostId == server.HostId)?.DisplayName ?? "PC未確認")<span class="entity-key">@ControlDisplay.Kind(kind)</span></td><td><span class="state-badge @(server.DesiredRevision == server.AppliedRevision ? "is-online" : "is-pending")">@(server.DesiredRevision == server.AppliedRevision ? "適用済み" : "適用待ち")</span><details class="inline-details" data-live-detail="@server.ServerId"><summary data-live-focus="@($"{server.ServerId}-revision")">版を表示</summary>希望 @server.DesiredRevision / 適用 @server.AppliedRevision</details></td><td><div class="table-actions">
             @if (kind is ServerKind.Java or ServerKind.Velocity || actions.CanStop) {

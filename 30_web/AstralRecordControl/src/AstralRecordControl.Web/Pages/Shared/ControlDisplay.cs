@@ -34,6 +34,13 @@ public static class ControlDisplay
     };
     public sealed record RuntimeStatus(string Label, string CssClass, string Detail, ProcessState? State);
 
+    public static RuntimeStatus ExternalJavaState(ExternalJavaStatusResponse? report) => report switch
+    {
+        { PlayerCount: int count } => new("稼働中", "is-online", $"ゲーム応答あり（{count}人）", null),
+        not null => new("応答なし", "is-warning", "ゲームの状態を確認できません", null),
+        _ => new("確認不能", "is-warning", "Agentからゲームの状態を取得できません", null)
+    };
+
     public static RuntimeStatus ServerState(InventoryHost? host, ServerRuntimeSnapshot? runtime, DateTimeOffset now)
     {
         if (host == null || !host.Enabled || host.ConnectionState != HostConnectionState.Online ||

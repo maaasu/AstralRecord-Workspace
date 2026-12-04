@@ -169,6 +169,16 @@ Runnerの更新はControl CLIによる`runner check-update`が全ServerのStoppe
 ./60_tool/control-deploy/Update-Control.ps1 -Component Runner -PackageDirectory C:\ControlPackages\p1-002\Runner -CliPath C:\ControlPackages\p1-002\Cli\AstralRecordControl.Cli.exe
 ```
 
+### 別の手順で運転するJavaサーバーの状態監視
+
+Dev2のように別の手順で起動・停止するJavaサーバーは、既存のサーバー ID のまま状態監視に切り替えられます。APP-01のWebと対象PCのAgentを「コンポーネント別の更新」で個別に更新します。
+
+1. 更新したAgentの `%ProgramData%\AstralRecordControl\Agent\config.json` を退避し、`"externalJavaStatusPorts": [25574]` を追記します。既存の監視ポートがあれば同じ配列に残します。保存後にAgentサービスを再起動し、接続PCで対象PCの再接続を確認します。
+2. 管理Webのサーバー台帳で Dev2 の「設定・詳細」を開き、待受ポート `25574` と「状態監視のみに切り替える」を指定して保存します。切替対象は運転設定の適用実績がなく、進行中の保守や予約のないJavaサーバーです。
+3. サーバー台帳で「状態監視のみ」とゲームの応答を確認します。接続者が0人でも有効なゲーム応答があれば稼働中です。無応答は「応答なし」と表示し、停止証明には使いません。Dev2の起動・停止、配布、ホットスワップは01・02番の手順を使います。
+
+Agentを旧版へ戻す場合は、旧版を起動する前に `externalJavaStatusPorts` 追加前の設定に戻してください。状態監視への切替後は対応したWebを使います。
+
 ### MC-01のJava実行資源をJava 25へ更新
 
 `Update-ControlJavaRuntime.ps1`はMC-01専用です。署名と配布元を別経路で確認したJDK 25 ZIPのSHA-256、既存のJava executable資源ID、Control CLI、閉域APIの公開CA証明書とそのDER SHA-256を指定します。Proxy用Velocity資源は別IDのまま残します。全管理サーバーのStopped・Sessionなし・holdなしを、Agent停止前と停止後にRunnerの`check-update`で確認します。ゲームを自動停止しません。公式ZIPの全entryを検査してMC-01ローカルの`%ProgramFiles%\AstralRecordControl\Java`に版・hash別のreleaseとして展開し、Agent/RunnerサービスSIDへ読取・実行ACLを設定して`java -version`で25系を確認します。新JDKの`cacerts`へ検証済みAPI公開CAを`astralrecord-api-root`として登録し、exportした証明書のSHA-256を再確認してからreleaseを確定します。両サービスの`%ProgramData%\AstralRecordControl\<Component>\config.json`を退避し、指定IDの`path`だけを同じ新`java.exe`へ変更します。Runner、元々稼働していたAgentの順で再開します。APIのTLS検証設定は変更しません。

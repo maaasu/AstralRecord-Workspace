@@ -2,6 +2,7 @@ using AstralRecordControl.Contracts;
 using AstralRecordControl.Web.Data;
 using AstralRecordControl.Web.Hubs;
 using AstralRecordControl.Web.Inventory;
+using AstralRecordControl.Web.Pages.Shared;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +16,8 @@ public interface IAgentOperationTransport
     Task<ExecutionSnapshot> DispatchAsync(Guid hostId, Guid operationId, string commandJson, string hash, CancellationToken cancellationToken);
     Task<ExecutionSnapshot> QueryAsync(Guid hostId, Guid operationId, CancellationToken cancellationToken);
     Task<RunnerSnapshot> SnapshotAsync(Guid hostId, CancellationToken cancellationToken);
+    Task<ExternalJavaStatusResponse?> ObserveExternalJavaAsync(InventoryHost host, int port, CancellationToken cancellationToken)
+        => Task.FromResult<ExternalJavaStatusResponse?>(null);
     Task<LogBatch> ReadLogsAsync(Guid hostId, ReadLogsRequest request, CancellationToken cancellationToken);
     Task<RecoveryInspection> InspectRecoveryAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken);
     Task<BackupPage> ListBackupsAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken, Guid? cursor = null, int limit = 100, Guid? backupId = null) => throw new InventoryFault(409, "UnsupportedCapability");
@@ -75,6 +78,25 @@ public sealed class AgentOperationTransport(IHubContext<AgentHub> hub, AgentConn
         var current = await RequireAsync(hostId);
         using var timeout = Deadline(cancellationToken);
         return await hub.Clients.Client(current.ConnectionId).InvokeAsync<RunnerSnapshot>("GetSnapshot", new AgentSnapshotRequest(current.Epoch), timeout.Token);
+    }
+    public async Task<ExternalJavaStatusResponse?> ObserveExternalJavaAsync(InventoryHost host, int port, CancellationToken cancellationToken)
+    {
+        var connection = connections.Current(host.HostId);
+        if (connection == null || host.RecoveryRequired || host.ConnectionEpoch != connection.Epoch ||
+            !ProcessControlAvailability.HasCurrentReport(host, clock.GetUtcNow()) ||
+            !ControlJson.Deserialize<string[]>(host.CapabilitiesJson).Contains(ExternalJavaStatusProtocol.Capability(port)))
+            return null;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            var response = await hub.Clients.Client(connection.ConnectionId).InvokeAsync<ExternalJavaStatusResponse>(
+                ExternalJavaStatusProtocol.ProbeMethod, new ExternalJavaStatusRequest(connection.Epoch, port), timeout.Token);
+            return connections.Current(host.HostId) == connection && response is { PlayerCount: not < 0 } ? response : null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is HubException or IOException or InvalidOperationException or TimeoutException) { return null; }
     }
     public async Task<LogBatch> ReadLogsAsync(Guid hostId, ReadLogsRequest request, CancellationToken cancellationToken)
     {

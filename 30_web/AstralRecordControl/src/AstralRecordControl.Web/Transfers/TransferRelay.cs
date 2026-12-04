@@ -42,6 +42,7 @@ public sealed class TransferRelay(ControlDbContext db, ControlStorage storage, I
                 await db.Operations.AnyAsync(x => x.IdempotencyKey == key, ct))
                 throw new InventoryFault(409, "OperationConflict");
             var server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == request.ServerId, ct) ?? throw new InventoryFault(404, "NotFound");
+            InventoryStore.RequireManagedServer(server);
             if (server.HostId != (request.SourceHostId ?? request.DestinationHostId)) throw new InventoryFault(403, "HostScopeMismatch");
             foreach (var hostId in new[] { request.SourceHostId, request.DestinationHostId }.Where(x => x.HasValue).Distinct())
                 if (!await db.Hosts.AnyAsync(x => x.HostId == hostId && x.Enabled, ct)) throw new InventoryFault(404, "NotFound");

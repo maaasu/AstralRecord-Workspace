@@ -31,13 +31,13 @@ public sealed class InventoryAndHistoryPageTests
         {
             host.RuntimeSnapshotJson = ControlJson.Serialize(new[] { new ServerRuntimeSnapshot { ServerId = server.ServerId, ProcessState = state } });
             await db.SaveChangesAsync();
-            var page = new ServerIndex(db, null!, null!, new FixedClock(now), new ConfigurationBuilder().Build(), null!);
+            var page = new ServerIndex(db, null!, null!, new FixedClock(now), new ConfigurationBuilder().Build(), null!, null!);
             await page.OnGetAsync();
             Assert.Equal(state, page.Status(server).State);
         }
         host.LastSeenAtUtc = now.AddSeconds(-31);
         await db.SaveChangesAsync();
-        var stale = new ServerIndex(db, null!, null!, new FixedClock(now), new ConfigurationBuilder().Build(), null!);
+        var stale = new ServerIndex(db, null!, null!, new FixedClock(now), new ConfigurationBuilder().Build(), null!, null!);
         await stale.OnGetAsync();
         Assert.Null(stale.Status(server).State);
         Assert.Equal("確認不能", stale.Status(server).Label);
@@ -82,7 +82,7 @@ public sealed class InventoryAndHistoryPageTests
         db.Servers.Add(server);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Control:EnableProcessControl"] = "true" }).Build();
         var clock = new FixedClock(now);
-        var page = new ServerIndex(db, new InventoryStore(db, new InventoryWriteGate(), clock, configuration), null!, clock, configuration, null!);
+        var page = new ServerIndex(db, new InventoryStore(db, new InventoryWriteGate(), clock, configuration), null!, clock, configuration, null!, null!);
         async Task Reload()
         {
             host.RuntimeSnapshotJson = ControlJson.Serialize(new[] { runtime });

@@ -101,7 +101,11 @@ public sealed class AgentProtocolService(ControlDbContext db, InventoryStore sto
             host.AppliedInventoryRevision = request.InventoryRevision; host.InventoryErrorCode = null;
             var snapshot = InventoryValidation.ReadEnvelope(new(1, host.HostId, version.Revision, version.SnapshotJson, version.Sha256), host.HostId);
             var rows = await db.Servers.Where(s => s.HostId == host.HostId).ToListAsync();
-            foreach (var config in snapshot.Servers) rows.Single(s => s.ServerId == config.ServerId).AppliedRevision = config.Revision;
+            foreach (var config in snapshot.Servers)
+            {
+                var row = rows.Single(s => s.ServerId == config.ServerId);
+                if (!InventoryStore.IsObserveOnly(row)) row.AppliedRevision = config.Revision;
+            }
         }
         else
         {

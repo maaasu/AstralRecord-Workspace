@@ -24,6 +24,7 @@ public sealed partial class InventoryStore
         if (configuration?.GetValue<bool>("Control:EnableFileControl") != true || !ProcessControlEnabled) throw new InventoryFault(409, "UnsupportedCapability");
         BackupValidation.Validate(profile);
         var server = await ServerAsync(profile.ServerId);
+        RequireManagedServer(server);
         var host = await HostAsync(server.HostId);
         var hash = ControlProtocol.Hash("BackupProfile:" + expectedRevision + ":" + ControlJson.Serialize(profile));
         var replay = await ReplayAsync(key, hash);
@@ -48,6 +49,7 @@ public sealed partial class InventoryStore
     public async Task<BackupProfile> AppliedBackupProfileAsync(Guid serverId, Guid profileId, long? revision = null)
     {
         var server = await ServerAsync(serverId);
+        RequireManagedServer(server);
         var host = await HostAsync(server.HostId);
         var desired = (await BackupProfilesAsync(serverId)).SingleOrDefault(p => p.BackupProfileId == profileId) ?? throw new InventoryFault(404, "NotFound");
         if (host.AppliedInventoryRevision < 1) throw new InventoryFault(409, "StaleRevision");

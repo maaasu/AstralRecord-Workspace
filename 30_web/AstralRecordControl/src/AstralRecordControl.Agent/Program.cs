@@ -60,6 +60,8 @@ builder.Services.AddSingleton(new AgentProcessControlGate(Path.Combine(Environme
 builder.Services.AddSingleton<AgentOperationHandler>();
 builder.Services.AddSingleton<AgentScheduleService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AgentScheduleService>());
+builder.Services.AddSingleton<IJavaServerStatusProbe, JavaServerStatusProbe>();
+builder.Services.AddSingleton<AgentExternalJavaStatus>();
 builder.Services.AddSingleton<AgentMetricsSampler>();
 builder.Services.AddHostedService<AgentRuntimeMonitor>();
 builder.Services.AddSingleton(_ => new AstralRecordControl.Agent.Storage.P2StorageService(Path.Combine(dataRoot, "storage"), configuration.LocalResources));

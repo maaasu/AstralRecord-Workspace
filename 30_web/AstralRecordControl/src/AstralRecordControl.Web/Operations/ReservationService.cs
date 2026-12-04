@@ -64,6 +64,7 @@ public sealed class ReservationService(ControlDbContext db, InventoryStore store
                 var capabilities = ControlJson.Deserialize<string[]>(host.CapabilitiesJson);
                 if (!host.Enabled || host.RecoveryRequired || host.ConnectionState != HostConnectionState.Online || host.LastSeenAtUtc == null || Now - host.LastSeenAtUtc > TimeSpan.FromSeconds(30)) throw new InventoryFault(503, "HostOffline");
                 if (!capabilities.Contains("P1.Operations") || !capabilities.Contains("P1.LegacyGate")) throw new InventoryFault(409, "UnsupportedCapability");
+                await EnsureDirectoriesAreManagedAsync(host, resolvedHosts[hostId], token);
             }
             var rows = await db.Reservations.ToArrayAsync();
             foreach (var key in expanded)
@@ -523,10 +524,58 @@ public sealed class ReservationService(ControlDbContext db, InventoryStore store
             if (!Guid.TryParse(key[7..], out var id)) throw new InventoryFault(400, "InvalidInput");
             var server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == id) ?? throw new InventoryFault(404, "NotFound");
             var config = ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
+            if (config.ObserveOnly) throw new InventoryFault(409, "UnsupportedCapability");
             expanded.Add(DirectoryKey(server.HostId, config.ManagedRootId, config.ServerDirectory));
             if (server.EnvironmentId.HasValue) expanded.Add(EnvironmentKey(server.EnvironmentId.Value));
         }
         return expanded.Order(StringComparer.Ordinal).ToArray();
+    }
+
+    private async Task EnsureDirectoriesAreManagedAsync(InventoryHost host, string[] keys, CancellationToken token)
+    {
+        if (!keys.Any(key => key.StartsWith("directory:", StringComparison.Ordinal))) return;
+
+        var configurations = await db.Servers.AsNoTracking().Where(server => server.HostId == host.HostId)
+            .Select(server => server.DesiredConfigJson).ToArrayAsync(token);
+        foreach (var json in configurations.Where(json => json.Length != 0))
+        {
+            var config = ControlJson.Deserialize<ServerConfig>(json);
+            if (config.ObserveOnly && ConflictsWithServerDirectory(host, config, keys))
+                throw new InventoryFault(409, "UnsupportedCapability");
+        }
+    }
+
+    internal static bool ConflictsWithServerDirectory(InventoryHost host, ServerConfig config, string[] keys)
+    {
+        var directory = DirectoryKey(host.HostId, config.ManagedRootId, config.ServerDirectory);
+        var prefix = $"directory:{host.HostId:D}:";
+        var localKeys = keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        if (localKeys.Any(key => Conflicts(key, directory))) return true;
+        if (localKeys.Length == 0) return false;
+
+        var roots = ControlJson.Deserialize<HostResources>(host.ResourcesJson).Roots;
+        var serverPath = PhysicalDirectory(config.ManagedRootId, config.ServerDirectory);
+        if (serverPath is null) return false;
+
+        foreach (var key in localKeys)
+        {
+            var parts = key.Split(':', 4);
+            if (parts.Length != 4 || !Guid.TryParse(parts[2], out var rootId)) continue;
+            var path = PhysicalDirectory(rootId, parts[3]);
+            if (path is not null && (path.Equals(serverPath, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(serverPath + "/", StringComparison.OrdinalIgnoreCase)
+                || serverPath.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return false;
+
+        string? PhysicalDirectory(Guid rootId, string relativePath)
+        {
+            var root = roots.SingleOrDefault(item => item.Id == rootId)?.Path;
+            if (string.IsNullOrEmpty(root)) return null;
+            var path = Path.IsPathFullyQualified(root) ? Path.GetFullPath(root) : root;
+            return path.Replace('\\', '/').TrimEnd('/') + "/" + relativePath;
+        }
     }
 
     private async Task ValidateServerConditionsAsync(GateServerCondition[] conditions, Guid hostId, RunnerSnapshot snapshot, Guid? devLifecycleServerId = null)

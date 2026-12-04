@@ -53,6 +53,7 @@ public sealed class SchedulesModel(InventoryStore store, IAgentOperationTranspor
     public async Task<IActionResult> OnGetAsync(Guid serverId, Guid? edit = null)
     {
         await LoadAsync(serverId);
+        if (ControlJson.Deserialize<ServerConfig>(Server.DesiredConfigJson).ObserveOnly) return RedirectToPage("Edit", new { serverId });
         RequestKey = Guid.NewGuid();
         Preset = IsVelocity ? ScheduleEditorPreset.DailyProxyMaintenance : ScheduleEditorPreset.DailyRestart;
         if (edit.HasValue)

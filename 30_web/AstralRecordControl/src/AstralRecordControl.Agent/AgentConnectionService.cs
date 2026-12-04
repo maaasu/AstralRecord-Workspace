@@ -22,7 +22,7 @@ public static class ReconnectBackoff
 
 public sealed class AgentConnectionService(AgentConfiguration configuration, AgentStore store,
     InventoryApplier applier, AgentOperationHandler operations, AgentProcessControlGate processGate, ProtectedTokenFile tokenFile, ILogger<AgentConnectionService> logger,
-    AgentScheduleService schedules, AgentMetricsSampler metrics, TimeProvider clock) : BackgroundService
+    AgentScheduleService schedules, AgentMetricsSampler metrics, AgentExternalJavaStatus externalJavaStatus, TimeProvider clock) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -89,6 +89,11 @@ public sealed class AgentConnectionService(AgentConfiguration configuration, Age
         hub.On<AgentListBackupsRequest, BackupPage>("ListBackups", request => operations.ListBackups(request, epoch));
         hub.On<AgentResumeDataOperationRequest, ExecutionSnapshot>("ResumeDataOperation", request => operations.ResumeDataAsync(request, epoch, stoppingToken));
         hub.On<AgentSnapshotRequest, RunnerSnapshot>("GetSnapshot", request => operations.SnapshotAsync(request, epoch, stoppingToken));
+        hub.On<ExternalJavaStatusRequest, ExternalJavaStatusResponse>(ExternalJavaStatusProtocol.ProbeMethod, async request =>
+        {
+            try { return await externalJavaStatus.QueryAsync(request, epoch, stoppingToken); }
+            catch (AgentFault fault) { throw new HubException(fault.Code.ToString()); }
+        });
         hub.On<RunScheduleNowRequest, RunScheduleNowResponse>("RunScheduleNow", async request =>
         {
             try { return new(await schedules.RunNowAsync(request, epoch, stoppingToken), null); }
@@ -123,7 +128,8 @@ public sealed class AgentConnectionService(AgentConfiguration configuration, Age
                 .Concat(processGate.Enabled && configuration.EnableFileControl && runnerCapabilities.Contains(ServerProcessSupport.GeyserDisplayEntityUpdateCapability) ? [ServerProcessSupport.GeyserDisplayEntityUpdateCapability] : Array.Empty<string>())
                 .Concat(processGate.Enabled && configuration.EnableFileControl && runnerCapabilities.Contains(ServerProcessSupport.ViaVersionUpdateCapability) ? [ServerProcessSupport.ViaVersionUpdateCapability] : Array.Empty<string>())
                 .Concat(processGate.Enabled && configuration.EnableFileControl && runnerCapabilities.Contains(ServerProcessSupport.ProxyMaintenanceCapability) ? [ServerProcessSupport.ProxyMaintenanceCapability] : Array.Empty<string>())
-                .Concat(processGate.Enabled && configuration.EnableSchedules ? ["P3.Schedules"] : Array.Empty<string>()).Append("P3.Metrics").ToArray()
+                .Concat(processGate.Enabled && configuration.EnableSchedules ? ["P3.Schedules"] : Array.Empty<string>()).Append("P3.Metrics")
+                .Concat(configuration.ExternalJavaStatusPorts.Select(ExternalJavaStatusProtocol.Capability)).ToArray()
         }, stoppingToken);
         if (hello.ProtocolVersion != ControlProtocol.Version || hello.ConnectionEpoch == Guid.Empty || hello.HeartbeatSeconds is < 1 or > 60) throw new AgentFault(ErrorCode.ProtocolMismatch);
         store.Acknowledge(hello.ControllerAckEventSeq);
