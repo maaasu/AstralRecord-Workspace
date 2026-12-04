@@ -5,6 +5,8 @@ import static dev.astralrecord.dev2.InventoryStore.Slot;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import net.minestom.server.item.Material;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,7 +19,49 @@ final class InventoryMenusLayout {
     static final int ROWS = 3;
     static final int UP = 17, INFO = 26, DOWN = 35;
 
-    record EquipmentCell(int gui, Slot slot) {}
+    static final int PLAYER_STATUS = 0;
+    static final int PET = 16;
+    static final int MAIN_HAND = 19;
+    static final int NAVIGATION = 49;
+
+    record Button(int slot, String role, Material material) {}
+
+    record Placeholder(int slot, String key, Material material) {}
+
+    // 10_plugin/AstralRecord/.../feature/menu/view/screen/MainMenuScreenView.java
+    static final List<Button> MAIN =
+            List.of(
+                    new Button(10, "status", Material.PLAYER_HEAD),
+                    new Button(12, "equipment", Material.NETHERITE_CHESTPLATE),
+                    new Button(13, "skill", Material.ENCHANTING_TABLE),
+                    new Button(14, "currency", Material.PLAYER_HEAD),
+                    new Button(16, "settings", Material.COMPARATOR),
+                    new Button(20, "adventure", Material.SPYGLASS),
+                    new Button(22, "guide", Material.KNOWLEDGE_BOOK),
+                    new Button(24, "quest", Material.MAP),
+                    new Button(30, "party", Material.IRON_CHAIN),
+                    new Button(32, "players", Material.NAME_TAG),
+                    new Button(37, "mail", Material.CHEST),
+                    new Button(39, "warp", Material.BEACON),
+                    new Button(41, "item_protection", Material.SHIELD),
+                    new Button(43, "trash", Material.LAVA_BUCKET),
+                    new Button(NAVIGATION, "close", Material.BARRIER));
+
+    static final List<Placeholder> FUTURE =
+            List.of(
+                    new Placeholder(27, "memory_1", Material.HOPPER),
+                    new Placeholder(36, "memory_2", Material.HOPPER),
+                    new Placeholder(26, "gauge_large", Material.SPAWNER),
+                    new Placeholder(35, "gauge_medium", Material.SPAWNER),
+                    new Placeholder(44, "gauge_small", Material.SPAWNER));
+
+    static Material panel(int slot) {
+        return slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8
+                ? Material.BLACK_STAINED_GLASS_PANE
+                : Material.GRAY_STAINED_GLASS_PANE;
+    }
+
+    record EquipmentCell(int gui, Slot slot, Material emptyMaterial) {}
 
     record Stack(String itemId, long quantity, boolean individual) {}
 
@@ -35,21 +79,21 @@ final class InventoryMenusLayout {
 
     static final List<EquipmentCell> EQUIPMENT =
             List.of(
-                    new EquipmentCell(11, new Slot("HEAD", 0)),
-                    new EquipmentCell(20, new Slot("CHEST", 0)),
-                    new EquipmentCell(29, new Slot("LEGS", 0)),
-                    new EquipmentCell(38, new Slot("FEET", 0)),
-                    new EquipmentCell(10, new Slot("SKILLBOOK", 0)),
-                    new EquipmentCell(21, accessory(0)),
-                    new EquipmentCell(23, accessory(1)),
-                    new EquipmentCell(31, accessory(2)),
-                    new EquipmentCell(33, accessory(3)),
-                    new EquipmentCell(40, accessory(4)),
-                    new EquipmentCell(41, accessory(5)),
-                    new EquipmentCell(42, accessory(6)),
-                    new EquipmentCell(32, accessory(7)),
-                    new EquipmentCell(39, accessory(8)),
-                    new EquipmentCell(43, accessory(9)));
+                    new EquipmentCell(10, new Slot("SKILLBOOK", 0), Material.BOOK),
+                    new EquipmentCell(11, new Slot("HEAD", 0), Material.LEATHER_HELMET),
+                    new EquipmentCell(20, new Slot("CHEST", 0), Material.LEATHER_CHESTPLATE),
+                    new EquipmentCell(21, accessory(0), Material.GLOW_ITEM_FRAME),
+                    new EquipmentCell(23, accessory(1), Material.CHEST_MINECART),
+                    new EquipmentCell(29, new Slot("LEGS", 0), Material.LEATHER_LEGGINGS),
+                    new EquipmentCell(31, accessory(2), Material.FURNACE_MINECART),
+                    new EquipmentCell(32, accessory(7), Material.HOPPER_MINECART),
+                    new EquipmentCell(33, accessory(3), Material.FURNACE_MINECART),
+                    new EquipmentCell(38, new Slot("FEET", 0), Material.LEATHER_BOOTS),
+                    new EquipmentCell(39, accessory(8), Material.TNT_MINECART),
+                    new EquipmentCell(40, accessory(4), Material.MINECART),
+                    new EquipmentCell(41, accessory(5), Material.MINECART),
+                    new EquipmentCell(42, accessory(6), Material.MINECART),
+                    new EquipmentCell(43, accessory(9), Material.TNT_MINECART));
 
     static int maxRow(int capacity) {
         return Math.max(0, (int) Math.ceilDiv((long) capacity, COLUMNS) - ROWS);
