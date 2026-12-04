@@ -239,8 +239,11 @@ public final class Main {
             if (!PACK_ID.equals(event.getPackUuid()) || event.getStatus().intermediate()) return;
             Player player = event.getPlayer();
             Session session = sessions.get(player);
-            if (session == null || !session.waitingForPack.getAndSet(false)) return;
-            session.guiPackReady = event.getStatus().name().equals("SUCCESSFULLY_LOADED");
+            if (session == null || BedrockInventoryBridge.isBedrock(player)) return;
+            boolean requested = session.waitingForPack.getAndSet(false);
+            boolean loaded = event.getStatus() == net.kyori.adventure.resource.ResourcePackStatus.SUCCESSFULLY_LOADED;
+            if (!requested && (!session.guiPackReady || loaded)) return;
+            session.guiPackReady = loaded;
             inventories.themeChanged(player);
             String key = switch (event.getStatus()) {
                 case SUCCESSFULLY_LOADED -> "pack_loaded";
