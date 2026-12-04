@@ -32,7 +32,7 @@ public final class PlayerControlsTest {
     }
 
     @Test public void lobbyUsesExistingProxyMessageFormat() throws Exception {
-        try (var stream = new DataInputStream(new ByteArrayInputStream(Main.lobbyPayload()))) {
+        try (var stream = new DataInputStream(new ByteArrayInputStream(LobbyTransfers.lobbyPayload()))) {
             assertEquals("connect", stream.readUTF());
             assertEquals("Lobby", stream.readUTF());
             assertEquals(0, stream.available());

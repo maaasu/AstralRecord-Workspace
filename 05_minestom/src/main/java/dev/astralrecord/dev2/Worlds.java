@@ -44,7 +44,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 final class Worlds {
-    private static final Set<String> AREAS = Set.of("starlit_nox", "skill_tree", "skyhaven_isle");
+    static final String FIRST_WORLD = "starlit_nox";
+    static final java.util.List<String> WORLD_NAMES = java.util.List.of(FIRST_WORLD,"skill_tree","skyhaven_isle");
+    private static final Set<String> AREAS = Set.copyOf(WORLD_NAMES);
     private final Map<String, Area> areas = new HashMap<>();
     private final Map<String, Entity> placements = new HashMap<>();
     private final Map<Entity, JsonObject> interactions = new HashMap<>();
