@@ -6,6 +6,7 @@ AstralRecord のモノレポです。この README はプロジェクトと資�
 
 | プロジェクト | 役割 | 参照先 |
 |:--|:--|:--|
+| `05_minestom/` | Java 25・Minestom 26.3 による Dev2 ゲームサーバー | [Minestom 版の開発・運転](05_minestom/README.md) |
 | `10_plugin/AstralRecord/` | Minecraft MMO RPG Plugin | [Pluginガイド](PLUGIN_GUIDE.md) |
 | `10_plugin/AstralRecordLobby/` | Lobby Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |
 | `10_plugin/AstralRecordProxy/` | Velocity Proxy Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |

@@ -1,0 +1,40 @@
+# AstralRecord Dev2
+
+Dev2 は Java 25 と Minestom の Minecraft 26.3 開発版（`26_3-20261204.014159-14`、プロトコル 777）で動作します。ゲームサーバー、既存 REST API の参照、言語設定はすべて Java で実装しています。
+
+Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テストは `src/test/java`、日本語辞書は `config/lang` に置きます。ビルド・テスト・配布は [19-minestom-dev2-deploy.bat](../60_tool/19-minestom-dev2-deploy.bat) から実行します。`-BuildOnly` でビルドとテストだけを実行できます。詳しくは[配布ツールの手順](../60_tool/19-minestom-dev2-deploy/README.md)を参照してください。
+
+運転先の `99_Dev/config` には API 接続設定、内部 CA、Velocity 転送鍵、パック配信設定を置きます。共有 DB にクエストを保存するには `skilltree-definition.json` に既存 API が配布する定義原文を、`skilltree-runtime.json` にその SHA-256（`generation`）、公開版番号（`publication_revision`）、ゲームサーバー用ランタイムキー（`runtime_key`）を設定します。Dev2 は自身のサーバー ID と起動ごとのセッションを使います。これらの環境固有ファイルとプレイヤーデータはデプロイ先で管理します。
+
+## 参加と確認
+
+Java 版 26.3 でロビーのサーバー選択を開き、カボチャの「Dev2 に接続」を選びます。ロビーと Dev2 の間では Velocity modern forwarding を使用します。統合版の入口は既存の Geyser と Floodgate です。
+
+| 操作 | 内容 |
+| --- | --- |
+| 参加、または `/astral` | 接続中の本人の登録名・キャラクターを既存 API から読み、本人のチャットに表示 |
+| `/astral character` | 選択キャラクターのレベル、職業、経験値、所持品・装備・習得スキルの件数を確認 |
+| `/setting` | 表示言語を本のアイコンから選択 |
+| 村長を右クリック、または統合版の「使う」 | 「村長の依頼」を開き、条件・報酬を確認して受注 |
+| `/quest` | 選択キャラクターの受注一覧・進捗・破棄の確認 |
+| `/astral language ja`、`/astral language en` | 表示言語を選択。訳文がない項目は日本語にフォールバック |
+| `/astral npcs` | 通常 NPC の定義数・配置数を表示 |
+| `/astral world starlit_nox`、`skill_tree`、`skyhaven_isle` | 指定したワールドの開始地点に移動 |
+
+Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 で配信し、クライアントが返した結果を表示します。パックの更新時は、既存 API のマニフェストに合わせて URL と SHA-1 を一緒に更新してください。日本語の文面は `config/lang/ja.json`、個人の選択は `data/player-settings/<UUID>.json` にあります。
+
+## 運転
+
+`C:\server\AstralRecord-Dev\99_Dev` で PowerShell 7 を使用します。起動中は別の PowerShell から同じ Windows ログオンセッション内で停止または NPC 状態照会ができます。
+
+```powershell
+pwsh -File .\Start-Minestom.ps1
+pwsh -File .\Start-Minestom.ps1 -Action NpcStatus
+pwsh -File .\Start-Minestom.ps1 -Action Stop
+```
+
+通常の待受は DEV-01 の TCP 25574 です。コンソールの `masters` で読み込み済みのマスター版と件数を確認できます。更新の確認間隔は30秒で、読み込み途中に失敗した場合は直前の版を使い続けます。
+
+選択キャラクターの装備とホットバーは読み取り専用で復元します。現在の最大HPの計算範囲は基礎値と職業補正です。クエストの受注・破棄は既存 API の版管理付きスナップショットを通して保存します。現在の討伐依頼は、Mob・戦闘・報酬付与の実装まで進行を保持します。
+
+切り替え直前の PumpkinMC 一式は同階層の `PumpkinMC_Dev` に保存しています。こちらにも同じポートの設定があります。旧版に戻すときは、先に Minestom を正常停止してポートの解放を確認してください。

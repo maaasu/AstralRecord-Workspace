@@ -1,0 +1,12 @@
+/target/
+/tools/
+/worlds/
+/data/
+/logs/
+/server.jar
+/config/api.json
+/config/api-ca.der
+/config/forwarding.secret
+/config/resource-pack.json
+/config/skilltree-runtime.json
+/config/skilltree-definition.json
