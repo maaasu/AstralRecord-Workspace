@@ -1,5 +1,7 @@
 package dev.astralrecord.dev2;
 
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -25,12 +27,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 /** Dev2の既存APIへの窓口。ゲーム進行の更新は版付きスナップショットに限定する。 */
 public final class AstralApi {
     private static final List<String> WORLDS = List.of("starlit_nox", "skill_tree", "skyhaven_isle");
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z_]+)}");
     private static final System.Logger LOG = System.getLogger(AstralApi.class.getName());
     record Reply(int status, String body) {}
     interface Transport { Reply send(HttpRequest request) throws IOException, InterruptedException; }
@@ -39,8 +39,7 @@ public final class AstralApi {
     private final URI api;
     private final URI placements;
     private final PlayerPreferences preferences;
-    private final JsonObject ja;
-    private final JsonObject en;
+    private final MessageCatalog messages;
     private final JsonObject pack;
     private final Path configDirectory;
     private volatile CharacterRuntime runtime;
@@ -58,9 +57,7 @@ public final class AstralApi {
         apiKey = settings.get("api_key").getAsString();
         if (apiKey.isBlank()) throw new IOException("APIの認証情報が空です");
         preferences = new PlayerPreferences(serverRoot);
-        ja = readObject(config.resolve("lang/ja.json"));
-        Path translation = config.resolve("lang/en.json");
-        en = Files.exists(translation) ? readObject(translation) : new JsonObject();
+        messages = MessageCatalog.load(serverRoot, "");
         pack = readObject(config.resolve("resource-pack.json"));
         if (!pack.get("sha1").getAsString().matches("[0-9a-fA-F]{40}") ||
                 !"https".equalsIgnoreCase(URI.create(pack.get("url").getAsString()).getScheme())) {
@@ -304,14 +301,11 @@ public final class AstralApi {
     }
 
     public String message(String language, String key) {
-        if ("en".equals(language) && en.has(key)) return en.get(key).getAsString();
-        if (!ja.has(key)) throw new IllegalArgumentException("日本語メッセージがありません　" + key);
-        return ja.get(key).getAsString();
+        return messages.text(language, key);
     }
 
     String render(String language, String key, Map<String, String> values) {
-        return PLACEHOLDER.matcher(message(language, key)).replaceAll(match ->
-                java.util.regex.Matcher.quoteReplacement(values.getOrDefault(match.group(1), match.group())));
+        return messages.format(language, key, values);
     }
 
     public JsonObject bootstrap() throws IOException {
@@ -351,7 +345,7 @@ public final class AstralApi {
         data.add("worlds", worlds);
         data.add("npcs", npcs);
         data.add("pack", pack.deepCopy());
-        data.add("messages", ja.deepCopy());
+        data.add("messages", messages.japaneseMessages());
         return data;
     }
 

@@ -1,0 +1,104 @@
+package dev.astralrecord.dev2.shared.text;
+
+import com.google.gson.JsonObject;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+import net.kyori.adventure.text.Component;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Dev2 の日本語辞書と、キー単位で日本語にフォールバックする任意の英語辞書。 */
+public final class MessageCatalog {
+    private static final Pattern NAMED = Pattern.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)}");
+    private static final Pattern POSITIONAL = Pattern.compile("\\{([0-9]+)}");
+    private final Map<String, String> japanese;
+    private final Map<String, String> english;
+
+    private MessageCatalog(Map<String, String> japanese, Map<String, String> english) {
+        this.japanese = japanese;
+        this.english = english;
+    }
+
+    /** domain が空なら ja.json、quest なら quest-ja.json を指定のサーバールートから読む。 */
+    public static MessageCatalog load(Path serverRoot, String domain, String... requiredKeys) throws IOException {
+        Path dir = serverRoot.resolve("config/lang");
+        String prefix = domain.isEmpty() ? "" : domain + "-";
+        Path primary = dir.resolve(prefix + "ja.json");
+        Path secondary = dir.resolve(prefix + "en.json");
+        Map<String, String> japanese = read(primary);
+        for (String key : requiredKeys) {
+            if (!japanese.containsKey(key)) throw new IOException(primary.getFileName() + " に必須キーがありません: " + key);
+        }
+        Map<String, String> english = Files.notExists(secondary) ? Map.of() : read(secondary);
+        return new MessageCatalog(japanese, english);
+    }
+
+    private static Map<String, String> read(Path file) throws IOException {
+        Map<String, String> values = new LinkedHashMap<>();
+        try (JsonReader reader = new JsonReader(Files.newBufferedReader(file))) {
+            reader.setStrictness(Strictness.STRICT);
+            reader.beginObject();
+            while (reader.hasNext()) {
+                String key = reader.nextName();
+                if (reader.peek() != JsonToken.STRING) throw new IOException("キー " + key + " の値は文字列で指定してください");
+                if (values.putIfAbsent(key, reader.nextString()) != null) throw new IOException("キーが重複しています: " + key);
+            }
+            reader.endObject();
+            if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("辞書の後ろに余分なデータがあります");
+        } catch (IllegalStateException | IOException ex) {
+            throw new IOException("言語辞書 " + file.getFileName() + " を読み込めません: " + ex.getMessage(), ex);
+        }
+        return Collections.unmodifiableMap(values);
+    }
+
+    public String text(String language, String key) {
+        String value = "en".equals(language) ? english.get(key) : null;
+        if (value == null) value = japanese.get(key);
+        if (value == null) throw new IllegalArgumentException("日本語メッセージがありません　" + key);
+        return value;
+    }
+
+    /** 引数に含まれる波括弧、バックスラッシュ、ドル記号はそのまま表示する。 */
+    public String format(String language, String key, Map<String, ?> values) {
+        String template = text(language, key);
+        if (values.isEmpty()) return template;
+        return NAMED.matcher(template).replaceAll(match -> Matcher.quoteReplacement(
+                values.containsKey(match.group(1)) ? String.valueOf(values.get(match.group(1))) : match.group()));
+    }
+
+    public String format(String language, String key, Object... pairs) {
+        if (pairs.length == 0) return text(language, key);
+        if ((pairs.length & 1) != 0) throw new IllegalArgumentException("置換引数はキーと値の組で指定してください: " + key);
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) values.putIfAbsent(String.valueOf(pairs[i]), pairs[i + 1]);
+        return format(language, key, values);
+    }
+
+    /** 画面側で装飾したテンプレートに Component を埋め込み、引数の内容やスタイルを再解釈しない。 */
+    public static Component insert(Component template, Component... values) {
+        if (values.length == 0) return template;
+        return template.replaceText(builder -> builder.match(POSITIONAL).replacement((match, placeholder) -> {
+            try {
+                int index = Integer.parseInt(match.group(1));
+                return index < values.length ? values[index] : placeholder;
+            } catch (NumberFormatException tooLarge) {
+                return placeholder;
+            }
+        }));
+    }
+
+    /** API 起動応答向けのコピー。返却値を編集しても辞書自体には影響しない。 */
+    public JsonObject japaneseMessages() {
+        JsonObject result = new JsonObject();
+        japanese.forEach(result::addProperty);
+        return result;
+    }
+}

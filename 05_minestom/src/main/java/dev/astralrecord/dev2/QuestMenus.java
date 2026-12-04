@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2;
 
-import com.google.gson.Gson;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.kyori.adventure.text.Component;
@@ -11,7 +12,6 @@ import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,15 +28,12 @@ final class QuestMenus {
     private enum Change { ACCEPT, ABANDON, REPORT }
     private final QuestService quests;
     private final Dispatch dispatch;
-    private final JsonObject ja, en;
+    private final MessageCatalog messages;
 
     QuestMenus(Path root, QuestService quests, Dispatch dispatch) throws IOException {
         this.quests = quests;
         this.dispatch = dispatch;
-        Path dir = root.resolve("config/lang");
-        ja = new Gson().fromJson(Files.readString(dir.resolve("quest-ja.json")), JsonObject.class);
-        Path english = dir.resolve("quest-en.json");
-        en = Files.exists(english) ? new Gson().fromJson(Files.readString(english),JsonObject.class) : new JsonObject();
+        messages = MessageCatalog.load(root, "quest");
     }
     void openList(Player player) { open(player,null); }
     void openBoard(Player player, String boardId, String npcId, BooleanSupplier stillNear) {
@@ -164,9 +161,7 @@ final class QuestMenus {
     }
 
     private String msg(String lang,String key,Object... args) {
-        String template = ("en".equals(lang) && en.has(key) ? en : ja).get(key).getAsString();
-        for (int i=0; i<args.length; i+=2) template = template.replace("{"+args[i]+"}",String.valueOf(args[i+1]));
-        return template;
+        return messages.format(lang, key, args);
     }
     private static Component component(String text) {
         return LegacyComponentSerializer.legacyAmpersand().deserialize(text.replace('§','&')).decoration(TextDecoration.ITALIC,false);

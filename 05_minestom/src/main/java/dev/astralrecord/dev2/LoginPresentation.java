@@ -1,7 +1,8 @@
 package dev.astralrecord.dev2;
 
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
+
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -14,7 +15,6 @@ import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.UUID;
@@ -26,20 +26,14 @@ public final class LoginPresentation {
     private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private static final Title.Times TITLE_TIME = Title.Times.times(Duration.ZERO, Duration.ofSeconds(6), Duration.ofMillis(500));
     private static final String WEBSITE = "https://astralrecord.com/";
-    private final JsonObject japanese;
-    private final JsonObject english;
+    private final MessageCatalog messages;
     private final MasterData masters;
 
     public LoginPresentation(Path root, MasterData masters) throws IOException {
         this.masters = masters;
-        Path lang = root.resolve("config/lang");
-        japanese = JsonParser.parseString(Files.readString(lang.resolve("login-ja.json"))).getAsJsonObject();
-        Path en = lang.resolve("login-en.json");
-        english = Files.isRegularFile(en) ? JsonParser.parseString(Files.readString(en)).getAsJsonObject() : new JsonObject();
-        for (String key : new String[]{"prefix","loading","loaded","loading_title","joined","terms","same_ip","unread",
-                "user_missing","no_selection","selected_missing","failure","class_tag","unknown_class","channel","slot","level","max"}) {
-            if (!japanese.has(key) || !japanese.get(key).isJsonPrimitive()) throw new IOException("ログイン辞書の項目がありません: " + key);
-        }
+        messages = MessageCatalog.load(root, "login", "prefix", "loading", "loaded", "loading_title",
+                "joined", "terms", "same_ip", "unread", "user_missing", "no_selection", "selected_missing",
+                "failure", "class_tag", "unknown_class", "channel", "slot", "level", "max");
     }
 
     public LoginPresentation(Path root) throws IOException { this(root, null); }
@@ -150,13 +144,6 @@ public final class LoginPresentation {
     }
 
     private Component line(String language, String key, Component... values) {
-        JsonObject catalog = "en".equals(language) && english.has(key) ? english : japanese;
-        Component result = COLORS.deserialize(catalog.get(key).getAsString());
-        if (values.length == 0) return result;
-        // 引数を一度だけ置換し、プレイヤー名中の色記号や二重プレースホルダーは解釈しない。
-        return result.replaceText(builder -> builder.match("\\{(\\d+)\\}").replacement((match, placeholder) -> {
-            int index = Integer.parseInt(match.group(1));
-            return index < values.length ? values[index] : placeholder;
-        }));
+        return MessageCatalog.insert(COLORS.deserialize(messages.text(language, key)), values);
     }
 }
