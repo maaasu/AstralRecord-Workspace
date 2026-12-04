@@ -4,7 +4,7 @@ import static dev.astralrecord.dev2.InventoryMenusLayout.*;
 import static dev.astralrecord.dev2.InventoryStore.Slot;
 
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -21,7 +21,6 @@ import net.minestom.server.tag.Tag;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -105,7 +104,7 @@ final class InventoryMenus {
     private final Dispatch dispatch;
     private final Predicate<Player> javaGuiPack;
     private final BiConsumer<Player, String> navigate;
-    private final JsonObject ja, en;
+    private final MessageCatalog messages;
     private final Map<Player, State> states = new ConcurrentHashMap<>();
 
     InventoryMenus(
@@ -117,15 +116,7 @@ final class InventoryMenus {
         this.dispatch = dispatch;
         this.javaGuiPack = javaGuiPack;
         this.navigate = navigate;
-        Path lang = root.resolve("config/lang");
-        ja =
-                JsonParser.parseString(Files.readString(lang.resolve("inventory-ja.json")))
-                        .getAsJsonObject();
-        Path english = lang.resolve("inventory-en.json");
-        en =
-                Files.isRegularFile(english)
-                        ? JsonParser.parseString(Files.readString(english)).getAsJsonObject()
-                        : new JsonObject();
+        messages = MessageCatalog.load(root, "inventory");
     }
 
     void openMain(Player player) {
@@ -846,11 +837,7 @@ final class InventoryMenus {
     }
 
     private String msg(State s, String key, Object... pairs) {
-        JsonObject dict = "en".equals(s.data.language()) && en.has(key) ? en : ja;
-        String result = dict.get(key).getAsString();
-        for (int i = 0; i < pairs.length; i += 2)
-            result = result.replace("{" + pairs[i] + "}", String.valueOf(pairs[i + 1]));
-        return result;
+        return messages.format(s.data.language(), key, pairs);
     }
 
     private void tell(Player p, State s, String key) {
