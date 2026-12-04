@@ -135,11 +135,7 @@ final class PlayerProfiles {
         boolean switched = previous == null || !previous.accountId().equals(character.accountId());
         if (previous != null && switched) player.closeInventory();
         try {
-            character.apply(player, switched);
-            if (loaded.resetControls() && !switched) {
-                player.setHeldItemSlot((byte) character.selectedHotbarSlot());
-                player.setView(character.yaw(), character.pitch());
-            }
+            projectCharacter(player, character, switched, loaded.resetControls());
             if (loaded.bag() != null)
                 inventory.menus.projectBag(
                         player,
@@ -172,6 +168,15 @@ final class PlayerProfiles {
         } else message(player, session, "character_ready");
         if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");
         System.out.println("キャラクターの装備・ホットバーをプレイヤーに反映しました。");
+    }
+
+    static void projectCharacter(
+            Player player, CharacterState character, boolean switched, boolean resetControls) {
+        if (resetControls && !switched) {
+            player.setHeldItemSlot((byte) character.selectedHotbarSlot());
+            player.setView(character.yaw(), character.pitch());
+        }
+        character.apply(player, switched);
     }
 
     private void message(Player player, Session session, String key) {
