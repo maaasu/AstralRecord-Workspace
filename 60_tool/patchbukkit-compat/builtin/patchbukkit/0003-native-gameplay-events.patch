@@ -1,0 +1,1397 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+index d2ae85b87853aebd2d0489a5f5485fc9404ac14d..2a2ebc8658f977b973dac79b61c451b03b69e87b 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+@@ -111,6 +111,12 @@ public final class EntityBridge {
+                     .visit(Advice.to(OnGetEntityIdAdvice.class).on(
+                         ElementMatchers.named("getEntityId").and(ElementMatchers.takesNoArguments())
+                     ))
++                    .visit(Advice.to(org.patchbukkit.events.GameplayTracking.TrackedBy.class).on(
++                        ElementMatchers.named("isTrackedBy").and(ElementMatchers.takesArguments(org.bukkit.entity.Player.class))
++                    ))
++                    .visit(Advice.to(org.patchbukkit.events.GameplayTracking.Viewers.class).on(
++                        ElementMatchers.named("getTrackedBy").and(ElementMatchers.takesNoArguments())
++                    ))
+                     .make()
+                     .load(CraftEntity.class.getClassLoader(), ClassReloadingStrategy.fromInstalledAgent());
+             } catch (Throwable t) {
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EventBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EventBridge.java
+index 1a832ebeab85b42b83fb792953eed12eea579833..d08434dc88c7f997a2297175380409f125af4df2 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EventBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EventBridge.java
+@@ -39,6 +39,7 @@ public final class EventBridge {
+     public static void patch() {
+         try {
+             ByteBuddyAgent.install();
++            org.patchbukkit.network.VirtualGameplayInput.install();
+             new ByteBuddy()
+                 .redefine(PaperPluginManagerImpl.class)
+                 .visit(Advice.to(CallEventAdvice.class).on(
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+index d1883925703f49e2af3c34f17a7ae63f2ab321d9..3d17f17a55c150a1a24cc7520afe0d5ffc157cff 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+@@ -165,6 +165,9 @@ public final class PlayerBridge {
+             try {
+                 byteBuddy
+                     .redefine(CraftPlayer.class)
++                    .visit(Advice.to(org.patchbukkit.events.GameplayTracking.Sent.class).on(
++                        ElementMatchers.named("isChunkSent").and(ElementMatchers.takesArguments(long.class))
++                    ))
+                     .method(ElementMatchers.named("teleport0"))
+                     .intercept(net.bytebuddy.implementation.MethodDelegation.withDefaultConfiguration()
+                         .filter(ElementMatchers.named("teleportPlayer")).to(NativePlayerTeleport.class))
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/GameplayTracking.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/GameplayTracking.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e419535c7fb360c4c37bb960ff83efa4ed979903
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/GameplayTracking.java
+@@ -0,0 +1,85 @@
++package org.patchbukkit.events;
++
++import net.bytebuddy.asm.Advice;
++
++import org.bukkit.Bukkit;
++import org.bukkit.entity.Entity;
++import org.bukkit.entity.Player;
++import org.patchbukkit.bridge.NativeFastPathFfi;
++
++import patchbukkit.bridge.NativeBridgeFfi;
++import patchbukkit.events.TrackingQuery;
++import patchbukkit.events.TrackingResult;
++
++import java.util.LinkedHashSet;
++import java.util.Set;
++import java.util.UUID;
++
++/** Reads native viewer membership and sent chunks only for worlds owned by Pumpkin. */
++public final class GameplayTracking {
++    private GameplayTracking() {}
++
++    public static TrackingResult query(Entity entity, Player player, long chunk) {
++        if (!NativeFastPathFfi.isInitialized()) return null;
++        var subject = entity == null ? player : entity;
++        var request = TrackingQuery.newBuilder().setWorld(subject.getWorld().getUID().toString());
++        if (entity != null)
++            request.setEntity(entity.getUniqueId().toString()).setEntityId(entity.getEntityId());
++        if (player != null) request.setPlayer(player.getUniqueId().toString());
++        return NativeBridgeFfi.getGameplayTracking(
++                request.setChunkX((int) chunk).setChunkZ((int) (chunk >> 32)).build());
++    }
++
++    public static Set<Player> viewers(TrackingResult response) {
++        var players = new LinkedHashSet<Player>();
++        for (String id : response.getViewersList()) {
++            Player viewer = Bukkit.getPlayer(UUID.fromString(id));
++            if (viewer != null) players.add(viewer);
++        }
++        return players;
++    }
++
++    public static final class TrackedBy {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static TrackingResult enter(
++                @Advice.This Entity entity, @Advice.Argument(0) Player viewer) {
++            return query(entity, viewer, 0);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter TrackingResult nativeState,
++                @Advice.Return(readOnly = false) boolean result) {
++            if (nativeState != null) result = nativeState.getPresent();
++        }
++    }
++
++    public static final class Viewers {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static TrackingResult enter(@Advice.This Entity entity) {
++            return query(entity, null, 0);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter TrackingResult nativeState,
++                @Advice.Return(readOnly = false) Set<Player> result) {
++            if (nativeState != null) result = viewers(nativeState);
++        }
++    }
++
++    public static final class Sent {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static TrackingResult enter(
++                @Advice.This Player viewer, @Advice.Argument(0) long chunk) {
++            return query(null, viewer, chunk);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter TrackingResult nativeState,
++                @Advice.Return(readOnly = false) boolean result) {
++            if (nativeState != null) result = nativeState.getPresent();
++        }
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperGameplayBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperGameplayBridge.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..002d513197e9342af46c3a1124c5335316fc94b6
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperGameplayBridge.java
+@@ -0,0 +1,199 @@
++package org.patchbukkit.events;
++
++import io.papermc.paper.event.entity.EntityInsideBlockEvent;
++import io.papermc.paper.event.packet.ClientTickEndEvent;
++import io.papermc.paper.event.packet.PlayerChunkUnloadEvent;
++import io.papermc.paper.event.player.*;
++
++import net.minecraft.core.registries.BuiltInRegistries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.world.entity.EntitySpawnReason;
++
++import org.bukkit.*;
++import org.bukkit.block.Block;
++import org.bukkit.craftbukkit.CraftChunk;
++import org.bukkit.craftbukkit.CraftWorld;
++import org.bukkit.entity.Entity;
++import org.bukkit.entity.Player;
++import org.bukkit.event.Event;
++import org.bukkit.inventory.ItemStack;
++import org.patchbukkit.network.ConfigurationBridge;
++
++import patchbukkit.events.*;
++
++import java.util.UUID;
++
++/** Dispatches the host-owned action once, before returning its decision to Pumpkin. */
++public final class PaperGameplayBridge {
++    private PaperGameplayBridge() {}
++
++    /**
++     * Paper's asynchronous spawn choice occurs after configuration listeners and before final login
++     * validation.
++     */
++    public static boolean configureSpawn(ConfigurationBridge connection, long connectionId) {
++        if (AsyncPlayerSpawnLocationEvent.getHandlerList().getRegisteredListeners().length == 0)
++            return true;
++        var session =
++                GameplaySpawnSession.newBuilder()
++                        .setConnectionId(connectionId)
++                        .setPlayer(connection.getProfile().getId().toString());
++        var proposal =
++                patchbukkit.bridge.NativeBridgeFfi.getGameplaySpawnCandidate(session.build());
++        if (proposal == null || !proposal.hasPosition()) {
++            if (!connection.isConnected()) return false;
++            throw new IllegalStateException("Missing native spawn candidate");
++        }
++        var world = Bukkit.getWorld(UUID.fromString(proposal.getWorld()));
++        if (world == null)
++            throw new IllegalStateException(
++                    "Missing configured spawn world " + proposal.getWorld());
++        var from = proposal.getPosition();
++        var event =
++                new AsyncPlayerSpawnLocationEvent(
++                        connection,
++                        new Location(
++                                world,
++                                from.getX(),
++                                from.getY(),
++                                from.getZ(),
++                                proposal.getYaw(),
++                                proposal.getPitch()),
++                        proposal.getNewPlayer());
++        event.callEvent();
++        if (!connection.isConnected()) return false;
++        Location at = event.getSpawnLocation();
++        if (at.getWorld() == null)
++            throw new IllegalArgumentException("Spawn location requires a world");
++        var chosen =
++                proposal.toBuilder()
++                        .setWorld(at.getWorld().getUID().toString())
++                        .setPosition(
++                                GameplayPosition.newBuilder()
++                                        .setX(at.getX())
++                                        .setY(at.getY())
++                                        .setZ(at.getZ()))
++                        .setYaw(at.getYaw())
++                        .setPitch(at.getPitch());
++        var saved =
++                patchbukkit.bridge.NativeBridgeFfi.setGameplaySpawn(
++                        session.setChoice(chosen).build());
++        if (saved == null || !saved.getAccepted()) {
++            if (!connection.isConnected()) return false;
++            throw new IllegalStateException(
++                    "The configured spawn could not be registered for this connection");
++        }
++        return true;
++    }
++
++    static byte[] fire(PaperGameplay request) {
++        var reply = FireEventResponse.newBuilder();
++        var answer = request.toBuilder();
++        var world = Bukkit.getWorld(UUID.fromString(request.getWorld()));
++        if (!(world instanceof CraftWorld craft)) return reply.build().toByteArray();
++        var user = UUID.fromString(request.getPlayer());
++        Player player = Bukkit.getPlayer(user);
++        if (player == null) return reply.build().toByteArray();
++        Event event =
++                switch (request.getActionCase()) {
++                    case ATTACK -> attack(player, craft, request.getAttack());
++                    case TICK_END -> new ClientTickEndEvent(player);
++                    case TRACK ->
++                            new PlayerTrackEntityEvent(player, target(craft, request.getTrack()));
++                    case UNTRACK ->
++                            new PlayerUntrackEntityEvent(
++                                    player, target(craft, request.getUntrack()));
++                    case CHUNK_UNLOAD ->
++                            new PlayerChunkUnloadEvent(
++                                    new CraftChunk(
++                                            craft.getHandle(),
++                                            (int) request.getChunkUnload().getX(),
++                                            (int) request.getChunkUnload().getZ()),
++                                    player);
++                    case INSIDE_BLOCK ->
++                            new EntityInsideBlockEvent(
++                                    player, block(world, request.getInsideBlock()));
++                    case PICK -> pick(player, craft, request.getPick());
++                    default -> throw new IllegalArgumentException("Missing native gameplay action");
++                };
++        boolean permitted = event.callEvent();
++        if (event instanceof PrePlayerAttackEntityEvent attack && !attack.willAttack()) {
++            permitted = false;
++        }
++        reply.setCancelled(!permitted);
++        if (event instanceof PlayerPickItemEvent picked) {
++            answer.setPick(
++                    request.getPick().toBuilder()
++                            .setSourceSlot(picked.getSourceSlot())
++                            .setTargetSlot(picked.getTargetSlot()));
++        }
++        return reply.setData(patchbukkit.events.Event.newBuilder().setPaperGameplay(answer))
++                .build()
++                .toByteArray();
++    }
++
++    private static PrePlayerAttackEntityEvent attack(
++            Player player, CraftWorld world, GameplayAttack input) {
++        Entity victim = target(world, input.getTarget());
++        var victimHandle = ((org.bukkit.craftbukkit.entity.CraftEntity) victim).getHandle();
++        var attacker = ((org.bukkit.craftbukkit.entity.CraftPlayer) player).getHandle();
++        // Same predicate as 26.3 Player#cannotAttack. An Interaction with response=false
++        // reports the click but does not admit ordinary damage, even if uncancelled.
++        boolean willAttack =
++                input.getWillAttack()
++                        && victimHandle.isAttackable()
++                        && !victimHandle.skipAttackInteraction(attacker);
++        return new PrePlayerAttackEntityEvent(player, victim, willAttack);
++    }
++
++    private static PlayerPickItemEvent pick(Player player, CraftWorld world, GameplayPick pick) {
++        Material material = Material.matchMaterial(pick.getItem());
++        if (material == null)
++            throw new IllegalArgumentException("Unknown native pick item " + pick.getItem());
++        var item = new ItemStack(material);
++        return pick.hasEntity()
++                ? new PlayerPickEntityEvent(
++                        player,
++                        target(world, pick.getEntity()),
++                        item,
++                        pick.getIncludeData(),
++                        pick.getTargetSlot(),
++                        pick.getSourceSlot())
++                : new PlayerPickBlockEvent(
++                        player,
++                        block(world, pick.getBlock()),
++                        item,
++                        pick.getIncludeData(),
++                        pick.getTargetSlot(),
++                        pick.getSourceSlot());
++    }
++
++    private static Block block(World world, GameplayPosition position) {
++        return world.getBlockAt(
++                (int) position.getX(), (int) position.getY(), (int) position.getZ());
++    }
++
++    private static Entity target(CraftWorld world, GameplayTarget target) {
++        UUID id = UUID.fromString(target.getUuid());
++        var level = world.getHandle();
++        var known = level.getEntity(id);
++        if (known != null) return known.getBukkitEntity();
++        Player player = Bukkit.getPlayer(id);
++        if (player != null) return player;
++        String name = target.getType();
++        var key =
++                name.contains(":")
++                        ? Identifier.parse(name)
++                        : Identifier.fromNamespaceAndPath("minecraft", name);
++        var type = BuiltInRegistries.ENTITY_TYPE.getValue(key);
++        if (type == null) throw new IllegalArgumentException("Unknown native entity type " + key);
++        var mirror = type.create(level, EntitySpawnReason.LOAD);
++        if (mirror == null)
++            throw new IllegalStateException("Cannot represent native entity " + key);
++        mirror.setId(target.getId());
++        mirror.setUUID(id);
++        var at = target.getPosition();
++        mirror.setPos(at.getX(), at.getY(), at.getZ());
++        return mirror.getBukkitEntity();
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+index 142f4b02f549c18b767a9c1710a350661e251d37..97b4104299dff202d2eac696cda85c97d5120594 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+@@ -36,10 +36,17 @@ public class PatchBukkitEventFactory {
+     }
+ 
+     public static byte[] fireEventFromBytes(byte[] data, String pluginName) {
++        Event wire;
++        try {
++            wire = Event.parseFrom(data);
++        } catch (InvalidProtocolBufferException failure) {
++            throw new IllegalArgumentException("Invalid native event", failure);
++        }
+         synchronized (org.patchbukkit.bootstrap.SchedulerBridge.class) {
+         Boolean prevThreadState = org.patchbukkit.bootstrap.HeadlessPaperServer.enterPrimaryThread();
+         try {
+-            org.bukkit.event.Event event = createEventFromBytes(data);
++            if (wire.hasPaperGameplay()) return PaperGameplayBridge.fire(wire.getPaperGameplay());
++            org.bukkit.event.Event event = createEvent(wire);
+             if (event == null) {
+                 return FireEventResponse.newBuilder().setCancelled(false).build().toByteArray();
+             }
+@@ -52,8 +59,6 @@ public class PatchBukkitEventFactory {
+                 }
+                 if (event instanceof org.bukkit.event.player.AsyncPlayerChatEvent apce) {
+                     dispatchPaperAsyncChatEvent(apce, pluginName);
+-                } else if (event instanceof org.bukkit.event.player.PlayerAnimationEvent pae) {
+-                    dispatchPaperPlayerArmSwingEvent(pae, pluginName);
+                 } else if (event instanceof org.bukkit.event.player.PlayerMoveEvent pme) {
+                     dispatchPaperPlayerJumpEvent(pme, pluginName);
+                 } else if (event instanceof org.bukkit.event.player.AsyncPlayerPreLoginEvent apple) {
+@@ -150,41 +155,6 @@ public class PatchBukkitEventFactory {
+         }
+     }
+ 
+-    private static void dispatchPaperPlayerArmSwingEvent(
+-        org.bukkit.event.player.PlayerAnimationEvent pae,
+-        String pluginName
+-    ) {
+-        try {
+-            org.bukkit.plugin.RegisteredListener[] paperListeners =
+-                io.papermc.paper.event.player.PlayerArmSwingEvent.getHandlerList().getRegisteredListeners();
+-            if (paperListeners.length == 0) return;
+-
+-            org.bukkit.inventory.EquipmentSlot hand =
+-                pae.getAnimationType() == org.bukkit.event.player.PlayerAnimationType.OFF_ARM_SWING
+-                    ? org.bukkit.inventory.EquipmentSlot.OFF_HAND
+-                    : org.bukkit.inventory.EquipmentSlot.HAND;
+-            io.papermc.paper.event.player.PlayerArmSwingEvent swingEvent =
+-                new io.papermc.paper.event.player.PlayerArmSwingEvent(pae.getPlayer(), hand);
+-
+-            for (org.bukkit.plugin.RegisteredListener listener : paperListeners) {
+-                if (pluginName != null && !pluginName.isEmpty() && !listener.getPlugin().getName().equals(pluginName)) {
+-                    continue;
+-                }
+-                if (!listener.getPlugin().isEnabled()) continue;
+-                try {
+-                    listener.callEvent(swingEvent);
+-                } catch (Throwable ex) {
+-                    LOGGER.log(Level.SEVERE, "Could not pass event PlayerArmSwingEvent to " + listener.getPlugin().getName(), ex);
+-                }
+-            }
+-            if (swingEvent.isCancelled()) {
+-                pae.setCancelled(true);
+-            }
+-        } catch (Throwable t) {
+-            LOGGER.log(Level.FINE, "Failed to dispatch Paper PlayerArmSwingEvent", t);
+-        }
+-    }
+-
+     private static void dispatchPaperPlayerJumpEvent(
+         org.bukkit.event.player.PlayerMoveEvent pme,
+         String pluginName
+@@ -1044,7 +1014,9 @@ public class PatchBukkitEventFactory {
+                     ev.getAnimationType().toUpperCase().contains("OFF")
+                         ? org.bukkit.event.player.PlayerAnimationType.OFF_ARM_SWING
+                         : org.bukkit.event.player.PlayerAnimationType.ARM_SWING;
+-                yield new org.bukkit.event.player.PlayerAnimationEvent(player, animType);
++                yield new io.papermc.paper.event.player.PlayerArmSwingEvent(player,
++                    animType == org.bukkit.event.player.PlayerAnimationType.OFF_ARM_SWING
++                    ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND);
+             }
+             case PLAYER_ARMOR_STAND_MANIPULATE -> {
+                 var ev = event.getPlayerArmorStandManipulate();
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/ConfigurationBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/ConfigurationBridge.java
+index 968fd1f191538b7d748fe7f5d68e8347c7065fcf..2e6acab23a0f1ea7516ab534a3436eeb17fb2e4f 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/ConfigurationBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/ConfigurationBridge.java
+@@ -84,6 +84,7 @@ public final class ConfigurationBridge implements PlayerConfigurationConnection,
+         try {
+             new AsyncPlayerConnectionConfigureEvent(this).callEvent();
+             if (!isConnected()) return;
++            if (!org.patchbukkit.events.PaperGameplayBridge.configureSpawn(this, id)) return;
+             // Paper's validation event is synchronous. Schedule it on the real Bukkit heartbeat;
+             // the async configuration listener may spend a minute waiting for resource-pack replies.
+             Plugin owner = null;
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualGameplayInput.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualGameplayInput.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbbd3b24953c3b1ff099f01c066d99b3765748ec
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualGameplayInput.java
+@@ -0,0 +1,47 @@
++package org.patchbukkit.network;
++
++import io.netty.channel.ChannelHandlerContext;
++
++import net.bytebuddy.ByteBuddy;
++import net.bytebuddy.asm.Advice;
++import net.bytebuddy.dynamic.loading.ClassReloadingStrategy;
++import net.bytebuddy.matcher.ElementMatchers;
++import net.minecraft.network.Connection;
++import net.minecraft.network.protocol.Packet;
++import net.minecraft.network.protocol.game.*;
++
++/** Native gameplay runs after packet plugins; the virtual NMS terminal must not repeat it. */
++public final class VirtualGameplayInput {
++    private VirtualGameplayInput() {}
++
++    public static void install() {
++        new ByteBuddy()
++                .redefine(Connection.class)
++                .visit(
++                        Advice.to(Terminal.class)
++                                .on(
++                                        ElementMatchers.named("channelRead0")
++                                                .and(
++                                                        ElementMatchers.takesArguments(
++                                                                ChannelHandlerContext.class,
++                                                                Packet.class))))
++                .make()
++                .load(
++                        Connection.class.getClassLoader(),
++                        ClassReloadingStrategy.fromInstalledAgent());
++    }
++
++    public static final class Terminal {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static boolean enter(
++                @Advice.Argument(0) ChannelHandlerContext context,
++                @Advice.Argument(1) Packet<?> packet) {
++            return context.channel() instanceof PatchBukkitVirtualChannel
++                    && (packet instanceof ServerboundAttackPacket
++                            || packet instanceof ServerboundClientTickEndPacket
++                            || packet instanceof ServerboundPickItemFromBlockPacket
++                            || packet instanceof ServerboundPickItemFromEntityPacket
++                            || packet instanceof ServerboundPunchPacket);
++        }
++    }
++}
+diff --git a/proto/patchbukkit/bridge.proto b/proto/patchbukkit/bridge.proto
+index 29865ab0850695ca24c7eda6d87968e45fc767ba..beebd950c9bb00a304a4d40c1f74ebe511c4e86d 100644
+--- a/proto/patchbukkit/bridge.proto
++++ b/proto/patchbukkit/bridge.proto
+@@ -9,6 +9,7 @@ import "patchbukkit/common/types.proto";
+ import "patchbukkit/config.proto";
+ import "patchbukkit/entity.proto";
+ import "patchbukkit/events/event.proto";
++import "patchbukkit/events/paper_gameplay.proto";
+ import "patchbukkit/itemstack.proto";
+ import "patchbukkit/log.proto";
+ import "patchbukkit/message.proto";
+@@ -20,6 +21,9 @@ import "patchbukkit/world.proto";
+ service NativeBridge {
+   rpc SubmitConfigurationPackAction(patchbukkit.server.ConfigurationPackAction) returns (patchbukkit.server.ConfigurationActionResult);
+   rpc GetConfigurationGameEndpoint(patchbukkit.common.UUID) returns (patchbukkit.server.ConfigurationGameEndpoint);
++  rpc GetGameplaySpawnCandidate(patchbukkit.events.GameplaySpawnSession) returns (patchbukkit.events.GameplaySpawn);
++  rpc SetGameplaySpawn(patchbukkit.events.GameplaySpawnSession) returns (patchbukkit.server.ConfigurationActionResult);
++  rpc GetGameplayTracking(patchbukkit.events.TrackingQuery) returns (patchbukkit.events.TrackingResult);
+ 
+   rpc GetAbilities(patchbukkit.common.UUID) returns (patchbukkit.abilities.Abilities);
+   rpc SetAbilities(patchbukkit.abilities.SetAbilitiesRequest) returns (patchbukkit.abilities.SetAbilitiesResponse);
+diff --git a/proto/patchbukkit/events/event.proto b/proto/patchbukkit/events/event.proto
+index ae6a6b3c6427a9fd70528c0e94dd21ac877ded5f..c26e63b921807d5ee8f56f0575262b24ab27cd59 100644
+--- a/proto/patchbukkit/events/event.proto
++++ b/proto/patchbukkit/events/event.proto
+@@ -9,6 +9,7 @@ import "patchbukkit/events/entity_events.proto";
+ import "patchbukkit/events/hanging_events.proto";
+ import "patchbukkit/events/inventory_events.proto";
+ import "patchbukkit/events/player_events.proto";
++import "patchbukkit/events/paper_gameplay.proto";
+ import "patchbukkit/events/raid_events.proto";
+ import "patchbukkit/events/server_events.proto";
+ import "patchbukkit/events/vehicle_events.proto";
+@@ -298,6 +299,7 @@ message Event {
+     RaidTriggerEvent raid_trigger = 277;
+     EnchantItemEvent enchant_item = 278;
+     PrepareItemEnchantEvent prepare_item_enchant = 279;
++    PaperGameplay paper_gameplay = 280;
+   }
+ }
+ 
+diff --git a/proto/patchbukkit/events/paper_gameplay.proto b/proto/patchbukkit/events/paper_gameplay.proto
+new file mode 100644
+index 0000000000000000000000000000000000000000..398ad9a9ad4b79aca720544ce9c8ded7ac9bfd69
+--- /dev/null
++++ b/proto/patchbukkit/events/paper_gameplay.proto
+@@ -0,0 +1,51 @@
++syntax = "proto3";
++package patchbukkit.events;
++option java_multiple_files = true;
++option java_package = "patchbukkit.events";
++
++message GameplayPosition { double x = 1; double y = 2; double z = 3; }
++message GameplayTarget { string uuid = 1; int32 id = 2; string type = 3; GameplayPosition position = 4; }
++message GameplayAttack { GameplayTarget target = 1; bool will_attack = 2; }
++message GameplayPick {
++  oneof subject { GameplayTarget entity = 1; GameplayPosition block = 2; }
++  string item = 3;
++  bool include_data = 4;
++  int32 source_slot = 5;
++  int32 target_slot = 6;
++}
++message GameplaySpawn {
++  string world = 1;
++  GameplayPosition position = 2;
++  float yaw = 3;
++  float pitch = 4;
++  bool new_player = 5;
++  uint64 connection_id = 6;
++}
++message PaperGameplay {
++  string player = 1;
++  string world = 2;
++  oneof action {
++    GameplayAttack attack = 3;
++    bool tick_end = 4;
++    GameplayTarget track = 5;
++    GameplayTarget untrack = 6;
++    GameplayPosition chunk_unload = 7;
++    GameplayPick pick = 8;
++    GameplayPosition inside_block = 9;
++  }
++}
++message TrackingQuery {
++  string world = 1;
++  string entity = 2;
++  string player = 3;
++  int32 chunk_x = 4;
++  int32 chunk_z = 5;
++  int32 entity_id = 6;
++}
++message TrackingResult {
++  // The bridge can return a valid false result, distinct from a missing native entity.
++  optional bool present = 1;
++  repeated string viewers = 2;
++}
++
++message GameplaySpawnSession { uint64 connection_id = 1; string player = 2; GameplaySpawn choice = 3; }
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index 6101b8e7199307f9deaf02f13ae3086963bf271f..d847e2eed35a832fcbe145f774b81caa4fba3438 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -4443,14 +4443,20 @@ impl<E: PatchBukkitEvent> PatchBukkitEventHandler<E> {
+     }
+ 
+     async fn dispatch(&self, payload: JvmEventPayload) -> Option<FireEventResponse> {
+-        use crate::java::jvm::worker::{fire_event_direct, is_jvm_worker_thread};
++        use crate::java::jvm::worker::{
++            can_dispatch_command_reentrantly, fire_event_direct, is_jvm_worker_thread,
++        };
+ 
+         // Scheduler heartbeats must run on the same Java Thread that loaded the plugins.
+         // A lock around a callback on a Tokio worker cannot provide Bukkit thread affinity.
+-        if matches!(
++        let heartbeat = matches!(
+             &payload.event.data,
+             Some(Data::ServerTickStart(_) | Data::ServerTickEnd(_))
+-        ) && !is_jvm_worker_thread() {
++        );
++        let synchronous_gameplay = matches!(payload.event.data, Some(Data::PaperGameplay(_)));
++        if (heartbeat && !is_jvm_worker_thread())
++            || (synchronous_gameplay && !can_dispatch_command_reentrantly())
++        {
+             let (respond_to, response) = tokio::sync::oneshot::channel();
+             self.command_tx
+                 .send(JvmCommand::FireEvent {
+diff --git a/rust/src/events/mod.rs b/rust/src/events/mod.rs
+index 062ae9d9be8041d0d83a1134f1bd0b3bafbb4b41..c4f2596c82dd7b7bfb3dcb1a3a21a9029f93f639 100644
+--- a/rust/src/events/mod.rs
++++ b/rust/src/events/mod.rs
+@@ -1 +1,2 @@
+ pub mod handler;
++pub(crate) mod paper_gameplay;
+diff --git a/rust/src/events/paper_gameplay.rs b/rust/src/events/paper_gameplay.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e79a8b3abecf2c55ee7986c5083a1a9e2b965606
+--- /dev/null
++++ b/rust/src/events/paper_gameplay.rs
+@@ -0,0 +1,125 @@
++use super::handler::{EventContext, JvmEventPayload, PatchBukkitEvent};
++use crate::java::native_callbacks::world_identity::bukkit_id;
++use crate::proto::patchbukkit::events::{
++    self as wire, event::Data, paper_gameplay::Action as WireAction,
++};
++use pumpkin::{
++    plugin::paper_gameplay::{Action, Kind, PaperGameplayEvent, Picked, Target},
++    server::Server,
++};
++use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
++use std::sync::Arc;
++
++pub(crate) fn register(name: &str) -> bool {
++    let kinds: &[Kind] = match name {
++        "io.papermc.paper.event.player.PrePlayerAttackEntityEvent" => &[Kind::Attack],
++        "io.papermc.paper.event.packet.ClientTickEndEvent" => &[Kind::TickEnd],
++        "io.papermc.paper.event.player.PlayerTrackEntityEvent" => &[Kind::Track],
++        "io.papermc.paper.event.player.PlayerUntrackEntityEvent" => &[Kind::Untrack],
++        "io.papermc.paper.event.packet.PlayerChunkUnloadEvent" => &[Kind::Unload],
++        "io.papermc.paper.event.player.PlayerPickBlockEvent" => &[Kind::PickBlock],
++        "io.papermc.paper.event.player.PlayerPickEntityEvent" => &[Kind::PickEntity],
++        "io.papermc.paper.event.player.PlayerPickItemEvent" => &[Kind::PickBlock, Kind::PickEntity],
++        "io.papermc.paper.event.entity.EntityInsideBlockEvent" => &[Kind::InsideBlock],
++        _ => return false,
++    };
++    for kind in kinds {
++        kind.enable();
++    }
++    true
++}
++
++fn position(pos: Vector3<f64>) -> wire::GameplayPosition {
++    wire::GameplayPosition {
++        x: pos.x,
++        y: pos.y,
++        z: pos.z,
++    }
++}
++fn block(pos: &BlockPos) -> wire::GameplayPosition {
++    wire::GameplayPosition {
++        x: f64::from(pos.0.x),
++        y: f64::from(pos.0.y),
++        z: f64::from(pos.0.z),
++    }
++}
++fn target(value: &Target) -> wire::GameplayTarget {
++    wire::GameplayTarget {
++        uuid: value.uuid.to_string(),
++        id: value.id,
++        r#type: value.kind.into(),
++        position: Some(position(value.position)),
++    }
++}
++
++impl PatchBukkitEvent for PaperGameplayEvent {
++    fn to_payload(&self, server: Arc<Server>) -> JvmEventPayload {
++        let action = match &self.action {
++            Action::Attack(entity, will_attack) => WireAction::Attack(wire::GameplayAttack {
++                target: Some(target(entity)),
++                will_attack: *will_attack,
++            }),
++            Action::TickEnd => WireAction::TickEnd(true),
++            Action::Track(entity) => WireAction::Track(target(entity)),
++            Action::Untrack(entity) => WireAction::Untrack(target(entity)),
++            Action::Unload(pos) => WireAction::ChunkUnload(wire::GameplayPosition {
++                x: f64::from(pos.x),
++                y: 0.0,
++                z: f64::from(pos.y),
++            }),
++            Action::InsideBlock(pos) => WireAction::InsideBlock(block(pos)),
++            Action::Pick {
++                subject,
++                item,
++                include_data,
++                source,
++                target: slot,
++            } => {
++                let subject = match subject {
++                    Picked::Block(pos) => wire::gameplay_pick::Subject::Block(block(pos)),
++                    Picked::Entity(entity) => wire::gameplay_pick::Subject::Entity(target(entity)),
++                };
++                WireAction::Pick(wire::GameplayPick {
++                    subject: Some(subject),
++                    item: (*item).into(),
++                    include_data: *include_data,
++                    source_slot: *source,
++                    target_slot: *slot,
++                })
++            }
++        };
++        let data = wire::PaperGameplay {
++            player: self.player.to_string(),
++            world: bukkit_id(self.world.uuid).to_string(),
++            action: Some(action),
++        };
++        JvmEventPayload {
++            event: wire::Event {
++                data: Some(Data::PaperGameplay(data)),
++            },
++            context: EventContext {
++                server,
++                player: None,
++            },
++        }
++    }
++
++    fn set_cancelled(&mut self, value: bool) {
++        self.cancelled = value;
++    }
++    fn apply_modifications(&mut self, _server: &Arc<Server>, data: Data) -> Option<()> {
++        let Data::PaperGameplay(response) = data else {
++            return None;
++        };
++        match (&mut self.action, response.action?) {
++            (Action::Pick { source, target, .. }, WireAction::Pick(pick)) => {
++                if (-1..36).contains(&pick.source_slot) && (0..9).contains(&pick.target_slot) {
++                    *source = pick.source_slot;
++                    *target = pick.target_slot;
++                }
++            }
++            _ => {}
++        }
++        Some(())
++    }
++}
+diff --git a/rust/src/java/native_callbacks/configuration.rs b/rust/src/java/native_callbacks/configuration.rs
+index ebf977303b543ab70f4b663539ff5171c71a7a54..4e6fa9ac96de7b3fc30eae840801f1af96386a7e 100644
+--- a/rust/src/java/native_callbacks/configuration.rs
++++ b/rust/src/java/native_callbacks/configuration.rs
+@@ -18,6 +18,8 @@ use tokio::sync::mpsc;
+ use uuid::Uuid;
+ 
+ struct Session {
++    owner: Uuid,
++    spawn: Option<pumpkin::net::java::configuration_task::ConfigurationSpawn>,
+     actions: mpsc::UnboundedSender<ConfigurationAction>,
+     events: mpsc::UnboundedSender<ConfigurationWireEvent>,
+ }
+@@ -48,7 +50,15 @@ impl ConfigurationListener for PaperConfiguration {
+             address: connection.address.ip().to_string(), port: u32::from(connection.address.port()),
+             virtual_host: connection.virtual_host, transferred: connection.transferred, ..Default::default()
+         });
+-        sessions.insert(id, Session { actions: connection.actions.clone(), events });
++        sessions.insert(
++            id,
++            Session {
++                owner: connection.player,
++                spawn: None,
++                actions: connection.actions.clone(),
++                events,
++            },
++        );
+         drop(sessions);
+         ctx.runtime.spawn(async move {
+             // Status/close callbacks are ordered per connection and run off Pumpkin's socket reader.
+@@ -72,6 +82,18 @@ impl ConfigurationListener for PaperConfiguration {
+         }
+     }
+ 
++    fn take_spawn(
++        &self,
++        id: u64,
++    ) -> Option<pumpkin::net::java::configuration_task::ConfigurationSpawn> {
++        SESSIONS
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .get_mut(&id)?
++            .spawn
++            .take()
++    }
++
+     fn closed(&self, id: u64) {
+         if let Some(session) = SESSIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&id) {
+             let _ = session.events.send(ConfigurationWireEvent {
+@@ -107,3 +129,73 @@ pub fn ffi_native_bridge_get_configuration_game_endpoint_impl(request: ProtoUuid
+         ClientPlatform::Bedrock(_) => ConfigurationGameEndpoint::default(),
+     })
+ }
++
++/// Resolve ordinary player placement while this authenticated connection is still in configuration.
++pub fn ffi_native_bridge_get_gameplay_spawn_candidate_impl(
++    request: crate::proto::patchbukkit::events::GameplaySpawnSession,
++) -> Option<crate::proto::patchbukkit::events::GameplaySpawn> {
++    use crate::proto::patchbukkit::events::{GameplayPosition, GameplaySpawn};
++    let owner = Uuid::parse_str(&request.player).ok()?;
++    if SESSIONS
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner)
++        .get(&request.connection_id)?
++        .owner
++        != owner
++    {
++        return None;
++    }
++    let ctx = CALLBACK_CONTEXT.get()?;
++    let lookup = ctx.plugin_context.server.configuration_spawn(owner);
++    let (candidate, new_player) = if tokio::runtime::Handle::try_current().is_ok() {
++        tokio::task::block_in_place(|| ctx.runtime.block_on(lookup))
++    } else {
++        ctx.runtime.block_on(lookup)
++    }?;
++    let pos = candidate.position;
++    Some(GameplaySpawn {
++        world: super::world_identity::bukkit_id(candidate.world).to_string(),
++        position: Some(GameplayPosition {
++            x: pos.x,
++            y: pos.y,
++            z: pos.z,
++        }),
++        yaw: candidate.yaw,
++        pitch: candidate.pitch,
++        new_player,
++        connection_id: request.connection_id,
++    })
++}
++
++pub fn ffi_native_bridge_set_gameplay_spawn_impl(
++    request: crate::proto::patchbukkit::events::GameplaySpawnSession,
++) -> Option<ConfigurationActionResult> {
++    use pumpkin::net::java::configuration_task::ConfigurationSpawn;
++    use pumpkin_util::math::vector3::Vector3;
++    let choice = request.choice?;
++    let pos = choice.position?;
++    let id = Uuid::parse_str(&choice.world).ok()?;
++    let owner = Uuid::parse_str(&request.player).ok()?;
++    let ctx = CALLBACK_CONTEXT.get()?;
++    let world = super::world_identity::find(&ctx.plugin_context.server, id)?;
++    let mut sessions = SESSIONS
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner);
++    let session = sessions.get_mut(&request.connection_id)?;
++    let accepted = session.owner == owner
++        && choice.connection_id == request.connection_id
++        && choice.yaw.is_finite()
++        && choice.pitch.is_finite()
++        && pos.x.is_finite()
++        && pos.y.is_finite()
++        && pos.z.is_finite();
++    if accepted {
++        session.spawn = Some(ConfigurationSpawn {
++            world: world.uuid,
++            position: Vector3::new(pos.x, pos.y, pos.z),
++            yaw: choice.yaw,
++            pitch: choice.pitch,
++        });
++    }
++    Some(ConfigurationActionResult { accepted })
++}
+diff --git a/rust/src/java/native_callbacks/events.rs b/rust/src/java/native_callbacks/events.rs
+index d4e1a68871fe878664dfd285c685e5e6f6ece656..bdad7ce12d266935326beca872f67b7c7b4f7881 100644
+--- a/rust/src/java/native_callbacks/events.rs
++++ b/rust/src/java/native_callbacks/events.rs
+@@ -110,6 +110,15 @@ pub fn ffi_native_bridge_register_event_impl(request: RegisterEventRequest) -> O
+         _ => EventPriority::Normal,
+     };
+ 
++    if crate::events::paper_gameplay::register(&request.event_type) {
++        register_single_event::<pumpkin::plugin::paper_gameplay::PaperGameplayEvent>(
++            plugin_context,
++            command_tx,
++            EventPriority::Normal,
++            true,
++        );
++        return Some(());
++    }
+     register_bukkit_events!(
+         request.event_type.as_str(),
+         plugin_context,
+diff --git a/rust/src/java/native_callbacks/gameplay.rs b/rust/src/java/native_callbacks/gameplay.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9a10196f49d71af1731f5584c1856ec31e5b8499
+--- /dev/null
++++ b/rust/src/java/native_callbacks/gameplay.rs
+@@ -0,0 +1,56 @@
++use super::{CALLBACK_CONTEXT, world_identity};
++use crate::proto::patchbukkit::events::{TrackingQuery, TrackingResult};
++use pumpkin_util::math::vector2::Vector2;
++use uuid::Uuid;
++
++pub fn ffi_native_bridge_get_gameplay_tracking_impl(
++    query: TrackingQuery,
++) -> Option<TrackingResult> {
++    let server = &CALLBACK_CONTEXT.get()?.plugin_context.server;
++    let world = world_identity::find(server, Uuid::parse_str(&query.world).ok()?)?;
++    if query.entity.is_empty() {
++        let player = world.get_player_by_uuid(Uuid::parse_str(&query.player).ok()?)?;
++        let sent = player
++            .chunk_sender
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .is_chunk_sent(&Vector2::new(query.chunk_x, query.chunk_z));
++        return Some(TrackingResult {
++            present: Some(sent),
++            viewers: vec![],
++        });
++    }
++    let id = Uuid::parse_str(&query.entity).ok()?;
++    // Pairing starts before World::spawn_entity publishes its UUID index.
++    // The tracker has already admitted this exact native ID/UUID pair.
++    let tracked = world
++        .entity_tracker
++        .get_tracked_entity(query.entity_id)
++        .filter(|entry| entry.entity.get_entity().entity_uuid == id);
++    if tracked.is_none()
++        && world.get_player_by_uuid(id).is_none()
++        && world.get_entity_by_uuid(id).is_none()
++    {
++        return None;
++    }
++    if !query.player.is_empty() {
++        let viewer = Uuid::parse_str(&query.player).ok()?;
++        return Some(TrackingResult {
++            present: Some(tracked.is_some_and(|entry| entry.has_paper_viewer(&viewer))),
++            viewers: vec![],
++        });
++    }
++    let viewers = tracked
++        .map(|entry| {
++            entry
++                .viewer_ids()
++                .into_iter()
++                .map(|id| id.to_string())
++                .collect()
++        })
++        .unwrap_or_default();
++    Some(TrackingResult {
++        present: Some(true),
++        viewers,
++    })
++}
+diff --git a/rust/src/java/native_callbacks/mod.rs b/rust/src/java/native_callbacks/mod.rs
+index 57e66e7285fad7c7c5bb26c86d85f8922bae9ec7..850d7a630524e034dd4ebcfa3a579b419cdbcc3c 100644
+--- a/rust/src/java/native_callbacks/mod.rs
++++ b/rust/src/java/native_callbacks/mod.rs
+@@ -29,8 +29,16 @@ pub use sound::*;
+ 
+ pub mod utils;
+ pub(crate) mod configuration;
+-pub use configuration::{ffi_native_bridge_get_configuration_game_endpoint_impl, ffi_native_bridge_submit_configuration_pack_action_impl};
++pub use configuration::{
++    ffi_native_bridge_get_gameplay_spawn_candidate_impl, ffi_native_bridge_set_gameplay_spawn_impl,
++};
++pub use configuration::{
++    ffi_native_bridge_get_configuration_game_endpoint_impl,
++    ffi_native_bridge_submit_configuration_pack_action_impl,
++};
+ pub(crate) mod world_identity;
++mod gameplay;
++pub use gameplay::ffi_native_bridge_get_gameplay_tracking_impl;
+ pub(crate) mod world_writes;
+ mod world_storage;
+ 
+diff --git a/rust/src/java/native_callbacks/utils.rs b/rust/src/java/native_callbacks/utils.rs
+index a87e5e73405d1e20b1fc7b9164bd74e8d8dd8ede..9da3b1ff1f7e03cf82164efd2b4a2662095fe90a 100644
+--- a/rust/src/java/native_callbacks/utils.rs
++++ b/rust/src/java/native_callbacks/utils.rs
+@@ -38,14 +38,13 @@ where
+         return Some(f(player));
+     }
+ 
+-    if let Ok(read_guard) = PLAYER_HANDLE_CACHE.read()
+-        && let Some(ref cache) = *read_guard
+-        && let Some(player) = cache.get(&player_uuid)
+-    {
+-        return Some(f(player.clone()));
+-    }
+-
+-    None
++    // Inventory updates can synchronously send a packet and refresh this cache.
++    // Borrow the handle, never the cache lock, across arbitrary plugin work.
++    let player = PLAYER_HANDLE_CACHE
++        .read()
++        .ok()
++        .and_then(|cache| cache.as_ref()?.get(&player_uuid).cloned());
++    player.map(f)
+ }
+ 
+ pub fn with_player<F, R>(proto_uuid: Option<&ProtoUuid>, f: F) -> Option<R>
+diff --git a/tests/paper-gameplay/EventAudit.java b/tests/paper-gameplay/EventAudit.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8647f2a2209cb865f419aede2b69571786562e91
+--- /dev/null
++++ b/tests/paper-gameplay/EventAudit.java
+@@ -0,0 +1,350 @@
++package qa;
++
++import io.papermc.paper.event.packet.PlayerChunkUnloadEvent;
++import io.papermc.paper.event.player.*;
++
++import org.bukkit.Bukkit;
++import org.bukkit.entity.Damageable;
++import org.bukkit.entity.Player;
++import org.bukkit.event.*;
++import org.bukkit.plugin.java.JavaPlugin;
++
++import java.util.Map;
++import java.util.concurrent.ConcurrentHashMap;
++
++public final class EventAudit extends JavaPlugin implements Listener {
++    private final Map<String, Integer> counts = new ConcurrentHashMap<>();
++    private boolean reentered;
++    private Thread owner;
++    private int pigAttempts;
++    private int blockPicks;
++    private java.util.UUID hiddenPig;
++    private org.bukkit.World homeWorld;
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
++    public void pickSlots(PlayerPickBlockEvent event) {
++        if (!new java.io.File("audit-pick-slots").isFile()) return;
++        int attempt = ++blockPicks;
++        if (attempt == 1) event.setCancelled(true);
++        else if (attempt == 2) event.setTargetSlot(4);
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
++    public void denyFirstPig(PlayerTrackEntityEvent event) {
++        if (!new java.io.File("audit-track-deny").isFile()
++                || event.getEntity().getType() != org.bukkit.entity.EntityType.PIG) return;
++        var point = event.getEntity().getLocation();
++        if (hiddenPig == null
++                && Math.abs(point.getX() - 2.5) < .3
++                && Math.abs(point.getY() - 251) < .3
++                && Math.abs(point.getZ() - 3.5) < .3) {
++            hiddenPig = event.getEntity().getUniqueId();
++            getLogger().info("AUDIT_TRACK_DENY " + hiddenPig);
++        }
++        if (event.getEntity().getUniqueId().equals(hiddenPig)) event.setCancelled(true);
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
++    public void checkPortal(io.papermc.paper.event.entity.EntityInsideBlockEvent event) {
++        if (new java.io.File("audit-portal").isFile()
++                && event.getBlock().getType() == org.bukkit.Material.NETHER_PORTAL
++                && event.getEntity() instanceof Player) {
++            event.setCancelled(true);
++            if (counts.putIfAbsent("portal-cancelled", 1) == null)
++                getLogger()
++                        .info(
++                                "AUDIT_PORTAL_CANCEL "
++                                        + event.getBlock().getLocation()
++                                        + " entity="
++                                        + event.getEntity().getUniqueId());
++        }
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
++    public void cancelFirst(PrePlayerAttackEntityEvent event) {
++        if (event.getAttacked().getType() == org.bukkit.entity.EntityType.PIG
++                && new java.io.File("audit-cancel-first").isFile()
++                && ++pigAttempts == 1) event.setCancelled(true);
++    }
++
++    @EventHandler(priority = EventPriority.HIGHEST)
++    public void chooseSpawn(AsyncPlayerSpawnLocationEvent spawn) {
++        if (!new java.io.File("audit-spawn").isFile()) return;
++        try {
++            var future =
++                    Bukkit.getScheduler().callSyncMethod(this, () -> Bukkit.getWorld("event_seed"));
++            var dest = future.get(10, java.util.concurrent.TimeUnit.SECONDS);
++            if (dest == null) throw new IllegalStateException("Missing event_seed");
++            spawn.setSpawnLocation(new org.bukkit.Location(dest, 13.5, 100., 13.5, 35f, 7f));
++        } catch (Exception error) {
++            throw new IllegalStateException(error);
++        }
++    }
++
++    public void onEnable() {
++        owner = Thread.currentThread();
++        Bukkit.getPluginManager().registerEvents(this, this);
++        String[] events = {
++            "io.papermc.paper.event.player.PlayerArmSwingEvent",
++            "io.papermc.paper.event.player.PrePlayerAttackEntityEvent",
++            "io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent",
++            "io.papermc.paper.event.entity.EntityInsideBlockEvent",
++            "io.papermc.paper.event.player.PlayerTrackEntityEvent",
++            "io.papermc.paper.event.player.PlayerUntrackEntityEvent",
++            "io.papermc.paper.event.player.AsyncChatEvent",
++            "io.papermc.paper.event.packet.PlayerChunkUnloadEvent",
++            "io.papermc.paper.event.entity.EntityEquipmentChangedEvent",
++            "io.papermc.paper.event.player.PlayerItemFrameChangeEvent",
++            "io.papermc.paper.event.player.PlayerPickItemEvent",
++            "com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent",
++            "io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent",
++            "io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent",
++            "io.papermc.paper.event.packet.ClientTickEndEvent",
++            "org.bukkit.event.player.PlayerJoinEvent",
++            "org.bukkit.event.player.PlayerAnimationEvent",
++            "org.bukkit.event.entity.EntityDamageByEntityEvent"
++        };
++        for (String name : events)
++            try {
++                Class<? extends Event> type = Class.forName(name).asSubclass(Event.class);
++                Bukkit.getPluginManager()
++                        .registerEvent(
++                                type,
++                                this,
++                                EventPriority.MONITOR,
++                                (listener, evt) -> {
++                                    if (!type.isInstance(evt)) return;
++                                    String label = type.getSimpleName();
++                                    int ordinal = counts.merge(label, 1, Integer::sum);
++                                    if (evt instanceof PrePlayerAttackEntityEvent hit) {
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_PRE "
++                                                                + ordinal
++                                                                + " uid="
++                                                                + hit.getAttacked().getUniqueId()
++                                                                + " id="
++                                                                + hit.getAttacked().getEntityId()
++                                                                + " type="
++                                                                + hit.getAttacked().getType()
++                                                                + " will="
++                                                                + hit.willAttack());
++                                    }
++                                    if (evt instanceof PrePlayerAttackEntityEvent attack
++                                            && attack.getAttacked() instanceof Damageable victim) {
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_ATTACK "
++                                                                + ordinal
++                                                                + " uid="
++                                                                + victim.getUniqueId()
++                                                                + " id="
++                                                                + victim.getEntityId()
++                                                                + " type="
++                                                                + victim.getType()
++                                                                + " world="
++                                                                + victim.getWorld().getUID()
++                                                                + " health="
++                                                                + victim.getHealth()
++                                                                + " will="
++                                                                + attack.willAttack()
++                                                                + " cancelled="
++                                                                + attack.isCancelled());
++                                        Bukkit.getScheduler()
++                                                .runTaskLater(
++                                                        this,
++                                                        () ->
++                                                                getLogger()
++                                                                        .info(
++                                                                                "AUDIT_AFTER "
++                                                                                        + ordinal
++                                                                                        + " uid="
++                                                                                        + victim
++                                                                                                .getUniqueId()
++                                                                                        + " health="
++                                                                                        + victim
++                                                                                                .getHealth()),
++                                                        5);
++                                    }
++                                    if (evt instanceof PlayerTrackEntityEvent tr
++                                            && tr.getEntity().getType()
++                                                    == org.bukkit.entity.EntityType.PIG) {
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_TRACK uid="
++                                                                + tr.getEntity().getUniqueId()
++                                                                + " id="
++                                                                + tr.getEntity().getEntityId()
++                                                                + " tracked="
++                                                                + tr.getEntity()
++                                                                        .isTrackedBy(tr.getPlayer())
++                                                                + " viewers="
++                                                                + tr.getEntity()
++                                                                        .getTrackedBy()
++                                                                        .contains(tr.getPlayer())
++                                                                + " sent="
++                                                                + tr.getPlayer()
++                                                                        .isChunkSent(
++                                                                                tr.getEntity()
++                                                                                        .getLocation()
++                                                                                        .getChunk()
++                                                                                        .getChunkKey()));
++                                        if (!reentered
++                                                && !tr.isCancelled()
++                                                && new java.io.File("audit-reentry").isFile()) {
++                                            reentered = true;
++                                            var point =
++                                                    tr.getEntity()
++                                                            .getLocation()
++                                                            .clone()
++                                                            .add(0.5, 0, 0);
++                                            var marker =
++                                                    point.getWorld()
++                                                            .spawnEntity(
++                                                                    point,
++                                                                    org.bukkit.entity.EntityType
++                                                                            .ARMOR_STAND);
++                                            marker.teleport(point.add(0, 1, 0));
++                                            marker.remove();
++                                            getLogger().info("AUDIT_REENTER_DONE");
++                                        }
++                                    }
++                                    if (evt instanceof PlayerUntrackEntityEvent ut
++                                            && ut.getEntity().getType()
++                                                    == org.bukkit.entity.EntityType.PIG)
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_UNTRACK uid="
++                                                                + ut.getEntity().getUniqueId()
++                                                                + " tracked="
++                                                                + ut.getEntity()
++                                                                        .isTrackedBy(
++                                                                                ut.getPlayer()));
++                                    if (evt instanceof PlayerChunkUnloadEvent ue && ordinal <= 4)
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_UNLOAD key="
++                                                                + ue.getChunk().getChunkKey()
++                                                                + " sent="
++                                                                + ue.getPlayer()
++                                                                        .isChunkSent(
++                                                                                ue.getChunk()
++                                                                                        .getChunkKey()));
++                                    if (evt instanceof AsyncPlayerSpawnLocationEvent spawn) {
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_SPAWN "
++                                                                + spawn.getSpawnLocation()
++                                                                + " first="
++                                                                + spawn.isNewPlayer()
++                                                                + " address="
++                                                                + spawn.getConnection()
++                                                                        .getAddress());
++                                    }
++                                    if (evt instanceof PlayerPickItemEvent pick)
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_PICK "
++                                                                + pick.getClass().getSimpleName()
++                                                                + " item="
++                                                                + pick.getItem().getType()
++                                                                + " from="
++                                                                + pick.getSourceSlot()
++                                                                + " to="
++                                                                + pick.getTargetSlot());
++                                    if (ordinal <= 12)
++                                        getLogger()
++                                                .info(
++                                                        "AUDIT_EVENT "
++                                                                + label
++                                                                + " actual="
++                                                                + evt.getClass().getSimpleName()
++                                                                + " primary="
++                                                                + Bukkit.isPrimaryThread()
++                                                                + " owner="
++                                                                + (Thread.currentThread() == owner)
++                                                                + " cancelled="
++                                                                + (evt instanceof Cancellable c
++                                                                        && c.isCancelled()));
++                                },
++                                this,
++                                false);
++            } catch (Exception e) {
++                throw new IllegalStateException(e);
++            }
++        if (new java.io.File("audit-spawn").isFile()) {
++            Bukkit.getScheduler()
++                    .runTask(
++                            this,
++                            () -> {
++                                new org.bukkit.WorldCreator("event_seed")
++                                        .type(org.bukkit.WorldType.FLAT)
++                                        .createWorld();
++                                getLogger().info("AUDIT_READY");
++                            });
++        } else getLogger().info("AUDIT_READY");
++    }
++
++    public void onDisable() {
++        getLogger().info("AUDIT_COUNTS " + new java.util.TreeMap<>(counts));
++    }
++
++    @Override
++    public boolean onCommand(
++            org.bukkit.command.CommandSender sender,
++            org.bukkit.command.Command cmd,
++            String label,
++            String[] args) {
++        if (!(sender instanceof org.bukkit.command.ConsoleCommandSender)) return false;
++        var p = Bukkit.getPlayerExact("ArchitectQA");
++        if (p == null) return false;
++        if (cmd.getName().equals("eventqa_portal")) {
++            var block = p.getWorld().getBlockAt(150, 251, 3);
++            getLogger()
++                    .info(
++                            "AUDIT_PORTAL_PREPARED actual="
++                                    + block.getType()
++                                    + " world="
++                                    + block.getWorld().getUID()
++                                    + " player="
++                                    + p.getLocation());
++            return true;
++        }
++        if (cmd.getName().equals("eventqa_transfer") && args.length == 1) {
++            if (homeWorld == null) homeWorld = p.getWorld();
++            var destination =
++                    args[0].equals("away")
++                            ? new org.bukkit.WorldCreator("event_exit")
++                                    .type(org.bukkit.WorldType.FLAT)
++                                    .createWorld()
++                            : homeWorld;
++            boolean done = p.teleport(new org.bukkit.Location(destination, 2.5, 251, 2.5));
++            getLogger()
++                    .info(
++                            "AUDIT_TRANSFER "
++                                    + args[0]
++                                    + " "
++                                    + done
++                                    + " world="
++                                    + destination.getUID());
++            return true;
++        }
++        var target =
++                p.getWorld()
++                        .spawn(
++                                p.getLocation().clone().add(0, 0, 1.25),
++                                org.bukkit.entity.Interaction.class,
++                                i -> {
++                                    i.setInteractionWidth(1.2f);
++                                    i.setInteractionHeight(2.0f);
++                                    i.setResponsive(false);
++                                });
++        getLogger()
++                .info(
++                        "AUDIT_SPAWN_INTERACTION id="
++                                + target.getEntityId()
++                                + " uid="
++                                + target.getUniqueId());
++        return true;
++    }
++}
+diff --git a/tests/paper-gameplay/README.md b/tests/paper-gameplay/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..99e2a52f9fe610ad9fbc3d7894579787676f2fb8
+--- /dev/null
++++ b/tests/paper-gameplay/README.md
+@@ -0,0 +1,11 @@
++# Paper 26.3 ゲームイベントの結合試験
++
++Paper API 26.3 で `EventAudit.java` をコンパイルし、`qa/EventAudit.class` と `plugin.yml` をテスト用 JAR にまとめる。ループバックの試験サーバーで新しいセーブを使い、Java 26.3 のプレイヤー `ArchitectQA` を参加させる。通常の Paper 26.3 でも同じ操作を行い、`AUDIT_EVENT`、`AUDIT_PRE`、`AUDIT_PICK` と終了時の `AUDIT_COUNTS` を比較する。
++
++- クライアントの tick 終端、腕振り、ブロック・エンティティのピックに対応して、実際のプレイヤーに各イベントが1回ずつ届く。腕振りを基底の `PlayerAnimationEvent` でも監視し、重複を検出する。
++- `audit-cancel-first` を作成して起動し、同じブタを通常攻撃で2回クリックする。1回目はHIGHESTで取り消されてHPが変わらず、2回目は許可されてダメージが1回入る。プローブは対象の種類・ワールド・UUID・エンティティIDと5tick後のHPを記録する。
++- コンソールで `eventqa_interaction` を実行し、プレイヤー前方の当たり判定をクリックする。応答しない `Interaction` のUUIDとクライアントに届いたIDが一致し、事前イベントの `willAttack` がfalseになる。
++- 読み込み済みのチャンクへブタをスポーンさせて、追跡・解除時の `isTrackedBy`、`getTrackedBy`、`isChunkSent` を確認する。`audit-reentry` を置くと、追跡イベントから別のエンティティをスポーン・転送・削除する。チャンクの表示範囲を歩いて離れ、実際に解除されたチャンクと通知座標を照合する。
++- `audit-track-deny` を置くと、`2.5, 251, 3.5` の最初のブタをプレイヤーから隠す。範囲内の通知が1回で、同じUUIDの生成パケットが届かないことを確認する。範囲からの出入り、`eventqa_transfer away`・`back` によるワールド変更、同じユーザーの再接続、対象削除を順に行う。各終了時に追跡が解かれ、次の範囲への進入時に1回再評価される。
++- `audit-pick-slots` を置くと最初のブロックピックを取り消し、次のピックの対象をhotbarのスロット4に変更する。`audit-portal` を置くとネザーポータルへ触れたプレイヤーの転送を取り消す。`eventqa_portal` で実際のブロック状態を確認してから接触する。
++- `audit-spawn` を作成して起動する。初回と同じプレイヤーの再接続で、非同期の構成イベントが実サーバースレッドから取得した別ワールド `event_seed` の `13.5, 100, 13.5` に着地する。初回フラグと各接続のアドレスを確認する。
+diff --git a/tests/paper-gameplay/plugin.yml b/tests/paper-gameplay/plugin.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb9b6d05940af167d667aef8247025c32fd976d0
+--- /dev/null
++++ b/tests/paper-gameplay/plugin.yml
+@@ -0,0 +1,11 @@
++name: EventAudit
++version: "1"
++main: qa.EventAudit
++api-version: "26.3"
++commands:
++  eventqa_interaction:
++    description: Create the integration test's targetable Interaction
++  eventqa_portal:
++    description: Read the portal block in the integration test world
++  eventqa_transfer:
++    description: Switch the test player between the two isolated worlds

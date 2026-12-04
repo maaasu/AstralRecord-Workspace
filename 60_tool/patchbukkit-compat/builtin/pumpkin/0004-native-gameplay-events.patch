@@ -1,0 +1,1014 @@
+diff --git a/crates/pumpkin-core/src/block/blocks/nether_portal.rs b/crates/pumpkin-core/src/block/blocks/nether_portal.rs
+index 6ecd5d75fc55537575d170e00d800b78b62387cf..a732ba4d2c8f249339ba6aa872a359664ee911c4 100644
+--- a/crates/pumpkin-core/src/block/blocks/nether_portal.rs
++++ b/crates/pumpkin-core/src/block/blocks/nether_portal.rs
+@@ -121,6 +121,14 @@ impl BlockBehaviour for NetherPortalBlock {
+     }
+ 
+     fn on_entity_collision(&self, args: OnEntityCollisionArgs<'_>) {
++        use crate::plugin::paper_gameplay::{Action, Kind, PaperGameplayEvent};
++        if Kind::InsideBlock.enabled()
++            && let Some(player) = args.entity.get_player()
++            && PaperGameplayEvent::fire(player, args.world, Action::InsideBlock(*args.position))
++                .cancelled
++        {
++            return;
++        }
+         let target_world =
+             if args.world.dimension.minecraft_name == Dimension::THE_NETHER.minecraft_name {
+                 args.server.get_world_from_dimension(&Dimension::OVERWORLD)
+diff --git a/crates/pumpkin-core/src/entity/player.rs b/crates/pumpkin-core/src/entity/player.rs
+index 752c0bd0f680f9979d7d37b01d1a435811d0c833..6c745c1c24a8c40ea00c11c72a3e6f790d5c7cc8 100644
+--- a/crates/pumpkin-core/src/entity/player.rs
++++ b/crates/pumpkin-core/src/entity/player.rs
+@@ -698,6 +698,7 @@ pub struct Player {
+     pub held_chunk_tickets: Mutex<Option<HeldChunkTickets>>,
+     pub chunk_send_epoch: AtomicU32,
+     pub has_played_before: AtomicBool,
++    pub(crate) initial_java_spawn: std::sync::Mutex<Option<(Vector3<f64>, f32, f32)>>,
+     root_vehicle_uuid: AtomicCell<Option<Uuid>>,
+     pub chat_session: Arc<Mutex<ChatSession>>,
+     pub signature_cache: Mutex<MessageCache>,
+@@ -1041,6 +1042,7 @@ impl Player {
+             last_food_saturation: AtomicBool::new(true),
+             subscribed_debug_sample: AtomicBool::new(false),
+             has_played_before: AtomicBool::new(false),
++            initial_java_spawn: std::sync::Mutex::new(None),
+             root_vehicle_uuid: AtomicCell::new(None),
+             chat_session: Arc::new(Mutex::new(ChatSession::default())), // Placeholder value until the player actually sets their session id
+             signature_cache: Mutex::new(MessageCache::default()),
+@@ -4561,7 +4563,7 @@ impl Player {
+         closest_entity
+     }
+ 
+-    pub async fn unload_watched_chunks(&self, world: &World) {
++    pub async fn unload_watched_chunks(&self, world: &Arc<World>) {
+         let radial_chunks = self.watched_section.load().all_chunks_within();
+         let level = &world.level;
+         let chunks_to_clean = level.mark_chunks_as_not_watched(radial_chunks);
+@@ -4569,9 +4571,17 @@ impl Player {
+             world.remove_entities_in_chunks(&chunks_to_clean).await;
+             level.clean_entity_chunks(&chunks_to_clean);
+         }
++        {
++            let mut sender = self.chunk_sender.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++            for &chunk in &chunks_to_clean { sender.forget_chunk(chunk); }
++        }
+         for chunk in &chunks_to_clean {
+             self.send_client_packet(&CUnloadChunk::new(chunk.x, chunk.y))
+                 .await;
++            if self.client.java().is_some() && crate::plugin::paper_gameplay::Kind::Unload.enabled() {
++                use crate::plugin::paper_gameplay::{Action, PaperGameplayEvent};
++                PaperGameplayEvent::fire(self, world, Action::Unload(*chunk));
++            }
+         }
+ 
+         self.watched_section.store(Cylindrical::new(
+diff --git a/crates/pumpkin-core/src/net/chunk_sender.rs b/crates/pumpkin-core/src/net/chunk_sender.rs
+index 4b19ba48f73292d13503d22b3196545700230313..68e43276419d820fcebdf3c7be283a0227424731 100644
+--- a/crates/pumpkin-core/src/net/chunk_sender.rs
++++ b/crates/pumpkin-core/src/net/chunk_sender.rs
+@@ -160,15 +160,21 @@ impl ChunkSender {
+         self.pending_chunks.insert(pos);
+     }
+ 
+-    pub fn unload_chunk(&mut self, client: &ClientPlatform, pos: Vector2<i32>) {
++    pub fn forget_chunk(&mut self, pos: Vector2<i32>) -> bool {
+         self.pending_chunks.remove(&pos);
+         self.awaiting_delivery.remove(&pos);
+-        if self.sent_chunks.remove(&pos)
++        self.sent_chunks.remove(&pos)
++    }
++
++    pub fn unload_chunk(&mut self, client: &ClientPlatform, pos: Vector2<i32>) -> bool {
++        if self.forget_chunk(pos)
+             && let ClientPlatform::Java(java_client) = client
+             && !java_client.is_closed()
+         {
+             java_client.try_send_packet(&CUnloadChunk::new(pos.x, pos.y));
++            return true;
+         }
++        false
+     }
+ 
+     fn collect_sorted_candidates(
+diff --git a/crates/pumpkin-core/src/net/java/configuration_task.rs b/crates/pumpkin-core/src/net/java/configuration_task.rs
+index c20aa85705155b606474e5aa291a050c6a8d5f41..6e43afc9356b9b11eda8381fe54ee077a46f8f26 100644
+--- a/crates/pumpkin-core/src/net/java/configuration_task.rs
++++ b/crates/pumpkin-core/src/net/java/configuration_task.rs
+@@ -26,7 +26,18 @@ pub struct ConfigurationConnection {
+     pub actions: mpsc::UnboundedSender<ConfigurationAction>,
+ }
+ 
++pub struct ConfigurationSpawn {
++    pub world: Uuid,
++    pub position: pumpkin_util::math::vector3::Vector3<f64>,
++    pub yaw: f32,
++    pub pitch: f32,
++}
++
+ pub trait ConfigurationListener: Send + Sync {
++    fn take_spawn(&self, _connection: u64) -> Option<ConfigurationSpawn> {
++        None
++    }
++
+     /// Start asynchronous plugin work and return immediately so the socket can receive its replies.
+     fn begin(&self, connection: ConfigurationConnection);
+     fn response(&self, connection: u64, pack: Uuid, result: i32);
+@@ -46,6 +57,13 @@ pub(crate) struct ConfigurationLease {
+ }
+ 
+ impl ConfigurationLease {
++    pub(super) fn take_spawn(&self) -> Option<ConfigurationSpawn> {
++        if self.closed.load(Ordering::Acquire) {
++            return None;
++        }
++        self.listener.take_spawn(self.id)
++    }
++
+     pub(crate) fn close(&self) {
+         if !self.closed.swap(true, Ordering::AcqRel) { self.listener.closed(self.id); }
+     }
+diff --git a/crates/pumpkin-core/src/net/java/mod.rs b/crates/pumpkin-core/src/net/java/mod.rs
+index 16824cac9827775a37fe5de30a57a102d96c136e..de278bafb024f5ec893e5e44ef5ac71a7ca0c1c9 100644
+--- a/crates/pumpkin-core/src/net/java/mod.rs
++++ b/crates/pumpkin-core/src/net/java/mod.rs
+@@ -144,6 +144,12 @@ pub struct JavaClient {
+ }
+ 
+ impl JavaClient {
++    pub(crate) fn take_configuration_spawn(
++        &self,
++    ) -> Option<configuration_task::ConfigurationSpawn> {
++        self.configuration_lease.as_ref()?.take_spawn()
++    }
++
+     #[must_use]
+     pub fn from_pending(
+         pending: PendingConnection,
+diff --git a/crates/pumpkin-core/src/net/java/play/attack.rs b/crates/pumpkin-core/src/net/java/play/attack.rs
+index 7b84c323237fe6b8fc54946f82777289d1ba4f1a..77f54fccd117532d1b012268efe4764e08664e18 100644
+--- a/crates/pumpkin-core/src/net/java/play/attack.rs
++++ b/crates/pumpkin-core/src/net/java/play/attack.rs
+@@ -41,6 +41,22 @@ impl JavaClient {
+         if !player.can_interact_with_entity(target.as_ref(), 1.0) {
+             return;
+         }
++        if crate::plugin::paper_gameplay::Kind::Attack.enabled() {
++            use crate::plugin::paper_gameplay::{Action, PaperGameplayEvent, Target};
++            let will_attack = player_target.as_ref().is_none_or(|victim| {
++                victim.living_entity.health.load() > 0.0
++                    && !(config.protect_creative && victim.gamemode.load() == GameMode::Creative)
++            });
++            if PaperGameplayEvent::fire(
++                player,
++                &world,
++                Action::Attack(Target::from(target.get_entity()), will_attack),
++            )
++            .cancelled
++            {
++                return;
++            }
++        }
+         if let Some(player_victim) = &player_target {
+             if player_victim.living_entity.health.load() <= 0.0 {
+                 return;
+diff --git a/crates/pumpkin-core/src/net/java/play/client_tick_end.rs b/crates/pumpkin-core/src/net/java/play/client_tick_end.rs
+index 3583347ef1b046ad2558a06a4a300a426078e3e6..a4530bdf7dd0a97705e38fd5ed85413c36c56f77 100644
+--- a/crates/pumpkin-core/src/net/java/play/client_tick_end.rs
++++ b/crates/pumpkin-core/src/net/java/play/client_tick_end.rs
+@@ -3,6 +3,10 @@ use super::*;
+ 
+ impl JavaClient {
+     pub fn handle_client_tick_end(&self, player: &Player) {
++        use crate::plugin::paper_gameplay::{Action, Kind, PaperGameplayEvent};
++        if Kind::TickEnd.enabled() {
++            PaperGameplayEvent::fire(player, &player.world(), Action::TickEnd);
++        }
+         // If no movement packet arrived this tick the player is standing still —
+         // zero out the known movement so consumers (e.g. riptide speed) see 0.
+         // Matches vanilla ServerGamePacketListenerImpl#handleClientTickEnd.
+diff --git a/crates/pumpkin-core/src/net/java/play/pick_item.rs b/crates/pumpkin-core/src/net/java/play/pick_item.rs
+index d8739e96720cddb85a43e1dde11720f23a39d4be..f8325efb44df4b21c31b14377a07426ec6eb4882 100644
+--- a/crates/pumpkin-core/src/net/java/play/pick_item.rs
++++ b/crates/pumpkin-core/src/net/java/play/pick_item.rs
+@@ -24,28 +24,12 @@ impl JavaClient {
+         };
+         let stack = ItemStack::new(1, item);
+ 
+-        let slot_with_stack = player.inventory().get_slot_with_stack(&stack);
+-
+-        if slot_with_stack != -1 {
+-            if PlayerInventory::is_valid_hotbar_index(slot_with_stack as usize) {
+-                player.inventory.set_selected_slot(slot_with_stack as u8);
+-            } else {
+-                player
+-                    .inventory
+-                    .swap_slot_with_hotbar(slot_with_stack as usize);
+-            }
+-        } else if player.gamemode.load() == GameMode::Creative {
+-            player.inventory.swap_stack_with_hotbar(stack);
+-        }
+-
+-        player.try_send_client_packet(&CSetSelectedSlot::new(
+-            player.inventory.get_selected_slot() as i8
+-        ));
+-        player
+-            .player_screen_handler
+-            .lock()
+-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+-            .send_content_updates();
++        Self::pick_native_stack(
++            player,
++            stack,
++            crate::plugin::paper_gameplay::Picked::Block(pick_item.pos),
++            pick_item.include_data,
++        );
+     }
+ 
+     pub fn handle_pick_item_from_entity(
+@@ -83,28 +67,67 @@ impl JavaClient {
+         if let Some(item) = found_egg.and_then(Item::from_id) {
+             let stack = ItemStack::new(1, item);
+ 
+-            let slot_with_stack = player.inventory().get_slot_with_stack(&stack);
++            Self::pick_native_stack(
++                player,
++                stack,
++                crate::plugin::paper_gameplay::Picked::Entity(target.get_entity().into()),
++                pick_item.include_data,
++            );
++        }
++    }
+ 
+-            if slot_with_stack != -1 {
+-                if PlayerInventory::is_valid_hotbar_index(slot_with_stack as usize) {
+-                    player.inventory.set_selected_slot(slot_with_stack as u8);
+-                } else {
+-                    player
+-                        .inventory
+-                        .swap_slot_with_hotbar(slot_with_stack as usize);
+-                }
+-            } else if player.gamemode.load() == GameMode::Creative {
+-                player.inventory.swap_stack_with_hotbar(stack);
++    fn pick_native_stack(
++        player: &Arc<Player>,
++        stack: ItemStack,
++        subject: crate::plugin::paper_gameplay::Picked,
++        include_data: bool,
++    ) {
++        use crate::plugin::paper_gameplay::{Action, Kind, PaperGameplayEvent, Picked};
++        let inventory = player.inventory();
++        let mut source = i32::from(inventory.get_slot_with_stack(&stack));
++        let mut target = if (0..9).contains(&source) {
++            source
++        } else {
++            inventory.get_swappable_hotbar_slot() as i32
++        };
++        let kind = match &subject {
++            Picked::Block(_) => Kind::PickBlock,
++            Picked::Entity(_) => Kind::PickEntity,
++        };
++        if kind.enabled() {
++            let action = Action::Pick {
++                subject,
++                item: stack.item.registry_key,
++                include_data,
++                source,
++                target,
++            };
++            let event = PaperGameplayEvent::fire(player, &player.world(), action);
++            if event.cancelled {
++                return;
++            }
++            if let Action::Pick {
++                source: from,
++                target: to,
++                ..
++            } = event.action
++            {
++                source = from;
++                target = to;
+             }
+-
+-            player.try_send_client_packet(&CSetSelectedSlot::new(
+-                player.inventory.get_selected_slot() as i8,
+-            ));
+-            player
+-                .player_screen_handler
+-                .lock()
+-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+-                .send_content_updates();
+         }
++        if (0..9).contains(&source) {
++            inventory.set_selected_slot(target as u8);
++        } else if (9..36).contains(&source) {
++            inventory.pick_existing_into(source as usize, target as usize);
++        } else if player.gamemode.load() == GameMode::Creative {
++            inventory.pick_new_into(stack, target as usize);
++        }
++        player.try_send_client_packet(&CSetSelectedSlot::new(inventory.get_selected_slot() as i8));
++        player
++            .player_screen_handler
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .send_content_updates();
+     }
+ }
+diff --git a/crates/pumpkin-core/src/plugin/mod.rs b/crates/pumpkin-core/src/plugin/mod.rs
+index 3a6c43550333c83843b8aa09440bb18f500d3d27..435854a8f5de24e794535492f3e5b60e746ad581 100644
+--- a/crates/pumpkin-core/src/plugin/mod.rs
++++ b/crates/pumpkin-core/src/plugin/mod.rs
+@@ -21,6 +21,7 @@ use tracing::{debug, error, info, warn};
+ pub mod api;
+ pub mod cache;
+ pub mod loader;
++pub mod paper_gameplay;
+ /// Constants for plugin permissions.
+ ///
+ /// Plugins can request these permissions in their metadata to access specific
+diff --git a/crates/pumpkin-core/src/plugin/paper_gameplay.rs b/crates/pumpkin-core/src/plugin/paper_gameplay.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5cde33a7e3790512574be4fe089ac5210828b140
+--- /dev/null
++++ b/crates/pumpkin-core/src/plugin/paper_gameplay.rs
+@@ -0,0 +1,100 @@
++//! Native gameplay boundaries observed by an optional Paper event adapter.
++use crate::{
++    entity::{Entity, player::Player},
++    world::World,
++};
++use pumpkin_macros::Event;
++use pumpkin_util::math::{position::BlockPos, vector2::Vector2, vector3::Vector3};
++use std::sync::{
++    Arc,
++    atomic::{AtomicU32, Ordering},
++};
++use uuid::Uuid;
++
++#[derive(Clone, Copy)]
++pub enum Kind {
++    Attack,
++    TickEnd,
++    Track,
++    Untrack,
++    Unload,
++    PickBlock,
++    PickEntity,
++    InsideBlock,
++}
++
++static ENABLED: AtomicU32 = AtomicU32::new(0);
++impl Kind {
++    pub fn enable(self) {
++        ENABLED.fetch_or(1 << self as u32, Ordering::Release);
++    }
++    #[must_use]
++    pub fn enabled(self) -> bool {
++        ENABLED.load(Ordering::Acquire) & (1 << self as u32) != 0
++    }
++}
++
++#[derive(Clone)]
++pub struct Target {
++    pub uuid: Uuid,
++    pub id: i32,
++    pub kind: &'static str,
++    pub position: Vector3<f64>,
++}
++
++impl From<&Entity> for Target {
++    fn from(entity: &Entity) -> Self {
++        Self {
++            uuid: entity.entity_uuid,
++            id: entity.entity_id,
++            kind: entity.entity_type.resource_name,
++            position: entity.pos.load(),
++        }
++    }
++}
++
++#[derive(Clone)]
++pub enum Picked {
++    Block(BlockPos),
++    Entity(Target),
++}
++
++#[derive(Clone)]
++pub enum Action {
++    Attack(Target, bool),
++    TickEnd,
++    Track(Target),
++    Untrack(Target),
++    Unload(Vector2<i32>),
++    Pick {
++        subject: Picked,
++        item: &'static str,
++        include_data: bool,
++        source: i32,
++        target: i32,
++    },
++    InsideBlock(BlockPos),
++}
++
++#[derive(Event, Clone)]
++pub struct PaperGameplayEvent {
++    pub player: Uuid,
++    pub world: Arc<World>,
++    pub action: Action,
++    pub cancelled: bool,
++}
++
++impl PaperGameplayEvent {
++    pub fn fire(player: &Player, world: &Arc<World>, action: Action) -> Self {
++        let mut event = Self {
++            player: player.gameprofile.id,
++            world: world.clone(),
++            action,
++            cancelled: false,
++        };
++        if let Some(server) = world.server.upgrade() {
++            server.plugin_manager.fire_blocking(&server, &mut event);
++        }
++        event
++    }
++}
+diff --git a/crates/pumpkin-core/src/server/mod.rs b/crates/pumpkin-core/src/server/mod.rs
+index 2ea86a918a5f9101f3d7aa6b3fa5d3b12b694449..9978b3fde830e750857f5a26d5cd5a066bb06a4a 100644
+--- a/crates/pumpkin-core/src/server/mod.rs
++++ b/crates/pumpkin-core/src/server/mod.rs
+@@ -687,25 +687,7 @@ impl Server {
+             .unwrap_or_else(std::sync::PoisonError::into_inner)
+             .gamemode;
+ 
+-        let first_world = self.worlds.load().first().cloned()?;
+-
+-        let (world, nbt) = if let Ok(Some(data)) = self.player_data_storage.load_data(&profile.id) {
+-            if let Some(dimension_key) = data.get_string("Dimension") {
+-                if let Some(dimension) = Dimension::from_name(dimension_key) {
+-                    let world = self.get_world_from_dimension(dimension);
+-                    (world, Some(data))
+-                } else {
+-                    warn!("Invalid dimension key in player data: {dimension_key}");
+-                    (first_world, Some(data))
+-                }
+-            } else {
+-                // Player data exists but doesn't have a "Dimension" key.
+-                (first_world, Some(data))
+-            }
+-        } else {
+-            // No player data found or an error occurred, default to the Overworld.
+-            (first_world, None)
+-        };
++        let (mut world, nbt) = self.stored_player_world(profile.id)?;
+ 
+         let mut player = Player::new(
+             client,
+@@ -722,6 +704,31 @@ impl Server {
+             player.has_played_before.store(true, Ordering::Relaxed);
+         }
+ 
++        if let Some(spawn) = player
++            .client
++            .java()
++            .and_then(|client| client.take_configuration_spawn())
++            && let Some(destination) = self
++                .worlds
++                .load()
++                .iter()
++                .find(|candidate| candidate.uuid == spawn.world)
++                .cloned()
++        {
++            world = destination;
++            player.living_entity.entity.world.store(world.clone());
++            player.living_entity.entity.set_pos(spawn.position);
++            player
++                .living_entity
++                .entity
++                .set_rotation(spawn.yaw, spawn.pitch);
++            *player
++                .initial_java_spawn
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner) =
++                Some((spawn.position, spawn.yaw, spawn.pitch));
++        }
++
+         // Wrap in Arc after data is loaded
+         let player = Arc::new(player);
+         let player_clone = player.clone();
+@@ -1066,6 +1073,77 @@ impl Server {
+         players.choose(&mut rand::rng()).map(Arc::<_>::clone)
+     }
+ 
++    /// Resolve the same saved world and player file for admission and configuration.
++    fn stored_player_world(
++        &self,
++        id: uuid::Uuid,
++    ) -> Option<(Arc<World>, Option<pumpkin_nbt::NbtCompound>)> {
++        let first_world = self.worlds.load().first().cloned()?;
++
++        let result = if let Ok(Some(data)) = self.player_data_storage.load_data(&id) {
++            if let Some(dimension_key) = data.get_string("Dimension") {
++                if let Some(dimension) = Dimension::from_name(dimension_key) {
++                    let world = self.get_world_from_dimension(dimension);
++                    (world, Some(data))
++                } else {
++                    warn!("Invalid dimension key in player data: {dimension_key}");
++                    (first_world, Some(data))
++                }
++            } else {
++                // Player data exists but doesn't have a "Dimension" key.
++                (first_world, Some(data))
++            }
++        } else {
++            // No player data found or an error occurred, default to the Overworld.
++            (first_world, None)
++        };
++
++        Some(result)
++    }
++
++    /// Determine the proposed placement before Java sends its configuration-finished packet.
++    pub async fn configuration_spawn(
++        &self,
++        id: uuid::Uuid,
++    ) -> Option<(
++        crate::net::java::configuration_task::ConfigurationSpawn,
++        bool,
++    )> {
++        use crate::net::java::configuration_task::ConfigurationSpawn;
++        use pumpkin_util::math::vector3::Vector3;
++        let (world, saved) = self.stored_player_world(id)?;
++        let stored = saved.as_ref().and_then(|tag| {
++            let position = tag.get_list("Pos")?;
++            let rotation = tag.get_list("Rotation")?;
++            let point = Vector3::new(
++                position.first()?.extract_double()?,
++                position.get(1)?.extract_double()?,
++                position.get(2)?.extract_double()?,
++            );
++            let yaw = rotation.first()?.extract_float()?;
++            let pitch = rotation.get(1)?.extract_float()?;
++            (point.x.is_finite()
++                && point.y.is_finite()
++                && point.z.is_finite()
++                && yaw.is_finite()
++                && pitch.is_finite())
++            .then_some((point, yaw, pitch))
++        });
++        let (position, yaw, pitch) = match stored {
++            Some(pos) => pos,
++            None => world.default_java_spawn_location().await,
++        };
++        Some((
++            ConfigurationSpawn {
++                world: world.uuid,
++                position,
++                yaw,
++                pitch,
++            },
++            saved.is_none(),
++        ))
++    }
++
+     /// Searches for a player by their UUID across all worlds.
+     ///
+     /// This function iterates through each world managed by the server and attempts to find a player with the specified UUID.
+diff --git a/crates/pumpkin-core/src/world/chunker.rs b/crates/pumpkin-core/src/world/chunker.rs
+index 5df09204c52a1ed915f514f6fcf70454eb0c2736..e25732ff5899e32ba96d3cf6f87cc7d2924807b7 100644
+--- a/crates/pumpkin-core/src/world/chunker.rs
++++ b/crates/pumpkin-core/src/world/chunker.rs
+@@ -135,18 +135,27 @@ pub fn update_position(player: &Arc<Player>) {
+     };
+     drop(held_tickets);
+ 
++    let mut forgotten = Vec::new();
+     {
+         let mut sender = player
+             .chunk_sender
+             .lock()
+             .unwrap_or_else(std::sync::PoisonError::into_inner);
+         for pos in &unloading_chunks {
+-            sender.unload_chunk(&player.client, *pos);
++            if sender.unload_chunk(&player.client, *pos)
++                && crate::plugin::paper_gameplay::Kind::Unload.enabled()
++            {
++                forgotten.push(*pos);
++            }
+         }
+         for pos in &loading_chunks {
+             sender.enqueue_chunk(*pos);
+         }
+     }
++    for pos in forgotten {
++        use crate::plugin::paper_gameplay::{Action, PaperGameplayEvent};
++        PaperGameplayEvent::fire(player, &world, Action::Unload(pos));
++    }
+     player.watched_section.store(new_cylindrical);
+ 
+     // Make sure the watched section and the chunk watcher updates are async atomic. We want to
+diff --git a/crates/pumpkin-core/src/world/entity_tracker.rs b/crates/pumpkin-core/src/world/entity_tracker.rs
+index a5e68830a638babc50ab96c6331d93241f60f65d..3d7acdf224d0b8aff4afab94e9d15d3de63b23fe 100644
+--- a/crates/pumpkin-core/src/world/entity_tracker.rs
++++ b/crates/pumpkin-core/src/world/entity_tracker.rs
+@@ -82,6 +82,8 @@ pub struct TrackedEntity {
+     pub update_interval: u32,
+     pub track_deltas: bool,
+     seen_by: RwLock<FxHashMap<Uuid, Arc<Player>>>,
++    /// Players in range whose pairing was cancelled. They receive no entity packets.
++    suppressed: RwLock<FxHashMap<Uuid, Arc<Player>>>,
+     /// Bedrock players in `seen_by`.
+     bedrock_watchers: AtomicU32,
+     pub last_section_pos: AtomicCell<Vector3<i32>>,
+@@ -127,6 +129,7 @@ impl TrackedEntity {
+             update_interval,
+             track_deltas,
+             seen_by: RwLock::default(),
++            suppressed: RwLock::default(),
+             bedrock_watchers: AtomicU32::new(0),
+             last_section_pos: AtomicCell::new(last_section_pos),
+             pos_dirty: AtomicBool::new(false),
+@@ -477,6 +480,15 @@ impl TrackedEntity {
+                 .is_chunk_ready(&entity_chunk);
+ 
+         if is_visible {
++            if self
++                .suppressed
++                .read()
++                .unwrap_or_else(std::sync::PoisonError::into_inner)
++                .get(&player.gameprofile.id)
++                .is_some_and(|connection| Arc::ptr_eq(connection, player))
++            {
++                return;
++            }
+             if self
+                 .seen_by
+                 .read()
+@@ -576,6 +588,39 @@ impl TrackedEntity {
+ 
+     #[allow(clippy::too_many_lines)]
+     pub fn add_pairing(&self, player: &Arc<Player>) {
++        use crate::plugin::paper_gameplay::{Action, Kind, PaperGameplayEvent};
++        if Kind::Track.enabled() {
++            let target = self.entity.get_entity();
++            if PaperGameplayEvent::fire(
++                player,
++                &target.world.load_full(),
++                Action::Track(target.into()),
++            )
++            .cancelled
++            {
++                let mut watchers = self
++                    .seen_by
++                    .write()
++                    .unwrap_or_else(std::sync::PoisonError::into_inner);
++                if watchers
++                    .get(&player.gameprofile.id)
++                    .is_some_and(|previous| Arc::ptr_eq(previous, player))
++                {
++                    self.suppressed
++                        .write()
++                        .unwrap_or_else(std::sync::PoisonError::into_inner)
++                        .insert(player.gameprofile.id, player.clone());
++                    watchers.remove(&player.gameprofile.id);
++                    if matches!(player.client.as_ref(), ClientPlatform::Bedrock(_)) {
++                        self.bedrock_watchers.fetch_sub(1, Relaxed);
++                    }
++                }
++                return;
++            }
++            if !self.is_seen_by(&player.gameprofile.id) {
++                return;
++            }
++        }
+         player.client.try_enqueue_spawn_packet(&self.entity);
+         player.try_restore_vehicle(&self.entity);
+ 
+@@ -889,7 +934,65 @@ impl TrackedEntity {
+         }
+     }
+ 
++    pub fn viewer_ids(&self) -> Vec<Uuid> {
++        let mut viewers: Vec<_> = self
++            .seen_by
++            .read()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .keys()
++            .copied()
++            .collect();
++        viewers.extend(
++            self.suppressed
++                .read()
++                .unwrap_or_else(std::sync::PoisonError::into_inner)
++                .keys()
++                .copied(),
++        );
++        viewers.sort_unstable();
++        viewers.dedup();
++        viewers
++    }
++
++    pub fn has_paper_viewer(&self, viewer: &Uuid) -> bool {
++        self.is_seen_by(viewer)
++            || self
++                .suppressed
++                .read()
++                .unwrap_or_else(std::sync::PoisonError::into_inner)
++                .contains_key(viewer)
++    }
++
++    /// A new connection can have the same UUID as a disconnecting viewer.
++    fn forget_suppressed(&self, player: &Player) -> bool {
++        let mut viewers = self
++            .suppressed
++            .write()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        if viewers
++            .get(&player.gameprofile.id)
++            .is_some_and(|previous| std::ptr::eq(previous.as_ref(), player))
++        {
++            viewers.remove(&player.gameprofile.id);
++            return true;
++        }
++        false
++    }
++
++    fn notify_untrack(&self, player: &Player) {
++        use crate::plugin::paper_gameplay::{Action, Kind, PaperGameplayEvent};
++        if Kind::Untrack.enabled() {
++            let entity = self.entity.get_entity();
++            PaperGameplayEvent::fire(
++                player,
++                &entity.world.load_full(),
++                Action::Untrack(entity.into()),
++            );
++        }
++    }
++
+     pub fn remove_pairing(&self, player: &Player) {
++        self.notify_untrack(player);
+         let entity_ids = [self.entity_id.into()];
+         match player.client.as_ref() {
+             ClientPlatform::Java(client) => {
+@@ -908,6 +1011,15 @@ impl TrackedEntity {
+     }
+ 
+     pub fn broadcast_removed(&self, _world: &World) {
++        let suppressed = std::mem::take(
++            &mut *self
++                .suppressed
++                .write()
++                .unwrap_or_else(std::sync::PoisonError::into_inner),
++        );
++        for viewer in suppressed.into_values() {
++            self.notify_untrack(&viewer);
++        }
+         let seen_by = {
+             let mut guard = self
+                 .seen_by
+@@ -926,6 +1038,7 @@ impl TrackedEntity {
+         let mut java_recipients = Vec::with_capacity(seen_by.len());
+         let mut bedrock_recipients = Vec::new();
+         for p in seen_by.values() {
++            self.notify_untrack(p);
+             match p.client.as_ref() {
+                 ClientPlatform::Java(_) => java_recipients.push(p),
+                 ClientPlatform::Bedrock(be_client) => bedrock_recipients.push(be_client),
+@@ -939,6 +1052,9 @@ impl TrackedEntity {
+ 
+     /// Vanilla `TrackedEntity.removePlayer`: despawn on the client, only if it was paired.
+     pub fn remove_player(&self, player: &Player) {
++        if self.forget_suppressed(player) {
++            self.notify_untrack(player);
++        }
+         if !self
+             .seen_by
+             .read()
+@@ -963,6 +1079,9 @@ impl TrackedEntity {
+ 
+     /// Forgets the player as a viewer without a removal packet; the client already dropped it.
+     pub fn forget_player(&self, player: &Player) {
++        if self.forget_suppressed(player) {
++            self.notify_untrack(player);
++        }
+         if !self
+             .seen_by
+             .read()
+@@ -1194,9 +1313,9 @@ impl EntityTracker {
+     /// Must only be called after the player's own `CLogin` packet has been sent.
+     pub fn pair_new_player_with_tracked_entities(&self, player_arc: &Arc<Player>, world: &World) {
+         let entity_id = player_arc.get_entity().entity_id;
+-        for entry in &self.entity_map {
+-            if *entry.key() != entity_id {
+-                entry.value().update_player(player_arc, world);
++        for entry in self.tracking_snapshot() {
++            if entry.entity_id != entity_id {
++                entry.update_player(player_arc, world);
+             }
+         }
+     }
+@@ -1212,10 +1331,10 @@ impl EntityTracker {
+     /// Vanilla `PlayerList.respawn` recreates the player -> forget and re-pair it as a viewer.
+     pub fn repair_respawned_player(&self, player: &Arc<Player>, world: &World) {
+         let entity_id = player.get_entity().entity_id;
+-        for entry in &self.entity_map {
+-            if *entry.key() != entity_id {
+-                entry.value().forget_player(player);
+-                entry.value().update_player(player, world);
++        for entry in self.tracking_snapshot() {
++            if entry.entity_id != entity_id {
++                entry.forget_player(player);
++                entry.update_player(player, world);
+             }
+         }
+     }
+@@ -1232,11 +1351,11 @@ impl EntityTracker {
+         }
+         let chunks: FxHashSet<_> = chunks.iter().copied().collect();
+         let entity_id = player.get_entity().entity_id;
+-        for entry in &self.entity_map {
+-            if *entry.key() != entity_id
+-                && chunks.contains(&entry.value().entity.get_entity().chunk_pos.load())
++        for entry in self.tracking_snapshot() {
++            if entry.entity_id != entity_id
++                && chunks.contains(&entry.entity.get_entity().chunk_pos.load())
+             {
+-                entry.value().update_player(player, world);
++                entry.update_player(player, world);
+             }
+         }
+     }
+@@ -1244,8 +1363,8 @@ impl EntityTracker {
+     pub fn remove_entity(&self, entity: &dyn EntityBase, world: &World) {
+         let entity_id = entity.get_entity().entity_id;
+         if let Some(player) = entity.get_player() {
+-            for entry in &self.entity_map {
+-                entry.value().remove_player(player);
++            for entry in self.tracking_snapshot() {
++                entry.remove_player(player);
+             }
+         }
+ 
+@@ -1262,7 +1381,7 @@ impl EntityTracker {
+     }
+ 
+     pub fn update_entity_position(&self, entity: &dyn EntityBase, world: &World) {
+-        if let Some(tracked) = self.entity_map.get(&entity.get_entity().entity_id) {
++        if let Some(tracked) = self.get_tracked_entity(entity.get_entity().entity_id) {
+             let new_pos = chunk_section_from_pos(&entity.get_entity().block_pos.load());
+             tracked.last_section_pos.store(new_pos);
+             let players = world.players.load();
+@@ -1270,6 +1389,15 @@ impl EntityTracker {
+         }
+     }
+ 
++    // Viewer callbacks may synchronously spawn, move or remove entities.
++    // Drop the map's shard guard before entering any of them.
++    fn tracking_snapshot(&self) -> Vec<Arc<TrackedEntity>> {
++        self.entity_map
++            .iter()
++            .map(|entry| entry.value().clone())
++            .collect()
++    }
++
+     pub fn update_all(&self, world: &World) {
+         let players = world.players.load();
+         let all_snapshots: Vec<PlayerViewSnapshot<'_>> = players
+@@ -1286,11 +1414,7 @@ impl EntityTracker {
+             })
+             .collect();
+ 
+-        let tracked_entities: Vec<Arc<TrackedEntity>> = self
+-            .entity_map
+-            .iter()
+-            .map(|entry| entry.value().clone())
+-            .collect();
++        let tracked_entities = self.tracking_snapshot();
+ 
+         let mut entity_moved = vec![false; tracked_entities.len()];
+         let moved_player_ids: FxHashSet<i32> = tracked_entities
+diff --git a/crates/pumpkin-core/src/world/mod.rs b/crates/pumpkin-core/src/world/mod.rs
+index 6f3c6d1c582b08b0d0771a41f7623635d46ab939..39f056f980ab51ade827f140e3a82f51df23d222 100644
+--- a/crates/pumpkin-core/src/world/mod.rs
++++ b/crates/pumpkin-core/src/world/mod.rs
+@@ -3439,6 +3439,42 @@ impl World {
+         server.notify_update_if_op(&player);
+     }
+ 
++    pub(crate) async fn initial_java_spawn_location(
++        &self,
++        player: &Player,
++    ) -> (Vector3<f64>, f32, f32) {
++        if player.has_played_before.load(Ordering::Relaxed) {
++            let position = player.position();
++            let yaw = player.get_entity().yaw.load(); //info.spawn_angle;
++            let pitch = player.get_entity().pitch.load();
++
++            (position, yaw, pitch)
++        } else {
++            self.default_java_spawn_location().await
++        }
++    }
++
++    /// The same safe terrain position supplied to the Java configuration phase for new players.
++    pub async fn default_java_spawn_location(&self) -> (Vector3<f64>, f32, f32) {
++        let info = &self.level_info.load();
++        let spawn_position = Vector2::new(info.spawn_x, info.spawn_z);
++        let chunk_pos = Vector2::new(info.spawn_x >> 4, info.spawn_z >> 4);
++        self.level.get_or_fetch_chunk(chunk_pos, |_| ()).await;
++        let top = self.get_top_block(spawn_position);
++        let pos_y = if top > self.dimension.min_y {
++            top + 1
++        } else {
++            info.spawn_y
++        };
++
++        let position = Vector3::new(
++            f64::from(info.spawn_x) + 0.5,
++            f64::from(pos_y),
++            f64::from(info.spawn_z) + 0.5,
++        );
++        (position, info.spawn_yaw, info.spawn_pitch)
++    }
++
+     #[expect(clippy::too_many_lines)]
+     pub async fn spawn_java_player(
+         &self,
+@@ -3550,30 +3586,15 @@ impl World {
+             client.send_packet(&packet).await;
+         }
+ 
+-        let (position, yaw, pitch) = if player.has_played_before.load(Ordering::Relaxed) {
+-            let position = player.position();
+-            let yaw = player.get_entity().yaw.load(); //info.spawn_angle;
+-            let pitch = player.get_entity().pitch.load();
+-
+-            (position, yaw, pitch)
++        let selected = player
++            .initial_java_spawn
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .take();
++        let (position, yaw, pitch) = if let Some(chosen) = selected {
++            chosen
+         } else {
+-            let info = &self.level_info.load();
+-            let spawn_position = Vector2::new(info.spawn_x, info.spawn_z);
+-            let chunk_pos = Vector2::new(info.spawn_x >> 4, info.spawn_z >> 4);
+-            self.level.get_or_fetch_chunk(chunk_pos, |_| ()).await;
+-            let top = self.get_top_block(spawn_position);
+-            let pos_y = if top > self.dimension.min_y {
+-                top + 1
+-            } else {
+-                info.spawn_y
+-            };
+-
+-            let position = Vector3::new(
+-                f64::from(info.spawn_x) + 0.5,
+-                f64::from(pos_y),
+-                f64::from(info.spawn_z) + 0.5,
+-            );
+-            (position, info.spawn_yaw, info.spawn_pitch)
++            self.initial_java_spawn_location(player).await
+         };
+ 
+         // Load chunks around the real spawn position before teleporting the client there.
+diff --git a/crates/pumpkin-inventory/src/player/player_inventory.rs b/crates/pumpkin-inventory/src/player/player_inventory.rs
+index 21746648dca0f1f130d20ceebab14e60ebda9521..30f18617b21ac9773567eaf6b9fa4b097c53df50 100644
+--- a/crates/pumpkin-inventory/src/player/player_inventory.rs
++++ b/crates/pumpkin-inventory/src/player/player_inventory.rs
+@@ -374,7 +374,7 @@ impl PlayerInventory {
+     /// Finds an empty hotbar slot to swap an item to.
+     ///
+     /// First looks for empty slots, then slots without enchantments.
+-    fn get_swappable_hotbar_slot(&self) -> usize {
++    pub fn get_swappable_hotbar_slot(&self) -> usize {
+         let inv = self
+             .main_inventory
+             .read()
+@@ -394,7 +394,11 @@ impl PlayerInventory {
+     ///
+     /// Finds an empty hotbar slot and places the stack there.
+     pub fn swap_stack_with_hotbar(&self, stack: ItemStack) {
+-        let swappable = self.get_swappable_hotbar_slot();
++        self.pick_new_into(stack, self.get_swappable_hotbar_slot());
++    }
++
++    /// Pick a fresh stack into the hotbar slot selected by the gameplay listener.
++    pub fn pick_new_into(&self, stack: ItemStack, swappable: usize) {
+         self.set_selected_slot(swappable as u8);
+         let selected = self.get_selected_slot() as usize;
+         let mut inv = self
+@@ -413,7 +417,11 @@ impl PlayerInventory {
+ 
+     /// Swaps the items at two slot indices.
+     pub fn swap_slot_with_hotbar(&self, slot: usize) {
+-        let swappable = self.get_swappable_hotbar_slot();
++        self.pick_existing_into(slot, self.get_swappable_hotbar_slot());
++    }
++
++    /// Move an existing stack into the hotbar slot selected by the gameplay listener.
++    pub fn pick_existing_into(&self, slot: usize, swappable: usize) {
+         self.set_selected_slot(swappable as u8);
+         let selected = self.get_selected_slot() as usize;
+         let mut inv = self
