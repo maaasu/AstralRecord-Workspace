@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.character;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.nio.ByteBuffer;
@@ -20,7 +21,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                              int level, long experience, String classId, String className, int classLevel,
                              long classExperience, int controlsVersion, int selectedHotbarSlot, float yaw, float pitch, boolean rebirth,
                              Map<String, Double> classBonuses, List<Entry> entries, Map<Integer, Item> hotbar,
-                             List<Equipped> equipment, List<Skill> skills) {
+                             List<Equipped> equipment, List<Skill> skills, CharacterHealth health) {
     private static final Tag<String> ITEM_ID = Tag.String("astralrecord.projected_item");
     private static final Tag<String> INSTANCE = Tag.String("astralrecord.instance");
     private static final Map<String, EquipmentSlot> ARMOR = Map.of("HEAD",EquipmentSlot.HELMET,
@@ -48,6 +49,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         hotbar = Map.copyOf(hotbar);
         equipment = List.copyOf(equipment);
         skills = List.copyOf(skills);
+        Objects.requireNonNull(health);
         if (level < 1 || level > 100 || classLevel < 1 || experience < 0 || classExperience < 0 ||
                 controlsVersion < 0 || selectedHotbarSlot < 0 || selectedHotbarSlot > 8 || !Float.isFinite(yaw) || !Float.isFinite(pitch)) {
             throw new IllegalArgumentException("キャラクターの保存値が不正です");
@@ -99,11 +101,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
             player.setView(yaw,pitch);
             player.setHeldItemSlot((byte)selectedHotbarSlot);
         }
-        double vitality = 5 + (mode == 2 ? 5 : 0) + classBonuses.getOrDefault("VITALITY", 0d);
-        double hp = 20 + (mode == 2 ? 10 : 0) + classBonuses.getOrDefault("MAX_HEALTH", 0d) + 2 * vitality;
-        player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(Math.clamp(hp, 1, 1024));
-        float maxHealth = (float)player.getAttributeValue(Attribute.MAX_HEALTH);
-        player.setHealth(switched ? maxHealth : Math.min(player.getHealth(), maxHealth));
+        health.apply(player, switched);
         for (int i = 0; i < 9; i++) {
             ItemStack next = bar.get(i + 1);
             if (next != null || isProjected(player.getInventory().getItemStack(i)))
