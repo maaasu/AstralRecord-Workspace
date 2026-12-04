@@ -38,7 +38,8 @@ public final class Dev2Server {
         masters.refresh();
         var login = new LoginPresentation(root, masters);
         var quests = new QuestActions(root, api, masters, sessions);
-        var navigation = new PlayerMenus(api, sessions, quests.menus);
+        var mail = new MailActions(root, api, sessions);
+        var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
         var profiles = new PlayerProfiles(api, masters, inventories, sessions, login);
         transfers = new LobbyTransfers(api, sessions, login, inventories.menus, profiles);

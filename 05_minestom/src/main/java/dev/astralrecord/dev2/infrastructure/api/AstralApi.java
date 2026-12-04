@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.mail.MailService;
 import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -30,7 +31,7 @@ import java.util.UUID;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
-/** Dev2の既存APIへの窓口。ゲーム進行の更新は版付きスナップショットに限定する。 */
+/** Dev2から既存APIへ接続し、ゲーム進行は版付きスナップショットで更新する。 */
 public final class AstralApi {
     private static final List<String> WORLDS = List.of("starlit_nox", "skill_tree", "skyhaven_isle");
     private static final System.Logger LOG = System.getLogger(AstralApi.class.getName());
@@ -235,6 +236,14 @@ public final class AstralApi {
     }
 
     public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
+
+    public MailService mailService() {
+        return new MailService((method, path, body) -> switch (method) {
+            case "GET" -> get(api, path, false);
+            case "PUT" -> runtimeRequest("PUT", path, body, Map.of());
+            default -> throw new IOException("対応していないメールAPIのメソッドです");
+        });
+    }
 
     public int unreadMailCount(UUID accountId) throws IOException {
         int count=get(api,"mail/unread-count?account_id="+accountId,false).getAsJsonObject().get("count").getAsInt();

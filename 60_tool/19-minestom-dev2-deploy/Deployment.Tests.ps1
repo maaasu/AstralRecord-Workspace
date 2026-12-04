@@ -111,17 +111,23 @@ try {
         [IO.File]::Copy("$pending/old1","$target/config/lang/ja.json",$true)
         Restore-DeploymentCore $target
         Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and !(Test-Path $pending)) 'プロセス中断後に旧版を復旧'
-        # 以前の4ファイルだけの記録でも、追加の辞書を巻き戻さない。
-        $pending=New-PendingFixture
-        $planFile=Join-Path $pending 'plan'
-        $oldPlan=ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planFile))
-        $oldPlan.oldHashes=@($oldPlan.oldHashes[0..3])
-        $oldPlan.newHashes=@($oldPlan.newHashes[0..3])
-        [IO.File]::WriteAllText($planFile,($oldPlan|ConvertTo-Json -Compress))
-        [IO.File]::Copy("$pending/new0","$target/server.jar",$true)
-        Restore-DeploymentCore $target
-        Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and
-            [IO.File]::ReadAllText("$target/config/lang/inventory-ja.json") -ceq 'before-4') '4ファイル版の復旧'
+        # 旧版の復旧は記録に含まれるファイルだけに適用する。
+        Check ($script:files[6] -ceq 'config/lang/mail-ja.json') 'メール辞書を既存の配布順の末尾に追加'
+        foreach ($oldCount in @(4, 6)) {
+            $pending=New-PendingFixture
+            $planFile=Join-Path $pending 'plan'
+            $oldPlan=ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planFile))
+            $indices=0..($oldCount-1)
+            $oldPlan.oldHashes=@($oldPlan.oldHashes[$indices])
+            $oldPlan.newHashes=@($oldPlan.newHashes[$indices])
+            [IO.File]::WriteAllText($planFile,($oldPlan|ConvertTo-Json -Compress))
+            [IO.File]::Copy("$pending/new0","$target/server.jar",$true)
+            $extraFile=Join-Path $target $script:files[$oldCount]
+            [IO.File]::WriteAllText($extraFile,'editor-change')
+            Restore-DeploymentCore $target
+            Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and
+                [IO.File]::ReadAllText($extraFile) -ceq 'editor-change') "${oldCount}ファイル版の復旧"
+        }
         $pending=New-PendingFixture
         [IO.File]::Copy("$pending/new0","$target/server.jar",$true)
         $script:ownerMatch=$true; $script:pendingStart=$true; $oldStops=$script:stops

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.junit.Test;
@@ -18,7 +19,11 @@ public final class LoginPresentationTest {
     private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static final class Recorder implements Audience {
         final List<String> events = new ArrayList<>();
-        @Override public void sendMessage(Component component) { events.add(PLAIN.serialize(component)); }
+        final List<Component> messages = new ArrayList<>();
+        @Override public void sendMessage(Component component) {
+            messages.add(component);
+            events.add(PLAIN.serialize(component));
+        }
         @Override public void showTitle(Title title) { events.add("タイトル " + PLAIN.serialize(title.title())); }
         @Override public void clearTitle() { events.add("解除"); }
     }
@@ -41,7 +46,20 @@ public final class LoginPresentationTest {
             "[AstralRecord] プレイヤーデータのロードが完了しました。 (125ms)",
             "[AstralRecord] 本サーバーでプレイする場合は公式webサイトの利用規約に同意したこととなります。まだ確認していない場合は、確認してください。https://astralrecord.com/",
             "[AstralRecord] 同IPアカウントのログインを確認しています。サブアカウントである場合は禁止されているため、監視を行う場合があります。心当たりがない場合は、管理者へ報告ください。",
-            "[AstralRecord] 未読メールが2件あります。"), player.events);
+            "[AstralRecord] 未読メールが2件あります。クリックするか /menu mail を入力してメールを開けます。"), player.events);
+    }
+
+    @Test public void unreadNoticeRunsMailMenuCommandOnlyForPositiveCount() throws Exception {
+        var login = new LoginPresentation(Path.of("."));
+        var player = new Recorder();
+        login.unread(player, "ja", 0);
+        assertTrue(player.messages.isEmpty());
+
+        login.unread(player, "ja", 3);
+        assertEquals(List.of("[AstralRecord] 未読メールが3件あります。クリックするか /menu mail を入力してメールを開けます。"), player.events);
+        var notice = player.messages.getFirst();
+        assertNull(notice.clickEvent());
+        assertEquals(ClickEvent.runCommand("/menu mail"), notice.children().getLast().clickEvent());
     }
 
     @Test public void optionalDataAndFailuresDoNotInventSuccessfulEvents() throws Exception {
