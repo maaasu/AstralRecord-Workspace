@@ -7,7 +7,7 @@
     var attentionHosts = Model.Hosts.Count(host => host.Enabled &&
         (host.ConnectionState != HostConnectionState.Online || host.RecoveryRequired ||
          host.InventoryErrorCode != null || host.DesiredInventoryRevision != host.AppliedInventoryRevision));
-    var pendingServers = Model.Servers.Count(server => server.DesiredRevision != server.AppliedRevision);
+    var pendingServers = Model.PendingServers;
 }
 
 <div class="page-heading"><div><span class="eyebrow">OPERATIONS OVERVIEW</span><h1>運用の概要</h1><p>全体の状況と、確認が必要なことをまとめています。</p></div></div>

@@ -17,6 +17,7 @@ public abstract class ServerDataPageModel(ControlDbContext db, IConfiguration co
     {
         Server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(s => s.ServerId == serverId) ?? throw new InventoryFault(404, "NotFound");
         Config = ControlJson.Deserialize<ServerConfig>(Server.DesiredConfigJson);
+        if (Config.ObserveOnly) return RedirectToPage("Edit", new { serverId });
         var host = await db.Hosts.AsNoTracking().SingleAsync(h => h.HostId == Server.HostId);
         Resources = ControlJson.Deserialize<HostResources>(host.ResourcesJson);
         var capabilities = ControlJson.Deserialize<string[]>(host.CapabilitiesJson);

@@ -19,6 +19,8 @@ public sealed class MetricsModel(ControlDbContext db) : PageModel
     {
         Server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(s => s.ServerId == serverId)
             ?? throw new InventoryFault(404, "NotFound");
+        if (Contracts.ControlJson.Deserialize<Contracts.ServerConfig>(Server.DesiredConfigJson).ObserveOnly)
+            return RedirectToPage("Edit", new { serverId });
         var host = await db.Hosts.AsNoTracking().SingleAsync(h => h.HostId == Server.HostId);
         ConnectionState = host.ConnectionState.ToString();
         if (host.ConnectionState == Contracts.HostConnectionState.Online)

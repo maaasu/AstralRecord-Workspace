@@ -75,6 +75,8 @@ public sealed class ObserveOnlyInventoryTests
         await fixture.Db.SaveChangesAsync();
         await FaultAsync("ReservationConflict", () => fixture.UpdateServerAsync(
             dev2, Config(dev2) with { Revision = 2, ObserveOnly = true }, "Dev2"));
+        await FaultAsync("ReservationConflict", () => fixture.CreateServerAsync(
+            "observed-child", "canary/99_Dev/config/child", 25575, observeOnly: true));
     }
 
     [Fact]
@@ -98,6 +100,14 @@ public sealed class ObserveOnlyInventoryTests
         var server = await fixture.CreateServerAsync("dev2", "canary/99_Dev", 25574, observeOnly: true);
         var config = Config(server);
         Assert.Empty((await fixture.SnapshotAsync()).Servers);
+        var other = config with
+        {
+            ServerId = Guid.NewGuid(), ManagedRootId = fixture.AliasRootId, ServerDirectory = "99_Dev/child",
+            ListenPort = 25575, ObserveOnly = false, AutoStart = true
+        };
+        var create = new ServerCreateRequest(fixture.Host.HostId, "overlap", "Overlap", other);
+        await FaultAsync("OperationConflict", () => fixture.Store.CreateServerAsync(
+            create, Guid.NewGuid(), ControlJson.Serialize(create), ControlJson.Serialize(other)));
         var reservations = new ReservationService(fixture.Db, fixture.Store, null!, fixture.Configuration, TimeProvider.System);
         var operations = new ControlOperationsService(fixture.Db, fixture.Store, reservations, null!, TimeProvider.System, fixture.Configuration);
         var transfers = new TransferRelay(fixture.Db, new ControlStorage(fixture.TempRoot), fixture.Gate, TimeProvider.System);

@@ -45,7 +45,7 @@ public sealed class OperationAvailabilityPageTests
         var reservations = new ReservationService(db, null!, null!, configuration, clock);
         var store = new InventoryStore(db, new InventoryWriteGate(), clock, configuration);
         var console = new OperationsModel(db, null!, reservations, configuration, clock, store);
-        var inventory = new IndexModel(db, store, null!, clock, configuration, null!);
+        var inventory = new IndexModel(db, store, null!, clock, configuration, null!, null!);
         var workflowId = Guid.NewGuid();
         var reservationId = Guid.NewGuid();
         var serverKey = ReservationService.ServerKey(serverId);

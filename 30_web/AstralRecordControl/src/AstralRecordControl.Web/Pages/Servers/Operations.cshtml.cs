@@ -30,6 +30,7 @@ public sealed class OperationsModel(ControlDbContext db, ControlOperationsServic
     public async Task<IActionResult> OnGetAsync(Guid serverId, long? afterSequence)
     {
         if (!await LoadAsync(serverId)) return NotFound();
+        if (ControlJson.Deserialize<ServerConfig>(Server.DesiredConfigJson).ObserveOnly) return RedirectToPage("Edit", new { serverId });
         await ReadInitialLogsAsync(afterSequence ?? 0);
         return Page();
     }
@@ -39,6 +40,7 @@ public sealed class OperationsModel(ControlDbContext db, ControlOperationsServic
         if (server is null) return NotFound();
         var host = await db.Hosts.AsNoTracking().SingleOrDefaultAsync(x => x.HostId == server.HostId);
         var config = ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
+        if (config.ObserveOnly) return NotFound();
         var (availability, maintenanceLeases) = await LoadAvailabilityAsync(server, host, config);
         var recent = (await ReadRecentOperationsAsync(serverId))
             .Select(x => new { createdAtUtc = x.CreatedAtUtc, kind = x.Kind.ToString(), status = x.Status.ToString(),

@@ -97,8 +97,15 @@ public sealed partial class InventoryStore(ControlDbContext db, InventoryWriteGa
         ValidateName(request.ServerKey, request.DisplayName);
         if (await db.Servers.AnyAsync(x => x.ServerKey == request.ServerKey || x.ServerId == request.Config.ServerId)) throw new InventoryFault(409, "OperationConflict");
         var host = await HostAsync(request.HostId);
-        var row = new InventoryServer { ServerId = request.Config.ServerId, HostId = request.HostId, ServerKey = request.ServerKey, DisplayName = request.DisplayName, EnvironmentId = request.EnvironmentId, RuntimeServerId = request.RuntimeServerId, DesiredRevision = 1, DesiredConfigJson = configJson, ConfigSha256 = ControlProtocol.Hash(configJson), ReadOnlyPilot = !ProcessControlEnabled, CreatedAtUtc = Now, UpdatedAtUtc = Now };
+        var row = new InventoryServer { ServerId = request.Config.ServerId, HostId = request.HostId, ServerKey = request.ServerKey, DisplayName = request.DisplayName, EnvironmentId = request.EnvironmentId, RuntimeServerId = request.RuntimeServerId, DesiredRevision = 1, DesiredConfigJson = configJson, ConfigSha256 = ControlProtocol.Hash(configJson), ReadOnlyPilot = request.Config.ObserveOnly || !ProcessControlEnabled, CreatedAtUtc = Now, UpdatedAtUtc = Now };
         await ValidateServerAsync(row, request.Config, host, 1);
+        if (request.Config.ObserveOnly)
+        {
+            var heldKeys = await ActiveResourceKeysAsync();
+            if (row.EnvironmentId is Guid environmentId && heldKeys.Contains(ReservationService.EnvironmentKey(environmentId))
+                || ReservationService.ConflictsWithServerDirectory(host, request.Config, heldKeys))
+                throw new InventoryFault(409, "ReservationConflict");
+        }
         var existing = await db.Servers.Where(s => s.HostId == host.HostId).ToListAsync();
         var configs = existing.Select(s => ControlJson.Deserialize<ServerConfig>(s.DesiredConfigJson)).Append(request.Config).ToArray();
         ValidateSnapshot(host, configs);
@@ -120,7 +127,7 @@ public sealed partial class InventoryStore(ControlDbContext db, InventoryWriteGa
         ValidateSnapshot(host, configs);
         row.EnvironmentId = request.EnvironmentId; row.RuntimeServerId = request.RuntimeServerId; row.DisplayName = request.DisplayName;
         row.DesiredRevision = nextRevision; row.DesiredConfigJson = configJson; row.ConfigSha256 = ControlProtocol.Hash(configJson); row.UpdatedAtUtc = Now;
-        row.ReadOnlyPilot = !ProcessControlEnabled;
+        row.ReadOnlyPilot = request.Config.ObserveOnly || !ProcessControlEnabled;
         SaveInventory(host, configs); return row;
     });
 
@@ -133,8 +140,7 @@ public sealed partial class InventoryStore(ControlDbContext db, InventoryWriteGa
             || desired.ManagedRootId != request.Config.ManagedRootId
             || !string.Equals(desired.ServerDirectory, request.Config.ServerDirectory, StringComparison.OrdinalIgnoreCase)))
             throw new InventoryFault(409, "UnsupportedCapability");
-        var heldKeys = await db.Reservations.AsNoTracking().Where(x => x.State != ReservationStatus.Released)
-            .Select(x => x.ResourceKey).ToArrayAsync();
+        var heldKeys = await ActiveResourceKeysAsync();
         var affected = new HashSet<string>(StringComparer.Ordinal)
         {
             ReservationService.ServerKey(server.ServerId),
@@ -169,6 +175,9 @@ public sealed partial class InventoryStore(ControlDbContext db, InventoryWriteGa
                 throw new InventoryFault(409, "StateConflict");
         }
     }
+
+    private Task<string[]> ActiveResourceKeysAsync() => db.Reservations.AsNoTracking()
+        .Where(row => row.State != ReservationStatus.Released).Select(row => row.ResourceKey).ToArrayAsync();
 
     private async Task RequireInactiveServerForObservationAsync(InventoryServer server, InventoryHost host)
     {
@@ -234,19 +243,25 @@ public sealed partial class InventoryStore(ControlDbContext db, InventoryWriteGa
     }
     private static void ValidateSnapshot(InventoryHost host, ServerConfig[] configs)
     {
+        var managed = configs.Where(config => !config.ObserveOnly).ToArray();
         InventoryValidation.Validate(new InventorySnapshot
         {
             HostId = host.HostId,
             Revision = host.DesiredInventoryRevision + 1,
-            Servers = configs.Where(config => !config.ObserveOnly).ToArray()
+            Servers = managed
         }, host.HostId);
-        var observedIds = configs.Where(config => config.ObserveOnly).Select(config => config.ServerId).ToHashSet();
-        if (observedIds.Count > 0)
+        var observed = configs.Where(config => config.ObserveOnly).ToArray();
+        if (observed.Length > 0)
         {
             var ports = configs.Where(config => config.ListenPort.HasValue).Select(config => config.ListenPort!.Value).ToArray();
             if (ports.Distinct().Count() != ports.Length) throw new ArgumentException("Duplicate port.");
+            var observedIds = observed.Select(config => config.ServerId).ToHashSet();
             if (configs.Any(config => config.DependsOnServerIds.Any(observedIds.Contains)))
                 throw new InventoryFault(409, "UnsupportedCapability");
+            var managedDirectories = managed.Select(config => ReservationService.DirectoryKey(
+                host.HostId, config.ManagedRootId, config.ServerDirectory)).ToArray();
+            if (observed.Any(config => ReservationService.ConflictsWithServerDirectory(host, config, managedDirectories)))
+                throw new InventoryFault(409, "OperationConflict");
         }
         if (configs.Select(c => c.ManagedRootId + "/" + c.ServerDirectory).Distinct(StringComparer.OrdinalIgnoreCase).Count() != configs.Length)
             throw new InventoryFault(409, "OperationConflict");

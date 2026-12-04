@@ -13,9 +13,11 @@ namespace AstralRecordControl.Web.Pages.Servers;
 
 [Authorize(Policy = "OwnerOnly")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class IndexModel(ControlDbContext db, InventoryStore store, InventoryNotifier notifier, TimeProvider clock, IConfiguration configuration, ControlOperationsService operations) : PageModel
+public sealed class IndexModel(ControlDbContext db, InventoryStore store, InventoryNotifier notifier, TimeProvider clock,
+    IConfiguration configuration, ControlOperationsService operations, IAgentOperationTransport agents) : PageModel
 {
     private Dictionary<Guid, ServerRuntimeSnapshot> runtime = [];
+    private Dictionary<Guid, ExternalJavaStatusResponse?> observedGames = [];
     private Dictionary<Guid, ControlOperation> pendingOperations = [];
     private Dictionary<Guid, ServerConfig> appliedSettings = [];
     private ControlReservation[] activeReservations = [];
@@ -33,7 +35,7 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
         {
             if (!ModelState.IsValid || requestKey == Guid.Empty || kind is not (OperationKind.Start or OperationKind.Stop))
                 throw new InventoryFault(400, "起動または正常停止を選択してください。");
-            await LoadAsync();
+            await LoadAsync(observeGameStatus: false);
             var server = Servers.SingleOrDefault(x => x.ServerId == serverId) ?? throw new InventoryFault(404, "NotFound");
             // Replays must reach the service's request-hash check even after state or reservations change.
             if (!await db.Operations.AsNoTracking().AnyAsync(x => x.IdempotencyKey == requestKey))
@@ -68,7 +70,7 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
         }
         catch (Exception exception) when (exception is InventoryFault or ArgumentException or NullReferenceException) { Error = exception.Message; await LoadAsync(); return Page(); }
     }
-    private async Task LoadAsync()
+    private async Task LoadAsync(bool observeGameStatus = true)
     {
         ObservedAtUtc = clock.GetUtcNow();
         Hosts = await db.Hosts.AsNoTracking().OrderBy(x => x.HostKey).ToArrayAsync();
@@ -88,10 +90,23 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
                 && await store.AppliedServerConfigAsync(server, host) is ServerConfig applied)
                 appliedSettings.Add(server.ServerId, applied);
         }
+
+        if (!observeGameStatus) return;
+        var observed = await Task.WhenAll(Servers.Where(InventoryStore.IsObserveOnly).Select(async server =>
+        {
+            var host = Hosts.FirstOrDefault(h => h.HostId == server.HostId);
+            var status = host != null && Configuration(server).ListenPort is int port
+                ? await agents.ObserveExternalJavaAsync(host, port, HttpContext.RequestAborted)
+                : null;
+            return (server.ServerId, Status: status);
+        }));
+        observedGames = observed.ToDictionary(entry => entry.ServerId, entry => entry.Status);
     }
     public HostResources Resources(InventoryHost host) => ControlJson.Deserialize<HostResources>(host.ResourcesJson);
     public ServerConfig Configuration(InventoryServer server) => ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
-    public ControlDisplay.RuntimeStatus Status(InventoryServer server) => ControlDisplay.ServerState(Hosts.FirstOrDefault(h => h.HostId == server.HostId), runtime.GetValueOrDefault(server.ServerId), ObservedAtUtc);
+    public ControlDisplay.RuntimeStatus Status(InventoryServer server) => observedGames.TryGetValue(server.ServerId, out var report)
+        ? ControlDisplay.ExternalJavaState(report)
+        : ControlDisplay.ServerState(Hosts.FirstOrDefault(h => h.HostId == server.HostId), runtime.GetValueOrDefault(server.ServerId), ObservedAtUtc);
     public ProcessControlAvailability Actions(InventoryServer server)
     {
         var config = Configuration(server);

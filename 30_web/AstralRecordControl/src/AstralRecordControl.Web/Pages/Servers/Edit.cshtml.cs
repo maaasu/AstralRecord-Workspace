@@ -21,15 +21,25 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
     public string? Error { get; private set; }
     public ServerUpdateRequest? Submitted { get; private set; }
     public async Task<IActionResult> OnGetAsync(Guid serverId) => await LoadAsync(serverId) ? Page() : NotFound();
-    public async Task<IActionResult> OnPostAsync(Guid serverId, long revision, string displayName, Guid? environmentId, string? runtimeServerId, Guid managedRootId, Guid executableId, string serverDirectory, string? arguments, string stopCommand, int? listenPort, int? stopTimeoutSeconds)
+    public async Task<IActionResult> OnPostAsync(Guid serverId, long revision, string displayName, Guid? environmentId, string? runtimeServerId, Guid managedRootId, Guid executableId, string? serverDirectory, string? arguments, string? stopCommand, int? listenPort, int? stopTimeoutSeconds, bool observeOnly)
     {
         if (!await LoadAsync(serverId)) return NotFound();
         ServerUpdateRequest? update = null;
         try
         {
             if (!ModelState.IsValid) throw new InventoryFault(400, "InvalidInput");
-            var config = Config with { Revision = checked(revision + 1), ManagedRootId = managedRootId, ExecutableId = executableId, ServerDirectory = serverDirectory, ArgumentList = string.IsNullOrEmpty(arguments) ? [] : arguments.Replace("\r\n", "\n").Split('\n'), StopCommand = stopCommand, ListenPort = listenPort, StopTimeoutSeconds = stopTimeoutSeconds ?? Config.StopTimeoutSeconds };
-            update = new(displayName, environmentId, runtimeServerId, config);
+            var config = Config with { Revision = checked(revision + 1), ListenPort = listenPort, ObserveOnly = Config.ObserveOnly || observeOnly };
+            if (!config.ObserveOnly)
+            {
+                config = config with
+                {
+                    ManagedRootId = managedRootId, ExecutableId = executableId,
+                    ServerDirectory = serverDirectory ?? "", StopCommand = stopCommand ?? "",
+                    ArgumentList = string.IsNullOrEmpty(arguments) ? [] : arguments.Replace("\r\n", "\n").Split('\n'),
+                    StopTimeoutSeconds = stopTimeoutSeconds ?? Config.StopTimeoutSeconds
+                };
+            }
+            update = new(displayName, config.ObserveOnly ? Server.EnvironmentId : environmentId, runtimeServerId, config);
             var row = await store.UpdateServerAsync(serverId, update, revision, ControlJson.Serialize(config));
             await notifier.InventoryChangedAsync(row.HostId); return RedirectToPage(new { serverId });
         }
@@ -37,7 +47,9 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
         {
             Error = fault.Code == "ReservationConflict"
                 ? "保守または運転操作が対象を使用中です。完了後に設定を保存してください。入力内容を保持しています。"
-                : "Environmentを変更するにはサーバーを正常停止し、停止状態を確認してください。入力内容を保持しています。";
+                : observeOnly
+                    ? "このサーバーは状態監視のみに切り替えられません。設定の適用記録や保守、予約を確認してください。"
+                    : "Environmentを変更するにはサーバーを正常停止し、停止状態を確認してください。入力内容を保持しています。";
             Submitted = update;
             return Page();
         }
