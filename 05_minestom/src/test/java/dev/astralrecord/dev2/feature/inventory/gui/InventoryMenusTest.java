@@ -143,7 +143,7 @@ public class InventoryMenusTest {
         InventoryMenus menus =
                 new InventoryMenus(
                         Path.of("."),
-                        (who, previous, shown, op, render) -> {
+                        (who, previous, shown, op, selection, render) -> {
                             if (op == null) render.accept(data);
                             else {
                                 assertSame(view, shown);
@@ -151,6 +151,7 @@ public class InventoryMenusTest {
                                 writes.add(op);
                             }
                         },
+                        (player, slot) -> true,
                         player -> true,
                         (player, role) -> nav.add(role));
         menus.refreshInventory(p);
@@ -275,7 +276,8 @@ public class InventoryMenusTest {
         var menus =
                 new InventoryMenus(
                         Path.of("."),
-                        (who, old, shown, op, reply) -> reply.accept(data),
+                        (who, old, shown, op, selection, reply) -> reply.accept(data),
+                        (who, slot) -> true,
                         who -> false,
                         (who, role) -> {});
         menus.refreshInventory(player);

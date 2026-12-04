@@ -2,14 +2,22 @@ package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.assertEquals;
 
+import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Slot;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStoreFixtures;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
@@ -27,6 +35,9 @@ public final class HeldSlotHealthTest {
     private final PlayerSessions sessions = new PlayerSessions();
     private Player player;
     private PlayerSessions.Session session;
+    private InventoryMenus.Data originalMenuData;
+    private InventoryMenus.HeldSlotAfterSave pendingSelection;
+    private Consumer<InventoryMenus.Data> renderPending;
 
     @Before
     public void readyCharacter() {
@@ -139,6 +150,102 @@ public final class HeldSlotHealthTest {
         assertHealth(175d, 150f);
         tick();
         assertHealth(175d, 150f);
+    }
+
+    @Test
+    public void equipmentMenuSelectsAnExistingWeaponAndAnEmptySlot() throws IOException {
+        var menus = equipmentMenu();
+        player.setHealth(130f);
+
+        menus.clickNative(player, 1);
+        assertEquals(1, player.getHeldSlot());
+        assertHealth(160d, 130f);
+
+        session.transferring = true;
+        menus.clickNative(player, 3);
+        assertEquals(1, player.getHeldSlot());
+        assertHealth(160d, 130f);
+
+        session.transferring = false;
+        menus.clickNative(player, 3);
+        assertEquals(3, player.getHeldSlot());
+        assertHealth(145d, 130f);
+    }
+
+    @Test
+    public void projectsTheSavedWeaponOnTheDestinationSlotWithoutClampingToTheOldSlot()
+            throws IOException {
+        var menus = equipmentMenu();
+        menus.clickNative(player, 1);
+        player.setHealth(150f);
+        menus.clickNative(player, 9);
+        assertEquals(1, player.getHeldSlot());
+        assertHealth(160d, 150f);
+
+        CharacterState updated = character(new CharacterHealth(145d, Map.of(0, 175d)));
+        InventoryActions.projectInventory(player, session, updated, pendingSelection);
+        var nextView = InventoryStoreFixtures.mainHandMenus(player.getUuid(), updated.accountId(), true);
+        renderPending.accept(new InventoryMenus.Data(nextView, originalMenuData.masters(), "ja", "fixture"));
+
+        assertEquals(0, player.getHeldSlot());
+        assertHealth(175d, 150f);
+    }
+
+    @Test
+    public void leavesTheHeldSlotAloneAfterRejectionOrWhenThePlayerClosesTheEquipmentMenu()
+            throws IOException {
+        var menus = equipmentMenu();
+        menus.clickNative(player, 1);
+        player.setHealth(150f);
+        menus.clickNative(player, 9);
+        renderPending.accept(originalMenuData);
+        assertEquals(1, player.getHeldSlot());
+        assertHealth(160d, 150f);
+
+        menus.clickNative(player, 9);
+        player.closeInventory();
+        CharacterState updated = character(new CharacterHealth(145d, Map.of(0, 175d)));
+        InventoryActions.projectInventory(player, session, updated, pendingSelection);
+        assertEquals(1, player.getHeldSlot());
+        assertHealth(145d, 145f);
+    }
+
+    private InventoryMenus equipmentMenu() throws IOException {
+        var masters = new MasterData(path -> JsonParser.parseString(switch (path) {
+            case "master-data/health" -> """
+                    {"lastSeedRunId":"00000000-0000-0000-0000-000000000005",
+                     "lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-05T00:00:00Z"}
+                    """;
+            case "master-data/runtime-filebase" -> "{\"schemaVersion\":1,\"files\":[]}";
+            case "Class/details?offset=0&limit=100",
+                 "Class/details?offset=0&limit=1&generation=fixture",
+                 "Skill/details?offset=0&limit=100&generation=fixture" ->
+                    "{\"generation\":\"fixture\",\"total\":0,\"items\":[]}";
+            case "Item/details?offset=0&limit=100&generation=fixture" -> """
+                    {"generation":"fixture","total":1,"items":[{"master":{
+                        "schemaVersion":1,"id":"blade","name":"試験用の剣","category":"equipment",
+                        "icon":"IRON_SWORD","maxStack":1,"equipment":{"slot":"WEAPON"}
+                    }}]}
+                    """;
+            default -> throw new IOException("想定外のマスター取得 " + path);
+        })).refresh();
+        var view = InventoryStoreFixtures.mainHandMenus(player.getUuid(), session.character.accountId(), false);
+        originalMenuData = new InventoryMenus.Data(view, masters, "ja", "fixture");
+        var menus = new InventoryMenus(Path.of("."),
+                (who, screen, shown, change, selection, render) -> {
+                    if (change == null) {
+                        render.accept(originalMenuData);
+                    } else {
+                        assertEquals(new InventoryMenus.Move(new Slot("BAG", 1), new Slot("HOTBAR", 1)), change);
+                        pendingSelection = selection;
+                        renderPending = render;
+                    }
+                },
+                (who, slot) -> InventoryActions.selectHeldSlot(sessions, who, slot),
+                who -> false,
+                (who, role) -> {});
+        menus.openEquipment(player);
+        return menus;
     }
 
     private CharacterState character(CharacterHealth health) {

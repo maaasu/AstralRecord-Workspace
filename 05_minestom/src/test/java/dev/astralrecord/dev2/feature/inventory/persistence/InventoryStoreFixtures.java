@@ -64,6 +64,22 @@ public final class InventoryStoreFixtures {
                         36);
     }
 
+    public static InventoryStore.View mainHandMenus(UUID player, UUID account, boolean moved)
+            throws java.io.IOException {
+        var equipped = new InventoryStore.Entry(UUID.randomUUID(), "HOTBAR", 2, "blade", "equipment",
+                UUID.randomUUID(), "EQUIPMENT", 1, null, "old");
+        var blade = new InventoryStore.Entry(UUID.randomUUID(), moved ? "HOTBAR" : "BAG", 1, "blade",
+                "equipment", UUID.randomUUID(), "EQUIPMENT", 1, null, "old");
+        return new InventoryStore.View(
+                player, account, 1, 1, "adventurer", id -> null,
+                Map.of(
+                        "BAG", new InventoryStore.Container(UUID.randomUUID(), "BAG", 36, null, "old",
+                                moved ? List.of() : List.of(blade)),
+                        "HOTBAR", new InventoryStore.Container(UUID.randomUUID(), "HOTBAR", 10, null, "old",
+                                moved ? List.of(blade, equipped) : List.of(equipped))),
+                Map.of(), Map.of(), 36);
+    }
+
     public static InventoryStore.View emptyBag(UUID player) throws java.io.IOException {
         return new InventoryStore.View(player, UUID.randomUUID(), 1, 1, "novice", id -> null,
                 Map.of(), Map.of(), Map.of(), 32);

@@ -36,6 +36,7 @@ final class InventoryActions {
                 new InventoryMenus(
                         root,
                         this::dispatchInventory,
+                        (p, slot) -> selectHeldSlot(sessions, p, slot),
                         p -> {
                             var session = sessions.get(p);
                             return session != null && session.guiPackReady;
@@ -50,6 +51,7 @@ final class InventoryActions {
             AbstractInventory origin,
             InventoryStore.View previousView,
             InventoryMenus.Change change,
+            InventoryMenus.HeldSlotAfterSave heldSlotAfterSave,
             Consumer<InventoryMenus.Data> render) {}
 
     private void dispatchInventory(
@@ -57,6 +59,7 @@ final class InventoryActions {
             AbstractInventory expected,
             InventoryStore.View shown,
             InventoryMenus.Change change,
+            InventoryMenus.HeldSlotAfterSave heldSlotAfterSave,
             Consumer<InventoryMenus.Data> render) {
         Session session = sessions.get(player);
         if (session == null || session.transferring || player.getOpenInventory() != expected)
@@ -66,7 +69,8 @@ final class InventoryActions {
             player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
             return;
         }
-        var request = new Interaction(player, session, character, expected, shown, change, render);
+        var request = new Interaction(
+                player, session, character, expected, shown, change, heldSlotAfterSave, render);
         if (!sessions.submit(session, () -> resolve(request))) {
             menus.invalidate(player);
             player.sendMessage(Component.text(api.message(session.language, "request_pending")));
@@ -89,11 +93,9 @@ final class InventoryActions {
                     player,
                     session,
                     () -> {
-                        if (session.character == null
-                                || !account.equals(session.character.accountId())) return;
-                        updated.apply(player, false);
-                        session.character = updated;
-                        render(request, inventoryData(view, snapshot, session, updated));
+                        if (projectInventory(player, session, updated, request.heldSlotAfterSave())) {
+                            render(request, inventoryData(view, snapshot, session, updated));
+                        }
                     });
         } catch (InventoryStore.InvalidMove denied) {
             sessions.onTick(
@@ -122,6 +124,34 @@ final class InventoryActions {
                     });
             System.err.println("所持品操作の完了を確認できません　" + error.getClass().getSimpleName());
         }
+    }
+
+    static boolean selectHeldSlot(PlayerSessions sessions, Player player, byte slot) {
+        Session session = sessions.get(player);
+        if (session == null || session.joining || session.transferring || !player.isOnline())
+            return false;
+        CharacterState character = session.character;
+        if (character == null || !character.gameplay()) return false;
+        if (player.getHeldSlot() != slot) {
+            player.setHeldItemSlot(slot);
+            character.health().apply(player, false);
+        }
+        return true;
+    }
+
+    static boolean projectInventory(
+            Player player,
+            Session session,
+            CharacterState updated,
+            InventoryMenus.HeldSlotAfterSave heldSlotAfterSave) {
+        CharacterState current = session.character;
+        if (current == null || !updated.accountId().equals(current.accountId())) return false;
+        // 保存先の主手を先に選び、その枠の最大HPで現在HPの上限を決める。
+        if (heldSlotAfterSave != null && !session.joining && !session.transferring)
+            heldSlotAfterSave.apply(player);
+        updated.apply(player, false);
+        session.character = updated;
+        return true;
     }
 
     private void saveChange(Interaction request) throws IOException {
