@@ -1,0 +1,156 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+index e55a45490625d9514691c2d862b2315202612632..5dcfea535d5973633c436b4841aebd3f12c3e618 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+@@ -63,6 +63,9 @@ public final class SchedulerBridge {
+             net.minecraft.server.dedicated.DedicatedServer server = HeadlessPaperServer.get();
+             if (server != null && server.server != null) {
+                 net.minecraft.server.MinecraftServer.currentTick++;
++                int tick = net.minecraft.server.MinecraftServer.currentTick;
++                io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.DIALOG_CLICK_MANAGER.handleQueue(tick);
++                io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.ADVENTURE_CLICK_MANAGER.handleQueue(tick);
+                 CraftServer craftServer = server.server;
+                 if (craftServer.getScheduler() instanceof CraftScheduler scheduler) {
+                     scheduler.mainThreadHeartbeat();
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+index 6cc3f2b31ae5e04528344ce5b4c343bb1f838110..dcdd794f907c2bf49b8c0beef3ca0e6ecacf791d 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+@@ -40,12 +40,19 @@ public final class VirtualChannelManager {
+     public static void registerPlayer(String uuidStr, String name, boolean isOp, int entityId) {
+         try {
+             UUID uuid = UUID.fromString(uuidStr);
+-            net.minecraft.server.level.ServerPlayer sp =
+-                INSTANCE.getOrCreateServerPlayer(uuid, name != null ? name : "Player", entityId);
+-            if (sp != null) {
+-                try {
+-                    org.patchbukkit.bootstrap.PlayerBridge.applyOpFromPumpkin(sp.getBukkitEntity(), isOp);
+-                } catch (Throwable ignored) {}
++            synchronized (INSTANCE) {
++                var former = INSTANCE.serverPlayers.get(uuid);
++                if (entityId > 0 && former != null && former.valid && former.getId() != entityId) {
++                    INSTANCE.removePlayer(uuid);
++                }
++                var sp = INSTANCE.getOrCreateServerPlayer(uuid, name != null ? name : "Player", entityId);
++                if (sp != null) {
++                    // Native Play admission is the equivalent of Paper's world tracking start.
++                    if (entityId > 0) sp.valid = true;
++                    try {
++                        org.patchbukkit.bootstrap.PlayerBridge.applyOpFromPumpkin(sp.getBukkitEntity(), isOp);
++                    } catch (Throwable ignored) {}
++                }
+             }
+         } catch (Throwable t) {
+             LOGGER.log(Level.SEVERE, "Failed to register player: " + name, t);
+@@ -218,10 +225,11 @@ public final class VirtualChannelManager {
+         }
+     }
+ 
+-    public void removePlayer(UUID uuid) {
++    public synchronized void removePlayer(UUID uuid) {
+         if (uuid == null) return;
+         PatchBukkitVirtualChannel channel = channels.remove(uuid);
+         net.minecraft.server.level.ServerPlayer sp = serverPlayers.remove(uuid);
++        if (sp != null) sp.valid = false;
+ 
+         if (sp != null && org.patchbukkit.bootstrap.HeadlessPaperServer.isBooted()) {
+             net.minecraft.server.dedicated.DedicatedServer ds = org.patchbukkit.bootstrap.HeadlessPaperServer.get();
+diff --git a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+index 3ff9d382beff30be0c8c3f52002b5d54ae618cac..4747eeb4f72d6b76dc238e617ca05616f086e0a8 100644
+--- a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
++++ b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+@@ -7,6 +7,7 @@ import io.papermc.paper.adventure.PaperAdventure;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.util.List;
++import java.util.UUID;
+ import java.util.concurrent.Executors;
+ import java.util.concurrent.TimeUnit;
+ import net.kyori.adventure.text.Component;
+@@ -463,6 +464,30 @@ public class HeadlessPaperServerTest {
+         assertEquals("candidate1", completions[0]);
+     }
+ 
++    @Test
++    void nativePlayerValidityFollowsItsConnection() {
++        UUID id = UUID.randomUUID();
++        var channels = VirtualChannelManager.getInstance();
++        try {
++            VirtualChannelManager.registerPlayer(id.toString(), "SessionQA", false, 13421);
++            var first = server.getPlayerList().getPlayer(id);
++            assertNotNull(first);
++            assertTrue(first.getBukkitEntity().isValid());
++            VirtualChannelManager.registerPlayer(id.toString(), "SessionQA", false, 13421);
++            assertSame(first, server.getPlayerList().getPlayer(id));
++            VirtualChannelManager.registerPlayer(id.toString(), "SessionQA", false, 13422);
++            var next = server.getPlayerList().getPlayer(id);
++            assertNotNull(next);
++            assertNotSame(first, next);
++            assertFalse(first.getBukkitEntity().isValid());
++            assertTrue(next.getBukkitEntity().isValid());
++            channels.removePlayer(id);
++            assertFalse(next.getBukkitEntity().isValid());
++        } finally {
++            channels.removePlayer(id);
++        }
++    }
++
+     @Test
+     void playerCommandPreprocessAndDirectRegistrationWorks() {
+         org.bukkit.plugin.Plugin plugin = createMockPlugin("InterceptionPlugin");
+diff --git a/rust/src/java/plugin/event_manager.rs b/rust/src/java/plugin/event_manager.rs
+index 1b8e33cbec604d57efd52fc581a5e7846cdb5f1c..e635238b3b06545ae8d37a9523ce633ca24bb283 100644
+--- a/rust/src/java/plugin/event_manager.rs
++++ b/rust/src/java/plugin/event_manager.rs
+@@ -53,6 +53,16 @@ impl EventManager {
+         payload: JvmEventPayload,
+         plugin_name: String,
+     ) -> Result<FireEventResponse> {
++        if matches!(payload.event.data, Some(Data::PlayerLeave(_)))
++            && let Some(leaving) = &payload.context.player
++            && payload
++                .context
++                .server
++                .get_player_by_uuid(leaving.gameprofile.id)
++                .is_some_and(|online| !Arc::ptr_eq(&online, leaving))
++        {
++            return Ok(FireEventResponse::default());
++        }
+         if let Some(ref player) = payload.context.player
+             && let Err(e) = Self::ensure_player_registered(env, player, &payload.context.server)
+         {
+@@ -202,6 +212,14 @@ impl EventManager {
+         player: &Arc<Player>,
+         server: &Arc<Server>,
+     ) -> Result<()> {
++        // Native events queued before a disconnect must not recreate, or revalidate,
++        // that incarnation of a player after a same-UUID reconnect.
++        if !server
++            .get_player_by_uuid(player.gameprofile.id)
++            .is_some_and(|online| Arc::ptr_eq(&online, player))
++        {
++            return Ok(());
++        }
+         let player_permission_level = player.permission_lvl.load();
+         let is_op = player_permission_level > pumpkin_util::permission::PermissionLvl::Zero
+             || server
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index 94432bcd315313d144f37ec8d9ed02a1b29c6322..8fb08ae643f2e1e6c870c7d3953ab8755e2ce2cc 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -75,6 +75,15 @@ pub async fn on_load_inner(plugin: &PatchBukkitPlugin, server: Arc<Context>) ->
+             Ok(Ok(())) => {
+                 crate::events::handler::JVM_READY.store(true, Ordering::Release);
+ 
++                crate::java::native_callbacks::events::register_single_event::<
++                    pumpkin::plugin::player::player_leave::PlayerLeaveEvent,
++                >(
++                    &server_clone,
++                    &command_tx,
++                    pumpkin::plugin::EventPriority::Normal,
++                    true,
++                );
++
+                 crate::java::native_callbacks::events::register_single_event::<
+                     pumpkin::plugin::server::packet::PacketReceivedEvent,
+                 >(

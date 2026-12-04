@@ -1,0 +1,795 @@
+diff --git a/crates/pumpkin-core/src/entity/decoration/item_frame.rs b/crates/pumpkin-core/src/entity/decoration/item_frame.rs
+index f66ec2b6ad72423e99d492f61225e85d5aaf35be..73880ad5985bc1f5b9943cbba3b37c607a35ba3a 100644
+--- a/crates/pumpkin-core/src/entity/decoration/item_frame.rs
++++ b/crates/pumpkin-core/src/entity/decoration/item_frame.rs
+@@ -116,7 +116,11 @@ impl ItemFrameEntity {
+             .clone()
+     }
+ 
+-    pub fn set_item(&self, mut item_stack: ItemStack, update_neighbours: bool) {
++    pub fn set_item(&self, item_stack: ItemStack, update_neighbours: bool) {
++        self.set_displayed_item(item_stack, update_neighbours, true);
++    }
++
++    fn set_displayed_item(&self, mut item_stack: ItemStack, update_neighbours: bool, sound: bool) {
+         if !item_stack.is_empty() {
+             item_stack.item_count = 1;
+         }
+@@ -133,7 +137,7 @@ impl ItemFrameEntity {
+             item_serializer,
+         );
+ 
+-        if play_sound {
++        if play_sound && sound {
+             self.entity.play_sound(self.get_add_item_sound());
+         }
+ 
+@@ -227,6 +231,32 @@ impl ItemFrameEntity {
+         }
+     }
+ 
++    pub(crate) fn try_interact(&self, player: &Arc<Player>, held: &mut ItemStack) -> Option<bool> {
++        use crate::plugin::paper_item::{FrameAction, FrameChange};
++        if self.is_fixed() {
++            return Some(false);
++        }
++        let old = self.get_item();
++        if !old.is_empty() {
++            let next = FrameChange::apply(self, player, FrameAction::Rotate, &old)?;
++            if !next.are_equal(&old) {
++                self.set_displayed_item(next, false, false);
++            }
++            self.set_rotation(self.get_rotation() + 1, true);
++            self.entity.play_sound(self.get_rotate_item_sound());
++            Some(true)
++        } else if !held.is_empty() && !self.entity.removed.load(Ordering::Relaxed) {
++            let next = FrameChange::apply(self, player, FrameAction::Place, held)?;
++            self.set_item(next, true);
++            if !player.is_creative() {
++                held.decrement(1);
++            }
++            Some(true)
++        } else {
++            Some(false)
++        }
++    }
++
+     pub fn drop_item(&self, caused_by: Option<&dyn EntityBase>, with_frame: bool) {
+         if self.is_fixed() {
+             return;
+@@ -371,30 +401,7 @@ impl EntityBase for ItemFrameEntity {
+     }
+ 
+     fn interact(&self, player: &Arc<Player>, item_stack: &mut ItemStack) -> bool {
+-        if self.is_fixed() {
+-            return false;
+-        }
+-
+-        let frame_has_item = !self.get_item().is_empty();
+-        let has_held_item = !item_stack.is_empty();
+-
+-        if frame_has_item {
+-            let new_rot = self.get_rotation() + 1;
+-            self.set_rotation(new_rot, true);
+-            self.entity.play_sound(self.get_rotate_item_sound());
+-            true
+-        } else if has_held_item && !self.entity.removed.load(Ordering::Relaxed) {
+-            let mut new_stack = item_stack.clone();
+-            new_stack.item_count = 1;
+-            self.set_item(new_stack, true);
+-
+-            if !player.is_creative() {
+-                item_stack.decrement(1);
+-            }
+-            true
+-        } else {
+-            false
+-        }
++        self.try_interact(player, item_stack).unwrap_or(true)
+     }
+ 
+     fn damage_with_context(
+@@ -429,6 +436,23 @@ impl EntityBase for ItemFrameEntity {
+             damage_type == DamageType::EXPLOSION || damage_type == DamageType::PLAYER_EXPLOSION;
+ 
+         if !is_explosion && has_item {
++            use crate::plugin::paper_item::{FrameAction, FrameChange};
++            if let Some(player) = source.and_then(|s| s.cast_any().downcast_ref::<Player>())
++                && let Some(player) = self
++                    .entity
++                    .world
++                    .load()
++                    .get_player_by_uuid(player.gameprofile.id)
++            {
++                let old = self.get_item();
++                let Some(next) = FrameChange::apply(self, &player, FrameAction::Remove, &old)
++                else {
++                    return true;
++                };
++                if !next.are_equal(&old) {
++                    self.set_displayed_item(next, false, false);
++                }
++            }
+             self.drop_item(source, false);
+             self.entity.play_sound(self.get_remove_item_sound());
+         } else {
+diff --git a/crates/pumpkin-core/src/entity/living.rs b/crates/pumpkin-core/src/entity/living.rs
+index e79b868173d1809f7b11d3ca7bd2342bd516ff2a..8952a3ea4646accf841d996e450f1f056f058170 100644
+--- a/crates/pumpkin-core/src/entity/living.rs
++++ b/crates/pumpkin-core/src/entity/living.rs
+@@ -103,6 +103,8 @@ pub struct LivingEntity {
+     pub fall_distance: AtomicCell<f32>,
+     pub active_effects: std::sync::Mutex<FxHashMap<&'static StatusEffect, Effect>>,
+     pub entity_equipment: Arc<std::sync::Mutex<EntityEquipment>>,
++    pub(crate) observed_equipment:
++        std::sync::Mutex<std::collections::HashMap<EquipmentSlot, ItemStack>>,
+     pub equipment_drop_chances: Arc<std::sync::Mutex<FxHashMap<EquipmentSlot, f32>>>,
+     pub movement_input: AtomicCell<Vector3<f64>>,
+     speed: AtomicCell<f32>,
+@@ -357,6 +359,7 @@ impl LivingEntity {
+             livings_flags: AtomicU8::new(0),
+             active_effects: std::sync::Mutex::new(FxHashMap::default()),
+             entity_equipment: Arc::new(std::sync::Mutex::new(EntityEquipment::new())),
++            observed_equipment: std::sync::Mutex::default(),
+             equipment_drop_chances: Arc::new(std::sync::Mutex::new(FxHashMap::default())),
+             equipment_slots: Arc::new(build_equipment_slots()),
+             jumping: AtomicBool::new(false),
+@@ -823,6 +826,10 @@ impl LivingEntity {
+         }
+     }
+ 
++    pub fn used_off_hand(&self) -> bool {
++        self.livings_flags.load(Ordering::Relaxed) & Self::OFF_HAND_ACTIVE_FLAG != 0
++    }
++
+     fn set_living_flag(&self, flag: u8, value: bool) {
+         let index = flag;
+         let mut b = self.livings_flags.load(Ordering::Relaxed);
+@@ -4029,6 +4036,7 @@ impl EntityBase for LivingEntity {
+     #[allow(clippy::too_many_lines)]
+     fn tick(&self, caller: &dyn EntityBase, server: &Server) {
+         let is_player = self.entity.entity_type == &EntityType::PLAYER;
++        crate::plugin::paper_item::EquipmentChanged::detect(self, caller, server);
+         // Vanilla `ServerEntity.sendChanges` runs after this tick's travel. Leave
+         // `velocity_dirty` / `sync_velocity` for the tracker so knockback sends
+         // post-friction motion together with the new position.
+diff --git a/crates/pumpkin-core/src/entity/player.rs b/crates/pumpkin-core/src/entity/player.rs
+index 752c0bd0f680f9979d7d37b01d1a435811d0c833..09797f7348f3aae4749a95b163038b0b884ec949 100644
+--- a/crates/pumpkin-core/src/entity/player.rs
++++ b/crates/pumpkin-core/src/entity/player.rs
+@@ -6775,21 +6775,6 @@ impl Player {
+         };
+ 
+         if i32::from(sync_id) != packet.sync_id.0 {
+-            send_cancellable_blocking! {{
+-                server;
+-                InventoryClickEvent::new(
+-                    self,
+-                    window_type,
+-                    click_type,
+-                    slot,
+-                    raw_slot,
+-                    None,
+-                    cursor_item,
+-                    i32::from(hotbar_button),
+-                );
+-                'after: {}
+-                'cancelled: {}
+-            }}
+             return;
+         }
+ 
+diff --git a/crates/pumpkin-core/src/net/java/mod.rs b/crates/pumpkin-core/src/net/java/mod.rs
+index 16824cac9827775a37fe5de30a57a102d96c136e..867135961cfc2a9d0d1f09676126458332e78043 100644
+--- a/crates/pumpkin-core/src/net/java/mod.rs
++++ b/crates/pumpkin-core/src/net/java/mod.rs
+@@ -1026,7 +1026,15 @@ impl JavaClient {
+                 self.handle_play_ping_request(&SPlayPingRequest::read(&mut payload, &version)?);
+             }
+             id if id == SClickSlot::to_id(version) => {
+-                player.on_slot_click(SClickSlot::read(&mut payload, &version)?, server);
++                let wire = payload;
++                let click = SClickSlot::read(&mut payload, &version)?;
++                if click.sync_id.0 == 0
++                    || !crate::plugin::paper_item::PaperMenuInput::handled(
++                        player, server, false, wire,
++                    )
++                {
++                    player.on_slot_click(click, server);
++                }
+             }
+             id if id == SContainerButtonClick::to_id(version) => {
+                 player.on_container_button_click(&SContainerButtonClick::read(
+@@ -1077,8 +1085,27 @@ impl JavaClient {
+                 self.handle_cookie_response(&SPCookieResponse::read(&mut payload, &version)?);
+             }
+             id if id == SCloseContainer::to_id(version) => {
+-                let _ = SCloseContainer::read(&mut payload, &version)?;
+-                self.handle_close_container(player);
++                let wire = payload;
++                let close = SCloseContainer::read(&mut payload, &version)?;
++                if close.window_id.0 == 0
++                    || !crate::plugin::paper_item::PaperMenuInput::handled(
++                        player, server, true, wire,
++                    )
++                {
++                    let active = player
++                        .current_screen_handler
++                        .lock()
++                        .unwrap_or_else(std::sync::PoisonError::into_inner)
++                        .clone();
++                    let id = active
++                        .lock()
++                        .unwrap_or_else(std::sync::PoisonError::into_inner)
++                        .get_behaviour()
++                        .sync_id;
++                    if close.window_id.0 == i32::from(id) {
++                        self.handle_close_container(player);
++                    }
++                }
+             }
+             id if id == SChunkBatch::to_id(version) => {
+                 self.handle_chunk_batch(player, &SChunkBatch::read(&mut payload, &version)?);
+diff --git a/crates/pumpkin-core/src/net/java/play/interact.rs b/crates/pumpkin-core/src/net/java/play/interact.rs
+index 7c5a57795614df973b30f88bb4ce1b003cbd0aaa..ecb8d4b9e442954c6324d89539483e99dff9b9f4 100644
+--- a/crates/pumpkin-core/src/net/java/play/interact.rs
++++ b/crates/pumpkin-core/src/net/java/play/interact.rs
+@@ -108,8 +108,13 @@ impl JavaClient {
+                             };
+                             let mut stack = player.inventory().get_stack_in_hand(hand);
+                             let mut before = stack.clone();
+-                            let native_interaction =
+-                                event.target.interact_with_hand(player, &mut stack, hand);
++                            let native_interaction = if let Some(frame) = event.target.cast_any()
++                                .downcast_ref::<crate::entity::decoration::item_frame::ItemFrameEntity>() {
++                                let Some(result) = frame.try_interact(player, &mut stack) else { return; };
++                                Some(result)
++                            } else {
++                                event.target.interact_with_hand(player, &mut stack, hand)
++                            };
+                             let interacted = if let Some(handled) = native_interaction {
+                                 handled
+                             } else {
+diff --git a/crates/pumpkin-core/src/plugin/api/events/mod.rs b/crates/pumpkin-core/src/plugin/api/events/mod.rs
+index cbd47122ab8afe285bb228f0c0919876ba3ba5f6..4c04fff8f92ee869c88fa985b0cc445f46b60cf0 100644
+--- a/crates/pumpkin-core/src/plugin/api/events/mod.rs
++++ b/crates/pumpkin-core/src/plugin/api/events/mod.rs
+@@ -7,6 +7,7 @@ pub mod enchantment;
+ pub mod entity;
+ pub mod hanging;
+ pub mod inventory;
++pub mod paper_item;
+ pub mod player;
+ pub mod raid;
+ pub mod server;
+diff --git a/crates/pumpkin-core/src/plugin/api/events/paper_item.rs b/crates/pumpkin-core/src/plugin/api/events/paper_item.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0623a8aafa67a2d137142f895bf7d604d3a027f
+--- /dev/null
++++ b/crates/pumpkin-core/src/plugin/api/events/paper_item.rs
+@@ -0,0 +1,171 @@
++use std::sync::Arc;
++
++use pumpkin_data::data_component_impl::EquipmentSlot;
++use pumpkin_data::item_stack::ItemStack;
++use pumpkin_macros::{Event, cancellable};
++use uuid::Uuid;
++
++use crate::entity::{
++    EntityBase, decoration::item_frame::ItemFrameEntity, living::LivingEntity, player::Player,
++};
++use crate::server::Server;
++
++#[derive(Event, Clone)]
++pub struct EquipmentChanged {
++    pub world: Uuid,
++    pub entity: Uuid,
++    pub changes: Vec<(EquipmentSlot, ItemStack, ItemStack)>,
++}
++
++impl EquipmentChanged {
++    pub(crate) fn detect(living: &LivingEntity, caller: &dyn EntityBase, server: &Server) {
++        if !server.plugin_manager.has_handlers::<Self>() {
++            return;
++        }
++        let selected = caller
++            .cast_any()
++            .downcast_ref::<Player>()
++            .map(|p| p.inventory.held_item());
++        let changes = {
++            let current = living
++                .entity_equipment
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++            let mut previous = living
++                .observed_equipment
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++            if previous.is_empty()
++                && current.equipment.is_empty()
++                && selected.as_ref().is_none_or(ItemStack::is_empty)
++            {
++                return;
++            }
++            let empty = ItemStack::EMPTY;
++            let mut changes = Vec::new();
++            for slot in [
++                &EquipmentSlot::MAIN_HAND,
++                &EquipmentSlot::OFF_HAND,
++                &EquipmentSlot::FEET,
++                &EquipmentSlot::LEGS,
++                &EquipmentSlot::CHEST,
++                &EquipmentSlot::HEAD,
++                &EquipmentSlot::BODY,
++                &EquipmentSlot::SADDLE,
++            ] {
++                let equipped = if slot == &EquipmentSlot::MAIN_HAND {
++                    selected.as_ref().or_else(|| current.equipment.get(slot))
++                } else {
++                    current.equipment.get(slot)
++                }
++                .unwrap_or(&empty);
++                let old = previous.get(slot).unwrap_or(&empty);
++                if equipped.are_equal(old) {
++                    continue;
++                }
++                changes.push((slot.clone(), old.clone(), equipped.clone()));
++                if equipped.is_empty() {
++                    previous.remove(slot);
++                } else {
++                    previous.insert(slot.clone(), equipped.clone());
++                }
++            }
++            changes
++        };
++        if changes.is_empty() {
++            return;
++        }
++        let entity = living.get_entity();
++        let world = entity.world.load();
++        if let Some(server) = world.server.upgrade() {
++            server.plugin_manager.fire_blocking(
++                &server,
++                &mut Self {
++                    world: world.uuid,
++                    entity: entity.entity_uuid,
++                    changes,
++                },
++            );
++        }
++    }
++}
++
++#[derive(Clone, Copy)]
++pub enum FrameAction {
++    Place,
++    Rotate,
++    Remove,
++}
++
++#[cancellable]
++#[derive(Event, Clone)]
++pub struct FrameChange {
++    pub player: Arc<Player>,
++    pub world: Uuid,
++    pub frame: Uuid,
++    pub action: FrameAction,
++    pub old: ItemStack,
++    pub item: ItemStack,
++    pub rotation: u8,
++    pub direction: i32,
++}
++
++impl FrameChange {
++    pub(crate) fn apply(
++        frame: &ItemFrameEntity,
++        player: &Arc<Player>,
++        action: FrameAction,
++        item: &ItemStack,
++    ) -> Option<ItemStack> {
++        let entity = frame.get_entity();
++        let world = entity.world.load();
++        let Some(server) = world.server.upgrade() else {
++            return Some(item.clone());
++        };
++        if !server.plugin_manager.has_handlers::<Self>() {
++            return Some(item.clone());
++        }
++        let mut event = Self {
++            player: player.clone(),
++            world: world.uuid,
++            frame: entity.entity_uuid,
++            action,
++            old: frame.get_item(),
++            item: item.clone(),
++            rotation: frame.get_rotation(),
++            direction: i32::from(frame.get_facing().to_index()),
++            cancelled: false,
++        };
++        server.plugin_manager.fire_blocking(&server, &mut event);
++        (!event.cancelled).then_some(event.item)
++    }
++}
++
++#[cancellable]
++#[derive(Event, Clone)]
++pub struct PaperMenuInput {
++    pub player: Arc<Player>,
++    pub close: bool,
++    pub payload: Vec<u8>,
++}
++
++impl PaperMenuInput {
++    pub(crate) fn handled(
++        player: &Arc<Player>,
++        server: &Arc<Server>,
++        close: bool,
++        payload: &[u8],
++    ) -> bool {
++        if !server.plugin_manager.has_handlers::<Self>() {
++            return false;
++        }
++        let mut event = Self {
++            player: player.clone(),
++            close,
++            payload: payload.to_vec(),
++            cancelled: false,
++        };
++        server.plugin_manager.fire_blocking(server, &mut event);
++        event.cancelled
++    }
++}
+diff --git a/crates/pumpkin-data/src/data_component_impl/basic.rs b/crates/pumpkin-data/src/data_component_impl/basic.rs
+index 4a3d739d24d7c90b0b7f6e690e6ef8e8a6e5b94f..e0c32534f69d9326f3ec85153c3047726044bce0 100644
+--- a/crates/pumpkin-data/src/data_component_impl/basic.rs
++++ b/crates/pumpkin-data/src/data_component_impl/basic.rs
+@@ -112,14 +112,16 @@ pub struct CustomNameImpl {
+ }
+ impl CustomNameImpl {
+     pub fn read_data(data: &NbtTag) -> Option<Self> {
+-        data.extract_string().map(|name| Self {
+-            name: TextComponent::text(name.to_string()),
++        Some(Self {
++            name: TextComponent::from_nbt(data),
+         })
+     }
+ }
+ impl DataComponentImpl for CustomNameImpl {
+     fn write_data(&self) -> NbtTag {
+-        NbtTag::String(self.name.clone().get_text().into())
++        self.name
++            .0
++            .to_nbt_tag_for_version(&crate::packet::CURRENT_MC_VERSION)
+     }
+     fn get_hash(&self) -> i32 {
+         get_str_hash(self.name.clone().get_text().as_str()) as i32
+@@ -192,8 +194,13 @@ impl LoreImpl {
+         Some(Self {
+             lines: lines
+                 .iter()
+-                .filter_map(NbtTag::extract_string)
+-                .map(|line| TextComponent::text(line.to_owned()))
++                .map(|line| {
++                    let value = line
++                        .extract_compound()
++                        .and_then(|c| c.get(""))
++                        .unwrap_or(line);
++                    TextComponent::from_nbt(value)
++                })
+                 .collect(),
+         })
+     }
+@@ -203,7 +210,12 @@ impl DataComponentImpl for LoreImpl {
+         NbtTag::List(
+             self.lines
+                 .iter()
+-                .map(|line| NbtTag::String(line.clone().get_text().into_boxed_str()))
++                .map(|line| {
++                    NbtTag::Compound(
++                        line.0
++                            .to_nbt_compound_for_version(&crate::packet::CURRENT_MC_VERSION),
++                    )
++                })
+                 .collect(),
+         )
+     }
+@@ -353,14 +365,53 @@ impl DataComponentImpl for CustomModelDataImpl {
+     default_impl!(CustomModelData);
+ }
+ 
+-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+-pub struct TooltipDisplayImpl;
++#[derive(Clone, Debug, Default, Hash, PartialEq, Eq)]
++pub struct TooltipDisplayImpl {
++    pub hide_tooltip: bool,
++    pub hidden: Vec<crate::data_component::DataComponent>,
++}
++
++// Generated item prototypes refer to this default value by its original unit-struct name.
++#[allow(non_upper_case_globals)]
++pub const TooltipDisplayImpl: TooltipDisplayImpl = TooltipDisplayImpl {
++    hide_tooltip: false,
++    hidden: Vec::new(),
++};
++
+ impl TooltipDisplayImpl {
+-    pub const fn read_data(_data: &NbtTag) -> Option<Self> {
+-        Some(Self)
++    pub fn read_data(data: &NbtTag) -> Option<Self> {
++        let compound = data.extract_compound()?;
++        let mut hidden = Vec::new();
++        for name in compound.get_list("hidden_components").unwrap_or_default() {
++            let component =
++                crate::data_component::DataComponent::try_from_name(name.extract_string()?)?;
++            if !hidden.contains(&component) {
++                hidden.push(component);
++            }
++        }
++        Some(Self {
++            hide_tooltip: compound.get_bool("hide_tooltip").unwrap_or(false),
++            hidden,
++        })
+     }
+ }
+ impl DataComponentImpl for TooltipDisplayImpl {
++    fn write_data(&self) -> NbtTag {
++        let mut compound = NbtCompound::new();
++        if self.hide_tooltip {
++            compound.put_bool("hide_tooltip", true);
++        }
++        if !self.hidden.is_empty() {
++            compound.put_list(
++                "hidden_components",
++                self.hidden
++                    .iter()
++                    .map(|c| NbtTag::from(c.to_name()))
++                    .collect(),
++            );
++        }
++        NbtTag::Compound(compound)
++    }
+     default_impl!(TooltipDisplay);
+ }
+ 
+diff --git a/crates/pumpkin-data/src/item_stack/mod.rs b/crates/pumpkin-data/src/item_stack/mod.rs
+index 91ae81cbaebc94e4f960ae30c095d2c4f5d9e62c..dc65bf67951de1d2d5778bc2206034a4ce3136ab 100644
+--- a/crates/pumpkin-data/src/item_stack/mod.rs
++++ b/crates/pumpkin-data/src/item_stack/mod.rs
+@@ -851,7 +851,11 @@ impl ItemStack {
+         // Try to get item by registry key
+         let item = Item::from_registry_key(registry_key)?;
+ 
+-        let count = compound.get_int("count")? as u8;
++        // Vanilla ITEM_CODEC omits a count of one. Keep the complete component patch.
++        let count = match compound.get("count") {
++            None => 1,
++            Some(value) => u8::try_from(value.extract_int()?).ok()?,
++        };
+ 
+         // Create the item stack
+         let mut item_stack = Self::new(count, item);
+@@ -890,6 +894,38 @@ impl From<&RecipeResultStruct> for ItemStack {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++
++    #[test]
++    fn preserves_paper_single_item_components_in_native_storage() {
++        use crate::data_component_impl::{ItemModelImpl, TooltipDisplayImpl};
++        let source = {
++            let mut tooltip = NbtCompound::new();
++            tooltip.put_bool("hide_tooltip", true);
++            tooltip.put_list(
++                "hidden_components",
++                vec![NbtTag::from("minecraft:bundle_contents")],
++            );
++            let mut components = NbtCompound::new();
++            components.put_string("minecraft:item_model", "astralrecord:ui/test".into());
++            components.put_compound("minecraft:tooltip_display", tooltip);
++            let mut item = NbtCompound::new();
++            item.put_string("id", "minecraft:bundle".into());
++            item.put_compound("components", components);
++            item
++        };
++        let stack = ItemStack::read_item_stack(&source).unwrap();
++        let mut saved = NbtCompound::new();
++        stack.write_item_stack(&mut saved);
++        let restored = ItemStack::read_item_stack(&saved).unwrap();
++        assert_eq!(restored.item_count, 1);
++        assert_eq!(
++            restored.get_data_component::<ItemModelImpl>().unwrap().id,
++            "astralrecord:ui/test"
++        );
++        let tooltip = restored.get_data_component::<TooltipDisplayImpl>().unwrap();
++        assert!(tooltip.hide_tooltip);
++        assert_eq!(tooltip.hidden, [DataComponent::BundleContents]);
++    }
+     use crate::data_component::DataComponent;
+     use crate::data_component_impl::{
+         CustomDataImpl, CustomNameImpl, DataComponentImpl, EnchantmentsImpl, ItemNameImpl,
+diff --git a/crates/pumpkin-protocol/src/codec/data_component.rs b/crates/pumpkin-protocol/src/codec/data_component.rs
+index 67150c0d9ff89148cea0d7545a0c99d282a025a3..b3d453ee636d51b1c63a251c3d0aecfb51f07cba 100644
+--- a/crates/pumpkin-protocol/src/codec/data_component.rs
++++ b/crates/pumpkin-protocol/src/codec/data_component.rs
+@@ -1853,17 +1853,32 @@ impl DataComponentCodec<Self> for CustomModelDataImpl {
+ 
+ impl DataComponentCodec<Self> for TooltipDisplayImpl {
+     fn serialize(&self, seq: &mut impl NetworkWriteExt) -> Result<(), WritingError> {
+-        seq.write_bool(false)?;
+-        seq.write_var_int(&VarInt(0))
++        seq.write_bool(self.hide_tooltip)?;
++        seq.write_var_int(&VarInt(self.hidden.len() as i32))?;
++        for component in &self.hidden {
++            seq.write_var_int(&VarInt(i32::from(component.to_id())))?;
++        }
++        Ok(())
+     }
+ 
+     fn deserialize(seq: &mut impl NetworkReadExt) -> Result<Self, ReadingError> {
+-        let _hide_tooltip = seq.get_bool()?;
+-        let len = seq.get_var_int()?.0 as usize;
++        let hide_tooltip = seq.get_bool()?;
++        let len = read_count(seq, 256)?;
++        let mut hidden = Vec::with_capacity(len);
+         for _ in 0..len {
+-            let _comp_id = seq.get_var_int()?;
++            let id = seq.get_var_int()?.0;
++            let component = u8::try_from(id)
++                .ok()
++                .and_then(DataComponent::try_from_id)
++                .ok_or_else(|| ReadingError::Message(format!("unknown tooltip component {id}")))?;
++            if !hidden.contains(&component) {
++                hidden.push(component);
++            }
+         }
+-        Ok(Self)
++        Ok(Self {
++            hide_tooltip,
++            hidden,
++        })
+     }
+ }
+ 
+diff --git a/crates/pumpkin-protocol/src/java/server/config/custom_click_action.rs b/crates/pumpkin-protocol/src/java/server/config/custom_click_action.rs
+index 4dfeb80a5fff4a9ac3fc8e7c9686452661d928ca..e27ee16026a16e0105e45c1bf0a5415d0f86d866 100644
+--- a/crates/pumpkin-protocol/src/java/server/config/custom_click_action.rs
++++ b/crates/pumpkin-protocol/src/java/server/config/custom_click_action.rs
+@@ -1,6 +1,6 @@
+ use crate::{
+     ServerPacket,
+-    ser::{NetworkReadExt, NetworkReadSliceExt, ReadingError},
++    ser::{NetworkReadSliceExt, ReadingError},
+ };
+ use pumpkin_data::packet::serverbound::config::CUSTOM_CLICK_ACTION;
+ use pumpkin_macros::java_packet;
+@@ -16,7 +16,7 @@ impl<'a> ServerPacket<'a> for SCustomClickAction<'a> {
+     fn read(bytebuf: &mut &'a [u8], _version: &JavaMinecraftVersion) -> Result<Self, ReadingError> {
+         Ok(Self {
+             action_id: bytebuf.get_str_borrowed()?,
+-            payload: bytebuf.get_option(|v| v.read_remaining_slice_borrowed(32767))?,
++            payload: super::super::custom_click_payload::read(bytebuf)?,
+         })
+     }
+ }
+@@ -29,12 +29,6 @@ impl crate::ClientPacket for SCustomClickAction<'_> {
+     ) -> Result<(), crate::ser::WritingError> {
+         use crate::ser::NetworkWriteExt;
+         write.write_string(self.action_id)?;
+-        if let Some(payload) = self.payload {
+-            write.write_bool(true)?;
+-            write.write_slice(payload)?;
+-        } else {
+-            write.write_bool(false)?;
+-        }
+-        Ok(())
++        super::super::custom_click_payload::write(&mut write, self.payload)
+     }
+ }
+diff --git a/crates/pumpkin-protocol/src/java/server/custom_click_payload.rs b/crates/pumpkin-protocol/src/java/server/custom_click_payload.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..46ee67e18eae58b8856ed9d02d40835e4c9ed7d7
+--- /dev/null
++++ b/crates/pumpkin-protocol/src/java/server/custom_click_payload.rs
+@@ -0,0 +1,55 @@
++use crate::codec::var_int::VarInt;
++use crate::ser::{
++    NetworkReadExt, NetworkReadSliceExt, NetworkWriteExt, ReadingError, WritingError,
++};
++
++// The common CustomClickAction packet introduced in 1.21.6 uses the same length-limited
++// optional unnamed NBT codec in both configuration and play, through 26.3.
++const MAX_BYTES: usize = 65_536;
++
++pub(super) fn read<'a>(input: &mut &'a [u8]) -> Result<Option<&'a [u8]>, ReadingError> {
++    let length = input.get_var_int()?.0;
++    let length = usize::try_from(length)
++        .ok()
++        .filter(|n| (1..=MAX_BYTES).contains(n))
++        .ok_or_else(|| {
++            ReadingError::TooLarge(format!("invalid custom click payload length {length}"))
++        })?;
++    let bytes = input.read_slice_borrowed(length)?;
++    Ok((bytes != [0]).then_some(bytes))
++}
++
++pub(super) fn write(
++    output: &mut impl NetworkWriteExt,
++    payload: Option<&[u8]>,
++) -> Result<(), WritingError> {
++    let data = payload.unwrap_or(&[0]); // TAG_End encodes an absent optional tag.
++    if !(1..=MAX_BYTES).contains(&data.len()) {
++        return Err(WritingError::Message(
++            "invalid custom click payload length".into(),
++        ));
++    }
++    output.write_var_int(&VarInt(data.len() as i32))?;
++    output.write_slice(data)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn optional_unnamed_nbt_preserves_the_packet_boundary() {
++        for (packet, data) in [
++            (&[1, 0, 0xff][..], None),
++            (&[2, 10, 0, 0xff][..], Some(&[10, 0][..])),
++            (&[4, 8, 0, 1, b'x', 0xff][..], Some(&[8, 0, 1, b'x'][..])),
++        ] {
++            let mut input = packet;
++            assert_eq!(read(&mut input).unwrap(), data);
++            assert_eq!(input, &[0xff]);
++            let mut encoded = Vec::new();
++            write(&mut encoded, data).unwrap();
++            assert_eq!(encoded, &packet[..packet.len() - 1]);
++        }
++    }
++}
+diff --git a/crates/pumpkin-protocol/src/java/server/mod.rs b/crates/pumpkin-protocol/src/java/server/mod.rs
+index 4d9e644441f2603a34746253a88674b6a221e6ab..d28f9aa270ef2997f43349867839b23021678eb9 100644
+--- a/crates/pumpkin-protocol/src/java/server/mod.rs
++++ b/crates/pumpkin-protocol/src/java/server/mod.rs
+@@ -1,6 +1,7 @@
+ // Serverbound Packets
+ // Client -> Server
+ pub mod config;
++mod custom_click_payload;
+ pub mod handshake;
+ pub mod login;
+ pub mod play;
+diff --git a/crates/pumpkin-protocol/src/java/server/play/custom_click_action.rs b/crates/pumpkin-protocol/src/java/server/play/custom_click_action.rs
+index 98c1ba5949fccf6af2c6e64b7f1108374015da77..dca5ad7f295fe9759ac07952f482df388a854d62 100644
+--- a/crates/pumpkin-protocol/src/java/server/play/custom_click_action.rs
++++ b/crates/pumpkin-protocol/src/java/server/play/custom_click_action.rs
+@@ -1,6 +1,6 @@
+ use crate::{
+     ServerPacket,
+-    ser::{NetworkReadExt, NetworkReadSliceExt, ReadingError},
++    ser::{NetworkReadSliceExt, ReadingError},
+ };
+ use pumpkin_data::packet::serverbound::play::CUSTOM_CLICK_ACTION;
+ use pumpkin_macros::java_packet;
+@@ -16,7 +16,7 @@ impl<'a> ServerPacket<'a> for SCustomClickAction<'a> {
+     fn read(bytebuf: &mut &'a [u8], _version: &JavaMinecraftVersion) -> Result<Self, ReadingError> {
+         Ok(Self {
+             action_id: bytebuf.get_str_borrowed()?,
+-            payload: bytebuf.get_option(|b| b.read_remaining_slice_borrowed(32767))?,
++            payload: super::super::custom_click_payload::read(bytebuf)?,
+         })
+     }
+ }
+@@ -29,12 +29,6 @@ impl crate::ClientPacket for SCustomClickAction<'_> {
+     ) -> Result<(), crate::ser::WritingError> {
+         use crate::ser::NetworkWriteExt;
+         write.write_string(self.action_id)?;
+-        if let Some(payload) = self.payload {
+-            write.write_bool(true)?;
+-            write.write_slice(payload)?;
+-        } else {
+-            write.write_bool(false)?;
+-        }
+-        Ok(())
++        super::super::custom_click_payload::write(&mut write, self.payload)
+     }
+ }
