@@ -6,6 +6,13 @@
 
 ## 開始時点
 
+基盤コードの確認点はローカル `develop` の `c74de3d2c`（2026年12月5日）です。配信中の Java パックと照合した40テストが成功し、01番で配布した `server.jar` がビルド成果物と一致しました。Java 26.3 クライアントでロビー経由の参加とパック適用、両方のメニューを確認済みです。画像は同じクライアントで撮影したGUI部分です。持ち物、スクロール位置、選択スロットは撮影時点のものです。
+
+| 比較用の実画面 | Paper Dev | Minestom Dev2 |
+| --- | --- | --- |
+| メインメニュー | [Paperのメニュー](reference/paper-menu.png) | [Dev2のメニュー](reference/dev2-menu.png) |
+| 装備 | [Paperの装備](reference/paper-equipment.png) | [Dev2の装備](reference/dev2-equipment.png) |
+
 | 利用できる基盤 | 残っている範囲 |
 | --- | --- |
 | Java 25、Minestom 26.3、Velocity署名付きロビー転送、既存API経由のキャラクター読込とログイン表示 | ログインボーナスの表示・受取、メール操作、全権限・全モードの再現 |
