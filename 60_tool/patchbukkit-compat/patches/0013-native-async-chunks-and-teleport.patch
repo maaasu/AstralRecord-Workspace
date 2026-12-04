@@ -1,0 +1,498 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/AsyncWorldOperations.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/AsyncWorldOperations.java
+new file mode 100644
+index 0000000..c228bf1
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/AsyncWorldOperations.java
+@@ -0,0 +1,262 @@
++package org.patchbukkit.bootstrap;
++
++import com.google.common.base.Preconditions;
++
++import io.papermc.paper.entity.TeleportFlag;
++
++import net.bytebuddy.implementation.bind.annotation.Argument;
++import net.bytebuddy.implementation.bind.annotation.This;
++import net.minecraft.util.Mth;
++
++import org.bukkit.Chunk;
++import org.bukkit.Location;
++import org.bukkit.craftbukkit.CraftWorld;
++import org.bukkit.craftbukkit.entity.CraftEntity;
++import org.bukkit.entity.Player;
++import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
++import org.patchbukkit.bridge.NativeFastPathFfi;
++
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import java.util.UUID;
++import java.util.concurrent.CancellationException;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.PriorityBlockingQueue;
++import java.util.concurrent.ThreadPoolExecutor;
++import java.util.concurrent.TimeUnit;
++import java.util.function.BooleanSupplier;
++import java.util.function.Consumer;
++import java.util.function.Function;
++import java.util.logging.Level;
++import java.util.logging.Logger;
++
++/**
++ * Block on native chunk I/O off the Paper tick, then complete requests on its real scheduler
++ * heartbeat.
++ */
++public final class AsyncWorldOperations {
++    private static final Logger LOGGER = Logger.getLogger("PatchBukkit");
++    private static final ArrayDeque<Runnable> READY = new ArrayDeque<>();
++    private static final Set<CompletableFuture<?>> PENDING = new HashSet<>();
++    private static final int WORKERS =
++            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
++    private static final ThreadPoolExecutor IO =
++            new ThreadPoolExecutor(
++                    WORKERS,
++                    WORKERS,
++                    30L,
++                    TimeUnit.SECONDS,
++                    new PriorityBlockingQueue<>(),
++                    Thread.ofPlatform().daemon().name("PatchBukkit-ChunkIO-", 0).factory());
++    private static long sequence;
++    private static boolean closed;
++
++    private AsyncWorldOperations() {}
++
++    private record Job(boolean urgent, long order, Runnable work)
++            implements Runnable, Comparable<Job> {
++        @Override
++        public void run() {
++            work.run();
++        }
++
++        @Override
++        public int compareTo(Job other) {
++            int priority = Boolean.compare(other.urgent(), urgent);
++            return priority != 0 ? priority : Long.compare(order, other.order());
++        }
++    }
++
++    public static boolean load(UUID world, int x, int z, boolean generate) {
++        return NativeFastPathFfi.isInitialized()
++                && NativeFastPathFfi.loadChunk(
++                                world.getMostSignificantBits(),
++                                world.getLeastSignificantBits(),
++                                x,
++                                z,
++                                generate ? 1 : 0)
++                        != 0;
++    }
++
++    private static boolean loadRange(UUID world, int minX, int minZ, int maxX, int maxZ) {
++        for (long x = minX; x <= maxX; x++) {
++            for (long z = minZ; z <= maxZ; z++) {
++                if (!load(world, (int) x, (int) z, true)) return false;
++            }
++        }
++        return true;
++    }
++
++    private static <T> CompletableFuture<T> submit(
++            CompletableFuture<T> result,
++            boolean urgent,
++            BooleanSupplier read,
++            Function<Boolean, T> onTick) {
++        synchronized (READY) {
++            if (closed) {
++                result.completeExceptionally(new CancellationException("Paper server stopped"));
++                return result;
++            }
++            PENDING.add(result);
++            IO.execute(
++                    new Job(
++                            urgent,
++                            sequence++,
++                            () -> {
++                                try {
++                                    boolean available = read.getAsBoolean();
++                                    enqueue(
++                                            result,
++                                            () -> {
++                                                try {
++                                                    result.complete(onTick.apply(available));
++                                                } catch (Throwable ex) {
++                                                    result.completeExceptionally(ex);
++                                                }
++                                            });
++                                } catch (Throwable ex) {
++                                    enqueue(result, () -> result.completeExceptionally(ex));
++                                }
++                            }));
++        }
++        return result;
++    }
++
++    private static void enqueue(CompletableFuture<?> result, Runnable completion) {
++        synchronized (READY) {
++            if (!closed)
++                READY.add(
++                        () -> {
++                            synchronized (READY) {
++                                if (!PENDING.remove(result)) return;
++                            }
++                            if (!result.isDone()) completion.run();
++                        });
++        }
++    }
++
++    static void runCompletions() {
++        List<Runnable> ready;
++        synchronized (READY) {
++            if (READY.isEmpty()) return;
++            ready = new ArrayList<>(READY);
++            READY.clear();
++        }
++        ready.forEach(Runnable::run);
++    }
++
++    static void shutdown() {
++        List<CompletableFuture<?>> pending;
++        synchronized (READY) {
++            closed = true;
++            READY.clear();
++            pending = new ArrayList<>(PENDING);
++            PENDING.clear();
++            IO.shutdownNow();
++        }
++        pending.forEach(
++                result ->
++                        result.completeExceptionally(
++                                new CancellationException("Paper server stopped")));
++    }
++
++    public static void getChunk(
++            CraftWorld world,
++            int x,
++            int z,
++            boolean generate,
++            boolean urgent,
++            Consumer<? super Chunk> cb) {
++        UUID id = world.getUID();
++        boolean nativeServer = NativeFastPathFfi.isInitialized();
++        var future = new CompletableFuture<Chunk>();
++        if (cb != null)
++            future.handle(
++                            (chunk, error) -> {
++                                if (error != null && !(error instanceof CancellationException))
++                                    LOGGER.log(Level.WARNING, "Chunk load failed", error);
++                                cb.accept(chunk);
++                                return null;
++                            })
++                    .exceptionally(
++                            error -> {
++                                LOGGER.log(Level.WARNING, "Chunk callback failed", error);
++                                return null;
++                            });
++        submit(
++                future,
++                urgent,
++                () -> !nativeServer || load(id, x, z, generate),
++                loaded ->
++                        loaded && (nativeServer || generate || world.isChunkLoaded(x, z))
++                                ? world.getChunkAt(x, z)
++                                : null);
++    }
++
++    public static void getChunks(
++            CraftWorld world, int minX, int minZ, int maxX, int maxZ, boolean urgent, Runnable cb) {
++        UUID id = world.getUID();
++        var future = new CompletableFuture<Boolean>();
++        if (cb != null)
++            future.handle(
++                            (available, error) -> {
++                                if (error != null && !(error instanceof CancellationException))
++                                    LOGGER.log(Level.WARNING, "Chunk range load failed", error);
++                                cb.run();
++                                return null;
++                            })
++                    .exceptionally(
++                            error -> {
++                                LOGGER.log(Level.WARNING, "Chunk range callback failed", error);
++                                return null;
++                            });
++        submit(future, urgent, () -> loadRange(id, minX, minZ, maxX, maxZ), available -> available);
++    }
++
++    public static final class Teleport {
++        public static CompletableFuture<Boolean> teleportAsync(
++                @This CraftEntity entity,
++                @Argument(0) Location destination,
++                @Argument(1) TeleportCause cause,
++                @Argument(2) TeleportFlag[] flags) {
++            Preconditions.checkArgument(destination != null, "location cannot be null");
++            Preconditions.checkArgument(
++                    destination.getWorld() != null, "Target world cannot be null");
++            Preconditions.checkState(
++                    !entity.getHandle().generation,
++                    "Cannot teleport entity to an other world during world generation");
++            destination.checkFinite();
++            Location target = destination.clone();
++            TeleportFlag[] requested = flags.clone();
++            UUID id = target.getWorld().getUID();
++            var bounds =
++                    entity.getHandle()
++                            .getBoundingBoxAt(target.getX(), target.getY(), target.getZ());
++            // Match ServerLevel.loadChunksForMoveAsync, including collisions across chunk
++            // boundaries.
++            int minX = (Mth.floor(bounds.minX - 1.0E-7) - 3) >> 4;
++            int minZ = (Mth.floor(bounds.minZ - 1.0E-7) - 3) >> 4;
++            int maxX = (Mth.floor(bounds.maxX + 1.0E-7) + 3) >> 4;
++            int maxZ = (Mth.floor(bounds.maxZ + 1.0E-7) + 3) >> 4;
++            return submit(
++                            new CompletableFuture<CompletableFuture<Boolean>>(),
++                            entity instanceof Player,
++                            () -> loadRange(id, minX, minZ, maxX, maxZ),
++                            loaded -> {
++                                if (!loaded) return CompletableFuture.completedFuture(false);
++                                if (entity
++                                        instanceof
++                                        org.bukkit.craftbukkit.entity.CraftPlayer player) {
++                                    return PlayerBridge.NativePlayerTeleport.teleportOnTick(
++                                            player, target, cause, requested);
++                                }
++                                return CompletableFuture.completedFuture(
++                                        entity.teleport(target, cause, requested));
++                            })
++                    .thenCompose(Function.identity());
++        }
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+index d2ae85b..404fc61 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+@@ -96,6 +96,10 @@ public final class EntityBridge {
+             try {
+                 byteBuddy
+                     .redefine(CraftEntity.class)
++                    .method(ElementMatchers.named("teleportAsync").and(ElementMatchers.takesArguments(
++                        Location.class, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.class,
++                        io.papermc.paper.entity.TeleportFlag[].class)))
++                    .intercept(MethodDelegation.to(AsyncWorldOperations.Teleport.class))
+                     .visit(Advice.to(OnTeleportAdvice.class).on(ElementMatchers.named("teleport0")))
+                     .visit(Advice.to(OnSetVelocityAdvice.class).on(ElementMatchers.named("setVelocity").and(ElementMatchers.takesArguments(Vector.class))))
+                     .visit(Advice.to(OnSyncStateAdvice.class).on(
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+index 3598abd..f23b730 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+@@ -229,6 +229,7 @@ public final class HeadlessPaperServer {
+         Boolean prevThreadState = enterPrimaryThread();
+         try {
+             if (SERVER != null && SERVER.server != null) {
++                AsyncWorldOperations.shutdown();
+                 SERVER.server.disablePlugins();
+             }
+             return true;
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+index 5b41294..8999f71 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+@@ -85,6 +85,13 @@ public final class PlayerBridge {
+     private PlayerBridge() {}
+ 
+     public static final class NativePlayerTeleport {
++        static java.util.concurrent.CompletableFuture<Boolean> teleportOnTick(
++            CraftPlayer player, Location target, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause,
++            io.papermc.paper.entity.TeleportFlag[] flags
++        ) {
++            return java.util.concurrent.CompletableFuture.completedFuture(player.teleport(target, cause, flags));
++        }
++
+         public static boolean teleportPlayer(
+             @net.bytebuddy.implementation.bind.annotation.This CraftPlayer player,
+             @net.bytebuddy.implementation.bind.annotation.Argument(0) Location requested,
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+index e55a454..427cc63 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+@@ -66,6 +66,7 @@ public final class SchedulerBridge {
+                 CraftServer craftServer = server.server;
+                 if (craftServer.getScheduler() instanceof CraftScheduler scheduler) {
+                     scheduler.mainThreadHeartbeat();
++                    AsyncWorldOperations.runCompletions();
+                 }
+                 org.patchbukkit.network.VirtualChannelManager.getInstance().tickChannels();
+                 org.patchbukkit.bootstrap.CommandBridge.checkAndSyncIfNeeded();
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+index a923705..1a1752a 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+@@ -637,24 +637,7 @@ public final class WorldBridge {
+             @Argument(3) boolean urgent,
+             @Argument(4) java.util.function.Consumer<? super org.bukkit.Chunk> cb
+         ) {
+-            UUID uid = (world != null) ? world.getUID() : null;
+-            long msb = uid != null ? uid.getMostSignificantBits() : 0;
+-            long lsb = uid != null ? uid.getLeastSignificantBits() : 0;
+-
+-            java.util.concurrent.CompletableFuture.runAsync(() -> {
+-                if (NativeFastPathFfi.isInitialized()) {
+-                    NativeFastPathFfi.loadChunk(msb, lsb, x, z, gen ? 1 : 0);
+-                }
+-            }).whenComplete((res, err) -> {
+-                org.bukkit.Chunk chunk = world.getChunkAt(x, z);
+-                if (cb != null) {
+-                    try {
+-                        cb.accept(chunk);
+-                    } catch (Throwable t) {
+-                        LOGGER.log(java.util.logging.Level.WARNING, "Error in getChunkAtAsync callback", t);
+-                    }
+-                }
+-            });
++            AsyncWorldOperations.getChunk(world, x, z, gen, urgent, cb);
+         }
+ 
+         @RuntimeType
+@@ -664,30 +647,10 @@ public final class WorldBridge {
+             @Argument(1) int minZ,
+             @Argument(2) int maxX,
+             @Argument(3) int maxZ,
+-            @Argument(4) boolean gen,
++            @Argument(4) boolean urgent,
+             @Argument(5) Runnable cb
+         ) {
+-            UUID uid = (world != null) ? world.getUID() : null;
+-            long msb = uid != null ? uid.getMostSignificantBits() : 0;
+-            long lsb = uid != null ? uid.getLeastSignificantBits() : 0;
+-
+-            java.util.concurrent.CompletableFuture.runAsync(() -> {
+-                if (NativeFastPathFfi.isInitialized()) {
+-                    for (int x = minX; x <= maxX; x++) {
+-                        for (int z = minZ; z <= maxZ; z++) {
+-                            NativeFastPathFfi.loadChunk(msb, lsb, x, z, gen ? 1 : 0);
+-                        }
+-                    }
+-                }
+-            }).whenComplete((res, err) -> {
+-                if (cb != null) {
+-                    try {
+-                        cb.run();
+-                    } catch (Throwable t) {
+-                        LOGGER.log(java.util.logging.Level.WARNING, "Error in getChunksAtAsync callback", t);
+-                    }
+-                }
+-            });
++            AsyncWorldOperations.getChunks(world, minX, minZ, maxX, maxZ, urgent, cb);
+         }
+ 
+         @RuntimeType
+@@ -697,19 +660,9 @@ public final class WorldBridge {
+             @Argument(1) int z,
+             @Argument(2) boolean generate
+         ) {
+-            UUID uid = (world != null) ? world.getUID() : null;
+-            if (uid != null && NativeFastPathFfi.isInitialized()) {
+-                int res = NativeFastPathFfi.loadChunk(
+-                    uid.getMostSignificantBits(),
+-                    uid.getLeastSignificantBits(),
+-                    x,
+-                    z,
+-                    generate ? 1 : 0
+-                );
+-                if (res != 0 || generate) {
+-                    world.getChunkAt(x, z);
+-                    return true;
+-                }
++            if (NativeFastPathFfi.isInitialized()) {
++                if (!AsyncWorldOperations.load(world.getUID(), x, z, generate)) return false;
++            } else if (!generate && !isChunkLoaded(world, x, z)) {
+                 return false;
+             }
+             world.getChunkAt(x, z);
+diff --git a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+index 3ff9d38..6c781a7 100644
+--- a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
++++ b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+@@ -279,6 +279,30 @@ public class HeadlessPaperServerTest {
+         assertNotNull(server.server.getScoreboardManager(), "CraftServer scoreboard manager must be initialized");
+     }
+ 
++    @Test
++    void noGenerationChunkCallbacksCompleteOnThePaperTick() throws Exception {
++        org.bukkit.World world = server.server.getWorld("world");
++        int x = 1701, z = -911;
++        assertFalse(world.isChunkLoaded(x, z));
++        var missing = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
++        world.getChunkAtAsync(x, z, false, false, chunk -> {
++            if (!Bukkit.isPrimaryThread()) missing.completeExceptionally(new AssertionError("off tick"));
++            else missing.complete(chunk);
++        });
++        assertNull(missing.get(5, TimeUnit.SECONDS));
++        assertFalse(world.isChunkLoaded(x, z));
++        world.getChunkAt(x, z);
++        var existing = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
++        world.getChunkAtAsync(x, z, false, true, chunk -> {
++            if (!Bukkit.isPrimaryThread()) existing.completeExceptionally(new AssertionError("off tick"));
++            else existing.complete(chunk);
++        });
++        var found = existing.get(5, TimeUnit.SECONDS);
++        assertNotNull(found);
++        assertEquals(x, found.getX());
++        assertEquals(z, found.getZ());
++    }
++
+     @Test
+     void worldBlockAndChunkAccessWorksWithoutBlocking() {
+         org.bukkit.World world = server.server.getWorld("world");
+diff --git a/rust/src/java/native_callbacks/fast_path.rs b/rust/src/java/native_callbacks/fast_path.rs
+index da833c3..94a7312 100644
+--- a/rust/src/java/native_callbacks/fast_path.rs
++++ b/rust/src/java/native_callbacks/fast_path.rs
+@@ -343,14 +343,19 @@ pub extern "C" fn ffi_fast_load_chunk(
+         {
+             return 0;
+         }
+-        let fut = world.level.get_or_fetch_chunk(chunk_pos, |_| ());
+-        if tokio::runtime::Handle::try_current().is_ok() {
+-            tokio::task::block_in_place(|| ctx.runtime.block_on(fut));
++        let fut = world.level.get_or_fetch_chunk(chunk_pos, |chunk| {
++            chunk.status == pumpkin_data::chunk::ChunkStatus::Full
++        });
++        let full = if tokio::runtime::Handle::try_current().is_ok() {
++            tokio::task::block_in_place(|| ctx.runtime.block_on(fut))
+         } else {
+-            ctx.runtime.block_on(fut);
+-        }
++            ctx.runtime.block_on(fut)
++        };
++        return i32::from(full);
+     }
+-    1
++    i32::from(world.level.read_chunk_sync(&chunk_pos, |chunk| {
++        chunk.status == pumpkin_data::chunk::ChunkStatus::Full
++    }).unwrap_or(false))
+ }
+ 
+ /// Fast-path FFI entrypoint to check if a chunk is loaded in memory or generated on disk.
+@@ -370,15 +375,18 @@ pub extern "C" fn ffi_fast_is_chunk_generated(
+     };
+ 
+     let chunk_pos = Vector2::new(chunk_x, chunk_z);
+-    if world.level.is_chunk_loaded(&chunk_pos) {
+-        return 1;
++    if let Some(full) = world.level.read_chunk_sync(&chunk_pos, |chunk| {
++        chunk.status == pumpkin_data::chunk::ChunkStatus::Full
++    }) {
++        return i32::from(full);
+     }
+ 
+     use pumpkin_world::chunk::io::{FileIO, LoadedData};
+     let exists = async {
+         let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+         world.level.chunk_saver.fetch_chunks(&world.level.level_folder, &[chunk_pos], tx).await;
+-        matches!(rx.recv().await, Some(LoadedData::Loaded(_)))
++        matches!(rx.recv().await, Some(LoadedData::Loaded(chunk))
++            if chunk.status == pumpkin_data::chunk::ChunkStatus::Full)
+     };
+     let generated = if tokio::runtime::Handle::try_current().is_ok() {
+         tokio::task::block_in_place(|| ctx.runtime.block_on(exists))
