@@ -19,6 +19,7 @@ import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
+import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
@@ -150,7 +151,35 @@ final class GameEvents {
                 });
         events.addListener(
                 PlayerDisconnectEvent.class, event -> transfers.endSession(event.getPlayer()));
+        heldSlots(sessions);
         transfers.watchSelectedSlot();
+    }
+
+    static void heldSlots(PlayerSessions sessions) {
+        MinecraftServer.getGlobalEventHandler()
+                .addListener(
+                        PlayerChangeHeldSlotEvent.class,
+                        event -> {
+                            Player player = event.getPlayer();
+                            Session session = sessions.get(player);
+                            if (session == null || session.joining || session.transferring) return;
+                            var character = session.character;
+                            if (character == null) return;
+
+                            // 持ち替えの可否と行き先はイベント通知後に確定する。
+                            sessions.onTick(
+                                    player,
+                                    session,
+                                    () -> {
+                                        if (event.isCancelled()
+                                                || event.getOldSlot() == event.getNewSlot()
+                                                || player.getHeldSlot() != event.getNewSlot()
+                                                || session.joining
+                                                || session.transferring
+                                                || session.character != character) return;
+                                        character.health().apply(player, false);
+                                    });
+                        });
     }
 
     static void resourcePacks(

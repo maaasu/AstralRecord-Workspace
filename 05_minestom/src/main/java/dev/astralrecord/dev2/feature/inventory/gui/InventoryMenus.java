@@ -53,6 +53,24 @@ public final class InventoryMenus {
 
     public record ApplyPreset(UUID id) implements Change {}
 
+    /** 保存が成功した場合、操作開始時の画面と保持枠が現在も一致するときだけ選択する。 */
+    public record HeldSlotAfterSave(
+            AbstractInventory screen, AbstractInventory page, byte previousSlot, byte targetSlot) {
+        public void apply(Player player) {
+            if (player.getOpenInventory() == screen
+                    && BedrockInventoryBridge.page(screen) == page
+                    && player.getHeldSlot() == previousSlot
+                    && targetSlot != previousSlot) {
+                player.setHeldItemSlot(targetSlot);
+            }
+        }
+    }
+
+    @FunctionalInterface
+    public interface SelectHeldSlot {
+        boolean select(Player player, byte slot);
+    }
+
     @FunctionalInterface
     public interface Dispatch {
         void run(
@@ -60,6 +78,7 @@ public final class InventoryMenus {
                 AbstractInventory expectedScreen,
                 InventoryStore.View shown,
                 Change change,
+                HeldSlotAfterSave heldSlotAfterSave,
                 Consumer<Data> render);
     }
 
@@ -106,6 +125,7 @@ public final class InventoryMenus {
     }
 
     private final Dispatch dispatch;
+    private final SelectHeldSlot selectHeldSlot;
     private final Predicate<Player> javaGuiPack;
     private final BiConsumer<Player, String> navigate;
     private final MessageCatalog messages;
@@ -114,10 +134,12 @@ public final class InventoryMenus {
     public InventoryMenus(
             Path root,
             Dispatch dispatch,
+            SelectHeldSlot selectHeldSlot,
             Predicate<Player> javaGuiPack,
             BiConsumer<Player, String> navigate)
             throws IOException {
         this.dispatch = dispatch;
+        this.selectHeldSlot = selectHeldSlot;
         this.javaGuiPack = javaGuiPack;
         this.navigate = navigate;
         messages = MessageCatalog.load(root, "inventory");
@@ -133,6 +155,7 @@ public final class InventoryMenus {
         dispatch.run(
                 player,
                 current,
+                null,
                 null,
                 null,
                 data -> {
@@ -159,6 +182,7 @@ public final class InventoryMenus {
         dispatch.run(
                 player,
                 previous,
+                null,
                 null,
                 null,
                 data -> {
@@ -621,8 +645,8 @@ public final class InventoryMenus {
         String type = field(equipment, "slot");
         boolean mainHand = "WEAPON".equalsIgnoreCase(type) || "TOOL".equalsIgnoreCase(type);
         if (mainHand && "HOTBAR".equals(cell.type()) && cell.index() <= 9) {
-            if (s.data.view().canUseEquipment(equipment)) {
-                p.setHeldItemSlot((byte) (cell.index() - 1));
+            if (s.data.view().canUseEquipment(equipment)
+                    && selectHeldSlot.select(p, (byte) (cell.index() - 1))) {
                 draw(p, s, Screen.EQUIPMENT);
             }
             return;
@@ -646,9 +670,10 @@ public final class InventoryMenus {
         if (states.get(p) != s || s.pending) return;
         boolean occupied = s.cells.containsKey(cell);
         if ("HOTBAR".equals(cell.type()) && cell.index() <= 9 && !occupied) {
-            s.preferredHotbar = s.preferredHotbar == cell.index() ? 0 : cell.index();
-            if (s.preferredHotbar > 0) {
-                p.setHeldItemSlot((byte) (cell.index() - 1));
+            int preferred = s.preferredHotbar == cell.index() ? 0 : cell.index();
+            if (preferred > 0 && !selectHeldSlot.select(p, (byte) (preferred - 1))) return;
+            s.preferredHotbar = preferred;
+            if (preferred > 0) {
                 p.sendMessage(text(msg(s, "selected_hotbar", "n", cell.index())));
             }
             renderNative(p, s);
@@ -713,23 +738,24 @@ public final class InventoryMenus {
         if (shown.pending || states.get(player) != shown) return;
         shown.pending = true;
         AbstractInventory expected = player.getOpenInventory();
-        byte originalHeld = player.getHeldSlot();
         AbstractInventory previousPage = BedrockInventoryBridge.page(expected);
         boolean ownScreen =
                 shown.menu != null && shown.menu == expected && previousPage == shown.logicalMenu;
+        HeldSlotAfterSave selection =
+                ownScreen && heldAfterSave > 0
+                        ? new HeldSlotAfterSave(
+                                expected, previousPage, player.getHeldSlot(), (byte) (heldAfterSave - 1))
+                        : null;
         Screen next = shown.screen == Screen.CONFIRM ? Screen.EQUIPMENT : shown.screen;
         dispatch.run(
                 player,
                 expected,
                 shown.data.view(),
                 change,
+                selection,
                 data -> {
                     if (!player.isOnline()) return;
                     State fresh = replaceData(player, data);
-                    if (heldAfterSave > 0 && player.getHeldSlot() == originalHeld) {
-                        player.setHeldItemSlot((byte) (heldAfterSave - 1));
-                        renderEmptyHotbar(player, fresh);
-                    }
                     if (ownScreen
                             && player.getOpenInventory() == expected
                             && BedrockInventoryBridge.page(expected) == previousPage)
