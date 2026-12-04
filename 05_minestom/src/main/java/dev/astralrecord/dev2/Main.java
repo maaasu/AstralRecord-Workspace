@@ -14,6 +14,7 @@ import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
@@ -71,6 +72,7 @@ public final class Main {
         UUID leaseAccount;
         UUID leaseId;
         final AtomicBoolean waitingForPack = new AtomicBoolean();
+        volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
         private int queued;
 
@@ -114,7 +116,10 @@ public final class Main {
         masters = new MasterData(api);
         masters.refresh();
         inventory = new InventoryStore(api);
-        inventories = new InventoryMenus(root, this::dispatchInventory);
+        inventories = new InventoryMenus(root, this::dispatchInventory, player -> {
+            Session session = sessions.get(player);
+            return session != null && session.guiPackReady;
+        }, this::navigateMenu);
         login = new LoginPresentation(root, masters);
         questMenus = new QuestMenus(root, new QuestService(masters, api), this::submitQuest);
         JsonObject bootstrap = api.bootstrap();
@@ -164,6 +169,9 @@ public final class Main {
             if (session != null && (session.joining || session.transferring)) event.setCancelled(true);
         });
         events.addListener(InventoryPreClickEvent.class, ActionMenu::click);
+        events.addListener(PlayerUseItemEvent.class, event -> {
+            if (inventories.useMainMenuTool(event.getPlayer(), event.getHand() == PlayerHand.OFF)) event.setCancelled(true);
+        });
         events.addListener(InventoryPreClickEvent.class, event -> {
             Player player = event.getPlayer();
             if (!(event.getInventory() instanceof PlayerInventory)) return;
@@ -203,7 +211,7 @@ public final class Main {
             catch (IOException invalid) { System.err.println("表示言語を取得できないため日本語を使用します。"); }
             session.login = login.begin(player, session.language);
             // Floodgateの識別情報は署名を検証したVelocityのプロフィールから取得する。
-            boolean bedrock = player.getUuid().getMostSignificantBits() == 0 || player.getUsername().startsWith(".");
+            boolean bedrock = BedrockInventoryBridge.isBedrock(player);
             if (!bedrock) {
                 session.waitingForPack.set(true);
                 player.sendResourcePacks(packRequest);
@@ -219,6 +227,7 @@ public final class Main {
             if (character == null || session.joining || session.transferring || !player.isOnline()
                     || session.observedSlot == player.getHeldSlot()) return;
             var values = captureControls(player);
+            inventories.refreshMainHand(player);
             boolean queued = session.submit(requests, () -> {
                 try { flushControls(session, character, values); }
                 catch (IOException failure) { System.err.println("選択スロットの保存応答を確認できません。移動・退出時に再照合します。"); }
@@ -231,6 +240,8 @@ public final class Main {
             Player player = event.getPlayer();
             Session session = sessions.get(player);
             if (session == null || !session.waitingForPack.getAndSet(false)) return;
+            session.guiPackReady = event.getStatus().name().equals("SUCCESSFULLY_LOADED");
+            inventories.themeChanged(player);
             String key = switch (event.getStatus()) {
                 case SUCCESSFULLY_LOADED -> "pack_loaded";
                 case DECLINED -> "pack_declined";
@@ -242,7 +253,8 @@ public final class Main {
     }
 
     private void registerCommands() {
-        registerPlayerCommand("inventory", inventories::openBag);
+        registerPlayerCommand("menu", inventories::openMain);
+        registerPlayerCommand("inventory", inventories::refreshInventory);
         registerPlayerCommand("equipment", inventories::openEquipment);
         registerPlayerCommand("lobby", this::returnToLobby);
         Command quest = new Command("quest");
@@ -309,6 +321,21 @@ public final class Main {
         MinecraftServer.getCommandManager().register(command);
     }
 
+    private void navigateMenu(Player player, String target) {
+        Session session = sessions.get(player);
+        if (session == null || session.transferring) return;
+        switch (target) {
+            case "status" -> {
+                player.closeInventory();
+                if (session.character != null) session.character.describe(api, session.language)
+                        .forEach(line -> player.sendMessage(Component.text(line)));
+            }
+            case "settings" -> showLanguageMenu(player);
+            case "quest" -> questMenus.openList(player);
+            default -> throw new IllegalArgumentException("不明なメニュー遷移: " + target);
+        }
+    }
+
     private void showLanguageMenu(Player player) {
         Session session = sessions.get(player);
         if (session == null) return;
@@ -370,7 +397,7 @@ public final class Main {
                                     player.setHeldItemSlot((byte)character.selectedHotbarSlot());
                                     player.setView(character.yaw(), character.pitch());
                                 }
-                                if (bag != null) inventories.projectBag(player, new InventoryMenus.Data(bag, snapshot, session.language));
+                                if (bag != null) inventories.projectBag(player, inventoryData(bag, snapshot, session, character));
                                 else inventories.invalidate(player);
                             } catch (RuntimeException badItem) {
                                 inventories.invalidate(player);
@@ -458,7 +485,7 @@ public final class Main {
                             || !account.equals(session.character.accountId())) return;
                     updated.apply(player, false);
                     session.character = updated;
-                    var data = new InventoryMenus.Data(view, snapshot, session.language);
+                    var data = inventoryData(view, snapshot, session, updated);
                     if (player.getOpenInventory() == expected) render.accept(data);
                     else inventories.projectBag(player, data);
                 });
@@ -466,7 +493,7 @@ public final class Main {
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     if (!player.isOnline() || sessions.get(player) != session || shown == null) return;
                     player.sendMessage(Component.text(denied.getMessage()));
-                    var data = new InventoryMenus.Data(shown, masters.snapshot(), session.language);
+                    var data = inventoryData(shown, masters.snapshot(), session, character);
                     if (player.getOpenInventory() == expected) render.accept(data);
                     else inventories.projectBag(player, data);
                 });
@@ -484,6 +511,11 @@ public final class Main {
             inventories.invalidate(player);
             player.sendMessage(Component.text(api.message(session.language, "request_pending")));
         }
+    }
+
+    private static InventoryMenus.Data inventoryData(InventoryStore.View view, MasterData.Snapshot masters,
+                                                     Session session, CharacterState character) {
+        return new InventoryMenus.Data(view, masters, session.language, character.name() + "#" + character.slotIndex());
     }
 
     private boolean updateLease(Session session, CharacterState next) {

@@ -32,6 +32,7 @@ final class ActionMenu extends Inventory {
         if (!(event.getPlayer().getOpenInventory() instanceof ActionMenu menu)) return;
         event.setCancelled(true);
         if (event.getInventory() != menu) return;
+        menu = BedrockInventoryBridge.logical(menu);
         Runnable action;
         if (event.getClick() instanceof Click.DropSlot) {
             action = menu.dropButtons.get(event.getSlot());
