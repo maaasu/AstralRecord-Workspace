@@ -400,7 +400,9 @@ public final class Main {
                             else player.sendMessage(Component.text(api.message(session.language, "character_not_selected")));
                         }
                     }
-                    if (language == null) System.out.println("参加者本人に登録情報の照会結果を表示しました。");
+                    if (loaded != null && loaded.status() == CharacterLoad.Status.READY) {
+                        System.out.println("キャラクターの装備・ホットバーをプレイヤーに反映しました。");
+                    }
                 });
             } catch (Exception error) {
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
