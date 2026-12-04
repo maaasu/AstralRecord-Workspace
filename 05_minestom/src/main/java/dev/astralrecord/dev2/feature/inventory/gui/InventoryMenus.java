@@ -449,7 +449,7 @@ public final class InventoryMenus {
                         switch (role) {
                             case "close" -> p.closeInventory();
                             case "equipment" -> draw(p, s, Screen.EQUIPMENT);
-                            case "status", "settings", "quest" -> navigate.accept(p, role);
+                            case "status", "settings", "quest", "mail" -> navigate.accept(p, role);
                             default -> tell(p, s, "not_implemented");
                         }
                     });

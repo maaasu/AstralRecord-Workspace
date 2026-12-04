@@ -114,9 +114,11 @@ public final class LoginPresentation {
         if (Boolean.TRUE.equals(sameIp)) system(a.player, a.language, line(a.language,"same_ip"));
     }
 
-    /** メール画面を持たない Dev2 では実際の未読件数だけを案内する。 */
+    /** 実際に未読メールがある場合だけ、メール一覧への入口を表示する。 */
     public void unread(Audience player, String language, int count) {
-        if (count > 0) system(player, language, line(language, "unread", Component.text(count)));
+        if (count <= 0) return;
+        system(player, language, line(language, "unread", Component.text(count))
+                .clickEvent(ClickEvent.runCommand("/menu mail")));
     }
 
     public void failed(Attempt a, CharacterLoad.Status status) {

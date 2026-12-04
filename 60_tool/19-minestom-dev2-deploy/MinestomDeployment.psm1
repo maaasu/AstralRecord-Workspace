@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 # 配布途中の旧版の記録も復旧するため、既存の番号は変えずに末尾に追加する。
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
-    'config/lang/inventory-ja.json', 'config/lang/login-ja.json')
+    'config/lang/inventory-ja.json', 'config/lang/login-ja.json', 'config/lang/mail-ja.json')
 $script:port = 25574
 
 function Build-MinestomProject {
@@ -189,9 +189,12 @@ function Assert-LocalDeploymentPaths([string]$Target) {
 function Get-TransactionDirectory([string]$Target) {
     $path = Join-Path $Target '.minestom-deploy'
     if (Test-Path -LiteralPath $path) {
+        $allowed = @('swap','plan','prepared','owner','committed') + @(
+            foreach ($i in 0..($script:files.Count - 1)) { "new$i"; "old$i" }
+        )
         foreach ($entry in Get-ChildItem -LiteralPath $path -Force) {
             if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-                $entry.Name -notmatch '^(new[0-5]|old[0-5]|swap|plan|prepared|owner|committed)$') {
+                $entry.Name -notin $allowed) {
                 throw "配布処理の退避先に未知のファイルがあります ($($entry.FullName))。"
             }
         }
@@ -229,7 +232,7 @@ function Restore-DeploymentCore {
     }
     $plan = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planPath))
     $count = $plan.oldHashes.Count
-    if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, $script:files.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
+    if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, 6, $script:files.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
     $changed = @()
     for ($i = 0; $i -lt $count; $i++) {
         $old = Join-Path $directory "old$i"

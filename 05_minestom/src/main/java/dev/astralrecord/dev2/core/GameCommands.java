@@ -21,7 +21,17 @@ final class GameCommands {
     private GameCommands() {}
 
     static void menus(InventoryMenus inventories, QuestMenus questMenus, PlayerMenus navigation) {
-        registerPlayerCommand("menu", inventories::openMain);
+        Command menu = new Command("menu");
+        menu.setDefaultExecutor(
+                (sender, ctx) -> {
+                    if (sender instanceof Player player) inventories.openMain(player);
+                });
+        menu.addSyntax(
+                (sender, ctx) -> {
+                    if (sender instanceof Player player) navigation.navigateMenu(player, "mail");
+                },
+                Literal("mail"));
+        MinecraftServer.getCommandManager().register(menu);
         registerPlayerCommand("inventory", inventories::refreshInventory);
         registerPlayerCommand("equipment", inventories::openEquipment);
         Command quest = new Command("quest");

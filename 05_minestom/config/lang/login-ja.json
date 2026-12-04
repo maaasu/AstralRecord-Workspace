@@ -8,7 +8,7 @@
   "prefix": "&8[&6AstralRecord&8]&r",
   "class_tag": "&8[&r{0}&7 {1}&8]&r",
   "unknown_class": "&7未登録のクラス",
-  "unread": "&e未読メールが&f{0}&e件あります。",
+  "unread": "&e未読メールが&f{0}&e件あります。クリックするか &f/menu mail &eを入力してメールを開けます。",
   "user_missing": "&eプレイヤーの登録情報が見つかりませんでした。",
   "no_selection": "&eキャラクターが選択されていません。",
   "selected_missing": "&c選択中のキャラクターを読み込めませんでした。",

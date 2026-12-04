@@ -18,6 +18,7 @@
   "transfer_save_failed": "プレイヤーデータの保存を確認できなかったため、サーバー移動を中止しました。/astral で状態を読み直してから再度お試しください。",
   "transfer_retry": "接続先サーバーへの接続を確認できなかったため、移動を中止しました。再度お試しください。",
   "character_not_selected": "使用できるキャラクターが選択されていません。",
+  "mail_gameplay_required": "メールは通常プレイ用のキャラクターで開けます。",
   "character_overview": "{name}　Lv.{level}　累積経験値 {xp}　職業 {class} Lv.{class_level}（職業経験値 {class_xp}）",
   "character_contents": "バッグ {bag} 枠　通貨 {currency} 種　装備 {equipment} 枠　ホットバー {hotbar} 枠　習得スキル {skills} 件　クエスト上限 {limit} 件",
   "quest_character_required": "クエストを利用するにはプレイ用のキャラクターを読み込んでください。/astral で再取得できます。",

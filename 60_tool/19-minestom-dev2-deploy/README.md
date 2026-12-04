@@ -9,7 +9,7 @@ DEV-01 で `60_tool\19-minestom-dev2-deploy.bat` を実行します。呼び出�
 | `19-minestom-dev2-deploy.bat -Offline -StartIfStopped` | オフラインでビルド・配布し、事前に停止していた Dev2 も起動します。 |
 | `19-minestom-dev2-deploy.bat -RecoverOnly` | 中断記録がある場合に、配布前のファイルと稼働状態を復旧します。 |
 
-配布先は `C:\server\AstralRecord-Dev\99_Dev` 固定です。配布対象は `server.jar`、`Start-Minestom.ps1` と `config/lang` の日本語辞書（`ja.json`、`quest-ja.json`、`inventory-ja.json`、`login-ja.json`）です。接続先の確認にはローカルの Java Edition ステータス照会を使い、MOTD・プロトコル777・参加人数を確認します。稼働中は起動した Windows セッションから実行してください。配布中に別の起動操作を行わないでください。
+配布先は `C:\server\AstralRecord-Dev\99_Dev` 固定です。配布対象は `server.jar`、`Start-Minestom.ps1` と `config/lang` の日本語辞書（`ja.json`、`quest-ja.json`、`inventory-ja.json`、`login-ja.json`、`mail-ja.json`）です。接続先の確認にはローカルの Java Edition ステータス照会を使い、MOTD・プロトコル777・参加人数を確認します。稼働中は起動した Windows セッションから実行してください。配布中に別の起動操作を行わないでください。
 
 JDK は Dev2 の `tools/jdk25`、次に `JAVA_HOME` を使います。Maven は `tools/maven/bin/mvn.cmd`、次に PATH 上の `mvn.cmd` を使います。依存関係は `tools/m2` があればそこを、ほかの環境ではユーザーの `.m2/repository` を使います。`-Offline` は必要な依存関係と Maven プラグインのキャッシュがそろった環境用です。
 

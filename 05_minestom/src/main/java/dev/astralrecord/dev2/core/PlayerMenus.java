@@ -15,11 +15,13 @@ final class PlayerMenus {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final QuestMenus questMenus;
+    private final MailActions mail;
 
-    PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus) {
+    PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
         this.sessions = sessions;
         this.questMenus = questMenus;
+        this.mail = mail;
     }
 
     void navigateMenu(Player player, String target) {
@@ -35,6 +37,7 @@ final class PlayerMenus {
             }
             case "settings" -> showLanguageMenu(player);
             case "quest" -> questMenus.openList(player);
+            case "mail" -> mail.open(player);
             default -> throw new IllegalArgumentException("不明なメニュー遷移: " + target);
         }
     }
