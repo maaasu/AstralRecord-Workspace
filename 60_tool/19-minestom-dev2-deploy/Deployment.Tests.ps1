@@ -1,0 +1,136 @@
+#requires -Version 7.2
+$ErrorActionPreference='Stop'
+$module=Import-Module (Join-Path $PSScriptRoot 'MinestomDeployment.psm1') -Force -PassThru
+$fixtureRoot=Join-Path ([IO.Path]::GetTempPath()) ('minestom-dev2-deploy-test-'+[guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path $fixtureRoot
+try {
+    & $module {
+        param($root)
+        function Check($condition,[string]$text) { if (!$condition) { throw "試験失敗: $text" } }
+        $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+        $listener.Start()
+        $script:port=$listener.LocalEndpoint.Port
+        $job=Start-ThreadJob -ArgumentList $listener -ScriptBlock {
+            param($listener)
+            $socket=$listener.AcceptTcpClient()
+            try {
+                $stream=$socket.GetStream()
+                $request=[byte[]]::new(19)
+                $read=0
+                while($read -lt $request.Length){$n=$stream.Read($request,$read,$request.Length-$read); if(!$n){throw '接続終了'}; $read+=$n}
+                if ($request[0] -ne 16 -or $request[18] -ne 0) {throw 'Minecraft照会が不正です'}
+                $json='{"version":{"protocol":777},"players":{"online":2},"description":{"text":"AstralRecord Dev2 | Minestom 26.3"}}'
+                $data=[Text.Encoding]::UTF8.GetBytes($json)
+                $stream.Write([byte[]]@(($data.Length+2),0,$data.Length)); $stream.Write($data)
+            } finally { $socket.Dispose() }
+        }
+        try { Check ((Get-MinestomStatus).Online -eq 2) '実プロトコルの接続者数'; $null=Receive-Job $job -Wait }
+        finally { $listener.Stop(); Remove-Job $job -Force }
+        Check ($null -eq (Get-MinestomStatus)) '停止中の応答'
+        $identityDir=Join-Path $root 'identity'
+        $null=[IO.Directory]::CreateDirectory($identityDir)
+        $self=Get-Process -Id $PID
+        [IO.File]::WriteAllText("$identityDir/owner",(@{pid=$PID;started=$self.StartTime.ToFileTimeUtc()} | ConvertTo-Json))
+        Check (Test-OwnedMinestomStart $identityDir) '記録した起動 PID と時刻の一致'
+        [IO.File]::WriteAllText("$identityDir/owner",(@{pid=$PID;started=1} | ConvertTo-Json))
+        Check (!(Test-OwnedMinestomStart $identityDir)) 'PID 再利用を所有扱いしない'
+        $self.Dispose()
+        $script:pendingStart=$false; $script:ownerMatch=$false
+        $script:online=$null; $script:stops=0; $script:starts=0; $script:failStart=$false
+        function script:Get-MinestomStatus { if ($null -ne $script:online) { return [pscustomobject]@{Online=$script:online} } }
+        function script:Test-MinestomWrapper { return ($null -ne $script:online -or $script:pendingStart) }
+        function script:Stop-MinestomSafely([string]$Target) {
+            if ($script:online -ne 0) { throw '人数が変化しました' }
+            $script:stops++; $script:online=$null
+        }
+        function script:Start-MinestomChecked([string]$Target) {
+            if ($script:failStart) { $script:failStart=$false; throw '試験用起動失敗' }
+            $script:starts++; $script:online=0
+        }
+        function script:Test-OwnedMinestomStart([string]$directory) { return $script:ownerMatch }
+        function script:Request-MinestomStop([string]$Target) {
+            if (!$script:pendingStart -or !$script:ownerMatch) { throw '所有されていない起動を停止' }
+            $script:pendingStart=$false; $script:stops++
+        }
+        $source=Join-Path $root 'source'
+        $target=Join-Path $root '99_Dev'
+        foreach($d in @("$source/target","$source/config/lang","$target/config/lang","$target/worlds")){ $null=[IO.Directory]::CreateDirectory($d) }
+        foreach($rel in $script:files){
+            $src=if($rel -eq 'server.jar'){"$source/target/server.jar"}else{Join-Path $source $rel}
+            [IO.File]::WriteAllText($src,"new:"+$rel)
+            [IO.File]::WriteAllText((Join-Path $target $rel),"old:"+$rel)
+        }
+        [IO.File]::WriteAllText("$target/config/api.json",'keep')
+        [IO.File]::WriteAllText("$target/worlds/terrain",'keep')
+        $script:online=1
+        try { Publish-DeploymentCore $source $target; throw '試験失敗: 有人配布を許可' }
+        catch { if ($_.Exception.Message -notlike '*参加中*') { throw } }
+        Check ($script:stops -eq 0 -and [IO.File]::ReadAllText("$target/server.jar") -ceq 'old:server.jar') '有人時の保全'
+
+        $script:online=0; $script:failStart=$true
+        try { Publish-DeploymentCore $source $target; throw '試験失敗: 起動失敗を検出できません' }
+        catch { if ($_.Exception.Message -notlike '*試験用起動失敗*'){throw} }
+        foreach($rel in $script:files){Check ([IO.File]::ReadAllText((Join-Path $target $rel)) -ceq "old:$rel") "失敗後の復旧 $rel"}
+        Check ($script:online -eq 0 -and $script:starts -eq 1) '旧版の再起動'
+
+        Publish-DeploymentCore $source $target
+        foreach($rel in $script:files){Check ([IO.File]::ReadAllText((Join-Path $target $rel)) -ceq "new:$rel") "正常配布 $rel"}
+        Check ([IO.File]::ReadAllText("$target/config/api.json") -ceq 'keep' -and [IO.File]::ReadAllText("$target/worlds/terrain") -ceq 'keep') '個別設定・地形を保持'
+        $script:online=$null; $startCount=$script:starts
+        Publish-DeploymentCore $source $target
+        Check ($script:starts -eq $startCount) '停止状態の維持'
+        Publish-DeploymentCore $source $target -StartIfStopped
+        Check ($script:starts -eq $startCount+1) '明示時の起動'
+        # 実行主体が異なる起動と、配布の中断後に管理者が編集したファイルを守る。
+        function New-PendingFixture {
+            $pending=Join-Path $target '.minestom-deploy'
+            $null=[IO.Directory]::CreateDirectory($pending)
+            $old=@(); $new=@()
+            for($i=0;$i -lt $script:files.Count;$i++){
+                $file=Join-Path $target $script:files[$i]
+                [IO.File]::WriteAllText($file,"before-$i")
+                [IO.File]::Copy($file,(Join-Path $pending "old$i"))
+                $old+=(Get-FileHash $file).Hash
+                $staged=Join-Path $pending "new$i";[IO.File]::WriteAllText($staged,"after-$i")
+                $new+=(Get-FileHash $staged).Hash
+            }
+            [IO.File]::WriteAllText((Join-Path $pending 'plan'),(@{wasRunning=$false;oldHashes=$old;newHashes=$new}|ConvertTo-Json -Compress))
+            return $pending
+        }
+        $pending=New-PendingFixture
+        $oldStops=$script:stops;$script:online=0
+        Restore-DeploymentCore $target
+        Check ($script:stops -eq $oldStops -and $script:online -eq 0) '自分が起動していない正常な旧版を保持'
+        $script:online=$null
+        $pending=New-PendingFixture
+        [IO.File]::Copy("$pending/new0","$target/server.jar",$true)
+        [IO.File]::WriteAllText("$target/config/lang/ja.json",'manual-edit')
+        try { Restore-DeploymentCore $target; throw '試験失敗: 手修正を復旧で上書き' }
+        catch { if ($_.Exception.Message -notlike '*どちらにも一致しない*'){throw} }
+        Check ([IO.File]::ReadAllText("$target/config/lang/ja.json") -ceq 'manual-edit' -and [IO.File]::ReadAllText("$target/server.jar") -ceq 'after-0') '第三者編集で全体の復元前に停止'
+        [IO.File]::Copy("$pending/old1","$target/config/lang/ja.json",$true)
+        Restore-DeploymentCore $target
+        Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and !(Test-Path $pending)) 'プロセス中断後に旧版を復旧'
+        $pending=New-PendingFixture
+        [IO.File]::Copy("$pending/new0","$target/server.jar",$true)
+        $script:ownerMatch=$true; $script:pendingStart=$true; $oldStops=$script:stops
+        Restore-DeploymentCore $target
+        Check ($script:stops -eq $oldStops+1 -and !$script:pendingStart -and [IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0') '自分が開始した起動の待受前の通常停止・復旧'
+        $script:ownerMatch=$false
+        try { Publish-MinestomDeployment -Project $source -Target $target; throw '試験失敗: 任意ディレクトリへの公開操作' }
+        catch { if ($_.Exception.Message -notlike '*限定しています*') {throw} }
+        $locked=[IO.File]::Open("$target/server.jar",'Open','ReadWrite','None')
+        try {
+            try { Publish-DeploymentCore $source $target;throw '試験失敗: JARがロックされたまま配布' }
+            catch { if ($_.Exception.Message -notlike '*配布に失敗*') {throw} }
+        } finally { $locked.Dispose() }
+        Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and !(Test-Path $pending)) 'ロック中ファイルを保持'
+        Write-Host 'Dev2 配布・通常起動・中断復旧・外部変更の保持・実プロトコル照会の試験に成功しました。'
+    } $fixtureRoot
+} finally {
+    $actual=(Resolve-Path -LiteralPath $fixtureRoot).ProviderPath
+    $parent=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')
+    if ([IO.Path]::GetDirectoryName($actual) -eq $parent -and [IO.Path]::GetFileName($actual) -match '^minestom-dev2-deploy-test-[0-9a-f]{32}$') {
+        Remove-Item -LiteralPath $actual -Recurse -Force
+    }
+}

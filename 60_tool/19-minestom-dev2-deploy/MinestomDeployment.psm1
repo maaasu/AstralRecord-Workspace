@@ -1,0 +1,330 @@
+#requires -Version 7.2
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1')
+$script:port = 25574
+
+function Build-MinestomProject {
+    param([string]$Project, [string]$ToolsRoot, [switch]$Offline)
+    $jdk = Join-Path $ToolsRoot 'jdk25'
+    if (!(Test-Path -LiteralPath (Join-Path $jdk 'bin/javac.exe') -PathType Leaf)) { $jdk = $env:JAVA_HOME }
+    if (!$jdk -or !(Test-Path -LiteralPath (Join-Path $jdk 'bin/javac.exe') -PathType Leaf) -or
+        !(Select-String -LiteralPath (Join-Path $jdk 'release') -Pattern '^JAVA_VERSION="25(?:[.+-]|")' -Quiet)) {
+        throw 'JDK 25 を Dev2 の tools/jdk25 または JAVA_HOME に設定してください。'
+    }
+    $maven = Join-Path $ToolsRoot 'maven/bin/mvn.cmd'
+    if (!(Test-Path -LiteralPath $maven -PathType Leaf)) { $maven = (Get-Command mvn.cmd -CommandType Application -ErrorAction Stop).Source }
+    $cache = Join-Path $ToolsRoot 'm2'
+    if (!(Test-Path -LiteralPath $cache -PathType Container)) { $cache = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.m2/repository' }
+    $pom = Join-Path $Project 'pom.xml'
+    if (!(Test-Path -LiteralPath $pom -PathType Leaf)) { throw "Minestom の正本が見つかりません ($pom)。" }
+    $argsForMaven = @('-B','--no-transfer-progress',"-Dmaven.repo.local=$cache",'-Dmaven.test.skip=false','-DskipTests=false')
+    if ($Offline) { $argsForMaven += '--offline' }
+    $argsForMaven += @('-f',$pom,'clean','verify')
+    $previousJava = $env:JAVA_HOME
+    try {
+        $env:JAVA_HOME = $jdk
+        & $maven @argsForMaven
+        if ($LASTEXITCODE -ne 0) { throw "Maven のビルドまたはテストに失敗しました ($LASTEXITCODE)。" }
+    } finally { $env:JAVA_HOME = $previousJava }
+    $reports = @(Get-ChildItem -LiteralPath (Join-Path $Project 'target/surefire-reports') -Filter 'TEST-*.xml' -File)
+    $tests = 0
+    foreach ($file in $reports) {
+        $suite = ([xml][IO.File]::ReadAllText($file.FullName)).testsuite
+        if ([int]$suite.failures -or [int]$suite.errors) { throw "テストに失敗しました ($($file.Name))。" }
+        $tests += [int]$suite.tests - [int]$suite.skipped
+    }
+    if ($tests -lt 1) { throw '実行済みの Minestom テストがありません。' }
+    $depRoot = Join-Path $cache 'net/minestom/minestom/26_3-SNAPSHOT'
+    $pinned = '02525ba200825ecd27901b138a368617b24874e47c589d410936fcda243fe0a7'
+    $artifacts = @(Join-Path $depRoot 'minestom-26_3-20261204.014159-14.jar')
+    $alias = Join-Path $depRoot 'minestom-26_3-SNAPSHOT.jar'
+    if (Test-Path -LiteralPath $alias) { $artifacts += $alias }
+    foreach ($file in $artifacts) {
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine $pinned) { throw 'Minestom 26.3 の固定版ハッシュが一致しません。' }
+    }
+    $jar = Join-Path $Project 'target/server.jar'
+    $zip = [IO.Compression.ZipFile]::OpenRead($jar)
+    try {
+        if (!$zip.GetEntry('dev/astralrecord/dev2/Main.class') -or !$zip.GetEntry('net/minestom/server/MinecraftServer.class')) {
+            throw '生成された JAR に Dev2 または Minestom のクラスがありません。'
+        }
+    } finally { $zip.Dispose() }
+    foreach ($relative in $script:files[1..2]) {
+        $data = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText((Join-Path $Project $relative)))
+        if ($data -isnot [Collections.IDictionary] -or !$data.Count) { throw "言語辞書の形式が不正です ($relative)。" }
+    }
+    $parseErrors = $null
+    $null = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Project 'Start-Minestom.ps1'), [ref]$null, [ref]$parseErrors)
+    if ($parseErrors.Count) { throw "起動スクリプトの構文が不正です ($($parseErrors[0].Message))。" }
+    Write-Host "Minestom 26.3 のビルドとテスト $tests 件が成功しました。"
+}
+
+function Read-StatusInteger([IO.Stream]$Stream) {
+    $result = 0
+    for ($shift=0; $shift -le 28; $shift+=7) {
+        $b = $Stream.ReadByte()
+        if ($b -lt 0) { throw 'Minecraft ステータス応答が途中で終了しました。' }
+        $result = $result -bor (($b -band 127) -shl $shift)
+        if (($b -band 128) -eq 0) { return $result }
+    }
+    throw 'Minecraft ステータス応答の長さが不正です。'
+}
+
+function Get-MinestomStatus {
+    $client = [Net.Sockets.TcpClient]::new()
+    try {
+        try { $client.Connect([Net.IPAddress]::Loopback, $script:port) }
+        catch [Net.Sockets.SocketException] {
+            if ($_.Exception.SocketErrorCode -eq [Net.Sockets.SocketError]::ConnectionRefused) { return $null }
+            throw
+        }
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = 3000
+        $stream.WriteTimeout = 3000
+        # protocol 777 / 127.0.0.1:25574 / status。接続先はローカルに固定する。
+        [byte[]]$request = @(16,0,137,6,9) + [Text.Encoding]::ASCII.GetBytes('127.0.0.1') + @(99,230,1,1,0)
+        $stream.Write($request)
+        $length = Read-StatusInteger $stream
+        if ($length -le 0 -or $length -gt 2097152 -or (Read-StatusInteger $stream) -ne 0) { throw 'Minecraft のステータス応答が不正です。' }
+        $size = Read-StatusInteger $stream
+        if ($size -lt 1 -or $size -ge $length) { throw 'Minecraft ステータス本文の長さが不正です。' }
+        $bytes = [byte[]]::new($size)
+        $offset=0
+        while ($offset -lt $size) {
+            $received=$stream.Read($bytes,$offset,$size-$offset)
+            if (!$received) { throw 'Minecraft ステータス本文が途中で終了しました。' }
+            $offset+=$received
+        }
+        $s = ConvertFrom-Json -AsHashtable -InputObject ([Text.Encoding]::UTF8.GetString($bytes))
+        $motd = if ($s.description -is [string]) { $s.description } else { $s.description.text }
+        if ($motd -cne 'AstralRecord Dev2 | Minestom 26.3' -or $s.version.protocol -ne 777 -or
+            $null -eq $s.players.online -or [int]$s.players.online -lt 0) { throw '25574 の応答を対象の Minestom Dev2 と確認できません。' }
+        return [pscustomobject]@{ Online=[int]$s.players.online }
+    } finally { $client.Dispose() }
+}
+
+function Test-MinestomWrapper {
+    try {
+        $event = [Threading.EventWaitHandle]::OpenExisting("Local\AstralRecord.Minestom.$script:port.Stop")
+        $event.Dispose()
+        return $true
+    } catch [Threading.WaitHandleCannotBeOpenedException] { return $false }
+}
+
+function Stop-MinestomSafely([string]$Target) {
+    $s = Get-MinestomStatus
+    if (!$s -or $s.Online -ne 0) { throw 'Dev2 が無人であることを確認できないため停止しません。' }
+    if (!(Test-MinestomWrapper)) { throw 'この Windows セッションの Dev2 通常起動ラッパーが見つかりません。' }
+    Request-MinestomStop $Target
+}
+
+function Request-MinestomStop([string]$Target) {
+    & (Join-Path $Target 'Start-Minestom.ps1') -Action Stop -Port $script:port
+    Wait-MinestomStop
+}
+
+function Wait-MinestomStop {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.Elapsed.TotalSeconds -lt 120) {
+        if (!(Test-MinestomWrapper) -and !(Get-MinestomStatus)) { return }
+        Start-Sleep -Milliseconds 350
+    }
+    throw 'Dev2 の正常停止が期限内に完了しませんでした。'
+}
+
+function Start-MinestomChecked([string]$Target, [string]$Transaction) {
+    if (Test-MinestomWrapper) { throw 'Dev2 は起動または停止処理中です。' }
+    $pwshPath = (Get-Process -Id $PID).Path
+    $launcher = Join-Path $Target 'Start-Minestom.ps1'
+    $logs = Join-Path $Target 'logs'
+    $null = [IO.Directory]::CreateDirectory($logs)
+    $prefix = Join-Path $logs ('minestom-deploy-'+[DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff'))
+    $proc = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile','-File',('"{0}"' -f $launcher),'-Action','Start','-Port',"$script:port") -WorkingDirectory $Target -WindowStyle Hidden -RedirectStandardOutput "$prefix.log" -RedirectStandardError "$prefix.err.log" -PassThru
+    try {
+        if ($Transaction) {
+            $identity=@{pid=$proc.Id; started=$proc.StartTime.ToFileTimeUtc()} | ConvertTo-Json -Compress
+            [IO.File]::WriteAllText((Join-Path $Transaction 'prepared'),$identity)
+            [IO.File]::Move((Join-Path $Transaction 'prepared'),(Join-Path $Transaction 'owner'),$true)
+        }
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while ($timer.Elapsed.TotalSeconds -lt 120) {
+            if ($proc.HasExited) { throw "Dev2 の起動処理が終了しました ($prefix.err.log)。" }
+            if ((Test-MinestomWrapper) -and (Get-MinestomStatus)) { return }
+            Start-Sleep -Milliseconds 500
+        }
+        throw "Dev2 の Minecraft 応答を確認できません ($prefix.log)。"
+    } finally { $proc.Dispose() }
+}
+
+function Test-OwnedMinestomStart([string]$directory) {
+    $file=Join-Path $directory 'owner'
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
+    $id=ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($file))
+    $process=Get-Process -Id $id.pid -ErrorAction SilentlyContinue
+    if (!$process) { return $false }
+    try { return $process.StartTime.ToFileTimeUtc() -eq $id.started } finally { $process.Dispose() }
+}
+
+function Assert-ProductionTarget([string]$Target) {
+    if ($env:COMPUTERNAME -ine 'DEV-01' -or [IO.Path]::GetFullPath($Target).TrimEnd('\') -ine 'C:\server\AstralRecord-Dev\99_Dev') {
+        throw '操作先は DEV-01 上の C:\server\AstralRecord-Dev\99_Dev に限定しています。'
+    }
+}
+
+function Assert-LocalDeploymentPaths([string]$Target) {
+    if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev2 のディレクトリが存在しません ($Target)。" }
+    $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'))
+    $paths += @($script:files | ForEach-Object { Join-Path $Target $_ })
+    $parent = [IO.Directory]::GetParent($Target)
+    while ($parent) { $paths += $parent.FullName; $parent = $parent.Parent }
+    foreach ($path in $paths) {
+        $entry = Get-Item -Force -LiteralPath $path -ErrorAction SilentlyContinue
+        if ($entry -and ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "配布パスにリンクがあります ($path)。" }
+    }
+}
+
+function Get-TransactionDirectory([string]$Target) {
+    $path = Join-Path $Target '.minestom-deploy'
+    if (Test-Path -LiteralPath $path) {
+        foreach ($entry in Get-ChildItem -LiteralPath $path -Force) {
+            if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $entry.Name -notmatch '^(new[0-3]|old[0-3]|swap|plan|prepared|owner|committed)$') {
+                throw "配布処理の退避先に未知のファイルがあります ($($entry.FullName))。"
+            }
+        }
+    }
+    return $path
+}
+
+function Clear-Transaction([string]$directory) {
+    # 確定印は最後に片付けるため、途中で終了しても成功済みの配置を戻さない。
+    foreach ($name in @('plan','prepared','swap','new0','new1','new2','new3','old0','old1','old2','old3','owner','committed')) {
+        [IO.File]::Delete((Join-Path $directory $name))
+    }
+    [IO.Directory]::Delete($directory)
+}
+
+function Write-DeploymentFile([string]$Source, [string]$Destination, [string]$Directory) {
+    $swap = Join-Path $Directory 'swap'
+    [IO.File]::Copy($Source,$swap,$true)
+    if ((Get-FileHash -LiteralPath $Source).Hash -cne (Get-FileHash -LiteralPath $swap).Hash) {
+        throw "配布用コピーのハッシュが一致しません ($Destination)。"
+    }
+    [IO.File]::Move($swap,$Destination,$true)
+}
+
+function Restore-DeploymentCore {
+    param([string]$Target)
+    Assert-LocalDeploymentPaths $Target
+    $directory = Get-TransactionDirectory $Target
+    if (!(Test-Path -LiteralPath $directory)) { return }
+    $planPath = Join-Path $directory 'plan'
+    if (!(Test-Path -LiteralPath $planPath) -or (Test-Path -LiteralPath (Join-Path $directory 'committed'))) {
+        Clear-Transaction $directory
+        return
+    }
+    $plan = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planPath))
+    if ($plan.wasRunning -isnot [bool] -or $plan.oldHashes.Count -ne $script:files.Count -or $plan.newHashes.Count -ne $script:files.Count) { throw '配布の復旧記録が不正です。' }
+    $changed = @()
+    for ($i = 0; $i -lt $script:files.Count; $i++) {
+        $old = Join-Path $directory "old$i"
+        $hash = $plan.oldHashes[$i]
+        if ($hash -and (!(Test-Path -LiteralPath $old -PathType Leaf) -or (Get-FileHash -LiteralPath $old).Hash -cne $hash)) {
+            throw "復旧用のバックアップを確認できません ($($script:files[$i]))。"
+        }
+        $dest = Join-Path $Target $script:files[$i]
+        $actual = if (Test-Path -LiteralPath $dest -PathType Leaf) { (Get-FileHash -LiteralPath $dest).Hash } else { '' }
+        if ($actual -cne $hash) {
+            if ($actual -cne $plan.newHashes[$i]) { throw "旧版・配布版のどちらにも一致しない変更を保持します ($($script:files[$i]))。" }
+            $changed += $i
+        }
+    }
+    $status = Get-MinestomStatus
+    $owned = Test-OwnedMinestomStart $directory
+    if ($status -and $owned -and ($changed.Count -or !$plan.wasRunning)) {
+        Stop-MinestomSafely $Target
+        $status=$null
+    } elseif (!$status -and (Test-MinestomWrapper)) {
+        if (!$owned) { throw '別の Dev2 ラッパーが起動または停止中です。退避データを保持します。' }
+        # 起動した Java がまだ接続を受けていない場合も、所有を確認した起動に通常停止を要求する。
+        Request-MinestomStop $Target
+    }
+    if ($changed.Count -gt 0) {
+        if ($status) { throw '配布外で起動した Dev2 を保持しました。配布前の状態に戻すには無人時に通常停止して -RecoverOnly を実行してください。' }
+        foreach ($i in $changed) {
+            $dest=Join-Path $Target $script:files[$i]
+            if ($plan.oldHashes[$i]) { Write-DeploymentFile (Join-Path $directory "old$i") $dest $directory }
+            else { [IO.File]::Delete($dest) }
+        }
+        $status=$null
+    }
+    if ($plan.wasRunning -and !$status) { Start-MinestomChecked $Target }
+    Clear-Transaction $directory
+    Write-Host '中断した Dev2 配布の前の状態を復元しました。'
+}
+
+function Publish-DeploymentCore {
+    param([string]$Project, [string]$Target, [switch]$StartIfStopped)
+    Assert-LocalDeploymentPaths $Target
+    $directory=Get-TransactionDirectory $Target
+    if (Test-Path -LiteralPath $directory) { throw '未完了の配布があります。先に復旧してください。' }
+    $status = Get-MinestomStatus
+    if ($status -and $status.Online -gt 0) { throw "Dev2 に $($status.Online) 人参加中です。配布を開始しません。" }
+    if ([bool]$status -ne (Test-MinestomWrapper)) { throw '対象の Dev2 ラッパーと Minecraft の稼働状態が一致しません。' }
+    $null = [IO.Directory]::CreateDirectory($directory)
+    try {
+        $hashes = [Collections.Generic.List[string]]::new()
+        $newHashes = [Collections.Generic.List[string]]::new()
+        for ($i=0; $i -lt $script:files.Count; $i++) {
+            $rel=$script:files[$i]
+            $src= if ($i -eq 0) {Join-Path $Project 'target/server.jar'} else {Join-Path $Project $rel}
+            [IO.File]::Copy($src,(Join-Path $directory "new$i"))
+            $stagedHash=(Get-FileHash -LiteralPath (Join-Path $directory "new$i")).Hash
+            if ($stagedHash -cne (Get-FileHash -LiteralPath $src).Hash) { throw "配布元が準備中に変化しました ($rel)。" }
+            $newHashes.Add($stagedHash)
+            $dst=Join-Path $Target $rel
+            if (Test-Path -LiteralPath $dst -PathType Leaf) {
+                $old=Join-Path $directory "old$i"
+                [IO.File]::Copy($dst,$old)
+                $hash=(Get-FileHash -LiteralPath $dst).Hash
+                if ($hash -cne (Get-FileHash -LiteralPath $old).Hash) { throw "バックアップの検証に失敗しました ($rel)。" }
+                $hashes.Add($hash)
+            } else { $hashes.Add('') }
+        }
+        $state = @{wasRunning=[bool]$status; oldHashes=$hashes.ToArray(); newHashes=$newHashes.ToArray()} | ConvertTo-Json -Compress
+        $tmp=Join-Path $directory 'prepared'
+        [IO.File]::WriteAllText($tmp,$state)
+        [IO.File]::Move($tmp,(Join-Path $directory 'plan'))
+        if ($status) { Stop-MinestomSafely $Target }
+        for ($i=0; $i -lt $script:files.Count; $i++) {
+            $dst=Join-Path $Target $script:files[$i]
+            $actual = if (Test-Path -LiteralPath $dst -PathType Leaf) { (Get-FileHash -LiteralPath $dst).Hash } else { '' }
+            if ($actual -cne $hashes[$i]) { throw "配布準備後に変更されたファイルを保持します ($dst)。" }
+            Write-DeploymentFile (Join-Path $directory "new$i") $dst $directory
+        }
+        if ($status -or $StartIfStopped) { Start-MinestomChecked $Target $directory }
+        [IO.File]::WriteAllText((Join-Path $directory 'committed'),'ok')
+    } catch {
+        $failure=$_.Exception.Message
+        try { Restore-DeploymentCore -Target $Target }
+        catch { throw "配布が中断しました ($failure)。退避データを保持しました。復旧できなかった理由: $($_.Exception.Message)" }
+        throw "配布に失敗したため旧版に戻しました ($failure)。"
+    }
+    Clear-Transaction $directory
+    Write-Host 'Dev2 のサーバー JAR、日本語辞書、起動スクリプトを配布しました。'
+}
+
+function Restore-MinestomDeployment([string]$Target) {
+    Assert-ProductionTarget $Target
+    Restore-DeploymentCore -Target $Target
+}
+
+function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$StartIfStopped) {
+    Assert-ProductionTarget $Target
+    $expected = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../05_minestom'))
+    if ([IO.Path]::GetFullPath($Project).TrimEnd('\') -ine $expected) { throw 'このツールと同じ作業ツリーの 05_minestom を指定してください。' }
+    Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped
+}
+
+Export-ModuleMember -Function Build-MinestomProject,Publish-MinestomDeployment,Restore-MinestomDeployment
