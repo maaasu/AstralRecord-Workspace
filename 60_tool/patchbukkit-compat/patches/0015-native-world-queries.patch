@@ -1,0 +1,490 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/NativeWorldQueries.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/NativeWorldQueries.java
+new file mode 100644
+index 0000000..8a116c5
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/NativeWorldQueries.java
+@@ -0,0 +1,261 @@
++package org.patchbukkit.bootstrap;
++
++import static net.bytebuddy.matcher.ElementMatchers.named;
++import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
++
++import net.bytebuddy.ByteBuddy;
++import net.bytebuddy.asm.Advice;
++import net.bytebuddy.dynamic.loading.ClassReloadingStrategy;
++import net.minecraft.core.BlockPos;
++import net.minecraft.nbt.NbtIo;
++import net.minecraft.world.level.block.entity.BlockEntity;
++
++import org.bukkit.Location;
++import org.bukkit.World;
++import org.bukkit.block.Block;
++import org.bukkit.block.BlockState;
++import org.bukkit.craftbukkit.CraftChunk;
++import org.bukkit.craftbukkit.CraftRegionAccessor;
++import org.bukkit.craftbukkit.CraftWorld;
++import org.bukkit.craftbukkit.block.CraftBlockStates;
++import org.bukkit.craftbukkit.block.data.CraftBlockData;
++import org.bukkit.entity.Player;
++import org.bukkit.util.BoundingBox;
++import org.patchbukkit.bridge.BridgeUtils;
++import org.patchbukkit.bridge.NativeFastPathFfi;
++import org.patchbukkit.network.VirtualChannelManager;
++
++import patchbukkit.bridge.NativeBridgeFfi;
++import patchbukkit.common.Vec3;
++import patchbukkit.world.WorldBlockQuery;
++import patchbukkit.world.WorldBounds;
++import patchbukkit.world.WorldChunkQuery;
++
++import java.io.DataInputStream;
++import java.io.IOException;
++import java.io.UncheckedIOException;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.List;
++import java.util.UUID;
++import java.util.function.Predicate;
++
++public final class NativeWorldQueries {
++    private NativeWorldQueries() {}
++
++    static void patch(ByteBuddy byteBuddy) {
++        var strategy = ClassReloadingStrategy.fromInstalledAgent();
++        byteBuddy
++                .redefine(CraftRegionAccessor.class)
++                .visit(
++                        Advice.to(Collisions.class)
++                                .on(
++                                        named("hasCollisionsIn")
++                                                .and(takesArguments(BoundingBox.class))))
++                .make()
++                .load(CraftRegionAccessor.class.getClassLoader(), strategy);
++        byteBuddy
++                .redefine(World.class)
++                .visit(
++                        Advice.to(Players.class)
++                                .on(
++                                        named("getNearbyEntitiesByType")
++                                                .and(
++                                                        takesArguments(
++                                                                Class.class,
++                                                                Location.class,
++                                                                double.class,
++                                                                double.class,
++                                                                double.class,
++                                                                Predicate.class))))
++                .make()
++                .load(World.class.getClassLoader(), strategy);
++        byteBuddy
++                .redefine(CraftChunk.class)
++                .visit(
++                        Advice.to(Tiles.class)
++                                .on(
++                                        named("getTileEntities")
++                                                .and(
++                                                        takesArguments(
++                                                                Predicate.class, boolean.class))))
++                .visit(
++                        Advice.to(AllTiles.class)
++                                .on(named("getTileEntities").and(takesArguments(boolean.class))))
++                .make()
++                .load(CraftChunk.class.getClassLoader(), strategy);
++    }
++
++    private static Vec3 vector(double x, double y, double z) {
++        return Vec3.newBuilder().setX(x).setY(y).setZ(z).build();
++    }
++
++    private static WorldBounds bounds(World world, BoundingBox box) {
++        return WorldBounds.newBuilder()
++                .setWorld(BridgeUtils.convertUuid(world.getUID()))
++                .setMin(vector(box.getMinX(), box.getMinY(), box.getMinZ()))
++                .setMax(vector(box.getMaxX(), box.getMaxY(), box.getMaxZ()))
++                .build();
++    }
++
++    private static WorldChunkQuery chunk(World world, int x, int z) {
++        return WorldChunkQuery.newBuilder()
++                .setWorld(BridgeUtils.convertUuid(world.getUID()))
++                .setX(x)
++                .setZ(z)
++                .build();
++    }
++
++    public static boolean isLoaded(World world, int x, int z) {
++        var result = NativeBridgeFfi.isNativeChunkLoaded(chunk(world, x, z));
++        return result != null && result.getValue();
++    }
++
++    public static Boolean collides(Object accessor, BoundingBox box) {
++        if (!(accessor instanceof CraftWorld world) || !NativeFastPathFfi.isInitialized())
++            return null;
++        var result = NativeBridgeFfi.worldCollisions(bounds(world, box));
++        return result != null && result.getValue();
++    }
++
++    public static Collection<Player> nearby(
++            World world,
++            Class<?> type,
++            Location at,
++            double x,
++            double y,
++            double z,
++            Predicate<? super Player> predicate) {
++        if (type != Player.class
++                || !(world instanceof CraftWorld)
++                || !NativeFastPathFfi.isInitialized()) return null;
++        if (at == null || !world.equals(at.getWorld()))
++            throw new IllegalArgumentException("Location must be in this world");
++        var response = NativeBridgeFfi.nearbyPlayers(bounds(world, BoundingBox.of(at, x, y, z)));
++        List<Player> found = new ArrayList<>();
++        if (response != null) {
++            for (var id : response.getPlayerList()) {
++                UUID uuid = BridgeUtils.convertUuid(id);
++                var registered = VirtualChannelManager.getInstance().getRegisteredPlayer(uuid);
++                Player player =
++                        registered != null
++                                ? registered.getBukkitEntity()
++                                : org.bukkit.Bukkit.getPlayer(uuid);
++                if (player != null && (predicate == null || predicate.test(player)))
++                    found.add(player);
++            }
++        }
++        return found;
++    }
++
++    public static List<BlockState> tiles(
++            CraftChunk receiver, Predicate<? super Block> predicate, boolean snapshot) {
++        if (!NativeFastPathFfi.isInitialized()) return null;
++        if (predicate == null) throw new IllegalArgumentException("blockPredicate cannot be null");
++        CraftWorld world = (CraftWorld) receiver.getWorld();
++        int x = receiver.getX(), z = receiver.getZ();
++        if (!isLoaded(world, x, z) && !world.loadChunk(x, z, true)) return List.of();
++        var positions = NativeBridgeFfi.chunkBlockEntityPositions(chunk(world, x, z));
++        List<BlockState> found = new ArrayList<>();
++        if (positions == null) return found;
++        for (var pos : positions.getPositionsList()) {
++            Block block = world.getBlockAt(pos.getX(), pos.getY(), pos.getZ());
++            if (!predicate.test(block)) continue;
++            var data =
++                    NativeBridgeFfi.readBlockEntityNbt(
++                            WorldBlockQuery.newBuilder()
++                                    .setWorld(BridgeUtils.convertUuid(world.getUID()))
++                                    .setX(pos.getX())
++                                    .setY(pos.getY())
++                                    .setZ(pos.getZ())
++                                    .build());
++            if (data == null || data.getNamedNbt().isEmpty()) continue;
++            BlockPos at = new BlockPos(pos.getX(), pos.getY(), pos.getZ());
++            var state = ((CraftBlockData) block.getBlockData()).getState();
++            try (var in = new DataInputStream(data.getNamedNbt().newInput())) {
++                var tile =
++                        BlockEntity.loadStatic(
++                                at, state, NbtIo.read(in), world.getHandle().registryAccess());
++                if (tile != null) {
++                    tile.setLevel(world.getHandle());
++                    found.add(CraftBlockStates.getBlockState(world, at, state, tile, snapshot));
++                }
++            } catch (IOException ex) {
++                throw new UncheckedIOException(ex);
++            }
++        }
++        return found;
++    }
++
++    public static final class Collisions {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static Boolean enter(
++                @Advice.This Object world, @Advice.Argument(0) BoundingBox box) {
++            return collides(world, box);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter Boolean value, @Advice.Return(readOnly = false) boolean result) {
++            if (value != null) result = value;
++        }
++    }
++
++    public static final class Players {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static Collection<Player> enter(
++                @Advice.This World world,
++                @Advice.Argument(0) Class<?> type,
++                @Advice.Argument(1) Location loc,
++                @Advice.Argument(2) double x,
++                @Advice.Argument(3) double y,
++                @Advice.Argument(4) double z,
++                @Advice.Argument(5) Predicate<? super Player> test) {
++            return nearby(world, type, loc, x, y, z, test);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter Collection<Player> value,
++                @Advice.Return(readOnly = false) Collection<?> result) {
++            if (value != null) result = value;
++        }
++    }
++
++    public static final class Tiles {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static List<BlockState> enter(
++                @Advice.This CraftChunk chunk,
++                @Advice.Argument(0) Predicate<? super Block> test,
++                @Advice.Argument(1) boolean snapshot) {
++            return tiles(chunk, test, snapshot);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter List<BlockState> value,
++                @Advice.Return(readOnly = false) Collection<BlockState> result) {
++            if (value != null) result = value;
++        }
++    }
++
++    public static BlockState[] allTiles(CraftChunk chunk, boolean snapshot) {
++        var result = tiles(chunk, ignored -> true, snapshot);
++        return result == null ? null : result.toArray(BlockState[]::new);
++    }
++
++    public static final class AllTiles {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static BlockState[] enter(
++                @Advice.This CraftChunk chunk, @Advice.Argument(0) boolean snapshot) {
++            return allTiles(chunk, snapshot);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter BlockState[] value,
++                @Advice.Return(readOnly = false) BlockState[] result) {
++            if (value != null) result = value;
++        }
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+index a923705..f4c23b0 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/WorldBridge.java
+@@ -109,6 +109,7 @@ public final class WorldBridge {
+         try {
+             ByteBuddyAgent.install();
+             ByteBuddy byteBuddy = new ByteBuddy();
++            NativeWorldQueries.patch(byteBuddy);
+ 
+             // Intercept Level block queries and updates
+             byteBuddy
+@@ -753,6 +754,7 @@ public final class WorldBridge {
+             @Argument(0) int x,
+             @Argument(1) int z
+         ) {
++            if (world != null && NativeFastPathFfi.isInitialized()) return NativeWorldQueries.isLoaded(world, x, z);
+             if (world == null || world.getHandle() == null) return false;
+             Map<Long, LevelChunk> map = CHUNKS_BY_LEVEL.get(world.getHandle());
+             return map != null && map.containsKey(ChunkPos.pack(x, z));
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+index 6cc3f2b..2467d01 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+@@ -52,6 +52,9 @@ public final class VirtualChannelManager {
+         }
+     }
+ 
++    /** A read-only lookup cannot inject a player or fire a second login. */
++    public net.minecraft.server.level.ServerPlayer getRegisteredPlayer(UUID uuid) { return serverPlayers.get(uuid); }
++
+     public net.minecraft.server.level.ServerPlayer getOrCreateServerPlayer(UUID uuid, String name) {
+         return getOrCreateServerPlayer(uuid, name, -1);
+     }
+diff --git a/proto/patchbukkit/bridge.proto b/proto/patchbukkit/bridge.proto
+index f5fdabd..ee430fa 100644
+--- a/proto/patchbukkit/bridge.proto
++++ b/proto/patchbukkit/bridge.proto
+@@ -107,6 +107,12 @@ service NativeBridge {
+ 
+   rpc GetLocation(patchbukkit.common.UUID) returns (patchbukkit.common.Location);
+ 
++  rpc WorldCollisions(patchbukkit.world.WorldBounds) returns (patchbukkit.world.WorldQueryResult);
++  rpc NearbyPlayers(patchbukkit.world.WorldBounds) returns (patchbukkit.world.NearbyPlayersResponse);
++  rpc IsNativeChunkLoaded(patchbukkit.world.WorldChunkQuery) returns (patchbukkit.world.WorldQueryResult);
++  rpc ChunkBlockEntityPositions(patchbukkit.world.WorldChunkQuery) returns (patchbukkit.world.ChunkBlockEntityPositions);
++  rpc ReadBlockEntityNbt(patchbukkit.world.WorldBlockQuery) returns (patchbukkit.world.BlockEntityNbt);
++
+   rpc GetRegistryData(patchbukkit.registry.GetRegistryDataRequest) returns (patchbukkit.registry.GetRegistryDataResponse);
+ 
+   rpc PlayerEntityPlaySound(patchbukkit.sound.PlayerEntityPlaySoundRequest) returns (google.protobuf.Empty);
+diff --git a/proto/patchbukkit/world.proto b/proto/patchbukkit/world.proto
+index eb9f670..8a609d6 100644
+--- a/proto/patchbukkit/world.proto
++++ b/proto/patchbukkit/world.proto
+@@ -9,6 +9,20 @@ import "patchbukkit/itemstack.proto";
+ option java_multiple_files = true;
+ option java_package = "patchbukkit.world";
+ 
++message WorldBounds {
++  patchbukkit.common.UUID world = 1;
++  patchbukkit.common.Vec3 min = 2;
++  patchbukkit.common.Vec3 max = 3;
++}
++
++message WorldQueryResult { bool value = 1; }
++message NearbyPlayersResponse { repeated patchbukkit.common.UUID player = 1; }
++message WorldChunkQuery { patchbukkit.common.UUID world = 1; int32 x = 2; int32 z = 3; }
++message WorldBlockQuery { patchbukkit.common.UUID world = 1; int32 x = 2; int32 y = 3; int32 z = 4; }
++message BlockEntityPosition { int32 x = 1; int32 y = 2; int32 z = 3; }
++message ChunkBlockEntityPositions { repeated BlockEntityPosition positions = 1; }
++message BlockEntityNbt { bytes named_nbt = 1; }
++
+ message GetBlockDataRequest {
+   patchbukkit.common.UUID world_uuid = 1;
+   int32 x = 2;
+diff --git a/rust/src/java/native_callbacks/mod.rs b/rust/src/java/native_callbacks/mod.rs
+index de011e9..50a6076 100644
+--- a/rust/src/java/native_callbacks/mod.rs
++++ b/rust/src/java/native_callbacks/mod.rs
+@@ -46,6 +46,9 @@ pub use entity::*;
+ mod mob_navigation;
+ pub use mob_navigation::ffi_native_bridge_mob_navigation_impl;
+ 
++mod world_queries;
++pub use world_queries::*;
++
+ pub mod world;
+ pub use world::*;
+ 
+diff --git a/rust/src/java/native_callbacks/world_queries.rs b/rust/src/java/native_callbacks/world_queries.rs
+new file mode 100644
+index 0000000..ad3d452
+--- /dev/null
++++ b/rust/src/java/native_callbacks/world_queries.rs
+@@ -0,0 +1,127 @@
++use std::collections::HashSet;
++use std::sync::Arc;
++
++use super::{CALLBACK_CONTEXT, world_identity};
++use crate::proto::patchbukkit::{
++    common::Uuid,
++    world::{
++        BlockEntityNbt, BlockEntityPosition, ChunkBlockEntityPositions, NearbyPlayersResponse,
++        WorldBlockQuery, WorldBounds, WorldChunkQuery, WorldQueryResult,
++    },
++};
++use pumpkin::world::World;
++use pumpkin_util::math::{
++    boundingbox::BoundingBox, position::BlockPos, vector2::Vector2, vector3::Vector3,
++};
++
++fn world(id: Option<Uuid>) -> Option<Arc<World>> {
++    let id = uuid::Uuid::parse_str(&id?.value).ok()?;
++    world_identity::find(&CALLBACK_CONTEXT.get()?.plugin_context.server, id)
++}
++
++fn bounds(request: WorldBounds) -> Option<(Arc<World>, BoundingBox)> {
++    let world = world(request.world)?;
++    let min = request.min?;
++    let max = request.max?;
++    let numbers = [min.x, min.y, min.z, max.x, max.y, max.z];
++    if !numbers.into_iter().all(f64::is_finite) || min.x > max.x || min.y > max.y || min.z > max.z {
++        return None;
++    }
++    Some((
++        world,
++        BoundingBox {
++            min: Vector3::new(min.x, min.y, min.z),
++            max: Vector3::new(max.x, max.y, max.z),
++        },
++    ))
++}
++
++pub fn ffi_native_bridge_world_collisions_impl(request: WorldBounds) -> Option<WorldQueryResult> {
++    let (world, area) = bounds(request)?;
++    // No moving entity means no border/vehicle exception. Shapes such as fences can extend
++    // beyond their block cell, so include neighbor cells before testing the native shape itself.
++    let min = BlockPos::floored_v(area.min.add_raw(-1.0, -1.0, -1.0));
++    let max = BlockPos::floored_v(area.max.add_raw(1.0, 1.0, 1.0));
++    let block_hit = BlockPos::iterate(min, max).any(|pos| {
++        let state = world.get_block_state(&pos);
++        !state.is_air()
++            && state
++                .get_block_collision_shapes_at(&pos)
++                .any(|shape| shape.at_pos(pos).intersects(&area))
++    });
++    let value = block_hit
++        || world
++            .get_all_at_box(&area)
++            .into_iter()
++            .any(|entity| !entity.is_spectator() && entity.is_collidable(None));
++    Some(WorldQueryResult { value })
++}
++
++pub fn ffi_native_bridge_nearby_players_impl(
++    request: WorldBounds,
++) -> Option<NearbyPlayersResponse> {
++    let (world, area) = bounds(request)?;
++    let player = world
++        .players
++        .load()
++        .iter()
++        .filter(|p| p.living_entity.entity.bounding_box.load().intersects(&area))
++        .map(|p| Uuid {
++            value: p.gameprofile.id.to_string(),
++        })
++        .collect();
++    Some(NearbyPlayersResponse { player })
++}
++
++pub fn ffi_native_bridge_is_native_chunk_loaded_impl(
++    request: WorldChunkQuery,
++) -> Option<WorldQueryResult> {
++    let world = world(request.world)?;
++    Some(WorldQueryResult {
++        value: world
++            .level
++            .is_chunk_loaded(&Vector2::new(request.x, request.z)),
++    })
++}
++
++pub fn ffi_native_bridge_chunk_block_entity_positions_impl(
++    request: WorldChunkQuery,
++) -> Option<ChunkBlockEntityPositions> {
++    let world = world(request.world)?;
++    let chunk = Vector2::new(request.x, request.z);
++    let mut positions = world.level.read_chunk_sync(&chunk, |data| {
++        data.pending_block_entities
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .keys()
++            .copied()
++            .collect::<HashSet<BlockPos>>()
++    })?;
++    if let Some(registered) = world.block_entities.get(&chunk) {
++        positions.extend(registered.keys().copied());
++    }
++    let positions = positions
++        .into_iter()
++        .map(|p| BlockEntityPosition {
++            x: p.0.x,
++            y: p.0.y,
++            z: p.0.z,
++        })
++        .collect();
++    Some(ChunkBlockEntityPositions { positions })
++}
++
++pub fn ffi_native_bridge_read_block_entity_nbt_impl(
++    request: WorldBlockQuery,
++) -> Option<BlockEntityNbt> {
++    let world = world(request.world)?;
++    let pos = BlockPos::new(request.x, request.y, request.z);
++    let nbt = world
++        .level
++        .read_chunk_sync(&pos.chunk_position(), |chunk| {
++            world.get_block_entity_nbt_in_chunk(chunk, &pos)
++        })??;
++    Some(BlockEntityNbt {
++        named_nbt: pumpkin_nbt::Nbt::new(String::new(), nbt).write().to_vec(),
++    })
++}

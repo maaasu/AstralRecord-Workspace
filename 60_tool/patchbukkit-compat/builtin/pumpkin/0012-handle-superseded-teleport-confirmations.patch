@@ -1,0 +1,155 @@
+diff --git a/crates/pumpkin-core/src/entity/player.rs b/crates/pumpkin-core/src/entity/player.rs
+index 637d0f3..2e7dc8c 100644
+--- a/crates/pumpkin-core/src/entity/player.rs
++++ b/crates/pumpkin-core/src/entity/player.rs
+@@ -4821,18 +4821,21 @@ impl Player {
+     }
+ 
+     fn apply_teleport_position(&self, position: Vector3<f64>, yaw: f32, pitch: f32) {
+-        let i = self.teleport_id_count.fetch_add(1, Ordering::Relaxed);
+-        self.chunk_send_epoch.fetch_add(1, Ordering::Relaxed);
+-        let teleport_id = i + 1;
+-        self.living_entity.entity.set_pos(position);
+-        let entity = &self.living_entity.entity;
+-        entity.set_rotation(yaw, pitch);
+-        // Moves are ignored until the client confirms, for both editions
+-        *self
+-            .awaiting_teleport
+-            .lock()
+-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+-            Some((teleport_id.into(), position));
++        // Publish the ID and authoritative position under the same lock used by Java acknowledgements.
++        // Release it before any packet callbacks can run.
++        let teleport_id = {
++            let mut pending = self
++                .awaiting_teleport
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++            let id = self.teleport_id_count.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
++            self.chunk_send_epoch.fetch_add(1, Ordering::Relaxed);
++            let entity = &self.living_entity.entity;
++            entity.set_pos(position);
++            entity.set_rotation(yaw, pitch);
++            *pending = Some((id.into(), position));
++            id
++        };
+         match self.client.as_ref() {
+             ClientPlatform::Java(client) => {
+                 let packet = CPlayerPosition::new(
+diff --git a/crates/pumpkin-core/src/net/java/play/confirm_teleport.rs b/crates/pumpkin-core/src/net/java/play/confirm_teleport.rs
+index 0b9e19f..9c7ee30 100644
+--- a/crates/pumpkin-core/src/net/java/play/confirm_teleport.rs
++++ b/crates/pumpkin-core/src/net/java/play/confirm_teleport.rs
+@@ -1,44 +1,81 @@
+ #[allow(clippy::wildcard_imports)]
+ use super::*;
+ 
+-impl JavaClient {
+-    pub fn handle_confirm_teleport(&self, player: &Player, confirm_teleport: &SConfirmTeleport) {
+-        enum TeleportResult {
+-            Success,
+-            WrongId,
+-            NotTeleporting,
+-        }
++enum Confirmation {
++    Apply(Vector3<f64>),
++    Ignore,
++    NotTeleporting,
++}
++
++fn confirm(
++    pending: &mut Option<(VarInt, Vector3<f64>)>,
++    last_issued: i32,
++    received: VarInt,
++) -> Confirmation {
++    // A client can acknowledge an earlier server packet after the next teleport has been sent.
++    // A non-current ID must neither complete the current request nor modify the player's position.
++    if received.0 != last_issued || pending.as_ref().is_some_and(|(id, _)| id != &received) {
++        return Confirmation::Ignore;
++    }
++    match pending.take() {
++        Some((_, position)) => Confirmation::Apply(position),
++        None => Confirmation::NotTeleporting,
++    }
++}
+ 
+-        let result = {
+-            let mut awaiting_teleport = player
++impl JavaClient {
++    pub fn handle_confirm_teleport(&self, player: &Player, packet: &SConfirmTeleport) {
++        {
++            let mut pending = player
+                 .awaiting_teleport
+                 .lock()
+                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+-            if let Some((id, position)) = awaiting_teleport.as_ref() {
+-                if id == &confirm_teleport.teleport_id {
+-                    // We should set the position now to what we requested in the teleport packet.
+-                    // This may fix issues when the client sends the position while being teleported.
+-                    player.get_entity().set_pos(*position);
+-                    *awaiting_teleport = None;
+-                    TeleportResult::Success
+-                } else {
+-                    TeleportResult::WrongId
++            match confirm(
++                &mut pending,
++                player.teleport_id_count.load(Ordering::Relaxed),
++                packet.teleport_id,
++            ) {
++                Confirmation::Apply(position) => {
++                    player.get_entity().set_pos(position);
++                    return;
+                 }
+-            } else {
+-                TeleportResult::NotTeleporting
++                Confirmation::Ignore => return,
++                Confirmation::NotTeleporting => {}
+             }
+-        };
++        }
++        self.try_kick(&TextComponent::text(
++            "Send Teleport confirm, but we did not teleport",
++        ));
++    }
++}
+ 
+-        match result {
+-            TeleportResult::Success => {}
+-            TeleportResult::WrongId => {
+-                self.try_kick(&TextComponent::text("Wrong teleport id"));
+-            }
+-            TeleportResult::NotTeleporting => {
+-                self.try_kick(&TextComponent::text(
+-                    "Send Teleport confirm, but we did not teleport",
+-                ));
+-            }
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn earlier_confirmations_leave_the_latest_position_pending() {
++        let target = Vector3::new(122.75, 200.0, 5.5);
++        let mut pending = Some((VarInt(4), target));
++        for previous in [2, 3] {
++            assert!(matches!(
++                confirm(&mut pending, 4, VarInt(previous)),
++                Confirmation::Ignore
++            ));
++            assert_eq!(pending, Some((VarInt(4), target)));
+         }
++        assert!(matches!(
++            confirm(&mut pending, 4, VarInt(4)),
++            Confirmation::Apply(position) if position == target
++        ));
++        assert!(pending.is_none());
++        assert!(matches!(
++            confirm(&mut pending, 4, VarInt(3)),
++            Confirmation::Ignore
++        ));
++        assert!(matches!(
++            confirm(&mut pending, 4, VarInt(4)),
++            Confirmation::NotTeleporting
++        ));
+     }
+ }

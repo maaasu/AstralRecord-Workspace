@@ -1,0 +1,83 @@
+diff --git a/crates/pumpkin-core/src/entity/decoration/item_frame.rs b/crates/pumpkin-core/src/entity/decoration/item_frame.rs
+index 73880ad5985bc1f5b9943cbba3b37c607a35ba3a..f051e2f531f6347bbc89c27aabeedaaf3449da32 100644
+--- a/crates/pumpkin-core/src/entity/decoration/item_frame.rs
++++ b/crates/pumpkin-core/src/entity/decoration/item_frame.rs
+@@ -413,12 +413,18 @@ impl EntityBase for ItemFrameEntity {
+         source: Option<&dyn EntityBase>,
+         _cause: Option<&dyn EntityBase>,
+     ) -> bool {
++        let player_source = if let Some(attacker) = source.and_then(|s| s.cast_any().downcast_ref::<Player>()) {
++            let Some(player) = self.entity.world.load().get_player_by_uuid(attacker.gameprofile.id)
++                .filter(|current| std::ptr::eq(current.as_ref(), attacker))
++            else {
++                return true;
++            };
++            Some(player)
++        } else {
++            None
++        };
+         let fixed = self.is_fixed();
+-        let is_creative_player = source.is_some_and(|s| {
+-            s.cast_any()
+-                .downcast_ref::<Player>()
+-                .is_some_and(Player::is_creative)
+-        });
++        let is_creative_player = player_source.as_ref().is_some_and(|p| p.is_creative());
+         let bypasses_invuln =
+             damage_type == DamageType::OUT_OF_WORLD || damage_type == DamageType::GENERIC_KILL;
+ 
+@@ -437,13 +443,7 @@ impl EntityBase for ItemFrameEntity {
+ 
+         if !is_explosion && has_item {
+             use crate::plugin::paper_item::{FrameAction, FrameChange};
+-            if let Some(player) = source.and_then(|s| s.cast_any().downcast_ref::<Player>())
+-                && let Some(player) = self
+-                    .entity
+-                    .world
+-                    .load()
+-                    .get_player_by_uuid(player.gameprofile.id)
+-            {
++            if let Some(player) = player_source {
+                 let old = self.get_item();
+                 let Some(next) = FrameChange::apply(self, &player, FrameAction::Remove, &old)
+                 else {
+diff --git a/crates/pumpkin-core/src/plugin/api/events/paper_item.rs b/crates/pumpkin-core/src/plugin/api/events/paper_item.rs
+index a0623a8aafa67a2d137142f895bf7d604d3a027f..0a57d09e7e749957f7d8652416ea49e584b52efe 100644
+--- a/crates/pumpkin-core/src/plugin/api/events/paper_item.rs
++++ b/crates/pumpkin-core/src/plugin/api/events/paper_item.rs
+@@ -14,6 +14,7 @@ use crate::server::Server;
+ pub struct EquipmentChanged {
+     pub world: Uuid,
+     pub entity: Uuid,
++    pub entity_id: i32,
+     pub changes: Vec<(EquipmentSlot, ItemStack, ItemStack)>,
+ }
+ 
+@@ -83,6 +84,7 @@ impl EquipmentChanged {
+                 &mut Self {
+                     world: world.uuid,
+                     entity: entity.entity_uuid,
++                    entity_id: entity.entity_id,
+                     changes,
+                 },
+             );
+@@ -137,7 +139,9 @@ impl FrameChange {
+             cancelled: false,
+         };
+         server.plugin_manager.fire_blocking(&server, &mut event);
+-        (!event.cancelled).then_some(event.item)
++        let same_player = server.get_player_by_uuid(player.gameprofile.id)
++            .is_some_and(|online| Arc::ptr_eq(&online, player));
++        (!event.cancelled && same_player).then_some(event.item)
+     }
+ }
+ 
+@@ -166,6 +170,7 @@ impl PaperMenuInput {
+             cancelled: false,
+         };
+         server.plugin_manager.fire_blocking(server, &mut event);
+-        event.cancelled
++        event.cancelled || !server.get_player_by_uuid(player.gameprofile.id)
++            .is_some_and(|online| Arc::ptr_eq(&online, player))
+     }
+ }

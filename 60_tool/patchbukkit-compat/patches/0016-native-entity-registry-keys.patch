@@ -1,0 +1,34 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+index d2ae85b87853aebd2d0489a5f5485fc9404ac14d..12b333bd29b70e8cf9be21fa33cd837dda80a528 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+@@ -159,11 +159,11 @@ public final class EntityBridge {
+                     if (entityUuid == null || level.getEntity(entityUuid) != null) continue;
+ 
+                     String typeStr = proto.getEntityType().toLowerCase(Locale.ROOT);
+-                    Identifier key = typeStr.contains(":") ? Identifier.parse(typeStr) : Identifier.fromNamespaceAndPath("minecraft", typeStr);
+-                    net.minecraft.world.entity.EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.getValue(key);
+-                    if (entityType == null) {
+-                        entityType = net.minecraft.world.entity.EntityTypes.PIG;
+-                    }
++                    Identifier key = Identifier.tryParse(typeStr);
++                    if (key == null) continue;
++                    var holder = BuiltInRegistries.ENTITY_TYPE.get(key);
++                    if (holder.isEmpty()) continue;
++                    var entityType = holder.get().value();
+                     Entity entity = entityType.create(level, EntitySpawnReason.LOAD);
+                     if (entity != null) {
+                         if (proto.getEntityId() != 0) {
+diff --git a/rust/src/java/native_callbacks/world.rs b/rust/src/java/native_callbacks/world.rs
+index b00ba1718b0d512262921bc025ac84faa31522cb..afded84b2c323f45278dc88b859a710a1845034d 100644
+--- a/rust/src/java/native_callbacks/world.rs
++++ b/rust/src/java/native_callbacks/world.rs
+@@ -458,7 +458,7 @@ pub fn ffi_native_bridge_get_world_entities_impl(
+             uuid: Some(ProtoUuid {
+                 value: base.entity_uuid.to_string(),
+             }),
+-            entity_type: format!("{:?}", base.entity_type),
++            entity_type: base.entity_type.resource_name.to_string(),
+             x: pos.x,
+             y: pos.y,
+             z: pos.z,

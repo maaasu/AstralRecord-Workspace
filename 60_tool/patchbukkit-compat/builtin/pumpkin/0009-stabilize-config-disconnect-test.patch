@@ -1,0 +1,33 @@
+diff --git a/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs b/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs
+index 191283d569281b743c2d291ec4e33cab1feb2105..08deb4f4bb2e86d52c8f5102d43771dfd4144f9c 100644
+--- a/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs
++++ b/crates/pumpkin-protocol/src/java/client/config/config_disconnect.rs
+@@ -30,6 +30,7 @@ impl ClientPacket for CConfigDisconnect<'_> {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::ser::NetworkReadSliceExt;
+     #[test]
+     fn encodes_the_java_translation_fallback_in_the_configuration_disconnect() {
+         let text: TextComponent = serde_json::from_str(r#"{"translate":"sample.required","fallback":"リソースパックを有効にしてください","color":"red"}"#).unwrap();
+@@ -37,10 +38,16 @@ mod tests {
+         CConfigDisconnect::new(&text).write_packet_data(&mut bytes, &JavaMinecraftVersion::V_26_3).unwrap();
+         let mut play = Vec::new();
+         crate::java::client::play::CPlayDisconnect::new(&text).write_packet_data(&mut play, &JavaMinecraftVersion::V_26_3).unwrap();
+-        assert_eq!(bytes, play);
+-        assert_eq!(bytes[0], 10); // Network NBT compound.
+-        for field in ["sample.required", "fallback", "リソースパックを有効にしてください", "red"] {
+-            assert!(bytes.windows(field.len()).any(|w| w == field.as_bytes()));
++        for mut packet in [bytes.as_slice(), play.as_slice()] {
++            let reason = packet
++                .get_compound_nbt_borrowed(&JavaMinecraftVersion::V_26_3)
++                .expect("valid Java network NBT")
++                .expect("disconnect reason must be a compound");
++            assert_eq!(reason.child_tags.len(), 3);
++            assert_eq!(reason.get_string("translate"), Some("sample.required"));
++            assert_eq!(reason.get_string("fallback"), Some("リソースパックを有効にしてください"));
++            assert_eq!(reason.get_string("color"), Some("red"));
++            assert!(packet.is_empty(), "trailing bytes after disconnect reason");
+         }
+     }
+ }

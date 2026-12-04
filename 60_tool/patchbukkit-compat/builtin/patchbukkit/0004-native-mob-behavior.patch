@@ -1,0 +1,268 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/MobNavigationBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/MobNavigationBridge.java
+index 4fa6f13..de73611 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/MobNavigationBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/MobNavigationBridge.java
+@@ -40,6 +40,32 @@ public final class MobNavigationBridge {
+     public static void patch(ByteBuddy byteBuddy) {
+         try {
+             var strategy = ClassReloadingStrategy.fromInstalledAgent();
++            var craftMob = org.bukkit.craftbukkit.entity.CraftMob.class;
++            byteBuddy
++                    .redefine(craftMob)
++                    .visit(
++                            Advice.to(LocationLook.class)
++                                    .on(named("lookAt").and(takesArguments(Location.class))))
++                    .visit(
++                            Advice.to(EntityLook.class)
++                                    .on(
++                                            named("lookAt")
++                                                    .and(
++                                                            takesArguments(
++                                                                    org.bukkit.entity.Entity
++                                                                            .class))))
++                    .make()
++                    .load(craftMob.getClassLoader(), strategy);
++            var armadillo = org.bukkit.craftbukkit.entity.CraftArmadillo.class;
++            byteBuddy
++                    .redefine(armadillo)
++                    .visit(Advice.to(RollUp.class).on(named("rollUp").and(takesArguments(0))))
++                    .visit(Advice.to(RollOut.class).on(named("rollOut").and(takesArguments(0))))
++                    .visit(
++                            Advice.to(ReadArmadilloState.class)
++                                    .on(named("getState").and(takesArguments(0))))
++                    .make()
++                    .load(armadillo.getClassLoader(), strategy);
+             byteBuddy
+                     .redefine(Pathfinder.class)
+                     .visit(
+@@ -193,6 +219,99 @@ public final class MobNavigationBridge {
+         configure(mob, action, enabled);
+     }
+ 
++    public static void pointLookControl(Mob mob, Location target) {
++        NativeBridgeFfi.mobNavigation(
++                request(mob, MobNavigationAction.LOOK_CONTROL_LOCATION)
++                        .setDestination(
++                                Vec3.newBuilder()
++                                        .setX(target.getX())
++                                        .setY(target.getY())
++                                        .setZ(target.getZ()))
++                        .build());
++    }
++
++    public static void pointLookControl(Mob mob, org.bukkit.entity.Entity target) {
++        NativeBridgeFfi.mobNavigation(
++                request(mob, MobNavigationAction.LOOK_CONTROL_ENTITY)
++                        .setTargetEntity(BridgeUtils.convertUuid(target.getUniqueId()))
++                        .build());
++    }
++
++    public static void setBodyYaw(Mob mob, float yaw) {
++        NativeBridgeFfi.mobNavigation(
++                request(mob, MobNavigationAction.SET_BODY_YAW).setBodyYaw(yaw).build());
++    }
++
++    public static final class LocationLook {
++        @Advice.OnMethodExit
++        public static void exit(@Advice.This Mob mob, @Advice.Argument(0) Location target) {
++            pointLookControl(mob, target);
++        }
++    }
++
++    public static final class EntityLook {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This Mob mob, @Advice.Argument(0) org.bukkit.entity.Entity target) {
++            pointLookControl(mob, target);
++        }
++    }
++
++    public static final class BodyYaw {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This org.bukkit.entity.LivingEntity entity, @Advice.Argument(0) float yaw) {
++            if (entity instanceof Mob mob) setBodyYaw(mob, yaw);
++        }
++    }
++
++    public static final class ReadBodyYaw {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This org.bukkit.entity.LivingEntity entity,
++                @Advice.Return(readOnly = false) float yaw) {
++            if (entity instanceof Mob mob) {
++                var response = perform(mob, MobNavigationAction.GET_BODY_YAW, false);
++                if (response != null) yaw = response.getBodyYaw();
++            }
++        }
++    }
++
++    public static final class RollUp {
++        @Advice.OnMethodExit
++        public static void exit(@Advice.This Mob mob) {
++            perform(mob, MobNavigationAction.ARMADILLO_ROLL_UP, true);
++        }
++    }
++
++    public static final class RollOut {
++        @Advice.OnMethodExit
++        public static void exit(@Advice.This Mob mob) {
++            perform(mob, MobNavigationAction.ARMADILLO_ROLL_OUT, true);
++        }
++    }
++
++    public static final class ReadArmadilloState {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This Mob mob,
++                @Advice.Return(readOnly = false) org.bukkit.entity.Armadillo.State state) {
++            var response = perform(mob, MobNavigationAction.ARMADILLO_STATE, false);
++            if (response != null) state = armadilloState(response.getArmadilloState());
++        }
++    }
++
++    public static org.bukkit.entity.Armadillo.State armadilloState(int state) {
++        return switch (state) {
++            case 0 -> org.bukkit.entity.Armadillo.State.IDLE;
++            case 1 -> org.bukkit.entity.Armadillo.State.ROLLING;
++            case 2 -> org.bukkit.entity.Armadillo.State.SCARED;
++            case 3 -> org.bukkit.entity.Armadillo.State.UNROLLING;
++            default ->
++                    throw new IllegalArgumentException("Unknown native armadillo state " + state);
++        };
++    }
++
+     public static final class ClearGoals {
+         @Advice.OnMethodExit
+         public static void exit(@Advice.Argument(0) Mob mob) {
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+index 5b41294..1d21f7f 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+@@ -124,6 +124,10 @@ public final class PlayerBridge {
+             try {
+                 byteBuddy
+                     .redefine(CraftLivingEntity.class)
++                    .visit(Advice.to(MobNavigationBridge.BodyYaw.class).on(
++                        ElementMatchers.named("setBodyYaw").and(ElementMatchers.takesArguments(float.class))))
++                    .visit(Advice.to(MobNavigationBridge.ReadBodyYaw.class).on(
++                        ElementMatchers.named("getBodyYaw").and(ElementMatchers.takesArguments(0))))
+                     .visit(Advice.to(MobNavigationBridge.SetAI.class).on(
+                         ElementMatchers.named("setAI").and(ElementMatchers.takesArguments(boolean.class))))
+                     .visit(Advice.to(MobNavigationBridge.HasAI.class).on(
+diff --git a/proto/patchbukkit/entity.proto b/proto/patchbukkit/entity.proto
+index 50c3964..2d2b1b4 100644
+--- a/proto/patchbukkit/entity.proto
++++ b/proto/patchbukkit/entity.proto
+@@ -19,6 +19,13 @@ enum MobNavigationAction {
+   HAS_AI = 8;
+   LOOK_AT_EYES = 9;
+   LOOK_AT_FEET = 10;
++  LOOK_CONTROL_LOCATION = 11;
++  LOOK_CONTROL_ENTITY = 12;
++  SET_BODY_YAW = 13;
++  GET_BODY_YAW = 14;
++  ARMADILLO_ROLL_UP = 15;
++  ARMADILLO_ROLL_OUT = 16;
++  ARMADILLO_STATE = 17;
+ }
+ 
+ message MobNavigationRequest {
+@@ -28,10 +35,14 @@ message MobNavigationRequest {
+   patchbukkit.common.Vec3 destination = 4;
+   double speed = 5;
+   bool enabled = 6;
++  patchbukkit.common.UUID target_entity = 7;
++  float body_yaw = 8;
+ }
+ 
+ message MobNavigationResponse {
+   bool value = 1;
++  float body_yaw = 2;
++  int32 armadillo_state = 3;
+ }
+ 
+ message EntityHealthResponse {
+diff --git a/rust/src/java/native_callbacks/mob_navigation.rs b/rust/src/java/native_callbacks/mob_navigation.rs
+index cd54bd7..87f5234 100644
+--- a/rust/src/java/native_callbacks/mob_navigation.rs
++++ b/rust/src/java/native_callbacks/mob_navigation.rs
+@@ -17,8 +17,70 @@ pub fn ffi_native_bridge_mob_navigation_impl(
+     let mob = entity.get_mob()?;
+     let action = MobNavigationAction::try_from(request.action).ok()?;
+     let native = mob.get_mob_entity();
+-    let state = |value| Some(MobNavigationResponse { value });
++    let state = |value| {
++        Some(MobNavigationResponse {
++            value,
++            ..Default::default()
++        })
++    };
+     match action {
++        MobNavigationAction::LookControlLocation => {
++            let target = request.destination?;
++            if !target.x.is_finite() || !target.y.is_finite() || !target.z.is_finite() {
++                return state(false);
++            }
++            native
++                .look_control
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner)
++                .look_at(mob, target.x, target.y, target.z);
++            return state(true);
++        }
++        MobNavigationAction::LookControlEntity => {
++            let target_id = Uuid::parse_str(&request.target_entity?.value).ok()?;
++            let target = world
++                .get_player_by_uuid(target_id)
++                .map(|p| p as std::sync::Arc<dyn pumpkin::entity::EntityBase>)
++                .or_else(|| world.get_entity_by_uuid(target_id))?;
++            native
++                .look_control
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner)
++                .look_at_entity(mob, &target);
++            return state(true);
++        }
++        MobNavigationAction::SetBodyYaw => {
++            if !request.body_yaw.is_finite() {
++                return state(false);
++            }
++            entity.get_entity().body_yaw.store(request.body_yaw);
++            return state(true);
++        }
++        MobNavigationAction::GetBodyYaw => {
++            return Some(MobNavigationResponse {
++                value: true,
++                body_yaw: entity.get_entity().body_yaw.load(),
++                ..Default::default()
++            });
++        }
++        MobNavigationAction::ArmadilloRollUp
++        | MobNavigationAction::ArmadilloRollOut
++        | MobNavigationAction::ArmadilloState => {
++            let armadillo = (entity.as_ref() as &dyn std::any::Any)
++                .downcast_ref::<pumpkin::entity::passive::armadillo::ArmadilloEntity>(
++            )?;
++            if action == MobNavigationAction::ArmadilloRollUp {
++                armadillo.request_paper_roll_up();
++            }
++            if action == MobNavigationAction::ArmadilloRollOut {
++                armadillo.request_paper_roll_out();
++            }
++            return Some(MobNavigationResponse {
++                value: true,
++                armadillo_state: armadillo.get_state().id(),
++                ..Default::default()
++            });
++        }
+         MobNavigationAction::ClearGoals => {
+             // Stopping a running goal can acquire the navigator. Do not hold its lock here.
+             native.clear_ai_goals(mob);
+@@ -84,5 +146,5 @@ pub fn ffi_native_bridge_mob_navigation_impl(
+         }
+         _ => unreachable!(), // Non-navigation actions returned before the lock.
+     };
+-    Some(MobNavigationResponse { value })
++    state(value)
+ }

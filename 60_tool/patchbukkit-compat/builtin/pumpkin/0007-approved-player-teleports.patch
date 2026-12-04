@@ -1,0 +1,210 @@
+diff --git a/crates/pumpkin-core/src/entity/player.rs b/crates/pumpkin-core/src/entity/player.rs
+index 752c0bd..fdeb89b 100644
+--- a/crates/pumpkin-core/src/entity/player.rs
++++ b/crates/pumpkin-core/src/entity/player.rs
+@@ -4589,14 +4589,28 @@ impl Player {
+         yaw: Option<f32>,
+         pitch: Option<f32>,
+     ) {
++        self.teleport_world_with_origin(new_world, position, yaw, pitch, None).await;
++    }
++
++    /// The origin identifies a plugin which has already dispatched this particular request.
++    /// Other plugins receive the normal, cancellable native event.
++    pub async fn teleport_world_with_origin(
++        self: &Arc<Self>,
++        new_world: Arc<World>,
++        position: Vector3<f64>,
++        yaw: Option<f32>,
++        pitch: Option<f32>,
++        origin_plugin: Option<&'static str>,
++    ) -> bool {
+         let current_world = self.living_entity.entity.world.load_full();
+         let yaw = yaw.unwrap_or(new_world.level_info.load().spawn_yaw);
+         let pitch = pitch.unwrap_or(new_world.level_info.load().spawn_pitch);
+ 
+         let Some(server) = new_world.server.upgrade() else {
+-            return;
++            return false;
+         };
+ 
++        let mut applied = false;
+         send_cancellable! {{
+             server;
+             PlayerChangeWorldEvent {
+@@ -4616,9 +4630,23 @@ impl Player {
+                 let pitch = event.pitch;
+                 let new_world = event.new_world;
+ 
++                // For this bridge operation, allow all native listeners to reject before detaching from the old world.
++                let position = if origin_plugin.is_some() {
++                    if self.client.closed() || new_world.level.cancel_token.is_cancelled()
++                        || !server.worlds.load().iter().any(|w| Arc::ptr_eq(w, &new_world)) {
++                        return false;
++                    }
++                    let Some(accepted) = self.authorize_teleport(position, origin_plugin) else {
++                        return false;
++                    };
++                    accepted
++                } else {
++                    position
++                };
++
+                 self.set_client_loaded(false);
+                 let Some(player) = current_world.remove_player(self, false).await else {
+-                    return;
++                    return false;
+                 };
+                new_world.players.rcu(|current_list| {
+                     let mut new_list = (**current_list).clone();
+@@ -4711,7 +4739,14 @@ impl Player {
+                 new_world.send_world_info(&player);
+                 new_world.send_center_chunk(&player).await;
+ 
+-                player.request_teleport(position, yaw, pitch);
++                if origin_plugin.is_some() {
++                    if !player.client.closed() && !new_world.level.cancel_token.is_cancelled() {
++                        player.apply_teleport_position(position, yaw, pitch);
++                        applied = true;
++                    }
++                } else {
++                    applied = player.request_teleport_with_origin(position, yaw, pitch, None);
++                }
+ 
+                 let mut changed_world_event = crate::plugin::api::events::player::player_changed_world::PlayerChangedWorldEvent {
+                     player: player.clone(),
+@@ -4722,31 +4757,60 @@ impl Player {
+                 server.plugin_manager.fire(&server, &mut changed_world_event).await;
+             }
+         }}
++        applied
+     }
+ 
+     /// `yaw` and `pitch` are in degrees.
+     /// Rarly used, for example when waking up the player from a bed or their first time spawn. Otherwise, the `teleport` method should be used.
+     /// The player should respond with the `SConfirmTeleport` packet.
+     pub fn request_teleport(&self, position: Vector3<f64>, yaw: f32, pitch: f32) {
+-        // This is the ultra special magic code used to create the teleport id
+-        // This returns the old value
+-        // This operation wraps around on overflow.
+-        let Some(server) = self.world().server.upgrade() else {
+-            return;
++        self.request_teleport_with_origin(position, yaw, pitch, None);
++    }
++
++    pub fn request_teleport_with_origin(
++        &self,
++        position: Vector3<f64>,
++        yaw: f32,
++        pitch: f32,
++        origin_plugin: Option<&'static str>,
++    ) -> bool {
++        let Some(position) = self.authorize_teleport(position, origin_plugin) else {
++            return false;
+         };
++        self.apply_teleport_position(position, yaw, pitch);
++        true
++    }
++
++    fn authorize_teleport(
++        &self,
++        position: Vector3<f64>,
++        origin_plugin: Option<&'static str>,
++    ) -> Option<Vector3<f64>> {
++        let server = self.world().server.upgrade()?;
+         if let Some(player_arc) = self.world().get_player_by_uuid(self.gameprofile.id) {
+             let mut event = PlayerTeleportEvent {
+                 player: player_arc,
+                 from: self.living_entity.entity.pos.load(),
+                 to: position,
++                origin_plugin,
+                 cancelled: false,
+             };
+             server.plugin_manager.fire_blocking(&server, &mut event);
+             if event.cancelled {
+-                return;
++                return None;
++            }
++            if origin_plugin.is_some() {
++                let to = event.to;
++                let valid = !self.client.closed() && to.x.is_finite() && to.y.is_finite() && to.z.is_finite();
++                return valid.then_some(to);
+             }
++        } else if origin_plugin.is_some() {
++            return None;
+         }
++        Some(position)
++    }
+ 
++    fn apply_teleport_position(&self, position: Vector3<f64>, yaw: f32, pitch: f32) {
+         let i = self.teleport_id_count.fetch_add(1, Ordering::Relaxed);
+         self.chunk_send_epoch.fetch_add(1, Ordering::Relaxed);
+         let teleport_id = i + 1;
+diff --git a/crates/pumpkin-core/src/plugin/api/events/player/player_teleport.rs b/crates/pumpkin-core/src/plugin/api/events/player/player_teleport.rs
+index 3fc7ee4..95258d8 100644
+--- a/crates/pumpkin-core/src/plugin/api/events/player/player_teleport.rs
++++ b/crates/pumpkin-core/src/plugin/api/events/player/player_teleport.rs
+@@ -22,6 +22,9 @@ pub struct PlayerTeleportEvent {
+ 
+     /// The position to which the player teleported.
+     pub to: Vector3<f64>,
++
++    /// Plugin which approved this request before calling the engine, if any.
++    pub origin_plugin: Option<&'static str>,
+ }
+ 
+ impl PlayerTeleportEvent {
+@@ -39,6 +42,7 @@ impl PlayerTeleportEvent {
+             player,
+             from,
+             to,
++            origin_plugin: None,
+             cancelled: false,
+         }
+     }
+diff --git a/crates/pumpkin-wasm-host-v0_1/src/events/player.rs b/crates/pumpkin-wasm-host-v0_1/src/events/player.rs
+index f6470ad..df101d3 100644
+--- a/crates/pumpkin-wasm-host-v0_1/src/events/player.rs
++++ b/crates/pumpkin-wasm-host-v0_1/src/events/player.rs
+@@ -435,11 +435,18 @@ impl ToFromWasmEvent for PlayerTeleportEvent {
+                 player: consume_player(state, &data.player),
+                 from: from_wasm_position(data.from_position),
+                 to: from_wasm_position(data.to_position),
++                origin_plugin: None,
+                 cancelled: data.cancelled,
+             },
+             _ => panic!("unexpected event type"),
+         }
+     }
++
++    fn apply_wasm_event(&mut self, event: Event, state: &mut PluginHostState) {
++        let mut changed = Self::from_wasm_event(event, state);
++        changed.origin_plugin = self.origin_plugin;
++        *self = changed;
++    }
+ }
+ 
+ impl ToFromWasmEvent for PlayerChangeWorldEvent {
+diff --git a/crates/pumpkin-wasm-host-v0_2/src/events/player.rs b/crates/pumpkin-wasm-host-v0_2/src/events/player.rs
+index f6470ad..df101d3 100644
+--- a/crates/pumpkin-wasm-host-v0_2/src/events/player.rs
++++ b/crates/pumpkin-wasm-host-v0_2/src/events/player.rs
+@@ -435,11 +435,18 @@ impl ToFromWasmEvent for PlayerTeleportEvent {
+                 player: consume_player(state, &data.player),
+                 from: from_wasm_position(data.from_position),
+                 to: from_wasm_position(data.to_position),
++                origin_plugin: None,
+                 cancelled: data.cancelled,
+             },
+             _ => panic!("unexpected event type"),
+         }
+     }
++
++    fn apply_wasm_event(&mut self, event: Event, state: &mut PluginHostState) {
++        let mut changed = Self::from_wasm_event(event, state);
++        changed.origin_plugin = self.origin_plugin;
++        *self = changed;
++    }
+ }
+ 
+ impl ToFromWasmEvent for PlayerChangeWorldEvent {

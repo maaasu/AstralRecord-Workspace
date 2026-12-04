@@ -1,0 +1,565 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+index d2ae85b..778cea6 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/EntityBridge.java
+@@ -71,6 +71,8 @@ public final class EntityBridge {
+             ByteBuddyAgent.install();
+             ByteBuddy byteBuddy = new ByteBuddy();
+ 
++            MobNavigationBridge.patch(byteBuddy);
++
+             // 1. Intercept EntityLookup.getEntityStatus
+             byteBuddy
+                 .redefine(EntityLookup.class)
+@@ -108,6 +110,9 @@ public final class EntityBridge {
+                     .visit(Advice.to(OnSetPoseAdvice.class).on(
+                         ElementMatchers.named("setPose").and(ElementMatchers.takesArguments(Pose.class, boolean.class))
+                     ))
++                    .visit(Advice.to(MobNavigationBridge.Look.class).on(
++                        ElementMatchers.named("lookAt").and(ElementMatchers.takesArguments(
++                            double.class, double.class, double.class, io.papermc.paper.entity.LookAnchor.class))))
+                     .visit(Advice.to(OnGetEntityIdAdvice.class).on(
+                         ElementMatchers.named("getEntityId").and(ElementMatchers.takesNoArguments())
+                     ))
+@@ -213,8 +218,11 @@ public final class EntityBridge {
+                         reqBuilder.setExperience(expOrb.getValue());
+                     }
+                     SpawnWorldEntityResponse resp = NativeBridgeFfi.spawnWorldEntity(reqBuilder.build());
+-                    if (resp != null && resp.getEntityId() != 0 && resp.getEntityId() != entity.getId()) {
+-                        entity.setId(resp.getEntityId());
++                    if (resp != null && resp.getEntityId() != 0) {
++                        if (resp.getEntityId() != entity.getId()) entity.setId(resp.getEntityId());
++                        if (entity.getBukkitEntity() instanceof org.bukkit.entity.Mob mob) {
++                            MobNavigationBridge.onNativeSpawn(mob);
++                        }
+                     }
+                 } catch (Throwable ignored) {}
+             }
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/MobNavigationBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/MobNavigationBridge.java
+new file mode 100644
+index 0000000..4fa6f13
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/MobNavigationBridge.java
+@@ -0,0 +1,235 @@
++package org.patchbukkit.bootstrap;
++
++import static net.bytebuddy.matcher.ElementMatchers.named;
++import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
++
++import com.destroystokyo.paper.entity.PaperPathfinder;
++import com.destroystokyo.paper.entity.Pathfinder;
++import com.destroystokyo.paper.entity.ai.PaperMobGoals;
++
++import io.papermc.paper.entity.LookAnchor;
++
++import net.bytebuddy.ByteBuddy;
++import net.bytebuddy.asm.Advice;
++import net.bytebuddy.dynamic.loading.ClassReloadingStrategy;
++
++import org.bukkit.Location;
++import org.bukkit.entity.Mob;
++import org.patchbukkit.bridge.BridgeUtils;
++
++import patchbukkit.bridge.NativeBridgeFfi;
++import patchbukkit.common.Vec3;
++import patchbukkit.entity.MobNavigationAction;
++import patchbukkit.entity.MobNavigationRequest;
++import patchbukkit.entity.MobNavigationResponse;
++
++import java.util.EnumMap;
++import java.util.Map;
++import java.util.WeakHashMap;
++import java.util.logging.Level;
++import java.util.logging.Logger;
++
++public final class MobNavigationBridge {
++    // World.spawn runs its consumer before the native entity exists. Keep only its initial
++    // settings.
++    private static final Map<Mob, EnumMap<MobNavigationAction, Boolean>> BEFORE_SPAWN =
++            new WeakHashMap<>();
++
++    private MobNavigationBridge() {}
++
++    public static void patch(ByteBuddy byteBuddy) {
++        try {
++            var strategy = ClassReloadingStrategy.fromInstalledAgent();
++            byteBuddy
++                    .redefine(Pathfinder.class)
++                    .visit(
++                            Advice.to(Move.class)
++                                    .on(
++                                            named("moveTo")
++                                                    .and(
++                                                            takesArguments(
++                                                                    Location.class, double.class))))
++                    .make()
++                    .load(Pathfinder.class.getClassLoader(), strategy);
++            byteBuddy
++                    .redefine(PaperPathfinder.class)
++                    .visit(Advice.to(HasPath.class).on(named("hasPath").and(takesArguments(0))))
++                    .visit(
++                            Advice.to(Stop.class)
++                                    .on(named("stopPathfinding").and(takesArguments(0))))
++                    .visit(
++                            Advice.to(ConfigurePath.class)
++                                    .on(
++                                            named("setCanFloat")
++                                                    .or(named("setCanOpenDoors"))
++                                                    .or(named("setCanPassDoors"))
++                                                    .and(takesArguments(boolean.class))))
++                    .make()
++                    .load(PaperPathfinder.class.getClassLoader(), strategy);
++            byteBuddy
++                    .redefine(PaperMobGoals.class)
++                    .visit(
++                            Advice.to(ClearGoals.class)
++                                    .on(named("removeAllGoals").and(takesArguments(Mob.class))))
++                    .make()
++                    .load(PaperMobGoals.class.getClassLoader(), strategy);
++        } catch (Exception ex) {
++            Logger.getLogger("PatchBukkit")
++                    .log(Level.WARNING, "Could not install native mob navigation", ex);
++        }
++    }
++
++    private static MobNavigationRequest.Builder request(Mob mob, MobNavigationAction action) {
++        return MobNavigationRequest.newBuilder()
++                .setAction(action)
++                .setWorld(BridgeUtils.convertUuid(mob.getWorld().getUID()))
++                .setMob(BridgeUtils.convertUuid(mob.getUniqueId()));
++    }
++
++    public static Boolean move(Pathfinder finder, Location target, double speed) {
++        if (!(finder instanceof PaperPathfinder) || target == null) return null;
++        Mob mob = finder.getEntity();
++        if (!mob.getWorld().equals(target.getWorld())) return false;
++        var response =
++                NativeBridgeFfi.mobNavigation(
++                        request(mob, MobNavigationAction.MOVE_TO)
++                                .setDestination(
++                                        Vec3.newBuilder()
++                                                .setX(target.getX())
++                                                .setY(target.getY())
++                                                .setZ(target.getZ()))
++                                .setSpeed(speed)
++                                .build());
++        return response != null ? response.getValue() : null;
++    }
++
++    public static MobNavigationResponse perform(
++            Mob mob, MobNavigationAction action, boolean enabled) {
++        return NativeBridgeFfi.mobNavigation(request(mob, action).setEnabled(enabled).build());
++    }
++
++    public static void look(Mob mob, double x, double y, double z, LookAnchor anchor) {
++        var action =
++                anchor == LookAnchor.EYES
++                        ? MobNavigationAction.LOOK_AT_EYES
++                        : MobNavigationAction.LOOK_AT_FEET;
++        NativeBridgeFfi.mobNavigation(
++                request(mob, action)
++                        .setDestination(Vec3.newBuilder().setX(x).setY(y).setZ(z))
++                        .build());
++    }
++
++    public static void configure(Mob mob, MobNavigationAction action, boolean enabled) {
++        if (perform(mob, action, enabled) != null) return;
++        if (!mob.isValid()) {
++            synchronized (BEFORE_SPAWN) {
++                BEFORE_SPAWN
++                        .computeIfAbsent(mob, ignored -> new EnumMap<>(MobNavigationAction.class))
++                        .put(action, enabled);
++            }
++        }
++    }
++
++    public static void onNativeSpawn(Mob mob) {
++        EnumMap<MobNavigationAction, Boolean> settings;
++        synchronized (BEFORE_SPAWN) {
++            settings = BEFORE_SPAWN.remove(mob);
++        }
++        if (settings != null) settings.forEach((action, enabled) -> perform(mob, action, enabled));
++    }
++
++    public static final class Move {
++        @Advice.OnMethodEnter(skipOn = Advice.OnNonDefaultValue.class)
++        public static Boolean enter(
++                @Advice.This Pathfinder finder,
++                @Advice.Argument(0) Location target,
++                @Advice.Argument(1) double speed) {
++            return move(finder, target, speed);
++        }
++
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.Enter Boolean nativeResult,
++                @Advice.Return(readOnly = false) boolean result) {
++            if (nativeResult != null) result = nativeResult;
++        }
++    }
++
++    public static final class HasPath {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This Pathfinder finder, @Advice.Return(readOnly = false) boolean result) {
++            var response = perform(finder.getEntity(), MobNavigationAction.HAS_PATH, false);
++            if (response != null) result = response.getValue();
++        }
++    }
++
++    public static final class Stop {
++        @Advice.OnMethodExit
++        public static void exit(@Advice.This Pathfinder finder) {
++            perform(finder.getEntity(), MobNavigationAction.STOP_PATH, false);
++        }
++    }
++
++    public static final class ConfigurePath {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This Pathfinder finder,
++                @Advice.Argument(0) boolean enabled,
++                @Advice.Origin("#m") String method) {
++            // Keep the switch out of Byte Buddy's inlined advice.
++            setPathOption(finder.getEntity(), method, enabled);
++        }
++    }
++
++    public static void setPathOption(Mob mob, String method, boolean enabled) {
++        MobNavigationAction action =
++                switch (method) {
++                    case "setCanFloat" -> MobNavigationAction.SET_CAN_FLOAT;
++                    case "setCanOpenDoors" -> MobNavigationAction.SET_CAN_OPEN_DOORS;
++                    case "setCanPassDoors" -> MobNavigationAction.SET_CAN_PASS_DOORS;
++                    default -> throw new IllegalArgumentException(method);
++                };
++        configure(mob, action, enabled);
++    }
++
++    public static final class ClearGoals {
++        @Advice.OnMethodExit
++        public static void exit(@Advice.Argument(0) Mob mob) {
++            configure(mob, MobNavigationAction.CLEAR_GOALS, true);
++        }
++    }
++
++    public static final class SetAI {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This org.bukkit.entity.LivingEntity entity,
++                @Advice.Argument(0) boolean enabled) {
++            if (entity instanceof Mob mob) configure(mob, MobNavigationAction.SET_AI, enabled);
++        }
++    }
++
++    public static final class HasAI {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This org.bukkit.entity.LivingEntity entity,
++                @Advice.Return(readOnly = false) boolean result) {
++            if (entity instanceof Mob mob) {
++                var response = perform(mob, MobNavigationAction.HAS_AI, false);
++                if (response != null) result = response.getValue();
++            }
++        }
++    }
++
++    public static final class Look {
++        @Advice.OnMethodExit
++        public static void exit(
++                @Advice.This org.bukkit.entity.Entity entity,
++                @Advice.Argument(0) double x,
++                @Advice.Argument(1) double y,
++                @Advice.Argument(2) double z,
++                @Advice.Argument(3) LookAnchor anchor) {
++            if (entity instanceof Mob mob) look(mob, x, y, z, anchor);
++        }
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+index d188392..5b41294 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+@@ -124,6 +124,10 @@ public final class PlayerBridge {
+             try {
+                 byteBuddy
+                     .redefine(CraftLivingEntity.class)
++                    .visit(Advice.to(MobNavigationBridge.SetAI.class).on(
++                        ElementMatchers.named("setAI").and(ElementMatchers.takesArguments(boolean.class))))
++                    .visit(Advice.to(MobNavigationBridge.HasAI.class).on(
++                        ElementMatchers.named("hasAI").and(ElementMatchers.takesArguments(0))))
+                     .visit(Advice.to(OnGetHealthAdvice.class).on(ElementMatchers.named("getHealth").and(ElementMatchers.takesNoArguments())))
+                     .visit(Advice.to(OnSetHealthAdvice.class).on(ElementMatchers.named("setHealth").and(ElementMatchers.takesArguments(double.class))))
+                     .visit(Advice.to(OnDamageAdvice.class).on(ElementMatchers.named("damage").and(ElementMatchers.takesArgument(0, double.class))))
+diff --git a/proto/patchbukkit/bridge.proto b/proto/patchbukkit/bridge.proto
+index 29865ab..f5fdabd 100644
+--- a/proto/patchbukkit/bridge.proto
++++ b/proto/patchbukkit/bridge.proto
+@@ -103,6 +103,8 @@ service NativeBridge {
+ 
+   rpc SendMessage(patchbukkit.message.SendMessageRequest) returns (google.protobuf.Empty);
+ 
++  rpc MobNavigation(patchbukkit.entity.MobNavigationRequest) returns (patchbukkit.entity.MobNavigationResponse);
++
+   rpc GetLocation(patchbukkit.common.UUID) returns (patchbukkit.common.Location);
+ 
+   rpc GetRegistryData(patchbukkit.registry.GetRegistryDataRequest) returns (patchbukkit.registry.GetRegistryDataResponse);
+diff --git a/proto/patchbukkit/entity.proto b/proto/patchbukkit/entity.proto
+index c2b78ef..50c3964 100644
+--- a/proto/patchbukkit/entity.proto
++++ b/proto/patchbukkit/entity.proto
+@@ -7,6 +7,33 @@ import "patchbukkit/common/types.proto";
+ option java_multiple_files = true;
+ option java_package = "patchbukkit.entity";
+ 
++enum MobNavigationAction {
++  HAS_PATH = 0;
++  MOVE_TO = 1;
++  STOP_PATH = 2;
++  CLEAR_GOALS = 3;
++  SET_CAN_FLOAT = 4;
++  SET_CAN_OPEN_DOORS = 5;
++  SET_CAN_PASS_DOORS = 6;
++  SET_AI = 7;
++  HAS_AI = 8;
++  LOOK_AT_EYES = 9;
++  LOOK_AT_FEET = 10;
++}
++
++message MobNavigationRequest {
++  patchbukkit.common.UUID world = 1;
++  patchbukkit.common.UUID mob = 2;
++  MobNavigationAction action = 3;
++  patchbukkit.common.Vec3 destination = 4;
++  double speed = 5;
++  bool enabled = 6;
++}
++
++message MobNavigationResponse {
++  bool value = 1;
++}
++
+ message EntityHealthResponse {
+   double health = 1;
+   double max_health = 2;
+diff --git a/rust/src/java/native_callbacks/mob_navigation.rs b/rust/src/java/native_callbacks/mob_navigation.rs
+new file mode 100644
+index 0000000..cd54bd7
+--- /dev/null
++++ b/rust/src/java/native_callbacks/mob_navigation.rs
+@@ -0,0 +1,88 @@
++use pumpkin_util::math::vector3::Vector3;
++use uuid::Uuid;
++
++use super::{CALLBACK_CONTEXT, world_identity};
++use crate::proto::patchbukkit::entity::{
++    MobNavigationAction, MobNavigationRequest, MobNavigationResponse,
++};
++
++pub fn ffi_native_bridge_mob_navigation_impl(
++    request: MobNavigationRequest,
++) -> Option<MobNavigationResponse> {
++    let ctx = CALLBACK_CONTEXT.get()?;
++    let world_id = Uuid::parse_str(&request.world?.value).ok()?;
++    let entity_id = Uuid::parse_str(&request.mob?.value).ok()?;
++    let world = world_identity::find(&ctx.plugin_context.server, world_id)?;
++    let entity = world.get_entity_by_uuid(entity_id)?;
++    let mob = entity.get_mob()?;
++    let action = MobNavigationAction::try_from(request.action).ok()?;
++    let native = mob.get_mob_entity();
++    let state = |value| Some(MobNavigationResponse { value });
++    match action {
++        MobNavigationAction::ClearGoals => {
++            // Stopping a running goal can acquire the navigator. Do not hold its lock here.
++            native.clear_ai_goals(mob);
++            return state(true);
++        }
++        MobNavigationAction::SetAi => {
++            native.set_no_ai(!request.enabled);
++            return state(true);
++        }
++        MobNavigationAction::HasAi => return state(!native.is_no_ai()),
++        MobNavigationAction::LookAtEyes | MobNavigationAction::LookAtFeet => {
++            let p = request.destination?;
++            if !p.x.is_finite() || !p.y.is_finite() || !p.z.is_finite() {
++                return state(false);
++            }
++            let base = entity.get_entity();
++            let anchor = if action == MobNavigationAction::LookAtEyes {
++                base.get_eye_height()
++            } else {
++                0.0
++            };
++            base.look_at(Vector3::new(p.x, p.y - anchor, p.z));
++            base.head_yaw.store(base.yaw.load());
++            return state(true);
++        }
++        _ => {}
++    }
++    let steered = native.steered();
++    let mut navigator = steered.navigator();
++    let value = match action {
++        MobNavigationAction::MoveTo => {
++            let target = request.destination?;
++            if target.x.is_finite()
++                && target.y.is_finite()
++                && target.z.is_finite()
++                && request.speed.is_finite()
++            {
++                let living = &steered.mob_entity().living_entity;
++                let path =
++                    navigator.create_path(living, Vector3::new(target.x, target.y, target.z), 0);
++                // Paper keeps the old route when its search fails.
++                path.is_some() && navigator.move_to_path(path, request.speed, living)
++            } else {
++                false
++            }
++        }
++        MobNavigationAction::HasPath => !navigator.is_done(),
++        MobNavigationAction::StopPath => {
++            navigator.stop();
++            true
++        }
++        MobNavigationAction::SetCanFloat => {
++            navigator.set_can_float(request.enabled);
++            true
++        }
++        MobNavigationAction::SetCanOpenDoors => {
++            navigator.set_can_open_doors(request.enabled);
++            true
++        }
++        MobNavigationAction::SetCanPassDoors => {
++            navigator.set_can_pass_doors(request.enabled);
++            true
++        }
++        _ => unreachable!(), // Non-navigation actions returned before the lock.
++    };
++    Some(MobNavigationResponse { value })
++}
+diff --git a/rust/src/java/native_callbacks/mod.rs b/rust/src/java/native_callbacks/mod.rs
+index 57e66e7..de011e9 100644
+--- a/rust/src/java/native_callbacks/mod.rs
++++ b/rust/src/java/native_callbacks/mod.rs
+@@ -43,6 +43,9 @@ pub use config::*;
+ pub mod entity;
+ pub use entity::*;
+ 
++mod mob_navigation;
++pub use mob_navigation::ffi_native_bridge_mob_navigation_impl;
++
+ pub mod world;
+ pub use world::*;
+ 
+diff --git a/tests/world-identity/README.md b/tests/world-identity/README.md
+index 6d6ec9e..dc0790c 100644
+--- a/tests/world-identity/README.md
++++ b/tests/world-identity/README.md
+@@ -11,3 +11,5 @@ Pumpkin 0.2.2+26.3-26.60、PatchBukkit 0.2.2 の修正済み DLL と、Paper 26.
+ 
+ 通常クライアントで転送も調べる場合、追加で `-Dqa.world.client=true` を設定する。`WORLD_CLIENT_WAITING` を待ち、隔離した26.3クライアント `ArchitectQA` からまず `/worldqatransfer cancel left` を実行し、`WORLD_CLIENT_CANCEL true` を確認する。続いて `/worldqatransfer go left` を実行する。転送パケットの座標 (2.5,251.0,2.5) と `/worldqatransfer check left` の結果を確認する。続いて `go right` で (3.5,251.0,2.5) へ移動し、`check right` でネイティブ側のUUIDと座標が一致することを確認する。
+ クライアントの終了時は `WORLD_CLIENT_COMPLETE` と切断ログを確認し、その後でコンソールから `stop` を実行する。
++
++移動AIも検証する場合は、`go left` の転送完了後に `/worldqatransfer mob left` を実行する。プローブは試験用ワールドに足場と牛を生成し、スポーン前のNoAI設定、移動指示、停止後の距離、視線の回転をPumpkinの対象UUIDで照合する。`WORLD_NATIVE_MOB_PASS` が出たら通常の転送検証を続ける。
+diff --git a/tests/world-identity/WorldIdentityProbe.java b/tests/world-identity/WorldIdentityProbe.java
+index 52ebf67..bdb1046 100644
+--- a/tests/world-identity/WorldIdentityProbe.java
++++ b/tests/world-identity/WorldIdentityProbe.java
+@@ -1,3 +1,10 @@
++import io.papermc.paper.entity.LookAnchor;
++import org.bukkit.Location;
++import org.bukkit.entity.Cow;
++import org.bukkit.entity.Mob;
++import patchbukkit.bridge.NativeBridgeFfi;
++import patchbukkit.entity.MobNavigationAction;
++import patchbukkit.entity.MobNavigationRequest;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.ByteBuffer;
+@@ -45,6 +52,11 @@ public final class WorldIdentityProbe extends JavaPlugin implements org.bukkit.e
+         if (!which.equals("left") && !which.equals("right")) return false;
+         World destination = Bukkit.getWorld(which.equals("left") ? LEFT : RIGHT);
+         double x = which.equals("left") ? 2.5 : 3.5;
++        if (args[0].equals("mob")) {
++            if (destination == null || !destination.equals(player.getWorld())) return false;
++            verifyMobNavigation(destination);
++            return true;
++        }
+         if (args[0].equals("cancel")) {
+             var id=patchbukkit.common.UUID.newBuilder().setValue(player.getUniqueId().toString()).build();
+             var original=patchbukkit.bridge.NativeBridgeFfi.getLocation(id);
+@@ -80,6 +92,75 @@ public final class WorldIdentityProbe extends JavaPlugin implements org.bukkit.e
+         return false;
+     }
+ 
++    private static patchbukkit.common.Location nativeLocation(Mob mob) {
++        var id = patchbukkit.common.UUID.newBuilder().setValue(mob.getUniqueId().toString()).build();
++        var location = NativeBridgeFfi.getLocation(id);
++        require(location != null && location.hasPosition()
++            && location.getWorld().getUuid().getValue().equals(mob.getWorld().getUID().toString()),
++            "native mob not found in selected world");
++        return location;
++    }
++
++    private static boolean nativeAi(Mob mob) {
++        var request = MobNavigationRequest.newBuilder()
++            .setAction(MobNavigationAction.HAS_AI)
++            .setWorld(patchbukkit.common.UUID.newBuilder().setValue(mob.getWorld().getUID().toString()))
++            .setMob(patchbukkit.common.UUID.newBuilder().setValue(mob.getUniqueId().toString()));
++        var result = NativeBridgeFfi.mobNavigation(request.build());
++        require(result != null, "native AI owner missing");
++        return result.getValue();
++    }
++
++    private void verifyMobNavigation(World world) {
++        for (int x = 0; x < 17; x++) {
++            for (int z = 4; z <= 6; z++) {
++                world.getBlockAt(x, 250, z).setType(Material.STONE, false);
++                for (int y = 251; y <= 253; y++) world.getBlockAt(x, y, z).setType(Material.AIR, false);
++            }
++        }
++        var start = new Location(world, 1.5, 251, 5.5);
++        var target = new Location(world, 14.5, 251, 5.5);
++        var mob = world.spawn(start, Cow.class, cow -> {
++            Bukkit.getMobGoals().removeAllGoals(cow);
++            cow.setAI(false);
++            cow.getPathfinder().setCanFloat(true);
++        });
++        Bukkit.getScheduler().runTaskLater(this, () -> {
++            require(!mob.hasAI() && !nativeAi(mob), "pre-spawn NoAI was lost");
++            mob.setAI(true);
++            require(mob.hasAI() && nativeAi(mob), "native AI was not restored");
++        }, 5);
++        // The previously frozen mob needs normal ground physics before it can start a ground path.
++        Bukkit.getScheduler().runTaskLater(this, () -> startMobRoute(mob, start, target), 15);
++    }
++
++    private void startMobRoute(Mob mob, Location start, Location target) {
++        require(mob.isOnGround(), "fixture mob did not touch its stone floor");
++        require(mob.getPathfinder().moveTo(target, 1) && mob.getPathfinder().hasPath(),
++            "native route did not start");
++        Bukkit.getScheduler().runTaskLater(this, () -> {
++            var moved = nativeLocation(mob).getPosition();
++            require(moved.getX() > start.getX() + 0.75 && Math.abs(moved.getZ() - start.getZ()) < 0.75,
++                "native entity did not follow its route");
++            mob.getPathfinder().stopPathfinding();
++            Bukkit.getScheduler().runTaskLater(this, () -> verifyStopped(mob, moved.getX()), 25);
++        }, 15);
++    }
++
++    private void verifyStopped(Mob mob, double lastX) {
++        var stopped = nativeLocation(mob);
++        var point = stopped.getPosition();
++        require(!mob.getPathfinder().hasPath() && Math.abs(point.getX() - lastX) < 1.3,
++            "native mob kept moving after its path was stopped");
++        double yaw = Math.toRadians(stopped.getYaw() + 90);
++        mob.lookAt(point.getX() - 8 * Math.sin(yaw), point.getY() + mob.getEyeHeight(),
++            point.getZ() + 8 * Math.cos(yaw), LookAnchor.EYES);
++        double turn = Math.IEEEremainder(nativeLocation(mob).getYaw() - stopped.getYaw(), 360);
++        require(Math.abs(turn - 90) < 1, "native look direction was not updated");
++        mob.remove();
++        getLogger().info("WORLD_NATIVE_MOB_PASS");
++    }
++
+     private static UUID savedId(String logicalName) throws Exception {
+         byte[] uid = Files.readAllBytes(Path.of("world", logicalName, "uid.dat"));
+         require(uid.length == 16, "fixture uid.dat must be 16 bytes");

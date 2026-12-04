@@ -1,0 +1,591 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ActiveItemBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ActiveItemBridge.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9957f2eebf2d93a5051d763a62aa1089338edac8
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ActiveItemBridge.java
+@@ -0,0 +1,46 @@
++package org.patchbukkit.bootstrap;
++
++import net.bytebuddy.asm.Advice;
++import org.bukkit.craftbukkit.entity.CraftLivingEntity;
++import org.bukkit.craftbukkit.entity.CraftPlayer;
++import org.bukkit.inventory.EquipmentSlot;
++import org.patchbukkit.bridge.NativeFastPathFfi;
++import patchbukkit.bridge.NativeBridgeFfi;
++import patchbukkit.itemstack.ActiveHandResponse;
++import patchbukkit.itemstack.ActivePlayerRequest;
++
++/** The native entity id binds the operation to this incarnation of the online player. */
++public final class ActiveItemBridge {
++    private ActiveItemBridge() {}
++
++    public static ActivePlayerRequest request(CraftLivingEntity entity) {
++        if (!NativeFastPathFfi.isInitialized() || !(entity instanceof CraftPlayer player) || !player.getHandle().valid) return null;
++        return ActivePlayerRequest.newBuilder().setUuid(player.getUniqueId().toString())
++            .setEntityId(player.getHandle().getId()).build();
++    }
++
++    public static ActiveHandResponse state(CraftLivingEntity entity) {
++        var request = request(entity);
++        return request == null ? null : NativeBridgeFfi.getPlayerActiveHand(request);
++    }
++
++    public static final class Has {
++        @Advice.OnMethodExit public static void exit(@Advice.This CraftLivingEntity entity, @Advice.Return(readOnly=false) boolean value) {
++            var state = ActiveItemBridge.state(entity);
++            if (state != null) value = state.getHand() == ActiveHandResponse.Hand.MAIN || state.getHand() == ActiveHandResponse.Hand.OFF;
++        }
++    }
++    public static final class Hand {
++        @Advice.OnMethodExit public static void exit(@Advice.This CraftLivingEntity entity, @Advice.Return(readOnly=false) EquipmentSlot value) {
++            var state = ActiveItemBridge.state(entity);
++            if (state != null) value = state.getHand() == ActiveHandResponse.Hand.OFF || state.getHand() == ActiveHandResponse.Hand.IDLE_OFF
++                ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
++        }
++    }
++    public static final class Clear {
++        @Advice.OnMethodExit public static void exit(@Advice.This CraftLivingEntity entity) {
++            var request = ActiveItemBridge.request(entity);
++            if (request != null) NativeBridgeFfi.clearPlayerActiveItem(request);
++        }
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+index d1883925703f49e2af3c34f17a7ae63f2ab321d9..d6b69114df188ae1750a56f917028749b58ca639 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+@@ -131,6 +131,9 @@ public final class PlayerBridge {
+                         ElementMatchers.named("isSwimming").and(ElementMatchers.takesNoArguments())
+                             .or(ElementMatchers.named("isGliding").and(ElementMatchers.takesNoArguments()))
+                     ))
++                    .visit(Advice.to(ActiveItemBridge.Has.class).on(ElementMatchers.named("hasActiveItem")))
++                    .visit(Advice.to(ActiveItemBridge.Hand.class).on(ElementMatchers.named("getActiveItemHand")))
++                    .visit(Advice.to(ActiveItemBridge.Clear.class).on(ElementMatchers.named("clearActiveItem")))
+                     .make()
+                     .load(CraftLivingEntity.class.getClassLoader(), ClassReloadingStrategy.fromInstalledAgent());
+             } catch (Throwable t) {
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperDialogBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperDialogBridge.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..0fdb900c75cb3f723dfc5452873e40a9526adbc9
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperDialogBridge.java
+@@ -0,0 +1,39 @@
++package org.patchbukkit.events;
++
++import java.io.DataInputStream;
++import java.io.IOException;
++import java.util.Optional;
++import java.util.UUID;
++import net.minecraft.nbt.NbtAccounter;
++import net.minecraft.nbt.NbtIo;
++import net.minecraft.nbt.Tag;
++import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
++import net.minecraft.resources.Identifier;
++import org.patchbukkit.bootstrap.HeadlessPaperServer;
++import patchbukkit.events.DialogClickActionEvent;
++
++final class PaperDialogBridge {
++    private PaperDialogBridge() {}
++
++    static void accept(DialogClickActionEvent event) {
++        if (!event.hasPlayerUuid() || !HeadlessPaperServer.isBooted()) return;
++        var player = HeadlessPaperServer.get().getPlayerList().getPlayer(
++            UUID.fromString(event.getPlayerUuid().getValue()));
++        var id = Identifier.tryParse(event.getId());
++        if (player == null || player.connection == null || id == null) return;
++
++        Optional<Tag> payload = Optional.empty();
++        if (!event.getPayload().isEmpty()) {
++            if (event.getPayload().size() > 65_536) return;
++            try (var input = new DataInputStream(event.getPayload().newInput())) {
++                // Match the vanilla ServerboundCustomClickActionPacket quota and depth.
++                payload = Optional.of(NbtIo.readAnyTag(input, new NbtAccounter(32_768, 16)));
++                if (input.read() != -1) return;
++            } catch (IOException | RuntimeException invalidInput) {
++                return;
++            }
++        }
++        // Paper dispatches PlayerCustomClickEvent and performs its usual callback checks.
++        player.connection.handleCustomClickAction(new ServerboundCustomClickActionPacket(id, payload));
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperItemBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperItemBridge.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..326658a1abf47933b13707d22dac7fe5ba185071
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperItemBridge.java
+@@ -0,0 +1,123 @@
++package org.patchbukkit.events;
++
++import java.util.EnumMap;
++import java.util.UUID;
++import io.netty.buffer.Unpooled;
++import io.papermc.paper.event.entity.EntityEquipmentChangedEvent;
++import io.papermc.paper.event.player.PlayerItemFrameChangeEvent;
++import net.minecraft.core.Direction;
++import net.minecraft.network.RegistryFriendlyByteBuf;
++import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
++import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
++import net.minecraft.server.level.ServerPlayer;
++import org.bukkit.Bukkit;
++import org.bukkit.craftbukkit.CraftWorld;
++import org.bukkit.craftbukkit.inventory.CraftItemStack;
++import org.bukkit.entity.Entity;
++import org.bukkit.entity.ItemFrame;
++import org.bukkit.entity.LivingEntity;
++import org.bukkit.inventory.EquipmentSlot;
++import org.bukkit.inventory.ItemStack;
++import org.patchbukkit.bootstrap.EntityBridge;
++import org.patchbukkit.bootstrap.HeadlessPaperServer;
++import org.patchbukkit.bootstrap.InventoryBridge;
++import patchbukkit.events.Event;
++import patchbukkit.events.FireEventResponse;
++import patchbukkit.events.PaperItemEvent;
++
++final class PaperItemBridge {
++    private PaperItemBridge() {}
++
++    static FireEventResponse accept(Event event) {
++        if (!HeadlessPaperServer.isBooted()) return FireEventResponse.getDefaultInstance();
++        var input = event.getPaperItem();
++        return switch (input.getValueCase()) {
++            case MENU -> FireEventResponse.newBuilder().setCancelled(menu(input.getMenu())).build();
++            case EQUIPMENT -> {
++                equipment(input.getEquipment());
++                yield FireEventResponse.getDefaultInstance();
++            }
++            case FRAME -> frame(event, input.getFrame());
++            default -> FireEventResponse.getDefaultInstance();
++        };
++    }
++
++    private static ServerPlayer online(String uuid) {
++        return HeadlessPaperServer.get().getPlayerList().getPlayer(UUID.fromString(uuid));
++    }
++
++    private static Entity entity(String world, String uuid) {
++        var id = UUID.fromString(uuid);
++        var player = HeadlessPaperServer.get().getPlayerList().getPlayer(id);
++        if (player != null) return player.getBukkitEntity();
++        if (!(Bukkit.getWorld(UUID.fromString(world)) instanceof CraftWorld target)) return null;
++        var level = target.getHandle();
++        var nms = level.getEntity(id);
++        if (nms == null) {
++            EntityBridge.syncEntitiesFromPumpkin(level, target.getUID());
++            nms = level.getEntity(id);
++        }
++        return nms == null ? null : nms.getBukkitEntity();
++    }
++
++    private record Change(ItemStack oldItem, ItemStack newItem) implements EntityEquipmentChangedEvent.EquipmentChange {}
++
++    private static ItemStack stack(patchbukkit.itemstack.ItemStack item) {
++        return CraftItemStack.asBukkitCopy(InventoryBridge.protoToNms(item));
++    }
++
++    private static void equipment(PaperItemEvent.Equipment input) {
++        if (!(entity(input.getWorld(), input.getEntity()) instanceof LivingEntity living)) return;
++        var changes = new EnumMap<EquipmentSlot,EntityEquipmentChangedEvent.EquipmentChange>(EquipmentSlot.class);
++        for (var entry : input.getChangesList()) {
++            EquipmentSlot slot = switch (entry.getSlot()) {
++                case 0 -> EquipmentSlot.HAND; case 1 -> EquipmentSlot.OFF_HAND;
++                case 2 -> EquipmentSlot.FEET; case 3 -> EquipmentSlot.LEGS;
++                case 4 -> EquipmentSlot.CHEST; case 5 -> EquipmentSlot.HEAD;
++                case 6 -> EquipmentSlot.BODY; case 7 -> EquipmentSlot.SADDLE;
++                default -> null;
++            };
++            if (slot != null) changes.put(slot, new Change(stack(entry.getOldItem()), stack(entry.getNewItem())));
++        }
++        if (!changes.isEmpty()) new EntityEquipmentChangedEvent(living, changes).callEvent();
++    }
++
++    private static FireEventResponse frame(Event wire, PaperItemEvent.Frame input) {
++        var player = online(input.getPlayer());
++        if (player == null || !(entity(input.getWorld(), input.getEntity()) instanceof ItemFrame frame))
++            return FireEventResponse.newBuilder().setCancelled(true).build();
++        var handle = (net.minecraft.world.entity.decoration.ItemFrame)
++            ((org.bukkit.craftbukkit.entity.CraftEntity)frame).getHandle();
++        handle.setDirection(Direction.from3DDataValue(input.getFacing()));
++        handle.setItem(InventoryBridge.protoToNms(input.getOldItem()), false, false);
++        handle.setRotation(input.getRotation());
++        var action = PlayerItemFrameChangeEvent.ItemFrameChangeAction.valueOf(input.getAction().name());
++        var event = new PlayerItemFrameChangeEvent(player.getBukkitEntity(), frame, stack(input.getItem()), action);
++        if (!event.callEvent()) return FireEventResponse.newBuilder().setCancelled(true).build();
++        var changed = InventoryBridge.nmsToProto(CraftItemStack.asNMSCopy(event.getItemStack()));
++        var result = wire.toBuilder();
++        result.getPaperItemBuilder().getFrameBuilder().setItem(changed);
++        return FireEventResponse.newBuilder().setData(result).build();
++    }
++
++    private static boolean menu(PaperItemEvent.Menu input) {
++        var player = online(input.getPlayer());
++        if (player == null || !player.valid || player.connection == null || player.containerMenu == player.inventoryMenu) return false;
++        var bytes = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(input.getPayload().asReadOnlyByteBuffer()), player.registryAccess());
++        try {
++            if (input.getClose()) {
++                var packet = ServerboundContainerClosePacket.STREAM_CODEC.decode(bytes);
++                if (packet.getContainerId() != player.containerMenu.containerId || bytes.isReadable()) return false;
++                player.connection.handleContainerClose(packet);
++            } else {
++                var packet = ServerboundContainerClickPacket.STREAM_CODEC.decode(bytes);
++                if (packet.containerId() != player.containerMenu.containerId || bytes.isReadable()) return false;
++                InventoryBridge.syncFromPumpkin(player.getBukkitEntity());
++                player.connection.handleContainerClick(packet);
++            }
++            return true;
++        } finally {
++            bytes.release();
++        }
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+index 97b4104299dff202d2eac696cda85c97d5120594..a156ca1ed43e289379e5e7dd13dbf49c42d7a549 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+@@ -46,6 +46,11 @@ public class PatchBukkitEventFactory {
+         Boolean prevThreadState = org.patchbukkit.bootstrap.HeadlessPaperServer.enterPrimaryThread();
+         try {
+             if (wire.hasPaperGameplay()) return PaperGameplayBridge.fire(wire.getPaperGameplay());
++            if (wire.hasPaperItem()) return PaperItemBridge.accept(wire).toByteArray();
++            if (wire.hasDialogClickAction()) {
++                PaperDialogBridge.accept(wire.getDialogClickAction());
++                return FireEventResponse.getDefaultInstance().toByteArray();
++            }
+             org.bukkit.event.Event event = createEvent(wire);
+             if (event == null) {
+                 return FireEventResponse.newBuilder().setCancelled(false).build().toByteArray();
+@@ -889,7 +894,7 @@ public class PatchBukkitEventFactory {
+                 yield createGenericBukkitEvent("org.bukkit.event.block.VaultDisplayItemEvent", ev);
+             }
+             case DIALOG_CLEAR -> null;
+-            case DIALOG_CLICK_ACTION -> null;
++            case DIALOG_CLICK_ACTION, PAPER_ITEM -> null;
+             case DIALOG_SHOW -> null;
+             case ASYNC_PLAYER_CHAT -> {
+                 var ev = event.getAsyncPlayerChat();
+diff --git a/proto/patchbukkit/bridge.proto b/proto/patchbukkit/bridge.proto
+index 29865ab0850695ca24c7eda6d87968e45fc767ba..8fbdfa1158aebfef9366dd11bd6e057b71df692e 100644
+--- a/proto/patchbukkit/bridge.proto
++++ b/proto/patchbukkit/bridge.proto
+@@ -90,6 +90,8 @@ service NativeBridge {
+   rpc SetPlayerSelectedSlot(patchbukkit.itemstack.SetPlayerSelectedSlotRequest) returns (google.protobuf.Empty);
+   rpc SetPlayerEquipment(patchbukkit.itemstack.SetPlayerEquipmentRequest) returns (google.protobuf.Empty);
+   rpc ClearPlayerInventory(patchbukkit.common.UUID) returns (google.protobuf.Empty);
++  rpc GetPlayerActiveHand(patchbukkit.itemstack.ActivePlayerRequest) returns (patchbukkit.itemstack.ActiveHandResponse);
++  rpc ClearPlayerActiveItem(patchbukkit.itemstack.ActivePlayerRequest) returns (google.protobuf.Empty);
+ 
+   rpc GetBlockData(patchbukkit.world.GetBlockDataRequest) returns (patchbukkit.world.GetBlockDataResponse);
+   rpc SetBlockData(patchbukkit.world.SetBlockDataRequest) returns (google.protobuf.Empty);
+diff --git a/proto/patchbukkit/events/event.proto b/proto/patchbukkit/events/event.proto
+index c26e63b921807d5ee8f56f0575262b24ab27cd59..e843136aae3db364223dcca9ef40d5bc62c291eb 100644
+--- a/proto/patchbukkit/events/event.proto
++++ b/proto/patchbukkit/events/event.proto
+@@ -7,6 +7,7 @@ import "patchbukkit/events/dialog_events.proto";
+ import "patchbukkit/events/enchantment_events.proto";
+ import "patchbukkit/events/entity_events.proto";
+ import "patchbukkit/events/hanging_events.proto";
++import "patchbukkit/events/paper_item.proto";
+ import "patchbukkit/events/inventory_events.proto";
+ import "patchbukkit/events/player_events.proto";
+ import "patchbukkit/events/paper_gameplay.proto";
+@@ -21,6 +22,7 @@ option java_package = "patchbukkit.events";
+ message Event {
+   oneof data {
+     AsyncStructureGenerateEvent async_structure_generate = 1;
++    PaperItemEvent paper_item = 281;
+     AsyncStructureSpawnEvent async_structure_spawn = 2;
+     ChunkLoad chunk_load = 3;
+     ChunkPopulateEvent chunk_populate = 4;
+diff --git a/proto/patchbukkit/events/paper_item.proto b/proto/patchbukkit/events/paper_item.proto
+new file mode 100644
+index 0000000000000000000000000000000000000000..a46dc6c67b37671d2024bd0bc5250ad7f59a3968
+--- /dev/null
++++ b/proto/patchbukkit/events/paper_item.proto
+@@ -0,0 +1,36 @@
++syntax = "proto3";
++package patchbukkit.events;
++
++import "patchbukkit/itemstack.proto";
++option java_multiple_files = true;
++option java_package = "patchbukkit.events";
++
++message PaperItemEvent {
++  message EquipmentChange {
++    uint32 slot = 1;
++    patchbukkit.itemstack.ItemStack old_item = 2;
++    patchbukkit.itemstack.ItemStack new_item = 3;
++  }
++  message Equipment {
++    string world = 1;
++    string entity = 2;
++    repeated EquipmentChange changes = 3;
++  }
++  message Frame {
++    enum Action { PLACE = 0; ROTATE = 1; REMOVE = 2; }
++    string world = 1;
++    string entity = 2;
++    string player = 3;
++    Action action = 4;
++    patchbukkit.itemstack.ItemStack old_item = 5;
++    patchbukkit.itemstack.ItemStack item = 6;
++    uint32 rotation = 7;
++    int32 facing = 8;
++  }
++  message Menu {
++    string player = 1;
++    bool close = 2;
++    bytes payload = 3;
++  }
++  oneof value { Equipment equipment = 1; Frame frame = 2; Menu menu = 3; }
++}
+diff --git a/proto/patchbukkit/itemstack.proto b/proto/patchbukkit/itemstack.proto
+index 651bb98df410024d1bf94e277e7e83e042c1c8dc..361e44f74e0ed71e29fdf137981bb23249793861 100644
+--- a/proto/patchbukkit/itemstack.proto
++++ b/proto/patchbukkit/itemstack.proto
+@@ -51,3 +51,11 @@ message SetPlayerEquipmentRequest {
+   ItemStack item = 3;
+ }
+ 
++message ActivePlayerRequest {
++  string uuid = 1;
++  int32 entity_id = 2;
++}
++message ActiveHandResponse {
++  enum Hand { IDLE = 0; MAIN = 1; OFF = 2; IDLE_OFF = 3; }
++  Hand hand = 1;
++}
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index d847e2eed35a832fcbe145f774b81caa4fba3438..a47bfa2de2d41e1376e96ede92482878b4255f25 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -4453,7 +4453,7 @@ impl<E: PatchBukkitEvent> PatchBukkitEventHandler<E> {
+             &payload.event.data,
+             Some(Data::ServerTickStart(_) | Data::ServerTickEnd(_))
+         );
+-        let synchronous_gameplay = matches!(payload.event.data, Some(Data::PaperGameplay(_)));
++        let synchronous_gameplay = matches!(&payload.event.data, Some(Data::PaperGameplay(_) | Data::DialogClickAction(_) | Data::PaperItem(_)));
+         if (heartbeat && !is_jvm_worker_thread())
+             || (synchronous_gameplay && !can_dispatch_command_reentrantly())
+         {
+diff --git a/rust/src/events/mod.rs b/rust/src/events/mod.rs
+index c4f2596c82dd7b7bfb3dcb1a3a21a9029f93f639..961b5ca5b7076ee02408705b835e11cfb07fff0c 100644
+--- a/rust/src/events/mod.rs
++++ b/rust/src/events/mod.rs
+@@ -1,2 +1,3 @@
+ pub mod handler;
++mod paper_item;
+ pub(crate) mod paper_gameplay;
+diff --git a/rust/src/events/paper_item.rs b/rust/src/events/paper_item.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..943784643d14584d16ac0f1365e36d9d25cafa83
+--- /dev/null
++++ b/rust/src/events/paper_item.rs
+@@ -0,0 +1,98 @@
++use crate::events::handler::{EventContext, JvmEventPayload, PatchBukkitEvent};
++use crate::java::native_callbacks::itemstack::{proto_item_to_pumpkin, pumpkin_item_to_proto};
++use crate::java::native_callbacks::world_identity::bukkit_id;
++use crate::proto::patchbukkit::events::{
++    Event, PaperItemEvent,
++    event::Data,
++    paper_item_event::{Equipment, EquipmentChange, Frame, Menu, Value, frame::Action},
++};
++use pumpkin::entity::player::Player;
++use pumpkin::plugin::paper_item::{EquipmentChanged, FrameAction, FrameChange, PaperMenuInput};
++use pumpkin::server::Server;
++use std::sync::Arc;
++
++fn payload(server: Arc<Server>, player: Option<Arc<Player>>, value: Value) -> JvmEventPayload {
++    JvmEventPayload {
++        event: Event {
++            data: Some(Data::PaperItem(PaperItemEvent { value: Some(value) })),
++        },
++        context: EventContext { server, player },
++    }
++}
++
++impl PatchBukkitEvent for EquipmentChanged {
++    fn to_payload(&self, server: Arc<Server>) -> JvmEventPayload {
++        let changes = self
++            .changes
++            .iter()
++            .map(|(slot, old, new)| EquipmentChange {
++                slot: slot.discriminant() as u32,
++                old_item: Some(pumpkin_item_to_proto(old)),
++                new_item: Some(pumpkin_item_to_proto(new)),
++            })
++            .collect();
++        payload(
++            server,
++            None,
++            Value::Equipment(Equipment {
++                world: bukkit_id(self.world).to_string(),
++                entity: self.entity.to_string(),
++                changes,
++            }),
++        )
++    }
++}
++
++impl PatchBukkitEvent for FrameChange {
++    fn to_payload(&self, server: Arc<Server>) -> JvmEventPayload {
++        let action = match self.action {
++            FrameAction::Place => Action::Place,
++            FrameAction::Rotate => Action::Rotate,
++            FrameAction::Remove => Action::Remove,
++        };
++        payload(
++            server,
++            Some(self.player.clone()),
++            Value::Frame(Frame {
++                world: bukkit_id(self.world).to_string(),
++                entity: self.frame.to_string(),
++                player: self.player.gameprofile.id.to_string(),
++                action: action as i32,
++                old_item: Some(pumpkin_item_to_proto(&self.old)),
++                item: Some(pumpkin_item_to_proto(&self.item)),
++                rotation: self.rotation.into(),
++                facing: self.direction,
++            }),
++        )
++    }
++    fn set_cancelled(&mut self, cancelled: bool) {
++        self.cancelled = cancelled;
++    }
++    fn apply_modifications(&mut self, _: &Arc<Server>, data: Data) -> Option<()> {
++        let Data::PaperItem(PaperItemEvent {
++            value: Some(Value::Frame(frame)),
++        }) = data
++        else {
++            return None;
++        };
++        self.item = proto_item_to_pumpkin(frame.item.as_ref());
++        Some(())
++    }
++}
++
++impl PatchBukkitEvent for PaperMenuInput {
++    fn to_payload(&self, server: Arc<Server>) -> JvmEventPayload {
++        payload(
++            server,
++            Some(self.player.clone()),
++            Value::Menu(Menu {
++                player: self.player.gameprofile.id.to_string(),
++                close: self.close,
++                payload: self.payload.clone(),
++            }),
++        )
++    }
++    fn set_cancelled(&mut self, cancelled: bool) {
++        self.cancelled = cancelled;
++    }
++}
+diff --git a/rust/src/java/native_callbacks/events.rs b/rust/src/java/native_callbacks/events.rs
+index d4e1a68871fe878664dfd285c685e5e6f6ece656..9c64f102f4777e9868f0750af996d90505d3c607 100644
+--- a/rust/src/java/native_callbacks/events.rs
++++ b/rust/src/java/native_callbacks/events.rs
+@@ -118,6 +118,8 @@ pub fn ffi_native_bridge_register_event_impl(request: RegisterEventRequest) -> O
+         request.blocking;
+ 
+         // World & Weather events
++        "io.papermc.paper.event.entity.EntityEquipmentChangedEvent" => pumpkin::plugin::paper_item::EquipmentChanged,
++        "io.papermc.paper.event.player.PlayerItemFrameChangeEvent" => pumpkin::plugin::paper_item::FrameChange,
+         "org.bukkit.event.world.AsyncStructureGenerateEvent" => pumpkin::plugin::world::async_structure_generate::AsyncStructureGenerateEvent,
+         "org.bukkit.event.world.AsyncStructureSpawnEvent" => pumpkin::plugin::world::async_structure_spawn::AsyncStructureSpawnEvent,
+         "org.bukkit.event.world.ChunkLoadEvent" => pumpkin::plugin::world::chunk_load::ChunkLoad,
+diff --git a/rust/src/java/native_callbacks/itemstack.rs b/rust/src/java/native_callbacks/itemstack.rs
+index 620288e58fbb7ed4b5f9880c055a5669408bdcb2..c8b2812a3b7baeb2008665d1533e49a6d03c7a41 100644
+--- a/rust/src/java/native_callbacks/itemstack.rs
++++ b/rust/src/java/native_callbacks/itemstack.rs
+@@ -25,7 +25,7 @@ use crate::{
+     },
+ };
+ 
+-fn pumpkin_item_to_proto(stack: &PumpkinItemStack) -> ProtoItemStack {
++pub(crate) fn pumpkin_item_to_proto(stack: &PumpkinItemStack) -> ProtoItemStack {
+     if stack.is_empty() {
+         ProtoItemStack {
+             r#type: "minecraft:air".to_string(),
+@@ -222,6 +222,47 @@ pub fn ffi_native_bridge_get_player_inventory_impl(
+     })
+ }
+ 
++fn current_active_player(
++    request: &crate::proto::patchbukkit::itemstack::ActivePlayerRequest,
++) -> Option<std::sync::Arc<pumpkin::entity::player::Player>> {
++    let id = request.uuid.parse().ok()?;
++    let player = super::CALLBACK_CONTEXT
++        .get()?
++        .plugin_context
++        .server
++        .get_player_by_uuid(id)?;
++    (player.living_entity.entity.entity_id == request.entity_id).then_some(player)
++}
++
++pub fn ffi_native_bridge_get_player_active_hand_impl(
++    request: crate::proto::patchbukkit::itemstack::ActivePlayerRequest,
++) -> Option<crate::proto::patchbukkit::itemstack::ActiveHandResponse> {
++    use crate::proto::patchbukkit::itemstack::{ActiveHandResponse, active_hand_response::Hand};
++    let player = current_active_player(&request)?;
++    let hand = *player
++        .living_entity
++        .active_hand
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner);
++    Some(ActiveHandResponse {
++        hand: match hand {
++            None if player.living_entity.used_off_hand() => Hand::IdleOff,
++            None => Hand::Idle,
++            Some(pumpkin_util::Hand::Right) => Hand::Main,
++            Some(pumpkin_util::Hand::Left) => Hand::Off,
++        } as i32,
++    })
++}
++
++pub fn ffi_native_bridge_clear_player_active_item_impl(
++    request: crate::proto::patchbukkit::itemstack::ActivePlayerRequest,
++) -> Option<()> {
++    current_active_player(&request)?
++        .living_entity
++        .clear_active_hand();
++    Some(())
++}
++
+ pub fn ffi_native_bridge_set_player_inventory_slot_impl(
+     request: SetPlayerInventorySlotRequest,
+ ) -> Option<()> {
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index 8fb08ae643f2e1e6c870c7d3953ab8755e2ce2cc..10ccf29e71b2b8b2ee7400da3c9380971406acbf 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -84,6 +84,15 @@ pub async fn on_load_inner(plugin: &PatchBukkitPlugin, server: Arc<Context>) ->
+                     true,
+                 );
+ 
++                crate::java::native_callbacks::events::register_single_event::<
++                    pumpkin::plugin::dialog::dialog_click_action::DialogClickActionEvent,
++                >(
++                    &server_clone,
++                    &command_tx,
++                    pumpkin::plugin::EventPriority::Normal,
++                    true,
++                );
++
+                 crate::java::native_callbacks::events::register_single_event::<
+                     pumpkin::plugin::server::packet::PacketReceivedEvent,
+                 >(
+@@ -111,6 +120,15 @@ pub async fn on_load_inner(plugin: &PatchBukkitPlugin, server: Arc<Context>) ->
+                     false,
+                 );
+ 
++                crate::java::native_callbacks::events::register_single_event::<
++                    pumpkin::plugin::paper_item::PaperMenuInput,
++                >(
++                    &server_clone,
++                    &command_tx,
++                    pumpkin::plugin::EventPriority::Normal,
++                    true,
++                );
++
+                 // Players that joined before the Java plugins finished loading were sent the
+                 // command tree without any Bukkit commands. Resend it so they get commands and
+                 // suggestions without having to rejoin.

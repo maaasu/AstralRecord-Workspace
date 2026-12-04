@@ -1,0 +1,507 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ApprovedTeleportResults.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ApprovedTeleportResults.java
+new file mode 100644
+index 0000000..418cce8
+--- /dev/null
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/ApprovedTeleportResults.java
+@@ -0,0 +1,161 @@
++package org.patchbukkit.bootstrap;
++
++import io.papermc.paper.entity.TeleportFlag;
++
++import org.bukkit.Bukkit;
++import org.bukkit.Location;
++import org.bukkit.craftbukkit.CraftWorld;
++import org.bukkit.craftbukkit.entity.CraftPlayer;
++import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
++import org.patchbukkit.bridge.BridgeUtils;
++
++import patchbukkit.bridge.NativeBridgeFfi;
++import patchbukkit.entity.TeleportPoll;
++
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.Map;
++import java.util.UUID;
++import java.util.concurrent.CompletableFuture;
++
++/**
++ * Complete each asynchronous teleport on the Paper tick, before dispatching the next for the same
++ * player.
++ */
++final class ApprovedTeleportResults {
++    private record Transfer(
++            UUID ticket,
++            CraftPlayer player,
++            Location target,
++            TeleportCause cause,
++            TeleportFlag[] flags,
++            CompletableFuture<Boolean> result) {}
++
++    private static final Map<UUID, ArrayDeque<Transfer>> QUEUES = new HashMap<>();
++    private static final Map<UUID, Transfer> ACTIVE = new HashMap<>();
++    private static boolean stopped;
++
++    private ApprovedTeleportResults() {}
++
++    static CompletableFuture<Boolean> enqueue(
++            CraftPlayer player, Location target, TeleportCause cause, TeleportFlag[] flags) {
++        var next =
++                new Transfer(
++                        UUID.randomUUID(), player, target, cause, flags, new CompletableFuture<>());
++        boolean first;
++        synchronized (QUEUES) {
++            if (stopped) return CompletableFuture.completedFuture(false);
++            var queue = QUEUES.computeIfAbsent(player.getUniqueId(), ignored -> new ArrayDeque<>());
++            queue.addLast(next);
++            first = queue.size() == 1;
++        }
++        if (first) start(next);
++        return next.result();
++    }
++
++    private static boolean currentSession(Transfer transfer) {
++        CraftPlayer player = transfer.player();
++        var registered = Bukkit.getPlayer(player.getUniqueId());
++        return player.getConnection().isConnected() && (registered == null || registered == player);
++    }
++
++    private static void start(Transfer next) {
++        while (next != null) {
++            synchronized (QUEUES) {
++                if (stopped) return;
++                ACTIVE.put(next.ticket(), next);
++            }
++            Throwable failure = null;
++            try {
++                var world = next.target().getWorld();
++                if (world != null
++                        && Bukkit.getWorld(world.getUID()) == world
++                        && currentSession(next)
++                        && PlayerBridge.NativePlayerTeleport.approve(
++                                next.player(),
++                                next.target(),
++                                next.cause(),
++                                next.flags(),
++                                next.ticket())) {
++                    return;
++                }
++            } catch (Throwable error) {
++                failure = error;
++            }
++            next = finish(next, null, failure);
++        }
++    }
++
++    private static Transfer finish(Transfer transfer, Location position, Throwable failure) {
++        synchronized (QUEUES) {
++            if (!ACTIVE.remove(transfer.ticket(), transfer)) return null;
++        }
++        try {
++            if (failure != null) {
++                transfer.result().completeExceptionally(failure);
++            } else if (position == null
++                    || !currentSession(transfer)
++                    || !(position.getWorld() instanceof CraftWorld world)) {
++                transfer.result().complete(false);
++            } else {
++                var handle = transfer.player().getHandle();
++                if (handle.level() != world.getHandle()) handle.setServerLevel(world.getHandle());
++                handle.setPos(position.getX(), position.getY(), position.getZ());
++                handle.setYRot(position.getYaw());
++                handle.setXRot(position.getPitch());
++                transfer.result().complete(true);
++            }
++        } catch (Throwable error) {
++            transfer.result().completeExceptionally(error);
++        }
++        // Its own callbacks may enqueue another teleport. Keep this request at the head until they
++        // return.
++        synchronized (QUEUES) {
++            var id = transfer.player().getUniqueId();
++            var queue = QUEUES.get(id);
++            if (queue == null || queue.peekFirst() != transfer) return null;
++            queue.removeFirst();
++            if (queue.isEmpty()) QUEUES.remove(id);
++            return queue.peekFirst();
++        }
++    }
++
++    static void tick() {
++        synchronized (QUEUES) {
++            if (stopped || ACTIVE.isEmpty()) return;
++        }
++        var response =
++                NativeBridgeFfi.pollApprovedPlayerTeleports(TeleportPoll.getDefaultInstance());
++        if (response == null) return;
++        for (var done : response.getResultsList()) {
++            Transfer transfer;
++            synchronized (QUEUES) {
++                transfer = ACTIVE.get(BridgeUtils.convertUuid(done.getTicket()));
++            }
++            if (transfer != null) {
++                Location actual =
++                        done.getApplied() && done.hasLocation()
++                                ? BridgeUtils.convertLocation(done.getLocation())
++                                : null;
++                start(finish(transfer, actual, null));
++            }
++        }
++    }
++
++    static void shutdown() {
++        var abandoned = new ArrayList<Transfer>();
++        synchronized (QUEUES) {
++            stopped = true;
++            QUEUES.values().forEach(abandoned::addAll);
++            QUEUES.clear();
++            ACTIVE.clear();
++        }
++        try {
++            NativeBridgeFfi.pollApprovedPlayerTeleports(
++                    TeleportPoll.newBuilder().setShutdown(true).build());
++        } finally {
++            abandoned.forEach(transfer -> transfer.result().complete(false));
++        }
++    }
++}
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+index f23b730..2593ea0 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/HeadlessPaperServer.java
+@@ -230,6 +230,7 @@ public final class HeadlessPaperServer {
+         try {
+             if (SERVER != null && SERVER.server != null) {
+                 AsyncWorldOperations.shutdown();
++                ApprovedTeleportResults.shutdown();
+                 SERVER.server.disablePlugins();
+             }
+             return true;
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+index ad67c5e..c4c270e 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/PlayerBridge.java
+@@ -89,7 +89,7 @@ public final class PlayerBridge {
+             CraftPlayer player, Location target, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause,
+             io.papermc.paper.entity.TeleportFlag[] flags
+         ) {
+-            return java.util.concurrent.CompletableFuture.completedFuture(player.teleport(target, cause, flags));
++            return ApprovedTeleportResults.enqueue(player, target, cause, flags);
+         }
+ 
+         public static boolean teleportPlayer(
+@@ -97,6 +97,13 @@ public final class PlayerBridge {
+             @net.bytebuddy.implementation.bind.annotation.Argument(0) Location requested,
+             @net.bytebuddy.implementation.bind.annotation.Argument(1) org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause,
+             @net.bytebuddy.implementation.bind.annotation.Argument(2) io.papermc.paper.entity.TeleportFlag[] flags
++        ) {
++            return approve(player, requested, cause, flags, null);
++        }
++
++        static boolean approve(
++            CraftPlayer player, Location requested, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause,
++            io.papermc.paper.entity.TeleportFlag[] flags, java.util.UUID ticket
+         ) {
+             if (requested == null || requested.getWorld() == null || !NativeFastPathFfi.isInitialized()) return false;
+             var id = BridgeUtils.convertUuid(player.getUniqueId());
+@@ -112,7 +119,14 @@ public final class PlayerBridge {
+             if (to == null || !(to.getWorld() instanceof org.bukkit.craftbukkit.CraftWorld world)
+                 || org.bukkit.Bukkit.getWorld(world.getUID()) != world || (from.getWorld() != world && player.getHandle().isVehicle())) return false;
+             to.checkFinite();
+-            if (!NativeFastPathFfi.teleportEntity(player.getUniqueId(), world.getUID(), to.getX(), to.getY(), to.getZ(), to.getYaw(), to.getPitch())) return false;
++            var request = patchbukkit.entity.ApprovedPlayerTeleport.newBuilder()
++                .setTeleport(patchbukkit.entity.TeleportEntityRequest.newBuilder()
++                    .setUuid(id)
++                    .setLocation(BridgeUtils.convertLocation(to)));
++            if (ticket != null) request.setTicket(BridgeUtils.convertUuid(ticket));
++            var approved = NativeBridgeFfi.applyApprovedPlayerTeleport(request.build());
++            if (approved == null || !approved.getAccepted()) return false;
++            if (ticket != null) return true;
+             var handle = player.getHandle();
+             if (handle.level() != world.getHandle()) handle.setServerLevel(world.getHandle());
+             handle.setPos(to.getX(), to.getY(), to.getZ());
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+index 427cc63..baa133e 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/bootstrap/SchedulerBridge.java
+@@ -67,6 +67,7 @@ public final class SchedulerBridge {
+                 if (craftServer.getScheduler() instanceof CraftScheduler scheduler) {
+                     scheduler.mainThreadHeartbeat();
+                     AsyncWorldOperations.runCompletions();
++                    ApprovedTeleportResults.tick();
+                 }
+                 org.patchbukkit.network.VirtualChannelManager.getInstance().tickChannels();
+                 org.patchbukkit.bootstrap.CommandBridge.checkAndSyncIfNeeded();
+diff --git a/proto/patchbukkit/bridge.proto b/proto/patchbukkit/bridge.proto
+index ee430fa..3e8877d 100644
+--- a/proto/patchbukkit/bridge.proto
++++ b/proto/patchbukkit/bridge.proto
+@@ -105,6 +105,9 @@ service NativeBridge {
+ 
+   rpc MobNavigation(patchbukkit.entity.MobNavigationRequest) returns (patchbukkit.entity.MobNavigationResponse);
+ 
++  rpc PollApprovedPlayerTeleports(patchbukkit.entity.TeleportPoll) returns (patchbukkit.entity.CompletedPlayerTeleports);
++  rpc ApplyApprovedPlayerTeleport(patchbukkit.entity.ApprovedPlayerTeleport) returns (patchbukkit.entity.ApprovedTeleportResult);
++
+   rpc GetLocation(patchbukkit.common.UUID) returns (patchbukkit.common.Location);
+ 
+   rpc WorldCollisions(patchbukkit.world.WorldBounds) returns (patchbukkit.world.WorldQueryResult);
+diff --git a/proto/patchbukkit/entity.proto b/proto/patchbukkit/entity.proto
+index 2d2b1b4..88c6d33 100644
+--- a/proto/patchbukkit/entity.proto
++++ b/proto/patchbukkit/entity.proto
+@@ -67,6 +67,19 @@ message SetEntityVelocityRequest {
+   double z = 4;
+ }
+ 
++message ApprovedPlayerTeleport {
++  TeleportEntityRequest teleport = 1;
++  patchbukkit.common.UUID ticket = 2;
++}
++message TeleportPoll { bool shutdown = 1; }
++message CompletedPlayerTeleport {
++  patchbukkit.common.UUID ticket = 1;
++  bool applied = 2;
++  patchbukkit.common.Location location = 3;
++}
++message CompletedPlayerTeleports { repeated CompletedPlayerTeleport results = 1; }
++message ApprovedTeleportResult { bool accepted = 1; }
++
+ message TeleportEntityRequest {
+   patchbukkit.common.UUID uuid = 1;
+   patchbukkit.common.Location location = 2;
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index 6101b8e..42a9493 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -3114,6 +3114,10 @@ impl_cancellable_event!(
+ );
+ 
+ impl PatchBukkitEvent for pumpkin::plugin::player::player_teleport::PlayerTeleportEvent {
++    fn should_dispatch(&self) -> bool {
++        self.origin_plugin != Some(super::super::java::native_callbacks::APPROVED_TELEPORT_ORIGIN)
++    }
++
+     fn to_payload(&self, server: Arc<Server>) -> JvmEventPayload {
+         JvmEventPayload {
+             event: Event {
+diff --git a/rust/src/java/native_callbacks/approved_teleport.rs b/rust/src/java/native_callbacks/approved_teleport.rs
+new file mode 100644
+index 0000000..b59d505
+--- /dev/null
++++ b/rust/src/java/native_callbacks/approved_teleport.rs
+@@ -0,0 +1,196 @@
++use std::collections::HashMap;
++use std::sync::{Arc, LazyLock, Mutex, Weak};
++
++use pumpkin::{entity::player::Player, server::Server, world::World};
++use pumpkin_util::math::vector3::Vector3;
++use uuid::Uuid;
++
++use super::{CALLBACK_CONTEXT, world_identity};
++use crate::proto::patchbukkit::{
++    common::{Location, Uuid as ProtoUuid, Vec3, World as ProtoWorld},
++    entity::{
++        ApprovedPlayerTeleport, ApprovedTeleportResult, CompletedPlayerTeleport,
++        CompletedPlayerTeleports, TeleportPoll,
++    },
++};
++
++pub(crate) const APPROVED_TELEPORT_ORIGIN: &str = "patchbukkit";
++
++struct Waiting {
++    player: Weak<Player>,
++    world: Weak<World>,
++    complete: Option<CompletedPlayerTeleport>,
++}
++
++#[derive(Default)]
++struct Transfers {
++    waiting: HashMap<Uuid, Waiting>,
++    stopped: bool,
++}
++
++static TRANSFERS: LazyLock<Mutex<Transfers>> = LazyLock::new(|| Mutex::new(Transfers::default()));
++
++fn current(server: &Server, player: &Arc<Player>, world: &Arc<World>) -> bool {
++    // A cross-world move temporarily removes the player from the old world's list.
++    // The actual connection and world must still be live; never reuse an old account's session.
++    !player.client.closed()
++        && !world.level.cancel_token.is_cancelled()
++        && server
++            .worlds
++            .load()
++            .iter()
++            .any(|live| Arc::ptr_eq(live, world))
++        && server
++            .get_player_by_uuid(player.gameprofile.id)
++            .is_none_or(|live| Arc::ptr_eq(&live, player))
++}
++
++fn position(player: &Player) -> Location {
++    let entity = &player.living_entity.entity;
++    let pos = entity.pos.load();
++    Location {
++        world: Some(ProtoWorld {
++            uuid: Some(ProtoUuid {
++                value: world_identity::bukkit_id(entity.world.load().uuid).to_string(),
++            }),
++        }),
++        position: Some(Vec3 {
++            x: pos.x,
++            y: pos.y,
++            z: pos.z,
++        }),
++        yaw: entity.yaw.load(),
++        pitch: entity.pitch.load(),
++    }
++}
++
++fn complete(ticket: Uuid, location: Option<Location>) -> CompletedPlayerTeleport {
++    CompletedPlayerTeleport {
++        ticket: Some(ProtoUuid {
++            value: ticket.to_string(),
++        }),
++        applied: location.is_some(),
++        location,
++    }
++}
++
++/// Only the CraftPlayer path which already dispatched its own Bukkit event uses this entry point.
++pub fn ffi_native_bridge_apply_approved_player_teleport_impl(
++    request: ApprovedPlayerTeleport,
++) -> Option<ApprovedTeleportResult> {
++    let ctx = CALLBACK_CONTEXT.get()?;
++    let server = ctx.plugin_context.server.clone();
++    let teleport = request.teleport?;
++    let player_id = Uuid::parse_str(&teleport.uuid?.value).ok()?;
++    let player = server.get_player_by_uuid(player_id)?;
++    let destination = teleport.location?;
++    let id = Uuid::parse_str(&destination.world?.uuid?.value).ok()?;
++    let world = world_identity::find(&server, id)?;
++    let pos = destination.position?;
++    let (yaw, pitch) = (destination.yaw, destination.pitch);
++    if ![pos.x, pos.y, pos.z].into_iter().all(f64::is_finite)
++        || !yaw.is_finite()
++        || !pitch.is_finite()
++        || !current(&server, &player, &world)
++    {
++        return None;
++    }
++    let ticket = request
++        .ticket
++        .as_ref()
++        .map(|id| Uuid::parse_str(&id.value))
++        .transpose()
++        .ok()?;
++    {
++        let mut transfers = TRANSFERS
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner);
++        if transfers.stopped {
++            return None;
++        }
++        if let Some(ticket) = ticket {
++            if transfers.waiting.contains_key(&ticket) {
++                return None;
++            }
++            transfers.waiting.insert(
++                ticket,
++                Waiting {
++                    player: Arc::downgrade(&player),
++                    world: Arc::downgrade(&world),
++                    complete: None,
++                },
++            );
++        }
++    }
++
++    let task = ctx.runtime.spawn(async move {
++        let can_start = {
++            let transfers = TRANSFERS
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++            !transfers.stopped
++                && ticket.is_none_or(|ticket| transfers.waiting.contains_key(&ticket))
++        };
++        if !can_start
++            || !current(&server, &player, &world)
++            || server
++                .get_player_by_uuid(player_id)
++                .is_none_or(|live| !Arc::ptr_eq(&live, &player))
++        {
++            return None;
++        }
++        let target = Vector3::new(pos.x, pos.y, pos.z);
++        let origin = Some(APPROVED_TELEPORT_ORIGIN);
++        let applied = if Arc::ptr_eq(&player.living_entity.entity.world.load_full(), &world) {
++            player.request_teleport_with_origin(target, yaw, pitch, origin)
++        } else {
++            player
++                .teleport_world_with_origin(world, target, Some(yaw), Some(pitch), origin)
++                .await
++        };
++        (applied && !player.client.closed()).then(|| position(&player))
++    });
++    if let Some(ticket) = ticket {
++        ctx.runtime.spawn(async move {
++            let result = complete(ticket, task.await.ok().flatten());
++            let mut transfers = TRANSFERS
++                .lock()
++                .unwrap_or_else(std::sync::PoisonError::into_inner);
++            if let Some(waiting) = transfers.waiting.get_mut(&ticket) {
++                waiting.complete = Some(result);
++            }
++        });
++    }
++    Some(ApprovedTeleportResult { accepted: true })
++}
++
++/// A completed transfer, a disconnected session, and an unloaded destination all have terminal results.
++pub fn ffi_native_bridge_poll_approved_player_teleports_impl(
++    request: TeleportPoll,
++) -> Option<CompletedPlayerTeleports> {
++    let server = &CALLBACK_CONTEXT.get()?.plugin_context.server;
++    let mut transfers = TRANSFERS
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner);
++    transfers.stopped |= request.shutdown;
++    let stopped = transfers.stopped;
++    let mut results = Vec::new();
++    transfers.waiting.retain(|ticket, waiting| {
++        if let Some(result) = waiting.complete.take() {
++            results.push(result);
++            false
++        } else if stopped
++            || !waiting
++                .player
++                .upgrade()
++                .zip(waiting.world.upgrade())
++                .is_some_and(|(player, world)| current(server, &player, &world))
++        {
++            results.push(complete(*ticket, None));
++            false
++        } else {
++            true
++        }
++    });
++    Some(CompletedPlayerTeleports { results })
++}
+diff --git a/rust/src/java/native_callbacks/mod.rs b/rust/src/java/native_callbacks/mod.rs
+index 50a6076..f29f07e 100644
+--- a/rust/src/java/native_callbacks/mod.rs
++++ b/rust/src/java/native_callbacks/mod.rs
+@@ -15,7 +15,13 @@ pub use abilities::*;
+ pub mod events;
+ pub use events::*;
+ 
++mod approved_teleport;
++pub use approved_teleport::{
++    ffi_native_bridge_apply_approved_player_teleport_impl, ffi_native_bridge_poll_approved_player_teleports_impl,
++};
++pub(crate) use approved_teleport::APPROVED_TELEPORT_ORIGIN;
++
+ pub mod location;
+ pub use location::*;
+ 
+ pub mod message;

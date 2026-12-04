@@ -1,0 +1,435 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperDialogBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperDialogBridge.java
+index 0fdb900c75cb3f723dfc5452873e40a9526adbc9..c5ab1648e1660e2081b4eb22a58f9e2561024e18 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperDialogBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperDialogBridge.java
+@@ -3,7 +3,6 @@ package org.patchbukkit.events;
+ import java.io.DataInputStream;
+ import java.io.IOException;
+ import java.util.Optional;
+-import java.util.UUID;
+ import net.minecraft.nbt.NbtAccounter;
+ import net.minecraft.nbt.NbtIo;
+ import net.minecraft.nbt.Tag;
+@@ -17,10 +16,9 @@ final class PaperDialogBridge {
+ 
+     static void accept(DialogClickActionEvent event) {
+         if (!event.hasPlayerUuid() || !HeadlessPaperServer.isBooted()) return;
+-        var player = HeadlessPaperServer.get().getPlayerList().getPlayer(
+-            UUID.fromString(event.getPlayerUuid().getValue()));
++        var player = PaperItemBridge.online(event.getPlayerUuid().getValue(), event.getPlayerEntityId());
+         var id = Identifier.tryParse(event.getId());
+-        if (player == null || player.connection == null || id == null) return;
++        if (player == null || id == null) return;
+ 
+         Optional<Tag> payload = Optional.empty();
+         if (!event.getPayload().isEmpty()) {
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperItemBridge.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperItemBridge.java
+index 326658a1abf47933b13707d22dac7fe5ba185071..1bc92069daf81b3c7e3443981c97a500cc34c61b 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperItemBridge.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PaperItemBridge.java
+@@ -42,8 +42,18 @@ final class PaperItemBridge {
+         };
+     }
+ 
+-    private static ServerPlayer online(String uuid) {
+-        return HeadlessPaperServer.get().getPlayerList().getPlayer(UUID.fromString(uuid));
++    static ServerPlayer online(String uuid, int sourceEntityId) {
++        if (uuid.isEmpty() || sourceEntityId <= 0) return null;
++        var current = HeadlessPaperServer.get().getPlayerList().getPlayer(UUID.fromString(uuid));
++        return current != null && current.valid && current.connection != null
++            && current.getId() == sourceEntityId ? current : null;
++    }
++
++    static org.bukkit.entity.Player sourcePlayer(String uuid, boolean hasSourceEntityId, int sourceEntityId) {
++        if (uuid.isEmpty()) return null;
++        if (!hasSourceEntityId) return PatchBukkitEventFactory.getPlayer(uuid);
++        var current = online(uuid, sourceEntityId);
++        return current == null ? null : current.getBukkitEntity();
+     }
+ 
+     private static Entity entity(String world, String uuid) {
+@@ -67,7 +77,8 @@ final class PaperItemBridge {
+     }
+ 
+     private static void equipment(PaperItemEvent.Equipment input) {
+-        if (!(entity(input.getWorld(), input.getEntity()) instanceof LivingEntity living)) return;
++        if (!(entity(input.getWorld(), input.getEntity()) instanceof LivingEntity living)
++                || ((org.bukkit.craftbukkit.entity.CraftEntity)living).getHandle().getId() != input.getEntityId()) return;
+         var changes = new EnumMap<EquipmentSlot,EntityEquipmentChangedEvent.EquipmentChange>(EquipmentSlot.class);
+         for (var entry : input.getChangesList()) {
+             EquipmentSlot slot = switch (entry.getSlot()) {
+@@ -83,7 +94,7 @@ final class PaperItemBridge {
+     }
+ 
+     private static FireEventResponse frame(Event wire, PaperItemEvent.Frame input) {
+-        var player = online(input.getPlayer());
++        var player = online(input.getPlayer(), input.getPlayerEntityId());
+         if (player == null || !(entity(input.getWorld(), input.getEntity()) instanceof ItemFrame frame))
+             return FireEventResponse.newBuilder().setCancelled(true).build();
+         var handle = (net.minecraft.world.entity.decoration.ItemFrame)
+@@ -101,8 +112,9 @@ final class PaperItemBridge {
+     }
+ 
+     private static boolean menu(PaperItemEvent.Menu input) {
+-        var player = online(input.getPlayer());
+-        if (player == null || !player.valid || player.connection == null || player.containerMenu == player.inventoryMenu) return false;
++        var player = online(input.getPlayer(), input.getPlayerEntityId());
++        if (player == null) return true;
++        if (player.containerMenu == player.inventoryMenu) return false;
+         var bytes = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(input.getPayload().asReadOnlyByteBuffer()), player.registryAccess());
+         try {
+             if (input.getClose()) {
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+index fa1f92daedf389f01c94ba2d59737d314375ad0f..80014448e70a955bd98e6b1021ea2b40a1e3dd77 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+@@ -53,7 +53,9 @@ public class PatchBukkitEventFactory {
+             }
+             org.bukkit.event.Event event = createEvent(wire);
+             if (event == null) {
+-                return FireEventResponse.newBuilder().setCancelled(false).build().toByteArray();
++                boolean staleInventoryInput = (wire.hasInventoryClick() && wire.getInventoryClick().hasPlayerEntityId())
++                    || (wire.hasInventoryClose() && wire.getInventoryClose().hasPlayerEntityId());
++                return FireEventResponse.newBuilder().setCancelled(staleInventoryInput).build().toByteArray();
+             }
+             if (event.isAsynchronous()) {
+                 org.patchbukkit.bootstrap.HeadlessPaperServer.enterAsyncThread();
+@@ -85,7 +87,12 @@ public class PatchBukkitEventFactory {
+                     }
+                 }
+                 if (event instanceof org.bukkit.event.player.PlayerQuitEvent pqe) {
+-                    org.patchbukkit.network.VirtualChannelManager.getInstance().removePlayer(pqe.getPlayer().getUniqueId());
++                    var channels = org.patchbukkit.network.VirtualChannelManager.getInstance();
++                    if (wire.hasPlayerLeave() && wire.getPlayerLeave().hasPlayerEntityId()) {
++                        channels.removePlayer(pqe.getPlayer().getUniqueId(), wire.getPlayerLeave().getPlayerEntityId());
++                    } else {
++                        channels.removePlayer(pqe.getPlayer().getUniqueId());
++                    }
+                 } else if (event instanceof org.bukkit.event.player.PlayerLoginEvent
+                         || event instanceof org.bukkit.event.player.PlayerJoinEvent
+                         || event instanceof com.destroystokyo.paper.event.server.ServerTickStartEvent) {
+@@ -977,13 +984,13 @@ public class PatchBukkitEventFactory {
+             }
+             case INVENTORY_CLOSE -> {
+                 var ev = event.getInventoryClose();
+-                Player player = ev.hasPlayerUuid() ? getPlayer(ev.getPlayerUuid().getValue()) : null;
++                Player player = PaperItemBridge.sourcePlayer(ev.getPlayerUuid().getValue(), ev.hasPlayerEntityId(), ev.getPlayerEntityId());
+                 if (player == null) yield null;
+                 yield new org.bukkit.event.inventory.InventoryCloseEvent(player.getOpenInventory());
+             }
+             case INVENTORY_CLICK -> {
+                 var ev = event.getInventoryClick();
+-                Player player = ev.hasPlayerUuid() ? getPlayer(ev.getPlayerUuid().getValue()) : null;
++                Player player = PaperItemBridge.sourcePlayer(ev.getPlayerUuid().getValue(), ev.hasPlayerEntityId(), ev.getPlayerEntityId());
+                 if (player == null) yield null;
+                 org.bukkit.inventory.InventoryView view = player.getOpenInventory();
+                 int rawSlot = ev.getRawSlot();
+@@ -1240,7 +1247,7 @@ public class PatchBukkitEventFactory {
+             }
+             case PLAYER_LEAVE -> {
+                 var ev = event.getPlayerLeave();
+-                Player player = getPlayer(ev.getPlayerUuid().getValue());
++                Player player = PaperItemBridge.sourcePlayer(ev.getPlayerUuid().getValue(), ev.hasPlayerEntityId(), ev.getPlayerEntityId());
+                 if (player == null) yield null;
+                 Component msg = parseJsonOrPlain(ev.getLeaveMessage());
+                 yield new org.bukkit.event.player.PlayerQuitEvent(player, msg);
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+index dcdd794f907c2bf49b8c0beef3ca0e6ecacf791d..1801cdb008ad6dca3166410b348173cb92da6ed1 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+@@ -225,6 +225,11 @@ public final class VirtualChannelManager {
+         }
+     }
+ 
++    public synchronized void removePlayer(UUID uuid, int expectedEntityId) {
++        var player = serverPlayers.get(uuid);
++        if (player != null && player.getId() == expectedEntityId) removePlayer(uuid);
++    }
++
+     public synchronized void removePlayer(UUID uuid) {
+         if (uuid == null) return;
+         PatchBukkitVirtualChannel channel = channels.remove(uuid);
+diff --git a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+index 4747eeb4f72d6b76dc238e617ca05616f086e0a8..8a9a0c918f8b5941e917406d816fa75ce032818b 100644
+--- a/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
++++ b/java/patchbukkit/src/test/java/org/patchbukkit/bootstrap/HeadlessPaperServerTest.java
+@@ -488,6 +488,72 @@ public class HeadlessPaperServerTest {
+         }
+     }
+ 
++    @Test
++    void aQueuedCloseBelongsToTheConnectionThatOpenedTheWindow() throws Exception {
++        UUID id = UUID.randomUUID();
++        var channels = VirtualChannelManager.getInstance();
++        try {
++            VirtualChannelManager.registerPlayer(id.toString(), "MenuSessionQA", false, 13431);
++            var first = server.getPlayerList().getPlayer(id);
++            first.getBukkitEntity().openInventory(server.server.createInventory(null, 9));
++            int oldWindow = first.containerMenu.containerId;
++            var bytes = new RegistryFriendlyByteBuf(Unpooled.buffer(), first.registryAccess());
++            com.google.protobuf.ByteString close;
++            try {
++                net.minecraft.network.protocol.game.ServerboundContainerClosePacket.STREAM_CODEC.encode(bytes,
++                    new net.minecraft.network.protocol.game.ServerboundContainerClosePacket(oldWindow));
++                close = com.google.protobuf.ByteString.copyFrom(io.netty.buffer.ByteBufUtil.getBytes(bytes));
++            } finally {
++                bytes.release();
++            }
++            var request = patchbukkit.events.PaperItemEvent.Menu.newBuilder().setPlayer(id.toString())
++                .setPlayerEntityId(first.getId()).setClose(true).setPayload(close);
++            var wire = patchbukkit.events.Event.newBuilder();
++            wire.getPaperItemBuilder().setMenu(request);
++            var queued = wire.build().toByteArray();
++
++            channels.removePlayer(id);
++            VirtualChannelManager.registerPlayer(id.toString(), "MenuSessionQA", false, 13432);
++            var current = server.getPlayerList().getPlayer(id);
++            current.getBukkitEntity().openInventory(server.server.createInventory(null, 9));
++            assertEquals(oldWindow, current.containerMenu.containerId);
++            var active = current.containerMenu;
++            var ignored = org.patchbukkit.events.PatchBukkitEventFactory.fireEventFromBytes(queued, "");
++            assertTrue(patchbukkit.events.FireEventResponse.parseFrom(ignored).getCancelled());
++            assertSame(active, current.containerMenu);
++
++            var actor = patchbukkit.common.UUID.newBuilder().setValue(id.toString());
++            var click = patchbukkit.events.InventoryClickEvent.newBuilder()
++                .setPlayerUuid(actor).setPlayerEntityId(first.getId()).setRawSlot(0);
++            var nativeClose = patchbukkit.events.InventoryCloseEvent.newBuilder()
++                .setPlayerUuid(actor).setPlayerEntityId(first.getId());
++            for (var oldInput : java.util.List.of(
++                patchbukkit.events.Event.newBuilder().setInventoryClick(click).build(),
++                patchbukkit.events.Event.newBuilder().setInventoryClose(nativeClose).build())) {
++                var result = org.patchbukkit.events.PatchBukkitEventFactory.fireEventFromBytes(oldInput.toByteArray(), "");
++                assertTrue(patchbukkit.events.FireEventResponse.parseFrom(result).getCancelled());
++                assertSame(active, current.containerMenu);
++            }
++
++            wire.getPaperItemBuilder().setMenu(request.setPlayerEntityId(current.getId()));
++            org.patchbukkit.events.PatchBukkitEventFactory.fireEventFromBytes(wire.build().toByteArray(), "");
++            assertSame(current.inventoryMenu, current.containerMenu);
++
++            var leave = patchbukkit.events.PlayerLeaveEvent.newBuilder().setPlayerUuid(actor).setPlayerEntityId(first.getId());
++            var oldQuit = patchbukkit.events.Event.newBuilder().setPlayerLeave(leave).build();
++            org.patchbukkit.events.PatchBukkitEventFactory.fireEventFromBytes(oldQuit.toByteArray(), "");
++            assertSame(current, server.getPlayerList().getPlayer(id));
++            var quit = patchbukkit.events.Event.newBuilder().setPlayerLeave(leave.setPlayerEntityId(current.getId())).build();
++            org.patchbukkit.events.PatchBukkitEventFactory.fireEventFromBytes(quit.toByteArray(), "");
++            assertNull(server.getPlayerList().getPlayer(id));
++            assertFalse(current.getBukkitEntity().isValid());
++            org.patchbukkit.events.PatchBukkitEventFactory.fireEventFromBytes(quit.toByteArray(), "");
++            assertNull(server.getPlayerList().getPlayer(id));
++        } finally {
++            channels.removePlayer(id);
++        }
++    }
++
+     @Test
+     void playerCommandPreprocessAndDirectRegistrationWorks() {
+         org.bukkit.plugin.Plugin plugin = createMockPlugin("InterceptionPlugin");
+diff --git a/proto/patchbukkit/events/dialog_events.proto b/proto/patchbukkit/events/dialog_events.proto
+index 75e6a8bb52fb66c33c21f9c5a8ac495d1bd25bdd..d14daacf72fa0b41d2e4c4170acc94fb8c2bc2ce 100644
+--- a/proto/patchbukkit/events/dialog_events.proto
++++ b/proto/patchbukkit/events/dialog_events.proto
+@@ -14,6 +14,7 @@ message DialogClickActionEvent {
+   patchbukkit.common.UUID player_uuid = 1;
+   string id = 2;
+   bytes payload = 3;
++  int32 player_entity_id = 4;
+ }
+ 
+ message DialogShowEvent {
+diff --git a/proto/patchbukkit/events/paper_item.proto b/proto/patchbukkit/events/paper_item.proto
+index a46dc6c67b37671d2024bd0bc5250ad7f59a3968..903c8c2b87a799cfd9cef531f0605334c62895da 100644
+--- a/proto/patchbukkit/events/paper_item.proto
++++ b/proto/patchbukkit/events/paper_item.proto
+@@ -15,6 +15,7 @@ message PaperItemEvent {
+     string world = 1;
+     string entity = 2;
+     repeated EquipmentChange changes = 3;
++    int32 entity_id = 4;
+   }
+   message Frame {
+     enum Action { PLACE = 0; ROTATE = 1; REMOVE = 2; }
+@@ -26,11 +27,13 @@ message PaperItemEvent {
+     patchbukkit.itemstack.ItemStack item = 6;
+     uint32 rotation = 7;
+     int32 facing = 8;
++    int32 player_entity_id = 9;
+   }
+   message Menu {
+     string player = 1;
+     bool close = 2;
+     bytes payload = 3;
++    int32 player_entity_id = 4;
+   }
+   oneof value { Equipment equipment = 1; Frame frame = 2; Menu menu = 3; }
+ }
+diff --git a/proto/patchbukkit/events/player_events.proto b/proto/patchbukkit/events/player_events.proto
+index b746d7c4d66f5a979ed2709d52ece229fc60d8c9..784a0003ffabd550fb9893f39fd3b4fa6d73aa8f 100644
+--- a/proto/patchbukkit/events/player_events.proto
++++ b/proto/patchbukkit/events/player_events.proto
+@@ -55,6 +55,7 @@ message PlayerFishEvent {
+ 
+ message InventoryCloseEvent {
+   patchbukkit.common.UUID player_uuid = 1;
++  optional int32 player_entity_id = 2;
+ }
+ 
+ message InventoryClickEvent {
+@@ -67,6 +68,7 @@ message InventoryClickEvent {
+   string cursor_name = 7;
+   int32 cursor_count = 8;
+   int32 hotbar_button = 9;
++  optional int32 player_entity_id = 10;
+ }
+ 
+ message PlayerItemHeldEvent {
+@@ -296,6 +298,7 @@ message PlayerLeashEntityEvent {
+ message PlayerLeaveEvent {
+   patchbukkit.common.UUID player_uuid = 1;
+   string leave_message = 2;
++  optional int32 player_entity_id = 3;
+ }
+ 
+ message PlayerLevelChangeEvent {
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index 13fbfac1f61fd2b35aaff429663ae3ad8adb34ea..b75f093c5c44821253ec38cefba0b684ea4b394b 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -1784,6 +1784,7 @@ impl_cancellable_event!(
+             player_uuid: Some(Uuid {
+                 value: self.player.gameprofile.id.to_string(),
+             }),
++            player_entity_id: self.player.living_entity.entity.entity_id,
+             id: self.id.clone(),
+             payload: self
+                 .payload
+@@ -1979,6 +1980,7 @@ impl_non_cancellable_event!(
+     pumpkin::plugin::player::inventory_close::InventoryCloseEvent,
+     |self| (
+         Data::InventoryClose(InventoryCloseEvent {
++            player_entity_id: Some(self.player.living_entity.entity.entity_id),
+             player_uuid: Some(Uuid {
+                 value: self.player.gameprofile.id.to_string(),
+             }),
+@@ -1991,6 +1993,7 @@ impl_cancellable_event!(
+     pumpkin::plugin::player::inventory_interact::InventoryClickEvent,
+     |self| (
+         Data::InventoryClick(InventoryClickEvent {
++            player_entity_id: Some(self.player.living_entity.entity.entity_id),
+             player_uuid: Some(Uuid {
+                 value: self.player.gameprofile.id.to_string(),
+             }),
+@@ -2641,6 +2644,7 @@ impl PatchBukkitEvent for pumpkin::plugin::player::player_leave::PlayerLeaveEven
+         JvmEventPayload {
+             event: Event {
+                 data: Some(Data::PlayerLeave(PlayerLeaveEvent {
++                    player_entity_id: Some(self.player.living_entity.entity.entity_id),
+                     player_uuid: Some(Uuid {
+                         value: self.player.gameprofile.id.to_string(),
+                     }),
+diff --git a/rust/src/events/paper_item.rs b/rust/src/events/paper_item.rs
+index 943784643d14584d16ac0f1365e36d9d25cafa83..cb4fafa0bd24b19110da5b73e883d669ed948e7a 100644
+--- a/rust/src/events/paper_item.rs
++++ b/rust/src/events/paper_item.rs
+@@ -37,6 +37,7 @@ impl PatchBukkitEvent for EquipmentChanged {
+             Value::Equipment(Equipment {
+                 world: bukkit_id(self.world).to_string(),
+                 entity: self.entity.to_string(),
++                entity_id: self.entity_id,
+                 changes,
+             }),
+         )
+@@ -57,6 +58,7 @@ impl PatchBukkitEvent for FrameChange {
+                 world: bukkit_id(self.world).to_string(),
+                 entity: self.frame.to_string(),
+                 player: self.player.gameprofile.id.to_string(),
++                player_entity_id: self.player.living_entity.entity.entity_id,
+                 action: action as i32,
+                 old_item: Some(pumpkin_item_to_proto(&self.old)),
+                 item: Some(pumpkin_item_to_proto(&self.item)),
+@@ -87,6 +89,7 @@ impl PatchBukkitEvent for PaperMenuInput {
+             Some(self.player.clone()),
+             Value::Menu(Menu {
+                 player: self.player.gameprofile.id.to_string(),
++                player_entity_id: self.player.living_entity.entity.entity_id,
+                 close: self.close,
+                 payload: self.payload.clone(),
+             }),
+diff --git a/rust/src/java/native_callbacks/utils.rs b/rust/src/java/native_callbacks/utils.rs
+index a87e5e73405d1e20b1fc7b9164bd74e8d8dd8ede..df70b368863acb0ac15fe8fe9632d9661e04fd72 100644
+--- a/rust/src/java/native_callbacks/utils.rs
++++ b/rust/src/java/native_callbacks/utils.rs
+@@ -20,11 +20,12 @@ pub fn cache_player(player: Arc<Player>) {
+     }
+ }
+ 
+-pub fn remove_cached_player(player_uuid: &uuid::Uuid) {
++pub fn remove_cached_player(player: &Arc<Player>) {
+     if let Ok(mut write_guard) = PLAYER_HANDLE_CACHE.write()
+         && let Some(ref mut cache) = *write_guard
++        && cache.get(&player.gameprofile.id).is_some_and(|cached| Arc::ptr_eq(cached, player))
+     {
+-        cache.remove(player_uuid);
++        cache.remove(&player.gameprofile.id);
+     }
+ }
+ 
+diff --git a/rust/src/java/plugin/event_manager.rs b/rust/src/java/plugin/event_manager.rs
+index e635238b3b06545ae8d37a9523ce633ca24bb283..980d0e08ac291397bc833d5eb93a43b2f1dd7cd1 100644
+--- a/rust/src/java/plugin/event_manager.rs
++++ b/rust/src/java/plugin/event_manager.rs
+@@ -63,6 +63,21 @@ impl EventManager {
+         {
+             return Ok(FireEventResponse::default());
+         }
++        // This code runs after any JVM-worker queue delay. A queued menu, frame or
++        // dialog operation belongs to the specific connection that submitted it.
++        use crate::proto::patchbukkit::events::{PaperItemEvent, paper_item_event::Value};
++        let player_input = matches!(
++            &payload.event.data,
++            Some(Data::DialogClickAction(_) | Data::InventoryClick(_) | Data::InventoryClose(_) | Data::PaperItem(PaperItemEvent {
++                value: Some(Value::Frame(_) | Value::Menu(_))
++            }))
++        );
++        if player_input && !payload.context.player.as_ref().is_some_and(|source| {
++            payload.context.server.get_player_by_uuid(source.gameprofile.id)
++                .is_some_and(|online| Arc::ptr_eq(&online, source))
++        }) {
++            return Ok(FireEventResponse { cancelled: true, data: None });
++        }
+         if let Some(ref player) = payload.context.player
+             && let Err(e) = Self::ensure_player_registered(env, player, &payload.context.server)
+         {
+@@ -74,15 +89,13 @@ impl EventManager {
+         }
+ 
+         let is_player_leave = matches!(payload.event.data, Some(Data::PlayerLeave(_)));
+-        let leave_player_uuid = if is_player_leave {
+-            payload.context.player.as_ref().map(|p| p.gameprofile.id)
+-        } else {
+-            None
+-        };
+-        if let Some(uuid) = leave_player_uuid
++        let leaving_player = payload.context.player.as_ref().filter(|_| is_player_leave);
++        if let Some(player) = leaving_player
+             && let Ok(mut map) = REGISTERED_PLAYERS.lock()
++            && map.get(&player.gameprofile.id)
++                .is_some_and(|(id, _)| *id == player.living_entity.entity.entity_id)
+         {
+-            map.remove(&uuid);
++            map.remove(&player.gameprofile.id);
+         }
+ 
+         // Panama FFM upcall fast-path for high-frequency network packets (`PacketReceived` / `PacketSent`).
+@@ -162,8 +175,8 @@ impl EventManager {
+         };
+ 
+         let obj = result.l()?;
+-        if let Some(uuid) = leave_player_uuid {
+-            crate::java::native_callbacks::utils::remove_cached_player(&uuid);
++        if let Some(player) = leaving_player {
++            crate::java::native_callbacks::utils::remove_cached_player(player);
+         }
+         if obj.is_null() {
+             return Ok(FireEventResponse {
