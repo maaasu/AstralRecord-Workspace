@@ -7,8 +7,9 @@
 | 目的 | 入口 | 責務・手順 |
 |---|---|---|
 | マスタ編集と更新ツールをアプリで使う | `AstralRecordMasterEditor.exe` | ZIP 展開型の Windows アプリ。マスタ編集、03・01・09・12・16 の計画・実行・結果。[デスクトップ版](05-master-data-editor/DESKTOP.md) |
-| Devを更新する | `01-deploy-debug.bat` | 有効なAPI/Web/Plugin/Filebaseのビルド・配置、seed、Dev起動待ち、パッチ公開。[Dev更新](01-deploy-debug/README.md) |
-| Pluginだけ更新する | `02-deploy-debug-plugin-only.bat` | 01の`-PluginOnly`。既定でPluginテストを省略。[Plugin更新](02-deploy-debug-plugin-only/README.md) |
+| Minestom Dev2 を再起動して更新する | `01-deploy-debug.bat` | ビルド・テスト後、無人時に正常停止・配布・起動。[01番の手順](01-deploy-debug/README.md) |
+| Minestom Dev2 をホットスワップする | `02-deploy-debug-plugin-only.bat` | 起動中の JVM で互換性のあるメソッド本体を更新。[02番の手順](02-deploy-debug-plugin-only/README.md) |
+| 従来の Paper Dev を更新する | `paper-deploy-debug.bat` | API・Web・Plugin・Filebase の既存配布・seed・パッチ公開。`-PluginOnly` で Paper プラグインのみ。[Paper Dev の手順](01-deploy-debug/Paper.md) |
 | マスタだけ更新する | `03-master-data-reload.bat` | 01の`-MasterDataOnly`。Filebase同期・seed・再読込または起動待ち・パッチ公開。[マスタ反映](03-master-data-reload/README.md) |
 | マスタを編集する | `05-master-data-editor.bat` | 独立したローカルアプリをビルド・起動。[エディタ](05-master-data-editor/README.md) |
 | Dev/Buildから各サーバーへ配布する | `16-maintenance.bat` | JAR・配置データ・World等の配布、起動待ち、パッチ公開。[メンテナンス配布](16-maintenance/README.md) |
@@ -62,9 +63,9 @@ APIを含む01/10では、配置前にゲーム・History・Managementのmigrati
 
 ## Controlの導入・管理
 
-[control-deploy](control-deploy/README.md) は独立管理Web・Agent・Runner・CLIのpublish、登録、更新、運用有効化を担当します。ゲーム内容を配布する01/16とは導入手順が異なります。
+[control-deploy](control-deploy/README.md) は独立管理Web・Agent・Runner・CLIのpublish、登録、更新、運用有効化を担当します。ゲーム内容を配布するツールとは導入手順が異なります。
 
-[control-gate](control-gate/README.md) は01/02/03/16/17の実行予約と資源保護を担当する共通ライブラリです。通常は直接実行しません。Control管理markerがあるPCでは、`controlGate`未設定のLegacy実行は拒否されます。[新環境の導入メモ](control-deploy/APP-01-MC-01-DEV-01.md)と[現在の接続状況](CONFIGURATION.md#2026-10-20の実環境確認)を参照してください。
+[control-gate](control-gate/README.md) は従来の Paper 配布と03/16/17の実行予約と資源保護を担当する共通ライブラリです。通常は直接実行しません。Control管理markerがあるPCでは、`controlGate`未設定のLegacy実行は拒否されます。[新環境の導入メモ](control-deploy/APP-01-MC-01-DEV-01.md)と[現在の接続状況](CONFIGURATION.md#2026-10-20の実環境確認)を参照してください。
 
 [world-identity-migration](world-identity-migration/README.md) はエリヴァ超大陸の旧ワールド識別子をオフラインで一度だけ移行する補助ツールです。通常の配布入口からは呼び出しません。
 
@@ -72,9 +73,9 @@ APIを含む01/10では、配置前にゲーム・History・Managementのmigrati
 
 | ディレクトリ・ファイル | 担当すること | 呼び出し元 |
 |---|---|---|
-| `01-deploy-debug/dev-update.ps1` | Dev更新の案内・状態管理 | 01/02/03 |
+| `01-deploy-debug/dev-update.ps1` | Paper Dev 更新の案内・状態管理 | `paper-deploy-debug.bat`、03 |
 | `01-deploy-debug/deploy-debug.ps1` | ビルド、DB migration、ファイル配置、API/Web配置前検査 | Dev更新・10 |
-| `02-deploy-debug-plugin-only/runs/` / `03-master-data-reload/runs/` | Plugin更新・マスタ反映の実行記録 | 02/03 |
+| `02-deploy-debug-plugin-only/runs/` / `03-master-data-reload/runs/` | 従来の Paper プラグイン更新・マスタ反映の実行記録 | Paper 配布、03 |
 | `10-release-management-deploy/` | API/Web配布の手順 | 10 |
 | `16-maintenance/` | ファイル配布、診断、復旧、起動確認、パッチ公開の共通処理 | 16、Dev更新、17 |
 | `17-player-patch-migration/` | プレイヤー一括移行のPreview/Commit | 17 |

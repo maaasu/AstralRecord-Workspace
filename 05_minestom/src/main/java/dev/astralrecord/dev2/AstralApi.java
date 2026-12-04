@@ -184,10 +184,12 @@ public final class AstralApi {
 
     public UUID openCharacterRuntime(CharacterState state) throws IOException {
         if (!state.gameplay()) throw new IOException("通常プレイ用のキャラクターではありません");
-        var selected = new CharacterLoader((path,missing) -> get(api,path,missing),null).select(state.playerId());
-        if (selected.account() == null || !state.accountId().toString().equalsIgnoreCase(selected.account().get("uuid").getAsString())
-                || selected.account().get("mode").getAsInt() != 0) throw new SnapshotConflict("参加キャラクターが変更されました");
-        return characterRuntime().open(state.playerId(),state.accountId());
+        return openCharacterRuntime(state.playerId(),state.accountId());
+    }
+
+    UUID openCharacterRuntime(UUID playerId,UUID accountId) throws IOException {
+        inventoryAccount(playerId, accountId);
+        return characterRuntime().open(playerId,accountId);
     }
 
     public void closeCharacterRuntime(UUID account,UUID lease) throws IOException {
@@ -209,26 +211,74 @@ public final class AstralApi {
                 !List.of("activeQuests", "completions", "cooldowns").stream().allMatch(k -> section.has(k) && section.get(k).isJsonArray())) {
             throw new IOException("受領したクエスト集合または版番号が不正です");
         }
+        var sections = new JsonObject();
+        sections.add("questState", section.deepCopy());
+        var result = submitSnapshot(playerId,accountId,lease,snapshotId,sections);
+        var saved = result.getAsJsonObject("questState");
+        if (saved == null || !saved.get("clientRevision").equals(section.get("clientRevision")) ||
+                saved.get("version").getAsLong() != section.get("expectedVersion").getAsLong() + 1) {
+            throw new IOException("クエスト保存結果の版番号が一致しません");
+        }
+    }
+
+    JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
         var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(playerId);
         if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString())
                 || selected.account().get("mode").getAsInt() != 0) throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません");
-        JsonObject proof = characterRuntime().proof(playerId,accountId,lease);
-        submitQuestSnapshot(playerId,accountId,snapshotId,section,proof);
+        return selected.account();
     }
 
-    private void submitQuestSnapshot(UUID playerId, UUID accountId, UUID snapshotId, JsonObject section, JsonObject proof) throws IOException {
-        var payload = new JsonObject();
+    JsonElement inventoryGet(String path) throws IOException {
+        String id="[0-9a-fA-F-]{36}";
+        if(!path.matches("Inventory\\?account_id="+id+"|Inventory/"+id+"/entries|equipment/loadouts\\?account_id="+id+
+                "&loadout_profile=GAME|equipment/(?:instances|loadouts)/"+id)) throw new IOException("不明な所持品API要求です");
+        return get(api,path,false);
+    }
+
+    public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
+
+    public int unreadMailCount(UUID accountId) throws IOException {
+        int count=get(api,"mail/unread-count?account_id="+accountId,false).getAsJsonObject().get("count").getAsInt();
+        if(count<0) throw new IOException("未読件数が不正です");
+        return count;
+    }
+
+    public boolean hasOtherByGlobalIp(UUID playerId, java.net.InetAddress address) throws IOException {
+        var ip=java.net.URLEncoder.encode(address.getHostAddress(),java.nio.charset.StandardCharsets.UTF_8);
+        return get(api,"User/by-ip?globalIp="+ip+"&excludeUuid="+playerId,false).getAsBoolean();
+    }
+
+    public int saveControls(UUID playerId,UUID accountId,UUID lease,UUID operationId,int expectedVersion,int selectedHotbarSlot,float yaw,float pitch) throws IOException {
+        if(expectedVersion<0 || expectedVersion==Integer.MAX_VALUE || selectedHotbarSlot<0 || selectedHotbarSlot>8 ||
+                !Float.isFinite(yaw) || !Float.isFinite(pitch) || pitch < -90 || pitch > 90) throw new IOException("操作状態が不正です");
+        float normalized=yaw%360f;
+        if(normalized>=180f) normalized-=360f;
+        if(normalized< -180f) normalized+=360f;
+        var controls=new JsonObject();
+        controls.addProperty("accountId",accountId.toString()); controls.addProperty("expectedVersion",expectedVersion);
+        controls.addProperty("selectedHotbarSlot",selectedHotbarSlot); controls.addProperty("viewYaw",normalized); controls.addProperty("viewPitch",pitch);
+        var payload=new JsonObject(); payload.add("accountControls",controls);
+        var ack=submitSnapshot(playerId,accountId,lease,operationId,payload).getAsJsonObject("accountControls");
+        if(ack==null || !accountId.toString().equalsIgnoreCase(ack.get("accountId").getAsString()) ||
+                ack.get("version").getAsInt()!=expectedVersion+1) throw new IOException("操作状態の保存応答が不正です");
+        return expectedVersion+1;
+    }
+
+    JsonObject submitSnapshot(UUID playerId, UUID accountId, UUID lease, UUID snapshotId, JsonObject sections) throws IOException {
+        if (!hasCharacterRuntime(playerId, accountId, lease)) throw new SnapshotConflict("現在の参加セッションでは保存できません");
+        inventoryAccount(playerId,accountId);
+        JsonObject proof = characterRuntime().proof(playerId,accountId,lease);
+        var payload = sections.deepCopy();
         payload.addProperty("snapshotId", snapshotId.toString());
         payload.addProperty("accountId", accountId.toString());
         payload.addProperty("updatedBy", playerId.toString());
-        payload.add("questState", section.deepCopy());
         payload.add("runtimeAuthority",proof);
         var req = HttpRequest.newBuilder(api.resolve("player-state/snapshots")).header("X-Api-Key", apiKey)
                 .header("Content-Type", "application/json").timeout(Duration.ofSeconds(8))
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
         JsonElement ack;
         try {
-            ack = sendQuest(req,accountId,proof);
+            ack = sendSnapshot(req,accountId,proof);
         } catch (SnapshotConflict | RequestRejected rejected) {
             throw rejected;
         } catch (IOException uncertain) {
@@ -236,22 +286,16 @@ public final class AstralApi {
             var saved = get(api, "player-state/snapshots/" + snapshotId + "?accountId=" + accountId, true);
             if (saved == null) {
                 characterRuntime().proof(playerId,accountId,UUID.fromString(proof.get("accountSessionId").getAsString()));
-                ack = sendQuest(req,accountId,proof);
+                ack = sendSnapshot(req,accountId,proof);
             } else ack = saved.getAsJsonObject().get("ack");
         }
-        if (ack == null || !ack.isJsonObject()) throw new IOException("クエスト保存結果を確認できません");
-        var result = ack.getAsJsonObject();
-        if (!snapshotId.toString().equalsIgnoreCase(result.get("snapshotId").getAsString()) ||
-                !accountId.toString().equalsIgnoreCase(result.get("accountId").getAsString()) ||
-                !result.has("questState") || !result.get("questState").isJsonObject()) throw new IOException("クエスト保存結果が一致しません");
-        var saved = result.getAsJsonObject("questState");
-        if (!saved.get("clientRevision").equals(section.get("clientRevision")) ||
-                saved.get("version").getAsLong() != section.get("expectedVersion").getAsLong() + 1) {
-            throw new IOException("クエスト保存結果の版番号が一致しません");
-        }
+        if (ack == null || !ack.isJsonObject()) throw new IOException("保存結果を確認できません");
+        var result=ack.getAsJsonObject();
+        if(!snapshotId.toString().equalsIgnoreCase(result.get("snapshotId").getAsString()) ||
+                !accountId.toString().equalsIgnoreCase(result.get("accountId").getAsString())) throw new IOException("保存結果が一致しません");
+        return result;
     }
-
-    private JsonElement sendQuest(HttpRequest request, UUID accountId, JsonObject proof) throws IOException {
+    private JsonElement sendSnapshot(HttpRequest request, UUID accountId, JsonObject proof) throws IOException {
         try { return send(request,false); }
         catch (SnapshotConflict conflict) {
             if (conflict.authorityLost) characterRuntime().invalidate(accountId,UUID.fromString(proof.get("accountSessionId").getAsString()));

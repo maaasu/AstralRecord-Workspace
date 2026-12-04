@@ -1,7 +1,9 @@
 #requires -Version 7.2
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1')
+# 配布途中の旧版の記録も復旧するため、既存の番号は変えずに末尾に追加する。
+$script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
+    'config/lang/inventory-ja.json', 'config/lang/login-ja.json')
 $script:port = 25574
 
 function Build-MinestomProject {
@@ -50,7 +52,7 @@ function Build-MinestomProject {
             throw '生成された JAR に Dev2 または Minestom のクラスがありません。'
         }
     } finally { $zip.Dispose() }
-    foreach ($relative in $script:files[1..2]) {
+    foreach ($relative in $script:files.Where({ $_ -like 'config/lang/*.json' })) {
         $data = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText((Join-Path $Project $relative)))
         if ($data -isnot [Collections.IDictionary] -or !$data.Count) { throw "言語辞書の形式が不正です ($relative)。" }
     }
@@ -189,7 +191,7 @@ function Get-TransactionDirectory([string]$Target) {
     if (Test-Path -LiteralPath $path) {
         foreach ($entry in Get-ChildItem -LiteralPath $path -Force) {
             if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-                $entry.Name -notmatch '^(new[0-3]|old[0-3]|swap|plan|prepared|owner|committed)$') {
+                $entry.Name -notmatch '^(new[0-5]|old[0-5]|swap|plan|prepared|owner|committed)$') {
                 throw "配布処理の退避先に未知のファイルがあります ($($entry.FullName))。"
             }
         }
@@ -199,7 +201,8 @@ function Get-TransactionDirectory([string]$Target) {
 
 function Clear-Transaction([string]$directory) {
     # 確定印は最後に片付けるため、途中で終了しても成功済みの配置を戻さない。
-    foreach ($name in @('plan','prepared','swap','new0','new1','new2','new3','old0','old1','old2','old3','owner','committed')) {
+    $copies = foreach ($i in 0..($script:files.Count - 1)) { "new$i"; "old$i" }
+    foreach ($name in (@('plan','prepared','swap') + $copies + @('owner','committed'))) {
         [IO.File]::Delete((Join-Path $directory $name))
     }
     [IO.Directory]::Delete($directory)
@@ -225,9 +228,10 @@ function Restore-DeploymentCore {
         return
     }
     $plan = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planPath))
-    if ($plan.wasRunning -isnot [bool] -or $plan.oldHashes.Count -ne $script:files.Count -or $plan.newHashes.Count -ne $script:files.Count) { throw '配布の復旧記録が不正です。' }
+    $count = $plan.oldHashes.Count
+    if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, $script:files.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
     $changed = @()
-    for ($i = 0; $i -lt $script:files.Count; $i++) {
+    for ($i = 0; $i -lt $count; $i++) {
         $old = Join-Path $directory "old$i"
         $hash = $plan.oldHashes[$i]
         if ($hash -and (!(Test-Path -LiteralPath $old -PathType Leaf) -or (Get-FileHash -LiteralPath $old).Hash -cne $hash)) {
@@ -264,9 +268,42 @@ function Restore-DeploymentCore {
     Write-Host '中断した Dev2 配布の前の状態を復元しました。'
 }
 
+function Wait-Dev2HotSwap([string]$Target) {
+    $base = Join-Path $Target '.minestom-hotswap'
+    $request = Join-Path $base 'request'
+    if (![IO.File]::Exists($request)) { return }
+    $id = [guid]::ParseExact([IO.File]::ReadAllText($request).Trim(), 'D').ToString('D')
+    $folder = Join-Path $base $id
+    $result = Join-Path $folder 'result.json'
+    if ([IO.File]::Exists($result)) { return }
+    $listening = @(Get-NetTCPConnection -LocalPort 25574 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($listening.Count -eq 0 -and !(Test-MinestomWrapper)) { return }
+    if ($listening.Count -ne 1) { throw 'Dev2 の稼働状態を確認できません。' }
+    $proc = Get-Process -Id $listening[0] -ErrorAction Stop
+    try { $boot = "$($proc.Id):$($proc.StartTime.ToFileTimeUtc())" } finally { $proc.Dispose() }
+    if ([IO.File]::ReadAllText((Join-Path $folder 'boot')) -cne $boot) { return }
+    $hashes = [IO.File]::ReadAllText((Join-Path $folder 'hashes.json')) | ConvertFrom-Json
+    $disk = (Get-FileHash -LiteralPath (Join-Path $Target 'server.jar')).Hash
+    if (($disk -notin $hashes.before,$hashes.after) -or
+            (Get-FileHash -LiteralPath (Join-Path $folder 'candidate.jar')).Hash -cne $hashes.after) {
+        throw "未確定の02番操作のファイルが変更されています ($id)。"
+    }
+    # 送信前に呼び出し側が落ちた場合も同じJVM・同じ操作・同じ候補にだけ再通知する。
+    $signal = [Threading.EventWaitHandle]::OpenExisting('Local\AstralRecord.Minestom.25574.HotSwap')
+    try { [void]$signal.Set() } finally { $signal.Dispose() }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while (![IO.File]::Exists($result)) {
+        if ($watch.Elapsed.TotalSeconds -ge 90) { throw "未確定の02番操作が続いています ($id)。" }
+        Start-Sleep -Milliseconds 250
+    }
+    $receipt = [IO.File]::ReadAllText($result) | ConvertFrom-Json
+    if ($receipt.operationId -ne $id -or $receipt.status -notin 'APPLIED','UNCHANGED','REJECTED') { throw '02番の結果が不正です。' }
+}
+
 function Publish-DeploymentCore {
     param([string]$Project, [string]$Target, [switch]$StartIfStopped)
     Assert-LocalDeploymentPaths $Target
+    Wait-Dev2HotSwap $Target
     $directory=Get-TransactionDirectory $Target
     if (Test-Path -LiteralPath $directory) { throw '未完了の配布があります。先に復旧してください。' }
     $status = Get-MinestomStatus
@@ -327,4 +364,4 @@ function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$
     Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped
 }
 
-Export-ModuleMember -Function Build-MinestomProject,Publish-MinestomDeployment,Restore-MinestomDeployment
+Export-ModuleMember -Function Build-MinestomProject,Publish-MinestomDeployment,Restore-MinestomDeployment,Wait-Dev2HotSwap

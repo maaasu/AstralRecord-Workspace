@@ -104,7 +104,7 @@ Managedの01で `Database/Failed` になった場合は、[01の確認済み復�
 
 ```powershell
 # 01: DB・配置先の整合/必要な外部復旧・子プロセス終了を確認済みの場合だけ
-.\60_tool\01-deploy-debug.bat -Recovery Restart -RecoveryChecked -ServersStopped -AdmissionClosed
+.\60_tool\paper-deploy-debug.bat -Recovery Restart -RecoveryChecked -ServersStopped -AdmissionClosed
 # 16: 部分配布をバックアップから復元して新規実行（全対象停止が前提）
 .\60_tool\16-maintenance.bat -Recovery Restore -ServersStopped -AdmissionClosed -WorldCopy Include -NetworkPlugins Include
 ```

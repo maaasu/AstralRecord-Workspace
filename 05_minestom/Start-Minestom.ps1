@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Start', 'Stop', 'NpcStatus')]
+    [ValidateSet('Start', 'Stop', 'NpcStatus', 'HotSwap')]
     [string]$Action = 'Start',
     [ValidateRange(1, 65535)]
     [int]$Port = 25574,
@@ -10,9 +10,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $stopName = "Local\AstralRecord.Minestom.$Port.Stop"
 $statusName = "Local\AstralRecord.Minestom.$Port.NpcStatus"
+$patchName = "Local\AstralRecord.Minestom.$Port.HotSwap"
 
 if ($Action -ne 'Start') {
-    $name = if ($Action -eq 'Stop') { $stopName } else { $statusName }
+    $name = switch ($Action) { 'Stop' { $stopName }; 'NpcStatus' { $statusName }; 'HotSwap' { $patchName } }
     $signal = [Threading.EventWaitHandle]::OpenExisting($name)
     try { [void]$signal.Set() } finally { $signal.Dispose() }
     return
@@ -31,8 +32,12 @@ if (!$created) {
     throw "Dev2 の起動処理が既に存在します（ポート $Port）。"
 }
 $status = [Threading.EventWaitHandle]::new($false, 'AutoReset', $statusName)
+$patch = [Threading.EventWaitHandle]::new($false, 'AutoReset', $patchName)
+$runningJar = Join-Path $PSScriptRoot ("server-running-" + [guid]::NewGuid().ToString('N') + ".jar")
 $process = [Diagnostics.Process]::new()
 try {
+    # Windows でも配布用 server.jar を置換できるよう、起動中のJVMは専用のコピーを保持する。
+    [IO.File]::Copy($jar.FullName, $runningJar)
     $start = $process.StartInfo
     $start.FileName = $java
     $start.WorkingDirectory = $PSScriptRoot
@@ -41,11 +46,11 @@ try {
     $start.RedirectStandardInput = $true
     $start.Environment['DEV2_BIND'] = $BindAddress
     $start.Environment['DEV2_PORT'] = [string]$Port
-    foreach ($argValue in @('-Dfile.encoding=UTF-8', '-Xms256m', '-Xmx2g', '-jar', $jar.FullName)) {
+    foreach ($argValue in @('-Dfile.encoding=UTF-8', '-Xms256m', '-Xmx2g', "-javaagent:$runningJar", '-jar', $runningJar)) {
         $start.ArgumentList.Add($argValue)
     }
     [void]$process.Start()
-    $signals = [Threading.WaitHandle[]]@($stop, $status)
+    $signals = [Threading.WaitHandle[]]@($stop, $status, $patch)
     while (!$process.HasExited) {
         switch ([Threading.WaitHandle]::WaitAny($signals, 1000)) {
             0 {
@@ -57,12 +62,26 @@ try {
                 $process.StandardInput.WriteLine('npcs')
                 $process.StandardInput.Flush()
             }
+            2 {
+                try {
+                    $file = Join-Path $PSScriptRoot '.minestom-hotswap/request'
+                    $operation = [guid]::Empty
+                    if ([IO.File]::Exists($file) -and [guid]::TryParseExact([IO.File]::ReadAllText($file).Trim(), 'D', [ref]$operation)) {
+                        $process.StandardInput.WriteLine("hotswap $($operation.ToString('D'))")
+                        $process.StandardInput.Flush()
+                    }
+                } catch [IO.IOException] {
+                    [Console]::Error.WriteLine('ホットスワップ要求を読み取れません。再通知を待ちます。')
+                }
+            }
         }
     }
     $code = $process.ExitCode
 } finally {
     $process.Dispose()
+    $patch.Dispose()
     $status.Dispose()
     $stop.Dispose()
+    [IO.File]::Delete($runningJar)
 }
 exit $code

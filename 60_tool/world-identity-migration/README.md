@@ -16,7 +16,7 @@ Xaero の地図は `instance/config/xaero` ではなく `instance/xaero` に保�
 ## 順序
 
 1. プレイヤーの入場を閉じ、Dev と GDLauncher クライアントを正常終了する。Dev は Control Web の Server 操作から Stop する。Control CLI の単独 Stop は公開されていない。Dev の `session.lock` が解放され、ポート 25567 が閉じ、対象 Java プロセスが終了したことを確認する。
-2. `40_filebase` の新 world ID と全参照を配布し、API の diff seed を行う計画を確定する。旧マスタのまま Dev を再起動しない。現行の共有 API 構成では `03-master-data-reload.bat` は Dev 以外の共有 RPG も停止を要求する。`01-deploy-debug.bat` は Dev のみを正常停止・起動して Filebase 同期と seed を含めるが、他のビルド・配置も行う。選んだ更新フローの前提条件を確認する。
+2. `40_filebase` の新 world ID と全参照を配布し、API の diff seed を行う計画を確定する。旧マスタのまま Dev を再起動しない。現行の共有 API 構成では `03-master-data-reload.bat` は Dev 以外の共有 RPG も停止を要求する。`paper-deploy-debug.bat` は Dev のみを正常停止・起動して Filebase 同期と seed を含めるが、他のビルド・配置も行う。選んだ更新フローの前提条件を確認する。
 3. 退避先の空き容量を確認する。移行スクリプトの dry-run でソース、衝突、NBT 値、Xaero 構造を確認する。
 4. サーバーとクライアントが停止したまま `--apply` を実行する。バックアップは指定ディレクトリ内の時刻付きフォルダへ作成され、world・Xaero・runtime 設定の元ファイルを保持する。既存の新名フォルダや未計画の runtime 参照があれば停止する。
 5. 新マスタの配置・API diff seed・API 応答確認を終えてから Dev を起動する。新フォルダの world がロードされ、座標・`uid.dat`・`xaeromap.txt` ID が維持されることを確認する。

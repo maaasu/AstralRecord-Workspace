@@ -151,7 +151,7 @@ public final class CharacterFixtureTest {
     }
 
     private static CharacterState playable() {
-        return new CharacterState(USER,ACCOUNT,"fixture",0,1,0,"test","test",1,0,0,0,0,false,
+        return new CharacterState(USER,ACCOUNT,"fixture",1,0,1,0,"test","test",1,0,0,0,0,0,false,
                 Map.of(),List.of(),Map.of(),List.of(),List.of());
     }
 
