@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AstralRecordControl.Contracts;
 
@@ -34,6 +35,8 @@ public sealed record ServerConfig
     public string[] ArgumentList { get; init; } = [];
     public string StopCommand { get; init; } = "stop";
     public int? ListenPort { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ObserveOnly { get; init; }
     public bool AutoStart { get; init; }
     public int StartDelaySeconds { get; init; }
     public int StartupTimeoutSeconds { get; init; } = 900;
@@ -67,7 +70,11 @@ public static class InventoryValidation
         if (inventory.Servers is null || inventory.Schedules is null || inventory.BackupProfiles is null || inventory.Servers.Any(s => s is null)) throw new ArgumentException("Missing inventory arrays.");
         if (inventory.Servers.Length > 32 || inventory.Schedules.Length > 128 || inventory.BackupProfiles.Length > 128) throw new ArgumentException("Unsupported inventory capability.");
         if (inventory.Servers.Select(s => s.ServerId).Distinct().Count() != inventory.Servers.Length) throw new ArgumentException("Duplicate server ID.");
-        foreach (var config in inventory.Servers) Validate(config, hostId);
+        foreach (var config in inventory.Servers)
+        {
+            if (config.ObserveOnly) throw new ArgumentException("Observe-only servers are excluded from Runner inventory.");
+            Validate(config, hostId);
+        }
         var schedules = inventory.Schedules.Select(ScheduleValidation.Read).ToArray();
         if (schedules.Select(s => s.ScheduleId).Distinct().Count() != schedules.Length) throw new ArgumentException("Duplicate schedule ID.");
         foreach (var schedule in schedules)
@@ -104,6 +111,9 @@ public static class InventoryValidation
         if (c.ArgumentList.Length > 128 || c.ArgumentList.Any(a => a is null || a.Length > 4096 || a.Contains('\0'))) throw new ArgumentException("Invalid arguments.");
         if (c.ListenPort is < 1 or > 65535 || c.StartDelaySeconds is < 0 or > 900 || c.StartupTimeoutSeconds is < 10 or > 3600 || c.StopTimeoutSeconds is < 10 or > 600 || c.RestartDelaySeconds is < 1 or > 3600 || c.RestartMaxCount is < 0 or > 20 || c.RestartWindowSeconds is < 60 or > 86400 || c.LogRetentionDays is < 1 or > 365) throw new ArgumentException("Invalid server limits.");
         if (c.DependsOnServerIds.Contains(c.ServerId) || c.DependsOnServerIds.Any(id => id == Guid.Empty) || c.DependsOnServerIds.Distinct().Count() != c.DependsOnServerIds.Length) throw new ArgumentException("Invalid dependencies.");
+        if (c.ObserveOnly && (c.Kind != ServerKind.Java || !c.ListenPort.HasValue || c.AutoStart || c.RestartOnCrash
+            || c.DependsOnServerIds.Length != 0 || c.DependencyReadiness != DependencyReadiness.Running))
+            throw new ArgumentException("Invalid observe-only server settings.");
     }
     public static InventorySnapshot ReadEnvelope(InventoryEnvelope envelope, Guid hostId)
     {

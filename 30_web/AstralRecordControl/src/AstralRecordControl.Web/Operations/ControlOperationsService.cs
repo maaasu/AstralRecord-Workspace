@@ -35,6 +35,7 @@ public sealed class ControlOperationsService(ControlDbContext db, InventoryStore
             return await RefreshAsync(replay.OperationId, token);
         }
         var server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId) ?? throw new InventoryFault(404, "NotFound");
+        InventoryStore.RequireManagedServer(server);
         var inherited = request.WorkflowId.HasValue;
         var usesAppliedSettings = server.DesiredRevision != server.AppliedRevision;
         if (request.ConfigRevision < 1 || server.AppliedRevision != request.ConfigRevision ||

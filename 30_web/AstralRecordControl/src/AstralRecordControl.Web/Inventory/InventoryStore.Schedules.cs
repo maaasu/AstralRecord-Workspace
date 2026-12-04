@@ -30,6 +30,7 @@ public sealed partial class InventoryStore
         if (configuration?.GetValue<bool>("Control:EnableSchedules") != true || !ProcessControlEnabled) throw new InventoryFault(409, "UnsupportedCapability");
         ScheduleValidation.Validate(definition);
         var server = await ServerAsync(definition.ServerId!.Value);
+        RequireManagedServer(server);
         var serverConfig = ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
         var host = await HostAsync(server.HostId);
         if (definition.HostId != host.HostId || !host.Enabled) throw new InventoryFault(400, "HostScopeMismatch");

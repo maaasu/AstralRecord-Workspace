@@ -47,6 +47,9 @@ public sealed record ProcessControlAvailability(bool Enabled, ServerRuntimeSnaps
     public static ProcessControlAvailability For(InventoryServer server, ServerConfig config, InventoryHost? host, ServerRuntimeSnapshot? runtime,
         DateTimeOffset now, bool processControlEnabled, ControlOperation? operation, ControlReservation? reservation, ServerConfig? appliedConfig = null)
     {
+        if (config.ObserveOnly)
+            return new(false, null, false, false, false, "外部運転の状態を表示しています。", null);
+
         if (!HasCurrentReport(host, now)) runtime = null;
         var hostIssue = HostBlock(host, now, processControlEnabled);
         var capabilities = hostIssue is null ? ControlJson.Deserialize<string[]>(host!.CapabilitiesJson) : [];
