@@ -44,7 +44,7 @@
                 <mainClass>dev.astralrecord.dev2.Main</mainClass>
                 <manifestEntries>
                   <Multi-Release>true</Multi-Release>
-                  <Premain-Class>dev.astralrecord.dev2.Dev2HotSwap</Premain-Class>
+                  <Premain-Class>dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap</Premain-Class>
                   <Can-Redefine-Classes>true</Can-Redefine-Classes>
                 </manifestEntries>
               </transformer>

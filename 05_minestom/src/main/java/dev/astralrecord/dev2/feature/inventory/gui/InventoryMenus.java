@@ -1,0 +1,830 @@
+package dev.astralrecord.dev2.feature.inventory.gui;
+
+import static dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusLayout.*;
+import static dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Slot;
+
+import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.tag.Tag;
+import net.minestom.server.utils.inventory.PlayerInventoryUtils;
+
+public final class InventoryMenus {
+    public record Data(
+            InventoryStore.View view,
+            MasterData.Snapshot masters,
+            String language,
+            String accountDisplayName) {
+        Data(InventoryStore.View view, MasterData.Snapshot masters, String language) {
+            this(view, masters, language, null);
+        }
+    }
+
+    public sealed interface Change permits Move, ApplyPreset {}
+
+    public record Move(Slot from, Slot to) implements Change {}
+
+    public record ApplyPreset(UUID id) implements Change {}
+
+    @FunctionalInterface
+    public interface Dispatch {
+        void run(
+                Player player,
+                AbstractInventory expectedScreen,
+                InventoryStore.View shown,
+                Change change,
+                Consumer<Data> render);
+    }
+
+    private enum Screen {
+        MAIN,
+        EQUIPMENT,
+        PRESETS,
+        CONFIRM
+    }
+
+    private static final Tag<String> PROJECTED = Tag.String("astralrecord.projected_item");
+    private static final Tag<Boolean> NATIVE_BAG = Tag.Boolean("astralrecord.bag_display");
+    private static final LegacyComponentSerializer COLORS =
+            LegacyComponentSerializer.legacyAmpersand();
+    private static final int PRESETS_PER_PAGE = 27;
+
+    private static final class State {
+        final Data data;
+        final Map<Slot, Stack> cells = new HashMap<>();
+        final Map<Slot, InventoryStore.Entry> entries = new HashMap<>();
+        ActionMenu menu, logicalMenu;
+        Screen screen;
+        int row, presetPage, preferredHotbar;
+        boolean pending;
+
+        State(Data data) {
+            this.data = data;
+            for (var entry : data.view().entries()) {
+                if (!"BAG".equals(entry.container()) && !"HOTBAR".equals(entry.container()))
+                    continue;
+                Integer index = entry.slot();
+                if (index == null || index < 1) continue;
+                Slot slot = new Slot(entry.container(), index);
+                entries.put(slot, entry);
+                cells.put(
+                        slot,
+                        new Stack(entry.itemId(), entry.quantity(), entry.instanceId() != null));
+            }
+            for (var entry : data.view().equipped()) {
+                cells.put(entry.slot(), new Stack(entry.itemId(), 1, true));
+            }
+        }
+    }
+
+    private final Dispatch dispatch;
+    private final Predicate<Player> javaGuiPack;
+    private final BiConsumer<Player, String> navigate;
+    private final MessageCatalog messages;
+    private final Map<Player, State> states = new ConcurrentHashMap<>();
+
+    public InventoryMenus(
+            Path root,
+            Dispatch dispatch,
+            Predicate<Player> javaGuiPack,
+            BiConsumer<Player, String> navigate)
+            throws IOException {
+        this.dispatch = dispatch;
+        this.javaGuiPack = javaGuiPack;
+        this.navigate = navigate;
+        messages = MessageCatalog.load(root, "inventory");
+    }
+
+    public void openMain(Player player) {
+        open(player, Screen.MAIN);
+    }
+
+    // Paper の /inventory は通常所持品を再表示し、別のコンテナを開かない。
+    public void refreshInventory(Player player) {
+        AbstractInventory current = player.getOpenInventory();
+        dispatch.run(
+                player,
+                current,
+                null,
+                null,
+                data -> {
+                    if (player.isOnline() && player.getOpenInventory() == current)
+                        projectBag(player, data);
+                });
+    }
+
+    public void openBag(Player player) {
+        refreshInventory(player);
+    }
+
+    public void openEquipment(Player player) {
+        open(player, Screen.EQUIPMENT);
+    }
+
+    public void openPresets(Player player) {
+        open(player, Screen.PRESETS);
+    }
+
+    private void open(Player player, Screen screen) {
+        AbstractInventory previous = player.getOpenInventory();
+        AbstractInventory previousPage = BedrockInventoryBridge.page(previous);
+        dispatch.run(
+                player,
+                previous,
+                null,
+                null,
+                data -> {
+                    if (!player.isOnline()
+                            || player.getOpenInventory() != previous
+                            || BedrockInventoryBridge.page(previous) != previousPage) return;
+                    State current = replaceData(player, data);
+                    draw(player, current, screen);
+                });
+    }
+
+    /** キャラ復元または保存ACK後の再取得で呼ぶ。DBから取得した状態だけを表示する。 */
+    public void projectBag(Player player, Data data) {
+        State previous = states.get(player);
+        boolean redisplay =
+                previous != null
+                        && previous.menu != null
+                        && previous.menu == player.getOpenInventory()
+                        && BedrockInventoryBridge.logical(previous.menu) == previous.logicalMenu;
+        State next = replaceData(player, data);
+        if (redisplay)
+            draw(
+                    player,
+                    next,
+                    previous.screen == Screen.CONFIRM ? Screen.PRESETS : previous.screen);
+    }
+
+    private State replaceData(Player player, Data data) {
+        State next = new State(data);
+        State previous = states.put(player, next);
+        if (previous != null) next.row = Math.min(previous.row, maxRow(data.view().bagCapacity()));
+        renderNative(player, next);
+        return next;
+    }
+
+    public boolean useMainMenuTool(Player player, boolean offhand) {
+        State s = states.get(player);
+        if (s == null || s.pending) return false;
+        Stack stack = s.cells.get(offhand ? offhand(s.cells) : hotbar(player.getHeldSlot() + 1));
+        if (stack == null || stack.itemId() == null) return false;
+        JsonObject m = s.data.masters().item(stack.itemId());
+        if (m == null || !m.has("equipment") || !m.get("equipment").isJsonObject()) return false;
+        var gear = m.getAsJsonObject("equipment");
+        if (!"TOOL".equalsIgnoreCase(field(gear, "slot"))
+                || !"MAIN_MENU".equalsIgnoreCase(field(gear, "tag"))) return false;
+        openMain(player);
+        return true;
+    }
+
+    public void forget(Player player) {
+        states.remove(player);
+    }
+
+    public void invalidate(Player player) {
+        State old = states.remove(player);
+        if (old != null && old.menu != null && player.getOpenInventory() == old.menu)
+            player.closeInventory();
+        for (int slot = 0; slot <= 40; slot++) {
+            if (Boolean.TRUE.equals(player.getInventory().getItemStack(slot).getTag(NATIVE_BAG)))
+                player.getInventory().setItemStack(slot, ItemStack.AIR);
+        }
+    }
+
+    public void themeChanged(Player p) {
+        State s = states.get(p);
+        if (s != null
+                && s.menu != null
+                && p.getOpenInventory() == s.menu
+                && BedrockInventoryBridge.logical(s.menu) == s.logicalMenu
+                && (s.screen == Screen.MAIN || s.screen == Screen.EQUIPMENT)) draw(p, s, s.screen);
+    }
+
+    public void refreshMainHand(Player p) {
+        State s = states.get(p);
+        if (s == null) return;
+        renderEmptyHotbar(p, s);
+        if (s.menu != null
+                && p.getOpenInventory() == s.menu
+                && BedrockInventoryBridge.logical(s.menu) == s.logicalMenu
+                && s.screen == Screen.EQUIPMENT) {
+            Slot hand = hotbar(p.getHeldSlot() + 1);
+            ItemStack item =
+                    s.cells.containsKey(hand)
+                            ? stack(s, hand)
+                            : item(Material.ITEM_FRAME, "&8" + msg(s, "main_hand"))
+                                    .withLore(text("&7" + msg(s, "main_hand_help")));
+            s.logicalMenu.setItemStack(MAIN_HAND, item);
+            if (s.menu != s.logicalMenu) s.menu.setItemStack(MAIN_HAND, item);
+        }
+    }
+
+    private void renderEmptyHotbar(Player p, State s) {
+        for (int n = 1; n <= 9; n++) {
+            if (s.cells.containsKey(hotbar(n))) continue;
+            Material type =
+                    n == p.getHeldSlot() + 1
+                            ? Material.STONE_BUTTON
+                            : BedrockInventoryBridge.isBedrock(p)
+                                    ? Material.GLOW_LICHEN
+                                    : Material.GRAY_STAINED_GLASS_PANE;
+            ItemStack icon =
+                    item(type, msg(s, "hotbar_dummy", "n", n))
+                            .withLore(text(msg(s, "hotbar_dummy_help")));
+            if (s.preferredHotbar == n)
+                icon = icon.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+            nativeItem(p, n - 1, icon);
+        }
+    }
+
+    private void renderNative(Player p, State s) {
+        renderEmptyHotbar(p, s);
+        int capacity = s.data.view().unlockedBagSlots();
+        int display = s.data.view().bagCapacity();
+        for (int slot = 9; slot <= 35; slot++) {
+            Slot db = bagAt(slot, s.row, display);
+            ItemStack icon;
+            if (slot == UP || slot == DOWN) {
+                boolean up = slot == UP;
+                int count = up ? s.row : maxRow(display) - s.row;
+                String role = count == 0 ? "disabled" : up ? "up" : "down";
+                icon =
+                        InventoryMenusPaperArt.navigation(
+                                        role,
+                                        item(
+                                                        Material.PLAYER_HEAD,
+                                                        (count > 0 ? "&e" : "&8")
+                                                                + msg(s, up ? "up" : "down"))
+                                                .withLore(
+                                                        text(
+                                                                (count > 0 ? "&7" : "&8")
+                                                                        + msg(
+                                                                                s,
+                                                                                count > 0
+                                                                                        ? "scroll_one"
+                                                                                        : "scroll_end"))))
+                                .withAmount(Math.clamp(count, 1, 99));
+            } else if (slot == INFO) {
+                icon = bagInfo(s);
+            } else if (db != null && s.cells.containsKey(db)) {
+                icon = stack(s, db);
+                if (db.index() > capacity)
+                    icon = icon.withLore(appendLore(icon, text(msg(s, "overflow_item"))));
+            } else if (db == null || db.index() > capacity) {
+                icon =
+                        control(s, Material.BLACK_STAINED_GLASS_PANE, "overflow")
+                                .withLore(text(msg(s, "overflow_help")));
+            } else {
+                icon =
+                        item(
+                                BedrockInventoryBridge.isBedrock(p)
+                                        ? Material.GLOW_LICHEN
+                                        : Material.GRAY_STAINED_GLASS_PANE,
+                                " ");
+            }
+            nativeItem(p, slot, icon);
+        }
+
+        if (!BedrockInventoryBridge.isBedrock(p)) {
+            for (int slot = PlayerInventoryUtils.CRAFT_RESULT;
+                    slot <= PlayerInventoryUtils.CRAFT_SLOT_4;
+                    slot++) {
+                ItemStack existing = p.getInventory().getItemStack(slot);
+                if (!existing.isAir() && !Boolean.TRUE.equals(existing.getTag(NATIVE_BAG))) return;
+            }
+            // Paper CraftShortcutView / MenuShortcutAction.defaultForSlot.
+            nativeItem(
+                    p,
+                    PlayerInventoryUtils.CRAFT_SLOT_1,
+                    mainItem(p, s, "status", Material.PLAYER_HEAD));
+            nativeItem(
+                    p,
+                    PlayerInventoryUtils.CRAFT_SLOT_2,
+                    mainItem(p, s, "skill", Material.ENCHANTING_TABLE));
+            nativeItem(
+                    p,
+                    PlayerInventoryUtils.CRAFT_SLOT_3,
+                    mainItem(p, s, "currency", Material.PLAYER_HEAD));
+            nativeItem(
+                    p,
+                    PlayerInventoryUtils.CRAFT_SLOT_4,
+                    mainItem(p, s, "equipment", Material.NETHERITE_CHESTPLATE));
+            nativeItem(
+                    p,
+                    PlayerInventoryUtils.CRAFT_RESULT,
+                    mainItem(p, s, "menu", Material.PLAYER_HEAD));
+        }
+    }
+
+    private static List<Component> appendLore(ItemStack stack, Component line) {
+        List<Component> lore = new ArrayList<>(stack.get(DataComponents.LORE, List.of()));
+        lore.add(line);
+        return lore;
+    }
+
+    private static void nativeItem(Player p, int slot, ItemStack item) {
+        ItemStack existing = p.getInventory().getItemStack(slot);
+        if (!existing.isAir() && !Boolean.TRUE.equals(existing.getTag(NATIVE_BAG))) return;
+        ItemStack marked = item.withTag(PROJECTED, "bag_display").withTag(NATIVE_BAG, true);
+        if (!marked.equals(existing)) p.getInventory().setItemStack(slot, marked);
+    }
+
+    /** 正規化済みスロットのみを受け取る。クリックパケットのアイテム情報を保存に使わない。 */
+    public boolean clickNative(Player p, int slot) {
+        State s = states.get(p);
+        if (s == null || s.pending) return false;
+        AbstractInventory open = p.getOpenInventory();
+        if (open != null
+                && (open != s.menu
+                        || BedrockInventoryBridge.logical(s.menu) != s.logicalMenu
+                        || (s.screen != Screen.EQUIPMENT && s.screen != Screen.MAIN))) return false;
+        if (open == null
+                && slot >= PlayerInventoryUtils.CRAFT_RESULT
+                && slot <= PlayerInventoryUtils.CRAFT_SLOT_4) {
+            if (BedrockInventoryBridge.isBedrock(p)
+                    || !Boolean.TRUE.equals(p.getInventory().getItemStack(slot).getTag(NATIVE_BAG)))
+                return false;
+            switch (slot) {
+                case PlayerInventoryUtils.CRAFT_RESULT -> openMain(p);
+                case PlayerInventoryUtils.CRAFT_SLOT_1 -> navigate.accept(p, "status");
+                case PlayerInventoryUtils.CRAFT_SLOT_4 -> openEquipment(p);
+                default -> tell(p, s, "not_implemented");
+            }
+            return true;
+        }
+        if (slot >= 9 && slot <= 35) {
+            ItemStack display = p.getInventory().getItemStack(slot);
+            if (!display.isAir() && !Boolean.TRUE.equals(display.getTag(NATIVE_BAG))) return false;
+            if (slot == UP || slot == DOWN) scroll(p, s, slot == UP ? -1 : 1);
+            else if (slot == INFO) {
+                if (open == null) tell(p, s, "orb_unavailable");
+            } else {
+                Slot db = bagAt(slot, s.row, s.data.view().bagCapacity());
+                if (db != null) {
+                    if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, db);
+                    else clickSlot(p, s, db);
+                }
+            }
+            return true;
+        }
+        Slot mapped =
+                switch (slot) {
+                    case PlayerInventoryUtils.HELMET_SLOT -> new Slot("HEAD", 0);
+                    case PlayerInventoryUtils.CHESTPLATE_SLOT -> new Slot("CHEST", 0);
+                    case PlayerInventoryUtils.LEGGINGS_SLOT -> new Slot("LEGS", 0);
+                    case PlayerInventoryUtils.BOOTS_SLOT -> new Slot("FEET", 0);
+                    case PlayerInventoryUtils.OFFHAND_SLOT -> offhand(s.cells);
+                    default -> slot >= 0 && slot < 9 ? hotbar(slot + 1) : null;
+                };
+        if (mapped == null) return false;
+        if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, mapped);
+        else clickSlot(p, s, mapped);
+        return true;
+    }
+
+    private void draw(Player p, State s, Screen screen) {
+        s.screen = screen;
+        switch (screen) {
+            case MAIN -> drawMain(p, s);
+            case EQUIPMENT -> drawEquipment(p, s);
+            case PRESETS, CONFIRM -> drawPresets(p, s);
+        }
+    }
+
+    private void scroll(Player p, State s, int delta) {
+        s.row = Math.clamp(s.row + delta, 0, maxRow(s.data.view().bagCapacity()));
+        renderNative(p, s);
+    }
+
+    private ActionMenu makeMenu(State s, InventoryType size, String titleKey) {
+        return new ActionMenu(size, Component.text(msg(s, titleKey)));
+    }
+
+    private void show(Player p, State s, ActionMenu page) {
+        s.logicalMenu = page;
+        s.menu = BedrockInventoryBridge.open(p, page);
+    }
+
+    private void drawMain(Player p, State s) {
+        var title = Component.text(msg(s, "main_title"), NamedTextColor.DARK_AQUA);
+        var menu =
+                new ActionMenu(
+                        InventoryType.CHEST_6_ROW,
+                        InventoryMenusPaperArt.title(false, javaGuiPack.test(p), title));
+        for (var button : MAIN) {
+            String role = button.role();
+            menu.button(
+                    button.slot(),
+                    mainItem(p, s, role, button.material()),
+                    () -> {
+                        switch (role) {
+                            case "close" -> p.closeInventory();
+                            case "equipment" -> draw(p, s, Screen.EQUIPMENT);
+                            case "status", "settings", "quest" -> navigate.accept(p, role);
+                            default -> tell(p, s, "not_implemented");
+                        }
+                    });
+        }
+        show(p, s, menu);
+    }
+
+    private ItemStack mainItem(Player p, State s, String role, Material material) {
+        String key = "main_" + role;
+        ItemStack base = item(material, msg(s, key));
+        List<Component> lore = new ArrayList<>();
+        lore.add(text(msg(s, key + "_help")));
+        if ("equipment".equals(role)) {
+            for (String part : List.of("HEAD", "CHEST", "LEGS", "FEET")) {
+                Slot pos = new Slot(part, 0);
+                lore.add(text("&7" + msg(s, part) + "&8: &f" + itemName(s, pos)));
+            }
+            lore.add(text(msg(s, "equipment_accessories")));
+            lore.add(text(msg(s, "equipment_types_1")));
+            lore.add(text(msg(s, "equipment_types_2")));
+        }
+        base = base.withLore(lore);
+        return "status".equals(role)
+                ? InventoryMenusPaperArt.head(p, base)
+                : InventoryMenusPaperArt.icon(role, base);
+    }
+
+    private String itemName(State s, Slot pos) {
+        Stack value = s.cells.get(pos);
+        if (value == null || value.itemId() == null) return msg(s, "unequipped");
+        var master = s.data.masters().item(value.itemId());
+        return master == null ? value.itemId() : field(master, "name");
+    }
+
+    private void drawEquipment(Player p, State s) {
+        var title = Component.text(msg(s, "equipment"), NamedTextColor.GOLD);
+        var menu =
+                new ActionMenu(
+                        InventoryType.CHEST_6_ROW,
+                        InventoryMenusPaperArt.title(true, javaGuiPack.test(p), title));
+        for (int slot = 0; slot < 54; slot++) {
+            Material panel = panel(slot);
+            menu.setItemStack(
+                    slot,
+                    InventoryMenusPaperArt.icon(
+                            panel == Material.BLACK_STAINED_GLASS_PANE ? "frame" : "panel",
+                            item(panel, " ")));
+        }
+        String displayName =
+                s.data.accountDisplayName() == null ? p.getUsername() : s.data.accountDisplayName();
+        ItemStack head =
+                item(Material.PLAYER_HEAD, "&a&l" + displayName.replace("#", "&7#"))
+                        .withLore(text(msg(s, "player_status_help")));
+        menu.button(
+                PLAYER_STATUS,
+                InventoryMenusPaperArt.head(p, head),
+                () -> navigate.accept(p, "status"));
+
+        // 表示専用の主手と、操作可能な所持装備を区別する。
+        Slot hand = hotbar(p.getHeldSlot() + 1);
+        menu.setItemStack(
+                MAIN_HAND,
+                s.cells.containsKey(hand)
+                        ? stack(s, hand)
+                        : emptyEquipment(s, "main_hand", Material.ITEM_FRAME));
+        for (var cell : EQUIPMENT) {
+            Slot pos = cell.slot().equals(accessory(0)) ? offhand(s.cells) : cell.slot();
+            if (s.cells.containsKey(pos))
+                menu.button(cell.gui(), stack(s, pos), () -> clickSlot(p, s, pos));
+            else {
+                String key =
+                        cell.slot().type().equals("ACCESSORY")
+                                ? "accessory_" + cell.slot().index()
+                                : cell.slot().type();
+                menu.setItemStack(cell.gui(), emptyEquipment(s, key, cell.emptyMaterial()));
+            }
+        }
+        menu.button(PET, petItem(s), () -> tell(p, s, "pet_unavailable"));
+        for (var part : FUTURE)
+            menu.setItemStack(
+                    part.slot(),
+                    item(part.material(), "&8" + msg(s, part.key()))
+                            .withLore(text(msg(s, "future_help"))));
+        menu.button(
+                NAVIGATION,
+                InventoryMenusPaperArt.navigation(
+                        "back",
+                        item(Material.PLAYER_HEAD, msg(s, "back_to_main"))
+                                .withLore(text(msg(s, "back_to_main_help")))),
+                () -> draw(p, s, Screen.MAIN));
+        show(p, s, menu);
+    }
+
+    private ItemStack emptyEquipment(State s, String key, Material material) {
+        return InventoryMenusPaperArt.placeholder(
+                item(material, "&8" + msg(s, key)).withLore(text("&7" + msg(s, key + "_help"))));
+    }
+
+    private ItemStack petItem(State s) {
+        var entry = s.data.view().equippedPet();
+        if (entry != null) {
+                var m = entry.itemId() == null ? null : s.data.masters().item(entry.itemId());
+                if (m != null) {
+                    Material mat = Material.fromKey(field(m, "icon").toLowerCase(Locale.ROOT));
+                    if (mat != null)
+                        return item(mat, field(m, "name"))
+                                .withLore(text(msg(s, "pet_unavailable")));
+                }
+                return item(Material.CLOCK, msg(s, "pet_check"))
+                        .withLore(text(msg(s, "pet_unavailable")));
+            }
+        return item(Material.SADDLE, msg(s, "pet")).withLore(text(msg(s, "pet_help")));
+    }
+
+    private void clickBelowEquipment(Player p, State s, Slot cell) {
+        if (s.pending) return;
+        if (!s.cells.containsKey(cell)) {
+            if ("HOTBAR".equals(cell.type()) && cell.index() <= 9) clickSlot(p, s, cell);
+            return;
+        }
+        var value = s.cells.get(cell);
+        var master = value.itemId() == null ? null : s.data.masters().item(value.itemId());
+        if (master == null || !master.has("equipment") || !master.get("equipment").isJsonObject()) {
+            if ("BAG".equals(cell.type()) || "HOTBAR".equals(cell.type())) clickSlot(p, s, cell);
+            return;
+        }
+        var equipment = master.getAsJsonObject("equipment");
+        String type = field(equipment, "slot");
+        boolean mainHand = "WEAPON".equalsIgnoreCase(type) || "TOOL".equalsIgnoreCase(type);
+        if (mainHand && "HOTBAR".equals(cell.type()) && cell.index() <= 9) {
+            if (s.data.view().canUseEquipment(equipment)) {
+                p.setHeldItemSlot((byte) (cell.index() - 1));
+                draw(p, s, Screen.EQUIPMENT);
+            }
+            return;
+        }
+        Slot target =
+                quickDestination(
+                        master,
+                        value,
+                        s.cells,
+                        s.preferredHotbar,
+                        p.getHeldSlot() + 1,
+                        candidate -> canMerge(s, cell, candidate));
+        if (target == null) {
+            tell(p, s, "no_destination");
+            return;
+        }
+        change(p, s, new Move(cell, target), mainHand ? target.index() : 0);
+    }
+
+    private void clickSlot(Player p, State s, Slot cell) {
+        if (states.get(p) != s || s.pending) return;
+        boolean occupied = s.cells.containsKey(cell);
+        if ("HOTBAR".equals(cell.type()) && cell.index() <= 9 && !occupied) {
+            s.preferredHotbar = s.preferredHotbar == cell.index() ? 0 : cell.index();
+            if (s.preferredHotbar > 0) {
+                p.setHeldItemSlot((byte) (cell.index() - 1));
+                p.sendMessage(text(msg(s, "selected_hotbar", "n", cell.index())));
+            }
+            renderNative(p, s);
+            return;
+        }
+        if (!occupied) {
+            tell(p, s, "select_source");
+            return;
+        }
+        if ("BAG".equals(cell.type())) {
+            Stack source = s.cells.get(cell);
+            JsonObject master =
+                    source.itemId() == null ? null : s.data.masters().item(source.itemId());
+            Slot target =
+                    quickDestination(
+                            master,
+                            source,
+                            s.cells,
+                            s.preferredHotbar,
+                            p.getHeldSlot() + 1,
+                            candidate -> canMerge(s, cell, candidate));
+            if (target == null) {
+                tell(
+                        p,
+                        s,
+                        master != null && field(master, "category").equalsIgnoreCase("material")
+                                ? "not_quick"
+                                : "no_destination");
+                return;
+            }
+            change(p, s, new Move(cell, target));
+        } else {
+            Slot target = returnTarget(s, cell);
+            if (target == null) {
+                tell(p, s, "bag_empty");
+                return;
+            }
+            change(p, s, new Move(cell, target));
+        }
+    }
+
+
+    private boolean canMerge(State s, Slot from, Slot to) {
+        var source = s.entries.get(from);
+        var destination = s.entries.get(to);
+        return source != null && destination != null && s.data.view().canMerge(source, destination);
+    }
+
+    private Slot returnTarget(State s, Slot from) {
+        for (int i = 1; i <= s.data.view().bagCapacity(); i++) {
+            Slot next = bag(i);
+            if (canMerge(s, from, next)) return next;
+        }
+        return firstEmptyBag(s.cells, s.data.view().bagCapacity());
+    }
+
+    private void change(Player player, State shown, Change change) {
+        change(player, shown, change, 0);
+    }
+
+    private void change(Player player, State shown, Change change, int heldAfterSave) {
+        if (shown.pending || states.get(player) != shown) return;
+        shown.pending = true;
+        AbstractInventory expected = player.getOpenInventory();
+        byte originalHeld = player.getHeldSlot();
+        AbstractInventory previousPage = BedrockInventoryBridge.page(expected);
+        boolean ownScreen =
+                shown.menu != null && shown.menu == expected && previousPage == shown.logicalMenu;
+        Screen next = shown.screen == Screen.CONFIRM ? Screen.EQUIPMENT : shown.screen;
+        dispatch.run(
+                player,
+                expected,
+                shown.data.view(),
+                change,
+                data -> {
+                    if (!player.isOnline()) return;
+                    State fresh = replaceData(player, data);
+                    if (heldAfterSave > 0 && player.getHeldSlot() == originalHeld) {
+                        player.setHeldItemSlot((byte) (heldAfterSave - 1));
+                        renderEmptyHotbar(player, fresh);
+                    }
+                    if (ownScreen
+                            && player.getOpenInventory() == expected
+                            && BedrockInventoryBridge.page(expected) == previousPage)
+                        draw(player, fresh, next);
+                });
+    }
+
+    private void drawPresets(Player p, State s) {
+        var presets = s.data.view().presets();
+        int pages = Math.max(1, Math.ceilDiv(presets.size(), PRESETS_PER_PAGE));
+        s.presetPage = Math.clamp(s.presetPage, 0, pages - 1);
+        ActionMenu menu = makeMenu(s, InventoryType.CHEST_6_ROW, "presets");
+        for (int i = 0;
+                i < PRESETS_PER_PAGE && i + s.presetPage * PRESETS_PER_PAGE < presets.size();
+                i++) {
+            int index = i + s.presetPage * PRESETS_PER_PAGE;
+            var preset = presets.get(index);
+            String name =
+                    preset.name() == null || preset.name().isBlank()
+                            ? msg(s, "preset_name", "n", index + 1)
+                            : preset.name();
+            boolean active = preset.active();
+            ItemStack button =
+                    item(active ? Material.WRITABLE_BOOK : Material.BOOK, name)
+                            .withLore(text(msg(s, active ? "active" : "wear_help")));
+            if (active) menu.setItemStack(i + 9, button);
+            else menu.button(i + 9, button, () -> confirmPreset(p, s, preset.id(), name));
+        }
+        if (presets.isEmpty()) menu.setItemStack(22, control(s, Material.PAPER, "no_presets"));
+        if (s.presetPage > 0)
+            menu.button(
+                    45,
+                    control(s, Material.ARROW, "prev"),
+                    () -> {
+                        s.presetPage--;
+                        drawPresets(p, s);
+                    });
+        if (s.presetPage + 1 < pages)
+            menu.button(
+                    53,
+                    control(s, Material.ARROW, "next"),
+                    () -> {
+                        s.presetPage++;
+                        drawPresets(p, s);
+                    });
+        menu.button(49, control(s, Material.CHEST, "back"), () -> draw(p, s, Screen.EQUIPMENT));
+        show(p, s, menu);
+    }
+
+    private void confirmPreset(Player p, State s, UUID id, String name) {
+        s.screen = Screen.CONFIRM;
+        ActionMenu menu = makeMenu(s, InventoryType.CHEST_3_ROW, "confirm_preset");
+        menu.setItemStack(13, item(Material.BOOK, name).withLore(text(msg(s, "wear_help"))));
+        menu.button(
+                11, control(s, Material.LIME_DYE, "wear"), () -> change(p, s, new ApplyPreset(id)));
+        menu.button(15, control(s, Material.ARROW, "back"), () -> draw(p, s, Screen.PRESETS));
+        show(p, s, menu);
+    }
+
+    private ItemStack stack(State s, Slot cell) {
+        Stack stack = s.cells.get(cell);
+        String title = slotTitle(s, cell);
+        if (stack == null)
+            return item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, title)
+                    .withLore(text(msg(s, "empty")));
+        JsonObject def = stack.itemId() == null ? null : s.data.masters().item(stack.itemId());
+        String name = def == null ? "" : field(def, "name");
+        if (name.isBlank()) name = stack.itemId() == null ? title : stack.itemId();
+        List<Component> lore = new ArrayList<>();
+        if (def != null && def.has("lore") && def.get("lore").isJsonArray())
+            for (var line : def.getAsJsonArray("lore"))
+                if (line.isJsonPrimitive()) lore.add(text(line.getAsString()));
+
+        return ItemAppearance.from(def).stack(stack.quantity(), stack.individual())
+                .withCustomName(text(name)).withLore(lore);
+    }
+
+    private String slotTitle(State s, Slot slot) {
+        return switch (slot.type()) {
+            case "BAG" -> msg(s, "bag_slot", "n", slot.index());
+            case "HOTBAR" ->
+                    slot.index() == 10
+                            ? msg(s, "accessory_0")
+                            : msg(s, "hotbar_slot", "n", slot.index());
+            case "ACCESSORY" -> msg(s, "accessory_" + slot.index());
+            default -> msg(s, slot.type());
+        };
+    }
+
+    private ItemStack bagInfo(State s) {
+        int capacity = s.data.view().unlockedBagSlots(), display = s.data.view().bagCapacity();
+        long used =
+                s.cells.keySet().stream()
+                        .filter(slot -> slot.type().equals("BAG") && slot.index() <= capacity)
+                        .count();
+        long outside =
+                s.cells.keySet().stream()
+                        .filter(slot -> slot.type().equals("BAG") && slot.index() > capacity)
+                        .count();
+        int rows = Math.max(1, Math.ceilDiv(display, COLUMNS));
+        List<Component> lore = new ArrayList<>();
+        lore.add(text(msg(s, "capacity", "used", used, "capacity", capacity)));
+        if (outside > 0) lore.add(text(msg(s, "overflow_count", "n", outside)));
+        lore.add(
+                text(
+                        msg(
+                                s,
+                                "visible_rows",
+                                "first",
+                                s.row + 1,
+                                "last",
+                                Math.min(rows, s.row + ROWS),
+                                "total",
+                                rows)));
+        lore.add(text(msg(s, "orb_hint")));
+        return InventoryMenusPaperArt.icon(
+                "inventory", item(Material.CHEST, msg(s, "bag_info")).withLore(lore));
+    }
+
+    private String msg(State s, String key, Object... pairs) {
+        return messages.format(s.data.language(), key, pairs);
+    }
+
+    private void tell(Player p, State s, String key) {
+        p.sendMessage(text(msg(s, key)));
+    }
+
+    private ItemStack control(State s, Material material, String key) {
+        return item(material, msg(s, key));
+    }
+
+    private static ItemStack item(Material material, String name) {
+        return ItemStack.of(material).withCustomName(text(name));
+    }
+
+    private static Component text(String value) {
+        return COLORS.deserialize(value.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
+    }
+}

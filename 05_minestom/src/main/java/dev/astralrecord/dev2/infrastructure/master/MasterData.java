@@ -1,0 +1,301 @@
+package dev.astralrecord.dev2.infrastructure.master;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+/** 成功した Seeder の版に対応するゲーム定義をまとめて公開する。HTTP は呼び出し元の非同期スレッドで行う。 */
+public final class MasterData {
+    @FunctionalInterface
+    public interface Source {
+        JsonElement get(String path) throws IOException;
+    }
+
+    private static final Gson GSON = new Gson();
+    private final Source source;
+    private volatile Snapshot current;
+
+    public MasterData(Source source) {
+        this.source = Objects.requireNonNull(source);
+    }
+
+    public Snapshot snapshot() {
+        Snapshot snapshot = current;
+        if (snapshot == null) throw new IllegalStateException("マスターの初回取得が完了していません");
+        return snapshot;
+    }
+
+    public synchronized Snapshot refresh() throws IOException {
+        String revision = successfulSeed();
+        if (revision == null) throw new IOException("成功済みのマスター版を確認できません");
+        return publish(revision);
+    }
+
+    public synchronized boolean refreshIfChanged() throws IOException {
+        String revision = successfulSeed();
+        if (revision == null || (current != null && revision.equals(current.revision()))) return false;
+        publish(revision);
+        return true;
+    }
+
+    private String successfulSeed() throws IOException {
+        try {
+            JsonObject health = source.get("master-data/health").getAsJsonObject();
+            if (!"SUCCEEDED".equals(optionalText(health.get("lastSeedRunStatus")))) return null;
+            if (optionalText(health.get("lastSucceededAt")) == null) return null;
+            String id = optionalText(health.get("lastSeedRunId"));
+            return id == null ? null : UUID.fromString(id).toString();
+        } catch (RuntimeException failure) {
+            throw new IOException("マスター監視の応答が不正です", failure);
+        }
+    }
+
+    private Snapshot publish(String revision) throws IOException {
+        try {
+            DetailPage classes = details("Class", null);
+            String generation = classes.generation();
+            DetailPage items = details("Item", generation);
+            DetailPage skills = details("Skill", generation);
+            Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
+            loadFilebase(quests, boards);
+            checkReferences(quests, boards, items.rows());
+            Map<NpcClick,String> receptions = loadReceptions(boards);
+            // Seeder と API 内の詳細キャッシュは別の版を持つ。両方が最後まで一定だった場合のみ公開する。
+            JsonObject tail = source.get("Class/details?offset=0&limit=1&generation=" + encode(generation)).getAsJsonObject();
+            if (!generation.equals(requiredText(tail, "generation")) || !revision.equals(successfulSeed())) {
+                throw new IOException("読み込み中にマスターの版が変わりました");
+            }
+            Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
+                    quests, boards, receptions);
+            current = ready;
+            return ready;
+        } catch (RuntimeException failure) {
+            throw new IOException("マスターの内容が不正です", failure);
+        }
+    }
+
+    private record DetailPage(String generation, Map<String,JsonObject> rows) {}
+    private record NpcClick(String template, String click) {}
+
+    private DetailPage details(String type, String generation) throws IOException {
+        Map<String,JsonObject> rows = new LinkedHashMap<>();
+        int total = -1, offset = 0;
+        do {
+            String path = type + "/details?offset=" + offset + "&limit=100";
+            if (generation != null) path += "&generation=" + encode(generation);
+            JsonObject page = source.get(path).getAsJsonObject();
+            String actual = requiredText(page, "generation");
+            if (generation != null && !generation.equals(actual)) throw new IOException(type + " の版が不一致です");
+            generation = actual;
+            int reported = page.get("total").getAsInt();
+            if (reported < 0 || (total >= 0 && total != reported)) throw new IOException(type + " の件数が不一致です");
+            total = reported;
+            JsonArray entries = page.getAsJsonArray("items");
+            if (entries.size() > 100 || offset + entries.size() > total || (entries.isEmpty() && offset < total))
+                throw new IOException(type + " のページ件数が不正です");
+            for (JsonElement entry : entries) {
+                JsonObject master = entry.getAsJsonObject().getAsJsonObject("master");
+                requireV1(master);
+                putById(rows, master, type);
+            }
+            offset += entries.size();
+        } while (offset < total);
+        return new DetailPage(generation, rows);
+    }
+
+    private void loadFilebase(Map<String,JsonObject> quests, Map<String,JsonObject> boards) throws IOException {
+        JsonObject runtime = source.get("master-data/runtime-filebase").getAsJsonObject();
+        requireV1(runtime);
+        LoaderOptions options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        Yaml yaml = new Yaml(new SafeConstructor(options));
+        for (JsonElement entry : runtime.getAsJsonArray("files")) {
+            JsonObject file = entry.getAsJsonObject();
+            String path = requiredText(file, "path");
+            int slash = path.indexOf('/');
+            if (slash < 0 || path.indexOf('/', slash + 1) >= 0 || !path.endsWith(".yml")) continue;
+            String expected = switch (path.substring(0, slash)) {
+                case "51.features.quest" -> "QUEST";
+                case "52.features.quest_board" -> "QUEST_BOARD";
+                default -> null;
+            };
+            if (expected == null) continue;
+            JsonObject doc;
+            try {
+                Object parsed = yaml.load(requiredText(file, "content"));
+                doc = GSON.toJsonTree(parsed).getAsJsonObject();
+            } catch (RuntimeException invalid) {
+                throw new IOException("マスター YAML を読めません: " + path, invalid);
+            }
+            requireV1(doc);
+            if (!expected.equals(requiredText(doc, "type"))) throw new IOException("定義種別が異なります: " + path);
+            putById("QUEST".equals(expected) ? quests : boards, doc, path);
+        }
+    }
+
+    private static void checkReferences(Map<String,JsonObject> quests, Map<String,JsonObject> boards,
+                                        Map<String,JsonObject> items) throws IOException {
+        for (JsonObject board : boards.values()) {
+            for (JsonElement entry : board.getAsJsonArray("quests")) {
+                String quest = reference(entry.getAsJsonObject().get("questId"));
+                if (!quests.containsKey(quest)) throw new IOException("受付板に未定義のクエストがあります: " + quest);
+            }
+        }
+        for (JsonObject quest : quests.values()) {
+            JsonArray objectives = quest.getAsJsonArray("objectives");
+            if (objectives == null || objectives.isEmpty()) throw new IOException("クエストの目標がありません: " + requiredText(quest, "id"));
+            for (JsonElement entry : objectives) {
+                JsonObject objective = entry.getAsJsonObject();
+                requiredText(objective, "type");
+                reference(objective.get("targetId"));
+            }
+            checkItemReferences(quest.getAsJsonObject("rewards"), items);
+            checkItemReferences(quest.getAsJsonObject("acceptRequirements"), items);
+        }
+    }
+
+    private static void checkItemReferences(JsonObject group, Map<String,JsonObject> items) throws IOException {
+        if (group == null || !group.has("items")) return;
+        for (JsonElement entry : group.getAsJsonArray("items")) {
+            String id = reference(entry.getAsJsonObject().get("itemId"));
+            if (!items.containsKey(id)) throw new IOException("クエストで未定義のアイテムを参照しています: " + id);
+        }
+    }
+
+    private Map<NpcClick,String> loadReceptions(Map<String,JsonObject> boards) throws IOException {
+        Map<NpcClick,String> receptions = new LinkedHashMap<>();
+        if (boards.isEmpty()) return receptions;
+        for (JsonElement entry : source.get("Mob?category=NPC").getAsJsonArray()) {
+            String id = requiredText(entry.getAsJsonObject(), "id");
+            JsonObject npc = source.get("Mob/" + encode(id)).getAsJsonObject();
+            if (!id.equals(requiredText(npc, "id")) || !"NPC".equalsIgnoreCase(requiredText(npc, "category")))
+                throw new IOException("受付 NPC の識別子が不一致です: " + id);
+            JsonElement interaction = npc.get("interactions");
+            if (interaction == null || interaction.isJsonNull()) continue;
+            for (String click : new String[]{"leftClick", "rightClick"}) {
+                JsonArray actions = interaction.getAsJsonObject().getAsJsonArray(click);
+                if (actions == null) continue;
+                for (JsonElement value : actions) {
+                    JsonObject action = value.getAsJsonObject();
+                    if (!"gui".equalsIgnoreCase(optionalText(action.get("id")))) continue;
+                    JsonObject params = action.getAsJsonObject("params");
+                    if (params == null || !"QUEST".equalsIgnoreCase(optionalText(params.get("type")))) continue;
+                    String board = optionalReference(params.get("boardId"));
+                    if (board == null) board = reference(params.get("questBoardId"));
+                    if (!boards.containsKey(board)) throw new IOException("NPC の受付板が未定義です: " + board);
+                    receptions.putIfAbsent(new NpcClick(id, click), board);
+                }
+            }
+        }
+        return receptions;
+    }
+
+    private static String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private static String optionalText(JsonElement element) {
+        if (element == null || element.isJsonNull()) return null;
+        String text = element.getAsString().trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    private static String requiredText(JsonObject object, String key) throws IOException {
+        String value = optionalText(object.get(key));
+        if (value == null) throw new IOException("必須のマスター項目がありません: " + key);
+        return value;
+    }
+
+    private static String reference(JsonElement value) throws IOException {
+        String id = optionalReference(value);
+        if (id == null) throw new IOException("マスター参照が空です");
+        return id;
+    }
+
+    private static String optionalReference(JsonElement value) {
+        if (value != null && value.isJsonObject()) value = value.getAsJsonObject().get("ref");
+        String text = optionalText(value);
+        if (text == null) return null;
+        String id = text.substring(text.indexOf(':') + 1).trim();
+        return id.isEmpty() ? null : id;
+    }
+
+    private static void requireV1(JsonObject object) throws IOException {
+        if (object == null || !object.has("schemaVersion") || object.get("schemaVersion").getAsInt() != 1)
+            throw new IOException("未対応のマスタースキーマです");
+    }
+
+    private static void putById(Map<String,JsonObject> target, JsonObject row, String type) throws IOException {
+        String id = requiredText(row, "id");
+        if (target.putIfAbsent(id, row) != null) throw new IOException(type + " の ID が重複しています: " + id);
+    }
+
+    /** JSON には防御的コピーを返す。1回のゲーム処理では同じ Snapshot を使い続けられる。 */
+    public static final class Snapshot {
+        private final String revision, generation;
+        private final Map<String,JsonObject> classes, items, skills, quests, boards;
+        private final Map<NpcClick,String> receptions;
+
+        private Snapshot(String revision, String generation, Map<String,JsonObject> classes, Map<String,JsonObject> items,
+                         Map<String,JsonObject> skills, Map<String,JsonObject> quests, Map<String,JsonObject> boards,
+                         Map<NpcClick,String> receptions) {
+            this.revision = revision;
+            this.generation = generation;
+            this.classes = classes;
+            this.items = items;
+            this.skills = skills;
+            this.quests = quests;
+            this.boards = boards;
+            this.receptions = receptions;
+        }
+
+        public String revision() { return revision; }
+        public String generation() { return generation; }
+        public int classCount() { return classes.size(); }
+        public int itemCount() { return items.size(); }
+        public int skillCount() { return skills.size(); }
+        public int questCount() { return quests.size(); }
+        public int boardCount() { return boards.size(); }
+        public Map<String,JsonObject> classes() { return copies(classes); }
+        public Map<String,JsonObject> items() { return copies(items); }
+        public Map<String,JsonObject> skills() { return copies(skills); }
+        public Map<String,JsonObject> quests() { return copies(quests); }
+        public Map<String,JsonObject> questBoards() { return copies(boards); }
+        public JsonObject characterClass(String id) { return copy(classes.get(id)); }
+        public JsonObject item(String id) { return copy(items.get(id)); }
+        public JsonObject skill(String id) { return copy(skills.get(id)); }
+        public JsonObject quest(String id) { return copy(quests.get(id)); }
+        public JsonObject questBoard(String id) { return copy(boards.get(id)); }
+
+        public String boardForNpc(String template, String click) {
+            return receptions.get(new NpcClick(template, click));
+        }
+
+        public String boardForNpc(String template) {
+            String right = boardForNpc(template, "rightClick");
+            return right != null ? right : boardForNpc(template, "leftClick");
+        }
+
+        private static JsonObject copy(JsonObject value) {
+            return value == null ? null : value.deepCopy();
+        }
+
+        private static Map<String,JsonObject> copies(Map<String,JsonObject> source) {
+            Map<String,JsonObject> result = new LinkedHashMap<>();
+            source.forEach((key, value) -> result.put(key, value.deepCopy()));
+            return Collections.unmodifiableMap(result);
+        }
+    }
+}

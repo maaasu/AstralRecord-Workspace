@@ -6,6 +6,8 @@
 
 ## 1. チャットの始め方
 
+現在の基盤から着手する順番と、そのままチャットに貼る依頼文は[引き継ぎ目次](handoff/README.md)にあります。すべての担当で、Paperと揃えるプレイヤー体験・データ契約を特定した上で、Minestomに適した内部設計を検討します。ワールド、ダンジョン・ボスのインスタンス、Mobは高性能モデルが設計を先行し、それ以外でも広範な改善案は同じ設計レビューに回します。
+
 1. 統合担当は **S0** で各 ID の担当・先行条件・共有ファイルの編集順を決める。既存の所持品、統合版 UI、メニューアートなどの作業は `git worktree list`、`git branch --no-merged develop`、該当パスの履歴と差分で照合する。合流済みなら残る差だけを担当する。
 2. 実装担当は最新のローカル `develop` を基点に専用ブランチ・作業ツリーを用意し、下の依頼文を使う。同一 ID が大きい場合は `G11-a` のように枝番を付け、対象画面・スキル群・ボス・マスター ID とその所有者を明記する。
 3. 「先行」欄は**統合までに必要な契約**を示す。先に進められる比較・調査は並列でよい。実装担当は結果をチャットに返し、**統合担当だけがこの MD の該当行を更新する**。これで各ブランチが同じ進捗表を同時に編集せずに済む。
@@ -33,21 +35,22 @@ Dev2 に既にある処理・残差、担当ファイル、共有ファイルの
 
 ### 新しい機能のフォルダ構成
 
-作業ルートからの相対パス。既存 Java は同一パッケージにあり、package-private の型を共有する。新しい担当はまず同じ場所に機能名の付いたファイルを追加する。下の `FishingService.java` などは**追加例**。小さな機能は必要なファイルだけを作る。
+作業ルートからの相対パス。新しい担当は `feature/<機能名>` と対応するテストパッケージを使用し、イベントやコマンドを `core` から接続する。既存実装の場所と各パッケージの責務は[設計目次](docs/ARCHITECTURE.md)を参照する。下の `FishingService.java` などは**追加例**。小さな機能は必要なファイルだけを作る。
 
 ```text
 05_minestom/
   src/main/java/dev/astralrecord/dev2/
-    Main.java                    起動・イベント・コマンドの接続
-    AstralApi.java               共有 API の通信窓口
-    MasterData.java              世代を検証したマスターの公開
-    CharacterRuntime.java        キャラクターのセッション・保存の調整
-    InventoryStore.java          所持品・装備の版付き更新
-    InventoryMenusLayout.java    GUI 枠と保存スロットの対応
-    FishingService.java          追加例：釣りの開始・決着・中断
-    FishingMenus.java            追加例：釣り固有の画面が必要な場合
+    Main.java                                      配布JARの起動入口
+    core/Dev2Server.java                           起動と各機能の組み立て
+    infrastructure/api/AstralApi.java              共有APIの通信窓口
+    infrastructure/api/CharacterRuntime.java       キャラクターのセッション・保存の調整
+    infrastructure/master/MasterData.java          世代を検証したマスターの公開
+    feature/inventory/persistence/InventoryStore.java  所持品・装備の版付き更新
+    feature/inventory/gui/InventoryMenusLayout.java    GUI枠と保存スロットの対応
+    feature/fishing/service/FishingService.java        追加例　釣りの開始・決着・中断
+    feature/fishing/gui/FishingMenus.java              追加例　釣り固有の画面
   src/test/java/dev/astralrecord/dev2/
-    FishingServiceTest.java      追加例：二重決着などの共通状態遷移
+    feature/fishing/service/FishingServiceTest.java    追加例　二重決着の検証
   config/lang/                   ja.json と機能別の日本語辞書
   pom.xml                        Java 25・固定 Minestom・成果物の構成
   Start-Minestom.ps1             起動・停止
@@ -149,7 +152,7 @@ Dev2 に既にある処理・残差、担当ファイル、共有ファイルの
 | ホットバー・装備を入れ替える | ホットバー物理0–8と保存先1–9を照合し、副手を別に試す。装備画面は **10＝スキル本、11/20/29/38＝頭/胴/脚/足、19/21＝主手/副手**。アクセサリーやペット枠、予約枠にも同じ確認を行う。表示アイコン、装着中の個体、再参加後の個体を照合する。 |
 | メイン→装備→戻る→閉じる | Paper はメインの **12＝装備、49＝閉じる**、装備の **49＝戻る**。基準コミットの Dev2 装備は **45＝バッグ、49＝操作モード、53＝プリセット**。担当はこの差を解消するか、操作変更の合意を記録する。閉じた後にプレイヤー自身の所持品とホットバーが復元されることも確認。 |
 
-Paper の [バッグ枠](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/inventory/service/NormalInventoryLayout.java)・[メイン画面](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/menu/view/screen/MainMenuScreenView.java)・[装備画面](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/menu/view/screen/EquipmentMenuScreenView.java) と、Dev2 の [枠変換](src/main/java/dev/astralrecord/dev2/InventoryMenusLayout.java)・[実際のクリック処理](src/main/java/dev/astralrecord/dev2/InventoryMenus.java) を同じ操作で読む。
+Paper の [バッグ枠](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/inventory/service/NormalInventoryLayout.java)・[メイン画面](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/menu/view/screen/MainMenuScreenView.java)・[装備画面](../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/menu/view/screen/EquipmentMenuScreenView.java) と、Dev2 の [枠変換](src/main/java/dev/astralrecord/dev2/feature/inventory/gui/InventoryMenusLayout.java)・[実際のクリック処理](src/main/java/dev/astralrecord/dev2/feature/inventory/gui/InventoryMenus.java) を同じ操作で読む。
 
 Java、統合版の Classic/Pocket と対象フォームで、パック適用時・未適用時のスクリーンショットと操作結果を対で残す。背景と当たり判定のずれ、タップ、連打、Shift・数字キー・ドラッグなど対応する入力、キャンセル・途中切断を確認する。絵柄の正本は [GUI アイコン定義](../50_resourcepack/gui-icons.json)、Java の背景は [java-gui-native](../50_resourcepack/java-gui-native)、統合版 UI は [bedrock/ui](../50_resourcepack/bedrock/ui)。移動試験は画面を開き直し、個体 UUID と数量まで照合する。
 
