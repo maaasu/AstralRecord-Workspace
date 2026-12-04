@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -48,16 +49,24 @@ final class CharacterLoader {
         var a = selection.account();
         if (a == null) return new CharacterLoad(selection.status(), null);
         UUID id = UUID.fromString(a.get("uuid").getAsString());
-        JsonObject clazz = masters.characterClass(text(a,"classId"));
+        String classId = text(a, "classId");
+        int level = a.get("level").getAsInt();
+        int classLevel = a.get("classLevel").getAsInt();
+        int mode = a.get("mode").getAsInt();
+        JsonObject clazz = masters.characterClass(classId);
         if (clazz == null || !clazz.get("id").equals(a.get("classId"))) throw new IOException("職業マスターが一致しません");
         Map<String, Double> bonuses = new HashMap<>();
         addStats(bonuses, clazz, "baseStats", 1);
-        addStats(bonuses, clazz, "growthPerLevel", Math.max(0, a.get("classLevel").getAsInt() - 1));
+        JsonElement maximumLevel = clazz.get("maxLevel");
+        int maxClassLevel = maximumLevel == null || maximumLevel.isJsonNull() ? 100 : maximumLevel.getAsInt();
+        int levelForGrowth = Math.clamp(classLevel, 1, Math.max(1, maxClassLevel));
+        addStats(bonuses, clazz, "growthPerLevel", levelForGrowth - 1);
 
         var entries = new ArrayList<CharacterState.Entry>();
         var hotbar = new HashMap<Integer, CharacterState.Item>();
+        var hotbarEquipment = new HashMap<Integer, JsonObject>();
         var worn = new ArrayList<CharacterState.Equipped>();
-        boolean gameplay = a.get("mode").getAsInt() == 0;
+        boolean gameplay = mode == 0;
         for (var raw : api.read("Inventory?account_id=" + id, false).getAsJsonArray()) {
             JsonObject inv = raw.getAsJsonObject();
             requireOwner(inv, id);
@@ -78,6 +87,7 @@ final class CharacterLoader {
                 if ("EQUIPMENT".equalsIgnoreCase(text(e, "instanceType")) && entry.instanceId() != null) {
                     var eq = instance(id, entry.instanceId());
                     iid = text(eq, "itemId");
+                    hotbarEquipment.put(slot, eq);
                 }
                 if (iid != null && hotbar.put(slot, item(iid, entry.quantity(), entry.instanceId())) != null) {
                     throw new IOException("ホットバーのスロットが重複しています");
@@ -104,12 +114,15 @@ final class CharacterLoader {
             requireOwner(skill, id);
             skills.add(new CharacterState.Skill(text(skill, "skillId"), skill.get("level").getAsInt()));
         }
-        var state = new CharacterState(playerId, id, text(a, "accountName"), a.get("slotIndex").getAsInt(), a.get("mode").getAsInt(),
-                a.get("level").getAsInt(), a.get("totalExperience").getAsLong(), text(a,"classId"),
-                text(clazz,"name"), a.get("classLevel").getAsInt(), a.get("classExperience").getAsLong(),
+        var health = CharacterHealth.calculate(mode, level, classId, classLevel, bonuses,
+                worn.stream().map(slot -> equipment.get(slot.item().instanceId())).toList(), hotbarEquipment,
+                itemId -> items.computeIfAbsent(itemId, masters::item));
+        var state = new CharacterState(playerId, id, text(a, "accountName"), a.get("slotIndex").getAsInt(), mode,
+                level, a.get("totalExperience").getAsLong(), classId,
+                text(clazz,"name"), classLevel, a.get("classExperience").getAsLong(),
                 a.get("controlsVersion").getAsInt(), a.get("selectedHotbarSlot").getAsInt(), a.get("viewYaw").getAsFloat(), a.get("viewPitch").getAsFloat(),
                 text(a,"rebirthOriginalLevel") != null && a.get("rebirthOriginalLevel").getAsInt() > a.get("level").getAsInt(),
-                bonuses, entries, hotbar, worn, skills);
+                bonuses, entries, hotbar, worn, skills, health);
         return new CharacterLoad(READY, state);
     }
 

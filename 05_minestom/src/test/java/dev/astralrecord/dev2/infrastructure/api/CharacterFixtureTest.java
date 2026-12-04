@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.infrastructure.api;
 import com.google.gson.*;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.nio.file.*;
@@ -153,7 +154,7 @@ public final class CharacterFixtureTest {
 
     private static CharacterState playable() {
         return new CharacterState(USER,ACCOUNT,"fixture",1,0,1,0,"test","test",1,0,0,0,0,0,false,
-                Map.of(),List.of(),Map.of(),List.of(),List.of());
+                Map.of(),List.of(),Map.of(),List.of(),List.of(),new CharacterHealth(30d, Map.of()));
     }
 
     private static void require(boolean condition) { if (!condition) throw new AssertionError(); }
