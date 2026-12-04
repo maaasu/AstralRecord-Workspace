@@ -1,5 +1,7 @@
 # Dev2 の設計目次
 
+各機能の内部方式は、Minestomでの処理コストと整合性に応じて選びます。改善候補の評価方法と高性能モデルへ回す境界は[引き継ぎの共通方針](../handoff/README.md#共通の設計判断)を参照してください。
+
 Dev2 のエントリーポイントは `dev.astralrecord.dev2.Main` です。起動処理が Minestom のイベントとコマンドを登録し、各機能へ接続セッションを渡します。[起動入口](../src/main/java/dev/astralrecord/dev2/Main.java) · [サーバーの組み立て](../src/main/java/dev/astralrecord/dev2/core/)
 
 | 変更したい機能 | 実装の場所 | 管理する内容 |

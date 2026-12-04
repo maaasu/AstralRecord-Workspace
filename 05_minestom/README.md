@@ -1,5 +1,7 @@
 # AstralRecord Dev2
 
+次の担当者は[引き継ぎとチャット別プロンプト](handoff/README.md)から開始してください。
+
 Dev2 は Java 25 と Minestom の Minecraft 26.3 開発版（`26_3-20261204.014159-14`、プロトコル 777）で動作します。ゲームサーバー、既存 REST API の参照、言語設定はすべて Java で実装しています。
 
 Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テストは `src/test/java`、日本語辞書は `config/lang` に置きます。起動、各ゲーム機能、既存API連携の配置と依存関係は[設計目次](docs/ARCHITECTURE.md)を参照してください。通常の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、稼働中のメソッド本体のホットスワップは[02番](../60_tool/02-deploy-debug-plugin-only/README.md)を使います。どちらも `-BuildOnly` でビルド・テストのみを実行できます。
