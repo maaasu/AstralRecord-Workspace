@@ -64,4 +64,5 @@ back	minecraft:potion	910064	gui_back_potion
 back	minecraft:redstone	910065	gui_back_redstone
 back	minecraft:writable_book	910066	gui_back_writable_book
 equipment	minecraft:iron_chestplate	910077	gui_equipment_iron_chestplate
+item_protection	minecraft:shield	910167	gui_item_protection_shield
 back	minecraft:shield	910168	gui_back_shield

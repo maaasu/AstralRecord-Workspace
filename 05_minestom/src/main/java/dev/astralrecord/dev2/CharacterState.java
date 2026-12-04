@@ -2,13 +2,11 @@ package dev.astralrecord.dev2;
 
 import com.google.gson.JsonObject;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import net.minestom.server.item.component.CustomModelData;
 import net.minestom.server.tag.Tag;
 
 import java.nio.ByteBuffer;
@@ -36,16 +34,11 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         public Equipped { instance = instance.deepCopy(); }
         @Override public JsonObject instance() { return instance.deepCopy(); }
     }
-    public record Item(String id, String name, String icon, long quantity, int model, UUID instanceId) {
+    public record Item(String id, String name, long quantity, ItemAppearance appearance, UUID instanceId) {
         ItemStack stack() {
-            String key = icon == null ? "paper" : icon.toLowerCase(Locale.ROOT);
-            Material material = Material.fromKey(key.contains(":") ? key : "minecraft:" + key);
-            if (material == null || material.equals(Material.AIR)) material = Material.PAPER;
-            int amount = (int)Math.clamp(quantity, 1L, (long)material.maxStackSize());
-            var item = ItemStack.of(material, amount).withCustomName(COLORS.deserialize(name)).withTag(ITEM_ID,id);
-            if (model > 0) item = item.with(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(List.of((float)model),List.of(),List.of(),List.of()));
-            if (instanceId != null) item = item.withTag(INSTANCE, instanceId.toString());
-            return item;
+            ItemStack item = appearance.stack(quantity, instanceId != null)
+                    .withCustomName(COLORS.deserialize(name)).withTag(ITEM_ID,id);
+            return instanceId == null ? item : item.withTag(INSTANCE, instanceId.toString());
         }
     }
 

@@ -131,8 +131,7 @@ final class CharacterLoader {
             if (m == null || !id.equals(text(m, "id"))) throw new IOException("アイテムマスターが一致しません");
             items.put(id, m);
         }
-        int cmd = text(m, "customModelData") == null ? 0 : m.get("customModelData").getAsInt();
-        return new CharacterState.Item(id, text(m,"name"), text(m,"icon"), count, cmd, instance);
+        return new CharacterState.Item(id, text(m, "name"), count, ItemAppearance.from(m), instance);
     }
 
     private static void requireOwner(JsonObject json, UUID owner) throws IOException {

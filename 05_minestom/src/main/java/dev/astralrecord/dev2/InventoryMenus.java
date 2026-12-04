@@ -16,7 +16,6 @@ import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
-import net.minestom.server.item.component.CustomModelData;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 
@@ -770,9 +769,6 @@ final class InventoryMenus {
             return item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, title)
                     .withLore(text(msg(s, "empty")));
         JsonObject def = stack.itemId() == null ? null : s.data.masters().item(stack.itemId());
-        String id = def == null ? "" : field(def, "icon").toLowerCase(Locale.ROOT);
-        Material material = id.isEmpty() ? null : Material.fromKey(id);
-        if (material == null || material == Material.AIR) material = Material.PAPER;
         String name = def == null ? "" : field(def, "name");
         if (name.isBlank()) name = stack.itemId() == null ? title : stack.itemId();
         List<Component> lore = new ArrayList<>();
@@ -780,18 +776,8 @@ final class InventoryMenus {
             for (var line : def.getAsJsonArray("lore"))
                 if (line.isJsonPrimitive()) lore.add(text(line.getAsString()));
 
-        int amount = (int) Math.clamp(stack.quantity(), 1L, (long) material.maxStackSize());
-        ItemStack item = ItemStack.of(material, amount).withCustomName(text(name)).withLore(lore);
-        if (def != null && def.has("customModelData") && !def.get("customModelData").isJsonNull()) {
-            int model = def.get("customModelData").getAsInt();
-            if (model > 0)
-                item =
-                        item.with(
-                                DataComponents.CUSTOM_MODEL_DATA,
-                                new CustomModelData(
-                                        List.of((float) model), List.of(), List.of(), List.of()));
-        }
-        return item;
+        return ItemAppearance.from(def).stack(stack.quantity(), stack.individual())
+                .withCustomName(text(name)).withLore(lore);
     }
 
     private String slotTitle(State s, Slot slot) {
