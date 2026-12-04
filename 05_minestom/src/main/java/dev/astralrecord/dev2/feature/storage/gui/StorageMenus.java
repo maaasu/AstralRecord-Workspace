@@ -1,0 +1,394 @@
+package dev.astralrecord.dev2.feature.storage.gui;
+
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuAppearance.control;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuAppearance.text;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuAppearance.themed;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.BACK;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.CONTENT;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.GUIDE;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.NEXT;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.PREVIOUS;
+import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.SIZE;
+
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.storage.gui.StorageMenuAppearance.Cue;
+import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Choice;
+import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Filter;
+import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Options;
+import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Row;
+import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Slice;
+import dev.astralrecord.dev2.feature.storage.service.StorageService.Amount;
+import dev.astralrecord.dev2.feature.storage.service.StorageService.Entry;
+import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
+import dev.astralrecord.dev2.feature.storage.service.StorageService.MoveRejected;
+import dev.astralrecord.dev2.feature.storage.service.StorageService.View;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryCloseEvent;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.click.Click;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.tag.Tag;
+
+/** 個人倉庫の画面と操作の受付。表示した版の移動要求を接続側の処理へ渡す。 */
+public final class StorageMenus {
+    public record Transfer(View shown, Kind source, UUID entryId, Amount amount, UUID operationId) {}
+
+    /** moved は確定した移動量。読込結果では 0。 */
+    public record Result(View view, long moved) {}
+
+    /** 読込は change=null。終端コールバックはプレイヤーの画面を操作できるスレッドで実行する。 */
+    @FunctionalInterface
+    public interface Dispatch {
+        void submit(Player player, Transfer change, Consumer<Result> success, Consumer<Exception> failure);
+    }
+
+    /** 下段の正規化済みスロットに現に表示した、既存バッグ・ホットバーの所持行だけを返す。 */
+    @FunctionalInterface
+    public interface NativeSource {
+        InventoryStore.Entry resolve(Player player, int minestomSlot);
+    }
+
+    private static final Tag<Screen> SCREEN = Tag.Transient("astralrecord.storage_screen");
+    private static final Tag<Options> PREFERENCES = Tag.Transient("astralrecord.storage_preferences");
+
+    private final Dispatch dispatch;
+    private final NativeSource nativeSource;
+
+    public StorageMenus(Dispatch dispatch, NativeSource nativeSource) {
+        this.dispatch = Objects.requireNonNull(dispatch);
+        this.nativeSource = Objects.requireNonNull(nativeSource);
+    }
+
+    private record Listing(View view, Options options, List<Row> rows) {
+        Listing(View view, Options options) {
+            this(view, options, StorageMenuLayout.visible(StorageMenuLayout.rows(view), options));
+        }
+    }
+
+    private record Contents(Listing listing, Slice<Row> rows) {}
+
+    private static final class Screen {
+        final Player player;
+        final boolean packReady;
+        final Contents contents;
+        final Map<Integer, Runnable> controls = new HashMap<>();
+        final AtomicBoolean pending = new AtomicBoolean();
+
+        Screen(Player player, boolean packReady, Contents contents) {
+            this.player = player;
+            this.packReady = packReady;
+            this.contents = contents;
+        }
+    }
+
+    private record OpenPage(ActionMenu physical, ActionMenu logical, Screen screen) {
+        boolean current() {
+            return screen.player.isOnline()
+                    && screen.player.getOpenInventory() == physical
+                    && BedrockInventoryBridge.logical(physical) == logical
+                    && logical.getTag(SCREEN) == screen;
+        }
+
+        void setItem(int slot, ItemStack item) {
+            logical.setItemStack(slot, item);
+            if (physical != logical) physical.setItemStack(slot, item);
+        }
+    }
+
+    /** NPCとの相互作用が有効な間に最初の読込を行う。 */
+    public void open(Player player, boolean packReady, BooleanSupplier stillNear) {
+        if (!player.isOnline() || openPage(player) != null || !stillNear.getAsBoolean()) return;
+        var screen = new Screen(player, packReady, null);
+        var loading = menu(screen, "ストレージ", NamedTextColor.GOLD);
+        loading.setItemStack(22, processing("倉庫を読み込んでいます"));
+        ActionMenu displayed = BedrockInventoryBridge.open(player, loading);
+        if (displayed == null) return;
+        var page = new OpenPage(displayed, loading, screen);
+        dispatch.submit(player, null, result -> {
+            if (!page.current()) return;
+            if (!stillNear.getAsBoolean()) {
+                player.closeInventory();
+                return;
+            }
+            Options options = player.getTag(PREFERENCES);
+            showList(player, packReady, new Listing(result.view(), options == null ? Options.DEFAULT : options), 0);
+            Cue.OPEN.play(player, packReady);
+        }, failure -> fail(page, "倉庫を開けませんでした。もう一度お試しください。"));
+    }
+
+    /** 共有メニューや既存所持品のクリック処理より先に呼ぶ。倉庫であれば全入力を消費する。 */
+    public boolean click(InventoryPreClickEvent event) {
+        OpenPage open = openPage(event.getPlayer());
+        if (open == null) return false;
+        boolean cancelled = event.isCancelled();
+        event.setCancelled(true);
+        Screen screen = open.screen();
+        if (cancelled || screen.pending.get() || !open.current()) return true;
+
+        Amount amount = amount(event.getClick());
+        int slot = event.getSlot();
+        if (amount == null || slot < 0) return true;
+        if (event.getInventory() == open.physical()) {
+            Runnable control = screen.controls.get(slot);
+            if (control != null) {
+                control.run();
+            } else if (screen.contents != null && slot < CONTENT) {
+                List<Row> shown = screen.contents.rows().items();
+                if (slot < shown.size()) move(open, shown.get(slot).entry(), amount);
+                else Cue.DENY.play(screen.player, screen.packReady);
+            } else if (screen.contents != null && slot == GUIDE) {
+                Cue.DENY.play(screen.player, screen.packReady);
+            } else if (slot < SIZE && !screen.controls.isEmpty()) {
+                boolean plainClick = amount == Amount.ONE || amount == Amount.HALF;
+                (plainClick ? Cue.DUMMY : Cue.DENY).play(screen.player, screen.packReady);
+            }
+        } else if (event.getInventory() == screen.player.getInventory()
+                && screen.contents != null && slot < 36) {
+            deposit(open, slot, amount);
+        }
+        return true;
+    }
+
+    /** クライアント自身が倉庫を閉じた場合だけ閉じる音を再生する。 */
+    public void close(InventoryCloseEvent event) {
+        if (!event.isFromClient() || !(event.getInventory() instanceof ActionMenu display)) return;
+        Screen screen = BedrockInventoryBridge.logical(display).getTag(SCREEN);
+        if (screen != null && screen.player == event.getPlayer()) {
+            Cue.CLOSE.play(screen.player, screen.packReady);
+        }
+    }
+
+    static Amount amount(Click click) {
+        return switch (click) {
+            case Click.Left ignored -> Amount.ONE;
+            case Click.Right ignored -> Amount.HALF;
+            case Click.LeftShift ignored -> Amount.STACK;
+            case Click.RightShift ignored -> Amount.ALL;
+            default -> null;
+        };
+    }
+
+    private void deposit(OpenPage open, int slot, Amount amount) {
+        Screen screen = open.screen();
+        InventoryStore.Entry nativeEntry = nativeSource.resolve(screen.player, slot);
+        if (nativeEntry == null || !open.current()) return;
+        Kind from = slot < 9 ? Kind.HOTBAR : Kind.BAG;
+        View view = screen.contents.listing().view();
+        Entry entry = view.entries(from).stream()
+                .filter(candidate -> candidate.id().equals(nativeEntry.id()))
+                .findFirst().orElse(null);
+        if (entry == null || !from.name().equals(nativeEntry.container())
+                || !Objects.equals(entry.slot(), nativeEntry.slot())
+                || !Objects.equals(entry.updatedAt(), nativeEntry.updatedAt())) {
+            fail(open, "所持品が更新されました。倉庫を開き直してください。");
+            return;
+        }
+        move(open, entry, amount);
+    }
+
+    private void move(OpenPage open, Entry entry, Amount amount) {
+        Screen screen = open.screen();
+        Listing old = screen.contents.listing();
+        var transfer = new Transfer(old.view(), entry.kind(), entry.id(), amount, UUID.randomUUID());
+        if (!open.current() || !screen.pending.compareAndSet(false, true)) return;
+        open.setItem(BACK, processing("入出庫を保存しています"));
+        dispatch.submit(screen.player, transfer,
+                updated -> saved(open, entry, updated),
+                failure -> rejected(open, entry, failure));
+    }
+
+    private void saved(OpenPage open, Entry entry, Result result) {
+        if (!open.current()) return;
+        Screen screen = open.screen();
+        Listing old = screen.contents.listing();
+        View updated = result.view();
+        if (!old.view().accountId().equals(updated.accountId())) {
+            fail(open, "倉庫の状態を確認できませんでした。倉庫を開き直してください。");
+            return;
+        }
+        if (entry.kind() == Kind.STORAGE && result.moved() > 0) {
+            var row = StorageMenuLayout.storedRow(entry, old.view().item(entry.itemId()));
+            if (row != null) {
+                screen.player.sendMessage(StorageMenuAppearance.itemName(row)
+                        .append(text(" (+" + result.moved() + ")", NamedTextColor.GRAY)));
+            }
+        }
+        showList(screen.player, screen.packReady, new Listing(updated, old.options()), screen.contents.rows().index());
+        Cue.SELECT.play(screen.player, screen.packReady);
+    }
+
+    private static void rejected(OpenPage open, Entry entry, Exception failure) {
+        if (!open.current()) return;
+        if (!(failure instanceof MoveRejected denied)) {
+            fail(open, "倉庫の保存結果を確認できませんでした。倉庫を開き直してください。");
+            return;
+        }
+        Screen screen = open.screen();
+        open.setItem(BACK, panel());
+        String message = switch (denied.reason()) {
+            case NO_SPACE -> entry.kind() == Kind.STORAGE
+                    ? "取り出し先に空きがありません。" : "倉庫が満杯です。";
+            case ITEM_UNAVAILABLE -> "このアイテムを移動できません。";
+            case PROTECTED -> "使用中のアイテムを移動できません。";
+        };
+        screen.player.sendMessage(text(message, NamedTextColor.RED));
+        Cue.DENY.play(screen.player, screen.packReady);
+        screen.pending.set(false);
+    }
+
+    private static void fail(OpenPage open, String message) {
+        if (!open.current()) return;
+        Screen screen = open.screen();
+        screen.player.sendMessage(text(message, NamedTextColor.RED));
+        Cue.DENY.play(screen.player, screen.packReady);
+        screen.player.closeInventory();
+    }
+
+    private void showList(Player player, boolean packReady, Listing listing, int requested) {
+        // 拡張トークンが減った場合も、すでに収納した行を取り出せるよう一覧に残す。
+        var rows = StorageMenuLayout.page(listing.rows(), requested);
+        var screen = new Screen(player, packReady, new Contents(listing, rows));
+        var menu = menu(screen, "ストレージ " + (rows.index() + 1) + "/" + rows.total(), NamedTextColor.GOLD);
+        for (int slot = 0; slot < rows.items().size(); slot++) {
+            menu.setItemStack(slot, StorageMenuAppearance.storedItem(rows.items().get(slot)));
+        }
+        navigation(screen, menu, rows, next -> showList(player, packReady, listing, next));
+        for (Filter filter : Filter.values()) {
+            menu.setItemStack(filter.slot, filterButton(filter, listing.options()));
+            screen.controls.put(filter.slot, () -> {
+                Cue.SELECT.play(player, packReady);
+                List<String> tags = filter == Filter.TAG ? listing.view().tags() : List.of();
+                showChoices(screen, filter, filter.choices(tags), 0);
+            });
+        }
+        menu.setItemStack(GUIDE, control(Material.PAPER, "ストレージガイド", NamedTextColor.YELLOW,
+                text("下の所持品クリックで収納", NamedTextColor.GRAY),
+                text("上の一覧クリックで取り出し", NamedTextColor.GRAY),
+                text("左クリックで1個", NamedTextColor.GRAY),
+                text("右クリックで半分（入庫は半スタック、出庫は倉庫行の半分）", NamedTextColor.GRAY),
+                text("Shift+左クリックで1スタック", NamedTextColor.GRAY),
+                text("Shift+右クリックで全部（入庫は同じ種類、出庫は倉庫行）", NamedTextColor.GRAY),
+                text("容量: 最大 " + listing.view().maxPages() + "ページ", NamedTextColor.AQUA)));
+        show(player, menu);
+    }
+
+    private void showChoices(Screen origin, Filter filter, List<Choice> choices, int requested) {
+        Player player = origin.player;
+        boolean packReady = origin.packReady;
+        Listing listing = origin.contents.listing();
+        Options options = listing.options();
+        var screen = new Screen(player, packReady, null);
+        var menu = menu(screen, filter.label + "を選択", filter.color);
+        var page = StorageMenuLayout.page(choices, requested);
+        for (int slot = 0; slot < page.items().size(); slot++) {
+            Choice choice = page.items().get(slot);
+            boolean selected = Objects.equals(choice.id(), options.selected(filter));
+            String prefix = selected ? "✔ " : "";
+            var item = control(choice.icon(), prefix + choice.label(), selected ? NamedTextColor.GREEN : filter.color,
+                    text(selected ? "選択中" : "クリックで適用", NamedTextColor.GRAY));
+            if (filter == Filter.DIRECTION) item = themed(directionIcon(choice.id()), item);
+            menu.setItemStack(slot, selected ? item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) : item);
+            screen.controls.put(slot, () -> {
+                Cue.SELECT.play(player, packReady);
+                Options updated = options.select(filter, choice.id());
+                player.setTag(PREFERENCES, updated);
+                showList(player, packReady, new Listing(listing.view(), updated), 0);
+            });
+        }
+        navigation(screen, menu, page, next -> showChoices(origin, filter, choices, next));
+        menu.setItemStack(BACK, themed("back", control(Material.CHEST, "ストレージに戻る", NamedTextColor.GREEN)));
+        screen.controls.put(BACK, () -> {
+            Cue.SELECT.play(player, packReady);
+            showList(player, packReady, listing, origin.contents.rows().index());
+        });
+        show(player, menu);
+    }
+
+    private static ItemStack filterButton(Filter filter, Options options) {
+        String selected = options.selected(filter);
+        String label = StorageMenuLayout.label(filter, selected);
+        var item = control(filter.icon, filter.label + " ┃ " + label, filter.color,
+                text("クリックして" + filter.label + "を選択", NamedTextColor.GRAY));
+        return switch (filter) {
+            case DIRECTION -> themed(directionIcon(selected), item);
+            case CATEGORY, RARITY, TAG -> selected == null ? item : item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+            case SORT -> item;
+        };
+    }
+
+    private static String directionIcon(String direction) {
+        return "asc".equals(direction) ? "up" : "down";
+    }
+
+    private static void navigation(Screen screen, ActionMenu menu, Slice<?> page, Consumer<Integer> select) {
+        navigationButton(screen, menu, PREVIOUS, page.index() - 1, page.total(), "previous", "前のページ", select);
+        navigationButton(screen, menu, NEXT, page.index() + 1, page.total(), "next", "次のページ", select);
+    }
+
+    private static void navigationButton(Screen screen, ActionMenu menu, int slot, int target, int total,
+                                         String role, String label, Consumer<Integer> select) {
+        boolean enabled = target >= 0 && target < total;
+        menu.setItemStack(slot, themed(enabled ? role : "disabled",
+                control(Material.PLAYER_HEAD, enabled ? label : "移動できません",
+                        enabled ? NamedTextColor.WHITE : NamedTextColor.GRAY,
+                        text(enabled ? (target + 1) + " / " + total : "移動先のページがありません", NamedTextColor.GRAY))));
+        screen.controls.put(slot, () -> {
+            if (enabled) {
+                Cue.PAGE.play(screen.player, screen.packReady);
+                select.accept(target);
+            } else Cue.DENY.play(screen.player, screen.packReady);
+        });
+    }
+
+    private static ActionMenu menu(Screen screen, String title, NamedTextColor color) {
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, StorageMenuAppearance.title(
+                title, color, screen.packReady && !BedrockInventoryBridge.isBedrock(screen.player)));
+        menu.setTag(SCREEN, screen);
+        ItemStack[] items = new ItemStack[SIZE];
+        Arrays.fill(items, panel());
+        menu.copyContents(items);
+        return menu;
+    }
+
+    private static void show(Player player, ActionMenu menu) {
+        OpenPage previous = openPage(player);
+        if (previous != null && previous.physical() == previous.logical()
+                && previous.physical().getTitle().equals(menu.getTitle())) {
+            previous.logical().setTag(SCREEN, menu.getTag(SCREEN));
+            previous.logical().copyContents(menu.getItemStacks());
+            return;
+        }
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    private static OpenPage openPage(Player player) {
+        if (!(player.getOpenInventory() instanceof ActionMenu menu)) return null;
+        ActionMenu logical = BedrockInventoryBridge.logical(menu);
+        Screen screen = logical.getTag(SCREEN);
+        return screen != null && screen.player == player ? new OpenPage(menu, logical, screen) : null;
+    }
+
+    private static ItemStack panel() {
+        return themed("panel", control(Material.GRAY_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY));
+    }
+
+    private static ItemStack processing(String label) {
+        return themed("processing", control(Material.CLOCK, label, NamedTextColor.YELLOW));
+    }
+}
