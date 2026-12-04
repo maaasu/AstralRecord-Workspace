@@ -1,0 +1,163 @@
+diff --git a/crates/pumpkin-core/src/entity/decoration/item_frame.rs b/crates/pumpkin-core/src/entity/decoration/item_frame.rs
+index f051e2f531f6347bbc89c27aabeedaaf3449da32..a375b53159a7ec51440ac7183bb75d447da85b3e 100644
+--- a/crates/pumpkin-core/src/entity/decoration/item_frame.rs
++++ b/crates/pumpkin-core/src/entity/decoration/item_frame.rs
+@@ -231,7 +231,17 @@ impl ItemFrameEntity {
+         }
+     }
+ 
+-    pub(crate) fn try_interact(&self, player: &Arc<Player>, held: &mut ItemStack) -> Option<bool> {
++    pub(crate) fn try_interact_in_slot(&self, player: &Arc<Player>, slot: usize, held: &mut ItemStack) -> Option<bool> {
++        let uid = held.uid;
++        let count = held.item_count;
++        let handled = self.try_interact(player, held)?;
++        if handled && held.item_count < count {
++            player.inventory().consume_one_if_same(slot, uid);
++        }
++        Some(handled)
++    }
++
++    fn try_interact(&self, player: &Arc<Player>, held: &mut ItemStack) -> Option<bool> {
+         use crate::plugin::paper_item::{FrameAction, FrameChange};
+         if self.is_fixed() {
+             return Some(false);
+diff --git a/crates/pumpkin-core/src/net/bedrock/play/inventory_action.rs b/crates/pumpkin-core/src/net/bedrock/play/inventory_action.rs
+index bd443d5acbe3e045ae063b9d8b8ff573024a28d7..0f6a7ed7503c1db56c97fe4831b493a2a8d8fec6 100644
+--- a/crates/pumpkin-core/src/net/bedrock/play/inventory_action.rs
++++ b/crates/pumpkin-core/src/net/bedrock/play/inventory_action.rs
+@@ -454,17 +454,20 @@ impl BedrockClient {
+ 
+                 match event.action {
+                     ActionType::Interact | ActionType::InteractAt => {
+-                        let mut stack = player.inventory().held_item();
++                        let slot = usize::from(player.inventory().get_selected_slot());
++                        let mut stack = player.inventory().get_slot(slot);
+                         let item_id = stack.item.id;
+                         let before = stack.clone();
+-                        let native_interaction = event.target.interact_with_hand(
+-                            player,
+-                            &mut stack,
+-                            pumpkin_util::Hand::Right,
+-                        );
+-                        if !native_interaction
+-                            .unwrap_or_else(|| event.target.interact(player, &mut stack))
+-                        {
++                        let frame = event.target.cast_any().downcast_ref::<crate::entity::decoration::item_frame::ItemFrameEntity>();
++                        let is_frame = frame.is_some();
++                        let native_interaction = if let Some(frame) = frame {
++                            let Some(result) = frame.try_interact_in_slot(player, slot, &mut stack) else { return; };
++                            Some(result)
++                        } else {
++                            event.target.interact_with_hand(player, &mut stack, pumpkin_util::Hand::Right)
++                        };
++                        let interacted = native_interaction.unwrap_or_else(|| event.target.interact(player, &mut stack));
++                        if !interacted {
+                             server
+                                 .item_registry
+                                 .use_on_entity(&mut stack, player, event.target);
+@@ -490,7 +493,9 @@ impl BedrockClient {
+                                 );
+                             }
+                         }
+-                        player.inventory().set_held_item(stack);
++                        if !is_frame || !interacted {
++                            player.inventory().set_held_item(stack);
++                        }
+                     }
+                     ActionType::Attack => player.attack(&event.target),
+                 }
+diff --git a/crates/pumpkin-core/src/net/java/play/interact.rs b/crates/pumpkin-core/src/net/java/play/interact.rs
+index ecb8d4b9e442954c6324d89539483e99dff9b9f4..52db769c90a8467f511a2d0803b66e4ef584c238 100644
+--- a/crates/pumpkin-core/src/net/java/play/interact.rs
++++ b/crates/pumpkin-core/src/net/java/play/interact.rs
+@@ -106,11 +106,15 @@ impl JavaClient {
+                             else {
+                                 return;
+                             };
+-                            let mut stack = player.inventory().get_stack_in_hand(hand);
++                            let slot = match hand {
++                                pumpkin_util::Hand::Right => usize::from(player.inventory().get_selected_slot()),
++                                pumpkin_util::Hand::Left => pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT,
++                            };
++                            let mut stack = player.inventory().get_slot(slot);
+                             let mut before = stack.clone();
+-                            let native_interaction = if let Some(frame) = event.target.cast_any()
+-                                .downcast_ref::<crate::entity::decoration::item_frame::ItemFrameEntity>() {
+-                                let Some(result) = frame.try_interact(player, &mut stack) else { return; };
++                            let frame = event.target.cast_any().downcast_ref::<crate::entity::decoration::item_frame::ItemFrameEntity>();
++                            let native_interaction = if let Some(frame) = frame {
++                                let Some(result) = frame.try_interact_in_slot(player, slot, &mut stack) else { return; };
+                                 Some(result)
+                             } else {
+                                 event.target.interact_with_hand(player, &mut stack, hand)
+@@ -163,7 +167,9 @@ impl JavaClient {
+                                     );
+                                 }
+                             }
+-                            player.inventory().set_stack_in_hand(hand, stack);
++                            if frame.is_none() || !interacted {
++                                player.inventory().set_stack_in_hand(hand, stack);
++                            }
+                         }
+                     }
+                 }
+diff --git a/crates/pumpkin-inventory/src/player/player_inventory.rs b/crates/pumpkin-inventory/src/player/player_inventory.rs
+index 21746648dca0f1f130d20ceebab14e60ebda9521..2842aefc3918636e8825f6755fa4c812b982e32a 100644
+--- a/crates/pumpkin-inventory/src/player/player_inventory.rs
++++ b/crates/pumpkin-inventory/src/player/player_inventory.rs
+@@ -441,6 +441,25 @@ impl PlayerInventory {
+         }
+     }
+ 
++    /// Consume one from a previously observed stack without overwriting a replacement
++    /// installed by a synchronous interaction listener.
++    pub fn consume_one_if_same(&self, slot: usize, uid: std::num::NonZeroI32) {
++        let consume = |stack: &mut ItemStack| {
++            if stack.uid == uid && !stack.is_empty() {
++                stack.decrement(1);
++            }
++        };
++        if slot < Self::MAIN_SIZE {
++            let mut inventory = self.main_inventory.write().unwrap_or_else(std::sync::PoisonError::into_inner);
++            consume(&mut inventory[slot]);
++        } else if let Some(key) = self.equipment_slots.get(&slot) {
++            let mut equipment = self.entity_equipment.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++            if let Some(stack) = equipment.equipment.get_mut(key) {
++                consume(stack);
++            }
++        }
++    }
++
+     /// Sets the item in the specified slot (synchronously).
+     pub fn set_slot(&self, slot: usize, stack: ItemStack) {
+         if slot < Self::MAIN_SIZE {
+@@ -707,6 +726,29 @@ mod tests {
+         assert_eq!(off_hand.item_count, 64);
+     }
+ 
++    #[test]
++    fn conditional_consumption_preserves_replaced_stacks_and_targets_the_original_slot() {
++        let inv = create_test_inventory();
++        let old = ItemStack::new(3, &Item::EMERALD);
++        inv.set_slot(0, old.clone());
++        inv.set_selected_slot(1);
++        inv.consume_one_if_same(0, old.uid);
++        assert_eq!(inv.get_slot(0).item_count, 2);
++        assert!(inv.held_item().is_empty());
++
++        let replacement = ItemStack::new(5, &Item::LAPIS_LAZULI);
++        inv.set_slot(0, replacement.clone());
++        inv.consume_one_if_same(0, old.uid);
++        assert!(inv.get_slot(0).are_equal(&replacement));
++
++        inv.set_slot(PlayerInventory::OFF_HAND_SLOT, old.clone());
++        inv.consume_one_if_same(PlayerInventory::OFF_HAND_SLOT, old.uid);
++        assert_eq!(inv.off_hand_item().item_count, 2);
++        inv.set_slot(PlayerInventory::OFF_HAND_SLOT, replacement.clone());
++        inv.consume_one_if_same(PlayerInventory::OFF_HAND_SLOT, old.uid);
++        assert!(inv.off_hand_item().are_equal(&replacement));
++    }
++
+     #[test]
+     fn add_stack_to_slot_offhand_rejects_different_item() {
+         let inv = create_test_inventory();
