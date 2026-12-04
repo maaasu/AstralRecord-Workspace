@@ -2,7 +2,7 @@
 
 Dev2 は Java 25 と Minestom の Minecraft 26.3 開発版（`26_3-20261204.014159-14`、プロトコル 777）で動作します。ゲームサーバー、既存 REST API の参照、言語設定はすべて Java で実装しています。
 
-Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テストは `src/test/java`、日本語辞書は `config/lang` に置きます。通常の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、稼働中のメソッド本体のホットスワップは[02番](../60_tool/02-deploy-debug-plugin-only/README.md)を使います。どちらも `-BuildOnly` でビルド・テストのみを実行できます。
+Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テストは `src/test/java`、日本語辞書は `config/lang` に置きます。起動、各ゲーム機能、既存API連携の配置と依存関係は[設計目次](docs/ARCHITECTURE.md)を参照してください。通常の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、稼働中のメソッド本体のホットスワップは[02番](../60_tool/02-deploy-debug-plugin-only/README.md)を使います。どちらも `-BuildOnly` でビルド・テストのみを実行できます。
 
 運転先の `99_Dev/config` には API 接続設定、内部 CA、Velocity 転送鍵、パック配信設定を置きます。共有 DB にクエストを保存するには `skilltree-definition.json` に既存 API が配布する定義原文を、`skilltree-runtime.json` にその SHA-256（`generation`）、公開版番号（`publication_revision`）、ゲームサーバー用ランタイムキー（`runtime_key`）を設定します。Dev2 は自身のサーバー ID と起動ごとのセッションを使います。これらの環境固有ファイルとプレイヤーデータはデプロイ先で管理します。
 

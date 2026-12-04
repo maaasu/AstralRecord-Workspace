@@ -1,0 +1,137 @@
+package dev.astralrecord.dev2.core;
+
+import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.login.LoginPresentation;
+import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import net.minestom.server.MinecraftServer;
+
+/** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
+public final class Dev2Server {
+    private final Path root;
+    private final AstralApi api;
+    private final MasterData masters;
+    private final Worlds worlds;
+    private final int placementCount;
+    private final PlayerSessions sessions = new PlayerSessions();
+    private final LobbyTransfers transfers;
+    private final ScheduledExecutorService masterUpdates =
+            Executors.newSingleThreadScheduledExecutor(
+                    Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
+
+    public Dev2Server(Path root) throws Exception {
+        this.root = root;
+        api = new AstralApi(root);
+        masters = new MasterData(api::readMaster);
+        masters.refresh();
+        var login = new LoginPresentation(root, masters);
+        var quests = new QuestActions(root, api, masters, sessions);
+        var navigation = new PlayerMenus(api, sessions, quests.menus);
+        var inventories = new InventoryActions(root, api, masters, sessions, navigation);
+        var profiles = new PlayerProfiles(api, masters, inventories, sessions, login);
+        transfers = new LobbyTransfers(api, sessions, login, inventories.menus, profiles);
+
+        JsonObject bootstrap = api.bootstrap();
+        worlds = new Worlds(root.resolve("worlds"), bootstrap);
+        placementCount = bootstrap.getAsJsonArray("npcs").size();
+        var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
+        GameEvents.inventory(sessions, inventories.menus);
+        GameEvents.quests(quests, worlds);
+        GameEvents.worlds(worlds);
+        GameEvents.connections(sessions, profiles, transfers, packs);
+        GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
+        GameCommands.menus(inventories.menus, quests.menus, navigation);
+        GameCommands.registerPlayerCommand("lobby", transfers::returnToLobby);
+        GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
+    }
+
+    public void run(MinecraftServer server, String address, int port) throws IOException {
+        server.start(address, port);
+        try {
+            api.startCharacterRuntime();
+        } catch (Exception unavailable) {
+            System.err.println("共有APIでDev2の保存セッションを開始できませんでした。キャラクター情報は閲覧できます。");
+        }
+        masterUpdates.scheduleWithFixedDelay(this::refreshMasters, 30, 30, TimeUnit.SECONDS);
+        System.out.printf(
+                "Dev2 起動完了　Minestom %s / protocol %d / port %d%n",
+                MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION, port);
+        System.out.println(npcStatus("ja"));
+        System.out.println(masterStatus());
+        readConsole();
+    }
+
+    private void refreshMasters() {
+        try {
+            if (masters.refreshIfChanged()) System.out.println(masterStatus());
+        } catch (Exception error) {
+            System.err.println("マスター更新に失敗しました。直前の版を継続使用します　" + error.getClass().getSimpleName());
+        }
+    }
+
+    private String masterStatus() {
+        var s = masters.snapshot();
+        return "マスター "
+                + s.revision()
+                + "　職業 "
+                + s.classCount()
+                + "、アイテム "
+                + s.itemCount()
+                + "、スキル "
+                + s.skillCount()
+                + "、クエスト "
+                + s.questCount()
+                + "、掲示板 "
+                + s.boardCount();
+    }
+
+    private String npcStatus(String language) {
+        return api.message(language, "npc_status")
+                .replace("{definitions}", Integer.toString(placementCount))
+                .replace("{visible}", Integer.toString(worlds.npcCount()));
+    }
+
+    private void readConsole() throws IOException {
+        BufferedReader input =
+                new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        String line;
+        while ((line = input.readLine()) != null) {
+            switch (line.strip().toLowerCase(Locale.ROOT)) {
+                case "stop", "/stop" -> {
+                    masterUpdates.shutdownNow();
+                    MinecraftServer.stopCleanly();
+                    try {
+                        sessions.shutdown(transfers::endSession);
+                    } finally {
+                        api.stopCharacterRuntime();
+                    }
+                    return;
+                }
+                case "npcs", "astral npcs", "/astral npcs" -> System.out.println(npcStatus("ja"));
+                case "masters" -> System.out.println(masterStatus());
+                default -> {
+                    if (line.startsWith("hotswap ")) {
+                        try {
+                            Dev2HotSwap.apply(root, UUID.fromString(line.substring(8).strip()));
+                        } catch (Exception failed) {
+                            System.err.println(
+                                    "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
+                        }
+                    } else System.out.println("使用可能なコマンド　npcs、masters、stop");
+                }
+            }
+        }
+    }
+}

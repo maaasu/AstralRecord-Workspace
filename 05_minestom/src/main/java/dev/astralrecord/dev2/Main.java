@@ -1,12 +1,12 @@
 package dev.astralrecord.dev2;
 
-import net.minestom.server.Auth;
-import net.minestom.server.MinecraftServer;
-
+import dev.astralrecord.dev2.core.Dev2Server;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import net.minestom.server.Auth;
+import net.minestom.server.MinecraftServer;
 
 public final class Main {
     private Main() {}
