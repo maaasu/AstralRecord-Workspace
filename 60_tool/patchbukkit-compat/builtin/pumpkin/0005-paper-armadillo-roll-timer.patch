@@ -1,0 +1,90 @@
+diff --git a/crates/pumpkin-core/src/entity/passive/armadillo.rs b/crates/pumpkin-core/src/entity/passive/armadillo.rs
+index dd2ba0b..88900fe 100644
+--- a/crates/pumpkin-core/src/entity/passive/armadillo.rs
++++ b/crates/pumpkin-core/src/entity/passive/armadillo.rs
+@@ -1,6 +1,6 @@
+ use std::sync::{
+     Arc, Weak,
+-    atomic::{AtomicI32, AtomicU64, Ordering},
++    atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
+ };
+ 
+ use pumpkin_data::BlockState;
+@@ -121,6 +121,7 @@ pub struct ArmadilloEntity {
+     pub in_state_ticks: AtomicU64,
+     pub scute_time: AtomicI32,
+     pub danger_detected_recently_ticks: AtomicI32,
++    paper_roll_timer: AtomicBool,
+ }
+ 
+ impl ArmadilloEntity {
+@@ -133,6 +134,7 @@ impl ArmadilloEntity {
+             in_state_ticks: AtomicU64::new(0),
+             scute_time: AtomicI32::new(pick_next_scute_drop_time()),
+             danger_detected_recently_ticks: AtomicI32::new(0),
++            paper_roll_timer: AtomicBool::new(false),
+         };
+         let mob_arc = Arc::new(armadillo);
+         let mob_weak: Weak<dyn Mob> = {
+@@ -165,6 +167,9 @@ impl ArmadilloEntity {
+     }
+ 
+     pub fn switch_to_state(&self, state: ArmadilloState) {
++        if state == ArmadilloState::Idle {
++            self.paper_roll_timer.store(false, Ordering::Relaxed);
++        }
+         self.state.store(state.id(), Ordering::Relaxed);
+         self.in_state_ticks.store(0, Ordering::Relaxed);
+         let entity = self.get_entity();
+@@ -212,6 +217,21 @@ impl ArmadilloEntity {
+         }
+     }
+ 
++    /// Paper controls the duration of DANGER_DETECTED_RECENTLY. The next mob tick drives the animation.
++    pub fn request_paper_roll_up(&self) {
++        self.paper_roll_timer.store(true, Ordering::Relaxed);
++        self.danger_detected_recently_ticks.store(80, Ordering::Relaxed);
++        self.roll_up();
++    }
++
++    pub fn request_paper_roll_out(&self) {
++        let duration = ArmadilloState::Unrolling.animation_duration() as i32;
++        if self.danger_detected_recently_ticks.fetch_min(duration, Ordering::Relaxed) > duration {
++            self.paper_roll_timer.store(true, Ordering::Relaxed);
++            self.mob_entity.living_entity.set_last_hurt_by_mob(None);
++        }
++    }
++
+     pub fn roll_out(&self) {
+         if self.is_scared() {
+             let entity = self.get_entity();
+@@ -388,6 +408,9 @@ impl Mob for ArmadilloEntity {
+ 
+         let state = self.get_state();
+         let ticks_in_state = self.in_state_ticks.load(Ordering::Relaxed);
++        let paper_timer = self.paper_roll_timer.load(Ordering::Relaxed);
++        let danger_left = self.danger_detected_recently_ticks.load(Ordering::Relaxed);
++        let unroll_ticks = ArmadilloState::Unrolling.animation_duration() as i32;
+ 
+         match state {
+             ArmadilloState::Rolling => {
+@@ -398,14 +421,16 @@ impl Mob for ArmadilloEntity {
+             ArmadilloState::Scared => {
+                 if !self.can_stay_rolled_up() {
+                     self.roll_out();
+-                } else if ticks_in_state > ArmadilloState::Scared.animation_duration()
+-                    && self.danger_detected_recently_ticks.load(Ordering::Relaxed) == 0
++                } else if (paper_timer && danger_left <= unroll_ticks)
++                    || (ticks_in_state > ArmadilloState::Scared.animation_duration() && danger_left == 0)
+                 {
+                     self.switch_to_state(ArmadilloState::Unrolling);
+                 }
+             }
+             ArmadilloState::Unrolling => {
+-                if ticks_in_state > ArmadilloState::Unrolling.animation_duration() {
++                if paper_timer && danger_left > unroll_ticks {
++                    self.switch_to_state(ArmadilloState::Scared);
++                } else if ticks_in_state > ArmadilloState::Unrolling.animation_duration() {
+                     self.roll_out();
+                 }
+             }
