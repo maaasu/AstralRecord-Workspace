@@ -1,0 +1,487 @@
+package dev.astralrecord.dev2.infrastructure.api;
+
+import static org.junit.Assert.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import java.io.IOException;
+import java.net.http.HttpRequest;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/** 倉庫の保存試験に必要な版照合・一括確定・確定結果照会だけをメモリで再現する。 */
+final class StorageTransportFixture implements AstralApi.Transport {
+    static final String ORE = "fixture-ore", HERB = "fixture-herb", BLADE = "fixture-blade";
+    static final String TOKEN = "99a00009", COIN = "fixture-coin";
+    static final String PET = "fixture-pet", PET_EGG = "fixture-pet-egg";
+    static final String ORIGINAL_DATE = "2026-11-30T12:00:00";
+    private static final String SNAPSHOTS = "/api/player-state/snapshots";
+
+    final UUID player = UUID.randomUUID(), account = UUID.randomUUID();
+    private final UUID otherCharacter = UUID.randomUUID();
+    private final CharacterRuntimeFixtureTest.Server runtime = new CharacterRuntimeFixtureTest.Server();
+    private final Map<String, JsonObject> parents = new LinkedHashMap<>();
+    private final Map<String, JsonObject> rows = new LinkedHashMap<>();
+    private final Map<String, JsonObject> equipment = new LinkedHashMap<>();
+    private final Map<String, PetInstance> pets = new LinkedHashMap<>();
+    private final Map<String, Receipt> receipts = new LinkedHashMap<>();
+    private final Map<String, Boolean> lostAck = new LinkedHashMap<>();
+    final List<JsonObject> posts = new ArrayList<>();
+    final List<String> probes = new ArrayList<>();
+    final List<Integer> postStatuses = new ArrayList<>();
+    private UUID selected = account;
+    private UUID lease;
+    private long revision;
+    private CyclicBarrier simultaneousPosts;
+
+    private record Receipt(JsonObject request, JsonObject ack) {}
+    private record PetInstance(String type, String itemId) {}
+
+    AstralApi connect(Path root) throws IOException {
+        Path config = root.resolve("config");
+        Files.createDirectories(config.resolve("lang"));
+        Files.writeString(config.resolve("api.json"), """
+                {"api_base":"http://127.0.0.1/api","placement_base":"http://127.0.0.1/api","api_key":"fixture"}
+                """);
+        Files.writeString(config.resolve("lang/ja.json"), "{}");
+        Files.writeString(config.resolve("resource-pack.json"), """
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000"}
+                """);
+        CharacterRuntimeFixtureTest.writeConfig(config);
+        return new AstralApi(root, this);
+    }
+
+    UUID join(AstralApi api) throws IOException {
+        if (lease != null) api.closeCharacterRuntime(account, lease);
+        lease = api.openCharacterRuntime(player, account);
+        return lease;
+    }
+
+    void switchCharacter() {
+        selected = otherCharacter;
+    }
+
+    void rendezvousAtNextTwoPosts() {
+        simultaneousPosts = new CyclicBarrier(2);
+    }
+
+    void interruptAck(UUID operation, boolean firstLookupMissing) {
+        lostAck.put(operation.toString(), firstLookupMissing);
+    }
+
+    int commitCount() {
+        return receipts.size();
+    }
+
+    UUID inventory(Kind kind) {
+        return parents.values().stream()
+                .filter(parent -> kind.name().equals(text(parent, "inventoryType")))
+                .map(parent -> UUID.fromString(text(parent, "inventoryId")))
+                .findFirst().orElse(null);
+    }
+
+    UUID addItem(Kind kind, Integer slot, String item, long amount) {
+        return seed(kind, slot, item, amount, null, null, null);
+    }
+
+    UUID addEquipment(Kind kind, int slot, UUID instance, String metadata) {
+        JsonObject owned = new JsonObject();
+        owned.addProperty("accountId", account.toString());
+        owned.addProperty("equipmentInstanceId", instance.toString());
+        owned.addProperty("itemId", BLADE);
+        equipment.put(instance.toString(), owned);
+        return seed(kind, slot, BLADE, 1, "EQUIPMENT", instance, metadata);
+    }
+
+    UUID addLegacyPet(int slot, UUID instance, boolean egg) {
+        String type = egg ? "PET_EGG" : "PET";
+        String item = egg ? PET_EGG : PET;
+        pets.put(instance.toString(), new PetInstance(type, item));
+        UUID row = seed(Kind.STORAGE, slot, item, 1, type, instance, null);
+        rows.get(row.toString()).add("itemId", JsonNull.INSTANCE);
+        return row;
+    }
+
+    private UUID seed(Kind kind, Integer slot, String item, long amount, String type, UUID instance, String metadata) {
+        UUID parent = inventory(kind);
+        if (parent == null) {
+            parent = UUID.randomUUID(); // Paperで作られた既存親のUUIDは新規採番規約と異なる場合がある。
+            JsonObject inventory = parent(parent.toString(), kind.name());
+            inventory.addProperty("updatedAt", stamp());
+            parents.put(parent.toString(), inventory);
+        }
+        UUID id = UUID.randomUUID();
+        JsonObject entry = new JsonObject();
+        entry.addProperty("inventoryEntryId", id.toString());
+        entry.addProperty("inventoryId", parent.toString());
+        entry.addProperty("slotIndex", slot);
+        entry.addProperty("itemId", item);
+        entry.addProperty("itemCategory", category(item));
+        entry.addProperty("quantity", amount);
+        entry.addProperty("instanceType", type);
+        entry.addProperty("instanceId", instance == null ? null : instance.toString());
+        entry.addProperty("metadataJson", metadata);
+        entry.addProperty("isDeleted", false);
+        entry.addProperty("createdAt", ORIGINAL_DATE);
+        entry.addProperty("updatedAt", stamp());
+        rows.put(id.toString(), entry);
+        return id;
+    }
+
+    @Override
+    public AstralApi.Reply send(HttpRequest request) throws IOException, InterruptedException {
+        assertEquals("fixture", request.headers().firstValue("X-Api-Key").orElseThrow());
+        AstralApi.Reply runtimeReply;
+        synchronized (runtime) {
+            runtimeReply = runtime.handle(request);
+        }
+        if (runtimeReply != null) return runtimeReply;
+
+        String path = request.uri().getPath();
+        String query = request.uri().getQuery();
+        if (path.equals(SNAPSHOTS) && request.method().equals("POST")) {
+            if (simultaneousPosts != null) {
+                try {
+                    simultaneousPosts.await(5, TimeUnit.SECONDS);
+                } catch (BrokenBarrierException | TimeoutException error) {
+                    throw new AssertionError("両方の保存要求が API に到達する必要があります", error);
+                }
+            }
+            return save(CharacterRuntimeFixtureTest.body(request));
+        }
+        assertEquals("GET", request.method());
+        if (path.equals("/api/User/" + player)) {
+            return ok(JsonParser.parseString("""
+                    {"uuid":"%s","accountId":"%s","isDeleted":false}
+                    """.formatted(player, selected)));
+        }
+        if (path.equals("/api/Account") && query.equals("user_id=" + player)) {
+            return ok(array(List.of(character(account, 0), character(otherCharacter, 1))));
+        }
+        if (path.equals("/api/equipment/loadouts") && query.equals("account_id=" + account + "&loadout_profile=GAME")
+                || path.equals("/api/account-skills/" + account)) {
+            return ok(new JsonArray());
+        }
+        return readStorage(path, query);
+    }
+
+    private synchronized AstralApi.Reply readStorage(String path, String query) {
+        if (path.equals("/api/Inventory") && query.equals("account_id=" + account)) {
+            return ok(array(parents.values()));
+        }
+        for (String parent : parents.keySet()) {
+            if (path.equals("/api/Inventory/" + parent + "/entries")) {
+                return ok(array(rows.values().stream().filter(row -> liveIn(row, parent)).toList()));
+            }
+        }
+        String instancePath = "/api/equipment/instances/";
+        if (path.startsWith(instancePath)) {
+            JsonObject instance = equipment.get(path.substring(instancePath.length()));
+            assertNotNull(instance);
+            return ok(instance);
+        }
+        if (path.startsWith(SNAPSHOTS + "/")) {
+            assertEquals("accountId=" + account, query);
+            String id = path.substring(SNAPSHOTS.length() + 1);
+            probes.add(id);
+            Receipt receipt = receipts.get(id);
+            if (Boolean.TRUE.equals(lostAck.remove(id)) || receipt == null) {
+                return new AstralApi.Reply(404, "");
+            }
+            JsonObject result = new JsonObject();
+            result.add("ack", receipt.ack());
+            return ok(result);
+        }
+        throw new AssertionError("想定外の模擬API要求 " + path);
+    }
+
+    private synchronized AstralApi.Reply save(JsonObject request) throws IOException {
+        assertEquals(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority", "inventories"), request.keySet());
+        assertEquals(account.toString(), text(request, "accountId"));
+        assertEquals(player.toString(), text(request, "updatedBy"));
+        JsonObject proof = request.getAsJsonObject("runtimeAuthority");
+        assertEquals("Dev2", text(proof, "serverId"));
+        assertEquals(lease.toString(), text(proof, "accountSessionId"));
+        posts.add(request);
+        String snapshot = text(request, "snapshotId");
+        Receipt prior = receipts.get(snapshot);
+        if (prior != null) {
+            return prior.request().equals(request) ? committed(prior.ack()) : conflict();
+        }
+
+        String version = stamp();
+        Map<String, JsonObject> nextParents = new LinkedHashMap<>(parents);
+        Map<String, JsonObject> nextRows = new LinkedHashMap<>(rows);
+        Set<String> touchedParents = new HashSet<>(), expectedIds = new HashSet<>(), writtenIds = new HashSet<>();
+        List<JsonObject> changes = objects(request, "inventories");
+        for (JsonObject change : changes) {
+            String id = text(change, "inventoryId");
+            assertTrue(touchedParents.add(id));
+            if (!prepareParent(change, id, version, nextParents)) return conflict();
+            if (!prepareRows(change, id, version, nextRows, expectedIds)) return conflict();
+        }
+        for (JsonObject change : changes) {
+            String parent = text(change, "inventoryId");
+            for (JsonObject write : objects(change, "entries")) {
+                String id = text(write, "inventoryEntryId");
+                assertTrue(writtenIds.add(id));
+                JsonObject old = rows.get(id);
+                if (old == null) {
+                    assertNull(text(write, "expectedUpdatedAt"));
+                } else if (!expectedIds.contains(id) || old.get("isDeleted").getAsBoolean()
+                        || !Objects.equals(text(write, "expectedUpdatedAt"), text(old, "updatedAt"))) {
+                    return conflict();
+                }
+                nextRows.put(id, writtenRow(write, parent, old, version));
+            }
+        }
+
+        // No-op照合もACKの対象。削除された行は削除フラグと確定版を返す。
+        expectedIds.addAll(writtenIds);
+        JsonObject ack = new JsonObject();
+        ack.addProperty("snapshotId", snapshot);
+        ack.addProperty("accountId", account.toString());
+        ack.add("inventories", ackRows(touchedParents, nextParents, "inventoryId", false));
+        ack.add("entries", ackRows(expectedIds, nextRows, "inventoryEntryId", true));
+        parents.putAll(nextParents);
+        rows.putAll(nextRows);
+        receipts.put(snapshot, new Receipt(request, ack));
+        if (lostAck.containsKey(snapshot)) throw new IOException("確定後の応答喪失を模擬");
+        return committed(ack);
+    }
+
+    private boolean prepareParent(JsonObject change, String id, String version, Map<String, JsonObject> next) {
+        JsonObject parent = parents.get(id);
+        if (flag(change, "isNew")) {
+            String kind = text(change, "inventoryType");
+            if (parent != null || inventory(Kind.valueOf(kind)) != null) return false;
+            assertEquals("GAME", text(change, "inventoryProfile"));
+            assertTrue(flag(change, "isEnabled"));
+            parent = parent(id, kind);
+            parent.add("metadataJson", field(change, "metadataJson"));
+            parent.add("slotCapacity", field(change, "slotCapacity"));
+        } else if (parent == null) {
+            return false;
+        } else if (flag(change, "metadataDirty")) {
+            if (!text(parent, "updatedAt").equals(text(change, "expectedUpdatedAt"))) return false;
+            parent = parent.deepCopy();
+            parent.add("metadataJson", field(change, "metadataJson"));
+        } else {
+            return true;
+        }
+        parent.addProperty("updatedAt", version);
+        next.put(id, parent);
+        return true;
+    }
+
+    private boolean prepareRows(JsonObject change, String parent, String version,
+            Map<String, JsonObject> next, Set<String> expectedAcrossParents) {
+        Set<String> baseline = new HashSet<>();
+        for (JsonObject expected : objects(change, "expectedEntries")) {
+            String id = text(expected, "inventoryEntryId");
+            JsonObject old = rows.get(id);
+            assertTrue(baseline.add(id) && expectedAcrossParents.add(id));
+            if (old == null || !liveIn(old, parent)
+                    || !text(old, "updatedAt").equals(text(expected, "updatedAt"))) {
+                return false;
+            }
+        }
+        if ("DELTA".equalsIgnoreCase(text(change, "entryMode"))) {
+            if (change.has("deletedEntryIds")) {
+                for (JsonElement value : change.getAsJsonArray("deletedEntryIds")) {
+                    String id = value.getAsString();
+                    assertTrue(baseline.contains(id));
+                    markDeleted(id, next, version);
+                }
+            }
+            return true;
+        }
+        if (rows.values().stream().filter(row -> liveIn(row, parent)).count() != baseline.size()) return false;
+        for (String id : baseline) markDeleted(id, next, version);
+        return true;
+    }
+
+    private static void markDeleted(String id, Map<String, JsonObject> next, String version) {
+        JsonObject deleted = next.get(id).deepCopy();
+        deleted.addProperty("isDeleted", true);
+        deleted.addProperty("updatedAt", version);
+        next.put(id, deleted);
+    }
+
+    private JsonObject writtenRow(JsonObject write, String parent, JsonObject old, String version) {
+        JsonObject row = write.deepCopy();
+        row.remove("expectedUpdatedAt");
+        row.addProperty("inventoryId", parent);
+        row.addProperty("updatedAt", version);
+        row.addProperty("createdAt", old == null ? version : text(old, "createdAt"));
+        row.addProperty("isDeleted", false);
+        row.add("slotIndex", field(write, "slotIndex"));
+        assertTrue(write.get("quantity").getAsLong() > 0);
+        String type = text(write, "instanceType");
+        if ("EQUIPMENT".equals(type)) {
+            JsonObject instance = equipment.get(text(write, "instanceId"));
+            assertNotNull(instance);
+            assertEquals(1, write.get("quantity").getAsLong());
+            String item = text(instance, "itemId");
+            if (text(write, "itemId") != null) assertEquals(item, text(write, "itemId"));
+            row.addProperty("itemId", item);
+        } else if ("PET".equals(type) || "PET_EGG".equals(type)) {
+            PetInstance instance = pets.get(text(write, "instanceId"));
+            assertNotNull(instance);
+            assertEquals(instance.type(), type);
+            assertEquals(category(instance.itemId()), text(write, "itemCategory"));
+            assertEquals(1, write.get("quantity").getAsLong());
+            if (text(write, "itemId") != null) assertEquals(instance.itemId(), text(write, "itemId"));
+            row.addProperty("itemId", instance.itemId());
+        }
+        return row;
+    }
+
+    private static JsonArray ackRows(Set<String> ids, Map<String, JsonObject> state, String key, boolean entry) {
+        JsonArray result = new JsonArray();
+        for (String id : ids) {
+            JsonObject source = state.get(id);
+            JsonObject row = new JsonObject();
+            row.addProperty(key, id);
+            row.add("updatedAt", source.get("updatedAt"));
+            if (entry) row.add("isDeleted", source.get("isDeleted"));
+            result.add(row);
+        }
+        return result;
+    }
+
+    private AstralApi.Reply committed(JsonObject ack) {
+        postStatuses.add(200);
+        return ok(ack);
+    }
+
+    private AstralApi.Reply conflict() {
+        postStatuses.add(409);
+        return new AstralApi.Reply(409, "");
+    }
+
+    private JsonObject parent(String id, String kind) {
+        return JsonParser.parseString("""
+                {"inventoryId":"%s","accountId":"%s","inventoryType":"%s","inventoryProfile":"GAME",
+                 "slotCapacity":null,"metadataJson":null,"isEnabled":true,"isDeleted":false}
+                """.formatted(id, account, kind)).getAsJsonObject();
+    }
+
+    private JsonObject character(UUID id, int slot) {
+        return JsonParser.parseString("""
+                {"uuid":"%s","userId":"%s","accountName":"fixture","mode":0,"classId":"test","level":1,
+                 "classLevel":1,"totalExperience":0,"classExperience":0,"controlsVersion":0,
+                 "selectedHotbarSlot":0,"viewYaw":0,"viewPitch":0,"slotIndex":%d,"isActive":false,"isDeleted":false}
+                """.formatted(id, player, slot)).getAsJsonObject();
+    }
+
+    static MasterData.Snapshot masters() throws IOException {
+        String revision = UUID.randomUUID().toString();
+        return new MasterData(path -> {
+            if (path.equals("master-data/health")) {
+                return JsonParser.parseString("""
+                        {"lastSeedRunId":"%s","lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-05T00:00:00Z"}
+                        """.formatted(revision));
+            }
+            if (path.equals("master-data/runtime-filebase")) {
+                return JsonParser.parseString("{\"schemaVersion\":1,\"files\":[]}");
+            }
+            if (path.equals("Mob?category=NPC")) return new JsonArray();
+            if (path.startsWith("Skill/details?")) return detailPage(List.of());
+            if (path.startsWith("Item/details?")) {
+                return detailPage(List.of(item(ORE, 64), item(HERB, 16), item(BLADE, 1), item(TOKEN, 64),
+                        item(COIN, 64), item(PET, 1), item(PET_EGG, 1)));
+            }
+            if (path.startsWith("Class/details?")) {
+                return detailPage(List.of(JsonParser.parseString("""
+                        {"schemaVersion":1,"id":"test","name":"fixture","baseStats":[],"growthPerLevel":[]}
+                        """).getAsJsonObject()));
+            }
+            throw new AssertionError("想定外の模擬マスター要求 " + path);
+        }).refresh();
+    }
+
+    private static JsonObject detailPage(List<JsonObject> masters) {
+        JsonObject page = new JsonObject();
+        page.addProperty("generation", "fixture");
+        page.addProperty("total", masters.size());
+        JsonArray rows = new JsonArray();
+        masters.forEach(master -> {
+            JsonObject wrapper = new JsonObject();
+            wrapper.add("master", master);
+            rows.add(wrapper);
+        });
+        page.add("items", rows);
+        return page;
+    }
+
+    private static JsonObject item(String id, int maxStack) {
+        return JsonParser.parseString("""
+                {"schemaVersion":1,"id":"%s","name":"%s","category":"%s","maxStack":%d}
+                """.formatted(id, id, category(id), maxStack)).getAsJsonObject();
+    }
+
+    private static String category(String item) {
+        return switch (item) {
+            case BLADE -> "equipment";
+            case TOKEN, COIN -> "currency";
+            case PET -> "pet";
+            case PET_EGG -> "pet_egg";
+            default -> "consumable";
+        };
+    }
+
+    private String stamp() {
+        return LocalDateTime.of(2026, 12, 4, 0, 0).plusSeconds(++revision).toString();
+    }
+
+    private static boolean liveIn(JsonObject row, String inventory) {
+        return inventory.equals(text(row, "inventoryId")) && !row.get("isDeleted").getAsBoolean();
+    }
+
+    private static List<JsonObject> objects(JsonObject object, String key) {
+        return object.getAsJsonArray(key).asList().stream().map(JsonElement::getAsJsonObject).toList();
+    }
+
+    private static JsonElement field(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        return value == null ? JsonNull.INSTANCE : value;
+    }
+
+    private static String text(JsonObject object, String name) {
+        JsonElement value = field(object, name);
+        return value.isJsonNull() ? null : value.getAsString();
+    }
+
+    private static boolean flag(JsonObject object, String name) {
+        return object.has(name) && object.get(name).getAsBoolean();
+    }
+
+    private static JsonArray array(Iterable<? extends JsonElement> rows) {
+        JsonArray result = new JsonArray();
+        rows.forEach(result::add);
+        return result;
+    }
+
+    private static AstralApi.Reply ok(JsonElement value) {
+        return new AstralApi.Reply(200, value.toString());
+    }
+}
