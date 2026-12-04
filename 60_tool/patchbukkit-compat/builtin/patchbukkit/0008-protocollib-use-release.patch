@@ -1,0 +1,504 @@
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+index a156ca1ed43e289379e5e7dd13dbf49c42d7a549..26f7bf0cb8e4bc4e88835887bebeb4fc1b9bf33c 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/events/PatchBukkitEventFactory.java
+@@ -51,6 +51,13 @@ public class PatchBukkitEventFactory {
+                 PaperDialogBridge.accept(wire.getDialogClickAction());
+                 return FireEventResponse.getDefaultInstance().toByteArray();
+             }
++            if (wire.hasPacketReceived() && wire.getPacketReceived().getNativeUseRelease()) {
++                var received = wire.getPacketReceived();
++                boolean cancelled = org.patchbukkit.network.VirtualGameplayInput.forwardRelease(
++                    java.util.UUID.fromString(received.getPlayerUuid().getValue()), received.getPacketId(),
++                    received.getPayload().toByteArray());
++                return FireEventResponse.newBuilder().setCancelled(cancelled).build().toByteArray();
++            }
+             org.bukkit.event.Event event = createEvent(wire);
+             if (event == null) {
+                 return FireEventResponse.newBuilder().setCancelled(false).build().toByteArray();
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+index d66231f2ed530badeff2a579ad1f13d022544180..13720c68245c681d5a976bda1843c6113dc166de 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualChannelManager.java
+@@ -478,6 +478,7 @@ public final class VirtualChannelManager {
+             if (channel.pipeline().get("packet_handler") != null) {
+                 channel.pipeline().replace("packet_handler", "packet_handler", connection);
+             }
++            VirtualGameplayInput.bindReleaseDecoder(channel, dedicatedServer, serverPlayer.connection);
+ 
+             // Bind authentic Bukkit Player to pipeline handlers and user tracking
+             org.bukkit.entity.Player bukkitPlayer = serverPlayer.getBukkitEntity();
+diff --git a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualGameplayInput.java b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualGameplayInput.java
+index bbbd3b24953c3b1ff099f01c066d99b3765748ec..b1fea8468709b8b4335690b8b56a4bbee1766ec9 100644
+--- a/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualGameplayInput.java
++++ b/java/patchbukkit/src/main/java/org/patchbukkit/network/VirtualGameplayInput.java
+@@ -1,5 +1,6 @@
+ package org.patchbukkit.network;
+ 
++import io.netty.buffer.ByteBuf;
+ import io.netty.channel.ChannelHandlerContext;
+ 
+ import net.bytebuddy.ByteBuddy;
+@@ -7,13 +8,119 @@ import net.bytebuddy.asm.Advice;
+ import net.bytebuddy.dynamic.loading.ClassReloadingStrategy;
+ import net.bytebuddy.matcher.ElementMatchers;
+ import net.minecraft.network.Connection;
++import net.minecraft.network.PacketDecoder;
++import net.minecraft.network.ProtocolInfo;
++import net.minecraft.network.RegistryFriendlyByteBuf;
+ import net.minecraft.network.protocol.Packet;
+ import net.minecraft.network.protocol.game.*;
++import net.minecraft.server.dedicated.DedicatedServer;
++import net.minecraft.server.network.ServerGamePacketListenerImpl;
++
++import java.util.List;
++import java.util.UUID;
+ 
+ /** Native gameplay runs after packet plugins; the virtual NMS terminal must not repeat it. */
+ public final class VirtualGameplayInput {
+     private VirtualGameplayInput() {}
+ 
++    private static final ThreadLocal<ReleaseDelivery> CURRENT_RELEASE = new ThreadLocal<>();
++
++    private static final class ReleaseDelivery {
++        final PatchBukkitVirtualChannel channel;
++        boolean decoded;
++        boolean delivered;
++
++        ReleaseDelivery(PatchBukkitVirtualChannel channel) {
++            this.channel = channel;
++        }
++    }
++
++    static void bindReleaseDecoder(
++            PatchBukkitVirtualChannel channel,
++            DedicatedServer server,
++            ServerGamePacketListenerImpl listener) {
++        if (!org.bukkit.Bukkit.getPluginManager().isPluginEnabled("ProtocolLib")
++                || channel.pipeline().get("decoder") instanceof PacketDecoder<?>) return;
++        ProtocolInfo<ServerGamePacketListener> play =
++                GameProtocols.SERVERBOUND_TEMPLATE.bind(
++                        RegistryFriendlyByteBuf.decorator(server.registryAccess()), listener);
++        channel.pipeline().replace("decoder", "decoder", new ReleaseDecoder(play));
++    }
++
++    /**
++     * Provides the actual PLAY protocol to packet plugins. Only the selected native action needs a
++     * decoded NMS packet. All ordinary observations retain the raw ByteBuf contract.
++     */
++    private static final class ReleaseDecoder extends PacketDecoder<ServerGamePacketListener> {
++        ReleaseDecoder(ProtocolInfo<ServerGamePacketListener> play) {
++            super(play);
++        }
++
++        @Override
++        protected void decode(ChannelHandlerContext context, ByteBuf bytes, List<Object> output)
++                throws Exception {
++            ReleaseDelivery current = CURRENT_RELEASE.get();
++            if (current == null || current.channel != context.channel()) {
++                if (bytes.isReadable()) output.add(bytes.readRetainedSlice(bytes.readableBytes()));
++                return;
++            }
++            int before = output.size();
++            super.decode(context, bytes, output);
++            if (output.size() > before
++                    && output.get(output.size() - 1) instanceof ServerboundPlayerActionPacket action
++                    && action.getAction() == ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM)
++                current.decoded = true;
++        }
++    }
++
++    /**
++     * Run exactly one ProtocolLib-filtered release on the JVM owner thread. A consumed decoded
++     * packet never reaches Connection; an accepted one resumes native handling.
++     */
++    public static boolean forwardRelease(UUID player, int packetId, byte[] payload) {
++        VirtualChannelManager manager = VirtualChannelManager.getInstance();
++        PatchBukkitVirtualChannel channel = manager.getOrCreateChannel(player);
++        if (!(channel.pipeline().get("decoder") instanceof ReleaseDecoder)) {
++            manager.handlePacketReceived(player, packetId, payload);
++            return false;
++        }
++        var previous = CURRENT_RELEASE.get();
++        var current = new ReleaseDelivery(channel);
++        CURRENT_RELEASE.set(current);
++        try {
++            manager.handlePacketReceived(player, packetId, payload);
++            boolean cancelled = current.decoded && !current.delivered;
++            if (cancelled) {
++                // This callback already runs on the real Paper owner thread. A listener
++                // may enqueue its replacement action with PacketProcessor.scheduleIfPossible.
++                // Process that FIFO before Pumpkin accepts the client's next tick-end packet.
++                org.patchbukkit.bootstrap.HeadlessPaperServer.get()
++                        .packetProcessor()
++                        .processQueuedPackets();
++            }
++            return cancelled;
++        } finally {
++            if (previous == null) CURRENT_RELEASE.remove();
++            else CURRENT_RELEASE.set(previous);
++        }
++    }
++
++    public static boolean owns(ChannelHandlerContext context, Packet<?> packet) {
++        if (!(context.channel() instanceof PatchBukkitVirtualChannel)) return false;
++        if (packet instanceof ServerboundPlayerActionPacket action
++                && action.getAction() == ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM) {
++            var current = CURRENT_RELEASE.get();
++            if (current == null || context.channel() != current.channel) return false;
++            current.delivered = true;
++            return true;
++        }
++        return packet instanceof ServerboundAttackPacket
++                || packet instanceof ServerboundClientTickEndPacket
++                || packet instanceof ServerboundPickItemFromBlockPacket
++                || packet instanceof ServerboundPickItemFromEntityPacket
++                || packet instanceof ServerboundPunchPacket;
++    }
++
+     public static void install() {
+         new ByteBuddy()
+                 .redefine(Connection.class)
+@@ -36,12 +143,7 @@ public final class VirtualGameplayInput {
+         public static boolean enter(
+                 @Advice.Argument(0) ChannelHandlerContext context,
+                 @Advice.Argument(1) Packet<?> packet) {
+-            return context.channel() instanceof PatchBukkitVirtualChannel
+-                    && (packet instanceof ServerboundAttackPacket
+-                            || packet instanceof ServerboundClientTickEndPacket
+-                            || packet instanceof ServerboundPickItemFromBlockPacket
+-                            || packet instanceof ServerboundPickItemFromEntityPacket
+-                            || packet instanceof ServerboundPunchPacket);
++            return VirtualGameplayInput.owns(context, packet);
+         }
+     }
+ }
+diff --git a/proto/patchbukkit/events/server_events.proto b/proto/patchbukkit/events/server_events.proto
+index fed7747f0a908f29c18e59dde59446a0f9aa5904..d20b4fa5281f8fec26f1e1f243e7cd98794c3156 100644
+--- a/proto/patchbukkit/events/server_events.proto
++++ b/proto/patchbukkit/events/server_events.proto
+@@ -21,6 +21,7 @@ message PacketReceivedEvent {
+   patchbukkit.common.UUID player_uuid = 1;
+   int32 packet_id = 2;
+   bytes payload = 3;
++  bool native_use_release = 4;
+ }
+ 
+ message PacketSentEvent {
+diff --git a/rust/src/events/handler.rs b/rust/src/events/handler.rs
+index 4c4cf00120c255dcac608e0d8bf88ba172059558..54137eced641ea49fd492656f5b83de8fab53e10 100644
+--- a/rust/src/events/handler.rs
++++ b/rust/src/events/handler.rs
+@@ -393,6 +393,9 @@ impl PatchBukkitEvent for pumpkin::plugin::server::packet::PacketReceivedEvent {
+     }
+ 
+     fn try_fast_dispatch(&self, server: &Arc<Server>) -> bool {
++        if crate::events::paper_gameplay::is_release(self) {
++            return false;
++        }
+         crate::java::jvm::worker::dispatch_packet_direct(
+             &self.player,
+             server,
+@@ -406,6 +409,7 @@ impl PatchBukkitEvent for pumpkin::plugin::server::packet::PacketReceivedEvent {
+         JvmEventPayload {
+             event: Event {
+                 data: Some(Data::PacketReceived(PacketReceivedEvent {
++                    native_use_release: crate::events::paper_gameplay::is_release(self),
+                     player_uuid: Some(Uuid {
+                         value: self.player.gameprofile.id.to_string(),
+                     }),
+@@ -4457,7 +4461,8 @@ impl<E: PatchBukkitEvent> PatchBukkitEventHandler<E> {
+             &payload.event.data,
+             Some(Data::ServerTickStart(_) | Data::ServerTickEnd(_))
+         );
+-        let synchronous_gameplay = matches!(&payload.event.data, Some(Data::PaperGameplay(_) | Data::DialogClickAction(_) | Data::PaperItem(_)));
++        let synchronous_gameplay = matches!(&payload.event.data, Some(Data::PaperGameplay(_) | Data::DialogClickAction(_) | Data::PaperItem(_)))
++            || matches!(&payload.event.data, Some(Data::PacketReceived(event)) if event.native_use_release);
+         if (heartbeat && !is_jvm_worker_thread())
+             || (synchronous_gameplay && !can_dispatch_command_reentrantly())
+         {
+diff --git a/rust/src/events/paper_gameplay.rs b/rust/src/events/paper_gameplay.rs
+index e79a8b3abecf2c55ee7986c5083a1a9e2b965606..3938d9f811736045bff2dbb4a6be1409bfe2572a 100644
+--- a/rust/src/events/paper_gameplay.rs
++++ b/rust/src/events/paper_gameplay.rs
+@@ -1,4 +1,5 @@
+ use super::handler::{EventContext, JvmEventPayload, PatchBukkitEvent};
++
+ use crate::java::native_callbacks::world_identity::bukkit_id;
+ use crate::proto::patchbukkit::events::{
+     self as wire, event::Data, paper_gameplay::Action as WireAction,
+@@ -10,6 +11,21 @@ use pumpkin::{
+ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
+ use std::sync::Arc;
+ 
++/// The RPG turns this single vanilla input into a skill selection. Other dig
++/// actions and packet plugins keep the ordinary raw observation path.
++pub(crate) fn is_release(event: &pumpkin::plugin::server::packet::PacketReceivedEvent) -> bool {
++    use pumpkin_protocol::{ServerPacket, java::server::play::{SPlayerAction, Status}};
++    let Some(client) = event.player.client.java() else { return false; };
++    let version = client.version.load();
++    if event.packet_id != pumpkin_data::packet::serverbound::play::PLAYER_ACTION.to_id(version) {
++        return false;
++    }
++    let mut buffer = event.payload.as_ref();
++    SPlayerAction::read(&mut buffer, &version).is_ok_and(|action| {
++        buffer.is_empty() && matches!(Status::try_from(action.status.0), Ok(Status::ReleaseItemInUse))
++    })
++}
++
+ pub(crate) fn register(name: &str) -> bool {
+     let kinds: &[Kind] = match name {
+         "io.papermc.paper.event.player.PrePlayerAttackEntityEvent" => &[Kind::Attack],
+diff --git a/rust/src/java/plugin/event_manager.rs b/rust/src/java/plugin/event_manager.rs
+index e635238b3b06545ae8d37a9523ce633ca24bb283..68a29e8e2380d9ca884b92e88ff8bf72bafa5097 100644
+--- a/rust/src/java/plugin/event_manager.rs
++++ b/rust/src/java/plugin/event_manager.rs
+@@ -88,7 +88,7 @@ impl EventManager {
+         // Panama FFM upcall fast-path for high-frequency network packets (`PacketReceived` / `PacketSent`).
+         // Bypasses Protobuf serialization, JNI `JByteArray` allocation, and Java Protobuf decoding.
+         match payload.event.data {
+-            Some(Data::PacketReceived(ref pkt)) => {
++            Some(Data::PacketReceived(ref pkt)) if !pkt.native_use_release => {
+                 if let Some(uuid) = payload
+                     .context
+                     .player
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index 10ccf29e71b2b8b2ee7400da3c9380971406acbf..d8ff4aea3e1f2c11f35c84eb1c9ceccb8c481d65 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -99,7 +99,7 @@ pub async fn on_load_inner(plugin: &PatchBukkitPlugin, server: Arc<Context>) ->
+                     &server_clone,
+                     &command_tx,
+                     pumpkin::plugin::EventPriority::Normal,
+-                    false,
++                    true,
+                 );
+ 
+                 crate::java::native_callbacks::events::register_single_event::<
+diff --git a/tests/rpg-use-release/HoldProbe.java b/tests/rpg-use-release/HoldProbe.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8226cc4309480339d7756910b2e9704a300cbd95
+--- /dev/null
++++ b/tests/rpg-use-release/HoldProbe.java
+@@ -0,0 +1,121 @@
++package qa;
++
++import com.comphenix.protocol.PacketType;
++import com.comphenix.protocol.ProtocolLibrary;
++import com.comphenix.protocol.events.*;
++import com.comphenix.protocol.wrappers.EnumWrappers;
++
++import io.github.maaasu.astralRecord.AstralRecord;
++import io.github.maaasu.astralRecord.feature.item.service.ItemStackFactory;
++import io.github.maaasu.astralRecord.feature.player.AstPlayerCache;
++import io.github.maaasu.astralRecord.feature.skill.service.SkillActionRingHoldService;
++
++import org.bukkit.*;
++import org.bukkit.command.*;
++import org.bukkit.entity.Player;
++import org.bukkit.event.HandlerList;
++import org.bukkit.inventory.*;
++import org.bukkit.plugin.java.JavaPlugin;
++
++public final class HoldProbe extends JavaPlugin {
++    private SkillActionRingHoldService holder() {
++        var rpg = Bukkit.getPluginManager().getPlugin("AstralRecord");
++        return HandlerList.getRegisteredListeners(rpg).stream()
++                .map(v -> v.getListener())
++                .filter(SkillActionRingHoldService.class::isInstance)
++                .map(SkillActionRingHoldService.class::cast)
++                .findFirst()
++                .orElseThrow();
++    }
++
++    @Override
++    public void onEnable() {
++        ProtocolLibrary.getProtocolManager()
++                .addPacketListener(
++                        new PacketAdapter(
++                                this, ListenerPriority.MONITOR, PacketType.Play.Client.BLOCK_DIG) {
++                            @Override
++                            public void onPacketReceiving(PacketEvent e) {
++                                getLogger()
++                                        .info(
++                                                "HOLD_DIG enum="
++                                                        + e.getPacket()
++                                                                .getPlayerDigTypes()
++                                                                .readSafely(0)
++                                                        + " class="
++                                                        + e.getPacket()
++                                                                .getHandle()
++                                                                .getClass()
++                                                                .getName());
++                                if (e.getPacket().getPlayerDigTypes().readSafely(0)
++                                        == EnumWrappers.PlayerDigType.RELEASE_USE_ITEM) {
++                                    getLogger()
++                                            .info(
++                                                    "HOLD_RELEASE cancelled="
++                                                            + e.isCancelled()
++                                                            + " holding="
++                                                            + holder().isHolding(e.getPlayer()));
++                                }
++                            }
++                        });
++    }
++
++    @Override
++    public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
++        if (!(sender instanceof ConsoleCommandSender)) return false;
++        Player player = Bukkit.getPlayerExact("ArchitectQA");
++        if (player == null || args.length == 0) return false;
++        var inv = player.getInventory();
++        if (args[0].equals("prepare")) {
++            inv.setItem(2, new ItemStack(Material.BOW));
++            inv.setItem(20, new ItemStack(Material.ARROW, 16));
++            getLogger()
++                    .info(
++                            "HOLD_FILTERS "
++                                    + ProtocolLibrary.getProtocolManager()
++                                            .getPacketListeners()
++                                            .stream()
++                                            .filter(
++                                                    l ->
++                                                            l.getReceivingWhitelist()
++                                                                    .getTypes()
++                                                                    .contains(
++                                                                            PacketType.Play.Client
++                                                                                    .BLOCK_DIG))
++                                            .map(l -> l.getPlugin().getName())
++                                            .toList());
++        }
++        if (args[0].equals("vanilla")) {
++            inv.setItem(inv.getHeldItemSlot(), new ItemStack(Material.BOW));
++            inv.setItem(20, new ItemStack(Material.ARROW, 16));
++        }
++        var rpg = (AstralRecord) Bukkit.getPluginManager().getPlugin("AstralRecord");
++        var ast = AstPlayerCache.get(player);
++        var model =
++                ast == null
++                        ? null
++                        : rpg.getInventoryService().getItemModelInHand(ast, EquipmentSlot.HAND);
++        var held = inv.getItemInMainHand();
++        var arrows = inv.getItem(20);
++        getLogger()
++                .info(
++                        "HOLD_STATUS "
++                                + args[0]
++                                + " holding="
++                                + holder().isHolding(player)
++                                + " enabled="
++                                + rpg.getPlayerSettingService()
++                                        .isActionRingHoldSelectEnabled(player.getUniqueId())
++                                + " slot="
++                                + inv.getHeldItemSlot()
++                                + " hand="
++                                + held.getType()
++                                + " weapon="
++                                + ItemStackFactory.isWeapon(held)
++                                + " record="
++                                + (model == null ? "none" : model.getId())
++                                + " arrows="
++                                + (arrows == null ? 0 : arrows.getAmount()));
++        return true;
++    }
++}
+diff --git a/tests/rpg-use-release/README.md b/tests/rpg-use-release/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..85395ceff15f9b9e17bc5b3e0e874f8a3de60063
+--- /dev/null
++++ b/tests/rpg-use-release/README.md
+@@ -0,0 +1,7 @@
++# RPGのアクションリング長押し解除
++
++Paper API 26.3、26.3のPaperサーバーJAR、AstralRecord 23.0.3、ProtocolLibで `HoldProbe.java` をコンパイルし、`qa/HoldProbe.class`、内部クラス、`plugin.yml` をテストJARにする。ローカルの試験アカウント `ArchitectQA` は通常プレイヤーモードにし、ノクスボウ `20a00003` の実装備を第1ホットバースロットへ入れる。選択中スキルプリセットのリングに2スキルを設定し、プレイヤー設定 `ACTION_RING_HOLD_SELECT` を有効にする。
++
++コンソールで `ringqa prepare` を実行すると、比較用の通常の弓・矢を試験アカウントへ用意する。通常の弓と管理装備でそれぞれ空中を右クリックして保持し、解除する。`ringqa <任意のラベル>` で本体の実際の `isHolding`、選択スロット、武器の種類とマスターIDを記録できる。`HOLD_RELEASE` と `HOLD_DIG` を物理入力の数、解除時の取消有無、スキル選択の状態およびネイティブの投射物と照合する。
++
++通常の盾を独立して試す場合は、`ReleaseObserver.java` と `vanilla-plugin.yml` を別のテストJARにし、後者をJAR内で `plugin.yml` とする。コンソールで `rqa ready` を実行して盾を持ち、使用後に解除する。26.3では `PLAYER_ACTION` の `RELEASE_USE_ITEM` はワイヤー値6で、正式な `ServerboundPlayerActionPacket.Action` またはバージョン対応のパケットコーデックを使う。非取消の通知1件と、クライアントに送信された生体メタデータ8の使用フラグが1から0に戻ることを確認する。
+diff --git a/tests/rpg-use-release/ReleaseObserver.java b/tests/rpg-use-release/ReleaseObserver.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..15b03d298f3998688fd289ea209f2775b0986272
+--- /dev/null
++++ b/tests/rpg-use-release/ReleaseObserver.java
+@@ -0,0 +1,53 @@
++package qa;
++
++import com.comphenix.protocol.PacketType;
++import com.comphenix.protocol.ProtocolLibrary;
++import com.comphenix.protocol.events.*;
++import com.comphenix.protocol.wrappers.EnumWrappers;
++
++import org.bukkit.Bukkit;
++import org.bukkit.Material;
++import org.bukkit.command.*;
++import org.bukkit.inventory.ItemStack;
++import org.bukkit.plugin.java.JavaPlugin;
++
++public final class ReleaseObserver extends JavaPlugin {
++    @Override
++    public void onEnable() {
++        ProtocolLibrary.getProtocolManager()
++                .addPacketListener(
++                        new PacketAdapter(
++                                this, ListenerPriority.MONITOR, PacketType.Play.Client.BLOCK_DIG) {
++                            @Override
++                            public void onPacketReceiving(PacketEvent event) {
++                                if (event.getPacket().getPlayerDigTypes().readSafely(0)
++                                        == EnumWrappers.PlayerDigType.RELEASE_USE_ITEM)
++                                    getLogger()
++                                            .info(
++                                                    "VANILLA_RELEASE cancelled="
++                                                            + event.isCancelled());
++                            }
++                        });
++    }
++
++    @Override
++    public boolean onCommand(CommandSender actor, Command command, String label, String[] args) {
++        if (!(actor instanceof ConsoleCommandSender)) return false;
++        var p = Bukkit.getPlayerExact("ArchitectQA");
++        if (p == null) return false;
++        var inv = p.getInventory();
++        if (args.length > 0 && args[0].equals("ready")) {
++            inv.setItem(0, new ItemStack(Material.SHIELD));
++            inv.setHeldItemSlot(0);
++        }
++        getLogger()
++                .info(
++                        "VANILLA_READY "
++                                + args[0]
++                                + " hand="
++                                + inv.getItemInMainHand().getType()
++                                + " player="
++                                + p.getEntityId());
++        return true;
++    }
++}
+diff --git a/tests/rpg-use-release/plugin.yml b/tests/rpg-use-release/plugin.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..7edadd0e78527abb80057d130b11bc22abbff550
+--- /dev/null
++++ b/tests/rpg-use-release/plugin.yml
+@@ -0,0 +1,8 @@
++name: HoldProbe
++version: "1"
++main: qa.HoldProbe
++api-version: "26.3"
++depend: [AstralRecord, ProtocolLib]
++commands:
++  ringqa:
++    description: Inspect the integration account's action ring and held item
+diff --git a/tests/rpg-use-release/vanilla-plugin.yml b/tests/rpg-use-release/vanilla-plugin.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9dc85f701ea7a386373aaac8639c8977a8ed79b
+--- /dev/null
++++ b/tests/rpg-use-release/vanilla-plugin.yml
+@@ -0,0 +1,8 @@
++name: ReleaseObserver
++version: "1"
++main: qa.ReleaseObserver
++api-version: "26.3"
++depend: [ProtocolLib]
++commands:
++  rqa:
++    description: Prepare a vanilla shield for an isolated use/release check
