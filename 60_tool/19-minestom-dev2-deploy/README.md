@@ -1,6 +1,6 @@
 # Minestom Dev2 のビルドと配布
 
-DEV-01 で `60_tool\19-minestom-dev2-deploy.bat` を実行します。呼び出した作業ツリーの `05_minestom` を Maven の `clean verify` でビルドし、テスト成功件数、Minestom 26.3 の固定ハッシュ、JAR、言語辞書と起動スクリプトを確認します。
+通常の再起動付き更新には [01 番](../01-deploy-debug/README.md) を使います。個別のビルド・配布・復旧は `60_tool\19-minestom-dev2-deploy.bat` で実行します。配布・復旧は DEV-01 で行います。呼び出した作業ツリーの `05_minestom` を Maven の `clean verify` でビルドし、テスト成功件数、Minestom 26.3 の固定ハッシュ、JAR、言語辞書と起動スクリプトを確認します。
 
 | 実行例 | 結果 |
 | --- | --- |

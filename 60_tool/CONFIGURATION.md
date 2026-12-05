@@ -4,11 +4,12 @@
 
 環境固有値を変更するときは、対応する`*.config.json`を同じディレクトリの`*.local.json`へコピーして編集します。localは**全体の置換**であり、差分だけをマージする方式ではありません。localファイルはGit管理外です。
 
-番号付きBATでは、明示の`-ConfigPath <path>`（DBは`--config <path>`）を最優先にし、未指定なら番号付きディレクトリのlocal、旧ディレクトリのlocal、configの順に検索します。16/17はlocalを作成するか設定ファイルを指定します。
+設定ファイルを受け取る BAT では、明示の `-ConfigPath <path>`（DBは`--config <path>`）を最優先にし、未指定なら番号付きディレクトリのlocal、旧ディレクトリのlocal、configの順に検索します。16/17はlocalを作成するか設定ファイルを指定します。
 
 | 入口 | 設定ファイル（`60_tool/`からの相対パス） | 補足 |
 |---|---|---|
-| 01/02/03/10 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | 10のBATも同じ設定優先順位を使用 |
+| 01・02・19 | Minestom Dev2 の配布先にある `config/` | 配布先は DEV-01 の `99_Dev` 固定。[Dev2 のビルド・配布](19-minestom-dev2-deploy/README.md) |
+| `paper-deploy-debug.bat`・03・10 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | [旧 Paper 更新と共有設定](01-deploy-debug/Paper.md) |
 | 04 | `04-db-rebuild/db-rebuild.local.json` → `db-rebuild.config.json` | BATがsource側の設定を指定する |
 | 09 | `09-astralarchitect-build-deploy/astralarchitect-deploy.local.json` → `astralarchitect-deploy.config.json` | `-PluginsDirectory`が配置先を優先上書き |
 | 11 | `11-db-reset-except-release-notes/db-reset-except-release-notes.local.json` → `db-reset-except-release-notes.config.json` | BATがsource側の設定を指定する |
@@ -19,13 +20,13 @@
 | 17 | `17-player-patch-migration/player-patch-migration.local.json` | `player-patch-migration.example.json`をコピー |
 | 05/06/07/08/12 | 各引数・プロジェクト設定 | 配布環境向けの共通configは使用しない |
 
-DBツールのEXE/`dotnet run`を直接使う場合は、`--config`を指定してください。BATのlocal選択とは別です。01/10が実行するDB migrationの設定は、選択されたdeploy-debug設定の`databaseMigrations` / `historyDatabaseMigrations` / `managementDatabaseMigrations`の`configPath`が正本です。個別BAT用localへ切り替えるなら、この3項目も更新します。
+DBツールのEXE/`dotnet run`を直接使う場合は、`--config`を指定してください。BATのlocal選択とは別です。旧 Paper の更新または 10 で API を配置する際の DB migration は、選択されたdeploy-debug設定の`databaseMigrations` / `historyDatabaseMigrations` / `managementDatabaseMigrations`の`configPath`が正本です。個別BAT用localへ切り替えるなら、この3項目も更新します。
 
-旧手順の`03-master-data-reload/legacy/master-data-reload.ps1`は同じディレクトリの固定設定を読みます。03のBATは01の設定を使用します。
+旧手順の`03-master-data-reload/legacy/master-data-reload.ps1`は同じディレクトリの固定設定を読みます。03 の BAT は `paper-deploy-debug.bat -MasterDataOnly` を呼び出し、Paper 更新と共用の設定を使います。
 
 ## 番号付きディレクトリへの移行
 
-番号付け前のチェックアウトを更新した場合は、アプリとBATを終了し、01/02/03/16の処理が完了してControlの予約が解放された状態で既存のローカル設定と成果物を移行できます。移行中はアプリ・BATを起動しないでください。以下はリポジトリルートから実行します。
+番号付け前のチェックアウトを更新した場合は、アプリと BAT を終了し、旧 Paper 更新・03・16 の処理が完了して Control の予約が解放された状態で既存のローカル設定と成果物を移行できます。移行中はアプリ・BATを起動しないでください。以下はリポジトリルートから実行します。
 
 ```powershell
 pwsh -NoProfile -File .\60_tool\Move-LocalToolLayout.ps1 -WhatIf
@@ -46,12 +47,13 @@ pwsh -NoProfile -File .\60_tool\05-master-data-editor\Move-LocalEditorData.ps1
 
 ## 配置先の正本
 
-[APP-01 / MC-01 / DEV-01導入メモ](control-deploy/APP-01-MC-01-DEV-01.md)の配置を使用します。2026-10-20に以下の共有・ディレクトリの存在を読み取りで再確認しました。
+Minestom Dev2 は `99_Dev` に配布します。共有 API や既存サーバーの配置は [APP-01 / MC-01 / DEV-01 導入メモ](control-deploy/APP-01-MC-01-DEV-01.md) を参照してください。
 
 | 用途 | DEV-01のToolから参照するパス | 配置先PC内のパス |
 |---|---|---|
 | ソース | `C:\AstralRecord-Workspace` | DEV-01の同じパス |
-| Dev | `C:\server\AstralRecord-Dev\10_Dev` | DEV-01の同じパス |
+| Minestom Dev2 | `C:\server\AstralRecord-Dev\99_Dev` | DEV-01 の同じパス |
+| 旧 Paper Dev | `C:\server\AstralRecord-Dev\10_Dev` | DEV-01 の同じパス |
 | API | `\\192.168.0.88\app-01\AstralRecordApi` | APP-01 `C:\app-01\AstralRecordApi` |
 | Web | `\\192.168.0.88\app-01\AstralRecordWeb` | APP-01 `C:\app-01\AstralRecordWeb` |
 | API用Filebaseの配布先 | `\\192.168.0.88\app-01\workspace\40_filebase` | APP-01 `C:\app-01\workspace\40_filebase` |
@@ -61,7 +63,7 @@ pwsh -NoProfile -File .\60_tool\05-master-data-editor\Move-LocalEditorData.ps1
 
 ToolのAPI URLは配置済みWebと同じ`https://app-01:444`です。Geyser Extension配置先はProxyの`plugins/Geyser-Velocity/extensions/`です。現在のControl運用ではProxyのManaged配布は未対応のため、16のnetwork配布先は空のままにします。
 
-Dev workflowのruntime serverIdは`Dev`、Build/Channelは`Build` / `Channel1` / `Channel2`です。16の`servers[].id`に使う小文字`dev` / `build` / `channel1` / `channel2`はファイル配布内の識別子です。`migration.serverIds`はPluginの`api.serverId`に合わせてください。
+旧 Paper Dev の配布フローの runtime serverId は`Dev`、Build/Channelは`Build` / `Channel1` / `Channel2`です。16の`servers[].id`に使う小文字`dev` / `build` / `channel1` / `channel2`はファイル配布内の識別子です。`migration.serverIds`はPluginの`api.serverId`に合わせてください。
 
 `maintenance.example.json`と`player-patch-migration.example.json`にはこの配置を反映しています。サンプルの配布・migrationは無効のままです。既存localは自動上書きしません。
 
@@ -99,9 +101,9 @@ API用Filebaseには2種類のパスが必要です。Toolの`fileDatabase.deplo
 | DEV-01のControl | Agent/Runnerは稼働、管理markerあり。一方Tool設定3種に`controlGate`なし | 管理WebのJava基本運転とToolの共存は別工程。APP-01のAPI/Web/Filebaseを含む登録済みHost/root/Serverのbindingが必要 |
 | 16/17 | localの配置先・runtime IDは新配置に一致。migrationはfalse。16はJAR配布だけ有効 | TLS、共有範囲、gate連携の完了後に必要な処理だけ有効化 |
 
-Controlのbindingがない状態では01/02/03/16/17はLegacyとして拒否されます。[gateの設定](control-gate/README.md)と[基本運転からの切替](control-deploy/BASIC-OPERATIONS.md)に従います。実台帳のGUIDと各PCの管理者レポートは[切替記録](environment-cutover/README.md)に整理しました。
+当時の Control 管理下では、binding がない状態で旧 Paper 更新・03・16・17 を実行すると Legacy として拒否されます。[gateの設定](control-gate/README.md)と[基本運転からの切替](control-deploy/BASIC-OPERATIONS.md)に従います。実台帳のGUIDと各PCの管理者レポートは[切替記録](environment-cutover/README.md)に整理しました。
 
-10も管理markerがあるPCではLegacy設定のまま実行できません。Managed設定の10は`-PreflightOnly`だけを使用し、実配布は01の管理workflowで行います。現backendはManagedの直接配布を拒否するためです。
+10も管理markerがあるPCではLegacy設定のまま実行できません。Managed の 10 は `-PreflightOnly` で設定を検査し、実配布は [旧 Paper 側の管理フロー](01-deploy-debug/Paper.md) で行います。現backendはManagedの直接配布を拒否するためです。
 
 01/02/03の配布backend起動は、frontend自身と同じ`$PSHOME/pwsh.exe`を使うよう修正しました。通常配布とReleaseManagement分岐の両方をPowerShell 7で実行するfixtureを追加しています。準備中の手順と実台帳は[新環境への切替](environment-cutover/README.md)を参照してください。
 
@@ -119,7 +121,9 @@ Devの試験起動では、配布済み旧Plugin `18.33.0`が旧ローカルFile
 
 ## 配置しない確認
 
-現在の01/02はプロセス対象をDevだけに限定します。01は他の共有RPGが起動中でも、EnvironmentとAPI/Web/Filebase等の変更対象ディレクトリを予約して実行できます。`devWorkflow.controlDevLifecycle.enabled=true`ならDevの正常停止・起動はControlで自動実行します。以下の2026-10-22時点の全RPGを対象にした01の記録は当時の仕様で、現在の停止条件ではありません。03の共有構成の条件は維持します。
+Minestom Dev2 の通常更新・ホットスワップは [01 番](01-deploy-debug/README.md)・[02 番](02-deploy-debug-plugin-only/README.md) を使います。旧 Paper Dev を `paper-deploy-debug.bat` で更新する際は、既存の Environment と API/Web/Filebase などの変更対象を予約します。`devWorkflow.controlDevLifecycle.enabled=true` で旧 Paper Dev の正常停止・起動を Control に任せられます。[旧 Paper 更新の確認方法](01-deploy-debug/Paper.md)
+
+以下の 2026-10-22 の記録で使う番号は、当時の Paper 更新の入口を指します。
 
 ### 2026-10-22のManaged設定見直し
 

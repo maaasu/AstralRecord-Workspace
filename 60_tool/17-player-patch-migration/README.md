@@ -2,12 +2,12 @@
 
 Control管理を有効にしたPCでは、[既存ツールgate](../control-gate/README.md)の`controlGate`を使用する設定に追加し、事前にControl CLIへ対話ログインしてください。17のPreview/Commitと直接PowerShell実行はEnvironmentと対象Serverを予約し、RunnerでRunningを確認します。途中失敗では予約を保持し、同じRunDirectoryと要求IDで再開します。
 
-`../17-player-patch-migration.bat` は、大きな仕様変更や復旧時に運用者が明示して使う入口です。通常の01/02/03/16は配置とパッチ公開まで行い、プレイヤーはログイン時に更新されます。17はファイル配置・サーバー停止起動・パッチ公開を行いません。PowerShell 7が必要です。
+`../17-player-patch-migration.bat` は、大きな仕様変更や復旧時に運用者が明示して使う入口です。既存 Paper 環境の `paper-deploy-debug.bat`、03、16 は配置とパッチ公開を行い、プレイヤーはログイン時に更新されます。17はファイル配置・サーバー停止起動・パッチ公開を行いません。PowerShell 7が必要です。
 
 ## 実行手順
 
 1. `player-patch-migration.example.json` を `player-patch-migration.local.json` にコピーし、接続先、認証、対象サーバーと対象範囲を設定して `enabled=true` にする。
-2. 対象サーバーへ同じ設定を配置し、01/16などでパッチを公開する。
+2. 対象の既存環境へ同じ設定を配置し、`paper-deploy-debug.bat` または 16 でパッチを公開する。
 3. プレイヤーをログアウトさせて保存完了を待ち、入場制限を維持する。対象サーバー自体は起動したままにする。
 4. 下記のPreviewで確認し、同じ設定・実行記録先のCommitで反映する。
 

@@ -509,7 +509,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
       setSettings(saved.content)
       setSettingsRevision(saved.revision)
       setSettingsOpen(false)
-      setNotice('プラグインのスキルツリー表示設定を保存しました。')
+      setNotice('旧 Paper 版のスキルツリー表示設定を保存しました。')
     } catch (reason) {
       showError(reason)
     } finally {
@@ -572,7 +572,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
           <span className="skilltree-structure-summary">{currentStructure.nodes.length} ノード · {currentStructure.edges.length} 接続</span>
           <div className="skilltree-utility-actions">
           <button className="button subtle" onClick={autoLayout} disabled={saving || !inspectorInputValid || !selectedStructureId || currentStructure.nodes.length === 0}>補助自動配置</button>
-          <button className="button subtle" onClick={() => setSettingsOpen(true)}>表示設定</button>
+          <button className="button subtle" onClick={() => setSettingsOpen(true)}>旧 Paper 表示設定</button>
           <button className="button subtle" onClick={retryIcons} title="取得に失敗したMinecraftアイコンを再読み込み">アイコン再読込</button>
           <button className="button subtle" disabled={saving} onClick={() => {
             if (anyDirty && !window.confirm('未保存の編集を破棄して再読み込みしますか？')) return

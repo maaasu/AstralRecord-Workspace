@@ -1,14 +1,14 @@
 # APP-01 / MC-01 / DEV-01への導入
 
-2026-10-19に確認した配置と、2026-12-03のDev移行を反映した導入メモ。秘密値は各ホストの設定で管理する。
+APP-01・MC-01・DEV-01 の配置と Control 導入のメモです。Minestom Dev2 の配布・運転は [01 番](../01-deploy-debug/README.md) と [Minestom の運転手順](../../05_minestom/README.md#運転) を参照してください。秘密値は各ホストの設定で管理します。
 
 ## 配置
 
 | 用途 | PC内のパス | DEV-01からのパス |
 |---|---|---|
 | リポジトリ・Tool | DEV-01 `C:\AstralRecord-Workspace` | 同左 |
-| Dev | DEV-01 `C:\server\AstralRecord-Dev\10_Dev` | 同左 |
-| 旧Dev（Purpur 1.21.11） | DEV-01 `C:\server\AstralRecord-Dev\99_Dev` | 同左 |
+| Minestom Dev2 | DEV-01 `C:\server\AstralRecord-Dev\99_Dev` | 同左 |
+| 旧 Paper Dev | DEV-01 `C:\server\AstralRecord-Dev\10_Dev` | 同左 |
 | API | APP-01 `C:\app-01\AstralRecordApi` | `\\192.168.0.88\app-01\AstralRecordApi` |
 | 公開Web | APP-01 `C:\app-01\AstralRecordWeb` | `\\192.168.0.88\app-01\AstralRecordWeb` |
 | API用Filebase | APP-01 `C:\app-01\workspace\40_filebase` | `\\192.168.0.88\app-01\workspace\40_filebase` |
@@ -25,18 +25,21 @@ Agent/RunnerはDEV-01・MC-01に加え、APP-01にも各1組導入する。APP-0
 
 | サーバー | 種別 | listen port | 既存runtime serverId |
 |---|---|---|---|
-| Dev | PumpkinMC 26.3 / PatchBukkit（Java 25） | 25567 | `Dev` |
+| Minestom Dev2 | Minestom 26.3（Java 25） | 25574 | Dev2 の API 接続設定を参照 |
+| 旧 Paper Dev | PumpkinMC 26.3 / PatchBukkit（Java 25） | 25567 | `Dev` |
 | Proxy | Velocity | 25565 | 基本運転にruntime連携は不要。対応版Web/Agent/Runnerと`P1.Velocity`能力が必要 |
 | Lobby | Purpur Java | 25569 | `Lobby` |
 | Channel1 | Purpur Java | 25570 | `Channel1` |
 | Channel2 | Purpur Java | 25571 | `Channel2` |
 | Build | Purpur Java | 25568 | `Build` |
 
-Dev は既存のサーバー台帳を使い、実行ファイルを `PumpkinMC (PatchBukkit)`、相対ディレクトリを `10_Dev`、引数を空、停止コマンドを `stop` とする。Velocity の Dev 転送先と Runner のローカル起動確認はどちらも 25567 番ポートを使う。旧Devを運転する際は新Devを停止し、台帳の実行ファイルを旧Java、起動引数を `-jar purpur-1.21.11-2560.jar nogui`（必要なJVM引数は `-jar` の前）、相対ディレクトリを `99_Dev` に戻す。MC-01 の各 Purpur は各ホストに登録した Java とメモリ割当で運転する。
+Minestom Dev2 は DEV-01 のローカルラッパーで運転します。Control では状態監視を設定でき、対応する版では Windows にサインイン中の起動と正常停止も台帳から操作できます。[状態監視](README.md#別の手順で運転するjavaサーバーの状態監視) · [台帳からの操作](README.md#サインイン中のdev2をサーバー台帳から操作する)
+
+旧 Paper Dev の台帳は実行ファイル `PumpkinMC (PatchBukkit)`、相対ディレクトリ `10_Dev`、空の引数、停止コマンド `stop` を使用します。旧 Dev への Velocity 転送と Runner のローカル起動確認は 25567 番ポートです。MC-01 の Purpur では各ホストの Java とメモリ割当を使用します。
 
 ## Tool設定
 
-01/02/03は`01-deploy-debug/deploy-debug.config.json`を使用する。Dev の Bukkit JAR 配布先は `10_Dev/plugins/data/patchbukkit/patchbukkit-plugins`、プラグイン設定・建築チケットの正本は `10_Dev/plugins/data/patchbukkit/paper-runtime/plugins`。API/Web と Filebase は APP-01 へ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
+Minestom Dev2 の 01・02・19 は `99_Dev` の配布経路を使います。共有マスターの 03 と旧 Paper 用の `paper-deploy-debug.bat` は `01-deploy-debug/deploy-debug.config.json` を共用します。旧 Paper Dev の Bukkit JAR 配布先は `10_Dev/plugins/data/patchbukkit/patchbukkit-plugins`、プラグイン設定・建築チケットの正本は `10_Dev/plugins/data/patchbukkit/paper-runtime/plugins`。API/Web と Filebase は APP-01 へ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
 
 16/17はGit管理外の`maintenance.local.json` / `player-patch-migration.local.json`を使用する。上表のrootと実際のruntime serverIdを対応させる。配布対象・公開対象は今回の更新範囲から決め、サンプルの小文字`channel1`/`channel2`をそのまま採用しない。ControlのHost/Server/Environment GUIDはWebで発行後に`controlGate`へ設定する。GUID未発行の状態でManaged設定や管理運用markerを作成しない。
 
@@ -73,7 +76,7 @@ $env:PATH = (Join-Path $tools 'dotnet') + ';' + (Join-Path $env:JAVA_HOME 'bin')
 4. API/Webを更新し、新Filebaseの参照先・TLS・必要なDBスキーマを確認する。Pluginはテスト済みJARを停止中の各RPGサーバーへ配布する。ProxyにはAstralRecord本体を配布しない。
 5. [通常のControl導入手順](README.md)に沿い、APP-01でWebと配布資源保護用Agent/Runner、DEV-01/MC-01で各1組のAgent/Runnerを停止状態で登録する。APP-01にはMinecraft定義を作らず、`C:\app-01`内のAPI/Web/Filebaseに対応するlocal rootを登録する。owner作成と各PCのAgent token入力は対話で行い、秘密を引数やこのメモへ保存しない。管理Webは管理者名とパスワードだけでログインする。
 6. 各PCのローカルroot・Java・Host ID・Agent SIDを設定し、`-PreflightOnly`後に接続する。希望版と適用ACK版の一致を確認する。最初はプロセス/ファイル/予約の変更機能をfalseに保つ。
-7. 01/02/03/16/17を併用する場合は`controlGate`を登録済みGUIDと配布元/先へ対応付け、全入口の導入確認と3台の管理運用markerを作成した後に変更機能を有効化する。01/03のAPI/Web/Filebase配布先bindingはAPP-01のHost/rootへ対応させる。16のProxy/Geyser配布は上記制約に従って無効のままにする。WebのJava基本運転だけを先行する場合は[基本運転への切り替え](BASIC-OPERATIONS.md)に従い、DEV-01/MC-01のmarker導入と停止確認を行う。この段階では旧ToolのLegacy実行は拒否したままとし、配布処理の共存まで完了したとは扱わない。
+7. 旧 Paper 更新・03・16・17 を併用する場合は`controlGate`を登録済みGUIDと配布元/先へ対応付け、全入口の導入確認と3台の管理運用markerを作成した後に変更機能を有効化する。旧 Paper 更新・03 の API/Web/Filebase 配布先 binding はAPP-01のHost/rootへ対応させる。16のProxy/Geyser配布は上記制約に従って無効のままにする。WebのJava基本運転だけを先行する場合は[基本運転への切り替え](BASIC-OPERATIONS.md)に従い、DEV-01/MC-01のmarker導入と停止確認を行う。この段階では旧ToolのLegacy実行は拒否したままとし、配布処理の共存まで完了したとは扱わない。
 8. Devを先に検証し、その後にMC-01の各Javaサーバーへ広げる。バックアップは同PCでは`E:\mc-01\90_Backup`、DEV-01ではUNCのbackupOnly rootを使う。Dev側のサービスから共有へアクセスできるWindows認証/共有権限は別途確認する。バックアップの対象はMinecraftのServerFilesであり、APP-01のSQL/API/公開状態は含まない。
 
 ## 検証記録

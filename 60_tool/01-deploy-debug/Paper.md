@@ -1,8 +1,10 @@
-# Dev更新の入口
+# 旧 Paper Dev の更新と互換運用
 
-Control管理を有効にしたPCで01/02/03を実行するときは、[既存ツールgate](../control-gate/README.md)の`controlGate`を同じ設定ファイルに追加し、事前にControl CLIへ対話ログインしてください。PowerShellの`dev-update.ps1`直接実行も同じgateを通ります。管理下のDev停止/稼働状態はRunnerが確認し、`-ServersStopped`/`-ServerAlreadyRunning`はその代替証明になりません。`deploy-debug.ps1`単独の直接配布は管理下で拒否します。
+旧 RPG プラグインの移行・互換確認と既存環境の運用に使います。ゲームサーバーの通常開発は [Minestom Dev2 の更新手順](README.md) を参照してください。この資料の旧 01・02 は、下の「入口の整理」にある Paper の各実行モードを指します。
 
-通常は `60_tool/paper-deploy-debug.bat` を実行します。PowerShell 7が必要です。Control連携によるDevの自動停止・起動は、下記の`devWorkflow.controlDevLifecycle.enabled=true`で有効にします。未設定/falseは従来の手動運転です。Filebaseとマスタだけを更新する03の稼働中モードと、自動停止・起動は併用しません。
+Control 管理を有効にした PC で Paper 更新や 03 を実行するときは、[既存ツールgate](../control-gate/README.md)の`controlGate`を同じ設定ファイルに追加し、事前にControl CLIへ対話ログインしてください。PowerShellの`dev-update.ps1`直接実行も同じgateを通ります。管理下のDev停止/稼働状態はRunnerが確認し、`-ServersStopped`/`-ServerAlreadyRunning`はその代替証明になりません。`deploy-debug.ps1`単独の直接配布は管理下で拒否します。
+
+旧 Paper Dev を更新する場合は `60_tool/paper-deploy-debug.bat` を実行します。PowerShell 7が必要です。Control連携によるDevの自動停止・起動は、下記の`devWorkflow.controlDevLifecycle.enabled=true`で有効にします。未設定/falseは従来の手動運転です。Filebaseとマスタだけを更新する03の稼働中モードと、自動停止・起動は併用しません。
 
 ## ControlでDevだけを自動停止・起動する
 
@@ -58,7 +60,7 @@ Devを動かしたまま実行する場合も、プレイヤーの入場を閉�
 
 ## 一度だけ行う設定
 
-26.3 の Dev は `C:\server\AstralRecord-Dev\10_Dev` です。01/02 の `plugin.deployPath` と 09 の `pluginsDirectory` は、このルートの `plugins/data/patchbukkit/patchbukkit-plugins` を指定します。プラグインの設定とデータは `plugins/data/patchbukkit/paper-runtime/plugins/AstralRecord` にあります。Control の `bindings.paths` に登録する JAR 配布先の `path` と `relativePath` も同じディレクトリに合わせます。01/02 の `-Plan` で出力される配布先と Minecraft 版の照合を確認できます。旧 Purpur の `99_Dev` は独立して保管します。
+旧 Paper Dev は `C:\server\AstralRecord-Dev\10_Dev` です。01/02 の `plugin.deployPath` と 09 の `pluginsDirectory` は、このルートの `plugins/data/patchbukkit/patchbukkit-plugins` を指定します。プラグインの設定とデータは `plugins/data/patchbukkit/paper-runtime/plugins/AstralRecord` にあります。Control の `bindings.paths` に登録する JAR 配布先の `path` と `relativePath` も同じディレクトリに合わせます。01/02 の `-Plan` で出力される配布先と Minecraft 版の照合を確認できます。Minestom Dev2 の現用ディレクトリは `99_Dev` です。
 
 既存の `deploy-debug.config.json` に `devWorkflow` を追加しています。必要ならこのファイルを `deploy-debug.local.json` にコピーしてください。localが存在する場合はそちらが優先されます。明示の `-ConfigPath` も使用できます。配置先・API/Webの有効無効は既存設定を引き継ぎます。DevのJARとマスタだけなら `api.enabled` / `web.enabled` をfalseにして設定します。
 
@@ -81,13 +83,13 @@ Devを動かしたまま実行する場合も、プレイヤーの入場を閉�
 
 ## 入口の整理
 
-01/02/03/10のBATは、明示`-ConfigPath`、`deploy-debug.local.json`、`deploy-debug.config.json`の順に設定を選びます。10はPowerShell 7上でAPI/Web専用backendを実行し、Dev workflowは開始しません。新環境の配置とControl/TLS/Filebaseの未完了事項は[設定一覧](../CONFIGURATION.md)を参照してください。
+Paper 更新と 03・10 の BAT は、明示`-ConfigPath`、`deploy-debug.local.json`、`deploy-debug.config.json`の順に設定を選びます。10はPowerShell 7上でAPI/Web専用backendを実行し、Dev workflowは開始しません。新環境の配置とControl/TLS/Filebaseの未完了事項は[設定一覧](../CONFIGURATION.md)を参照してください。
 
 Control管理markerがあるPCの10はManaged設定と`-PreflightOnly`を使用します。Managedの直接配布はbackendが拒否するため、実配布は01の管理workflowで行います。01 backendのPowerShell 7起動は修正済みです。Managed設定と、管理root登録・Host接続・TLS/Filebase切替の状況は上記設定一覧を確認してから実行してください。
 
-- `01`：有効なAPI/Web/Plugin/Filebaseを従来どおりビルド・配置し、Dev起動待ちとパッチ公開まで実行。
-- `02`：`01 -PluginOnly` のショートカット。既定ではPluginテストを省略し、`-TestMode` で変更できる。Filebase/seedは実行しない。
-- `03`：`01 -MasterDataOnly` のショートカット。JARはビルドせず、01と同じ設定のFilebaseを同期してseed・起動または稼働中Pluginの再読込を待ち、パッチ公開。稼働中利用ではプレイヤー入場と他の自動書込を止める。
+- 旧 01 の操作は `paper-deploy-debug.bat` で実行します。有効な API/Web/Paper プラグイン/Filebase を配置し、Dev 起動待ちとパッチ公開を行います。
+- 旧 02 の操作は `paper-deploy-debug.bat -PluginOnly` で実行します。既定では Paper プラグインのテストを省略し、`-TestMode` で変更できます。
+- `03-master-data-reload.bat` は `paper-deploy-debug.bat -MasterDataOnly` を呼び出し、Filebase 同期・seed・起動または稼働中プラグインの再読込・パッチ公開を行います。稼働中利用ではプレイヤー入場と他の自動書込を止めます。
 - `10`：リリース管理API/Webの専用入口を維持。Dev更新の停止待ち・公開登録を混ぜない。
 - `17`：大きな仕様変更・復旧用のプレイヤー一括更新。通常更新とは別の [専用手順](../17-player-patch-migration/README.md)。
 

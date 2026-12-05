@@ -53,7 +53,7 @@ Webの`Control.EnableProcessControl`だけを有効化し、認証・HTTPS・DB�
 
 ## 既存Tool
 
-marker発行後、01/02/03/16/17のLegacy実行は拒否される。Webの基本運転だけを先行する場合もこの制限を維持する。旧BAT/Craftyとの並行操作を避ける。
+marker発行後、旧 Paper の `paper-deploy-debug.bat` と `-PluginOnly` モード、03・16・17 の Legacy 実行は拒否される。Web の基本運転だけを先行する場合もこの制限を維持する。旧 BAT や Crafty との並行操作を避ける。
 
 Tool再開には[共通gate設定](../control-gate/README.md)が必要。実サーバーGUID・Environment GUIDを使い、配布元/先の全パスを登録rootへ対応付ける。01/03にはAPP-01のAgent/Runner・配布先rootと、DevのFilebase配布元rootの追加が必要。16のBuild定義やProxy配布も現段階の対応範囲を確認する。計画ファイルの仮GUIDで手動登録済み台帳を上書きしない。
 
