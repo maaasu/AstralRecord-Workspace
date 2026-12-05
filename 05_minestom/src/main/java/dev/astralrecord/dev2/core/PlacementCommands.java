@@ -191,7 +191,7 @@ final class PlacementCommands implements AutoCloseable {
     }
 
     private void reload(CommandSender sender, Session session) {
-        request(sender, session, null, api::worldPlacementSnapshot, data -> send(sender, session, "P_6412",
+        request(sender, session, null, api::worldPlacements, data -> send(sender, session, "P_6412",
                 data.getAsJsonArray("spawners").size(), data.getAsJsonArray("npcs").size(),
                 state.waystones().values().stream().filter(WaystoneDefinition::enabled).count()));
     }
@@ -216,9 +216,11 @@ final class PlacementCommands implements AutoCloseable {
         }
         var definition = WaystoneDefinition.capture(name, world, worlds.paperWorldName(world),
                 player.getPosition(), locked, cost, icon);
-        String revision = state.revision();
         JsonObject placement = definition.placement(player.getUuid());
-        request(player, session, definition.id(), () -> api.saveWaystonePlacement(revision, placement),
+        request(player, session, definition.id(), () -> {
+                    var current = api.worldPlacements();
+                    return api.saveWaystonePlacement(current.get("revision").getAsString(), placement);
+                },
                 data -> send(player, session, "P_5959", definition.id(), definition.name()));
     }
 
@@ -233,7 +235,13 @@ final class PlacementCommands implements AutoCloseable {
             send(player, session, "P_5960", id);
             return;
         }
-        request(player, session, definition.id(), () -> api.deleteWaystonePlacement(before.revision(), definition.placementId()),
+        request(player, session, definition.id(), () -> {
+                    var current = PlacementState.read(api.worldPlacements());
+                    if (!definition.equals(current.waystones().get(definition.lookupId()))) {
+                        throw new AstralApi.SnapshotConflict("削除対象の配置が変更されています");
+                    }
+                    return api.deleteWaystonePlacement(current.revision(), definition.placementId());
+                },
                 data -> send(player, session, "waystone_removed", definition.id()));
     }
 
@@ -254,7 +262,6 @@ final class PlacementCommands implements AutoCloseable {
             return;
         }
         send(sender, session, affectedId == null ? "P_6411" : "waystone_save_start");
-        Set<String> loadedWorlds = Set.copyOf(worlds.names());
         try {
             placementRequests.execute(() -> {
                 String failureKey = affectedId == null ? "P_6413" : "P_6419";
@@ -264,7 +271,7 @@ final class PlacementCommands implements AutoCloseable {
                     var next = PlacementState.read(snapshot);
                     if (Long.parseLong(next.revision()) < Long.parseLong(state.revision()))
                         throw new IOException("配置の revision が現在より古いです");
-                    var runtime = api.placementRuntime(snapshot, loadedWorlds);
+                    var runtime = api.npcState(snapshot, worlds.names());
                     var applyRuntime = runtimeLoader.prepare(runtime);
                     WaystoneEntities.loadChunks(next.waystones().values(), this::instance);
                     String applyFailureKey = failureKey;

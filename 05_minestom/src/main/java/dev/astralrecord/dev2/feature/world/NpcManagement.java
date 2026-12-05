@@ -103,6 +103,16 @@ public final class NpcManagement implements AutoCloseable {
         return command;
     }
 
+    /** 配置 API の同じ世代から、管理コマンドで表示する候補を準備する。 */
+    public Runnable prepareMetadata(JsonObject state) {
+        var nextTemplates = templates(state);
+        var nextPlaced = placedIds(state);
+        return () -> {
+            templates = nextTemplates;
+            placedIds = nextPlaced;
+        };
+    }
+
     private boolean validLength(CommandContext context, int arguments, Player player) {
         String[] words = context.getInput().strip().split("\\s+");
         int prefix = words[0].equalsIgnoreCase("mob") ? 2 : 1;
@@ -201,15 +211,14 @@ public final class NpcManagement implements AutoCloseable {
                     boolean committed = saved;
                     var state = api.npcState(outcome.snapshot(), worlds.names());
                     var npcs = state.getAsJsonArray("npcs");
-                    var nextTemplates = templates(state);
-                    var nextPlaced = placedIds(state);
+                    var publishMetadata = prepareMetadata(state);
+                    long revision = outcome.snapshot().get("revision").getAsLong();
                     worlds.prepareNpcs(npcs);
                     MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                         try {
                             if (closed) return;
-                            worlds.replaceNpcs(npcs);
-                            templates = nextTemplates;
-                            placedIds = nextPlaced;
+                            worlds.replaceNpcs(revision, npcs);
+                            publishMetadata.run();
                             switch (action) {
                                 case "place" -> send(player, outcome.unchanged() ? "npc_already_placed" : "P_5718", placeResult);
                                 case "remove" -> {
