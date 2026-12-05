@@ -73,6 +73,11 @@ public final class RangedMigrationEffects {
         return true;
     }
 
+    public static boolean hasSpellStep(Player player) {
+        var state = RangedState.current(player);
+        return state != null && state.spellStepBound() && RangedState.active(state.spellStep, player.getAliveTicks());
+    }
+
     public static Map<String, Double> modifyStats(Player player, Map<String, Double> base) {
         return RangedState.modified(player, base);
     }

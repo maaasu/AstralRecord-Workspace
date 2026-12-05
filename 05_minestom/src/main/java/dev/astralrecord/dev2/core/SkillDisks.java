@@ -73,7 +73,8 @@ final class SkillDisks {
             return true;
         }
         var instance = held.item().instance();
-        if (instance == null || !instance.has("durabilityValue") || instance.get("durabilityValue").getAsInt() <= 0) {
+        if (instance == null || !(instance.get("durabilityValue") instanceof com.google.gson.JsonPrimitive durability)
+                || !durability.isNumber() || durability.getAsInt() <= 0) {
             message(player, held, "skill_disk_no_durability");
             return true;
         }

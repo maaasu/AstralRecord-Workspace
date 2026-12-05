@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
+import java.util.function.BooleanSupplier;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.particle.Particle;
@@ -130,9 +131,8 @@ public final class RangedNormalBow {
         for (var effect : inherited) {
             if (!eligible(effect.source, target, effective)) continue;
             var grant = effect.grant;
-            if (state.inheritance.get(effect.source) != grant || !grant.active(now)) continue;
-            if (effect.resource && !spend.test(effect.source)) continue;
-            if (!wasAvailable(state, effect.source, grant, now, effect.duration)) continue;
+            if (!wasAvailable(state, effect.source, grant, now, effect.duration,
+                    () -> !effect.resource || spend.test(effect.source))) continue;
             inherit(effect.source, grant.source, target, point, direction, effective);
         }
     }
@@ -142,8 +142,13 @@ public final class RangedNormalBow {
     }
 
     private static boolean wasAvailable(RangedState state, String source, RangedState.Grant grant, long now, int duration) {
+        return wasAvailable(state, source, grant, now, duration, () -> true);
+    }
+
+    private static boolean wasAvailable(RangedState state, String source, RangedState.Grant grant, long now,
+                                        int duration, BooleanSupplier payment) {
         synchronized (grant) {
-            if (state.inheritance.get(source) != grant || !grant.active(now)) return false;
+            if (state.inheritance.get(source) != grant || !grant.active(now) || !payment.getAsBoolean()) return false;
             grant.expires -= duration;
             if (!grant.active(now)) state.inheritance.remove(source, grant);
             return true;

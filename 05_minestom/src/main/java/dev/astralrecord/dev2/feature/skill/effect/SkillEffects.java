@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
@@ -52,7 +53,7 @@ public final class SkillEffects {
     private static final Vec UP = new Vec(0, 1, 0);
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
-    private final SkillTargeting targeting;
+    private final Predicate<LivingEntity> hostileTarget;
     private final Resources resources;
     private final MagicMigrationEffects magic = new MagicMigrationEffects();
 
@@ -105,7 +106,7 @@ public final class SkillEffects {
     public SkillEffects(Function<Player, Map<String, Double>> supportTargetStats,
                         Predicate<LivingEntity> hostileTarget, Resources resources) {
         this.supportTargetStats = Objects.requireNonNull(supportTargetStats);
-        targeting = new SkillTargeting(hostileTarget);
+        this.hostileTarget = Objects.requireNonNull(hostileTarget);
         this.resources = Objects.requireNonNull(resources);
     }
 
@@ -193,7 +194,7 @@ public final class SkillEffects {
         Vec right = forward.cross(UP);
         return new Cast(player, cast.instance(), cast.feet(), eye.asVec(), forward,
                 right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0), cast.params(), cast.stats(),
-                cast.recoverEnergyRatio(), cast.recoverMana(), active, supportTargetStats, targeting,
+                cast.recoverEnergyRatio(), cast.recoverMana(), active, supportTargetStats, cast.targeting(),
                 cast.sigils(), resources, cast.manaRatio(), magic, weaponTag, held);
     }
 
@@ -242,6 +243,8 @@ public final class SkillEffects {
         Vec forward = player.getPosition().direction().normalize();
         Vec right = forward.cross(UP);
         right = right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0);
+        var targeting = new SkillTargeting(target -> hostileTarget.test(target)
+                && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player)));
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
                 targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld);
@@ -525,7 +528,7 @@ public final class SkillEffects {
                           double strength, SkillDamage.Attack attack) {
             if (!present() || !targeting.canHit(instance, target)) return false;
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
-                    resources.targetStats(target), this::present,
+                    resources.targetStats(target), () -> present() && targeting.canHit(instance, target),
                     (victim, damage) -> resources.hit(player, victim, damage, false, victim.isDead()));
             if (applied) {
                 resources.conditionApplied(player, target, type);

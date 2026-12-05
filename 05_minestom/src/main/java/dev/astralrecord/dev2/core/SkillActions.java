@@ -51,6 +51,7 @@ import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.PlayerRespawnEvent;
@@ -91,6 +92,7 @@ final class SkillActions {
         final SkillCasting casting = new SkillCasting();
         final AtomicBoolean busy = new AtomicBoolean();
         final AtomicLong activity = new AtomicLong();
+        final AtomicLong weaponActivity = new AtomicLong();
         volatile SkillLoadout loadout;
         volatile Settings settings = Settings.DEFAULT;
         volatile Set<String> treeSkills = Set.of();
@@ -165,15 +167,22 @@ final class SkillActions {
         var state = current(player);
         if (state == null) return base;
         var build = build(player, state);
-        if (passive(state, build, "paladin_defense_conversion") == null) return base;
         double attack = Math.max(0d, build.stats().values().getOrDefault("ATTACK", 0d));
-        return new CombatDefense(base.evasion(), base.general() + attack * 0.2d, base.melee(), base.ranged(), base.magic());
+        double addition = passive(state, build, "paladin_defense_conversion") == null ? 0d : attack * 0.2d;
+        var values = SkillEffects.modifiers(player, Map.of("EVASION", base.evasion(), "DEFENSE", base.general() + addition,
+                "MELEE_DEFENSE", base.melee(), "RANGED_DEFENSE", base.ranged(), "MAGIC_DEFENSE", base.magic()));
+        return new CombatDefense(values.get("EVASION"), values.get("DEFENSE"), values.get("MELEE_DEFENSE"),
+                values.get("RANGED_DEFENSE"), values.get("MAGIC_DEFENSE"));
     }
 
     void register() {
         var events = MinecraftServer.getGlobalEventHandler();
         ring.register(events);
         disks.register(events);
+        events.addListener(PlayerChangeHeldSlotEvent.class, event -> {
+            var state = players.get(event.getPlayer());
+            if (state != null && !event.isCancelled() && event.getOldSlot() != event.getNewSlot()) state.weaponActivity.incrementAndGet();
+        });
         events.addListener(EntityDamageEvent.class, this::receiveDamage);
         events.addListener(PlayerMoveEvent.class, event -> {
             var player = event.getPlayer();
@@ -441,8 +450,10 @@ final class SkillActions {
         if (state == null || state.connection.inventory.skillPending()) return AttackActions.AttackSkill.NONE;
         var build = state.build(state.connection.character, slot, masters.snapshot());
         int selected = player.getHeldSlot();
+        long heldGeneration = state.weaponActivity.get();
         var original = weapon(player, build);
         BooleanSupplier held = () -> current(player) == state && player.getHeldSlot() == selected
+                && state.weaponActivity.get() == heldGeneration
                 && original.equals(weapon(player, state.build(state.connection.character, slot, masters.snapshot())));
         var stats = SkillEffects.modifiers(player, build.stats().values());
         if (weapon == NormalAttack.SWORD && effects.armCounter(player, eye, stats, build.stats().weaponTag(), active, held))
@@ -450,10 +461,15 @@ final class SkillActions {
         if (weapon == NormalAttack.HAMMER) DefensiveMigrationEffects.onHammerAttack(player);
         var bow = weapon.kind() == NormalAttack.Kind.RANGED ? effects.prepareNormalBow(player, eye, stats,
                 build.stats().weaponTag(), active, held, id -> consumeInherited(player, state, id, stats)) : null;
+        var deltas = new HashMap<String, Double>();
+        stats.forEach((key, value) -> {
+            double delta = value - build.stats().values().getOrDefault(key, 0d);
+            if (delta != 0d) deltas.put(key, delta);
+        });
         return new AttackActions.AttackSkill(bow, (target, hit) -> {
             if (hit) effects.normalHit(player, target, eye, stats, build.stats().weaponTag(), weapon.kind() == NormalAttack.Kind.MELEE,
                     active, held);
-        }, false);
+        }, false, Map.copyOf(deltas));
     }
 
     private boolean consumeInherited(Player player, Runtime state, String id, Map<String, Double> stats) {
@@ -585,7 +601,8 @@ final class SkillActions {
         double currentReduction = Math.clamp(stats.getOrDefault("CAST_TIME_REDUCTION", 0d), 0d, 50d);
         if (additional > 0) stats.put("CAST_TIME_REDUCTION", currentReduction + additional * (1d - currentReduction / 100d));
         if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
-        BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean()
+        long heldGeneration = state.weaponActivity.get();
+        BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean() && state.weaponActivity.get() == heldGeneration
                 && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot, masters.snapshot())));
         var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
                         && player.getOpenInventory() == null && !state.connection.reloading && weaponStillHeld.getAsBoolean()
@@ -677,8 +694,10 @@ final class SkillActions {
         if (!sneaking) {
             var start = movement.release();
             if (start == null || now - start.tick() >= 5 || !player.isOnGround() || weapon(player, build).isAir()) return;
-            double cost = RangedMigrationEffects.consumeSpellStep(player) ? 0d : 15d;
+            boolean free = RangedMigrationEffects.hasSpellStep(player);
+            double cost = free ? 0d : 15d;
             if (!movement.spend(now, state.casting, cost)) return;
+            if (free) RangedMigrationEffects.consumeSpellStep(player);
             Vec direction = player.getPosition().asVec().sub(start.point()).withY(0);
             if (direction.lengthSquared() < 1.0e-4) direction = player.getPosition().withPitch(0).direction().neg();
             player.setVelocity(direction.normalize().withY(0.15).mul(20d));

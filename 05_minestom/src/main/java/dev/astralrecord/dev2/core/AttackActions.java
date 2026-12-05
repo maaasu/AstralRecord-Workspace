@@ -9,13 +9,16 @@ import dev.astralrecord.dev2.feature.combat.WeaponAttacks;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.skill.effect.RangedNormalBow;
+import dev.astralrecord.dev2.feature.skill.effect.DefensiveMigrationEffects;
 import dev.astralrecord.dev2.feature.status.CharacterCombat.Weapon;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.UUID;
+import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -53,9 +56,10 @@ final class AttackActions {
         AttackSkill prepare(Player player, NormalAttack weapon, int slot, Pos eye, BooleanSupplier active);
     }
 
-    record AttackSkill(RangedNormalBow bow, BiConsumer<LivingEntity, Boolean> hit, boolean replace) {
-        static final AttackSkill NONE = new AttackSkill(null, (target, applied) -> {}, false);
-        static final AttackSkill REPLACED = new AttackSkill(null, (target, applied) -> {}, true);
+    record AttackSkill(RangedNormalBow bow, BiConsumer<LivingEntity, Boolean> hit, boolean replace,
+                       Map<String, Double> modifiers) {
+        static final AttackSkill NONE = new AttackSkill(null, (target, applied) -> {}, false, Map.of());
+        static final AttackSkill REPLACED = new AttackSkill(null, (target, applied) -> {}, true, Map.of());
     }
 
     private final PlayerSessions sessions;
@@ -246,47 +250,68 @@ final class AttackActions {
         var bow = skill.bow();
         var elements = bow == null ? Set.of("NONE") : bow.elements();
         double criticalBonus = bow == null ? 0d : bow.criticalRateBonus();
+        var impacts = bow == null ? null : new OrderedImpacts(player);
         player.swingMainHand();
         WeaponAttacks.ProjectileHit hit = (target, ratio, point, direction) -> {
+            var slot = impacts == null ? null : impacts.next();
+            if (slot != null) player.scheduler().scheduleTask(() -> impacts.complete(slot, () -> {}),
+                    TaskSchedule.tick(3), TaskSchedule.stop());
             // 命中時の体力は対象のtickで変更し、死亡・退出・ワールド移動を再確認する。
             target.scheduler().scheduleNextTick(() -> {
-                if (!current.getAsBoolean() || !targetAllowed.test(target)) return;
-                CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
-                CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
-                CombatDefense defense = dummyDefense != null ? dummyDefense : mob == null ? CombatDefense.NONE : mob.defense();
-                double multiplier = strike.damageMultiplier() * SkillConditions.damageMultiplier(player)
-                        * (bow == null ? 1d : bow.damageMultiplier());
-                var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus, elements,
-                        mob == null ? Map.of() : mob.skillStats(), ThreadLocalRandom.current()::nextDouble);
-                if (roll.damage() <= 0d) {
-                    if (bow != null) bow.impact(target, point, direction, false);
-                    skill.hit().accept(target, false);
-                    return;
-                }
-                if (dummyDefense != null) {
-                    float applied = dummies.hit(target, roll.damage());
-                    if (applied > 0f) hits.hit(player, target, applied, roll.critical(), false);
-                    skill.hit().accept(target, applied > 0f);
-                    return;
-                }
+                boolean valid = false;
+                boolean landed = false;
+                try {
+                    if (!current.getAsBoolean() || !targetAllowed.test(target)) return;
+                    valid = true;
+                    CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
+                    CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
+                    CombatDefense defense = dummyDefense != null ? dummyDefense : mob == null ? CombatDefense.NONE : mob.defense();
+                    double multiplier = strike.damageMultiplier() * SkillConditions.damageMultiplier(player)
+                            * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target)
+                            * (bow == null ? 1d : bow.damageMultiplier());
+                    var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus, elements,
+                            mob == null ? Map.of() : mob.skillStats(), skill.modifiers(), ThreadLocalRandom.current()::nextDouble);
+                    if (roll.damage() <= 0d) return;
+                    if (dummyDefense != null) {
+                        float applied = dummies.hit(target, roll.damage());
+                        landed = applied > 0f;
+                        if (landed) hits.hit(player, target, applied, roll.critical(), false);
+                        return;
+                    }
 
-                var split = mob == null ? new CombatMob.ShieldPortion(roll.damage(), 0d) : mob.absorbShield(roll.damage(), 1d);
-                float before = mob == null ? target.getHealth() : mob.currentHealth();
-                if (split.health() > 0 && !target.damage(Damage.fromPlayer(player, (float) Math.min(split.health(), Float.MAX_VALUE)))) return;
-                float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth()) + (float) split.shield();
-                if (applied <= 0f) return;
-                boolean defeated = target.isDead();
-                if (mob != null && !defeated) mob.retaliateAgainst(player);
-                hits.hit(player, target, applied, roll.critical(), defeated);
-                if (bow != null) bow.impact(target, point, direction, true);
-                skill.hit().accept(target, true);
+                    var split = mob == null ? new CombatMob.ShieldPortion(roll.damage(), 0d) : mob.absorbShield(roll.damage(), 1d);
+                    float before = mob == null ? target.getHealth() : mob.currentHealth();
+                    if (split.health() > 0 && !target.damage(Damage.fromPlayer(player, (float) Math.min(split.health(), Float.MAX_VALUE)))) return;
+                    float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth()) + (float) split.shield();
+                    if (applied <= 0f) return;
+                    landed = true;
+                    boolean defeated = target.isDead();
+                    if (mob != null && !defeated) mob.retaliateAgainst(player);
+                    hits.hit(player, target, applied, roll.critical(), defeated);
+                } finally {
+                    if (slot != null) {
+                        boolean effective = landed;
+                        boolean eligible = valid;
+                        impacts.complete(slot, () -> {
+                            if (!eligible || !current.getAsBoolean()) return;
+                            bow.impact(target, point, direction, effective);
+                            skill.hit().accept(target, effective);
+                        });
+                    } else if (valid) {
+                        skill.hit().accept(target, landed);
+                    }
+                }
+            });
+        };
+        BiConsumer<net.minestom.server.coordinate.Vec, net.minestom.server.coordinate.Vec> block = (point, direction) -> {
+            if (impacts != null) impacts.complete(impacts.next(), () -> {
+                if (current.getAsBoolean()) bow.impact(null, point, direction, false);
             });
         };
         int spread = bow == null ? 1 : bow.spreadCount();
         for (int i = 0; i < spread; i++) {
             double offset = spread == 1 ? 0d : (i / (double) (spread - 1) - 0.5d) * bow.spreadAngle();
-            attacks.cast(player, weapon.attack(), eye.withYaw(eye.yaw() + (float) offset), current, targetAllowed,
-                    hit, (point, direction) -> { if (bow != null) bow.impact(null, point, direction, false); });
+            attacks.cast(player, weapon.attack(), eye.withYaw(eye.yaw() + (float) offset), current, targetAllowed, hit, block);
         }
         if (bow != null) {
             int initialHeld = player.getHeldSlot();
@@ -294,12 +319,41 @@ final class AttackActions {
                 selection.instance().scheduler().scheduleTask(() -> {
                     if (!current.getAsBoolean() || player.getHeldSlot() != initialHeld
                             || !selection.sameHand(selected(player, session, selection.slot(), false))) return;
-                    attacks.cast(player, weapon.attack(), eye, current, targetAllowed, hit,
-                            (point, direction) -> bow.impact(null, point, direction, false));
+                    attacks.cast(player, weapon.attack(), eye, current, targetAllowed, hit, block);
                 }, TaskSchedule.tick(arrow * Math.max(1, bow.extraInterval())), TaskSchedule.stop());
             }
         }
         return true;
+    }
+
+    /** 地形と敵の最初の着弾順を、敵側のダメージ処理の順序から分離する。 */
+    private static final class OrderedImpacts {
+        private final Player owner;
+        private final ArrayDeque<CompletableFuture<Runnable>> order = new ArrayDeque<>();
+
+        OrderedImpacts(Player owner) { this.owner = owner; }
+
+        synchronized CompletableFuture<Runnable> next() {
+            var item = new CompletableFuture<Runnable>();
+            order.addLast(item);
+            return item;
+        }
+
+        void complete(CompletableFuture<Runnable> item, Runnable effect) {
+            if (item.complete(effect)) owner.scheduler().scheduleNextTick(this::drain);
+        }
+
+        private void drain() {
+            while (true) {
+                Runnable effect;
+                synchronized (this) {
+                    var first = order.peekFirst();
+                    if (first == null || !first.isDone()) return;
+                    effect = order.removeFirst().join();
+                }
+                effect.run();
+            }
+        }
     }
 
     private void showDegradation(Player player, Session session, NormalAttackChain.Degradation degradation) {

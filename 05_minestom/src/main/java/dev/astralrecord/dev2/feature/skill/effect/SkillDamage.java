@@ -58,7 +58,8 @@ final class SkillDamage {
         var calculated = calculate(stats, SkillBuffs.values(target, defense), attack, ratios,
                 reduction == null ? 1 : reduction.multiplier, () -> ThreadLocalRandom.current().nextDouble(100));
         if (calculated.evaded) return Hit.MISSED;
-        double damage = calculated.amount * SkillConditions.damageMultiplier(player);
+        double damage = calculated.amount * SkillConditions.damageMultiplier(player)
+                * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target);
         if (damage <= 0) return Hit.BLOCKED;
         float shieldDamage = 0f;
         if (target instanceof CombatMob mob) {
@@ -67,11 +68,11 @@ final class SkillDamage {
             shieldDamage = (float) split.shield();
             if (damage <= 0) return new Hit(true, calculated.critical, false, false, 0f, shieldDamage);
         }
-        float healthBefore = target.getHealth();
+        float healthBefore = target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth();
         if (!target.damage(Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE)))) {
             return Hit.MISSED;
         }
-        float applied = healthBefore - Math.max(0f, target.getHealth());
+        float applied = healthBefore - Math.max(0f, target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth());
         return applied > 0 || shieldDamage > 0
                 ? new Hit(true, calculated.critical, target.isDead(), false, applied, shieldDamage) : Hit.BLOCKED;
     }
