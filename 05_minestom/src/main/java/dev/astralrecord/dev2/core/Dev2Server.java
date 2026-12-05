@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.mob.CombatMobs;
 import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
+import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
@@ -37,6 +38,8 @@ public final class Dev2Server {
     private final CombatMobs mobs;
     private final int placementCount;
     private final PlayerSessions sessions = new PlayerSessions();
+    private final ChannelBoostActions channel;
+    private final PetActions pets;
     private final LobbyTransfers transfers;
     private final OperationalCommands operations;
     private final ScheduledExecutorService masterUpdates =
@@ -56,31 +59,50 @@ public final class Dev2Server {
         var mail = new MailActions(root, api, sessions);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
-        quests.bindInventory(inventories);
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
-        var orbs = new OrbActions(api, sessions, inventories);
-        navigation.itemMenus(trash::open, orbs::open);
         transfers = new LobbyTransfers(api, sessions, login, inventories);
-        var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash,
-                quests::refreshTracking);
 
         Path worldsRoot = root.resolve("worlds");
         JsonObject bootstrap = api.bootstrap(Worlds.availableWorlds(worldsRoot));
         worlds = new Worlds(worldsRoot, bootstrap);
+        channel = new ChannelBoostActions(api, sessions, inventories);
+        var party = new PartyFeature(api, sessions::language, this::isCombatPlayer);
+        var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
+        pets = new PetActions(api, sessions, inventories, guide, inventories.menus::openEquipment);
+        var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
+                (player, orb) -> guide.record(player, "ORB_USED", orb));
+        navigation.itemMenus(trash::open, orbs::open);
+        navigation.gameMenus(inventories.menus, party, guide, pets.feature);
+        quests.bindInventory(inventories, channel.boosts, guide::recordQuests);
+        var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash,
+                player -> {
+                    guide.finish(player);
+                    pets.feature.remove(player);
+                }, player -> {
+                    quests.refreshTracking(player);
+                    guide.ready(player);
+                    pets.feature.observe(player);
+                });
         mobs = new CombatMobs(worlds, bootstrap.getAsJsonArray("spawners"), api::readMaster,
                 this::isCombatPlayer, this::playerDefense);
         placementCount = bootstrap.getAsJsonArray("npcs").size();
         var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
         var combatDisplay = new CombatDisplay(sessions, quests::tracking);
+        GameEvents.channelBoosts(channel, inventories.menus);
         GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click);
+        GameEvents.parties(party);
+        GameEvents.guides(guide);
+        GameEvents.pets(pets, worlds);
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
         GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
                 (player, npc) -> quests.visitBoard(worlds, player, npc, "leftClick"), api.messages(),
                 (player, target, applied, critical, defeated) -> {
-                    if (defeated && target instanceof CombatMob mob)
+                    if (defeated && target instanceof CombatMob mob) {
                         quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
+                        guide.defeated(player, mob.mobId(), mob.mobLevel());
+                    }
                     combatDisplay.hit(player, target, applied, critical);
                 }));
         GameEvents.combatDisplay(combatDisplay);
@@ -91,7 +113,10 @@ public final class Dev2Server {
         transfers.retryDepartures();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
-        CharacterCommands.register(sessions, api);
+        CharacterCommands.register(sessions, api, channel.boosts);
+        MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
+        GameCommands.registerPlayerCommand("guide", guide::open);
+        GameCommands.registerPlayerCommand("server-info", channel::show);
         UserManagementCommands.register(api, sessions, userAccess);
         AccountManagementCommands.register(root, accounts, sessions, profiles, userAccess::isAdministrator,
                 id -> userAccess.maySuggest(id, false));
@@ -99,7 +124,7 @@ public final class Dev2Server {
         ItemShareCommands.register(sessions, api, inventories.menus);
         GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
         GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
-        GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles));
+        GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> guide.finish(player)));
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
     }
 
@@ -107,7 +132,16 @@ public final class Dev2Server {
         TickMetricsPublisher.register();
         server.start(address, port);
         mobs.start();
-        MinecraftServer.getSchedulerManager().buildShutdownTask(mobs::close);
+        channel.boosts.start();
+        var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildShutdownTask(mobs::close);
+        scheduler.buildShutdownTask(channel.boosts::close);
+        var follow = scheduler.buildTask(pets.feature::tick)
+                .repeat(net.minestom.server.timer.TaskSchedule.nextTick()).schedule();
+        scheduler.buildShutdownTask(() -> {
+            follow.cancel();
+            pets.feature.close();
+        });
         try {
             api.startCharacterRuntime();
         } catch (Exception unavailable) {
@@ -123,10 +157,7 @@ public final class Dev2Server {
     }
 
     private boolean isCombatPlayer(Player player) {
-        var session = sessions.get(player);
-        var character = session == null ? null : session.character;
-        return character != null && character.gameplay()
-                && !session.joining && !session.reloading && !session.transferring;
+        return sessions.gameplay(player) != null;
     }
 
     private CombatDefense playerDefense(Player player) {

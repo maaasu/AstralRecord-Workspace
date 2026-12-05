@@ -1,0 +1,415 @@
+package dev.astralrecord.dev2.feature.guide;
+
+import dev.astralrecord.dev2.feature.guide.GuideService.Action;
+import dev.astralrecord.dev2.feature.guide.GuideService.Chapter;
+import dev.astralrecord.dev2.feature.guide.GuideService.ChapterView;
+import dev.astralrecord.dev2.feature.guide.GuideService.Context;
+import dev.astralrecord.dev2.feature.guide.GuideService.Progress;
+import dev.astralrecord.dev2.feature.guide.GuideService.Signal;
+import dev.astralrecord.dev2.feature.guide.GuideService.Step;
+import dev.astralrecord.dev2.feature.guide.GuideService.Update;
+import dev.astralrecord.dev2.feature.guide.GuideService.View;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
+
+/** チャプターの表示と、接続ごとのガイド更新待ちを管理する。 */
+public final class GuideMenus {
+    private static final int BACK_SLOT = 49;
+    private static final int SUMMARY_SLOT = 4;
+    private static final int ACTION_SLOT = 22;
+    private static final int FIRST_STEP_SLOT = 28;
+    private static final int CHAPTER_LIST_SLOT = 45;
+    private static final int REWARD_SLOT = 51;
+    private static final Pattern ITEM = Pattern.compile("\\{item:([^}]+)}");
+    private static final LegacyComponentSerializer COLORS =
+            LegacyComponentSerializer.builder().character('&').hexColors().build();
+    private static final System.Logger LOG = System.getLogger(GuideMenus.class.getName());
+
+    @FunctionalInterface
+    public interface Submit {
+        boolean submit(Player player, Work work);
+    }
+
+    @FunctionalInterface
+    public interface Work {
+        Runnable run(Context context) throws IOException;
+    }
+
+    private record OpenRequest(AbstractInventory previous) {}
+    private static final class State {
+        final LinkedHashSet<Signal> pending = new LinkedHashSet<>();
+        boolean running;
+        boolean needsRetry;
+        Task retry;
+        OpenRequest open;
+        Progress progress;
+        View view;
+        ActionMenu page;
+        String openChapter;
+        String language = "ja";
+    }
+
+    private final GuideService service;
+    private final Submit submit;
+    private final BiConsumer<Player, String> menuAction;
+    private final BiConsumer<Player, String> npcAction;
+    private final BiFunction<String, String, String> message;
+    private final Function<String, String> itemName;
+    private final ConcurrentHashMap<Player, State> players = new ConcurrentHashMap<>();
+
+    public GuideMenus(GuideService service, Submit submit, BiConsumer<Player, String> menuAction,
+                      BiConsumer<Player, String> npcAction, BiFunction<String, String, String> message,
+                      Function<String, String> itemName) {
+        this.service = service;
+        this.submit = submit;
+        this.menuAction = menuAction;
+        this.npcAction = npcAction;
+        this.message = message;
+        this.itemName = itemName;
+    }
+
+    public void open(Player player) {
+        State state = players.computeIfAbsent(player, ignored -> new State());
+        synchronized (state) {
+            state.open = new OpenRequest(BedrockInventoryBridge.page(player.getOpenInventory()));
+        }
+        flush(player, state);
+    }
+
+    public void record(Player player, Signal signal) {
+        record(player, List.of(signal));
+    }
+
+    public void record(Player player, List<Signal> signals) {
+        List<Signal> tracked = signals.stream().filter(service::tracks).toList();
+        if (tracked.isEmpty()) return;
+        State state = players.computeIfAbsent(player, ignored -> new State());
+        synchronized (state) {
+            enqueue(state, tracked);
+        }
+        flush(player, state);
+    }
+
+    public void close(Player player) {
+        detach(player);
+    }
+
+    /** 退出前の接続キューで、切り離した旧キャラクターの観測済みイベントを保存する。 */
+    public Work detach(Player player) {
+        State state = players.remove(player);
+        if (state == null) return null;
+        synchronized (state) {
+            if (state.retry != null) state.retry.cancel();
+            state.open = null;
+            if (state.pending.isEmpty() && !state.running && !state.needsRetry) return null;
+        }
+        return context -> {
+            List<Signal> remaining;
+            synchronized (state) {
+                if (state.pending.isEmpty() && !state.needsRetry) return null;
+                if (state.progress == null) state.progress = new Progress(context.accountId());
+                if (!state.progress.accountId.equals(context.accountId())) return null;
+                remaining = List.copyOf(state.pending);
+            }
+            service.update(context, state.progress, remaining, false, () -> true);
+            return null;
+        };
+    }
+
+    private void flush(Player player, State state) {
+        synchronized (state) {
+            if (state.running || !current(player, state)) return;
+            if (state.open == null && (state.retry != null || state.pending.isEmpty() && !state.needsRetry)) return;
+            state.running = true;
+            if (state.retry != null) {
+                state.retry.cancel();
+                state.retry = null;
+            }
+        }
+        if (!submit.submit(player, context -> run(player, state, context))) {
+            synchronized (state) {
+                state.running = false;
+            }
+            retry(player, state);
+        }
+    }
+
+    private Runnable run(Player player, State state, Context context) {
+        OpenRequest opening;
+        List<Signal> signals;
+        synchronized (state) {
+            if (!current(player, state)) return null;
+            opening = state.open;
+            state.open = null;
+            signals = List.copyOf(state.pending);
+            state.pending.clear();
+            if (state.progress == null) state.progress = new Progress(context.accountId());
+            if (!state.progress.accountId.equals(context.accountId())) {
+                state.running = false;
+                return null;
+            }
+        }
+        Update updated;
+        try {
+            updated = service.update(context, state.progress, signals, opening != null, () -> current(player, state));
+        } catch (IOException failure) {
+            LOG.log(System.Logger.Level.DEBUG, "ガイド進行に再試行が必要です。", failure);
+            synchronized (state) {
+                restorePending(state, signals);
+                state.needsRetry = true;
+                state.running = false;
+            }
+            return () -> {
+                if (!current(player, state)) return;
+                if (opening != null) player.sendMessage(label(context.language(), "guide_unavailable"));
+                retry(player, state);
+            };
+        }
+        synchronized (state) {
+            if (!current(player, state)) restorePending(state, signals);
+            state.needsRetry = updated.retryRewards();
+            state.running = false;
+        }
+        return () -> {
+            if (!current(player, state)) return;
+            View previous = state.view;
+            state.view = updated.view();
+            state.language = context.language();
+            if (opening != null && BedrockInventoryBridge.page(player.getOpenInventory()) == opening.previous()) {
+                if (showList(player, state) && !state.view.chapters().isEmpty()) {
+                    record(player, new Signal("GUIDE_OPENED", null));
+                }
+            } else if (!updated.view().equals(previous) && state.page != null
+                    && BedrockInventoryBridge.page(player.getOpenInventory()) == state.page) {
+                if (state.openChapter == null) showList(player, state);
+                else showChapter(player, state, state.openChapter);
+            }
+            boolean loggedIn = signals.stream().anyMatch(signal -> signal.type().equals("PLAYER_LOGGED_IN"));
+            if (!loggedIn) {
+                for (Step step : updated.newlyCompleted()) {
+                    player.sendMessage(label(state.language, "guide_step_notice", masterText(step.text()))
+                            .clickEvent(ClickEvent.runCommand("/guide")));
+                }
+            }
+            Step next = firstIncomplete(state.view);
+            if (next != null && (loggedIn || !updated.newlyCompleted().isEmpty() && !next.equals(firstIncomplete(previous)))) {
+                player.sendMessage(label(state.language, "guide_next_step", masterText(next.text()))
+                        .clickEvent(ClickEvent.runCommand("/guide")));
+            }
+            for (Chapter chapter : updated.rewardsSent()) {
+                player.sendMessage(label(state.language, "guide_reward_sent", masterText(chapter.title())));
+            }
+            synchronized (state) {
+                if (state.open == null && state.pending.isEmpty()) {
+                    if (state.needsRetry) retry(player, state);
+                    return;
+                }
+            }
+            flush(player, state);
+        };
+    }
+
+    private void retry(Player player, State state) {
+        synchronized (state) {
+            if (!current(player, state) || state.retry != null) return;
+            state.retry = MinecraftServer.getSchedulerManager().buildTask(() -> {
+                synchronized (state) {
+                    state.retry = null;
+                }
+                flush(player, state);
+            }).delay(TaskSchedule.seconds(15)).schedule();
+        }
+    }
+
+    private static void restorePending(State state, List<Signal> signals) {
+        List<Signal> arrived = List.copyOf(state.pending);
+        state.pending.clear();
+        enqueue(state, signals);
+        enqueue(state, arrived);
+    }
+
+    private static void enqueue(State state, List<Signal> signals) {
+        for (Signal signal : signals) {
+            state.pending.remove(signal);
+            state.pending.add(signal);
+        }
+    }
+
+    private static Step firstIncomplete(View view) {
+        if (view == null) return null;
+        for (ChapterView chapter : view.chapters()) {
+            Step next = chapter.next();
+            if (next != null) return next;
+        }
+        return null;
+    }
+
+    private boolean current(Player player, State state) {
+        return player.isOnline() && players.get(player) == state;
+    }
+
+    private boolean showList(Player player, State state) {
+        ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, label(state.language, "guide_title"));
+        if (state.view.chapters().isEmpty()) {
+            menu.setItemStack(22, item(Material.BARRIER, label(state.language, "guide_no_chapters"), List.of()));
+        }
+        int slot = 0;
+        for (ChapterView chapter : state.view.chapters()) {
+            menu.button(slot++, chapterItem(state.language, chapter),
+                    () -> showChapter(player, state, chapter.chapter().id()));
+        }
+        menu.button(BACK_SLOT, item(Material.ARROW, label(state.language, "guide_back"), List.of()),
+                () -> menuAction.accept(player, "main"));
+        return show(player, state, menu, null);
+    }
+
+    private void showChapter(Player player, State state, String id) {
+        if (!current(player, state)) return;
+        ChapterView view = state.view.chapters().stream()
+                .filter(entry -> entry.chapter().id().equals(id)).findFirst().orElse(null);
+        if (view == null) {
+            showList(player, state);
+            return;
+        }
+        Chapter chapter = view.chapter();
+        String language = state.language;
+        ActionMenu menu = new ActionMenu(InventoryType.CHEST_6_ROW, chapterTitle(language, chapter));
+        menu.setItemStack(SUMMARY_SLOT, chapterItem(language, view));
+        Step next = view.next();
+        if (next == null) {
+            menu.setItemStack(ACTION_SLOT, item(Material.EMERALD,
+                    label(language, "guide_chapter_complete").color(NamedTextColor.GREEN), List.of()));
+        } else {
+            ItemStack action = item(Material.COMPASS, masterText(next.text()), details(next, true));
+            setStep(menu, ACTION_SLOT, action, next, player, state, id);
+        }
+        int number = 0;
+        for (Step step : chapter.steps()) {
+            boolean done = view.completed().contains(step.id());
+            boolean active = next == step;
+            int slot = FIRST_STEP_SLOT + number;
+            if (slot >= CHAPTER_LIST_SLOT) break;
+            number++;
+            Component title = label(language, done ? "guide_step_complete" : active ? "guide_step_current"
+                    : "guide_step_pending", Component.text(number), masterText(step.text()));
+            Material icon = done ? Material.LIME_DYE : active ? Material.NETHER_STAR : Material.GRAY_DYE;
+            ItemStack marker = item(icon, title, details(step, active));
+            if (active) setStep(menu, slot, marker, step, player, state, id);
+            else menu.setItemStack(slot, marker);
+        }
+        if (chapter.rewards().configured()) menu.setItemStack(REWARD_SLOT, rewardItem(language, view));
+        menu.button(CHAPTER_LIST_SLOT, item(Material.KNOWLEDGE_BOOK, label(language, "guide_chapter_list"), List.of()),
+                () -> showList(player, state));
+        menu.button(BACK_SLOT, item(Material.ARROW, label(language, "guide_back"), List.of()),
+                () -> menuAction.accept(player, "main"));
+        show(player, state, menu, id);
+    }
+
+    private boolean show(Player player, State state, ActionMenu menu, String chapter) {
+        if (!current(player, state) || BedrockInventoryBridge.open(player, menu) == null) return false;
+        state.page = menu;
+        state.openChapter = chapter;
+        return true;
+    }
+
+    private void setStep(ActionMenu menu, int slot, ItemStack item, Step step, Player player, State state, String chapter) {
+        Action action = step.action();
+        if (action == null) {
+            menu.setItemStack(slot, item);
+            return;
+        }
+        menu.button(slot, item, () -> {
+            if (!current(player, state) || state.page != menu) return;
+            ChapterView shown = state.view.chapters().stream()
+                    .filter(entry -> entry.chapter().id().equals(chapter)).findFirst().orElse(null);
+            if (shown == null || !step.equals(shown.next())) return;
+            if (action.type().equals("OPEN_MENU")) menuAction.accept(player, action.target());
+            else npcAction.accept(player, action.target());
+        });
+    }
+
+    private ItemStack chapterItem(String language, ChapterView entry) {
+        Chapter chapter = entry.chapter();
+        Material icon = chapter.icon().isBlank() ? null : Material.fromKey(chapter.icon().toLowerCase(Locale.ROOT));
+        var lore = new ArrayList<Component>();
+        if (!chapter.summary().isBlank()) lore.add(masterText(chapter.summary()));
+        lore.add(entry.next() == null
+                ? label(language, "guide_chapter_complete").color(NamedTextColor.GREEN)
+                : label(language, "guide_progress", Component.text(entry.completed().size()),
+                        Component.text(chapter.steps().size())).color(NamedTextColor.GRAY));
+        return item(icon == null ? Material.BOOK : icon, chapterTitle(language, chapter), lore);
+    }
+
+    private Component chapterTitle(String language, Chapter chapter) {
+        return label(language, "guide_chapter_title", Component.text(chapter.number()), masterText(chapter.title()))
+                .color(NamedTextColor.GOLD);
+    }
+
+    private ItemStack rewardItem(String language, ChapterView view) {
+        var lore = new ArrayList<Component>();
+        var rewards = view.chapter().rewards();
+        if (rewards.gold() > 0) lore.add(label(language, "guide_reward_gold", Component.text(rewards.gold())));
+        for (var reward : rewards.items()) {
+            lore.add(label(language, "guide_reward_item", Component.text(resolveItem(reward.id())),
+                    Component.text(reward.amount())));
+        }
+        lore.add(label(language, view.rewardSent() ? "guide_reward_delivered" : "guide_reward_delivery"));
+        return item(Material.CHEST, label(language, "guide_rewards"), lore);
+    }
+
+    private List<Component> details(Step step, boolean active) {
+        var parts = new ArrayList<Component>();
+        for (String detail : step.details()) parts.add(masterText(detail));
+        if (active && step.action() != null && !step.action().description().isBlank()) {
+            parts.add(masterText(step.action().description()));
+        }
+        return parts;
+    }
+
+    private Component masterText(String text) {
+        String replaced = ITEM.matcher(text).replaceAll(match -> Matcher.quoteReplacement(resolveItem(match.group(1))));
+        return COLORS.deserialize(replaced.replace('§', '&'));
+    }
+
+    private String resolveItem(String id) {
+        String name = itemName.apply(id);
+        return name == null || name.isBlank() ? id : name;
+    }
+
+    private Component label(String language, String key, Component... inserts) {
+        return MessageCatalog.insert(COLORS.deserialize(message.apply(language, key)), inserts);
+    }
+
+    private static ItemStack item(Material material, Component title, List<Component> lore) {
+        return ItemStack.of(material).withCustomName(noItalic(title)).withLore(lore.stream().map(GuideMenus::noItalic).toList());
+    }
+
+    private static Component noItalic(Component component) {
+        return component.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+    }
+}

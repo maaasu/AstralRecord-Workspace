@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -129,6 +130,8 @@ public final class InventoryMenus {
     private final SelectHeldSlot selectHeldSlot;
     private final Predicate<Player> javaGuiPack;
     private final BiConsumer<Player, String> navigate;
+    private final Consumer<Player> mainOpened;
+    private final Function<Player, ItemStack> equippedPet;
     private final MessageCatalog messages;
     private final Map<Player, State> states = new ConcurrentHashMap<>();
 
@@ -139,6 +142,20 @@ public final class InventoryMenus {
             Predicate<Player> javaGuiPack,
             BiConsumer<Player, String> navigate)
             throws IOException {
+        this(root, dispatch, selectHeldSlot, javaGuiPack, navigate, player -> {}, player -> null);
+    }
+
+    public InventoryMenus(
+            Path root,
+            Dispatch dispatch,
+            SelectHeldSlot selectHeldSlot,
+            Predicate<Player> javaGuiPack,
+            BiConsumer<Player, String> navigate,
+            Consumer<Player> mainOpened,
+            Function<Player, ItemStack> equippedPet)
+            throws IOException {
+        this.mainOpened = mainOpened;
+        this.equippedPet = equippedPet;
         this.dispatch = dispatch;
         this.selectHeldSlot = selectHeldSlot;
         this.javaGuiPack = javaGuiPack;
@@ -192,6 +209,7 @@ public final class InventoryMenus {
                             || BedrockInventoryBridge.page(previous) != previousPage) return;
                     State current = replaceData(player, data);
                     draw(player, current, screen);
+                    if (screen == Screen.MAIN && displaying(player, current)) mainOpened.accept(player);
                 });
     }
 
@@ -523,6 +541,7 @@ public final class InventoryMenus {
             } else {
                 Slot db = bagAt(slot, s.row, s.data.view().bagCapacity());
                 if (db != null) {
+                    if ((open == null || s.screen == Screen.EQUIPMENT) && equipPetFromBag(p, s, db)) return true;
                     if (open == null && openOrb(p, s, db)) return true;
                     if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, db);
                     else clickSlot(p, s, db);
@@ -543,6 +562,13 @@ public final class InventoryMenus {
         if (open == null && openOrb(p, s, mapped)) return true;
         if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, mapped);
         else clickSlot(p, s, mapped);
+        return true;
+    }
+
+    private boolean equipPetFromBag(Player player, State state, Slot cell) {
+        var entry = state.entries.get(cell);
+        if (entry == null || !"PET".equals(entry.instanceType())) return false;
+        navigate.accept(player, "pet_equip:" + entry.id());
         return true;
     }
 
@@ -603,7 +629,7 @@ public final class InventoryMenus {
                         switch (role) {
                             case "close" -> p.closeInventory();
                             case "equipment" -> draw(p, s, Screen.EQUIPMENT);
-                            case "status", "settings", "quest", "mail", "trash" -> navigate.accept(p, role);
+                            case "status", "settings", "quest", "mail", "trash", "guide", "party" -> navigate.accept(p, role);
                             default -> tell(p, s, "not_implemented");
                         }
                     });
@@ -681,7 +707,8 @@ public final class InventoryMenus {
                 menu.setItemStack(cell.gui(), emptyEquipment(s, key, cell.emptyMaterial()));
             }
         }
-        menu.button(PET, petItem(s), () -> tell(p, s, "pet_unavailable"));
+        menu.button(PET, petItem(p, s), () -> navigate.accept(p,
+                s.data.view().equippedPet() == null ? "pet" : "pet_unequip"));
         for (var part : FUTURE)
             menu.setItemStack(
                     part.slot(),
@@ -693,7 +720,10 @@ public final class InventoryMenus {
                         "back",
                         item(Material.PLAYER_HEAD, msg(s, "back_to_main"))
                                 .withLore(text(msg(s, "back_to_main_help")))),
-                () -> draw(p, s, Screen.MAIN));
+                () -> {
+                    draw(p, s, Screen.MAIN);
+                    if (displaying(p, s)) mainOpened.accept(p);
+                });
         show(p, s, menu);
     }
 
@@ -702,7 +732,9 @@ public final class InventoryMenus {
                 item(material, "&8" + msg(s, key)).withLore(text("&7" + msg(s, key + "_help"))));
     }
 
-    private ItemStack petItem(State s) {
+    private ItemStack petItem(Player player, State s) {
+        ItemStack profile = equippedPet.apply(player);
+        if (profile != null) return profile;
         var entry = s.data.view().equippedPet();
         if (entry != null) {
                 var m = entry.itemId() == null ? null : s.data.masters().item(entry.itemId());

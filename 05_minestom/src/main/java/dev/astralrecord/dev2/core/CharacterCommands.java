@@ -4,6 +4,7 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Literal
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.util.Locale;
@@ -23,15 +24,17 @@ final class CharacterCommands {
     private static final String STATUS_USAGE = "/status [show|detail|refresh]";
     private final PlayerSessions sessions;
     private final AstralApi api;
+    private final ChannelBoosts boosts;
 
-    private CharacterCommands(PlayerSessions sessions, AstralApi api) {
+    private CharacterCommands(PlayerSessions sessions, AstralApi api, ChannelBoosts boosts) {
         this.sessions = sessions;
         this.api = api;
+        this.boosts = boosts;
     }
 
     /** プレイヤー情報とステータスのコマンドを登録する。 */
-    static void register(PlayerSessions sessions, AstralApi api) {
-        var commands = new CharacterCommands(sessions, api);
+    static void register(PlayerSessions sessions, AstralApi api, ChannelBoosts boosts) {
+        var commands = new CharacterCommands(sessions, api, boosts);
         var manager = MinecraftServer.getCommandManager();
         manager.register(commands.statusCommand());
         manager.register(commands.playerInfoCommand(false));
@@ -108,6 +111,8 @@ final class CharacterCommands {
                     "vitality", number(character.classBonuses().getOrDefault("VITALITY", 0d)),
                     "bonus", number(character.classBonuses().getOrDefault("MAX_HEALTH", 0d)),
                     "unheld", number(character.health().maximumWithoutMainHand()));
+            var rates = boosts.rates();
+            send(player, session.language, "channel_boost_status", "exp", number(rates.exp()), "drop", number(rates.drop()));
         }
     }
 

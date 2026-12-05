@@ -53,7 +53,8 @@ final class PlayerProfiles {
     private final LoginPresentation login;
     private final LobbyTransfers transfers;
     private final TrashActions trash;
-    private final Consumer<Player> refreshQuestTracking;
+    private final Consumer<Player> beforeReload;
+    private final Consumer<Player> characterReady;
     private final Map<UUID, CompletableFuture<Void>> accountChanges = new ConcurrentHashMap<>();
 
     PlayerProfiles(
@@ -64,7 +65,8 @@ final class PlayerProfiles {
             LoginPresentation login,
             LobbyTransfers transfers,
             TrashActions trash,
-            Consumer<Player> refreshQuestTracking) {
+            Consumer<Player> beforeReload,
+            Consumer<Player> characterReady) {
         this.api = api;
         this.masters = masters;
         this.inventory = inventory;
@@ -72,7 +74,8 @@ final class PlayerProfiles {
         this.login = login;
         this.transfers = transfers;
         this.trash = trash;
-        this.refreshQuestTracking = refreshQuestTracking;
+        this.beforeReload = beforeReload;
+        this.characterReady = characterReady;
     }
 
     void begin(Player player, Session session) {
@@ -99,7 +102,10 @@ final class PlayerProfiles {
         synchronized (session) {
             if (session.transferring || session.reloading) return;
             session.reloading = true;
+            session.characterGeneration++;
+            session.questTracking = null;
         }
+        beforeReload.accept(player);
         if (trash.isOpen(player)) player.closeInventory();
         boolean accepted =
                 sessions.submit(
@@ -117,7 +123,8 @@ final class PlayerProfiles {
                                             } finally {
                                                 session.reloading = false;
                                             }
-                                            if (!session.transferring) refreshQuestTracking.accept(player);
+                                            if (!session.transferring && session.character != null)
+                                                characterReady.accept(player);
                                         });
                             } catch (Exception error) {
                                 sessions.onTick(
@@ -128,13 +135,18 @@ final class PlayerProfiles {
                                             if (joining) {
                                                 session.joining = false;
                                                 login.failed(session.login, null);
-                                            } else message(player, session, "unavailable");
+                                            } else {
+                                                message(player, session, "unavailable");
+                                                if (!session.transferring && session.character != null)
+                                                    characterReady.accept(player);
+                                            }
                                             System.err.println("登録情報の取得に失敗しました。");
                                         });
                             }
                         });
         if (!accepted) {
             session.reloading = false;
+            if (!session.transferring && session.character != null) characterReady.accept(player);
             message(player, session, "request_pending");
         }
     }
@@ -189,7 +201,8 @@ final class PlayerProfiles {
             result(nextTick(() -> {
                 for (var target : targets) {
                     target.session().reloading = false;
-                    if (isChanging(target)) refreshQuestTracking.accept(target.player());
+                    if (isChanging(target) && target.session().character != null)
+                        characterReady.accept(target.player());
                 }
                 return null;
             }));
@@ -223,6 +236,11 @@ final class PlayerProfiles {
                     session.reloading = true;
                 }
                 if (player.getOpenInventory() != null) player.closeInventory();
+            }
+            for (var target : targets) {
+                target.session().characterGeneration++;
+                target.session().questTracking = null;
+                beforeReload.accept(target.player());
             }
             return targets;
         } catch (IOException | RuntimeException failed) {

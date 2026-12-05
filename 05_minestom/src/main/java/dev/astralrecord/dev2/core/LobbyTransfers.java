@@ -230,7 +230,7 @@ final class LobbyTransfers {
         }
     }
 
-    void returnToLobby(Player player, PlayerProfiles profiles) {
+    void returnToLobby(Player player, PlayerProfiles profiles, Runnable beforeTransfer) {
         Session session = sessions.get(player);
         if (session == null) return;
         synchronized (session) {
@@ -245,6 +245,7 @@ final class LobbyTransfers {
             }
             session.transferring = true;
         }
+        beforeTransfer.run();
         player.closeInventory();
         var controls = captureControls(player);
         CharacterState character = session.character;

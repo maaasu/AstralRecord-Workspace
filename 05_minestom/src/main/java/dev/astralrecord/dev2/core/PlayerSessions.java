@@ -38,6 +38,9 @@ final class PlayerSessions {
         int observedSlot = -1;
         long controlsDue;
         volatile boolean uncertainInventory;
+        volatile ExternalInventoryActions.Pending externalInventory;
+        volatile long characterGeneration;
+        String guideMainHand;
         // 権限を更新するのは接続キューで、所持品を操作するときはサーバーtickから参照する。
         volatile UUID leaseAccount;
         volatile UUID leaseId;
@@ -127,6 +130,18 @@ final class PlayerSessions {
 
     Session get(Player player) {
         return connections.get(player);
+    }
+
+    Session gameplay(Player player) {
+        var session = get(player);
+        var character = session == null ? null : session.character;
+        return player.isOnline() && character != null && character.gameplay()
+                && !session.joining && !session.reloading && !session.transferring ? session : null;
+    }
+
+    String language(Player player) {
+        var session = get(player);
+        return session == null ? "ja" : session.language;
     }
 
     Session remove(Player player) {

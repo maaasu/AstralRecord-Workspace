@@ -120,11 +120,18 @@ public final class AstralApi {
         return send(request, allowMissing, false);
     }
 
+    private enum RejectionMode { SNAPSHOT, HTTP, OPERATION }
+
     private JsonElement send(HttpRequest request, boolean allowMissing, boolean allowCreated) throws IOException {
+        return send(request, allowMissing, allowCreated, RejectionMode.SNAPSHOT);
+    }
+
+    private JsonElement send(HttpRequest request, boolean allowMissing, boolean allowCreated,
+                             RejectionMode mode) throws IOException {
         try {
             var result = transport.send(request);
             if (allowMissing && result.status() == 404) return null;
-            if (result.status() == 409) {
+            if (result.status() == 409 && mode == RejectionMode.SNAPSHOT) {
                 String body = result.body();
                 boolean lost = body.contains("Player session no longer owns state persistence") ||
                         body.contains("Player admin edit blocks gameplay snapshots") ||
@@ -133,6 +140,14 @@ public final class AstralApi {
                         body.contains("Inventory metadata snapshot is stale.") ||
                         body.contains("Inventory entry snapshot is stale.");
                 throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory);
+            }
+            if (result.status() == 409 && mode == RejectionMode.OPERATION)
+                return JsonParser.parseString(result.body());
+            if (result.status() == 404 && mode == RejectionMode.OPERATION
+                    && request.uri().getPath().startsWith("/api/pet/accounts/")
+                    && !"GET".equals(request.method())) {
+                var rejected = petMissingReceipt(result.body());
+                if (rejected != null) return rejected;
             }
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
             if (result.status() != 200 && !(allowCreated && result.status() == 201))
@@ -143,6 +158,17 @@ public final class AstralApi {
             throw new IOException("API通信が中断されました", interrupted);
         } catch (RuntimeException invalid) {
             throw new IOException("API応答の形式が不正です", invalid);
+        }
+    }
+
+    private static JsonObject petMissingReceipt(String body) {
+        try {
+            JsonObject receipt = JsonParser.parseString(body).getAsJsonObject();
+            String failure = receipt.get("failure").getAsString();
+            return Set.of("account_not_found", "egg_not_found", "pet_not_found", "master_not_found").contains(failure)
+                    ? receipt : null;
+        } catch (RuntimeException invalid) {
+            return null;
         }
     }
 
@@ -162,7 +188,65 @@ public final class AstralApi {
     }
 
     public static final class RequestRejected extends IOException {
-        RequestRejected(int status) { super("APIがHTTP " + status + "を返しました"); }
+        private final int status;
+
+        RequestRejected(int status) {
+            super("APIがHTTP " + status + "を返しました");
+            this.status = status;
+        }
+
+        public int status() { return status; }
+    }
+
+    public JsonElement guideRequest(String method, String path, JsonObject body) throws IOException {
+        if (!path.matches("guide|account-guide/[0-9a-fA-F-]{36}(?:/steps/complete|/guides/[a-zA-Z0-9_-]+/completion-reward(?:/claim)?)?"))
+            throw new IOException("不明なガイドAPI要求です");
+        return featureRequest(method, path, body, false);
+    }
+
+    public String welcomeTutorialStatus(UUID accountId) throws IOException {
+        return responseObject(get(api, "mail/welcome-tutorial-status?account_id=" + accountId, false))
+                .get("status").getAsString();
+    }
+
+    public JsonObject petRequest(String method, String path, JsonObject body) throws IOException {
+        String uuid = "[0-9a-fA-F-]{36}";
+        if (!path.matches("pet/(?:master|instances/" + uuid + "|accounts/" + uuid
+                + "(?:/operations/" + uuid + "|/eggs|/admin-grants|/breed|/equipped|/" + uuid
+                + "/(?:hatch|progress|revive|rename))?)"))
+            throw new IOException("不明なペットAPI要求です");
+        return responseObject(featureRequest(method, path, body, true));
+    }
+
+    public JsonObject channelBoostSnapshot() throws IOException {
+        return responseObject(get(api, "channel-boosts", false));
+    }
+
+    public JsonObject channelBoostEvents(long after) throws IOException {
+        return responseObject(get(api, "channel-boosts/events?after=" + after, false));
+    }
+
+    public JsonObject activateChannelBoost(String channelId, JsonObject body) throws IOException {
+        if (!channelId.matches("[a-z0-9_-]{1,64}"))
+            throw new IOException("チャンネルIDが不正です");
+        return responseObject(featureRequest("POST", "channel-boosts/" + channelId + "/activate", body, true));
+    }
+
+    private JsonElement featureRequest(String method, String path, JsonObject body, boolean operationReceipt)
+            throws IOException {
+        if (!Set.of("GET", "POST", "PUT").contains(method) || "GET".equals(method) != (body == null))
+            throw new IOException("API要求のメソッドと本文が一致しません");
+        var builder = HttpRequest.newBuilder(api.resolve(path)).header("X-Api-Key", apiKey)
+                .timeout(Duration.ofSeconds(8));
+        if (body != null) builder.header("Content-Type", "application/json");
+        return send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body.toString())).build(), false, true,
+                operationReceipt ? RejectionMode.OPERATION : RejectionMode.HTTP);
+    }
+
+    private static JsonObject responseObject(JsonElement value) throws IOException {
+        if (value == null || !value.isJsonObject()) throw new IOException("API応答の形式が不正です");
+        return value.getAsJsonObject();
     }
 
     JsonElement managementRequest(
@@ -312,6 +396,18 @@ public final class AstralApi {
         } catch (ClassCastException | IllegalStateException | NumberFormatException invalid) {
             return false;
         }
+    }
+
+    /** 旧版と同じく、ユーザー権限またはネットワークの最高権限を受け入れる。 */
+    public boolean hasPetAdministratorPermission(UUID playerId) throws IOException {
+        if (hasAdministratorPermission(playerId)) return true;
+        var authorities = get(api, "network/authorities", false);
+        if (!authorities.isJsonArray()) throw new IOException("ネットワーク権限の応答が不正です");
+        for (var authority : authorities.getAsJsonArray()) {
+            if (authority.isJsonPrimitive() && authority.getAsJsonPrimitive().isString()
+                    && playerId.toString().equalsIgnoreCase(authority.getAsString())) return true;
+        }
+        return false;
     }
 
     /** ゲーム内で発行者に一度表示する Web ログイン情報。 */
