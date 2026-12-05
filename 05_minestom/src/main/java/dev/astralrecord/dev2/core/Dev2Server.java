@@ -113,6 +113,7 @@ public final class Dev2Server {
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.inventory.InventoryCloseEvent.class,
                 PlayerSettingMenu::closed);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
+        mail.inventories = inventories;
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
         var petGrants = new ItemPetGrants(api, sessions, inventories);
@@ -145,6 +146,7 @@ public final class Dev2Server {
                     return new PartyFeature.MemberDetails(className, character.classLevel(), character.level());
                 });
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
+        mail.guideSignals(guide::record);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));

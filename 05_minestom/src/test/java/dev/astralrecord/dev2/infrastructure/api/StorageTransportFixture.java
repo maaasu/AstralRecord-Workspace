@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class StorageTransportFixture implements AstralApi.Transport {
     public static final String ORE = "fixture-ore", BLADE = "fixture-blade";
     static final String HERB = "fixture-herb";
-    static final String TOKEN = "99a00009", COIN = "fixture-coin";
+    static final String TOKEN = "99a00009";
+    public static final String COIN = "fixture-coin";
     static final String PET = "fixture-pet", PET_EGG = "fixture-pet-egg";
     static final String ORIGINAL_DATE = "2026-11-30T12:00:00";
     private static final String SNAPSHOTS = "/api/player-state/snapshots";
@@ -44,6 +45,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private final Map<String, JsonObject> rows = new LinkedHashMap<>();
     private final Map<String, JsonObject> equipment = new LinkedHashMap<>();
     private final Map<String, PetInstance> pets = new LinkedHashMap<>();
+    private final Map<String, JsonObject> mail = new LinkedHashMap<>();
     private final Map<String, Receipt> receipts = new LinkedHashMap<>();
     private final Map<String, ReceiptLookup> lostAck = new LinkedHashMap<>();
     final List<JsonObject> posts = new ArrayList<>();
@@ -88,6 +90,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private long revision;
     private CyclicBarrier simultaneousPosts;
     private ReceiptLookup nextReceiptLookup;
+    private Runnable beforeNextMailClaim;
 
     private record Receipt(JsonObject request, JsonObject ack) {}
     private record PetInstance(String type, String itemId) {}
@@ -165,6 +168,17 @@ public final class StorageTransportFixture implements AstralApi.Transport {
 
     public synchronized JsonObject lastPostedSnapshot() { return posts.getLast().deepCopy(); }
 
+    public synchronized void deliverMail(String id, boolean currencyClaimed) {
+        var row = new JsonObject();
+        row.addProperty("isRead", false);
+        row.addProperty("currencyClaimed", currencyClaimed);
+        mail.put(id, row);
+    }
+
+    public synchronized boolean mailRead(String id) { return flag(mail.get(id), "isRead"); }
+
+    public synchronized void beforeNextMailClaim(Runnable action) { beforeNextMailClaim = action; }
+
     public void switchCharacter() {
         selected = otherCharacter;
     }
@@ -186,6 +200,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
 
     public synchronized void loseNextAcknowledgementAndLookup() {
         nextReceiptLookup = ReceiptLookup.INTERRUPTED;
+    }
+
+    public synchronized void loseNextAcknowledgementAndHideFirstReceipt() {
+        nextReceiptLookup = ReceiptLookup.MISSING;
     }
 
     public synchronized int postCount() {
@@ -230,7 +248,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return seed(kind, slot, item, amount, null, null, null);
     }
 
-    void setBagSlotCapacity(int capacity) {
+    public void setBagSlotCapacity(int capacity) {
         parents.get(inventory(Kind.BAG).toString()).addProperty("slotCapacity", capacity);
     }
 
@@ -412,9 +430,11 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private synchronized AstralApi.Reply save(JsonObject request) throws IOException {
         var keys = new HashSet<>(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority"));
         if (request.has("playerSettings")) keys.add("playerSettings");
-        else if (request.has("inventories") || !request.has("equipment")) keys.add("inventories");
+        else if (request.has("inventories") || !request.has("equipment") && !request.has("mailClaim"))
+            keys.add("inventories");
         if (request.has("equipment")) keys.add("equipment");
         if (request.has("deletedEquipmentInstanceIds")) keys.add("deletedEquipmentInstanceIds");
+        if (request.has("mailClaim")) keys.add("mailClaim");
         if (questState != null) keys.addAll(Set.of("questState", "accountProgress"));
         assertEquals(keys, request.keySet());
         UUID destination = request.has("playerSettings") ? selected : account;
@@ -433,6 +453,22 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         Receipt prior = receipts.get(snapshot);
         if (prior != null) {
             return prior.request().equals(request) ? committed(prior.ack()) : conflict();
+        }
+
+        var mailClaim = request.getAsJsonObject("mailClaim");
+        JsonObject mailState = null;
+        if (mailClaim != null) {
+            if (beforeNextMailClaim != null) {
+                var action = beforeNextMailClaim;
+                beforeNextMailClaim = null;
+                action.run();
+            }
+            assertEquals(Set.of("accountId", "clientRevision", "mailId", "currencyAlreadyClaimed"), mailClaim.keySet());
+            assertEquals(account.toString(), text(mailClaim, "accountId"));
+            UUID.fromString(text(mailClaim, "clientRevision"));
+            mailState = mail.get(text(mailClaim, "mailId"));
+            if (mailState == null || flag(mailState, "isRead")
+                    || flag(mailState, "currencyClaimed") != flag(mailClaim, "currencyAlreadyClaimed")) return conflict();
         }
 
         String version = stamp();
@@ -550,6 +586,15 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         rows.putAll(nextRows);
         equipment.clear();
         equipment.putAll(nextEquipment);
+        if (mailState != null) {
+            mailState.addProperty("isRead", true);
+            var saved = new JsonObject();
+            saved.add("clientRevision", mailClaim.get("clientRevision"));
+            saved.add("mailId", mailClaim.get("mailId"));
+            saved.addProperty("version", 2);
+            saved.addProperty("readAt", version);
+            ack.add("mailClaim", saved);
+        }
         receipts.put(snapshot, new Receipt(request, ack));
         if (nextReceiptLookup != null) {
             lostAck.put(snapshot, nextReceiptLookup);

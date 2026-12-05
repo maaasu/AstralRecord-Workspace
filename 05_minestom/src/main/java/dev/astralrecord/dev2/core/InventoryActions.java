@@ -13,6 +13,7 @@ import net.minestom.server.component.DataComponents;
 import java.math.BigDecimal;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward;
 import dev.astralrecord.dev2.feature.character.CharacterState;
@@ -21,6 +22,8 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.mail.MailMenus;
+import dev.astralrecord.dev2.feature.mail.MailService;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable;
@@ -411,6 +414,65 @@ final class InventoryActions {
             session.inventory.releaseQuestReward();
             if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
         }
+    }
+
+    void saveMailClaim(Player player, Session session, MailMenus.Context context, UUID operation,
+                       MailService.Entry mail, Consumer<Boolean> applied, Runnable rejected) throws IOException {
+        UUID account = context.accountId();
+        if (!context.current().getAsBoolean() || !canWriteInventory(player, session, account))
+            throw new RewardUnavailable("read_only");
+        var rewards = mail.claimRewards().orElseThrow(() -> new RewardUnavailable("claim_unsupported"));
+        var masters = definitions(session);
+        var grants = mail.receiveOnRead()
+                ? rewards.stream().filter(reward -> reward.amount() > 0).toList()
+                : List.<MailService.ClaimReward>of();
+        for (var reward : grants) {
+            var item = masters.item(reward.itemId());
+            if (reward.instanceId() != null || petReward(reward.category()) || item == null
+                    || !(item.get("category") instanceof JsonPrimitive category) || !category.isString()
+                    || category.getAsString().isBlank() || petReward(category.getAsString()))
+                throw new RewardUnavailable("claim_unsupported");
+        }
+        if (session.inventory.needsInventoryRefresh()) saveOne(session);
+        synchronized (session) {
+            if (!context.current().getAsBoolean() || !canWriteInventory(player, session, account))
+                throw new RewardUnavailable("read_only");
+            if (session.pendingPetGrant != null || !session.inventory.reserveQuestReward())
+                throw new RewardUnavailable("reward_pending");
+        }
+        long recovery = session.inventory.recoveryRevision();
+        try {
+            flush(session);
+            var working = session.inventory.questRewardBaseline();
+            if (!account.equals(working.accountId())) throw new RewardUnavailable("read_only");
+            for (var reward : grants) {
+                var placement = InventoryRewardGrant.addWithinUnlockedBag(working, reward.itemId(), reward.amount());
+                if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
+                working = placement.view();
+            }
+            if (!context.current().getAsBoolean() || !canWriteInventory(player, session, account))
+                throw new RewardUnavailable("read_only");
+            var section = new JsonObject();
+            section.addProperty("accountId", account.toString());
+            section.addProperty("clientRevision", UUID.randomUUID().toString());
+            section.addProperty("mailId", mail.id());
+            section.addProperty("currencyAlreadyClaimed", mail.currencyClaimed());
+            session.inventory.saveMailClaim(store, masters, working, session.leaseId, operation, section, confirmed -> {
+                if (!grants.isEmpty()) showQuestReward(player, session, confirmed, null, () -> {});
+                applied.accept(!grants.isEmpty());
+            }, rejected);
+            session.uncertainInventory = false;
+        } catch (IOException failure) {
+            if (session.inventory.rewardPending(operation)) session.uncertainInventory = true;
+            throw failure;
+        } finally {
+            session.inventory.releaseQuestReward();
+            if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+        }
+    }
+
+    private static boolean petReward(String category) {
+        return "pet".equalsIgnoreCase(category) || "pet_egg".equalsIgnoreCase(category);
     }
 
     void announceDrops(Player recipient, MasterData.Snapshot masters, String category, List<Reward> drops) {
