@@ -204,8 +204,9 @@ public final class CombatMobs implements AutoCloseable {
         var updated = new ArrayList<Site>();
         for (var placement : next.locations()) {
             var old = previous.get(placement.id());
-            if (old != null && old.placement.equals(placement)) {
+            if (old != null && old.placement.canRetainMobs(placement)) {
                 previous.remove(placement.id());
+                old.placement = placement;
                 updated.add(old);
             } else {
                 updated.add(new Site(placement));
@@ -338,6 +339,7 @@ public final class CombatMobs implements AutoCloseable {
         if (random.nextDouble(100) >= spawner.chance()) return false;
         if (nearby(site) >= spawner.nearbyLimit()) return false;
         var candidates = site.candidates.stream()
+                .filter(entry -> !entry.field().awaitingLoot())
                 .filter(entry -> spawner.typeLimit() == 0 || population(entry.mob().id()) < spawner.typeLimit())
                 .toList();
         if (candidates.isEmpty()) return false;
@@ -435,7 +437,7 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     private static final class Site {
-        private final MobMaster.Placement placement;
+        private MobMaster.Placement placement;
         private final List<Spawned> mobs = new ArrayList<>();
         private List<MobMaster.Candidate> candidates = List.of();
         private long nextAttempt;

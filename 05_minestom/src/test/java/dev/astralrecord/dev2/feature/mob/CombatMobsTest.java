@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
@@ -213,11 +214,15 @@ public final class CombatMobsTest {
             assertEquals("loot_table:field", manual.drops().get("lootTable").getAsString());
 
             // 配信側が更新されても、生成済みのMobは定義とともに読み込んだ表で抽選する。
-            tables.remove(0);
+            tables.get(0).getAsJsonObject().addProperty("rolls", 2);
             var gem = new ChallengeLoot.Reward("gem", 2, 100d);
             assertEquals(List.of(new ChallengeLoot.Reward("hide", 1, 100d), gem),
                     spawned.rollFieldLoot(0, () -> 100, new Random(4)));
             assertEquals(List.of(gem), manual.rollFieldLoot(0, () -> 100, new Random(4)));
+            master.getAsJsonObject("drops").addProperty("lootTable", "loot_table:field");
+            mobs.preparePlacementReload(snapshot).run();
+            assertTrue(spawned.isRemoved());
+            assertEquals(List.of(manual.getUuid().toString()), mobs.instanceIds());
         }
     }
 
@@ -347,7 +352,13 @@ public final class CombatMobsTest {
                     {"id":"boar","category":"ENEMY","entityType":"PIG","drops":{"lootTable":"field"}}
                     """);
             case "Mob/pig" -> JsonParser.parseString("""
-                    {"id":"pig","category":"ENEMY","entityType":"PIG"}
+                    {"id":"pig","category":"ENEMY","entityType":"PIG","ai":{"targeting":{"deaggroRange":10}}}
+                    """);
+            case "Loot/pool" -> JsonParser.parseString("""
+                    [{"schemaVersion":1,"id":"ore","type":"LOOT_POOL","contents":[{"itemId":"gem","rate":100}]}]
+                    """);
+            case "Loot/table" -> JsonParser.parseString("""
+                    [{"schemaVersion":1,"id":"field","type":"LOOT_TABLE","pools":["ore"]}]
                     """);
             case "master-data/runtime-filebase" -> {
                 var files = new JsonArray();
@@ -375,38 +386,105 @@ public final class CombatMobsTest {
     @Test
     public void tableOutageOnlyHoldsTheReferencingCandidateOfAMixedSpawner() throws Exception {
         var instance = world();
-        var placements = fieldPlacements().getAsJsonArray("placements");
+        var player = player(instance, ORIGIN);
+        var placements = fieldPlacements();
+        placements.getAsJsonArray("placements").remove(1);
         var filebase = spawnerSource("master-data/runtime-filebase").getAsJsonObject();
         var field = filebase.getAsJsonArray("files").get(0).getAsJsonObject();
         field.addProperty("content", field.get("content").getAsString()
-                .replace("[{mobId: 'boar'}]", "[{mobId: 'boar'}, {mobId: 'pig'}]"));
-        var snapshot = MobMaster.load(placements, id -> instance, path -> switch (path) {
-            case "Loot/pool" -> new JsonArray();
-            case "Loot/table" -> throw new IOException("一時的な配信停止");
+                .replace("[{mobId: 'boar'}]", "[{mobId: 'boar'}, {mobId: 'pig'}]")
+                + "spawnLimit: {maxAlivePerMob: 2, spawnPerPlayer: 4}\n");
+        var outage = new AtomicBoolean();
+        var boarMaster = spawnerSource("Mob/boar").getAsJsonObject();
+        MasterData.Source source = path -> switch (path) {
+            case "Loot/table" -> {
+                if (outage.get()) throw new IOException("一時的な配信停止");
+                yield spawnerSource(path);
+            }
             case "master-data/runtime-filebase" -> filebase;
+            case "Mob/boar" -> boarMaster;
             default -> spawnerSource(path);
-        });
-        assertTrue(snapshot.awaitingLoot());
-        assertEquals(2, snapshot.locations().size());
-        for (var placement : snapshot.locations()) {
-            assertEquals(List.of("pig"), placement.spawner().candidates().stream().map(c -> c.mob().id()).toList());
+        };
+        var now = new AtomicLong();
+        try (var mobs = new CombatMobs(id -> instance, placements, source, p -> true, p -> CombatDefense.NONE, now::get)) {
+            for (int step = 0; step < 20; step++) mobs.update();
+            var boars = fieldMobs(instance, "boar");
+            var pigs = fieldMobs(instance, "pig");
+            assertEquals(2, boars.size());
+            assertEquals(2, pigs.size());
+            boars.getLast().remove();
+            pigs.getLast().remove();
+            var boar = boars.getFirst();
+            var pig = pigs.getFirst();
+            var survivors = List.of(boar.getUuid().toString(), pig.getUuid().toString());
+            pig.retaliateAgainst(player);
+            assertTrue(pig.inCombat());
+            assertFalse(boar.inCombat());
+
+            outage.set(true);
+            mobs.preparePlacementReload(placements).run();
+            assertTrue(mobs.instanceIds().containsAll(survivors));
+            mobs.update();
+            assertEquals(1, fieldMobs(instance, "pig").size()); // 元の出現間隔の途中
+            for (int step = 0; step < 20; step++) mobs.update();
+            assertFalse(boar.isRemoved());
+            assertFalse(pig.isRemoved());
+            assertTrue(mobs.instanceIds().containsAll(survivors));
+            assertEquals(List.of(boar), fieldMobs(instance, "boar"));
+            assertEquals(2, fieldMobs(instance, "pig").size());
+            assertEquals(List.of(new ChallengeLoot.Reward("gem", 1, 100d)),
+                    boar.rollFieldLoot(0, () -> 100, new Random(1)));
+
+            outage.set(false);
+            now.set(TimeUnit.SECONDS.toNanos(30));
+            awaitPopulation(mobs, instance, 4);
+            assertFalse(boar.isRemoved());
+            assertFalse(pig.isRemoved());
+            assertTrue(mobs.instanceIds().containsAll(survivors));
+            assertEquals(2, fieldMobs(instance, "boar").size());
+
+            outage.set(true);
+            boarMaster.getAsJsonObject("drops").addProperty("exp", 10);
+            mobs.preparePlacementReload(placements).run();
+            assertTrue(boar.isRemoved());
+            assertTrue(pig.isRemoved());
+            assertTrue(mobs.instanceIds().isEmpty());
         }
+    }
+
+    private static List<CombatMob> fieldMobs(Instance instance, String id) {
+        return instance.getEntities().stream().filter(CombatMob.class::isInstance).map(CombatMob.class::cast)
+                .filter(mob -> mob.mobId().equals(id)).toList();
+    }
+
+    private static void awaitPopulation(CombatMobs mobs, Instance instance, int count) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (population(instance) < count && System.nanoTime() < deadline) {
+            mobs.update();
+            MinecraftServer.getSchedulerManager().processTick();
+            Thread.sleep(1);
+        }
+        assertEquals(count, population(instance));
     }
 
     @Test
     public void retriesPendingLootAfterThirtySecondsAndKeepsTheOtherSite() throws Exception {
         var instance = world();
         player(instance, ORIGIN);
-        var reads = new AtomicInteger();
-        MasterData.Source source = path -> switch (path) {
-            case "Loot/pool" -> {
-                if (reads.incrementAndGet() == 1) throw new IOException("一時的な配信停止");
-                yield new JsonArray();
+        for (String path : List.of("Loot/pool", "Loot/table")) {
+            for (JsonElement malformed : new JsonElement[]{new JsonObject(), JsonNull.INSTANCE, null}) {
+                checkLootRetry(instance, path, malformed);
             }
-            case "Loot/table" -> JsonParser.parseString("""
-                    [{"schemaVersion":1,"id":"field","type":"LOOT_TABLE","pools":[]}]
-                    """);
-            default -> spawnerSource(path);
+        }
+    }
+
+    private static void checkLootRetry(Instance instance, String invalidPath, JsonElement malformed) throws Exception {
+        var reads = new AtomicInteger();
+        assertThrows(IOException.class, () -> MobMaster.lowestLevel("boar",
+                path -> path.equals(invalidPath) ? malformed : spawnerSource(path)));
+        MasterData.Source source = path -> {
+            if (path.equals(invalidPath) && reads.incrementAndGet() == 1) return malformed;
+            return spawnerSource(path);
         };
         var now = new AtomicLong();
         try (var mobs = new CombatMobs(id -> instance, fieldPlacements(), source, p -> true, p -> CombatDefense.NONE, now::get)) {
@@ -414,21 +492,13 @@ public final class CombatMobsTest {
             for (int step = 0; step < 10; step++) mobs.update();
             assertEquals(1, reads.get());
             assertEquals(1, population(instance));
-            var pig = instance.getEntities().stream().filter(CombatMob.class::isInstance).map(CombatMob.class::cast)
-                    .findFirst().orElseThrow();
-            assertEquals("pig", pig.mobId());
+            var pig = fieldMobs(instance, "pig").getFirst();
             now.incrementAndGet();
-            mobs.update();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (population(instance) < 2 && System.nanoTime() < deadline) {
-                MinecraftServer.getSchedulerManager().processTick();
-                mobs.update();
-                Thread.sleep(1);
-            }
-            assertEquals(2, population(instance));
+            awaitPopulation(mobs, instance, 2);
             assertEquals(2, reads.get());
             assertFalse(pig.isRemoved());
-            assertTrue(instance.getEntities().stream().anyMatch(entity -> entity instanceof CombatMob m && m.mobId().equals("boar")));
+            assertEquals(List.of(new ChallengeLoot.Reward("gem", 1, 100d)),
+                    fieldMobs(instance, "boar").getFirst().rollFieldLoot(0, () -> 100, new Random(1)));
         }
     }
 
@@ -761,7 +831,7 @@ public final class CombatMobsTest {
                 new MobMaster.Behavior(8, 10, 12, true, 100d),
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 10d, 100d, 100d, 3d, 2d, 20));
         return new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(),
-                new MobMaster.FieldDrops(List.of(), null, 0, 0));
+                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
     }
 
     @Test

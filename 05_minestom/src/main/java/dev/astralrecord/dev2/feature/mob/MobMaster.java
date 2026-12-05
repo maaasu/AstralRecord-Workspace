@@ -49,6 +49,11 @@ final class MobMaster {
         Placement(String id, Instance instance, Pos origin, Spawner spawner) {
             this(id, instance, origin, id, spawner);
         }
+
+        boolean canRetainMobs(Placement next) {
+            return id.equals(next.id) && instance == next.instance && origin.equals(next.origin)
+                    && template.equals(next.template) && spawner.canRetainMobs(next.spawner);
+        }
     }
 
     record Summary(String id, String name, boolean spawnable) {
@@ -69,6 +74,20 @@ final class MobMaster {
             TimeOfDay now = Math.floorMod(time, DAY_LENGTH) < NIGHT_START ? TimeOfDay.DAY : TimeOfDay.NIGHT;
             return candidates.stream().filter(entry -> !overworld || entry.time == TimeOfDay.ANY || entry.time == now).toList();
         }
+
+        boolean canRetainMobs(Spawner next) {
+            if (Double.compare(radius, next.radius) != 0 || !ground.equals(next.ground) || !times.equals(next.times)
+                    || interval != next.interval || Double.compare(chance, next.chance) != 0 || limit != next.limit
+                    || nearbyLimit != next.nearbyLimit || typeLimit != next.typeLimit || perPlayer != next.perPlayer
+                    || candidates.size() != next.candidates.size()) return false;
+            for (int i = 0; i < candidates.size(); i++) {
+                var before = candidates.get(i);
+                var after = next.candidates.get(i);
+                if (before.weight != after.weight || before.time != after.time
+                        || !before.field.canRetainMobs(after.field)) return false;
+            }
+            return true;
+        }
     }
 
     enum TimeOfDay { ANY, DAY, NIGHT }
@@ -84,14 +103,15 @@ final class MobMaster {
         Definition mob() { return field.mob(); }
     }
 
-    record FieldDefinition(Definition mob, String category, long experience, JsonObject drops, FieldDrops loot) {
-        // drops は参照用の元 JSON。配置の比較には実際に抽選・付与する値を使う。
-        @Override public boolean equals(Object other) {
-            return other instanceof FieldDefinition field && mob.equals(field.mob) && category.equals(field.category)
-                    && experience == field.experience && loot.equals(field.loot);
+    record FieldDefinition(Definition mob, String category, long experience, JsonObject drops, FieldDrops loot,
+                           String tableId, boolean awaitingLoot) {
+        boolean canRetainMobs(FieldDefinition next) {
+            if (!mob.equals(next.mob) || !category.equals(next.category) || experience != next.experience) return false;
+            if (!awaitingLoot && !next.awaitingLoot) return loot.equals(next.loot);
+            // 取得待ちの間は表の内容を比較できない。参照先と、表以外の解決済み報酬を照合する。
+            return Objects.equals(tableId, next.tableId) && loot.items.equals(next.loot.items)
+                    && loot.goldMin == next.loot.goldMin && loot.goldMax == next.loot.goldMax;
         }
-
-        @Override public int hashCode() { return Objects.hash(mob, category, experience, loot); }
     }
 
     record FieldDrops(List<ChallengeLoot.Entry> items, ChallengeLoot.Table table, long goldMin, long goldMax) {}
@@ -204,7 +224,7 @@ final class MobMaster {
         Map<Target, FieldDefinition> fields = new HashMap<>();
         for (var entry : targets.entrySet()) {
             var profile = entry.getValue();
-            if (!awaitingLoot || profile.tableId() == null) fields.put(entry.getKey(), profile.resolve(loot));
+            fields.put(entry.getKey(), profile.resolve(loot));
         }
         Map<String, Spawner> spawners = new HashMap<>();
         List<Placement> result = new ArrayList<>();
@@ -317,7 +337,6 @@ final class MobMaster {
         for (JsonElement entry : array(row, "spawnMobs")) {
             JsonObject value = entry.getAsJsonObject();
             FieldDefinition field = fields.get(target(value));
-            if (field == null) continue;
             candidates.add(new Candidate(field, Math.max(1, (int) number(value, "weight", 1)),
                     TimeOfDay.valueOf(text(value, "timeOfDay", "ANY").toUpperCase(Locale.ROOT))));
         }
@@ -388,8 +407,9 @@ final class MobMaster {
 
         FieldDefinition resolve(ChallengeLoot loot) {
             String owner = mob.id() + " Lv." + mob.level();
-            var table = tableId == null ? null : loot.fieldTable(tableId);
-            if (tableId != null && table == null) {
+            boolean awaitingLoot = tableId != null && loot == null;
+            var table = tableId == null || awaitingLoot ? null : loot.fieldTable(tableId);
+            if (tableId != null && !awaitingLoot && table == null) {
                 LOG.log(System.Logger.Level.WARNING, "Mob {0} のルートテーブルが未定義です　{1}", owner, tableId);
             }
             long experience = 0, min = 0, max = 0;
@@ -412,7 +432,7 @@ final class MobMaster {
                 }
             }
             return new FieldDefinition(mob, category, experience, drops,
-                    new FieldDrops(ChallengeLoot.fieldItems(drops, owner), table, min, max));
+                    new FieldDrops(ChallengeLoot.fieldItems(drops, owner), table, min, max), tableId, awaitingLoot);
         }
     }
 

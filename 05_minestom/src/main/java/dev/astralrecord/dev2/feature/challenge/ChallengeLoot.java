@@ -48,7 +48,11 @@ public final class ChallengeLoot {
     }
 
     public static ChallengeLoot loadFieldTables(MasterData.Source source) throws IOException {
-        return load(source, true);
+        return load(path -> {
+            JsonElement rows = source.get(path);
+            if (rows == null || !rows.isJsonArray()) throw new IOException(path + " の応答には配列が必要です");
+            return rows;
+        }, true);
     }
 
     private static ChallengeLoot load(MasterData.Source source, boolean field) throws IOException {
@@ -88,10 +92,6 @@ public final class ChallengeLoot {
 
     // 通常フィールドでは不正な行を除外する。挑戦では最初の解析エラーを呼び出し元へ返す。
     private static void readRows(JsonElement rows, String context, boolean field, Consumer<JsonElement> parse) {
-        if (field && (rows == null || !rows.isJsonArray())) {
-            LOG.log(System.Logger.Level.WARNING, "{0} の一覧が不正です", context);
-            return;
-        }
         for (JsonElement row : rows.getAsJsonArray()) {
             try {
                 parse.accept(row);
