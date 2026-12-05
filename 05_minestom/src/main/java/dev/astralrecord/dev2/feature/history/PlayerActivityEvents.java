@@ -4,6 +4,9 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.BossClearEvent;
+import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.BossParticipant;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.DungeonClearEvent;
 import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.DungeonParticipant;
 import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.TradeItem;
@@ -26,6 +29,10 @@ import java.util.function.Function;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.tag.Tag;
 
 /** ゲーム内の確定値を取得し、運営用履歴の失敗をゲーム側の処理から分離する。 */
@@ -35,6 +42,7 @@ public final class PlayerActivityEvents {
     private static final double MAX_MOVEMENT_SEGMENT_METERS = 32d;
     private final Function<Player, CharacterState> character;
     private final ConcurrentHashMap<UUID, DungeonStart> dungeons = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, BossFight> bosses = new ConcurrentHashMap<>();
     private volatile PlayerActivityHistoryService history;
 
     private record DungeonStart(Instant at, Instance instance, Map<UUID, DungeonMovement> participants) {}
@@ -54,23 +62,53 @@ public final class PlayerActivityEvents {
         }
     }
 
+    private static final class BossFight {
+        final LinkedHashMap<UUID, Contribution> participants = new LinkedHashMap<>();
+        Instant started;
+    }
+
+    private static final class Contribution {
+        final ActivityPlayerSnapshot player;
+        double damage;
+        int deaths;
+        PendingHit last;
+
+        Contribution(ActivityPlayerSnapshot player) { this.player = player; }
+
+        void settle() {
+            if (last != null && !last.event.isCancelled()) {
+                // Minestom は全リスナー終了後に float の表示 HP から確定量を引く。
+                float after = Math.max(0, last.before - last.event.getDamage().getAmount());
+                double lost = last.actualBefore - (float) (after * last.scale);
+                if (lost > 0 && Double.isFinite(lost)) damage += lost;
+            }
+            last = null;
+        }
+    }
+
+    private record PendingHit(EntityDamageEvent event, float before, float actualBefore, double scale) {}
+
     public PlayerActivityEvents(Function<Player, CharacterState> character) {
         this.character = character;
     }
 
     public void start(AstralApi api) {
         try {
-            var service = new PlayerActivityHistoryService(api);
-            service.start();
-            history = service;
+            start(new PlayerActivityHistoryService(api));
         } catch (RuntimeException failure) {
             warn(failure);
         }
     }
 
+    void start(PlayerActivityHistoryService service) {
+        service.start();
+        history = service;
+    }
+
     public void stop() {
         var service = history;
         history = null;
+        bosses.clear();
         dungeons.clear();
         if (service != null) {
             try {
@@ -121,6 +159,16 @@ public final class PlayerActivityEvents {
 
     public void admitted(UUID id, ChallengeType type, List<Player> players) {
         record(service -> {
+            if (type == ChallengeType.BOSS) {
+                var fight = new BossFight();
+                for (Player member : players) {
+                    var player = snapshot(member);
+                    if (player == null) return;
+                    fight.participants.put(player.userUuid(), new Contribution(player));
+                }
+                if (!fight.participants.isEmpty()) bosses.putIfAbsent(id, fight);
+                return;
+            }
             if (type != ChallengeType.DUNGEON) return;
             admitted(id, players.stream().map(this::snapshot).filter(Objects::nonNull).toList());
         });
@@ -133,6 +181,10 @@ public final class PlayerActivityEvents {
     }
 
     public void started(Run run) {
+        record(service -> bosses.computeIfPresent(run.id(), (id, fight) -> {
+            if (fight.started == null) fight.started = Instant.now();
+            return fight;
+        }));
         record(service -> started(run.id(), run.instance()));
     }
 
@@ -168,6 +220,20 @@ public final class PlayerActivityEvents {
 
     public void cleared(Run run) {
         record(service -> {
+            if (run.definition().type() == ChallengeType.BOSS) {
+                var fight = bosses.remove(run.id());
+                if (fight == null || fight.started == null) return;
+                var participants = new ArrayList<BossParticipant>();
+                for (var participant : fight.participants.values()) {
+                    participant.settle();
+                    participants.add(new BossParticipant(participant.player, participant.damage, participant.deaths));
+                }
+                String name = PlainTextComponentSerializer.plainText().serialize(
+                        LegacyComponentSerializer.legacyAmpersand().deserialize(run.definition().name().replace('§', '&')));
+                service.recordBossClear(new BossClearEvent(run.id(), run.definition().id(), name,
+                        fight.started, Instant.now(), participants));
+                return;
+            }
             var event = cleared(run.id(), run.definition().id(), run.definition().name());
             if (event != null) service.recordDungeonClear(event);
         });
@@ -181,7 +247,33 @@ public final class PlayerActivityEvents {
     }
 
     public void closed(UUID id) {
+        bosses.remove(id);
         dungeons.remove(id);
+    }
+
+    /** 各参加者の最後の一撃だけを保留し、後続リスナーの取消・補正も反映する。 */
+    public void bossDamage(Run run, CombatMob mob, EntityDamageEvent event) {
+        record(service -> {
+            if (event.isCancelled() || !(event.getDamage().getAttacker() instanceof Player player)
+                    || player.getInstance() != run.instance() || mob.getInstance() != run.instance()) return;
+            bosses.computeIfPresent(run.id(), (id, fight) -> {
+                var participant = fight.participants.get(player.getUuid());
+                if (participant != null && fight.started != null) {
+                    participant.settle();
+                    participant.last = new PendingHit(event, mob.getHealth(), mob.currentHealth(),
+                            mob.maximumHealth() / mob.getAttributeValue(Attribute.MAX_HEALTH));
+                }
+                return fight;
+            });
+        });
+    }
+
+    public void bossDeath(Run run, Player player) {
+        record(service -> bosses.computeIfPresent(run.id(), (id, fight) -> {
+            var participant = fight.participants.get(player.getUuid());
+            if (participant != null && fight.started != null) participant.deaths++;
+            return fight;
+        }));
     }
 
     public static void mobHit(Player victim, String mobId, String mobName, double damage, boolean lethal) {
