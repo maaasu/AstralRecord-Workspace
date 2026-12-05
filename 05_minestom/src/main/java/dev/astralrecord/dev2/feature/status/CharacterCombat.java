@@ -157,6 +157,16 @@ public final class CharacterCombat {
         public UUID instanceId() { return instanceId; }
         public NormalAttack attack() { return attack; }
 
+        /** 通常攻撃に固有の補正と、装備・敏捷性を反映した攻撃速度を表示する。 */
+        public Map<String, Double> normalAttackValues() {
+            var result = new HashMap<String, Double>();
+            stats.forEach((stat, range) -> {
+                if (stat.startsWith("NORMAL_ATTACK_") || "ATTACK_SPEED".equals(stat))
+                    result.put(stat, range.average());
+            });
+            return Map.copyOf(result);
+        }
+
         public double attackSpeed(DoubleSupplier random) { return roll("ATTACK_SPEED", random); }
         public double cooldownReduction(DoubleSupplier random) { return roll("COOLDOWN_REDUCTION", random); }
         public double degradationDelay() { return stats.get("NORMAL_ATTACK_DEGRADATION_DELAY").average(); }

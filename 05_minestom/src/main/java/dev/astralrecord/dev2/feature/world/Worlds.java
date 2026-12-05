@@ -54,7 +54,8 @@ public final class Worlds {
     private record Area(InstanceContainer instance, Pos spawn) {}
 
     private record WorldLayout(Map<String, Area> areas, Map<String, String> aliases,
-                               Map<String, String> types, Map<String, String> paperNames) {
+                               Map<String, String> types, Map<String, String> paperNames,
+                               Map<String, String> displayNames) {
         String resolve(String reference) {
             if (reference == null) return null;
             String normalized = normalize(reference).toLowerCase(Locale.ROOT);
@@ -145,6 +146,7 @@ public final class Worlds {
         Map<String, String> loadedAliases = new HashMap<>();
         Map<String, String> loadedTypes = new HashMap<>();
         Map<String, String> loadedPaperNames = new HashMap<>();
+        Map<String, String> loadedDisplayNames = new HashMap<>();
         for (JsonElement entry : definitions) {
             JsonObject world = entry.getAsJsonObject();
             String id = world.get("id").getAsString();
@@ -160,9 +162,12 @@ public final class Worlds {
                 loadedPaperNames.put(mounted, paperName);
             }
             loadedTypes.put(mounted, world.get("worldType").getAsString());
+            JsonElement name = world.get("displayName");
+            if (name != null && name.isJsonPrimitive() && !name.getAsString().isBlank())
+                loadedDisplayNames.put(mounted, name.getAsString());
         }
         return new WorldLayout(Map.copyOf(loaded), Map.copyOf(loadedAliases),
-                Map.copyOf(loadedTypes), Map.copyOf(loadedPaperNames));
+                Map.copyOf(loadedTypes), Map.copyOf(loadedPaperNames), Map.copyOf(loadedDisplayNames));
     }
 
     private static Area loadArea(Path folder, String id, Pos spawn) throws IOException {
@@ -209,7 +214,8 @@ public final class Worlds {
                 var current = layout;
                 var updated = new HashMap<>(current.areas());
                 updated.put(id.toLowerCase(Locale.ROOT), prepared);
-                layout = new WorldLayout(Map.copyOf(updated), current.aliases(), current.types(), current.paperNames());
+                layout = new WorldLayout(Map.copyOf(updated), current.aliases(), current.types(), current.paperNames(),
+                        current.displayNames());
             }
         }
     }
@@ -271,6 +277,12 @@ public final class Worlds {
 
     public String worldName(String worldId) {
         return paperWorldName(worldId);
+    }
+
+    public String displayName(String worldId) {
+        WorldLayout current = layout;
+        String mounted = current.resolve(worldId);
+        return mounted == null ? null : current.displayNames().get(mounted);
     }
 
     public boolean isFixedPlacementWorld(String id) {

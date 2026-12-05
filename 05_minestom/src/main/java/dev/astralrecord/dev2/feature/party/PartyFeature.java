@@ -39,16 +39,41 @@ public final class PartyFeature {
     private final MessageCatalog messages;
     private final Function<Player, String> language;
     private final Predicate<Player> ready;
+    private final Predicate<Player> javaGuiPack;
+    private final Function<Player, MemberDetails> memberDetails;
     private final PartyRoster roster = new PartyRoster();
     private final PartyMenus menus = new PartyMenus(this, roster);
     private final Map<UUID, Player> listRequests = new ConcurrentHashMap<>();
 
     public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
                         Predicate<Player> administrator) {
+        this(api, language, ready, administrator, player -> false, player -> null);
+    }
+
+    public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
+                        Predicate<Player> administrator, Predicate<Player> javaGuiPack,
+                        Function<Player, MemberDetails> memberDetails) {
         this.administrator = administrator;
         this.messages = api.messages();
         this.language = language;
         this.ready = ready;
+        this.javaGuiPack = javaGuiPack;
+        this.memberDetails = memberDetails;
+    }
+
+    public record MemberDetails(Component className, int classLevel, int playerLevel) {}
+
+    boolean javaGuiPack(Player player) {
+        return javaGuiPack.test(player);
+    }
+
+    Component boardMember(Player viewer, UUID member) {
+        Player player = online(member);
+        MemberDetails details = player == null ? null : memberDetails.apply(player);
+        return details == null
+                ? text(viewer, "party_board_member_unavailable", member)
+                : text(viewer, "party_board_member_details", member, details.className(), details.classLevel(),
+                        details.playerLevel());
     }
 
     public Command command() {
@@ -67,7 +92,7 @@ public final class PartyFeature {
         simple(command, "list", this::showList);
         simple(command, "chat", player -> result(player, roster.toggleChat(player.getUuid())));
         simple(command, "board", player -> openBoard(player, () -> open(player)));
-        simple(command, "recruit", player -> menus.openSettings(player, player::closeInventory));
+        simple(command, "recruit", player -> menus.openSettings(player, null));
         target(command, "invite", this::inviteCandidates,
                 (player, target) -> roster.invite(player.getUuid(), target.getUuid()));
         target(command, "accept", this::inviteLeaders,
@@ -145,7 +170,7 @@ public final class PartyFeature {
     }
 
     public void open(Player player) {
-        open(player, player::closeInventory);
+        open(player, null);
     }
 
     public void open(Player player, Runnable back) {

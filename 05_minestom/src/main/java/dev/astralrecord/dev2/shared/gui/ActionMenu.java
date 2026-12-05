@@ -1,14 +1,19 @@
 package dev.astralrecord.dev2.shared.gui;
 
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.Inventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.item.component.TooltipDisplay;
 
 /** プレイヤーごとに開く読み取り専用メニュー。表示用アイテムの移動を禁止する。 */
 public final class ActionMenu extends Inventory {
@@ -21,7 +26,7 @@ public final class ActionMenu extends Inventory {
     }
 
     public void button(int slot, ItemStack item, Runnable action) {
-        setItemStack(slot, item);
+        setItemStack(slot, control(item));
         buttons.put(slot, action);
     }
 
@@ -30,8 +35,29 @@ public final class ActionMenu extends Inventory {
     }
 
     public void buttonClick(int slot, ItemStack item, Consumer<Click> action) {
-        setItemStack(slot, item);
+        setItemStack(slot, control(item));
         clickButtons.put(slot, action);
+    }
+
+    /** 操作アイコンに画面の名前と説明だけを表示する。 */
+    public static ItemStack control(ItemStack item) {
+        if (item.isAir() || !TooltipDisplay.EMPTY.equals(item.get(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.EMPTY)))
+            return item;
+        var name = item.get(DataComponents.CUSTOM_NAME);
+        if (name == null) return item;
+        var icon = item.builder().set(DataComponents.CUSTOM_NAME, noItalic(name));
+        var lore = item.get(DataComponents.LORE);
+        if (lore != null) icon.set(DataComponents.LORE, lore.stream().map(ActionMenu::noItalic).toList());
+        String model = item.material().key().asString();
+        if (model.endsWith("_smithing_template") || model.endsWith("_banner_pattern")) {
+            icon.material(Material.PAPER);
+            icon.set(DataComponents.ITEM_MODEL, item.get(DataComponents.ITEM_MODEL, model));
+        }
+        return ItemAppearance.hideVanillaTooltip(icon.build());
+    }
+
+    private static Component noItalic(Component text) {
+        return text.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 
     /** 同じ型・タイトルを表示したまま、クリック処理と変化した表示枠を更新する。 */

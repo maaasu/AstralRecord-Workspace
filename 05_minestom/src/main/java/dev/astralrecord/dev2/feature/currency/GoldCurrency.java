@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.currency;
 
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Container;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
@@ -57,6 +58,13 @@ public final class GoldCurrency {
         return id == null ? null : DENOMINATIONS.get(id.toLowerCase(Locale.ROOT));
     }
 
+    static String canonicalId(String id) {
+        String normalized = id.toLowerCase(Locale.ROOT);
+        Denomination gold = denomination(normalized);
+        if (gold != null) return gold.itemId();
+        return normalized.equals("astrald") ? "99a00008" : normalized;
+    }
+
     public static List<Entry> rows(View view) {
         var holder = view.container("CURRENCY");
         return holder == null || !holder.enabled() ? List.of() : holder.rows();
@@ -103,6 +111,63 @@ public final class GoldCurrency {
             if (cost != 0) throw new IOException("ゴールドが不足しています");
         }
         return view.withContainers(Map.of("CURRENCY", holder.withRows(rows)));
+    }
+
+    /** 既存の所持行から通貨欄へ移し、取り出した数量と預けた数量を一緒に確定する。 */
+    public static View deposit(View view, UUID sourceId, long amount, boolean all, UUID operation) throws IOException {
+        Entry source = view.row(sourceId);
+        if (!depositable(source)
+                || !all && (amount <= 0 || amount > source.quantity())) {
+            throw new IOException("対象の通貨または数量が変わりました");
+        }
+        String id = canonicalId(source.itemId());
+        var debits = new HashMap<UUID, Long>();
+        if (all) {
+            for (Entry row : view.entries()) {
+                if (depositable(row) && sameCurrency(row, id)) debits.put(row.id(), row.quantity());
+            }
+        } else {
+            debits.put(sourceId, amount);
+        }
+        View reduced = InventoryStore.discard(view, debits);
+        Container currency = holder(view);
+        var rows = new ArrayList<>(currency.rows());
+        long total = 0;
+        try {
+            for (long debit : debits.values()) total = Math.addExact(total, debit);
+            var denomination = denomination(id);
+            if (denomination != null) Math.addExact(balance(view), Math.multiplyExact(total, denomination.value()));
+            for (Entry row : rows) {
+                if (sameCurrency(row, id)) total = Math.addExact(total, row.quantity());
+            }
+        } catch (ArithmeticException overflow) {
+            throw new IOException("通貨の残高が上限を超えます", overflow);
+        }
+        var existing = rows.stream().filter(row -> sameCurrency(row, id) && id.equalsIgnoreCase(row.itemId()))
+                .findFirst().orElse(null);
+        rows.removeIf(row -> sameCurrency(row, id));
+        if (existing == null) {
+            UUID rowId = UUID.nameUUIDFromBytes((operation + "/currency/" + id).getBytes(StandardCharsets.UTF_8));
+            rows.add(new Entry(rowId, "CURRENCY", null, id, "currency", null, null, total, null, null));
+        } else {
+            rows.add(existing.withQuantity(total));
+        }
+        return reduced.withContainers(Map.of("CURRENCY", currency.withRows(rows)));
+    }
+
+    private static boolean sameCurrency(Entry row, String canonical) {
+        return plainCurrency(row) && canonical.equals(canonicalId(row.itemId()));
+    }
+
+    private static boolean plainCurrency(Entry row) {
+        return row != null && row.itemId() != null && !row.itemId().isBlank() && row.quantity() > 0
+                && row.instanceId() == null && (row.instanceType() == null || row.instanceType().isBlank())
+                && (row.metadata() == null || row.metadata().isBlank()) && "currency".equalsIgnoreCase(row.category());
+    }
+
+    private static boolean depositable(Entry row) {
+        return plainCurrency(row) && row.slot() != null && row.slot() > 0
+                && ("BAG".equals(row.container()) || "HOTBAR".equals(row.container()) && row.slot() <= 9);
     }
 
     public static View exchange(View view, Denomination source, boolean up, boolean all, UUID operation)

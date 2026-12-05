@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.item.ItemAdminMenu;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -106,6 +107,30 @@ public final class StorageIntegrationTest {
         if (player != null) player.remove();
         if (npc != null) npc.remove();
         if (instance != null) MinecraftServer.getInstanceManager().unregisterInstance(instance);
+    }
+
+    @Test
+    public void bagArrowsWorkInItemAdminAndDoNotAlsoSelectUpperSlots() throws Exception {
+        for (int slot = 2; slot <= 25; slot++) {
+            fixture.addItem(Kind.BAG, slot, StorageTransportFixture.ORE, slot == 9 ? 7 : 1);
+        }
+        inventory.menus.refreshInventory(player);
+        awaitSave();
+        ItemAdminMenu.open(player, api.messages(), "ja", List.of(), (item, amount) -> fail("配布は実行されません"));
+        var menu = player.getOpenInventory();
+        assertNotNull(menu);
+        assertEquals(3, player.getInventory().getItemStack(9).amount());
+
+        click(player.getInventory(), 35);
+        assertSame(menu, player.getOpenInventory());
+        assertEquals(7, player.getInventory().getItemStack(9).amount());
+        var up = new InventoryPreClickEvent(player.getInventory(), player, new Click.LeftShift(17));
+        EventDispatcher.call(up);
+        assertTrue(up.isCancelled());
+        assertEquals(3, player.getInventory().getItemStack(9).amount());
+        click(menu, 35);
+        assertSame(menu, player.getOpenInventory());
+        assertEquals(3, player.getInventory().getItemStack(9).amount());
     }
 
     @Test

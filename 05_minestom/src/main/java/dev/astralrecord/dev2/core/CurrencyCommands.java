@@ -2,18 +2,34 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.feature.currency.CurrencyMenus;
 import dev.astralrecord.dev2.feature.currency.GoldCurrency;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.util.List;
+import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.inventory.click.Click;
+import net.minestom.server.tag.Tag;
 
 final class CurrencyCommands {
+    private record Page(View view, Runnable refresh) {}
+
+    private static final Tag<Page> PAGE = Tag.Transient("astralrecord.currency_menu");
     private final EconomySettlement economy;
     private final CurrencyMenus menus;
     private final AstralApi api;
+    private final PlayerSessions sessions;
+    private final InventoryMenus inventories;
 
-    CurrencyCommands(AstralApi api, EconomySettlement economy) {
+    CurrencyCommands(AstralApi api, EconomySettlement economy, PlayerSessions sessions, InventoryMenus inventories) {
         this.api = api;
         this.economy = economy;
+        this.sessions = sessions;
+        this.inventories = inventories;
         menus = new CurrencyMenus(api.messages());
     }
 
@@ -22,17 +38,70 @@ final class CurrencyCommands {
     }
 
     void open(Player player) {
-        list(player, 0);
+        open(player, null);
     }
 
-    private void list(Player player, int page) {
+    void open(Player player, Runnable back) {
+        list(player, 0, back);
+    }
+
+    List<Component> summary(InventoryMenus.Data data) {
+        return menus.summary(data.language(), data.view(), data.masters());
+    }
+
+    private void list(Player player, int page, Runnable back) {
         var previous = BedrockInventoryBridge.page(player.getOpenInventory());
         economy.read(player, view -> {
             if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) return;
+            var session = sessions.get(player);
             var menu = menus.list(economy.language(player), view, economy.definitions(player), page,
-                    target -> list(player, target), () -> exchange(player), player::closeInventory);
+                    session != null && session.guiPackReady, BedrockInventoryBridge.isBedrock(player), back != null,
+                    target -> list(player, target, back), () -> exchange(player),
+                    back == null ? player::closeInventory : back);
+            menu.setTag(PAGE, new Page(view, () -> list(player, page, back)));
             BedrockInventoryBridge.open(player, menu);
         }, error -> message(player, "inventory_retry"));
+    }
+
+    boolean click(InventoryPreClickEvent event) {
+        Player player = event.getPlayer();
+        if (event.isCancelled() || event.getInventory() != player.getInventory()) return false;
+        var currentPage = BedrockInventoryBridge.page(player.getOpenInventory());
+        if (currentPage == null) {
+            var click = event.getClick();
+            if (TrashActions.amount(click, 1, 1) == 0 || sessions.gameplay(player) == null
+                    || !player.getInventory().getCursorItem().isAir()
+                    || !isCurrency(inventories.storageSource(player, event.getSlot()))) return false;
+            event.setCancelled(true);
+            open(player, () -> inventories.openMain(player));
+            return true;
+        }
+        if (!(currentPage instanceof ActionMenu menu)) return false;
+        Page page = menu.getTag(PAGE);
+        if (page == null) return false;
+        event.setCancelled(true);
+        if (!player.getInventory().getCursorItem().isAir()) return true;
+        var entry = inventories.storageSource(player, event.getSlot());
+        if (!isCurrency(entry)) return true;
+        var shown = player.getInventory().getItemStack(event.getSlot());
+        long amount = TrashActions.amount(event.getClick(), shown.amount(), shown.maxStackSize());
+        if (amount == 0) return true;
+        boolean all = event.getClick() instanceof Click.RightShift;
+        economy.local(player, page.view(), (current, operation) -> GoldCurrency.deposit(current, entry.id(), amount, all, operation),
+                () -> refresh(player, menu, page),
+                error -> {
+                    message(player, "currency_deposit_denied");
+                    refresh(player, menu, page);
+                });
+        return true;
+    }
+
+    private static boolean isCurrency(Entry entry) {
+        return entry != null && "currency".equalsIgnoreCase(entry.category()) && entry.instanceId() == null;
+    }
+
+    private void refresh(Player player, ActionMenu menu, Page page) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu) page.refresh().run();
     }
 
     void exchange(Player player) {

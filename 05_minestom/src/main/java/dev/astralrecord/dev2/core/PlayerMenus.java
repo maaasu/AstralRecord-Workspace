@@ -1,18 +1,27 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.pet.PetFeature;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
+import dev.astralrecord.dev2.feature.status.gui.PlayerInfoMenus;
+import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -24,9 +33,12 @@ final class PlayerMenus {
     private final PlayerSessions sessions;
     private final QuestMenus questMenus;
     private final MailActions mail;
+    private PlayerInfoMenus playerInfo;
+    private MasterData masters;
+    private Worlds worlds;
     private Consumer<Player> skills = player -> {};
     private Consumer<Player> trashMenu;
-    private Consumer<Player> currencyMenu;
+    private BiConsumer<Player, Runnable> currencyMenu;
     private BiConsumer<Player, String> orbMenu;
     private InventoryMenus inventories;
     private PartyFeature party;
@@ -40,13 +52,19 @@ final class PlayerMenus {
         this.mail = mail;
     }
 
-    void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs, Consumer<Player> currency) {
+    void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs, BiConsumer<Player, Runnable> currency) {
         trashMenu = trash;
         orbMenu = orbs;
         currencyMenu = currency;
     }
 
     void skillMenu(Consumer<Player> skills) { this.skills = skills; }
+
+    void playerInfo(MasterData masters, Worlds worlds, Function<Player, CombatDefense> defense) {
+        this.masters = masters;
+        this.worlds = worlds;
+        playerInfo = new PlayerInfoMenus(api.messages(), defense);
+    }
 
     void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
         this.inventories = inventories;
@@ -67,20 +85,14 @@ final class PlayerMenus {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         switch (target) {
-            case "status" -> {
-                var character = session.character;
-                if (session.joining || character == null) {
-                    player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
-                    return;
-                }
-                player.closeInventory();
-                character.describe(api.messages(), session.language)
-                        .forEach(line -> player.sendMessage(Component.text(line)));
-            }
+            case "status" -> showPlayerInfo(player, player, Material.PLAYER_HEAD, () -> inventories.openMain(player));
+            case "status_equipment" -> showPlayerInfo(player, player, Material.NETHERITE_CHESTPLATE,
+                    () -> inventories.openEquipment(player));
+            case "players" -> showPlayers(player, 0);
             case "main" -> inventories.openMain(player);
             case "equipment" -> inventories.openEquipment(player);
             case "guide" -> guide.open(player);
-            case "party" -> party.openBoard(player, () -> inventories.openMain(player));
+            case "party" -> party.open(player, () -> inventories.openMain(player));
             case "pet" -> pets.openPet(player);
             case "pet_unequip" -> pets.unequipFromSlot(player);
             case "skill_bind" -> {
@@ -89,12 +101,12 @@ final class PlayerMenus {
                     manager.execute(player, "skill");
                 } else api.messages().sendSystem(player, session.language, "guide_action_unavailable");
             }
-            case "settings" -> showLanguageMenu(player);
-            case "quest" -> questMenus.openList(player);
-            case "mail" -> mail.open(player);
+            case "settings" -> showLanguageMenu(player, () -> inventories.openMain(player));
+            case "quest" -> questMenus.openList(player, () -> inventories.openMain(player));
+            case "mail" -> mail.open(player, () -> inventories.openMain(player));
             case "skill" -> skills.accept(player);
             case "trash" -> trashMenu.accept(player);
-            case "currency" -> currencyMenu.accept(player);
+            case "currency" -> currencyMenu.accept(player, () -> inventories.openMain(player));
             case "orb_list" -> orbMenu.accept(player, null);
             default -> {
                 if (target.startsWith("orb:")) {
@@ -106,6 +118,50 @@ final class PlayerMenus {
         }
     }
 
+    void showPlayerInfo(Player viewer, Player target, Material backIcon, Runnable back) {
+        Session session = sessions.get(viewer);
+        if (session == null || session.transferring || session.reloading) return;
+        if (session.joining || session.character == null) {
+            viewer.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            return;
+        }
+        if (target != viewer) {
+            var entry = onlinePlayer(target);
+            if (entry != null) playerInfo.openPublic(viewer, entry, session.language, session.guiPackReady, backIcon, back);
+            return;
+        }
+        var character = session.character;
+        var view = session.inventory.view();
+        Long gold = view != null && view.accountId().equals(character.accountId()) ? GoldCurrency.balance(view) : null;
+        String world = worlds.worldId(viewer.getInstance());
+        var definitions = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
+        playerInfo.open(viewer, character, definitions, session.language, gold,
+                worlds.displayName(world), session.guiPackReady, backIcon, back,
+                () -> inventories.openEquipment(viewer));
+    }
+
+    private void showPlayers(Player viewer, int page) {
+        Session session = sessions.get(viewer);
+        if (session == null || session.joining || session.reloading || session.transferring || session.character == null)
+            return;
+        var connections = MinecraftServer.getConnectionManager();
+        playerInfo.openList(viewer,
+                () -> connections.getOnlinePlayers().stream().map(this::onlinePlayer).filter(Objects::nonNull).toList(),
+                session.language, session.guiPackReady, page, () -> inventories.openMain(viewer), (target, current) -> {
+                    var player = connections.getOnlinePlayerByUuid(target);
+                    if (onlinePlayer(player) == null) showPlayers(viewer, current);
+                    else showPlayerInfo(viewer, player, Material.NAME_TAG, () -> showPlayers(viewer, current));
+                });
+    }
+
+    private PlayerInfoMenus.OnlinePlayer onlinePlayer(Player player) {
+        if (player == null || !player.isOnline()) return null;
+        Session session = sessions.get(player);
+        if (session == null || session.joining || session.reloading || session.transferring || session.character == null)
+            return null;
+        return new PlayerInfoMenus.OnlinePlayer(player, session.character);
+    }
+
     /** 利用可能なコマンド構文を実行者の表示言語で案内する。 */
     void sendUsage(Player player, String usage) {
         Session session = sessions.get(player);
@@ -115,6 +171,10 @@ final class PlayerMenus {
     }
 
     void showLanguageMenu(Player player) {
+        showLanguageMenu(player, null);
+    }
+
+    private void showLanguageMenu(Player player, Runnable back) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         ActionMenu menu =
@@ -138,17 +198,30 @@ final class PlayerMenus {
             menu.button(
                     option.equals("ja") ? 2 : 6,
                     item,
-                    () -> {
-                        player.closeInventory();
-                        changeLanguage(player, option);
-                    });
+                    () -> changeLanguage(player, option, back == null ? player::closeInventory : back));
         }
-        BedrockInventoryBridge.openWindow(player, menu);
+        var messages = api.messages();
+        String language = session.language;
+        ItemStack exit = back == null
+                ? InventoryMenusPaperArt.icon("close", ItemStack.of(Material.BARRIER)
+                        .withCustomName(messages.component(language, "gui_close").color(NamedTextColor.RED))
+                        .withLore(messages.component(language, "gui_close_help")))
+                : InventoryMenusPaperArt.navigation("back", ItemStack.of(Material.PLAYER_HEAD)
+                        .withCustomName(messages.component(language, "gui_back_to",
+                                messages.component(language, "gui_main_menu")))
+                        .withLore(messages.component(language, "gui_back_help")));
+        menu.button(4, exit, back == null ? player::closeInventory : back);
+        BedrockInventoryBridge.open(player, menu);
     }
 
     void changeLanguage(Player player, String language) {
+        changeLanguage(player, language, null);
+    }
+
+    private void changeLanguage(Player player, String language, Runnable after) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
+        var from = BedrockInventoryBridge.page(player.getOpenInventory());
         if (!sessions.submit(
                 session,
                 () -> {
@@ -166,6 +239,8 @@ final class PlayerMenus {
                                                             player.sendMessage(
                                                                     Component.text(
                                                                             line.getAsString())));
+                                    if (after != null && BedrockInventoryBridge.page(player.getOpenInventory()) == from)
+                                        after.run();
                                 });
                     } catch (Exception error) {
                         sessions.onTick(
