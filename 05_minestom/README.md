@@ -10,7 +10,7 @@ Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テスト�
 
 作業ツリーのルートから `60_tool\01-deploy-debug.bat -BuildOnly` を実行すると、ビルド・テストと配布 JAR の確認ができます。ローカルの JDK 25 と Maven を使う場合は `mvn -f 05_minestom/pom.xml clean verify` で検証します。
 
-Dev2 の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、稼働中のメソッド本体のホットスワップは[02番](../60_tool/02-deploy-debug-plugin-only/README.md)、配布の復旧は[19番](../60_tool/19-minestom-dev2-deploy/README.md)を使います。
+Dev2 の再起動付き配布は[01番](../60_tool/01-deploy-debug/README.md)、稼働中のメソッド本体のホットスワップは[02番](../60_tool/02-deploy-debug-plugin-only/README.md)、配布の復旧は `01-deploy-debug.bat -RecoverOnly` を使います。[配布・復旧の詳細](../60_tool/19-minestom-dev2-deploy/README.md)
 
 運転先の `99_Dev/config` には API 接続設定、内部 CA、Velocity 転送鍵、パック配信設定を置きます。共有 DB にクエストを保存するには `skilltree-definition.json` に既存 API が配布する定義原文を、`skilltree-runtime.json` にその SHA-256（`generation`）、公開版番号（`publication_revision`）、ゲームサーバー用ランタイムキー（`runtime_key`）を設定します。Dev2 は自身のサーバー ID と起動ごとのセッションを使います。これらの環境固有ファイルとプレイヤーデータはデプロイ先で管理します。
 

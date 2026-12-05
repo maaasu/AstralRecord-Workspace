@@ -1,16 +1,15 @@
 # 60_tool — 開発・配布・運用ツール
 
-目的から入口を選び、環境を変更したときは [設定一覧と新環境の確認事項](CONFIGURATION.md) を確認してください。BATと専用ディレクトリは同じ番号と名前で対応します。BATはどのカレントディレクトリからでも実行できます。
+目的から入口を選び、環境を変更したときは [設定一覧と新環境の確認事項](CONFIGURATION.md) を確認してください。BATと専用ディレクトリの対応は「実装の責務」を参照してください。BATはどのカレントディレクトリからでも実行できます。
 
 ## Minestom の開発
 
 | 目的 | 入口 | 責務・手順 |
 |---|---|---|
-| Minestom Dev2 を再起動して更新する | `01-deploy-debug.bat` | ビルド・テスト後、無人時に正常停止・配布・起動。[01番の手順](01-deploy-debug/README.md) |
-| Minestom Dev2 をホットスワップする | `02-deploy-debug-plugin-only.bat` | 起動中の JVM で互換性のあるメソッド本体を更新。[02番の手順](02-deploy-debug-plugin-only/README.md) |
-| Minestom Dev2 の配布を管理する | `19-minestom-dev2-deploy.bat` | `05_minestom` をビルド・テストし、DEV-01 の `99_Dev` へ配布します。停止中のサーバーへの配置や、中断した配布からの復旧にも使います。[手順と復旧](19-minestom-dev2-deploy/README.md) |
+| Minestom Dev2 を再起動して更新する | `01-deploy-debug.bat` | ビルド・テスト後、無人時に正常停止・配布・起動。`-KeepStopped` で停止中の Dev2 に配置し、`-RecoverOnly` で中断した配布を復旧できます。[01番の手順](01-deploy-debug/README.md) |
+| Minestom Dev2 をホットスワップする | `02-minestom-dev2-hotswap.bat` | 起動中の JVM で互換性のあるメソッド本体を更新。[02番の手順](02-deploy-debug-plugin-only/README.md) |
 
-01・02・19 は呼び出した作業ツリーの `05_minestom` を使用します。配布は DEV-01 で行い、稼働中は Dev2 を起動した Windows セッションを使います。ビルド・テストのみを行う場合は `-BuildOnly` を指定します。
+01・02 は呼び出した作業ツリーの `05_minestom` を使用します。配布は DEV-01 で行い、稼働中は Dev2 を起動した Windows セッションを使います。ビルド・テストのみを行う場合は `-BuildOnly` を指定します。
 
 ## マスタと周辺ツール
 
@@ -87,9 +86,9 @@ API 配置を含む `paper-deploy-debug.bat` と 10 では、配置の前にゲ�
 
 | ディレクトリ・ファイル | 担当すること | 呼び出し元 |
 |---|---|---|
-| `01-deploy-debug/Update-MinestomDev2.ps1` | Minestom Dev2 の再起動付き更新 | 01 |
+| `01-deploy-debug/Update-MinestomDev2.ps1` | Minestom Dev2 のビルド・配布・復旧の受付 | 01 |
 | `02-deploy-debug-plugin-only/HotSwap-MinestomDev2.ps1` | Minestom Dev2 の稼働中のメソッド差し替え | 02 |
-| `19-minestom-dev2-deploy/` | Minestom Dev2 のビルド・配布・復旧 | 01・19 |
+| `19-minestom-dev2-deploy/` | Minestom Dev2 のビルド・配布・復旧 | 01 |
 | `01-deploy-debug/dev-update.ps1` | 旧 Paper Dev 更新・共有マスター反映の状態管理 | `paper-deploy-debug.bat`・03 |
 | `01-deploy-debug/deploy-debug.ps1` | 旧 Paper 用のビルド、DB migration、ファイル配置、API/Web 配置前検査 | 旧 Paper Dev 更新・03・10 |
 | `02-deploy-debug-plugin-only/runs/` / `03-master-data-reload/runs/` | 従来の Paper プラグイン更新・マスタ反映の実行記録 | Paper 配布、03 |
@@ -104,14 +103,14 @@ API 配置を含む `paper-deploy-debug.bat` と 10 では、配置の前にゲ�
 | `07-generate-status-types/` / `08-generate-tag-types/` | 共有カタログから型生成 | 07/08 |
 | `control-deploy/` / `control-gate/` | Controlの導入・共通gate | 管理者手順・保守入口 |
 | `03-master-data-reload/legacy/` | **旧詳細操作**のFilebase同期・API seed。03は使用しない | PS1直接実行のみ |
-| `invoke-powershell7.ps1` | PowerShell 7の検出・起動とビルド環境の設定 | 01/02/03/09/10/12/16/17/19 |
+| `invoke-powershell7.ps1` | PowerShell 7の検出・起動とビルド環境の設定 | 01/02/03/09/10/12/16/17 |
 | `tests/` | 複数のDBツールにまたがる保護・移行検証 | 開発時 |
 
 Control・ワールド解析・環境切替などの補助ツールは、それぞれの用途名で参照できます。番号付け前のローカル設定や履歴を移す手順は [設定ガイド](CONFIGURATION.md#番号付きディレクトリへの移行) を参照してください。
 
 ## 実行環境と設定
 
-01/02/03/09/10/12/16/17/19はPowerShell 7を使用します。PATHに`pwsh`がない場合は、Git管理外の`powershell7.local.json`に`{"executablePath":"C:\\path\\to\\pwsh.exe"}`を設定します。bootstrapはOSのPATH変更・インストールを行いません。
+01/02/03/09/10/12/16/17はPowerShell 7を使用します。PATHに`pwsh`がない場合は、Git管理外の`powershell7.local.json`に`{"executablePath":"C:\\path\\to\\pwsh.exe"}`を設定します。bootstrapはOSのPATH変更・インストールを行いません。
 
 bootstrapは子PowerShellを起動する間だけコンソール出力とPowerShellの外部コマンド出力をUTF-8へ揃え、終了時に元の設定へ戻します。CP932のコンソールから実行しても、.NETの日本語パスや診断を捕捉する配布ログが文字化けしないようにします。既存ログやSQLファイルの文字コードを再変換する処理は行いません。
 
