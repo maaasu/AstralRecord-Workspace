@@ -7,7 +7,7 @@
     <a asp-page="/Servers/Edit" asp-route-serverId="@Model" class="@(active == "Edit" ? "is-active" : null)" aria-current="@(active == "Edit" ? "page" : null)">設定</a>
     @if (ViewData["Dev2LogsAvailable"] is true)
     {
-        <a asp-page="/Servers/Dev2Logs" asp-route-serverId="@Model" class="@(active == "Dev2Logs" ? "is-active" : null)" aria-current="@(active == "Dev2Logs" ? "page" : null)">サーバーログ</a>
+        <a asp-page="/Servers/Dev2Logs" asp-route-serverId="@Model" class="@(active == "Dev2Logs" ? "is-active" : null)" aria-current="@(active == "Dev2Logs" ? "page" : null)">操作・ログ</a>
     }
     @if (managed || ViewData["ServerProcessManaged"] is true)
     {

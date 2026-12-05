@@ -3,11 +3,12 @@
     const root = document.getElementById("dev2-server-logs");
     const selector = document.getElementById("dev2-log-run");
     const status = document.getElementById("dev2-log-status");
+    const log = document.getElementById("dev2-log");
     const stdout = document.getElementById("dev2-stdout");
     const stderr = document.getElementById("dev2-stderr");
     const stdoutTail = document.getElementById("dev2-stdout-tail");
     const stderrTail = document.getElementById("dev2-stderr-tail");
-    if (!root?.dataset.snapshotUrl || !selector || !status || !stdout || !stderr || !stdoutTail || !stderrTail) return;
+    if (!root?.dataset.snapshotUrl || !selector || !status || !log || !stdout || !stderr || !stdoutTail || !stderrTail) return;
 
     const url = new URL(root.dataset.snapshotUrl, location.href);
     if (url.origin !== location.origin) return;
@@ -17,16 +18,24 @@
     let currentRun = root.dataset.currentRun || "";
     let stopped = false, timer = null, request = null;
     const lastText = new Map();
-    const updateText = (view, text, switched) => {
-        if (!switched && lastText.get(view) === text) return;
-        const atEnd = view.scrollHeight - view.clientHeight - view.scrollTop < 48;
-        const scrollTop = view.scrollTop;
-        const scrollLeft = view.scrollLeft;
+    const updateText = (view, text) => {
+        if (lastText.get(view) === text) return;
         if (window.ControlConsoleLog) window.ControlConsoleLog.render(view, text);
         else view.textContent = text;
-        view.scrollTop = switched || atEnd ? view.scrollHeight : scrollTop;
-        view.scrollLeft = switched ? 0 : scrollLeft;
         lastText.set(view, text);
+    };
+    const updateLogs = (output, error, outputTruncated, errorTruncated, switched) => {
+        if (!switched && lastText.get(stdout) === output && lastText.get(stderr) === error
+            && stdoutTail.hidden === !outputTruncated && stderrTail.hidden === !errorTruncated) return;
+        const atEnd = log.scrollHeight - log.clientHeight - log.scrollTop < 48;
+        const scrollTop = log.scrollTop;
+        const scrollLeft = log.scrollLeft;
+        updateText(stdout, output);
+        updateText(stderr, error);
+        stdoutTail.hidden = !outputTruncated;
+        stderrTail.hidden = !errorTruncated;
+        log.scrollTop = switched || atEnd ? log.scrollHeight : scrollTop;
+        log.scrollLeft = switched ? 0 : scrollLeft;
     };
     const updateOptions = runs => {
         const ids = requested && !runs.includes(requested) ? [requested, ...runs] : runs;
@@ -56,10 +65,7 @@
             const nextRun = value.runId || "";
             const switched = nextRun !== currentRun;
             updateOptions(value.runs);
-            updateText(stdout, value.standardOutput, switched);
-            updateText(stderr, value.standardError, switched);
-            stdoutTail.hidden = !value.standardOutputTruncated;
-            stderrTail.hidden = !value.standardErrorTruncated;
+            updateLogs(value.standardOutput, value.standardError, value.standardOutputTruncated, value.standardErrorTruncated, switched);
             currentRun = nextRun;
             setStatus(nextRun ? "表示中の起動記録 " + formatRun(nextRun)
                 : requested ? "指定した起動記録が見つかりません。" : "保存されたサーバーログはありません。");
@@ -83,7 +89,6 @@
     };
     window.addEventListener("control:before-page-change", stop);
     window.addEventListener("pagehide", stop);
-    updateText(stdout, stdout.textContent, true);
-    updateText(stderr, stderr.textContent, true);
+    updateLogs(stdout.textContent, stderr.textContent, !stdoutTail.hidden, !stderrTail.hidden, true);
     timer = window.setTimeout(refresh, 3000);
 })();
