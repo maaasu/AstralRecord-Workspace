@@ -5,6 +5,8 @@ import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.item.ItemAdminMenu;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
+import dev.astralrecord.dev2.feature.player.DoubleJump;
+import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
@@ -224,6 +226,12 @@ final class GameEvents {
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) display.leaveInstance(player);
         });
+    }
+
+    static void doubleJump(PlayerSessions sessions, SkillActions skills) {
+        var jump = new DoubleJump(player -> sessions.gameplay(player) != null,
+                player -> skills.isCasting(player) || SkillConditions.movementBlocked(player));
+        jump.register(MinecraftServer.getGlobalEventHandler());
     }
 
     static void worlds(Worlds worlds, UserAccess access, AccountManagementApi accounts,
