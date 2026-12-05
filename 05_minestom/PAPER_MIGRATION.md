@@ -142,6 +142,22 @@ Dev2 に既にある処理・残差、担当ファイル、共有ファイルの
 | W1・W2 | W1 `world wtp adminitem teleporter worldplacements instancetp` ／ W2 `textdisplay serverrecord builder bg` |
 | W3・W4・W5 | W3 `boss bosstp` ／ W4 `dungeon dungeontp drop` ／ W5 `defense` |
 
+### Minestom で利用できるコマンド
+
+| コマンド | 対応範囲 |
+|---|---|
+| `/inventory`、`/quest`、`/lobby` | 既存のバッグ再表示、依頼一覧、ロビー転送を使用 |
+| `/menu`、`/menu status\|mail\|equipment\|quest\|setting` | メニュー、キャラクター概要、メール、装備、依頼、言語設定へ移動 |
+| `/setting [gui]`、`/setting language <ja\|en>` | 表示言語の選択と既存の言語設定の保存 |
+| `/status [show\|detail\|refresh]`、`/player info [プレイヤー名]`、`/pi [プレイヤー名]` | HP と職業補正の案内、HP 上限の再反映、チャットでのプロフィール表示 |
+| `/storage` | 共有 API で実行者の権限を確認し、権限レベル99以上の通常プレイ用キャラクターで倉庫を表示 |
+| `/showitem <アイテム名>`、`/si <アイテム名>` | 表示中のバッグにあるアイテムを同一サーバーのチャットへ共有 |
+| `/uuid [プレイヤー名]`、`/message <プレイヤー名> <本文>` | 接続中プレイヤーの UUID 表示と同一サーバー内の個別メッセージ |
+| `/web login [MCID]` | ゲーム内では本人のコードを発行。MCID 指定はコードを直接表示できる対話コンソールで実行 |
+| `/masterdata reload`、`/flyspeed <0～1000> <プレイヤー名>`、`/adminmessage`、`/adminmsg` | コンソールでマスター再読込、飛行速度設定、告知の表示と `clear` による解除 |
+
+管理者用コマンドのゲーム内実行、別サーバーへの個別メッセージ、Paper 固有の詳細画面と設定項目は、関連する担当の移植項目に残ります。
+
 ## 4. インベントリの配置とリソースパックの音を照合する
 
 ### U2｜画面に見える枠、押した枠、保存先を合わせる

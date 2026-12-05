@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.kyori.adventure.text.Component;
 import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.collision.CollisionUtils;
 import net.minestom.server.collision.SweepResult;
@@ -48,6 +49,79 @@ final class StorageActions {
         if (character == null || !canDisplay(player, session, character.accountId())) return;
         menus.open(player, session.guiPackReady,
                 () -> canDisplay(player, session, character.accountId()) && canReach(player, target));
+    }
+
+    /**
+     * 実行者の管理権限を共有 API で確認し、通常プレイのキャラクターの倉庫を開きます。
+     *
+     * @param player コマンドを実行したプレイヤー
+     */
+    void openFromCommand(Player player) {
+        Session session = sessions.get(player);
+        if (session == null) {
+            sendCommandMessage(player, null, "inventory_loading");
+            return;
+        }
+        synchronized (session) {
+            CharacterState character = session.character;
+            if (character == null || !canDisplay(player, session, character.accountId())) {
+                sendCommandMessage(player, session, "inventory_loading");
+                return;
+            }
+            UUID account = character.accountId();
+            if (sessions.submit(session, () -> resolveCommandAccess(player, session, account))) return;
+        }
+        sendCommandMessage(player, session, "request_pending");
+    }
+
+    /**
+     * セッションの直列キューで権限を照会し、表示の直前に同じキャラクターか再確認します。
+     *
+     * @param player コマンドを実行したプレイヤー
+     * @param session コマンドを受理した接続
+     * @param account コマンドを受理したときのキャラクター
+     */
+    private void resolveCommandAccess(Player player, Session session, UUID account) {
+        final String denied;
+        if (session.joining || session.transferring || !ownsCharacter(player, session, account)) {
+            denied = "inventory_loading";
+        } else {
+            denied = commandPermissionError(player.getUuid());
+        }
+        sessions.onTick(player, session, () -> {
+            if (!canDisplay(player, session, account)) {
+                sendCommandMessage(player, session, "inventory_loading");
+            } else if (denied != null) {
+                sendCommandMessage(player, session, denied);
+            } else {
+                menus.open(player, session.guiPackReady, () -> canDisplay(player, session, account));
+            }
+        });
+    }
+
+    /**
+     * 実行者本人の現在の権限を照会します。取得できない権限では開けません。
+     *
+     * @param playerId 実行者の UUID
+     * @return 拒否または読込失敗時の辞書キー。管理者の場合は null
+     */
+    private String commandPermissionError(UUID playerId) {
+        try {
+            return api.hasAdministratorPermission(playerId) ? null : "storage_command_denied";
+        } catch (IOException | RuntimeException failure) {
+            return "storage_command_permission_unavailable";
+        }
+    }
+
+    /**
+     * 実行者の言語でコマンドの案内を送ります。
+     *
+     * @param player 通知先
+     * @param session 現在の接続。準備中は null
+     * @param key 案内の辞書キー
+     */
+    private void sendCommandMessage(Player player, Session session, String key) {
+        player.sendMessage(Component.text(api.message(session == null ? "ja" : session.language, key)));
     }
 
     private static boolean canReach(Player player, Entity target) {

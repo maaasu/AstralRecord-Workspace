@@ -12,15 +12,18 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -115,6 +118,10 @@ public final class AstralApi {
     }
 
     private JsonElement send(HttpRequest request, boolean allowMissing) throws IOException {
+        return send(request, allowMissing, false);
+    }
+
+    private JsonElement send(HttpRequest request, boolean allowMissing, boolean allowCreated) throws IOException {
         try {
             var result = transport.send(request);
             if (allowMissing && result.status() == 404) return null;
@@ -126,7 +133,8 @@ public final class AstralApi {
                 throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost);
             }
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
-            if (result.status() != 200) throw new IOException("APIがHTTP " + result.status() + "を返しました");
+            if (result.status() != 200 && !(allowCreated && result.status() == 201))
+                throw new IOException("APIがHTTP " + result.status() + "を返しました");
             return JsonParser.parseString(result.body());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -236,6 +244,98 @@ public final class AstralApi {
     }
 
     public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
+
+    /**
+     * 同じ UUID の有効なユーザーに管理者権限が設定されているかを照会します。
+     * @param playerId 接続時に認証されたプレイヤーの UUID
+     * @return 応答の UUID が一致し、未削除で、整数の権限値が 99 以上の場合のみ true
+     * @throws IOException ユーザー API の通信結果を確認できない場合
+     */
+    public boolean hasAdministratorPermission(UUID playerId) throws IOException {
+        JsonElement resolved = get(api, "User/" + playerId, true);
+        if (resolved == null || !resolved.isJsonObject()) return false;
+        try {
+            var user = resolved.getAsJsonObject();
+            var uuid = user.getAsJsonPrimitive("uuid");
+            var deleted = user.getAsJsonPrimitive("isDeleted");
+            var permission = user.getAsJsonPrimitive("permission");
+            return uuid != null && uuid.isString() && playerId.toString().equalsIgnoreCase(uuid.getAsString())
+                    && deleted != null && deleted.isBoolean() && !deleted.getAsBoolean()
+                    && permission != null && permission.isNumber() && Integer.parseInt(permission.getAsString()) >= 99;
+        } catch (ClassCastException | IllegalStateException | NumberFormatException invalid) {
+            return false;
+        }
+    }
+
+    /** ゲーム内で発行者に一度表示する Web ログイン情報。 */
+    public record WebLoginChallenge(String code, Instant expiresAt, String url) {
+        /** @return コードやログイン先を含まない表示情報 */
+        @Override
+        public String toString() {
+            return "WebLoginChallenge[expiresAt=" + expiresAt + "]";
+        }
+    }
+
+    /**
+     * 接続時に認証された本人の UUID と名前でログインコードを発行します。
+     * @param userId 接続プレイヤーのユーザー UUID
+     * @param mcid 接続プレイヤーの登録名
+     * @return 一時ログイン情報
+     * @throws IOException 登録が存在しない場合、または API 応答を確認できない場合
+     */
+    public WebLoginChallenge issueWebLoginChallenge(UUID userId, String mcid) throws IOException {
+        var payload = new JsonObject();
+        payload.addProperty("userUuid", userId.toString());
+        payload.addProperty("mcid", mcid);
+        payload.addProperty("serverId", "Dev2");
+        payload.addProperty("requestedAt", Instant.now().toString());
+        var request = HttpRequest.newBuilder(api.resolve("web-auth/challenges"))
+                .header("X-Api-Key", apiKey)
+                .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(20))
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                .build();
+        try {
+            var result = send(request, false, true).getAsJsonObject();
+            UUID.fromString(result.get("challengeId").getAsString());
+            String code = result.get("loginCode").getAsString();
+            Instant expiresAt = Instant.parse(result.get("expiresAt").getAsString());
+            String url = result.get("loginUrl").getAsString();
+            if (code.isBlank() || url.isBlank()) throw new IOException("Webログイン情報が不正です");
+            return new WebLoginChallenge(code, expiresAt, url);
+        } catch (RuntimeException invalid) {
+            throw new IOException("Webログイン応答の形式が不正です");
+        }
+    }
+
+    /**
+     * コンソール用に、一意に登録されている MCID のログインコードを発行します。
+     * @param mcid コンソールで指定された完全一致の登録名
+     * @return 一時ログイン情報。未登録または複数登録の場合は null
+     * @throws IOException API 応答を確認できない場合
+     */
+    public WebLoginChallenge issueWebLoginChallengeForMcid(String mcid) throws IOException {
+        String name = mcid.strip();
+        if (name.isEmpty()) return null;
+        JsonElement resolved;
+        try {
+            resolved = get(api, "web-auth/users/by-mcid/" + URLEncoder.encode(name, StandardCharsets.UTF_8), true);
+        } catch (SnapshotConflict ambiguous) {
+            return null;
+        }
+        if (resolved == null) return null;
+        UUID userId;
+        String registeredMcid;
+        try {
+            var user = resolved.getAsJsonObject();
+            userId = UUID.fromString(user.get("userUuid").getAsString());
+            registeredMcid = user.get("mcid").getAsString();
+        } catch (RuntimeException invalid) {
+            throw new IOException("Webログイン対象の形式が不正です");
+        }
+        if (!name.equalsIgnoreCase(registeredMcid)) throw new IOException("Webログイン対象が一致しません");
+        return issueWebLoginChallenge(userId, registeredMcid);
+    }
 
     public MailService mailService() {
         return new MailService((method, path, body) -> switch (method) {
