@@ -45,7 +45,7 @@ public final class SkillTreePermissionsTest {
         var state = new AtomicReference<>("current");
         var player = UUID.randomUUID();
         var account = UUID.randomUUID();
-        var runtime = new CharacterRuntime(config, (method, path, body, headers) -> {
+        var runtime = new CharacterRuntime(config, "Dev2", (method, path, body, headers) -> {
             if (!path.equals("account-skilltree/" + account)) return fixture.request(method, path, body, headers);
             var unlocked = object("{\"unlockedNodes\":[{\"nodeId\":\"1\"}]}");
             unlocked.addProperty("accountId", account.toString());

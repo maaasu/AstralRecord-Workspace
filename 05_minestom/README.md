@@ -123,6 +123,7 @@ Paper の既存配置を引き継ぐ場合は、採集スポナーの `gathering
 
 - 地形は Paper を停止してから Dev2 の `worlds/<World マスター ID>/` にコピーします。`level.dat` と、`region/` または `dimensions/minecraft/overworld/region/` が必要です。Dev2 は配置済みの地形を起動時にロードします。記録ワールドを使う場合は `worlds/server_record/` に用意します。
 - NPC、スポナー、ウェイストーンは [配置移行ツール](../60_tool/world-placement/README.md) で旧データを Dev の配置 API へ取り込みます。既に Dev 配置 API を使用している場合は、Dev2 の `config/api.json` に同じ `placement_base` を設定します。ゲーム内でウェイストーンを保存・削除する場合は、同ファイルの `placement_write_key` に Dev 配置専用の書込キーを設定します。
+- `config/api.json` の `server_id`（既定 `Dev2`、Paper の `api.serverId`）はスキルツリーの実行時登録と参加可否・BAN 更新に使います。`channel_name`（既定 `Dev2`、Paper の `network.channelName`）はチャンネルブーストの発動先に使います。`placement_environment`（既定 `dev`、Paper の `worldPlacements.environment`）は `dev` または `channels` で、配置の書き込みには `dev` と `placement_write_key` が必要です。`channels` の場合は `placement_base` を `ConnectionStrings:WorldPlacement` が設定された通常の共有 API に向けてください。Dev 専用配置 API では `channels` の取得が 404 になります。
 - 固定テキストとランキング表示・帰還先は `data/text_displays.yml`、`data/server_records.yml`、`data/server_record_returns.yml` に保存します。初回取込元は `config/server-displays.yml` の `legacyDirectory` で指定でき、既定は `plugins/AstralRecord` です。Dev2 の `data/` に同名のファイルがあれば、そのファイルを使用します。
 - 建築ファイルの Web 登録を使う場合は、`config/api.json` の `builder_dev_key` と `config/builder.json` の `web_base_url` を設定します。建築操作の `max_blocks` は既定で100,000です。読み込める建築ファイルは、Dev2 にあるブロック状態を使う Sponge Schematic v3 です。
 

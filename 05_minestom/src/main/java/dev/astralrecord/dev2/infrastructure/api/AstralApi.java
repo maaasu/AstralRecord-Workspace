@@ -60,6 +60,9 @@ public final class AstralApi {
     private final URI placements;
     private final BuilderSchematicApi builderSchematics;
     private final String placementWriteKey;
+    private final String serverId;
+    private final String channelName;
+    private final String placementEnvironment;
     private final PlayerPreferences preferences;
     private final MessageCatalog messages;
     private final JsonObject pack;
@@ -77,6 +80,12 @@ public final class AstralApi {
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
         apiKey = settings.get("api_key").getAsString();
+        serverId = validatedSetting(settings, "server_id", "Dev2", "[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
+        if (serverId.equalsIgnoreCase("Dev2") && !serverId.equals("Dev2")) {
+            throw new IOException("server_id の Dev2 は大文字小文字を区別します");
+        }
+        channelName = validatedSetting(settings, "channel_name", "Dev2", "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
+        placementEnvironment = validatedSetting(settings, "placement_environment", "dev", "dev|channels");
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();
         if (placementWriteKey.chars().anyMatch(character -> character < 32 || character > 126)) {
@@ -99,6 +108,19 @@ public final class AstralApi {
 
     public BuilderSchematicApi builderSchematics() {
         return builderSchematics;
+    }
+
+    public String serverId() { return serverId; }
+
+    public String channelName() { return channelName; }
+
+    private static String validatedSetting(JsonObject settings, String key, String fallback, String pattern) throws IOException {
+        JsonElement value = settings.get(key);
+        if (value == null || value.isJsonNull()) return fallback;
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() || !value.getAsString().matches(pattern)) {
+            throw new IOException(key + " の形式が不正です");
+        }
+        return value.getAsString();
     }
 
     private static HttpClient https(Path config) throws IOException {
@@ -263,7 +285,7 @@ public final class AstralApi {
     }
 
     public JsonObject activateChannelBoost(String channelId, JsonObject body) throws IOException {
-        if (!channelId.matches("[a-z0-9_-]{1,64}"))
+        if (!channelId.matches("[a-z0-9][a-z0-9_.-]{0,63}"))
             throw new IOException("チャンネルIDが不正です");
         return responseObject(featureRequest("POST", "channel-boosts/" + channelId + "/activate", body, true));
     }
@@ -901,7 +923,7 @@ public final class AstralApi {
                 CharacterRuntime current = runtime;
                 return current == null ? null : current.liveUntil();
             });
-            runtime = new CharacterRuntime(configDirectory, this::runtimeRequest, System::nanoTime, status::write);
+            runtime = new CharacterRuntime(configDirectory, serverId, this::runtimeRequest, System::nanoTime, status::write);
         }
         runtime.start();
     }
@@ -1380,11 +1402,15 @@ public final class AstralApi {
     }
 
     public JsonObject worldPlacements() throws IOException {
-        return validatePlacements(get(placements, "world-placements/dev", false));
+        return validatePlacements(get(placements, "world-placements/" + placementEnvironment, false));
+    }
+
+    public boolean placementsReadOnly() {
+        return !placementEnvironment.equals("dev");
     }
 
     public boolean canWriteWorldPlacements() {
-        return !placementWriteKey.isBlank();
+        return !placementsReadOnly() && !placementWriteKey.isBlank();
     }
 
     public JsonObject saveNpcPlacement(String revision, JsonObject placement) throws IOException {
@@ -1392,7 +1418,7 @@ public final class AstralApi {
         body.addProperty("expectedRevision", revision);
         body.add("placement", placement);
         String id = UUID.fromString(placement.get("placementId").getAsString()).toString();
-        return putWorldPlacements("world-placements/dev/" + id, body,
+        return putWorldPlacements("world-placements/" + placementEnvironment + "/" + id, body,
                 snapshot -> containsNpcPlacement(snapshot, placement));
     }
 
@@ -1415,7 +1441,7 @@ public final class AstralApi {
         var body = new JsonObject();
         body.add("expectedRevision", previous.get("revision"));
         body.add("placements", retained);
-        var saved = putWorldPlacements("world-placements/dev", body,
+        var saved = putWorldPlacements("world-placements/" + placementEnvironment, body,
                 snapshot -> snapshot.getAsJsonArray("placements").asList().stream()
                         .noneMatch(entry -> removed.contains(entry.getAsJsonObject().get("placementId").getAsString())));
         return new NpcRemoval(saved, removed.size());
@@ -1445,10 +1471,10 @@ public final class AstralApi {
                         .noneMatch(entry -> id.equals(entry.getAsJsonObject().get("placementId").getAsString())));
     }
 
-    private static String placementPath(String id) throws IOException {
+    private String placementPath(String id) throws IOException {
         if (!id.matches("[A-Za-z0-9_.:-]{1,128}") || id.equals(".") || id.equals(".."))
             throw new IOException("配置 ID の形式が不正です");
-        return "world-placements/dev/" + URLEncoder.encode(id, StandardCharsets.UTF_8);
+        return "world-placements/" + placementEnvironment + "/" + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
     private JsonObject confirmPlacementWrite(HttpRequest request, long expectedRevision,
@@ -1516,7 +1542,8 @@ public final class AstralApi {
     }
 
     private HttpRequest.Builder placementWriteRequest(String path) throws IOException {
-        if (!canWriteWorldPlacements()) throw new IOException("Dev 配置の更新キーが設定されていません");
+        if (placementsReadOnly()) throw new IOException("この配置環境は読み取り専用です");
+        if (placementWriteKey.isBlank()) throw new IOException("Dev 配置の更新キーが設定されていません");
         return HttpRequest.newBuilder(placements.resolve(path))
                 .header("X-Api-Key", apiKey)
                 .header("X-World-Placement-Key", placementWriteKey)
