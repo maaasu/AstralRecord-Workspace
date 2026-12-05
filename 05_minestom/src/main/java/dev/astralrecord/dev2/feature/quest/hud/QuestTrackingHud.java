@@ -1,0 +1,154 @@
+package dev.astralrecord.dev2.feature.quest.hud;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
+import dev.astralrecord.dev2.feature.quest.service.QuestService;
+import dev.astralrecord.dev2.shared.hud.HudGlyphs;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+
+/** Javaパックのクエスト追跡HUD互換版4へ、受注順の依頼と条件を送る。 */
+public final class QuestTrackingHud {
+    private static final int MAX_ROWS = 10;
+    private static final int MAX_QUESTS = 3;
+    private static final int LABEL_X = 26;
+    private static final int OBJECTIVE_X = 31;
+    private static final int OVERFLOW_X = 13;
+    private static final int TEXT_RIGHT = 175;
+    private static final int VALUE_MAX_WIDTH = 127;
+    private static final int VALUE_GAP = 5;
+    private static final int BAR_X = 130;
+    private static final int BAR_WIDTH = 18;
+    private static final int TEXT_MARKER = 180;
+    private static final int TRACK_MARKER = 222;
+    private static final int FILL_MARKER = 223;
+    private static final int ICON_MARKER = 224;
+    private static final int COMPLETE_FILL_MARKER = 225;
+    private static final int SOLID_PIXEL = 0xE010;
+    private static final Key SHAPE_FONT = Key.key("astralrecord", "quest_hud");
+
+    private QuestTrackingHud() {}
+
+    record Objective(String label, int current, int required) {}
+    record Quest(String title, boolean ready, List<Objective> objectives) {}
+    enum Kind { TITLE, OBJECTIVE, COMPLETE, OVERFLOW }
+    record Row(Kind kind, String label, String value, int percent) {}
+
+    public static Component render(QuestService.Page page, MessageCatalog messages, String language) {
+        if (!HudGlyphs.available()) return Component.empty();
+        var quests = new ArrayList<Quest>();
+        var activeQuests = page.state().getAsJsonArray("activeQuests").asList().stream()
+                .map(JsonElement::getAsJsonObject)
+                .sorted(Comparator.comparingLong(QuestTrackingHud::acceptedAt)
+                        .thenComparing(active -> active.get("questId").getAsString()))
+                .toList();
+        for (var active : activeQuests) {
+            QuestCatalog.Quest quest = page.catalog().quest(active.get("questId").getAsString());
+            if (quest == null) continue;
+            var objectives = quest.objectives().stream().map(objective -> new Objective(plain(objective.label()),
+                    Math.min(QuestService.progress(active, objective.id()), objective.amount()), objective.amount())).toList();
+            quests.add(new Quest(plain(quest.name()), active.get("readyToTurnIn").getAsBoolean(), objectives));
+        }
+        return glyphs(rows(quests, messages, language));
+    }
+
+    private static long acceptedAt(JsonObject quest) {
+        var time = quest.get("acceptedAtEpochMillis");
+        // 受注時刻が保存されていない依頼は、時刻が分かる依頼の後に並べる。
+        return time == null || time.isJsonNull() ? Long.MAX_VALUE : time.getAsLong();
+    }
+
+    static List<Row> rows(List<Quest> quests, MessageCatalog messages, String language) {
+        List<Row> rows = new ArrayList<>(MAX_ROWS);
+        int displayed = 0;
+        while (displayed < Math.min(MAX_QUESTS, quests.size())) {
+            Quest quest = quests.get(displayed);
+            List<Objective> objectives = quest.objectives();
+            int available = MAX_ROWS - rows.size() - (displayed + 1 < quests.size() ? 1 : 0);
+            int shown = objectives.size();
+            if (shown + 1 > available) {
+                if (displayed > 0) break;
+                shown = available - 2;
+            }
+            String status = "";
+            if (quest.ready()) {
+                status = messages.text(language, "hud_ready");
+            } else if (objectives.size() > 1) {
+                long completed = objectives.stream().filter(objective -> objective.current() >= objective.required()).count();
+                status = completed + "/" + objectives.size();
+            }
+            rows.add(new Row(Kind.TITLE, quest.title(), status, -1));
+            for (Objective objective : objectives.subList(0, shown)) {
+                int percent = (int) (100L * objective.current() / objective.required());
+                Kind kind = percent >= 100 ? Kind.COMPLETE : Kind.OBJECTIVE;
+                rows.add(new Row(kind, objective.label(), objective.current() + "/" + objective.required(), percent));
+            }
+            if (shown < objectives.size()) rows.add(overflow(messages, language, "hud_more_objectives", objectives.size() - shown));
+            displayed++;
+        }
+        if (displayed < quests.size()) rows.add(overflow(messages, language, "hud_more_quests", quests.size() - displayed));
+        return List.copyOf(rows);
+    }
+
+    private static Row overflow(MessageCatalog messages, String language, String key, int count) {
+        return new Row(Kind.OVERFLOW, messages.format(language, key, "count", count), "", -1);
+    }
+
+    static Component glyphs(List<Row> rows) {
+        if (rows.isEmpty()) return Component.empty();
+        TextComponent.Builder result = HudGlyphs.builder();
+        for (int index = 0; index < rows.size(); index++) {
+            Row row = rows.get(index);
+            int palette = switch (row.kind()) {
+                case TITLE -> 0;
+                case OBJECTIVE -> 1;
+                case COMPLETE -> 2;
+                case OVERFLOW -> 3;
+            };
+            int red = TEXT_MARKER + (rows.size() - 1) * 4 + palette;
+            int shapeRow = rows.size() * 16 + index;
+            int labelX = row.percent() >= 0 ? OBJECTIVE_X : LABEL_X;
+            int valueX = TEXT_RIGHT - Math.min(VALUE_MAX_WIDTH, HudGlyphs.pixelWidth(row.value()));
+
+            if (row.kind() == Kind.OVERFLOW) {
+                HudGlyphs.appendPixelText(result, "…", LABEL_X - OVERFLOW_X, OVERFLOW_X, red, index, false);
+            } else {
+                appendShape(result, SOLID_PIXEL + 1 + palette, ICON_MARKER, shapeRow, palette);
+            }
+            int labelRight = row.value().isEmpty() ? TEXT_RIGHT : valueX - VALUE_GAP;
+            if (row.percent() >= 0) appendProgress(result, row, labelX, valueX, shapeRow);
+            HudGlyphs.appendPixelText(result, row.label(), labelRight - labelX, labelX, red, index, true);
+            HudGlyphs.appendPixelText(result, row.value(), TEXT_RIGHT - valueX, valueX, red, index, true);
+        }
+        return result.build();
+    }
+
+    private static void appendProgress(TextComponent.Builder result, Row row, int labelX, int valueX, int shapeRow) {
+        int room = valueX - 3 - BAR_WIDTH - BAR_X;
+        if (room < 0) return;
+        int shift = Math.min(room / 2, 7);
+        if (HudGlyphs.pixelWidth(row.label()) > BAR_X + shift * 2 - 3 - labelX) return;
+        int fill = Math.clamp((row.percent() * BAR_WIDTH + 50) / 100, 0, BAR_WIDTH);
+        int variant = shift * 32 + fill;
+        if (fill < BAR_WIDTH) appendShape(result, SOLID_PIXEL, TRACK_MARKER, shapeRow, variant);
+        if (fill > 0) appendShape(result, SOLID_PIXEL,
+                row.kind() == Kind.COMPLETE ? COMPLETE_FILL_MARKER : FILL_MARKER, shapeRow, variant);
+    }
+
+    private static void appendShape(TextComponent.Builder result, int glyph, int red, int green, int blue) {
+        HudGlyphs.appendGlyph(result, SHAPE_FONT, glyph, 7, red, green, blue);
+    }
+
+    private static String plain(String text) {
+        return PlainTextComponentSerializer.plainText().serialize(
+                LegacyComponentSerializer.legacyAmpersand().deserialize(text.replace('§', '&')));
+    }
+}

@@ -33,6 +33,16 @@
         <includes><include>action-ring-icons.json</include></includes>
         <targetPath>dev/astralrecord/dev2/feature/skill/input</targetPath>
       </resource>
+      <resource>
+        <directory>../50_resourcepack/hud-metadata</directory>
+        <includes><include>quest-hud-pixel-advances.txt</include></includes>
+        <targetPath>dev/astralrecord/dev2/shared/hud</targetPath>
+      </resource>
+      <resource>
+        <directory>../50_resourcepack/hud-metadata</directory>
+        <includes><include>class-name-glyph-advances.txt</include></includes>
+        <targetPath>dev/astralrecord/dev2/feature/hud</targetPath>
+      </resource>
     </resources>
     <plugins>
       <plugin>

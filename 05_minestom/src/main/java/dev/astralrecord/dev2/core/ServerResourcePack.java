@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.hud.HudGlyphs;
 import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
@@ -17,6 +18,11 @@ import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
 
 final class ServerResourcePack {
     private static final UUID PACK_ID = UUID.fromString("ce7f8854-90d8-548a-a433-3b3a653042b0");
+    record Features(boolean actionRing, boolean questTracking, int locationHudVersion,
+                    boolean profile, boolean wideCombatMeter) {
+        static final Features NONE = new Features(false, false, 0, false, false);
+    }
+
     private final ResourcePackRequest packRequest;
 
     ServerResourcePack(JsonObject pack) throws IOException {
@@ -36,15 +42,30 @@ final class ServerResourcePack {
                         .build();
     }
 
-    static boolean hasActionRingArt(AstralApi api, JsonObject pack) {
+    static Features publishedFeatures(AstralApi api, JsonObject pack) {
         try {
-            var published = api.resourcePackManifest().getAsJsonObject("java");
-            return pack.get("sha1").getAsString().equalsIgnoreCase(published.get("sha1").getAsString())
-                    && published.has("actionRingPanel") && !published.get("actionRingPanel").isJsonNull()
-                    && ActionRing.javaHudRevision().equals(published.get("actionRingPanel").getAsString());
+            return features(pack.get("sha1").getAsString(), api.resourcePackManifest().getAsJsonObject("java"));
         } catch (IOException | RuntimeException unavailable) {
-            return false;
+            return Features.NONE;
         }
+    }
+
+    static Features features(String sha1, JsonObject published) {
+        if (published == null || !sha1.equalsIgnoreCase(property(published, "sha1"))) return Features.NONE;
+        boolean pixelGlyphs = HudGlyphs.available();
+        String location = property(published, "locationHud");
+        int locationVersion = pixelGlyphs && "7".equals(location) ? 7 : pixelGlyphs && "6".equals(location) ? 6 : 0;
+        return new Features(
+                ActionRing.javaHudRevision().equals(property(published, "actionRingPanel")),
+                pixelGlyphs && "4".equals(property(published, "questTrackingHud")),
+                locationVersion,
+                "6".equals(property(published, "profileHud")),
+                "1".equals(property(published, "wideCombatMeter")));
+    }
+
+    private static String property(JsonObject published, String key) {
+        var value = published.get(key);
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
     }
 
     void offer(Player player, Session session) {

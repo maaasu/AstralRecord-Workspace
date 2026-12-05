@@ -50,7 +50,7 @@ Java 版 26.3 でロビーのサーバー選択を開き、カボチャの「Dev
 | `/astral world starlit_nox`、`skill_tree`、`skyhaven_isle` | 指定したワールドの開始地点に移動 |
 | `/astral world arneria_island` | 地形が配置済みの Dev2 でアルネリア始まりの島へ移動 |
 
-Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 で配信し、クライアントが返した結果を表示します。適用後は既存の専用フォントでHPゲージとダメージを表示します。パック未適用時や統合版では標準文字で読み取れます。パックの更新時は、既存 API のマニフェストに合わせて URL と SHA-1 を一緒に更新してください。日本語の文面は `config/lang/ja.json`、個人の選択は `data/player-settings/<UUID>.json` にあります。
+Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 で配信し、クライアントが返した結果を表示します。管理パックの適用に成功すると、対応版の専用フォントで左上に受注中の依頼、右上に装備スキルとクールタイム、画面下にHP・MP・ENGと個人情報を表示します。パック未適用時や統合版では、アクションバーの標準文字でHPとクエスト進捗を読み取れます。パックの更新時は、既存 API のマニフェストに合わせて URL と SHA-1 を一緒に更新してください。日本語の文面は `config/lang/ja.json`、個人の選択は `data/player-settings/<UUID>.json` にあります。
 
 ### ユーザーとキャラクターの管理
 

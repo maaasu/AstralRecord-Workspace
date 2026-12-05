@@ -6,6 +6,7 @@ import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.CANCELLED;
 import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.FAILED;
 import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.NO_MANA;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
@@ -30,6 +31,14 @@ import org.junit.Test;
 
 public class SkillCastingTest {
     private static final Map<String, Double> STATS = Map.of("MAX_MANA", 10d, "MAX_ENERGY", 100d);
+
+    @Test public void vitalsReportTheSameCurrentAndMaximumResourcesUsedByCasting() {
+        var cast = new SkillCasting();
+        assertNull(cast.vitals());
+        cast.tick(player(), STATS, null);
+        cast.consume(Map.of(Resource.MANA, 4d, Resource.ENERGY, 30d));
+        assertEquals(new SkillCasting.Vitals(6, 10, 70, 100), cast.vitals());
+    }
 
     @Test public void delayedCastSpendsOnceAndUsesExecutorCooldown() {
         Player player = player();

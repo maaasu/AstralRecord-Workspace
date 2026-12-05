@@ -18,6 +18,7 @@ import dev.astralrecord.dev2.feature.skill.effect.DefensiveMigrationEffects;
 import dev.astralrecord.dev2.feature.skill.effect.RangedMigrationEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
+import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -40,6 +41,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -139,8 +141,8 @@ final class SkillActions {
             return player.getOpenInventory() == window && BedrockInventoryBridge.page(window) == content;
         }
     }
-    private record Settings(boolean holdSelect, boolean cooldownDisplay) {
-        static final Settings DEFAULT = new Settings(false, true);
+    private record Settings(boolean holdSelect, boolean cooldownDisplay, boolean equippedCooldownDisplay) {
+        static final Settings DEFAULT = new Settings(false, true, true);
     }
 
     SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
@@ -417,22 +419,28 @@ final class SkillActions {
     private Settings settings(UUID playerId) {
         boolean hold = false;
         boolean cooldown = true;
+        boolean equippedCooldown = true;
         try {
             for (var element : api.playerSkillSettings(playerId)) {
                 var row = element.getAsJsonObject();
                 if (row.get("isDeleted").getAsBoolean() || !playerId.toString().equalsIgnoreCase(row.get("userId").getAsString())) continue;
                 String key = row.get("settingKey").getAsString();
-                if (!key.equals("ACTION_RING_HOLD_SELECT") && !key.equals("ACTION_RING_COOLDOWN_DISPLAY")) continue;
+                if (!key.equals("ACTION_RING_HOLD_SELECT") && !key.equals("ACTION_RING_COOLDOWN_DISPLAY")
+                        && !key.equals("EQUIPPED_SKILL_COOLDOWN_DISPLAY")) continue;
                 var value = JsonParser.parseString(row.get("settingValueJson").getAsString());
                 if (value instanceof JsonObject wrapped) value = wrapped.get("value");
                 if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) continue;
-                if (key.equals("ACTION_RING_HOLD_SELECT")) hold = value.getAsBoolean();
-                else cooldown = value.getAsBoolean();
+                switch (key) {
+                    case "ACTION_RING_HOLD_SELECT" -> hold = value.getAsBoolean();
+                    case "ACTION_RING_COOLDOWN_DISPLAY" -> cooldown = value.getAsBoolean();
+                    case "EQUIPPED_SKILL_COOLDOWN_DISPLAY" -> equippedCooldown = value.getAsBoolean();
+                    default -> { }
+                }
             }
         } catch (IOException | RuntimeException unavailable) {
             return Settings.DEFAULT;
         }
-        return new Settings(hold, cooldown);
+        return new Settings(hold, cooldown, equippedCooldown);
     }
 
     private Set<String> treeSkills(CharacterState character, UUID lease) {
@@ -547,6 +555,55 @@ final class SkillActions {
                 && state.casting.preview(definition.cooldownId(), skill.resolved(), stats) == SkillCasting.Result.ACCEPTED;
         return new ActionRing.Slot(binding, definition.id(), definition.name(), definition.icon(), available,
                 state.settings.cooldownDisplay() ? remaining : 0);
+    }
+
+    Component resourcePackSkillHud(Player player, int locationHudVersion) {
+        var state = current(player);
+        if (state == null || state.connection.reloading || !state.settings.equippedCooldownDisplay()
+                || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return Component.empty();
+        var loadout = state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return Component.empty();
+        var build = build(player, state);
+        boolean canCast = AttackActions.canFight(player) && player.getOpenInventory() == null
+                && !state.connection.inventory.skillPending() && !weapon(player, build).isAir()
+                && !SkillConditions.has(player, SkillConditions.Type.FROZEN);
+        var entries = EquippedSkillHud.collect(loadout, (slot, binding) ->
+                equippedSkill(player, state, loadout, build, slot, binding, canCast));
+        return EquippedSkillHud.render(entries, api.messages(), state.connection.language, locationHudVersion);
+    }
+
+    private EquippedSkillHud.Entry equippedSkill(Player player, Runtime state, SkillLoadout loadout, Build build,
+                                                  int slot, String binding, boolean canCast) {
+        var skill = state.prepare(build.masters(), loadout, loadout.learned(binding));
+        if (skill == null) return new EquippedSkillHud.Entry(slot, "", 0, EquippedSkillHud.State.BLOCKED);
+        var definition = skill.definition();
+        if (definition.passive()) return null;
+        var name = PlainTextComponentSerializer.plainText().serialize(definition.name()).strip();
+        synchronized (state.casting) {
+            long remaining = state.casting.remaining(definition.cooldownId());
+            if (remaining > 0) return new EquippedSkillHud.Entry(slot, name, remaining, EquippedSkillHud.State.COOLDOWN);
+            var status = EquippedSkillHud.State.BLOCKED;
+            if (canCast && denial(state, build, definition) == null) {
+                var stats = SkillEffects.modifiers(player, castStats(build, skill.resolved()));
+                status = switch (state.casting.preview(definition.cooldownId(), skill.resolved(), stats)) {
+                    case ACCEPTED -> EquippedSkillHud.State.READY;
+                    case NO_MANA -> EquippedSkillHud.State.MANA;
+                    case NO_ENERGY -> EquippedSkillHud.State.ENERGY;
+                    default -> EquippedSkillHud.State.BLOCKED;
+                };
+            }
+            return new EquippedSkillHud.Entry(slot, name, 0, status);
+        }
+    }
+
+    SkillCasting.Vitals resourcePackVitals(Player player) {
+        var state = current(player);
+        return state == null || state.connection.reloading ? null : state.casting.vitals();
+    }
+
+    Component resourcePackCastProgress(Player player) {
+        var state = current(player);
+        return state == null || state.connection.reloading ? Component.empty() : state.casting.hudProgress();
     }
 
     private boolean leftClick(Player player) {

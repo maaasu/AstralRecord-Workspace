@@ -27,6 +27,7 @@ import net.minestom.server.entity.attribute.AttributeOperation;
 /** 1接続・1キャラクターの詠唱、残り時間、MP・ENGを保持する。 */
 public final class SkillCasting {
     public enum Result { ACCEPTED, BUSY, COOLDOWN, NO_MANA, NO_ENERGY, NO_GUARD, CANCELLED, FAILED }
+    public record Vitals(double mana, double maxMana, double energy, double maxEnergy) {}
 
     private static final Key CAST_SLOW = Key.key("astralrecord", "skill_cast_slow");
     private static final Key MEDITATION_SPEED = Key.key("astralrecord", "meditation_speed");
@@ -40,6 +41,7 @@ public final class SkillCasting {
     private final Map<Resource, Double> current = new EnumMap<>(Resource.class);
     private long tick;
     private Attempt pending;
+    private Component hudProgress = Component.empty();
     private double maxMana;
     private double maxEnergy;
     private double maxShield;
@@ -65,6 +67,8 @@ public final class SkillCasting {
     }
 
     public synchronized boolean isCasting() { return pending != null; }
+
+    public synchronized Component hudProgress() { return hudProgress; }
 
     public synchronized Result preview(String key, Resolved definition, Map<String, Double> stats) {
         return preview(key, costs(definition, stats));
@@ -178,6 +182,10 @@ public final class SkillCasting {
     public synchronized double manaRatio() { return maxMana > 0d ? available(MANA) / maxMana : 0d; }
 
     public synchronized double currentMana() { return available(MANA); }
+
+    public synchronized Vitals vitals() {
+        return tick == 0 ? null : new Vitals(available(MANA), maxMana, available(ENERGY), maxEnergy);
+    }
 
     public synchronized void shieldPolicy(int delayTicks, double percent) {
         shieldBaseRechargeTicks = Math.max(1, delayTicks);
@@ -331,17 +339,17 @@ public final class SkillCasting {
     private void clearCast(Player player) {
         pending = null;
         player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(CAST_SLOW);
-        if (player.isOnline()) player.sendActionBar(Component.empty());
+        hudProgress = Component.empty();
     }
 
     private void showProgress(Player player, Attempt attempt) {
         long remaining = attempt.ends() - tick;
         double progress = 1d - (double) remaining / attempt.duration();
         int filled = (int) Math.round(progress * 24);
-        player.sendActionBar(Component.text("詠唱中 ", NamedTextColor.AQUA).append(attempt.definition().name())
+        hudProgress = Component.text("詠唱中 ", NamedTextColor.AQUA).append(attempt.definition().name())
                 .append(Component.text(String.format(Locale.ROOT, " %.1f秒 ", remaining / 20d), NamedTextColor.YELLOW))
                 .append(Component.text("█".repeat(filled), NamedTextColor.GREEN))
-                .append(Component.text("█".repeat(24 - filled), NamedTextColor.GRAY)));
+                .append(Component.text("█".repeat(24 - filled), NamedTextColor.GRAY));
         if ((attempt.duration() - remaining) % 10 == 0)
             player.playSound(Sound.sound(CAST_FEEDBACK, Sound.Source.PLAYER, 0.35f, (float) (0.8 + 0.8 * progress)));
     }
