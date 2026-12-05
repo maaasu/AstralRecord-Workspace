@@ -166,19 +166,60 @@ public final class CharacterRuntimeFixtureTest {
 
     @Test public void writesAndReplacesSaveSessionStatus() throws Exception {
         Path root = temp.newFolder().toPath();
-        var status = new SaveSessionStatus(root);
+        var expires = java.time.Instant.parse("2030-01-01T00:00:40Z");
+        var status = new SaveSessionStatus(root, () -> expires);
         var boot = UUID.randomUUID();
         Path file = root.resolve(".minestom-save-session.json");
         for (String state : List.of("PENDING","LIVE")) {
             status.write(boot,state);
             var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-            assertEquals(Set.of("pid","serverSessionId","state","updatedAtUtc"), json.keySet());
+            assertEquals(Set.of("pid","serverSessionId","state","updatedAtUtc","expiresAtUtc"), json.keySet());
+            // 有効期限は LIVE のときだけ書き、ほかの状態では null にする。
+            if (state.equals("LIVE")) assertEquals(expires.toString(), json.get("expiresAtUtc").getAsString());
+            else assertTrue(json.get("expiresAtUtc").isJsonNull());
             assertEquals(ProcessHandle.current().pid(), json.get("pid").getAsLong());
             assertEquals(boot.toString(), json.get("serverSessionId").getAsString());
             assertEquals(state, json.get("state").getAsString());
             assertNotNull(java.time.Instant.parse(json.get("updatedAtUtc").getAsString()));
         }
         try (var files = Files.list(root)) { assertEquals(List.of(file), files.toList()); }
+    }
+
+    @Test public void republishesLiveWithExpiryAfterFailedWrite() throws Exception {
+        Path config = temp.newFolder().toPath();
+        writeConfig(config);
+        Path root = temp.newFolder().toPath();
+        Path file = root.resolve(".minestom-save-session.json");
+        // 状態ファイルの位置を空でないディレクトリで塞ぎ、PENDING と LIVE の書き込みを失敗させる。
+        Files.createDirectories(file);
+        Files.writeString(file.resolve("lock"),"x");
+        var fake = new Server();
+        var timer = new ManualTimer();
+        var now = new AtomicLong(1);
+        var holder = new CharacterRuntime[1];
+        var status = new SaveSessionStatus(root, () -> holder[0].liveUntil());
+        var runtime = new CharacterRuntime(config,fake,now::get,status::write,timer);
+        holder[0] = runtime;
+        try {
+            runtime.start();
+            assertTrue(runtime.ready());
+            assertTrue(Files.isDirectory(file));
+            Files.delete(file.resolve("lock"));
+            Files.delete(file);
+            // ロックが解消した後の最初のハートビートで LIVE と有効期限を書き直す。
+            now.addAndGet(TimeUnit.SECONDS.toNanos(15));
+            var before = java.time.Instant.now();
+            timer.heartbeat.run();
+            var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            assertEquals("LIVE", json.get("state").getAsString());
+            var expires = java.time.Instant.parse(json.get("expiresAtUtc").getAsString());
+            assertFalse(expires.isBefore(before.plusSeconds(39)));
+            assertFalse(expires.isAfter(java.time.Instant.now().plusSeconds(40)));
+            // 保存権限の期限を過ぎた後は、ファイルの書き直しを待たずに期限切れと判定できる。
+            now.addAndGet(TimeUnit.SECONDS.toNanos(41));
+            assertFalse(runtime.ready());
+            assertNull(runtime.liveUntil());
+        } finally { runtime.stop(); }
     }
 
     private static final class ManualTimer extends ScheduledThreadPoolExecutor {

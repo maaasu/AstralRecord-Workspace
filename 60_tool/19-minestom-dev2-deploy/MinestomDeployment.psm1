@@ -170,6 +170,17 @@ function Get-MinestomSaveSession([string]$Target) {
     if (($owner -isnot [long] -and $owner -isnot [int]) -or $owner -ne $listener.Id -or
         $state -isnot [string] -or $state -cnotin 'PENDING','LIVE','LOST' -or
         $boot -isnot [string] -or [string]::IsNullOrWhiteSpace($boot)) { return $null }
+    if ($state -ceq 'LIVE') {
+        # 保存権限の失効予定時刻を過ぎた LIVE、期限のない LIVE は有効と扱わない。
+        $expires = $session['expiresAtUtc']
+        $until = $null
+        if ($expires -is [datetime]) { $until = $expires.ToUniversalTime() }
+        elseif ($expires -is [string]) {
+            $parsed = [DateTimeOffset]::MinValue
+            if ([DateTimeOffset]::TryParse($expires, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { $until = $parsed.UtcDateTime }
+        }
+        if ($null -eq $until -or $until -le [DateTime]::UtcNow) { $state = 'EXPIRED' }
+    }
     return [pscustomobject]@{ State=$state; ServerSessionId=$boot }
 }
 
@@ -202,7 +213,11 @@ function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$R
             $session = Get-MinestomSaveSession $Target
             if ($session) {
                 $lastState = $session.State
-                if ($lastState -ceq 'LIVE') { return }
+                if ($lastState -ceq 'LIVE') {
+                    # 照会中に期限を過ぎた場合は、期限後に書かれた LIVE を受理しない。
+                    if ($timer.Elapsed.TotalSeconds -lt $script:saveSessionTimeoutSeconds) { return }
+                    $lastState = '期限後に確認した LIVE'
+                }
             } else { $lastState = '状態ファイルなし、または無効' }
             Start-Sleep -Milliseconds 1000
         }
@@ -300,7 +315,8 @@ function Restore-DeploymentCore {
     }
     $status = Get-MinestomStatus
     $owned = Test-OwnedMinestomStart $directory
-    if ($status -and $owned -and ($changed.Count -or !$plan.wasRunning)) {
+    # 配布自身が起動して確定前に失敗したプロセスは、成果物が同じでも残さず止めて配布前の状態から起動し直す。
+    if ($status -and $owned) {
         Stop-MinestomSafely $Target
         $status=$null
     } elseif (!$status -and (Test-MinestomWrapper)) {

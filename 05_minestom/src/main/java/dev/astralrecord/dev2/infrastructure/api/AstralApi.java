@@ -871,7 +871,10 @@ public final class AstralApi {
 
     public synchronized void startCharacterRuntime() throws IOException {
         if (runtime == null) {
-            var status = new SaveSessionStatus(configDirectory.toAbsolutePath().getParent());
+            var status = new SaveSessionStatus(configDirectory.toAbsolutePath().getParent(), () -> {
+                CharacterRuntime current = runtime;
+                return current == null ? null : current.liveUntil();
+            });
             runtime = new CharacterRuntime(configDirectory, this::runtimeRequest, System::nanoTime, status::write);
         }
         runtime.start();

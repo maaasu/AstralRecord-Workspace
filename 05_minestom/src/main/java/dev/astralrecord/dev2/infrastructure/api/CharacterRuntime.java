@@ -124,6 +124,12 @@ final class CharacterRuntime {
         return server == Server.LIVE && clock.getAsLong() < deadline;
     }
 
+    /** 保存権限の失効予定時刻。外部へ公開する状態ファイルの有効期限に使う。 */
+    Instant liveUntil() {
+        long remaining = deadline - clock.getAsLong();
+        return server == Server.LIVE && remaining > 0 ? Instant.now().plusNanos(remaining) : null;
+    }
+
     private void transition(Server next) {
         server = next;
         saveState.accept(boot,next.name());
@@ -198,6 +204,8 @@ final class CharacterRuntime {
             var body = base(); body.addProperty("ready",true);
             checkServer(call("POST",ROOT+"/heartbeat",body));
             deadline = grant;
+            // 有効期限を延ばし、前回の書き込みに失敗していても最新状態を公開し直す。
+            saveState.accept(boot,server.name());
         } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected | RuntimeException failure) {
             transition(Server.LOST);
             throw failure;
