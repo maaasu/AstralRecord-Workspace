@@ -8,7 +8,6 @@ import dev.astralrecord.dev2.feature.user.UserAccess.BanWindow;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.UserManagementApi;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -66,7 +65,7 @@ final class UserManagementCommands {
         this.access = access;
     }
 
-    static void register(Path root, AstralApi api, PlayerSessions sessions, UserAccess access) {
+    static void register(AstralApi api, PlayerSessions sessions, UserAccess access) {
         var commands = new UserManagementCommands(api, sessions, access);
         MinecraftServer.getCommandManager().register(commands.permissionCommand("user", true),
                 commands.permissionCommand("uperm", false), commands.banCommand(), commands.whitelistCommand());
@@ -75,7 +74,7 @@ final class UserManagementCommands {
     private Command permissionCommand(String name, boolean nested) {
         var command = new Command(name);
         configureVisibility(command, true);
-        var level = choices("permission", true, "PLAYER", "ADMIN", "0", "99");
+        var level = choices("permission_level", true, "PLAYER", "ADMIN", "0", "99");
         var target = playerArgument(true, false);
         String usage = nested ? "user_permission_usage" : "user_uperm_usage";
         command.setDefaultExecutor((sender, context) -> authorize(sender, true, caller -> send(caller, usage)));

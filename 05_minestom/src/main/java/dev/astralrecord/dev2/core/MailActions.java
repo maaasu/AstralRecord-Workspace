@@ -22,7 +22,7 @@ final class MailActions {
 
     void open(Player player) {
         var session = sessions.get(player);
-        if (session == null || session.transferring) return;
+        if (session == null || session.reloading || session.transferring) return;
         var character = session.character;
         if (session.joining || character == null) {
             player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
@@ -41,13 +41,13 @@ final class MailActions {
                 character.playerId(),
                 session.language,
                 () -> sessions.isCurrent(player, session)
-                        && session.character == character && !session.joining && !session.transferring);
+                        && session.character == character && !session.joining && !session.reloading && !session.transferring);
         menus.openList(player, context, back);
     }
 
     private boolean submit(Player player, MailMenus.Work work) {
         var session = sessions.get(player);
-        if (session == null || session.joining || session.transferring) return false;
+        if (session == null || session.joining || session.reloading || session.transferring) return false;
         return sessions.submit(session, () -> {
             if (!sessions.isCurrent(player, session)) return;
             Runnable display = work.run();

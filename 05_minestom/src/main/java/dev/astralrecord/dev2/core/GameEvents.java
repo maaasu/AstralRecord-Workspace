@@ -3,11 +3,16 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.DisplayedItems;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -136,7 +141,8 @@ final class GameEvents {
         });
     }
 
-    static void worlds(Worlds worlds) {
+    static void worlds(Worlds worlds, UserAccess access, AccountManagementApi accounts,
+                       PlayerSessions sessions, LobbyTransfers transfers) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 ServerListPingEvent.class,
@@ -156,11 +162,34 @@ final class GameEvents {
         events.addListener(
                 AsyncPlayerConfigurationEvent.class,
                 event -> {
-                    event.setSpawningInstance(worlds.instance(Worlds.FIRST_WORLD));
                     Player player = event.getPlayer();
+                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, transfers)) return;
+                    event.setSpawningInstance(worlds.instance(Worlds.FIRST_WORLD));
                     player.setRespawnPoint(worlds.spawn(Worlds.FIRST_WORLD));
                     player.setGameMode(GameMode.ADVENTURE);
                 });
+    }
+
+    private static boolean admit(Player player, UserAccess access, AccountManagementApi accounts,
+                                 PlayerSessions sessions, LobbyTransfers transfers) {
+        var remote = player.getPlayerConnection().getRemoteAddress();
+        var ip = remote instanceof InetSocketAddress peer ? peer.getAddress() : null;
+        try {
+            Component rejection = access.admit(player.getUuid(), player.getUsername(), ip);
+            if (rejection != null) {
+                player.kick(rejection);
+                return false;
+            }
+            sessions.awaitPriorDeparture(player.getUuid());
+            if (!player.isOnline()) return false;
+            transfers.retryDeparture(player.getUuid());
+            accounts.ensureSelected(player.getUuid(), player.getUsername());
+            return player.isOnline();
+        } catch (IOException | CompletionException unavailable) {
+            System.err.println("参加に必要な登録情報を確認できませんでした。");
+            player.kick(access.unavailable());
+            return false;
+        }
     }
 
     static void connections(
@@ -168,13 +197,14 @@ final class GameEvents {
             PlayerProfiles profiles,
             LobbyTransfers transfers,
             ServerResourcePack packs,
-            DiagnosticEffectCommands effects) {
+            DiagnosticEffectCommands effects,
+            UserAccess access) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 PlayerMoveEvent.class,
                 event -> {
                     Session session = sessions.get(event.getPlayer());
-                    if (session != null && (session.joining || session.transferring))
+                    if (session != null && (session.joining || session.reloading || session.transferring))
                         event.setCancelled(true);
                 });
         events.addListener(
@@ -184,6 +214,10 @@ final class GameEvents {
                     if (!event.isFirstSpawn()) {
                         Session current = sessions.get(player);
                         if (current != null) current.diagnosticWorldChanges++;
+                        return;
+                    }
+                    if (!access.allowsLocally(player.getUuid())) {
+                        player.kick(access.maintenanceDisconnect());
                         return;
                     }
                     Session session = sessions.begin(player);
@@ -197,7 +231,11 @@ final class GameEvents {
                     effects.refreshAccess(player, session);
                 });
         events.addListener(
-                PlayerDisconnectEvent.class, event -> transfers.endSession(event.getPlayer()));
+                PlayerDisconnectEvent.class,
+                event -> {
+                    access.forget(event.getPlayer().getUuid());
+                    transfers.endSession(event.getPlayer());
+                });
         heldSlots(sessions);
         transfers.watchSelectedSlot();
     }
@@ -210,6 +248,10 @@ final class GameEvents {
                             Player player = event.getPlayer();
                             Session session = sessions.get(player);
                             if (session == null || session.joining || session.transferring) return;
+                            if (session.reloading) {
+                                event.setCancelled(true);
+                                return;
+                            }
                             var character = session.character;
                             if (character == null) return;
 
@@ -223,6 +265,7 @@ final class GameEvents {
                                                 || event.getOldSlot() == event.getNewSlot()
                                                 || player.getHeldSlot() != event.getNewSlot()
                                                 || session.joining
+                                                || session.reloading
                                                 || session.transferring
                                                 || current == null
                                                 || !current.accountId().equals(character.accountId())) return;

@@ -13,6 +13,7 @@ import java.util.*;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.EquipmentSlot;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.item.ItemStack;
@@ -114,6 +115,11 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                 if (slot != null && eq.slot() == 0) armor.put(slot,eq.item().stack());
             }
         }
+        if (gameplay() && player.getGameMode() != GameMode.ADVENTURE) {
+            player.setGameMode(GameMode.ADVENTURE);
+        } else if (mode == 2 && player.getGameMode() == GameMode.ADVENTURE) {
+            player.setGameMode(GameMode.SURVIVAL);
+        }
         float progress = experienceProgress();
         player.setLevel(level);
         player.setExp(progress);
@@ -135,6 +141,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
     }
 
     public static void clearProjection(Player player) {
+        if (player.getGameMode() != GameMode.ADVENTURE) player.setGameMode(GameMode.ADVENTURE);
         for (int i = 0; i < 9; i++) {
             if (isProjected(player.getInventory().getItemStack(i))) player.getInventory().setItemStack(i, ItemStack.AIR);
         }

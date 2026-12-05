@@ -178,7 +178,7 @@ final class QuestActions {
 
     private void submitQuest(Player player, QuestMenus.Work work) {
         Session session = sessions.get(player);
-        if (session == null || session.transferring) return;
+        if (session == null || session.reloading || session.transferring) return;
         CharacterState character = session.character;
         if (character == null || !character.gameplay()) {
             player.sendMessage(
@@ -210,7 +210,7 @@ final class QuestActions {
                                         session,
                                         () -> {
                                             if (display != null && sameCharacter(player, session, character.accountId())
-                                                    && !session.transferring) display.run();
+                                                    && !session.reloading && !session.transferring) display.run();
                                         });
                             } catch (Exception error) {
                                 reportUnavailable(player, session, error);

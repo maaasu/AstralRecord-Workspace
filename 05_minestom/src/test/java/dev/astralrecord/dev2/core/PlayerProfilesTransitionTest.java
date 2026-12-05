@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Slot;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
+import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
@@ -56,7 +57,7 @@ public final class PlayerProfilesTransitionTest {
         Path root = temporary.getRoot().toPath();
         fixture.addItem(Kind.BAG, 1, StorageTransportFixture.ORE, 3);
         api = fixture.connect(root);
-        for (String name : new String[] {"inventory-ja.json", "login-ja.json", "account-ja.json"}) {
+        for (String name : new String[] {"inventory-ja.json", "login-ja.json", "account-ja.json", "user-management-ja.json"}) {
             Files.copy(Path.of("config/lang", name), root.resolve("config/lang").resolve(name));
         }
         api.startCharacterRuntime();
@@ -201,15 +202,20 @@ public final class PlayerProfilesTransitionTest {
     }
 
     @Test
-    public void bothCommandEntriesParseAndUseTheAdministratorDeclarationCondition() throws Exception {
+    public void managementCommandsParseAndUseTheAdministratorDeclarationCondition() throws Exception {
         var registered = AccountManagementCommands.register(temporary.getRoot().toPath(),
                 new AccountManagementApi(api), sessions, profiles, ignored -> false, ignored -> false);
+        UserManagementCommands.register(api, sessions, new UserAccess(temporary.getRoot().toPath(), api));
         var manager = MinecraftServer.getCommandManager();
         var console = manager.getConsoleSender();
         assertFalse(registered.getCondition().canUse(player, null));
         assertTrue(registered.getCondition().canUse(player, "account uuid"));
         assertTrue(manager.getCommand("am").getCondition().canUse(console, null));
-        for (String input : new String[] {"account create Fixture", "account rename Account_Name",
+        assertFalse(manager.getCommand("user").getCondition().canUse(player, null));
+        assertTrue(manager.getCommand("wl").getCondition().canUse(console, null));
+        for (String input : new String[] {"user permission ADMIN Fixture", "uperm 0 Fixture",
+                "ban Fixture indefinite", "ban Fixture temporary 7", "whitelist enable true",
+                "wl user remove Fixture", "account create Fixture", "account rename Account_Name",
                 "account mode 2 Fixture", "am ADMIN Fixture", "account delete Fixture 0",
                 "account switch 0", "account uuid Fixture 0",
                 "account clone Fixture 0 Target 1", "account confirm token"}) {
