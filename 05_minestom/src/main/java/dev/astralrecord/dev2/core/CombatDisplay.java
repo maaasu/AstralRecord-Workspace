@@ -5,9 +5,11 @@ import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.combat.CombatDps;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayDeque;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -32,6 +34,7 @@ import net.minestom.server.utils.time.TimeUnit;
 /** 実際に反映されたHPとダメージを攻撃者へ表示する。 */
 final class CombatDisplay {
     private static final Key HUD_FONT = Key.key("astralrecord", "combat_hud");
+    private static final Key DETAILS_FONT = Key.key("astralrecord", "gameplay_hud_details");
     private static final Key DAMAGE_FONT = Key.key("astralrecord", "damage_number");
     private static final Tag<State> STATE = Tag.Transient("astralrecord.combat_display");
     private static final Component GAP = Component.text("  ");
@@ -52,17 +55,20 @@ final class CombatDisplay {
     private final PlayerSessions sessions;
     private final Function<Player, Component> tracking;
     private final ResourceHud resourceHud;
+    private final CombatDps dps;
 
-    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud) {
+    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud, CombatDps dps) {
         this.sessions = sessions;
         this.tracking = tracking;
         this.resourceHud = resourceHud;
+        this.dps = dps;
     }
 
     void tick(Player player) {
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
         if (!canDisplay(player, session, character)) {
+            if (character == null) dps.clear(player.getUuid());
             reset(player);
             return;
         }
@@ -71,17 +77,20 @@ final class CombatDisplay {
         boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
         Component casting = resourceHud.casting().apply(player);
         boolean questHud = PlayerSettings.enabled(player, QUEST_HUD_DISPLAY);
-        if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)
-                && questHud == state.lastQuestHud) return;
-
         boolean castingActive = !casting.equals(Component.empty());
+        boolean showDps = !castingActive && PlayerSettings.enabled(player, COMBAT_DPS_DISPLAY);
+        if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)
+                && questHud == state.lastQuestHud && showDps == state.lastShowDps) return;
+
         boolean fixedQuest = pack && resourceHud.features().questTracking();
         boolean fixedLocation = pack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
         boolean fixedProfile = pack && resourceHud.features().profile();
 
         state.numbers.removeIf(Entity::isRemoved);
         if (state.target != null && now >= state.targetUntil) state.target = null;
+        double averageDps = dps.averageDps(player.getUuid(), character.accountId());
         Component details = castingActive ? casting : targetDetails(state, now, pack);
+        if (showDps) details = join(details, dpsText(averageDps, fixedProfile));
         if (questHud && !castingActive && !fixedQuest) details = join(details, tracking.apply(player));
 
         Component hud;
@@ -98,12 +107,24 @@ final class CombatDisplay {
         state.lastHudUsedPack = pack;
         state.lastCasting = casting;
         state.lastQuestHud = questHud;
+        state.lastShowDps = showDps;
         state.nextHudTick = now + REFRESH_TICKS;
     }
 
     private static Component join(Component first, Component second) {
         if (first.equals(Component.empty())) return second;
         return second.equals(Component.empty()) ? first : first.append(GAP).append(second);
+    }
+
+    private static Component dpsText(double average, boolean fixedProfile) {
+        String value = String.format(Locale.ROOT, "%.1f", average);
+        if (value.endsWith(".0")) value = value.substring(0, value.length() - 2);
+        Component text = Component.text(fixedProfile ? "[" : "〚", NamedTextColor.GRAY)
+                .append(Component.text("DPS ", NamedTextColor.WHITE))
+                .append(Component.text(value, NamedTextColor.GOLD))
+                .append(Component.text("/s", NamedTextColor.WHITE))
+                .append(Component.text(fixedProfile ? "]" : "〛", NamedTextColor.GRAY));
+        return fixedProfile ? text.font(DETAILS_FONT) : text;
     }
 
     private static Component targetDetails(State state, long now, boolean pack) {
@@ -127,8 +148,18 @@ final class CombatDisplay {
         if (!Float.isFinite(damage) || damage <= 0f) return;
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
+        long generation = session == null ? 0 : session.characterGeneration;
         Instance instance = target.getInstance();
         if (instance == null || player.getInstance() != instance || !canDisplay(player, session, character)) return;
+
+        // 通常攻撃とスキルが共有する確定値を、表示用の処理を予約する前に一度だけ記録する。
+        synchronized (session) {
+            CharacterState current = session.character;
+            if (sessions.gameplay(player) == session && session.characterGeneration == generation
+                    && current != null && character.accountId().equals(current.accountId())) {
+                dps.recordDamage(player.getUuid(), current.accountId(), damage);
+            }
+        }
 
         State previousDisplay = player.getTag(STATE);
         CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
@@ -271,6 +302,7 @@ final class CombatDisplay {
         boolean lastHudUsedPack;
         Component lastCasting = Component.empty();
         boolean lastQuestHud;
+        boolean lastShowDps;
         int numberSequence;
         boolean inlineNumber;
 

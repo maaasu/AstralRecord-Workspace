@@ -58,6 +58,14 @@ final class GuideActions {
         menus.open(player);
     }
 
+    void sendReminders() {
+        for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+            var session = sessions.gameplay(player);
+            var character = session == null ? null : session.character;
+            if (character != null) menus.sendReminder(player, character.accountId(), session.language);
+        }
+    }
+
     void record(Player player, String type, String id) {
         if (sessions.gameplay(player) != null) menus.record(player, new Signal(type, id));
     }

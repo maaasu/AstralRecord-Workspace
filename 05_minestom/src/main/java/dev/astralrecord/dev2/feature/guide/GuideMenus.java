@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.guide;
 
 import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_DISPLAY;
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_REMINDER;
 
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 
@@ -8,7 +9,9 @@ import dev.astralrecord.dev2.feature.guide.GuideService.Action;
 import dev.astralrecord.dev2.feature.guide.GuideService.Chapter;
 import dev.astralrecord.dev2.feature.guide.GuideService.ChapterView;
 import dev.astralrecord.dev2.feature.guide.GuideService.Context;
+import dev.astralrecord.dev2.feature.guide.GuideService.Key;
 import dev.astralrecord.dev2.feature.guide.GuideService.Progress;
+import dev.astralrecord.dev2.feature.guide.GuideService.Reminder;
 import dev.astralrecord.dev2.feature.guide.GuideService.Signal;
 import dev.astralrecord.dev2.feature.guide.GuideService.Step;
 import dev.astralrecord.dev2.feature.guide.GuideService.Update;
@@ -21,6 +24,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -49,6 +54,7 @@ public final class GuideMenus {
     private static final int FIRST_STEP_SLOT = 28;
     private static final int CHAPTER_LIST_SLOT = 45;
     private static final int REWARD_SLOT = 51;
+    private static final String GUIDE_COMMAND = "/guide";
     private static final Pattern ITEM = Pattern.compile("\\{item:([^}]+)}");
     private static final LegacyComponentSerializer COLORS =
             LegacyComponentSerializer.builder().character('&').hexColors().build();
@@ -72,6 +78,8 @@ public final class GuideMenus {
         Task retry;
         OpenRequest open;
         Progress progress;
+        Set<Key> completed;
+        boolean guideOpened;
         View view;
         ActionMenu page;
         String openChapter;
@@ -117,6 +125,24 @@ public final class GuideMenus {
             enqueue(state, tracked);
         }
         flush(player, state);
+    }
+
+    /** 1回分の定期通知を、ガイド進行を読み込んだ現在の接続へ送る。 */
+    public void sendReminder(Player player, UUID accountId, String language) {
+        if (!PlayerSettings.enabled(player, GUIDE_REMINDER) || !PlayerSettings.enabled(player, GUIDE_DISPLAY)) return;
+        State state = players.get(player);
+        if (state == null) return;
+        Reminder reminder;
+        synchronized (state) {
+            if (!current(player, state) || state.completed == null || !state.progress.accountId.equals(accountId)) return;
+            reminder = service.reminder(state.completed, state.guideOpened);
+        }
+        if (reminder.showLink()) {
+            Component link = label(language, "P_5600").clickEvent(ClickEvent.runCommand(GUIDE_COMMAND));
+            player.sendMessage(label(language, "P_5940").append(Component.space()).append(link));
+        }
+        // Dev2 は Java 版のガイド専用 HUD が未実装なので、次手順はチャットで案内する。
+        if (reminder.next() != null) sendNextStepHint(player, language, reminder.next());
     }
 
     public void close(Player player) {
@@ -196,6 +222,7 @@ public final class GuideMenus {
         }
         synchronized (state) {
             if (!current(player, state)) restorePending(state, signals);
+            state.completed = updated.completed();
             state.needsRetry = updated.retryRewards();
             state.running = false;
         }
@@ -218,13 +245,13 @@ public final class GuideMenus {
             if (guideVisible && !loggedIn) {
                 for (Step step : updated.newlyCompleted()) {
                     player.sendMessage(label(state.language, "guide_step_notice", masterText(step.text()))
-                            .clickEvent(ClickEvent.runCommand("/guide")));
+                            .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
                 }
             }
-            Step next = firstIncomplete(state.view);
-            if (guideVisible && next != null && (loggedIn || !updated.newlyCompleted().isEmpty() && !next.equals(firstIncomplete(previous)))) {
-                player.sendMessage(label(state.language, "guide_next_step", masterText(next.text()))
-                        .clickEvent(ClickEvent.runCommand("/guide")));
+            Step next = state.view.next();
+            if (guideVisible && next != null && (loggedIn || !updated.newlyCompleted().isEmpty()
+                    && (previous == null || !next.equals(previous.next())))) {
+                sendNextStepHint(player, state.language, next);
             }
             for (Chapter chapter : updated.rewardsSent()) {
                 player.sendMessage(label(state.language, "guide_reward_sent", masterText(chapter.title())));
@@ -260,18 +287,16 @@ public final class GuideMenus {
 
     private static void enqueue(State state, List<Signal> signals) {
         for (Signal signal : signals) {
+            // 送信待ち・保存処理中の開封も、導線通知では開封済みとして扱う。
+            if (signal.type().equals("GUIDE_OPENED")) state.guideOpened = true;
             state.pending.remove(signal);
             state.pending.add(signal);
         }
     }
 
-    private static Step firstIncomplete(View view) {
-        if (view == null) return null;
-        for (ChapterView chapter : view.chapters()) {
-            Step next = chapter.next();
-            if (next != null) return next;
-        }
-        return null;
+    private void sendNextStepHint(Player player, String language, Step next) {
+        player.sendMessage(label(language, "guide_next_step", masterText(next.text()))
+                .clickEvent(ClickEvent.runCommand(GUIDE_COMMAND)));
     }
 
     private boolean current(Player player, State state) {

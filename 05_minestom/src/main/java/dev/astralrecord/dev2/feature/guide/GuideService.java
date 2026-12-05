@@ -24,6 +24,15 @@ public final class GuideService {
             "beginner_moss_tomb_ruins");
     private static final Key GUIDE_OPENED = new Key(CHAPTER_IDS.getFirst(), "open_guide");
     private static final Key ASTRAL_EDGE_BOUND = new Key(CHAPTER_IDS.get(1), "bind_astral_edge");
+    private static final List<TutorialRequirement> TUTORIAL_REQUIREMENTS = List.of(
+            new TutorialRequirement("open_menu", "MAIN_MENU_OPENED"),
+            new TutorialRequirement("receive_welcome_mail", "MAIL_RECEIVED", "welcome_mail"),
+            new TutorialRequirement("open_initial_bundle", "BUNDLE_OPENED", "50a00001"),
+            new TutorialRequirement("buy_starter_weapon", "SHOP_PURCHASED", "nox_weapon"),
+            new TutorialRequirement("equip_starter_weapon", "ITEM_EQUIPPED", "20a00001"),
+            new TutorialRequirement("defeat_grassboar", "MOB_DEFEATED", "midgard_grassboar", "arneria_nightbone"));
+    private static final TutorialRequirement LEGACY_TUTORIAL_HUNT =
+            new TutorialRequirement("defeat_grassboar", "MOB_DEFEATED", "midgard_grassboar");
     private static final Duration CACHE_TIME = Duration.ofMinutes(1);
 
     @FunctionalInterface
@@ -73,13 +82,32 @@ public final class GuideService {
     }
 
     record Key(String guideId, String stepId) {}
+    private record TutorialRequirement(String id, Condition condition) {
+        TutorialRequirement(String id, String type, String... targets) {
+            this(id, new Condition(type, Set.of(targets), null));
+        }
+
+        boolean matches(Step step) {
+            return id.equals(step.id()) && condition.equals(step.condition());
+        }
+    }
     record ChapterView(Chapter chapter, Set<String> completed, boolean rewardSent) {
         Step next() {
             return chapter.steps().stream().filter(step -> !completed.contains(step.id())).findFirst().orElse(null);
         }
     }
-    record View(List<ChapterView> chapters) {}
-    record Update(View view, List<Step> newlyCompleted, List<Chapter> rewardsSent, boolean retryRewards) {}
+    record View(List<ChapterView> chapters) {
+        Step next() {
+            for (ChapterView chapter : chapters) {
+                Step step = chapter.next();
+                if (step != null) return step;
+            }
+            return null;
+        }
+    }
+    record Update(View view, List<Step> newlyCompleted, List<Chapter> rewardsSent, boolean retryRewards,
+                  Set<Key> completed) {}
+    record Reminder(boolean showLink, Step next) {}
     private record Catalogue(List<Chapter> chapters, Instant expiresAt) {}
 
     static final class Progress {
@@ -131,7 +159,7 @@ public final class GuideService {
         boolean retryRewards = false;
         for (Chapter chapter : chapters) {
             if (!current.getAsBoolean()) break;
-            if (!chapter.rewards().configured() || !completed(chapter, progress)
+            if (!chapter.rewards().configured() || !completed(chapter, progress.completed)
                     || progress.delivered.contains(chapter.id())) continue;
             try {
                 if (deliver(context, progress, chapter, current)) rewardsSent.add(chapter);
@@ -141,7 +169,39 @@ public final class GuideService {
         }
         List<Step> completedNow = List.copyOf(progress.announcements);
         progress.announcements.clear();
-        return new Update(view(chapters, progress), completedNow, List.copyOf(rewardsSent), retryRewards);
+        Set<Key> completedKeys = Set.copyOf(progress.completed);
+        return new Update(view(chapters, completedKeys, progress.delivered), completedNow, List.copyOf(rewardsSent),
+                retryRewards, completedKeys);
+    }
+
+    /** 通常の更新処理が読み込んだマスターと進行だけで定期通知を判定する。 */
+    Reminder reminder(Set<Key> completedKeys, boolean opened) {
+        Catalogue catalogue = cached;
+        if (catalogue == null) return new Reminder(false, null);
+        List<Chapter> chapters = catalogue.chapters();
+        boolean showLink = !opened && !completedKeys.contains(GUIDE_OPENED)
+                && (hasIncompleteGuide(chapters, completedKeys) || tutorialCompleted(chapters, completedKeys));
+        return new Reminder(showLink, view(chapters, completedKeys, Set.of()).next());
+    }
+
+    private static boolean hasIncompleteGuide(List<Chapter> chapters, Set<Key> completedKeys) {
+        // Paper の導線通知では、第7章は解放されてから未完了ガイドに数える。
+        return chapters.stream().anyMatch(chapter -> !completed(chapter, completedKeys)
+                && (chapter.number() != 7 || unlocked(chapters, completedKeys, 7)));
+    }
+
+    private static boolean tutorialCompleted(List<Chapter> chapters, Set<Key> completedKeys) {
+        for (Chapter chapter : chapters) {
+            if (chapter.number() != 1 || chapter.steps().size() != TUTORIAL_REQUIREMENTS.size()) continue;
+            for (int index = 0; index < TUTORIAL_REQUIREMENTS.size(); index++) {
+                Step step = chapter.steps().get(index);
+                var requirement = TUTORIAL_REQUIREMENTS.get(index);
+                if (!requirement.matches(step) && !(requirement.id().equals(LEGACY_TUTORIAL_HUNT.id())
+                        && LEGACY_TUTORIAL_HUNT.matches(step))) return false;
+            }
+            return completed(chapter, completedKeys);
+        }
+        return false;
     }
 
     /** 章の解放後に、先に読み込んだ習得や設定の事実を再評価する。 */
@@ -194,46 +254,46 @@ public final class GuideService {
     private static boolean eligible(List<Chapter> chapters, Progress progress, Chapter chapter, Signal signal) {
         return switch (chapter.number()) {
             case 2 -> switch (signal.type()) {
-                case "SKILL_CAST" -> completeChapter(chapters, progress, 1)
+                case "SKILL_CAST" -> completeChapter(chapters, progress.completed, 1)
                         && progress.completed.contains(ASTRAL_EDGE_BOUND);
-                case "SKILL_LEARNED" -> completeChapter(chapters, progress, 1);
-                case "SKILL_BOUND" -> completeChapter(chapters, progress, 1)
+                case "SKILL_LEARNED" -> completeChapter(chapters, progress.completed, 1);
+                case "SKILL_BOUND" -> completeChapter(chapters, progress.completed, 1)
                         && progress.completed.contains(new Key(chapter.id(), "learn_astral_edge"));
                 case "PASSIVE_SKILL_BOUND" -> false;
                 default -> true;
             };
             case 3 -> !signal.type().equals("ORB_USED");
-            case 4 -> unlocked(chapters, progress, 4) && !signal.type().equals("SKILL_BOUND");
-            case 5 -> unlocked(chapters, progress, 5);
+            case 4 -> unlocked(chapters, progress.completed, 4) && !signal.type().equals("SKILL_BOUND");
+            case 5 -> unlocked(chapters, progress.completed, 5);
             default -> true;
         };
     }
 
-    private static boolean unlocked(List<Chapter> chapters, Progress progress, int number) {
+    private static boolean unlocked(List<Chapter> chapters, Set<Key> completedKeys, int number) {
         int firstRequired = number > 2 ? 2 : 1;
         for (int previous = firstRequired; previous < number; previous++) {
-            if (!completeChapter(chapters, progress, previous)) return false;
+            if (!completeChapter(chapters, completedKeys, previous)) return false;
         }
         return true;
     }
 
-    private static boolean completeChapter(List<Chapter> chapters, Progress progress, int number) {
-        return chapters.stream().anyMatch(chapter -> chapter.number() == number && completed(chapter, progress));
+    private static boolean completeChapter(List<Chapter> chapters, Set<Key> completedKeys, int number) {
+        return chapters.stream().anyMatch(chapter -> chapter.number() == number && completed(chapter, completedKeys));
     }
 
-    private static boolean completed(Chapter chapter, Progress progress) {
-        return chapter.steps().stream().allMatch(step -> progress.completed.contains(new Key(chapter.id(), step.id())));
+    private static boolean completed(Chapter chapter, Set<Key> completedKeys) {
+        return chapter.steps().stream().allMatch(step -> completedKeys.contains(new Key(chapter.id(), step.id())));
     }
 
-    private static View view(List<Chapter> chapters, Progress progress) {
+    private static View view(List<Chapter> chapters, Set<Key> completedKeys, Set<String> delivered) {
         var visible = new ArrayList<ChapterView>();
         for (Chapter chapter : chapters) {
-            if (!unlocked(chapters, progress, chapter.number())) continue;
+            if (!unlocked(chapters, completedKeys, chapter.number())) continue;
             var done = new HashSet<String>();
             for (Step step : chapter.steps()) {
-                if (progress.completed.contains(new Key(chapter.id(), step.id()))) done.add(step.id());
+                if (completedKeys.contains(new Key(chapter.id(), step.id()))) done.add(step.id());
             }
-            visible.add(new ChapterView(chapter, Set.copyOf(done), progress.delivered.contains(chapter.id())));
+            visible.add(new ChapterView(chapter, Set.copyOf(done), delivered.contains(chapter.id())));
         }
         return new View(List.copyOf(visible));
     }

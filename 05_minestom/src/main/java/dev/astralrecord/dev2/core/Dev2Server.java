@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.combat.CombatDps;
 import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.gathering.Gatherings;
 import dev.astralrecord.dev2.feature.hud.StatusHud;
@@ -45,9 +46,12 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.timer.TaskSchedule;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
 public final class Dev2Server {
+    private static final int GUIDE_REMINDER_TICKS = 10 * 60 * 20;
     private static final Set<String> CONSOLE_COMMANDS =
             Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
                     "gamemode", "masterdata", "flyspeed", "adminmessage", "adminmsg", "setting", "settings");
@@ -66,6 +70,7 @@ public final class Dev2Server {
     private final ChallengeActions challenges;
     private final SkillActions skills;
     private final TickMetricsPublisher tickMetrics = new TickMetricsPublisher();
+    private final GuideActions guide;
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
@@ -158,13 +163,14 @@ public final class Dev2Server {
                     var className = LegacyComponentSerializer.legacyAmpersand().deserialize(character.className());
                     return new PartyFeature.MemberDetails(className, character.classLevel(), character.level());
                 });
-        var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
+        guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
         mail.guideSignals(guide::record);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));
         navigation.gameMenus(inventories.menus, party, guide, pets.feature);
         quests.bindInventory(inventories, channel.boosts, guide::recordQuests);
+        var dps = new CombatDps(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash,
                 player -> {
                     DoubleJump.reset(player);
@@ -172,6 +178,9 @@ public final class Dev2Server {
                     pets.feature.remove(player);
                     detachSkills(player);
                 }, player -> {
+                    var session = sessions.get(player);
+                    var character = session == null ? null : session.character;
+                    if (character != null) dps.selectCharacter(player.getUuid(), character.accountId());
                     quests.refreshTracking(player);
                     guide.ready(player);
                     pets.feature.observe(player);
@@ -213,7 +222,7 @@ public final class Dev2Server {
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
-        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests));
+        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests), dps);
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         worlds.setTravelGuard(displays::allowTravel);
@@ -259,6 +268,8 @@ public final class Dev2Server {
         GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
         GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api::characterRuntimeReady);
+        MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
+                event -> dps.clear(event.getPlayer().getUuid()));
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
@@ -351,8 +362,12 @@ public final class Dev2Server {
         scheduler.buildShutdownTask(sessions::stopPlayTime);
         scheduler.buildShutdownTask(mobs::close);
         scheduler.buildShutdownTask(channel.boosts::close);
+        var reminderInterval = TaskSchedule.tick(GUIDE_REMINDER_TICKS);
+        var reminders = scheduler.buildTask(guide::sendReminders)
+                .delay(reminderInterval).repeat(reminderInterval).schedule();
+        scheduler.buildShutdownTask(reminders::cancel);
         var follow = scheduler.buildTask(pets.feature::tick)
-                .repeat(net.minestom.server.timer.TaskSchedule.nextTick()).schedule();
+                .repeat(TaskSchedule.nextTick()).schedule();
         scheduler.buildShutdownTask(() -> {
             follow.cancel();
             pets.feature.close();

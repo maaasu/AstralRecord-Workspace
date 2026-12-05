@@ -137,16 +137,23 @@ public class PlayerSettingMenuTest {
             assertEquals(unavailable, bedrock.getOpenInventory().getItemStack(13));
             assertFalse(menus.settings.canSuggest(bedrock, ACTION_RING_COOLDOWN_DISPLAY));
             assertTrue(menus.settings.canSuggest(bedrock, QUEST_HUD_DISPLAY));
+            assertTrue(menus.settings.canSuggest(bedrock, COMBAT_DPS_DISPLAY));
             assertTrue(suggestions(bedrock, "setting mspt_display ").isEmpty());
             commands.execute(bedrock, "setting mspt_display on");
             assertEquals("OFF", bedrockSession.settings.value(MSPT_DISPLAY));
             var physical = bedrock.getOpenInventory();
-            for (int slot : new int[]{13, 14, 15, 21, 22, 23, 30, 31}) {
+            for (int slot : new int[]{13, 14, 21, 22, 23, 30, 31}) {
                 var item = physical.getItemStack(slot);
                 assertEquals(net.kyori.adventure.text.format.NamedTextColor.RED, item.get(DataComponents.CUSTOM_NAME).color());
                 click(bedrock, slot);
                 assertEquals(item, physical.getItemStack(slot));
             }
+            var dps = physical.getItemStack(15);
+            assertEquals(Material.CLOCK, dps.material());
+            click(bedrock, 15);
+            assertNotEquals(dps, physical.getItemStack(15));
+            click(bedrock, 15);
+            assertEquals(dps, physical.getItemStack(15));
             click(bedrock, 49);
             assertSame(physical, bedrock.getOpenInventory());
             sessions.remove(bedrock);

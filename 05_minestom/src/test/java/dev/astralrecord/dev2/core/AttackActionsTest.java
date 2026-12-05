@@ -1,12 +1,19 @@
 package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.combat.CombatDps;
+import dev.astralrecord.dev2.feature.hud.StatusHud;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
@@ -18,8 +25,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
@@ -60,14 +71,17 @@ public final class AttackActionsTest {
     private PlayerSessions.Session session;
     private Entity npc;
     private long tick;
+    private long nowMillis;
+    private CombatDisplay combatDisplay;
+    private Component actionBar = Component.empty();
+    private Component casting = Component.empty();
 
     @Before
     public void join() throws Exception {
         MinecraftServer.init();
         instance = createWorld();
         GameEvents.combat(new AttackActions(sessions, entity -> entity == npc, (ignored, target) -> assisted.add(target),
-                MessageCatalog.load(Path.of("."), ""),
-                (attacker, target, amount, critical, defeated) -> hits.add(new AppliedHit(attacker, target, amount, critical, defeated))));
+                MessageCatalog.load(Path.of("."), ""), this::confirmedHit));
         MinecraftServer.getGlobalEventHandler().addListener(EntityAttackEvent.class,
                 event -> clicked.add(event.getTarget()));
         var connection = new PlayerConnection() {
@@ -76,6 +90,7 @@ public final class AttackActionsTest {
         };
         player = new Player(connection, new GameProfile(UUID.randomUUID(), "fixture")) {
             @Override public long getAliveTicks() { return tick; }
+            @Override public void sendActionBar(Component message) { actionBar = message; }
         };
         connection.setPlayer(player);
         connection.setClientState(ConnectionState.PLAY);
@@ -84,6 +99,73 @@ public final class AttackActionsTest {
         player.setGameMode(GameMode.ADVENTURE);
         session = sessions.begin(player);
         session.joining = false;
+    }
+
+    @Test
+    public void countsEachConfirmedNormalAndSkillHitOnce() {
+        var dps = combatDisplay(ServerResourcePack.Features.NONE);
+        equip(weapon("SWORD", "IRON_SWORD"));
+        var mob = target(EntityType.ZOMBIE, 2.5);
+        var account = session.character.accountId();
+
+        packet(new ClientAttackPacket(mob.getEntityId()));
+        playerTick(0);
+        mob.scheduler().processTick();
+        assertEquals(1, hits.size());
+        assertEquals(BASE_ATTACK / 10, dps.averageDps(player.getUuid(), account), 0.001);
+        float afterNormal = mob.getHealth();
+
+        var skill = new SkillEffects(ignored -> null, target -> target == mob, new SkillEffects.Resources() {
+            @Override public void hit(Player attacker, LivingEntity target, float applied, boolean critical, boolean defeated) {
+                confirmedHit(attacker, target, applied, critical, defeated);
+            }
+        });
+        var stats = Map.of("ATTACK", 4d, "ACCURACY", 100d, "CRITICAL_RATE", -10d);
+        assertTrue(skill.execute(player, "adventurer_smash", new JsonObject(), stats, Set.of(), ignored -> {}, () -> true));
+        advanceFlight(mob);
+        assertTrue(mob.getHealth() < afterNormal);
+        assertEquals(2, hits.size());
+        assertEquals((TARGET_HP - mob.getHealth()) / 10, dps.averageDps(player.getUuid(), account), 0.001);
+    }
+
+    @Test
+    public void drawsDpsAndRefreshesImmediatelyOnSettingsAndCastChanges() throws Exception {
+        combatDisplay(new ServerResourcePack.Features(false, false, 0, true, false));
+        equip(weapon("SWORD", "IRON_SWORD"));
+        var settings = new PlayerSettings(player.getUuid(), new JsonArray());
+        player.setTag(PlayerSettings.TAG, settings);
+        combatDisplay.tick(player);
+        assertTrue(plain(actionBar).endsWith("  〚DPS 0/s〛"));
+
+        var mob = target(EntityType.ZOMBIE, 2.5);
+        confirmedHit(player, mob, 125.6f, false, false);
+        tick = 10;
+        combatDisplay.tick(player);
+        assertTrue(plain(actionBar).endsWith("  〚DPS 12.6/s〛"));
+
+        settings.edit(Map.of(PlayerSettingKey.COMBAT_DPS_DISPLAY, "OFF"));
+        combatDisplay.tick(player);
+        assertFalse(plain(actionBar).contains("DPS"));
+
+        settings.edit(Map.of(PlayerSettingKey.COMBAT_DPS_DISPLAY, "ON"));
+        casting = Component.text("詠唱中");
+        combatDisplay.tick(player);
+        assertEquals(casting, actionBar);
+
+        casting = Component.empty();
+        session.guiPackReady = true;
+        combatDisplay.tick(player);
+        assertTrue(plain(actionBar).endsWith("[DPS 12.6/s]"));
+        var dps = actionBar.children().getLast();
+        assertEquals(NamedTextColor.GRAY, dps.color());
+        assertEquals(NamedTextColor.WHITE, dps.children().get(0).color());
+        assertEquals(NamedTextColor.GOLD, dps.children().get(1).color());
+        assertEquals("astralrecord:gameplay_hud_details", dps.font().asString());
+
+        nowMillis = 10_001;
+        tick = 20;
+        combatDisplay.tick(player);
+        assertTrue(plain(actionBar).endsWith("[DPS 0/s]"));
     }
 
     @After
@@ -257,6 +339,24 @@ public final class AttackActionsTest {
     private void playerTick(long tick) {
         this.tick = tick;
         EventDispatcher.call(new PlayerTickEvent(player));
+    }
+
+    private CombatDps combatDisplay(ServerResourcePack.Features features) {
+        var dps = new CombatDps(() -> nowMillis);
+        var hud = new CombatDisplay.ResourceHud(features, ignored -> Component.empty(), ignored -> Component.empty(),
+                (player, session, character, details) -> StatusHud.render(new StatusHud.Gauge(20, 20), null, null,
+                        null, details, false, player.getAliveTicks()), ignored -> casting);
+        combatDisplay = new CombatDisplay(sessions, ignored -> Component.empty(), hud, dps);
+        return dps;
+    }
+
+    private void confirmedHit(Player attacker, LivingEntity target, float applied, boolean critical, boolean defeated) {
+        hits.add(new AppliedHit(attacker, target, applied, critical, defeated));
+        if (combatDisplay != null) combatDisplay.hit(attacker, target, applied, critical);
+    }
+
+    private static String plain(Component component) {
+        return PlainTextComponentSerializer.plainText().serialize(component);
     }
 
     private void packet(ClientPacket packet) {
