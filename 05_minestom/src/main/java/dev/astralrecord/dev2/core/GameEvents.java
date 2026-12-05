@@ -126,6 +126,16 @@ final class GameEvents {
         });
     }
 
+    static void combatDisplay(CombatDisplay display) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerTickEvent.class, event -> display.tick(event.getPlayer()));
+        events.addListener(PlayerDeathEvent.class, event -> display.reset(event.getPlayer()));
+        events.addListener(PlayerDisconnectEvent.class, event -> display.reset(event.getPlayer()));
+        events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) display.reset(player);
+        });
+    }
+
     static void worlds(Worlds worlds) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(

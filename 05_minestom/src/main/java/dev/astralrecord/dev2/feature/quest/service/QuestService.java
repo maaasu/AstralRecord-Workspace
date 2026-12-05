@@ -14,7 +14,24 @@ public final class QuestService {
     interface Store {
         JsonObject load(UUID account) throws IOException;
         void save(UUID player, UUID account, UUID lease, UUID operation, JsonObject questState) throws IOException;
+
+        default boolean wasSaved(UUID account, UUID operation) throws IOException { return false; }
     }
+
+    @FunctionalInterface
+    public interface RewardCommit {
+        void save(UUID operation, JsonObject questState, QuestCatalog.Quest quest) throws IOException;
+    }
+
+    public static final class RewardUnavailable extends IOException {
+        private final String notice;
+
+        public RewardUnavailable(String notice) {
+            super(notice);
+            this.notice = notice;
+        }
+    }
+
     public enum Status { AVAILABLE, ACTIVE, READY, COMPLETED, COOLDOWN, LOCKED }
     public record Page(QuestCatalog catalog, JsonObject state, int limit, String notice) {
         public int version() { return state.get("version").getAsInt(); }
@@ -38,6 +55,16 @@ public final class QuestService {
             // 受注アイテム条件はキャラクターの在庫と同じトランザクションで検証・消費する必要がある。
             return quest.requirements().isEmpty() ? Status.AVAILABLE : Status.LOCKED;
         }
+        public boolean tracksKill(String target, int level, long defeatedAt) {
+            return catalog.quests.values().stream().anyMatch(quest -> {
+                var active = active(quest.id());
+                return active != null && !active.get("readyToTurnIn").getAsBoolean()
+                        && acceptedBy(active, defeatedAt) && quest.objectives().stream().anyMatch(objective ->
+                                matches(objective, "KILL_MOB", target, level)
+                                        && progress(active, objective.id()) < objective.amount());
+            });
+        }
+
         Page notice(String key) { return new Page(catalog,state,limit,key); }
     }
 
@@ -54,6 +81,11 @@ public final class QuestService {
             public JsonObject load(UUID account) throws IOException { return api.loadQuestState(account); }
             public void save(UUID owner, UUID account, UUID lease, UUID op, JsonObject section) throws IOException {
                 api.saveQuestSnapshot(owner, account, op, section, lease);
+            }
+
+            public boolean wasSaved(UUID account, UUID operation) throws IOException {
+                var ack = api.findInventorySnapshot(account, operation);
+                return ack != null && ack.get("questState") instanceof JsonObject;
             }
         });
     }
@@ -103,15 +135,28 @@ public final class QuestService {
 
     // 呼び出し元はサーバーで成功が確定した採集1回ごとに一つのUUIDを割り当てる。
     Page recordGathering(UUID player, UUID account, UUID lease, int limit, UUID eventId, String gatheringId) throws IOException {
+        return recordObjective(player, account, lease, limit, eventId, "GATHERING", gatheringId, null, Long.MAX_VALUE);
+    }
+
+    public Page recordKill(UUID player, UUID account, UUID lease, int limit, UUID eventId, String mobId, int level,
+                           long defeatedAt) throws IOException {
+        return recordObjective(player, account, lease, limit, eventId, "KILL_MOB", mobId, level, defeatedAt);
+    }
+
+    private Page recordObjective(UUID player, UUID account, UUID lease, int limit, UUID eventId,
+                                 String type, String target, Integer level, long occurredAt) throws IOException {
         Objects.requireNonNull(eventId);
         Page page = load(account,limit);
+        boolean kill = "KILL_MOB".equals(type);
+        if (kill && (!page.tracksKill(target, level, occurredAt) || store.wasSaved(account, eventId))) return page;
         boolean changed = false;
         for (var q : page.catalog.quests.values()) {
             JsonObject active = page.active(q.id());
-            if (active == null || active.get("readyToTurnIn").getAsBoolean()) continue;
+            if (active == null || active.get("readyToTurnIn").getAsBoolean() || kill && !acceptedBy(active, occurredAt))
+                continue;
             boolean advanced = false;
             for (var objective : q.objectives()) {
-                if (!objective.type().equals("GATHERING") || !objective.target().equalsIgnoreCase(gatheringId)) continue;
+                if (!matches(objective, type, target, level)) continue;
                 JsonArray counters = active.getAsJsonArray("objectiveProgress");
                 JsonObject value = find(counters,"objectiveId",objective.id());
                 int current = value == null ? 0 : value.get("progress").getAsInt();
@@ -129,7 +174,22 @@ public final class QuestService {
         return changed ? save(player,account,lease,eventId,page,"progressed") : page;
     }
 
+    private static boolean acceptedBy(JsonObject active, long occurredAt) {
+        var acceptedAt = active.get("acceptedAtEpochMillis");
+        return acceptedAt == null || acceptedAt.isJsonNull() || acceptedAt.getAsLong() <= occurredAt;
+    }
+
+    private static boolean matches(QuestCatalog.Objective objective, String type, String target, Integer level) {
+        return objective.type().equals(type) && objective.target().equalsIgnoreCase(target)
+                && (objective.level() == null || objective.level().equals(level));
+    }
+
     public Page report(UUID player, UUID account, UUID lease, int limit, int shownVersion, String board, String npc, String id) throws IOException {
+        return report(player, account, lease, limit, shownVersion, board, npc, id, null);
+    }
+
+    public Page report(UUID player, UUID account, UUID lease, int limit, int shownVersion, String board, String npc,
+                       String id, RewardCommit rewards) throws IOException {
         Page page = load(account,limit);
         if (page.version() != shownVersion) return page.notice("stale");
         var q = page.catalog.quests.get(id);
@@ -138,9 +198,23 @@ public final class QuestService {
                 || !active.get("readyToTurnIn").getAsBoolean() || !achieved(q,active)) return page.notice("not_ready");
         String required = q.npc().isEmpty() ? QuestCatalog.text(active,"acceptedNpcId","") : q.npc();
         if (!required.isEmpty() && !required.equalsIgnoreCase(npc)) return page.notice("wrong_npc");
-        if (q.hasRewards()) return page.notice("reward_pending");
-        finish(page,q,active);
-        return save(player,account,lease,UUID.randomUUID(),page,"completed");
+        UUID operation = UUID.randomUUID();
+        if (!q.hasRewards()) {
+            finish(page,q,active);
+            return save(player,account,lease,operation,page,"completed");
+        }
+        if (rewards == null) return page.notice("reward_pending");
+
+        var completed = new Page(page.catalog(), page.state().deepCopy(), page.limit(), null);
+        finish(completed, q, completed.active(id));
+        try {
+            rewards.save(operation, snapshot(account, completed), q);
+        } catch (RewardUnavailable unavailable) {
+            return page.notice(unavailable.notice);
+        } catch (AstralApi.SnapshotConflict conflict) {
+            return load(account, limit).notice("stale");
+        }
+        return saved(completed, "completed");
     }
 
     public static int progress(JsonObject active, String objectiveId) {
@@ -164,17 +238,25 @@ public final class QuestService {
         row.addProperty(field,time);
     }
 
-    private Page save(UUID owner, UUID account, UUID lease, UUID operation, Page page, String notice) throws IOException {
+    private static JsonObject snapshot(UUID account, Page page) {
         JsonObject section = new JsonObject();
         section.addProperty("accountId",account.toString());
         section.addProperty("expectedVersion",page.version());
         section.addProperty("clientRevision", (long)page.version()+1);
         for (String field : new String[]{"activeQuests","completions","cooldowns"}) section.add(field,page.state.get(field));
+        return section;
+    }
+
+    private Page save(UUID owner, UUID account, UUID lease, UUID operation, Page page, String notice) throws IOException {
         try {
-            store.save(owner,account,lease,operation,section);
+            store.save(owner,account,lease,operation,snapshot(account, page));
         } catch (AstralApi.SnapshotConflict conflict) {
             return load(account,page.limit).notice("stale");
         }
+        return saved(page, notice);
+    }
+
+    private static Page saved(Page page, String notice) {
         page.state.addProperty("version",page.version()+1);
         return page.notice(notice);
     }

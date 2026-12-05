@@ -4,29 +4,161 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
+import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestService;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.timer.TaskSchedule;
 
 final class QuestActions {
+    record Tracking(UUID account, QuestService.Page page, Component display) {}
+    private record Defeat(UUID operation, String mobId, int level, long occurredAt) {}
+
     final QuestMenus menus;
     private final AstralApi api;
     private final MasterData masters;
     private final PlayerSessions sessions;
+    private final QuestService service;
+    private final MessageCatalog messages;
+    private InventoryActions inventories;
 
     QuestActions(Path root, AstralApi api, MasterData masters, PlayerSessions sessions)
             throws IOException {
         this.api = api;
         this.masters = masters;
         this.sessions = sessions;
-        this.menus = new QuestMenus(root, new QuestService(masters, api), this::submitQuest);
+        this.service = new QuestService(masters, api);
+        this.messages = MessageCatalog.load(root, "quest");
+        this.menus = new QuestMenus(root, service, this::submitQuest, this::cache,
+                player -> (operation, questState, quest) ->
+                        saveReward(player, operation, questState, quest));
+    }
+
+    void bindInventory(InventoryActions inventory) {
+        this.inventories = inventory;
+    }
+
+    private void saveReward(Player player, UUID operation, JsonObject state, QuestCatalog.Quest quest)
+            throws IOException {
+        if (inventories == null) throw new QuestService.RewardUnavailable("reward_pending");
+        inventories.saveQuestReward(player, operation, state, quest, () -> refreshTracking(player));
+    }
+
+    Component tracking(Player player) {
+        Session session = sessions.get(player);
+        if (session == null || session.joining || session.transferring || session.reloading)
+            return Component.empty();
+        var character = session.character;
+        var tracking = session.questTracking;
+        return character != null && tracking != null && character.gameplay()
+                && character.accountId().equals(tracking.account()) ? tracking.display() : Component.empty();
+    }
+
+    void refreshTracking(Player player) {
+        Session session = sessions.get(player);
+        CharacterState character = session == null ? null : session.character;
+        if (character == null || !character.gameplay()) return;
+        if (!sessions.submit(session, () -> {
+            if (!sameCharacter(player, session, character.accountId())) return;
+            try {
+                cache(player, service.load(character.accountId(), character.questLimit()));
+            } catch (IOException unavailable) {
+                if (session.questTracking == null) reportUnavailable(player, session, unavailable);
+            }
+        })) {
+            MinecraftServer.getSchedulerManager().buildTask(() -> {
+                if (sameCharacter(player, session, character.accountId())) refreshTracking(player);
+            }).delay(TaskSchedule.tick(2)).schedule();
+        }
+    }
+
+    void recordKill(Player player, UUID defeatId, String mobId, int mobLevel) {
+        long occurredAt = System.currentTimeMillis();
+        Session session = sessions.get(player);
+        CharacterState character = session == null ? null : session.character;
+        if (character == null || !character.gameplay() || session.joining || session.transferring) return;
+        var tracking = session.questTracking;
+        var account = character.accountId();
+        if (tracking != null && account.equals(tracking.account())
+                && !tracking.page().tracksKill(mobId, mobLevel, occurredAt)) return;
+        UUID operation = UUID.nameUUIDFromBytes((account + ":quest-kill:" + defeatId)
+                .getBytes(StandardCharsets.UTF_8));
+        queueKill(player, session, account, session.leaseId, new Defeat(operation, mobId, mobLevel, occurredAt));
+    }
+
+    private void queueKill(Player player, Session session, UUID account, UUID lease, Defeat defeat) {
+        if (!sameCharacter(player, session, account) || !api.hasCharacterRuntime(player.getUuid(), account, lease)) return;
+        if (!sessions.submit(session, () -> {
+            var character = session.character;
+            // 討伐を受理済みなら、同じ接続の退出処理が保存権限を閉じる前に進行を記録する。
+            if (character == null || !character.gameplay() || !account.equals(character.accountId())
+                    || !lease.equals(session.leaseId) || !api.hasCharacterRuntime(player.getUuid(), account, lease))
+                return;
+            try {
+                var page = service.recordKill(player.getUuid(), account, lease, character.questLimit(),
+                        defeat.operation(), defeat.mobId(), defeat.level(), defeat.occurredAt());
+                cache(player, page);
+                if ("stale".equals(page.notice()) && page.tracksKill(defeat.mobId(), defeat.level(), defeat.occurredAt()))
+                    retryKill(player, session, account, lease, defeat, 2);
+            } catch (AstralApi.RequestRejected rejected) {
+                reportUnavailable(player, session, rejected);
+            } catch (IOException unavailable) {
+                retryKill(player, session, account, lease, defeat, 20);
+            } catch (RuntimeException invalidState) {
+                reportUnavailable(player, session, invalidState);
+            }
+        })) retryKill(player, session, account, lease, defeat, 2);
+    }
+
+    private void retryKill(Player player, Session session, UUID account, UUID lease, Defeat defeat, int ticks) {
+        MinecraftServer.getSchedulerManager().buildTask(() ->
+                queueKill(player, session, account, lease, defeat))
+                .delay(TaskSchedule.tick(ticks)).schedule();
+    }
+
+    private boolean sameCharacter(Player player, Session session, UUID account) {
+        var character = session.character;
+        return sessions.isCurrent(player, session) && character != null
+                && character.gameplay() && account.equals(character.accountId());
+    }
+
+    private void cache(Player player, QuestService.Page page) {
+        Session session = sessions.get(player);
+        UUID account = UUID.fromString(page.state().get("accountId").getAsString());
+        if (session == null || !sameCharacter(player, session, account)) return;
+        session.questTracking = new Tracking(account, page, display(page, session.language));
+    }
+
+    private Component display(QuestService.Page page, String language) {
+        for (var value : page.state().getAsJsonArray("activeQuests")) {
+            var active = value.getAsJsonObject();
+            var quest = page.catalog().quest(active.get("questId").getAsString());
+            if (quest == null) continue;
+            if (active.get("readyToTurnIn").getAsBoolean())
+                return colored(messages.format(language, "tracking_ready", "quest", quest.name()));
+            for (var goal : quest.objectives()) {
+                int current = QuestService.progress(active, goal.id());
+                if (current < goal.amount())
+                    return colored(messages.format(language, "tracking", "quest", quest.name(),
+                            "label", goal.label(), "current", current, "required", goal.amount()));
+            }
+        }
+        return Component.empty();
+    }
+
+    private static Component colored(String value) {
+        return LegacyComponentSerializer.legacyAmpersand().deserialize(value.replace('§', '&'));
     }
 
     void visitBoard(Worlds worlds, Player player, Entity entity, String click) {
@@ -57,8 +189,7 @@ final class QuestActions {
                 sessions.submit(
                         session,
                         () -> {
-                            if (!sessions.isCurrent(player, session)
-                                    || session.character != character) return;
+                            if (!sameCharacter(player, session, character.accountId()) || session.transferring) return;
                             try {
                                 UUID lease =
                                         api.hasCharacterRuntime(
@@ -78,24 +209,20 @@ final class QuestActions {
                                         player,
                                         session,
                                         () -> {
-                                            if (display != null && session.character == character)
-                                                display.run();
+                                            if (display != null && sameCharacter(player, session, character.accountId())
+                                                    && !session.transferring) display.run();
                                         });
                             } catch (Exception error) {
-                                sessions.onTick(
-                                        player,
-                                        session,
-                                        () ->
-                                                player.sendMessage(
-                                                        Component.text(
-                                                                api.message(
-                                                                        session.language,
-                                                                        "quest_unavailable"))));
-                                System.err.println(
-                                        "クエスト操作を完了できませんでした　" + error.getClass().getSimpleName());
+                                reportUnavailable(player, session, error);
                             }
                         });
         if (!accepted)
             player.sendMessage(Component.text(api.message(session.language, "request_pending")));
+    }
+
+    private void reportUnavailable(Player player, Session session, Exception error) {
+        sessions.onTick(player, session, () ->
+                player.sendMessage(Component.text(api.message(session.language, "quest_unavailable"))));
+        System.err.println("クエスト操作を完了できませんでした　" + error.getClass().getSimpleName());
     }
 }

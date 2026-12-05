@@ -36,7 +36,6 @@ import javax.net.ssl.TrustManagerFactory;
 
 /** Dev2から既存APIへ接続し、ゲーム進行は版付きスナップショットで更新する。 */
 public final class AstralApi {
-    private static final List<String> WORLDS = List.of("starlit_nox", "skill_tree", "skyhaven_isle");
     private static final System.Logger LOG = System.getLogger(AstralApi.class.getName());
     record Reply(int status, String body) {}
     interface Transport { Reply send(HttpRequest request) throws IOException, InterruptedException; }
@@ -162,7 +161,7 @@ public final class AstralApi {
         public boolean staleInventoryVersion() { return staleInventory; }
     }
 
-    static final class RequestRejected extends IOException {
+    public static final class RequestRejected extends IOException {
         RequestRejected(int status) { super("APIがHTTP " + status + "を返しました"); }
     }
 
@@ -226,20 +225,42 @@ public final class AstralApi {
     }
 
     public void saveQuestSnapshot(UUID playerId, UUID accountId, UUID snapshotId, JsonObject section, UUID lease) throws IOException {
+        var ack = saveQuestSnapshot(playerId, accountId, snapshotId, section, lease, new JsonObject(), null);
+        confirmQuestSnapshot(ack, section, null);
+    }
+
+    public JsonObject saveQuestSnapshot(UUID playerId, UUID accountId, UUID snapshotId, JsonObject section,
+                                        UUID lease, JsonObject inventories, JsonObject progress) throws IOException {
         if (!hasCharacterRuntime(playerId, accountId, lease)) throw new SnapshotConflict("現在の参加セッションでは保存できません");
         if (!accountId.toString().equalsIgnoreCase(section.get("accountId").getAsString()) ||
                 section.get("expectedVersion").getAsInt() < 0 || section.get("clientRevision").getAsLong() < 0 ||
                 !List.of("activeQuests", "completions", "cooldowns").stream().allMatch(k -> section.has(k) && section.get(k).isJsonArray())) {
             throw new IOException("受領したクエスト集合または版番号が不正です");
         }
-        var sections = new JsonObject();
+        if (!Set.of("inventories").containsAll(inventories.keySet()))
+            throw new IOException("クエスト報酬の所持欄が不正です");
+        var sections = inventories.deepCopy();
         sections.add("questState", section.deepCopy());
-        var result = submitSnapshot(playerId,accountId,lease,snapshotId,sections);
-        var saved = result.getAsJsonObject("questState");
-        if (saved == null || !saved.get("clientRevision").equals(section.get("clientRevision")) ||
-                saved.get("version").getAsLong() != section.get("expectedVersion").getAsLong() + 1) {
-            throw new IOException("クエスト保存結果の版番号が一致しません");
+        if (progress != null) sections.add("accountProgress", progress.deepCopy());
+        return submitSnapshot(playerId, accountId, lease, snapshotId, sections);
+    }
+
+    public static void confirmQuestSnapshot(JsonObject ack, JsonObject quest, JsonObject progress) throws IOException {
+        confirmSection(ack, "questState", quest, "expectedVersion", "version");
+        if (progress != null)
+            confirmSection(ack, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+    }
+
+    private static void confirmSection(JsonObject ack, String section, JsonObject sent, String expected, String version)
+            throws IOException {
+        try {
+            var saved = ack.getAsJsonObject(section);
+            if (saved != null && sent.get("clientRevision").equals(saved.get("clientRevision"))
+                    && saved.get(version).getAsLong() == sent.get(expected).getAsLong() + 1) return;
+        } catch (RuntimeException invalid) {
+            throw new IOException("クエスト保存結果の形式が不正です", invalid);
         }
+        throw new IOException("クエスト保存結果の版番号が一致しません");
     }
 
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
@@ -456,9 +477,9 @@ public final class AstralApi {
         return messages.format(language, key, values);
     }
 
-    public JsonObject bootstrap() throws IOException {
+    public JsonObject bootstrap(List<String> worldIds) throws IOException {
         JsonArray worlds = new JsonArray();
-        for (String id : WORLDS) {
+        for (String id : worldIds) {
             JsonObject world = get(api, "World/" + id, false).getAsJsonObject();
             if (!id.equals(world.get("id").getAsString())) throw new IOException("ワールドIDが一致しません");
             JsonObject spawn = world.getAsJsonObject("spawnLocation").deepCopy();
@@ -472,10 +493,18 @@ public final class AstralApi {
             var master = entry.getAsJsonObject();
             masters.put(master.get("id").getAsString(), master);
         }
+        Set<String> loadedWorlds = Set.copyOf(worldIds);
         JsonArray npcs = new JsonArray();
+        JsonArray spawners = new JsonArray();
         for (var entry : snapshot.getAsJsonArray("placements")) {
             var p = entry.getAsJsonObject();
-            if (!p.get("enabled").getAsBoolean() || !"npc".equals(p.get("kind").getAsString())) continue;
+            if (!p.get("enabled").getAsBoolean() || !loadedWorlds.contains(p.get("worldId").getAsString())) continue;
+            String kind = p.get("kind").getAsString();
+            if ("spawner".equals(kind)) {
+                spawners.add(p);
+                continue;
+            }
+            if (!"npc".equals(kind)) continue;
             String template = p.get("templateId").getAsString();
             var master = masters.get(template);
             if (master == null) throw new IOException("NPCマスターがありません　" + template);
@@ -492,6 +521,7 @@ public final class AstralApi {
         var data = new JsonObject();
         data.add("worlds", worlds);
         data.add("npcs", npcs);
+        data.add("spawners", spawners);
         data.add("pack", pack.deepCopy());
         data.add("messages", messages.japaneseMessages());
         return data;

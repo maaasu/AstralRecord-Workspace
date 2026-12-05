@@ -1,0 +1,213 @@
+package dev.astralrecord.dev2.core;
+
+import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.util.ArrayDeque;
+import java.util.UUID;
+import java.util.function.Function;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.tag.Tag;
+import net.minestom.server.utils.time.TimeUnit;
+
+/** 実際に反映されたHPとダメージを攻撃者へ表示する。 */
+final class CombatDisplay {
+    private static final Key HUD_FONT = Key.key("astralrecord", "combat_hud");
+    private static final Key DAMAGE_FONT = Key.key("astralrecord", "damage_number");
+    private static final Tag<State> STATE = Tag.Transient("astralrecord.combat_display");
+    private static final Component GAP = Component.text("  ");
+    private static final int REFRESH_TICKS = 10;
+    private static final int NUMBER_TICKS = 32;
+    private static final int TARGET_TICKS = 80;
+    private static final int MAX_NUMBERS = 12;
+
+    private final PlayerSessions sessions;
+    private final Function<Player, Component> tracking;
+
+    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking) {
+        this.sessions = sessions;
+        this.tracking = tracking;
+    }
+
+    void tick(Player player) {
+        Session session = sessions.get(player);
+        CharacterState character = session == null ? null : session.character;
+        if (!canDisplay(player, session, character)) {
+            reset(player);
+            return;
+        }
+        State state = state(player, session, character.accountId());
+        long now = player.getAliveTicks();
+        if (now < state.nextHudTick) return;
+
+        boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
+        Component hud = health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack);
+        state.numbers.removeIf(Entity::isRemoved);
+        if (state.target != null && now >= state.targetUntil) state.target = null;
+        if (state.target != null) {
+            Hit hit = state.target;
+            hud = hud.append(GAP).append(hit.name()).append(Component.space())
+                    .append(values(hit.currentHealth(), hit.maximumHealth()));
+            if (state.inlineNumber && now < state.numberUntil) {
+                hud = hud.append(Component.space()).append(number(hit.damage(), hit.critical(), pack));
+            }
+        }
+        Component progress = tracking.apply(player);
+        if (!progress.equals(Component.empty())) hud = hud.append(GAP).append(progress);
+        player.sendActionBar(hud);
+        state.nextHudTick = now + REFRESH_TICKS;
+    }
+
+    /** 呼び出しは命中対象のtick。確定した値を取り出してから攻撃者のtickへ渡す。 */
+    void hit(Player player, LivingEntity target, float damage, boolean critical) {
+        if (!Float.isFinite(damage) || damage <= 0f) return;
+        Session session = sessions.get(player);
+        CharacterState character = session == null ? null : session.character;
+        Instance instance = target.getInstance();
+        if (instance == null || player.getInstance() != instance || !canDisplay(player, session, character)) return;
+
+        State previousDisplay = player.getTag(STATE);
+        Component name = target instanceof CombatMob mob ? mob.displayName() : target.get(DataComponents.CUSTOM_NAME);
+        if (name == null) name = Component.translatable(target.getEntityType());
+        Hit hit = new Hit(name, target.getPosition().add(0, target.getBoundingBox().height() + 0.3, 0),
+                target.getHealth(), target.getAttributeValue(Attribute.MAX_HEALTH), damage, critical);
+        player.scheduler().scheduleNextTick(() -> {
+            CharacterState current = session.character;
+            if (!sessions.isCurrent(player, session) || player.getInstance() != instance
+                    || (previousDisplay != null && player.getTag(STATE) != previousDisplay)
+                    || !canDisplay(player, session, current)
+                    || !character.accountId().equals(current.accountId())) return;
+
+            State state = state(player, session, current.accountId());
+            long now = player.getAliveTicks();
+            state.target = hit;
+            state.targetUntil = now + TARGET_TICKS;
+            state.numberUntil = now + NUMBER_TICKS;
+            state.inlineNumber = BedrockInventoryBridge.isBedrock(player)
+                    || !showNumber(player, state, hit, session.guiPackReady);
+            state.nextHudTick = now;
+        });
+    }
+
+    void reset(Player player) {
+        State state = player.getTag(STATE);
+        if (state == null) return;
+        player.removeTag(STATE);
+        for (Entity display : state.numbers) display.remove();
+        if (player.isOnline()) player.sendActionBar(Component.empty());
+    }
+
+    private State state(Player player, Session session, UUID account) {
+        State state = player.getTag(STATE);
+        if (state != null && state.session == session && state.account.equals(account)
+                && state.instance == player.getInstance()) return state;
+
+        reset(player);
+        State replacement = new State(session, account, player.getInstance());
+        player.setTag(STATE, replacement);
+        return replacement;
+    }
+
+    private boolean showNumber(Player player, State state, Hit hit, boolean pack) {
+        Pos origin = hit.origin();
+        if (!state.instance.isChunkLoaded(origin)) return false;
+        state.numbers.removeIf(Entity::isRemoved);
+        if (state.numbers.size() == MAX_NUMBERS) state.numbers.removeFirst().remove();
+
+        int offset = state.numberSequence;
+        state.numberSequence = (offset + 1) % 4;
+        Pos position = origin.add(offset % 2 == 0 ? -0.16 : 0.16, (offset / 2) * 0.24, 0);
+        if (!state.instance.isChunkLoaded(position)) position = origin;
+        Entity display = new Entity(EntityType.TEXT_DISPLAY);
+        display.setNoGravity(true);
+        display.setHasPhysics(false);
+        display.setAutoViewEntities(false);
+        display.updateViewableRule(viewer -> viewer == player);
+        display.editEntityMeta(TextDisplayMeta.class, meta -> {
+            meta.setText(number(hit.damage(), hit.critical(), pack));
+            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+            meta.setScale(new Vec(hit.critical() ? 1.3 : 1.0));
+            meta.setBrightness(15, 15);
+            meta.setBackgroundColor(0);
+            meta.setShadow(true);
+        });
+        state.numbers.addLast(display);
+        display.setInstance(state.instance, position).whenComplete((ignored, failed) -> {
+            if (failed == null) display.scheduleRemove(NUMBER_TICKS, TimeUnit.SERVER_TICK);
+            else display.remove();
+        });
+        return true;
+    }
+
+    private static boolean canDisplay(Player player, Session session, CharacterState character) {
+        return character != null && character.gameplay() && !session.joining && !session.transferring
+                && player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null
+                && player.getGameMode() != GameMode.SPECTATOR;
+    }
+
+    private static Component health(double current, double maximum, boolean pack) {
+        Component indicator = pack ? glyph(0xe900, NamedTextColor.WHITE) : Component.text("HP", NamedTextColor.RED);
+        Component line = Component.empty().append(indicator).append(Component.space()).append(values(current, maximum));
+        if (!pack) return line;
+        int fill = maximum > 0 ? (int) Math.round(Math.clamp(current / maximum, 0d, 1d) * 10) : 0;
+        return line.append(Component.space()).append(glyph(0xe910 + fill, NamedTextColor.RED));
+    }
+
+    private static Component glyph(int codePoint, NamedTextColor color) {
+        return Component.text(Character.toString(codePoint), color).font(HUD_FONT);
+    }
+
+    private static Component values(double current, double maximum) {
+        return Component.text(amount(current) + "/" + amount(maximum), NamedTextColor.WHITE);
+    }
+
+    private static Component number(float damage, boolean critical, boolean pack) {
+        String mark = critical ? (pack ? "✦ " : "★ ") : "";
+        Component number = Component.text(mark + "−" + amount(damage), critical ? NamedTextColor.GOLD : NamedTextColor.WHITE);
+        return pack ? number.font(DAMAGE_FONT) : number;
+    }
+
+    /** 分数のHPを残し、丸めで微小な変化を0と表示しない。 */
+    private static String amount(double value) {
+        long tenths = Math.round(value * 10d);
+        if (tenths == 0 && value > 0d) return "<0.1";
+        return tenths % 10 == 0 ? Long.toString(tenths / 10) : (tenths / 10) + "." + (tenths % 10);
+    }
+
+    private record Hit(Component name, Pos origin, float currentHealth, double maximumHealth,
+                       float damage, boolean critical) {}
+
+    private static final class State {
+        final Session session;
+        final UUID account;
+        final Instance instance;
+        final ArrayDeque<Entity> numbers = new ArrayDeque<>();
+        Hit target;
+        long targetUntil;
+        long numberUntil;
+        long nextHudTick;
+        int numberSequence;
+        boolean inlineNumber;
+
+        State(Session session, UUID account, Instance instance) {
+            this.session = session;
+            this.account = account;
+            this.instance = instance;
+        }
+    }
+}

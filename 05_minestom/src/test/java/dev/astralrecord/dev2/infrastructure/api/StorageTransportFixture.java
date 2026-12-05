@@ -50,6 +50,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     final List<String> probes = new ArrayList<>();
     final List<Integer> postStatuses = new ArrayList<>();
     private final AtomicInteger inventoryReads = new AtomicInteger();
+    private JsonObject questState;
+    private JsonObject accountProgress;
     private UUID selected = account;
     private UUID lease;
     private long revision;
@@ -87,6 +89,20 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         lease = api.openCharacterRuntime(player, account);
         return lease;
     }
+
+    public synchronized JsonObject startQuestFixture() {
+        questState = JsonParser.parseString("""
+                {"accountId":"%s","version":4,"activeQuests":[{"questId":"hunt","readyToTurnIn":true}],
+                 "completions":[],"cooldowns":[]}
+                """.formatted(account)).getAsJsonObject();
+        accountProgress = JsonParser.parseString("""
+                {"classId":"test","level":1,"highestLevel":1,"classLevel":1,
+                 "totalExperience":603,"classExperience":0,"progressVersion":3}
+                """).getAsJsonObject();
+        return questState.deepCopy();
+    }
+
+    public synchronized JsonObject lastPostedSnapshot() { return posts.getLast().deepCopy(); }
 
     void switchCharacter() {
         selected = otherCharacter;
@@ -233,8 +249,11 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                     """.formatted(player, selected)));
         }
         if (path.equals("/api/Account") && query.equals("user_id=" + player)) {
-            return ok(array(List.of(character(account, 0), character(otherCharacter, 1))));
+            JsonObject active = character(account, 0);
+            if (accountProgress != null) accountProgress.entrySet().forEach(e -> active.add(e.getKey(), e.getValue()));
+            return ok(array(List.of(active, character(otherCharacter, 1))));
         }
+        if (path.equals("/api/account-quest/" + account) && questState != null) return ok(questState);
         if (path.equals("/api/equipment/loadouts") && query.equals("account_id=" + account + "&loadout_profile=GAME")
                 || path.equals("/api/account-skills/" + account)) {
             return ok(new JsonArray());
@@ -276,7 +295,9 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     private synchronized AstralApi.Reply save(JsonObject request) throws IOException {
-        assertEquals(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority", "inventories"), request.keySet());
+        var keys = new HashSet<>(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority", "inventories"));
+        if (questState != null) keys.addAll(Set.of("questState", "accountProgress"));
+        assertEquals(keys, request.keySet());
         assertEquals(account.toString(), text(request, "accountId"));
         assertEquals(player.toString(), text(request, "updatedBy"));
         JsonObject proof = request.getAsJsonObject("runtimeAuthority");
@@ -326,6 +347,19 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         ack.addProperty("accountId", account.toString());
         ack.add("inventories", ackRows(touchedParents, nextParents, "inventoryId", false));
         ack.add("entries", ackRows(expectedIds, nextRows, "inventoryEntryId", true));
+        if (questState != null) {
+            var quest = request.getAsJsonObject("questState");
+            var progress = request.getAsJsonObject("accountProgress");
+            if (questState.get("version").getAsInt() != quest.get("expectedVersion").getAsInt()
+                    || accountProgress.get("progressVersion").getAsInt() != progress.get("expectedProgressVersion").getAsInt())
+                return conflict();
+            questState = quest.deepCopy();
+            questState.addProperty("version", quest.get("expectedVersion").getAsInt() + 1);
+            accountProgress = progress.deepCopy();
+            accountProgress.addProperty("progressVersion", progress.get("expectedProgressVersion").getAsInt() + 1);
+            ack.add("questState", acceptedSection("version", questState, quest));
+            ack.add("accountProgress", acceptedSection("progressVersion", accountProgress, progress));
+        }
         parents.putAll(nextParents);
         rows.putAll(nextRows);
         receipts.put(snapshot, new Receipt(request, ack));
@@ -442,6 +476,13 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return ok(ack);
     }
 
+    private static JsonObject acceptedSection(String versionKey, JsonObject state, JsonObject request) {
+        var ack = new JsonObject();
+        ack.add("clientRevision", request.get("clientRevision"));
+        ack.add(versionKey, state.get(versionKey));
+        return ack;
+    }
+
     private AstralApi.Reply conflict() {
         postStatuses.add(409);
         return new AstralApi.Reply(409, "");
@@ -481,7 +522,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             if (path.startsWith("Skill/details?")) return detailPage(List.of());
             if (path.startsWith("Item/details?")) {
                 return detailPage(List.of(item(ORE, 64), item(HERB, 16), item(BLADE, 1), item(TOKEN, 64),
-                        item(COIN, 64), item(PET, 1), item(PET_EGG, 1)));
+                        item(COIN, 64), item(PET, 1), item(PET_EGG, 1), item("99a00001", 64), item("99a00002", 64)));
             }
             if (path.startsWith("Class/details?")) {
                 return detailPage(List.of(JsonParser.parseString("""
@@ -515,7 +556,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private static String category(String item) {
         return switch (item) {
             case BLADE -> "equipment";
-            case TOKEN, COIN -> "currency";
+            case TOKEN, COIN, "99a00001", "99a00002" -> "currency";
             case PET -> "pet";
             case PET_EGG -> "pet_egg";
             default -> "consumable";
