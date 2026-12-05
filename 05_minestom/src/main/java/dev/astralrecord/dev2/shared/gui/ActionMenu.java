@@ -27,6 +27,21 @@ public final class ActionMenu extends Inventory {
         dropButtons.put(slot, action);
     }
 
+    /** 同じ型・タイトルを表示したまま、クリック処理と変化した表示枠を更新する。 */
+    public boolean refreshFrom(ActionMenu content) {
+        if (getInventoryType() != content.getInventoryType() || !getTitle().equals(content.getTitle())) return false;
+        if (this == content) return true;
+        buttons.clear();
+        buttons.putAll(content.buttons);
+        dropButtons.clear();
+        dropButtons.putAll(content.dropButtons);
+        for (int slot = 0; slot < getSize(); slot++) {
+            ItemStack item = content.getItemStack(slot);
+            if (!item.equals(getItemStack(slot))) setItemStack(slot, item);
+        }
+        return true;
+    }
+
     public static void click(InventoryPreClickEvent event) {
         if (!(event.getPlayer().getOpenInventory() instanceof ActionMenu menu)) return;
         event.setCancelled(true);

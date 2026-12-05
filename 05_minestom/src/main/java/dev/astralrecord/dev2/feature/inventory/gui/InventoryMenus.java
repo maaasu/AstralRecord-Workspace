@@ -100,6 +100,7 @@ public final class InventoryMenus {
         final Data data;
         final Map<Slot, Stack> cells = new HashMap<>();
         final Map<Slot, InventoryStore.Entry> entries = new HashMap<>();
+        final Map<Slot, ItemStack> icons = new HashMap<>();
         ActionMenu menu, logicalMenu;
         Screen screen;
         int row, presetPage, preferredHotbar;
@@ -116,10 +117,10 @@ public final class InventoryMenus {
                 entries.put(slot, entry);
                 cells.put(
                         slot,
-                        new Stack(entry.itemId(), entry.quantity(), entry.instanceId() != null));
+                        new Stack(entry.itemId(), entry.quantity(), entry.instanceId() != null, entry.instanceId()));
             }
             for (var entry : data.view().equipped()) {
-                cells.put(entry.slot(), new Stack(entry.itemId(), 1, true));
+                cells.put(entry.slot(), new Stack(entry.itemId(), 1, true, entry.instanceId()));
             }
         }
     }
@@ -194,26 +195,36 @@ public final class InventoryMenus {
                 });
     }
 
-    /** キャラ復元または保存ACK後の再取得で呼ぶ。DBから取得した状態だけを表示する。 */
+    /** キャラクター復元、操作後、画面復旧時に、現在の所持状態を表示する。 */
     public void projectBag(Player player, Data data) {
         State previous = states.get(player);
-        boolean redisplay =
-                previous != null
-                        && previous.menu != null
-                        && previous.menu == player.getOpenInventory()
-                        && BedrockInventoryBridge.logical(previous.menu) == previous.logicalMenu;
         State next = replaceData(player, data);
-        if (redisplay)
-            draw(
-                    player,
-                    next,
-                    previous.screen == Screen.CONFIRM ? Screen.PRESETS : previous.screen);
+        if (displaying(player, previous))
+            redraw(player, previous, next, previous.screen == Screen.CONFIRM ? Screen.PRESETS : previous.screen);
+    }
+
+    private static boolean displaying(Player player, State state) {
+        return state != null && state.menu != null && player.getOpenInventory() == state.menu
+                && BedrockInventoryBridge.logical(state.menu) == state.logicalMenu;
+    }
+
+    private void redraw(Player player, State previous, State next, Screen screen) {
+        next.screen = previous.screen;
+        next.menu = previous.menu;
+        next.logicalMenu = previous.logicalMenu;
+        draw(player, next, screen);
     }
 
     private State replaceData(Player player, Data data) {
         State next = new State(data);
         State previous = states.put(player, next);
-        if (previous != null) next.row = Math.min(previous.row, maxRow(data.view().bagCapacity()));
+        if (previous != null) {
+            next.row = Math.min(previous.row, maxRow(data.view().bagCapacity()));
+            next.presetPage = previous.presetPage;
+            if (previous.preferredHotbar > 0 && !next.cells.containsKey(hotbar(previous.preferredHotbar)))
+                next.preferredHotbar = previous.preferredHotbar;
+        }
+        styleOwnedEquipment(player, next);
         renderNative(player, next);
         return next;
     }
@@ -248,8 +259,11 @@ public final class InventoryMenus {
 
     public void themeChanged(Player p) {
         State s = states.get(p);
-        if (s != null
-                && s.menu != null
+        if (s == null) return;
+        s.icons.clear();
+        styleOwnedEquipment(p, s);
+        renderNative(p, s);
+        if (s.menu != null
                 && p.getOpenInventory() == s.menu
                 && BedrockInventoryBridge.logical(s.menu) == s.logicalMenu
                 && (s.screen == Screen.MAIN || s.screen == Screen.EQUIPMENT)) draw(p, s, s.screen);
@@ -266,12 +280,35 @@ public final class InventoryMenus {
             Slot hand = hotbar(p.getHeldSlot() + 1);
             ItemStack item =
                     s.cells.containsKey(hand)
-                            ? stack(s, hand)
-                            : item(Material.ITEM_FRAME, "&8" + msg(s, "main_hand"))
-                                    .withLore(text("&7" + msg(s, "main_hand_help")));
+                            ? stack(p, s, hand)
+                            : emptyEquipment(s, "main_hand", Material.ITEM_FRAME);
             s.logicalMenu.setItemStack(MAIN_HAND, item);
             if (s.menu != s.logicalMenu) s.menu.setItemStack(MAIN_HAND, item);
         }
+    }
+
+    private void styleOwnedEquipment(Player player, State state) {
+        for (int n = 1; n <= 9; n++) styleOwned(player, state, n - 1, hotbar(n));
+        styleOwned(player, state, PlayerInventoryUtils.HELMET_SLOT, new Slot("HEAD", 0));
+        styleOwned(player, state, PlayerInventoryUtils.CHESTPLATE_SLOT, new Slot("CHEST", 0));
+        styleOwned(player, state, PlayerInventoryUtils.LEGGINGS_SLOT, new Slot("LEGS", 0));
+        styleOwned(player, state, PlayerInventoryUtils.BOOTS_SLOT, new Slot("FEET", 0));
+        styleOwned(player, state, PlayerInventoryUtils.OFFHAND_SLOT, offhand(state.cells));
+    }
+
+    private void styleOwned(Player player, State state, int index, Slot slot) {
+        Stack stack = state.cells.get(slot);
+        if (stack == null || stack.itemId() == null) return;
+        ItemStack current = player.getInventory().getItemStack(index);
+        String instanceId = stack.instanceId() == null ? null : stack.instanceId().toString();
+        if (!stack.itemId().equals(current.getTag(PROJECTED))
+                || !Objects.equals(instanceId, current.getTag(PROJECTED_INSTANCE))) return;
+        JsonObject master = itemMaster(state, stack.itemId());
+        if (master == null) return;
+        ItemStack rendered = ItemAppearance.withTooltip(current, master, stack.itemId(), field(master, "name"),
+                javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player), instance(state, stack),
+                id -> itemMaster(state, id));
+        if (!rendered.equals(current)) player.getInventory().setItemStack(index, rendered);
     }
 
     private void renderEmptyHotbar(Player p, State s) {
@@ -322,7 +359,7 @@ public final class InventoryMenus {
             } else if (slot == INFO) {
                 icon = bagInfo(s);
             } else if (db != null && s.cells.containsKey(db)) {
-                icon = bagItem(s, db);
+                icon = bagItem(p, s, db);
             } else if (db == null || db.index() > capacity) {
                 icon =
                         control(s, Material.BLACK_STAINED_GLASS_PANE, "overflow")
@@ -375,8 +412,8 @@ public final class InventoryMenus {
         return lore;
     }
 
-    private ItemStack bagItem(State s, Slot cell) {
-        ItemStack icon = stack(s, cell);
+    private ItemStack bagItem(Player player, State s, Slot cell) {
+        ItemStack icon = stack(player, s, cell);
         return cell.index() > s.data.view().unlockedBagSlots()
                 ? icon.withLore(appendLore(icon, text(msg(s, "overflow_item"))))
                 : icon;
@@ -408,7 +445,7 @@ public final class InventoryMenus {
         }
         Slot cell = bagAt(slot, state.row, state.data.view().bagCapacity());
         InventoryStore.Entry entry = state.entries.get(cell);
-        return entry != null && markNative(bagItem(state, cell)).equals(shown) ? entry : null;
+        return entry != null && markNative(bagItem(player, state, cell)).equals(shown) ? entry : null;
     }
 
     /** バッグの保存行と、共有に使用できる表示用アイテム。 */
@@ -429,9 +466,9 @@ public final class InventoryMenus {
             if (cell == null) continue;
             var entry = storageSource(player, slot);
             if (entry == null || entry.itemId() == null) continue;
-            var definition = state.data.masters().item(entry.itemId());
+            var definition = itemMaster(state, entry.itemId());
             if (definition == null || field(definition, "name").isBlank()) continue;
-            items.add(new VisibleBagItem(entry, stack(state, cell).without(DataComponents.CUSTOM_DATA)));
+            items.add(new VisibleBagItem(entry, stack(player, state, cell).without(DataComponents.CUSTOM_DATA)));
         }
         return states.get(player) == state && !state.pending ? List.copyOf(items) : List.of();
     }
@@ -451,8 +488,15 @@ public final class InventoryMenus {
     /** 正規化済みスロットのみを受け取る。クリックパケットのアイテム情報を保存に使わない。 */
     public boolean clickNative(Player p, int slot) {
         State s = states.get(p);
-        if (s == null || s.pending) return false;
+        if (s == null) return false;
         AbstractInventory open = p.getOpenInventory();
+        if (slot == UP || slot == DOWN) {
+            if (open != null && !(open instanceof ActionMenu)) return false;
+            if (!Boolean.TRUE.equals(p.getInventory().getItemStack(slot).getTag(NATIVE_BAG))) return false;
+            scroll(p, s, slot == UP ? -1 : 1);
+            return true;
+        }
+        if (s.pending) return false;
         if (open != null
                 && (open != s.menu
                         || BedrockInventoryBridge.logical(s.menu) != s.logicalMenu
@@ -474,12 +518,12 @@ public final class InventoryMenus {
         if (slot >= 9 && slot <= 35) {
             ItemStack display = p.getInventory().getItemStack(slot);
             if (!display.isAir() && !Boolean.TRUE.equals(display.getTag(NATIVE_BAG))) return false;
-            if (slot == UP || slot == DOWN) scroll(p, s, slot == UP ? -1 : 1);
-            else if (slot == INFO) {
-                if (open == null) tell(p, s, "orb_unavailable");
+            if (slot == INFO) {
+                if (open == null) navigate.accept(p, "orb_list");
             } else {
                 Slot db = bagAt(slot, s.row, s.data.view().bagCapacity());
                 if (db != null) {
+                    if (open == null && openOrb(p, s, db)) return true;
                     if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, db);
                     else clickSlot(p, s, db);
                 }
@@ -496,12 +540,27 @@ public final class InventoryMenus {
                     default -> slot >= 0 && slot < 9 ? hotbar(slot + 1) : null;
                 };
         if (mapped == null) return false;
+        if (open == null && openOrb(p, s, mapped)) return true;
         if (open != null && s.screen == Screen.EQUIPMENT) clickBelowEquipment(p, s, mapped);
         else clickSlot(p, s, mapped);
         return true;
     }
 
+    private boolean openOrb(Player player, State state, Slot cell) {
+        var entry = state.entries.get(cell);
+        if (entry == null || entry.itemId() == null) return false;
+        JsonObject master = itemMaster(state, entry.itemId());
+        if (master == null || !"orb".equalsIgnoreCase(field(master, "category"))
+                || !(master.get("orb") instanceof JsonObject)) return false;
+        navigate.accept(player, "orb:" + entry.itemId());
+        return true;
+    }
+
     private void draw(Player p, State s, Screen screen) {
+        if (s.screen != screen) {
+            s.menu = null;
+            s.logicalMenu = null;
+        }
         s.screen = screen;
         switch (screen) {
             case MAIN -> drawMain(p, s);
@@ -511,7 +570,9 @@ public final class InventoryMenus {
     }
 
     private void scroll(Player p, State s, int delta) {
-        s.row = Math.clamp(s.row + delta, 0, maxRow(s.data.view().bagCapacity()));
+        int next = Math.clamp(s.row + delta, 0, maxRow(s.data.view().bagCapacity()));
+        if (next == s.row) return;
+        s.row = next;
         renderNative(p, s);
     }
 
@@ -520,6 +581,9 @@ public final class InventoryMenus {
     }
 
     private void show(Player p, State s, ActionMenu page) {
+        if ((s.screen == Screen.MAIN || s.screen == Screen.EQUIPMENT)
+                && displaying(p, s) && s.menu == s.logicalMenu && !BedrockInventoryBridge.isBedrock(p)
+                && s.menu.refreshFrom(page)) return;
         s.logicalMenu = page;
         s.menu = BedrockInventoryBridge.open(p, page);
     }
@@ -539,7 +603,7 @@ public final class InventoryMenus {
                         switch (role) {
                             case "close" -> p.closeInventory();
                             case "equipment" -> draw(p, s, Screen.EQUIPMENT);
-                            case "status", "settings", "quest", "mail" -> navigate.accept(p, role);
+                            case "status", "settings", "quest", "mail", "trash" -> navigate.accept(p, role);
                             default -> tell(p, s, "not_implemented");
                         }
                     });
@@ -603,12 +667,12 @@ public final class InventoryMenus {
         menu.setItemStack(
                 MAIN_HAND,
                 s.cells.containsKey(hand)
-                        ? stack(s, hand)
+                        ? stack(p, s, hand)
                         : emptyEquipment(s, "main_hand", Material.ITEM_FRAME));
         for (var cell : EQUIPMENT) {
             Slot pos = cell.slot().equals(accessory(0)) ? offhand(s.cells) : cell.slot();
             if (s.cells.containsKey(pos))
-                menu.button(cell.gui(), stack(s, pos), () -> clickSlot(p, s, pos));
+                menu.button(cell.gui(), stack(p, s, pos), () -> clickSlot(p, s, pos));
             else {
                 String key =
                         cell.slot().type().equals("ACCESSORY")
@@ -669,11 +733,9 @@ public final class InventoryMenus {
         var equipment = master.getAsJsonObject("equipment");
         String type = field(equipment, "slot");
         boolean mainHand = "WEAPON".equalsIgnoreCase(type) || "TOOL".equalsIgnoreCase(type);
+        if (denyEquipment(p, s, equipment)) return;
         if (mainHand && "HOTBAR".equals(cell.type()) && cell.index() <= 9) {
-            if (s.data.view().canUseEquipment(equipment)
-                    && selectHeldSlot.select(p, (byte) (cell.index() - 1))) {
-                draw(p, s, Screen.EQUIPMENT);
-            }
+            if (selectHeldSlot.select(p, (byte) (cell.index() - 1))) refreshMainHand(p);
             return;
         }
         Slot target =
@@ -682,7 +744,6 @@ public final class InventoryMenus {
                         value,
                         s.cells,
                         s.preferredHotbar,
-                        p.getHeldSlot() + 1,
                         candidate -> canMerge(s, cell, candidate));
         if (target == null) {
             tell(p, s, "no_destination");
@@ -698,27 +759,21 @@ public final class InventoryMenus {
             int preferred = s.preferredHotbar == cell.index() ? 0 : cell.index();
             if (preferred > 0 && !selectHeldSlot.select(p, (byte) (preferred - 1))) return;
             s.preferredHotbar = preferred;
-            if (preferred > 0) {
-                p.sendMessage(text(msg(s, "selected_hotbar", "n", cell.index())));
-            }
-            renderNative(p, s);
+            refreshMainHand(p);
             return;
         }
-        if (!occupied) {
-            tell(p, s, "select_source");
-            return;
-        }
+        if (!occupied) return;
         if ("BAG".equals(cell.type())) {
             Stack source = s.cells.get(cell);
-            JsonObject master =
-                    source.itemId() == null ? null : s.data.masters().item(source.itemId());
+            JsonObject master = itemMaster(s, source.itemId());
+            if (master != null && master.get("equipment") instanceof JsonObject gear
+                    && denyEquipment(p, s, gear)) return;
             Slot target =
                     quickDestination(
                             master,
                             source,
                             s.cells,
                             s.preferredHotbar,
-                            p.getHeldSlot() + 1,
                             candidate -> canMerge(s, cell, candidate));
             if (target == null) {
                 tell(
@@ -741,6 +796,14 @@ public final class InventoryMenus {
     }
 
 
+    private boolean denyEquipment(Player player, State state, JsonObject gear) {
+        var denial = state.data.view().equipmentDenial(gear);
+        if (denial == null) return false;
+        messages.sendSystem(player, state.data.language(), denial.key(),
+                denial.arguments().stream().map(Component::text).toArray(Component[]::new));
+        return true;
+    }
+
     private boolean canMerge(State s, Slot from, Slot to) {
         var source = s.entries.get(from);
         var destination = s.entries.get(to);
@@ -748,11 +811,12 @@ public final class InventoryMenus {
     }
 
     private Slot returnTarget(State s, Slot from) {
-        for (int i = 1; i <= s.data.view().bagCapacity(); i++) {
+        int capacity = s.data.view().unlockedBagSlots();
+        for (int i = 1; i <= capacity; i++) {
             Slot next = bag(i);
             if (canMerge(s, from, next)) return next;
         }
-        return firstEmptyBag(s.cells, s.data.view().bagCapacity());
+        return firstEmptyBag(s.cells, capacity);
     }
 
     private void change(Player player, State shown, Change change) {
@@ -784,7 +848,7 @@ public final class InventoryMenus {
                     if (ownScreen
                             && player.getOpenInventory() == expected
                             && BedrockInventoryBridge.page(expected) == previousPage)
-                        draw(player, fresh, next);
+                        redraw(player, shown, fresh, next);
                 });
     }
 
@@ -840,22 +904,40 @@ public final class InventoryMenus {
         show(p, s, menu);
     }
 
-    private ItemStack stack(State s, Slot cell) {
-        Stack stack = s.cells.get(cell);
-        String title = slotTitle(s, cell);
-        if (stack == null)
-            return item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, title)
-                    .withLore(text(msg(s, "empty")));
-        JsonObject def = stack.itemId() == null ? null : s.data.masters().item(stack.itemId());
-        String name = def == null ? "" : field(def, "name");
-        if (name.isBlank()) name = stack.itemId() == null ? title : stack.itemId();
-        List<Component> lore = new ArrayList<>();
-        if (def != null && def.has("lore") && def.get("lore").isJsonArray())
-            for (var line : def.getAsJsonArray("lore"))
-                if (line.isJsonPrimitive()) lore.add(text(line.getAsString()));
+    private ItemStack stack(Player player, State state, Slot slot) {
+        return state.icons.computeIfAbsent(slot, key -> createIcon(player, state, key));
+    }
 
-        return ItemAppearance.from(def).stack(stack.quantity(), stack.individual())
-                .withCustomName(text(name)).withLore(lore);
+    private ItemStack createIcon(Player player, State state, Slot slot) {
+        Stack stack = state.cells.get(slot);
+        String title = slotTitle(state, slot);
+        if (stack == null)
+            return item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, title).withLore(text(msg(state, "empty")));
+        JsonObject master = itemMaster(state, stack.itemId());
+        String name = master == null ? stack.itemId() : field(master, "name");
+        if (name == null) name = title;
+        JsonObject instance = instance(state, stack);
+        ItemStack display = ItemAppearance.displayStack(master, stack.itemId(), name, stack.quantity(), stack.individual(),
+                javaGuiPack.test(player), BedrockInventoryBridge.isBedrock(player), instance,
+                id -> itemMaster(state, id));
+        if (!stack.individual() || master == null || !(master.get("equipment") instanceof JsonObject gear)) return display;
+        boolean broken = ItemAppearance.broken(instance);
+        var denial = state.data.view().equipmentDenial(gear);
+        if (!broken && denial == null) return display;
+        String reason = broken ? "equipment_broken" : switch (denial.key()) {
+            case "P_5284" -> "equipment_level_unavailable";
+            case "P_5285", "P_5286" -> "equipment_class_unavailable";
+            default -> "equipment_status_unavailable";
+        };
+        return ItemAppearance.unavailable(display, master, text(msg(state, reason)), broken);
+    }
+
+    private static JsonObject itemMaster(State state, String itemId) {
+        return itemId == null || state.data.masters() == null ? null : state.data.masters().item(itemId);
+    }
+
+    private static JsonObject instance(State state, Stack stack) {
+        return stack.instanceId() == null ? null : state.data.view().equipmentInstance(stack.instanceId());
     }
 
     private String slotTitle(State s, Slot slot) {
@@ -905,7 +987,7 @@ public final class InventoryMenus {
     }
 
     private void tell(Player p, State s, String key) {
-        p.sendMessage(text(msg(s, key)));
+        messages.sendSystem(p, s.data.language(), key);
     }
 
     private ItemStack control(State s, Material material, String key) {
@@ -913,7 +995,7 @@ public final class InventoryMenus {
     }
 
     private static ItemStack item(Material material, String name) {
-        return ItemStack.of(material).withCustomName(text(name));
+        return ItemAppearance.hideVanillaTooltip(ItemStack.of(material).withCustomName(text(name)));
     }
 
     private static Component text(String value) {

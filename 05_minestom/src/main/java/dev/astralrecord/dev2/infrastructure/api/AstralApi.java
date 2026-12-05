@@ -130,7 +130,10 @@ public final class AstralApi {
                 boolean lost = body.contains("Player session no longer owns state persistence") ||
                         body.contains("Player admin edit blocks gameplay snapshots") ||
                         body.contains("Only a pre-existing gameplay session may complete");
-                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost);
+                boolean staleInventory = body.contains("Inventory entry baseline snapshot is stale.") ||
+                        body.contains("Inventory metadata snapshot is stale.") ||
+                        body.contains("Inventory entry snapshot is stale.");
+                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory);
             }
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
             if (result.status() != 200 && !(allowCreated && result.status() == 201))
@@ -146,8 +149,17 @@ public final class AstralApi {
 
     public static final class SnapshotConflict extends IOException {
         private final boolean authorityLost;
-        public SnapshotConflict(String message) { this(message,false); }
-        private SnapshotConflict(String message, boolean authorityLost) { super(message); this.authorityLost=authorityLost; }
+        private final boolean staleInventory;
+
+        public SnapshotConflict(String message) { this(message, false, false); }
+
+        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory) {
+            super(message);
+            this.authorityLost = authorityLost;
+            this.staleInventory = staleInventory;
+        }
+
+        public boolean staleInventoryVersion() { return staleInventory; }
     }
 
     static final class RequestRejected extends IOException {
@@ -157,7 +169,8 @@ public final class AstralApi {
     public JsonElement readMaster(String relativePath) throws IOException {
         URI uri = URI.create(relativePath);
         if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null ||
-                !uri.getRawPath().matches("master-data/(health|runtime-filebase)|(?:Class|Item|Skill)/details|Mob(?:/[a-zA-Z0-9_-]+)?")) {
+                !uri.getRawPath().matches("master-data/(health|runtime-filebase)|(?:Class|Item|Skill)/details|"
+                        + "Mob(?:/[a-zA-Z0-9_-]+)?|enchant/[a-zA-Z0-9_-]+")) {
             throw new IOException("不明なマスターデータ要求です");
         }
         return get(api, relativePath, false);
@@ -204,7 +217,7 @@ public final class AstralApi {
         if (runtime != null && lease != null) runtime.close(account,lease);
     }
     public boolean hasCharacterRuntime(UUID playerId, UUID accountId, UUID lease) {
-        return runtime != null && runtime.valid(playerId, accountId, lease);
+        return lease != null && runtime != null && runtime.valid(playerId, accountId, lease);
     }
     public void stopCharacterRuntime() { if (runtime != null) runtime.stop(); }
     private CharacterRuntime characterRuntime() throws IOException {
@@ -372,11 +385,19 @@ public final class AstralApi {
         return expectedVersion+1;
     }
 
-    /** 保存できる範囲を画面で操作する所持欄とロードアウトに限定する。 */
+    /** 画面で操作する所持欄、ロードアウト、確認済みの個体破棄を一括保存する。 */
     public JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation, JsonObject sections) throws IOException {
-        if (sections.isEmpty() || !Set.of("inventories", "loadouts").containsAll(sections.keySet()))
+        if (sections.isEmpty() || !Set.of("inventories", "loadouts", "equipment", "deletedEquipmentInstanceIds",
+                "deletedPetInstanceIds").containsAll(sections.keySet()))
             throw new IOException("所持品スナップショットの対象が不正です");
         return submitSnapshot(player, account, lease, operation, sections);
+    }
+
+    public JsonObject findInventorySnapshot(UUID account, UUID operation) throws IOException {
+        var saved = get(api, "player-state/snapshots/" + operation + "?accountId=" + account, true);
+        if (saved == null) return null;
+        if (!saved.isJsonObject()) throw new IOException("保存結果を確認できません");
+        return snapshotAck(account, operation, saved.getAsJsonObject().get("ack"));
     }
 
     private JsonObject submitSnapshot(UUID playerId, UUID accountId, UUID lease, UUID snapshotId, JsonObject sections) throws IOException {
@@ -404,10 +425,17 @@ public final class AstralApi {
                 ack = sendSnapshot(req,accountId,proof);
             } else ack = saved.getAsJsonObject().get("ack");
         }
+        return snapshotAck(accountId, snapshotId, ack);
+    }
+
+    private static JsonObject snapshotAck(UUID account, UUID operation, JsonElement ack) throws IOException {
         if (ack == null || !ack.isJsonObject()) throw new IOException("保存結果を確認できません");
-        var result=ack.getAsJsonObject();
-        if(!snapshotId.toString().equalsIgnoreCase(result.get("snapshotId").getAsString()) ||
-                !accountId.toString().equalsIgnoreCase(result.get("accountId").getAsString())) throw new IOException("保存結果が一致しません");
+        var result = ack.getAsJsonObject();
+        if (!result.has("snapshotId") || !result.get("snapshotId").isJsonPrimitive()
+                || !operation.toString().equalsIgnoreCase(result.get("snapshotId").getAsString())
+                || !result.has("accountId") || !result.get("accountId").isJsonPrimitive()
+                || !account.toString().equalsIgnoreCase(result.get("accountId").getAsString()))
+            throw new IOException("保存結果が一致しません");
         return result;
     }
     private JsonElement sendSnapshot(HttpRequest request, UUID accountId, JsonObject proof) throws IOException {

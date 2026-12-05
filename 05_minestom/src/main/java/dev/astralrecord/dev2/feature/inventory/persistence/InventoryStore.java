@@ -1,26 +1,53 @@
 package dev.astralrecord.dev2.feature.inventory.persistence;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.status.CharacterCombat;
+import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 
-/** 外部の表示アイテムを受け取らず、本人の確定済みDB行だけを移動する。 */
+/** 所有済みの行を読み込み、表示スロットに対応するメモリ上の変更を計画する。 */
 public final class InventoryStore {
+    public record Denial(String key, List<String> arguments) {
+        Denial(String key, String... arguments) {
+            this(key, List.of(arguments));
+        }
+    }
+
     /** 保存要求を送信する前に確定した拒否。再照会・操作変更ができる。 */
     public static final class InvalidMove extends IOException {
+        private final Denial denial;
+
         public InvalidMove(String message) {
-            super(message);
+            this(message, null);
         }
 
         InvalidMove(String message, Throwable cause) {
             super(message, cause);
+            denial = new Denial("inventory_move_denied");
         }
+
+        InvalidMove(Denial denial) {
+            super(denial.key());
+            this.denial = denial;
+        }
+
+        public Denial denial() { return denial; }
     }
 
-    static final Set<String> INVENTORIES = Set.of("BAG", "HOTBAR", "EQUIP_SLOT", "ACCESSORY_SLOT");
+    static final Set<String> INVENTORIES =
+            Set.of("BAG", "HOTBAR", "EQUIP_SLOT", "ACCESSORY_SLOT", "STORAGE", "CURRENCY");
+    private static final Semaphore INSTANCE_REQUESTS = new Semaphore(16, true);
     private final AstralApi api;
 
     public InventoryStore(AstralApi api) {
@@ -67,8 +94,14 @@ public final class InventoryStore {
             String instanceType,
             long quantity,
             String metadata,
-            String updatedAt) {
-        Entry at(Slot position, long amount, UUID row) {
+            String updatedAt,
+            String createdAt) {
+        public Entry(UUID id, String container, Integer slot, String itemId, String category,
+                     UUID instanceId, String instanceType, long quantity, String metadata, String updatedAt) {
+            this(id, container, slot, itemId, category, instanceId, instanceType, quantity, metadata, updatedAt, null);
+        }
+
+        public Entry at(Slot position, long amount, UUID row) {
             return new Entry(
                     row,
                     position.type(),
@@ -79,7 +112,18 @@ public final class InventoryStore {
                     instanceType,
                     amount,
                     metadata,
-                    row.equals(id) ? updatedAt : null);
+                    row.equals(id) ? updatedAt : null,
+                    row.equals(id) ? createdAt : null);
+        }
+
+        Entry withVersion(String version) {
+            return new Entry(id, container, slot, itemId, category, instanceId, instanceType, quantity, metadata,
+                    version, createdAt);
+        }
+
+        Entry withItemId(String resolved) {
+            return new Entry(id, container, slot, resolved, category, instanceId, instanceType, quantity, metadata,
+                    updatedAt, createdAt);
         }
     }
 
@@ -87,13 +131,24 @@ public final class InventoryStore {
 
     public record Preset(UUID id, String name, boolean active) {}
 
-    record Container(
+    public record Container(
             UUID id,
             String type,
             Integer capacity,
             String metadata,
             String version,
-            List<Entry> rows) {}
+            List<Entry> rows,
+            boolean enabled) {
+        public Container(UUID id, String type, Integer capacity, String metadata, String version, List<Entry> rows) {
+            this(id, type, capacity, metadata, version, rows, true);
+        }
+
+        public Container { rows = List.copyOf(rows); }
+
+        Container withRows(List<Entry> updated) {
+            return new Container(id, type, capacity, metadata, version, updated, enabled);
+        }
+    }
 
     record Loadout(Preset preset, String version, Map<Slot, UUID> slots) {}
 
@@ -105,6 +160,9 @@ public final class InventoryStore {
         final Map<String, Container> containers;
         final Map<UUID, Loadout> loadouts;
         final Map<UUID, String> itemIds;
+        final Map<UUID, JsonObject> equipmentInstances;
+        final Map<String, Double> classBonuses;
+        final Set<UUID> discardedEquipment, discardedPets;
         final Loadout active;
         final int normalCapacity;
         private final int bagCapacity;
@@ -121,6 +179,15 @@ public final class InventoryStore {
                 Map<UUID, String> itemIds,
                 int normalCapacity)
                 throws IOException {
+            this(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
+                    normalCapacity, Map.of(), Map.of(), Set.of(), Set.of());
+        }
+
+        private View(UUID player, UUID account, int level, int classLevel, String classId,
+                     Function<String, JsonObject> master, Map<String, Container> containers,
+                     Map<UUID, Loadout> loadouts, Map<UUID, String> itemIds, int normalCapacity,
+                     Map<UUID, JsonObject> instances, Map<String, Double> classBonuses,
+                     Set<UUID> discardedEquipment, Set<UUID> discardedPets) throws IOException {
             this.player = player;
             this.account = account;
             this.level = level;
@@ -130,13 +197,17 @@ public final class InventoryStore {
             this.containers = Map.copyOf(containers);
             this.loadouts = Map.copyOf(loadouts);
             this.itemIds = Map.copyOf(itemIds);
+            this.equipmentInstances = Map.copyOf(instances);
+            this.classBonuses = Map.copyOf(classBonuses);
+            this.discardedEquipment = Set.copyOf(discardedEquipment);
+            this.discardedPets = Set.copyOf(discardedPets);
             this.normalCapacity = normalCapacity;
             var current = loadouts.values().stream().filter(l -> l.preset.active()).toList();
             if (current.size() > 1) throw new IOException("装備プリセットの選択が重複しています");
             active = current.isEmpty() ? null : current.getFirst();
             var bag = containers.get("BAG");
             int maxSlot =
-                    bag == null
+                    bag == null || !bag.enabled()
                             ? 0
                             : bag.rows.stream()
                                     .map(Entry::slot)
@@ -148,9 +219,69 @@ public final class InventoryStore {
 
         public int unlockedBagSlots() { return normalCapacity; }
 
+        public UUID playerId() { return player; }
+        public UUID accountId() { return account; }
+        public Container container(String type) { return containers.get(type); }
+
+        public JsonObject equipmentInstance(UUID id) {
+            var instance = id == null ? null : equipmentInstances.get(id);
+            return instance == null ? null : instance.deepCopy();
+        }
+
+        public View withEquipment(UUID id, JsonObject updated) throws IOException {
+            var previous = equipmentInstances.get(id);
+            if (previous == null || updated == null || discardedEquipment.contains(id)
+                    || !id.equals(uuid(updated, "equipmentInstanceId")) || !account.equals(uuid(updated, "accountId"))
+                    || !Objects.equals(text(previous, "itemId"), text(updated, "itemId"))
+                    || !array(previous, "statRolls").equals(array(updated, "statRolls"))
+                    || text(previous, "updatedAt") == null)
+                throw new InvalidMove("所持している装備個体を確認できません");
+            boolean inInventory = containers.values().stream().filter(Container::enabled)
+                    .flatMap(holder -> holder.rows().stream()).anyMatch(row -> id.equals(row.instanceId()));
+            if (!inInventory && !currentGear().containsValue(id))
+                throw new InvalidMove("所持している装備個体を確認できません");
+            var instances = new HashMap<>(equipmentInstances);
+            instances.put(id, updated.deepCopy());
+            return withInstances(instances);
+        }
+
+        View withInstances(Map<UUID, JsonObject> instances) throws IOException {
+            if (instances.equals(equipmentInstances)) return this;
+            return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
+                    normalCapacity, instances, classBonuses, discardedEquipment, discardedPets);
+        }
+
+        public Entry row(UUID id) {
+            return containers.values().stream().filter(Container::enabled)
+                    .flatMap(i -> i.rows().stream()).filter(e -> e.id().equals(id)).findFirst().orElse(null);
+        }
+
+        public Entry entryAt(Slot position) {
+            var physical = position.mirror();
+            var inventory = containers.get(physical.type());
+            if (inventory == null || !inventory.enabled()) return null;
+            return inventory.rows().stream().filter(row -> Objects.equals(row.slot(), physical.index()))
+                    .findFirst().orElse(null);
+        }
+
+        public View withContainers(Map<String, Container> changed) throws IOException {
+            var merged = new HashMap<>(containers);
+            merged.putAll(changed);
+            return withState(merged, loadouts, discardedEquipment, discardedPets);
+        }
+
+        View withState(Map<String, Container> containers, Map<UUID, Loadout> loadouts,
+                       Set<UUID> discardedEquipment, Set<UUID> discardedPets) throws IOException {
+            if (this.containers.equals(containers) && this.loadouts.equals(loadouts)
+                    && this.discardedEquipment.equals(discardedEquipment) && this.discardedPets.equals(discardedPets))
+                return this;
+            return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
+                    normalCapacity, equipmentInstances, classBonuses, discardedEquipment, discardedPets);
+        }
+
         public Entry equippedPet() {
             var equipment = containers.get("EQUIP_SLOT");
-            if (equipment == null) return null;
+            if (equipment == null || !equipment.enabled()) return null;
             return equipment.rows().stream()
                     .filter(e -> Integer.valueOf(7).equals(e.slot()) && "PET".equals(e.instanceType()))
                     .findFirst().orElse(null);
@@ -158,17 +289,40 @@ public final class InventoryStore {
 
         public boolean canUseEquipment(JsonObject gear) { return equipmentDenial(gear) == null; }
 
-        String equipmentDenial(JsonObject gear) {
-            if (gear.has("requiredLevel") && level < gear.get("requiredLevel").getAsInt())
-                return "装備に必要なレベルが不足しています";
-            var classes = gear.getAsJsonArray("requiredClasses");
-            if (classes != null && !classes.isEmpty() && classes.asList().stream()
-                    .map(v -> v.getAsJsonObject())
-                    .noneMatch(c -> classId.equalsIgnoreCase(text(c, "classId")) && classLevel >= c.get("level").getAsInt()))
-                return "現在の職業または職業レベルが装備条件を満たしていません";
-            var statuses = gear.getAsJsonArray("requiredStatuses");
-            // Paperは装備自身を除いた能力値を使う。全補正を確認できない条件は受け付けない。
-            return statuses == null || statuses.isEmpty() ? null : "この装備の必要能力値を確認できません";
+        public Denial equipmentDenial(JsonObject gear) {
+            var requiredLevel = integer(gear, "requiredLevel");
+            if (requiredLevel != null && level < requiredLevel)
+                return new Denial("P_5284", requiredLevel.toString(), Integer.toString(level));
+            var classes = array(gear, "requiredClasses");
+            if (!classes.isEmpty()) {
+                int minimum = Integer.MAX_VALUE;
+                var labels = new ArrayList<String>();
+                for (var requirement : classes) {
+                    var condition = requirement instanceof JsonObject obj ? obj : null;
+                    if (condition == null && !requirement.isJsonPrimitive()) continue;
+                    String requiredClass = condition == null ? requirement.getAsString() : text(condition, "classId");
+                    if (requiredClass == null && condition != null) requiredClass = text(condition, "class");
+                    Integer configuredLevel = condition == null ? null : integer(condition, "level");
+                    int needed = Math.max(1, configuredLevel == null ? 1 : configuredLevel);
+                    labels.add(requiredClass + " Lv." + needed);
+                    if (classId.equalsIgnoreCase(requiredClass)) minimum = Math.min(minimum, needed);
+                }
+                if (minimum == Integer.MAX_VALUE)
+                    return new Denial("P_5285", String.join(", ", labels), classId);
+                if (classLevel < minimum)
+                    return new Denial("P_5286", classId, Integer.toString(minimum), Integer.toString(classLevel));
+            }
+            for (var raw : array(gear, "requiredStatuses")) {
+                if (!(raw instanceof JsonObject requirement)) return new Denial("inventory_move_denied");
+                String status = text(requirement, "status");
+                var required = requirement.get("value");
+                if (status == null || required == null || required.isJsonNull())
+                    return new Denial("inventory_move_denied");
+                double value = required.getAsDouble();
+                double current = primaryBase(status) + classBonuses.getOrDefault(status, 0d);
+                if (current < value) return new Denial("P_5275", status, number(value), number(current));
+            }
+            return null;
         }
 
         public int bagCapacity() {
@@ -177,7 +331,7 @@ public final class InventoryStore {
 
         public List<Entry> entries() {
             return containers.values().stream()
-                    .filter(i -> i.type.equals("BAG") || i.type.equals("HOTBAR"))
+                    .filter(i -> i.enabled() && (i.type.equals("BAG") || i.type.equals("HOTBAR")))
                     .flatMap(i -> i.rows.stream())
                     .sorted(
                             Comparator.comparing(Entry::container)
@@ -192,7 +346,7 @@ public final class InventoryStore {
             for (Slot gear : gearSlots()) {
                 var mirror = gear.mirror();
                 var c = containers.get(mirror.type());
-                if (c == null) continue;
+                if (c == null || !c.enabled()) continue;
                 for (Entry e : c.rows)
                     if (Objects.equals(e.slot, mirror.index())
                             && e.instanceId != null
@@ -233,6 +387,63 @@ public final class InventoryStore {
             JsonObject item = master.apply(source.itemId);
             return item != null && target.quantity < item.get("maxStack").getAsLong();
         }
+
+        /** キャラクターの進行情報を維持し、所持品・装備とその能力値を同じ表示版から作る。 */
+        public CharacterState project(CharacterState previous) throws IOException {
+            if (!account.equals(previous.accountId()) || !player.equals(previous.playerId()))
+                throw new IOException("所持品の所有者が一致しません");
+            var rows = new ArrayList<CharacterState.Entry>();
+            var hotbar = new HashMap<Integer, CharacterState.Item>();
+            var hotbarInstances = new HashMap<Integer, JsonObject>();
+            for (var holder : containers.values()) {
+                if (!holder.enabled()) continue;
+                for (var entry : holder.rows()) {
+                    rows.add(new CharacterState.Entry(entry.container(), entry.slot(), entry.itemId(),
+                            entry.category(), entry.quantity(), entry.instanceId()));
+                    if (!"HOTBAR".equals(entry.container()) || entry.slot() == null
+                            || entry.slot() < 1 || entry.slot() > 10) continue;
+                    var object = item(entry.itemId(), entry.quantity(), entry.instanceId());
+                    if (object != null) hotbar.put(entry.slot(), object);
+                    if ("EQUIPMENT".equals(entry.instanceType()) && entry.instanceId() != null) {
+                        var instance = equipmentInstances.get(entry.instanceId());
+                        if (instance != null) hotbarInstances.put(entry.slot(), instance);
+                    }
+                }
+            }
+            previous.entries().stream().filter(e -> !INVENTORIES.contains(e.inventory())).forEach(rows::add);
+            var equipped = new ArrayList<CharacterState.Equipped>();
+            for (var entry : currentGear().entrySet()) {
+                UUID instanceId = entry.getValue();
+                var instance = equipmentInstances.get(instanceId);
+                var item = item(itemIds.get(instanceId), 1, instanceId);
+                if (instance != null && item != null)
+                    equipped.add(new CharacterState.Equipped(
+                            entry.getKey().type(), entry.getKey().index(), item, instance));
+            }
+            var wornInstances = equipped.stream().map(CharacterState.Equipped::instance).toList();
+            var definitions = new HashMap<String, JsonObject>();
+            Function<String, JsonObject> itemMaster = id -> definitions.computeIfAbsent(id, master);
+            var health = CharacterHealth.calculate(previous.mode(), level, classId, classLevel,
+                    previous.classBonuses(), wornInstances, hotbarInstances, itemMaster);
+            var mainHand = new HashMap<Integer, JsonObject>();
+            hotbarInstances.forEach((slot, instance) -> {
+                var displayed = hotbar.get(slot);
+                if (slot <= 9 && displayed != null && displayed.quantity() == 1) mainHand.put(slot, instance);
+            });
+            var combat = CharacterCombat.calculate(previous.mode(), level, classId, classLevel,
+                    previous.classBonuses(), wornInstances, mainHand, itemMaster);
+            return new CharacterState(player, account, previous.name(), previous.slotIndex(), previous.mode(),
+                    previous.level(), previous.experience(), previous.classId(), previous.className(),
+                    previous.classLevel(), previous.classExperience(), previous.controlsVersion(),
+                    previous.selectedHotbarSlot(), previous.yaw(), previous.pitch(), previous.rebirth(),
+                    previous.classBonuses(), rows, hotbar, equipped, previous.skills(), health, combat);
+        }
+
+        private CharacterState.Item item(String id, long quantity, UUID instance) {
+            var definition = id == null ? null : master.apply(id);
+            return definition == null ? null : new CharacterState.Item(
+                    id, text(definition, "name"), quantity, ItemAppearance.from(definition), instance);
+        }
     }
 
     static List<Slot> gearSlots() {
@@ -248,6 +459,7 @@ public final class InventoryStore {
         int level = a.get("level").getAsInt(), classLevel = a.get("classLevel").getAsInt();
         String classId = text(a, "classId");
         var ids = new HashMap<UUID, String>();
+        var neededInstances = new HashSet<UUID>();
         var cs = new HashMap<String, Container>();
         var loadouts = new LinkedHashMap<UUID, Loadout>();
         for (var raw : api.inventoryGet("Inventory?account_id=" + account).getAsJsonArray()) {
@@ -256,13 +468,14 @@ public final class InventoryStore {
             String type = text(i, "inventoryType");
             if (!INVENTORIES.contains(type)
                     || !"GAME".equals(text(i, "inventoryProfile"))
-                    || i.get("isDeleted").getAsBoolean()
-                    || !i.get("isEnabled").getAsBoolean()) continue;
+                    || i.get("isDeleted").getAsBoolean()) continue;
+            boolean enabled = i.get("isEnabled").getAsBoolean();
             UUID inventory = uuid(i, "inventoryId");
             var rows = new ArrayList<Entry>();
             var seen = new HashSet<Integer>();
-            for (var rawEntry :
-                    api.inventoryGet("Inventory/" + inventory + "/entries").getAsJsonArray()) {
+            var rawEntries = enabled ? api.inventoryGet("Inventory/" + inventory + "/entries").getAsJsonArray()
+                    : new JsonArray();
+            for (var rawEntry : rawEntries) {
                 var e = rawEntry.getAsJsonObject();
                 if (!inventory.equals(uuid(e, "inventoryId")))
                     throw new IOException("所持枠の所有者が一致しません");
@@ -270,9 +483,10 @@ public final class InventoryStore {
                 Integer slot = integer(e, "slotIndex");
                 String iid = text(e, "itemId"), instanceType = text(e, "instanceType");
                 UUID instance = uuid(e, "instanceId");
-                if (instance != null && "EQUIPMENT".equals(instanceType) && iid == null)
-                    iid = readInstance(account, instance);
-                if (instance != null && "EQUIPMENT".equals(instanceType)) ids.put(instance, iid);
+                if ("EQUIPMENT".equalsIgnoreCase(instanceType)) {
+                    instanceType = "EQUIPMENT";
+                    if (instance != null) neededInstances.add(instance);
+                }
                 if (slot != null && !seen.add(slot)) throw new IOException("同じ所持枠に複数の行があります");
                 if (uuid(e, "inventoryEntryId") == null
                         || text(e, "updatedAt") == null
@@ -289,7 +503,8 @@ public final class InventoryStore {
                                 instanceType,
                                 e.get("quantity").getAsLong(),
                                 text(e, "metadataJson"),
-                                text(e, "updatedAt")));
+                                text(e, "updatedAt"),
+                                text(e, "createdAt")));
             }
             if (inventory == null || text(i, "updatedAt") == null)
                 throw new IOException("所持欄の識別子または版がありません");
@@ -301,7 +516,8 @@ public final class InventoryStore {
                                     integer(i, "slotCapacity"),
                                     text(i, "metadataJson"),
                                     text(i, "updatedAt"),
-                                    List.copyOf(rows)))
+                                    rows,
+                                    enabled))
                     != null) throw new IOException("同じ種類の所持欄が複数あります");
         }
         for (var row :
@@ -326,9 +542,9 @@ public final class InventoryStore {
                     throw new IOException("装備プリセットの所有者が一致しません");
                 var slot = new Slot(text(s, "slotType"), s.get("slotIndex").getAsInt());
                 UUID instance = uuid(s, "equipmentInstanceId");
-                if (slots.put(slot, instance) != null || !occupied.add(instance))
+                if (instance == null || slots.put(slot, instance) != null || !occupied.add(instance))
                     throw new IOException("装備プリセットに重複があります");
-                if (!ids.containsKey(instance)) ids.put(instance, readInstance(account, instance));
+                neededInstances.add(instance);
             }
             loadouts.put(
                     id,
@@ -337,6 +553,21 @@ public final class InventoryStore {
                                     id, text(l, "loadoutName"), l.get("isActive").getAsBoolean()),
                             text(l, "updatedAt"),
                             Map.copyOf(slots)));
+        }
+        var instances = readInstances(account, neededInstances);
+        for (var pair : instances.entrySet()) ids.put(pair.getKey(), text(pair.getValue(), "itemId"));
+        for (var container : List.copyOf(cs.values())) {
+            var rows = new ArrayList<Entry>();
+            for (var row : container.rows()) {
+                if (row.instanceId() != null && "EQUIPMENT".equals(row.instanceType())) {
+                    String id = ids.get(row.instanceId());
+                    if (row.itemId() != null && !id.equalsIgnoreCase(row.itemId()))
+                        throw new IOException("所持行と装備個体のアイテムが一致しません");
+                    row = row.withItemId(id);
+                }
+                rows.add(row);
+            }
+            cs.put(container.type(), container.withRows(rows));
         }
         var view =
                 new View(
@@ -349,7 +580,11 @@ public final class InventoryStore {
                         cs,
                         loadouts,
                         ids,
-                        bagSlots(level, classLevel, masters.characterClass(classId)));
+                        bagSlots(level, classLevel, masters.characterClass(classId)),
+                        instances,
+                        classBonuses(masters.characterClass(classId), classLevel),
+                        Set.of(),
+                        Set.of());
         view.currentGear();
         return view;
     }
@@ -373,9 +608,7 @@ public final class InventoryStore {
 
     public void move(View view, Slot from, Slot to, UUID lease, UUID operationId)
             throws IOException {
-        var plan = new InventoryStorePlan(view, operationId);
-        plan.move(from, to);
-        commit(view, lease, operationId, plan);
+        save(view, moveLocal(view, from, to, operationId), lease, operationId);
     }
 
     public void applyPreset(View view, UUID presetId, UUID lease, UUID operationId)
@@ -393,63 +626,128 @@ public final class InventoryStore {
                 || actual.get("isDeleted").getAsBoolean()
                 || !target.version().equals(text(actual, "updatedAt")))
             throw new AstralApi.SnapshotConflict("装備セットが更新されました。もう一度選択してください");
-        var plan = new InventoryStorePlan(view, operationId);
-        plan.preset(presetId);
-        commit(view, lease, operationId, plan);
+        save(view, applyPresetLocal(view, presetId, operationId), lease, operationId);
     }
 
-    private void commit(View view, UUID lease, UUID operation, InventoryStorePlan plan)
-            throws IOException {
-        JsonObject body;
+    public static View moveLocal(View view, Slot from, Slot to, UUID operation) throws IOException {
+        var plan = new InventoryStorePlan(view, operation);
+        plan.move(from, to);
+        return plan.result();
+    }
+
+    public static View applyPresetLocal(View view, UUID preset, UUID operation) throws IOException {
+        var plan = new InventoryStorePlan(view, operation);
+        plan.preset(preset);
+        return plan.result();
+    }
+
+    public static List<Entry> compactBag(List<Entry> rows) {
+        var ordered = rows.stream().sorted(Comparator
+                .comparing(Entry::slot, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Entry::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Entry::id)).toList();
+        var result = new ArrayList<Entry>(ordered.size());
+        for (int i = 0; i < ordered.size(); i++) {
+            var row = ordered.get(i);
+            result.add(row.at(new Slot("BAG", i + 1), row.quantity(), row.id()));
+        }
+        return List.copyOf(result);
+    }
+
+    static View normalizeBag(View view) throws IOException {
+        if (view == null) return null;
+        var bag = view.container("BAG");
+        if (bag == null || !bag.enabled()) return view;
+        var packed = compactBag(bag.rows());
+        if (new HashSet<>(packed).equals(new HashSet<>(bag.rows()))) return view;
+        return view.withContainers(Map.of("BAG", bag.withRows(packed)));
+    }
+
+    /** 確認画面で選ばれた所有行だけを破棄する。 */
+    public static View discard(View view, Map<UUID, Long> amounts) throws IOException {
+        if (amounts.isEmpty()) return view;
+        var discardedEquipment = new HashSet<>(view.discardedEquipment);
+        var discardedPets = new HashSet<>(view.discardedPets);
+        var byType = new HashMap<String, List<Entry>>();
+        for (var selection : amounts.entrySet()) {
+            var row = view.row(selection.getKey());
+            Long amount = selection.getValue();
+            if (row == null || row.slot() == null || row.slot() < 1 || !new Slot(row.container(), row.slot()).inventory()
+                    || row.container().equals("HOTBAR") && row.slot() > 9
+                    || amount == null || amount < 1 || amount > row.quantity()
+                    || row.instanceId() != null && amount != row.quantity())
+                throw new InvalidMove("対象の所持品または数量が変わりました");
+            if ("EQUIPMENT".equals(row.instanceType())) {
+                var individual = view.equipmentInstance(row.instanceId());
+                if (individual == null || individual.has("isProtected") && individual.get("isProtected").getAsBoolean()
+                        || !array(individual, "nexusRegisteredBooks").isEmpty())
+                    throw new InvalidMove(new Denial("P_5680"));
+                discardedEquipment.add(row.instanceId());
+            } else if (row.instanceId() != null && Set.of("PET", "PET_EGG")
+                    .contains(Objects.toString(row.instanceType(), ""))) {
+                discardedPets.add(row.instanceId());
+            }
+            var rows = byType.computeIfAbsent(row.container(),
+                    type -> new ArrayList<>(view.container(type).rows()));
+            rows.remove(row);
+            if (amount < row.quantity())
+                rows.add(row.at(new Slot(row.container(), row.slot()), row.quantity() - amount, row.id()));
+        }
+        var containers = new HashMap<>(view.containers);
+        byType.forEach((type, rows) -> containers.put(type, view.container(type)
+                .withRows(type.equals("BAG") ? compactBag(rows) : rows)));
+        return view.withState(containers, view.loadouts, discardedEquipment, discardedPets);
+    }
+
+    public View save(View baseline, View working, UUID lease, UUID operation) throws IOException {
+        return save(baseline, working, lease, operation, false);
+    }
+
+    View save(View baseline, View working, UUID lease, UUID operation, boolean retry) throws IOException {
+        var payload = InventoryStoreSnapshot.payload(baseline, working);
+        if (payload.isEmpty()) return baseline;
+        var ack = retry ? api.findInventorySnapshot(baseline.account, operation) : null;
+        if (ack == null)
+            ack = api.saveInventorySnapshot(baseline.player, baseline.account, lease, operation, payload);
+        return InventoryStoreSnapshot.acknowledge(baseline, working, payload, ack);
+    }
+
+    View acknowledgeIfSaved(View baseline, View working, UUID operation) throws IOException {
+        var ack = api.findInventorySnapshot(baseline.account, operation);
+        return ack == null ? null : InventoryStoreSnapshot.acknowledge(baseline, working,
+                InventoryStoreSnapshot.payload(baseline, working), ack);
+    }
+
+    private Map<UUID, JsonObject> readInstances(UUID account, Set<UUID> ids) throws IOException {
+        if (ids.isEmpty()) return Map.of();
+        var tasks = new ArrayList<Callable<Map.Entry<UUID, JsonObject>>>();
+        for (UUID id : ids) tasks.add(() -> Map.entry(id, readInstance(account, id)));
+        try (var executor = Executors.newFixedThreadPool(Math.min(4, ids.size()), Thread.ofVirtual().factory())) {
+            var instances = new HashMap<UUID, JsonObject>();
+            for (var response : executor.invokeAll(tasks)) {
+                var pair = response.get();
+                instances.put(pair.getKey(), pair.getValue());
+            }
+            return instances;
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            throw new IOException("装備個体の読み込みが中断されました", stopped);
+        } catch (ExecutionException invalid) {
+            throw new IOException("装備個体の読み込みに失敗しました", invalid.getCause());
+        }
+    }
+
+    private JsonObject readInstance(UUID account, UUID id) throws IOException, InterruptedException {
+        INSTANCE_REQUESTS.acquire();
         try {
-            body = plan.payload();
-        } catch (InvalidMove rejected) {
-            throw rejected;
-        } catch (IOException | RuntimeException failure) {
-            throw new InvalidMove("保存前の所持品データ確認に失敗しました", failure);
+            var instance = api.inventoryGet("equipment/instances/" + id).getAsJsonObject();
+            owned(instance, account);
+            if (!id.equals(uuid(instance, "equipmentInstanceId")) || text(instance, "itemId") == null)
+                throw new IOException("装備個体の識別子が一致しません");
+            return instance;
+        } finally {
+            INSTANCE_REQUESTS.release();
         }
-        if (body.isEmpty()) return;
-        var ack = api.saveInventorySnapshot(view.player, view.account, lease, operation, body);
-        for (var pair :
-                Map.of("inventories", "inventoryId", "loadouts", "equipmentLoadoutId").entrySet()) {
-            if (!body.has(pair.getKey())) continue;
-            var actual = new HashSet<String>();
-            if (!ack.has(pair.getKey())) throw new IOException("持物または装備の保存結果がありません");
-            for (var r : ack.getAsJsonArray(pair.getKey()))
-                actual.add(text(r.getAsJsonObject(), pair.getValue()));
-            for (var s : body.getAsJsonArray(pair.getKey()))
-                if (!actual.contains(text(s.getAsJsonObject(), pair.getValue())))
-                    throw new IOException("持物または装備の保存対象が応答と一致しません");
-        }
-        if (body.has("inventories")) {
-            var expected = new HashSet<String>();
-            var remain = new HashSet<String>();
-            for (var i : body.getAsJsonArray("inventories")) {
-                for (var e : i.getAsJsonObject().getAsJsonArray("expectedEntries"))
-                    expected.add(text(e.getAsJsonObject(), "inventoryEntryId"));
-                for (var e : i.getAsJsonObject().getAsJsonArray("entries"))
-                    remain.add(text(e.getAsJsonObject(), "inventoryEntryId"));
-            }
-            expected.addAll(remain);
-            var recognized = new HashSet<String>();
-            if (!ack.has("entries")) throw new IOException("所持行の確定応答がありません");
-            for (var r : ack.getAsJsonArray("entries")) {
-                var row = r.getAsJsonObject();
-                String id = text(row, "inventoryEntryId");
-                if (expected.contains(id)
-                        && row.has("updatedAt")
-                        && row.get("isDeleted").getAsBoolean() != remain.contains(id))
-                    recognized.add(id);
-            }
-            if (!recognized.equals(expected)) throw new IOException("所持行の確定応答が一致しません");
-        }
-    }
-
-    private String readInstance(UUID account, UUID id) throws IOException {
-        var i = api.inventoryGet("equipment/instances/" + id).getAsJsonObject();
-        owned(i, account);
-        if (!id.equals(uuid(i, "equipmentInstanceId"))) throw new IOException("装備個体IDが一致しません");
-        return text(i, "itemId");
     }
 
     private static void owned(JsonObject o, UUID account) throws IOException {
@@ -469,5 +767,34 @@ public final class InventoryStore {
     static Integer integer(JsonObject o, String k) {
         var v = o.get(k);
         return v == null || v.isJsonNull() ? null : v.getAsInt();
+    }
+
+    static JsonArray array(JsonObject o, String key) {
+        return o != null && o.get(key) instanceof JsonArray values ? values : new JsonArray();
+    }
+
+    private static double primaryBase(String status) {
+        return switch (status) {
+            case "STRENGTH", "DEXTERITY", "INTELLIGENCE", "VITALITY", "AGILITY", "LUCK" -> 5d;
+            default -> 0d;
+        };
+    }
+
+    private static String number(double value) {
+        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    private static Map<String, Double> classBonuses(JsonObject definition, int level) {
+        var result = new HashMap<String, Double>();
+        Integer maximum = definition == null ? null : integer(definition, "maxLevel");
+        int growth = Math.clamp(level, 1, maximum == null ? 100 : Math.max(1, maximum)) - 1;
+        for (var key : List.of("baseStats", "growthPerLevel")) {
+            for (var value : array(definition, key)) {
+                var stat = value.getAsJsonObject();
+                result.merge(text(stat, "status"), stat.get("value").getAsDouble()
+                        * (key.equals("baseStats") ? 1 : growth), Double::sum);
+            }
+        }
+        return result;
     }
 }

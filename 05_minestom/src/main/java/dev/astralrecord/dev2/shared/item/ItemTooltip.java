@@ -1,0 +1,434 @@
+package dev.astralrecord.dev2.shared.item;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+
+/** Paper の共通アイテムツールチップを、表示用のスタックへ組み立てる。 */
+final class ItemTooltip {
+    private static final String STYLE = "astralrecord:shared_item";
+    private static final Key FONT = Key.key("astralrecord:tooltip_icons");
+    private static final LegacyComponentSerializer COLORS =
+            LegacyComponentSerializer.builder().character('&').hexColors().build();
+    private static final String LABEL = "&#C5D0E1";
+    private static final Component DIVIDER = text("&8◈───────────◈");
+    private static final JsonArray EMPTY = new JsonArray();
+    private static final Map<String, Float> UNAVAILABLE_MODELS =
+            resource("equipment-state-icons.tsv", row -> Float.valueOf(row[1]));
+    private static final Map<String, Status> STATUSES =
+            resource("tooltip-statuses.tsv", row -> new Status(row[1], row[2], "%".equals(row[3])));
+    private static final Map<String, String> SLOT_NAMES = Map.of(
+            "WEAPON", "武器", "SUBWEAPON", "補助装備", "OFF_HAND", "補助装備",
+            "HEAD", "頭", "CHEST", "胴", "LEGS", "脚", "FEET", "足",
+            "ACCESSORY", "アクセサリ", "SKILLBOOK", "スキルブック", "TOOL", "道具");
+    private static final Map<String, String> ACCESSORY_NAMES = Map.of(
+            "AMULET", "アミュレット", "TALISMAN", "タリスマン", "CHARM", "チャーム",
+            "CORE", "コア", "RELIC", "レリック");
+
+    private ItemTooltip() {}
+
+    static ItemStack decorate(ItemStack item, JsonObject master, String id, String name,
+                              boolean javaPack, boolean bedrock, JsonObject instance,
+                              Function<String, JsonObject> itemMaster) {
+        String resolvedName = name == null || name.isBlank() ? Objects.toString(id, "") : name;
+        if (master == null) return item.withCustomName(text(resolvedName));
+        Category category = Category.from(value(master, "category"));
+        Rarity rarity = Rarity.from(value(master, "rarity"));
+        JsonObject gear = object(master, "equipment");
+        if (integer(instance, "transcendenceRank") > 0) {
+            for (JsonElement element : array(gear, "transcendence")) {
+                if (!(element instanceof JsonObject stage)
+                        || integer(stage, "rank") != integer(instance, "transcendenceRank")) continue;
+                String alternative = value(object(stage, "overrides"), "name");
+                if (!alternative.isBlank()) resolvedName = alternative;
+                break;
+            }
+        }
+        Component title = text(rarity.color() + resolvedName);
+        if (javaPack || bedrock) {
+            var glyph = Component.text(category.glyph(gear), NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false);
+            if (javaPack) glyph = glyph.font(FONT);
+            title = Component.empty().append(glyph).append(Component.space()).append(title);
+        } else {
+            title = text(rarity.color() + "◆ " + resolvedName);
+        }
+        var lore = new ArrayList<Component>();
+        lore.add(text(rarity.stars() + "  " + rarity.labelColor() + rarity.label()
+                + "&8 │ " + LABEL + category.label + "&8 | " + Objects.toString(id, "")));
+        lore.add(DIVIDER);
+        for (JsonElement line : array(master, "lore")) {
+            if (!(line.isJsonPrimitive() && line.getAsJsonPrimitive().isString())) continue;
+            String description = line.getAsString().replace('§', '&');
+            if (description.startsWith("&7")) description = description.substring(2);
+            lore.add(text("&#E8E3D6" + description));
+        }
+        if (gear != null) appendEquipment(lore, gear, instance, itemMaster);
+        boolean unsellable = Boolean.parseBoolean(value(master, "unSellable"));
+        if (category != Category.CURRENCY && !unsellable && !value(master, "saleValue").isBlank())
+            lore.add(row("売値", "&e" + value(master, "saleValue") + "&6 ゴールド"));
+        if (Boolean.parseBoolean(value(master, "unTradeable"))) lore.add(text("&c✖ 取引不可"));
+        if (category != Category.CURRENCY && unsellable) lore.add(text("&c✖ 売却不可"));
+        item = item.withCustomName(title).withLore(lore);
+        return javaPack ? item.with(DataComponents.TOOLTIP_STYLE, STYLE) : item.without(DataComponents.TOOLTIP_STYLE);
+    }
+
+    private static void appendEquipment(List<Component> lore, JsonObject gear, JsonObject instance,
+                                        Function<String, JsonObject> itemMaster) {
+        JsonArray stats = array(gear, "stats");
+        List<Component> performance = new ArrayList<>();
+        if (instance == null) {
+            for (JsonElement element : stats) {
+                if (!(element instanceof JsonObject definition)) continue;
+                JsonObject range = object(definition, "value");
+                Component line = stat(value(definition, "status"), value(definition, "type"),
+                        value(range, "min"), value(range, "max"));
+                if (line != null) performance.add(line);
+            }
+        } else {
+            for (JsonElement element : array(instance, "statRolls")) {
+                if (!(element instanceof JsonObject roll)) continue;
+                String status = value(roll, "status");
+                String type = rollType(stats, status, integer(roll, "sortOrder"));
+                Component line = stat(status, type, value(roll, "min"), value(roll, "max"));
+                if (line != null) performance.add(line);
+            }
+        }
+        if (!performance.isEmpty()) {
+            section(lore, "&6❖ 性能");
+            lore.addAll(performance);
+        }
+        section(lore, "&b❖ 装備情報");
+        String slot = upper(gear, "slot");
+        if (!slot.isEmpty()) lore.add(row("スロット", "&f" + SLOT_NAMES.getOrDefault(slot, "不明")));
+        String accessory = ACCESSORY_NAMES.get(upper(gear, "tag"));
+        if ("ACCESSORY".equals(slot) && accessory != null) lore.add(row("アクセサリ枠", "&f" + accessory));
+        if ("WEAPON".equals(slot) || "TOOL".equals(slot))
+            lore.add(row("ハンド", "&f" + ("TWO".equals(upper(gear, "handType")) ? "両手" : "片手")));
+        int required = integer(gear, "requiredLevel");
+        if (required > 0) lore.add(row("必要Lv", "&e" + required));
+        List<String> classes = new ArrayList<>();
+        for (JsonElement element : array(gear, "requiredClasses")) {
+            if (element instanceof JsonObject condition) {
+                String label = value(condition, "classId");
+                if (!label.isBlank()) classes.add(label + " Lv." + Math.max(1, integer(condition, "level")));
+            } else if (element.isJsonPrimitive()) {
+                classes.add(element.getAsString());
+            }
+        }
+        if (!classes.isEmpty()) lore.add(row("必要クラス", "&f" + String.join(" / ", classes)));
+        JsonArray requiredStatuses = array(gear, "requiredStatuses");
+        for (JsonElement element : requiredStatuses) {
+            if (!(element instanceof JsonObject status)) continue;
+            lore.add(row("必要能力値", "&f" + status(value(status, "status")).label() + " " + value(status, "value")));
+        }
+        if (!requiredStatuses.isEmpty()) lore.add(text("&8装備を除いた能力値で判定"));
+        int maximum = instance == null ? integer(object(gear, "durability"), "max") : integer(instance, "durabilityMax");
+        if (maximum > 0) {
+            int remaining = instance == null ? maximum : integer(instance, "durabilityValue");
+            double ratio = Math.clamp((double) remaining / maximum, 0d, 1d);
+            int bars = (int) Math.round(20 * ratio);
+            String barColor = ratio >= .75 ? "&2" : ratio >= .5 ? "&a" : ratio >= .25 ? "&e" : "&c";
+            lore.add(row("耐久値", barColor + "|".repeat(bars) + "&7" + "|".repeat(20 - bars)
+                    + "&f  " + remaining + "/" + maximum));
+        }
+        JsonObject enhance = object(gear, "enhance");
+        if (instance != null && enhance != null) {
+            int level = integer(instance, "enhanceLevel");
+            lore.add(row("強化", (level > 0 ? "&e+" + level : "&f未強化")
+                    + "&8 (MAX +" + integer(enhance, "maxLevel") + ")"));
+        }
+        if (instance != null) appendSockets(lore, gear, instance, itemMaster);
+    }
+
+    private static void appendSockets(List<Component> lore, JsonObject gear, JsonObject instance,
+                                      Function<String, JsonObject> itemMaster) {
+        var enchantments = sockets(instance, "enchants");
+        var definition = object(gear, "enchant");
+        if (definition != null || !enchantments.isEmpty()) {
+            int capacity = array(gear, "transcendence").asList().stream()
+                    .filter(JsonElement::isJsonObject).map(JsonElement::getAsJsonObject)
+                    .filter(stage -> integer(stage, "rank") <= integer(instance, "transcendenceRank"))
+                    .filter(stage -> object(object(stage, "overrides"), "enchant") != null)
+                    .max(Comparator.comparingInt(stage -> integer(stage, "rank")))
+                    .map(stage -> integer(object(object(stage, "overrides"), "enchant"), "maxSlots"))
+                    .orElse(integer(definition, "maxSlots"));
+            lore.add(Component.empty());
+            lore.add(text("&b✦ エンチャント  &f" + enchantments.size() + "&7/" + capacity));
+            if (enchantments.isEmpty()) lore.add(text("&8   ─ &7未付与"));
+            for (JsonObject enchant : enchantments) {
+                Status status = status(value(enchant, "status"));
+                boolean scalar = "SCALAR".equals(upper(enchant, "type"));
+                String label = scalar ? "最終" + status.label() + "乗数" : status.label();
+                if (label.isBlank() || !(enchant.get("value") instanceof JsonPrimitive amount) || !amount.isNumber())
+                    continue;
+                String formatted = statBound(amount.getAsBigDecimal(), scalar, scalar || status.percent());
+                String locked = Boolean.parseBoolean(value(enchant, "isLocked")) ? " &f[固定]" : "";
+                lore.add(text("&8 [" + (integer(enchant, "slotIndex") + 1) + "] "
+                        + status.color() + label + "&8 : " + formatted + locked));
+            }
+        }
+
+        var runes = sockets(instance, "runes");
+        int runeCapacity = integer(instance, "runeMaxSlots");
+        if (runeCapacity <= 0 && runes.isEmpty()) return;
+        lore.add(Component.empty());
+        lore.add(text("&a◆ ルーンスロット  &f" + runes.size() + "&7/" + runeCapacity));
+        for (JsonObject rune : runes) {
+            String id = value(rune, "itemId");
+            String name = id.isBlank() ? "" : value(itemMaster.apply(id), "name");
+            if (name.isBlank()) name = id.isBlank() ? "不明なルーン" : id;
+            lore.add(text("&8 [" + (integer(rune, "slotIndex") + 1) + "] &a● &f" + name));
+        }
+        int empty = runeCapacity - runes.size();
+        if (empty > 0) lore.add(text("&8 ○ &7空きスロット" + (empty == 1 ? "" : " ×" + empty)));
+    }
+
+    private static List<JsonObject> sockets(JsonObject instance, String key) {
+        return array(instance, key).asList().stream().filter(JsonElement::isJsonObject).map(JsonElement::getAsJsonObject)
+                .sorted(Comparator.comparingInt(slot -> integer(slot, "slotIndex"))).toList();
+    }
+
+    private static String rollType(JsonArray stats, String status, int order) {
+        if (order >= 0 && order < stats.size() && stats.get(order) instanceof JsonObject definition
+                && status.equalsIgnoreCase(value(definition, "status"))) return value(definition, "type");
+        for (JsonElement element : stats) {
+            if (element instanceof JsonObject definition && status.equalsIgnoreCase(value(definition, "status")))
+                return value(definition, "type");
+        }
+        return "";
+    }
+
+    private static Component stat(String code, String type, String min, String max) {
+        if (code.isBlank() || min.isBlank()) return null;
+        try {
+            BigDecimal low = new BigDecimal(min);
+            BigDecimal high = max.isBlank() ? low : new BigDecimal(max);
+            if (low.signum() == 0 && high.signum() == 0) return null;
+            Status status = status(code);
+            boolean scalar = "SCALAR".equalsIgnoreCase(type);
+            String label = scalar ? "最終" + status.label() + "乗数" : status.label();
+            boolean percent = scalar || status.percent();
+            String range = statBound(low, scalar, percent);
+            if (low.compareTo(high) != 0) range += "&8～" + statBound(high, scalar, percent);
+            return row(status.color() + label, range);
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    private static String statBound(BigDecimal value, boolean scalar, boolean percent) {
+        BigDecimal shown = scalar ? value.movePointRight(2) : value;
+        BigDecimal rounded = shown.setScale(2, RoundingMode.DOWN);
+        String number = (rounded.signum() == 0 ? shown : rounded).stripTrailingZeros().toPlainString();
+        return "&f&l" + (scalar ? "×" : value.signum() < 0 ? "" : "+") + number + (percent ? "%" : "");
+    }
+
+    private static Status status(String code) {
+        return STATUSES.getOrDefault(code.toUpperCase(Locale.ROOT), new Status(code, "", false));
+    }
+
+    static ItemStack unavailable(ItemStack display, JsonObject master, Component reason, boolean broken) {
+        String role = equipmentRole(object(master, "equipment"), display.material());
+        String prefix = broken ? "equipment_broken_" : "equipment_unavailable_";
+        Float model = UNAVAILABLE_MODELS.get(prefix + role);
+        var lore = new ArrayList<Component>();
+        lore.add(reason.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
+        lore.addAll(display.get(DataComponents.LORE, List.of()));
+        ItemStack icon = ItemStack.of(Material.BARRIER).withLore(lore).withGlowing(false);
+        Component title = display.get(DataComponents.CUSTOM_NAME);
+        if (title != null) icon = icon.withCustomName(title);
+        String style = display.get(DataComponents.TOOLTIP_STYLE);
+        if (style != null) icon = icon.with(DataComponents.TOOLTIP_STYLE, style);
+        return model == null ? icon : icon.withCustomModelData(List.of(model), List.of(), List.of(), List.of());
+    }
+
+    private static String equipmentRole(JsonObject gear, Material material) {
+        String slot = upper(gear, "slot");
+        return switch (slot) {
+            case "HEAD" -> "helmet";
+            case "CHEST" -> "chestplate";
+            case "LEGS" -> "leggings";
+            case "FEET" -> "boots";
+            case "SUBWEAPON", "OFF_HAND" -> "offhand";
+            case "SKILLBOOK" -> "skillbook";
+            default -> {
+                String tag = upper(gear, "tag").toLowerCase(Locale.ROOT);
+                if (UNAVAILABLE_MODELS.containsKey("equipment_unavailable_" + tag)) yield tag;
+                if (List.of("cartograph", "hookshot", "skill_cast_disk", "dodge_cast_disk", "main_menu").contains(tag))
+                    yield "special_tool";
+                yield materialRole(material, "TOOL".equals(slot) ? "special_tool" : "generic");
+            }
+        };
+    }
+
+    private static String materialRole(Material material, String fallback) {
+        String value = material.key().value();
+        return switch (value) {
+            case "bow", "fishing_rod" -> value;
+            case "trident" -> "spear";
+            case "mace" -> "hammer";
+            case "blaze_rod" -> "wand";
+            case "end_rod" -> "staff";
+            case "shield" -> "offhand";
+            case "book", "writable_book", "written_book", "enchanted_book" -> "skillbook";
+            case "crossbow", "compass", "recovery_compass", "map", "filled_map" -> "special_tool";
+            default -> {
+                int separator = value.lastIndexOf('_');
+                String role = separator >= 0 ? value.substring(separator + 1) : value;
+                yield UNAVAILABLE_MODELS.containsKey("equipment_unavailable_" + role) ? role : fallback;
+            }
+        };
+    }
+
+    private static void section(List<Component> lore, String heading) {
+        if (!DIVIDER.equals(lore.getLast())) lore.add(DIVIDER);
+        lore.add(text(heading));
+    }
+
+    private static Component row(String label, String value) {
+        return text(LABEL + " ▸ " + label + LABEL + ": " + value);
+    }
+
+    private static Component text(String line) {
+        return COLORS.deserialize(line.replace('§', '&')).decoration(TextDecoration.ITALIC, false);
+    }
+
+    private static JsonObject object(JsonObject value, String key) {
+        return value != null && value.get(key) instanceof JsonObject result ? result : null;
+    }
+
+    private static JsonArray array(JsonObject value, String key) {
+        return value != null && value.get(key) instanceof JsonArray result ? result : EMPTY;
+    }
+
+    private static String value(JsonObject object, String key) {
+        return object != null && object.get(key) instanceof JsonPrimitive primitive
+                ? primitive.getAsString() : "";
+    }
+
+    private static String upper(JsonObject object, String key) {
+        return value(object, key).strip().toUpperCase(Locale.ROOT);
+    }
+
+    private static int integer(JsonObject object, String key) {
+        return object != null && object.get(key) instanceof JsonPrimitive primitive
+                && primitive.isNumber() ? primitive.getAsInt() : 0;
+    }
+
+    private static <T> Map<String, T> resource(String name, Function<String[], T> value) {
+        Map<String, T> values = new HashMap<>();
+        try (var reader = new BufferedReader(new InputStreamReader(
+                Objects.requireNonNull(ItemTooltip.class.getResourceAsStream(name), name), StandardCharsets.UTF_8))) {
+            for (String line : reader.lines().toList()) {
+                String[] columns = line.split("\t", -1);
+                if (values.putIfAbsent(columns[0], value.apply(columns)) != null)
+                    throw new IllegalStateException("ツールチップの定義が重複しています " + columns[0]);
+            }
+        } catch (IOException failure) {
+            throw new IllegalStateException(name, failure);
+        }
+        return Map.copyOf(values);
+    }
+
+    private record Status(String label, String category, boolean percent) {
+        String color() {
+            return switch (category) {
+                case "RESOURCE" -> "&6";
+                case "PRIMARY" -> "&a";
+                case "OFFENSE" -> "&c";
+                case "DEFENSE" -> "&9";
+                case "ELEMENT" -> "&d";
+                case "CONDITION" -> "&5";
+                case "UTILITY" -> "&e";
+                default -> "&b";
+            };
+        }
+    }
+
+    private enum Category {
+        EQUIPMENT("装備", '\uE607'), CONSUMABLE("消耗品", '\uE60A'), RUNE("ルーン", '\uE60B'),
+        BUNDLE("バンドル", '\uE60C'), MATERIAL("素材", '\uE60D'), ORB("オーブ", '\uE60E'),
+        CURRENCY("通貨", '\uE60F'), PET("ペット", '\uE610'), PET_EGG("ペットの卵", '\uE610'),
+        SIGIL("シジル", '\uE611'), UNKNOWN("不明", '\uE600');
+
+        final String label;
+        final char glyph;
+
+        Category(String label, char glyph) { this.label = label; this.glyph = glyph; }
+
+        static Category from(String value) {
+            try { return valueOf(value.toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException unknown) { return UNKNOWN; }
+        }
+
+        String glyph(JsonObject gear) {
+            if (this != EQUIPMENT) return String.valueOf(glyph);
+            return String.valueOf(switch (upper(gear, "slot")) {
+                case "TOOL" -> '\uE608';
+                case "ACCESSORY" -> '\uE609';
+                default -> switch (upper(gear, "tag")) {
+                    case "SWORD" -> '\uE601';
+                    case "HAMMER" -> '\uE602';
+                    case "SPEAR" -> '\uE603';
+                    case "BOW", "SHORTBOW", "LONGBOW" -> '\uE604';
+                    case "WAND" -> '\uE605';
+                    case "STAFF" -> '\uE606';
+                    default -> glyph;
+                };
+            });
+        }
+    }
+
+    private enum Rarity {
+        COMMON("コモン", "&f", 1), UNCOMMON("アンコモン", "&a", 2), RARE("レア", "&b", 3),
+        EPIC("エピック", "&d", 4), LEGENDARY("レジェンダリー", "&6", 5), MYTHIC("ミシック", "&c", 5),
+        UNKNOWN("不明", "&7", 0);
+
+        private final String label;
+        private final String color;
+        private final int stars;
+
+        Rarity(String label, String color, int stars) {
+            this.label = label;
+            this.color = color;
+            this.stars = stars;
+        }
+
+        static Rarity from(String value) {
+            try { return valueOf(value.toUpperCase(Locale.ROOT)); }
+            catch (IllegalArgumentException unknown) { return UNKNOWN; }
+        }
+
+        String label() { return label; }
+        String color() { return color; }
+        String labelColor() { return this == COMMON ? "&7" : color; }
+        String stars() {
+            if (this == UNKNOWN) return "&7─";
+            if (this == MYTHIC) return color + "✦✦✦✦✦";
+            return labelColor() + "★".repeat(stars) + "&8" + "☆".repeat(5 - stars);
+        }
+    }
+}

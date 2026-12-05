@@ -5,6 +5,8 @@ import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.entity.Player;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,12 +21,16 @@ import java.util.regex.Pattern;
 public final class MessageCatalog {
     private static final Pattern NAMED = Pattern.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)}");
     private static final Pattern POSITIONAL = Pattern.compile("\\{([0-9]+)}");
+    private static final LegacyComponentSerializer COLORS =
+            LegacyComponentSerializer.builder().character('&').hexColors().build();
     private final Map<String, String> japanese;
     private final Map<String, String> english;
+    private final MessageCatalog shared;
 
-    private MessageCatalog(Map<String, String> japanese, Map<String, String> english) {
+    private MessageCatalog(Map<String, String> japanese, Map<String, String> english, MessageCatalog shared) {
         this.japanese = japanese;
         this.english = english;
+        this.shared = shared;
     }
 
     /** domain が空なら ja.json、quest なら quest-ja.json を指定のサーバールートから読む。 */
@@ -38,7 +44,9 @@ public final class MessageCatalog {
             if (!japanese.containsKey(key)) throw new IOException(primary.getFileName() + " に必須キーがありません: " + key);
         }
         Map<String, String> english = Files.notExists(secondary) ? Map.of() : read(secondary);
-        return new MessageCatalog(japanese, english);
+        var shared = !domain.isEmpty() && Files.isRegularFile(dir.resolve("ja.json"))
+                ? load(serverRoot, "") : null;
+        return new MessageCatalog(japanese, english, shared);
     }
 
     private static Map<String, String> read(Path file) throws IOException {
@@ -62,8 +70,22 @@ public final class MessageCatalog {
     public String text(String language, String key) {
         String value = "en".equals(language) ? english.get(key) : null;
         if (value == null) value = japanese.get(key);
+        if (value == null && shared != null) return shared.text(language, key);
         if (value == null) throw new IllegalArgumentException("日本語メッセージがありません　" + key);
         return value;
+    }
+
+    public Component component(String language, String key, Component... values) {
+        return insert(COLORS.deserialize(text(language, key).replace('§', '&')), values);
+    }
+
+    public Component system(String language, String key, Component... values) {
+        return Component.empty().append(component(language, "P_5940")).append(Component.space())
+                .append(component(language, key, values));
+    }
+
+    public void sendSystem(Player player, String language, String key, Component... values) {
+        if (player.isOnline()) player.sendMessage(system(language, key, values));
     }
 
     /** 引数に含まれる波括弧、バックスラッシュ、ドル記号はそのまま表示する。 */

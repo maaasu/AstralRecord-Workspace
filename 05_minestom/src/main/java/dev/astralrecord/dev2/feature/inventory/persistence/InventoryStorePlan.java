@@ -71,13 +71,21 @@ final class InventoryStorePlan {
             long room = maxStack(a) - b.quantity();
             long amount = Math.min(a.quantity(), room);
             board.put(to, b.at(to, b.quantity() + amount, b.id()));
-            if (amount == a.quantity()) board.remove(from);
+            if (amount == a.quantity()) {
+                board.remove(from);
+                if (from.type().equals("BAG")) compactBagSlots();
+            }
             else board.put(from, a.at(from, a.quantity() - amount, a.id()));
         } else if (to.type().equals("HOTBAR") && a.quantity() > maxStack(a)) {
             if (b != null) throw invalid("スタックを分ける空き枠が必要です");
             long part = maxStack(a);
             board.put(from, a.at(from, a.quantity() - part, a.id()));
             board.put(to, a.at(to, part, stable("split/" + a.id())));
+        } else if (from.type().equals("BAG") && to.gear()) {
+            board.remove(from);
+            compactBagSlots();
+            if (b != null) returnToBag(b);
+            board.put(to, a);
         } else {
             if (b != null) {
                 allow(b, from);
@@ -86,6 +94,7 @@ final class InventoryStorePlan {
                 board.put(from, b);
             } else board.remove(from);
             board.put(to, a);
+            if (b == null && from.type().equals("BAG") && !to.type().equals("BAG")) compactBagSlots();
         }
     }
 
@@ -111,27 +120,38 @@ final class InventoryStorePlan {
         var wanted = new HashSet<UUID>();
         desired.values().forEach(e -> wanted.add(e.instanceId()));
         board.entrySet().removeIf(e -> wanted.contains(e.getValue().instanceId()));
+        compactBagSlots();
         var returning = new ArrayList<Entry>();
         for (var pos : gearSlots()) {
             var old = board.remove(pos);
             if (old != null) returning.add(old);
         }
         board.putAll(desired);
-        for (var old : returning) {
-            Slot free = null;
-            for (int i = 1; i <= view.normalCapacity; i++) {
-                var candidate = new Slot("BAG", i);
-                if (!board.containsKey(candidate)) {
-                    free = candidate;
-                    break;
-                }
+        for (var old : returning) returnToBag(old);
+    }
+
+    private void returnToBag(Entry entry) throws IOException {
+        for (int i = 1; i <= view.normalCapacity; i++) {
+            var candidate = new Slot("BAG", i);
+            if (!board.containsKey(candidate)) {
+                allow(entry, candidate);
+                board.put(candidate, entry);
+                return;
             }
-            if (free == null) throw invalid("外す装備を戻すバッグの空きがありません");
-            board.put(free, old);
         }
+        throw invalid("外す装備を戻すバッグの空きがありません");
+    }
+
+    private void compactBagSlots() {
+        var positions = board.keySet().stream().filter(slot -> slot.type().equals("BAG"))
+                .sorted(Comparator.comparingInt(Slot::index)).toList();
+        var rows = positions.stream().map(board::remove).toList();
+        for (int i = 0; i < rows.size(); i++) board.put(new Slot("BAG", i + 1), rows.get(i));
     }
 
     private void allow(Entry item, Slot dest) throws IOException {
+        var container = view.container(dest.mirror().type());
+        if (container != null && !container.enabled()) throw invalid("移動先の所持欄が無効です");
         if (dest.type().equals("BAG")) {
             if (dest.index() < 1
                     || dest.index() > view.normalCapacity && !original.containsKey(dest))
@@ -147,8 +167,9 @@ final class InventoryStorePlan {
         if (dest.type().equals("HOTBAR") && dest.index() >= 1 && dest.index() <= 9) {
             if (gear == null
                     && Set.of("consumable", "bundle")
-                            .contains(item.category().toLowerCase(Locale.ROOT))) return;
-            if (gear != null && Set.of("WEAPON", "TOOL").contains(text(gear, "slot"))) {
+                            .contains(Objects.toString(item.category(), "").toLowerCase(Locale.ROOT))) return;
+            if (gear != null && Set.of("WEAPON", "TOOL")
+                    .contains(Objects.toString(text(gear, "slot"), ""))) {
                 checkRequirements(item, gear);
                 return;
             }
@@ -180,24 +201,27 @@ final class InventoryStorePlan {
     private void checkRequirements(Entry item, JsonObject gear) throws IOException {
         if (item.instanceId() == null || !"EQUIPMENT".equals(item.instanceType()))
             throw invalid("装備個体が確認できません");
-        if (!gear.has("requiredLevel") || !gear.has("requiredClasses") || !gear.has("requiredStatuses"))
-            throw invalid("装備条件の定義を確認できません");
-        String denial = view.equipmentDenial(gear);
-        if (denial != null) throw invalid(denial);
+        var denial = view.equipmentDenial(gear);
+        if (denial != null) throw new InvalidMove(denial);
     }
 
     private long maxStack(Entry e) throws IOException {
         if (e.instanceId() != null) return 1;
         var m = view.master.apply(e.itemId());
         if (m == null) throw invalid("アイテムマスターを確認できません");
-        return Math.max(1, m.get("maxStack").getAsLong());
+        var count = m.get("maxStack");
+        return count == null || count.isJsonNull() ? 1 : Math.max(1, count.getAsLong());
     }
 
     JsonObject payload() throws IOException {
+        return InventoryStoreSnapshot.payload(view, result());
+    }
+
+    View result() throws IOException {
         var changed = new LinkedHashSet<>(original.keySet());
         changed.addAll(board.keySet());
         changed.removeIf(s -> Objects.equals(original.get(s), board.get(s)));
-        if (changed.isEmpty()) return new JsonObject();
+        if (changed.isEmpty()) return view;
         var cs = new LinkedHashMap<>(view.containers);
         var rows = new HashMap<String, Map<UUID, Entry>>();
         var metadata = new HashMap<String, String>();
@@ -259,80 +283,19 @@ final class InventoryStorePlan {
             }
             rows.get(physical.type()).put(item.id(), item.at(physical, item.quantity(), item.id()));
         }
-        var inventories = new JsonArray();
-        for (var c : cs.values()) {
-            var after = rows.get(c.type());
-            if (!metadata.containsKey(c.type())
-                    && after.size() == c.rows().size()
-                    && c.rows().stream().allMatch(e -> e.equals(after.get(e.id())))) continue;
-            var snap = new JsonObject();
-            snap.addProperty("inventoryId", c.id().toString());
-            if (c.version() == null) {
-                snap.addProperty("isNew", true);
-                snap.addProperty("inventoryType", c.type());
-                snap.addProperty("inventoryProfile", "GAME");
-                snap.addProperty("slotCapacity", c.capacity());
-                snap.addProperty("isEnabled", true);
-            } else {
-                snap.addProperty("expectedUpdatedAt", c.version());
-                if (metadata.containsKey(c.type())) {
-                    snap.addProperty("metadataDirty", true);
-                    snap.addProperty("metadataJson", metadata.get(c.type()));
-                }
-            }
-            // 完全集合の基準により、表示時に空だった移動先への並行追加も競合になる。
-            var expected = new JsonArray();
-            for (Entry old : c.rows()) {
-                var row = new JsonObject();
-                row.addProperty("inventoryEntryId", old.id().toString());
-                row.addProperty("updatedAt", old.updatedAt());
-                expected.add(row);
-            }
-            snap.add("expectedEntries", expected);
-            var next = new JsonArray();
-            for (var e : after.values().stream().sorted(Comparator.comparing(Entry::id)).toList())
-                next.add(entryPayload(e));
-            snap.add("entries", next);
-            inventories.add(snap);
-        }
-        var result = new JsonObject();
-        if (!inventories.isEmpty()) result.add("inventories", inventories);
+        cs.replaceAll((type, c) -> new Container(c.id(), type, c.capacity(),
+                metadata.getOrDefault(type, c.metadata()), c.version(),
+                List.copyOf(rows.get(type).values()), c.enabled()));
+        var loadouts = new LinkedHashMap<>(view.loadouts);
         if (changedGear) {
             var current = view.active;
-            var l = new JsonObject();
             if (current == null) {
                 if (!view.loadouts.isEmpty()) throw invalid("アクティブな装備セットが選択されていません");
-                l.addProperty("equipmentLoadoutId", stable("loadout").toString());
-                l.addProperty("isNew", true);
-                l.addProperty("loadoutProfile", "GAME");
-                l.addProperty("loadoutName", "標準");
-                l.addProperty("sortOrder", 0);
-                l.addProperty("isActive", true);
-            } else {
-                l.addProperty("equipmentLoadoutId", current.preset().id().toString());
-                l.addProperty("expectedUpdatedAt", current.version());
+                current = new Loadout(new Preset(stable("loadout"), "標準", true), null, Map.of());
             }
-            var slots = new JsonArray();
-            for (var e :
-                    finalGear.entrySet().stream()
-                            .sorted(
-                                    Map.Entry.comparingByKey(
-                                            Comparator.comparing(Slot::type)
-                                                    .thenComparingInt(Slot::index)))
-                            .toList()) {
-                if (e.getValue() == null) throw invalid("装備個体がありません");
-                var slot = new JsonObject();
-                slot.addProperty("slotType", e.getKey().type());
-                slot.addProperty("slotIndex", e.getKey().index());
-                slot.addProperty("equipmentInstanceId", e.getValue().toString());
-                slots.add(slot);
-            }
-            l.add("slots", slots);
-            var ls = new JsonArray();
-            ls.add(l);
-            result.add("loadouts", ls);
+            loadouts.put(current.preset().id(), new Loadout(current.preset(), current.version(), Map.copyOf(finalGear)));
         }
-        return result;
+        return view.withState(cs, loadouts, view.discardedEquipment, view.discardedPets);
     }
 
     private void removeOldOffhand(Map<String, Map<UUID, Entry>> rows) {
@@ -350,20 +313,6 @@ final class InventoryStorePlan {
                 .filter(e -> Objects.equals(e.slot(), p.index()))
                 .findFirst()
                 .orElse(null);
-    }
-
-    static JsonObject entryPayload(Entry e) {
-        var r = new JsonObject();
-        r.addProperty("inventoryEntryId", e.id().toString());
-        r.addProperty("expectedUpdatedAt", e.updatedAt());
-        r.addProperty("slotIndex", e.slot());
-        r.addProperty("itemCategory", e.category());
-        r.addProperty("itemId", e.itemId());
-        r.addProperty("instanceType", e.instanceType());
-        r.addProperty("instanceId", e.instanceId() == null ? null : e.instanceId().toString());
-        r.addProperty("quantity", e.quantity());
-        r.addProperty("metadataJson", e.metadata());
-        return r;
     }
 
     private UUID stable(String seed) {

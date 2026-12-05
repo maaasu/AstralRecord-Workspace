@@ -19,9 +19,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -53,28 +57,27 @@ public class InventoryMenusTest {
     }
 
     @Test
-    public void quickAssignPrefersExplicitThenHeldThenCompatibleStackThenEmpty() {
+    public void quickAssignPrefersExplicitThenFirstEmptyThenCompatibleStack() {
         Map<Slot, Stack> cells = new HashMap<>();
         cells.put(hotbar(1), new Stack("potion", 16, false));
         cells.put(hotbar(2), new Stack("potion", 1, false));
         cells.put(hotbar(3), new Stack("potion", 8, false));
         cells.put(hotbar(4), new Stack("potion", 1, true));
-        assertEquals(hotbar(9), quickDestination(CONSUMABLE, POTION, cells, 9, 8, s -> true));
-        assertEquals(hotbar(8), quickDestination(CONSUMABLE, POTION, cells, 1, 8, s -> true));
-        // 自動統合はサービスに同カテゴリ・同metadataと確認できた行だけを使う。
+        assertEquals(hotbar(9), quickDestination(CONSUMABLE, POTION, cells, 9, s -> true));
+        assertEquals(hotbar(5), quickDestination(CONSUMABLE, POTION, cells, 1, s -> true));
+        assertEquals(hotbar(5), quickDestination(CONSUMABLE, POTION, cells, 0, s -> true));
+        for (int i = 5; i <= 9; i++) cells.put(hotbar(i), new Stack("other", 1, false));
+        // 空き枠がなければ、互換性をサービスで確認したスタックにまとめる。
         assertEquals(
                 hotbar(3),
-                quickDestination(CONSUMABLE, POTION, cells, 0, 1, s -> s.equals(hotbar(3))));
-        assertEquals(hotbar(5), quickDestination(CONSUMABLE, POTION, cells, 0, 1, s -> false));
-        for (int i = 1; i <= 9; i++) cells.put(hotbar(i), new Stack("other", 1, false));
-        assertNull(quickDestination(CONSUMABLE, POTION, cells, 8, 1, s -> false));
+                quickDestination(CONSUMABLE, POTION, cells, 0, s -> s.equals(hotbar(3))));
+        assertNull(quickDestination(CONSUMABLE, POTION, cells, 8, s -> false));
         assertNull(
                 quickDestination(
                         JsonParser.parseString("{\"category\":\"material\"}").getAsJsonObject(),
                         POTION,
                         Map.of(),
                         0,
-                        1,
                         s -> true));
     }
 
@@ -86,10 +89,10 @@ public class InventoryMenusTest {
                         .getAsJsonObject();
         Map<Slot, Stack> cells = new HashMap<>();
         cells.put(accessory(4), new Stack("charm", 1, true));
-        assertEquals(accessory(5), quickDestination(equip, POTION, cells, 1, 1, s -> false));
+        assertEquals(accessory(5), quickDestination(equip, POTION, cells, 1, s -> false));
         cells.put(accessory(5), POTION);
         cells.put(accessory(6), POTION);
-        assertNull(quickDestination(equip, POTION, cells, 1, 1, s -> false));
+        assertNull(quickDestination(equip, POTION, cells, 1, s -> false));
         var slots = new HashSet<Integer>();
         var types = new HashSet<Slot>();
         EQUIPMENT.forEach(
@@ -162,7 +165,8 @@ public class InventoryMenusTest {
         assertEquals(Material.PLAYER_HEAD, p.getInventory().getItemStack(35).material());
         assertEquals(Material.STONE_BUTTON, p.getInventory().getItemStack(0).material());
         assertTrue(menus.clickNative(p, 26));
-        assertNull(p.getOpenInventory()); // 情報欄から別の「バッグ」を作らない。
+        assertEquals(List.of("orb_list"), nav);
+        assertNull(p.getOpenInventory());
         assertTrue(menus.clickNative(p, 36)); // PaperのEクラフト結果 → /menu と同じ画面。
         var main = p.getOpenInventory();
         assertEquals(54, main.getSize());
@@ -170,10 +174,14 @@ public class InventoryMenusTest {
         var slots = Set.of(10, 12, 13, 14, 16, 20, 22, 24, 30, 32, 37, 39, 41, 43, 49);
         for (int slot = 0; slot < 54; slot++)
             assertEquals(slots.contains(slot), !main.getItemStack(slot).isAir());
+        menus.projectBag(p, data);
+        assertSame(main, p.getOpenInventory());
         click(p, 24, false);
-        assertEquals(List.of("quest"), nav);
+        assertEquals(List.of("orb_list", "quest"), nav);
         click(p, 13, false);
-        assertEquals(List.of("quest"), nav); // 未実装機能は遷移完了として扱わない。
+        assertEquals(List.of("orb_list", "quest"), nav);
+        click(p, 43, false);
+        assertEquals(List.of("orb_list", "quest", "trash"), nav);
         click(p, 12, false);
         var gear = p.getOpenInventory();
         assertEquals(54, gear.getSize());
@@ -189,7 +197,10 @@ public class InventoryMenusTest {
         for (var c : FUTURE)
             assertEquals("将来枠 " + c.slot(), c.material(), gear.getItemStack(c.slot()).material());
         assertEquals(Material.BLACK_STAINED_GLASS_PANE, gear.getItemStack(53).material());
+        menus.projectBag(p, data);
+        assertSame(gear, p.getOpenInventory());
         click(p, 49, true);
+        assertNotSame(gear, p.getOpenInventory());
         assertEquals(
                 Material.NETHERITE_CHESTPLATE, p.getOpenInventory().getItemStack(12).material());
         click(p, 49, false);
@@ -295,6 +306,62 @@ public class InventoryMenusTest {
         assertEquals(Material.NETHERITE_CHESTPLATE, window.getItemStack(12).material());
         click(player, 49, true);
         assertNull(player.getOpenInventory());
+    }
+
+    @Test
+    public void bagScrollKeepsTheOpenMenuAndChangesOnlyTheBottomInventory() throws Exception {
+        MinecraftServer.init();
+        Player player = fixturePlayer(UUID.randomUUID(), "ScrollFixture");
+        var data = new InventoryMenus.Data(InventoryStoreFixtures.emptyBag(player.getUuid()), null, "ja");
+        var menus = new InventoryMenus(
+                Path.of("."),
+                (who, previous, shown, change, selection, render) -> {
+                    assertNull(change);
+                    render.accept(data);
+                },
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        menus.refreshInventory(player);
+        var other = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("クエスト"));
+        ItemStack marker = ItemStack.of(Material.DIAMOND);
+        other.setItemStack(UP, marker);
+        player.openInventory(other);
+
+        assertTrue(infoLore(player).contains("1 - 3 / 4"));
+        assertTrue(menus.clickNative(player, DOWN));
+        assertSame(other, player.getOpenInventory());
+        assertSame(marker, other.getItemStack(UP));
+        assertTrue(infoLore(player).contains("2 - 4 / 4"));
+        assertTrue(menus.clickNative(player, UP));
+        assertTrue(infoLore(player).contains("1 - 3 / 4"));
+    }
+
+    @Test
+    public void sameWindowRefreshReplacesButtonsAndRemovesOldCallbacks() {
+        MinecraftServer.init();
+        Player player = fixturePlayer(UUID.randomUUID(), "WindowFixture");
+        var title = Component.text("装備");
+        var clicks = new ArrayList<String>();
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        menu.button(11, ItemStack.of(Material.LEATHER_HELMET), () -> clicks.add("以前の防具"));
+        menu.button(20, ItemStack.of(Material.LEATHER_CHESTPLATE), () -> clicks.add("以前の胴"));
+        player.openInventory(menu);
+
+        var refreshed = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        refreshed.button(11, ItemStack.of(Material.LEATHER_HELMET), () -> clicks.add("現在の防具"));
+        refreshed.setItemStack(20, ItemStack.of(Material.GRAY_STAINED_GLASS_PANE));
+        assertTrue(menu.refreshFrom(refreshed));
+        assertSame(menu, player.getOpenInventory());
+        assertEquals(Material.GRAY_STAINED_GLASS_PANE, menu.getItemStack(20).material());
+        click(player, 11, false);
+        click(player, 20, false);
+        assertEquals(List.of("現在の防具"), clicks);
+        assertFalse(menu.refreshFrom(new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("異なる画面"))));
+    }
+
+    private static String infoLore(Player player) {
+        var plain = PlainTextComponentSerializer.plainText();
+        return player.getInventory().getItemStack(INFO).get(DataComponents.LORE, List.of())
+                .stream().map(plain::serialize).toList().toString();
     }
 
     private static Player fixturePlayer(UUID playerId, String name) {

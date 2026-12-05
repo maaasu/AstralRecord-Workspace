@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.Player;
@@ -39,7 +40,8 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
     public record Item(String id, String name, long quantity, ItemAppearance appearance, UUID instanceId) {
         ItemStack stack() {
             ItemStack item = appearance.stack(quantity, instanceId != null)
-                    .withCustomName(COLORS.deserialize(name)).withTag(ITEM_ID,id);
+                    .withCustomName(COLORS.deserialize(name).decoration(TextDecoration.ITALIC, false))
+                    .withTag(ITEM_ID,id);
             return instanceId == null ? item : item.withTag(INSTANCE, instanceId.toString());
         }
 

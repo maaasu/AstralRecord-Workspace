@@ -24,12 +24,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
+import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
@@ -50,11 +53,12 @@ public final class StorageMenusTest {
             fail.set(failure);
         }, (who, slot) -> {
             throw new AssertionError("読込中に所持行が参照されました");
-        });
+        }, (who, key, args) -> {}, who -> {});
 
         menus.open(player, false, () -> true);
         var physical = (ActionMenu) player.getOpenInventory();
         assertNotNull(physical);
+        assertEquals(Material.CLOCK, physical.getItemStack(22).material());
         for (Click click : List.of(new Click.Left(0), new Click.LeftShift(0), new Click.Middle(0),
                 new Click.Double(0), new Click.HotbarSwap(0, 0), new Click.DropSlot(0, true),
                 new Click.LeftDrag(List.of(0, 1)))) {
@@ -95,10 +99,13 @@ public final class StorageMenusTest {
             assertSame(player, who);
             assertEquals(9, slot);
             return nativeRow.get();
-        });
+        }, (who, key, args) -> {}, who -> {});
         menus.open(player, false, () -> true);
 
+        var screen = player.getOpenInventory();
+        var untouched = screen.getItemStack(StorageMenuLayout.BACK);
         assertClaimed(menus, player, player.getOpenInventory(), new Click.Right(0));
+        assertEquals(untouched, screen.getItemStack(StorageMenuLayout.BACK));
         assertClaimed(menus, player, player.getOpenInventory(), new Click.Left(0));
         assertClaimed(menus, player, player.getInventory(), new Click.LeftShift(9));
         assertEquals(1, requests.size());
@@ -122,6 +129,42 @@ public final class StorageMenusTest {
         assertClaimed(menus, player, player.getInventory(), new Click.Left(9));
         assertEquals(2, requests.size());
         assertNull(player.getOpenInventory());
+    }
+
+    @Test
+    public void cachedOpenAndPagingKeepTheSameBedrockWindow() throws IOException {
+        MinecraftServer.init();
+        var view = StorageTransportTest.menuView(temporary.getRoot().toPath(), 46);
+        Player player = player(new UUID(0, 826), ".StorageFixture");
+        var requests = new AtomicInteger();
+        var menus = new StorageMenus((who, transfer, success, failure) -> {
+            assertNull(transfer);
+            requests.incrementAndGet();
+            success.accept(new StorageMenus.Result(view, 0));
+        }, (who, slot) -> null, (who, key, args) -> {}, who -> {});
+        var otherPage = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("別画面"));
+        var physical = BedrockInventoryBridge.open(player, otherPage);
+
+        menus.open(player, false, () -> true);
+        assertSame(physical, player.getOpenInventory());
+        assertEquals(3, physical.getItemStack(0).amount());
+        assertClaimed(menus, player, physical, new Click.Left(StorageMenuLayout.NEXT));
+        assertSame(physical, player.getOpenInventory());
+        assertStorageQuantity(physical, 48);
+        assertClaimed(menus, player, physical, new Click.Left(StorageMenuLayout.Filter.CATEGORY.slot));
+        assertSame(physical, player.getOpenInventory());
+        assertClaimed(menus, player, physical, new Click.Left(StorageMenuLayout.BACK));
+        assertSame(physical, player.getOpenInventory());
+        assertStorageQuantity(physical, 48);
+        assertClaimed(menus, player, physical, new Click.Left(StorageMenuLayout.PREVIOUS));
+        assertEquals(3, physical.getItemStack(0).amount());
+        assertEquals(1, requests.get());
+    }
+
+    private static void assertStorageQuantity(ActionMenu inventory, int quantity) {
+        assertTrue(inventory.getItemStack(0).get(DataComponents.LORE, List.of()).stream()
+                .map(PlainTextComponentSerializer.plainText()::serialize)
+                .anyMatch(line -> line.equals("スタック: " + quantity)));
     }
 
     private static InventoryStore.Entry projected(Entry row, String version) {

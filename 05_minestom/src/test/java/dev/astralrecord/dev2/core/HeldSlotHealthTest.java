@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
@@ -176,6 +177,7 @@ public final class HeldSlotHealthTest {
     public void projectsTheSavedWeaponOnTheDestinationSlotWithoutClampingToTheOldSlot()
             throws IOException {
         var menus = equipmentMenu();
+        var window = player.getOpenInventory();
         menus.clickNative(player, 1);
         player.setHealth(150f);
         menus.clickNative(player, 9);
@@ -187,6 +189,7 @@ public final class HeldSlotHealthTest {
         var nextView = InventoryStoreFixtures.mainHandMenus(player.getUuid(), updated.accountId(), true);
         renderPending.accept(new InventoryMenus.Data(nextView, originalMenuData.masters(), "ja", "fixture"));
 
+        assertSame(window, player.getOpenInventory());
         assertEquals(0, player.getHeldSlot());
         assertHealth(175d, 150f);
     }

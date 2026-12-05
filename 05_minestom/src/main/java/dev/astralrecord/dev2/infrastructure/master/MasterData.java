@@ -9,6 +9,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -68,6 +69,7 @@ public final class MasterData {
             String generation = classes.generation();
             DetailPage items = details("Item", generation);
             DetailPage skills = details("Skill", generation);
+            Map<String, JsonObject> enchants = loadOrbEnchants(items.rows());
             Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
             loadFilebase(quests, boards);
             checkReferences(quests, boards, items.rows());
@@ -78,7 +80,7 @@ public final class MasterData {
                 throw new IOException("読み込み中にマスターの版が変わりました");
             }
             Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
-                    quests, boards, receptions);
+                    quests, boards, enchants, receptions);
             current = ready;
             return ready;
         } catch (RuntimeException failure) {
@@ -88,6 +90,24 @@ public final class MasterData {
 
     private record DetailPage(String generation, Map<String,JsonObject> rows) {}
     private record NpcClick(String template, String click) {}
+
+    private Map<String, JsonObject> loadOrbEnchants(Map<String, JsonObject> items) throws IOException {
+        Map<String, JsonObject> result = new LinkedHashMap<>();
+        for (var item : items.values()) {
+            if (!(item.get("orb") instanceof JsonObject orb)
+                    || !(orb.get("effect") instanceof JsonObject effect)) continue;
+            String id = optionalReference(effect.get("enchantMasterId"));
+            if (id == null) continue;
+            id = id.toLowerCase(Locale.ROOT);
+            if (result.containsKey(id)) continue;
+            if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("エンチャントの参照IDが不正です");
+            var master = source.get("enchant/" + id).getAsJsonObject();
+            requireV1(master);
+            if (!id.equals(requiredText(master, "id"))) throw new IOException("エンチャントの参照IDが一致しません");
+            result.put(id, master);
+        }
+        return Map.copyOf(result);
+    }
 
     private DetailPage details(String type, String generation) throws IOException {
         Map<String,JsonObject> rows = new LinkedHashMap<>();
@@ -245,12 +265,12 @@ public final class MasterData {
     /** JSON には防御的コピーを返す。1回のゲーム処理では同じ Snapshot を使い続けられる。 */
     public static final class Snapshot {
         private final String revision, generation;
-        private final Map<String,JsonObject> classes, items, skills, quests, boards;
+        private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants;
         private final Map<NpcClick,String> receptions;
 
         private Snapshot(String revision, String generation, Map<String,JsonObject> classes, Map<String,JsonObject> items,
                          Map<String,JsonObject> skills, Map<String,JsonObject> quests, Map<String,JsonObject> boards,
-                         Map<NpcClick,String> receptions) {
+                         Map<String,JsonObject> enchants, Map<NpcClick,String> receptions) {
             this.revision = revision;
             this.generation = generation;
             this.classes = classes;
@@ -258,6 +278,7 @@ public final class MasterData {
             this.skills = skills;
             this.quests = quests;
             this.boards = boards;
+            this.enchants = enchants;
             this.receptions = receptions;
         }
 
@@ -278,6 +299,7 @@ public final class MasterData {
         public JsonObject skill(String id) { return copy(skills.get(id)); }
         public JsonObject quest(String id) { return copy(quests.get(id)); }
         public JsonObject questBoard(String id) { return copy(boards.get(id)); }
+        public JsonObject enchant(String id) { return id == null ? null : copy(enchants.get(id.toLowerCase(Locale.ROOT))); }
 
         public String boardForNpc(String template, String click) {
             return receptions.get(new NpcClick(template, click));

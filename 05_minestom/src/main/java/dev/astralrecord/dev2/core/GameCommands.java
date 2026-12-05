@@ -19,11 +19,11 @@ import net.minestom.server.entity.Player;
 
 /** プレイヤーコマンドの登録。状態の読み書きは各機能に委譲する。 */
 final class GameCommands {
-    private static final String MENU_USAGE = "/menu [status|mail|equipment|quest|setting]";
+    private static final String MENU_USAGE = "/menu [status|mail|equipment|quest|setting|trash]";
 
     private GameCommands() {}
 
-    static void menus(InventoryMenus inventories, QuestMenus questMenus, PlayerMenus navigation) {
+    static void menus(InventoryMenus inventories, QuestMenus questMenus, PlayerMenus navigation, TrashActions trash) {
         Command menu = new Command("menu");
         menu.setDefaultExecutor(
                 (sender, ctx) -> {
@@ -34,7 +34,7 @@ final class GameCommands {
                         navigation.sendUsage(player, MENU_USAGE);
                     }
                 });
-        for (String section : List.of("status", "mail", "equipment", "quest", "setting")) {
+        for (String section : List.of("status", "mail", "equipment", "quest", "setting", "trash")) {
             menu.addSyntax(
                     (sender, ctx) -> {
                         if (!(sender instanceof Player player)) return;
@@ -49,7 +49,9 @@ final class GameCommands {
                     Literal(section));
         }
         MinecraftServer.getCommandManager().register(menu);
-        registerPlayerCommand("inventory", inventories::refreshInventory);
+        registerPlayerCommand("inventory", player -> {
+            if (!trash.isOpen(player)) inventories.refreshInventory(player);
+        });
         registerPlayerCommand("equipment", inventories::openEquipment);
         Command quest = new Command("quest");
         quest.setDefaultExecutor(
@@ -166,8 +168,8 @@ final class GameCommands {
         MinecraftServer.getCommandManager().register(astral);
     }
 
-    static void registerPlayerCommand(String name, Consumer<Player> action) {
-        Command command = new Command(name);
+    static void registerPlayerCommand(String name, Consumer<Player> action, String... aliases) {
+        Command command = new Command(name, aliases);
         command.setDefaultExecutor(
                 (sender, ctx) -> {
                     if (sender instanceof Player player) action.accept(player);

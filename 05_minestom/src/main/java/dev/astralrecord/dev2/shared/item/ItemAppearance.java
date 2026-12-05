@@ -7,23 +7,39 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import net.kyori.adventure.text.Component;
 import net.minestom.server.color.Color;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.item.component.CustomModelData;
 import net.minestom.server.item.component.PotionContents;
+import net.minestom.server.item.component.TooltipDisplay;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.ResolvableProfile;
 import net.minestom.server.potion.PotionType;
 
-/** マスターが指定する基礎素材・パック用モデル・外観。名前、Lore、DB識別子は各表示側で付ける。 */
+/** マスターが指定する素材・モデル・外観と、表示用ツールチップの入口。 */
 public record ItemAppearance(String icon, String iconTexture, int maxStack, int customModelData, boolean glint,
                              String color, String potionType, String equipmentAsset) {
     private static final Pattern HEAD_URL = Pattern.compile("https?://(?i:textures\\.minecraft\\.net)/texture/[a-fA-F0-9]{1,64}");
     private static final Pattern ASSET = Pattern.compile("astralrecord:[a-z0-9_]+(?:/[a-z0-9_]+)*");
+
+    private static final TooltipDisplay ASTRAL_TOOLTIP = new TooltipDisplay(false, Set.of(
+            DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.ENCHANTMENTS, DataComponents.STORED_ENCHANTMENTS,
+            DataComponents.UNBREAKABLE, DataComponents.CAN_BREAK, DataComponents.CAN_PLACE_ON,
+            DataComponents.DAMAGE, DataComponents.MAX_DAMAGE, DataComponents.DYED_COLOR,
+            DataComponents.TRIM, DataComponents.POTION_CONTENTS, DataComponents.OMINOUS_BOTTLE_AMPLIFIER,
+            DataComponents.WRITTEN_BOOK_CONTENT, DataComponents.BUNDLE_CONTENTS, DataComponents.CHARGED_PROJECTILES,
+            DataComponents.BANNER_PATTERNS, DataComponents.CONTAINER, DataComponents.CONTAINER_LOOT,
+            DataComponents.BLOCK_ENTITY_DATA, DataComponents.BLOCK_STATE, DataComponents.BEES,
+            DataComponents.FIREWORKS, DataComponents.FIREWORK_EXPLOSION, DataComponents.INSTRUMENT,
+            DataComponents.JUKEBOX_PLAYABLE, DataComponents.MAP_ID, DataComponents.MAP_DECORATIONS,
+            DataComponents.POT_DECORATIONS, DataComponents.PAINTING_VARIANT, DataComponents.EQUIPPABLE));
 
     public static ItemAppearance from(JsonObject master) {
         JsonObject appearance = master != null && master.get("appearance") instanceof JsonObject a ? a : null;
@@ -65,7 +81,48 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
         var equippable = item.get(DataComponents.EQUIPPABLE);
         if (equippable != null && equipmentAsset != null && equipmentAsset.length() <= 160 && ASSET.matcher(equipmentAsset).matches())
             item = item.with(DataComponents.EQUIPPABLE,equippable.withAssetId(equipmentAsset));
-        return item.withAmount((int) Math.clamp(quantity, 1L, (long)limit));
+        return hideVanillaTooltip(item.withAmount((int) Math.clamp(quantity, 1L, (long)limit)));
+    }
+
+    public static ItemStack hideVanillaTooltip(ItemStack item) {
+        return item.with(DataComponents.TOOLTIP_DISPLAY, ASTRAL_TOOLTIP);
+    }
+
+    public static ItemStack displayStack(JsonObject master, String itemId, String name, long quantity,
+                                         boolean individual, boolean javaPack, boolean bedrock) {
+        return displayStack(master, itemId, name, quantity, individual, javaPack, bedrock, null);
+    }
+
+    public static ItemStack displayStack(JsonObject master, String itemId, String name, long quantity,
+                                         boolean individual, boolean javaPack, boolean bedrock, JsonObject instance) {
+        return displayStack(master, itemId, name, quantity, individual, javaPack, bedrock, instance, ignored -> null);
+    }
+
+    public static ItemStack displayStack(JsonObject master, String itemId, String name, long quantity,
+                                         boolean individual, boolean javaPack, boolean bedrock, JsonObject instance,
+                                         Function<String, JsonObject> itemMaster) {
+        ItemStack item = from(master).stack(quantity, individual);
+        return ItemTooltip.decorate(item, master, itemId, name, javaPack && !bedrock, bedrock, instance, itemMaster);
+    }
+
+    public static ItemStack withTooltip(ItemStack item, JsonObject master, String itemId, String name,
+                                        boolean javaPack, boolean bedrock, JsonObject instance) {
+        return withTooltip(item, master, itemId, name, javaPack, bedrock, instance, ignored -> null);
+    }
+
+    public static ItemStack withTooltip(ItemStack item, JsonObject master, String itemId, String name,
+                                        boolean javaPack, boolean bedrock, JsonObject instance,
+                                        Function<String, JsonObject> itemMaster) {
+        return ItemTooltip.decorate(hideVanillaTooltip(item), master, itemId, name, javaPack && !bedrock, bedrock,
+                instance, itemMaster);
+    }
+
+    public static ItemStack unavailable(ItemStack visible, JsonObject master, Component reason, boolean broken) {
+        return ItemTooltip.unavailable(visible, master, reason, broken);
+    }
+
+    public static boolean broken(JsonObject instance) {
+        return integer(instance, "durabilityMax") > 0 && integer(instance, "durabilityValue") <= 0;
     }
 
     private static Material material(String value) {

@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestService;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -102,7 +103,7 @@ public final class QuestMenus {
         menu.setItemStack(4,item(Material.BOOK,msg(lang,"count","current",page.count(),"limit",page.limit())));
         if (shown > 1) menu.button(45,item(Material.ARROW,msg(lang,"previous")),() -> overview(p,page,lang,visit,shown-1));
         if (shown < max) menu.button(53,item(Material.ARROW,msg(lang,"next")),() -> overview(p,page,lang,visit,shown+1));
-        p.openInventory(menu);
+        BedrockInventoryBridge.openWindow(p, menu);
     }
 
     private void detail(Player p, QuestService.Page page,String lang, BoardVisit visit,int index,QuestCatalog.Quest quest) {
@@ -111,7 +112,7 @@ public final class QuestMenus {
         menu.button(18,item(Material.ARROW,msg(lang,"back")),() -> overview(p,page,lang,visit,index));
         if (page.active(quest.id()) != null)
             menu.button(26,item(Material.BARRIER,msg(lang,"discard")),() -> confirm(p,page,lang,visit,index,quest));
-        p.openInventory(menu);
+        BedrockInventoryBridge.openWindow(p, menu);
     }
 
     private void confirm(Player p,QuestService.Page page,String lang,BoardVisit visit,int index,QuestCatalog.Quest quest) {
@@ -119,7 +120,7 @@ public final class QuestMenus {
         menu.setItemStack(13,card(page,lang,quest));
         menu.button(11,item(Material.LIME_DYE,msg(lang,"cancel")),() -> detail(p,page,lang,visit,index,quest));
         menu.button(15,item(Material.RED_DYE,msg(lang,"discard")),() -> change(p,page,lang,visit,index,quest,Change.ABANDON));
-        p.openInventory(menu);
+        BedrockInventoryBridge.openWindow(p, menu);
     }
 
     private void change(Player p,QuestService.Page old,String language,BoardVisit visit,int index,QuestCatalog.Quest quest,Change change) {

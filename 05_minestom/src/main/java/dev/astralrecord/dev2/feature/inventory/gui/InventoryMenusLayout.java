@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Predicate;
 import net.minestom.server.item.Material;
 
@@ -61,7 +62,11 @@ final class InventoryMenusLayout {
 
     record EquipmentCell(int gui, Slot slot, Material emptyMaterial) {}
 
-    record Stack(String itemId, long quantity, boolean individual) {}
+    record Stack(String itemId, long quantity, boolean individual, UUID instanceId) {
+        Stack(String itemId, long quantity, boolean individual) {
+            this(itemId, quantity, individual, null);
+        }
+    }
 
     static Slot bag(int n) {
         return new Slot("BAG", n);
@@ -117,13 +122,11 @@ final class InventoryMenusLayout {
             Stack source,
             Map<Slot, Stack> slots,
             int explicitlySelected,
-            int held,
             Predicate<Slot> mergeable) {
         if (master == null) return null;
         String category = field(master, "category").toUpperCase(Locale.ROOT);
         if (category.equals("EQUIPMENT")) {
-            JsonObject equipment = master.getAsJsonObject("equipment");
-            if (equipment == null) return null;
+            if (!(master.get("equipment") instanceof JsonObject equipment)) return null;
             String slot = field(equipment, "slot").toUpperCase(Locale.ROOT);
             switch (slot) {
                 case "HEAD", "CHEST", "LEGS", "FEET", "SKILLBOOK" -> {
@@ -144,8 +147,8 @@ final class InventoryMenusLayout {
             return null;
         }
         if (emptyHotbar(explicitlySelected, slots)) return hotbar(explicitlySelected);
-        if (emptyHotbar(held, slots)) return hotbar(held);
-        long max = master.has("maxStack") ? master.get("maxStack").getAsLong() : 1;
+        for (int n = 1; n <= 9; n++) if (emptyHotbar(n, slots)) return hotbar(n);
+        long max = master.get("maxStack") instanceof com.google.gson.JsonPrimitive limit ? limit.getAsLong() : 1;
         if (!source.individual() && max > 1) {
             for (int n = 1; n <= 9; n++) {
                 Stack other = slots.get(hotbar(n));
@@ -156,7 +159,6 @@ final class InventoryMenusLayout {
                         && mergeable.test(hotbar(n))) return hotbar(n);
             }
         }
-        for (int n = 1; n <= 9; n++) if (emptyHotbar(n, slots)) return hotbar(n);
         return null;
     }
 

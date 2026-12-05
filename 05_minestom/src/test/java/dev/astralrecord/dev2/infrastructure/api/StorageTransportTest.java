@@ -38,7 +38,6 @@ public final class StorageTransportTest {
     private final StorageTransportFixture state = new StorageTransportFixture();
     private AstralApi api;
     private InventoryStore bags;
-    private StorageService storage;
     private MasterData.Snapshot masters;
     private UUID lease;
 
@@ -48,7 +47,6 @@ public final class StorageTransportTest {
         api.startCharacterRuntime();
         lease = state.join(api);
         bags = new InventoryStore(api);
-        storage = new StorageService(api);
         masters = masters();
     }
 
@@ -59,13 +57,17 @@ public final class StorageTransportTest {
 
     /** GUIの上下段のクリックで照合できるよう、バッグと倉庫に各一行ある画面を読み込む。 */
     public static View menuView(Path root) throws IOException {
+        return menuView(root, 1);
+    }
+
+    public static View menuView(Path root, int storageRows) throws IOException {
         var fixture = new StorageTransportFixture();
         fixture.addItem(Kind.BAG, 1, ORE, 2);
-        fixture.addItem(Kind.STORAGE, 1, HERB, 3);
+        for (int slot = 1; slot <= storageRows; slot++) fixture.addItem(Kind.STORAGE, slot, HERB, slot + 2);
         var local = fixture.connect(root);
         var definitions = masters();
         var bag = new InventoryStore(local).load(fixture.player, fixture.account, definitions);
-        return new StorageService(local).load(fixture.player, fixture.account, definitions, bag);
+        return StorageService.view(bag, definitions);
     }
 
     @Test
@@ -113,6 +115,24 @@ public final class StorageTransportTest {
         assertEquals(7, quantity(reloaded, Kind.BAG, ORE));
         assertBlade(instanceEntry(reloaded, Kind.BAG, instance));
         assertEquals(4, state.commitCount());
+    }
+
+    @Test
+    public void removingABagRowCompactsTheFollowingRowsWithoutChangingTheirIds() throws IOException {
+        UUID ore = state.addItem(Kind.BAG, 1, ORE, 1);
+        UUID herb = state.addItem(Kind.BAG, 3, HERB, 2);
+        UUID instance = UUID.randomUUID();
+        UUID blade = state.addEquipment(Kind.BAG, 4, instance, BLADE_METADATA);
+        UUID hotbar = state.addItem(Kind.HOTBAR, 3, HERB, 1);
+
+        assertEquals(1, move(load(), Kind.BAG, ore, Amount.ONE));
+
+        View saved = load();
+        assertEquals(List.of(herb, blade), saved.entries(Kind.BAG).stream().map(Entry::id).toList());
+        assertEquals(List.of(1, 2), saved.entries(Kind.BAG).stream().map(Entry::slot).toList());
+        assertBlade(instanceEntry(saved, Kind.BAG, instance));
+        assertEquals(hotbar, saved.entries(Kind.HOTBAR).getFirst().id());
+        assertEquals(Integer.valueOf(3), saved.entries(Kind.HOTBAR).getFirst().slot());
     }
 
     @Test
@@ -247,8 +267,8 @@ public final class StorageTransportTest {
         state.interruptAck(itemOperation, true);
         state.interruptAck(instanceOperation, true);
 
-        assertEquals(1, storage.transfer(load(), lease, itemOperation, Kind.HOTBAR, ore, Amount.ONE));
-        assertEquals(1, storage.transfer(load(), lease, instanceOperation, Kind.BAG, blade, Amount.ONE));
+        assertEquals(1, move(load(), lease, itemOperation, Kind.HOTBAR, ore, Amount.ONE));
+        assertEquals(1, move(load(), lease, instanceOperation, Kind.BAG, blade, Amount.ONE));
         assertEquals(List.of(itemOperation.toString(), instanceOperation.toString()), state.probes);
         assertEquals(4, state.posts.size());
         assertEquals(2, state.commitCount());
@@ -276,10 +296,10 @@ public final class StorageTransportTest {
         rejoin();
 
         assertThrows(AstralApi.SnapshotConflict.class,
-                () -> storage.transfer(shown, oldLease, UUID.randomUUID(), Kind.BAG, ore, Amount.ONE));
+                () -> move(shown, oldLease, UUID.randomUUID(), Kind.BAG, ore, Amount.ONE));
         state.switchCharacter();
         assertThrows(AstralApi.SnapshotConflict.class,
-                () -> storage.transfer(shown, lease, UUID.randomUUID(), Kind.BAG, ore, Amount.ONE));
+                () -> move(shown, lease, UUID.randomUUID(), Kind.BAG, ore, Amount.ONE));
         assertTrue(state.posts.isEmpty());
         assertEquals(0, state.commitCount());
     }
@@ -334,11 +354,17 @@ public final class StorageTransportTest {
     }
 
     private View load() throws IOException {
-        return storage.load(state.player, state.account, masters, bags.load(state.player, state.account, masters));
+        return StorageService.view(bags.load(state.player, state.account, masters), masters);
     }
 
     private long move(View view, Kind from, UUID entry, Amount amount) throws IOException {
-        return storage.transfer(view, lease, UUID.randomUUID(), from, entry, amount);
+        return move(view, lease, UUID.randomUUID(), from, entry, amount);
+    }
+
+    private long move(View view, UUID lease, UUID operation, Kind from, UUID entry, Amount amount) throws IOException {
+        var result = StorageService.transfer(view, operation, from, entry, amount);
+        bags.save(view.inventory(), result.inventory(), lease, operation);
+        return result.moved();
     }
 
     private static long quantity(View view, Kind kind, String item) {
