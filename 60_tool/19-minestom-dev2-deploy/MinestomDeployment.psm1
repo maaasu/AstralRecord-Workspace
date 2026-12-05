@@ -28,11 +28,19 @@ function Build-MinestomProject {
     $argsForMaven = @('-B','--no-transfer-progress',"-Dmaven.repo.local=$cache",'-Dmaven.test.skip=false','-DskipTests=false')
     if ($Offline) { $argsForMaven += '--offline' }
     $argsForMaven += @('-f',$pom,'clean','verify')
+    $mavenLog = Join-Path $Project 'maven-verify.log'
     $previousJava = $env:JAVA_HOME
     try {
         $env:JAVA_HOME = $jdk
-        & $maven @argsForMaven
-        if ($LASTEXITCODE -ne 0) { throw "Maven のビルドまたはテストに失敗しました ($LASTEXITCODE)。" }
+        $PSNativeCommandUseErrorActionPreference = $false
+        # JVM の出力を Maven 内で記録し、PowerShell 経由で日本語を誤変換しない。
+        Set-Content -LiteralPath $mavenLog -Value '' -NoNewline -Encoding UTF8
+        $launcherOutput = @(& $maven @argsForMaven "--log-file=$mavenLog" 2>&1)
+        $mavenExit = $LASTEXITCODE
+        if ($launcherOutput.Count -gt 0) { Add-Content -LiteralPath $mavenLog -Value $launcherOutput -Encoding UTF8 }
+        if ($mavenExit -ne 0) {
+            throw "Maven のビルドまたはテストに失敗しました。終了コード $mavenExit。詳細は $mavenLog を確認してください。"
+        }
     } finally { $env:JAVA_HOME = $previousJava }
     $reports = @(Get-ChildItem -LiteralPath (Join-Path $Project 'target/surefire-reports') -Filter 'TEST-*.xml' -File)
     $tests = 0
