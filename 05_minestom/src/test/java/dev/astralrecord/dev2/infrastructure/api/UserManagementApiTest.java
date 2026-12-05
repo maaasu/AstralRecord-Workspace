@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -172,6 +173,127 @@ public final class UserManagementApiTest {
         assertTrue(local.bannedAt(date.minusNanos(1)));
         assertFalse(local.bannedAt(date));
         assertTrue(new UserManagementApi.User(USER, "Banned", 0, true, null).bannedAt(date));
+    }
+
+    @Test
+    public void confirmsStoredLocalBanAfterLostResponse() throws Exception {
+        Path root = fixture();
+        Files.writeString(root.resolve("config/user-management.yml"), "network:\n  enabled: false\n");
+        var calls = new AtomicInteger();
+        var access = new UserAccess(root, new AstralApi(root, request -> {
+            assertEquals("/api/User/" + USER, request.uri().getPath());
+            return switch (calls.incrementAndGet()) {
+                case 1 -> {
+                    assertEquals("PUT", request.method());
+                    var update = body(request);
+                    assertTrue(update.get("banIndefinite").getAsBoolean());
+                    assertTrue(update.get("banDate").isJsonNull());
+                    throw new IOException("BAN response lost");
+                }
+                case 2 -> {
+                    assertEquals("GET", request.method());
+                    var saved = user("Member", USER, 0);
+                    saved.addProperty("banIndefinite", true);
+                    yield ok(saved);
+                }
+                default -> throw new AssertionError("Unexpected request: " + request);
+            };
+        }));
+
+        assertTrue(access.ban(USER, UserAccess.BanWindow.indefinite(), DEBUG));
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    public void confirmsStoredNetworkBanAfterUnusableResponse() throws Exception {
+        Path root = fixture();
+        Instant expiry = Instant.parse("2050-12-05T14:00:00Z");
+        var calls = new AtomicInteger();
+        var api = new UserManagementApi(new AstralApi(root, request -> {
+            assertEquals("/api/network/bans/" + USER, request.uri().getPath());
+            return switch (calls.incrementAndGet()) {
+                case 1 -> {
+                    assertEquals("GET", request.method());
+                    yield ok(networkBan(4, null));
+                }
+                case 2 -> {
+                    assertEquals("PUT", request.method());
+                    assertEquals(4, body(request).get("expectedRevision").getAsInt());
+                    yield new AstralApi.Reply(200, "");
+                }
+                case 3 -> {
+                    assertEquals("GET", request.method());
+                    yield ok(networkBan(5, expiry));
+                }
+                default -> throw new AssertionError("Unexpected request: " + request);
+            };
+        }));
+
+        assertEquals(5, api.setNetworkBan(USER, expiry, DEBUG, "fixture-moderation").revision());
+        assertEquals(3, calls.get());
+    }
+
+    @Test
+    public void keepsOriginalBanFailureIfStateDiffersOrCannotBeRead() throws Exception {
+        Path root = fixture();
+        var lost = new IOException("BAN response lost");
+        var unavailable = new IOException("BAN status unavailable");
+        LocalDateTime expiry = LocalDateTime.of(2050, 12, 5, 23, 0);
+        for (boolean readable : new boolean[] {true, false}) {
+            var calls = new AtomicInteger();
+            var api = new UserManagementApi(new AstralApi(root, request -> {
+                assertEquals("/api/User/" + USER, request.uri().getPath());
+                if (calls.incrementAndGet() == 1) {
+                    assertEquals("PUT", request.method());
+                    throw lost;
+                }
+                assertEquals("GET", request.method());
+                if (!readable) throw unavailable;
+                var saved = user("Member", USER, 0);
+                saved.addProperty("banDate", expiry.plusDays(1).toString());
+                return ok(saved);
+            }));
+
+            assertSame(lost, assertThrows(IOException.class, () -> api.setLegacyBan(USER, expiry, DEBUG)));
+            assertEquals(2, calls.get());
+        }
+        assertSame(unavailable, lost.getSuppressed()[0]);
+    }
+
+    @Test
+    public void doesNotRetryOrConfirmExplicitNetworkBanRejections() throws Exception {
+        Path root = fixture();
+        for (int status : new int[] {403, 404, 409}) {
+            var calls = new AtomicInteger();
+            var api = new UserManagementApi(new AstralApi(root, request -> {
+                assertEquals("/api/network/bans/" + USER, request.uri().getPath());
+                if (calls.incrementAndGet() == 1) {
+                    assertEquals("GET", request.method());
+                    return ok(networkBan(4, null));
+                }
+                assertEquals("PUT", request.method());
+                return new AstralApi.Reply(status, "{}");
+            }));
+            switch (status) {
+                case 403 -> assertThrows(AstralApi.RequestRejected.class,
+                        () -> api.setNetworkBan(USER, null, DEBUG, "fixture-moderation"));
+                case 404 -> assertNull(api.setNetworkBan(USER, null, DEBUG, "fixture-moderation"));
+                case 409 -> assertThrows(AstralApi.SnapshotConflict.class,
+                        () -> api.setNetworkBan(USER, null, DEBUG, "fixture-moderation"));
+                default -> throw new AssertionError(status);
+            }
+            assertEquals(2, calls.get());
+        }
+    }
+
+    private static JsonObject networkBan(int revision, Instant expiry) {
+        var result = new JsonObject();
+        result.addProperty("userUuid", USER.toString());
+        result.addProperty("revision", revision);
+        result.addProperty("isActive", expiry != null);
+        result.addProperty("isIndefinite", false);
+        result.addProperty("expiresAtUtc", expiry == null ? null : expiry.toString());
+        return result;
     }
 
     private Path fixture() throws IOException {

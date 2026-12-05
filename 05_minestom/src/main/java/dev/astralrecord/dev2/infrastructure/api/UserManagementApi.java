@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 
@@ -112,12 +113,17 @@ public final class UserManagementApi {
         body.addProperty("banIndefinite", expiry == null);
         if (expiry != null) body.addProperty("banDate", expiry.format(LEGACY_TIME));
         else body.add("banDate", JsonNull.INSTANCE);
-        User updated = updateUser(id, actor, body);
-        if (updated != null && (updated.banIndefinite() != (expiry == null)
-                || !java.util.Objects.equals(updated.banDate(), expiry))) {
-            throw invalidResponse();
+        try {
+            User updated = updateUser(id, actor, body);
+            if (updated != null && !matchesLegacyBan(updated, expiry)) throw invalidResponse();
+            return updated;
+        } catch (IOException uncertain) {
+            return confirmBan(uncertain, () -> {
+                User saved = findUser(id);
+                return saved != null && matchesLegacyBan(saved, expiry) && saved.bannedAt(LocalDateTime.now())
+                        ? saved : null;
+            });
         }
-        return updated;
     }
 
     public NetworkBan setNetworkBan(UUID id, Instant expiry, UUID actor, String moderationKey) throws IOException {
@@ -131,15 +137,48 @@ public final class UserManagementApi {
         body.addProperty("isBanned", true);
         body.addProperty("expiresAtUtc", expiry == null ? null : expiry.toString());
         body.addProperty("reason", before.reason());
-        JsonElement result = api.managementRequest("PUT", path + "?actor_user_uuid=" + actor + "&serverId=" + DEV2,
-                body, true, Map.of("X-Network-Moderation-Key", moderationKey));
-        if (result == null) return null;
-        NetworkBan updated = networkBan(result, id);
-        if (!updated.active() || updated.indefinite() != (expiry == null)
-                || !java.util.Objects.equals(updated.expiry(), expiry) || updated.revision() <= before.revision()) {
-            throw invalidResponse();
+        try {
+            JsonElement result = api.managementRequest("PUT", path + "?actor_user_uuid=" + actor + "&serverId=" + DEV2,
+                    body, true, Map.of("X-Network-Moderation-Key", moderationKey));
+            if (result == null) return null;
+            NetworkBan updated = networkBan(result, id);
+            if (!matchesNetworkBan(updated, before.revision(), expiry)) throw invalidResponse();
+            return updated;
+        } catch (IOException uncertain) {
+            return confirmBan(uncertain, () -> {
+                JsonElement saved = get(path, true);
+                if (saved == null) return null;
+                NetworkBan confirmed = networkBan(saved, id);
+                return matchesNetworkBan(confirmed, before.revision(), expiry) ? confirmed : null;
+            });
         }
-        return updated;
+    }
+
+    private static boolean matchesLegacyBan(User user, LocalDateTime expiry) {
+        return user.banIndefinite() == (expiry == null) && Objects.equals(user.banDate(), expiry);
+    }
+
+    private static boolean matchesNetworkBan(NetworkBan ban, int beforeRevision, Instant expiry) {
+        return ban.active() && ban.revision() > beforeRevision && ban.indefinite() == (expiry == null)
+                && Objects.equals(ban.expiry(), expiry);
+    }
+
+    @FunctionalInterface
+    private interface BanConfirmation<T> {
+        T read() throws IOException;
+    }
+
+    /** 応答が不明なときだけ正本を再照会し、更新自体は再送しない。 */
+    private static <T> T confirmBan(IOException failure, BanConfirmation<T> confirmation) throws IOException {
+        if (failure instanceof AstralApi.RequestRejected || failure instanceof AstralApi.SnapshotConflict
+                || Thread.currentThread().isInterrupted()) throw failure;
+        try {
+            T saved = confirmation.read();
+            if (saved != null) return saved;
+        } catch (IOException unavailable) {
+            if (unavailable != failure) failure.addSuppressed(unavailable);
+        }
+        throw failure;
     }
 
     private JsonElement get(String path, boolean missing) throws IOException {
