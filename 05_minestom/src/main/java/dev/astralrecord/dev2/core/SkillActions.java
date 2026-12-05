@@ -143,7 +143,7 @@ final class SkillActions {
     }
 
     SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
-                 boolean javaRingArt, AttackActions attacks, Predicate<Entity> npc) {
+                 boolean javaRingArt, boolean javaRingLabel, AttackActions attacks, Predicate<Entity> npc) {
         this.api = api;
         this.masters = masters;
         this.sessions = sessions;
@@ -152,7 +152,7 @@ final class SkillActions {
         enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
         effects = new SkillEffects(this::supportStats, enemy, resources);
         disks = new SkillDisks(api, masters, sessions, inventory, this);
-        ring = new ActionRing(this::ringContext, this::cast);
+        ring = new ActionRing(this::ringContext, this::cast, javaRingLabel);
         attacks.skills(disks::isHeld, this::leftClick, this::interruptMeditation);
         attacks.prepareSkill(this::prepareWeaponSkill);
     }
@@ -555,19 +555,18 @@ final class SkillActions {
                 remaining);
     }
 
-    Component resourcePackSkillHud(Player player, int locationHudVersion) {
+    List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || !PlayerSettings.enabled(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)
-                || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return Component.empty();
+                || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return List.of();
         var loadout = state.loadout;
-        if (loadout == null || !loadout.selectedPreset().unlocked()) return Component.empty();
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
         var build = build(player, state);
         boolean canCast = AttackActions.canFight(player) && player.getOpenInventory() == null
                 && !state.connection.inventory.skillPending() && !weapon(player, build).isAir()
                 && !SkillConditions.has(player, SkillConditions.Type.FROZEN);
-        var entries = EquippedSkillHud.collect(loadout, (slot, binding) ->
+        return EquippedSkillHud.collect(loadout, (slot, binding) ->
                 equippedSkill(player, state, loadout, build, slot, binding, canCast));
-        return EquippedSkillHud.render(entries, api.messages(), state.connection.language, locationHudVersion);
     }
 
     private EquippedSkillHud.Entry equippedSkill(Player player, Runtime state, SkillLoadout loadout, Build build,

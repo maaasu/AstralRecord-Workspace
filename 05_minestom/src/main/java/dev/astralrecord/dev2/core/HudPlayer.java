@@ -25,9 +25,21 @@ final class HudPlayer extends Player {
     private static final double MAXIMUM_HEART_HUD_HEALTH = 20d;
     private static final EntityAttributesPacket.Property HEART_HUD_MAXIMUM =
             new EntityAttributesPacket.Property(Attribute.MAX_HEALTH, MAXIMUM_HEART_HUD_HEALTH, List.of());
+    private volatile boolean latencyMeasured;
 
     HudPlayer(PlayerConnection connection, GameProfile profile) {
         super(connection, profile);
+    }
+
+    @Override
+    public void refreshLatency(int latency) {
+        super.refreshLatency(latency);
+        latencyMeasured = true;
+    }
+
+    /** KeepAlive 応答前の既定値 0 と、実測の 0 ms を区別する。 */
+    int measuredLatency() {
+        return latencyMeasured ? getLatency() : -1;
     }
 
     @Override

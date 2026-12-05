@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayDeque;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -45,7 +46,7 @@ final class CombatDisplay {
     }
 
     record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
-                       Function<Player, Component> equippedSkills, StatusRenderer status,
+                       BiFunction<Player, Session, Component> location, StatusRenderer status,
                        Function<Player, Component> casting) {}
 
     private final PlayerSessions sessions;
@@ -75,7 +76,7 @@ final class CombatDisplay {
 
         boolean castingActive = !casting.equals(Component.empty());
         boolean fixedQuest = pack && resourceHud.features().questTracking();
-        boolean fixedSkills = pack && resourceHud.features().locationHudVersion() != 0;
+        boolean fixedLocation = pack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
         boolean fixedProfile = pack && resourceHud.features().profile();
 
         state.numbers.removeIf(Entity::isRemoved);
@@ -92,7 +93,7 @@ final class CombatDisplay {
             hud = join(health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack), details);
         }
         if (questHud && fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
-        if (fixedSkills) hud = hud.append(resourceHud.equippedSkills().apply(player));
+        if (fixedLocation) hud = hud.append(resourceHud.location().apply(player, session));
         player.sendActionBar(hud);
         state.lastHudUsedPack = pack;
         state.lastCasting = casting;
