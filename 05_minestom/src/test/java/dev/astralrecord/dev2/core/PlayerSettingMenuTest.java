@@ -65,7 +65,7 @@ public class PlayerSettingMenuTest {
             session.settings = api.loadPlayerSettings(player.getUuid());
             session.joining = false;
             var menus = new PlayerMenus(api, sessions, null, null);
-            menus.settings = new PlayerSettingActions(api, sessions, new UserAccess(root, api));
+            menus.settings = new PlayerSettingActions(api, sessions, new UserAccess(root, api), sessions::adminCharacter);
             MinecraftServer.getGlobalEventHandler().addListener(InventoryCloseEvent.class, PlayerSettingMenu::closed);
             GameCommands.registerSettings(menus);
             menus.navigateMenu(player, "settings");

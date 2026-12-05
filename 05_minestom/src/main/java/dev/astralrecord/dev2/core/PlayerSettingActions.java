@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
 import net.minestom.server.potion.Potion;
@@ -24,6 +25,7 @@ final class PlayerSettingActions {
     final PlayerSessions sessions;
     private final AstralApi api;
     private final UserAccess access;
+    private final Predicate<Player> spawnerViewer;
     private SpawnerDisplays displays;
 
     void bind(SpawnerDisplays displays) { this.displays = displays; }
@@ -44,11 +46,12 @@ final class PlayerSettingActions {
         };
     }
 
-    PlayerSettingActions(AstralApi api, PlayerSessions sessions, UserAccess access) {
+    PlayerSettingActions(AstralApi api, PlayerSessions sessions, UserAccess access, Predicate<Player> spawnerViewer) {
         this.api = api;
         this.messages = api.messages();
         this.sessions = sessions;
         this.access = access;
+        this.spawnerViewer = spawnerViewer;
     }
 
     static void applyLoaded(Player player, PlayerSettings settings) {
@@ -66,7 +69,7 @@ final class PlayerSettingActions {
 
     boolean canSuggest(Player player, PlayerSettingKey key) {
         return key != null && available(player, key)
-                && (key != SPAWNER_VISUAL_MODE || sessions.canViewSpawners(player))
+                && (key != SPAWNER_VISUAL_MODE || spawnerViewer.test(player))
                 && (key != ADVENTURE_RECORD_SUPER_MODE || access.maySuggest(player.getUuid(), false));
     }
 
@@ -102,7 +105,7 @@ final class PlayerSettingActions {
         ready(player, session -> {
             for (var key : PlayerSettingKey.values()) {
                 if (key == PERFORMANCE_INFO_DISPLAY || key == ADVENTURE_RECORD_SUPER_MODE
-                        || key == SPAWNER_VISUAL_MODE && !sessions.canViewSpawners(player)) continue;
+                        || key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) continue;
                 if (!available(player, key)) send(player, "P_6812", name(player, key));
                 else send(player, "P_5322", name(player, key), Component.text(key.label(session.settings.value(key))));
             }
@@ -113,7 +116,7 @@ final class PlayerSettingActions {
         var key = PlayerSettingKey.find(input);
         if (key == null) { send(player, "P_5323", Component.text(input)); return; }
         if (!available(player, key)) { send(player, "P_6812", name(player, key)); return; }
-        if (key == SPAWNER_VISUAL_MODE && !sessions.canViewSpawners(player)) { send(player, "P_5719"); return; }
+        if (key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) { send(player, "P_5719"); return; }
         String parsed = key.parse(value);
         if (parsed == null) { send(player, "P_5324", Component.text(key.name()), Component.text(value)); return; }
         ready(player, session -> {
@@ -135,7 +138,7 @@ final class PlayerSettingActions {
 
     CompletableFuture<Void> save(Player player, Session session, Map<PlayerSettingKey, String> changes, boolean announce) {
         if (session.settings == null || session.character == null || !sessions.isCurrent(player, session)
-                || session.transferring || changes.containsKey(SPAWNER_VISUAL_MODE) && !sessions.canViewSpawners(player))
+                || session.transferring || changes.containsKey(SPAWNER_VISUAL_MODE) && !spawnerViewer.test(player))
             return CompletableFuture.failedFuture(new IOException("設定を保存できる接続ではありません"));
         session.settings.edit(changes);
         return publish(player, session, changes, announce);

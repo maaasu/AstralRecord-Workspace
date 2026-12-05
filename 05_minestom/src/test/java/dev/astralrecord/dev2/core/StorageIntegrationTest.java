@@ -342,7 +342,7 @@ public final class StorageIntegrationTest {
         var session = sessions.get(player);
         session.settings = api.loadPlayerSettings(player.getUuid());
         var menus = new PlayerMenus(api, sessions, null, null);
-        menus.settings = new PlayerSettingActions(api, sessions, null);
+        menus.settings = new PlayerSettingActions(api, sessions, null, sessions::adminCharacter);
         var profiles = new PlayerProfiles(api, definitions, inventory, sessions, null, transfers(),
                 new TrashActions(api, sessions, inventory), p -> {}, p -> {});
         menus.showSettings(player, false);
@@ -365,7 +365,7 @@ public final class StorageIntegrationTest {
     public void editsShareOneSaveReservationDuringAnOutage() throws Exception {
         var session = sessions.get(player);
         session.settings = api.loadPlayerSettings(player.getUuid());
-        var actions = new PlayerSettingActions(api, sessions, null);
+        var actions = new PlayerSettingActions(api, sessions, null, sessions::adminCharacter);
         var gate = new CompletableFuture<Void>();
         sessions.finish(session, gate::join);
         fixture.snapshotsUnavailable(true);
@@ -390,7 +390,7 @@ public final class StorageIntegrationTest {
         var session = sessions.get(player);
         session.settings = api.loadPlayerSettings(player.getUuid());
         var menus = new PlayerMenus(api, sessions, null, null);
-        menus.settings = new PlayerSettingActions(api, sessions, null);
+        menus.settings = new PlayerSettingActions(api, sessions, null, sessions::adminCharacter);
         menus.showSettings(player, false);
         var page = player.getOpenInventory();
         var shutdown = CompletableFuture.supplyAsync(transfers::prepareShutdown);

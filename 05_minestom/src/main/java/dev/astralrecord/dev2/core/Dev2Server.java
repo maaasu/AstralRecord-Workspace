@@ -109,7 +109,7 @@ public final class Dev2Server {
         var quests = new QuestActions(root, api, masters, sessions);
         var mail = new MailActions(root, api, sessions, masters);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
-        navigation.settings = new PlayerSettingActions(api, sessions, userAccess);
+        navigation.settings = new PlayerSettingActions(api, sessions, userAccess, spawnerViewer);
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.inventory.InventoryCloseEvent.class,
                 PlayerSettingMenu::closed);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
