@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -26,6 +27,7 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.EntityTracker;
 import net.minestom.server.instance.Instance;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.sound.SoundEvent;
 
 /** 共有 API で許可された管理者へ、パーティクルとサウンドの確認操作を提供する。 */
@@ -204,10 +206,16 @@ final class DiagnosticEffectCommands {
                 ? soundParameter(player, session, input[3], "ピッチ", MIN_PITCH, MAX_PITCH)
                 : Float.valueOf(DEFAULT_SOUND_PARAMETER);
         if (pitch == null) return;
-        Sound sound = Sound.sound(event.key(), Sound.Source.PLAYER, volume, pitch);
+        Pos position = origin.position();
         double distance = 16 * Math.max(1f, volume);
-        origin.instance().getEntityTracker().nearbyEntities(origin.position(), distance, EntityTracker.Target.PLAYERS,
-                viewer -> viewer.playSound(sound, origin.position()));
+        var packet = new SoundEffectPacket(event, Sound.Source.PLAYER, position, volume, pitch,
+                ThreadLocalRandom.current().nextLong());
+        origin.instance().getEntityTracker().nearbyEntities(position, distance, EntityTracker.Target.PLAYERS, viewer -> {
+            if (viewer.isOnline() && viewer.getInstance() == origin.instance()
+                    && viewer.getPosition().distanceSquared(position) < distance * distance) {
+                viewer.sendPacket(packet);
+            }
+        });
         send(player, session, "P_6930", Component.text(soundName(event)),
                 Component.text(Float.toString(volume)), Component.text(Float.toString(pitch)));
     }

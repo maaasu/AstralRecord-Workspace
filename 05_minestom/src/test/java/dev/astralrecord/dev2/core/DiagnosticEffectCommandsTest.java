@@ -118,6 +118,7 @@ public final class DiagnosticEffectCommandsTest {
         execute(admin, "sound " + PLING + " 0.25 1.5");
         assertEquals(2, nearby.effects().size());
         var sound = (SoundEffectPacket) nearby.effects().getLast();
+        assertSame(sound, admin.effects().getLast());
         assertEquals("minecraft:block.note_block.pling", sound.soundEvent().key().asString());
         assertEquals(Sound.Source.PLAYER, sound.source());
         assertEquals(0.25f, sound.volume(), 0);
