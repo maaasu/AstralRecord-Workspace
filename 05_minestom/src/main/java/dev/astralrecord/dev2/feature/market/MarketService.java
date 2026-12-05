@@ -12,6 +12,8 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -73,7 +75,7 @@ public final class MarketService {
             var response = payload.getAsJsonObject();
             if (!selection.item().itemId().equalsIgnoreCase(text(response, "itemId"))
                     || !selection.item().category().equalsIgnoreCase(text(response, "itemCategory"))
-                    || !java.util.Objects.equals(selection.item().instanceId(), uuid(response, "instanceId")))
+                    || !Objects.equals(selection.item().instanceId(), uuid(response, "instanceId")))
                 throw new IllegalArgumentException("出品予定の品と価格見積りが一致しません");
             return new Quote(amount(response, "suggestedUnitPrice"), amount(response, "allowedMinUnitPrice"),
                     amount(response, "allowedMaxUnitPrice"));
@@ -129,8 +131,12 @@ public final class MarketService {
 
     public List<PendingPurchase> pending(UUID account) throws IOException {
         return json(() -> api.commerceGet(BASE + "web-purchases/pending/" + account),
-                rows -> list(rows, row -> new PendingPurchase(uuid(row, "operationId"),
-                        uuid(row, "buyerAccountId"), uuid(row, "listingId"), amount(row, "quantity"))));
+                rows -> list(rows, row -> {
+                    long quantity = amount(row, "quantity");
+                    if (quantity < 1) throw new IllegalArgumentException("Web 購入の数量が不正です");
+                    return new PendingPurchase(requiredUuid(row, "operationId"), requiredUuid(row, "buyerAccountId"),
+                            requiredUuid(row, "listingId"), quantity);
+                }));
     }
 
     public JsonObject processWeb(PendingPurchase pending, UUID player) throws IOException {
@@ -222,11 +228,14 @@ public final class MarketService {
     }
 
     private static Listing listing(JsonObject row) {
-        return new Listing(uuid(row, "listingId"), uuid(row, "sellerAccountId"), text(row, "sellerAccountName"),
-                text(row, "itemCategory"), text(row, "itemId"), uuid(row, "instanceId"),
+        long remaining = row.get("remainingQuantity") instanceof JsonPrimitive current
+                ? current.getAsLong() : amount(row, "quantity", 0);
+        String status = requiredText(row, "status").toUpperCase(Locale.ROOT);
+        return new Listing(requiredUuid(row, "listingId"), requiredUuid(row, "sellerAccountId"), text(row, "sellerAccountName"),
+                requiredText(row, "itemCategory"), requiredText(row, "itemId"), uuid(row, "instanceId"),
                 row.get("equipmentInstance") instanceof JsonObject gear ? gear : null,
-                amount(row, "remainingQuantity"), amount(row, "unitPrice"), text(row, "status"),
-                date(text(row, "expiresAt")), amount(row, "pendingProceeds"));
+                remaining, amount(row, "unitPrice"), status, date(requiredText(row, "expiresAt")),
+                amount(row, "pendingProceeds", 0));
     }
 
     private static Instant date(String text) {
@@ -266,12 +275,26 @@ public final class MarketService {
         return value == null ? null : UUID.fromString(value);
     }
 
+    private static UUID requiredUuid(JsonObject row, String key) {
+        return UUID.fromString(requiredText(row, key));
+    }
+
+    private static String requiredText(JsonObject row, String key) {
+        String value = text(row, key);
+        if (value == null || value.isBlank()) throw new IllegalArgumentException("出品に必須項目がありません");
+        return value;
+    }
+
     private static String text(JsonObject row, String key) {
         return row.get(key) instanceof JsonPrimitive value ? value.getAsString() : null;
     }
 
     private static long amount(JsonObject row, String key) {
         return row.get(key).getAsLong();
+    }
+
+    private static long amount(JsonObject row, String key, long fallback) {
+        return row.get(key) instanceof JsonPrimitive value ? value.getAsLong() : fallback;
     }
 
     private static int integer(JsonObject row, String key, String fallback) {
