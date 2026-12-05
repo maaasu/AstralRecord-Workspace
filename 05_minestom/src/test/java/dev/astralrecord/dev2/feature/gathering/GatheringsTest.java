@@ -15,12 +15,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
+import net.minestom.server.event.EventDispatcher;
+import net.minestom.server.event.player.PlayerBlockBreakEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.instance.block.BlockFace;
@@ -53,6 +56,7 @@ public final class GatheringsTest {
     private final AtomicBoolean tools = new AtomicBoolean(true);
     private final AtomicBoolean spawnerViewer = new AtomicBoolean(true);
     private final List<SendablePacket> packets = new ArrayList<>();
+    private BiConsumer<Player, Runnable> placementAuthorization = (actor, edit) -> edit.run();
     private InstanceContainer instance;
     private Player player;
     private Gatherings gatherings;
@@ -81,7 +85,7 @@ public final class GatheringsTest {
                 id -> "starlit_nox".equals(id) || PAPER_WORLD.equals(id) ? instance : null,
                 ignored -> admin.get(), ignored -> tools.get(), ignored -> spawnerViewer.get(),
                 ignored -> "ja", messages);
-        gatherings.register();
+        gatherings.register((actor, edit) -> placementAuthorization.accept(actor, edit));
     }
 
     @After
@@ -170,7 +174,7 @@ public final class GatheringsTest {
                 """);
         assertThrows(IOException.class, () -> gatherings.reload(true));
         assertEquals(2, gatherings.placementCount());
-        assertTrue(gatherings.remove(PLACEMENT));
+        assertTrue(gatherings.remove(gatherings.placementAt(PLACEMENT)));
         assertEquals(Map.of(new Site("unloaded_legacy_world", -25, 72, -10), "retired_spawner"),
                 new GatheringPlacements(directory).read());
 
@@ -208,6 +212,86 @@ public final class GatheringsTest {
         assertTrue(suggestions("/gathering spawner item ").isEmpty());
         admin.set(false);
         assertTrue(suggestions("/gathering spawn ").isEmpty());
+    }
+
+    @Test
+    public void cachedPermissionAloneDoesNotPlaceOrRemove() throws IOException {
+        var requests = new ArrayList<Runnable>();
+        placementAuthorization = (actor, edit) -> requests.add(edit);
+        command("gathering spawner item herbs");
+
+        usePlacementTool(44);
+        assertTrue(packets.contains(new AcknowledgeBlockChangePacket(44)));
+        assertTrue(new GatheringPlacements(directory).read().isEmpty());
+
+        assertTrue(gatherings.place("herbs", PLACEMENT));
+        instance.setBlock(PLACEMENT.center(), Block.SPAWNER);
+        var breakEvent = new PlayerBlockBreakEvent(player, instance, Block.SPAWNER, Block.AIR,
+                PLACEMENT.center().asBlockVec(), BlockFace.NORTH);
+        EventDispatcher.call(breakEvent);
+        assertTrue(breakEvent.isCancelled());
+        instance.setBlock(PLACEMENT.center(), Block.AIR);
+
+        player.addPacketToQueue(new ClientPunchPacket());
+        player.interpretPacketQueue();
+        assertEquals(3, requests.size());
+        assertEquals(Map.of(PLACEMENT, "herbs"), new GatheringPlacements(directory).read());
+    }
+
+    @Test
+    public void delayedEditsRecheckTheToolWorldAndPlacement() throws IOException {
+        var requests = new ArrayList<Runnable>();
+        placementAuthorization = (actor, edit) -> requests.add(edit);
+        command("gathering spawner item herbs");
+        var tool = player.getItemInMainHand();
+
+        usePlacementTool(45);
+        player.setItemInMainHand(ItemStack.AIR);
+        requests.removeFirst().run();
+        assertTrue(new GatheringPlacements(directory).read().isEmpty());
+        player.setItemInMainHand(tool);
+
+        usePlacementTool(46);
+        instance.setBlock(FLOOR, Block.STONE);
+        requests.removeFirst().run();
+        assertTrue(new GatheringPlacements(directory).read().isEmpty());
+        instance.setBlock(FLOOR, Block.GRASS_BLOCK);
+
+        usePlacementTool(47);
+        var otherWorld = MinecraftServer.getInstanceManager().createInstanceContainer();
+        try {
+            otherWorld.loadChunk(ORIGIN).join();
+            player.setInstance(otherWorld, ORIGIN).join();
+            requests.removeFirst().run();
+            assertTrue(new GatheringPlacements(directory).read().isEmpty());
+        } finally {
+            player.setInstance(instance, ORIGIN).join();
+            MinecraftServer.getInstanceManager().unregisterInstance(otherWorld);
+        }
+
+        usePlacementTool(48);
+        requests.removeFirst().run();
+        assertEquals(Map.of(PLACEMENT, "herbs"), new GatheringPlacements(directory).read());
+
+        player.addPacketToQueue(new ClientPunchPacket());
+        player.interpretPacketQueue();
+        player.setView(180, 24);
+        requests.removeFirst().run();
+        assertEquals(Map.of(PLACEMENT, "herbs"), new GatheringPlacements(directory).read());
+        player.setView(0, 24);
+
+        player.addPacketToQueue(new ClientPunchPacket());
+        player.interpretPacketQueue();
+        assertTrue(gatherings.remove(gatherings.placementAt(PLACEMENT)));
+        assertTrue(gatherings.place("herbs", PLACEMENT));
+        requests.removeFirst().run();
+        assertEquals(Map.of(PLACEMENT, "herbs"), new GatheringPlacements(directory).read());
+    }
+
+    private void usePlacementTool(int sequence) {
+        var packet = new ClientPlayerBlockPlacementPacket(PlayerHand.MAIN, FLOOR, BlockFace.TOP,
+                0.5f, 1, 0.5f, false, false, sequence);
+        MinecraftServer.getPacketListenerManager().processClientPacket(packet, player.getPlayerConnection());
     }
 
     private List<String> suggestions(String input) {

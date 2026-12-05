@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -98,12 +99,16 @@ public final class Gatherings implements AutoCloseable {
         reload(false);
     }
 
-    /** 通常攻撃の入力処理より先に登録し、採集スポナーに対する操作を先に受け取る。 */
-    public synchronized void register() {
+    public void register() {
+        register((player, edit) -> {});
+    }
+
+    /** 通常攻撃より先に採集の操作を受け取り、配置編集は権限確認済みの処理から実行する。 */
+    public synchronized void register(BiConsumer<Player, Runnable> authorizePlacement) {
         if (closed || command != null) throw new IllegalStateException("採集管理の登録状態が不正です");
         command = new GatheringCommands(this).command();
         MinecraftServer.getCommandManager().register(command);
-        inputs = new GatheringInputs(this);
+        inputs = new GatheringInputs(this, authorizePlacement);
         inputs.register(MinecraftServer.getGlobalEventHandler());
         tickTask = MinecraftServer.getSchedulerManager().scheduleTask(this::tick,
                 TaskSchedule.nextTick(), TaskSchedule.nextTick());
@@ -216,8 +221,9 @@ public final class Gatherings implements AutoCloseable {
         return world == null ? null : Site.at(world, point);
     }
 
-    synchronized boolean isPlacement(Site site) {
-        return placements.containsKey(site);
+    synchronized Site placementAt(Site position) {
+        if (!placements.containsKey(position)) return null;
+        return orderedSites.stream().filter(position::equals).findFirst().orElse(null);
     }
 
     synchronized List<Site> sites(Instance instance) {
@@ -235,7 +241,7 @@ public final class Gatherings implements AutoCloseable {
     }
 
     synchronized boolean remove(Site site) throws IOException {
-        if (closed || !placements.containsKey(site)) return false;
+        if (closed || orderedSites.stream().noneMatch(current -> current == site)) return false;
         Map<Site, String> updated = new LinkedHashMap<>(placements);
         updated.remove(site);
         files.write(updated);
