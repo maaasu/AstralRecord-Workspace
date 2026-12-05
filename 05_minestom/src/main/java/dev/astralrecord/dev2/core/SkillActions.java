@@ -555,19 +555,18 @@ final class SkillActions {
                 remaining);
     }
 
-    Component resourcePackSkillHud(Player player, int locationHudVersion) {
+    List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || !PlayerSettings.enabled(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)
-                || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return Component.empty();
+                || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return List.of();
         var loadout = state.loadout;
-        if (loadout == null || !loadout.selectedPreset().unlocked()) return Component.empty();
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return List.of();
         var build = build(player, state);
         boolean canCast = AttackActions.canFight(player) && player.getOpenInventory() == null
                 && !state.connection.inventory.skillPending() && !weapon(player, build).isAir()
                 && !SkillConditions.has(player, SkillConditions.Type.FROZEN);
-        var entries = EquippedSkillHud.collect(loadout, (slot, binding) ->
+        return EquippedSkillHud.collect(loadout, (slot, binding) ->
                 equippedSkill(player, state, loadout, build, slot, binding, canCast));
-        return EquippedSkillHud.render(entries, api.messages(), state.connection.language, locationHudVersion);
     }
 
     private EquippedSkillHud.Entry equippedSkill(Player player, Runtime state, SkillLoadout loadout, Build build,

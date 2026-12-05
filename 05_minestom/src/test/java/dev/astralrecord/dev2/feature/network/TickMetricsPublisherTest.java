@@ -16,6 +16,7 @@ public final class TickMetricsPublisherTest {
         publisher.recordTick(Double.POSITIVE_INFINITY);
         publisher.recordTick(-1.0);
         assertTrue(Double.isNaN(publisher.takeAverage()));
+        assertTrue(Double.isNaN(publisher.latestMspt()));
 
         publisher.recordTick(0.0);
         publisher.recordTick(4.0);
@@ -23,9 +24,12 @@ public final class TickMetricsPublisherTest {
         publisher.recordTick(-1.0);
         assertEquals(4.0, publisher.takeAverage(), 0.0);
         assertTrue(Double.isNaN(publisher.takeAverage()));
+        assertEquals(4.0, publisher.latestMspt(), 0.0);
 
         publisher.recordTick(12.5);
+        assertEquals(4.0, publisher.latestMspt(), 0.0);
         assertEquals(12.5, publisher.takeAverage(), 0.0);
+        assertEquals(12.5, publisher.latestMspt(), 0.0);
     }
 
     @Test
