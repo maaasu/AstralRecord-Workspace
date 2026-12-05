@@ -1,0 +1,221 @@
+package dev.astralrecord.dev2.core;
+
+import static org.junit.Assert.*;
+
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.resource.ResourcePackStatus;
+import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.click.Click;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.common.ResourcePackPushPacket;
+import net.minestom.server.network.packet.server.play.CloseWindowPacket;
+import net.minestom.server.network.packet.server.play.OpenWindowPacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public final class FrontendParityTest {
+    @Rule public final TemporaryFolder root = new TemporaryFolder();
+    private final PlayerSessions sessions = new PlayerSessions();
+    private AstralApi api;
+
+    @Before
+    public void setup() throws Exception {
+        MinecraftServer.init();
+        api = new StorageTransportFixture().connect(root.getRoot().toPath(),
+                Files.readString(Path.of("config/lang/ja.json")));
+    }
+
+    @After
+    public void cleanup() {
+        sessions.shutdown(player -> CompletableFuture.completedFuture(null));
+    }
+
+    private record Client(Player player, List<SendablePacket> packets) {}
+
+    private Client client(boolean bedrock) {
+        return client(bedrock ? new UUID(0, 793) : UUID.randomUUID(), bedrock);
+    }
+
+    private Client client(UUID id, boolean bedrock) {
+        var packets = new ArrayList<SendablePacket>();
+        var conn = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) {
+                packets.add(packet);
+            }
+            @Override public SocketAddress getRemoteAddress() {
+                return new InetSocketAddress("127.0.0.1", 0);
+            }
+        };
+        var player = new Player(conn, new GameProfile(
+                id, bedrock ? ".UiFixture" : "UiFixture"));
+        sessions.begin(player);
+        return new Client(player, packets);
+    }
+
+    private static void click(Player player, int slot) {
+        var event = new InventoryPreClickEvent(player.getOpenInventory(), player, new Click.Left(slot));
+        ActionMenu.click(event);
+        assertTrue(event.isCancelled());
+    }
+
+    @Test
+    public void languageMenuReturnsToExactOriginInSameBedrockWindow() {
+        var client = client(true);
+        var player = client.player();
+        var origin = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("直前の画面"));
+        var window = BedrockInventoryBridge.open(player, origin);
+        client.packets().clear();
+        new PlayerMenus(api, sessions, null, null).showLanguageMenu(player);
+        assertSame(window, player.getOpenInventory());
+        assertNotSame(origin, BedrockInventoryBridge.page(window));
+        click(player, 4);
+        assertSame(window, player.getOpenInventory());
+        assertSame(origin, BedrockInventoryBridge.page(window));
+        assertFalse(client.packets().stream().anyMatch(packet ->
+                packet instanceof OpenWindowPacket || packet instanceof CloseWindowPacket));
+    }
+
+    @Test
+    public void languageCommandBackClosesWhenThereIsNoPreviousWindow() {
+        var player = client(false).player();
+        new PlayerMenus(api, sessions, null, null).showLanguageMenu(player);
+        assertEquals(9, player.getOpenInventory().getSize());
+        click(player, 4);
+        assertNull(player.getOpenInventory());
+    }
+
+    @Test
+    public void javaPackWaitsForFinalStatusAndNeverPushesToBedrock() throws Exception {
+        var inventories = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> fail("パック応答で所持品を取得しない"),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        var pack = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000","force":false}
+                """).getAsJsonObject());
+        var bedrock = client(true);
+        var bedrockSession = sessions.get(bedrock.player());
+        pack.offer(bedrock.player(), bedrockSession);
+        assertFalse(bedrockSession.waitingForPack.get());
+        assertTrue(bedrock.packets().stream().noneMatch(ResourcePackPushPacket.class::isInstance));
+
+        var java = client(false);
+        var player = java.player();
+        var session = sessions.get(player);
+        pack.offer(player, session);
+        var offer = java.packets().stream().filter(ResourcePackPushPacket.class::isInstance)
+                .map(ResourcePackPushPacket.class::cast).findFirst().orElseThrow();
+        assertEquals("https://example.invalid/fixture.zip", offer.url());
+        assertTrue(session.waitingForPack.get());
+        pack.handle(new PlayerResourcePackStatusEvent(player, UUID.randomUUID(), ResourcePackStatus.SUCCESSFULLY_LOADED),
+                sessions, inventories, api);
+        pack.handle(new PlayerResourcePackStatusEvent(player, offer.id(), ResourcePackStatus.ACCEPTED),
+                sessions, inventories, api);
+        assertTrue(session.waitingForPack.get());
+        assertFalse(session.guiPackReady);
+        pack.handle(new PlayerResourcePackStatusEvent(player, offer.id(), ResourcePackStatus.SUCCESSFULLY_LOADED),
+                sessions, inventories, api);
+        assertFalse(session.waitingForPack.get());
+        assertTrue(session.guiPackReady);
+
+        for (var rejected : List.of(ResourcePackStatus.DECLINED, ResourcePackStatus.FAILED_DOWNLOAD)) {
+            var retry = client(false);
+            var retrySession = sessions.get(retry.player());
+            pack.offer(retry.player(), retrySession);
+            pack.handle(new PlayerResourcePackStatusEvent(retry.player(), offeredTo(retry).id(), rejected),
+                    sessions, inventories, api);
+            assertFalse(retrySession.waitingForPack.get());
+            assertFalse(retrySession.guiPackReady);
+        }
+    }
+    @Test
+    public void requiredJavaPackDoesNotGateBedrock() throws Exception {
+        var pack = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000",
+                 "force":true}
+                """).getAsJsonObject());
+        var bedrock = client(true);
+        var session = sessions.get(bedrock.player());
+        pack.configure(bedrock.player(), api);
+        pack.offer(bedrock.player(), session);
+        assertNull(session.packRequestId);
+        assertFalse(session.waitingForPack.get());
+        assertTrue(bedrock.packets().stream().noneMatch(ResourcePackPushPacket.class::isInstance));
+    }
+
+    @Test
+    public void javaPackWithoutGuiThemeKeepsVanillaMenusAfterSuccessfulLoad() throws Exception {
+        var inventories = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> fail("不要なロード"),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        var distribution = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000",
+                 "force":false,"gui_theme":false,"gameplay_sounds":true}
+                """).getAsJsonObject());
+        var java = client(false);
+        var session = sessions.get(java.player());
+        distribution.offer(java.player(), session);
+        distribution.handle(new PlayerResourcePackStatusEvent(java.player(), offeredTo(java).id(),
+                ResourcePackStatus.SUCCESSFULLY_LOADED), sessions, inventories, api);
+        assertFalse(session.waitingForPack.get());
+        assertFalse(session.guiPackReady);
+    }
+
+    @Test
+    public void javaReconnectDoesNotTreatThePreviousPackReplyAsThisSessionsResult() throws Exception {
+        var inventories = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> fail("不要なロード"),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        var distribution = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000","force":false}
+                """).getAsJsonObject());
+        UUID account = UUID.randomUUID();
+        var first = client(account, false);
+        var second = client(account, false);
+        var oldSession = sessions.get(first.player());
+        var newSession = sessions.get(second.player());
+        distribution.offer(first.player(), oldSession);
+        sessions.remove(first.player());
+        distribution.offer(second.player(), newSession);
+
+        var previousPack = offeredTo(first);
+        var currentPack = offeredTo(second);
+        distribution.handle(new PlayerResourcePackStatusEvent(second.player(), previousPack.id(),
+                ResourcePackStatus.SUCCESSFULLY_LOADED), sessions, inventories, api);
+        assertTrue("過去の接続の応答で現在の待機を解除しない", newSession.waitingForPack.get());
+        assertFalse(newSession.guiPackReady);
+        assertNotEquals(previousPack.id(), currentPack.id());
+        assertEquals(previousPack.hash(), currentPack.hash());
+        distribution.handle(new PlayerResourcePackStatusEvent(second.player(), currentPack.id(),
+                ResourcePackStatus.SUCCESSFULLY_LOADED), sessions, inventories, api);
+        assertTrue(newSession.guiPackReady);
+    }
+
+    private static ResourcePackPushPacket offeredTo(Client client) {
+        return client.packets().stream().filter(ResourcePackPushPacket.class::isInstance)
+                .map(ResourcePackPushPacket.class::cast).findFirst().orElseThrow();
+    }
+
+}

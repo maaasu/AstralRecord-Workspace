@@ -84,10 +84,7 @@ public final class AstralApi {
         preferences = new PlayerPreferences(serverRoot);
         messages = MessageCatalog.load(serverRoot, "");
         pack = readObject(config.resolve("resource-pack.json"));
-        if (!pack.get("sha1").getAsString().matches("[0-9a-fA-F]{40}") ||
-                !"https".equalsIgnoreCase(URI.create(pack.get("url").getAsString()).getScheme())) {
-            throw new IOException("リソースパックのURLまたはSHA-1が不正です");
-        }
+        JavaPackDistribution.validateConfig(pack);
         HttpClient http = local == null ? https(config) : null;
         transport = local == null ? request -> {
             var response = http.send(request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), 64L * 1024 * 1024));
@@ -385,7 +382,7 @@ public final class AstralApi {
         URI uri = URI.create(relativePath);
         if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null ||
                 !uri.getRawPath().matches("master-data/(health|runtime-filebase)|(?:Class|Item|Skill)/details|"
-                        + "Mob(?:/[a-zA-Z0-9_-]+)?|Loot/(?:pool|table)|enchant/[a-zA-Z0-9_-]+")) {
+                        + "Mob(?:/[a-zA-Z0-9_-]+)?|Loot/(?:pool|table)|(?:enchant|seteffect)/[a-zA-Z0-9_-]+")) {
             throw new IOException("不明なマスターデータ要求です");
         }
         if (!RUNTIME_FILEBASE.equals(uri.getRawPath())) return get(api, relativePath, false);
@@ -1306,6 +1303,11 @@ public final class AstralApi {
         return messages.format(language, key, values);
     }
 
+    JsonObject resourcePack() throws IOException {
+        if (!pack.has("public_base")) return pack.deepCopy();
+        return JavaPackDistribution.resolve(pack, resourcePackManifest());
+    }
+
     /** ワールド ID の指定だけで起動データを組み立てる既存入口。 */
     public JsonObject bootstrap(List<String> worldIds) throws IOException {
         var definitions = new JsonArray();
@@ -1335,7 +1337,7 @@ public final class AstralApi {
         if (worlds.size() != loaded.size()) throw new IOException("起動に必要なワールドの定義が不足しています");
         var data = npcState(worldPlacements(), worldIds);
         data.add("worlds", worlds);
-        data.add("pack", pack.deepCopy());
+        data.add("pack", resourcePack());
         data.add("messages", messages.japaneseMessages());
         return data;
     }

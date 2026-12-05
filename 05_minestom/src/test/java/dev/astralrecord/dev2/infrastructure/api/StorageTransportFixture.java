@@ -97,13 +97,23 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return connect(root, this);
     }
 
+    public AstralApi connect(Path root, String japaneseMessages) throws IOException {
+        return connect(root, this, japaneseMessages);
+    }
+
     AstralApi connect(Path root, AstralApi.Transport transport) throws IOException {
+        return connect(root, transport, null);
+    }
+
+    private AstralApi connect(Path root, AstralApi.Transport transport, String japaneseMessages) throws IOException {
         Path config = root.resolve("config");
         Files.createDirectories(config.resolve("lang"));
         Files.writeString(config.resolve("api.json"), """
                 {"api_base":"http://127.0.0.1/api","placement_base":"http://127.0.0.1/api","api_key":"fixture"}
                 """);
-        Files.copy(Path.of("config/lang/ja.json"), config.resolve("lang/ja.json"));
+        Path japaneseCatalog = config.resolve("lang/ja.json");
+        if (japaneseMessages == null) Files.copy(Path.of("config/lang/ja.json"), japaneseCatalog);
+        else Files.writeString(japaneseCatalog, japaneseMessages);
         Files.writeString(config.resolve("resource-pack.json"), """
                 {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000"}
                 """);

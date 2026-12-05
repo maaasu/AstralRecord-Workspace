@@ -41,6 +41,19 @@ public final class QuestMenus {
     @FunctionalInterface public interface Dispatch { void submit(Player player, Work work); }
     private record BoardVisit(String board, String npc, BooleanSupplier near) {}
     private record Visit(BoardVisit board, Runnable back) {}
+
+    private record View(AbstractInventory window, AbstractInventory page) {
+        static View capture(Player player) {
+            var window = player.getOpenInventory();
+            return new View(window, BedrockInventoryBridge.page(window));
+        }
+
+        boolean isCurrent(Player player) {
+            var current = player.getOpenInventory();
+            return current == window && BedrockInventoryBridge.page(current) == page;
+        }
+    }
+
     private enum Change { ACCEPT, ABANDON, REPORT }
     private final QuestService quests;
     private final Dispatch dispatch;
@@ -70,12 +83,12 @@ public final class QuestMenus {
         open(player, new Visit(new BoardVisit(boardId, npcId, stillNear), null));
     }
     private void open(Player p, Visit visit) {
-        var old = page(p);
+        var old = View.capture(p);
         dispatch.submit(p,(owner,account,lease,limit,lang) -> {
             var page = quests.load(account,limit);
             pageChanged.accept(p, page);
             return () -> {
-                if (page(p) == old && near(p,visit.board(),lang)) overview(p,page,lang,visit,1);
+                if (old.isCurrent(p) && near(p,visit.board(),lang)) overview(p,page,lang,visit,1);
             };
         });
     }
@@ -223,18 +236,14 @@ public final class QuestMenus {
                 : back(lang, "back_board", Material.WRITABLE_BOOK);
     }
 
-    private static AbstractInventory page(Player player) {
-        return BedrockInventoryBridge.page(player.getOpenInventory());
-    }
-
     private void change(Player p, QuestService.Page old, String language, Visit visit, int index,
                         QuestCatalog.Quest quest, Change change) {
         var board = visit.board();
         if (!near(p, board, language)) return;
-        var inventory = page(p);
+        var inventory = View.capture(p);
         dispatch.submit(p,(owner,account,lease,limit,lang) -> {
             if (!account.toString().equalsIgnoreCase(old.state().get("accountId").getAsString()))
-                return () -> { if (page(p) == inventory) open(p, visit); };
+                return () -> { if (inventory.isCurrent(p)) open(p, visit); };
             if (lease == null) return () -> p.sendMessage(component(msg(lang,"read_only")));
             if (board != null && !board.near.getAsBoolean())
                 return () -> p.sendMessage(component(msg(lang, "away")));
@@ -247,7 +256,7 @@ public final class QuestMenus {
             pageChanged.accept(p, result);
             return () -> {
                 if (result.notice()!=null) p.sendMessage(component(msg(lang,result.notice())));
-                if (page(p) == inventory && near(p, board, lang)) overview(p, result, lang, visit, index);
+                if (inventory.isCurrent(p) && near(p, board, lang)) overview(p, result, lang, visit, index);
             };
         });
     }

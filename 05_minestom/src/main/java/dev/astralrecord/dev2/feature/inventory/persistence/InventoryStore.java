@@ -166,6 +166,7 @@ public final class InventoryStore {
         final int level, classLevel;
         final String classId;
         final Function<String, JsonObject> master;
+        private final Function<String, JsonObject> setMaster;
         final Map<String, Container> containers;
         final Map<UUID, Loadout> loadouts;
         final Map<UUID, String> itemIds;
@@ -189,20 +190,22 @@ public final class InventoryStore {
                 int normalCapacity)
                 throws IOException {
             this(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, Map.of(), Map.of(), Set.of(), Set.of());
+                    normalCapacity, Map.of(), Map.of(), Set.of(), Set.of(), ignored -> null);
         }
 
         private View(UUID player, UUID account, int level, int classLevel, String classId,
                      Function<String, JsonObject> master, Map<String, Container> containers,
                      Map<UUID, Loadout> loadouts, Map<UUID, String> itemIds, int normalCapacity,
                      Map<UUID, JsonObject> instances, Map<String, Double> classBonuses,
-                     Set<UUID> discardedEquipment, Set<UUID> discardedPets) throws IOException {
+                     Set<UUID> discardedEquipment, Set<UUID> discardedPets,
+                     Function<String, JsonObject> setMaster) throws IOException {
             this.player = player;
             this.account = account;
             this.level = level;
             this.classLevel = classLevel;
             this.classId = classId;
             this.master = master;
+            this.setMaster = setMaster;
             this.containers = Map.copyOf(containers);
             this.loadouts = Map.copyOf(loadouts);
             this.itemIds = Map.copyOf(itemIds);
@@ -271,7 +274,7 @@ public final class InventoryStore {
             equipmentInstances.keySet().forEach(ids::remove);
             instances.forEach((id, instance) -> ids.put(id, text(instance, "itemId")));
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, ids,
-                    normalCapacity, instances, classBonuses, discardedEquipment, discardedPets);
+                    normalCapacity, instances, classBonuses, discardedEquipment, discardedPets, setMaster);
         }
 
         public Entry row(UUID id) {
@@ -299,7 +302,7 @@ public final class InventoryStore {
                     && this.discardedEquipment.equals(discardedEquipment) && this.discardedPets.equals(discardedPets))
                 return this;
             return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
-                    normalCapacity, equipmentInstances, classBonuses, discardedEquipment, discardedPets);
+                    normalCapacity, equipmentInstances, classBonuses, discardedEquipment, discardedPets, setMaster);
         }
 
         public Entry equippedPet() {
@@ -417,7 +420,7 @@ public final class InventoryStore {
             if (level == nextLevel && classLevel == nextClassLevel) return this;
             return new View(player, account, nextLevel, nextClassLevel, classId, master, containers, loadouts, itemIds,
                     bagSlots(nextLevel, nextClassLevel, clazz), equipmentInstances, classBonuses(clazz, nextClassLevel),
-                    discardedEquipment, discardedPets);
+                    discardedEquipment, discardedPets, setMaster);
         }
 
         /** キャラクターの進行情報を維持し、所持品・装備とその能力値を同じ表示版から作る。 */
@@ -460,7 +463,7 @@ public final class InventoryStore {
             Function<String, JsonObject> itemMaster = id -> definitions.computeIfAbsent(id, master);
             var bonuses = progress == null ? previous.classBonuses() : classBonuses;
             var health = CharacterHealth.calculate(previous.mode(), level, classId, classLevel,
-                    bonuses, wornInstances, hotbarInstances, itemMaster);
+                    bonuses, wornInstances, hotbarInstances, itemMaster, setMaster);
             var mainHand = new HashMap<Integer, JsonObject>();
             hotbarInstances.forEach((slot, instance) -> {
                 var displayed = hotbar.get(slot);
@@ -623,7 +626,8 @@ public final class InventoryStore {
                         instances,
                         classBonuses(masters.characterClass(classId), classLevel),
                         Set.of(),
-                        Set.of());
+                        Set.of(),
+                        masters::equipmentSet);
         view.currentGear();
         return view;
     }

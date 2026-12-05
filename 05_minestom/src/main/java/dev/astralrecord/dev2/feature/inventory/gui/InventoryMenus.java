@@ -168,6 +168,13 @@ public final class InventoryMenus {
         open(player, Screen.MAIN);
     }
 
+    public Runnable returnToCurrent(Player player) {
+        State state = states.get(player);
+        if (!displaying(player, state)) return null;
+        Screen screen = state.screen == Screen.CONFIRM ? Screen.PRESETS : state.screen;
+        return () -> open(player, screen);
+    }
+
     public void currencyDetails(Function<Data, List<Component>> details) {
         currencyDetails = details;
     }
@@ -272,7 +279,8 @@ public final class InventoryMenus {
 
     public void invalidate(Player player) {
         State old = states.remove(player);
-        if (old != null && old.menu != null && player.getOpenInventory() == old.menu)
+        if (old != null && old.menu != null && player.getOpenInventory() == old.menu
+                && BedrockInventoryBridge.logical(old.menu) == old.logicalMenu)
             player.closeInventory();
         for (int slot = 0; slot <= 40; slot++) {
             if (Boolean.TRUE.equals(player.getInventory().getItemStack(slot).getTag(NATIVE_BAG)))

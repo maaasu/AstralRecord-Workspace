@@ -122,6 +122,7 @@ final class PlayerSessions {
         // 権限を更新するのは接続キューで、所持品を操作するときはサーバーtickから参照する。
         volatile UUID leaseAccount;
         volatile UUID leaseId;
+        volatile UUID packRequestId;
         final AtomicBoolean waitingForPack = new AtomicBoolean();
         volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
@@ -207,6 +208,7 @@ final class PlayerSessions {
     synchronized Session begin(Player player) {
         if (draining) return null;
         Session session = new Session();
+        session.guiPackReady = ServerResourcePack.configuredGuiTheme(player);
         connections.put(player, session);
         System.out.printf("[入室] %s がサーバーに参加しました。%n", player.getUsername());
         return session;

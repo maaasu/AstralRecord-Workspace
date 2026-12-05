@@ -14,6 +14,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
@@ -25,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
@@ -40,6 +42,7 @@ import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
@@ -408,7 +411,73 @@ public final class StorageIntegrationTest {
         assertEquals("ON", api.loadPlayerSettings(player.getUuid()).value(NIGHT_VISION));
     }
 
+    @Test
+    public void storageRecoveryDoesNotCloseANewerBedrockPageOrMoveEquipmentTwice() throws Exception {
+        Player first = player;
+        var firstSession = sessions.remove(first);
+        firstSession.closeLease(api);
+        inventory.menus.forget(first);
+        first.remove();
+        join(".StorageFixture");
+        openVault();
+        assertTrue(BedrockInventoryBridge.isBedrock(player));
+        var physical = player.getOpenInventory();
+        var original = BedrockInventoryBridge.page(physical);
+        var session = sessions.get(player);
+        fixture.loseNextAcknowledgementAndLookup();
+
+        click(player.getInventory(), 2);
+        inventory.requestSave(player);
+        drainRequests();
+        assertTrue(session.uncertainInventory);
+        assertEquals(1, fixture.postCount());
+        assertEquals(1, fixture.probeCount());
+        assertEquals(1, fixture.commitCount());
+
+        var settings = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("設定"));
+        assertSame(physical, BedrockInventoryBridge.open(player, settings));
+        assertNotSame(original, BedrockInventoryBridge.page(physical));
+        nextTick();
+
+        assertSame(physical, player.getOpenInventory());
+        assertSame(settings, BedrockInventoryBridge.page(physical));
+        assertTrue(session.uncertainInventory);
+
+        inventory.requestSave(player);
+        awaitSave();
+        assertFalse(session.uncertainInventory);
+        assertSame(physical, player.getOpenInventory());
+        assertSame(settings, BedrockInventoryBridge.page(physical));
+        assertEquals(2, fixture.probeCount());
+
+        openVault();
+        var recovered = soleEquipment();
+        assertEquals("STORAGE", recovered.inventory());
+        assertEquals(1, recovered.quantity());
+        assertEquals(1, player.getOpenInventory().getItemStack(0).amount());
+        assertNull(player.getInventory().getItemStack(2).getTag(PROJECTED_INSTANCE));
+        assertEquals(3, count("BAG", StorageTransportFixture.ORE));
+        assertEquals(1, fixture.postCount());
+        assertEquals(1, fixture.commitCount());
+
+        click(player.getOpenInventory(), 0);
+        closeVault();
+        var withdrawn = soleEquipment();
+        assertEquals("BAG", withdrawn.inventory());
+        assertEquals(1, withdrawn.quantity());
+        // BAGの2番目は下段の表示枠10。固有IDはアイコンではなく版付き行に保持する。
+        assertEquals(Integer.valueOf(2), withdrawn.slot());
+        var source = inventory.menus.storageSource(player, 10);
+        assertNotNull(source);
+        assertEquals(equipment, source.instanceId());
+        assertEquals(2, fixture.commitCount());
+    }
+
     private void join() throws Exception {
+        join("StorageFixture");
+    }
+
+    private void join(String name) throws Exception {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
 
@@ -418,7 +487,7 @@ public final class StorageIntegrationTest {
         };
         connection.setServerState(ConnectionState.PLAY);
         connection.setClientState(ConnectionState.PLAY);
-        player = new Player(connection, new GameProfile(fixture.playerId(), "StorageFixture"));
+        player = new Player(connection, new GameProfile(fixture.playerId(), name));
         player.setRespawnPoint(PLAYER_POSITION);
         player.setInstance(instance, PLAYER_POSITION).get(5, TimeUnit.SECONDS);
         lookAtNpc();

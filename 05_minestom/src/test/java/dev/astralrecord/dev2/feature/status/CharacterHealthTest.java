@@ -140,6 +140,47 @@ public final class CharacterHealthTest {
                 List.of(gated), Map.of(), maps::get).maximumHealth(0), DELTA);
     }
 
+    @Test public void countsOnlyUsableUniquePiecesAndRecalculatesWhenMainHandChanges() {
+        var helmet = instance(1, "set_hat", "\"enhanceLevel\":0");
+        var chest = instance(2, "set_chest", "\"enhanceLevel\":0");
+        var legs = instance(3, "set_legs", "\"enhanceLevel\":0");
+        var boots = instance(4, "set_boots", "\"durabilityMax\":5,\"durabilityValue\":0");
+        var shield = instance(5, "set_shield", "\"enhanceLevel\":0");
+        var twoHand = instance(6, "greatsword", "\"enhanceLevel\":0");
+        var gated = instance(7, "locked_piece", "\"enhanceLevel\":0");
+        Map<String, JsonObject> items = Map.of(
+                "set_hat", setPiece("HEAD"),
+                "set_chest", setPiece("CHEST"),
+                "set_legs", setPiece("LEGS"),
+                "set_boots", setPiece("FEET"),
+                "set_shield", setPiece("SUBWEAPON"),
+                "locked_piece", json("""
+                        {"equipment":{"slot":"ACCESSORY","setId":"debug_armor_set","requiredLevel":51}}
+                        """),
+                "greatsword", json("""
+                        {"equipment":{"slot":"WEAPON","handType":"TWO"}}
+                        """));
+        // 2点と4点の効果は累積。耐久切れ、必要Lv未達、同じ個体のミラーは数えない。
+        var definition = json("""
+                {"pieces":[{"count":2,"stats":[{"status":"VITALITY","type":"SCALAR","value":"0.1"}]},
+                           {"count":4,"stats":[{"status":"MAX_HEALTH","type":"FLAT","value":"20"}]},
+                           {"count":5,"stats":[{"status":"MAX_HEALTH","type":"FLAT","value":"99"}]}]}
+                """);
+        var state = CharacterHealth.calculate(0, 50, "adventurer", 3, ADVENTURER,
+                List.of(helmet, helmet.deepCopy(), chest, legs, boots, shield, gated),
+                Map.of(1, twoHand, 10, shield), items::get, ignored -> definition);
+        assertEquals(167d, state.maximumHealth(1), DELTA);
+        assertEquals(147d, state.maximumHealth(0), DELTA);
+        assertEquals(145d, CharacterHealth.calculate(0, 50, "adventurer", 3, ADVENTURER,
+                List.of(helmet), Map.of(), items::get, ignored -> definition).maximumHealth(0), DELTA);
+    }
+
+    private static JsonObject setPiece(String slot) {
+        return json("""
+                {"equipment":{"slot":"%s","setId":"debug_armor_set"}}
+                """.formatted(slot));
+    }
+
     private static CharacterHealth calculate(List<JsonObject> loadout, Map<Integer, JsonObject> hotbar,
                                              Map<String, JsonObject> items) {
         return CharacterHealth.calculate(0, 50, "adventurer", 3, ADVENTURER, loadout, hotbar, items::get);

@@ -114,7 +114,7 @@ final class CharacterLoader {
         var skills = readSkills(api, id);
         var wornInstances = worn.stream().map(slot -> equipment.get(slot.item().instanceId())).toList();
         var health = CharacterHealth.calculate(mode, level, classId, classLevel, bonuses, wornInstances, hotbarEquipment,
-                itemId -> items.computeIfAbsent(itemId, masters::item));
+                itemId -> items.computeIfAbsent(itemId, masters::item), masters::equipmentSet);
         // 装備一個体の所持行だけを攻撃元とし、表示できなかった保存値や副手を除く。
         var mainHand = new HashMap<Integer, JsonObject>();
         hotbarEquipment.forEach((slot, instance) -> {

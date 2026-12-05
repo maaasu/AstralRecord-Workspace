@@ -103,7 +103,10 @@ final class PlayerMenus {
                 } else api.messages().sendSystem(player, session.language, "guide_action_unavailable");
             }
             case "settings" -> showSettings(player, false, true);
-            case "quest" -> questMenus.openList(player, () -> inventories.openMain(player));
+            case "quest" -> {
+                Runnable back = returnToPrevious(player, session);
+                questMenus.openList(player, back == null ? () -> inventories.openMain(player) : back);
+            }
             case "mail" -> mail.open(player, () -> inventories.openMain(player));
             case "skill" -> skills.accept(player);
             case "trash" -> trashMenu.accept(player);
@@ -176,12 +179,9 @@ final class PlayerMenus {
     }
 
     void showLanguageMenu(Player player) {
-        showLanguageMenu(player, null);
-    }
-
-    private void showLanguageMenu(Player player, Runnable back) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
+        Runnable back = returnToPrevious(player, session);
         ActionMenu menu =
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
@@ -203,7 +203,7 @@ final class PlayerMenus {
             menu.button(
                     option.equals("ja") ? 2 : 6,
                     item,
-                    () -> changeLanguage(player, option, () -> {}, back == null ? player::closeInventory : back));
+                    () -> changeLanguage(player, option, () -> {}, player::closeInventory));
         }
         var messages = api.messages();
         String language = session.language;
@@ -212,11 +212,20 @@ final class PlayerMenus {
                         .withCustomName(messages.component(language, "gui_close").color(NamedTextColor.RED))
                         .withLore(messages.component(language, "gui_close_help")))
                 : InventoryMenusPaperArt.navigation("back", ItemStack.of(Material.PLAYER_HEAD)
-                        .withCustomName(messages.component(language, "gui_back_to",
-                                messages.component(language, "gui_main_menu")))
+                        .withCustomName(messages.component(language, "language_back"))
                         .withLore(messages.component(language, "gui_back_help")));
         menu.button(4, exit, back == null ? player::closeInventory : back);
         BedrockInventoryBridge.open(player, menu);
+    }
+
+    private Runnable returnToPrevious(Player player, Session session) {
+        if (!(BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu previous)) return null;
+        Runnable redraw = inventories == null ? null : inventories.returnToCurrent(player);
+        return () -> {
+            if (!sessions.isCurrent(player, session) || session.transferring) return;
+            if (redraw == null) BedrockInventoryBridge.open(player, previous);
+            else redraw.run();
+        };
     }
 
     void showSettings(Player player, boolean hud) {
@@ -240,7 +249,8 @@ final class PlayerMenus {
     private void changeLanguage(Player player, String language, Runnable changed, Runnable after) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
-        var from = BedrockInventoryBridge.page(player.getOpenInventory());
+        var window = player.getOpenInventory();
+        var from = BedrockInventoryBridge.page(window);
         if (!sessions.submit(
                 session,
                 () -> {
@@ -259,7 +269,8 @@ final class PlayerMenus {
                                                             player.sendMessage(
                                                                     Component.text(
                                                                             line.getAsString())));
-                                    if (after != null && BedrockInventoryBridge.page(player.getOpenInventory()) == from)
+                                    var current = player.getOpenInventory();
+                                    if (after != null && current == window && BedrockInventoryBridge.page(current) == from)
                                         after.run();
                                 });
                     } catch (Exception error) {

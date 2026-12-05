@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStoreFixtures;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
@@ -380,6 +381,27 @@ public class InventoryMenusTest {
         var plain = PlainTextComponentSerializer.plainText();
         return player.getInventory().getItemStack(INFO).get(DataComponents.LORE, List.of())
                 .stream().map(plain::serialize).toList().toString();
+    }
+
+    @Test
+    public void inventoryInvalidationDoesNotCloseAnotherBedrockPageInTheSameWindow() throws Exception {
+        MinecraftServer.init();
+        Player player = fixturePlayer(new UUID(0, 177), ".StaleFixture");
+        var data = new InventoryMenus.Data(
+                InventoryStoreFixtures.emptyBag(player.getUuid()), null, "ja", "テスト");
+        var menus = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> reply.accept(data),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        menus.refreshInventory(player);
+        menus.openMain(player);
+        var window = player.getOpenInventory();
+        var anotherScreen = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("メール"));
+        assertSame(window, BedrockInventoryBridge.open(player, anotherScreen));
+
+        menus.invalidate(player);
+
+        assertSame(window, player.getOpenInventory());
+        assertSame(anotherScreen, BedrockInventoryBridge.page(window));
     }
 
     private static Player fixturePlayer(UUID playerId, String name) {
