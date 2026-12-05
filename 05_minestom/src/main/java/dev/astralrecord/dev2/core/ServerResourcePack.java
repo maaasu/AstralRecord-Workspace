@@ -15,8 +15,9 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
 
 final class ServerResourcePack {
-    private static final UUID PACK_ID = UUID.fromString("ce7f8854-90d8-548a-a433-3b3a653042b0");
-    private final ResourcePackRequest packRequest;
+    private final URI url;
+    private final String hash;
+    private final boolean force;
 
     ServerResourcePack(JsonObject pack) throws IOException {
         URI uri = URI.create(pack.get("url").getAsString());
@@ -26,23 +27,29 @@ final class ServerResourcePack {
                 || !sha1.matches("[0-9a-fA-F]{40}")) {
             throw new IOException("リソースパックの配信設定が不正です。");
         }
-        ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(PACK_ID, uri, sha1);
-        packRequest =
-                ResourcePackRequest.resourcePackRequest()
-                        .packs(info)
-                        .required(pack.get("force").getAsBoolean())
-                        .replace(false)
-                        .build();
+        url = uri;
+        hash = sha1;
+        force = pack.get("force").getAsBoolean();
     }
 
     void offer(Player player, Session session) {
-        // Floodgateの識別情報は署名を検証したVelocityのプロフィールから取得する。
-        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
-        if (!bedrock) {
+        // 統合版パックの交渉はGeyser側。Javaとは識別子を共有しない。
+        if (BedrockInventoryBridge.isBedrock(player)) return;
+        UUID requestId;
+        synchronized (session) {
+            if (session.packRequestId != null) return;
+            requestId = UUID.randomUUID();
             session.waitingForPack.set(true);
-            player.sendResourcePacks(packRequest);
-            System.out.println("Javaリソースパックの適用を要求しました。");
+            session.packRequestId = requestId;
         }
+        // Paperと同様、ハッシュは配布物、UUIDはこの接続の要求を表す。
+        var request = ResourcePackRequest.resourcePackRequest()
+                .packs(ResourcePackInfo.resourcePackInfo(requestId, url, hash))
+                .required(force)
+                .replace(false)
+                .build();
+        player.sendResourcePacks(request);
+        System.out.println("Javaリソースパックの適用を要求しました。");
     }
 
     void handle(
@@ -50,10 +57,11 @@ final class ServerResourcePack {
             PlayerSessions sessions,
             InventoryMenus inventories,
             AstralApi api) {
-        if (!PACK_ID.equals(event.getPackUuid()) || event.getStatus().intermediate()) return;
+        if (event.getStatus().intermediate()) return;
         Player player = event.getPlayer();
         Session session = sessions.get(player);
-        if (session == null || BedrockInventoryBridge.isBedrock(player)) return;
+        if (session == null || !event.getPackUuid().equals(session.packRequestId)
+                || BedrockInventoryBridge.isBedrock(player)) return;
         boolean requested = session.waitingForPack.getAndSet(false);
         boolean loaded =
                 event.getStatus()

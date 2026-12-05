@@ -56,6 +56,10 @@ public final class FrontendParityTest {
     private record Client(Player player, List<SendablePacket> packets) {}
 
     private Client client(boolean bedrock) {
+        return client(bedrock ? new UUID(0, 793) : UUID.randomUUID(), bedrock);
+    }
+
+    private Client client(UUID id, boolean bedrock) {
         var packets = new ArrayList<SendablePacket>();
         var conn = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {
@@ -66,7 +70,7 @@ public final class FrontendParityTest {
             }
         };
         var player = new Player(conn, new GameProfile(
-                bedrock ? new UUID(0, 793) : UUID.randomUUID(), bedrock ? ".UiFixture" : "UiFixture"));
+                id, bedrock ? ".UiFixture" : "UiFixture"));
         sessions.begin(player);
         return new Client(player, packets);
     }
@@ -140,10 +144,45 @@ public final class FrontendParityTest {
             var retry = client(false);
             var retrySession = sessions.get(retry.player());
             pack.offer(retry.player(), retrySession);
-            pack.handle(new PlayerResourcePackStatusEvent(retry.player(), offer.id(), rejected),
+            pack.handle(new PlayerResourcePackStatusEvent(retry.player(), offeredTo(retry).id(), rejected),
                     sessions, inventories, api);
             assertFalse(retrySession.waitingForPack.get());
             assertFalse(retrySession.guiPackReady);
         }
     }
+    @Test
+    public void javaReconnectDoesNotTreatThePreviousPackReplyAsThisSessionsResult() throws Exception {
+        var inventories = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> fail("不要なロード"),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        var distribution = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000","force":false}
+                """).getAsJsonObject());
+        UUID account = UUID.randomUUID();
+        var first = client(account, false);
+        var second = client(account, false);
+        var oldSession = sessions.get(first.player());
+        var newSession = sessions.get(second.player());
+        distribution.offer(first.player(), oldSession);
+        sessions.remove(first.player());
+        distribution.offer(second.player(), newSession);
+
+        var previousPack = offeredTo(first);
+        var currentPack = offeredTo(second);
+        distribution.handle(new PlayerResourcePackStatusEvent(second.player(), previousPack.id(),
+                ResourcePackStatus.SUCCESSFULLY_LOADED), sessions, inventories, api);
+        assertTrue("過去の接続の応答で現在の待機を解除しない", newSession.waitingForPack.get());
+        assertFalse(newSession.guiPackReady);
+        assertNotEquals(previousPack.id(), currentPack.id());
+        assertEquals(previousPack.hash(), currentPack.hash());
+        distribution.handle(new PlayerResourcePackStatusEvent(second.player(), currentPack.id(),
+                ResourcePackStatus.SUCCESSFULLY_LOADED), sessions, inventories, api);
+        assertTrue(newSession.guiPackReady);
+    }
+
+    private static ResourcePackPushPacket offeredTo(Client client) {
+        return client.packets().stream().filter(ResourcePackPushPacket.class::isInstance)
+                .map(ResourcePackPushPacket.class::cast).findFirst().orElseThrow();
+    }
+
 }

@@ -31,6 +31,7 @@ final class PlayerSessions {
         // 次の2項目はこの接続の直列キューからだけ更新する。
         UUID leaseAccount;
         UUID leaseId;
+        volatile UUID packRequestId;
         final AtomicBoolean waitingForPack = new AtomicBoolean();
         volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
