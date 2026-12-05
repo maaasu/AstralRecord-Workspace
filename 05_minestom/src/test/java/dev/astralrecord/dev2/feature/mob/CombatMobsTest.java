@@ -21,6 +21,7 @@ import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
@@ -126,6 +127,35 @@ public final class CombatMobsTest {
             assertEquals(1, population(empty));
         }
         assertEquals(0, population(first) + population(second));
+    }
+
+    @Test
+    public void challengeMobKeepsMasterHpAndRejectsDamageFromOutsideTheRun() {
+        var instance = world();
+        var participant = player(instance, ORIGIN.add(0, 0, 1));
+        var spectator = player(instance, ORIGIN.add(0, 0, 2));
+        var definition = JsonParser.parseString("""
+                {"id":"challenge_boss","category":"BOSS","entityType":"ZOMBIE","name":"Boss","level":50,
+                 "baseStats":[{"status":"MAX_HEALTH","value":50000}],"drops":{"exp":2000,"money":{"min":20,"max":20}}}
+                """).getAsJsonObject();
+        var mob = CombatMob.challenge(definition, 50, ORIGIN, player -> player == participant,
+                ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+        var core = CombatMob.defenseCore(ORIGIN, Component.text("Core"), 500, 40);
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            core.setInstance(instance, ORIGIN).join();
+            assertEquals(50_000, mob.maximumHealth(), .01);
+            assertEquals(2_000, mob.experience());
+            assertEquals(20, mob.drops().getAsJsonObject("money").get("min").getAsInt());
+            assertFalse(mob.canBeAttackedBy(spectator));
+            assertFalse(core.canBeAttackedBy(participant));
+            assertFalse(mob.damage(Damage.fromPlayer(spectator, 10_000)));
+            assertTrue(mob.damage(Damage.fromPlayer(participant, 10_000)));
+            assertEquals(40_000, mob.currentHealth(), .05);
+        } finally {
+            mob.remove();
+            core.remove();
+        }
     }
 
     @Test

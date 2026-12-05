@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,7 @@ import net.minestom.server.entity.metadata.avatar.MannequinMeta;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.Chunk;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.anvil.AnvilLoader;
 import net.minestom.server.instance.block.Block;
@@ -34,25 +36,24 @@ import net.minestom.server.world.DimensionType;
 
 public final class Worlds {
     public static final String FIRST_WORLD = "starlit_nox";
-    private static final String ARNERIA = "arneria_island";
+    private static final List<String> CHALLENGE_WORLDS = List.of("arneria_island", "eriva_supercontinent");
     private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
     private static final List<String> CORE_WORLDS = List.of(FIRST_WORLD, "skill_tree", "skyhaven_isle");
-    private final Map<String, Area> areas = new LinkedHashMap<>();
+    private final Map<String, Area> areas = Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Path worldsRoot;
     private final Map<String, Entity> placements = new HashMap<>();
     private final Map<Entity, JsonObject> interactions = new HashMap<>();
 
     private record Area(InstanceContainer instance, Pos spawn) {}
 
     public static List<String> availableWorlds(Path worldsRoot) {
-        Path arneria = worldsRoot.resolve(ARNERIA);
-        if (!Files.isRegularFile(arneria.resolve("level.dat")) || !Files.isDirectory(arneria.resolve(OVERWORLD_REGIONS)))
-            return CORE_WORLDS;
         var names = new ArrayList<>(CORE_WORLDS);
-        names.add(ARNERIA);
+        CHALLENGE_WORLDS.stream().filter(id -> hasTerrain(worldsRoot.resolve(id))).forEach(names::add);
         return List.copyOf(names);
     }
 
     public Worlds(Path worldsRoot, JsonObject bootstrap) throws IOException {
+        this.worldsRoot = worldsRoot;
         Set<String> expected = Set.copyOf(availableWorlds(worldsRoot));
         for (JsonElement entry : bootstrap.getAsJsonArray("worlds")) {
             JsonObject world = entry.getAsJsonObject();
@@ -60,19 +61,7 @@ public final class Worlds {
             if (!expected.contains(id) || areas.containsKey(id)) {
                 throw new IllegalArgumentException("未対応または重複したワールド ID: " + id);
             }
-            Path folder = worldsRoot.resolve(id);
-            Path region = folder.resolve(OVERWORLD_REGIONS);
-            if (!Files.isRegularFile(folder.resolve("level.dat"))
-                    || !Files.isDirectory(region)) {
-                throw new IllegalStateException("地形が配置されていません: " + folder);
-            }
-            int converted = AnvilCompatibility.prepare(region);
-            if (converted > 0) System.out.printf("%s: 地形 %d チャンクを zlib に変換しました。%n", id, converted);
-            AnvilLoader loader = new AnvilLoader(folder, DimensionType.OVERWORLD.key());
-            InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer(loader);
-            Pos spawn = position(world);
-            requireTerrain(instance, spawn, id);
-            areas.put(id, new Area(instance, spawn));
+            areas.put(id, loadArea(id, position(world)));
         }
         if (!areas.keySet().equals(expected)) {
             throw new IllegalStateException("起動に必要なワールドの定義が不足しています: " + areas.keySet());
@@ -83,7 +72,42 @@ public final class Worlds {
     }
 
     public List<String> names() {
-        return List.copyOf(areas.keySet());
+        synchronized (areas) {
+            return List.copyOf(areas.keySet());
+        }
+    }
+
+    /** Dev2 に配置済みの受付ワールドを追加する。地形の準備はマスター取得スレッドから行う。 */
+    public void prepareChallengeEntrance(String id, Pos position) throws IOException {
+        if (contains(id)) return;
+        if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("受付ワールドIDが不正です");
+        areas.put(id, loadArea(id, position));
+    }
+
+    private static boolean hasTerrain(Path folder) {
+        return Files.isRegularFile(folder.resolve("level.dat"))
+                && Files.isDirectory(folder.resolve(OVERWORLD_REGIONS));
+    }
+
+    private Area loadArea(String id, Pos position) throws IOException {
+        Path folder = worldsRoot.resolve(id);
+        if (!hasTerrain(folder)) throw new IOException("地形が配置されていません　" + folder);
+        int converted = AnvilCompatibility.prepare(folder.resolve(OVERWORLD_REGIONS));
+        if (converted > 0) System.out.printf("%s の地形 %d チャンクを zlib に変換しました。%n", id, converted);
+        var loader = new AnvilLoader(folder, DimensionType.OVERWORLD.key());
+        var manager = MinecraftServer.getInstanceManager();
+        var instance = manager.createInstanceContainer(loader);
+        try {
+            requireTerrain(instance, position, id);
+            return new Area(instance, position);
+        } catch (RuntimeException invalid) {
+            manager.unregisterInstance(instance);
+            throw invalid;
+        }
+    }
+
+    public boolean isBaseOrHub(Instance instance) {
+        return CORE_WORLDS.stream().anyMatch(id -> area(id).instance() == instance);
     }
 
     public boolean contains(String id) {

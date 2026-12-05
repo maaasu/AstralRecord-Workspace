@@ -18,10 +18,10 @@ import net.jpountz.lz4.LZ4Factory;
 import net.jpountz.xxhash.XXHashFactory;
 
 /** Minestom の AnvilLoader で読めるよう、ステージ内のチャンクの圧縮方式だけを変換する。 */
-final class AnvilCompatibility {
+public final class AnvilCompatibility {
     private static final int SECTOR = 4096;
 
-    static int prepare(Path directory) throws IOException {
+    public static int prepare(Path directory) throws IOException {
         int converted = 0;
         try (var regions = Files.newDirectoryStream(directory, "r.*.*.mca")) {
             for (Path region : regions) converted += normalize(region);

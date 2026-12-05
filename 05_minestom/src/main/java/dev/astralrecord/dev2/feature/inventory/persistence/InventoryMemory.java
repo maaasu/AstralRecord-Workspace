@@ -11,9 +11,9 @@ import java.util.function.Consumer;
 
 /** 表示中の所持品と保存済みの版を分け、API 応答を待つ間の操作も保持する。 */
 public final class InventoryMemory {
-    private record QuestReward(JsonObject quest, JsonObject progress, Consumer<View> applied) {}
+    private record ConfirmedReward(JsonObject quest, JsonObject adventure, JsonObject progress, Consumer<View> applied, Runnable rejected) {}
 
-    private record Batch(View baseline, View contents, UUID id, QuestReward questReward) {
+    private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward) {
         Batch(View baseline, View contents, UUID id) { this(baseline, contents, id, null); }
     }
     private record Confirmation(Batch batch, View confirmed) {}
@@ -86,22 +86,45 @@ public final class InventoryMemory {
     }
 
     public synchronized boolean questRewardPending() {
-        return pending != null && pending.questReward() != null;
+        return pending != null && pending.confirmedReward() != null;
     }
 
     public synchronized void releaseQuestReward() {
-        if (pending == null || pending.questReward() == null) questRewardReserved = false;
+        if (pending == null || pending.confirmedReward() == null) questRewardReserved = false;
     }
 
     public void saveQuestReward(InventoryStore store, MasterData.Snapshot masters, View working,
                                 UUID lease, UUID operation, JsonObject quest, JsonObject progress,
                                 Consumer<View> applied) throws IOException {
+        saveConfirmedReward(store, masters, working, lease, operation, new ConfirmedReward(quest, null, progress, applied, () -> {}));
+    }
+
+    public void saveAdventureReward(InventoryStore store, MasterData.Snapshot masters, View working,
+                                    UUID lease, UUID operation, JsonObject adventure, JsonObject progress,
+                                    Consumer<View> applied) throws IOException {
+        saveConfirmedReward(store, masters, working, lease, operation,
+                new ConfirmedReward(null, adventure, progress, applied, () -> {}));
+    }
+
+    public void saveChallengeLoot(InventoryStore store, MasterData.Snapshot masters, View working,
+                                  UUID lease, UUID operation, Consumer<View> applied, Runnable rejected)
+            throws IOException {
+        saveConfirmedReward(store, masters, working, lease, operation,
+                new ConfirmedReward(null, null, null, applied, rejected));
+    }
+
+    public synchronized boolean rewardPending(UUID operation) {
+        return pending != null && pending.confirmedReward() != null && pending.id().equals(operation);
+    }
+
+    private void saveConfirmedReward(InventoryStore store, MasterData.Snapshot masters, View working,
+                                     UUID lease, UUID operation, ConfirmedReward reward) throws IOException {
         Batch batch;
         synchronized (this) {
-            batch = new Batch(questRewardBaseline(), working, operation, new QuestReward(quest, progress, applied));
+            batch = new Batch(questRewardBaseline(), working, operation, reward);
             pending = batch;
         }
-        saveQuestReward(store, lease, masters, batch, false);
+        saveConfirmedReward(store, lease, masters, batch, false);
     }
 
     public synchronized boolean queueSave() {
@@ -139,8 +162,8 @@ public final class InventoryMemory {
             refreshInventory(store, masters, reload);
             return;
         }
-        if (batch.questReward() != null) {
-            saveQuestReward(store, lease, masters, batch, retry);
+        if (batch.confirmedReward() != null) {
+            saveConfirmedReward(store, lease, masters, batch, retry);
             return;
         }
         Confirmation confirmation;
@@ -166,14 +189,21 @@ public final class InventoryMemory {
         }
     }
 
-    private void saveQuestReward(InventoryStore store, UUID lease, MasterData.Snapshot masters,
+    private void saveConfirmedReward(InventoryStore store, UUID lease, MasterData.Snapshot masters,
                                  Batch batch, boolean retry)
             throws IOException {
-        var reward = batch.questReward();
+        var reward = batch.confirmedReward();
         View confirmed;
         try {
-            confirmed = store.saveQuestReward(batch.baseline(), batch.contents(), lease, batch.id(),
-                    reward.quest(), reward.progress(), retry);
+            if (reward.quest() != null) {
+                confirmed = store.saveQuestReward(batch.baseline(), batch.contents(), lease, batch.id(),
+                        reward.quest(), reward.progress(), retry);
+            } else if (reward.adventure() != null) {
+                confirmed = store.saveAdventureReward(batch.baseline(), batch.contents(), lease, batch.id(),
+                        reward.adventure(), reward.progress(), retry);
+            } else {
+                confirmed = store.save(batch.baseline(), batch.contents(), lease, batch.id(), retry);
+            }
         } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
             boolean stale = rejected instanceof AstralApi.SnapshotConflict conflict && conflict.staleInventoryVersion();
             synchronized (this) {
@@ -190,6 +220,7 @@ public final class InventoryMemory {
                     rejected.addSuppressed(unavailable);
                 }
             }
+            reward.rejected().run();
             throw rejected;
         }
         synchronized (this) {

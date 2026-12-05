@@ -2,10 +2,12 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
@@ -14,7 +16,10 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
@@ -160,6 +165,55 @@ final class InventoryActions {
         return applyLocal(player, session, expected, action, null, data -> menus.projectBag(player, data));
     }
 
+    /** 報酬取得は所持品が永続化された時点で受取台帳と画面に反映する。 */
+    void acceptReward(Player player, Session session, UUID account, BooleanSupplier eligible,
+                      LocalMutation plan, Runnable applied, Runnable rejected) {
+        var completion = new AtomicBoolean();
+        Runnable deny = () -> {
+            if (completion.compareAndSet(false, true)) sessions.onTick(player, session, rejected);
+        };
+        UUID operation = UUID.randomUUID();
+        boolean submitted = sessions.submit(session, () -> {
+            long recovery = session.inventory.recoveryRevision();
+            boolean reserved = false;
+            try {
+                if (!eligible.getAsBoolean() || !canWriteInventory(player, session, account)) {
+                    deny.run();
+                    return;
+                }
+                flush(session);
+                synchronized (session) {
+                    if (!canWriteInventory(player, session, account) || session.pendingPetGrant != null
+                            || !session.inventory.reserveQuestReward()) {
+                        deny.run();
+                        return;
+                    }
+                    reserved = true;
+                }
+                flush(session);
+                var baseline = session.inventory.questRewardBaseline();
+                var working = plan.apply(baseline);
+                if (!eligible.getAsBoolean() || !canWriteInventory(player, session, account)) {
+                    deny.run();
+                    return;
+                }
+                session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
+                        confirmed -> {
+                            showQuestReward(player, session, confirmed, null, () -> {});
+                            if (completion.compareAndSet(false, true)) sessions.onTick(player, session, applied);
+                        }, deny);
+                session.uncertainInventory = false;
+            } catch (IOException | RuntimeException failure) {
+                if (session.inventory.rewardPending(operation)) session.uncertainInventory = true;
+                else deny.run();
+            } finally {
+                if (reserved) session.inventory.releaseQuestReward();
+                if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+            }
+        });
+        if (!submitted) deny.run();
+    }
+
     private InventoryStore.View applyLocal(Player player, Session session, InventoryStore.View expected,
                                            LocalMutation action, InventoryMenus.HeldSlotAfterSave selected,
                                            Consumer<InventoryMenus.Data> render) throws IOException {
@@ -258,6 +312,69 @@ final class InventoryActions {
         } finally {
             session.inventory.releaseQuestReward();
         }
+    }
+
+    /** 接続の直列キュー上で、冒険記録とキャラクター進行を一つの保存に渡す。 */
+    void saveAdventureReward(Player player, Session session, UUID account, UUID operation, JsonObject adventure,
+                             long experience, List<Reward> drops, long gold) throws IOException {
+        if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+        // 応答不明の保存があれば、同じ操作IDと内容を先に確定させる。
+        flush(session);
+        if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+        var receipt = api.findInventorySnapshot(account, operation);
+        if (receipt != null) {
+            AstralApi.confirmAdventureSnapshot(receipt, adventure, null);
+            return;
+        }
+        synchronized (session) {
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+            if (session.pendingPetGrant != null || !session.inventory.reserveQuestReward())
+                throw new RewardUnavailable("reward_pending");
+        }
+        long recovery = session.inventory.recoveryRevision();
+        try {
+            flush(session);
+            var baseline = session.inventory.questRewardBaseline();
+            var progress = adventureProgress(player, session, account, experience);
+            var working = InventoryQuestRewards.planProgress(baseline, progress, operation);
+            working = InventoryQuestRewards.planGold(working, gold, operation);
+            for (Reward reward : drops) {
+                var placement = InventoryRewardGrant.add(working, reward.itemId(), reward.amount());
+                if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
+                working = placement.view();
+            }
+            if (progress != null) {
+                var clazz = definitions(session).characterClass(progress.snapshot().get("classId").getAsString());
+                working = working.withProgress(progress, clazz);
+            }
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+            session.inventory.saveAdventureReward(store, definitions(session), working, session.leaseId, operation,
+                    adventure, progress == null ? null : progress.snapshot(), confirmed ->
+                            showQuestReward(player, session, confirmed, progress, () -> {}));
+            session.uncertainInventory = false;
+        } catch (IOException failure) {
+            if (session.inventory.questRewardPending()) session.uncertainInventory = true;
+            throw failure;
+        } finally {
+            session.inventory.releaseQuestReward();
+            if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+        }
+    }
+
+    void notifyAdventureSpace(Player player, Session session, UUID account) {
+        sessions.onTick(player, session, () -> {
+            var character = session.character;
+            if (character != null && account.equals(character.accountId()))
+                message(player, session, "challenge_rewards_full");
+        });
+    }
+
+    private QuestRewardProgress adventureProgress(Player player, Session session, UUID account, long experience)
+            throws IOException {
+        if (experience == 0) return null;
+        var saved = api.inventoryAccount(player.getUuid(), account);
+        var clazz = definitions(session).characterClass(saved.get("classId").getAsString());
+        return QuestRewardProgress.plan(account, saved, clazz, experience);
     }
 
     boolean canWriteInventory(Player player, Session session, UUID account) {

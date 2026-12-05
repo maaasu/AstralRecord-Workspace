@@ -85,7 +85,10 @@ final class InventoryStoreRebase {
                     && !sameEquipment(original, saved)) throw conflict();
             if (equipment != null) {
                 if (saved == null) {
-                    if (!local.discardedEquipment.contains(id)) instances.put(id, equipment);
+                    if (!local.discardedEquipment.contains(id)) {
+                        if (!possessions.containsKey(id)) throw conflict();
+                        instances.put(id, equipment);
+                    }
                     continue;
                 }
                 var versioned = equipment.deepCopy();
