@@ -1,0 +1,82 @@
+package dev.astralrecord.dev2.feature.playersetting;
+
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
+import static org.junit.Assert.*;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.io.IOException;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.Test;
+
+public class PlayerSettingsTest {
+    private final UUID user = UUID.randomUUID();
+
+    @Test public void holdSelectAcceptsBothWrappersAndRawValues() throws IOException {
+        for (String json : new String[]{"{\"enabled\":true}", "{\"value\":true}", "true"}) {
+            JsonArray rows = new JsonArray();
+            rows.add(row(ACTION_RING_HOLD_SELECT.name(), json));
+            assertEquals("ON", new PlayerSettings(user, rows).value(ACTION_RING_HOLD_SELECT));
+        }
+        assertEquals("OFF", new PlayerSettings(user, new JsonArray()).value(ACTION_RING_HOLD_SELECT));
+    }
+
+    @Test public void snapshotKeepsOpaqueRowsAndVerifiesEveryAcknowledgedVersion() throws IOException {
+        var opaque = row("FUTURE_SETTING", "{ \"payload\": [1, 2] }");
+        var rows = new JsonArray();
+        rows.add(opaque);
+        rows.add(row(PERFORMANCE_INFO_DISPLAY.name(), "{\"enabled\":true}"));
+        var settings = new PlayerSettings(user, rows);
+        assertEquals("ON", settings.value(PING_DISPLAY));
+        var account = UUID.randomUUID();
+        settings.edit(Map.of(PERFORMANCE_INFO_DISPLAY, "OFF", SPAWNER_VISUAL_MODE, "LIGHT"));
+        var sent = settings.nextSnapshot(account);
+        assertEquals(user.toString(), sent.section().get("userId").getAsString());
+        var updates = new JsonArray();
+        for (var entry : sent.section().getAsJsonArray("settings")) {
+            var row = entry.getAsJsonObject();
+            String json = row.get("settingValueJson").getAsString();
+            switch (row.get("settingKey").getAsString()) {
+                case "FUTURE_SETTING" -> {
+                    assertEquals(opaque.get("settingValueJson"), row.get("settingValueJson"));
+                    assertEquals(opaque.get("userSettingId"), row.get("userSettingId"));
+                    assertEquals(7, row.get("expectedVersion").getAsInt());
+                }
+                case "SPAWNER_VISUAL_MODE" -> assertEquals("{\"value\":\"LIGHT\"}", json);
+                case "PING_DISPLAY", "MSPT_DISPLAY", "PERFORMANCE_INFO_DISPLAY" -> assertEquals("{\"enabled\":false}", json);
+            }
+            var result = row.deepCopy();
+            result.addProperty("version", row.has("expectedVersion") ? 8 : 1);
+            updates.add(result);
+        }
+        assertEquals(29, updates.size());
+        var section = new JsonObject();
+        section.add("settings", updates);
+        section.add("clientRevision", sent.section().get("clientRevision"));
+        var ack = new JsonObject();
+        ack.add("playerSettings", section);
+        var unknown = updates.get(0).getAsJsonObject();
+        unknown.addProperty("version", 99);
+        assertThrows(IOException.class, () -> settings.acknowledge(sent, ack));
+        assertSame(sent, settings.nextSnapshot(account));
+        unknown.addProperty("version", 8);
+        settings.acknowledge(sent, ack);
+        assertEquals("LIGHT", settings.value(SPAWNER_VISUAL_MODE));
+        assertEquals("OFF", settings.value(PING_DISPLAY));
+        settings.edit(Map.of(ACTION_RING_HOLD_SELECT, "ON"));
+        var next = settings.nextSnapshot(account);
+        assertEquals(8, next.section().getAsJsonArray("settings").get(0).getAsJsonObject().get("expectedVersion").getAsInt());
+    }
+
+    private JsonObject row(String key, String json) {
+        var row = new JsonObject();
+        row.addProperty("settingKey", key);
+        row.addProperty("userSettingId", UUID.randomUUID().toString());
+        row.addProperty("userId", user.toString());
+        row.addProperty("version", 7);
+        row.addProperty("isDeleted", false);
+        row.addProperty("settingValueJson", json);
+        return row;
+    }
+}

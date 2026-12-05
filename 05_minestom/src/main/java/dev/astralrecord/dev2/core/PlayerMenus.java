@@ -44,6 +44,7 @@ final class PlayerMenus {
     private PartyFeature party;
     private GuideActions guide;
     private PetFeature pets;
+    PlayerSettingActions settings;
 
     PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
@@ -101,7 +102,7 @@ final class PlayerMenus {
                     manager.execute(player, "skill");
                 } else api.messages().sendSystem(player, session.language, "guide_action_unavailable");
             }
-            case "settings" -> showLanguageMenu(player, () -> inventories.openMain(player));
+            case "settings" -> showSettings(player, false, true);
             case "quest" -> questMenus.openList(player, () -> inventories.openMain(player));
             case "mail" -> mail.open(player, () -> inventories.openMain(player));
             case "skill" -> skills.accept(player);
@@ -162,6 +163,10 @@ final class PlayerMenus {
         return new PlayerInfoMenus.OnlinePlayer(player, session.character);
     }
 
+    void playerOnly(net.minestom.server.command.CommandSender sender) {
+        sender.sendMessage(api.messages().system("ja", "P_5060"));
+    }
+
     /** 利用可能なコマンド構文を実行者の表示言語で案内する。 */
     void sendUsage(Player player, String usage) {
         Session session = sessions.get(player);
@@ -198,7 +203,7 @@ final class PlayerMenus {
             menu.button(
                     option.equals("ja") ? 2 : 6,
                     item,
-                    () -> changeLanguage(player, option, back == null ? player::closeInventory : back));
+                    () -> changeLanguage(player, option, () -> {}, back == null ? player::closeInventory : back));
         }
         var messages = api.messages();
         String language = session.language;
@@ -214,11 +219,25 @@ final class PlayerMenus {
         BedrockInventoryBridge.open(player, menu);
     }
 
-    void changeLanguage(Player player, String language) {
-        changeLanguage(player, language, null);
+    void showSettings(Player player, boolean hud) {
+        showSettings(player, hud, player.getOpenInventory() != null);
     }
 
-    private void changeLanguage(Player player, String language, Runnable after) {
+    void showSettings(Player player, boolean hud, boolean backToMenu) {
+        var session = sessions.get(player);
+        if (session == null || session.transferring) return;
+        new PlayerSettingMenu(player, session, settings, this, hud, backToMenu).open();
+    }
+
+    void changeLanguage(Player player, String language) {
+        changeLanguage(player, language, () -> {}, null);
+    }
+
+    void changeLanguage(Player player, String language, Runnable changed) {
+        changeLanguage(player, language, changed, null);
+    }
+
+    private void changeLanguage(Player player, String language, Runnable changed, Runnable after) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
         var from = BedrockInventoryBridge.page(player.getOpenInventory());
@@ -233,6 +252,7 @@ final class PlayerMenus {
                                 session,
                                 () -> {
                                     session.language = result.get("language").getAsString();
+                                    changed.run();
                                     result.getAsJsonArray("lines")
                                             .forEach(
                                                     line ->

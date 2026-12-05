@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.feature.combat.CombatLog;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
@@ -271,11 +272,16 @@ final class AttackActions {
                             * (bow == null ? 1d : bow.damageMultiplier());
                     var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus, elements,
                             mob == null ? Map.of() : mob.skillStats(), skill.modifiers(), ThreadLocalRandom.current()::nextDouble);
+                    if (roll.missed()) roll.log().miss(player, true);
                     if (roll.damage() <= 0d) return;
                     if (dummyDefense != null) {
+                        var vitals = dummies.vitals(target);
                         float applied = dummies.hit(target, roll.damage());
                         landed = applied > 0f;
-                        if (landed) hits.hit(player, target, applied, roll.critical(), false);
+                        if (landed) {
+                            roll.log().hit(player, true, applied, roll.critical(), vitals.current(), dummies.vitals(target).current(), vitals.maximum());
+                            hits.hit(player, target, applied, roll.critical(), false);
+                        }
                         return;
                     }
 
@@ -284,6 +290,7 @@ final class AttackActions {
                     if (split.health() > 0 && !target.damage(Damage.fromPlayer(player, (float) Math.min(split.health(), Float.MAX_VALUE)))) return;
                     float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth()) + (float) split.shield();
                     if (applied <= 0f) return;
+                    roll.log().hit(player, true, applied, split.shield(), roll.critical(), before, CombatLog.health(target), CombatLog.maximum(target));
                     landed = true;
                     boolean defeated = target.isDead();
                     if (mob != null && !defeated) mob.retaliateAgainst(player);

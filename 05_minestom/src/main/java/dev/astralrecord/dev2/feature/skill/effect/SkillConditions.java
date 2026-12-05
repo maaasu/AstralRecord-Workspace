@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.combat.CombatLog;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -120,10 +121,14 @@ public final class SkillConditions {
                 if (current.power() > 0d && now >= damageAt) {
                     var source = current.source();
                     double damage = Math.min(current.power(), Float.MAX_VALUE);
-                    float before = target.getHealth();
+                    double before = CombatLog.health(target);
                     if (target.damage(Damage.fromPlayer(source, (float) damage))) {
-                        float applied = before - Math.max(0f, target.getHealth());
-                        if (applied > 0f) current.onDamage().accept(target, applied);
+                        double after = CombatLog.health(target);
+                        double applied = before - after;
+                        if (applied > 0) {
+                            CombatLog.UNKNOWN.hit(source, true, applied, false, before, after, CombatLog.maximum(target));
+                            current.onDamage().accept(target, (float) applied);
+                        }
                     }
                     damageAt = now + 20;
                 }

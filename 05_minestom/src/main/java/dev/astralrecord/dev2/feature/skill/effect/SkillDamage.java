@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.combat.CombatLog;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleSupplier;
@@ -33,9 +34,8 @@ final class SkillDamage {
         static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f);
     }
 
-    record Calculation(double amount, boolean critical, boolean evaded) {
-        private static final Calculation MISS = new Calculation(0, false, true);
-        private static final Calculation NO_DAMAGE = new Calculation(0, false, false);
+    record Calculation(double amount, boolean critical, boolean evaded, CombatLog log) {
+        private static final Calculation NO_DAMAGE = new Calculation(0, false, false, CombatLog.UNKNOWN);
     }
 
     private record DefenseReduction(double multiplier) {}
@@ -57,7 +57,10 @@ final class SkillDamage {
         DefenseReduction reduction = target.getTag(SHIELD_IMPACT_DEFENSE);
         var calculated = calculate(stats, SkillBuffs.values(target, defense), attack, ratios,
                 reduction == null ? 1 : reduction.multiplier, () -> ThreadLocalRandom.current().nextDouble(100));
-        if (calculated.evaded) return Hit.MISSED;
+        if (calculated.evaded) {
+            calculated.log.miss(player, true);
+            return Hit.MISSED;
+        }
         double damage = calculated.amount * SkillConditions.damageMultiplier(player)
                 * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target);
         if (damage <= 0) return Hit.BLOCKED;
@@ -66,15 +69,20 @@ final class SkillDamage {
             var split = mob.absorbShield(damage, value(stats, "SHIELD_DAMAGE_MULTIPLIER", 1d));
             damage = split.health();
             shieldDamage = (float) split.shield();
-            if (damage <= 0) return new Hit(true, calculated.critical, false, false, 0f, shieldDamage);
+            if (damage <= 0) {
+                calculated.log.hit(player, true, 0, shieldDamage, calculated.critical, mob.currentHealth(), mob.currentHealth(), mob.maximumHealth());
+                return new Hit(true, calculated.critical || calculated.log.superCritical(), false, false, 0f, shieldDamage);
+            }
         }
         float healthBefore = target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth();
         if (!target.damage(Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE)))) {
             return Hit.MISSED;
         }
         float applied = healthBefore - Math.max(0f, target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth());
+        if (applied > 0 || shieldDamage > 0)
+            calculated.log.hit(player, true, applied, shieldDamage, calculated.critical, healthBefore, CombatLog.health(target), CombatLog.maximum(target));
         return applied > 0 || shieldDamage > 0
-                ? new Hit(true, calculated.critical, target.isDead(), false, applied, shieldDamage) : Hit.BLOCKED;
+                ? new Hit(true, calculated.critical || calculated.log.superCritical(), target.isDead(), false, applied, shieldDamage) : Hit.BLOCKED;
     }
 
     static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {
@@ -98,7 +106,8 @@ final class SkillDamage {
         double accuracy = Math.max(0, value(stats, "ACCURACY", 95));
         double evasion = Math.max(0, value(defense, "EVASION", 0));
         double hitChance = Math.clamp(accuracy - evasion, 1, 100);
-        if (hitChance < 100 && roll.getAsDouble() >= hitChance) return Calculation.MISS;
+        if (hitChance < 100 && roll.getAsDouble() >= hitChance)
+            return new Calculation(0, false, true, CombatLog.attack(attack, ratios.keySet(), 0, 0, 0, accuracy, evasion));
 
         double power = attackPower(stats, attack);
         double damage = power * increase(stats, "SKILL_DAMAGE_INCREASE");
@@ -117,12 +126,14 @@ final class SkillDamage {
         double armor = (defenseValue(stats, defense, "DEFENSE")
                 + defenseValue(stats, defense, attack + "_DEFENSE")) * defenseMultiplier;
         double afterDefense = power > 0 ? Math.pow(Math.max(0, 1 - armor / (2.5 * power)), DEFENSE_EXPONENT) : 0;
+        var resistances = new java.util.ArrayList<CombatLog.Resistance>();
         double elementalRatio = 0d;
         for (var entry : ratios.entrySet()) {
             Element element = entry.getKey();
             double resistance = Math.min(value(defense, element + "_RESISTANCE", 0),
                     value(defense, element + "_RESISTANCE_CAP", element == Element.NONE ? 50 : 75));
             double penetration = element == Element.NONE ? 0 : value(stats, element + "_PENETRATION", 0);
+            resistances.add(new CombatLog.Resistance(element.name(), value(defense, element + "_RESISTANCE", 0), resistance - penetration));
             double modifier = increase(stats, element + "_DAMAGE_INCREASE")
                     * Math.max(0, 1 - (resistance - penetration) / 100);
             elementalRatio += Math.max(0, entry.getValue()) * modifier;
@@ -132,7 +143,8 @@ final class SkillDamage {
         double result = damage * afterDefense * elementalRatio
                 * finalMultiplier * incomingMultiplier + Math.max(0, value(stats, "FIXED_HEALTH_DAMAGE", 0));
         return Double.isFinite(result) && result > 0
-                ? new Calculation(result, critical || superCritical, false) : Calculation.NO_DAMAGE;
+                ? new Calculation(result, critical, false, CombatLog.attack(attack, ratios.keySet(), power,
+                        value(defense, "DEFENSE", 0) + value(defense, attack + "_DEFENSE", 0), armor, accuracy, evasion, resistances, superCritical)) : Calculation.NO_DAMAGE;
     }
 
     private static double defenseValue(Map<String, Double> attacker, Map<String, Double> victim, String key) {

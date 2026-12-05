@@ -4,6 +4,20 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
+import com.google.gson.JsonArray;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.feature.skill.input.ActionRing;
+import net.kyori.adventure.text.Component;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.EquipmentSlot;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.server.play.EntityEquipmentPacket;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket;
+import net.minestom.server.particle.Particle;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayList;
@@ -99,18 +113,78 @@ public final class HudPlayerTest {
         assertEquals(110f, lastHealthMetadata(), 0f);
     }
 
+    @Test
+    public void ringProjectionExpandsRangesOnceAndEquipmentUpdatesStayInOrder() throws Exception {
+        connect(".bedrock");
+        var settings = new PlayerSettings(player.getUuid(), new JsonArray());
+        settings.edit(Map.of(PlayerSettingKey.RANDOM_STATUS_RANGE_DISPLAY, "ON"));
+        player.setTag(PlayerSettings.TAG, settings);
+        var weapon = ItemStack.of(Material.IRON_SWORD).withLore(Component.text("攻撃").insertion("astralrecord:roll_range:10～20"));
+        var slots = new ArrayList<>(java.util.Collections.nCopies(ActionRing.SLOT_COUNT, ActionRing.Slot.empty()));
+        slots.set(0, new ActionRing.Slot(ActionRing.NORMAL_ATTACK, ActionRing.NORMAL_ATTACK, Component.text("攻撃"),
+                Material.IRON_SWORD, true, 0));
+        var ring = new ActionRing(p -> new ActionRing.Context(player.getUuid(), weapon, slots, false, false), (p, id) -> true);
+        org.junit.Assert.assertTrue(ring.use(player));
+        packets.clear();
+        player.sendPacket(new SetPlayerInventorySlotPacket(8, ItemStack.AIR));
+        assertEquals(1, packets.size());
+        var projected = last(SetPlayerInventorySlotPacket.class).itemStack();
+        assertEquals(Material.IRON_SWORD, projected.material());
+        assertEquals(2, projected.get(DataComponents.LORE).size());
+        var equipped = new EntityEquipmentPacket(17, Map.of(EquipmentSlot.MAIN_HAND, weapon));
+        var cleared = new EntityEquipmentPacket(17, Map.of(EquipmentSlot.MAIN_HAND, ItemStack.AIR));
+        player.sendPackets(equipped, cleared);
+        assertEquals(3, packets.size());
+        assertEquals(projected, ((EntityEquipmentPacket) packets.get(1)).equipments().get(EquipmentSlot.MAIN_HAND));
+        assertSame(cleared, packets.getLast());
+        player.sendPacket(new net.minestom.server.network.packet.server.play.SetCursorItemPacket(weapon));
+        assertEquals(projected, last(net.minestom.server.network.packet.server.play.SetCursorItemPacket.class).itemStack());
+        assertEquals(1, weapon.get(DataComponents.LORE).size());
+        ring.forget(player);
+    }
+
+    @Test
+    public void groupedCloudUsesEachViewersDensity() throws Exception {
+        connect("jumper");
+        HudPlayer jumper = player;
+        List<SendablePacket> observed = new ArrayList<>();
+        var observer = connect("observer", observed);
+        try {
+            jumper.addViewer(observer);
+            var settings = new PlayerSettings(observer.getUuid(), new JsonArray());
+            settings.edit(Map.of(PlayerSettingKey.PARTICLE_DENSITY, "OFF"));
+            observer.setTag(PlayerSettings.TAG, settings);
+            var cloud = new ParticlePacket(Particle.CLOUD, Pos.ZERO, Vec.ZERO, 0, 4);
+            observed.clear();
+            packets.clear();
+            jumper.sendPacketToViewersAndSelf(cloud);
+            assertSame(cloud, last(ParticlePacket.class));
+            assertEquals(0, observed.size());
+            settings.edit(Map.of(PlayerSettingKey.PARTICLE_DENSITY, "VERY_HIGH"));
+            jumper.sendPacketToViewersAndSelf(cloud);
+            assertEquals(8, ((ParticlePacket) observed.getLast()).particleCount());
+        } finally {
+            observer.remove();
+        }
+    }
+
     private void connect(String name) {
+        player = connect(name, packets);
+    }
+
+    private HudPlayer connect(String name, List<SendablePacket> received) {
         PlayerConnection connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
+            @Override public void sendPacket(SendablePacket packet) { received.add(packet); }
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
-        player = new HudPlayer(connection, new GameProfile(UUID.randomUUID(), name));
+        var player = new HudPlayer(connection, new GameProfile(UUID.randomUUID(), name));
         connection.setPlayer(player);
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
         player.setPendingOptions(instance, false);
         player.setRespawnPoint(new Pos(8.5, 70, 8.5));
         player.UNSAFE_init().join();
+        return player;
     }
 
     private EntityAttributesPacket.Property lastMaximum() {

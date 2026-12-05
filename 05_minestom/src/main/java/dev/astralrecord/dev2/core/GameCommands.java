@@ -8,6 +8,8 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -69,34 +71,67 @@ final class GameCommands {
             if (sender instanceof Player player) navigation.navigateMenu(player, "skill");
         }, Literal("gui"));
         MinecraftServer.getCommandManager().register(skill);
+        registerSettings(navigation);
+    }
+
+    static void registerSettings(PlayerMenus navigation) {
+        var actions = navigation.settings;
+        String usage = "/setting [gui|<key> <value>|language <ja|en>]";
         Command settings = new Command("setting", "settings");
         settings.setDefaultExecutor(
                 (sender, ctx) -> {
-                    if (!(sender instanceof Player player)) return;
+                    if (!(sender instanceof Player player)) { navigation.playerOnly(sender); return; }
                     if (hasTokenCount(ctx, 1)) {
-                        navigation.showLanguageMenu(player);
+                        actions.list(player);
                     } else {
-                        navigation.sendUsage(player, "/" + ctx.getCommandName() + " [gui|language <ja|en>]");
+                        actions.send(player, "P_5064", Component.text(usage));
                     }
                 });
         settings.addSyntax(
                 (sender, ctx) -> {
-                    if (!(sender instanceof Player player)) return;
-                    if (hasTokenCount(ctx, 2)) navigation.showLanguageMenu(player);
-                    else navigation.sendUsage(player, "/setting [gui|language <ja|en>]");
+                    if (!(sender instanceof Player player)) { navigation.playerOnly(sender); return; }
+                    if (hasTokenCount(ctx, 2)) navigation.showSettings(player, false);
+                    else actions.send(player, "P_5064", Component.text(usage));
                 },
                 Literal("gui"));
         for (String language : List.of("ja", "en")) {
             settings.addSyntax(
                     (sender, ctx) -> {
-                        if (!(sender instanceof Player player)) return;
+                        if (!(sender instanceof Player player)) { navigation.playerOnly(sender); return; }
                         if (hasTokenCount(ctx, 3)) navigation.changeLanguage(player, language);
-                        else navigation.sendUsage(player, "/setting [gui|language <ja|en>]");
+                        else actions.send(player, "P_5064", Component.text(usage));
                     },
                     Literal("language"),
                     Literal(language));
         }
+        var key = net.minestom.server.command.builder.arguments.ArgumentType.Word("key");
+        var value = net.minestom.server.command.builder.arguments.ArgumentType.Word("value");
+        key.setSuggestionCallback((sender, ctx, suggestion) -> {
+            if (!(sender instanceof Player player)) return;
+            var prefix = suggestionPrefix(suggestion);
+            for (var setting : PlayerSettingKey.values())
+                if (setting != PlayerSettingKey.PERFORMANCE_INFO_DISPLAY && actions.canSuggest(player, setting)) suggest(suggestion, setting.name(), prefix);
+        });
+        value.setSuggestionCallback((sender, ctx, suggestion) -> {
+            if (!(sender instanceof Player player)) return;
+            String[] words = suggestion.getInput().stripLeading().split("\\s+", 3);
+            var setting = words.length >= 2 ? PlayerSettingKey.find(words[1]) : null;
+            var prefix = suggestionPrefix(suggestion);
+            if (actions.canSuggest(player, setting))
+                setting.choices().forEach(choice -> suggest(suggestion, choice, prefix));
+        });
+        net.minestom.server.command.builder.CommandExecutor change = (sender, ctx) -> {
+            if (!(sender instanceof Player player)) { navigation.playerOnly(sender); return; }
+            actions.change(player, ctx.get(key), ctx.get(value));
+        };
+        settings.addSyntax(change, key, value);
+        settings.addSyntax(change, key, value, net.minestom.server.command.builder.arguments.ArgumentType.StringArray("extra"));
         MinecraftServer.getCommandManager().register(settings);
+    }
+
+    private static void suggest(Suggestion suggestion, String value, String prefix) {
+        String option = value.toLowerCase(Locale.ROOT);
+        if (option.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(option));
     }
 
     static void astral(

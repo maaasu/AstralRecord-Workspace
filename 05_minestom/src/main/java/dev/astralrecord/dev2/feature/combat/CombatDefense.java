@@ -14,14 +14,18 @@ public record CombatDefense(double evasion, double general, double melee, double
     public double damageMultiplier(double power, NormalAttack.Kind kind, double generalPenetration,
                                    double typedPenetration) {
         if (!(power > 0d) || !Double.isFinite(power)) return 0d;
+        double effectiveDefense = effective(kind, generalPenetration, typedPenetration);
+        double remaining = Math.max(0d, 1d - effectiveDefense / power / FULL_BLOCK_DEFENSE_RATIO);
+        return Math.pow(remaining, DEFENSE_EXPONENT);
+    }
+
+    public double effective(NormalAttack.Kind kind, double generalPenetration, double typedPenetration) {
         double typed = switch (kind) {
             case MELEE -> melee;
             case RANGED -> ranged;
             case MAGIC -> magic;
         };
-        double effectiveDefense = penetrate(general, generalPenetration) + penetrate(typed, typedPenetration);
-        double remaining = Math.max(0d, 1d - effectiveDefense / power / FULL_BLOCK_DEFENSE_RATIO);
-        return Math.pow(remaining, DEFENSE_EXPONENT);
+        return penetrate(general, generalPenetration) + penetrate(typed, typedPenetration);
     }
 
     private static double penetrate(double defense, double rate) {

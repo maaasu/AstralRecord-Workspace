@@ -47,7 +47,7 @@ import net.minestom.server.entity.attribute.Attribute;
 public final class Dev2Server {
     private static final Set<String> CONSOLE_COMMANDS =
             Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
-                    "gamemode", "masterdata", "flyspeed", "adminmessage", "adminmsg");
+                    "gamemode", "masterdata", "flyspeed", "adminmessage", "adminmsg", "setting", "settings");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -109,6 +109,9 @@ public final class Dev2Server {
         var quests = new QuestActions(root, api, masters, sessions);
         var mail = new MailActions(root, api, sessions, masters);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
+        navigation.settings = new PlayerSettingActions(api, sessions, userAccess);
+        MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.inventory.InventoryCloseEvent.class,
+                PlayerSettingMenu::closed);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
@@ -190,7 +193,8 @@ public final class Dev2Server {
                         .map(site -> new SpawnerDisplays.Site(
                                 site.instance(), site.center(), site.material(), site.label()))
                         .toList(),
-                spawnerViewer, api.spawnerVisualSettings());
+                spawnerViewer, navigation.settings.spawnerModes());
+        navigation.settings.bind(spawnerDisplays);
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);

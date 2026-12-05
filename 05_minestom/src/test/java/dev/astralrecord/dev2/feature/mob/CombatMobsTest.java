@@ -11,7 +11,6 @@ import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.shared.item.HotbarItems;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
-import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
@@ -19,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -207,10 +205,11 @@ public final class CombatMobsTest {
         var second = new SpawnerDisplays.Site(instance, ORIGIN.add(.5, 0d, .5), Material.IRON_BLOCK, Component.text("Herb"));
         try (var displays = new SpawnerDisplays(() -> List.of(first), () -> List.of(second), player -> player == admin,
                 new SpawnerDisplays.ModeStore() {
-                    @Override public SpawnerDisplays.Mode read(UUID playerId) { return SpawnerDisplays.Mode.NORMAL; }
-                    @Override public void save(UUID playerId, SpawnerDisplays.Mode mode) {
-                        assertEquals(admin.getUuid(), playerId);
+                    @Override public SpawnerDisplays.Mode read(Player player) { return modes.isEmpty() ? SpawnerDisplays.Mode.NORMAL : modes.getLast(); }
+                    @Override public CompletableFuture<Void> save(Player player, SpawnerDisplays.Mode mode) {
+                        assertEquals(admin, player);
                         modes.add(mode);
+                        return CompletableFuture.completedFuture(null);
                     }
                 })) {
             waitForDisplay(displays.changeMode(admin, SpawnerDisplays.Mode.LIGHT));
@@ -233,31 +232,24 @@ public final class CombatMobsTest {
         var packets = new ArrayList<SendablePacket>();
         var admin = player(instance, ORIGIN, packets);
         var eligible = new AtomicBoolean(true);
-        var saving = new CountDownLatch(1);
-        var resumeSave = new CountDownLatch(1);
+        var resumeSave = new CompletableFuture<Void>();
         var site = new SpawnerDisplays.Site(instance, ORIGIN, Material.SPAWNER, Component.text("Boar"));
 
         try (var displays = new SpawnerDisplays(() -> List.of(site), List::of, viewer -> eligible.get(),
                 new SpawnerDisplays.ModeStore() {
-                    @Override public SpawnerDisplays.Mode read(UUID playerId) { return SpawnerDisplays.Mode.NORMAL; }
-
-                    @Override public void save(UUID playerId, SpawnerDisplays.Mode mode) throws IOException {
-                        if (mode != SpawnerDisplays.Mode.OFF) return;
-                        saving.countDown();
-                        try {
-                            if (!resumeSave.await(3, TimeUnit.SECONDS)) throw new IOException("設定保存の試験待機が終了");
-                        } catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                            throw new IOException(interrupted);
-                        }
+                    private SpawnerDisplays.Mode saved = SpawnerDisplays.Mode.NORMAL;
+                    @Override public SpawnerDisplays.Mode read(Player player) { return saved; }
+                    @Override public CompletableFuture<Void> save(Player player, SpawnerDisplays.Mode mode) {
+                        var ready = mode == SpawnerDisplays.Mode.OFF ? resumeSave : CompletableFuture.<Void>completedFuture(null);
+                        return ready.thenRun(() -> saved = mode);
                     }
                 })) {
             waitForDisplay(displays.changeMode(admin, SpawnerDisplays.Mode.LIGHT));
             packets.clear();
             var off = displays.changeMode(admin, SpawnerDisplays.Mode.OFF);
-            assertTrue(saving.await(3, TimeUnit.SECONDS));
+            assertFalse(off.isDone());
             eligible.set(false);
-            resumeSave.countDown();
+            resumeSave.complete(null);
             waitForDisplay(off);
 
             eligible.set(true);

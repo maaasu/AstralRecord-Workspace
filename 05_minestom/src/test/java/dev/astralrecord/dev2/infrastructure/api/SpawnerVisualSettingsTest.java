@@ -1,122 +1,112 @@
 package dev.astralrecord.dev2.infrastructure.api;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
+import static org.junit.Assert.*;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import dev.astralrecord.dev2.feature.mob.SpawnerDisplays.Mode;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class SpawnerVisualSettingsTest {
-    private static final UUID USER = UUID.randomUUID();
-    private static final UUID SETTING = UUID.randomUUID();
-
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
-    @Test
-    public void acceptsTheApiCreatedResponse() throws IOException {
-        Path root = temporary.getRoot().toPath();
-        Path config = Files.createDirectories(root.resolve("config/lang")).getParent();
-        Files.writeString(config.resolve("api.json"), """
-                {"api_base":"http://localhost/api","placement_base":"http://localhost/api","api_key":"fixture"}
-                """);
-        Files.writeString(config.resolve("resource-pack.json"), """
-                {"url":"https://example.invalid/dev2.zip","sha1":"0000000000000000000000000000000000000000"}
-                """);
-        Files.writeString(config.resolve("lang/ja.json"), "{}");
-
-        var row = new JsonObject();
-        row.addProperty("userId", USER.toString());
-        row.addProperty("userSettingId", SETTING.toString());
-        row.addProperty("settingKey", "SPAWNER_VISUAL_MODE");
-        row.addProperty("settingValueJson", "{\"value\":\"LIGHT\"}");
-        row.addProperty("isDeleted", false);
-        row.addProperty("version", 1);
-        var api = new AstralApi(root, request -> {
-            assertEquals("/api/player-setting", request.uri().getPath());
-            assertEquals("fixture", request.headers().firstValue("X-Api-Key").orElseThrow());
-            if ("GET".equals(request.method())) {
-                assertEquals("user_id=" + USER, request.uri().getQuery());
-                return new AstralApi.Reply(200, "[]");
+    @Test public void savesThePaperSettingAndChecksAnUnconfirmedWrite() throws IOException {
+        var fixture = new StorageTransportFixture();
+        var api = fixture.connect(temporary.getRoot().toPath());
+        var user = fixture.playerId();
+        try {
+            api.startCharacterRuntime();
+            var lease = fixture.join(api);
+            var settings = api.loadPlayerSettings(user);
+            assertEquals("NORMAL", settings.value(SPAWNER_VISUAL_MODE));
+            fixture.loseNextAcknowledgement();
+            for (String mode : new String[]{"LIGHT", "OFF"}) {
+                settings.edit(Map.of(SPAWNER_VISUAL_MODE, mode));
+                var sent = settings.nextSnapshot(fixture.accountId());
+                var ack = api.savePlayerSettings(user, fixture.accountId(), lease, sent.id(), sent.section());
+                settings.acknowledge(sent, ack);
+                assertEquals(mode, api.loadPlayerSettings(user).value(SPAWNER_VISUAL_MODE));
             }
-            assertEquals("POST", request.method());
-            return new AstralApi.Reply(201, row.toString());
-        });
-        api.spawnerVisualSettings().save(USER, Mode.LIGHT);
+            assertEquals(2, fixture.commitCount());
+        } finally {
+            api.stopCharacterRuntime();
+        }
     }
 
-    @Test
-    public void savesThePaperSettingAndChecksAnUnconfirmedWrite() throws IOException {
-        var transport = new Transport();
-        var settings = new SpawnerVisualSettings(transport::send);
-        assertEquals(Mode.NORMAL, settings.read(USER));
-
-        transport.loseResponse = true;
-        settings.save(USER, Mode.LIGHT);
-        assertEquals(1, transport.creates);
-        assertEquals(Mode.LIGHT, settings.read(USER));
-
-        transport.loseResponse = false;
-        settings.save(USER, Mode.OFF);
-        assertEquals(1, transport.creates);
-        assertEquals(Mode.OFF, settings.read(USER));
-        assertEquals(2, transport.row.get("version").getAsInt());
+    @Test public void rejectsMissingAndStaleRowsAndKeepsANewerEditWhenAnAckWasLost() throws IOException {
+        var fixture = new StorageTransportFixture();
+        var api = fixture.connect(temporary.getRoot().toPath());
+        var user = fixture.playerId();
+        var account = fixture.accountId();
+        try {
+            api.startCharacterRuntime();
+            var lease = fixture.join(api);
+            fixture.updateSettingOutsideSession("PAPER_ONLY", "{\"future\":1}");
+            var settings = api.loadPlayerSettings(user);
+            settings.edit(Map.of(ACTION_RING_HOLD_SELECT, "ON"));
+            var first = settings.nextSnapshot(account);
+            var omitted = first.section().deepCopy();
+            omitted.getAsJsonArray("settings").remove(0);
+            assertThrows(AstralApi.SnapshotConflict.class, () -> api.savePlayerSettings(user, account, lease,
+                    UUID.randomUUID(), omitted));
+            fixture.updateSettingOutsideSession("PAPER_ONLY", "{\"future\":2}");
+            assertThrows(AstralApi.SnapshotConflict.class, () -> api.savePlayerSettings(user, account, lease,
+                    first.id(), first.section()));
+            settings.rebase(api.loadPlayerSettings(user));
+            var retry = settings.nextSnapshot(account);
+            assertNotEquals(first.id(), retry.id());
+            fixture.loseNextAcknowledgementAndLookup();
+            assertThrows(IOException.class, () -> api.savePlayerSettings(user, account, lease, retry.id(), retry.section()));
+            settings.edit(Map.of(ACTION_RING_HOLD_SELECT, "OFF", NIGHT_VISION, "ON"));
+            assertSame(retry, settings.nextSnapshot(account));
+            settings.acknowledge(retry, api.findInventorySnapshot(account, retry.id()));
+            assertEquals("OFF", settings.value(ACTION_RING_HOLD_SELECT));
+            var next = settings.nextSnapshot(account);
+            assertEquals(Map.of(ACTION_RING_HOLD_SELECT, "OFF", NIGHT_VISION, "ON"), next.changes());
+            settings.acknowledge(next, api.savePlayerSettings(user, account, lease, next.id(), next.section()));
+            assertFalse(settings.pending());
+            assertEquals(2, fixture.commitCount());
+            assertEquals("ON", api.loadPlayerSettings(user).value(NIGHT_VISION));
+            assertEquals("{\"future\":2}", next.section().getAsJsonArray("settings").get(0)
+                    .getAsJsonObject().get("settingValueJson").getAsString());
+        } finally {
+            api.stopCharacterRuntime();
+        }
     }
 
-    @Test
-    public void rejectsAnotherUsersSettingBeforeWriting() throws IOException {
-        var transport = new Transport();
-        var settings = new SpawnerVisualSettings(transport::send);
-        settings.save(USER, Mode.NORMAL);
-        transport.row.addProperty("userId", UUID.randomUUID().toString());
-        assertThrows(IOException.class, () -> settings.save(USER, Mode.LIGHT));
-        assertEquals(1, transport.row.get("version").getAsInt());
+    @Test public void rejectsAnotherUsersSettingBeforeWriting() {
+        JsonObject record = new JsonObject();
+        record.addProperty("userId", UUID.randomUUID().toString());
+        JsonArray rows = new JsonArray();
+        rows.add(record);
+        assertThrows(IOException.class, () -> new PlayerSettings(UUID.randomUUID(), rows));
     }
 
-    private static final class Transport {
-        JsonObject row;
-        int creates;
-        boolean loseResponse;
-
-        JsonElement send(String method, String path, JsonObject body) throws IOException {
-            if ("GET".equals(method)) {
-                assertEquals("player-setting?user_id=" + USER, path);
-                JsonArray settings = new JsonArray();
-                if (row != null) settings.add(row.deepCopy());
-                return settings;
-            }
-            if ("POST".equals(method)) {
-                assertEquals("player-setting", path);
-                assertEquals(USER.toString(), body.get("createdBy").getAsString());
-                assertEquals("SPAWNER_VISUAL_MODE", body.get("settingKey").getAsString());
-                creates++;
-                row = new JsonObject();
-                row.add("userId", body.get("userId"));
-                row.add("settingKey", body.get("settingKey"));
-                row.addProperty("userSettingId", SETTING.toString());
-                row.addProperty("isDeleted", false);
-                row.addProperty("version", 1);
-            } else {
-                assertEquals("PUT", method);
-                assertEquals("player-setting/" + SETTING, path);
-                assertEquals(USER.toString(), body.get("updatedBy").getAsString());
-                assertEquals(row.get("version"), body.get("expectedVersion"));
-                row.addProperty("version", row.get("version").getAsInt() + 1);
-            }
-            String value = body.get("settingValueJson").getAsString();
-            Mode.valueOf(JsonParser.parseString(value).getAsJsonObject().get("value").getAsString());
-            row.addProperty("settingValueJson", value);
-            if (loseResponse) throw new IOException("模擬応答喪失");
-            return row.deepCopy();
+    @Test public void adminModeUsesTheSameSnapshotWithoutGameplayInventoryAuthority() throws IOException {
+        var fixture = new StorageTransportFixture();
+        fixture.characterMode(2);
+        var api = fixture.connect(temporary.getRoot().toPath());
+        try {
+            api.startCharacterRuntime();
+            var character = api.loadCharacter(fixture.playerId(), StorageTransportFixture.masterData().refresh()).state();
+            assertFalse(character.gameplay());
+            assertThrows(IOException.class, () -> api.openCharacterRuntime(character));
+            var lease = api.openSettingsRuntime(character.playerId(), character.accountId());
+            var settings = api.loadPlayerSettings(fixture.playerId());
+            settings.edit(Map.of(SPAWNER_VISUAL_MODE, "OFF"));
+            var sent = settings.nextSnapshot(fixture.accountId());
+            settings.acknowledge(sent, api.savePlayerSettings(fixture.playerId(), fixture.accountId(), lease,
+                    sent.id(), sent.section()));
+            assertEquals("OFF", api.loadPlayerSettings(fixture.playerId()).value(SPAWNER_VISUAL_MODE));
+            assertThrows(IOException.class, () -> api.inventoryAccount(fixture.playerId(), fixture.accountId()));
+        } finally {
+            api.stopCharacterRuntime();
         }
     }
 }

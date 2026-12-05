@@ -57,9 +57,16 @@ final class MagicSkillEffects {
         float before = target.getHealth();
         double result = Math.min(target.getAttributeValue(Attribute.MAX_HEALTH),
                 before + baseAmount * (1 + support / 100) * (1 + received / 100) * cast.hpRecoveryMultiplier());
+        return applyHealing(cast, target, result);
+    }
+
+    static boolean applyHealing(SkillEffects.Cast cast, Player target, double result) {
+        float before = target.getHealth();
         if (result <= before) return false;
         target.setHealth((float) result);
-        return target.getHealth() > before;
+        float applied = target.getHealth() - before;
+        if (applied > 0) cast.resources().healed(cast.player(), target, applied);
+        return applied > 0;
     }
 
     static boolean fireball(SkillEffects.Cast cast) {

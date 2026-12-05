@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
@@ -84,6 +85,11 @@ final class PlayerProfiles {
         } catch (IOException invalid) {
             System.err.println("表示言語を取得できないため日本語を使用します。");
         }
+        player.setTag(dev.astralrecord.dev2.feature.combat.CombatLog.MESSAGES,
+                (key, args) -> api.messages().sendSystem(player, session.language, key, args));
+        session.onSettingsRebased = () -> sessions.onTick(player, session, () -> {
+            if (!session.transferring) PlayerSettingActions.applyLoaded(player, session.settings);
+        });
         session.login = login.begin(player, session.language);
     }
 
@@ -109,6 +115,7 @@ final class PlayerProfiles {
         if (session == null) return;
         synchronized (session) {
             if (session.transferring || session.reloading || session.economyBusy) return;
+            PlayerSettingMenu.finish(player);
             session.reloading = true;
             session.characterGeneration++;
             session.questTracking = null;
@@ -248,6 +255,7 @@ final class PlayerProfiles {
                         throw new ChangeBusy();
                     if (!player.getInventory().getCursorItem().isAir()) throw new ChangeCursor();
                     targets.add(new AccountTransition(player, session));
+                    PlayerSettingMenu.finish(player);
                     session.reloading = true;
                 }
                 if (player.getOpenInventory() != null) player.closeInventory();
@@ -358,17 +366,26 @@ final class PlayerProfiles {
             var change = accountChanges.get(id);
             if (change != null) result(change);
             sessions.awaitPriorDeparture(id);
-            transfers.retryDeparture(id);
-        } else inventory.flush(session);
+        } else inventory.flushCharacter(session);
         JsonObject profile = joining ? null : api.player(id, false);
         return readState(player, session, joining, profile);
     }
 
     private Loaded readState(Player player, Session session, boolean joining, JsonObject profile) throws IOException {
         UUID id = player.getUuid();
+        // 外部選択や管理コマンドで元のキャラクターに戻った場合も、所持品を読む前に退出保存を確定する。
+        transfers.retryDeparture(id);
         var snapshot = masters.snapshot();
         CharacterLoad loaded = api.loadCharacter(id, snapshot);
         CharacterState next = loaded.state();
+        if (next != null) session.flushSettings(api);
+        if (next != null && session.settings == null) {
+            try {
+                session.settings = api.loadPlayerSettings(id);
+            } catch (IOException unavailable) {
+                System.err.println("プレイヤー設定を読み込めませんでした。定期保存時に再取得します。");
+            }
+        }
         var bag =
                 next != null && next.gameplay()
                         ? inventory.store.load(id, next.accountId(), snapshot)
@@ -420,6 +437,8 @@ final class PlayerProfiles {
             session.inventory.initialize(loaded.bag(), loaded.writable());
             var view = session.inventory.view();
             if (view != null) character = view.project(character);
+            if (session.settings != null && player.getTag(PlayerSettings.TAG) != session.settings)
+                PlayerSettingActions.applyLoaded(player, session.settings);
             projectCharacter(player, character, switched, loaded.resetControls());
             if (view != null)
                 inventory.menus.projectBag(
@@ -440,6 +459,7 @@ final class PlayerProfiles {
             return false;
         }
         session.character = character;
+        PlayerSettingMenu.refresh(player);
         if (previous == null || !previous.name().equals(character.name())) {
             player.setDisplayName(Component.text(character.name()));
         }

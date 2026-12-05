@@ -11,7 +11,7 @@ import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mail.MailService;
-import dev.astralrecord.dev2.feature.mob.SpawnerDisplays.ModeStore;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
@@ -417,6 +417,17 @@ public final class AstralApi {
             return response;
         }
         throw new IOException("防衛戦ランタイムの応答形式が不正です");
+    }
+
+    public PlayerSettings loadPlayerSettings(UUID player) throws IOException {
+        return new PlayerSettings(player, playerSkillSettings(player));
+    }
+
+    public JsonObject savePlayerSettings(UUID player, UUID account, UUID lease, UUID operation, JsonObject section) throws IOException {
+        if (!player.toString().equals(section.get("userId").getAsString())) throw new IOException("設定の所有者が一致しません");
+        JsonObject sections = new JsonObject();
+        sections.add("playerSettings", section);
+        return submitSnapshot(player, account, lease, operation, sections);
     }
 
     public JsonArray playerSkillSettings(UUID playerId) throws IOException {
@@ -862,6 +873,18 @@ public final class AstralApi {
                 HttpRequest.BodyPublishers.ofString(body.toString())).build(), false, allowCreated);
     }
 
+    public UUID selectedSettingsAccount(UUID user) throws IOException {
+        var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(user).account();
+        if (selected == null) throw new IOException("設定の保存先が選択されていません");
+        return UUID.fromString(selected.get("uuid").getAsString());
+    }
+
+    public UUID openSettingsRuntime(UUID user, UUID account) throws IOException {
+        int mode = selectedAccount(user, account).get("mode").getAsInt();
+        if (mode != 0 && mode != 2) throw new IOException("選択中のキャラクターで設定を保存できません");
+        return characterRuntime().open(user, account);
+    }
+
     public UUID openCharacterRuntime(CharacterState state) throws IOException {
         if (!state.gameplay()) throw new IOException("通常プレイ用のキャラクターではありません");
         return openCharacterRuntime(state.playerId(),state.accountId());
@@ -949,9 +972,15 @@ public final class AstralApi {
     }
 
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
+        var account = selectedAccount(playerId, accountId);
+        if (account.get("mode").getAsInt() != 0)
+            throw new SnapshotConflict("通常プレイ用のキャラクターではありません", false, false, true);
+        return account;
+    }
+
+    private JsonObject selectedAccount(UUID playerId, UUID accountId) throws IOException {
         var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(playerId);
-        if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString())
-                || selected.account().get("mode").getAsInt() != 0)
+        if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString()))
             throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true);
         return selected.account();
     }
@@ -1135,11 +1164,6 @@ public final class AstralApi {
         return issueWebLoginChallenge(userId, registeredMcid);
     }
 
-    public ModeStore spawnerVisualSettings() {
-        return new SpawnerVisualSettings((method, path, body) ->
-                apiRequest(method, path, body, Map.of(), "POST".equals(method)));
-    }
-
     public MailService mailService() {
         return new MailService((method, path, body) -> switch (method) {
             case "GET" -> get(api, path, false);
@@ -1209,7 +1233,8 @@ public final class AstralApi {
     private JsonObject submitSnapshot(UUID playerId, UUID accountId, UUID lease, UUID snapshotId,
                                       JsonObject sections, boolean autoRetry) throws IOException {
         if (!hasCharacterRuntime(playerId, accountId, lease)) throw new SnapshotConflict("現在の参加セッションでは保存できません");
-        inventoryAccount(playerId,accountId);
+        if (sections.size() == 1 && sections.has("playerSettings")) selectedAccount(playerId, accountId);
+        else inventoryAccount(playerId,accountId);
         JsonObject proof = characterRuntime().proof(playerId,accountId,lease);
         var payload = sections.deepCopy();
         payload.addProperty("snapshotId", snapshotId.toString());

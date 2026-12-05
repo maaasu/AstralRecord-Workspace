@@ -6,11 +6,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -45,27 +41,23 @@ public final class SpawnerDisplays implements AutoCloseable {
     private static final int MAX_PARTICLES = 4;
     private static final int BLOCK_DISTANCE_SQUARED = 32 * 32;
     private static final int DETAIL_DISTANCE_SQUARED = 8 * 8;
-    private static final System.Logger LOG = System.getLogger(SpawnerDisplays.class.getName());
 
     public enum Mode { NORMAL, LIGHT, OFF }
 
     public record Site(Instance instance, Pos center, Material material, Component label) {}
 
     public interface ModeStore {
-        Mode read(UUID playerId) throws IOException;
-        void save(UUID playerId, Mode mode) throws IOException;
+        Mode read(Player player);
+        CompletableFuture<Void> save(Player player, Mode mode);
     }
 
     private final Supplier<List<Site>> mobs;
     private final Supplier<List<Site>> gatherings;
     private final Predicate<Player> eligible;
     private final ModeStore store;
-    private final ExecutorService settings = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().daemon(true).name("astral-spawner-display-settings").factory());
     private final Map<Player, Viewer> viewers = new HashMap<>();
     private final EventNode<Event> events = EventNode.all("spawner-displays");
     private Task task;
-    private long cycle;
     private boolean closed;
 
     public SpawnerDisplays(Supplier<List<Site>> mobs, Supplier<List<Site>> gatherings, Predicate<Player> eligible,
@@ -91,34 +83,24 @@ public final class SpawnerDisplays implements AutoCloseable {
         if (closed || !canDisplay(player)) {
             return CompletableFuture.failedFuture(new IOException("スポナー表示を変更できません"));
         }
-        var viewer = viewers.computeIfAbsent(player, ignored -> new Viewer());
-        // 同じプレイヤーが続けて切り替えた場合は、入力順に設定を書き込む。
-        return CompletableFuture.runAsync(() -> {
-            try {
-                store.save(player.getUuid(), mode);
-            } catch (IOException | RuntimeException failure) {
-                throw new CompletionException(failure);
-            }
-        }, settings).thenCompose(ignored -> applyMode(player, viewer, mode));
+        return store.save(player, mode).thenCompose(ignored -> {
+            var result = new CompletableFuture<Void>();
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                settingsUpdated(player);
+                result.complete(null);
+            });
+            return result;
+        });
     }
 
-    private CompletableFuture<Void> applyMode(Player player, Viewer viewer, Mode mode) {
-        var result = new CompletableFuture<Void>();
-        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            synchronized (this) {
-                if (!closed && viewers.get(player) == viewer) {
-                    viewer.mode = mode;
-                    if (canDisplay(player)) render(player, viewer, mobs.get(), gatherings.get(), false);
-                }
-            }
-            result.complete(null);
-        });
-        return result;
+    public synchronized void settingsUpdated(Player player) {
+        if (closed || !canDisplay(player)) return;
+        var viewer = viewers.computeIfAbsent(player, ignored -> new Viewer());
+        render(player, viewer, store.read(player), mobs.get(), gatherings.get(), false);
     }
 
     synchronized void refresh(Iterable<Player> players) {
         if (closed) return;
-        cycle++;
         viewers.entrySet().removeIf(entry -> {
             var player = entry.getKey();
             if (canDisplay(player)) return false;
@@ -130,48 +112,21 @@ public final class SpawnerDisplays implements AutoCloseable {
         for (Player player : players) {
             if (!canDisplay(player)) continue;
             var viewer = viewers.computeIfAbsent(player, ignored -> new Viewer());
-            if (viewer.mode != null) {
-                render(player, viewer, mobSites, gatheringSites, true);
-            } else if (!viewer.loading && cycle >= viewer.retryAfter) {
-                loadMode(player, viewer);
-            }
+            render(player, viewer, store.read(player), mobSites, gatheringSites, true);
         }
-    }
-
-    private void loadMode(Player player, Viewer viewer) {
-        viewer.loading = true;
-        CompletableFuture.supplyAsync(() -> {
-            try {
-                return store.read(player.getUuid());
-            } catch (IOException | RuntimeException failed) {
-                throw new CompletionException(failed);
-            }
-        }, settings).whenComplete((mode, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-            synchronized (this) {
-                if (closed || viewers.get(player) != viewer) return;
-                viewer.loading = false;
-                if (failure == null && mode != null) {
-                    if (viewer.mode == null) viewer.mode = mode;
-                    if (canDisplay(player)) render(player, viewer, mobs.get(), gatherings.get(), false);
-                } else {
-                    viewer.retryAfter = cycle + 5;
-                    LOG.log(System.Logger.Level.WARNING, "スポナー表示の設定を読み込めませんでした。");
-                }
-            }
-        }));
     }
 
     private boolean canDisplay(Player player) {
         return player.isOnline() && player.isActive() && player.getInstance() != null && eligible.test(player);
     }
 
-    private static void render(Player player, Viewer viewer, List<Site> mobs, List<Site> gatherings, boolean particles) {
-        if (viewer.mode == Mode.OFF) {
+    private static void render(Player player, Viewer viewer, Mode mode, List<Site> mobs, List<Site> gatherings, boolean particles) {
+        if (mode == null || mode == Mode.OFF) {
             clear(player, viewer);
             return;
         }
-        renderSites(player, viewer.mode, viewer.mobs, mobs, particles);
-        renderSites(player, viewer.mode, viewer.gatherings, gatherings, particles);
+        renderSites(player, mode, viewer.mobs, mobs, particles);
+        renderSites(player, mode, viewer.gatherings, gatherings, particles);
     }
 
     private static void renderSites(Player player, Mode mode, Map<Site, Display> shown, List<Site> sites,
@@ -275,7 +230,6 @@ public final class SpawnerDisplays implements AutoCloseable {
         closed = true;
         if (task != null) task.cancel();
         MinecraftServer.getGlobalEventHandler().removeChild(events);
-        settings.shutdownNow();
         viewers.forEach(SpawnerDisplays::clear);
         viewers.clear();
     }
@@ -283,9 +237,6 @@ public final class SpawnerDisplays implements AutoCloseable {
     private static final class Viewer {
         final Map<Site, Display> mobs = new HashMap<>();
         final Map<Site, Display> gatherings = new HashMap<>();
-        Mode mode;
-        boolean loading;
-        long retryAfter;
     }
 
     private static final class Display {

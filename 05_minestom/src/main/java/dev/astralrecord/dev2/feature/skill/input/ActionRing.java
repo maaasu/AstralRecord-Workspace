@@ -1,5 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.input;
 
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +27,6 @@ import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
-import net.minestom.server.event.player.PlayerPacketOutEvent;
 import net.minestom.server.event.player.PlayerTickEndEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.Instance;
@@ -80,6 +81,10 @@ public final class ActionRing {
 
     /** 確定済みキャラクターの実主手と、現在のプリセットの8枠。使用できる武器がない場合は供給元で null にする。 */
     public record Context(UUID accountId, ItemStack weapon, List<Slot> slots, boolean holdSelect, boolean javaHud) {
+        public Context(Player player, UUID accountId, ItemStack weapon, List<Slot> slots, boolean javaHud) {
+            this(accountId, weapon, slots, PlayerSettings.enabled(player, PlayerSettingKey.ACTION_RING_HOLD_SELECT), javaHud);
+        }
+
         public Context {
             Objects.requireNonNull(accountId);
             Objects.requireNonNull(weapon);
@@ -179,7 +184,6 @@ public final class ActionRing {
     /** PLAY の同じ受信列で、実際の持ち替え・攻撃より先に選択中のパケットを消費する。 */
     public void register(EventNode<Event> events) {
         events.addListener(PlayerPacketEvent.class, this::incoming);
-        events.addListener(PlayerPacketOutEvent.class, projection::outgoing);
         events.addListener(PlayerTickEvent.class, event -> tick(event.getPlayer()));
         events.addListener(PlayerTickEndEvent.class, event -> {
             Player player = event.getPlayer();

@@ -1,7 +1,8 @@
 package dev.astralrecord.dev2.core;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.combat.CombatLog;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
@@ -97,7 +98,6 @@ final class SkillActions {
         final AtomicLong activity = new AtomicLong();
         final AtomicLong weaponActivity = new AtomicLong();
         volatile SkillLoadout loadout;
-        volatile Settings settings = Settings.DEFAULT;
         volatile Set<String> treeSkills = Set.of();
         SkillEffects.DeathAnchor death;
         SkillEffects.DeathAnchor resurrection;
@@ -140,9 +140,6 @@ final class SkillActions {
         boolean stillOpen(Player player) {
             return player.getOpenInventory() == window && BedrockInventoryBridge.page(window) == content;
         }
-    }
-    private record Settings(boolean holdSelect, boolean cooldownDisplay, boolean equippedCooldownDisplay) {
-        static final Settings DEFAULT = new Settings(false, true, true);
     }
 
     SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
@@ -234,6 +231,7 @@ final class SkillActions {
         var source = event.getDamage().getAttacker();
         if (source instanceof LivingEntity attacker && attacker != player && raw > 0) {
             if (effects.counter(player, attacker) || state.footwork.evade(player.getAliveTicks(), state.casting)) {
+                event.getDamage().getTag(CombatLog.ATTACK.defaultValue(CombatLog.UNKNOWN)).miss(player, false);
                 event.setCancelled(true);
                 return;
             }
@@ -252,18 +250,31 @@ final class SkillActions {
             }
         }
         double health = state.casting.shieldDamage(raw * incoming);
+        double absorbed = Math.max(0, raw * incoming - health);
+        if (absorbed > 0) event.getDamage().setTag(CombatLog.ABSORBED, absorbed);
         state.casting.recordGuardDamage(raw, health, player.getAttributeValue(Attribute.MAX_HEALTH));
         var share = DefensiveMigrationEffects.redirect(player, health);
         if (share != null && current(share.protector()) != null && AttackActions.canFight(share.protector())) {
             var protector = share.protector();
+            var log = event.getDamage().getTag(CombatLog.ATTACK.defaultValue(CombatLog.UNKNOWN));
             protector.scheduler().scheduleNextTick(() -> {
-                if (protector.getInstance() == player.getInstance() && AttackActions.canFight(protector))
-                    protector.setHealth((float) Math.max(0d, protector.getHealth() - share.protectorDamage()));
+                if (protector.getInstance() == player.getInstance() && AttackActions.canFight(protector)) {
+                    double before = CombatLog.health(protector);
+                    protector.setHealth((float) Math.max(0d, before - share.protectorDamage()));
+                    double after = CombatLog.health(protector);
+                    if (after < before)
+                        log.hit(protector, false, before - after, false, before, after, CombatLog.maximum(protector));
+                }
             });
             health = share.targetDamage();
         }
         if (health <= 0) event.setCancelled(true);
-        else event.getDamage().setAmount((float) health);
+        else {
+            event.getDamage().setAmount((float) health);
+        }
+        if (!event.getDamage().hasTag(CombatLog.ATTACK))
+            CombatLog.UNKNOWN.hit(player, false, health, absorbed, false, player.getHealth(),
+                    Math.max(0, player.getHealth() - health), CombatLog.maximum(player));
     }
 
     private final class Resources implements SkillEffects.Resources {
@@ -343,6 +354,22 @@ final class SkillActions {
             return stats;
         }
 
+        @Override public void healed(Player source, Player target, float amount) {
+            var actual = Component.text(CombatDisplay.amount(amount));
+            var recovery = Component.text("HP回復");
+            if (source == target) {
+                if (PlayerSettings.enabled(target, PlayerSettingKey.DAMAGE_LOG_MESSAGE))
+                    api.messages().sendSystem(target, sessions.language(target), "P_5356", actual, recovery);
+                return;
+            }
+            if (PlayerSettings.enabled(source, PlayerSettingKey.DAMAGE_LOG_MESSAGE))
+                api.messages().sendSystem(source, sessions.language(source), "P_5354", actual,
+                        Component.text(target.getUsername()), recovery);
+            if (PlayerSettings.enabled(target, PlayerSettingKey.DAMAGE_LOG_MESSAGE))
+                api.messages().sendSystem(target, sessions.language(target), "P_5355", actual,
+                        Component.text(source.getUsername()), recovery);
+        }
+
         @Override public void hit(Player source, LivingEntity target, float applied, boolean critical, boolean defeated) {
             if (target instanceof CombatMob mob && !defeated) mob.retaliateAgainst(source);
             hits.hit(source, target, applied, critical, defeated);
@@ -399,12 +426,10 @@ final class SkillActions {
                 var character = state.connection.character;
                 if (!current(player, state, character)) return;
                 SkillLoadout loadout = api.loadSkillLoadout(character);
-                var settings = settings(player.getUuid());
                 var treeSkills = treeSkills(character, state.connection.leaseId);
                 sessions.onTick(player, state.connection, () -> {
                     if (!current(player, state, state.connection.character)) return;
                     state.loadout = loadout;
-                    state.settings = settings;
                     state.treeSkills = treeSkills;
                 });
             } catch (IOException | RuntimeException unavailable) {
@@ -414,33 +439,6 @@ final class SkillActions {
                 release(player, state);
             }
         })) state.busy.set(false);
-    }
-
-    private Settings settings(UUID playerId) {
-        boolean hold = false;
-        boolean cooldown = true;
-        boolean equippedCooldown = true;
-        try {
-            for (var element : api.playerSkillSettings(playerId)) {
-                var row = element.getAsJsonObject();
-                if (row.get("isDeleted").getAsBoolean() || !playerId.toString().equalsIgnoreCase(row.get("userId").getAsString())) continue;
-                String key = row.get("settingKey").getAsString();
-                if (!key.equals("ACTION_RING_HOLD_SELECT") && !key.equals("ACTION_RING_COOLDOWN_DISPLAY")
-                        && !key.equals("EQUIPPED_SKILL_COOLDOWN_DISPLAY")) continue;
-                var value = JsonParser.parseString(row.get("settingValueJson").getAsString());
-                if (value instanceof JsonObject wrapped) value = wrapped.get("value");
-                if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) continue;
-                switch (key) {
-                    case "ACTION_RING_HOLD_SELECT" -> hold = value.getAsBoolean();
-                    case "ACTION_RING_COOLDOWN_DISPLAY" -> cooldown = value.getAsBoolean();
-                    case "EQUIPPED_SKILL_COOLDOWN_DISPLAY" -> equippedCooldown = value.getAsBoolean();
-                    default -> { }
-                }
-            }
-        } catch (IOException | RuntimeException unavailable) {
-            return Settings.DEFAULT;
-        }
-        return new Settings(hold, cooldown, equippedCooldown);
     }
 
     private Set<String> treeSkills(CharacterState character, UUID lease) {
@@ -534,7 +532,7 @@ final class SkillActions {
         for (int index = 0; index < SkillLoadout.RING_SLOTS; index++) {
             slots.add(slot(player, state, build, loadout, loadout.selectedPreset().active().get(index)));
         }
-        return new ActionRing.Context(state.account, weapon, slots, state.settings.holdSelect(),
+        return new ActionRing.Context(player, state.account, weapon, slots,
                 javaRingArt && state.connection.guiPackReady);
     }
 
@@ -544,7 +542,7 @@ final class SkillActions {
             long remaining = attacks.remaining(player);
             return new ActionRing.Slot(binding, binding, Component.text("通常攻撃"), Material.IRON_SWORD,
                     build.character().combat().weapon(build.slot()) != null && remaining == 0 && !state.casting.isCasting(),
-                    state.settings.cooldownDisplay() ? remaining : 0);
+                    remaining);
         }
         var skill = state.prepare(build.masters(), loadout, loadout.learned(binding));
         if (skill == null) return new ActionRing.Slot(binding, null, Component.text("未習得のスキル"), Material.BARRIER, false, 0);
@@ -554,12 +552,12 @@ final class SkillActions {
         boolean available = denial(state, build, definition) == null
                 && state.casting.preview(definition.cooldownId(), skill.resolved(), stats) == SkillCasting.Result.ACCEPTED;
         return new ActionRing.Slot(binding, definition.id(), definition.name(), definition.icon(), available,
-                state.settings.cooldownDisplay() ? remaining : 0);
+                remaining);
     }
 
     Component resourcePackSkillHud(Player player, int locationHudVersion) {
         var state = current(player);
-        if (state == null || state.connection.reloading || !state.settings.equippedCooldownDisplay()
+        if (state == null || state.connection.reloading || !PlayerSettings.enabled(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)
                 || !state.connection.guiPackReady || BedrockInventoryBridge.isBedrock(player)) return Component.empty();
         var loadout = state.loadout;
         if (loadout == null || !loadout.selectedPreset().unlocked()) return Component.empty();

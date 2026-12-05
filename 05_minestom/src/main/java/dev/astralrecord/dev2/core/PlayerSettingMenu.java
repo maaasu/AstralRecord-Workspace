@@ -1,0 +1,218 @@
+package dev.astralrecord.dev2.core;
+
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
+
+import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.tag.Tag;
+
+final class PlayerSettingMenu {
+    private record Entry(int slot, PlayerSettingKey key, Material material, String role, String... notes) {}
+    private static final List<Entry> GENERAL = List.of(
+            new Entry(12, DAMAGE_LOG_DISPLAY, Material.REDSTONE, "setting_damage_log", "P_6831"),
+            new Entry(13, DAMAGE_NUMBER_SIZE, Material.NAME_TAG, "setting_damage_size"),
+            new Entry(14, DAMAGE_LOG_MESSAGE, Material.PAPER, "setting_damage_message", "P_6832"),
+            new Entry(15, PARTICLE_DENSITY, Material.BLAZE_POWDER, "setting_particles"),
+            new Entry(16, BUFF_SIDEBAR_DISPLAY, Material.POTION, "setting_buff_sidebar", "P_6833"),
+            new Entry(21, ARMOR_DISPLAY, Material.IRON_CHESTPLATE, "equipment"),
+            new Entry(22, NIGHT_VISION, Material.SPYGLASS, "setting_night_vision"),
+            new Entry(23, SKILL_TREE_COMPACT_DISPLAY, Material.BOOK, "setting_skill_tree", "P_5327"),
+            new Entry(24, RANDOM_STATUS_RANGE_DISPLAY, Material.COMPARATOR, "setting_status_range"),
+            new Entry(25, ACTION_RING_HOLD_SELECT, Material.TRIDENT, "setting_action_ring", "P_5395", "P_6827", "P_6828"),
+            new Entry(30, DROP_LOG_DISPLAY, Material.CHEST, "setting_drop_log"),
+            new Entry(31, AUTO_SAVE_MESSAGE, Material.WRITABLE_BOOK, "setting_auto_save"),
+            new Entry(32, GUIDE_REMINDER, Material.KNOWLEDGE_BOOK, "guide"));
+    private static final List<Entry> HUD = List.of(
+            new Entry(12, QUEST_HUD_DISPLAY, Material.MAP, "quest"),
+            new Entry(13, ACTION_RING_COOLDOWN_DISPLAY, Material.TRIDENT, "setting_action_ring_cooldown"),
+            new Entry(14, EQUIPPED_SKILL_COOLDOWN_DISPLAY, Material.BOOK, "setting_equipped_skill_cooldown"),
+            new Entry(15, COMBAT_DPS_DISPLAY, Material.CLOCK, "setting_dps"),
+            new Entry(16, GUIDE_DISPLAY, Material.KNOWLEDGE_BOOK, "guide", "P_6835"),
+            new Entry(21, WORLD_NAME_DISPLAY, Material.FILLED_MAP, "setting_world_name"),
+            new Entry(22, AREA_NAME_DISPLAY, Material.COMPASS, "setting_area_name"),
+            new Entry(23, DODGE_CHARGE_DISPLAY, Material.FEATHER, "setting_dodge_charge"),
+            new Entry(30, MSPT_DISPLAY, Material.CLOCK, "setting_performance"),
+            new Entry(31, PING_DISPLAY, Material.REDSTONE, "setting_ping"));
+    private static final Tag<PlayerSettingMenu> PAGE = Tag.Transient("astralrecord.settings_page");
+    private final Player player;
+    private final Session session;
+    private final PlayerSettingActions settings;
+    private final PlayerMenus navigation;
+    private final boolean hud;
+    private final boolean backToMenu;
+    private static final Tag<Runnable> REFRESH = Tag.Transient("astralrecord.settings_refresh");
+    private final ActionMenu menu;
+    private final Map<PlayerSettingKey, String> draft = new EnumMap<>(PlayerSettingKey.class);
+
+    PlayerSettingMenu(Player player, Session session, PlayerSettingActions settings, PlayerMenus navigation, boolean hud, boolean backToMenu) {
+        this.player = player;
+        this.session = session;
+        this.settings = settings;
+        this.navigation = navigation;
+        this.hud = hud;
+        this.backToMenu = backToMenu;
+        menu = new ActionMenu(InventoryType.CHEST_6_ROW,
+                hud ? msg("P_6810") : msg("setting_title").color(NamedTextColor.AQUA));
+    }
+
+    private Component msg(String key, Component... args) {
+        return settings.messages.component(session.language, key, args).decoration(TextDecoration.ITALIC, false);
+    }
+
+    void open() {
+        finish(player);
+        draw();
+        menu.setTag(PAGE, this);
+        BedrockInventoryBridge.onReplace(menu, this::save);
+        menu.setTag(REFRESH, () -> {
+            draw();
+            BedrockInventoryBridge.refresh(player, menu);
+        });
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    static void refresh(Player player) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(REFRESH))
+            page.getTag(REFRESH).run();
+    }
+
+    static void finish(Player player) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
+            page.getTag(PAGE).save();
+    }
+
+    static void collect(Player player) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
+            page.getTag(PAGE).commit(false);
+    }
+
+    static void closed(net.minestom.server.event.inventory.InventoryCloseEvent event) {
+        if (BedrockInventoryBridge.page(event.getInventory()) instanceof ActionMenu page && page.hasTag(PAGE))
+            page.getTag(PAGE).save();
+    }
+
+    private void save() {
+        commit(true);
+    }
+
+    private void commit(boolean notify) {
+        synchronized (session) {
+            if (draft.isEmpty() || session.settings == null) return;
+            var changes = new EnumMap<>(draft);
+            session.settings.edit(changes);
+            draft.clear();
+            if (notify && !session.transferring && player.isOnline() && settings.sessions.isCurrent(player, session))
+                settings.publish(player, session, changes, true);
+        }
+    }
+
+    private void button(int slot, ItemStack item, Runnable click) {
+        menu.button(slot, item, () -> {
+            synchronized (session) {
+                if (!session.transferring && !session.reloading
+                        && BedrockInventoryBridge.page(player.getOpenInventory()) == menu) click.run();
+            }
+        });
+    }
+
+    private void draw() {
+        heading(10, Material.ORANGE_BANNER, NamedTextColor.GOLD, hud ? "P_6820" : "P_6816");
+        heading(19, Material.CYAN_BANNER, NamedTextColor.AQUA, hud ? "P_6821" : "P_6817");
+        heading(28, Material.YELLOW_BANNER, NamedTextColor.YELLOW, hud ? "P_6822" : "P_6818");
+        for (var entry : hud ? HUD : GENERAL) {
+            if (entry.key == ACTION_RING_HOLD_SELECT && BedrockInventoryBridge.isBedrock(player)) continue;
+            button(entry);
+        }
+        menu.setItemStack(47, icon(Material.WRITABLE_BOOK, "setting_save_guide", msg("P_6819"),
+                List.of(msg("P_5328"), msg("P_6830"))));
+        boolean back = hud || backToMenu;
+        button(49, InventoryMenusPaperArt.navigation(back ? "back" : "close",
+                ItemStack.of(hud ? Material.COMPARATOR : back ? Material.PLAYER_HEAD : Material.BARRIER)
+                        .withCustomName(msg(hud ? "setting_back_general" : back ? "setting_back_menu" : "setting_close"))
+                        .withLore(msg(back ? "setting_back_hint" : "setting_close_hint"))), () -> {
+            sound("gui.select", "ui.button.click", .6f, 1.4f);
+            save();
+            if (hud) navigation.showSettings(player, false, backToMenu);
+            else if (backToMenu) navigation.navigateMenu(player, "main");
+            else player.closeInventory();
+        });
+        if (!hud) {
+            button(51, icon(Material.COMPARATOR, "setting_screen_hud", msg("P_6810"),
+                    List.of(msg("P_6811"), msg("P_6814"))), () -> {
+                sound("gui.select", "ui.button.click", .6f, 1.4f);
+                save();
+                navigation.showSettings(player, true, backToMenu);
+            });
+            button(33, ItemStack.of(Material.WRITABLE_BOOK).withCustomName(msg("language_title"))
+                    .withLore(msg("option_" + session.language), msg("P_6825")), () ->
+                    navigation.changeLanguage(player, session.language.equals("ja") ? "en" : "ja", () -> {
+                        if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu) refresh(player);
+                    }));
+        }
+    }
+
+    private void heading(int slot, Material material, NamedTextColor color, String title) {
+        menu.setItemStack(slot, ItemStack.of(material).withCustomName(msg(title).color(color)).withLore(msg("P_6829")));
+    }
+
+    private void button(Entry entry) {
+        var key = entry.key;
+        Component name = settings.name(player, key).decoration(TextDecoration.ITALIC, false);
+        if (!PlayerSettingActions.available(player, key)) {
+            menu.setItemStack(entry.slot, icon(entry.material, entry.role, name.color(NamedTextColor.RED),
+                    List.of(msg("P_6812", name))));
+            return;
+        }
+        if (session.settings == null || session.character == null) {
+            menu.setItemStack(entry.slot, icon(entry.material, entry.role, name.color(NamedTextColor.GRAY),
+                    List.of(msg("setting_loading"))));
+            return;
+        }
+        String saved = session.settings.value(key);
+        String chosen = draft.getOrDefault(key, saved);
+        var lore = new ArrayList<Component>();
+        boolean changed = !chosen.equals(saved);
+        var color = NamedTextColor.AQUA;
+        if (key.choices().size() == 2) color = chosen.equals("ON") ? NamedTextColor.GREEN : NamedTextColor.RED;
+        lore.add(changed ? msg("P_5329", Component.text(key.label(saved)), Component.text(key.label(chosen)))
+                : msg("P_5396", Component.text(key.label(saved))).color(color));
+        lore.add(msg(key == DAMAGE_NUMBER_SIZE ? "P_5397" : key == PARTICLE_DENSITY ? "P_6826" : "P_6825"));
+        for (String note : entry.notes) lore.add(msg(note));
+        ItemStack item = icon(entry.material, entry.role, name.color(NamedTextColor.WHITE), lore);
+        button(entry.slot, changed ? item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) : item, () -> {
+            sound("gui.toggle", "block.lever.click", .55f, 1.15f);
+            String next = key.next(chosen);
+            if (session.settings.value(key).equals(next)) draft.remove(key);
+            else draft.put(key, next);
+            button(entry);
+            BedrockInventoryBridge.refresh(player, menu);
+        });
+    }
+
+    private void sound(String cue, String fallback, float volume, float pitch) {
+        boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
+        var key = pack ? Key.key("astralrecord", cue) : Key.key("minecraft", fallback);
+        player.playSound(Sound.sound(key, Sound.Source.MASTER, volume, pack ? 1f : pitch));
+    }
+
+    private static ItemStack icon(Material material, String role, Component name, List<Component> lore) {
+        return InventoryMenusPaperArt.icon(role, ItemStack.of(material).withCustomName(name).withLore(lore));
+    }
+}

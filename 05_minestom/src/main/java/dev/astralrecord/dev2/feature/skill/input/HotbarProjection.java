@@ -1,11 +1,9 @@
 package dev.astralrecord.dev2.feature.skill.input;
 
 import java.util.ArrayList;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
+import net.minestom.server.tag.Tag;
 import net.minestom.server.entity.Player;
-import net.minestom.server.event.player.PlayerPacketOutEvent;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.network.packet.server.ServerPacket;
 import net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket;
@@ -14,50 +12,31 @@ import net.minestom.server.network.packet.server.play.WindowItemsPacket;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 
 /** 所持品を更新せず、本人へ送るホットバーの一部または全体を差し替える。 */
-final class HotbarProjection {
+public final class HotbarProjection {
     private static final int HOTBAR_SIZE = 9;
-    private final Map<Player, View> views = new ConcurrentHashMap<>();
-
-    private static final class View {
-        ItemStack[] items = new ItemStack[HOTBAR_SIZE];
-    }
+    private static final Tag<ItemStack[]> ITEMS = Tag.Transient("astralrecord.projected_hotbar");
 
     void show(Player player, ItemStack[] items) {
-        View view = views.computeIfAbsent(player, ignored -> new View());
-        synchronized (view) {
-            ItemStack[] previous = view.items;
-            view.items = items.clone();
-            for (int slot = 0; slot < HOTBAR_SIZE; slot++) {
-                ItemStack projected = items[slot];
-                if (Objects.equals(previous[slot], projected)) continue;
-                int wireSlot = PlayerInventoryUtils.convertMinestomSlotToPlayerInventorySlot(slot);
-                ItemStack item = projected == null ? player.getInventory().getItemStack(slot) : projected;
-                player.sendPacket(new SetPlayerInventorySlotPacket(wireSlot, item));
-            }
+        ItemStack[] previous = player.getTag(ITEMS);
+        player.setTag(ITEMS, items.clone());
+        for (int slot = 0; slot < HOTBAR_SIZE; slot++) {
+            ItemStack projected = items[slot];
+            if (Objects.equals(previous == null ? null : previous[slot], projected)) continue;
+            int wireSlot = PlayerInventoryUtils.convertMinestomSlotToPlayerInventorySlot(slot);
+            ItemStack item = projected == null ? player.getInventory().getItemStack(slot) : projected;
+            player.sendPacket(new SetPlayerInventorySlotPacket(wireSlot, item));
         }
     }
 
     void clear(Player player, boolean restore) {
-        View view = views.get(player);
-        if (view == null) return;
-        synchronized (view) {
-            if (views.remove(player, view) && restore) player.getInventory().update(player);
-        }
+        if (!player.hasTag(ITEMS)) return;
+        player.removeTag(ITEMS);
+        if (restore) player.getInventory().update(player);
     }
 
-    void outgoing(PlayerPacketOutEvent event) {
-        if (event.isCancelled()) return;
-        Player player = event.getPlayer();
-        View view = views.get(player);
-        if (view == null) return;
-        synchronized (view) {
-            if (views.get(player) != view) return;
-            ServerPacket actual = event.getPacket();
-            ServerPacket replacement = rewrite(actual, view.items);
-            if (replacement == actual) return;
-            event.setCancelled(true);
-            player.sendPacket(replacement);
-        }
+    public static ServerPacket project(Player player, ServerPacket packet) {
+        var items = player.getTag(ITEMS);
+        return items == null ? packet : rewrite(packet, items);
     }
 
     static ServerPacket rewrite(ServerPacket packet, ItemStack[] items) {

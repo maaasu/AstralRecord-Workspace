@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.status;
 
+import dev.astralrecord.dev2.feature.combat.CombatLog;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
@@ -139,8 +140,8 @@ public final class CharacterCombat {
 
     private record Equipped(UUID id, String slot, JsonObject definition, Map<String, Range> bonus) {}
 
-    public record DamageRoll(double damage, boolean critical) {
-        private static final DamageRoll NONE = new DamageRoll(0d, false);
+    public record DamageRoll(double damage, boolean critical, CombatLog log, boolean missed) {
+        private static final DamageRoll NONE = new DamageRoll(0d, false, CombatLog.UNKNOWN, false);
     }
 
     public static final class Weapon {
@@ -189,8 +190,10 @@ public final class CharacterCombat {
                                      Set<String> elements, Map<String, Double> resistances, Map<String, Double> modifiers,
                                      DoubleSupplier random) {
             if (!(ratio > 0d) || !(powerMultiplier > 0d)) return DamageRoll.NONE;
-            double accuracy = target.hitChance(roll("ACCURACY", random, modifiers));
-            if (accuracy < 100d && random.getAsDouble() * 100d >= accuracy) return DamageRoll.NONE;
+            double accuracy = roll("ACCURACY", random, modifiers);
+            double chance = target.hitChance(accuracy);
+            if (chance < 100d && random.getAsDouble() * 100d >= chance)
+                return new DamageRoll(0, false, CombatLog.attack(attack.kind(), elements, 0, 0, 0, accuracy, target.evasion()), true);
             String kind = attack.kind().name();
             String primary = switch (attack.kind()) {
                 case MELEE -> "STRENGTH";
@@ -207,12 +210,16 @@ public final class CharacterCombat {
                 double criticalDamage = roll("CRITICAL_DAMAGE", random, modifiers);
                 damage *= criticalDamage > 0d ? criticalDamage / 100d : 1.5d;
             }
-            damage *= target.damageMultiplier(attackPower, attack.kind(), roll("DEFENSE_PENETRATION_RATE", random, modifiers),
-                    roll(kind + "_DEFENSE_PENETRATION_RATE", random, modifiers));
+            double penetration = roll("DEFENSE_PENETRATION_RATE", random, modifiers);
+            double typedPenetration = roll(kind + "_DEFENSE_PENETRATION_RATE", random, modifiers);
+            damage *= target.damageMultiplier(attackPower, attack.kind(), penetration, typedPenetration);
+            var resistance = new java.util.ArrayList<CombatLog.Resistance>();
             double affinity = 0d;
             for (String element : elements) {
                 double cap = resistances.getOrDefault(element + "_RESISTANCE_CAP", "NONE".equals(element) ? 50d : 75d);
-                double resist = Math.min(cap, resistances.getOrDefault(element + "_RESISTANCE", 0d));
+                double raw = resistances.getOrDefault(element + "_RESISTANCE", 0d);
+                double resist = Math.min(cap, raw);
+                resistance.add(new CombatLog.Resistance(element, raw, resist));
                 double increase = roll(element + "_DAMAGE_INCREASE", random, modifiers);
                 affinity += factor(increase) * Math.max(0d, 1d - resist / 100d);
             }
@@ -220,7 +227,9 @@ public final class CharacterCombat {
             double total = damage * affinity
                     * Math.max(0d, roll("FINAL_DAMAGE_MULTIPLIER", random, modifiers)) / 100d
                     + Math.max(0d, roll("FIXED_HEALTH_DAMAGE", random, modifiers));
-            return Double.isFinite(total) && total > 0d ? new DamageRoll(total, critical) : DamageRoll.NONE;
+            return Double.isFinite(total) && total > 0d ? new DamageRoll(total, critical,
+                    CombatLog.attack(attack.kind(), elements, attackPower, target.effective(attack.kind(), 0, 0),
+                            target.effective(attack.kind(), penetration, typedPenetration), accuracy, target.evasion(), resistance, false), false) : DamageRoll.NONE;
         }
 
         private double roll(String stat, DoubleSupplier random, Map<String, Double> modifiers) {

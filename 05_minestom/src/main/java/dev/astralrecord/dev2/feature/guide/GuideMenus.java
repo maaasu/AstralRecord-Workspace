@@ -1,5 +1,9 @@
 package dev.astralrecord.dev2.feature.guide;
 
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_DISPLAY;
+
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+
 import dev.astralrecord.dev2.feature.guide.GuideService.Action;
 import dev.astralrecord.dev2.feature.guide.GuideService.Chapter;
 import dev.astralrecord.dev2.feature.guide.GuideService.ChapterView;
@@ -210,14 +214,15 @@ public final class GuideMenus {
                 else showChapter(player, state, state.openChapter);
             }
             boolean loggedIn = signals.stream().anyMatch(signal -> signal.type().equals("PLAYER_LOGGED_IN"));
-            if (!loggedIn) {
+            boolean guideVisible = PlayerSettings.enabled(player, GUIDE_DISPLAY);
+            if (guideVisible && !loggedIn) {
                 for (Step step : updated.newlyCompleted()) {
                     player.sendMessage(label(state.language, "guide_step_notice", masterText(step.text()))
                             .clickEvent(ClickEvent.runCommand("/guide")));
                 }
             }
             Step next = firstIncomplete(state.view);
-            if (next != null && (loggedIn || !updated.newlyCompleted().isEmpty() && !next.equals(firstIncomplete(previous)))) {
+            if (guideVisible && next != null && (loggedIn || !updated.newlyCompleted().isEmpty() && !next.equals(firstIncomplete(previous)))) {
                 player.sendMessage(label(state.language, "guide_next_step", masterText(next.text()))
                         .clickEvent(ClickEvent.runCommand("/guide")));
             }
