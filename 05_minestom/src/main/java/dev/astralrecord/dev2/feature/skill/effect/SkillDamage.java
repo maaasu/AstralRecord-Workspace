@@ -27,9 +27,9 @@ final class SkillDamage {
 
     enum Element { NONE, FIRE, ICE, LIGHTNING, LIGHT, DARK, WIND, EARTH, WATER }
 
-    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded) {
-        static final Hit MISSED = new Hit(false, false, false, true);
-        static final Hit BLOCKED = new Hit(false, false, false, false);
+    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded, float applied) {
+        static final Hit MISSED = new Hit(false, false, false, true, 0f);
+        static final Hit BLOCKED = new Hit(false, false, false, false, 0f);
     }
 
     record Calculation(double amount, boolean critical, boolean evaded) {
@@ -46,10 +46,15 @@ final class SkillDamage {
 
     static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
                    Attack attack, Map<Element, Double> ratios) {
-        if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
         Map<String, Double> defense = target.getTag(SkillEffects.TARGET_STATS);
+        return hit(targeting, player, target, stats, attack, ratios, defense == null ? Map.of() : defense);
+    }
+
+    static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Map<Element, Double> ratios, Map<String, Double> defense) {
+        if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
         DefenseReduction reduction = target.getTag(SHIELD_IMPACT_DEFENSE);
-        var calculated = calculate(stats, defense == null ? Map.of() : defense, attack, ratios,
+        var calculated = calculate(stats, SkillBuffs.values(target, defense), attack, ratios,
                 reduction == null ? 1 : reduction.multiplier, () -> ThreadLocalRandom.current().nextDouble(100));
         if (calculated.evaded) return Hit.MISSED;
         double damage = calculated.amount * SkillConditions.damageMultiplier(player);
@@ -58,7 +63,8 @@ final class SkillDamage {
         if (!target.damage(Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE)))) {
             return Hit.MISSED;
         }
-        return target.getHealth() < healthBefore ? new Hit(true, calculated.critical, target.isDead(), false) : Hit.BLOCKED;
+        float applied = healthBefore - Math.max(0f, target.getHealth());
+        return applied > 0 ? new Hit(true, calculated.critical, target.isDead(), false, applied) : Hit.BLOCKED;
     }
 
     static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {

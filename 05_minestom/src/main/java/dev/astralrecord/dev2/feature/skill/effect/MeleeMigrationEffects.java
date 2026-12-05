@@ -57,7 +57,7 @@ final class MeleeMigrationEffects {
         Vec direction = line.normalize();
         boolean killed = false;
         for (var contact : cast.targeting().line(cast.instance(), from, direction, line.length(),
-                cast.positive("hitRadius", 1.4), true).limit(cast.limit("maxTargets", 6)).toList()) {
+                cast.positive("hitRadius", 1.4), true).limit(cast.positiveInt("maxTargets", 6)).toList()) {
             var target = contact.entity();
             killed |= hit(cast, target, FIRE, cast.positive("damageRatio", 4), BURNING, 50, 80).killed();
         }
@@ -73,14 +73,14 @@ final class MeleeMigrationEffects {
         Vec center = cast.feet().add(0, 0.2, 0);
         double radius = cast.positive("radius", 4);
         SkillVisuals.ring(cast.instance(), center, radius, 40, Particle.FLAME);
-        int count = cast.limit("hitCount", 3);
-        int spacing = cast.limit("intervalTicks", 6);
+        int count = cast.positiveInt("hitCount", 3);
+        int spacing = cast.positiveInt("intervalTicks", 6);
         for (int frame = 0; frame < count; frame++) {
             int pulse = frame;
             cast.later(frame * spacing, () -> {
                 SkillVisuals.ring(cast.instance(), center.add(0, 0.3 + pulse * 0.25, 0), radius, 28, Particle.FLAME);
                 cast.sound(center, "item.firecharge.use", 0.65f, 0.85f + pulse * 0.2f);
-                for (var target : cast.targeting().sphere(cast.instance(), center, radius, cast.limit("maxTargets", 6))) {
+                for (var target : cast.targeting().sphere(cast.instance(), center, radius, cast.positiveInt("maxTargets", 6))) {
                     hit(cast, target, FIRE, cast.positive("damageRatio", 1.6), BURNING, 50, 80);
                 }
             });
@@ -93,7 +93,7 @@ final class MeleeMigrationEffects {
         double radius = cast.positive("radius", 4.5);
         SkillVisuals.ring(cast.instance(), center, radius, 36, Particle.SNOWFLAKE);
         cast.sound(center, "block.glass.break", 0.9f, 0.7f);
-        for (var target : cast.targeting().sphere(cast.instance(), center, radius, cast.limit("maxTargets", 6))) {
+        for (var target : cast.targeting().sphere(cast.instance(), center, radius, cast.positiveInt("maxTargets", 6))) {
             boolean shocked = cast.hasCondition(target, SHOCKED);
             var first = hit(cast, target, ICE, cast.positive("damageRatio", 3.2), CHILLED, 100, 60);
             if (shocked && first.damaged()) {
@@ -111,7 +111,7 @@ final class MeleeMigrationEffects {
         SkillVisuals.line(cast.instance(), cast.eye(), end, 0.22, Particle.ELECTRIC_SPARK);
         cast.sound(end, "entity.lightning_bolt.impact", 0.55f, 1.6f);
         for (var contact : cast.targeting().line(cast.instance(), cast.eye(), cast.forward(), cast.eye().distance(end),
-                cast.positive("hitRadius", 1), block != null).limit(cast.limit("maxTargets", 5)).toList()) {
+                cast.positive("hitRadius", 1), block != null).limit(cast.positiveInt("maxTargets", 5)).toList()) {
             hit(cast, contact.entity(), LIGHTNING, cast.positive("damageRatio", 4), SHOCKED, 70, 100);
         }
         return SkillEffects.Execution.ACCEPTED;
@@ -134,7 +134,7 @@ final class MeleeMigrationEffects {
     }
 
     private static SkillEffects.Execution overdrive(SkillEffects.Cast cast) {
-        int duration = cast.limit("durationTicks", 80);
+        int duration = cast.positiveInt("durationTicks", 80);
         boolean applied = cast.buff(cast.player(), "swordmaster_overdrive", duration, List.of(
                 new SkillBuffs.Modifier("FINAL_DAMAGE_MULTIPLIER", SkillBuffs.Operation.FINAL_SCALAR,
                         cast.positive("outgoingMultiplier", 1.2) - 1),
@@ -212,20 +212,20 @@ final class MeleeMigrationEffects {
 
     private static List<LivingEntity> cone(SkillEffects.Cast cast, double range, double angle, int limit) {
         return cast.targeting().cone(cast.instance(), cast.feet(), cast.eye(), cast.forward(),
-                cast.positive("range", range), cast.positive("angle", angle), cast.limit("maxTargets", limit));
+                cast.positive("range", range), cast.positive("angle", angle), cast.positiveInt("maxTargets", limit));
     }
 
     private static SkillDamage.Hit hit(SkillEffects.Cast cast, LivingEntity target, SkillDamage.Element element,
                                        double ratio, SkillConditions.Type condition, double chance, long duration) {
         var hit = cast.strike(target, MELEE, element, ratio);
         if (hit.damaged()) cast.condition(target, condition, cast.positive("conditionChance", chance),
-                cast.limit("conditionTicks", (int) duration), 1d, MELEE);
+                cast.positiveInt("conditionTicks", (int) duration), 1d, MELEE);
         return hit;
     }
 
     private static void slash(SkillEffects.Cast cast, Vec center, Vec direction, double radius, Particle particle, boolean rising) {
-        Vec horizontal = direction.withY(0).normalize();
-        if (horizontal.lengthSquared() < 1.0e-8) horizontal = new Vec(0, 0, 1);
+        Vec horizontal = direction.withY(0);
+        horizontal = horizontal.lengthSquared() < 1.0e-8 ? new Vec(0, 0, 1) : horizontal.normalize();
         for (int i = 0; i <= 24; i++) {
             double step = i / 24d;
             Vec arm = horizontal.rotateAroundY(Math.toRadians(-45 + 90 * step)).mul(radius);

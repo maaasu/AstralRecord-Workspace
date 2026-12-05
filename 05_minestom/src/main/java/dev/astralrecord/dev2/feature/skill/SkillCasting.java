@@ -44,12 +44,15 @@ public final class SkillCasting {
     private double maxEnergy;
     private double maxShield;
     private double shield;
+    private double temporaryShield;
+    private long temporaryShieldUntil;
     private int shieldRechargeTicks = 100;
     private long shieldRechargeAt;
     private double maxGuard;
     private long guardGainedAt;
     private long guardDecayedAt;
     private double guardDecay;
+    private Map<Resource, Double> reserved = Map.of();
     private long sneakedAt = -1;
     private boolean meditationCompleted;
     private long meditationSpeedUntil;
@@ -106,7 +109,13 @@ public final class SkillCasting {
         if (!attempt.valid().getAsBoolean()) return Result.FAILED;
         Result sufficient = resources(attempt.costs());
         if (sufficient != Result.ACCEPTED) return sufficient;
-        Execution result = attempt.effect().get();
+        Execution result;
+        reserved = attempt.costs();
+        try {
+            result = attempt.effect().get();
+        } finally {
+            reserved = Map.of();
+        }
         if (!result.accepted()) return Result.FAILED;
         attempt.costs().forEach((type, cost) -> current.put(type, Math.max(0d, available(type) - cost)));
         long cooldown = result.cooldownOverrideTicks() > 0 ? result.cooldownOverrideTicks() : attempt.cooldown();
@@ -127,6 +136,7 @@ public final class SkillCasting {
         maxShield = Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d));
         shieldRechargeTicks = (int) duration(100, stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d));
         shield = Math.min(maxShield, shield);
+        if (tick >= temporaryShieldUntil) temporaryShield = 0d;
         if (tick >= shieldRechargeAt && !SkillConditions.healingBlocked(player)) shield = maxShield;
         decayGuard();
 
@@ -175,7 +185,33 @@ public final class SkillCasting {
         return shield - before;
     }
 
+    public synchronized double currentShield() { return shield + temporaryShield; }
+
+    public synchronized boolean consumeShield(double amount) {
+        if (!Double.isFinite(amount) || amount < 0d || currentShield() + 1.0e-6 < amount) return false;
+        double used = Math.min(temporaryShield, amount);
+        temporaryShield -= used;
+        shield = Math.max(0d, shield - (amount - used));
+        return true;
+    }
+
+    public synchronized void grantTemporaryShield(double amount, long duration) {
+        if (amount > 0d && Double.isFinite(amount) && duration > 0) {
+            temporaryShield = amount;
+            temporaryShieldUntil = tick + Math.min(duration, Long.MAX_VALUE - tick);
+        }
+    }
+
     public synchronized void clearCooldown(String cooldownId) { cooldowns.remove(cooldownId); }
+
+    public synchronized boolean consume(Map<Resource, Double> costs) {
+        for (var item : costs.entrySet()) {
+            double remaining = available(item.getKey()) - reserved.getOrDefault(item.getKey(), 0d);
+            if (!Double.isFinite(item.getValue()) || item.getValue() < 0d || remaining + 1e-6 < item.getValue()) return false;
+        }
+        costs.forEach((type, amount) -> current.put(type, Math.max(0d, available(type) - amount)));
+        return true;
+    }
 
     /** 最大ガードは有効なガードコンバートの最高レベルから更新する。 */
     public synchronized void guardLevel(int level) {
@@ -185,10 +221,10 @@ public final class SkillCasting {
     }
 
     public synchronized double shieldDamage(double incoming) {
-        if (incoming <= 0 || maxShield <= 0) return incoming;
-        double absorbed = Math.min(shield, incoming);
-        shield -= absorbed;
-        shieldRechargeAt = tick + shieldRechargeTicks;
+        if (incoming <= 0 || (maxShield <= 0 && temporaryShield <= 0)) return incoming;
+        double absorbed = Math.min(currentShield(), incoming);
+        consumeShield(absorbed);
+        if (maxShield > 0) shieldRechargeAt = tick + shieldRechargeTicks;
         return incoming - absorbed;
     }
 
@@ -294,7 +330,7 @@ public final class SkillCasting {
         return (long) Math.ceil(ticks * (1d - Math.clamp(reduction, 0d, 50d) / 100d));
     }
 
-    static Map<Resource, Double> costs(Resolved definition, Map<String, Double> stats) {
+    public static Map<Resource, Double> costs(Resolved definition, Map<String, Double> stats) {
         var result = new EnumMap<Resource, Double>(Resource.class);
         definition.costs().forEach((type, cost) -> {
             String reduction = type == ENERGY ? "ENERGY_COST_REDUCTION" : "MANA_COST_REDUCTION";

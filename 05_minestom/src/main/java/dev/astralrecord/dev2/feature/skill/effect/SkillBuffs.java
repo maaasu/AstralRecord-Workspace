@@ -102,6 +102,14 @@ public final class SkillBuffs {
         return count;
     }
 
+    public static boolean remove(LivingEntity target, String id) {
+        var state = target.getTag(STATE);
+        var buff = state == null ? null : state.remove(id);
+        if (buff == null) return false;
+        removeSpeed(target, buff);
+        return true;
+    }
+
     public static void clear(LivingEntity target) {
         var state = target.getTag(STATE);
         if (state == null) return;

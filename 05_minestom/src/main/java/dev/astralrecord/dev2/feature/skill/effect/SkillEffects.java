@@ -60,13 +60,24 @@ public final class SkillEffects {
 
         default double manaRatio(Player player) { return 0d; }
         default double recover(Player player, Resource resource, double amount) { return 0d; }
+        default boolean consume(Player player, Map<Resource, Double> costs) { return false; }
         default double recoverShield(Player player, double amount) { return 0d; }
+        default double currentShield(Player player) { return 0d; }
+        default boolean consumeShield(Player player, double amount) { return false; }
+        default void grantTemporaryShield(Player player, double amount, long ticks) {}
+        default boolean sameParty(Player player, Player other) { return player == other; }
+        default void taunt(Player player, LivingEntity target, long ticks) {}
         default void clearCooldown(Player player, String skillId) {}
         default int clearNegativeBuffs(Player player) { return 0; }
         default void conditionApplied(Player source, LivingEntity target, SkillConditions.Type condition) {}
         default Resolved passive(Player player, String skillId) { return null; }
         default DeathAnchor deathAnchor(Player player) { return null; }
         default boolean revive(Player player, DeathAnchor anchor) { return false; }
+        default Map<String, Double> targetStats(LivingEntity target) {
+            var stats = target.getTag(TARGET_STATS);
+            return stats == null ? Map.of() : stats;
+        }
+        default void hit(Player source, LivingEntity target, float applied, boolean critical, boolean defeated) {}
     }
 
     public record DeathAnchor(Instance instance, Vec position, UUID deathId) {}
@@ -418,12 +429,14 @@ public final class SkillEffects {
         }
 
         SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
-            return present() ? SkillDamage.hit(targeting, player, target, stats, attack, element, ratio)
-                    : SkillDamage.Hit.MISSED;
+            return strike(target, attack, Map.of(element, ratio));
         }
 
         SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios) {
-            return present() ? SkillDamage.hit(targeting, player, target, stats, attack, ratios) : SkillDamage.Hit.MISSED;
+            if (!present()) return SkillDamage.Hit.MISSED;
+            var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios, resources.targetStats(target));
+            if (hit.damaged()) resources.hit(player, target, hit.applied(), hit.critical(), hit.killed());
+            return hit;
         }
 
         boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration, double strength) {
@@ -433,9 +446,8 @@ public final class SkillEffects {
         boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
                           double strength, SkillDamage.Attack attack) {
             if (!present() || !targeting.canHit(instance, target)) return false;
-            var resistance = target.getTag(TARGET_STATS);
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
-                    resistance == null ? Map.of() : resistance, this::present);
+                    resources.targetStats(target), this::present);
             if (applied) resources.conditionApplied(player, target, type);
             return applied;
         }

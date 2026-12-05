@@ -5,9 +5,12 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
+import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
+import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
@@ -32,12 +35,17 @@ import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerRespawnEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.item.ItemStack;
@@ -48,6 +56,7 @@ import net.minestom.server.timer.TaskSchedule;
 final class SkillActions {
     private static final String MEDITATION = "adventurer_meditation";
     private static final String NORMAL = SkillLoadout.NORMAL_ATTACK;
+    private static final String GUARD = "paladin_guard_convert";
     private final AstralApi api;
     private final MasterData masters;
     private final PlayerSessions sessions;
@@ -57,6 +66,7 @@ final class SkillActions {
     private final ActionRing ring;
     private final SkillDisks disks;
     private final boolean javaRingArt;
+    private AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {};
 
     private static final class Runtime {
         final Session connection;
@@ -67,6 +77,8 @@ final class SkillActions {
         volatile SkillLoadout loadout;
         volatile Settings settings = Settings.DEFAULT;
         volatile Set<String> treeSkills = Set.of();
+        SkillEffects.DeathAnchor death;
+        SkillEffects.DeathAnchor resurrection;
         private Build build;
         private MasterData.Snapshot definitionMasters;
         private SkillLoadout definitionLoadout;
@@ -93,13 +105,13 @@ final class SkillActions {
             }
             return prepared.computeIfAbsent(skill.learnedId().toString(), id -> {
                 var definition = definition(masters, skill.id());
-                return definition == null ? null : new PreparedSkill(definition, definition.resolve(skill, masters::item));
+                return definition == null ? null : new PreparedSkill(definition, definition.resolve(skill, masters::item), skill.level());
             });
         }
     }
 
     private record Build(CharacterState character, int slot, MasterData.Snapshot masters, CharacterSkillStats stats) {}
-    private record PreparedSkill(SkillDefinition definition, SkillDefinition.Resolved resolved) {}
+    private record PreparedSkill(SkillDefinition definition, SkillDefinition.Resolved resolved, int level) {}
     private record OpenPage(AbstractInventory window, AbstractInventory content) {
         OpenPage(Player player) { this(player.getOpenInventory(), BedrockInventoryBridge.page(player.getOpenInventory())); }
         boolean stillOpen(Player player) {
@@ -117,26 +129,150 @@ final class SkillActions {
         this.sessions = sessions;
         this.javaRingArt = javaRingArt;
         this.attacks = attacks;
-        effects = new SkillEffects(this::supportStats, target -> AttackActions.combatTarget(target, npc));
+        effects = new SkillEffects(this::supportStats, target -> AttackActions.combatTarget(target, npc), new Resources());
         disks = new SkillDisks(api, masters, sessions, inventory, this);
         ring = new ActionRing(this::ringContext, this::cast);
         attacks.skills(disks::isHeld, this::leftClick, this::interruptMeditation);
     }
 
+    void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
+
     void register() {
         var events = MinecraftServer.getGlobalEventHandler();
         ring.register(events);
         disks.register(events);
-        events.addListener(EntityDamageEvent.class, event -> {
-            if (event.isCancelled() || !(event.getEntity() instanceof Player player)) return;
-            interruptMeditation(player);
+        events.addListener(EntityDamageEvent.class, this::receiveDamage);
+        events.addListener(PlayerMoveEvent.class, event -> {
+            var player = event.getPlayer();
+            if (SkillConditions.movementBlocked(player)
+                    && event.getNewPosition().distanceSquared(player.getPosition()) > 1.0e-8) event.setCancelled(true);
         });
-        events.addListener(PlayerDeathEvent.class, event -> interrupt(event.getPlayer()));
+        events.addListener(PlayerDeathEvent.class, event -> {
+            var player = event.getPlayer();
+            var state = players.get(player);
+            if (state != null && player.getInstance() != null) synchronized (state) {
+                state.death = new SkillEffects.DeathAnchor(player.getInstance(), player.getPosition().asVec(), UUID.randomUUID());
+                state.resurrection = null;
+            }
+            interrupt(player);
+        });
+        events.addListener(PlayerRespawnEvent.class, event -> {
+            var state = players.get(event.getPlayer());
+            if (state == null) return;
+            synchronized (state) {
+                var anchor = state.resurrection;
+                if (anchor != null && anchor.instance() == event.getPlayer().getInstance())
+                    event.setRespawnPosition(new Pos(anchor.position()));
+                state.death = null;
+                state.resurrection = null;
+            }
+        });
         events.addListener(PlayerDisconnectEvent.class, event -> forget(event.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) interrupt(player);
         });
         MinecraftServer.getSchedulerManager().scheduleTask(this::tick, TaskSchedule.nextTick(), TaskSchedule.tick(1));
+    }
+
+    private void receiveDamage(EntityDamageEvent event) {
+        if (event.isCancelled() || !(event.getEntity() instanceof Player player)) return;
+        var state = current(player);
+        if (state == null) return;
+        state.casting.interruptMeditation(player);
+        double raw = event.getDamage().getAmount();
+        double incoming = SkillBuffs.values(player, Map.of("INCOMING_DAMAGE_MULTIPLIER", 1d))
+                .getOrDefault("INCOMING_DAMAGE_MULTIPLIER", 1d);
+        double health = state.casting.shieldDamage(raw * incoming);
+        state.casting.recordGuardDamage(raw, health, player.getAttributeValue(Attribute.MAX_HEALTH));
+        if (health <= 0) event.setCancelled(true);
+        else event.getDamage().setAmount((float) health);
+    }
+
+    private final class Resources implements SkillEffects.Resources {
+        private SkillCasting caster(Player player) {
+            var state = current(player);
+            return state != null && AttackActions.canFight(player) ? state.casting : null;
+        }
+
+        @Override public double manaRatio(Player player) {
+            var caster = caster(player);
+            return caster == null ? 0d : caster.manaRatio();
+        }
+
+        @Override public double recover(Player player, SkillDefinition.Resource resource, double amount) {
+            var caster = caster(player);
+            return caster == null ? 0d : caster.recover(resource, amount);
+        }
+
+        @Override public boolean consume(Player player, Map<SkillDefinition.Resource, Double> costs) {
+            var caster = caster(player);
+            return caster != null && caster.consume(costs);
+        }
+
+        @Override public double recoverShield(Player player, double amount) {
+            var caster = caster(player);
+            return caster == null || SkillConditions.healingBlocked(player) ? 0d : caster.recoverShield(amount);
+        }
+
+        @Override public double currentShield(Player player) {
+            var caster = caster(player);
+            return caster == null ? 0d : caster.currentShield();
+        }
+
+        @Override public boolean consumeShield(Player player, double amount) {
+            var caster = caster(player);
+            return caster != null && caster.consumeShield(amount);
+        }
+
+        @Override public void grantTemporaryShield(Player player, double amount, long ticks) {
+            var caster = caster(player);
+            if (caster != null) caster.grantTemporaryShield(amount, ticks);
+        }
+
+        @Override public void clearCooldown(Player player, String skillId) {
+            var caster = caster(player);
+            if (caster == null) return;
+            var skill = definition(masters.snapshot(), skillId);
+            caster.clearCooldown(skill == null ? skillId : skill.cooldownId());
+        }
+
+        @Override public SkillDefinition.Resolved passive(Player player, String skillId) {
+            var state = current(player);
+            var skill = state == null ? null : SkillActions.this.passive(state, build(player, state), skillId);
+            return skill == null ? null : skill.resolved();
+        }
+
+        @Override public Map<String, Double> targetStats(LivingEntity target) {
+            var extra = SkillEffects.Resources.super.targetStats(target);
+            if (!(target instanceof CombatMob mob)) return extra;
+            var defense = mob.defense();
+            var stats = new HashMap<>(Map.of("EVASION", defense.evasion(), "DEFENSE", defense.general(),
+                    "MELEE_DEFENSE", defense.melee(), "RANGED_DEFENSE", defense.ranged(), "MAGIC_DEFENSE", defense.magic()));
+            stats.putAll(extra);
+            return stats;
+        }
+
+        @Override public void hit(Player source, LivingEntity target, float applied, boolean critical, boolean defeated) {
+            if (target instanceof CombatMob mob && !defeated) mob.retaliateAgainst(source);
+            hits.hit(source, target, applied, critical, defeated);
+        }
+
+        @Override public SkillEffects.DeathAnchor deathAnchor(Player player) {
+            var state = current(player);
+            if (state == null || !player.isDead()) return null;
+            synchronized (state) { return state.death; }
+        }
+
+        @Override public boolean revive(Player player, SkillEffects.DeathAnchor anchor) {
+            var state = current(player);
+            if (state == null || anchor == null || !player.isDead() || anchor.instance() != player.getInstance()) return false;
+            synchronized (state) {
+                if (!anchor.equals(state.death) || state.resurrection != null) return false;
+                state.resurrection = anchor;
+                player.respawn();
+            }
+            return true;
+        }
     }
 
     void reload(Player player, Session connection, CharacterState character) {
@@ -223,7 +359,7 @@ final class SkillActions {
 
     private Map<String, Double> supportStats(Player player) {
         var state = current(player);
-        return state == null || !AttackActions.canFight(player) ? null : build(player, state).stats().values();
+        return state == null || !AttackActions.canFight(player) ? null : SkillBuffs.values(player, build(player, state).stats().values());
     }
 
     private static ItemStack weapon(Player player, Build build) {
@@ -235,7 +371,7 @@ final class SkillActions {
 
     private ActionRing.Context ringContext(Player player) {
         var state = current(player);
-        if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return null;
+        if (state == null || state.connection.reloading || !AttackActions.canFight(player) || player.getOpenInventory() != null) return null;
         var loadout = state.loadout;
         if (loadout == null || !loadout.selectedPreset().unlocked()) return null;
         var build = build(player, state);
@@ -260,7 +396,7 @@ final class SkillActions {
         var skill = state.prepare(build.masters(), loadout, loadout.learned(binding));
         if (skill == null) return new ActionRing.Slot(binding, null, Component.text("未習得のスキル"), Material.BARRIER, false, 0);
         var definition = skill.definition();
-        var stats = castStats(build, skill.resolved());
+        var stats = SkillBuffs.values(player, castStats(build, skill.resolved()));
         long remaining = state.casting.remaining(definition.cooldownId());
         boolean available = denial(state, build, definition) == null
                 && state.casting.preview(definition.cooldownId(), skill.resolved(), stats) == SkillCasting.Result.ACCEPTED;
@@ -271,7 +407,7 @@ final class SkillActions {
     private boolean leftClick(Player player) {
         if (disks.attack(player)) return true;
         var state = current(player);
-        if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
+        if (state == null || state.connection.reloading || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
         var loadout = state.loadout;
         if (loadout == null) return false;
         if (!loadout.selectedPreset().unlocked()) return true;
@@ -337,12 +473,17 @@ final class SkillActions {
         String denial = denial(state, build, definition);
         if (denial != null) return deny(player, state, denial);
         var resolved = prepared.resolved();
-        var stats = castStats(build, resolved);
+        var stats = SkillBuffs.values(player, castStats(build, resolved));
+        if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
+        BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean()
+                && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot, masters.snapshot())));
         var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
-                        && player.getOpenInventory() == null && holding.getAsBoolean()
+                        && player.getOpenInventory() == null && !state.connection.reloading && weaponStillHeld.getAsBoolean()
+                        && !SkillConditions.has(player, SkillConditions.Type.FROZEN)
                         && stillPermitted(player, state, binding, weaponSlot, weapon),
                 () -> effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
-                        resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active),
+                        resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active,
+                        build.stats().weaponTag(), weaponStillHeld),
                 finished -> {
                     report(player, state, finished);
                     completion.accept(finished);
@@ -362,7 +503,7 @@ final class SkillActions {
         if (!permitted(state, build, definition.id())) return "skill_forbidden";
         if (build.character().level() < definition.requiredLevel()) return "skill_level_required";
         if (!definition.meetsStatuses(build.stats().values())) return "skill_status_required";
-        if (definition.passive() || definition.requiresGuard() || !effects.supports(definition.implementationId())) return "skill_unavailable_effect";
+        if (definition.passive() || !effects.supports(definition.implementationId())) return "skill_unavailable_effect";
         return null;
     }
 
@@ -389,31 +530,37 @@ final class SkillActions {
                 return;
             }
             Build build = build(player, state);
-            state.casting.tick(player, build.stats().values(), player.isSneaking() ? meditation(state, build) : null);
+            var guard = passive(state, build, GUARD);
+            state.casting.guardLevel(guard == null ? 0 : guard.level());
+            var meditation = player.isSneaking() ? passive(state, build, MEDITATION) : null;
+            state.casting.tick(player, SkillBuffs.values(player, build.stats().values()), meditation == null ? null : meditation.resolved());
         });
     }
 
-    private SkillDefinition.Resolved meditation(Runtime state, Build build) {
+    private PreparedSkill passive(Runtime state, Build build, String id) {
         var loadout = state.loadout;
         if (state.connection.inventory.skillPending() || loadout == null
-                || !loadout.selectedPreset().unlocked() || !permitted(state, build, MEDITATION)) return null;
-        var definition = definition(build.masters(), MEDITATION);
-        if (definition == null || build.character().level() < definition.requiredLevel()
+                || !loadout.selectedPreset().unlocked() || !permitted(state, build, id)) return null;
+        var definition = definition(build.masters(), id);
+        if (definition == null || !definition.passive() || build.character().level() < definition.requiredLevel()
                 || !definition.meetsStatuses(build.stats().values())) return null;
+        CharacterState.Skill selected = null;
         if (!definition.bindRequired()) {
-            for (var skill : loadout.skills()) if (MEDITATION.equals(skill.id()) && skill.learnedId() != null)
-                return state.prepare(build.masters(), loadout, skill).resolved();
-            return null;
+            for (var skill : loadout.skills()) if (id.equals(skill.id()) && skill.learnedId() != null
+                    && (selected == null || skill.level() > selected.level())) selected = skill;
+        } else {
+            for (int index = 0; index < loadout.passiveSlotCount(); index++) {
+                var skill = loadout.learned(loadout.selectedPreset().passive().get(index));
+                if (skill != null && id.equals(skill.id()) && (selected == null || skill.level() > selected.level())) selected = skill;
+            }
         }
-        for (int index = 0; index < loadout.passiveSlotCount(); index++) {
-            var skill = loadout.learned(loadout.selectedPreset().passive().get(index));
-            if (skill != null && MEDITATION.equals(skill.id())) return state.prepare(build.masters(), loadout, skill).resolved();
-        }
-        return null;
+        return state.prepare(build.masters(), loadout, selected);
     }
 
     void interrupt(Player player) {
         ring.close(player);
+        SkillConditions.clear(player);
+        SkillBuffs.clear(player);
         var state = players.get(player);
         if (state != null) {
             state.activity.incrementAndGet();
@@ -424,6 +571,8 @@ final class SkillActions {
     void forget(Player player) {
         if (player.isOnline()) ring.close(player);
         ring.forget(player);
+        SkillConditions.clear(player);
+        SkillBuffs.clear(player);
         disks.forget(player);
         var state = players.remove(player);
         if (state != null) state.casting.close(player);
