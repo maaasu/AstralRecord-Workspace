@@ -467,12 +467,13 @@ final class InventoryActions {
         synchronized (session) {
             requireSkillActor(player, session, account, lease);
         }
-        if (session.inventory.needsInventoryRefresh() || session.inventory.hasPendingSave()
-                && !session.inventory.skillPending() && !session.inventory.questRewardPending()) saveOne(session);
+        if (session.inventory.dirty() && !session.inventory.skillPending() && !session.inventory.questRewardPending())
+            saveOne(session);
         synchronized (session) {
             requireSkillActor(player, session, account, lease);
             var before = session.inventory.view();
-            if (before == null || !account.equals(before.accountId()) || session.inventory.blocked())
+            if (before == null || !account.equals(before.accountId()) || session.inventory.blocked()
+                    || session.inventory.dirty())
                 throw new IOException("習得操作が可能な所持品の状態を確認できません");
             return session.inventory.stageSkill(before, mutation.apply(before), operation);
         }

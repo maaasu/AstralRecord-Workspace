@@ -5,6 +5,7 @@ import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -45,18 +46,39 @@ public final class PlayerSettings {
     public synchronized UUID pendingAccount() { return inFlight == null ? null : inFlight.account(); }
 
     public synchronized Snapshot nextSnapshot(UUID account) {
+        return nextSnapshot(account, false);
+    }
+
+    public synchronized Snapshot nextSnapshot(UUID account, boolean departed) {
         if (inFlight == null && !queued.isEmpty()) {
-            inFlight = capture(account, queued);
+            inFlight = capture(account, queued, departed);
             queued.clear();
         }
         return inFlight;
     }
 
     public synchronized void rebase(PlayerSettings latest) {
-        var edits = overlay(inFlight.changes(), queued);
+        rebase(latest, false);
+    }
+
+    public synchronized void rebase(PlayerSettings latest, boolean departed) {
+        var edits = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
+        edits.putAll(inFlight.changes());
+        edits.putAll(queued);
+        if (departed) {
+            edits.keySet().removeIf(key -> {
+                var before = rows.get(key.name());
+                var remote = latest.rows.get(key.name());
+                if (before == null && remote == null || before != null && remote != null
+                        && JsonParser.parseString(before.json).equals(JsonParser.parseString(remote.json))) return false;
+                System.err.println("退出後に変更された設定のため保留編集を破棄します " + user + " " + key);
+                return true;
+            });
+        }
         rows.clear();
         rows.putAll(latest.rows);
         values = overlay(latest.values, edits);
+        queued.clear();
         queued.putAll(edits);
         inFlight = null;
     }
@@ -107,7 +129,7 @@ public final class PlayerSettings {
 
     public synchronized Departure departure(UUID account) {
         if (!pending()) return null;
-        if (account != null) nextSnapshot(account);
+        if (account != null) nextSnapshot(account, true);
         var baseline = new JsonArray();
         for (var row : rows.values()) {
             var entry = new JsonObject();
@@ -152,10 +174,11 @@ public final class PlayerSettings {
         return dirty;
     }
 
-    private Snapshot capture(UUID account, Map<PlayerSettingKey, String> dirty) {
+    private Snapshot capture(UUID account, Map<PlayerSettingKey, String> dirty, boolean departed) {
         var complete = new LinkedHashMap<>(rows);
         for (var key : PlayerSettingKey.values()) {
             Row old = rows.get(key.name());
+            if (departed && !dirty.containsKey(key)) continue;
             String json = key.encode(dirty.getOrDefault(key, value(key)));
             complete.put(key.name(), old == null ? new Row(UUID.randomUUID(), key.name(), json, 0)
                     : new Row(old.id, old.key, json, old.version));

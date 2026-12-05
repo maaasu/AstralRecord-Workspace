@@ -61,14 +61,14 @@ final class PlayerSessions {
             if (destination == null) destination = api.selectedSettingsAccount(user);
             int conflicts = 0;
             PlayerSettings.Snapshot pending;
-            while ((pending = model.nextSnapshot(destination)) != null) {
+            while ((pending = model.nextSnapshot(destination, beforeSave != null)) != null) {
                 var account = pending.account();
                 var receipt = api.findInventorySnapshot(account, pending.id());
                 if (receipt == null) {
                     destination = api.selectedSettingsAccount(user);
                     if (!destination.equals(account)) {
                         if (++conflicts > 2) throw new IOException("設定の保存中にキャラクター選択が変わりました");
-                        model.rebase(api.loadPlayerSettings(user));
+                        model.rebase(api.loadPlayerSettings(user), beforeSave != null);
                         onSettingsRebased.run();
                         continue;
                     }
@@ -93,7 +93,7 @@ final class PlayerSessions {
                         if (++conflicts > 2) throw conflict;
                         if (!conflict.selectionChanged() && !conflict.authorityLost()
                                 && api.hasCharacterRuntime(user, account, lease)) {
-                            model.rebase(api.loadPlayerSettings(user));
+                            model.rebase(api.loadPlayerSettings(user), beforeSave != null);
                             onSettingsRebased.run();
                         }
                         continue;

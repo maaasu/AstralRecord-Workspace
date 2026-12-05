@@ -35,7 +35,8 @@ public final class DepartureJournalTest {
         var root = temporary.getRoot().toPath();
         var journal = new DepartureJournal(root);
         long createdAt = System.currentTimeMillis();
-        journal.write(new DepartureJournal.Entry(user, recordId, createdAt, character, null, null, null, null,
+        journal.write(new DepartureJournal.Entry(user, recordId, createdAt, DepartureJournal.Character.from(character),
+                null, null, null, null,
                 controls.departure(latest)));
         var recovered = new ArrayList<DepartureJournal.Entry>();
         new DepartureJournal(root).restore(recovered::add);

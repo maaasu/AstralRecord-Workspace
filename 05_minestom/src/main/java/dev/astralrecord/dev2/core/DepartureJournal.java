@@ -7,6 +7,7 @@ import com.google.gson.Strictness;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -20,11 +21,25 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** 退出した接続の未確定分を、同一の操作IDで再開できる形で残す。 */
 final class DepartureJournal {
-    record Entry(UUID user, UUID id, long createdAt, CharacterState character, UUID leaseAccount, UUID leaseId,
+    record Character(UUID playerId, UUID accountId, int mode) {
+        static Character from(CharacterState state) {
+            return state == null ? null : new Character(state.playerId(), state.accountId(), state.mode());
+        }
+
+        CharacterState restore() {
+            return new CharacterState(playerId, accountId, "", 0, mode, 1, 0, "", "", 1, 0,
+                    0, 0, 0, 0, false, Map.of(), List.of(), Map.of(), List.of(), List.of(),
+                    new CharacterHealth(0, Map.of()));
+        }
+    }
+
+    record Entry(UUID user, UUID id, long createdAt, Character character, UUID leaseAccount, UUID leaseId,
                  InventoryMemory.DepartureBatch inventory, PlayerSettings.Departure settings,
                  PlayerControls.Departure controls) {}
 

@@ -57,9 +57,13 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private volatile int characterMode;
     private volatile boolean snapshotsUnavailable;
     private boolean failSettingsPost;
+    private boolean loseControlsAuthority;
+    private java.util.function.Consumer<JsonObject> nextPost;
     private UUID otherLease;
 
     public void failNextSettingsPost() { failSettingsPost = true; }
+    public void loseAuthorityOnNextControlsPost() { loseControlsAuthority = true; }
+    public void onNextPost(java.util.function.Consumer<JsonObject> observer) { nextPost = observer; }
     private volatile boolean settingsUnavailable;
 
     public void settingsUnavailable(boolean unavailable) { settingsUnavailable = unavailable; }
@@ -314,6 +318,11 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     public AstralApi.Reply send(HttpRequest request) throws IOException, InterruptedException {
         assertEquals("fixture", request.headers().firstValue("X-Api-Key").orElseThrow());
         String path = request.uri().getPath();
+        if (path.equals(SNAPSHOTS) && request.method().equals("POST") && nextPost != null) {
+            var observer = nextPost;
+            nextPost = null;
+            observer.accept(CharacterRuntimeFixtureTest.body(request));
+        }
         if (path.endsWith("/session-close") && loseNextLeaseClose) {
             loseNextLeaseClose = false;
             throw new IOException("保存リース終了要求の通信断を模擬");
@@ -423,7 +432,9 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         var keys = new HashSet<>(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority"));
         var controls = request.getAsJsonObject("accountControls");
         if (request.has("playerSettings")) keys.add("playerSettings");
-        else if (request.has("inventories") || (!request.has("equipment") && controls == null)) keys.add("inventories");
+        if (request.has("learnedSkills")) keys.add("learnedSkills");
+        if (request.has("inventories") || (!request.has("playerSettings") && !request.has("learnedSkills")
+                && !request.has("equipment") && controls == null)) keys.add("inventories");
         if (controls != null) keys.add("accountControls");
         if (request.has("equipment")) keys.add("equipment");
         if (request.has("deletedEquipmentInstanceIds")) keys.add("deletedEquipmentInstanceIds");
@@ -454,7 +465,13 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                     controls.keySet());
             assertEquals(account.toString(), text(controls, "accountId"));
             int expectedVersion = controls.get("expectedVersion").getAsInt();
-            if (expectedVersion != accountControls.version()) return conflict();
+            if (loseControlsAuthority) {
+                loseControlsAuthority = false;
+                return conflict("Player session no longer owns state persistence.");
+            }
+            if (!account.equals(selected)) return conflict();
+            if (expectedVersion != accountControls.version())
+                return conflict("accountControls section conflicts with current state.");
             nextControls = new AccountControls(expectedVersion + 1, controls.get("selectedHotbarSlot").getAsInt(),
                     controls.get("viewYaw").getAsFloat(), controls.get("viewPitch").getAsFloat());
         }
@@ -529,6 +546,16 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         JsonObject ack = new JsonObject();
         ack.addProperty("snapshotId", snapshot);
         ack.addProperty("accountId", destination.toString());
+        if (request.has("learnedSkills")) {
+            var saved = new JsonObject();
+            saved.add("clientRevision", request.getAsJsonObject("learnedSkills").get("clientRevision"));
+            saved.add("entries", new JsonArray());
+            var deleted = new JsonArray();
+            for (var skill : objects(request.getAsJsonObject("learnedSkills"), "deletedSkills"))
+                deleted.add(skill.get("learnedSkillId"));
+            saved.add("deletedIds", deleted);
+            ack.add("learnedSkills", saved);
+        }
         if (controls != null) {
             var saved = new JsonObject();
             saved.addProperty("accountId", account.toString());
@@ -704,8 +731,12 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     private AstralApi.Reply conflict() {
+        return conflict("");
+    }
+
+    private AstralApi.Reply conflict(String detail) {
         postStatuses.add(409);
-        return new AstralApi.Reply(409, "");
+        return new AstralApi.Reply(409, detail.isEmpty() ? "" : "{\"detail\":\"" + detail + "\"}");
     }
 
     private JsonObject parent(String id, String kind) {

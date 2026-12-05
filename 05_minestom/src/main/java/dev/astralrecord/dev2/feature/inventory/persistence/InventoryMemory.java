@@ -53,7 +53,10 @@ public final class InventoryMemory {
     public void beforeDepartureSave(BeforeSave record) { beforeSave = record; }
 
     public synchronized DepartureBatch departureBatch() {
-        if (pending == null && savedContents != current) pending = new Batch(baseline, current, UUID.randomUUID());
+        if (pending == null && savedContents != current) {
+            pending = new Batch(baseline, current, UUID.randomUUID());
+            unsubmittedDeparture = pending;
+        }
         if (pending == null || questRewardPending() || waystoneUnlockPending() || skillPending()) return null;
         return new DepartureBatch(pending.id(), new SavedView(pending.baseline()), new SavedView(pending.contents()),
                 current == pending.contents() ? null : new SavedView(current));
@@ -73,6 +76,8 @@ public final class InventoryMemory {
     private View current;
     private View savedContents;
     private Batch pending;
+    // 初回送信前に退出記録用のIDだけを割り当てたバッチ。復元後は必ず受領を照会する。
+    private Batch unsubmittedDeparture;
     private boolean saveQueued;
     private boolean blocked;
     private boolean questRewardReserved;
@@ -248,7 +253,8 @@ public final class InventoryMemory {
         boolean stale;
         synchronized (this) {
             if (!dirty()) return;
-            retry = pending != null;
+            retry = pending != null && pending != unsubmittedDeparture;
+            unsubmittedDeparture = null;
             stale = staleVersion;
             reload = needsInventoryRefresh() ? baseline : null;
             if (reload == null && pending == null) pending = new Batch(baseline, current, UUID.randomUUID());
