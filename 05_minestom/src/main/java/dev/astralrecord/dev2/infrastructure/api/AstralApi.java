@@ -162,7 +162,7 @@ public final class AstralApi {
         public boolean staleInventoryVersion() { return staleInventory; }
     }
 
-    static final class RequestRejected extends IOException {
+    public static final class RequestRejected extends IOException {
         RequestRejected(int status) { super("APIがHTTP " + status + "を返しました"); }
     }
 
@@ -226,20 +226,42 @@ public final class AstralApi {
     }
 
     public void saveQuestSnapshot(UUID playerId, UUID accountId, UUID snapshotId, JsonObject section, UUID lease) throws IOException {
+        var ack = saveQuestSnapshot(playerId, accountId, snapshotId, section, lease, new JsonObject(), null);
+        confirmQuestSnapshot(ack, section, null);
+    }
+
+    public JsonObject saveQuestSnapshot(UUID playerId, UUID accountId, UUID snapshotId, JsonObject section,
+                                        UUID lease, JsonObject inventories, JsonObject progress) throws IOException {
         if (!hasCharacterRuntime(playerId, accountId, lease)) throw new SnapshotConflict("現在の参加セッションでは保存できません");
         if (!accountId.toString().equalsIgnoreCase(section.get("accountId").getAsString()) ||
                 section.get("expectedVersion").getAsInt() < 0 || section.get("clientRevision").getAsLong() < 0 ||
                 !List.of("activeQuests", "completions", "cooldowns").stream().allMatch(k -> section.has(k) && section.get(k).isJsonArray())) {
             throw new IOException("受領したクエスト集合または版番号が不正です");
         }
-        var sections = new JsonObject();
+        if (!Set.of("inventories").containsAll(inventories.keySet()))
+            throw new IOException("クエスト報酬の所持欄が不正です");
+        var sections = inventories.deepCopy();
         sections.add("questState", section.deepCopy());
-        var result = submitSnapshot(playerId,accountId,lease,snapshotId,sections);
-        var saved = result.getAsJsonObject("questState");
-        if (saved == null || !saved.get("clientRevision").equals(section.get("clientRevision")) ||
-                saved.get("version").getAsLong() != section.get("expectedVersion").getAsLong() + 1) {
-            throw new IOException("クエスト保存結果の版番号が一致しません");
+        if (progress != null) sections.add("accountProgress", progress.deepCopy());
+        return submitSnapshot(playerId, accountId, lease, snapshotId, sections);
+    }
+
+    public static void confirmQuestSnapshot(JsonObject ack, JsonObject quest, JsonObject progress) throws IOException {
+        confirmSection(ack, "questState", quest, "expectedVersion", "version");
+        if (progress != null)
+            confirmSection(ack, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
+    }
+
+    private static void confirmSection(JsonObject ack, String section, JsonObject sent, String expected, String version)
+            throws IOException {
+        try {
+            var saved = ack.getAsJsonObject(section);
+            if (saved != null && sent.get("clientRevision").equals(saved.get("clientRevision"))
+                    && saved.get(version).getAsLong() == sent.get(expected).getAsLong() + 1) return;
+        } catch (RuntimeException invalid) {
+            throw new IOException("クエスト保存結果の形式が不正です", invalid);
         }
+        throw new IOException("クエスト保存結果の版番号が一致しません");
     }
 
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {

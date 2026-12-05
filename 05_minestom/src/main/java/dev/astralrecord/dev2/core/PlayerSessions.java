@@ -23,6 +23,7 @@ final class PlayerSessions {
     static final class Session {
         volatile String language = "ja";
         volatile CharacterState character;
+        volatile QuestActions.Tracking questTracking;
         volatile boolean transferring;
         volatile boolean joining = true;
         volatile boolean reloading;

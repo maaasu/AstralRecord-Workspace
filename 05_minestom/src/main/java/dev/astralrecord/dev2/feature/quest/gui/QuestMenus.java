@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -32,10 +34,20 @@ public final class QuestMenus {
     private final QuestService quests;
     private final Dispatch dispatch;
     private final MessageCatalog messages;
+    private final BiConsumer<Player, QuestService.Page> pageChanged;
+    private final Function<Player, QuestService.RewardCommit> rewards;
 
     public QuestMenus(Path root, QuestService quests, Dispatch dispatch) throws IOException {
+        this(root, quests, dispatch, (player, page) -> {}, player -> null);
+    }
+
+    public QuestMenus(Path root, QuestService quests, Dispatch dispatch,
+                      BiConsumer<Player, QuestService.Page> pageChanged,
+                      Function<Player, QuestService.RewardCommit> rewards) throws IOException {
         this.quests = quests;
         this.dispatch = dispatch;
+        this.pageChanged = pageChanged;
+        this.rewards = rewards;
         messages = MessageCatalog.load(root, "quest");
     }
     public void openList(Player player) { open(player,null); }
@@ -46,6 +58,7 @@ public final class QuestMenus {
         var old = p.getOpenInventory();
         dispatch.submit(p,(owner,account,lease,limit,lang) -> {
             var page = quests.load(account,limit);
+            pageChanged.accept(p, page);
             return () -> {
                 if (p.getOpenInventory() == old && near(p,visit,lang)) overview(p,page,lang,visit,1);
             };
@@ -130,11 +143,15 @@ public final class QuestMenus {
             if (!account.toString().equalsIgnoreCase(old.state().get("accountId").getAsString()))
                 return () -> { if (p.getOpenInventory()==inventory) openList(p); };
             if (lease == null) return () -> p.sendMessage(component(msg(lang,"read_only")));
+            if (visit != null && !visit.near.getAsBoolean())
+                return () -> p.sendMessage(component(msg(lang, "away")));
             QuestService.Page result = switch(change) {
                 case ACCEPT -> quests.accept(owner,account,lease,limit,old.version(),visit.board,visit.npc,quest.id());
                 case ABANDON -> quests.abandon(owner,account,lease,limit,old.version(),quest.id());
-                case REPORT -> quests.report(owner,account,lease,limit,old.version(),visit.board,visit.npc,quest.id());
+                case REPORT -> quests.report(owner, account, lease, limit, old.version(), visit.board,
+                        visit.npc, quest.id(), rewards.apply(p));
             };
+            pageChanged.accept(p, result);
             return () -> {
                 if (result.notice()!=null) p.sendMessage(component(msg(lang,result.notice())));
                 if (p.getOpenInventory()==inventory && near(p,visit,lang)) overview(p,result,lang,visit,index);

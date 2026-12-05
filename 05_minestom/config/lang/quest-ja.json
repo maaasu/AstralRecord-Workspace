@@ -39,6 +39,10 @@
   "limit": "同時に受領できるクエスト数の上限に達しています。",
   "stale": "クエストの状態が更新されました。最新の内容を確認してください。",
   "away": "受付NPCの近くで操作してください。",
-  "reward_pending": "この依頼の報酬受け取りは現在Dev2で準備中です。進捗は保持されています。",
+  "reward_pending": "報酬の受け取りを準備できませんでした。依頼の進捗は保存されています。",
+  "reward_no_space": "報酬を受け取る空きがありません。バッグを整理してから報告してください。",
+  "reward_confirming": "報酬の受け取り結果を確認しています。",
+  "tracking": "{quest}&r　{label} {current}/{required}",
+  "tracking_ready": "{quest}&r　報告できます",
   "board_missing": "この受付の依頼情報が見つかりません。"
 }
