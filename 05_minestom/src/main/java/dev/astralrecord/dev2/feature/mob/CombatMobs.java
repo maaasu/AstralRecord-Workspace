@@ -231,7 +231,7 @@ public final class CombatMobs implements AutoCloseable {
 
     MobMaster.Tool tool(String id) { return published.tools().get(id); }
 
-    CompletableFuture<MobMaster.Definition> resolveSpawn(String input) {
+    CompletableFuture<MobMaster.FieldDefinition> resolveSpawn(String input) {
         String id = resolve(input, true);
         if (id == null) return CompletableFuture.completedFuture(null);
         return CompletableFuture.supplyAsync(() -> {
@@ -243,7 +243,7 @@ public final class CombatMobs implements AutoCloseable {
         }, loader);
     }
 
-    synchronized CompletableFuture<CombatMob> spawn(MobMaster.Definition definition, Instance world, Pos position) {
+    synchronized CompletableFuture<CombatMob> spawn(MobMaster.FieldDefinition definition, Instance world, Pos position) {
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Mobサービスが終了しています"));
         var result = register(definition, world, position);
         manual.add(result);
@@ -313,15 +313,15 @@ public final class CombatMobs implements AutoCloseable {
                 .filter(entry -> spawner.typeLimit() == 0 || population(entry.mob().id()) < spawner.typeLimit())
                 .toList();
         if (candidates.isEmpty()) return false;
-        MobMaster.Definition definition = choose(candidates, random);
-        Pos position = spawnPosition(site.placement, definition, random);
+        var definition = choose(candidates, random);
+        Pos position = spawnPosition(site.placement, definition.mob(), random);
         if (position == null) return true;
 
         site.mobs.add(register(definition, site.placement.instance(), position));
         return true;
     }
 
-    private Spawned register(MobMaster.Definition definition, Instance instance, Pos position) {
+    private Spawned register(MobMaster.FieldDefinition definition, Instance instance, Pos position) {
         var mob = new CombatMob(definition, position, eligible, playerDefense);
         var registration = mob.setInstance(instance, position);
         registration.whenComplete((unused, failure) -> {
@@ -343,12 +343,12 @@ public final class CombatMobs implements AutoCloseable {
                 .filter(spawn -> spawn.mob().mobId().equals(id)).count();
     }
 
-    private static MobMaster.Definition choose(List<MobMaster.Candidate> candidates, ThreadLocalRandom random) {
+    private static MobMaster.FieldDefinition choose(List<MobMaster.Candidate> candidates, ThreadLocalRandom random) {
         long total = candidates.stream().mapToLong(MobMaster.Candidate::weight).sum();
         long roll = random.nextLong(total);
         for (MobMaster.Candidate candidate : candidates) {
             roll -= candidate.weight();
-            if (roll < 0) return candidate.mob();
+            if (roll < 0) return candidate.field();
         }
         throw new IllegalStateException("スポナーに抽選可能なMobがありません");
     }

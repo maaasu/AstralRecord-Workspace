@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.HotbarItems;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.net.InetSocketAddress;
@@ -21,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
@@ -115,6 +117,75 @@ public final class CombatMobsTest {
         assertEquals(2, boar.level());
         assertEquals(100d, boar.health(), 0d);
         assertEquals(new CombatDefense(8, 0, 0, 20, 0), boar.defense());
+    }
+
+    @Test
+    public void spawnedFieldMobsKeepTheSelectedLevelsRewards() throws Exception {
+        var instance = world();
+        player(instance, ORIGIN);
+        var master = JsonParser.parseString("""
+                {"id":"boar","category":"ENEMY","entityType":"PIG","name":"Boar",
+                 "drops":{"exp":-8,"money":{"min":2,"max":5},"lootTable":"loot_table:field"},
+                 "levels":[{"level":1},{"level":2,"category":"BOSS",
+                   "drops":{"exp":4294967297,"money":{"max":9},
+                            "items":[{"itemId":"item:hide","rate":100}]}}]}
+                """).getAsJsonObject();
+        var filebase = JsonParser.parseString("""
+                {"schemaVersion":1,"files":[{"path":"41.features.mob.spawner/v1.field.yml"}]}
+                """).getAsJsonObject();
+        filebase.getAsJsonArray("files").get(0).getAsJsonObject().addProperty("content", """
+                schemaVersion: 1
+                id: field
+                radiusMeters: 1
+                spawnIntervalTicks: 20
+                spawnGroundMaterials: [GRASS_BLOCK]
+                spawnMobs: [{mobId: 'mob:boar', level: 2}]
+                """);
+        MasterData.Source source = path -> switch (path) {
+            case "Mob" -> JsonParser.parseString("[{\"id\":\"boar\",\"category\":\"ENEMY\"}]");
+            case "Mob/boar" -> master;
+            case "master-data/runtime-filebase" -> filebase;
+            default -> throw new AssertionError(path);
+        };
+        var placements = JsonParser.parseString("""
+                [{"placementId":"site","templateId":"field","worldId":"zone","x":8.5,"y":70,"z":8.5}]
+                """).getAsJsonArray();
+        var snapshot = MobMaster.load(placements, ignored -> instance, source);
+        try (var mobs = new CombatMobs(snapshot.locations(), ignored -> true, ignored -> CombatDefense.NONE)) {
+            for (int tick = 0; tick < 10 && population(instance) == 0; tick++) mobs.update();
+            var spawned = instance.getEntities().stream().filter(CombatMob.class::isInstance)
+                    .map(CombatMob.class::cast).findFirst().orElseThrow();
+            assertFalse(spawned.inChallenge());
+            assertEquals(2, spawned.mobLevel());
+            assertEquals("BOSS", spawned.mobCategory());
+            assertEquals(4_294_967_297L, spawned.experience());
+            assertEquals(JsonParser.parseString("""
+                    {"exp":4294967297,"money":{"min":2,"max":9},"lootTable":"loot_table:field",
+                     "items":[{"itemId":"item:hide","rate":100}]}
+                    """), spawned.drops());
+            spawned.drops().remove("lootTable");
+            assertTrue(spawned.drops().has("lootTable"));
+
+            var manual = mobs.spawn(MobMaster.lowestLevel("boar", source), instance, ORIGIN).join();
+            assertEquals(1, manual.mobLevel());
+            assertEquals("ENEMY", manual.mobCategory());
+            assertEquals(0, manual.experience());
+            master.getAsJsonObject("drops").remove("lootTable");
+            assertEquals("loot_table:field", manual.drops().get("lootTable").getAsString());
+        }
+    }
+
+    @Test
+    public void remembersAttackersInOrderAndOnlyOneCallerCanClaimDefeat() {
+        var mob = new CombatMob(boar(), ORIGIN, ignored -> true, ignored -> CombatDefense.NONE);
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        mob.recordAttacker(first);
+        mob.recordAttacker(second);
+        mob.recordAttacker(first);
+        assertEquals(List.of(first, second), mob.attackers());
+        assertEquals(1, IntStream.range(0, 32).parallel().filter(ignored -> mob.claimDefeat()).count());
+        assertFalse(mob.claimDefeat());
     }
 
     @Test
@@ -301,10 +372,11 @@ public final class CombatMobsTest {
         }
     }
 
-    private static MobMaster.Definition boar() {
-        return new MobMaster.Definition("boar", 2, EntityType.PIG, Component.text("Boar"), 100d, CombatDefense.NONE,
+    private static MobMaster.FieldDefinition boar() {
+        var definition = new MobMaster.Definition("boar", 2, EntityType.PIG, Component.text("Boar"), 100d, CombatDefense.NONE,
                 new MobMaster.Behavior(8, 10, 12, true, 100d),
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 10d, 100d, 100d, 3d, 2d, 20));
+        return new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject());
     }
 
     private InstanceContainer world() {

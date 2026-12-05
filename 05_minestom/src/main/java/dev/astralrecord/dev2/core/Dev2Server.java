@@ -206,9 +206,14 @@ public final class Dev2Server {
                 layout -> preparePlacements(npcManagement, layout));
         var builder = BuilderCommands.register(root, worlds, api, sessions, adminAccess, api.builderSchematics());
         AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {
-            if (defeated && target instanceof CombatMob mob && !mob.inChallenge()) {
-                quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
-                guide.defeated(player, mob.mobId(), mob.mobLevel());
+            if (target instanceof CombatMob mob && !mob.inChallenge()) {
+                if (applied > 0) mob.recordAttacker(player.getUuid());
+                if (defeated) {
+                    // 後で初期化される挑戦サービスをリスナー実行時に参照する。
+                    var server = this;
+                    var actions = server.challenges;
+                    if (actions != null) actions.fieldDefeated(player, mob);
+                }
             }
             var dummyHealth = dummies.vitals(target);
             if (dummyHealth == null) combatDisplay.hit(player, target, applied, critical);

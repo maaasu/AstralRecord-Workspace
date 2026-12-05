@@ -23,6 +23,7 @@ import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -279,7 +280,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 if (runs.defeated(instance, mob, killer)) {
                     for (Player recipient : recipients) {
                         try {
-                            settleDefeat(run, snapshot, mob, recipient);
+                            settleDefeat(snapshot, mob, recipient, run.definition().type() == ChallengeType.DUNGEON);
                         } catch (RuntimeException invalid) {
                             LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), invalid);
                         }
@@ -289,13 +290,46 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         });
     }
 
-    private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient) {
+    void fieldDefeated(Player killer, CombatMob mob) {
+        if (mob.inChallenge() || !mob.claimDefeat()) return;
+        var snapshot = catalog;
+        UUID killerId = killer.getUuid();
+        var attackers = mob.attackers();
+        var party = parties.members(killerId);
+        var manager = MinecraftServer.getConnectionManager();
+        var players = new HashMap<UUID, Player>();
+        players.put(killerId, killer);
+        var candidates = new HashMap<UUID, FieldDefeatRewards.Candidate>();
+        candidates.put(killerId, fieldCandidate(killer));
+        for (UUID id : Stream.concat(attackers.stream(), party.stream()).distinct().toList()) {
+            if (id.equals(killerId)) continue;
+            Player player = manager.getOnlinePlayerByUuid(id);
+            if (player == null) continue;
+            players.put(id, player);
+            candidates.put(id, fieldCandidate(player));
+        }
+        for (UUID id : FieldDefeatRewards.recipients(attackers, killerId, party, candidates)) {
+            try {
+                settleDefeat(snapshot, mob, players.get(id), true);
+            } catch (RuntimeException failure) {
+                LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), failure);
+            }
+        }
+    }
+
+    private FieldDefeatRewards.Candidate fieldCandidate(Player player) {
+        var instance = player.getInstance();
+        var position = player.getPosition();
+        return new FieldDefeatRewards.Candidate(instance == null ? null : instance.getUuid(),
+                position.x(), position.y(), position.z(), player.isOnline(), player.isDead(), account(player) != null);
+    }
+
+    private void settleDefeat(ChallengeCatalog snapshot, CombatMob mob, Player recipient, boolean rollItems) {
         quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
         guide.defeated(recipient, mob.mobId(), mob.mobLevel());
         var rates = boosts.rates();
         var character = sessions.get(recipient).character;
-        int gap = Math.abs(character.level() - mob.mobLevel());
-        long exp = mob.experience() == 0 ? 0 : Math.max(1, Math.round(mob.experience() * Math.max(.1, 1 - gap * .05) * rates.exp()));
+        long exp = FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.exp());
         JsonObject drops = mob.drops();
         var random = ThreadLocalRandom.current();
         long gold = 0;
@@ -304,8 +338,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             int high = Math.max(0, range.get("max").getAsInt());
             gold = random.nextLong(Math.min(low, high), (long) Math.max(low, high) + 1);
         }
-        var items = run.definition().type() == ChallengeType.DUNGEON
-                ? snapshot.roll(drops, 0, rates.drop() * 100, random) : List.<ChallengeLoot.Reward>of();
+        List<ChallengeLoot.Reward> items = List.of();
+        if (rollItems) {
+            try {
+                items = snapshot.roll(drops, 0, rates.drop() * 100, random);
+            } catch (RuntimeException invalid) {
+                if (mob.inChallenge()) throw invalid;
+                LOG.log(System.Logger.Level.WARNING, "討伐報酬のアイテムを抽選できません　" + mob.mobId(), invalid);
+            }
+        }
         progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
     }
 

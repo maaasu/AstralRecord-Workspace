@@ -8,8 +8,12 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import java.io.IOException;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -47,6 +51,8 @@ public final class CombatMob extends EntityCreature {
     private String category = "ENEMY";
     private long experience;
     private JsonObject drops = new JsonObject();
+    private final Set<UUID> attackers = new LinkedHashSet<>();
+    private boolean defeatClaimed;
     private long nextPath;
     private long nextAttack;
     private long displayedHealth = -1;
@@ -58,9 +64,12 @@ public final class CombatMob extends EntityCreature {
 
     public record ShieldPortion(double health, double shield) {}
 
-    CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
+    CombatMob(MobMaster.FieldDefinition field, Pos home, Predicate<Player> eligible,
               Function<Player, CombatDefense> playerDefense) {
-        this(definition, home, eligible, playerDefense, false, null, 1, 1, 0, 0);
+        this(field.mob(), home, eligible, playerDefense, false, null, 1, 1, 0, 0);
+        category = field.category();
+        experience = field.experience();
+        drops = field.drops().deepCopy();
     }
 
     private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
@@ -143,6 +152,21 @@ public final class CombatMob extends EntityCreature {
     public String mobCategory() { return category; }
     public long experience() { return experience; }
     public JsonObject drops() { return drops.deepCopy(); }
+
+    public synchronized void recordAttacker(UUID player) {
+        if (!challenge) attackers.add(player);
+    }
+
+    public synchronized List<UUID> attackers() {
+        return List.copyOf(attackers);
+    }
+
+    public synchronized boolean claimDefeat() {
+        if (defeatClaimed) return false;
+        defeatClaimed = true;
+        return true;
+    }
+
     public boolean canBeAttackedBy(Player player) { return !challenge || eligible.test(player); }
     public float currentHealth() { return (float) (getHealth() * nativeScale); }
     public double maximumHealth() { return getAttributeValue(Attribute.MAX_HEALTH) * nativeScale; }

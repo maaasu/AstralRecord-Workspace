@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
@@ -76,7 +77,11 @@ final class MobMaster {
         }
     }
 
-    record Candidate(Definition mob, int weight, TimeOfDay time) {}
+    record Candidate(FieldDefinition field, int weight, TimeOfDay time) {
+        Definition mob() { return field.mob(); }
+    }
+
+    record FieldDefinition(Definition mob, String category, long experience, JsonObject drops) {}
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                       Behavior behavior, Offense offense, Map<String, Double> stats) {
@@ -116,7 +121,7 @@ final class MobMaster {
             locations.add(new PlacementRow(text(value, "placementId", ""), text(value, "templateId", ""), instance, position));
         }
         Map<String, Spawner> spawners = new HashMap<>();
-        Map<String, Map<Integer, Definition>> profiles = new HashMap<>();
+        Map<String, Map<Integer, FieldDefinition>> profiles = new HashMap<>();
         List<Placement> result = new ArrayList<>();
         Set<String> seen = new java.util.HashSet<>();
         for (PlacementRow location : locations) {
@@ -210,7 +215,7 @@ final class MobMaster {
                 (int) number(limits, "spawnPerPlayer", 1));
     }
 
-    private static Spawner spawner(JsonObject row, MasterData.Source source, Map<String, Map<Integer, Definition>> mobs)
+    private static Spawner spawner(JsonObject row, MasterData.Source source, Map<String, Map<Integer, FieldDefinition>> mobs)
             throws IOException {
         Set<Block> ground = array(row, "spawnGroundMaterials").asList().stream()
                 .map(value -> Block.fromKey(registryKey(value.getAsString()))).map(Objects::requireNonNull)
@@ -223,15 +228,14 @@ final class MobMaster {
         for (JsonElement entry : array(row, "spawnMobs")) {
             JsonObject value = entry.getAsJsonObject();
             String id = mobReference(value);
-            Map<Integer, Definition> levels = mobs.get(id);
+            Map<Integer, FieldDefinition> levels = mobs.get(id);
             if (levels == null) {
-                levels = levels(id, source.get("Mob/" + id).getAsJsonObject());
+                levels = levels(id, source.get("Mob/" + id).getAsJsonObject(), MobMaster::field);
                 mobs.put(id, levels);
             }
             int level = (int) number(value, "level", 0);
-            Definition mob = levels.get(level);
-            if (mob == null) mob = levels.values().iterator().next();
-            candidates.add(new Candidate(mob, Math.max(1, (int) number(value, "weight", 1)),
+            FieldDefinition field = levels.getOrDefault(level, levels.values().iterator().next());
+            candidates.add(new Candidate(field, Math.max(1, (int) number(value, "weight", 1)),
                     TimeOfDay.valueOf(text(value, "timeOfDay", "ANY").toUpperCase(Locale.ROOT))));
         }
         JsonObject limits = object(row, "spawnLimit");
@@ -248,7 +252,7 @@ final class MobMaster {
 
     static ChallengeDefinition challenge(JsonObject root, int level) throws IOException {
         String id = text(root, "id", "");
-        var definitions = levels(id, root);
+        var definitions = levels(id, root, (definition, source) -> definition);
         var definition = definitions.getOrDefault(level, definitions.values().iterator().next());
         JsonObject source = root;
         for (JsonElement row : array(root, "levels")) {
@@ -274,11 +278,18 @@ final class MobMaster {
         return id;
     }
 
-    static Definition lowestLevel(String id, MasterData.Source source) throws IOException {
-        return levels(id, source.get("Mob/" + id).getAsJsonObject()).values().iterator().next();
+    static FieldDefinition lowestLevel(String id, MasterData.Source source) throws IOException {
+        return levels(id, source.get("Mob/" + id).getAsJsonObject(), MobMaster::field).values().iterator().next();
     }
 
-    private static Map<Integer, Definition> levels(String id, JsonObject root) throws IOException {
+    private static FieldDefinition field(Definition definition, JsonObject source) {
+        JsonObject drops = object(source, "drops").deepCopy();
+        long experience = drops.get("exp") instanceof JsonPrimitive exp ? Math.max(0, exp.getAsLong()) : 0;
+        return new FieldDefinition(definition, text(source, "category", "ENEMY"), experience, drops);
+    }
+
+    private static <T> Map<Integer, T> levels(String id, JsonObject root, BiFunction<Definition, JsonObject, T> create)
+            throws IOException {
         String category = text(root, "category", "");
         if (!id.equals(text(root, "id", "")) ||
                 !("ENEMY".equalsIgnoreCase(category) || "BOSS".equalsIgnoreCase(category))) {
@@ -287,15 +298,18 @@ final class MobMaster {
         String type = text(root, "entityType", "");
         EntityType entityType = "PLAYER".equalsIgnoreCase(type) ? EntityType.ZOMBIE : EntityType.fromKey(registryKey(type));
         if (entityType == null) throw new IOException("Mobの種類を読み込めません　" + id + " " + type);
-        var levels = new TreeMap<Integer, Definition>();
+        var levels = new TreeMap<Integer, T>();
         for (JsonElement entry : array(root, "levels")) {
             var profile = entry.getAsJsonObject();
             int level = (int) number(profile, "level", 0);
-            if (level > 0 && !levels.containsKey(level)) levels.put(level, definition(id, level, entityType, merge(root, profile)));
+            if (level > 0 && !levels.containsKey(level)) {
+                JsonObject merged = merge(root, profile);
+                levels.put(level, create.apply(definition(id, level, entityType, merged), merged));
+            }
         }
         if (levels.isEmpty()) {
             int level = Math.max(1, (int) number(root, "level", 1));
-            levels.put(level, definition(id, level, entityType, root));
+            levels.put(level, create.apply(definition(id, level, entityType, root), root));
         }
         return new LinkedHashMap<>(levels);
     }
