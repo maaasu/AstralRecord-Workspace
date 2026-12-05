@@ -112,15 +112,8 @@ public final class FieldDefeatRewardsTest {
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
         var origin = new Pos(4, 70, 4);
         world.loadChunk(origin).join();
-        var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
-            @Override public InetSocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
-        };
-        var player = new Player(connection, new GameProfile(UUID.randomUUID(), "fixture"));
+        var player = player();
         try {
-            connection.setPlayer(player);
-            connection.setClientState(ConnectionState.PLAY);
-            connection.setServerState(ConnectionState.PLAY);
             player.setInstance(world, origin).join();
             player.setHeldItemSlot((byte) 1);
             assertTrue(SkillBuffs.apply(player, "reward_test", 20, List.of(
@@ -142,6 +135,40 @@ public final class FieldDefeatRewardsTest {
             player.remove();
             MinecraftServer.getInstanceManager().unregisterInstance(world);
         }
+    }
+
+    @Test
+    public void luckReturnsZeroWithoutCombatClampsNegativesAndIncludesSkillBuffs() {
+        MinecraftServer.init();
+        var world = MinecraftServer.getInstanceManager().createInstanceContainer();
+        var player = player();
+        try {
+            player.setInstance(world, new Pos(4, 70, 4)).join();
+            var random = new Random(4);
+            var negative = CharacterCombat.calculate(0, 1, "adventurer", 1, Map.of("LUCK", -10d),
+                    List.of(), Map.of(), ignored -> null);
+            assertEquals(-5d, negative.rollExperienceAndLuck(0, random::nextDouble).get("LUCK"), 0d);
+            assertEquals(0d, FieldDefeatRewards.luck(player, negative, random), 0d);
+            assertTrue(SkillBuffs.apply(player, "luck_test", 20, List.of(
+                    new SkillBuffs.Modifier("LUCK", SkillBuffs.Operation.FLAT, 7)), false));
+            assertEquals(0d, FieldDefeatRewards.luck(player, null, random), 0d);
+            assertEquals(2d, FieldDefeatRewards.luck(player, negative, random), 0d);
+        } finally {
+            player.remove();
+            MinecraftServer.getInstanceManager().unregisterInstance(world);
+        }
+    }
+
+    private static Player player() {
+        var connection = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public InetSocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+        };
+        var player = new Player(connection, new GameProfile(UUID.randomUUID(), "fixture"));
+        connection.setPlayer(player);
+        connection.setClientState(ConnectionState.PLAY);
+        connection.setServerState(ConnectionState.PLAY);
+        return player;
     }
 
     private static Candidate at(UUID instance, double x, double y, double z) {

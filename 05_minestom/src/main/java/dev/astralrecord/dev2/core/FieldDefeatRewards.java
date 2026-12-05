@@ -60,6 +60,13 @@ final class FieldDefeatRewards {
         return new Rates(Math.max(0d, values.get("LUCK")), values.get("EXPERIENCE_GAIN_RATE") * boosts.exp(), dropPercent);
     }
 
+    /** 報酬抽選一回分の受取者の幸運。挑戦内の撃破報酬とクリア報酬で、通常 Mob と同じ取り出し方を使う。 */
+    static double luck(Player recipient, CharacterCombat combat, RandomGenerator random) {
+        if (combat == null) return 0d;
+        var values = SkillBuffs.values(recipient, combat.rollExperienceAndLuck(recipient.getHeldSlot(), random::nextDouble));
+        return Math.max(0d, values.get("LUCK"));
+    }
+
     static long experience(long base, int playerLevel, int mobLevel, double ratePercent) {
         if (base <= 0) return 0;
         long gap = Math.abs((long) playerLevel - mobLevel);

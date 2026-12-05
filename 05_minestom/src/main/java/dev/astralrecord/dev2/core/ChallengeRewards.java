@@ -69,7 +69,10 @@ final class ChallengeRewards {
             var character = session == null ? null : session.character;
             if (character == null || !character.gameplay() || session.joining || session.transferring) continue;
             var pending = new LinkedHashMap<Integer, Reward>();
-            for (var reward : catalog.rewardsFor(run.definition(), 0, dropRatePercent, ThreadLocalRandom.current())) {
+            var random = ThreadLocalRandom.current();
+            double luck = run.definition().type() == ChallengeType.DUNGEON
+                    ? FieldDefeatRewards.luck(player, character.combat(), random) : 0d;
+            for (var reward : catalog.rewardsFor(run.definition(), luck, dropRatePercent, random)) {
                 pending.put(pending.size(), reward);
             }
             claims.put(player, new Rewards(session, character.accountId(), pending));

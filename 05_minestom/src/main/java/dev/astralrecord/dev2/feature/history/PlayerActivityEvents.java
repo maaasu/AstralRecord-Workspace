@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.history;
 
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
+import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.BossClearEvent;
@@ -19,12 +20,16 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
+import net.minestom.server.instance.Instance;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.entity.attribute.Attribute;
@@ -35,12 +40,28 @@ import net.minestom.server.tag.Tag;
 public final class PlayerActivityEvents {
     private static final System.Logger LOG = System.getLogger(PlayerActivityEvents.class.getName());
     private static final Tag<PlayerActivityEvents> EVENTS = Tag.Transient("astralrecord.activity_events");
+    private static final double MAX_MOVEMENT_SEGMENT_METERS = 32d;
     private final Function<Player, CharacterState> character;
     private final ConcurrentHashMap<UUID, DungeonStart> dungeons = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, BossFight> bosses = new ConcurrentHashMap<>();
     private volatile PlayerActivityHistoryService history;
 
-    private record DungeonStart(Instant at, List<DungeonParticipant> participants) {}
+    private record DungeonStart(Instant at, Instance instance, Map<UUID, DungeonMovement> participants) {}
+
+    // ラン単位の compute と remove で、加算と踏破時のスナップショットを直列化する。
+    private static final class DungeonMovement {
+        private final ActivityPlayerSnapshot player;
+        private double distance;
+        private int samples;
+
+        private DungeonMovement(ActivityPlayerSnapshot player) {
+            this.player = player;
+        }
+
+        private DungeonParticipant snapshot() {
+            return new DungeonParticipant(player, samples == 0 ? null : distance, samples);
+        }
+    }
 
     private static final class BossFight {
         final LinkedHashMap<UUID, Contribution> participants = new LinkedHashMap<>();
@@ -150,10 +171,14 @@ public final class PlayerActivityEvents {
                 return;
             }
             if (type != ChallengeType.DUNGEON) return;
-            var participants = players.stream().map(this::snapshot).filter(Objects::nonNull)
-                    .map(player -> new DungeonParticipant(player, null, 0)).toList();
-            if (!participants.isEmpty()) dungeons.put(id, new DungeonStart(null, participants));
+            admitted(id, players.stream().map(this::snapshot).filter(Objects::nonNull).toList());
         });
+    }
+
+    void admitted(UUID id, List<ActivityPlayerSnapshot> players) {
+        var participants = new LinkedHashMap<UUID, DungeonMovement>();
+        players.forEach(player -> participants.put(player.userUuid(), new DungeonMovement(player)));
+        if (!participants.isEmpty()) dungeons.put(id, new DungeonStart(null, null, participants));
     }
 
     public void started(Run run) {
@@ -161,8 +186,38 @@ public final class PlayerActivityEvents {
             if (fight.started == null) fight.started = Instant.now();
             return fight;
         }));
-        record(service -> dungeons.computeIfPresent(run.id(),
-                (id, admitted) -> new DungeonStart(Instant.now(), admitted.participants())));
+        record(service -> started(run.id(), run.instance()));
+    }
+
+    void started(UUID id, Instance instance) {
+        dungeons.computeIfPresent(id, (key, admitted) -> {
+            if (admitted.at() != null) return admitted;
+            admitted.participants().values().forEach(movement -> movement.samples = 1);
+            return new DungeonStart(Instant.now(), instance, admitted.participants());
+        });
+    }
+
+    /** クライアントの移動イベントから、同じインスタンス内の攻略中の移動を記録する。 */
+    public void moved(Run run, Player player, Instance instance, Pos from, Pos to) {
+        if (run.state() != State.RUNNING || instance != run.instance() || !run.members().contains(player)
+                || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) return; // 復活待ち・観戦中の飛行は数えない
+        moved(run.id(), player.getUuid(), instance, from, to);
+    }
+
+    void moved(UUID id, UUID player, Instance instance, Pos from, Pos to) {
+        if (instance == null) return;
+        double segment = from.distance(to);
+        if (!Double.isFinite(segment) || segment == 0d || segment > MAX_MOVEMENT_SEGMENT_METERS) return;
+        dungeons.computeIfPresent(id, (key, start) -> {
+            if (start.instance() == instance) {
+                DungeonMovement movement = start.participants().get(player);
+                if (movement != null) {
+                    movement.distance += segment;
+                    movement.samples++;
+                }
+            }
+            return start;
+        });
     }
 
     public void cleared(Run run) {
@@ -181,10 +236,16 @@ public final class PlayerActivityEvents {
                         fight.started, Instant.now(), participants));
                 return;
             }
-            var start = dungeons.remove(run.id());
-            if (start != null && start.at() != null) service.recordDungeonClear(new DungeonClearEvent(run.id(), run.definition().id(),
-                    run.definition().name(), start.at(), Instant.now(), start.participants()));
+            var event = cleared(run.id(), run.definition().id(), run.definition().name());
+            if (event != null) service.recordDungeonClear(event);
         });
+    }
+
+    DungeonClearEvent cleared(UUID id, String dungeonId, String dungeonName) {
+        var start = dungeons.remove(id);
+        if (start == null || start.at() == null) return null;
+        var participants = start.participants().values().stream().map(DungeonMovement::snapshot).toList();
+        return new DungeonClearEvent(id, dungeonId, dungeonName, start.at(), Instant.now(), participants);
     }
 
     public void closed(UUID id) {

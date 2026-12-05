@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import net.minestom.server.entity.attribute.Attribute;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
@@ -350,7 +351,16 @@ final class MobMaster {
                 Math.max(1, (int) number(limits, "spawnPerPlayer", 1)));
     }
 
-    record ChallengeDefinition(Definition mob, JsonObject source) {}
+    record ChallengeDefinition(Definition mob, JsonObject source) {
+        double scale() {
+            if (source.get("variant") instanceof JsonObject variant && variant.get("scale") instanceof JsonPrimitive scale) {
+                double value = scale.getAsDouble();
+                if (Double.isFinite(value) && value > 0)
+                    return Math.clamp(value, Attribute.SCALE.minValue(), Attribute.SCALE.maxValue());
+            }
+            return 1;
+        }
+    }
 
     static ChallengeDefinition challenge(JsonObject root, int level) throws IOException {
         String id = text(root, "id", "");

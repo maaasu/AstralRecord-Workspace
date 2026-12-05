@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.challenge;
 import static org.junit.Assert.*;
 
 import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.ServerProcess;
@@ -70,17 +71,21 @@ public class ChallengeRunsTest {
                                 }
                             });
             var def = definition();
-            var fa = runs.start(def, UUID.randomUUID(), List.of(first, ally), first);
+            var fa = runs.start(def, new UUID(0, 17), List.of(first, ally), first);
             assertTrue(
                     runs.start(def, UUID.randomUUID(), List.of(first), first)
                             .isCompletedExceptionally());
-            var fb = runs.start(def, UUID.randomUUID(), List.of(second), second);
+            var fb = runs.start(def, new UUID(0, 194), List.of(second), second);
             await(process, () -> fa.isDone() && fb.isDone());
             var a = fa.join();
             var b = fb.join();
             assertNotSame(a.instance(), b.instance());
-            a.instance().setBlock(0, 65, 0, Block.GOLD_BLOCK);
-            assertNotEquals(Block.GOLD_BLOCK, b.instance().getBlock(0, 65, 0));
+            var marker = first.getPosition().add(0, 4, 0);
+            b.instance().loadChunk(marker).join();
+            a.instance().setBlock(marker, Block.GOLD_BLOCK);
+            assertNotEquals(Block.GOLD_BLOCK, b.instance().getBlock(marker));
+            var before = runs.dungeonMap(first, a);
+            assertEquals(2, before.rooms().stream().filter(r -> r.state() == DungeonMapRoomState.LOCKED).count());
             for (int tick = 0; tick < 10; tick++) {
                 runs.tick(a);
                 runs.tick(b);
@@ -90,24 +95,31 @@ public class ChallengeRunsTest {
             var rooms =
                     new DungeonRooms(
                             def.raw(),
-                            a.id().getMostSignificantBits() ^ a.id().getLeastSignificantBits());
+                            a.id().getMostSignificantBits() ^ a.id().getLeastSignificantBits(), DungeonMobProfile::standard);
+            int normal = normalRoom(rooms);
+            int bossRoom = rooms.layout.bossRoomId();
+            assertEquals(DungeonMapRoomState.AVAILABLE, runs.dungeonMap(first, a).rooms().get(normal).state());
+            assertFalse(runs.teleportToClearedRoom(first, a, bossRoom));
+            assertTrue(runs.teleportToClearedRoom(first, a, rooms.layout.startRoomId()));
             assertTrue(runs.spectate(viewer, a));
             await(process, () -> viewer.getInstance() == a.instance());
-            runs.moved(viewer, rooms.center(1));
+            runs.moved(viewer, rooms.center(normal));
             assertTrue(mobs.isEmpty());
-            assertFalse(runs.joinEmergency(ally, a, 1));
-            var emergency = runs.emergency(first, a, 1);
+            assertFalse(runs.joinEmergency(ally, a, normal));
+            var emergency = runs.emergency(first, a, normal);
             await(process, emergency::isDone);
             assertTrue(emergency.join());
-            assertTrue(runs.joinEmergency(ally, a, 1));
-            assertFalse(runs.joinEmergency(ally, a, 1));
+            assertTrue(runs.joinEmergency(ally, a, normal));
+            assertFalse(runs.joinEmergency(ally, a, normal));
             assertTrue(runs.dungeonMap(first, a).cooldown() > 0);
             var bRooms =
                     new DungeonRooms(
                             def.raw(),
-                            b.id().getMostSignificantBits() ^ b.id().getLeastSignificantBits());
-            runs.moved(second, bRooms.center(1));
+                            b.id().getMostSignificantBits() ^ b.id().getLeastSignificantBits(), DungeonMobProfile::standard);
+            runs.moved(second, bRooms.center(normalRoom(bRooms)));
             await(process, () -> mobs.size() == 2);
+            assertEquals(DungeonMapRoomState.ACTIVE, runs.dungeonMap(first, a).rooms().get(normal).state());
+            assertFalse(runs.teleportToClearedRoom(first, a, rooms.layout.startRoomId()));
             var aGate = gateOfFixture(rooms);
             var bGate = gateOfFixture(bRooms);
             assertEquals(Block.IRON_BARS, a.instance().getBlock(aGate.visual()));
@@ -124,13 +136,17 @@ public class ChallengeRunsTest {
             assertEquals(Block.AIR, a.instance().getBlock(aGate.barrier()));
             assertFalse(aGate.blocks(a.instance()));
             assertTrue(bGate.blocks(b.instance()));
-            assertFalse(runs.emergency(first, a, 2).join());
-            runs.moved(first, rooms.center(2));
+            assertFalse(runs.emergency(first, a, bossRoom).join());
+            assertEquals(DungeonMapRoomState.CLEARED, runs.dungeonMap(first, a).rooms().get(normal).state());
+            assertTrue(runs.teleportToClearedRoom(first, a, normal));
+            assertEquals(rooms.center(normal), first.getPosition());
+            runs.moved(first, rooms.center(bossRoom));
             await(process, () -> mobs.get(a.instance()) != firstMob);
             Entity boss = mobs.get(a.instance());
             assertTrue(runs.defeated(boss, first));
             assertFalse(runs.defeated(boss, first));
             await(process, () -> a.state() == ChallengeRuns.State.RESULT);
+            assertEquals(DungeonMapRoomState.CLEARED, runs.dungeonMap(first, a).rooms().get(bossRoom).state());
             assertEquals(Block.CHEST, a.instance().getBlock(a.rewardPosition()));
             runs.stop(a);
             runs.stop(a);
@@ -323,6 +339,206 @@ public class ChallengeRunsTest {
         }
     }
 
+    @Test public void concurrentRoomsWaitForTheirOwnSpawnsAndUnlockOnlyTheirChildren() throws Exception {
+        ServerProcess process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var first = player("Left");
+            var second = player("Right");
+            first.setInstance(lobby, Pos.ZERO).join();
+            second.setInstance(lobby, Pos.ZERO).join();
+            var pending = new ArrayList<CompletableFuture<Entity>>();
+            var counts = new ArrayList<Integer>();
+            var runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
+                public boolean isCurrent(Player p) { return true; }
+                public CompletableFuture<Entity> spawn(Instance instance, String id, int level, Pos pos) {
+                    var future = new CompletableFuture<Entity>();
+                    pending.add(future);
+                    return future;
+                }
+                public void progressed(ChallengeRuns.Run run, int clearedRooms) { counts.add(clearedRooms); }
+                public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome, List<Player> players) {}
+            });
+            var def = definition(0, DungeonLayoutPlannerTest.master());
+            var started = runs.start(def, new UUID(0, 194), List.of(first, second), first);
+            await(process, started::isDone);
+            var run = started.join();
+            for (int i = 0; i < 10; i++) runs.tick(run);
+            var map = runs.dungeonMap(first, run);
+            var left = map.rooms().get(1);
+            var right = map.rooms().get(3);
+            runs.moved(first, left.center());
+            runs.moved(second, right.center());
+            runs.moved(first, left.center());
+            assertEquals(4, pending.size());
+            // 左の2体目が生成待ちの間に右を制圧する。
+            var mob = new Entity(EntityType.ZOMBIE);
+            pending.get(0).complete(mob);
+            assertTrue(runs.defeated(run.instance(), mob, first));
+            for (int n : List.of(2, 3)) {
+                var enemy = new Entity(EntityType.ZOMBIE);
+                pending.get(n).complete(enemy);
+                assertTrue(runs.defeated(run.instance(), enemy, second));
+            }
+            await(process, () -> run.stage() == 2);
+            map = runs.dungeonMap(first, run);
+            assertEquals(DungeonMapRoomState.ACTIVE, map.rooms().get(1).state());
+            assertEquals(DungeonMapRoomState.LOCKED, map.rooms().get(2).state());
+            assertEquals(DungeonMapRoomState.CLEARED, map.rooms().get(3).state());
+            assertEquals(DungeonMapRoomState.AVAILABLE, map.rooms().get(4).state());
+            var emergency = runs.emergency(second, run, 1);
+            await(process, emergency::isDone);
+            assertTrue(emergency.join());
+            assertEquals(4, pending.size());
+            var last = new Entity(EntityType.ZOMBIE);
+            pending.get(1).complete(last);
+            assertTrue(runs.defeated(run.instance(), last, first));
+            await(process, () -> run.stage() == 3);
+            assertEquals(DungeonMapRoomState.AVAILABLE, runs.dungeonMap(first, run).rooms().get(2).state());
+            assertEquals(List.of(1, 2, 3), counts);
+            var stop = runs.shutdown();
+            await(process, stop::isDone);
+            first.remove();
+            second.remove();
+            process.instance().unregisterInstance(lobby);
+        } finally {
+            process.stop();
+        }
+    }
+
+    @Test public void doorwayWallClosesAboveLowerCorridorRoof() {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var raw = DungeonLayoutPlannerTest.master();
+            var generation = raw.getAsJsonObject("generation");
+            generation.addProperty("roomHeight", 12);
+            generation.addProperty("corridorHeight", 6);
+            var rooms = new DungeonRooms(raw, 194, DungeonMobProfile::standard);
+            var instance = process.instance().createInstanceContainer();
+            instance.setGenerator(rooms::generate);
+            for (var edge : rooms.layout.connections()) {
+                var room = rooms.layout.rooms().get(edge.toRoomId());
+                var entry = edge.centerLine().stream().filter(p -> room.contains(p.x(), p.z())).findFirst().orElseThrow();
+                var landing = rooms.entranceLanding(room.id());
+                assertEquals(entry.x(), landing.blockX());
+                assertEquals(entry.z(), landing.blockZ());
+                instance.loadChunk(landing).join();
+                assertTrue(instance.getBlock(landing.sub(0, 1, 0)).solid());
+                for (int h = 1; h <= 6; h++)
+                    assertTrue(instance.getBlock(landing.withY(rooms.layout.baseY() + h)).air());
+                for (int h = 7; h <= 11; h++)
+                    assertTrue(instance.getBlock(landing.withY(rooms.layout.baseY() + h)).solid());
+            }
+        } finally {
+            process.stop();
+        }
+    }
+
+    @Test public void nullableMobScaleStartsRunAndActiveEntranceProtectsOnce() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var first = player("FirstEntrant");
+            var ally = player("LateEntrant");
+            first.setInstance(lobby, Pos.ZERO).join();
+            ally.setInstance(lobby, Pos.ZERO).join();
+            var runs = testRuns();
+            var master = JsonParser.parseString("""
+                    {"id":"eriva_reed_archer","category":"ENEMY","entityType":"SKELETON",
+                     "variant":{"age":"ADULT","scale":null}}
+                    """).getAsJsonObject();
+            var profile = DungeonMobProfile.resolve(master, 1);
+            assertEquals(EntityType.SKELETON.width(), profile.width(), 0);
+            assertEquals(EntityType.SKELETON.height(), profile.height(), 0);
+            var def = definition();
+            var started = runs.start(def, new UUID(0, 17), List.of(first, ally), first,
+                    (id, level) -> DungeonMobProfile.resolve(master, level));
+            await(process, started::isDone);
+            var run = started.join();
+            for (int i = 0; i < 10; i++) runs.tick(run);
+            var rooms = new DungeonRooms(def.raw(), 17, DungeonMobProfile::standard);
+            int normal = normalRoom(rooms);
+            runs.moved(first, rooms.center(normal));
+            assertTrue(runs.entryProtected(run, first));
+            assertFalse(runs.entryProtected(run, ally));
+            var line = rooms.layout.connections().stream().filter(e -> e.toRoomId() == normal)
+                    .findFirst().orElseThrow().centerLine();
+            var approach = line.stream().map(p -> new Pos(p.x() + .5, rooms.layout.baseY() + 1, p.z() + .5, 90, 15))
+                    .filter(pos -> rooms.approach(pos) == normal).findFirst().orElseThrow();
+            var landing = runs.moved(ally, approach);
+            assertEquals(rooms.entranceLanding(normal).withView(90, 15), landing);
+            assertFalse(rooms.center(normal).samePoint(landing));
+            assertEquals(normal, rooms.roomAt(landing));
+            assertTrue(run.instance().getBlock(landing.sub(0, 1, 0)).solid());
+            assertTrue(run.instance().getBlock(landing).air());
+            assertTrue(run.instance().getBlock(landing.add(0, 1, 0)).air());
+            ally.teleport(landing).join();
+            long entryTick = ally.getAliveTicks();
+            for (int i = 0; i < 59; i++) {
+                process.ticker().tick(System.nanoTime());
+                runs.moved(ally, landing);
+            }
+            assertEquals(entryTick + 59, ally.getAliveTicks());
+            assertTrue(runs.entryProtected(run, ally));
+            process.ticker().tick(System.nanoTime());
+            assertFalse(runs.entryProtected(run, ally));
+            var stop = runs.shutdown();
+            await(process, stop::isDone);
+        } finally {
+            process.stop();
+        }
+    }
+
+    @Test public void stopDuringPreparationReleasesParticipantBeforeArenaCreation() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        var resume = new CompletableFuture<Void>();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var member = player("Preparation");
+            member.setInstance(lobby, Pos.ZERO).join();
+            var runs = testRuns();
+            var preparing = new CompletableFuture<Void>();
+            var def = definition();
+            var start = runs.start(def, new UUID(0, 17), List.of(member), member, (id, level) -> {
+                preparing.complete(null);
+                resume.join();
+                return DungeonMobProfile.standard(id, level);
+            });
+            await(process, preparing::isDone);
+            var run = runs.find(member).orElseThrow();
+            runs.stop(run);
+            resume.complete(null);
+            await(process, () -> runs.find(member).isEmpty());
+            assertTrue(start.isCompletedExceptionally());
+            assertEquals(ChallengeRuns.State.CLOSED, run.state());
+            assertNull(run.instance());
+            assertSame(lobby, member.getInstance());
+            var restart = runs.start(def, run.id(), List.of(member), member);
+            await(process, restart::isDone);
+            assertEquals(ChallengeRuns.State.COUNTDOWN, restart.join().state());
+            var stop = runs.shutdown();
+            await(process, stop::isDone);
+        } finally {
+            resume.complete(null);
+            process.stop();
+        }
+    }
+
+    private static ChallengeRuns testRuns() {
+        return new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
+            public boolean isCurrent(Player p) { return true; }
+            public CompletableFuture<Entity> spawn(Instance instance, String id, int level, Pos pos) {
+                var mob = new Entity(EntityType.ZOMBIE);
+                return mob.setInstance(instance, pos).thenApply(ignored -> mob);
+            }
+            public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome, List<Player> eligible) {}
+        });
+    }
+
     private record GateFixture(Pos visual, Pos barrier, Vec forward) {
         boolean blocks(Instance instance) {
             // 接続方向に横幅 0.6 のプレイヤー相当の箱を通す。
@@ -333,12 +549,17 @@ public class ChallengeRunsTest {
         }
     }
 
+    private static int normalRoom(DungeonRooms rooms) {
+        return rooms.layout.rooms().stream().filter(room -> room.role() == DungeonLayout.RoomRole.NORMAL)
+                .findFirst().orElseThrow().id();
+    }
+
     private static GateFixture gateOfFixture(DungeonRooms rooms) {
-        Pos first = rooms.center(1), second = rooms.center(2);
-        var forward = new Vec(Integer.compare(second.blockX(), first.blockX()), 0,
-                Integer.compare(second.blockZ(), first.blockZ()));
-        // fixture の標準部屋は幅17、半径8。
-        var visual = new Pos(first.blockX(), first.blockY(), first.blockZ()).add(forward.mul(9));
+        var edge = rooms.layout.connections().stream().filter(e -> e.toRoomId() == rooms.layout.bossRoomId())
+                .findFirst().orElseThrow();
+        var plane = rooms.gatePlane(edge.id());
+        var forward = new Vec(plane.dx(), 0, plane.dz());
+        var visual = new Pos(plane.center().x(), rooms.layout.baseY() + 1, plane.center().z());
         return new GateFixture(visual, visual.add(forward), forward);
     }
 
@@ -354,6 +575,10 @@ public class ChallengeRunsTest {
                                 "normalMobPool":[{"mobId":"mob:test","level":1,"weight":1}],"bossMobId":"mob:boss","bossMobLevel":2}}
                                 """)
                         .getAsJsonObject();
+        return definition(deathLimit, raw);
+    }
+
+    private static ChallengeCatalog.Definition definition(int deathLimit, com.google.gson.JsonObject raw) {
         return new ChallengeCatalog.Definition(
                 ChallengeType.DUNGEON,
                 "test",
