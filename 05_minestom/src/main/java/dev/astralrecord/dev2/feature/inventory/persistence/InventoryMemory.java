@@ -54,9 +54,11 @@ public final class InventoryMemory {
     }
 
     public synchronized View view() { return current; }
-    public synchronized boolean dirty() { return pending != null || savedContents != current; }
+    public synchronized boolean dirty() { return pending != null || savedContents != current || staleVersion; }
     public synchronized boolean blocked() { return blocked || questRewardReserved; }
     public synchronized long recoveryRevision() { return recoveryRevision; }
+
+    public synchronized boolean needsInventoryRefresh() { return staleVersion && pending == null; }
 
     public synchronized void replace(View expected, View result) throws IOException {
         if (blocked() || current == null || current != expected
@@ -85,14 +87,15 @@ public final class InventoryMemory {
         if (pending == null || pending.questReward() == null) questRewardReserved = false;
     }
 
-    public void saveQuestReward(InventoryStore store, View working, UUID lease, UUID operation, JsonObject quest,
-                                JsonObject progress, Consumer<View> applied) throws IOException {
+    public void saveQuestReward(InventoryStore store, MasterData.Snapshot masters, View working,
+                                UUID lease, UUID operation, JsonObject quest, JsonObject progress,
+                                Consumer<View> applied) throws IOException {
         Batch batch;
         synchronized (this) {
             batch = new Batch(questRewardBaseline(), working, operation, new QuestReward(quest, progress, applied));
             pending = batch;
         }
-        saveQuestReward(store, lease, batch, false);
+        saveQuestReward(store, lease, masters, batch, false);
     }
 
     public synchronized boolean queueSave() {
@@ -115,17 +118,23 @@ public final class InventoryMemory {
     /** I/O は接続の直列キュー上で実行する。保存中に加わった変更は次のバッチに残る。 */
     public void saveOne(InventoryStore store, UUID lease, MasterData.Snapshot masters) throws IOException {
         Batch batch;
+        View reload;
         boolean retry;
         boolean stale;
         synchronized (this) {
             if (!dirty()) return;
             retry = pending != null;
-            if (pending == null) pending = new Batch(baseline, current, UUID.randomUUID());
-            batch = pending;
             stale = staleVersion;
+            reload = needsInventoryRefresh() ? baseline : null;
+            if (reload == null && pending == null) pending = new Batch(baseline, current, UUID.randomUUID());
+            batch = pending;
+        }
+        if (reload != null) {
+            refreshInventory(store, masters, reload);
+            return;
         }
         if (batch.questReward() != null) {
-            saveQuestReward(store, lease, batch, retry);
+            saveQuestReward(store, lease, masters, batch, retry);
             return;
         }
         Confirmation confirmation;
@@ -151,7 +160,8 @@ public final class InventoryMemory {
         }
     }
 
-    private void saveQuestReward(InventoryStore store, UUID lease, Batch batch, boolean retry)
+    private void saveQuestReward(InventoryStore store, UUID lease, MasterData.Snapshot masters,
+                                 Batch batch, boolean retry)
             throws IOException {
         var reward = batch.questReward();
         View confirmed;
@@ -159,10 +169,20 @@ public final class InventoryMemory {
             confirmed = store.saveQuestReward(batch.baseline(), batch.contents(), lease, batch.id(),
                     reward.quest(), reward.progress(), retry);
         } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
-            // 競合した報酬を別の所持品リビジョンへ適用し直すと、クエストと報酬がずれる。
+            boolean stale = rejected instanceof AstralApi.SnapshotConflict conflict && conflict.staleInventoryVersion();
             synchronized (this) {
                 pending = null;
                 questRewardReserved = false;
+                staleVersion = stale;
+                blocked = stale;
+            }
+            if (stale) {
+                // 報酬は確定拒否済み。所持品だけを最新に戻し、改めて報告されたときに計画し直す。
+                try {
+                    refreshInventory(store, masters, batch.baseline());
+                } catch (IOException unavailable) {
+                    rejected.addSuppressed(unavailable);
+                }
             }
             throw rejected;
         }
@@ -176,6 +196,18 @@ public final class InventoryMemory {
             reportedConflict = false;
         }
         reward.applied().accept(confirmed);
+    }
+
+    private void refreshInventory(InventoryStore store, MasterData.Snapshot masters, View previous)
+            throws IOException {
+        synchronized (this) {
+            lastRecovery = System.nanoTime();
+        }
+        var loaded = store.load(previous.playerId(), previous.accountId(), masters);
+        synchronized (this) {
+            initialize(loaded, false);
+            recoveryRevision++;
+        }
     }
 
     private Confirmation saveOrReconcile(InventoryStore store, UUID lease, MasterData.Snapshot masters,

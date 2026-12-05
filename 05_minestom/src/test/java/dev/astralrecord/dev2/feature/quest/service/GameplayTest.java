@@ -7,6 +7,10 @@ public final class GameplayTest {
         QuestServiceFixture.defeatProgressAndPaidReport();
     }
 
+    @Test public void delayedDefeatOnlyCountsForOriginalAcceptances() throws Exception {
+        QuestServiceFixture.delayedDefeatOnlyCountsForOriginalAcceptances();
+    }
+
     @Test public void questPersistenceAndProgress() throws Exception {
         QuestServiceFixture.main(new String[0]);
     }

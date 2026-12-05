@@ -55,11 +55,11 @@ public final class QuestService {
             // 受注アイテム条件はキャラクターの在庫と同じトランザクションで検証・消費する必要がある。
             return quest.requirements().isEmpty() ? Status.AVAILABLE : Status.LOCKED;
         }
-        public boolean tracksKill(String target, int level) {
+        public boolean tracksKill(String target, int level, long defeatedAt) {
             return catalog.quests.values().stream().anyMatch(quest -> {
                 var active = active(quest.id());
                 return active != null && !active.get("readyToTurnIn").getAsBoolean()
-                        && quest.objectives().stream().anyMatch(objective ->
+                        && acceptedBy(active, defeatedAt) && quest.objectives().stream().anyMatch(objective ->
                                 matches(objective, "KILL_MOB", target, level)
                                         && progress(active, objective.id()) < objective.amount());
             });
@@ -135,24 +135,25 @@ public final class QuestService {
 
     // 呼び出し元はサーバーで成功が確定した採集1回ごとに一つのUUIDを割り当てる。
     Page recordGathering(UUID player, UUID account, UUID lease, int limit, UUID eventId, String gatheringId) throws IOException {
-        return recordObjective(player, account, lease, limit, eventId, "GATHERING", gatheringId, null);
+        return recordObjective(player, account, lease, limit, eventId, "GATHERING", gatheringId, null, Long.MAX_VALUE);
     }
 
-    public Page recordKill(UUID player, UUID account, UUID lease, int limit, UUID eventId, String mobId, int level)
-            throws IOException {
-        return recordObjective(player, account, lease, limit, eventId, "KILL_MOB", mobId, level);
+    public Page recordKill(UUID player, UUID account, UUID lease, int limit, UUID eventId, String mobId, int level,
+                           long defeatedAt) throws IOException {
+        return recordObjective(player, account, lease, limit, eventId, "KILL_MOB", mobId, level, defeatedAt);
     }
 
     private Page recordObjective(UUID player, UUID account, UUID lease, int limit, UUID eventId,
-                                 String type, String target, Integer level) throws IOException {
+                                 String type, String target, Integer level, long occurredAt) throws IOException {
         Objects.requireNonNull(eventId);
         Page page = load(account,limit);
-        if ("KILL_MOB".equals(type) && (!page.tracksKill(target, level) || store.wasSaved(account, eventId)))
-            return page;
+        boolean kill = "KILL_MOB".equals(type);
+        if (kill && (!page.tracksKill(target, level, occurredAt) || store.wasSaved(account, eventId))) return page;
         boolean changed = false;
         for (var q : page.catalog.quests.values()) {
             JsonObject active = page.active(q.id());
-            if (active == null || active.get("readyToTurnIn").getAsBoolean()) continue;
+            if (active == null || active.get("readyToTurnIn").getAsBoolean() || kill && !acceptedBy(active, occurredAt))
+                continue;
             boolean advanced = false;
             for (var objective : q.objectives()) {
                 if (!matches(objective, type, target, level)) continue;
@@ -171,6 +172,11 @@ public final class QuestService {
             changed |= advanced;
         }
         return changed ? save(player,account,lease,eventId,page,"progressed") : page;
+    }
+
+    private static boolean acceptedBy(JsonObject active, long occurredAt) {
+        var acceptedAt = active.get("acceptedAtEpochMillis");
+        return acceptedAt == null || acceptedAt.isJsonNull() || acceptedAt.getAsLong() <= occurredAt;
     }
 
     private static boolean matches(QuestCatalog.Objective objective, String type, String target, Integer level) {

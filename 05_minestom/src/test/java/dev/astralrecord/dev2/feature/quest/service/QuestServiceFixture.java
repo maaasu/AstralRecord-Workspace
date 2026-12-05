@@ -54,20 +54,22 @@ public final class QuestServiceFixture {
                 (npc, boardId) -> BOARD.equals(boardId), id -> null);
         var db = new Memory();
         var service = new QuestService(() -> catalog, db);
-        check(service.accept(PLAYER, ACCOUNT, LEASE, 3, 0, BOARD, NPC, "hunt").version() == 1);
-        check(service.load(ACCOUNT, 3).tracksKill("midgard_grassboar", 2));
-        check(!service.load(ACCOUNT, 3).tracksKill("midgard_grassboar", 1));
-        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "midgard_grassboar", 1).version() == 1);
-        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "random_pig", 2).version() == 1);
+        var accepted = service.accept(PLAYER, ACCOUNT, LEASE, 3, 0, BOARD, NPC, "hunt");
+        check(accepted.version() == 1);
+        long defeatedAt = accepted.active("hunt").get("acceptedAtEpochMillis").getAsLong();
+        check(service.load(ACCOUNT, 3).tracksKill("midgard_grassboar", 2, defeatedAt));
+        check(!service.load(ACCOUNT, 3).tracksKill("midgard_grassboar", 1, defeatedAt));
+        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "midgard_grassboar", 1, defeatedAt).version() == 1);
+        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "random_pig", 2, defeatedAt).version() == 1);
         UUID first = UUID.randomUUID();
-        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, first, "midgard_grassboar", 2).version() == 2);
+        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, first, "midgard_grassboar", 2, defeatedAt).version() == 2);
         QuestService rejoined = new QuestService(() -> catalog, db);
-        var replay = rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, first, "midgard_grassboar", 2);
+        var replay = rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, first, "midgard_grassboar", 2, defeatedAt);
         check(replay.version() == 2 && QuestService.progress(replay.active("hunt"), "boar") == 1);
-        rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "midgard_grassboar", 2);
-        var ready = rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "arneria_nightbone", 4);
+        rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "midgard_grassboar", 2, defeatedAt);
+        var ready = rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "arneria_nightbone", 4, defeatedAt);
         check(ready.status(catalog.quest("hunt")) == QuestService.Status.READY);
-        check(!ready.tracksKill("midgard_grassboar", 2));
+        check(!ready.tracksKill("midgard_grassboar", 2, defeatedAt));
 
         int shown = ready.version();
         check("wrong_npc".equals(rejoined.report(PLAYER, ACCOUNT, LEASE, 3, shown, BOARD, "other", "hunt",
@@ -86,6 +88,46 @@ public final class QuestServiceFixture {
         check(rejoined.load(ACCOUNT, 3).status(catalog.quest("hunt")) == QuestService.Status.COMPLETED);
         check("stale".equals(rejoined.report(PLAYER, ACCOUNT, LEASE, 3, shown, BOARD, NPC, "hunt",
                 (id, section, quest) -> { throw new AssertionError(); }).notice()));
+    }
+
+    static void delayedDefeatOnlyCountsForOriginalAcceptances() throws Exception {
+        var quest = json("""
+                {"name":"討伐","objectives":[{"id":"boar","type":"KILL_MOB","targetId":"mob:midgard_grassboar","amount":2}]}
+                """);
+        var board = json("""
+                {"quests":[{"questId":"quest:hunt"},{"questId":"quest:other_hunt"}]}
+                """);
+        var catalog = new QuestCatalog(Map.of("hunt", quest, "other_hunt", quest), Map.of(BOARD, board),
+                (npc, boardId) -> NPC.equals(npc) && BOARD.equals(boardId), id -> null);
+        var db = new Memory();
+        var service = new QuestService(() -> catalog, db);
+        service.accept(PLAYER, ACCOUNT, LEASE, 3, 0, BOARD, NPC, "hunt");
+        var before = service.accept(PLAYER, ACCOUNT, LEASE, 3, 1, BOARD, NPC, "other_hunt");
+        long defeatedAt = before.active("hunt").get("acceptedAtEpochMillis").getAsLong() - 1;
+        // 旧受注は討伐と同じ時刻に存在した状態にし、時計の刻みを待たずに再受注の前後関係を作る。
+        for (var active : db.states.get(ACCOUNT).getAsJsonArray("activeQuests"))
+            active.getAsJsonObject().addProperty("acceptedAtEpochMillis", defeatedAt);
+
+        UUID pending = UUID.randomUUID();
+        db.fail = true;
+        try {
+            service.recordKill(PLAYER, ACCOUNT, LEASE, 3, pending, "midgard_grassboar", 2, defeatedAt);
+            throw new AssertionError("保存失敗が必要です");
+        } catch (IOException expected) {
+            check("fixture unavailable".equals(expected.getMessage()));
+        }
+        db.fail = false;
+        service.abandon(PLAYER, ACCOUNT, LEASE, 3, before.version(), "hunt");
+        var reaccepted = service.accept(PLAYER, ACCOUNT, LEASE, 3, before.version() + 1, BOARD, NPC, "hunt");
+        long newAcceptance = reaccepted.active("hunt").get("acceptedAtEpochMillis").getAsLong();
+        check(newAcceptance > defeatedAt && reaccepted.tracksKill("midgard_grassboar", 2, defeatedAt));
+
+        var progressed = service.recordKill(PLAYER, ACCOUNT, LEASE, 3, pending, "midgard_grassboar", 2, defeatedAt);
+        check(QuestService.progress(progressed.active("other_hunt"), "boar") == 1);
+        check(QuestService.progress(progressed.active("hunt"), "boar") == 0);
+        var current = service.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "midgard_grassboar", 2,
+                newAcceptance);
+        check(QuestService.progress(current.active("hunt"), "boar") == 1);
     }
 
     public static void main(String[] args) throws Exception {

@@ -47,7 +47,7 @@ public final class QuestRewardSnapshotTest {
             var updates = new AtomicInteger();
             var quest = completion(currentQuest);
             wire.loseNextAcknowledgementAndLookup();
-            assertThrows(IOException.class, () -> memory.saveQuestReward(store, reward, lease, operation, quest,
+            assertThrows(IOException.class, () -> memory.saveQuestReward(store, masters, reward, lease, operation, quest,
                     progress.snapshot(), confirmed -> updates.incrementAndGet()));
             assertTrue(memory.questRewardPending());
             assertTrue(memory.blocked());
@@ -94,7 +94,7 @@ public final class QuestRewardSnapshotTest {
             UUID operation = UUID.randomUUID();
             assertTrue(memory.reserveQuestReward());
             var reward = InventoryQuestRewards.plan(memory.questRewardBaseline(), hunt(), progress, operation);
-            assertThrows(AstralApi.SnapshotConflict.class, () -> memory.saveQuestReward(store, reward, lease,
+            assertThrows(AstralApi.SnapshotConflict.class, () -> memory.saveQuestReward(store, masters, reward, lease,
                     operation, completion(currentQuest), progress.snapshot(), confirmed -> fail("競合した報酬が反映されました")));
             assertFalse(memory.blocked());
             assertEquals(0, wire.commitCount());
@@ -102,6 +102,57 @@ public final class QuestRewardSnapshotTest {
             assertEquals(1, api.loadQuestState(wire.accountId()).getAsJsonArray("activeQuests").size());
             assertEquals(603, api.inventoryAccount(wire.playerId(), wire.accountId()).get("totalExperience").getAsLong());
             assertNull(store.load(wire.playerId(), wire.accountId(), masters).container("CURRENCY"));
+        } finally {
+            api.stopCharacterRuntime();
+        }
+    }
+
+    @Test public void staleInventoryRefreshesTheViewAndRequiresAnotherReport() throws Exception {
+        var wire = new StorageTransportFixture();
+        var currentQuest = wire.startQuestFixture();
+        UUID bagRow = wire.addItem(Kind.BAG, 1, StorageTransportFixture.ORE, 3);
+        UUID goldRow = wire.addItem(Kind.CURRENCY, null, "99a00001", 1);
+        var api = wire.connect(folder.getRoot().toPath());
+        api.startCharacterRuntime();
+        try {
+            UUID lease = wire.join(api);
+            var masters = StorageTransportFixture.masterData().refresh();
+            InventoryStore store = new InventoryStore(api);
+            var memory = new InventoryMemory();
+            memory.initialize(store.load(wire.playerId(), wire.accountId(), masters));
+            var progress = QuestRewardProgress.plan(wire.accountId(), api.inventoryAccount(wire.playerId(), wire.accountId()),
+                    masters.characterClass("test"), 120);
+
+            UUID firstReport = UUID.randomUUID();
+            assertTrue(memory.reserveQuestReward());
+            var originalReward = InventoryQuestRewards.plan(memory.questRewardBaseline(), hunt(), progress, firstReport);
+            wire.updateQuantityOutsideSession(bagRow, 4);
+            wire.updateQuantityOutsideSession(goldRow, 11);
+            var conflict = assertThrows(AstralApi.SnapshotConflict.class, () -> memory.saveQuestReward(
+                    store, masters, originalReward, lease, firstReport, completion(currentQuest), progress.snapshot(),
+                    confirmed -> fail("拒否された報酬が反映されました")));
+            assertTrue(conflict.staleInventoryVersion());
+            assertFalse(memory.dirty());
+            assertFalse(memory.blocked());
+            assertEquals(1, memory.recoveryRevision());
+            assertEquals(1, wire.postCount());
+            assertEquals(0, wire.commitCount());
+            assertEquals(4, amount(memory.view(), "BAG", StorageTransportFixture.ORE));
+            assertEquals(11, amount(memory.view(), "CURRENCY", "99a00001"));
+            assertEquals(1, api.loadQuestState(wire.accountId()).getAsJsonArray("activeQuests").size());
+
+            UUID secondReport = UUID.randomUUID();
+            assertTrue(memory.reserveQuestReward());
+            var latestReward = InventoryQuestRewards.plan(memory.questRewardBaseline(), hunt(), progress, secondReport);
+            var applied = new AtomicInteger();
+            memory.saveQuestReward(store, masters, latestReward, lease, secondReport, completion(currentQuest),
+                    progress.snapshot(), confirmed -> applied.incrementAndGet());
+            assertEquals(List.of(firstReport.toString(), secondReport.toString()), wire.postedSnapshotIds());
+            assertEquals(1, wire.commitCount());
+            assertEquals(1, applied.get());
+            assertEquals(6, amount(memory.view(), "BAG", StorageTransportFixture.ORE));
+            assertEquals(16, amount(memory.view(), "CURRENCY", "99a00001"));
+            assertEquals(7, amount(memory.view(), "CURRENCY", "99a00002"));
         } finally {
             api.stopCharacterRuntime();
         }
