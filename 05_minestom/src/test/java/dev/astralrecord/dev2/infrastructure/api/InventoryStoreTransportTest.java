@@ -24,6 +24,8 @@ public final class InventoryStoreTransportTest {
     private UUID lease;
     private boolean conflict = false, switched = false;
     private int checks = 0;
+    private boolean loseCommittedSettlementReply;
+    private JsonObject settlementReceipt;
 
     @Before
     public void setup() throws Exception {
@@ -75,6 +77,12 @@ public final class InventoryStoreTransportTest {
         }
         if (path.equals("/api/player-state/snapshots/" + operation)) {
             checks++;
+            if (settlementReceipt != null) {
+                if (checks == 1) return new AstralApi.Reply(403, "");
+                var record = new JsonObject();
+                record.add("ack", settlementReceipt);
+                return ok(record);
+            }
             return new AstralApi.Reply(404, "");
         }
         if (!r.method().equals("POST") || !path.equals("/api/player-state/snapshots"))
@@ -91,7 +99,7 @@ public final class InventoryStoreTransportTest {
                             "inventories"),
                     p.keySet());
             assertEquals(2, p.getAsJsonArray("inventories").size());
-            if (writes.size() == 1) throw new IOException("テスト用の応答中断");
+            if (writes.size() == 1 && !loseCommittedSettlementReply) throw new IOException("テスト用の応答中断");
             var ack = new JsonObject();
             ack.add("snapshotId", p.get("snapshotId"));
             ack.add("accountId", p.get("accountId"));
@@ -114,6 +122,10 @@ public final class InventoryStoreTransportTest {
             }
             ack.add("inventories", parents);
             ack.add("entries", entries);
+            if (loseCommittedSettlementReply) {
+                settlementReceipt = ack;
+                throw new IOException("確定後の応答を喪失");
+            }
             return ok(ack);
         }
         assertEquals(
@@ -196,12 +208,44 @@ public final class InventoryStoreTransportTest {
     }
 
     @Test
+    public void paidSnapshotRemainsPendingWhenItsReceiptReadIsTemporarilyDenied() throws Exception {
+        loseCommittedSettlementReply = true;
+        var view = InventoryStoreFixtures.movement(owner, account);
+        var destination = new InventoryStore.Slot("HOTBAR", 3);
+        var working = InventoryStore.moveLocal(view, new InventoryStore.Slot("BAG", 1), destination, operation);
+        var prepared = new InventoryStore(api).prepareSettlement(view, working, operation);
+
+        assertThrows(AstralApi.CommerceUncertain.class, () -> prepared.commit(lease, false));
+        assertThrows(AstralApi.CommerceUncertain.class, () -> prepared.commit(lease, true));
+        var confirmed = prepared.commit(lease, true);
+
+        assertEquals(1, writes.size());
+        assertEquals(2, checks);
+        assertEquals("next", confirmed.entryAt(destination).updatedAt());
+    }
+
+    @Test
+    public void pendingPaymentWaitsForTheLeaseWhenItsReceiptIsNotYetAvailable() throws Exception {
+        var view = InventoryStoreFixtures.movement(owner, account);
+        var destination = new InventoryStore.Slot("HOTBAR", 3);
+        var working = InventoryStore.moveLocal(view, new InventoryStore.Slot("BAG", 1), destination, operation);
+        var prepared = new InventoryStore(api).prepareSettlement(view, working, operation);
+
+        assertThrows(AstralApi.CommerceUncertain.class, () -> prepared.commit(lease, false));
+        assertThrows(AstralApi.CommerceUncertain.class, () -> prepared.commit(UUID.randomUUID(), true));
+        assertEquals(1, writes.size());
+        assertEquals("next", prepared.commit(lease, true).entryAt(destination).updatedAt());
+        assertEquals(2, writes.size());
+        assertEquals(CharacterRuntimeFixtureTest.body(writes.getFirst()), CharacterRuntimeFixtureTest.body(writes.getLast()));
+    }
+
+    @Test
     public void wrongLeaseAndSwitchedCharacterCannotWrite() throws Exception {
         assertThrows(
                 AstralApi.SnapshotConflict.class,
                 () -> api.saveControls(owner, account, UUID.randomUUID(), operation, 7, 6, 0, 0));
         switched = true;
-        assertThrows(AstralApi.SnapshotConflict.class, this::save);
+        assertTrue(assertThrows(AstralApi.SnapshotConflict.class, this::save).selectionChanged());
         assertTrue(writes.isEmpty());
     }
 }

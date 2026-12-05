@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.DisplayedItems;
 import java.io.IOException;
@@ -52,13 +53,14 @@ final class GameEvents {
     private GameEvents() {}
 
     static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage) {
-        inventory(sessions, inventories, storage, ignored -> false, ignored -> {}, ignored -> false);
+        inventory(sessions, inventories, storage, ignored -> false, ignored -> {}, ignored -> false, ignored -> false);
     }
 
     static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage,
                           Predicate<InventoryPreClickEvent> clickTrash,
                           Consumer<InventoryCloseEvent> closeTrash,
-                          Predicate<InventoryPreClickEvent> clickOrb) {
+                          Predicate<InventoryPreClickEvent> clickOrb,
+                          Predicate<InventoryPreClickEvent> clickTrade) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(InventoryCloseEvent.class, storage.menus::close);
         events.addListener(InventoryCloseEvent.class, closeTrash);
@@ -73,7 +75,8 @@ final class GameEvents {
                 InventoryPreClickEvent.class,
                 event -> {
                     if (event.isCancelled()) return;
-                    if (clickTrash.test(event) || storage.menus.click(event) || clickOrb.test(event)) return;
+                    if (clickTrade.test(event) || clickTrash.test(event) || storage.menus.click(event)
+                            || clickOrb.test(event)) return;
                     if (ItemAdminMenu.click(event)) return;
                     ActionMenu.click(event);
                     Player player = event.getPlayer();
@@ -138,6 +141,36 @@ final class GameEvents {
                 pets.visit(worlds, event.getPlayer(), event.getTarget());
         });
         events.addListener(PlayerDisconnectEvent.class, event -> pets.feature.remove(event.getPlayer()));
+    }
+
+    static void economy(Worlds worlds, MasterData masters, CurrencyCommands currency,
+                        SellCommands sell, ShopCommands shops, MarketCommands market) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerEntityInteractEvent.class, event -> {
+            if (event.getHand() == PlayerHand.MAIN)
+                visitEconomy(worlds, masters, currency, sell, shops, market,
+                        event.getPlayer(), event.getTarget(), "rightClick");
+        });
+        events.addListener(EntityAttackEvent.class, event -> {
+            if (event.getEntity() instanceof Player player)
+                visitEconomy(worlds, masters, currency, sell, shops, market, player, event.getTarget(), "leftClick");
+        });
+    }
+
+    static void visitEconomy(Worlds worlds, MasterData masters, CurrencyCommands currency,
+                             SellCommands sell, ShopCommands shops, MarketCommands market,
+                             Player player, Entity target, String click) {
+        var npc = worlds.npc(target);
+        if (npc == null || !npc.has("template") || !player.isOnline() || !target.isActive()
+                || player.getInstance() != target.getInstance() || player.getDistanceSquared(target) > 36.0) return;
+        var action = masters.snapshot().economyForNpc(npc.get("template").getAsString(), click);
+        if (action == null) return;
+        switch (action.type()) {
+            case CURRENCY_EXCHANGE -> currency.exchange(player);
+            case SELL -> sell.open(player);
+            case SHOP -> shops.openFromNpc(player, action.shopId());
+            case MARKET -> market.openFromNpc(player);
+        }
     }
 
     static void storage(StorageActions storage, Function<Entity, JsonObject> npcLookup) {

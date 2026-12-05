@@ -60,6 +60,12 @@ public final class InventoryMemory {
 
     public synchronized boolean needsInventoryRefresh() { return staleVersion && pending == null; }
 
+    public synchronized View settlementBaseline(View expected) throws IOException {
+        if (current == null || current != expected || blocked() || dirty())
+            throw new IOException("所持品の表示が更新されました");
+        return baseline;
+    }
+
     public synchronized void replace(View expected, View result) throws IOException {
         if (blocked() || current == null || current != expected
                 || !current.accountId().equals(result.accountId()) || !current.playerId().equals(result.playerId()))

@@ -1,0 +1,325 @@
+package dev.astralrecord.dev2.core;
+
+import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
+
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
+import dev.astralrecord.dev2.feature.shop.ShopCatalog;
+import dev.astralrecord.dev2.feature.shop.ShopCatalog.Product;
+import dev.astralrecord.dev2.feature.shop.ShopCatalog.Shop;
+import dev.astralrecord.dev2.feature.shop.ShopSettlement;
+import dev.astralrecord.dev2.feature.shop.ShopSettlement.Quote;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.builder.Command;
+import net.minestom.server.command.builder.suggestion.SuggestionEntry;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+
+/** 公開コマンドと NPC から同じショップの決済へ接続する。 */
+final class ShopCommands {
+    private static final int PRODUCTS_PER_PAGE = 28;
+    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
+    private final AstralApi api;
+    private final PlayerSessions sessions;
+    private final EconomySettlement settlement;
+
+    private record Page(View view, MasterData.Snapshot definitions, Shop shop) {}
+
+    private enum Weapon {
+        SWORD(11, Material.IRON_SWORD),
+        HAMMER(13, Material.IRON_AXE),
+        SPEAR(15, Material.TRIDENT),
+        BOW(20, Material.BOW),
+        SHORTBOW(22, Material.BOW),
+        LONGBOW(24, Material.BOW),
+        WAND(29, Material.STICK),
+        STAFF(31, Material.BLAZE_ROD),
+        OFFHAND(33, Material.SHIELD);
+
+        final int slot;
+        final Material icon;
+
+        Weapon(int slot, Material icon) {
+            this.slot = slot;
+            this.icon = icon;
+        }
+    }
+
+    ShopCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement) {
+        this.api = api;
+        this.sessions = sessions;
+        this.settlement = settlement;
+    }
+
+    void register() {
+        var command = new Command("shop");
+        var name = StringArray("shopId");
+        command.setDefaultExecutor((sender, ctx) -> {
+            if (sender instanceof Player player) {
+                player.sendMessage(Component.text(api.messages().format(
+                        settlement.language(player), "command_usage", "usage", "/shop <shopId>")));
+            } else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+        });
+        command.addSyntax((sender, ctx) -> {
+            if (sender instanceof Player player) open(player, String.join(" ", ctx.get(name)), false);
+            else sender.sendMessage(Component.text(api.message("ja", "player_only")));
+        }, name);
+        name.setSuggestionCallback((sender, ctx, suggestion) -> {
+            if (!(sender instanceof Player player)) return;
+            var session = sessions.get(player);
+            if (session == null || session.character == null || !session.character.gameplay()
+                    || session.joining || session.reloading || session.transferring) return;
+            String input = suggestion.getInput();
+            int start = input.indexOf(' ') + 1;
+            String partial = input.substring(start);
+            if (partial.endsWith("\0")) partial = partial.substring(0, partial.length() - 1);
+            suggestion.setStart(start + 1);
+            suggestion.setLength(partial.length());
+            String prefix = ShopCatalog.lookup(partial);
+            ShopCatalog.suggestions(settlement.definitions(player)).stream()
+                    .filter(id -> id.toLowerCase(Locale.ROOT).startsWith(prefix))
+                    .map(SuggestionEntry::new).forEach(suggestion::addEntry);
+        });
+        MinecraftServer.getCommandManager().register(command);
+    }
+
+    void openFromNpc(Player player, String shopId) {
+        open(player, shopId, true);
+    }
+
+    private void open(Player player, String input, boolean npc) {
+        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        settlement.read(player, view -> {
+            if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) return;
+            var definitions = settlement.definitions(player);
+            Shop shop;
+            try {
+                shop = npc ? ShopCatalog.npcShop(definitions, input) : ShopCatalog.commandShop(definitions, input);
+            } catch (RuntimeException invalidDefinition) {
+                tell(player, "shop_item_unavailable");
+                return;
+            }
+            if (shop == null) {
+                tell(player, "P_5930", Component.text(input));
+                return;
+            }
+            var page = new Page(view, definitions, shop);
+            if (shop.id().equals("weapon_craftsman_shop")) categories(player, page);
+            else browse(player, page, 1, null);
+        }, failure -> tell(player, "inventory_retry"));
+    }
+
+    private void categories(Player player, Page page) {
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
+                title(page).append(Component.text(" / ")).append(message(player, "P_5936")));
+        boolean any = false;
+        for (var weapon : Weapon.values()) {
+            var products = page.shop().products().stream().filter(product -> matches(page, product, weapon)).toList();
+            if (products.isEmpty()) continue;
+            any = true;
+            var label = message(player, weaponKey(weapon));
+            menu.button(weapon.slot, control(weapon.icon, label, message(player, "P_5938")),
+                    () -> browse(player, page, 1, weapon));
+        }
+        if (!any) menu.setItemStack(22, control(Material.BARRIER, message(player, "P_5937")));
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    private void browse(Player player, Page page, int requestedPage, Weapon weapon) {
+        var products = page.shop().products().stream()
+                .filter(product -> weapon == null || matches(page, product, weapon)).toList();
+        int pageCount = weapon == null
+                ? products.stream().mapToInt(Product::page).max().orElse(1)
+                : Math.max(1, Math.ceilDiv(products.size(), PRODUCTS_PER_PAGE));
+        int activePage = Math.clamp(requestedPage, 1, pageCount);
+        Component header = title(page);
+        if (weapon != null) header = header.append(Component.text(" / ")).append(message(player, weaponKey(weapon)));
+        if (pageCount > 1) header = header.append(Component.text(" " + activePage + "/" + pageCount));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, header);
+        menu.setItemStack(4, control(Material.BOOK, message(player, "P_5939")));
+        if (weapon == null) {
+            for (var product : products) {
+                if (product.page() == activePage && product.slot() >= 0 && product.slot() < PRODUCTS_PER_PAGE)
+                    productButton(player, page, menu, product, product.slot(), activePage, null);
+            }
+        } else {
+            int first = (activePage - 1) * PRODUCTS_PER_PAGE;
+            for (int i = first; i < Math.min(first + PRODUCTS_PER_PAGE, products.size()); i++)
+                productButton(player, page, menu, products.get(i), i - first, activePage, weapon);
+            menu.button(49, control(Material.BARRIER, message(player, "trash_back")), () -> categories(player, page));
+        }
+        if (activePage > 1) menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
+                () -> browse(player, page, activePage - 1, weapon));
+        if (activePage < pageCount) menu.button(53, control(Material.ARROW, message(player, "trash_next")),
+                () -> browse(player, page, activePage + 1, weapon));
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    private void productButton(Player player, Page page, ActionMenu menu, Product product,
+                               int logical, int previous, Weapon weapon) {
+        int slot = (logical / 7 + 1) * 9 + logical % 7 + 1;
+        var icon = item(player, page, product, product.amount());
+        try {
+            var quote = ShopSettlement.preview(page.view(), product, page.definitions().item(product.itemId()), 1);
+            icon = addLore(icon, costLines(player, page, quote));
+        } catch (IOException | RuntimeException invalid) {
+            icon = addLore(icon, List.of(message(player, "shop_item_unavailable")));
+        }
+        menu.button(slot, icon, () -> confirm(player, page, product, 1, previous, weapon));
+    }
+
+    private void confirm(Player player, Page page, Product product, int quantity, int previous, Weapon weapon) {
+        Quote quote;
+        try {
+            quote = ShopSettlement.preview(page.view(), product, page.definitions().item(product.itemId()), quantity);
+        } catch (IOException | RuntimeException invalid) {
+            tell(player, "shop_item_unavailable");
+            return;
+        }
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title(page).append(Component.text(" / "))
+                .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")));
+        menu.setItemStack(13, item(player, page, product, quote.amount()));
+        adjust(player, page, product, quantity, previous, weapon, menu, 9, -10);
+        adjust(player, page, product, quantity, previous, weapon, menu, 10, -1);
+        adjust(player, page, product, quantity, previous, weapon, menu, 16, 1);
+        adjust(player, page, product, quantity, previous, weapon, menu, 17, 10);
+        menu.button(18, control(Material.ARROW, message(player, "trash_back")),
+                () -> browse(player, page, previous, weapon));
+        List<Component> lore = new ArrayList<>();
+        lore.add(message(player, "shop_quantity", Component.text(quantity)));
+        lore.addAll(costLines(player, page, quote));
+        String error = error(quote);
+        if (error != null) {
+            menu.setItemStack(22, control(Material.BARRIER, message(player, error), lore.toArray(Component[]::new)));
+        } else {
+            var submitting = new AtomicBoolean();
+            var icon = control(Material.EMERALD, message(player, page.shop().exchange() ? "shop_exchange" : "shop_buy"),
+                    lore.toArray(Component[]::new));
+            menu.button(22, icon, () -> {
+                if (submitting.compareAndSet(false, true))
+                    purchase(player, page, product, quantity, previous, weapon, menu, quote, submitting);
+            });
+        }
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    private void adjust(Player player, Page page, Product product, int quantity, int previous, Weapon weapon,
+                        ActionMenu menu, int slot, int delta) {
+        int limit = Integer.MAX_VALUE / product.amount();
+        int next = (int) Math.clamp((long) quantity + delta, 1L, limit);
+        if (quantity == next) return;
+        String label = delta > 0 ? "+" + delta : Integer.toString(delta);
+        menu.button(slot, control(delta > 0 ? Material.LIME_DYE : Material.REDSTONE,
+                message(player, "shop_adjust", Component.text(label))),
+                () -> confirm(player, page, product, next, previous, weapon));
+    }
+
+    private void purchase(Player player, Page page, Product product, int quantity, int previous, Weapon weapon,
+                          ActionMenu menu, Quote quote, AtomicBoolean submitting) {
+        var item = page.definitions().item(product.itemId());
+        settlement.local(player, page.view(),
+                (view, operation) -> ShopSettlement.purchase(view, product, item, quantity, operation), () -> {
+                    tell(player, "shop_complete", itemName(page, product.itemId()), Component.text(quote.amount()));
+                    player.playSound(Sound.sound(Key.key("minecraft:entity.villager.trade"),
+                            Sound.Source.PLAYER, 0.75f, 1.1f));
+                    if (BedrockInventoryBridge.page(player.getOpenInventory()) != menu) return;
+                    settlement.read(player, view -> {
+                        if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu)
+                            confirm(player, new Page(view, page.definitions(), page.shop()), product, quantity, previous, weapon);
+                    }, failure -> tell(player, "inventory_retry"));
+                }, failure -> {
+                    submitting.set(false);
+                    tell(player, failure instanceof ShopSettlement.Rejected rejected ? rejected.key() : "inventory_retry");
+                });
+    }
+
+    private List<Component> costLines(Player player, Page page, Quote quote) {
+        if (!quote.available()) return List.of(message(player, "shop_item_unavailable"));
+        var lines = new ArrayList<Component>();
+        if (quote.gold() > 0) {
+            lines.add(message(player, "shop_gold", Component.text(quote.ownedGold()), Component.text(quote.gold()))
+                    .color(quote.ownedGold() < quote.gold() ? NamedTextColor.RED : NamedTextColor.GOLD));
+        }
+        for (var cost : quote.costs()) {
+            lines.add(message(player, "shop_ingredient", itemName(page, cost.itemId()),
+                    Component.text(cost.owned()), Component.text(cost.required()))
+                    .color(cost.owned() < cost.required() ? NamedTextColor.RED : NamedTextColor.GRAY));
+        }
+        return lines;
+    }
+
+    private static String error(Quote quote) {
+        if (!quote.available()) return "shop_item_unavailable";
+        if (!quote.hasFunds()) return "P_5931";
+        return quote.inventoryFull() ? "P_5935" : null;
+    }
+
+    private static boolean matches(Page page, Product product, Weapon weapon) {
+        var item = page.definitions().item(product.itemId());
+        if (item == null || !(item.get("equipment") instanceof com.google.gson.JsonObject gear)) return false;
+        String slot = ShopCatalog.text(gear, "slot");
+        if (weapon == Weapon.OFFHAND)
+            return "SUBWEAPON".equalsIgnoreCase(slot) || "OFFHAND".equalsIgnoreCase(slot);
+        return "WEAPON".equalsIgnoreCase(slot) && weapon.name().equalsIgnoreCase(ShopCatalog.text(gear, "tag"));
+    }
+
+    private static String weaponKey(Weapon weapon) {
+        return "shop_weapon_" + weapon.name().toLowerCase(Locale.ROOT);
+    }
+
+    private static Component title(Page page) {
+        return COLORS.deserialize(page.shop().name().replace('§', '&'));
+    }
+
+    private static Component itemName(Page page, String itemId) {
+        var master = page.definitions().item(itemId);
+        if (master == null && ("99a00008".equals(itemId) || "astrald".equals(itemId)))
+            return Component.text("アストラルド");
+        String name = ShopCatalog.text(master, "name");
+        return name.isEmpty() ? Component.text(itemId) : COLORS.deserialize(name.replace('§', '&'));
+    }
+
+    private ItemStack item(Player player, Page page, Product product, long amount) {
+        var master = page.definitions().item(product.itemId());
+        String name = ShopCatalog.text(master, "name");
+        var session = sessions.get(player);
+        return ItemAppearance.displayStack(master, product.itemId(), name.isEmpty() ? product.itemId() : name,
+                amount, "equipment".equals(product.category()), session != null && session.guiPackReady,
+                BedrockInventoryBridge.isBedrock(player), null, page.definitions()::item);
+    }
+
+    private Component message(Player player, String key, Component... args) {
+        return api.messages().component(settlement.language(player), key, args);
+    }
+
+    private void tell(Player player, String key, Component... args) {
+        api.messages().sendSystem(player, settlement.language(player), key, args);
+    }
+
+    private static ItemStack control(Material material, Component label, Component... lore) {
+        return ItemAppearance.hideVanillaTooltip(ItemStack.of(material).withCustomName(label).withLore(List.of(lore)));
+    }
+
+    private static ItemStack addLore(ItemStack item, List<Component> extra) {
+        var lore = new ArrayList<>(item.get(DataComponents.LORE, List.of()));
+        lore.addAll(extra);
+        return item.withLore(lore);
+    }
+}

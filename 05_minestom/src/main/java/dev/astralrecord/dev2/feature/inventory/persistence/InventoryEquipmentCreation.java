@@ -13,18 +13,22 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** Paper と同じ初期値と抽選で、所持行と一緒に保存する装備個体を作る。 */
-final class InventoryEquipmentCreation {
+public final class InventoryEquipmentCreation {
     private InventoryEquipmentCreation() {}
 
-    static JsonObject create(JsonObject model, UUID id, UUID account, String createdAt) throws IOException {
+    public static JsonObject create(JsonObject model, UUID id, UUID account, String createdAt) throws IOException {
         if (!(model.get("equipment") instanceof JsonObject equipment))
             throw new IOException("装備の定義を確認できません");
         try {
             var random = ThreadLocalRandom.current();
             int durability = equipment.get("durability") instanceof JsonObject definition
                     ? Math.max(0, Objects.requireNonNullElse(InventoryStore.integer(definition, "max"), 0)) : 0;
-            int runeSlots = equipment.get("rune") instanceof JsonObject definition
-                    ? Math.max(0, integerRange(text(definition, "maxSlots"), random)) : 0;
+            int runeSlots = 0;
+            if (equipment.get("rune") instanceof JsonObject definition) {
+                var maxSlots = definition.get("maxSlots");
+                String range = maxSlots instanceof JsonObject values ? text(values, "random") : text(definition, "maxSlots");
+                runeSlots = Math.max(0, integerRange(range, random));
+            }
             var rollValues = new JsonArray();
             for (var element : array(equipment, "stats")) {
                 if (!(element instanceof JsonObject stat)) continue;

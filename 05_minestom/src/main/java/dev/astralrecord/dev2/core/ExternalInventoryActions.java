@@ -58,9 +58,8 @@ final class ExternalInventoryActions {
         Session session = sessions.get(player);
         if (session == null) return denied();
         synchronized (session) {
-            if (!canStart(player, session, account) || session.externalInventory != null
-                    || session.pendingPetGrant != null || session.inventory.blocked()
-                    || session.inventory.questRewardPending()) return denied();
+            if (!canStart(player, session, account) || session.inventoryOperationPending()
+                    || session.inventory.blocked() || session.inventory.questRewardPending()) return denied();
             var operation = new Pending(player, account, refreshInventory, prepare);
             session.externalInventory = operation;
             if (!retry(session)) {

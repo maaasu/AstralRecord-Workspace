@@ -77,9 +77,9 @@ public final class OrbActionsTest {
         var navigation = new PlayerMenus(api, sessions, null, null);
         var inventory = new InventoryActions(root, api, definitions, sessions, navigation);
         var orbs = new OrbActions(api, sessions, inventory);
-        navigation.itemMenus(ignored -> {}, orbs::open);
+        navigation.itemMenus(ignored -> {}, orbs::open, ignored -> {});
         var storage = new StorageActions(api, sessions, inventory);
-        GameEvents.inventory(sessions, inventory.menus, storage, event -> false, event -> {}, orbs::click);
+        GameEvents.inventory(sessions, inventory.menus, storage, event -> false, event -> {}, orbs::click, event -> false);
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }

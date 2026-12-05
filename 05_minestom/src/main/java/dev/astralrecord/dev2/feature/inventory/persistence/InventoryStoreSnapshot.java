@@ -82,7 +82,8 @@ final class InventoryStoreSnapshot {
     }
 
     private static boolean sameContents(Container old, Container current) {
-        if (old == null) return !current.type().equals("BAG") && current.rows().isEmpty() && current.metadata() == null;
+        if (old == null) return current.rows().isEmpty() && current.metadata() == null
+                && !current.type().equals("BAG") && !current.type().equals("CURRENCY");
         if (!old.id().equals(current.id()) || old.enabled() != current.enabled()
                 || !Objects.equals(old.metadata(), current.metadata())
                 || old.rows().size() != current.rows().size()) return false;

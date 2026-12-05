@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -122,8 +123,8 @@ public final class InventoryStore {
                     version, createdAt);
         }
 
-        Entry withQuantity(long count) {
-            return new Entry(id, container, slot, itemId, category, instanceId, instanceType, count, metadata,
+        public Entry withQuantity(long amount) {
+            return new Entry(id, container, slot, itemId, category, instanceId, instanceType, amount, metadata,
                     updatedAt, createdAt);
         }
 
@@ -151,7 +152,7 @@ public final class InventoryStore {
 
         public Container { rows = List.copyOf(rows); }
 
-        Container withRows(List<Entry> updated) {
+        public Container withRows(List<Entry> updated) {
             return new Container(id, type, capacity, metadata, version, updated, enabled);
         }
     }
@@ -247,6 +248,18 @@ public final class InventoryStore {
                 throw new InvalidMove("所持している装備個体を確認できません");
             var instances = new HashMap<>(equipmentInstances);
             instances.put(id, updated.deepCopy());
+            return withInstances(instances);
+        }
+
+        public View withNewEquipment(UUID id, JsonObject created) throws IOException {
+            String itemId = text(created, "itemId");
+            var definition = itemId == null ? null : master.apply(itemId);
+            if (equipmentInstances.containsKey(id) || !id.equals(uuid(created, "equipmentInstanceId"))
+                    || !account.equals(uuid(created, "accountId")) || definition == null
+                    || !(definition.get("equipment") instanceof JsonObject))
+                throw new InvalidMove("新しい装備個体を確認できません");
+            var instances = new HashMap<>(equipmentInstances);
+            instances.put(id, created.deepCopy());
             return withInstances(instances);
         }
 
@@ -679,6 +692,18 @@ public final class InventoryStore {
         return List.copyOf(result);
     }
 
+    /** 共有取引 API が参照する基本の所持欄を、新規キャラクターにも用意する。 */
+    public static View withTradeContainers(View view) throws IOException {
+        var missing = new HashMap<String, Container>();
+        for (String type : List.of("BAG", "CURRENCY")) {
+            if (view.container(type) != null) continue;
+            UUID id = UUID.nameUUIDFromBytes(("astralrecord:inventory:v1:" + view.accountId() + ":GAME:" + type)
+                    .getBytes(StandardCharsets.UTF_8));
+            missing.put(type, new Container(id, type, null, null, null, List.of()));
+        }
+        return missing.isEmpty() ? view : view.withContainers(missing);
+    }
+
     static View normalizeBag(View view) throws IOException {
         if (view == null) return null;
         var bag = view.container("BAG");
@@ -690,6 +715,10 @@ public final class InventoryStore {
 
     /** 確認画面で選ばれた所有行だけを破棄する。 */
     public static View discard(View view, Map<UUID, Long> amounts) throws IOException {
+        return discard(view, amounts, false);
+    }
+
+    public static View discard(View view, Map<UUID, Long> amounts, boolean includeStorage) throws IOException {
         if (amounts.isEmpty()) return view;
         var discardedEquipment = new HashSet<>(view.discardedEquipment);
         var discardedPets = new HashSet<>(view.discardedPets);
@@ -697,7 +726,9 @@ public final class InventoryStore {
         for (var selection : amounts.entrySet()) {
             var row = view.row(selection.getKey());
             Long amount = selection.getValue();
-            if (row == null || row.slot() == null || row.slot() < 1 || !new Slot(row.container(), row.slot()).inventory()
+            if (row == null || row.slot() == null || row.slot() < 1
+                    || !(new Slot(row.container(), row.slot()).inventory()
+                            || includeStorage && "STORAGE".equals(row.container()))
                     || row.container().equals("HOTBAR") && row.slot() > 9
                     || amount == null || amount < 1 || amount > row.quantity()
                     || row.instanceId() != null && amount != row.quantity())
@@ -721,7 +752,15 @@ public final class InventoryStore {
         var containers = new HashMap<>(view.containers);
         byType.forEach((type, rows) -> containers.put(type, view.container(type)
                 .withRows(type.equals("BAG") ? compactBag(rows) : rows)));
-        return view.withState(containers, view.loadouts, discardedEquipment, discardedPets);
+        var loadouts = new LinkedHashMap<>(view.loadouts);
+        if (!discardedEquipment.equals(view.discardedEquipment)) {
+            loadouts.replaceAll((id, loadout) -> {
+                var slots = new LinkedHashMap<>(loadout.slots());
+                if (!slots.values().removeIf(discardedEquipment::contains)) return loadout;
+                return new Loadout(loadout.preset(), loadout.version(), Map.copyOf(slots));
+            });
+        }
+        return view.withState(containers, loadouts, discardedEquipment, discardedPets);
     }
 
     public View save(View baseline, View working, UUID lease, UUID operation) throws IOException {
@@ -736,6 +775,70 @@ public final class InventoryStore {
             ack = api.saveQuestSnapshot(baseline.player, baseline.account, operation, quest, lease, inventories, progress);
         AstralApi.confirmQuestSnapshot(ack, quest, progress);
         return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
+    }
+
+    /** 決済の再送時に、初回と同一の変更・操作 ID を使う。 */
+    public final class PreparedSettlement {
+        private final View baseline, working;
+        private final JsonObject payload;
+        private final UUID operation;
+
+        private PreparedSettlement(View baseline, View working, UUID operation) throws IOException {
+            this.baseline = baseline;
+            this.working = working;
+            this.operation = operation;
+            payload = InventoryStoreSnapshot.payload(baseline, working);
+        }
+
+        public View commit(UUID lease, boolean retry) throws IOException {
+            if (payload.isEmpty()) return baseline;
+            try {
+                var ack = retry ? findReceipt() : null;
+                if (ack == null) {
+                    if (retry && !api.hasCharacterRuntime(baseline.player, baseline.account, lease)) {
+                        api.inventoryAccount(baseline.player, baseline.account);
+                        throw new AstralApi.CommerceUncertain("決済を再確認するための保存権限がありません");
+                    }
+                    try {
+                        ack = api.saveSettlementSnapshot(baseline.player, baseline.account, lease, operation, payload);
+                    } catch (AstralApi.SnapshotConflict conflict) {
+                        // リース更新後の再送では、先行要求の受領台帳が競合の理由になり得る。
+                        if (!retry) throw conflict;
+                        ack = findReceipt();
+                        if (ack == null) {
+                            if (conflict.authorityLost())
+                                throw new AstralApi.CommerceUncertain("決済を再確認するための保存権限がありません", conflict);
+                            throw conflict;
+                        }
+                    }
+                }
+                return InventoryStoreSnapshot.acknowledge(baseline, working, payload, ack);
+            } catch (AstralApi.RequestRejected rejected) {
+                if (retry && (rejected.status() == 401 || rejected.status() == 403))
+                    throw new AstralApi.CommerceUncertain("所持品と決済の確定結果を確認できません", rejected);
+                throw rejected;
+            } catch (AstralApi.SnapshotConflict | AstralApi.CommerceUncertain rejected) {
+                throw rejected;
+            } catch (IOException uncertain) {
+                throw new AstralApi.CommerceUncertain("所持品と決済の確定結果を確認できません", uncertain);
+            }
+        }
+
+        private JsonObject findReceipt() throws AstralApi.CommerceUncertain {
+            try {
+                return api.findInventorySnapshot(baseline.account, operation);
+            } catch (IOException unavailable) {
+                throw new AstralApi.CommerceUncertain("所持品と決済の確定結果を照会できません", unavailable);
+            }
+        }
+
+        public boolean reloadAfterCommit() {
+            return payload.has("deletedEquipmentInstanceIds") || payload.has("deletedPetInstanceIds");
+        }
+    }
+
+    public PreparedSettlement prepareSettlement(View baseline, View working, UUID operation) throws IOException {
+        return new PreparedSettlement(baseline, working, operation);
     }
 
     View save(View baseline, View working, UUID lease, UUID operation, boolean retry) throws IOException {

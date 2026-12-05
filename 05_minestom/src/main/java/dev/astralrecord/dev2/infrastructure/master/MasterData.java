@@ -71,16 +71,17 @@ public final class MasterData {
             DetailPage skills = details("Skill", generation);
             Map<String, JsonObject> enchants = loadOrbEnchants(items.rows());
             Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
-            loadFilebase(quests, boards);
+            Map<String,JsonObject> shops = new LinkedHashMap<>(), recipes = new LinkedHashMap<>();
+            loadFilebase(quests, boards, shops, recipes);
             checkReferences(quests, boards, items.rows());
-            Map<NpcClick,String> receptions = loadReceptions(boards);
+            NpcMenus menus = loadNpcMenus(boards, shops);
             // Seeder と API 内の詳細キャッシュは別の版を持つ。両方が最後まで一定だった場合のみ公開する。
             JsonObject tail = source.get("Class/details?offset=0&limit=1&generation=" + encode(generation)).getAsJsonObject();
             if (!generation.equals(requiredText(tail, "generation")) || !revision.equals(successfulSeed())) {
                 throw new IOException("読み込み中にマスターの版が変わりました");
             }
             Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
-                    quests, boards, enchants, receptions);
+                    quests, boards, enchants, shops, recipes, menus);
             current = ready;
             return ready;
         } catch (RuntimeException failure) {
@@ -90,6 +91,9 @@ public final class MasterData {
 
     private record DetailPage(String generation, Map<String,JsonObject> rows) {}
     private record NpcClick(String template, String click) {}
+    private record NpcMenus(Map<NpcClick, String> receptions, Map<NpcClick, EconomyNpc> economy) {}
+    public enum EconomyNpcType { SELL, SHOP, MARKET, CURRENCY_EXCHANGE }
+    public record EconomyNpc(EconomyNpcType type, String shopId) {}
 
     private Map<String, JsonObject> loadOrbEnchants(Map<String, JsonObject> items) throws IOException {
         Map<String, JsonObject> result = new LinkedHashMap<>();
@@ -135,7 +139,8 @@ public final class MasterData {
         return new DetailPage(generation, rows);
     }
 
-    private void loadFilebase(Map<String,JsonObject> quests, Map<String,JsonObject> boards) throws IOException {
+    private void loadFilebase(Map<String,JsonObject> quests, Map<String,JsonObject> boards,
+                              Map<String,JsonObject> shops, Map<String,JsonObject> recipes) throws IOException {
         JsonObject runtime = source.get("master-data/runtime-filebase").getAsJsonObject();
         requireV1(runtime);
         LoaderOptions options = new LoaderOptions();
@@ -149,6 +154,8 @@ public final class MasterData {
             String expected = switch (path.substring(0, slash)) {
                 case "51.features.quest" -> "QUEST";
                 case "52.features.quest_board" -> "QUEST_BOARD";
+                case "45.features.shop" -> "SHOP";
+                case "85.shared.recipe" -> "RECIPE";
                 default -> null;
             };
             if (expected == null) continue;
@@ -161,7 +168,14 @@ public final class MasterData {
             }
             requireV1(doc);
             if (!expected.equals(requiredText(doc, "type"))) throw new IOException("定義種別が異なります: " + path);
-            putById("QUEST".equals(expected) ? quests : boards, doc, path);
+            switch (expected) {
+                case "QUEST" -> putById(quests, doc, path);
+                case "QUEST_BOARD" -> putById(boards, doc, path);
+                case "SHOP" -> putById(shops, doc, path);
+                case "RECIPE" -> {
+                    if ("SHOP".equalsIgnoreCase(optionalText(doc.get("category")))) putById(recipes, doc, path);
+                }
+            }
         }
     }
 
@@ -194,9 +208,10 @@ public final class MasterData {
         }
     }
 
-    private Map<NpcClick,String> loadReceptions(Map<String,JsonObject> boards) throws IOException {
+    private NpcMenus loadNpcMenus(Map<String,JsonObject> boards, Map<String,JsonObject> shops) throws IOException {
         Map<NpcClick,String> receptions = new LinkedHashMap<>();
-        if (boards.isEmpty()) return receptions;
+        Map<NpcClick,EconomyNpc> economy = new LinkedHashMap<>();
+        if (boards.isEmpty() && shops.isEmpty()) return new NpcMenus(receptions, economy);
         for (JsonElement entry : source.get("Mob?category=NPC").getAsJsonArray()) {
             String id = requiredText(entry.getAsJsonObject(), "id");
             JsonObject npc = source.get("Mob/" + encode(id)).getAsJsonObject();
@@ -211,15 +226,27 @@ public final class MasterData {
                     JsonObject action = value.getAsJsonObject();
                     if (!"gui".equalsIgnoreCase(optionalText(action.get("id")))) continue;
                     JsonObject params = action.getAsJsonObject("params");
-                    if (params == null || !"QUEST".equalsIgnoreCase(optionalText(params.get("type")))) continue;
-                    String board = optionalReference(params.get("boardId"));
-                    if (board == null) board = reference(params.get("questBoardId"));
-                    if (!boards.containsKey(board)) throw new IOException("NPC の受付板が未定義です: " + board);
-                    receptions.putIfAbsent(new NpcClick(id, click), board);
+                    if (params == null) continue;
+                    String type = Objects.toString(optionalText(params.get("type")), "").toUpperCase(Locale.ROOT);
+                    if (type.equals("EXCHANGE")) type = "CURRENCY_EXCHANGE";
+                    var key = new NpcClick(id, click);
+                    if (type.equals("QUEST") && !boards.isEmpty()) {
+                        String board = optionalReference(params.get("boardId"));
+                        if (board == null) board = reference(params.get("questBoardId"));
+                        if (!boards.containsKey(board)) throw new IOException("NPC の受付板が未定義です: " + board);
+                        receptions.putIfAbsent(key, board);
+                    } else if (type.equals("SHOP")) {
+                        String shop = reference(params.get("shopId"));
+                        if (!shops.isEmpty() && !shops.containsKey(shop))
+                            throw new IOException("NPC のショップが未定義です: " + shop);
+                        economy.putIfAbsent(key, new EconomyNpc(EconomyNpcType.SHOP, shop));
+                    } else if (type.equals("SELL") || type.equals("MARKET") || type.equals("CURRENCY_EXCHANGE")) {
+                        economy.putIfAbsent(key, new EconomyNpc(EconomyNpcType.valueOf(type), null));
+                    }
                 }
             }
         }
-        return receptions;
+        return new NpcMenus(receptions, economy);
     }
 
     private static String encode(String text) {
@@ -265,12 +292,13 @@ public final class MasterData {
     /** JSON には防御的コピーを返す。1回のゲーム処理では同じ Snapshot を使い続けられる。 */
     public static final class Snapshot {
         private final String revision, generation;
-        private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants;
-        private final Map<NpcClick,String> receptions;
+        private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants, shops, recipes;
+        private final NpcMenus menus;
 
         private Snapshot(String revision, String generation, Map<String,JsonObject> classes, Map<String,JsonObject> items,
                          Map<String,JsonObject> skills, Map<String,JsonObject> quests, Map<String,JsonObject> boards,
-                         Map<String,JsonObject> enchants, Map<NpcClick,String> receptions) {
+                         Map<String,JsonObject> enchants, Map<String,JsonObject> shops,
+                         Map<String,JsonObject> recipes, NpcMenus menus) {
             this.revision = revision;
             this.generation = generation;
             this.classes = classes;
@@ -279,7 +307,9 @@ public final class MasterData {
             this.quests = quests;
             this.boards = boards;
             this.enchants = enchants;
-            this.receptions = receptions;
+            this.shops = shops;
+            this.recipes = recipes;
+            this.menus = menus;
         }
 
         public String revision() { return revision; }
@@ -294,6 +324,8 @@ public final class MasterData {
         public Map<String,JsonObject> skills() { return copies(skills); }
         public Map<String,JsonObject> quests() { return copies(quests); }
         public Map<String,JsonObject> questBoards() { return copies(boards); }
+        public Map<String,JsonObject> shops() { return copies(shops); }
+        public Map<String,JsonObject> shopRecipes() { return copies(recipes); }
         public JsonObject characterClass(String id) { return copy(classes.get(id)); }
         public JsonObject item(String id) { return copy(items.get(id)); }
         public JsonObject skill(String id) { return copy(skills.get(id)); }
@@ -302,7 +334,11 @@ public final class MasterData {
         public JsonObject enchant(String id) { return id == null ? null : copy(enchants.get(id.toLowerCase(Locale.ROOT))); }
 
         public String boardForNpc(String template, String click) {
-            return receptions.get(new NpcClick(template, click));
+            return menus.receptions().get(new NpcClick(template, click));
+        }
+
+        public EconomyNpc economyForNpc(String template, String click) {
+            return menus.economy().get(new NpcClick(template, click));
         }
 
         public String boardForNpc(String template) {

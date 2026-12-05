@@ -167,8 +167,7 @@ final class InventoryActions {
             var character = session.character;
             if (character == null || !character.gameplay() || session.joining || session.transferring
                     || session.reloading || !sessions.isCurrent(player, session)
-                    || !player.isOnline() || session.inventory.blocked() || session.externalInventory != null
-                    || session.pendingPetGrant != null
+                    || !player.isOnline() || session.inventory.blocked() || session.inventoryOperationPending()
                     || !api.hasCharacterRuntime(player.getUuid(), character.accountId(), session.leaseId))
                 throw new IOException("所持品を変更できません");
             var current = session.inventory.view();
@@ -264,8 +263,9 @@ final class InventoryActions {
     boolean canWriteInventory(Player player, Session session, UUID account) {
         var character = session.character;
         return sessions.isCurrent(player, session) && player.isOnline() && !session.joining
-                && !session.transferring && !session.reloading && character != null && character.gameplay()
-                && account.equals(character.accountId()) && session.externalInventory == null
+                && !session.transferring && !session.reloading && !session.economyBusy && session.externalInventory == null
+                && character != null && character.gameplay()
+                && account.equals(character.accountId())
                 && api.hasCharacterRuntime(player.getUuid(), account, session.leaseId);
     }
 
@@ -291,6 +291,7 @@ final class InventoryActions {
     }
 
     void flush(Session session) throws IOException {
+        if (session.economyBusy) throw new IOException("決済の確定結果を確認中です");
         external.reconcile(session);
         flushLocal(session);
         var petGrant = session.pendingPetGrant;
@@ -387,7 +388,7 @@ final class InventoryActions {
         Session session = sessions.get(player);
         if (session == null) return;
         synchronized (session) {
-            if (session.joining || session.transferring) return;
+            if (session.joining || session.transferring || session.economyBusy) return;
             if (session.externalInventory != null) {
                 if (!session.reloading) external.retry(session);
                 return;

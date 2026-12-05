@@ -88,6 +88,7 @@ final class LobbyTransfers {
         if (pending == null) return;
         synchronized (pending) {
             if (deferred.get(player) != pending) return;
+            if (pending.session().economyBusy) throw new IOException("決済の確定結果を確認中です");
             pending.session().updateLease(api, pending.character());
             inventory.flush(pending.session());
             finishDeparture(pending.session(), pending.character(), pending.controls());
@@ -235,6 +236,10 @@ final class LobbyTransfers {
         if (session == null) return;
         synchronized (session) {
             if (session.transferring) return;
+            if (session.economyBusy) {
+                api.messages().sendSystem(player, session.language, "economy_pending");
+                return;
+            }
             if (session.reloading) {
                 api.messages().sendSystem(player, session.language, "request_pending");
                 return;

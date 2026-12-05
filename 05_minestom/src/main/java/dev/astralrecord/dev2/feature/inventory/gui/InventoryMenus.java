@@ -528,6 +528,7 @@ public final class InventoryMenus {
             switch (slot) {
                 case PlayerInventoryUtils.CRAFT_RESULT -> openMain(p);
                 case PlayerInventoryUtils.CRAFT_SLOT_1 -> navigate.accept(p, "status");
+                case PlayerInventoryUtils.CRAFT_SLOT_3 -> navigate.accept(p, "currency");
                 case PlayerInventoryUtils.CRAFT_SLOT_4 -> openEquipment(p);
                 default -> tell(p, s, "not_implemented");
             }
@@ -629,7 +630,8 @@ public final class InventoryMenus {
                         switch (role) {
                             case "close" -> p.closeInventory();
                             case "equipment" -> draw(p, s, Screen.EQUIPMENT);
-                            case "status", "settings", "quest", "mail", "trash", "guide", "party" -> navigate.accept(p, role);
+                            case "status", "settings", "quest", "mail", "trash", "guide", "party", "currency" ->
+                                    navigate.accept(p, role);
                             default -> tell(p, s, "not_implemented");
                         }
                     });
