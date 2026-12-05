@@ -6,7 +6,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -31,27 +34,39 @@ import net.minestom.server.world.DimensionType;
 
 public final class Worlds {
     public static final String FIRST_WORLD = "starlit_nox";
-    public static final java.util.List<String> WORLD_NAMES = java.util.List.of(FIRST_WORLD,"skill_tree","skyhaven_isle");
-    private static final Set<String> AREAS = Set.copyOf(WORLD_NAMES);
-    private final Map<String, Area> areas = new HashMap<>();
+    private static final String ARNERIA = "arneria_island";
+    private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
+    private static final List<String> CORE_WORLDS = List.of(FIRST_WORLD, "skill_tree", "skyhaven_isle");
+    private final Map<String, Area> areas = new LinkedHashMap<>();
     private final Map<String, Entity> placements = new HashMap<>();
     private final Map<Entity, JsonObject> interactions = new HashMap<>();
 
     private record Area(InstanceContainer instance, Pos spawn) {}
 
+    public static List<String> availableWorlds(Path worldsRoot) {
+        Path arneria = worldsRoot.resolve(ARNERIA);
+        if (!Files.isRegularFile(arneria.resolve("level.dat")) || !Files.isDirectory(arneria.resolve(OVERWORLD_REGIONS)))
+            return CORE_WORLDS;
+        var names = new ArrayList<>(CORE_WORLDS);
+        names.add(ARNERIA);
+        return List.copyOf(names);
+    }
+
     public Worlds(Path worldsRoot, JsonObject bootstrap) throws IOException {
+        Set<String> expected = Set.copyOf(availableWorlds(worldsRoot));
         for (JsonElement entry : bootstrap.getAsJsonArray("worlds")) {
             JsonObject world = entry.getAsJsonObject();
             String id = world.get("id").getAsString();
-            if (!AREAS.contains(id) || areas.containsKey(id)) {
+            if (!expected.contains(id) || areas.containsKey(id)) {
                 throw new IllegalArgumentException("未対応または重複したワールド ID: " + id);
             }
             Path folder = worldsRoot.resolve(id);
+            Path region = folder.resolve(OVERWORLD_REGIONS);
             if (!Files.isRegularFile(folder.resolve("level.dat"))
-                    || !Files.isDirectory(folder.resolve("dimensions/minecraft/overworld/region"))) {
+                    || !Files.isDirectory(region)) {
                 throw new IllegalStateException("地形が配置されていません: " + folder);
             }
-            int converted = AnvilCompatibility.prepare(folder.resolve("dimensions/minecraft/overworld/region"));
+            int converted = AnvilCompatibility.prepare(region);
             if (converted > 0) System.out.printf("%s: 地形 %d チャンクを zlib に変換しました。%n", id, converted);
             AnvilLoader loader = new AnvilLoader(folder, DimensionType.OVERWORLD.key());
             InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer(loader);
@@ -59,12 +74,16 @@ public final class Worlds {
             requireTerrain(instance, spawn, id);
             areas.put(id, new Area(instance, spawn));
         }
-        if (!areas.keySet().equals(AREAS)) {
+        if (!areas.keySet().equals(expected)) {
             throw new IllegalStateException("起動に必要なワールドの定義が不足しています: " + areas.keySet());
         }
         for (JsonElement entry : bootstrap.getAsJsonArray("npcs")) {
             place(entry.getAsJsonObject());
         }
+    }
+
+    public List<String> names() {
+        return List.copyOf(areas.keySet());
     }
 
     public boolean contains(String id) {
@@ -84,7 +103,9 @@ public final class Worlds {
         if (target.instance().equals(player.getInstance())) {
             return player.teleport(target.spawn());
         }
-        return player.setInstance(target.instance(), target.spawn());
+        return player.setInstance(target.instance(), target.spawn()).thenRun(() -> {
+            if (player.getInstance() == target.instance()) player.setRespawnPoint(target.spawn());
+        });
     }
 
     public int npcCount() {

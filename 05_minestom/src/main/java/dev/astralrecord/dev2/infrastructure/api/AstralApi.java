@@ -36,7 +36,6 @@ import javax.net.ssl.TrustManagerFactory;
 
 /** Dev2から既存APIへ接続し、ゲーム進行は版付きスナップショットで更新する。 */
 public final class AstralApi {
-    private static final List<String> WORLDS = List.of("starlit_nox", "skill_tree", "skyhaven_isle");
     private static final System.Logger LOG = System.getLogger(AstralApi.class.getName());
     record Reply(int status, String body) {}
     interface Transport { Reply send(HttpRequest request) throws IOException, InterruptedException; }
@@ -456,9 +455,9 @@ public final class AstralApi {
         return messages.format(language, key, values);
     }
 
-    public JsonObject bootstrap() throws IOException {
+    public JsonObject bootstrap(List<String> worldIds) throws IOException {
         JsonArray worlds = new JsonArray();
-        for (String id : WORLDS) {
+        for (String id : worldIds) {
             JsonObject world = get(api, "World/" + id, false).getAsJsonObject();
             if (!id.equals(world.get("id").getAsString())) throw new IOException("ワールドIDが一致しません");
             JsonObject spawn = world.getAsJsonObject("spawnLocation").deepCopy();
@@ -472,10 +471,18 @@ public final class AstralApi {
             var master = entry.getAsJsonObject();
             masters.put(master.get("id").getAsString(), master);
         }
+        Set<String> loadedWorlds = Set.copyOf(worldIds);
         JsonArray npcs = new JsonArray();
+        JsonArray spawners = new JsonArray();
         for (var entry : snapshot.getAsJsonArray("placements")) {
             var p = entry.getAsJsonObject();
-            if (!p.get("enabled").getAsBoolean() || !"npc".equals(p.get("kind").getAsString())) continue;
+            if (!p.get("enabled").getAsBoolean() || !loadedWorlds.contains(p.get("worldId").getAsString())) continue;
+            String kind = p.get("kind").getAsString();
+            if ("spawner".equals(kind)) {
+                spawners.add(p);
+                continue;
+            }
+            if (!"npc".equals(kind)) continue;
             String template = p.get("templateId").getAsString();
             var master = masters.get(template);
             if (master == null) throw new IOException("NPCマスターがありません　" + template);
@@ -492,6 +499,7 @@ public final class AstralApi {
         var data = new JsonObject();
         data.add("worlds", worlds);
         data.add("npcs", npcs);
+        data.add("spawners", spawners);
         data.add("pack", pack.deepCopy());
         data.add("messages", messages.japaneseMessages());
         return data;

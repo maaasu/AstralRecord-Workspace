@@ -129,7 +129,7 @@ final class GameCommands {
                     if (sender instanceof Player p) navigation.showLanguageMenu(p);
                 },
                 Literal("language"));
-        for (String world : Worlds.WORLD_NAMES) {
+        for (String world : worlds.names()) {
             astral.addSyntax(
                     (sender, ctx) -> {
                         if (!(sender instanceof Player p)) {
