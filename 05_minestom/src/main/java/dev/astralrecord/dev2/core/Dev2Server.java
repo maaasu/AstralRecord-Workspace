@@ -235,6 +235,7 @@ public final class Dev2Server {
                 placements.attack(player, npc);
                 return;
             }
+            GameEvents.hintStorage(storage, worlds::npc, player, npc);
             quests.visitBoard(worlds, player, npc, "leftClick");
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, hits);

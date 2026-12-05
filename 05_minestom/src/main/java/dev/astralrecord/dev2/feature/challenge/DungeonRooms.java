@@ -178,28 +178,38 @@ final class DungeonRooms {
         }
     }
 
-    void gate(InstanceContainer instance, int stage, boolean open) {
-        if (stage + 1 >= rooms.size()) return;
+    /** 見た目の格子と、接触判定を確実に遮る奥の面を分ける。 */
+    private record GatePlane(int x, int z, int dx, int dz) {
+        Pos at(int width, int y, int depth) {
+            return new Pos(x + dz * width + dx * depth, y, z + dx * width + dz * depth);
+        }
+    }
+
+    private GatePlane gatePlane(int stage) {
         Room a = rooms.get(stage), b = rooms.get(stage + 1);
         int dx = Integer.signum(b.x() - a.x()), dz = Integer.signum(b.z() - a.z());
-        int x = a.x() + dx * (a.radius() + 1), z = a.z() + dz * (a.radius() + 1);
-        Block block =
-                open
-                        ? Block.AIR
-                        : block(string(theme, "gateMaterial", "IRON_BARS"), Block.IRON_BARS);
-        for (int w = -corridor; w <= corridor; w++)
-            for (int h = 1; h < ceiling; h++)
-                instance.setBlock(x + dz * w, y + h, z + dx * w, block);
+        return new GatePlane(a.x() + dx * (a.radius() + 1), a.z() + dz * (a.radius() + 1), dx, dz);
+    }
+
+    void gate(InstanceContainer instance, int stage, boolean open) {
+        if (stage + 1 >= rooms.size()) return;
+        var plane = gatePlane(stage);
+        Block visual = open ? Block.AIR : block(string(theme, "gateMaterial", "IRON_BARS"), Block.IRON_BARS);
+        Block collision = open ? Block.AIR : Block.BARRIER;
+        for (int w = -corridor; w <= corridor; w++) {
+            for (int h = 1; h < ceiling; h++) {
+                instance.setBlock(plane.at(w, y + h, 0), visual);
+                instance.setBlock(plane.at(w, y + h, 1), collision);
+            }
+        }
     }
 
     List<Pos> gateChunks(int stage) {
         if (stage + 1 >= rooms.size()) return List.of();
-        Room a = rooms.get(stage), b = rooms.get(stage + 1);
-        int dx = Integer.signum(b.x() - a.x()), dz = Integer.signum(b.z() - a.z());
-        int x = a.x() + dx * (a.radius() + 1), z = a.z() + dz * (a.radius() + 1);
-        return List.of(
-                new Pos(x + dz * corridor, y, z + dx * corridor),
-                new Pos(x - dz * corridor, y, z - dx * corridor));
+        var plane = gatePlane(stage);
+        // 格子とその奥がチャンク境界をまたぐ場合も、先に両側を読み込む。
+        return List.of(plane.at(-corridor, y, 0), plane.at(corridor, y, 0),
+                plane.at(-corridor, y, 1), plane.at(corridor, y, 1));
     }
 
     private Block material(String key, int x, int h, int z) {
