@@ -113,7 +113,7 @@ final class CombatDisplay {
 
     private static Component join(Component first, Component second) {
         if (first.equals(Component.empty())) return second;
-        return second.equals(Component.empty()) ? first : first.append(GAP).append(second);
+        return second.equals(Component.empty()) ? first : Component.empty().append(first).append(GAP).append(second);
     }
 
     private static Component dpsText(double average, boolean fixedProfile) {
@@ -138,13 +138,14 @@ final class CombatDisplay {
     }
 
     /** 呼び出しは命中対象のtick。確定した値を取り出してから攻撃者のtickへ渡す。 */
-    void hit(Player player, LivingEntity target, float damage, boolean critical) {
+    void hit(Player player, LivingEntity target, float damage, double finalDamage, boolean critical) {
         CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
-        hit(player, target, damage, critical, mob == null ? target.getHealth() : mob.currentHealth(),
+        hit(player, target, damage, finalDamage, critical, mob == null ? target.getHealth() : mob.currentHealth(),
                 mob == null ? target.getAttributeValue(Attribute.MAX_HEALTH) : mob.maximumHealth());
     }
 
-    void hit(Player player, LivingEntity target, float damage, boolean critical, double currentHealth, double maximumHealth) {
+    void hit(Player player, LivingEntity target, float damage, double finalDamage, boolean critical,
+             double currentHealth, double maximumHealth) {
         if (!Float.isFinite(damage) || damage <= 0f) return;
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
@@ -157,7 +158,7 @@ final class CombatDisplay {
             CharacterState current = session.character;
             if (sessions.gameplay(player) == session && session.characterGeneration == generation
                     && current != null && character.accountId().equals(current.accountId())) {
-                dps.recordDamage(player.getUuid(), current.accountId(), damage);
+                dps.recordDamage(player.getUuid(), current.accountId(), finalDamage);
             }
         }
 

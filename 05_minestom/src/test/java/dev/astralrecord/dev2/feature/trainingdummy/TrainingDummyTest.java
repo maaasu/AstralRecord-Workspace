@@ -50,9 +50,9 @@ public final class TrainingDummyTest {
         assertEquals(4d, target.defense().magic(), 0d);
         assertTrue(target.defense().damageMultiplier(16d, NormalAttack.Kind.MAGIC, 0d, 0d)
                 < target.defense().damageMultiplier(16d, NormalAttack.Kind.MELEE, 0d, 0d));
-        assertEquals(8f, target.hit(8), 0f);
+        assertEquals(new TrainingDummies.Hit(8f, 0d), target.hit(8));
         assertEquals(TrainingDummyStore.MAX_HEALTH, target.actualHealth(), 0d);
-        assertEquals(7f, target.hit(7), 0f);
+        assertEquals(new TrainingDummies.Hit(7f, 5d), target.hit(7));
         assertEquals(TrainingDummyStore.MAX_HEALTH - 5, target.actualHealth(), 0d);
         target.hit(Double.MAX_VALUE);
         assertEquals(1d, target.actualHealth(), 0d);

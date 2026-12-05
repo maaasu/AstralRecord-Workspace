@@ -43,7 +43,8 @@ final class GuideActions {
         this.api = api;
         this.sessions = sessions;
         this.worlds = worlds;
-        menus = new GuideMenus(new GuideService(api::guideRequest), this::submit, menuAction, this::navigate,
+        var service = new GuideService(api::guideRequest, () -> masters.snapshot().guides());
+        menus = new GuideMenus(service, this::submit, menuAction, this::navigate,
                 api::message, id -> {
                     var item = masters.snapshot().item(id);
                     return item == null ? id : item.get("name").getAsString();

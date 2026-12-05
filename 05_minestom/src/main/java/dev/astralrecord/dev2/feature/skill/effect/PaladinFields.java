@@ -293,8 +293,7 @@ final class PaladinFields {
                     return TaskSchedule.stop();
                 Vec offset = SkillTargeting.center(target).sub(position);
                 if (offset.lengthSquared() <= EPSILON) {
-                    SkillDamage.hit(cast.targeting(), cast.player(), target, attackStats, Attack.MELEE,
-                            Map.of(Element.NONE, ratio), cast.resources().targetStats(target));
+                    hit();
                     return TaskSchedule.stop();
                 }
                 Vec direction = offset.normalize();
@@ -305,14 +304,18 @@ final class PaladinFields {
                 SkillVisuals.line(cast.instance(), position, end, 0.30, Particle.END_ROD);
                 if (cast.targeting().line(cast.instance(), position, direction, distance, padding, wall != null)
                         .anyMatch(hit -> hit.entity() == target)) {
-                    SkillDamage.hit(cast.targeting(), cast.player(), target, attackStats, Attack.MELEE,
-                            Map.of(Element.NONE, ratio), cast.resources().targetStats(target));
+                    hit();
                     return TaskSchedule.stop();
                 }
                 if (wall != null) return TaskSchedule.stop();
                 position = end;
                 remaining -= step;
                 return TaskSchedule.nextTick();
+            }
+
+            private void hit() {
+                cast.reportHit(target, SkillDamage.hit(cast.targeting(), cast.player(), target, attackStats, Attack.MELEE,
+                        Map.of(Element.NONE, ratio), cast.resources().targetStats(target)));
             }
         }, TaskSchedule.nextTick());
     }

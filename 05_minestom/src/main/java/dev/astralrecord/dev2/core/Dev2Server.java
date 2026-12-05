@@ -109,7 +109,7 @@ public final class Dev2Server {
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
-        masters = new MasterData(api::readMaster);
+        masters = new MasterData(api::readMaster, api::guideRequest);
         masters.refresh(stage -> System.out.printf(
                 "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));
         logStartupTime("マスターデータの読み込みが完了しました", masterStartedAt);
@@ -229,14 +229,14 @@ public final class Dev2Server {
         var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, layout));
         var builder = BuilderCommands.register(root, worlds, api, sessions, adminAccess, api.builderSchematics());
-        AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {
+        AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {
             if (defeated && target instanceof CombatMob mob && !mob.inChallenge()) {
                 quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
                 guide.defeated(player, mob.mobId(), mob.mobLevel());
             }
             var dummyHealth = dummies.vitals(target);
-            if (dummyHealth == null) combatDisplay.hit(player, target, applied, critical);
-            else combatDisplay.hit(player, target, applied, critical, dummyHealth.current(), dummyHealth.maximum());
+            if (dummyHealth == null) combatDisplay.hit(player, target, applied, finalDamage, critical);
+            else combatDisplay.hit(player, target, applied, finalDamage, critical, dummyHealth.current(), dummyHealth.maximum());
         };
         Predicate<Entity> isNpc = entity -> worlds.npc(entity) != null || placements.handles(entity);
         var attacks = new AttackActions(sessions, isNpc, (player, npc) -> {

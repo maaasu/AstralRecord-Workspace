@@ -49,7 +49,7 @@ import net.minestom.server.timer.TaskSchedule;
 final class AttackActions {
     @FunctionalInterface
     interface HitListener {
-        void hit(Player player, LivingEntity target, float applied, boolean critical, boolean defeated);
+        void hit(Player player, LivingEntity target, float applied, double finalDamage, boolean critical, boolean defeated);
     }
 
     @FunctionalInterface
@@ -77,7 +77,7 @@ final class AttackActions {
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages) {
-        this(sessions, npc, npcInteraction, messages, (player, target, applied, critical, defeated) -> {});
+        this(sessions, npc, npcInteraction, messages, (player, target, applied, finalDamage, critical, defeated) -> {});
     }
 
     void skills(Predicate<Player> extraHand, Predicate<Player> leftClick, Consumer<Player> onAttack) {
@@ -276,25 +276,31 @@ final class AttackActions {
                     if (roll.damage() <= 0d) return;
                     if (dummyDefense != null) {
                         var vitals = dummies.vitals(target);
-                        float applied = dummies.hit(target, roll.damage());
+                        var hitResult = dummies.hit(target, roll.damage());
+                        float applied = hitResult.applied();
                         landed = applied > 0f;
                         if (landed) {
                             roll.log().hit(player, true, applied, roll.critical(), vitals.current(), dummies.vitals(target).current(), vitals.maximum());
-                            hits.hit(player, target, applied, roll.critical(), false);
+                            hits.hit(player, target, applied, hitResult.finalDamage(), roll.critical(), false);
                         }
                         return;
                     }
 
                     var split = mob == null ? new CombatMob.ShieldPortion(roll.damage(), 0d) : mob.absorbShield(roll.damage(), 1d);
                     float before = mob == null ? target.getHealth() : mob.currentHealth();
-                    if (split.health() > 0 && !target.damage(Damage.fromPlayer(player, (float) Math.min(split.health(), Float.MAX_VALUE)))) return;
+                    double finalDamage = 0d;
+                    if (split.health() > 0d) {
+                        var damage = Damage.fromPlayer(player, (float) Math.min(split.health(), Float.MAX_VALUE));
+                        if (!target.damage(damage)) return;
+                        finalDamage = mob == null ? damage.getAmount() : mob.toCombatHealth(damage.getAmount());
+                    }
                     float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth()) + (float) split.shield();
                     if (applied <= 0f) return;
                     roll.log().hit(player, true, applied, split.shield(), roll.critical(), before, CombatLog.health(target), CombatLog.maximum(target));
                     landed = true;
                     boolean defeated = target.isDead();
                     if (mob != null && !defeated) mob.retaliateAgainst(player);
-                    hits.hit(player, target, applied, roll.critical(), defeated);
+                    hits.hit(player, target, applied, finalDamage, roll.critical(), defeated);
                 } finally {
                     if (slot != null) {
                         boolean effective = landed;

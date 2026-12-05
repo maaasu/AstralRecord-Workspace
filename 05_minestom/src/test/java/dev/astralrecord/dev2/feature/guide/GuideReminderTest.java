@@ -3,14 +3,18 @@ package dev.astralrecord.dev2.feature.guide;
 import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_DISPLAY;
 import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_REMINDER;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.guide.GuideService.Context;
 import dev.astralrecord.dev2.feature.guide.GuideService.Signal;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -37,7 +41,8 @@ public final class GuideReminderTest {
     private static final UUID ACCOUNT = new UUID(0, 42);
     private static final String INTRO = "beginner_onboarding";
     private static final String LINK = "[AstralRecord] チャプターの進行は /guide で確認できます。選ぶとガイドを開きます。";
-    private static final String HINT = "ガイドの次の手順　メインメニューを開く（クリックでガイドを開く）";
+    private static final String CHAPTER = "[AstralRecord] 現在のチャプター: 導入";
+    private static final String HINT = "[AstralRecord] 次のステップ: メインメニューを開く";
     private static final String TUTORIAL = """
             {"id":"beginner_onboarding","schemaVersion":3,"title":"導入","steps":[
               {"id":"open_menu","text":"&fメインメニューを開く","condition":{"type":"MAIN_MENU_OPENED"}},
@@ -56,14 +61,15 @@ public final class GuideReminderTest {
     public static void initializeMinestom() { MinecraftServer.init(); }
 
     @Test
-    public void enabledReminderSendsClickableLinkAndNextStep() throws Exception {
+    public void enabledReminderSendsClickableLinkAndPaperChapterAndStep() throws Exception {
         var fixture = new Fixture(TUTORIAL, List.of());
         fixture.load();
 
         fixture.remind();
 
-        assertEquals(List.of(LINK, HINT), fixture.messages());
-        assertTrue(fixture.player.chat.stream().allMatch(GuideReminderTest::runsGuide));
+        assertEquals(List.of(LINK, CHAPTER, HINT), fixture.messages());
+        assertTrue(runsGuide(fixture.player.chat.getFirst()));
+        assertTrue(fixture.player.chat.subList(1, 3).stream().noneMatch(GuideReminderTest::runsGuide));
     }
 
     @Test
@@ -87,7 +93,7 @@ public final class GuideReminderTest {
 
         fixture.remind();
 
-        assertEquals(List.of(HINT), fixture.messages());
+        assertEquals(List.of(CHAPTER, HINT), fixture.messages());
         assertEquals(1, fixture.queued.size());
     }
 
@@ -137,6 +143,43 @@ public final class GuideReminderTest {
         assertTrue(fixture.messages().isEmpty());
     }
 
+    @Test
+    public void reminderUsesNewlyPublishedMasterWithoutReloadingProgress() throws Exception {
+        var fixture = new Fixture(TUTORIAL, List.of("open_menu"));
+        fixture.load();
+        fixture.remind();
+        assertEquals(List.of(LINK, CHAPTER, "[AstralRecord] 次のステップ: 贈り物を受け取る"), fixture.messages());
+        fixture.player.chat.clear();
+
+        assertFalse(fixture.masters.refreshIfChanged());
+        assertEquals(1, fixture.guideReads);
+        fixture.definitions = JsonParser.parseString("[" + TUTORIAL.replace("導入", "冒険の始まり")
+                .replace("贈り物を受け取る", "支給メールを受け取る") + "]");
+        fixture.revision = new UUID(0, 52);
+        assertTrue(fixture.masters.refreshIfChanged());
+        fixture.remind();
+
+        assertEquals(List.of(LINK, "[AstralRecord] 現在のチャプター: 冒険の始まり",
+                "[AstralRecord] 次のステップ: 支給メールを受け取る"), fixture.messages());
+        assertEquals(2, fixture.guideReads);
+        assertTrue(fixture.queued.isEmpty());
+    }
+
+    @Test
+    public void failedGuideMasterRefreshKeepsPublishedReminder() throws Exception {
+        var fixture = new Fixture(TUTORIAL, List.of());
+        fixture.load();
+        var previous = fixture.masters.snapshot();
+
+        fixture.definitions = new JsonObject();
+        fixture.revision = new UUID(0, 52);
+        assertThrows(IOException.class, fixture.masters::refreshIfChanged);
+        fixture.remind();
+
+        assertEquals(previous, fixture.masters.snapshot());
+        assertEquals(List.of(LINK, CHAPTER, HINT), fixture.messages());
+    }
+
     private static boolean runsGuide(Component component) {
         return ClickEvent.runCommand("/guide").equals(component.clickEvent())
                 || component.children().stream().anyMatch(GuideReminderTest::runsGuide);
@@ -147,10 +190,14 @@ public final class GuideReminderTest {
         final ArrayDeque<GuideMenus.Work> queued = new ArrayDeque<>();
         final PlayerSettings settings;
         final GuideMenus menus;
+        final MasterData masters;
+        JsonElement definitions;
+        UUID revision = new UUID(0, 51);
+        int guideReads;
         boolean loading;
 
         Fixture(String chapters, List<String> completed) throws IOException {
-            var definitions = JsonParser.parseString("[" + chapters + "]");
+            definitions = JsonParser.parseString("[" + chapters + "]");
             var progress = new JsonObject();
             progress.addProperty("accountId", ACCOUNT.toString());
             var rows = new JsonArray();
@@ -162,18 +209,35 @@ public final class GuideReminderTest {
                 rows.add(row);
             }
             progress.add("completedSteps", rows);
-            var service = new GuideService((method, path, body) -> {
-                if (loading && method.equals("GET")) {
-                    if (path.equals("guide")) return definitions;
-                    if (path.equals("account-guide/" + ACCOUNT)) return progress;
-                }
-                throw new AssertionError("定期通知の実行中に API を呼び出しました: " + method + " " + path);
+            masters = new MasterData(this::readMaster, (method, path, body) -> {
+                assertEquals("GET", method);
+                assertEquals("guide", path);
+                guideReads++;
+                return definitions;
             });
+            masters.refresh();
+            var service = new GuideService((method, path, body) -> {
+                if (loading && method.equals("GET") && path.equals("account-guide/" + ACCOUNT)) return progress;
+                throw new AssertionError("定期通知の実行中に API を呼び出しました: " + method + " " + path);
+            }, () -> masters.snapshot().guides());
             settings = new PlayerSettings(PLAYER, new JsonArray());
             player.setTag(PlayerSettings.TAG, settings);
-            var messages = MessageCatalog.load(Path.of("."), "", "P_5600", "guide_next_step");
+            var messages = MessageCatalog.load(Path.of("."), "", "P_5600", "P_5185", "P_5186");
             menus = new GuideMenus(service, (source, work) -> queued.offer(work),
                     (source, id) -> {}, (source, id) -> {}, messages::text, id -> id);
+        }
+
+        private JsonElement readMaster(String path) {
+            if (path.contains("/details?")) {
+                return JsonParser.parseString("{\"generation\":\"fixture\",\"total\":0,\"items\":[]}");
+            }
+            return switch (path) {
+                case "master-data/health" -> JsonParser.parseString("""
+                        {"lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-12-05","lastSeedRunId":"%s"}
+                        """.formatted(revision));
+                case "master-data/runtime-filebase" -> JsonParser.parseString("{\"schemaVersion\":1,\"files\":[]}");
+                default -> throw new AssertionError("想定外のマスター要求: " + path);
+            };
         }
 
         void load() throws IOException {

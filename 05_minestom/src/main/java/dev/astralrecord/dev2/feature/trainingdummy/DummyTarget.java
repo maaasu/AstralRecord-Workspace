@@ -54,18 +54,19 @@ final class DummyTarget extends LivingEntity {
         return health;
     }
 
-    float hit(double damage) {
-        if (!Double.isFinite(damage) || damage <= 0d) return 0f;
+    TrainingDummies.Hit hit(double damage) {
+        if (!Double.isFinite(damage) || damage <= 0d) return TrainingDummies.Hit.NONE;
         double shieldDamage = Math.min(shield, damage);
         shield -= shieldDamage;
         double before = health;
-        health = Math.max(1d, health - (damage - shieldDamage));
+        double finalDamage = damage - shieldDamage;
+        health = Math.max(1d, health - finalDamage);
         double applied = before - health + shieldDamage;
         if (applied > 0d) {
             projectHealth();
             triggerStatus((byte) 2);
         }
-        return (float) Math.min(applied, Float.MAX_VALUE);
+        return new TrainingDummies.Hit((float) Math.min(applied, Float.MAX_VALUE), finalDamage);
     }
 
     @Override

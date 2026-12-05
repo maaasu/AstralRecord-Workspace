@@ -49,7 +49,7 @@ public final class GuideServiceTest {
                   ]
                 }]
                 """);
-        var service = new GuideService(api);
+        var service = api.service();
         advance(service, new Progress(ACCOUNT), new Signal("QUEST_COMPLETED", "night"));
         assertEquals(Set.of(new Key(HUNT, "accept_hunt_quest"), new Key(HUNT, "report_hunt_quest")), api.saved);
     }
@@ -60,7 +60,7 @@ public final class GuideServiceTest {
         var oldHunt = new Key(HUNT, "report_nightbone_quest");
         var oldSkill = new Key("beginner_astral_edge", "cast_astral_edge");
         api.saved.addAll(Set.of(oldHunt, oldSkill));
-        var service = new GuideService(api);
+        var service = api.service();
 
         advance(service, new Progress(ACCOUNT), new Signal("PLAYER_LOGGED_IN", null));
 
@@ -92,7 +92,7 @@ public final class GuideServiceTest {
                 """);
         api.loseStep = true;
         api.loseReward = true;
-        var service = new GuideService(api);
+        var service = api.service();
 
         var finished = advance(service, new Progress(ACCOUNT), new Signal("MAIN_MENU_OPENED", null));
         assertEquals(1, api.stepPosts);
@@ -116,7 +116,7 @@ public final class GuideServiceTest {
                 [{"id":"beginner_onboarding","schemaVersion":3,"title":"導入",
                   "steps":[{"id":"open_menu","text":"開く","condition":{"type":"MAIN_MENU_OPENED"}}]}]
                 """);
-        var service = new GuideService(api);
+        var service = api.service();
         var signal = new Signal("MAIN_MENU_OPENED", null);
         api.owner = PLAYER;
         assertThrows(IOException.class, () -> advance(service, new Progress(ACCOUNT), signal));
@@ -140,7 +140,7 @@ public final class GuideServiceTest {
             public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         }, new GameProfile(PLAYER, "GuideTester"));
         var queued = new ArrayDeque<GuideMenus.Work>();
-        var menus = new GuideMenus(new GuideService(api), (source, work) -> queued.offer(work),
+        var menus = new GuideMenus(api.service(), (source, work) -> queued.offer(work),
                 (source, id) -> {}, (source, id) -> {}, (language, key) -> key, id -> id);
 
         menus.record(player, new Signal("MAIN_MENU_OPENED", null));
@@ -172,6 +172,11 @@ public final class GuideServiceTest {
         JsonObject expectedReward;
 
         Api(String json) { chapters = JsonParser.parseString(json); }
+
+        GuideService service() throws IOException {
+            var definitions = GuideService.loadDefinitions(this);
+            return new GuideService(this, () -> definitions);
+        }
 
         @Override
         public JsonElement request(String method, String path, JsonObject body) throws IOException {

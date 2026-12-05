@@ -139,10 +139,14 @@ public final class GuideMenus {
         }
         if (reminder.showLink()) {
             Component link = label(language, "P_5600").clickEvent(ClickEvent.runCommand(GUIDE_COMMAND));
-            player.sendMessage(label(language, "P_5940").append(Component.space()).append(link));
+            player.sendMessage(systemMessage(language, link));
         }
         // Dev2 は Java 版のガイド専用 HUD が未実装なので、次手順はチャットで案内する。
-        if (reminder.next() != null) sendNextStepHint(player, language, reminder.next());
+        ChapterView chapter = reminder.nextChapter();
+        if (chapter != null) {
+            player.sendMessage(systemMessage(language, label(language, "P_5185", masterText(chapter.chapter().title()))));
+            player.sendMessage(systemMessage(language, label(language, "P_5186", masterText(chapter.next().text()))));
+        }
     }
 
     public void close(Player player) {
@@ -433,6 +437,10 @@ public final class GuideMenus {
 
     private Component label(String language, String key, Component... inserts) {
         return MessageCatalog.insert(COLORS.deserialize(message.apply(language, key)), inserts);
+    }
+
+    private Component systemMessage(String language, Component body) {
+        return Component.empty().append(label(language, "P_5940")).append(Component.space()).append(body);
     }
 
     private static ItemStack item(Material material, Component title, List<Component> lore) {

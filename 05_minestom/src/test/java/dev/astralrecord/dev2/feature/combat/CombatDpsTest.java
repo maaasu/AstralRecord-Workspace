@@ -13,19 +13,33 @@ public final class CombatDpsTest {
     private final UUID account = UUID.randomUUID();
 
     @Test
-    public void averagesOverTenSecondsAndIncludesTheBoundary() {
-        dps.recordDamage(player, account, 10);
+    public void discardsHitsOlderThanOneSecondWhenRecordingAnotherHit() {
+        dps.recordDamage(player, account, 100);
         clock.set(2_000);
-        dps.recordDamage(player, account, 20);
-        clock.set(10_000);
-        dps.recordDamage(player, account, 30);
+        assertEquals(10.0, dps.averageDps(player, account), 0.0);
 
-        assertEquals(6.0, dps.averageDps(player, account), 0.0);
+        dps.recordDamage(player, account, 100);
+        assertEquals(10.0, dps.averageDps(player, account), 0.0);
+    }
+
+    @Test
+    public void sumsHitsWithinOneSecondIncludingTheBoundary() {
+        dps.recordDamage(player, account, 100);
+        clock.set(500);
+        dps.recordDamage(player, account, 100);
+        clock.set(1_000);
+        dps.recordDamage(player, account, 100);
+
+        assertEquals(30.0, dps.averageDps(player, account), 0.0);
+    }
+
+    @Test
+    public void averagesOverTenSecondsAndIncludesTheBoundary() {
+        dps.recordDamage(player, account, 100);
+
+        clock.set(10_000);
+        assertEquals(10.0, dps.averageDps(player, account), 0.0);
         clock.set(10_001);
-        assertEquals(5.0, dps.averageDps(player, account), 0.0);
-        clock.set(12_001);
-        assertEquals(3.0, dps.averageDps(player, account), 0.0);
-        clock.set(20_001);
         assertEquals(0.0, dps.averageDps(player, account), 0.0);
     }
 

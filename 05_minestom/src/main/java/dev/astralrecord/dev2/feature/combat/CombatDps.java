@@ -6,9 +6,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 
-/** 直近10秒の確定与ダメージからプレイヤーごとの平均DPSを求める。 */
+/** プレイヤーごとの確定与ダメージを記録し、HUD用の平均DPSを求める。 */
 public final class CombatDps {
-    private static final long WINDOW_MILLIS = 10_000L;
+    private static final long RECORD_WINDOW_MILLIS = 1_000L;
+    private static final long DISPLAY_WINDOW_MILLIS = 10_000L;
 
     private final LongSupplier clock;
     private final Map<UUID, DamageWindow> samplesByPlayer = new HashMap<>();
@@ -26,8 +27,8 @@ public final class CombatDps {
             window = new DamageWindow(accountId, new ArrayDeque<>());
             samplesByPlayer.put(playerId, window);
         }
-        // Paperの記録時の1秒制限で古い標本を失うと、表示が意図する10秒平均を計算できない。
-        discardExpired(window.samples(), now);
+        // Paperと同様、記録時は1秒を超えた標本を捨て、表示時は残った標本を10秒で平均する。
+        discardExpired(window.samples(), now, RECORD_WINDOW_MILLIS);
         window.samples().addLast(new DamageSample(now, damage));
     }
 
@@ -36,7 +37,7 @@ public final class CombatDps {
         if (window == null) return 0;
 
         var samples = window.samples();
-        discardExpired(samples, clock.getAsLong());
+        discardExpired(samples, clock.getAsLong(), DISPLAY_WINDOW_MILLIS);
         if (samples.isEmpty()) {
             samplesByPlayer.remove(playerId);
             return 0;
@@ -46,7 +47,7 @@ public final class CombatDps {
         for (var sample : samples) {
             total += sample.damage();
         }
-        return total / (WINDOW_MILLIS / 1000.0);
+        return total * 1000.0 / DISPLAY_WINDOW_MILLIS;
     }
 
     public synchronized void clear(UUID playerId) {
@@ -67,8 +68,8 @@ public final class CombatDps {
         return window;
     }
 
-    private static void discardExpired(ArrayDeque<DamageSample> samples, long now) {
-        while (!samples.isEmpty() && now - samples.getFirst().timeMillis() > WINDOW_MILLIS) {
+    private static void discardExpired(ArrayDeque<DamageSample> samples, long now, long windowMillis) {
+        while (!samples.isEmpty() && now - samples.getFirst().timeMillis() > windowMillis) {
             samples.removeFirst();
         }
     }
