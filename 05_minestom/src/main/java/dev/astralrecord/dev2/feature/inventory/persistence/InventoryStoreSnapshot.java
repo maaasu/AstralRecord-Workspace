@@ -3,12 +3,16 @@ package dev.astralrecord.dev2.feature.inventory.persistence;
 import static dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.*;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.util.*;
 
 /** セッションの変更を、最後に確定した版を基準とする単一の保存要求へ変換する。 */
 final class InventoryStoreSnapshot {
+    private static final JsonPrimitive NO_DURABILITY = new JsonPrimitive(0);
+
     private InventoryStoreSnapshot() {}
 
     static JsonObject payload(View baseline, View working) throws IOException {
@@ -36,19 +40,27 @@ final class InventoryStoreSnapshot {
         for (var id : new TreeSet<>(working.equipmentInstances.keySet())) {
             var current = working.equipmentInstances.get(id);
             var old = baseline.equipmentInstances.get(id);
-            if (old == null) throw new IOException("新規装備個体を所持品操作から作成できません");
-            if (old.equals(current) || working.discardedEquipment.contains(id)) continue;
+            if (working.discardedEquipment.contains(id) || Objects.equals(old, current)) continue;
             var updated = equipmentContent(current);
-            if (equipmentContent(old).equals(updated)) continue;
+            if (old != null && equipmentContent(old).equals(updated)) continue;
             updated.addProperty("equipmentInstanceId", id.toString());
-            updated.addProperty("expectedUpdatedAt", requiredVersion(old));
+            if (old == null) {
+                updated.addProperty("isNew", true);
+                updated.addProperty("itemId", text(current, "itemId"));
+                updated.add("statRolls", equipmentRows(current, "statRolls",
+                        List.of("statRollId", "status", "min", "max", "sortOrder")));
+            } else {
+                updated.addProperty("expectedUpdatedAt", requiredVersion(old));
+            }
             equipment.add(updated);
         }
         var body = new JsonObject();
         if (!inventories.isEmpty()) body.add("inventories", inventories);
         if (!loadouts.isEmpty()) body.add("loadouts", loadouts);
         if (!equipment.isEmpty()) body.add("equipment", equipment);
-        addDiscards(body, "deletedEquipmentInstanceIds", baseline.discardedEquipment, working.discardedEquipment);
+        var discardedEquipment = new HashSet<>(working.discardedEquipment);
+        discardedEquipment.retainAll(baseline.equipmentInstances.keySet());
+        addDiscards(body, "deletedEquipmentInstanceIds", baseline.discardedEquipment, discardedEquipment);
         addDiscards(body, "deletedPetInstanceIds", baseline.discardedPets, working.discardedPets);
         return body;
     }
@@ -70,7 +82,7 @@ final class InventoryStoreSnapshot {
     }
 
     private static boolean sameContents(Container old, Container current) {
-        if (old == null) return current.rows().isEmpty() && current.metadata() == null;
+        if (old == null) return !current.type().equals("BAG") && current.rows().isEmpty() && current.metadata() == null;
         if (!old.id().equals(current.id()) || old.enabled() != current.enabled()
                 || !Objects.equals(old.metadata(), current.metadata())
                 || old.rows().size() != current.rows().size()) return false;
@@ -180,10 +192,20 @@ final class InventoryStoreSnapshot {
             var value = source.get(field);
             if (value != null) result.add(field, value.deepCopy());
         }
+        normalizeDurability(result);
         result.add("enchants", equipmentRows(source, "enchants",
                 List.of("enchantId", "slotIndex", "enchantMasterId", "effectId", "status", "type", "isLocked", "value")));
         result.add("runes", equipmentRows(source, "runes", List.of("runeId", "slotIndex", "itemId")));
         return result;
+    }
+
+    /** Paper と同じく、耐久を持たない装備は保存 API の null/null に揃える。 */
+    static void normalizeDurability(JsonObject equipment) {
+        if (NO_DURABILITY.equals(equipment.get("durabilityMax"))
+                && NO_DURABILITY.equals(equipment.get("durabilityValue"))) {
+            equipment.add("durabilityMax", JsonNull.INSTANCE);
+            equipment.add("durabilityValue", JsonNull.INSTANCE);
+        }
     }
 
     private static JsonArray equipmentRows(JsonObject source, String name, List<String> fields) {
@@ -247,6 +269,7 @@ final class InventoryStoreSnapshot {
                 var row = pair.getValue();
                 String version = equipment.get(pair.getKey());
                 var previous = baseline.equipmentInstances.get(pair.getKey());
+                if (previous == null && working.discardedEquipment.contains(pair.getKey())) continue;
                 if (version == null && previous != null) version = text(previous, "updatedAt");
                 if (version != null && !version.equals(text(row, "updatedAt"))) {
                     row = row.deepCopy();

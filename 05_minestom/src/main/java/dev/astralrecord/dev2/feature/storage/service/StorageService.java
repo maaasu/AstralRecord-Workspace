@@ -25,6 +25,7 @@ public final class StorageService {
     private static final int PAGE_SIZE = 45;
     private static final int BASE_PAGES = 5;
     private static final String EXPANSION_TOKEN = "99a00009";
+    private static final String ORB_REMOTE_ACCESS_TOKEN = "99a00023";
     private static final String ACQUIRED_AT = "acquiredAt";
     private static final Comparator<Entry> CONSUMPTION_ORDER = Comparator
             .comparing(Entry::kind)
@@ -101,11 +102,7 @@ public final class StorageService {
             var pet = inventory.equippedPet();
             if (pet != null && pet.instanceId() != null) active.add(pet.instanceId());
             equipped = Set.copyOf(active);
-            long pages = BASE_PAGES;
-            for (var token : entries(Kind.CURRENCY).stream()
-                    .filter(row -> row.stack() && EXPANSION_TOKEN.equalsIgnoreCase(row.itemId())).toList())
-                pages = Math.min(Integer.MAX_VALUE, pages + Math.min(Integer.MAX_VALUE, token.quantity()));
-            maxPages = (int) pages;
+            maxPages = storagePages(inventory);
         }
 
         public UUID accountId() { return inventory.accountId(); }
@@ -130,7 +127,7 @@ public final class StorageService {
         }
 
         public int maxPages() { return maxPages; }
-        public int entryLimit() { return (int) Math.min(Integer.MAX_VALUE, (long) maxPages * PAGE_SIZE); }
+        public int entryLimit() { return StorageService.entryLimit(maxPages); }
 
         private void requireDestination(Kind kind) throws MoveRejected {
             var parent = inventory.container(kind.name());
@@ -148,6 +145,45 @@ public final class StorageService {
         var parent = inventory.container(kind.name());
         return parent == null || !parent.enabled() ? List.of()
                 : parent.rows().stream().map(row -> Entry.fromInventoryRow(row, kind)).toList();
+    }
+
+    private static int storagePages(InventoryStore.View inventory) {
+        long pages = BASE_PAGES;
+        for (var token : entries(inventory, Kind.CURRENCY)) {
+            if (token.stack() && EXPANSION_TOKEN.equalsIgnoreCase(token.itemId()))
+                pages = Math.min(Integer.MAX_VALUE, pages + Math.min(Integer.MAX_VALUE, token.quantity()));
+        }
+        return (int) pages;
+    }
+
+    private static int entryLimit(int pages) {
+        return (int) Math.min(Integer.MAX_VALUE, (long) pages * PAGE_SIZE);
+    }
+
+    /** 遠隔トークンで新規獲得オーブを全量収納する。収納できない場合は元の状態を返す。 */
+    public static InventoryStore.View storeAcquiredOrb(InventoryStore.View inventory, String itemId, int amount)
+            throws IOException {
+        var parent = inventory.container(Kind.STORAGE.name());
+        if (amount <= 0 || parent != null && !parent.enabled()
+                || entries(inventory, Kind.CURRENCY).stream().noneMatch(row -> row.stack()
+                        && ORB_REMOTE_ACCESS_TOKEN.equalsIgnoreCase(row.itemId()) && row.quantity() > 0))
+            return inventory;
+        var snapshot = new StorageSnapshot(inventory, UUID.randomUUID());
+        var storage = snapshot.edit(Kind.STORAGE);
+        var rows = storage.rows();
+        var existing = rows.stream().filter(row -> row.stack() && itemId.equalsIgnoreCase(row.itemId())
+                && "orb".equalsIgnoreCase(row.category())).findFirst().orElse(null);
+        if (existing != null) {
+            if (amount > Long.MAX_VALUE - existing.quantity()) return inventory;
+            storage.put(existing.withQuantity(existing.quantity() + amount));
+        } else {
+            if (rows.size() >= entryLimit(storagePages(inventory))) return inventory;
+            int slot = nextStorageSlot(rows);
+            var row = new Entry(snapshot.newRowId(Kind.STORAGE, slot), Kind.STORAGE, slot, itemId, "orb",
+                    null, null, amount, null, Instant.now().toString(), null);
+            storage.put(row.at(row.id(), Kind.STORAGE, slot, amount, storageMetadata(row)));
+        }
+        return snapshot.apply();
     }
 
     public static TransferResult transfer(View shown, UUID operation, Kind source, UUID entry, Amount amount)

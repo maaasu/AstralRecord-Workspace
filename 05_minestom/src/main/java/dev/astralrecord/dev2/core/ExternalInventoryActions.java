@@ -59,7 +59,8 @@ final class ExternalInventoryActions {
         if (session == null) return denied();
         synchronized (session) {
             if (!canStart(player, session, account) || session.externalInventory != null
-                    || session.inventory.blocked()) return denied();
+                    || session.pendingPetGrant != null || session.inventory.blocked()
+                    || session.inventory.questRewardPending()) return denied();
             var operation = new Pending(player, account, refreshInventory, prepare);
             session.externalInventory = operation;
             if (!retry(session)) {
@@ -81,7 +82,7 @@ final class ExternalInventoryActions {
             operation.queued = true;
             if (sessions.submit(session, () -> {
                 try {
-                    reconcile(session);
+                    if (session.externalInventory == operation) reconcile(session);
                 } catch (IOException unavailable) {
                     if (!operation.reported) {
                         operation.reported = true;

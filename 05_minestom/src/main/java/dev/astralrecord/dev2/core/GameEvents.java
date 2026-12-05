@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.item.ItemAdminMenu;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.Worlds;
@@ -73,6 +74,7 @@ final class GameEvents {
                 event -> {
                     if (event.isCancelled()) return;
                     if (clickTrash.test(event) || storage.menus.click(event) || clickOrb.test(event)) return;
+                    if (ItemAdminMenu.click(event)) return;
                     ActionMenu.click(event);
                     Player player = event.getPlayer();
                     if (!(event.getInventory() instanceof PlayerInventory)) return;

@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryItemGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
@@ -167,6 +168,7 @@ final class InventoryActions {
             if (character == null || !character.gameplay() || session.joining || session.transferring
                     || session.reloading || !sessions.isCurrent(player, session)
                     || !player.isOnline() || session.inventory.blocked() || session.externalInventory != null
+                    || session.pendingPetGrant != null
                     || !api.hasCharacterRuntime(player.getUuid(), character.accountId(), session.leaseId))
                 throw new IOException("所持品を変更できません");
             var current = session.inventory.view();
@@ -218,15 +220,16 @@ final class InventoryActions {
         Session session = sessions.get(player);
         var account = UUID.fromString(questState.get("accountId").getAsString());
         if (session == null) throw new RewardUnavailable("read_only");
-        if (session.inventory.needsInventoryRefresh() && canReport(player, session, account)) saveOne(session);
+        if (session.inventory.needsInventoryRefresh() && canWriteInventory(player, session, account)) saveOne(session);
         synchronized (session) {
-            if (!canReport(player, session, account)) throw new RewardUnavailable("read_only");
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+            if (session.pendingPetGrant != null) throw new RewardUnavailable("reward_pending");
             if (!session.inventory.reserveQuestReward())
                 throw new RewardUnavailable(session.inventory.questRewardPending() ? "reward_confirming" : "reward_pending");
         }
         try {
             flush(session);
-            if (!canReport(player, session, account)) throw new RewardUnavailable("read_only");
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             var baseline = session.inventory.questRewardBaseline();
             QuestRewardProgress progress = null;
             JsonObject clazz = null;
@@ -258,7 +261,7 @@ final class InventoryActions {
         }
     }
 
-    private boolean canReport(Player player, Session session, UUID account) {
+    boolean canWriteInventory(Player player, Session session, UUID account) {
         var character = session.character;
         return sessions.isCurrent(player, session) && player.isOnline() && !session.joining
                 && !session.transferring && !session.reloading && character != null && character.gameplay()
@@ -290,10 +293,51 @@ final class InventoryActions {
     void flush(Session session) throws IOException {
         external.reconcile(session);
         flushLocal(session);
+        var petGrant = session.pendingPetGrant;
+        if (petGrant != null) {
+            petGrant.resumeAfterSave();
+            flushLocal(session);
+        }
     }
 
     void flushLocal(Session session) throws IOException {
         while (session.inventory.dirty()) saveOne(session);
+    }
+
+    InventoryStore.View preparePetGrantBag(Player player, Session session, UUID account) throws IOException {
+        synchronized (session) {
+            var current = session.inventory.view();
+            if (!canWriteInventory(player, session, account) || current == null || !account.equals(current.accountId()))
+                throw new IOException("ペットの付与先を確認できません");
+            var prepared = InventoryItemGrant.ensureBag(current);
+            if (prepared != current) session.inventory.replace(current, prepared);
+        }
+        flushLocal(session);
+        return session.inventory.view();
+    }
+
+    void reloadPetGrantBag(Player player, Session session, UUID account) throws IOException {
+        InventoryStore.View loaded;
+        try {
+            loaded = store.load(player.getUuid(), account, definitions(session));
+        } catch (AstralApi.SnapshotConflict changed) {
+            // 選択外になったキャラクターには、次に選択されたときに確定済みの BAG を読み込む。
+            if (session.reloading || session.transferring || !sessions.isCurrent(player, session)) return;
+            throw changed;
+        }
+        synchronized (session) {
+            var character = session.character;
+            if (character == null || !account.equals(character.accountId())) return;
+            if (session.inventory.dirty()) throw new IOException("先行する所持品保存を確認できません");
+            try {
+                boolean writable = api.hasCharacterRuntime(player.getUuid(), account, session.leaseId);
+                session.inventory.initialize(loaded, writable);
+            } catch (IllegalArgumentException invalid) {
+                throw new IOException("ペット付与後の所持品を取り込めません", invalid);
+            }
+            session.uncertainInventory = false;
+        }
+        if (!session.transferring) showRecoveredInventory(session);
     }
 
     private void saveOne(Session session) throws IOException {
@@ -345,7 +389,11 @@ final class InventoryActions {
         synchronized (session) {
             if (session.joining || session.transferring) return;
             if (session.externalInventory != null) {
-                external.retry(session);
+                if (!session.reloading) external.retry(session);
+                return;
+            }
+            if (session.pendingPetGrant != null) {
+                if (!session.reloading) session.pendingPetGrant.enqueue();
                 return;
             }
             if (!session.inventory.queueSave()) return;

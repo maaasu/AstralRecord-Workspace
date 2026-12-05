@@ -61,6 +61,7 @@ public final class Dev2Server {
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
+        var petGrants = new ItemPetGrants(api, sessions, inventories);
         transfers = new LobbyTransfers(api, sessions, login, inventories);
 
         Path worldsRoot = root.resolve("worlds");
@@ -122,6 +123,7 @@ public final class Dev2Server {
                 id -> userAccess.maySuggest(id, false));
         CommunicationCommands.register(sessions, api);
         ItemShareCommands.register(sessions, api, inventories.menus);
+        ItemCommands.register(sessions, api, masters, inventories, petGrants, profiles, userAccess, masterUpdates);
         GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
         GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
         GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> guide.finish(player)));
@@ -197,6 +199,14 @@ public final class Dev2Server {
             String commandText = line.strip();
             if (commandText.startsWith("/")) commandText = commandText.substring(1);
             String commandName = commandText.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+            if (commandName.equals("item") || commandName.equals("enhance")) {
+                String command = commandText;
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    var manager = MinecraftServer.getCommandManager();
+                    manager.execute(manager.getConsoleSender(), command);
+                });
+                continue;
+            }
             if (CONSOLE_COMMANDS.contains(commandName)) {
                 var manager = MinecraftServer.getCommandManager();
                 manager.execute(manager.getConsoleSender(), commandText);
@@ -228,7 +238,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、stop");
                 }
             }
         }

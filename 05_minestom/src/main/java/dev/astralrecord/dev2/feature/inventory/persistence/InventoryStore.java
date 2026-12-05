@@ -122,6 +122,11 @@ public final class InventoryStore {
                     version, createdAt);
         }
 
+        Entry withQuantity(long count) {
+            return new Entry(id, container, slot, itemId, category, instanceId, instanceType, count, metadata,
+                    updatedAt, createdAt);
+        }
+
         Entry withItemId(String resolved) {
             return new Entry(id, container, slot, resolved, category, instanceId, instanceType, quantity, metadata,
                     updatedAt, createdAt);
@@ -234,8 +239,7 @@ public final class InventoryStore {
             if (previous == null || updated == null || discardedEquipment.contains(id)
                     || !id.equals(uuid(updated, "equipmentInstanceId")) || !account.equals(uuid(updated, "accountId"))
                     || !Objects.equals(text(previous, "itemId"), text(updated, "itemId"))
-                    || !array(previous, "statRolls").equals(array(updated, "statRolls"))
-                    || text(previous, "updatedAt") == null)
+                    || !array(previous, "statRolls").equals(array(updated, "statRolls")))
                 throw new InvalidMove("所持している装備個体を確認できません");
             boolean inInventory = containers.values().stream().filter(Container::enabled)
                     .flatMap(holder -> holder.rows().stream()).anyMatch(row -> id.equals(row.instanceId()));
@@ -248,7 +252,10 @@ public final class InventoryStore {
 
         View withInstances(Map<UUID, JsonObject> instances) throws IOException {
             if (instances.equals(equipmentInstances)) return this;
-            return new View(player, account, level, classLevel, classId, master, containers, loadouts, itemIds,
+            var ids = new HashMap<>(itemIds);
+            equipmentInstances.keySet().forEach(ids::remove);
+            instances.forEach((id, instance) -> ids.put(id, text(instance, "itemId")));
+            return new View(player, account, level, classLevel, classId, master, containers, loadouts, ids,
                     normalCapacity, instances, classBonuses, discardedEquipment, discardedPets);
         }
 

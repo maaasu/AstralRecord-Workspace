@@ -22,6 +22,7 @@ import net.minestom.server.entity.Player;
 final class PlayerSessions {
     static final class Session {
         volatile String language = "ja";
+        volatile ItemPetGrants.Operation pendingPetGrant;
         volatile CharacterState character;
         volatile QuestActions.Tracking questTracking;
         volatile boolean transferring;

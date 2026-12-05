@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.*;
 
+import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
@@ -11,6 +12,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +41,7 @@ public class TrashActionsTest {
     private final StorageTransportFixture fixture = new StorageTransportFixture();
     private AstralApi api;
     private Player player;
+    private InventoryActions inventory;
     private TrashActions trash;
     private PlayerSessions.Session session;
     private UUID ore;
@@ -146,6 +149,44 @@ public class TrashActionsTest {
         assertEquals(0, fixture.postCount());
     }
 
+    @Test
+    public void departureRecoversConfirmedDisposalAndKeepsTheUnconfirmedDraft() throws Exception {
+        open("TrashFixture");
+        fixture.loseNextAcknowledgementAndLookup();
+        clickBottom(new Click.Right(9));
+        clickTop(new Click.Left(53));
+        clickTop(new Click.Left(12));
+        sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
+        assertTrue(session.inventory.dirty());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, fixture.probeCount());
+
+        trash.open(player);
+        clickBottom(new Click.RightShift(9));
+        assertEquals(2, player.getOpenInventory().getItemStack(0).amount());
+        assertEquals(2, session.inventory.view().row(ore).quantity());
+
+        Path root = temporary.getRoot().toPath();
+        Files.copy(Path.of("config/lang/login-ja.json"), root.resolve("config/lang/login-ja.json"));
+        var transfers = new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory);
+        UUID retiredLease = session.leaseId;
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        assertFalse(session.inventory.dirty());
+        assertEquals(1, fixture.postCount());
+        assertEquals(1, fixture.commitCount());
+        String snapshot = fixture.postedSnapshotIds().getFirst();
+        assertEquals(List.of(snapshot, snapshot), fixture.probedSnapshotIds());
+
+        UUID newLease = fixture.join(api);
+        try {
+            assertNotEquals(retiredLease, newLease);
+            var loaded = inventory.store.load(fixture.playerId(), fixture.accountId(), inventory.definitions(session));
+            assertEquals(2, loaded.row(ore).quantity());
+        } finally {
+            api.closeCharacterRuntime(fixture.accountId(), newLease);
+        }
+    }
+
     private void open(String username) throws Exception {
         open(username, false);
     }
@@ -162,7 +203,7 @@ public class TrashActionsTest {
         api.startCharacterRuntime();
         var masters = StorageTransportFixture.masterData();
         masters.refresh();
-        var inventory = new InventoryActions(root, api, masters, sessions, new PlayerMenus(api, sessions, null, null));
+        inventory = new InventoryActions(root, api, masters, sessions, new PlayerMenus(api, sessions, null, null));
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }

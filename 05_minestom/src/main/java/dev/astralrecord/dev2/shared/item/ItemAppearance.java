@@ -88,6 +88,11 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
         return item.with(DataComponents.TOOLTIP_DISPLAY, ASTRAL_TOOLTIP);
     }
 
+    /** コマンド入力に使う、装飾を除いたアイテム表示名を返す。 */
+    public static String plainName(JsonObject master, String itemId, String name, JsonObject instance) {
+        return ItemTooltip.plainName(master, itemId, name, instance);
+    }
+
     public static ItemStack displayStack(JsonObject master, String itemId, String name, long quantity,
                                          boolean individual, boolean javaPack, boolean bedrock) {
         return displayStack(master, itemId, name, quantity, individual, javaPack, bedrock, null);
