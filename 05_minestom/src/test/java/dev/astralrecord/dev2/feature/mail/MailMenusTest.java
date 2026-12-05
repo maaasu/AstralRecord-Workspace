@@ -2,16 +2,21 @@ package dev.astralrecord.dev2.feature.mail;
 
 import static org.junit.Assert.*;
 
+import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -39,6 +44,138 @@ public class MailMenusTest {
     private final AtomicBoolean current = new AtomicBoolean(true);
     private final AtomicInteger backs = new AtomicInteger();
     private final ArrayDeque<MailMenus.Work> requests = new ArrayDeque<>();
+
+    @Test
+    public void openingUnreadAttachmentsClaimsAndUpdatesTheVisibleBody() throws Exception {
+        var messages = new ArrayList<Component>();
+        var player = player(new UUID(0, 101), ".Bedrock", messages::add);
+        var row = api.deliver(account, "報酬メール", false);
+        row.addProperty("receiveOnRead", true);
+        row.addProperty("canClaimCurrency", true);
+        row.add("rewards", JsonParser.parseString("""
+                [{"itemId":"ore","category":"consumable","amount":2}]
+                """));
+        var calls = new AtomicInteger();
+        var menus = new MailMenus(Path.of("."), new MailService(api), (recipient, work) -> requests.offer(work),
+                id -> null, recipient -> false, (recipient, context, entry, settled) -> {
+                    assertSame(player, recipient);
+                    assertEquals(account, context.accountId());
+                    assertTrue(entry.claimRewards().isPresent());
+                    assertEquals("更新後の本文", entry.body());
+                    calls.incrementAndGet();
+                    row.addProperty("isRead", true);
+                    row.addProperty("canClaimCurrency", false);
+                    return MailMenus.ClaimResult.CLAIMED;
+                });
+        menus.openList(player, context(), null);
+        finish();
+        assertTrue(lore(player, 0).contains("クリックで本文を開き、報酬を受け取ります"));
+        row.addProperty("body", "更新後の本文");
+        click(player, 0);
+        finish();
+        assertEquals(0, calls.get());
+        assertTrue(lore(player, 22).contains("状態　未読"));
+        assertTrue(lore(player, 22).contains("通貨はWebで受け取れます"));
+        finish();
+        assertEquals(1, calls.get());
+        assertTrue(lore(player, 22).contains("状態　既読"));
+        assertTrue(lore(player, 22).contains("不明な報酬 ×2（受け取り済み）"));
+        assertFalse(lore(player, 22).contains("通貨はWebで受け取れます"));
+        assertEquals(1, messages.size());
+        assertEquals("メール「報酬メール」を既読にし、報酬を受け取りました。", plain(messages.getFirst()));
+        assertEquals(NamedTextColor.GREEN, messages.getFirst().color());
+        assertTrue(api.writes.isEmpty());
+
+        click(player, 49);
+        finish();
+        click(player, 0);
+        finish();
+        assertTrue(requests.isEmpty());
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    public void rejectedClaimsShowTheReasonAndLeaveTheBodyUnread() throws Exception {
+        var messages = new ArrayList<Component>();
+        var player = player(user, "Java", messages::add);
+        var row = api.deliver(account, "報酬メール", false);
+        row.addProperty("receiveOnRead", true);
+        row.add("rewards", JsonParser.parseString("""
+                [{"itemId":"ore","category":"consumable","amount":2}]
+                """));
+        var notices = Map.of(
+                MailMenus.ClaimResult.NO_SPACE, "メール「報酬メール」の報酬を受け取れませんでした。インベントリの空きを確認してください。",
+                MailMenus.ClaimResult.FAILED, "メール報酬を保存できませんでした。時間をおいて再度お試しください。");
+        for (var notice : notices.entrySet()) {
+            var menus = new MailMenus(Path.of("."), new MailService(api), (recipient, work) -> requests.offer(work),
+                    id -> null, recipient -> false, (recipient, context, entry, settled) -> notice.getKey());
+            menus.openList(player, context(), null);
+            finish();
+            click(player, 0);
+            finish();
+            finish();
+            assertEquals(notice.getValue(), plain(messages.getLast()));
+            assertEquals(NamedTextColor.RED, messages.getLast().color());
+            assertTrue(lore(player, 22).contains("状態　未読"));
+            assertFalse(lore(player, 22).stream().anyMatch(line -> line.contains("（受け取り済み）")));
+        }
+    }
+
+    @Test
+    public void confirmationAfterClosingTheBodyDoesNotUpdateTheScreen() throws Exception {
+        var messages = new ArrayList<Component>();
+        var player = player(user, "Java", messages::add);
+        var row = api.deliver(account, "mail", false);
+        row.addProperty("canClaimCurrency", true);
+        var completion = new AtomicReference<Consumer<MailMenus.ClaimResult>>();
+        var menus = new MailMenus(Path.of("."), new MailService(api), (recipient, work) -> requests.offer(work),
+                id -> null, recipient -> false, (recipient, context, entry, settled) -> {
+                    completion.set(settled);
+                    return MailMenus.ClaimResult.CONFIRMING;
+                });
+        menus.openList(player, context(), null);
+        finish();
+        click(player, 0);
+        finish();
+        finish();
+        assertEquals("メール報酬の受け取り結果を確認しています。", plain(messages.getLast()));
+
+        player.closeInventory();
+        completion.get().accept(MailMenus.ClaimResult.CLAIMED);
+        assertNull(player.getOpenInventory());
+        assertEquals(1, messages.size());
+    }
+
+    @Test
+    public void textOnlyMailUsesPutAndMailAlreadyReadDuringLookupDoesNothing() throws Exception {
+        var player = player(user, "Java");
+        api.deliver(account, "text", false);
+        var row = api.deliver(account, "read-elsewhere", false);
+        row.addProperty("receiveOnRead", true);
+        row.add("rewards", JsonParser.parseString("""
+                [{"itemId":"ore","category":"consumable","amount":2}]
+                """));
+        var menus = new MailMenus(Path.of("."), new MailService(api), (recipient, work) -> requests.offer(work),
+                id -> null, recipient -> false, (recipient, context, entry, settled) -> {
+                    throw new AssertionError("このメールの添付報酬は受け取らない");
+                });
+        menus.openList(player, context(), null);
+        finish();
+        row.addProperty("isRead", true);
+        click(player, 1);
+        finish();
+        assertTrue(lore(player, 22).contains("状態　既読"));
+        assertTrue(requests.isEmpty());
+        assertTrue(api.writes.isEmpty());
+
+        click(player, 49);
+        finish();
+        click(player, 0);
+        finish();
+        finish();
+        assertTrue(lore(player, 22).contains("状態　既読"));
+        assertEquals(1, api.writes.size());
+    }
 
     @Test
     public void longLineKeepsAllUnicodeCharactersAndColor() {
@@ -176,6 +313,10 @@ public class MailMenusTest {
     }
 
     private static Player player(UUID id, String name) {
+        return player(id, name, ignored -> {});
+    }
+
+    private static Player player(UUID id, String name, Consumer<Component> messages) {
         var connection = new PlayerConnection() {
             @Override
             public void sendPacket(SendablePacket packet) {}
@@ -185,6 +326,9 @@ public class MailMenusTest {
                 return new InetSocketAddress("127.0.0.1", 0);
             }
         };
-        return new Player(connection, new GameProfile(id, name));
+        return new Player(connection, new GameProfile(id, name)) {
+            @Override
+            public void sendMessage(Component message) { messages.accept(message); }
+        };
     }
 }

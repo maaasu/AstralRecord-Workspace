@@ -954,6 +954,27 @@ public final class AstralApi {
         return submitSnapshot(player, account, lease, operation, sections);
     }
 
+    public JsonObject saveMailClaimSnapshot(UUID player, UUID account, UUID operation, UUID lease,
+                                            JsonObject inventories, JsonObject mailClaim) throws IOException {
+        if (!Set.of("inventories", "equipment").containsAll(inventories.keySet())
+                || !new JsonPrimitive(account.toString()).equals(mailClaim.get("accountId")))
+            throw new IOException("メール報酬の保存対象が一致しません");
+        var sections = inventories.deepCopy();
+        sections.add("mailClaim", mailClaim.deepCopy());
+        return submitSnapshot(player, account, lease, operation, sections);
+    }
+
+    public static void confirmMailClaimSnapshot(JsonObject ack, JsonObject mailClaim) throws IOException {
+        if (ack != null && ack.get("mailClaim") instanceof JsonObject saved
+                && saved.get("clientRevision") instanceof JsonPrimitive revision && revision.isString()
+                && revision.equals(mailClaim.get("clientRevision"))
+                && saved.get("mailId") instanceof JsonPrimitive id && id.isString() && id.equals(mailClaim.get("mailId"))
+                && saved.get("version") instanceof JsonPrimitive version && version.isNumber()
+                && saved.get("readAt") instanceof JsonPrimitive readAt && readAt.isString()
+                && !readAt.getAsString().isBlank()) return;
+        throw new IOException("メール報酬の保存結果を確認できません");
+    }
+
     public static void confirmAdventureSnapshot(JsonObject ack, JsonObject adventure, JsonObject progress)
             throws IOException {
         try {

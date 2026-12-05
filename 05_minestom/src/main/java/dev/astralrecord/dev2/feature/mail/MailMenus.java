@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.key.Key;
@@ -77,8 +78,26 @@ public final class MailMenus {
         boolean submit(Player player, Work work);
     }
 
+    public enum ClaimResult {
+        READ(null), CLAIMED("claimed"), NO_SPACE("claim_no_space"), FAILED("claim_failed"),
+        UNSUPPORTED("claim_unsupported"), CONFIRMING("claim_confirming"), BUSY("busy");
+
+        private final String message;
+
+        ClaimResult(String message) {
+            this.message = message;
+        }
+    }
+
+    @FunctionalInterface
+    public interface Claim {
+        /** ワーカーで受け取り、保留後に確定した結果はゲームスレッドで settled に渡す。 */
+        ClaimResult receive(Player player, Context context, Entry entry, Consumer<ClaimResult> settled);
+    }
+
     private final MailService service;
     private final Dispatch dispatch;
+    private final Claim claim;
     private final MessageCatalog messages;
     private final Function<String, JsonObject> itemById;
     private final Predicate<Player> javaGuiPack;
@@ -94,8 +113,14 @@ public final class MailMenus {
 
     public MailMenus(Path root, MailService service, Dispatch dispatch, Function<String, JsonObject> itemById,
                      Predicate<Player> javaGuiPack) throws IOException {
+        this(root, service, dispatch, itemById, javaGuiPack, (player, context, entry, settled) -> ClaimResult.UNSUPPORTED);
+    }
+
+    public MailMenus(Path root, MailService service, Dispatch dispatch, Function<String, JsonObject> itemById,
+                     Predicate<Player> javaGuiPack, Claim claim) throws IOException {
         this.service = service;
         this.dispatch = dispatch;
+        this.claim = claim;
         this.itemById = itemById;
         this.javaGuiPack = javaGuiPack;
         this.messages = MessageCatalog.load(root, "mail",
@@ -103,7 +128,9 @@ public final class MailMenus {
                 "page", "previous", "next", "back_to_list", "open_body", "body_here", "published", "expires",
                 "attachment", "currency_claimed", "unavailable", "missing", "read_failed", "busy",
                 "info", "state", "body", "operations", "close", "close_hint", "back_main", "back_hint",
-                "preview_more", "reward", "reward_unknown", "currency_web");
+                "preview_more", "reward", "reward_unknown", "currency_web",
+                "claim_hint", "claimed", "claim_no_space", "claim_failed", "claim_unsupported", "claim_confirming",
+                "received");
     }
 
     /** ゲームスレッドから呼ぶ。戻る操作は、その接続・キャラクターが現在も有効なときだけ実行する。 */
@@ -207,7 +234,10 @@ public final class MailMenus {
                 var lines = MailText.lines(entry.body());
                 return () -> {
                     var body = new Body(inbox.filter(), listIndex, entry, lines);
-                    if (body.show(0) && !entry.read() && !entry.protectedAttachment()) body.markRead(mail);
+                    if (body.show(0) && !entry.read()) {
+                        if (entry.protectedAttachment()) body.receive();
+                        else body.markRead(mail);
+                    }
                 };
             });
         }
@@ -254,17 +284,44 @@ public final class MailMenus {
                             player.sendMessage(label("read_failed"));
                             return;
                         }
-                        entry = result.entry();
-                        ItemStack card = bodyCard(index);
-                        shown.setItemStack(BODY, card);
-                        // 統合版では論理画面の内容が物理チェストに複製される。
-                        var physical = player.getOpenInventory();
-                        if (physical != shown && BedrockInventoryBridge.page(physical) == shown) {
-                            physical.setItemStack(BODY, card);
-                        }
+                        updateCard(result.entry());
                     };
                 });
                 if (!accepted) player.sendMessage(label("read_failed"));
+            }
+
+            void receive() {
+                Entry displayed = entry;
+                boolean accepted = dispatch.submit(player, () -> {
+                    if (!context.current().getAsBoolean()) return null;
+                    var result = claim.receive(player, context, displayed, this::showClaim);
+                    return () -> showClaim(result);
+                });
+                if (!accepted) showClaim(ClaimResult.BUSY);
+            }
+
+            private void showClaim(ClaimResult result) {
+                if (!showing(shown)) return;
+                if (result == ClaimResult.READ || result == ClaimResult.CLAIMED) updateCard(entry.withRead());
+                if (result.message == null) return;
+                NamedTextColor color = switch (result) {
+                    case CLAIMED -> NamedTextColor.GREEN;
+                    case CONFIRMING -> NamedTextColor.YELLOW;
+                    default -> NamedTextColor.RED;
+                };
+                String title = PlainTextComponentSerializer.plainText().serialize(MailText.parse(entry.title()));
+                player.sendMessage(label(result.message, "title", title).color(color));
+            }
+
+            private void updateCard(Entry updated) {
+                entry = updated;
+                ItemStack card = bodyCard(index);
+                shown.setItemStack(BODY, card);
+                // 統合版では論理画面の内容が物理チェストに複製される。
+                var physical = player.getOpenInventory();
+                if (physical != shown && BedrockInventoryBridge.page(physical) == shown) {
+                    physical.setItemStack(BODY, card);
+                }
             }
 
             private ItemStack bodyCard(int page) {
@@ -342,6 +399,8 @@ public final class MailMenus {
                             : messages.text(context.language(), "reward_unknown");
                     Component line = noItalic(MailText.parse(messages.format(context.language(), "reward",
                             "name", rewardName, "amount", reward.amount())));
+                    if (entry.read() && entry.receiveOnRead() && reward.amount() > 0)
+                        line = line.append(label("received").color(NamedTextColor.GRAY));
                     lore.add(hasJavaPack() ? prepend(rewardGlyph(reward.id()), line) : line);
                     if ((texture == null || texture.isBlank()) && master != null) {
                         ItemAppearance appearance = ItemAppearance.from(master);
@@ -357,7 +416,9 @@ public final class MailMenus {
             if (preview) {
                 lore.add(Component.empty());
                 lore.add(section("operations", NamedTextColor.GRAY));
-                lore.add(label(truncated ? "preview_more" : "open_body").color(NamedTextColor.GRAY));
+                String hint = !entry.read() && entry.receiveOnRead() && entry.hasRewards()
+                        ? "claim_hint" : truncated ? "preview_more" : "open_body";
+                lore.add(label(hint).color(NamedTextColor.GRAY));
             }
             return decorateTooltip(new ItemAppearance(entry.icon(), texture, 0, 0, !entry.read(), null, null, null)
                     .stack(1, false).withCustomName(noItalic(name)).withLore(lore));
