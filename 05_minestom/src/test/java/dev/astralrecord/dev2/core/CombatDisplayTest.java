@@ -98,6 +98,82 @@ public final class CombatDisplayTest {
     }
 
     @Test
+    public void unchangedHudIsResentEveryTenTicks() {
+        Viewer owner = viewer("attacker");
+        owner.session().guiPackReady = true;
+        display.tick(owner.player());
+        Component initial = owner.lastBar();
+
+        for (tick = 1; tick <= 120; tick++) {
+            display.tick(owner.player());
+            assertEquals("tick " + tick, 1 + (int) tick / 10, owner.bars().size());
+            assertEquals(initial, owner.lastBar());
+        }
+    }
+
+    @Test
+    public void javaSwitchesHudFontsImmediatelyWhenPackStatusChanges() {
+        Viewer owner = viewer("attacker");
+        display.tick(owner.player());
+        Component plainHud = owner.lastBar();
+
+        tick = 1;
+        owner.session().guiPackReady = true;
+        display.tick(owner.player());
+        assertEquals(2, owner.bars().size());
+        assertEquals(Key.key("astralrecord", "combat_hud"), owner.lastBar().children().getFirst().font());
+
+        tick = 2;
+        owner.session().guiPackReady = false;
+        display.tick(owner.player());
+        assertEquals(3, owner.bars().size());
+        assertEquals(plainHud, owner.lastBar());
+    }
+
+    @Test
+    public void playableSwitchesReplaceTheHudAndOnlyLeavingGameplayClearsIt() {
+        Viewer owner = viewer("attacker");
+        display.hit(owner.player(), target, 8.5f, false);
+        owner.player().scheduler().processTick();
+        display.tick(owner.player());
+        Entity number = numbers().getFirst();
+
+        tick = 1;
+        owner.session().character = character(owner.player());
+        display.tick(owner.player());
+        assertTrue(number.isRemoved());
+        assertEquals(2, owner.bars().size());
+        Component replacement = owner.lastBar();
+        assertEquals("HP 31.5/45  討伐 2/10", plain(replacement));
+
+        tick = 2;
+        PlayerSessions.Session session = sessions.begin(owner.player());
+        session.character = owner.session().character;
+        session.joining = false;
+        display.tick(owner.player());
+        assertEquals(3, owner.bars().size());
+        assertEquals(replacement, owner.lastBar());
+
+        InstanceContainer other = MinecraftServer.getInstanceManager().createInstanceContainer();
+        try {
+            tick = 3;
+            owner.player().setInstance(other, SPAWN).join();
+            display.tick(owner.player());
+            assertEquals(4, owner.bars().size());
+            assertEquals(replacement, owner.lastBar());
+
+            session.transferring = true;
+            display.tick(owner.player());
+            display.tick(owner.player());
+            assertEquals(5, owner.bars().size());
+            assertEquals(Component.empty(), owner.lastBar());
+        } finally {
+            owner.player().setInstance(instance, SPAWN).join();
+            MinecraftServer.getInstanceManager().unregisterInstance(other);
+        }
+    }
+
+    @Test
     public void bedrockReadsTheSameDamageAndHealthInTheActionBar() {
         Viewer owner = viewer(".bedrock");
         owner.session().guiPackReady = true;
@@ -167,9 +243,13 @@ public final class CombatDisplayTest {
     }
 
     private record Viewer(Player player, PlayerSessions.Session session, List<SendablePacket> packets) {
-        Component lastBar() {
+        List<Component> bars() {
             return packets.stream().filter(ActionBarPacket.class::isInstance).map(ActionBarPacket.class::cast)
-                    .toList().getLast().text();
+                    .map(ActionBarPacket::text).toList();
+        }
+
+        Component lastBar() {
+            return bars().getLast();
         }
     }
 }
