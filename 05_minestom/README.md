@@ -75,7 +75,7 @@ Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 �
 | `/dummy` | `place <ID>`、`remove <ID>`、`open <ID>`、`reload`。攻撃ダメージを確認し、設定画面で防御・魔法防御・シールドを調整 |
 | `/gathering` | `load`、`list`、`spawn <採集ID>`、`spawner list`、`spawner reload`、`spawner item <ID> [個数]`。設置アイテムを持って右クリックし、管理者モードでは撤去する配置へ視線を合わせて左クリック |
 
-管理操作は参加時に確認した実効管理者権限で判定します。スポナー表示は選択キャラクターが管理者モードのときに利用でき、表示モードは共有のプレイヤー設定に保存します。
+管理操作の実行前に実効管理者権限を照会します。スポナー表示は選択キャラクターが管理者モードのときに利用でき、表示モードは共有のプレイヤー設定に保存します。
 
 NPC の追加・撤去は `config/api.json` の `placement_write_key` で Dev 配置 API に保存します。Mob スポナーは共有配置 API で管理し、ゲームからは `/mob load` で配置を再取得できます。
 

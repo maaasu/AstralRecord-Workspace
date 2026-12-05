@@ -1,4 +1,6 @@
 {
+  "world_management_denied": "&cこの操作には管理者権限が必要です。",
+  "world_management_permission_unavailable": "&c管理者権限を確認できませんでした。時間をおいて再実行してください。",
   "mob_usage": "&c使用法　/mob <load|list|spawn|delete|spawner|npc>",
   "mob_spawner_usage": "&c使用法　/mob spawner <list|reload|item <ID> [個数]>",
   "mob_spawner_read_only": "&eスポナーの配置はマスターデータエディターで管理されています。配信済みの配置は /mob load で再取得できます。",

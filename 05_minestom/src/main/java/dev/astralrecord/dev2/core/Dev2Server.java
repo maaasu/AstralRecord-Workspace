@@ -107,6 +107,8 @@ public final class Dev2Server {
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
         mobs = new CombatMobs(worlds, bootstrap.getAsJsonArray("spawners"), api::readMaster,
                 this::isCombatPlayer, this::playerDefense);
+        MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
+        var worldAccess = new WorldManagementAccess(sessions, userAccess::isAdministrator, mobMessages);
         var npc = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
                 worldAdmin, worldAdmin);
         var dummies = new TrainingDummies(root, worlds, MessageCatalog.load(root, "dummy"),
@@ -181,7 +183,7 @@ public final class Dev2Server {
         GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
         GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> guide.finish(player)));
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
-        MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
+        worldAccess.registerCommands();
         MinecraftServer.getCommandManager().register(
                 npc.command(), dummies.command(),
                 MobCommands.mob(mobs, () -> api.worldPlacements().getAsJsonArray("placements"),
