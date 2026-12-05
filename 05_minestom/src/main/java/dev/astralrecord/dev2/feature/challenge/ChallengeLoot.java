@@ -10,12 +10,14 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.random.RandomGenerator;
 
 import static dev.astralrecord.dev2.feature.challenge.ChallengeMasterValues.*;
 
 public final class ChallengeLoot {
+    private static final System.Logger LOG = System.getLogger(ChallengeLoot.class.getName());
     public record Reward(String itemId, int amount, Double rate) {
         public Reward(String itemId, int amount) { this(itemId, amount, null); }
 
@@ -25,11 +27,11 @@ public final class ChallengeLoot {
         }
     }
 
-    record Table(Range rolls, List<Pool> pools) {}
-    record Pool(Range pick, List<Entry> entries) {}
-    record Entry(String itemId, double rate, Range quantity, boolean luckAffected) {}
+    public record Table(Range rolls, List<Pool> pools) {}
+    public record Pool(Range pick, List<Entry> entries) {}
+    public record Entry(String itemId, double rate, Range quantity, boolean luckAffected) {}
 
-    record Range(int min, int max) {
+    public record Range(int min, int max) {
         int roll(RandomGenerator random) {
             return min == max ? min : (int) random.nextLong(min, (long) max + 1);
         }
@@ -42,18 +44,26 @@ public final class ChallengeLoot {
     }
 
     public static ChallengeLoot load(MasterData.Source source) throws IOException {
+        return load(source, false);
+    }
+
+    public static ChallengeLoot loadFieldTables(MasterData.Source source) throws IOException {
+        return load(source, true);
+    }
+
+    private static ChallengeLoot load(MasterData.Source source, boolean field) throws IOException {
         Map<String, Pool> pools = new LinkedHashMap<>();
-        for (JsonElement row : source.get("Loot/pool").getAsJsonArray()) {
+        readRows(source.get("Loot/pool"), "Loot/pool", field, row -> {
             JsonObject raw = row.getAsJsonObject();
             requireV1(raw);
             String id = ref(raw.get("id"), "loot_pool");
             if (!"LOOT_POOL".equals(text(raw, "type")) || pools.containsKey(id)) {
                 throw new IllegalArgumentException("ルートプールのIDまたは種別が不正です: " + id);
             }
-            pools.put(id, new Pool(range(raw, "pick"), entries(raw, "contents")));
-        }
+            pools.put(id, new Pool(range(raw, "pick"), entries(raw, "contents", id, field)));
+        });
         Map<String, Table> tables = new LinkedHashMap<>();
-        for (JsonElement row : source.get("Loot/table").getAsJsonArray()) {
+        readRows(source.get("Loot/table"), "Loot/table", field, row -> {
             JsonObject raw = row.getAsJsonObject();
             requireV1(raw);
             String id = ref(raw.get("id"), "loot_table");
@@ -61,20 +71,49 @@ public final class ChallengeLoot {
                 throw new IllegalArgumentException("ルートテーブルのIDまたは種別が不正です: " + id);
             }
             var entries = new ArrayList<Pool>();
-            for (JsonElement entry : array(raw, "pools")) {
+            var references = array(raw, "pools");
+            readRows(references, id + "/pools", field, entry -> {
                 String poolId = ref(entry, "loot_pool");
                 Pool pool = pools.get(poolId);
                 if (pool == null) throw new IllegalArgumentException("未定義のルートプール: " + poolId);
                 entries.add(pool);
+            });
+            if (!references.isEmpty() && entries.isEmpty()) {
+                throw new IllegalArgumentException("有効なルートプールがありません: " + id);
             }
             tables.put(id, new Table(range(raw, "rolls"), List.copyOf(entries)));
-        }
+        });
         return new ChallengeLoot(tables);
     }
 
-    static List<Entry> entries(JsonObject object, String key) {
+    // 通常フィールドでは不正な行を除外する。挑戦では最初の解析エラーを呼び出し元へ返す。
+    private static void readRows(JsonElement rows, String context, boolean field, Consumer<JsonElement> parse) {
+        if (field && (rows == null || !rows.isJsonArray())) {
+            LOG.log(System.Logger.Level.WARNING, "{0} の一覧が不正です", context);
+            return;
+        }
+        for (JsonElement row : rows.getAsJsonArray()) {
+            try {
+                parse.accept(row);
+            } catch (RuntimeException invalid) {
+                if (!field) throw invalid;
+                LOG.log(System.Logger.Level.WARNING, "{0} の不正な行を除外します　{1}　{2}", context, row, invalid.getMessage());
+            }
+        }
+    }
+
+    public static List<Entry> fieldItems(JsonObject drops, String mob) {
+        var items = value(drops, "items");
+        if (items != null && !items.isJsonArray()) {
+            LOG.log(System.Logger.Level.WARNING, "{0} の直接ドロップの一覧が不正です", mob);
+            return List.of();
+        }
+        return entries(drops, "items", mob, true);
+    }
+
+    private static List<Entry> entries(JsonObject object, String key, String owner, boolean field) {
         List<Entry> result = new ArrayList<>();
-        for (JsonElement element : array(object, key)) {
+        readRows(array(object, key), owner + "/" + key, field, element -> {
             var entry = element.getAsJsonObject();
             JsonElement luck = value(entry, "luckAffected");
             if (luck != null && (!luck.isJsonPrimitive() || !luck.getAsJsonPrimitive().isBoolean())) {
@@ -82,7 +121,7 @@ public final class ChallengeLoot {
             }
             result.add(new Entry(ref(entry.get("itemId"), "item"), number(entry, "rate"),
                     range(entry, "amount"), luck == null || luck.getAsBoolean()));
-        }
+        });
         return List.copyOf(result);
     }
 
@@ -101,50 +140,48 @@ public final class ChallengeLoot {
     }
 
     void validate(JsonObject drops) {
-        entries(drops, "items");
-        table(drops, true);
+        entries(drops, "items", "", false);
+        requiredTable(drops);
     }
 
     List<Reward> roll(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
-        return roll(drops, luck, () -> dropRatePercent, random, true);
+        var rewards = new ArrayList<Reward>();
+        rollDirect(entries(drops, "items", "", false), luck, () -> dropRatePercent, random, rewards);
+        Table table = requiredTable(drops);
+        if (table != null) rollTable(table, () -> dropRatePercent, random, rewards);
+        return List.copyOf(rewards);
     }
 
     /** 通常Mobでは候補ごとにドロップ率を抽選し、未定義の表を飛ばす。 */
-    public List<Reward> rollField(JsonObject drops, double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
-        return roll(drops, luck, dropRatePercent, random, false);
-    }
-
-    public String missingTable(JsonObject drops) {
-        String id = tableId(drops);
-        return id != null && !tables.containsKey(id) ? id : null;
-    }
-
-    private List<Reward> roll(JsonObject drops, double luck, DoubleSupplier dropRatePercent, RandomGenerator random,
-                              boolean requireTable) {
+    public static List<Reward> rollField(List<Entry> items, Table table, double luck,
+                                         DoubleSupplier dropRatePercent, RandomGenerator random) {
         var rewards = new ArrayList<Reward>();
-        rollDirect(drops, luck, dropRatePercent, random, rewards);
-        Table table = table(drops, requireTable);
+        rollDirect(items, luck, dropRatePercent, random, rewards);
         if (table != null) rollTable(table, dropRatePercent, random, rewards);
         return List.copyOf(rewards);
     }
 
-    private static void rollDirect(JsonObject drops, double luck, DoubleSupplier dropRatePercent, RandomGenerator random,
+    private static void rollDirect(List<Entry> items, double luck, DoubleSupplier dropRatePercent, RandomGenerator random,
                                    List<Reward> rewards) {
-        for (Entry entry : entries(drops, "items")) {
+        for (Entry entry : items) {
             double luckMultiplier = entry.luckAffected() && Double.isFinite(luck) ? 1 + Math.max(0, luck) / 100 : 1;
             if (hit(entry, safePercent(dropRatePercent.getAsDouble()) * luckMultiplier, random)) add(rewards, entry, random);
         }
     }
 
-    private static String tableId(JsonObject drops) {
+    public static String tableId(JsonObject drops) {
         return value(drops, "lootTable") == null ? null : ref(drops.get("lootTable"), "loot_table");
     }
 
-    private Table table(JsonObject drops, boolean required) {
+    public Table fieldTable(String id) {
+        return tables.get(id);
+    }
+
+    private Table requiredTable(JsonObject drops) {
         String id = tableId(drops);
         if (id == null) return null;
         Table table = tables.get(id);
-        if (table == null && required) throw new IllegalArgumentException("未定義のルートテーブル: " + id);
+        if (table == null) throw new IllegalArgumentException("未定義のルートテーブル: " + id);
         return table;
     }
 

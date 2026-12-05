@@ -371,7 +371,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             var random = ThreadLocalRandom.current();
             var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
             exp = FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.expPercent());
-            gold = rollGold(mob.drops(), random);
+            gold = mob.rollFieldGold(random);
             items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
         }
         progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);

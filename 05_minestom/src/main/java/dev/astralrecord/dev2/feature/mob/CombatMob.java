@@ -66,7 +66,7 @@ public final class CombatMob extends EntityCreature {
     private String category = "ENEMY";
     private long experience;
     private JsonObject drops = new JsonObject();
-    private final ChallengeLoot fieldLoot;
+    private final MobMaster.FieldDrops fieldLoot;
     private final Map<UUID, Double> attackers = new LinkedHashMap<>();
     private boolean returningHome;
     private boolean defeatClaimed;
@@ -97,7 +97,7 @@ public final class CombatMob extends EntityCreature {
     }
 
     private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
-                      Function<Player, CombatDefense> playerDefense, boolean challenge, ChallengeLoot fieldLoot,
+                      Function<Player, CombatDefense> playerDefense, boolean challenge, MobMaster.FieldDrops fieldLoot,
                       Supplier<CombatMob> core,
                       double healthScale, double attackScale, int retaliationTicks, double retaliationRange) {
         super(definition.type());
@@ -181,7 +181,14 @@ public final class CombatMob extends EntityCreature {
 
     public List<ChallengeLoot.Reward> rollFieldLoot(double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
         if (challenge) throw new IllegalStateException("通常Mobの戦利品がありません");
-        return fieldLoot.rollField(drops, luck, dropRatePercent, random);
+        return ChallengeLoot.rollField(fieldLoot.items(), fieldLoot.table(), luck, dropRatePercent, random);
+    }
+
+    public long rollFieldGold(RandomGenerator random) {
+        long min = fieldLoot.goldMin(), max = fieldLoot.goldMax();
+        if (min == max) return min;
+        if (max == Long.MAX_VALUE) return random.nextLong(min - 1, max) + 1;
+        return random.nextLong(min, max + 1);
     }
 
     public synchronized void recordAttacker(UUID player, double damage) {

@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.random.RandomGenerator;
 
 import static dev.astralrecord.dev2.feature.challenge.ChallengeMasterValues.*;
@@ -72,7 +71,7 @@ public final class ChallengeCatalog {
 
     static ChallengeCatalog load(MasterData.Source source, String expectedRevision) throws IOException {
         try {
-            String revision = seedRevision(source);
+            String revision = MasterData.seedRevision(source);
             if (expectedRevision != null && !expectedRevision.equals(revision)) {
                 throw new IOException("挑戦マスターと共有マスターの版が一致しません");
             }
@@ -113,7 +112,7 @@ public final class ChallengeCatalog {
             }
             for (Definition dungeon : dungeons.values()) loot.validate(object(dungeon.raw, "clearRewards"));
 
-            if (!revision.equals(seedRevision(source))) {
+            if (!revision.equals(MasterData.seedRevision(source))) {
                 throw new IOException("読み込み中に挑戦マスターの版が変わりました");
             }
             var definitions = new EnumMap<ChallengeType, Map<String, Definition>>(ChallengeType.class);
@@ -161,14 +160,6 @@ public final class ChallengeCatalog {
             case DUNGEON -> roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
             case DEFENSE -> List.of();
         };
-    }
-
-    private static String seedRevision(MasterData.Source source) throws IOException {
-        JsonObject health = source.get("master-data/health").getAsJsonObject();
-        if (!"SUCCEEDED".equals(text(health, "lastSeedRunStatus")) || value(health, "lastSucceededAt") == null) {
-            throw new IOException("挑戦マスターの成功済みマスター版を確認できません");
-        }
-        return UUID.fromString(text(health, "lastSeedRunId")).toString();
     }
 
     private static Map<String, Definition> loadDungeons(MasterData.Source source) throws IOException {

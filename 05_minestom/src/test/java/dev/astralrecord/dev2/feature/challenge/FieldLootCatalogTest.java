@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.challenge;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 import com.google.gson.JsonParser;
@@ -61,6 +62,27 @@ public final class FieldLootCatalogTest {
     }
 
     @Test
+    public void fieldTablesKeepValidItemsAndTablesWhileChallengesRejectInvalidRows() throws Exception {
+        MasterData.Source source = path -> switch (path) {
+            case "Loot/pool" -> JsonParser.parseString("""
+                    [{"schemaVersion":1,"id":"bad","type":"LOOT_POOL","pick":"x"},
+                     {"schemaVersion":1,"id":"ore","type":"LOOT_POOL","contents":[
+                       {"itemId":"broken","amount":"1~x","rate":100},{"itemId":"gem","rate":100}]}]
+                    """);
+            case "Loot/table" -> JsonParser.parseString("""
+                    [{"schemaVersion":1,"id":"broken","type":"LOOT_TABLE","pools":["bad"]},
+                     {"schemaVersion":1,"id":"valid","type":"LOOT_TABLE","pools":["bad","ore"]}]
+                    """);
+            default -> SOURCE.get(path);
+        };
+        var loot = ChallengeLoot.loadFieldTables(source);
+        assertNull(loot.fieldTable("broken"));
+        assertEquals(List.of(new ChallengeLoot.Reward("gem", 1, 100d)),
+                ChallengeLoot.rollField(List.of(), loot.fieldTable("valid"), 0, () -> 100, new Random(4)));
+        assertThrows(IOException.class, () -> ChallengeCatalog.load(source, null));
+    }
+
+    @Test
     public void fieldRollGetsANewDropRateForEveryDirectItemAndTableCandidate() throws Exception {
         var loot = ChallengeLoot.load(SOURCE);
         var drops = JsonParser.parseString("""
@@ -70,7 +92,8 @@ public final class FieldLootCatalogTest {
         var calls = new AtomicInteger();
         assertEquals(List.of(new ChallengeLoot.Reward("meat", 1, 50d),
                         new ChallengeLoot.Reward("ore", 1, 50d)),
-                loot.rollField(drops, 0, () -> calls.getAndIncrement() % 2 == 0 ? 0 : 200, new Random(4)));
+                ChallengeLoot.rollField(ChallengeLoot.fieldItems(drops, "boar"), loot.fieldTable("field_table"),
+                        0, () -> calls.getAndIncrement() % 2 == 0 ? 0 : 200, new Random(4)));
         assertEquals(4, calls.get());
     }
 }

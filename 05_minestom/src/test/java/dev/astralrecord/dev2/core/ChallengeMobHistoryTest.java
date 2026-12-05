@@ -7,15 +7,19 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
+import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.mob.FieldMobFixture;
+import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.infrastructure.api.ActivityTransportFixture;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -132,6 +136,68 @@ public final class ChallengeMobHistoryTest {
             }
         } finally {
             sessions.activity.stop();
+            process.stop();
+        }
+    }
+
+    @Test public void malformedFieldRewardsStillReachTheDefeatJournal() throws Exception {
+        var process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        var root = temporary.getRoot().toPath();
+        var storage = new StorageTransportFixture();
+        var sessions = new PlayerSessions();
+        var api = storage.connect(root);
+        var masters = StorageTransportFixture.masterData();
+        masters.refresh();
+        var player = player(storage.playerId());
+        var instance = process.instance().createInstanceContainer();
+        player.setInstance(instance, new Pos(1, 64, 1)).join();
+        var session = sessions.begin(player);
+        session.character = api.loadCharacter(player.getUuid(), masters.snapshot()).state();
+        session.joining = false;
+        var release = new CompletableFuture<Void>();
+        assertTrue(sessions.submit(session, release::join));
+        try (var boosts = new ChannelBoosts(api, "test", ignored -> {})) {
+            var quests = new QuestActions(Path.of("."), api, masters, sessions);
+            var guide = new GuideActions(api, sessions, masters, null, (p, action) -> {});
+            var parties = new PartyFeature(api, sessions::language, p -> true, p -> false);
+            var actions = new ChallengeActions(root, api, masters, null, sessions, null, quests, parties,
+                    new AdminCommandAccess(api, sessions, null), boosts, guide, new FieldAfk(System::currentTimeMillis));
+            try {
+                var journal = new ChallengeJournal(root);
+                var drops = JsonParser.parseString("""
+                        {"exp":20,"money":{"min":8,"max":8},"items":[
+                            {"itemId":"broken","rate":100,"amount":"1~x"},{"itemId":"hide","rate":100}]}
+                        """).getAsJsonObject();
+                for (boolean invalidMoneyAndExp : List.of(false, true)) {
+                    if (invalidMoneyAndExp) {
+                        drops.addProperty("exp", "x");
+                        drops.getAsJsonObject("money").remove("max");
+                        drops.add("lootTable", new JsonObject());
+                    }
+                    var mob = FieldMobFixture.spawn(instance, player.getPosition(), drops);
+                    actions.fieldDefeated(player, mob);
+                    assertTrue(actions.flush());
+                    var pending = journal.pending(player.getUuid(), storage.accountId());
+                    assertEquals(invalidMoneyAndExp ? 2 : 1, pending.size());
+                    var event = pending.stream().filter(e -> e.gold() == (invalidMoneyAndExp ? 0 : 8))
+                            .findFirst().orElseThrow();
+                    assertEquals("field_mob", event.subject());
+                    assertEquals("ENEMY", event.category());
+                    if (invalidMoneyAndExp) assertEquals(0, event.experience());
+                    else assertTrue(event.experience() > 0);
+                    assertEquals(1, event.drops().size());
+                    assertEquals("hide", event.drops().getFirst().itemId());
+                    assertEquals(1, event.drops().getFirst().amount());
+                }
+            } finally {
+                actions.finish();
+            }
+        } finally {
+            sessions.remove(player);
+            release.complete(null);
+            sessions.finish(session, () -> {}).join();
+            sessions.shutdown(ignored -> CompletableFuture.completedFuture(null));
             process.stop();
         }
     }
