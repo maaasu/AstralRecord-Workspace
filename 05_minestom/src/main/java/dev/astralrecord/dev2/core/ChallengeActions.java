@@ -37,7 +37,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -692,10 +694,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             try {
                 admission.close();
                 defense.close();
-                runs.shutdown().whenComplete((ignored, failure) -> {
-                    if (failure == null) stopped.complete(null);
-                    else stopped.completeExceptionally(failure);
-                });
+                suspendRuns(rewards::claiming, runs::shutdown, stopped);
             } catch (RuntimeException failure) {
                 stopped.completeExceptionally(failure);
             }
@@ -703,7 +702,23 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         return stopped;
     }
 
-    @Override public void flush() { progress.flushJournalWrites(); }
+    static void suspendRuns(BooleanSupplier claiming, Supplier<CompletableFuture<Void>> shutdown,
+                            CompletableFuture<Void> stopped) {
+        try {
+            if (claiming.getAsBoolean()) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> suspendRuns(claiming, shutdown, stopped));
+                return;
+            }
+            shutdown.get().whenComplete((ignored, failure) -> {
+                if (failure == null) stopped.complete(null);
+                else stopped.completeExceptionally(failure);
+            });
+        } catch (RuntimeException failure) {
+            stopped.completeExceptionally(failure);
+        }
+    }
+
+    @Override public boolean flush() { return progress.flushJournalWrites(); }
 
     @Override public void resume() {
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {

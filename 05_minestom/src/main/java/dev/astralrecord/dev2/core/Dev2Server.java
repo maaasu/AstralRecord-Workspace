@@ -431,6 +431,10 @@ public final class Dev2Server {
                         System.err.println("挑戦会場を回収中のため停止を保留しました。");
                         continue;
                     }
+                    if (result == ShutdownSequence.Result.HELD_JOURNAL) {
+                        System.err.println("挑戦の報酬記録の書き込みが未完了のため停止を保留しました。挑戦の受付を再開しました。");
+                        continue;
+                    }
                     if (result == ShutdownSequence.Result.HELD_SAVES) {
                         System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。挑戦の受付を再開しました。");
                         continue;

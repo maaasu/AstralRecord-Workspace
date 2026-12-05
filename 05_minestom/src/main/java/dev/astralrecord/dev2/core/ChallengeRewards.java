@@ -96,6 +96,17 @@ final class ChallengeRewards {
         }
     }
 
+    boolean claiming() {
+        for (var claims : byRun.values()) {
+            for (var rewards : claims.values()) {
+                synchronized (rewards) {
+                    if (rewards.busy) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     void close(Run run) {
         Map<Player, Rewards> claims = byRun.remove(run);
         if (claims == null) return;
