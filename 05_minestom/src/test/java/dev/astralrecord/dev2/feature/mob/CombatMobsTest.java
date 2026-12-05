@@ -148,7 +148,8 @@ public final class CombatMobsTest {
         try (var mobs = new CombatMobs(List.of(), player -> true, player -> CombatDefense.NONE)) {
             var first = mobs.spawn(boar(), instance, ORIGIN).join();
             var second = mobs.spawn(boar(), instance, ORIGIN.add(.5, 0d, .5)).join();
-            var command = MobCommands.mob(mobs, JsonArray::new, player -> player == admin, player -> player == admin,
+            var command = MobCommands.mob(mobs, () -> JsonParser.parseString("{\"revision\":\"0\",\"placements\":[]}")
+                    .getAsJsonObject(), player -> player == admin, player -> player == admin,
                     npc, ignored -> { npcDeletes.incrementAndGet(); return 0; }, List::of,
                     MessageCatalog.load(Path.of("."), "mob"), ignored -> "ja");
             commands.register(command);

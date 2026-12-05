@@ -1,6 +1,6 @@
 package dev.astralrecord.dev2.feature.mob;
 
-import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -59,19 +59,24 @@ public final class CombatMobs implements AutoCloseable {
     private Task task;
     private volatile boolean closed;
     private long tick;
+    private long placementRevision = -1;
     private int firstSite;
 
-    public CombatMobs(Worlds worlds, JsonArray placements, MasterData.Source source) throws IOException {
+    private record PlacementUpdate(long revision, MobMaster.Snapshot masters) {}
+
+    public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source) throws IOException {
         this(worlds, placements, source, player -> true, player -> CombatDefense.NONE);
     }
 
-    public CombatMobs(Worlds worlds, JsonArray placements, MasterData.Source source, Predicate<Player> eligible,
+    public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source, Predicate<Player> eligible,
                       Function<Player, CombatDefense> playerDefense) throws IOException {
         this.worldLookup = worlds::findInstance;
         this.source = source;
         this.eligible = eligible;
         this.playerDefense = playerDefense;
-        var masters = MobMaster.load(placements, worldLookup, source);
+        var initial = preparePlacementUpdate(placements);
+        var masters = initial.masters();
+        placementRevision = initial.revision();
         published = masters;
         sites = masters.locations().stream().map(Site::new).toList();
     }
@@ -133,7 +138,7 @@ public final class CombatMobs implements AutoCloseable {
         var result = reloads.handleAsync((ignored, previousFailure) -> {
             try {
                 // 読み込みを直列化し、同時に走った要求が古い結果で新しい版を上書きすることを防ぐ。
-                return MobMaster.load(placements.read(), worldLookup, source);
+                return preparePlacementUpdate(placements.read());
             } catch (IOException | RuntimeException failed) {
                 throw new CompletionException(failed);
             }
@@ -153,10 +158,28 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     @FunctionalInterface
-    public interface PlacementSource { JsonArray read() throws IOException; }
+    public interface PlacementSource { JsonObject read() throws IOException; }
 
-    private synchronized int publish(MobMaster.Snapshot next) {
+    /** 配置を通信ワーカーで構築し、共通の公開処理だけを呼び出し元の tick に返す。 */
+    public Runnable preparePlacementReload(JsonObject snapshot) throws IOException {
+        PlacementUpdate update = preparePlacementUpdate(snapshot);
+        return () -> publish(update);
+    }
+
+    /** 全配置の再読込で、他の配置と同じ版を適用できるか確認する。 */
+    public synchronized void checkPlacementRevision(long revision) {
+        if (closed || revision < placementRevision) throw new IllegalStateException("スポナー配置の版が変更されました");
+    }
+
+    private PlacementUpdate preparePlacementUpdate(JsonObject snapshot) throws IOException {
+        return new PlacementUpdate(snapshot.get("revision").getAsLong(),
+                MobMaster.load(snapshot.getAsJsonArray("placements"), worldLookup, source));
+    }
+
+    private synchronized int publish(PlacementUpdate update) {
         if (closed) throw new IllegalStateException("Mobサービスが終了しています");
+        if (update.revision() < placementRevision) return published.mobs().size();
+        var next = update.masters();
         Map<String, Site> previous = new HashMap<>();
         for (Site site : sites) previous.put(site.placement.id(), site);
         var updated = new ArrayList<Site>();
@@ -173,6 +196,7 @@ public final class CombatMobs implements AutoCloseable {
         firstSite = 0;
         sites = List.copyOf(updated);
         published = next;
+        placementRevision = update.revision();
         return next.mobs().size();
     }
 

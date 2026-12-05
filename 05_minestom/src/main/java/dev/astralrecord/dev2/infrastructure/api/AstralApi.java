@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.infrastructure.api;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -30,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +49,7 @@ public final class AstralApi {
     private final String apiKey;
     private final URI api;
     private final URI placements;
+    private final BuilderSchematicApi builderSchematics;
     private final String placementWriteKey;
     private final PlayerPreferences preferences;
     private final MessageCatalog messages;
@@ -64,12 +67,12 @@ public final class AstralApi {
         JsonObject settings = readObject(config.resolve("api.json"));
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
+        apiKey = settings.get("api_key").getAsString();
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();
         if (placementWriteKey.chars().anyMatch(character -> character < 32 || character > 126)) {
             throw new IOException("Dev 配置の更新キーの形式が不正です");
         }
-        apiKey = settings.get("api_key").getAsString();
         if (apiKey.isBlank()) throw new IOException("APIの認証情報が空です");
         preferences = new PlayerPreferences(serverRoot);
         messages = MessageCatalog.load(serverRoot, "");
@@ -78,10 +81,21 @@ public final class AstralApi {
                 !"https".equalsIgnoreCase(URI.create(pack.get("url").getAsString()).getScheme())) {
             throw new IOException("リソースパックのURLまたはSHA-1が不正です");
         }
-        transport = local == null ? https(config) : local;
+        HttpClient http = local == null ? https(config) : null;
+        transport = local == null ? request -> {
+            var response = http.send(request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), 64L * 1024 * 1024));
+            return new Reply(response.statusCode(), response.body());
+        } : local;
+        JsonElement builderKey = settings.get("builder_dev_key");
+        builderSchematics = http == null || builderKey == null || builderKey.isJsonNull() || builderKey.getAsString().isBlank()
+                ? null : new BuilderSchematicApi(api, http, apiKey, builderKey.getAsString());
     }
 
-    private static Transport https(Path config) throws IOException {
+    public BuilderSchematicApi builderSchematics() {
+        return builderSchematics;
+    }
+
+    private static HttpClient https(Path config) throws IOException {
         try (var cert = Files.newInputStream(config.resolve("api-ca.der"))) {
             KeyStore trust = KeyStore.getInstance(KeyStore.getDefaultType());
             trust.load(null, null);
@@ -90,13 +104,9 @@ public final class AstralApi {
             managers.init(trust);
             SSLContext tls = SSLContext.getInstance("TLS");
             tls.init(null, managers.getTrustManagers(), null);
-            var http = HttpClient.newBuilder().sslContext(tls)
+            return HttpClient.newBuilder().sslContext(tls)
                     .connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER)
                     .version(HttpClient.Version.HTTP_1_1).build();
-            return request -> {
-                var r = http.send(request, HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(), 64L * 1024 * 1024));
-                return new Reply(r.statusCode(), r.body());
-            };
         } catch (GeneralSecurityException error) {
             throw new IOException("APIの公開CAを読み込めません", error);
         }
@@ -783,7 +793,7 @@ public final class AstralApi {
         return expectedVersion+1;
     }
 
-    /** 画面で操作する所持欄、ロードアウト、確認済みの個体破棄を一括保存する。 */
+    /** 所持品とウェイストーンの解放を同じキャラクタースナップショットで保存する。 */
     public JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation, JsonObject sections) throws IOException {
         return saveInventorySnapshot(player, account, lease, operation, sections, true);
     }
@@ -795,7 +805,7 @@ public final class AstralApi {
     private JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation,
                                              JsonObject sections, boolean autoRetry) throws IOException {
         if (sections.isEmpty() || !Set.of("inventories", "loadouts", "equipment", "deletedEquipmentInstanceIds",
-                "deletedPetInstanceIds").containsAll(sections.keySet()))
+                "deletedPetInstanceIds", "waystones").containsAll(sections.keySet()))
             throw new IOException("所持品スナップショットの対象が不正です");
         return submitSnapshot(player, account, lease, operation, sections, autoRetry);
     }
@@ -869,19 +879,33 @@ public final class AstralApi {
         return messages.format(language, key, values);
     }
 
+    /** ワールド ID の指定だけで起動データを組み立てる既存入口。 */
     public JsonObject bootstrap(List<String> worldIds) throws IOException {
-        JsonArray worlds = new JsonArray();
+        var definitions = new JsonArray();
         for (String id : worldIds) {
-            JsonObject world = get(api, "World/" + id, false).getAsJsonObject();
+            var world = get(api, "World/" + id, false).getAsJsonObject();
             if (!id.equals(world.get("id").getAsString())) throw new IOException("ワールドIDが一致しません");
+            definitions.add(world);
+        }
+        return bootstrap(worldIds, definitions);
+    }
+
+    public JsonObject bootstrap(List<String> worldIds, JsonArray definitions) throws IOException {
+        Set<String> loaded = Set.copyOf(worldIds);
+        JsonArray worlds = new JsonArray();
+        for (var definition : definitions) {
+            JsonObject world = definition.getAsJsonObject();
+            String id = world.get("id").getAsString();
+            if (!loaded.contains(id)) continue;
             JsonObject spawn = world.getAsJsonObject("spawnLocation").deepCopy();
             spawn.addProperty("id", id);
-            if (world.has("baseWorldPath") && !world.get("baseWorldPath").isJsonNull()) {
-                String worldName = world.get("baseWorldPath").getAsString();
-                if (!worldName.isBlank()) spawn.addProperty("world_name", worldName);
+            var worldName = world.get("baseWorldPath");
+            if (worldName != null && !worldName.isJsonNull() && !worldName.getAsString().isBlank()) {
+                spawn.add("world_name", worldName);
             }
             worlds.add(spawn);
         }
+        if (worlds.size() != loaded.size()) throw new IOException("起動に必要なワールドの定義が不足しています");
         var data = npcState(worldPlacements(), worldIds);
         data.add("worlds", worlds);
         data.add("pack", pack.deepCopy());
@@ -902,7 +926,7 @@ public final class AstralApi {
         body.addProperty("expectedRevision", revision);
         body.add("placement", placement);
         String id = UUID.fromString(placement.get("placementId").getAsString()).toString();
-        return confirmPlacementWrite("world-placements/dev/" + id, body,
+        return putWorldPlacements("world-placements/dev/" + id, body,
                 snapshot -> containsNpcPlacement(snapshot, placement));
     }
 
@@ -925,17 +949,47 @@ public final class AstralApi {
         var body = new JsonObject();
         body.add("expectedRevision", previous.get("revision"));
         body.add("placements", retained);
-        var saved = confirmPlacementWrite("world-placements/dev", body,
+        var saved = putWorldPlacements("world-placements/dev", body,
                 snapshot -> snapshot.getAsJsonArray("placements").asList().stream()
                         .noneMatch(entry -> removed.contains(entry.getAsJsonObject().get("placementId").getAsString())));
         return new NpcRemoval(saved, removed.size());
     }
 
-    private JsonObject confirmPlacementWrite(String path, JsonObject body, Predicate<JsonObject> confirmed) throws IOException {
-        long expectedRevision = body.get("expectedRevision").getAsLong();
+    /** 版を指定し、同じ配置を含む確定済みスナップショットを返す。 */
+    public JsonObject saveWaystonePlacement(String revision, JsonObject placement) throws IOException {
+        String id = placement.get("placementId").getAsString();
+        var body = new JsonObject();
+        body.addProperty("expectedRevision", revision);
+        body.add("placement", placement);
+        return putWorldPlacements(placementPath(id), body, snapshot -> {
+            for (var entry : snapshot.getAsJsonArray("placements")) {
+                var row = entry.getAsJsonObject();
+                if (id.equals(row.get("placementId").getAsString())) return matchesObject(placement, row);
+            }
+            return false;
+        });
+    }
+
+    /** 版を指定して一件を削除し、対象 ID がないことを確認したスナップショットを返す。 */
+    public JsonObject deleteWaystonePlacement(String revision, String id) throws IOException {
+        String query = "?expectedRevision=" + URLEncoder.encode(revision, StandardCharsets.UTF_8);
+        var request = placementWriteRequest(placementPath(id) + query).DELETE().build();
+        return confirmPlacementWrite(request, Long.parseLong(revision),
+                snapshot -> snapshot.getAsJsonArray("placements").asList().stream()
+                        .noneMatch(entry -> id.equals(entry.getAsJsonObject().get("placementId").getAsString())));
+    }
+
+    private static String placementPath(String id) throws IOException {
+        if (!id.matches("[A-Za-z0-9_.:-]{1,128}") || id.equals(".") || id.equals(".."))
+            throw new IOException("配置 ID の形式が不正です");
+        return "world-placements/dev/" + URLEncoder.encode(id, StandardCharsets.UTF_8);
+    }
+
+    private JsonObject confirmPlacementWrite(HttpRequest request, long expectedRevision,
+                                             Predicate<JsonObject> confirmed) throws IOException {
         IOException unknown;
         try {
-            JsonObject result = putWorldPlacements(path, body);
+            JsonObject result = validatePlacements(send(request, false));
             if (result.get("revision").getAsLong() > expectedRevision && confirmed.test(result)) return result;
             unknown = new IOException("Dev 配置の更新応答で確定結果を確認できません");
         } catch (SnapshotConflict | RequestRejected rejected) {
@@ -945,6 +999,7 @@ public final class AstralApi {
         } catch (RuntimeException invalid) {
             unknown = new IOException("Dev 配置の更新応答が不正です", invalid);
         }
+        if (Thread.currentThread().isInterrupted()) throw unknown;
         // 更新要求を繰り返さず、同じ配置 ID の確定結果を照会する。
         try {
             JsonObject refreshed = worldPlacements();
@@ -968,16 +1023,38 @@ public final class AstralApi {
         return false;
     }
 
-    private JsonObject putWorldPlacements(String path, JsonObject body) throws IOException {
-        if (!canWriteWorldPlacements()) throw new IOException("Dev 配置の更新キーが設定されていません");
-        var request = HttpRequest.newBuilder(placements.resolve(path))
-                .header("X-Api-Key", apiKey)
-                .header("X-World-Placement-Key", placementWriteKey)
+    private static boolean matchesObject(JsonObject expected, JsonObject saved) {
+        for (var field : expected.entrySet()) {
+            var value = saved.get(field.getKey());
+            if (value == null) value = JsonNull.INSTANCE;
+            if (field.getValue() instanceof JsonObject nested) {
+                if (!(value instanceof JsonObject object) || !matchesObject(nested, object)) return false;
+            } else if (field.getKey().equals("yaw") || field.getKey().equals("pitch")) {
+                // 配置 API の向きは単精度。JSON を経由した小数を同じ精度に揃えて照合する。
+                if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+                        || field.getValue().getAsFloat() != value.getAsFloat()) return false;
+            } else if (!field.getValue().equals(value)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private JsonObject putWorldPlacements(String path, JsonObject body, Predicate<JsonObject> confirmed)
+            throws IOException {
+        var request = placementWriteRequest(path)
                 .header("Content-Type", "application/json")
-                .timeout(Duration.ofSeconds(20))
                 .PUT(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
-        return validatePlacements(send(request, false));
+        return confirmPlacementWrite(request, body.get("expectedRevision").getAsLong(), confirmed);
+    }
+
+    private HttpRequest.Builder placementWriteRequest(String path) throws IOException {
+        if (!canWriteWorldPlacements()) throw new IOException("Dev 配置の更新キーが設定されていません");
+        return HttpRequest.newBuilder(placements.resolve(path))
+                .header("X-Api-Key", apiKey)
+                .header("X-World-Placement-Key", placementWriteKey)
+                .timeout(Duration.ofSeconds(20));
     }
 
     private static JsonObject validatePlacements(JsonElement payload) throws IOException {
@@ -1028,7 +1105,52 @@ public final class AstralApi {
         data.add("npcs", npcs);
         data.add("spawners", spawners);
         data.add("npc_templates", templates);
+        data.add("placementSnapshot", snapshot);
         return data;
+    }
+
+    /** 一覧を起点に、スポーン地点と旧ワールドパスを含むマスターを取得します。 */
+    public JsonArray worldDefinitions() throws IOException {
+        var ids = new LinkedHashSet<String>();
+        try {
+            for (JsonElement entry : get(api, "World", false).getAsJsonArray()) {
+                String id = entry.getAsJsonObject().get("id").getAsString();
+                if (!id.matches("[a-z0-9][a-z0-9_-]{0,63}")) throw new IOException("ワールドIDが不正です");
+                ids.add(id);
+            }
+            var definitions = new JsonArray();
+            for (String id : ids) {
+                JsonObject world = get(api, "World/" + id, false).getAsJsonObject();
+                if (!id.equals(world.get("id").getAsString())) throw new IOException("ワールドIDが一致しません");
+                definitions.add(world);
+            }
+            return definitions;
+        } catch (RuntimeException invalid) {
+            throw new IOException("ワールドマスターの応答形式が不正です", invalid);
+        }
+    }
+
+    public JsonObject serverRecords(int limit) throws IOException {
+        if (limit < 1 || limit > 100) throw new IllegalArgumentException("記録の表示件数は1〜100件です");
+        return get(api, "server-records?limit=" + limit, false).getAsJsonObject();
+    }
+
+    /** 旧 Paper と同じ、選択キャラクターの解放済みウェイストーン ID を取得する。 */
+    public Set<String> unlockedWaystones(UUID account) throws IOException {
+        try {
+            var state = get(api, "account-waystone/" + account, false).getAsJsonObject();
+            if (!account.toString().equalsIgnoreCase(state.get("accountId").getAsString()))
+                throw new IllegalArgumentException("accountId");
+            var ids = new LinkedHashSet<String>();
+            for (var value : state.getAsJsonArray("unlockedWaystoneIds")) {
+                if (!value.getAsJsonPrimitive().isString() || value.getAsString().isBlank())
+                    throw new IllegalArgumentException("unlockedWaystoneIds");
+                ids.add(value.getAsString().toLowerCase(java.util.Locale.ROOT));
+            }
+            return Set.copyOf(ids);
+        } catch (RuntimeException invalid) {
+            throw new IOException("ウェイストーンの解放状態が不正です", invalid);
+        }
     }
 
     /** 呼出元は接続プレイヤー本人のUUIDを渡す。返却する行は本人用の公開表示項目に限定する。 */

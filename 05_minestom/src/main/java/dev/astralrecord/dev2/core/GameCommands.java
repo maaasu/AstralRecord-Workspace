@@ -9,12 +9,14 @@ import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
+import net.minestom.server.command.builder.suggestion.Suggestion;
 import net.minestom.server.entity.Player;
 
 /** プレイヤーコマンドの登録。状態の読み書きは各機能に委譲する。 */
@@ -129,7 +131,7 @@ final class GameCommands {
                     if (sender instanceof Player p) navigation.showLanguageMenu(p);
                 },
                 Literal("language"));
-        for (String world : worlds.names()) {
+        for (String world : worlds.playerTravelWorlds()) {
             astral.addSyntax(
                     (sender, ctx) -> {
                         if (!(sender instanceof Player p)) {
@@ -180,5 +182,14 @@ final class GameCommands {
     /** 固定長の構文で、構文解析が読み飛ばした余分な引数も検出する。 */
     static boolean hasTokenCount(CommandContext context, int count) {
         return context.getInput().strip().split("\\s+").length == count;
+    }
+
+    static String suggestionPrefix(Suggestion suggestion) {
+        String input = suggestion.getInput();
+        int start = input.lastIndexOf(' ') + 1;
+        String prefix = input.substring(start).replace("\0", "");
+        suggestion.setStart(start + 1);
+        suggestion.setLength(prefix.length());
+        return prefix.toLowerCase(Locale.ROOT);
     }
 }

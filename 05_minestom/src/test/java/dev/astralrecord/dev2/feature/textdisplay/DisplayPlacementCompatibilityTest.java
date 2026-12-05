@@ -1,0 +1,105 @@
+package dev.astralrecord.dev2.feature.textdisplay;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public final class DisplayPlacementCompatibilityTest {
+    @Rule public final TemporaryFolder directory = new TemporaryFolder();
+
+    @Test
+    public void importsLegacyYamlAndKeepsPreviousPlacementOnInvalidReload() throws Exception {
+        Path root = directory.getRoot().toPath();
+        Path previous = Files.createDirectories(root.resolve("plugins/AstralRecord"));
+        Path source = previous.resolve("text_displays.yml");
+        String yaml = """
+                textDisplays:
+                - id: welcome
+                  text: |-
+                    &6おかえり
+                    2行目
+                  world: plugins/AstralRecord/worlds/base/starlit_nox
+                  x: -2.5
+                  y: 66.0
+                  z: 4.5
+                  yaw: 53.0
+                  pitch: -10.0
+                """;
+        Files.writeString(source, yaml);
+
+        MinecraftServer.init();
+        var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        try (var displays = new DisplayPlacements(world -> instance,
+                new DisplayDataFile(root, previous, "text_displays.yml"),
+                false, value -> !value.isBlank(), DisplayPlacements::displayText)) {
+            assertEquals(1, displays.reload());
+            assertEquals(yaml, Files.readString(root.resolve("data/text_displays.yml")));
+            assertTrue(instance.getEntities().isEmpty());
+            var position = new Pos(-2.5, 66.0, 4.5, 53f, -10f);
+            var chunk = instance.loadChunk(position).join();
+            displays.chunkLoaded(chunk);
+            Entity original = instance.getEntities().iterator().next();
+            assertEquals(position, original.getPosition());
+            assertEquals("おかえり\n2行目", PlainTextComponentSerializer.plainText().serialize(
+                    ((TextDisplayMeta) original.getEntityMeta()).getText()));
+            assertEquals(1, displays.reload());
+            assertEquals(original, instance.getEntities().iterator().next());
+
+            Path data = root.resolve("data/text_displays.yml");
+            Files.writeString(data, "textDisplays: invalid");
+            assertThrows(IOException.class, displays::reload);
+            assertEquals(original, instance.getEntities().iterator().next());
+            assertEquals(1, displays.list().size());
+
+            instance.unloadChunk(chunk);
+            displays.chunkUnloaded(chunk);
+            assertTrue(instance.getEntities().isEmpty());
+            var reloaded = instance.loadChunk(position).join();
+            displays.chunkLoaded(reloaded);
+            assertEquals(1, instance.getEntities().size());
+
+            assertTrue(displays.remove("welcome"));
+            assertTrue(instance.getEntities().isEmpty());
+            assertEquals(0, displays.reload());
+            assertEquals(yaml, Files.readString(source));
+        } finally {
+            MinecraftServer.getInstanceManager().unregisterInstance(instance);
+        }
+    }
+
+    @Test
+    public void writeFailureDoesNotPublishPlacementAndInvalidLegacyIsNotCopied() throws Exception {
+        Path root = directory.getRoot().toPath();
+        Path previous = Files.createDirectories(root.resolve("legacy"));
+        Path target = root.resolve("data/text_displays.yml");
+        Files.writeString(previous.resolve("text_displays.yml"), "textDisplays: invalid");
+        try (var displays = new DisplayPlacements(world -> null,
+                new DisplayDataFile(root, previous, "text_displays.yml"),
+                false, value -> !value.isBlank(), DisplayPlacements::displayText)) {
+            assertThrows(IOException.class, displays::reload);
+            assertFalse(Files.exists(target));
+            Files.writeString(previous.resolve("text_displays.yml"), "textDisplays: []");
+            assertEquals(0, displays.reload());
+            Files.delete(target);
+            Files.createDirectory(target);
+            Files.writeString(target.resolve("existing"), "retained");
+            assertThrows(IOException.class, () -> displays.place(null, "textdisplay",
+                    new DisplayLocation("starlit_nox", new Pos(1.0, 70.0, 2.0)), "看板"));
+            assertTrue(displays.list().isEmpty());
+            assertEquals("retained", Files.readString(target.resolve("existing")));
+        }
+    }
+}

@@ -867,6 +867,29 @@ public final class InventoryStore {
                 InventoryStoreSnapshot.payload(baseline, working), ack);
     }
 
+    View saveWaystoneUnlock(View baseline, View working, UUID lease, UUID operation, String waystone, boolean retry)
+            throws IOException {
+        var payload = InventoryStoreSnapshot.payload(baseline, working);
+        var ids = new JsonArray();
+        ids.add(waystone);
+        var section = new JsonObject();
+        section.addProperty("clientRevision", 0);
+        section.add("unlockedWaystoneIds", ids);
+        payload.add("waystones", section);
+
+        var ack = retry ? api.findInventorySnapshot(baseline.account, operation) : null;
+        if (ack == null)
+            ack = api.saveInventorySnapshot(baseline.player, baseline.account, lease, operation, payload);
+        try {
+            var saved = ack.getAsJsonObject("waystones");
+            if (saved.get("clientRevision").getAsLong() != 0 || !ids.equals(saved.get("unlockedWaystoneIds")))
+                throw new IllegalArgumentException("waystones");
+        } catch (RuntimeException invalid) {
+            throw new IOException("ウェイストーンの解放結果を確認できません", invalid);
+        }
+        return InventoryStoreSnapshot.acknowledge(baseline, working, payload, ack);
+    }
+
     private Map<UUID, JsonObject> readInstances(UUID account, Set<UUID> ids) throws IOException {
         if (ids.isEmpty()) return Map.of();
         var tasks = new ArrayList<Callable<Map.Entry<UUID, JsonObject>>>();

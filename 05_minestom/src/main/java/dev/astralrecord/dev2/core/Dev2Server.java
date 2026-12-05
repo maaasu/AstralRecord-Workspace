@@ -39,7 +39,7 @@ import net.minestom.server.entity.Player;
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
 public final class Dev2Server {
     private static final Set<String> CONSOLE_COMMANDS =
-            Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am");
+            Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -78,8 +78,9 @@ public final class Dev2Server {
         transfers = new LobbyTransfers(api, sessions, login, inventories);
 
         Path worldsRoot = root.resolve("worlds");
-        JsonObject bootstrap = api.bootstrap(Worlds.availableWorlds(worldsRoot));
-        worlds = new Worlds(worldsRoot, bootstrap);
+        var worldDefinitions = api.worldDefinitions();
+        JsonObject bootstrap = api.bootstrap(Worlds.availableWorlds(worldsRoot, worldDefinitions), worldDefinitions);
+        worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
         channel = new ChannelBoostActions(api, sessions, inventories);
         var party = new PartyFeature(api, sessions::language, this::isCombatPlayer);
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
@@ -105,7 +106,7 @@ public final class Dev2Server {
         market = new MarketCommands(api, economy, sessions);
         navigation.itemMenus(trash::open, orbs::open, currency::open);
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
-        mobs = new CombatMobs(worlds, bootstrap.getAsJsonArray("spawners"), api::readMaster,
+        mobs = new CombatMobs(worlds, bootstrap.getAsJsonObject("placementSnapshot"), api::readMaster,
                 this::isCombatPlayer, this::playerDefense);
         MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
         var worldAccess = new WorldManagementAccess(sessions, userAccess::isAdministrator, mobMessages);
@@ -130,6 +131,12 @@ public final class Dev2Server {
                 sessions::canViewSpawners, api.spawnerVisualSettings());
         var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
         var combatDisplay = new CombatDisplay(sessions, quests::tracking);
+        WorldAdminCommands.register(worlds, api, sessions, worldDefinitions);
+        var displays = DisplayCommands.register(root, worlds, api, sessions, api::serverRecords);
+        worlds.setTravelGuard(displays::allowTravel);
+        var placements = PlacementCommands.register(worlds, api, sessions, inventories, bootstrap,
+                layout -> preparePlacements(npcManagement, layout));
+        var builder = BuilderCommands.register(root, worlds, api, sessions, api.builderSchematics());
         GameEvents.channelBoosts(channel, inventories.menus);
         GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click, trade::click);
         GameEvents.parties(party);
@@ -139,8 +146,12 @@ public final class Dev2Server {
         GameEvents.quests(quests, worlds);
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         gatherings.register(worldAccess::authorize);
-        GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
+        GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null || placements.handles(entity),
                 (player, npc) -> {
+                    if (placements.handles(npc)) {
+                        placements.attack(player, npc);
+                        return;
+                    }
                     quests.visitBoard(worlds, player, npc, "leftClick");
                     GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
                 }, api.messages(), dummies,
@@ -186,7 +197,7 @@ public final class Dev2Server {
         worldAccess.registerCommands();
         MinecraftServer.getCommandManager().register(
                 npcManagement.command(), dummies.command(),
-                MobCommands.mob(mobs, () -> api.worldPlacements().getAsJsonArray("placements"),
+                MobCommands.mob(mobs, api::worldPlacements,
                         worldAdmin, worldAdmin, npcManagement.command(),
                         worlds::removeNpcEntities, worlds::npcSelectors, mobMessages, sessions::language),
                 MobCommands.display(spawnerDisplays, sessions::canViewSpawners, mobMessages, sessions::language));
@@ -196,6 +207,24 @@ public final class Dev2Server {
         scheduler.buildShutdownTask(gatherings::close);
         scheduler.buildShutdownTask(npcManagement::close);
         scheduler.buildShutdownTask(dummies::close);
+        scheduler.buildShutdownTask(placements::close);
+        scheduler.buildShutdownTask(displays::close);
+        scheduler.buildShutdownTask(builder::close);
+    }
+
+    private Runnable preparePlacements(NpcManagement npcManagement, JsonObject layout) throws IOException {
+        var npcs = layout.getAsJsonArray("npcs");
+        var snapshot = layout.getAsJsonObject("placementSnapshot");
+        long revision = snapshot.get("revision").getAsLong();
+        worlds.prepareNpcs(npcs);
+        var applySpawnerPlacements = mobs.preparePlacementReload(snapshot);
+        var publishNpcMetadata = npcManagement.prepareMetadata(layout);
+        return () -> {
+            mobs.checkPlacementRevision(revision);
+            worlds.replaceNpcs(revision, npcs);
+            applySpawnerPlacements.run();
+            publishNpcMetadata.run();
+        };
     }
 
     public void run(MinecraftServer server, String address, int port) throws IOException {
@@ -320,7 +349,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、boss instances、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、worldplacements reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、boss instances、stop");
                 }
             }
         }
