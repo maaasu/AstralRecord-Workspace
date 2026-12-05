@@ -19,6 +19,8 @@ public sealed record AgentConfiguration
     public int[] ExternalJavaStatusPorts { get; init; } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Dev2InteractiveUserSid { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EnableDev2Logs { get; init; }
     public static string DefaultDataRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AstralRecordControl", "Agent");
     public Uri Validate()
     {
