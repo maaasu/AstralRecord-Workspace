@@ -159,6 +159,7 @@ public final class CombatMob extends EntityCreature {
     }
 
     public String mobId() { return definition.id(); }
+    public String historyName() { return definition.historyName(); }
     public int mobLevel() { return definition.level(); }
     public Component displayName() { return definition.name(); }
     public CombatDefense defense() { return definition.defense(); }

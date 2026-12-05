@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,15 +35,34 @@ public final class PlayerPlayTimeService {
         Pending pending;
         Thread worker;
         boolean closing;
+        UUID playerId;
+        boolean needsRead = true;
+        boolean writeFailed;
+        boolean reconciling;
+        PlayTimeJournal.Entry recorded;
 
         Account(UUID id, LongSupplier clock) {
             this.id = id;
             time = new PlayTimeAccumulator(clock);
         }
+
+        void restore(PlayTimeJournal.Entry entry) {
+            var saved = entry.pending();
+            long delta = saved == null ? 0 : saved.deltaSeconds();
+            time.restore(delta, entry.unsentSeconds());
+            recorded = entry;
+            if (playerId == null) playerId = entry.playerId();
+            reconciling = true;
+            if (saved != null) {
+                pending = new Pending(saved.snapshotId(), new Lease(entry.playerId(), saved.leaseId()),
+                        new PlayTimeAccumulator.Capture(delta, delta));
+            }
+        }
     }
 
     private static final System.Logger LOG = System.getLogger(PlayerPlayTimeService.class.getName());
     private final Store store;
+    private final PlayTimeJournal journal;
     private final LongSupplier clock;
     private final Duration finalWait;
     private final int maxDetached;
@@ -53,7 +73,7 @@ public final class PlayerPlayTimeService {
     private boolean stopped;
     private boolean started;
 
-    public PlayerPlayTimeService(AstralApi api) {
+    public PlayerPlayTimeService(AstralApi api, Path root) {
         this(new Store() {
             public boolean valid(UUID player, UUID account, UUID lease) {
                 return api.hasCharacterRuntime(player, account, lease);
@@ -64,14 +84,22 @@ public final class PlayerPlayTimeService {
             public JsonObject save(UUID player, UUID account, UUID lease, UUID snapshot, long delta) throws IOException {
                 return api.savePlayTime(player, account, lease, snapshot, delta);
             }
-        }, System::nanoTime, Duration.ofSeconds(2), 10_000);
+        }, System::nanoTime, Duration.ofSeconds(2), 10_000, root);
     }
 
-    PlayerPlayTimeService(Store store, LongSupplier clock, Duration finalWait, int maxDetached) {
+    PlayerPlayTimeService(Store store, LongSupplier clock, Duration finalWait, int maxDetached, Path root) {
         this.store = store;
         this.clock = clock;
         this.finalWait = finalWait;
         this.maxDetached = maxDetached;
+        journal = new PlayTimeJournal(root);
+        journal.loadAll(entry -> {
+            var account = new Account(entry.accountId(), clock);
+            account.restore(entry);
+            account.needsRead = false;
+            accounts.put(account.id, account);
+            retainDetached(account);
+        });
     }
 
     public synchronized void start() {
@@ -85,11 +113,14 @@ public final class PlayerPlayTimeService {
         if (stopped || state == null || lease == null || !state.gameplay()
                 || !store.valid(state.playerId(), state.accountId(), lease)) return;
         var account = accounts.computeIfAbsent(state.accountId(), id -> new Account(id, clock));
+        readPrevious(account);
+        account.playerId = state.playerId();
         detached.remove(account.id);
         if (account.lease != null) valid(account);
         account.lease = new Lease(state.playerId(), lease);
         account.closing = false;
         account.time.start(account.lease, playing && state.mode() == AccountManagementApi.PLAYER_MODE);
+        if (account.reconciling) send(account);
     }
 
     public synchronized void resume(CharacterState state, UUID lease) {
@@ -123,7 +154,9 @@ public final class PlayerPlayTimeService {
     synchronized void flush() {
         if (stopped) return;
         for (var account : accounts.values()) {
-            if (account.lease != null && !account.closing && valid(account) && account.time.flush()) send(account);
+            if (account.lease == null || account.closing || !valid(account)) continue;
+            if (account.time.flush() || account.needsRead) send(account);
+            else if (account.writeFailed) checkpoint(account);
         }
     }
 
@@ -142,15 +175,73 @@ public final class PlayerPlayTimeService {
         }
     }
 
+    // 未読の記録がある間は経過時間だけを積み、旧捕捉より先に新しい ID を発行しない。
+    private boolean readPrevious(Account account) {
+        if (!account.needsRead) return true;
+        try {
+            var entry = journal.load(account.id);
+            if (entry != null) account.restore(entry);
+            account.needsRead = false;
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "プレイ時間の保留記録を読み込めませんでした " + account.id, failure);
+            return false;
+        }
+    }
+
     private Thread beginClose(Account account) {
         account.closing = true;
         boolean valid = valid(account);
         account.time.stop(account.lease);
-        if (valid && account.time.capture() != null) send(account);
+        if (!readPrevious(account)) return account.worker;
+        var capture = account.time.capture();
+        if (capture != null && account.pending == null && valid) {
+            account.pending = new Pending(UUID.randomUUID(), account.lease, capture);
+            account.reconciling = false;
+        }
+        // 共通の HTTP 待機期限に入る前に、最後の計測点までをディスクに確定する。
+        checkpoint(account);
+        if (valid && capture != null) send(account);
         return account.worker;
     }
 
+    // 呼出元はモニタを保持する。ACK と期限切れの保存が古い内容で上書きし合わないようにする。
+    private boolean checkpoint(Account account) {
+        if (!readPrevious(account)) return false;
+        UUID player = account.playerId;
+        var capture = account.time.capture();
+        PlayTimeJournal.Entry entry = null;
+        if (capture != null) {
+            var pending = account.pending;
+            PlayTimeJournal.Pending saved = null;
+            long unsent = capture.deltaSeconds();
+            if (pending != null) {
+                long delta = pending.capture().deltaSeconds();
+                saved = new PlayTimeJournal.Pending(pending.id(), delta, pending.origin().id());
+                unsent -= delta;
+                player = pending.origin().player();
+            }
+            entry = new PlayTimeJournal.Entry(1, account.id, player, saved, unsent);
+        }
+        if (java.util.Objects.equals(entry, account.recorded)) {
+            account.writeFailed = false;
+            return true;
+        }
+        try {
+            if (entry == null) journal.delete(account.id);
+            else journal.write(entry);
+            account.recorded = entry;
+            account.writeFailed = false;
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            account.writeFailed = true;
+            LOG.log(System.Logger.Level.WARNING, "プレイ時間の保留記録を更新できませんでした " + account.id, failure);
+            return false;
+        }
+    }
+
     private void detach(Account account) {
+        checkpoint(account);
         account.lease = null;
         if (account.worker == null) retainDetached(account);
         else account.worker.interrupt();
@@ -174,6 +265,7 @@ public final class PlayerPlayTimeService {
             timer.shutdownNow();
             for (var account : accounts.values()) {
                 if (account.lease != null) workers.add(beginClose(account));
+                else if (account.needsRead || account.writeFailed) checkpoint(account);
             }
         }
         for (var worker : workers) await(worker, deadline);
@@ -208,11 +300,12 @@ public final class PlayerPlayTimeService {
     private void drain(Account account) {
         try {
             while (!Thread.currentThread().isInterrupted()) {
+                boolean lookup;
                 Lease lease;
                 Pending pending;
                 synchronized (this) {
                     lease = account.lease;
-                    if (lease == null || !valid(account)) break;
+                    if (lease == null || !valid(account) || !readPrevious(account)) break;
                     if (account.pending == null) {
                         var capture = account.time.capture();
                         if (capture == null) {
@@ -220,24 +313,35 @@ public final class PlayerPlayTimeService {
                             return;
                         }
                         account.pending = new Pending(UUID.randomUUID(), lease, capture);
+                        account.reconciling = false;
                     }
                     pending = account.pending;
+                    lookup = account.reconciling || !lease.equals(pending.origin());
                 }
                 // authority も要求ハッシュに含まれる。旧リースの ACK を先に照会し、
                 // 404 の場合も同じ ID を使って、遅れて到着する旧 POST と二重に加算しない。
                 JsonObject ack = null;
-                if (!lease.equals(pending.origin())) ack = store.find(account.id, pending.id());
+                if (lookup) ack = store.find(account.id, pending.id());
                 long delta = pending.capture().deltaSeconds();
                 if (ack == null) {
                     synchronized (this) {
                         if (!lease.equals(account.lease) || !valid(account) || Thread.currentThread().isInterrupted()) return;
+                        if (!lease.equals(pending.origin()))
+                            account.pending = pending = new Pending(pending.id(), lease, pending.capture());
+                        // 旧 POST が照会の直後に到着する場合も、次の再試行でその ACK を探す。
+                        account.reconciling = lookup;
+                        if (!checkpoint(account)) return;
                     }
                     ack = store.save(lease.player(), account.id, lease.id(), pending.id(), delta);
                 }
                 validateAcknowledgement(account.id, delta, ack);
                 synchronized (this) {
+                    // stop の期限後に戻った旧ワーカーが、次回起動の記録を削除しないようにする。
+                    if (accounts.get(account.id) != account) return;
                     account.time.acknowledge(pending.capture());
                     account.pending = null;
+                    account.reconciling = false;
+                    checkpoint(account);
                 }
             }
         } catch (IOException | RuntimeException failure) {

@@ -89,7 +89,7 @@ public final class Dev2Server {
         MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
-        sessions.playTime = new PlayerPlayTimeService(api);
+        sessions.playTime = new PlayerPlayTimeService(api, root);
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();

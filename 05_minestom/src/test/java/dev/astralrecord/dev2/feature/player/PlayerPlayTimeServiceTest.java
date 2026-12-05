@@ -5,6 +5,8 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +17,10 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
 public class PlayerPlayTimeServiceTest {
@@ -24,11 +29,29 @@ public class PlayerPlayTimeServiceTest {
     private final UUID lease = UUID.randomUUID();
     private final AtomicLong clock = new AtomicLong();
     private final FakeStore store = new FakeStore();
-    private final PlayerPlayTimeService service = new PlayerPlayTimeService(store, clock::get,
-            Duration.ofMinutes(2), 1);
+    @Rule public TemporaryFolder temporary = new TemporaryFolder();
+    private Path root;
+    private PlayerPlayTimeService service;
+
+    @Before public void prepare() {
+        root = temporary.getRoot().toPath();
+        service = createService(store, Duration.ofMinutes(2));
+    }
+
+    private PlayerPlayTimeService createService(FakeStore backend, Duration wait) {
+        return new PlayerPlayTimeService(backend, clock::get, wait, 1, root);
+    }
+
+    private Path file(UUID id) {
+        return root.resolve("data/pending-play-time").resolve(id + ".json");
+    }
+
+    private JsonObject saved() throws IOException {
+        return JsonParser.parseString(Files.readString(file(account))).getAsJsonObject();
+    }
 
     private record Request(UUID account, UUID lease, UUID id, long delta) {}
-    private static class FakeStore implements PlayerPlayTimeService.Store {
+    public static class FakeStore implements PlayerPlayTimeService.Store {
         volatile boolean valid = true;
         volatile boolean failSave;
         volatile boolean interruptedSave;
@@ -37,6 +60,14 @@ public class PlayerPlayTimeServiceTest {
         final List<UUID> lookups = new CopyOnWriteArrayList<>();
         final LinkedBlockingQueue<Thread> callers = new LinkedBlockingQueue<>();
         volatile CountDownLatch block;
+
+        public PlayerPlayTimeService service(java.util.function.LongSupplier clock, Path root) {
+            return new PlayerPlayTimeService(this, clock, Duration.ofSeconds(2), 1, root);
+        }
+
+        public List<Long> sentSeconds() {
+            return attempts.stream().map(Request::delta).toList();
+        }
 
         public boolean valid(UUID user, UUID account, UUID lease) { return valid; }
         public JsonObject find(UUID account, UUID id) {
@@ -238,7 +269,7 @@ public class PlayerPlayTimeServiceTest {
     }
 
     @Test public void unresponsivePostCannotHoldLeaseCloseUntilHttpTimeout() throws Exception {
-        var shortWait = new PlayerPlayTimeService(store, clock::get, Duration.ofMillis(100), 1);
+        var shortWait = createService(store, Duration.ofMillis(100));
         store.block = new CountDownLatch(1);
         try {
             shortWait.open(state(account, 0), lease, true);
@@ -269,7 +300,7 @@ public class PlayerPlayTimeServiceTest {
         assertEquals(Map.of(account, 3L, other, 2L), deltas);
     }
 
-    @Test public void detachedAccountLimitBoundsFractionalAndUnacknowledgedState() {
+    @Test public void detachedAccountLimitDropsFractionsButReopensJournaledSeconds() {
         service.open(state(account, 0), lease, true);
         advance(1500);
         store.failSave = true;
@@ -283,8 +314,219 @@ public class PlayerPlayTimeServiceTest {
         service.open(state(account, 0), next, true);
         advance(600);
         service.finish(account, next);
-        assertEquals(1, store.attempts.size());
-        assertTrue(store.lookups.isEmpty());
+        assertEquals(2, store.attempts.size());
+        var first = store.attempts.getFirst();
+        assertEquals(List.of(first.id()), store.lookups);
+        assertEquals(new Request(account, next, first.id(), 1), store.attempts.getLast());
+    }
+
+    @Test public void stopPersistsTimedOutPostAndSecondsEarnedBehindIt() throws Exception {
+        service.stop();
+        service = createService(store, Duration.ofMillis(150));
+        service.open(state(account, 0), lease, true);
+        store.block = new CountDownLatch(1);
+        try {
+            advance(4000);
+            service.flush();
+            var sender = store.callers.poll(5, TimeUnit.SECONDS);
+            assertNotNull(sender);
+            var attempt = store.attempts.getFirst();
+            var beforeAck = saved(); // POST の応答をまだ返していない時点
+            assertEquals(1, beforeAck.get("version").getAsInt());
+            assertEquals(account.toString(), beforeAck.get("accountId").getAsString());
+            assertEquals(user.toString(), beforeAck.get("playerId").getAsString());
+            var pending = beforeAck.getAsJsonObject("pending");
+            assertEquals(attempt.id().toString(), pending.get("snapshotId").getAsString());
+            assertEquals(lease.toString(), pending.get("leaseId").getAsString());
+            assertEquals(4, pending.get("deltaSeconds").getAsLong());
+            assertEquals(0, beforeAck.get("unsentSeconds").getAsLong());
+            advance(3000);
+            long start = System.nanoTime();
+            service.stop();
+            assertTrue(System.nanoTime() - start < Duration.ofSeconds(2).toNanos());
+            assertTrue(sender.join(Duration.ofSeconds(5)));
+            assertTrue(store.interruptedSave);
+            var stopped = saved();
+            assertEquals(pending, stopped.getAsJsonObject("pending"));
+            assertEquals(3, stopped.get("unsentSeconds").getAsLong());
+        } finally {
+            store.block.countDown();
+        }
+    }
+
+    private Request stopWithUncertainPost() throws Exception {
+        store.failSave = true;
+        service.open(state(account, 0), lease, true);
+        advance(4000);
+        service.flush();
+        var sender = store.callers.poll(5, TimeUnit.SECONDS);
+        assertNotNull(sender);
+        assertTrue(sender.join(Duration.ofSeconds(5)));
+        advance(3000);
+        service.stop();
+        assertEquals(3, saved().get("unsentSeconds").getAsLong());
+        return store.attempts.getFirst();
+    }
+
+    @Test public void restartFindsCommittedPostAndSendsOnlyUnsentSecondsOnOpen() throws Exception {
+        var original = stopWithUncertainPost();
+        var backend = new FakeStore();
+        backend.found = ack(account, 100);
+        service = createService(backend, Duration.ofSeconds(2));
+        var next = UUID.randomUUID();
+        service.open(state(account, 0), next, false);
+        var sender = backend.callers.poll(5, TimeUnit.SECONDS);
+        assertNotNull(sender);
+        assertTrue(sender.join(Duration.ofSeconds(5)));
+        assertEquals(List.of(original.id()), backend.lookups);
+        assertEquals(1, backend.attempts.size());
+        var sent = backend.attempts.getFirst();
+        assertEquals(3L, sent.delta());
+        assertEquals(next, sent.lease());
+        assertNotEquals(original.id(), sent.id());
+        assertFalse(Files.exists(file(account)));
+    }
+
+    @Test public void restartReplaysMissingPostThenDrainsSeparateUnsentSeconds() throws Exception {
+        var original = stopWithUncertainPost();
+        var backend = new FakeStore();
+        service = createService(backend, Duration.ofSeconds(2));
+        var next = UUID.randomUUID();
+        service.open(state(account, 0), next, false);
+        var sender = backend.callers.poll(5, TimeUnit.SECONDS);
+        assertNotNull(sender);
+        assertTrue(sender.join(Duration.ofSeconds(5)));
+        assertEquals(List.of(original.id()), backend.lookups);
+        assertEquals(List.of(4L, 3L), backend.attempts.stream().map(Request::delta).toList());
+        assertEquals(new Request(account, next, original.id(), original.delta()), backend.attempts.getFirst());
+        assertNotEquals(original.id(), backend.attempts.getLast().id());
+        assertFalse(Files.exists(file(account)));
+    }
+
+    @Test public void quarantinesMalformedEntriesAndDrainsValidRecord() throws Exception {
+        var original = stopWithUncertainPost();
+        var valid = saved();
+        var invalidJson = file(UUID.randomUUID());
+        var invalidEncoding = file(UUID.randomUUID());
+        var mismatched = file(UUID.randomUUID());
+        var negativeId = UUID.randomUUID();
+        var negative = file(negativeId);
+        Files.writeString(invalidJson, "{");
+        Files.write(invalidEncoding, new byte[] {(byte) 0xff});
+        Files.writeString(mismatched, valid.toString());
+        valid.addProperty("accountId", negativeId.toString());
+        valid.addProperty("unsentSeconds", -1);
+        Files.writeString(negative, valid.toString());
+
+        var backend = new FakeStore();
+        service = createService(backend, Duration.ofSeconds(2));
+        for (var path : List.of(invalidJson, invalidEncoding, mismatched, negative)) {
+            assertFalse(Files.exists(path));
+            try (var backups = Files.newDirectoryStream(path.getParent(), path.getFileName() + ".corrupt-*")) {
+                var backup = backups.iterator().next();
+                assertTrue(Files.size(backup) > 0);
+            }
+        }
+        var next = UUID.randomUUID();
+        service.open(state(account, 0), next, false);
+        service.finish(account, next);
+        assertEquals(List.of(original.id()), backend.lookups);
+        assertEquals(List.of(4L, 3L), backend.attempts.stream().map(Request::delta).toList());
+        assertFalse(Files.exists(file(account)));
+    }
+
+    @Test public void stopRetriesDetachedWriteAfterStorageRecovers() throws Exception {
+        service.open(state(account, 0), lease, true);
+        advance(4000);
+        service.pause(account, lease);
+        store.valid = false; // 捕捉済みの POST がなく、未送信秒数だけを残す。
+        var data = root.resolve("data");
+        Files.writeString(data, "一時的に書込不可");
+        service.finish(account, lease);
+        assertTrue(store.attempts.isEmpty());
+        Files.delete(data);
+        service.stop();
+
+        var entry = saved();
+        assertEquals(user.toString(), entry.get("playerId").getAsString());
+        assertEquals(4, entry.get("unsentSeconds").getAsLong());
+        assertTrue(entry.get("pending").isJsonNull());
+    }
+
+    @Test public void unreadablePriorRecordIsRecoveredBeforeSendingNewlyEarnedSeconds() throws Exception {
+        var original = stopWithUncertainPost();
+        var path = file(account);
+        var hidden = path.resolveSibling("保留記録の控え");
+        Files.move(path, hidden);
+        Files.createDirectory(path); // 同じパスの readString を IOException にする。
+        var backend = new FakeStore();
+        service = createService(backend, Duration.ofSeconds(2));
+        var next = UUID.randomUUID();
+        service.open(state(account, 0), next, true);
+        advance(2000);
+        service.finish(account, next);
+        assertTrue(Files.isDirectory(path));
+        assertTrue(backend.attempts.isEmpty());
+        assertTrue(backend.lookups.isEmpty());
+
+        Files.delete(path);
+        Files.move(hidden, path);
+        service.open(state(account, 0), next, false);
+        service.finish(account, next);
+        assertEquals(List.of(original.id()), backend.lookups);
+        assertEquals(new Request(account, next, original.id(), 4), backend.attempts.getFirst());
+        assertEquals(List.of(4L, 5L), backend.attempts.stream().map(Request::delta).toList());
+        assertFalse(Files.exists(path));
+    }
+
+    @Test public void pausedLeaseRetriesUnreadJournalWithoutNewPlayTime() throws Exception {
+        var original = stopWithUncertainPost();
+        var path = file(account);
+        var hidden = path.resolveSibling("保留記録の控え");
+        Files.move(path, hidden);
+        Files.createDirectory(path);
+        var backend = new FakeStore();
+        service = createService(backend, Duration.ofSeconds(2));
+        service.open(state(account, 0), UUID.randomUUID(), false);
+
+        Files.delete(path);
+        Files.move(hidden, path);
+        service.flush();
+        var sender = backend.callers.poll(5, TimeUnit.SECONDS);
+        assertNotNull(sender);
+        assertTrue(sender.join(Duration.ofSeconds(5)));
+        assertEquals(List.of(original.id()), backend.lookups);
+        assertEquals(List.of(4L, 3L), backend.sentSeconds());
+        assertFalse(Files.exists(path));
+    }
+
+    @Test public void leaseChangeLooksUpLateOldCommitAfterReplacementPostFails() throws Exception {
+        service.open(state(account, 0), lease, true);
+        store.failSave = true;
+        advance(4000);
+        service.finish(account, lease);
+        var original = store.attempts.getFirst();
+        store.callers.clear();
+
+        var next = UUID.randomUUID();
+        service.open(state(account, 0), next, false);
+        store.block = new CountDownLatch(1);
+        try {
+            service.flush();
+            var sender = store.callers.poll(5, TimeUnit.SECONDS);
+            assertNotNull(sender);
+            assertEquals(List.of(original.id()), store.lookups);
+            assertEquals(next.toString(), saved().getAsJsonObject("pending").get("leaseId").getAsString());
+            store.found = ack(account, 100); // 新リースの GET が未登録を返した直後に旧 POST が確定。
+            store.block.countDown();
+            assertTrue(sender.join(Duration.ofSeconds(5)));
+            service.finish(account, next);
+            assertEquals(List.of(original.id(), original.id()), store.lookups);
+            assertEquals(2, store.attempts.size());
+            assertFalse(Files.exists(file(account)));
+        } finally {
+            store.block.countDown();
+        }
     }
 
     @Test public void acknowledgementMustContainMatchingAccountAndNonnegativeIntegerCoveringDelta() throws Exception {

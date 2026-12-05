@@ -204,7 +204,7 @@ final class PlayerSessions {
         }
 
         boolean updateLease(AstralApi api, CharacterState next) {
-            if (next == null || !next.gameplay()) pausePlayTime();
+            if (reloading || next == null || !next.gameplay()) pausePlayTime();
             if (leaseId != null
                     && (next == null
                             || (!next.gameplay() && next.mode() != 2)
@@ -222,7 +222,13 @@ final class PlayerSessions {
                 leaseAccount = next.accountId();
                 leaseId = lease;
                 synchronized (this) {
-                    if (lease != null) withPlayTime(playTime, service -> service.open(next, lease, !transferring));
+                    if (lease != null) withPlayTime(playTime, service -> {
+                        service.open(next, lease, false);
+                        // 読込中は反映成功を待つ。表示中のキャラクターの保存権限だけを取り直した場合は再開する。
+                        var applied = character;
+                        if (!reloading && !transferring && applied != null && next.accountId().equals(applied.accountId()))
+                            service.resume(applied, lease);
+                    });
                 }
                 return lease != null;
             } catch (Exception unavailable) {

@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
@@ -252,8 +253,13 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)) {
                 event.setCancelled(true);
             } else if (event.getDamage().getAmount() >= player.getHealth()) {
+                float healthBefore = player.getHealth();
+                boolean wasSpectator = player.getGameMode() == GameMode.SPECTATOR;
                 if (defenseRun ? defense.death(player) : runs.death(player)) {
                     event.setCancelled(true);
+                    if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
+                            && event.getDamage().getAttacker() instanceof CombatMob mob)
+                        PlayerActivityEvents.mobHit(player, mob.mobId(), mob.historyName(), healthBefore, true);
                     if (skillRevivePending(player) && runs.claimSkillReviveNotice(player)) {
                         try {
                             skillReviveNotice.accept(player);
