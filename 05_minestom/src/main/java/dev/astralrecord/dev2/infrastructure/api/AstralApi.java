@@ -165,6 +165,19 @@ public final class AstralApi {
         RequestRejected(int status) { super("APIがHTTP " + status + "を返しました"); }
     }
 
+    JsonElement managementRequest(
+            String method, String path, JsonObject body, boolean allowMissing, Map<String, String> headers)
+            throws IOException {
+        var request = HttpRequest.newBuilder(api.resolve(path))
+                .header("X-Api-Key", apiKey)
+                .timeout(Duration.ofSeconds(10));
+        headers.forEach(request::header);
+        if (body != null) request.header("Content-Type", "application/json");
+        var payload = body == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body.toString());
+        return send(request.method(method, payload).build(), allowMissing, method.equals("POST"));
+    }
+
     public JsonElement readMaster(String relativePath) throws IOException {
         URI uri = URI.create(relativePath);
         if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null ||
