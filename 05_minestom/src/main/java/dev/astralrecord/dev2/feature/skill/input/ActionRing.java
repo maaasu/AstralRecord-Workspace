@@ -132,7 +132,7 @@ public final class ActionRing {
     }
 
     private static final class JavaSession extends Session {
-        final ActionRingHud hud = new ActionRingHud();
+        final ActionRingHud hud;
         final long openedAt;
         ActionRingAim aim;
         Vec followedView;
@@ -144,8 +144,9 @@ public final class ActionRing {
         long confirmedAt;
         long confirmationRequestedAt = -1;
 
-        JavaSession(Player player, Context context, boolean holding) {
+        JavaSession(Player player, Context context, boolean holding, boolean javaRingLabel) {
             super(player, context);
+            hud = new ActionRingHud(javaRingLabel);
             aim = ActionRingAim.from(player.getPosition().direction());
             openedAt = player.getAliveTicks();
             this.holding = holding;
@@ -165,6 +166,7 @@ public final class ActionRing {
 
     private final Function<Player, Context> current;
     private final BiPredicate<Player, String> cast;
+    private final boolean javaRingLabel;
     private final Map<Player, Session> sessions = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastBedrockClick = new ConcurrentHashMap<>();
     private final Map<Player, Long> lastRingAttack = new ConcurrentHashMap<>();
@@ -172,8 +174,13 @@ public final class ActionRing {
     private final HotbarProjection projection = new HotbarProjection();
 
     public ActionRing(Function<Player, Context> current, BiPredicate<Player, String> cast) {
+        this(current, cast, true);
+    }
+
+    public ActionRing(Function<Player, Context> current, BiPredicate<Player, String> cast, boolean javaRingLabel) {
         this.current = Objects.requireNonNull(current);
         this.cast = Objects.requireNonNull(cast);
+        this.javaRingLabel = javaRingLabel;
     }
 
     /** 配布マニフェストの Java リング互換版と照合する識別子。 */
@@ -317,7 +324,7 @@ public final class ActionRing {
         } else if (configured.size() == 1) {
             castSlot(player, configured.getFirst());
         } else if (context.javaHud()) {
-            JavaSession session = new JavaSession(player, context, holding);
+            JavaSession session = new JavaSession(player, context, holding, javaRingLabel);
             sessions.put(player, session);
             renderJava(player, session, configured);
             player.playSound(OPEN);

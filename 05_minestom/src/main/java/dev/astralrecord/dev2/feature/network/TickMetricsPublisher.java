@@ -17,22 +17,27 @@ public final class TickMetricsPublisher {
 
     private int samples;
     private double averageMs;
+    private volatile double latestMspt = Double.NaN;
 
-    public static void register() {
-        var publisher = new TickMetricsPublisher();
+    public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
         var listener = EventNode.all("dev2-tick-metrics");
         // 監視イベントと送信タスクはいずれもサーバーのティックスレッドで実行される。
         listener.addListener(ServerTickMonitorEvent.class,
-                event -> publisher.recordTick(event.getTickMonitor().getTickTime()));
+                event -> recordTick(event.getTickMonitor().getTickTime()));
         events.addChild(listener);
         var scheduler = MinecraftServer.getSchedulerManager();
-        var task = scheduler.scheduleTask(publisher::publish,
+        var task = scheduler.scheduleTask(this::publish,
                 TaskSchedule.tick(INITIAL_DELAY_TICKS), TaskSchedule.tick(PERIOD_TICKS));
         scheduler.buildShutdownTask(() -> {
             task.cancel();
             events.removeChild(listener);
         });
+    }
+
+    /** 画面表示は Velocity への送信と同じ集計値を読む。最初の集計までは NaN。 */
+    public double latestMspt() {
+        return latestMspt;
     }
 
     void recordTick(double tickTimeMs) {
@@ -43,6 +48,7 @@ public final class TickMetricsPublisher {
     double takeAverage() {
         if (samples == 0) return Double.NaN;
         double result = averageMs;
+        latestMspt = result;
         samples = 0;
         averageMs = 0.0;
         return result;

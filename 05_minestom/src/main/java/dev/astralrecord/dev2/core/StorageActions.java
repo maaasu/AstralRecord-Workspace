@@ -44,6 +44,13 @@ final class StorageActions {
                 () -> canDisplay(player, session, character.accountId()) && canReach(player, target));
     }
 
+    void hintNpc(Player player, Entity target) {
+        Session session = sessions.get(player);
+        CharacterState character = session == null ? null : session.character;
+        if (character != null && canDisplay(player, session, character.accountId()) && canReach(player, target))
+            player.sendMessage(api.messages().component(session.language, "storage_npc_hint"));
+    }
+
     void register(AdminCommandAccess access) {
         var command = new Command("storage");
         command.setCondition(access.condition(false));

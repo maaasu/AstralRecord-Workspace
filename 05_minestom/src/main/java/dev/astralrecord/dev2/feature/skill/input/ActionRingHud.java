@@ -17,12 +17,18 @@ import net.minestom.server.network.packet.server.play.SetTitleTimePacket;
 final class ActionRingHud {
     private static final String REWIND = "\uE400";
     private static final Key LABEL_FONT = Key.key("astralrecord", "action_ring_label");
+    private static final Key DEFAULT_FONT = Key.key("minecraft", "default");
     private static final TextColor DIMMED = TextColor.color(0x9a9eae);
     private static final int TITLE_HEARTBEAT = 16;
 
+    private final Key labelFont;
     private Component lastImage;
     private Component lastDetail;
     private long lastSent;
+
+    ActionRingHud(boolean javaRingLabel) {
+        labelFont = javaRingLabel ? LABEL_FONT : DEFAULT_FONT;
+    }
 
     void render(Player player, List<ActionRing.Slot> slots, int focus, int confirmed,
                 long openedTick, long focusTick, long confirmedTick, long tick) {
@@ -82,8 +88,8 @@ final class ActionRingHud {
         }
     }
 
-    private static Component label(ActionRing.Slot slot, boolean confirmed) {
-        var label = Component.text().font(LABEL_FONT).color(NamedTextColor.WHITE)
+    private Component label(ActionRing.Slot slot, boolean confirmed) {
+        var label = Component.text().font(labelFont).color(NamedTextColor.WHITE)
                 .decoration(TextDecoration.BOLD, false).append(slot.name());
         if (confirmed) label.append(Component.text("  攻撃で発動", NamedTextColor.GREEN));
         else if (slot.remainingTicks() > 0) label.append(Component.text(

@@ -35,6 +35,12 @@ public class JavaPackDistributionTest {
         assertTrue(pack.get("force").getAsBoolean());
         assertTrue(pack.get("gui_theme").getAsBoolean());
         assertFalse(pack.get("gameplay_sounds").getAsBoolean());
+        JsonObject publication = pack.getAsJsonObject("published_features");
+        assertEquals(SHA1, publication.get("sha1").getAsString());
+        assertEquals(REVISION, publication.get("actionRingPanel").getAsString());
+        assertEquals("1", publication.get("actionRingLabel").getAsString());
+        assertFalse(publication.has("wideCombatMeter")); // JSON number is not a version string.
+        assertFalse(publication.has("url"));
         assertFalse(pack.toString().contains("fixture-only"));
         assertFalse(pack.toString().contains("internal.example.invalid"));
     }
@@ -60,7 +66,7 @@ public class JavaPackDistributionTest {
     @Test public void fixedModeDoesNotCallManifestAndKeepsItsPolicy() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         var pack = api("""
-                {"url":"https://assets.example.invalid/fixed.zip","sha1":"%s","force":false}
+                {"url":"https://assets.example.invalid/fixed.zip","sha1":"%s","force":false,"published_features":{"profileHud":"6"}}
                 """.formatted(SHA1), request -> {
             calls.incrementAndGet();
             throw new IOException("unexpected manifest");
@@ -69,6 +75,7 @@ public class JavaPackDistributionTest {
         assertEquals("https://assets.example.invalid/fixed.zip", pack.get("url").getAsString());
         assertFalse(pack.get("force").getAsBoolean());
         assertFalse(pack.has("gui_theme"));
+        assertFalse(pack.has("published_features"));
     }
 
     @Test public void malformedPublicBaseFailsBeforeAnyRequest() {
@@ -98,7 +105,7 @@ public class JavaPackDistributionTest {
     private static AstralApi.Reply success(String sha1, String revision, String gui, String sounds) {
         return new AstralApi.Reply(200, """
                 {"java":{"sha1":"%s","actionRingPanel":"%s","guiTheme":%s,"gameplaySounds":%s,
-                         "url":"https://internal.example.invalid/p.zip"}}
+                         "actionRingLabel":"1","wideCombatMeter":1,"url":"https://internal.example.invalid/p.zip"}}
                 """.formatted(sha1, revision, gui, sounds));
     }
 }

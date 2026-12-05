@@ -13,7 +13,10 @@ import dev.astralrecord.dev2.feature.mob.SpawnerDisplays;
 import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.player.DoubleJump;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
+import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.NpcManagement;
@@ -62,13 +65,22 @@ public final class Dev2Server {
     private final OperationalCommands operations;
     private final ChallengeActions challenges;
     private final SkillActions skills;
+    private final TickMetricsPublisher tickMetrics = new TickMetricsPublisher();
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
 
     private CombatDisplay.ResourceHud resourceHud(ServerResourcePack.Features features, QuestActions quests) {
         return new CombatDisplay.ResourceHud(features, quests::resourcePackTracking,
-                player -> skills.resourcePackSkillHud(player, features.locationHudVersion()),
+                (player, session) -> {
+                    int ping = player instanceof HudPlayer hudPlayer ? hudPlayer.measuredLatency() : -1;
+                    var performance = new EquippedSkillHud.Performance(
+                            PlayerSettings.enabled(player, PlayerSettingKey.MSPT_DISPLAY),
+                            PlayerSettings.enabled(player, PlayerSettingKey.PING_DISPLAY),
+                            tickMetrics.latestMspt(), ping);
+                    return EquippedSkillHud.render(skills.resourcePackSkillEntries(player), performance,
+                            api.messages(), session.language, features.locationHudVersion());
+                },
                 (player, session, character, details) -> {
                     var vitals = skills.resourcePackVitals(player);
                     var health = new StatusHud.Gauge(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH));
@@ -223,11 +235,12 @@ public final class Dev2Server {
                 placements.attack(player, npc);
                 return;
             }
+            GameEvents.hintStorage(storage, worlds::npc, player, npc);
             quests.visitBoard(worlds, player, npc, "leftClick");
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, hits);
         skills = new SkillActions(api, masters, sessions, inventories,
-                packFeatures.actionRing(), attacks, isNpc);
+                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
         skills.hitListener(hits);
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);
@@ -324,7 +337,7 @@ public final class Dev2Server {
 
     public void run(MinecraftServer server, String address, int port, long startupStartedAt) throws IOException {
         long listenerStartedAt = System.nanoTime();
-        TickMetricsPublisher.register();
+        tickMetrics.register();
         sessions.activity.start(api);
         server.start(address, port);
         logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + port, listenerStartedAt);

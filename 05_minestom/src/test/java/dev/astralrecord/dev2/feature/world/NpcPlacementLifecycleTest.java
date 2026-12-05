@@ -10,6 +10,13 @@ import com.google.gson.JsonObject;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
+import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.instance.anvil.AnvilLoader;
 import net.minestom.server.instance.block.Block;
@@ -47,6 +54,10 @@ public final class NpcPlacementLifecycleTest {
         }
         bootstrap.add("worlds", worlds);
         var npc = npc("storage-1", "chest");
+        npc.addProperty("x", 1.25);
+        npc.addProperty("z", 1.75);
+        npc.addProperty("yaw", 90);
+        npc.addProperty("pitch", -15);
         var placements = new JsonArray();
         placements.add(npc);
         bootstrap.add("npcs", placements);
@@ -58,6 +69,19 @@ public final class NpcPlacementLifecycleTest {
             assertEquals(1, loaded.npcPlacementCount());
             assertEquals(2, instance.getEntities().size());
             for (Entity entity : instance.getEntities()) assertNotNull(loaded.npc(entity));
+            var center = new Pos(1.25, 64, 1.75, 90, 0);
+            var hitbox = instance.getEntities().stream()
+                    .filter(e -> e.getEntityType() == EntityType.INTERACTION).findFirst().orElseThrow();
+            assertEquals("旧Paperと同じ中心・向きに置く", center, hitbox.getPosition());
+            assertEquals(1f, ((InteractionMeta) hitbox.getEntityMeta()).getWidth(), .001f);
+            var visual = instance.getEntities().stream()
+                    .filter(e -> e.getEntityType() != EntityType.INTERACTION).findFirst().orElseThrow();
+            assertEquals(center, visual.getPosition());
+            var display = (ItemDisplayMeta) visual.getEntityMeta();
+            assertEquals(new Vec(.75), display.getScale());
+            assertEquals(new Vec(0, .375, 0), display.getTranslation());
+            assertEquals(java.util.List.of("astralrecord:world/storage"),
+                    display.getItemStack().get(DataComponents.CUSTOM_MODEL_DATA).strings());
             assertEquals(1, loaded.removeNpcEntities("storage"));
             assertEquals(1, loaded.npcPlacementCount());
             assertEquals(0, loaded.npcCount());
@@ -73,6 +97,16 @@ public final class NpcPlacementLifecycleTest {
             assertEquals(1, loaded.npcCount());
             assertEquals(2, instance.getEntities().size());
             for (Entity entity : instance.getEntities()) assertEquals(npc, loaded.npc(entity));
+            var furnace = npc("furnace-1", "blast_furnace");
+            var revised = new JsonArray();
+            revised.add(furnace);
+            loaded.replaceNpcs(revised);
+            for (Entity entity : instance.getEntities()) assertEquals(new Pos(1, 64, 1), entity.getPosition());
+            var furnaceMeta = (BlockDisplayMeta) instance.getEntities().stream()
+                    .filter(e -> e.getEntityType() == EntityType.BLOCK_DISPLAY)
+                    .findFirst().orElseThrow().getEntityMeta();
+            assertEquals(new Vec(-.375, 0, -.375), furnaceMeta.getTranslation());
+            assertEquals(new Vec(.75), furnaceMeta.getScale());
         } finally {
             loaded.replaceNpcs(new JsonArray());
             for (String id : loaded.names()) manager.unregisterInstance(loaded.instance(id));
