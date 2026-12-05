@@ -17,7 +17,7 @@
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
 @if (Model.Dev2Interactive)
 {
-    <p class="notice">配布はDEV-01で01・02番を使います。DEV-01にサインイン中はサーバー台帳から起動・正常停止できます。</p>
+    <p class="notice">DEV-01 で、再起動付き配布（01番）またはホットスワップ（02番）のツールを使います。台帳からの起動・正常停止には、DEV-01 で指定ユーザーがサインインし、操作受付が稼働して Agent が Control に接続している必要があります。</p>
 }
 else if (Model.Config.ObserveOnly)
 {
@@ -40,7 +40,7 @@ else
     {
         <label>Environment <select name="environmentId"><option value="">なし</option>@foreach (var environment in Model.Environments) { <option value="@environment.EnvironmentId" selected="@(environment.EnvironmentId == environmentId)">@environment.DisplayName</option> }</select></label>
     }
-    <label>runtimeServerId <input name="runtimeServerId" value="@runtimeServerId" maxlength="128" /></label>
+    <label>既存システムのサーバーID（任意） <input name="runtimeServerId" value="@runtimeServerId" maxlength="128" /></label>
     <label>待受ポート <input type="number" name="listenPort" value="@formConfig.ListenPort" min="1" max="65535" required="@Model.Config.ObserveOnly" /></label>
     @if (canEnableObservation)
     {
@@ -60,7 +60,7 @@ else
             <p class="secondary-text">この時間内に終了しない場合は「要確認」と表示し、履歴・復旧から状況を確認できます。</p>
         }
     }
-    <button type="submit">@(Model.Config.ObserveOnly ? "監視設定を保存" : "希望設定を保存")</button>
+    <button type="submit">@(Model.Config.ObserveOnly ? "設定を保存" : "希望設定を保存")</button>
 </form>
 @if (!Model.Config.ObserveOnly)
 {

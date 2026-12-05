@@ -82,7 +82,8 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 24px}dd{margin:0;o
 .operation-diagnostics{color:var(--muted)}.operation-diagnostics p{margin:.5rem 0}.operation-diagnostics summary{cursor:pointer}
 .operation-start:disabled,.operation-stop:disabled,.operation-restart:disabled,.operation-kill:disabled{background:var(--panel);border-color:var(--line);color:var(--muted);opacity:1;cursor:not-allowed}
 .register-operation-form{display:flex;flex-wrap:wrap;gap:8px;margin:0;grid-column:1/-1}.register-operation-form button{margin:0;min-height:44px}
-.server-register .table-actions{display:grid;grid-template-columns:repeat(2,max-content);gap:8px}.server-register .table-actions>.secondary-text{grid-column:1/-1}
+.server-register .table-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.server-register .table-actions>.secondary-text{overflow-wrap:anywhere}
+.server-action-links{display:flex;gap:8px;justify-self:start;width:max-content}.server-register .server-action-links .button-link{width:auto}
 .operation-start{background:#216847;border-color:#438968}.operation-start:hover:not(:disabled){background:#2b8058}
 .operation-stop{background:#775725;border-color:#a47b3c}.operation-stop:hover:not(:disabled){background:#90692e}
 .operation-restart{background:#28638f}.operation-kill{background:#7e3540;border-color:#ac5863}.operation-kill:hover:not(:disabled){background:#9b414e}

@@ -28,57 +28,76 @@
             var config = Model.Configuration(server);
             var kind = config.Kind;
             var status = Model.Status(server);
-            if (config.ObserveOnly)
-            {
-                var dev2Interactive = Model.IsDev2Interactive(server);
-                var actionState = dev2Interactive ? Model.Dev2ActionState(server) : Dev2InteractiveResult.Unavailable;
-                <tr>
-                    <td><strong>@server.DisplayName</strong><span class="entity-key">@server.ServerKey</span></td>
-                    <td><span class="state-badge @status.CssClass">@status.Label</span><span class="entity-key">@status.Detail</span></td>
-                    <td>@(Model.Hosts.FirstOrDefault(h => h.HostId == server.HostId)?.DisplayName ?? "PC未確認")<span class="entity-key">@ControlDisplay.Kind(kind)</span></td>
-                    <td><span class="state-badge">@(dev2Interactive ? "DEV-01で運転" : "状態監視のみ")</span></td>
-                    <td><div class="table-actions">
-                        @if (dev2Interactive)
+            var dev2Interactive = config.ObserveOnly && Model.IsDev2Interactive(server);
+            var actions = config.ObserveOnly ? null : Model.Actions(server);
+            var showManagedActions = actions is not null && (kind is ServerKind.Java or ServerKind.Velocity || actions.CanStop);
+            var logsPage = showManagedActions ? "Operations"
+                : config.ObserveOnly && Model.CanViewDev2Logs(server, config) ? "Dev2Logs"
+                : null;
+            <tr>
+                <td><strong>@server.DisplayName</strong><span class="entity-key">@server.ServerKey</span></td>
+                <td><span class="state-badge @status.CssClass">@status.Label</span><span class="entity-key">@status.Detail</span></td>
+                <td>@(Model.Hosts.FirstOrDefault(h => h.HostId == server.HostId)?.DisplayName ?? "PC未確認")<span class="entity-key">@ControlDisplay.Kind(kind)</span></td>
+                <td>
+                    @if (config.ObserveOnly)
+                    {
+                        <span class="state-badge">@(dev2Interactive ? "登録済み" : "状態監視のみ")</span>
+                    }
+                    else
+                    {
+                        <span class="state-badge @(server.DesiredRevision == server.AppliedRevision ? "is-online" : "is-pending")">@(server.DesiredRevision == server.AppliedRevision ? "適用済み" : "適用待ち")</span>
+                    }
+                    @if (!config.ObserveOnly || dev2Interactive)
+                    {
+                        <details class="inline-details" data-live-detail="@server.ServerId">
+                            <summary data-live-focus="@($"{server.ServerId}-revision")">版を表示</summary>
+                            @(dev2Interactive ? $"登録版 {server.DesiredRevision}" : $"希望 {server.DesiredRevision} / 適用 {server.AppliedRevision}")
+                        </details>
+                    }
+                </td>
+                <td><div class="table-actions">
+                    @if (dev2Interactive)
+                    {
+                        var actionState = Model.Dev2ActionState(server);
+                        <form method="post" asp-page-handler="OperateDev2" class="register-operation-form" data-list-operation-form data-dev2-operation>
+                            <input type="hidden" name="serverId" value="@server.ServerId" />
+                            <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
+                            <input type="hidden" name="configRevision" value="@server.DesiredRevision" />
+                            <button type="submit" name="kind" value="Start" class="operation-start" disabled="@(actionState != Dev2InteractiveResult.ReadyToStart)" data-live-focus="@($"{server.ServerId}-start")" aria-label="@(server.DisplayName + "を起動")" aria-describedby="operation-state-@server.ServerId">起動</button>
+                            <button type="submit" name="kind" value="Stop" class="operation-stop" disabled="@(actionState != Dev2InteractiveResult.ReadyToStop)" data-live-focus="@($"{server.ServerId}-stop")" aria-label="@(server.DisplayName + "を正常停止")" aria-describedby="operation-state-@server.ServerId">正常停止</button>
+                        </form>
+                        <span class="secondary-text" id="operation-state-@server.ServerId">@IndexModel.Dev2OperationHint(actionState)</span>
+                    }
+                    else if (actions is not null && showManagedActions)
+                    {
+                        <form method="post" asp-page-handler="Operate" class="register-operation-form" data-list-operation-form>
+                            <input type="hidden" name="serverId" value="@server.ServerId" />
+                            <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
+                            <input type="hidden" name="configRevision" value="@server.AppliedRevision" />
+                            <input type="hidden" name="expectedStateRevision" value="@actions.Runtime?.StateRevision" />
+                            <input type="hidden" name="expectedServerSessionId" value="@actions.Runtime?.CurrentSessionId" />
+                            <button type="submit" name="kind" value="Start" class="operation-start" disabled="@(!actions.CanStart)" data-live-focus="@($"{server.ServerId}-start")" aria-label="@(server.DisplayName + "を起動")" aria-describedby="operation-state-@server.ServerId">起動</button>
+                            <button type="submit" name="kind" value="Stop" class="operation-stop" disabled="@(!actions.CanStop)" data-live-focus="@($"{server.ServerId}-stop")" aria-label="@(server.DisplayName + "を正常停止")" aria-describedby="operation-state-@server.ServerId">正常停止</button>
+                        </form>
+                        <span class="secondary-text" id="operation-state-@server.ServerId">@(actions.Reason ?? (actions.CanStart ? "停止中。起動できます。" : "稼働中。正常停止できます。"))</span>
+                        @if (actions.WorkflowId is Guid workflowId)
                         {
-                            <form method="post" asp-page-handler="OperateDev2" class="register-operation-form" data-list-operation-form data-dev2-operation>
-                                <input type="hidden" name="serverId" value="@server.ServerId" />
-                                <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
-                                <input type="hidden" name="configRevision" value="@server.DesiredRevision" />
-                                <button type="submit" name="kind" value="Start" class="operation-start" disabled="@(actionState != Dev2InteractiveResult.ReadyToStart)" data-live-focus="@($"{server.ServerId}-start")" aria-label="Dev2を起動" aria-describedby="operation-state-@server.ServerId">起動</button>
-                                <button type="submit" name="kind" value="Stop" class="operation-stop" disabled="@(actionState != Dev2InteractiveResult.ReadyToStop)" data-live-focus="@($"{server.ServerId}-stop")" aria-label="Dev2を正常停止" aria-describedby="operation-state-@server.ServerId">正常停止</button>
-                            </form>
-                            <span class="secondary-text" id="operation-state-@server.ServerId">@AstralRecordControl.Web.Pages.Servers.IndexModel.Dev2OperationHint(actionState)</span>
+                            <a asp-page="/Workflows" asp-route-workflowId="@workflowId" data-live-focus="@($"{server.ServerId}-workflow")">履歴・復旧を確認</a>
                         }
-                        @if (Model.CanViewDev2Logs(server, config))
+                    }
+                    else if (!config.ObserveOnly)
+                    {
+                        <span class="secondary-text">台帳のみ · 起動・停止は未対応</span>
+                    }
+                    <div class="server-action-links">
+                        @if (logsPage is not null)
                         {
-                            <a class="button-link button-link--primary" asp-page="Dev2Logs" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-logs")">操作・ログ</a>
+                            <a class="button-link button-link--primary" asp-page="@logsPage" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-logs")">操作・ログ</a>
                         }
                         <a class="button-link" asp-page="Edit" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-edit")">設定・詳細</a>
-                    </div></td>
-                </tr>
-                continue;
-            }
-            var actions = Model.Actions(server);
-            <tr><td><strong>@server.DisplayName</strong><span class="entity-key">@server.ServerKey</span></td><td><span class="state-badge @status.CssClass">@status.Label</span><span class="entity-key">@status.Detail</span></td><td>@(Model.Hosts.FirstOrDefault(h => h.HostId == server.HostId)?.DisplayName ?? "PC未確認")<span class="entity-key">@ControlDisplay.Kind(kind)</span></td><td><span class="state-badge @(server.DesiredRevision == server.AppliedRevision ? "is-online" : "is-pending")">@(server.DesiredRevision == server.AppliedRevision ? "適用済み" : "適用待ち")</span><details class="inline-details" data-live-detail="@server.ServerId"><summary data-live-focus="@($"{server.ServerId}-revision")">版を表示</summary>希望 @server.DesiredRevision / 適用 @server.AppliedRevision</details></td><td><div class="table-actions">
-            @if (kind is ServerKind.Java or ServerKind.Velocity || actions.CanStop) {
-                <form method="post" asp-page-handler="Operate" class="register-operation-form" data-list-operation-form>
-                    <input type="hidden" name="serverId" value="@server.ServerId" />
-                    <input type="hidden" name="requestKey" value="@Guid.NewGuid()" />
-                    <input type="hidden" name="configRevision" value="@server.AppliedRevision" />
-                    <input type="hidden" name="expectedStateRevision" value="@actions.Runtime?.StateRevision" />
-                    <input type="hidden" name="expectedServerSessionId" value="@actions.Runtime?.CurrentSessionId" />
-                    <button type="submit" name="kind" value="Start" class="operation-start" disabled="@(!actions.CanStart)" data-live-focus="@($"{server.ServerId}-start")" aria-label="@(server.DisplayName + "を起動")" aria-describedby="operation-state-@server.ServerId">起動</button>
-                    <button type="submit" name="kind" value="Stop" class="operation-stop" disabled="@(!actions.CanStop)" data-live-focus="@($"{server.ServerId}-stop")" aria-label="@(server.DisplayName + "を正常停止")" aria-describedby="operation-state-@server.ServerId">正常停止</button>
-                </form>
-                <span class="secondary-text" id="operation-state-@server.ServerId">@(actions.Reason ?? (actions.CanStart ? "停止中。起動できます。" : "稼働中。正常停止できます。"))</span>
-                @if (actions.WorkflowId is Guid workflowId) {
-                    <a asp-page="/Workflows" asp-route-workflowId="@workflowId" data-live-focus="@($"{server.ServerId}-workflow")">履歴・復旧を確認</a>
-                }
-                <a class="button-link button-link--primary" asp-page="Operations" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-logs")">操作・ログ</a>
-            }
-            else { <span class="secondary-text">台帳のみ · 起動・停止は未対応</span> }
-            <a class="button-link" asp-page="Edit" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-edit")">設定・詳細</a>
-            </div></td></tr>
+                    </div>
+                </div></td>
+            </tr>
         }
         </tbody></table></div>
     }

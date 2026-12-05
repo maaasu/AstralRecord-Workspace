@@ -191,12 +191,12 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
 
     public static string Dev2OperationHint(Dev2InteractiveResult state) => state switch
     {
-        Dev2InteractiveResult.ReadyToStart => "起動できます。",
-        Dev2InteractiveResult.ReadyToStop => "正常停止できます。",
+        Dev2InteractiveResult.ReadyToStart => "停止中。起動できます。",
+        Dev2InteractiveResult.ReadyToStop => "稼働中。正常停止できます。",
         Dev2InteractiveResult.Busy => "配布・運転処理が終わってから操作してください。",
         Dev2InteractiveResult.Conflict => "DEV-01で起動中のプロセスや待受ポートを確認してください。",
         Dev2InteractiveResult.Failed => "DEV-01の操作ログを確認してください。",
-        _ => "操作できる状態を確認できません。DEV-01のサインインと接続状況を確認してください。"
+        _ => "起動・停止を利用できません。DEV-01 のサインインと接続を確認してください。"
     };
 
     public HostResources Resources(InventoryHost host) => ControlJson.Deserialize<HostResources>(host.ResourcesJson);
