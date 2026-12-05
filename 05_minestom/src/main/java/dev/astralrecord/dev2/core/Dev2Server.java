@@ -184,6 +184,7 @@ public final class Dev2Server {
         GameEvents.connections(sessions, profiles, transfers, packs, effects, userAccess);
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, userAccess, channel.boosts, guide);
+        skills.connectChallenges(challenges);
         inventories.scheduleSaves();
         transfers.retryDepartures();
         economy.scheduleRecovery();

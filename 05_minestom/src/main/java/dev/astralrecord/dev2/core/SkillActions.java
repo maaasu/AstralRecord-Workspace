@@ -82,6 +82,7 @@ final class SkillActions {
     private AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {};
     private BiPredicate<Player, Player> party = (player, other) -> player == other;
     private SkillSignal signal = (player, type, id) -> {};
+    private ChallengeActions challenges;
 
     @FunctionalInterface
     interface SkillSignal { void record(Player player, String type, String id); }
@@ -163,6 +164,20 @@ final class SkillActions {
 
     void guideSignals(SkillSignal signal) { this.signal = signal; }
 
+    void connectChallenges(ChallengeActions challenges) {
+        this.challenges = challenges;
+        challenges.onSkillRevivePending(this::recordDeath);
+    }
+
+    private void recordDeath(Player player) {
+        var state = players.get(player);
+        if (state != null && player.getInstance() != null) synchronized (state) {
+            state.death = new SkillEffects.DeathAnchor(player.getInstance(), player.getPosition().asVec(), UUID.randomUUID());
+            state.resurrection = null;
+        }
+        interrupt(player);
+    }
+
     CombatDefense defense(Player player, CombatDefense base) {
         var state = current(player);
         if (state == null) return base;
@@ -189,15 +204,7 @@ final class SkillActions {
             if (SkillConditions.movementBlocked(player)
                     && event.getNewPosition().distanceSquared(player.getPosition()) > 1.0e-8) event.setCancelled(true);
         });
-        events.addListener(PlayerDeathEvent.class, event -> {
-            var player = event.getPlayer();
-            var state = players.get(player);
-            if (state != null && player.getInstance() != null) synchronized (state) {
-                state.death = new SkillEffects.DeathAnchor(player.getInstance(), player.getPosition().asVec(), UUID.randomUUID());
-                state.resurrection = null;
-            }
-            interrupt(player);
-        });
+        events.addListener(PlayerDeathEvent.class, event -> recordDeath(event.getPlayer()));
         events.addListener(PlayerRespawnEvent.class, event -> {
             var state = players.get(event.getPlayer());
             if (state == null) return;
@@ -341,18 +348,30 @@ final class SkillActions {
 
         @Override public SkillEffects.DeathAnchor deathAnchor(Player player) {
             var state = current(player);
-            if (state == null || !player.isDead()) return null;
+            if (state == null || !(player.isDead() || challenges != null && challenges.skillRevivePending(player))) return null;
             synchronized (state) { return state.death; }
         }
 
         @Override public boolean revive(Player player, SkillEffects.DeathAnchor anchor) {
             var state = current(player);
-            if (state == null || anchor == null || !player.isDead() || anchor.instance() != player.getInstance()) return false;
+            if (state == null || anchor == null || anchor.instance() != player.getInstance()) return false;
+            boolean pendingChallenge = challenges != null && challenges.skillRevivePending(player);
+            if (!player.isDead() && !pendingChallenge) return false;
             synchronized (state) {
                 if (!anchor.equals(state.death) || state.resurrection != null) return false;
                 state.resurrection = anchor;
-                player.respawn();
             }
+            if (pendingChallenge) {
+                boolean revived = challenges.reviveWithSkill(player, new Pos(anchor.position()));
+                synchronized (state) {
+                    if (anchor.equals(state.resurrection)) {
+                        state.resurrection = null;
+                        if (revived) state.death = null;
+                    }
+                }
+                return revived;
+            }
+            player.respawn();
             return true;
         }
     }
