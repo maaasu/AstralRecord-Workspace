@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,10 +23,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.item.Material;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -37,7 +40,22 @@ final class MobMaster {
     private static final int NIGHT_START = 12_000;
     private static final Gson GSON = new Gson();
 
-    record Placement(String id, Instance instance, Pos origin, Spawner spawner) {}
+    record Placement(String id, Instance instance, Pos origin, String template, Spawner spawner) {
+        Placement(String id, Instance instance, Pos origin, Spawner spawner) {
+            this(id, instance, origin, id, spawner);
+        }
+    }
+
+    record Summary(String id, String name, boolean spawnable) {
+        String combinedName() { return id + "（" + name + "）"; }
+    }
+
+    record Tool(Material material, String label, String region, double radius, int interval,
+                List<String> targets, int siteLimit, int nearbyLimit, int playerLimit) {}
+
+    record Snapshot(Map<String, Summary> mobs, Map<String, Tool> tools, List<Placement> locations) {
+        static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), List.of());
+    }
 
     record Spawner(double radius, Set<Block> ground, List<Candidate> candidates, List<Window> times,
                    int interval, double chance, int limit, int nearbyLimit, int typeLimit, int perPlayer) {
@@ -69,8 +87,18 @@ final class MobMaster {
 
     private MobMaster() {}
 
-    static List<Placement> load(JsonArray placements, Function<String, Instance> worlds, MasterData.Source source)
+    static Snapshot load(JsonArray placements, Function<String, Instance> worlds, MasterData.Source source)
             throws IOException {
+        var mobs = summaries(source);
+        var filebase = spawnerFilebase(source);
+        var tools = new LinkedHashMap<String, Tool>();
+        for (var entry : filebase.entrySet()) {
+            try {
+                tools.put(entry.getKey(), tool(entry.getValue(), mobs));
+            } catch (RuntimeException invalid) {
+                throw new IOException("スポナー定義が不正です　" + entry.getKey(), invalid);
+            }
+        }
         var locations = new ArrayList<PlacementRow>();
         for (JsonElement row : placements) {
             var value = row.getAsJsonObject();
@@ -81,45 +109,57 @@ final class MobMaster {
             var position = new Pos(number(value, "x", 0), number(value, "y", 0), number(value, "z", 0));
             locations.add(new PlacementRow(text(value, "placementId", ""), text(value, "templateId", ""), instance, position));
         }
-        if (locations.isEmpty()) return List.of();
-
-        Set<String> requested = locations.stream().map(PlacementRow::template).collect(Collectors.toSet());
-        Map<String, JsonObject> filebase = spawnerFilebase(source, requested);
         Map<String, Spawner> spawners = new HashMap<>();
-        Map<String, Map<Integer, Definition>> mobs = new HashMap<>();
+        Map<String, Map<Integer, Definition>> profiles = new HashMap<>();
         List<Placement> result = new ArrayList<>();
+        Set<String> seen = new java.util.HashSet<>();
         for (PlacementRow location : locations) {
+            if (!seen.add(location.id())) throw new IOException("スポナー配置 ID が重複しています　" + location.id());
             Spawner spawner = spawners.get(location.template());
             if (spawner == null) {
                 JsonObject definition = filebase.get(location.template());
                 if (definition == null) throw new IOException("スポナーの定義がありません　" + location.template());
                 try {
-                    spawner = spawner(definition, source, mobs);
+                    spawner = spawner(definition, source, profiles);
                 } catch (RuntimeException invalid) {
                     throw new IOException("スポナーの定義が不正です　" + location.template(), invalid);
                 }
                 spawners.put(location.template(), spawner);
             }
-            result.add(new Placement(location.id(), location.instance(), location.origin(), spawner));
+            result.add(new Placement(location.id(), location.instance(), location.origin(), location.template(), spawner));
         }
-        return List.copyOf(result);
+        return new Snapshot(mobs, Collections.unmodifiableMap(tools), List.copyOf(result));
     }
 
     private record PlacementRow(String id, String template, Instance instance, Pos origin) {}
 
-    private static Map<String, JsonObject> spawnerFilebase(MasterData.Source source, Set<String> requested)
-            throws IOException {
+    private static Map<String, Summary> summaries(MasterData.Source source) throws IOException {
+        Map<String, Summary> result = new TreeMap<>();
+        for (JsonElement row : source.get("Mob").getAsJsonArray()) {
+            JsonObject value = row.getAsJsonObject();
+            String id = text(value, "id", "");
+            if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("Mob IDが不正です　" + id);
+            String category = text(value, "category", "");
+            boolean spawnable = "ENEMY".equalsIgnoreCase(category) || "BOSS".equalsIgnoreCase(category);
+            var name = PlainTextComponentSerializer.plainText().serialize(displayName(value, id)).strip();
+            if (result.putIfAbsent(id, new Summary(id, name, spawnable)) != null) {
+                throw new IOException("Mob IDが重複しています　" + id);
+            }
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    private static Map<String, JsonObject> spawnerFilebase(MasterData.Source source) throws IOException {
         JsonObject snapshot = source.get("master-data/runtime-filebase").getAsJsonObject();
         if (number(snapshot, "schemaVersion", 0) != 1) throw new IOException("定義配信の版が一致しません");
         var options = new LoaderOptions();
         options.setAllowDuplicateKeys(false);
         var yaml = new Yaml(new SafeConstructor(options));
-        Set<String> paths = requested.stream().map(id -> SPAWNER_PATH + "v1." + id + ".yml").collect(Collectors.toSet());
-        Map<String, JsonObject> spawners = new HashMap<>();
+        Map<String, JsonObject> spawners = new TreeMap<>();
         for (JsonElement row : array(snapshot, "files")) {
             var file = row.getAsJsonObject();
             String path = text(file, "path", "");
-            if (!paths.contains(path)) continue;
+            if (!path.startsWith(SPAWNER_PATH + "v1.") || !path.endsWith(".yml")) continue;
             JsonObject master;
             try {
                 master = GSON.toJsonTree(yaml.load(text(file, "content", ""))).getAsJsonObject();
@@ -127,13 +167,41 @@ final class MobMaster {
                 throw new IOException("スポナー定義を読み込めません　" + path, invalid);
             }
             String id = text(master, "id", "");
-            if (!requested.contains(id)) continue;
             if (number(master, "schemaVersion", 0) != 1 || !"MOB_SPAWNER".equals(text(master, "type", "MOB_SPAWNER"))
+                    || !path.equals(SPAWNER_PATH + "v1." + id + ".yml")
                     || spawners.putIfAbsent(id, master) != null) {
                 throw new IOException("スポナー定義の版・種別・IDを確認してください　" + path);
             }
         }
         return spawners;
+    }
+
+    private static Tool tool(JsonObject row, Map<String, Summary> mobs) {
+        String materialKey = registryKey(text(row, "itemMaterial", "SPAWNER"));
+        Material material = Material.fromKey(materialKey);
+        if (material == null || material.block() == null) throw new IllegalArgumentException("表示ブロックが不正です");
+        List<String> names = new ArrayList<>();
+        List<String> targets = new ArrayList<>();
+        for (JsonElement entry : array(row, "spawnMobs")) {
+            var value = entry.getAsJsonObject();
+            var id = mobReference(value);
+            var summary = mobs.get(id);
+            String name = summary == null ? id : summary.name();
+            names.add(name);
+            int level = (int) number(value, "level", 0);
+            String time = switch (text(value, "timeOfDay", "ANY").toUpperCase(Locale.ROOT)) {
+                case "DAY" -> "昼";
+                case "NIGHT" -> "夜";
+                default -> "終日";
+            };
+            targets.add(name + (level > 0 ? " Lv." + level : "") + "　"
+                    + time + "　重み " + (int) number(value, "weight", 1));
+        }
+        var limits = object(row, "spawnLimit");
+        return new Tool(material, String.join("、", names.stream().distinct().toList()), text(row, "region", ""),
+                number(row, "radiusMeters", 16), (int) number(row, "spawnIntervalTicks", 100), List.copyOf(targets),
+                (int) number(limits, "maxAlivePerSpawner", 8), (int) number(limits, "maxNearbyMobs", 18),
+                (int) number(limits, "spawnPerPlayer", 1));
     }
 
     private static Spawner spawner(JsonObject row, MasterData.Source source, Map<String, Map<Integer, Definition>> mobs)
@@ -148,10 +216,7 @@ final class MobMaster {
         var candidates = new ArrayList<Candidate>();
         for (JsonElement entry : array(row, "spawnMobs")) {
             JsonObject value = entry.getAsJsonObject();
-            JsonElement raw = value.get("mobId");
-            String id = (raw.isJsonObject() ? text(raw.getAsJsonObject(), "ref", "") : raw.getAsString())
-                    .replaceFirst("^mob:", "");
-            if (!id.matches("[a-zA-Z0-9_-]+")) throw new IllegalArgumentException("Mob IDが不正です　" + id);
+            String id = mobReference(value);
             Map<Integer, Definition> levels = mobs.get(id);
             if (levels == null) {
                 levels = levels(id, source.get("Mob/" + id).getAsJsonObject());
@@ -173,8 +238,22 @@ final class MobMaster {
                 Math.max(1, (int) number(limits, "spawnPerPlayer", 1)));
     }
 
+    private static String mobReference(JsonObject entry) {
+        JsonElement raw = entry.get("mobId");
+        String id = (raw instanceof JsonObject reference ? text(reference, "ref", "")
+                : text(entry, "mobId", "")).replaceFirst("^mob:", "");
+        if (!id.matches("[a-zA-Z0-9_-]+")) throw new IllegalArgumentException("Mob IDが不正です　" + id);
+        return id;
+    }
+
+    static Definition lowestLevel(String id, MasterData.Source source) throws IOException {
+        return levels(id, source.get("Mob/" + id).getAsJsonObject()).values().iterator().next();
+    }
+
     private static Map<Integer, Definition> levels(String id, JsonObject root) throws IOException {
-        if (!id.equals(text(root, "id", "")) || "NPC".equals(text(root, "category", ""))) {
+        String category = text(root, "category", "");
+        if (!id.equals(text(root, "id", "")) ||
+                !("ENEMY".equalsIgnoreCase(category) || "BOSS".equalsIgnoreCase(category))) {
             throw new IOException("戦闘MobのIDまたは種別が一致しません　" + id);
         }
         String type = text(root, "entityType", "");
@@ -194,7 +273,7 @@ final class MobMaster {
     }
 
     private static Definition definition(String id, int level, EntityType type, JsonObject row) {
-        Component name = LegacyComponentSerializer.legacyAmpersand().deserialize(text(row, "name", id).replace('§', '&'));
+        Component name = displayName(row, id);
         Map<String, Double> stats = new HashMap<>();
         for (JsonElement entry : array(row, "baseStats")) {
             var value = entry.getAsJsonObject();
@@ -225,6 +304,10 @@ final class MobMaster {
                 (int) number(attack, "intervalTicks", number(combat, "attackIntervalTicks", 0)));
         return new Definition(id, level, type, name, Math.max(1d, stats.getOrDefault("MAX_HEALTH", 20d)),
                 defense, behavior, offense);
+    }
+
+    private static Component displayName(JsonObject row, String id) {
+        return LegacyComponentSerializer.legacyAmpersand().deserialize(text(row, "name", id).replace('§', '&'));
     }
 
     private static JsonObject merge(JsonObject base, JsonObject override) {
