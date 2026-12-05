@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
@@ -252,8 +253,13 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)) {
                 event.setCancelled(true);
             } else if (event.getDamage().getAmount() >= player.getHealth()) {
+                float healthBefore = player.getHealth();
+                boolean wasSpectator = player.getGameMode() == GameMode.SPECTATOR;
                 if (defenseRun ? defense.death(player) : runs.death(player)) {
                     event.setCancelled(true);
+                    if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
+                            && event.getDamage().getAttacker() instanceof CombatMob mob)
+                        PlayerActivityEvents.mobHit(player, mob.mobId(), mob.historyName(), healthBefore, true);
                     if (skillRevivePending(player) && runs.claimSkillReviveNotice(player)) {
                         try {
                             skillReviveNotice.accept(player);
@@ -467,8 +473,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             UUID selected = account(member);
             if (selected != null) enrolledAccounts.put(member, selected);
         });
+        sessions.activity.admitted(id, definition.type(), players);
         runs.start(definition, id, players, initiator).whenComplete((run, failure) -> {
             if (failure == null) return;
+            sessions.activity.closed(id);
             runMasters.remove(id);
             runParties.remove(id);
             players.forEach(member -> {
@@ -497,6 +505,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void started(Run run) {
+        sessions.activity.started(run);
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.started(run));
     }
@@ -505,6 +514,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.resolved(run, outcome));
         else if (outcome == Outcome.VICTORY) {
+            sessions.activity.cleared(run);
             rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
             if (run.definition().type() == ChallengeType.DUNGEON)
                 eligible.forEach(player -> {
@@ -524,6 +534,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void closed(Run run) {
+        sessions.activity.closed(run.id());
         rewards.close(run);
         cartograph.closed(run);
         runMasters.remove(run.id());

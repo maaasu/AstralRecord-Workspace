@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -42,12 +43,12 @@ public final class LoginPresentation {
     public static final class Attempt {
         private final Audience player;
         private final UUID id;
-        private final String language;
+        private final Supplier<String> language;
         private final long started;
         private boolean finished;
         private Task reminder;
 
-        private Attempt(Audience player, UUID id, String language, long started) {
+        private Attempt(Audience player, UUID id, Supplier<String> language, long started) {
             this.player = player;
             this.id = id;
             this.language = language;
@@ -55,7 +56,7 @@ public final class LoginPresentation {
         }
     }
 
-    public Attempt begin(Player player, String language) {
+    public Attempt begin(Player player, Supplier<String> language) {
         Attempt attempt = begin(player, player.getUuid(), language, System.nanoTime());
         attempt.reminder = MinecraftServer.getSchedulerManager().scheduleTask(() -> {
             if (attempt.finished || !player.isOnline()) { cancel(attempt); return; }
@@ -64,15 +65,17 @@ public final class LoginPresentation {
         return attempt;
     }
 
-    Attempt begin(Audience player, UUID id, String language, long started) {
+    Attempt begin(Audience player, UUID id, Supplier<String> language, long started) {
         Attempt a = new Attempt(player, id, language, started);
-        system(a.player, language, line(language, "loading"));
+        String initial = language.get();
+        system(a.player, initial, line(initial, "loading"));
         loadingTitle(a);
         return a;
     }
 
     private void loadingTitle(Attempt a) {
-        a.player.showTitle(Title.title(line(a.language,"loading_title"),line(a.language,"loading"),TITLE_TIME));
+        String language = a.language.get();
+        a.player.showTitle(Title.title(line(language,"loading_title"),line(language,"loading"),TITLE_TIME));
     }
 
     public void ready(Attempt a, CharacterState character, int slotIndex, Boolean sameIp,
@@ -83,7 +86,7 @@ public final class LoginPresentation {
             return;
         }
         JsonObject job = masters == null ? null : masters.snapshot().characterClass(character.classId());
-        Component label = accountLabel(a.language, character.name(), slotIndex, character.mode(),
+        Component label = accountLabel(a.language.get(), character.name(), slotIndex, character.mode(),
                 character.className(), character.classLevel(), job);
         complete(a, label, sameIp, broadcast, System.nanoTime());
     }
@@ -104,14 +107,15 @@ public final class LoginPresentation {
 
     void complete(Attempt a, Component label, Boolean sameIp, Consumer<Component> broadcast, long now) {
         if (!finish(a)) return;
-        broadcast.accept(line(a.language,"joined",label));
+        String language = a.language.get();
+        broadcast.accept(line(language,"joined",label));
         a.player.clearTitle();
         long elapsed = Math.max(0, TimeUnit.NANOSECONDS.toMillis(now - a.started));
-        system(a.player, a.language, line(a.language,"loaded",Component.text(elapsed)));
-        Component terms = line(a.language,"terms").replaceText(builder -> builder.matchLiteral(WEBSITE)
+        system(a.player, language, line(language,"loaded",Component.text(elapsed)));
+        Component terms = line(language,"terms").replaceText(builder -> builder.matchLiteral(WEBSITE)
                 .replacement((match, text) -> text.clickEvent(ClickEvent.openUrl(WEBSITE))));
-        system(a.player, a.language, terms);
-        if (Boolean.TRUE.equals(sameIp)) system(a.player, a.language, line(a.language,"same_ip"));
+        system(a.player, language, terms);
+        if (Boolean.TRUE.equals(sameIp)) system(a.player, language, line(language,"same_ip"));
     }
 
     /** 実際に未読メールがある場合だけ、メール一覧への入口を表示する。 */
@@ -130,7 +134,8 @@ public final class LoginPresentation {
             case SELECTED_UNAVAILABLE, OWNER_MISMATCH -> "selected_missing";
             case READY -> "failure";
         };
-        system(a.player, a.language, line(a.language,key));
+        String language = a.language.get();
+        system(a.player, language, line(language,key));
     }
 
     public void cancel(Attempt a) { finish(a); }

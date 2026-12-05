@@ -13,7 +13,8 @@ import java.util.function.LongSupplier;
 
 /** Dev2だけの起動・参加権限。公開世代の移行、Web編集の受付、他サーバーの権限取得は扱わない。 */
 final class CharacterRuntime {
-    static final String ROOT = "skilltree/runtime/servers/Dev2";
+    private final String ROOT;
+    private final String serverId;
     private static final long LIVE_NANOS = TimeUnit.SECONDS.toNanos(40); // APIのTTLは45秒
     private static final System.Logger LOGGER = System.getLogger(CharacterRuntime.class.getName());
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -50,17 +51,19 @@ final class CharacterRuntime {
     private boolean registrationFailed;
     private long lastRegistrationWarning;
 
-    CharacterRuntime(Path config, Endpoint api, LongSupplier clock) throws IOException {
-        this(config, api, clock, (boot, state) -> {});
+    CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock) throws IOException {
+        this(config, serverId, api, clock, (boot, state) -> {});
     }
 
-    CharacterRuntime(Path config, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState) throws IOException {
-        this(config, api, clock, saveState, Executors.newSingleThreadScheduledExecutor(
+    CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState) throws IOException {
+        this(config, serverId, api, clock, saveState, Executors.newSingleThreadScheduledExecutor(
                 Thread.ofPlatform().daemon().name("dev2-character-runtime").factory()));
     }
 
-    CharacterRuntime(Path config, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState,
+    CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState,
                      ScheduledExecutorService timer) throws IOException {
+        this.serverId = serverId;
+        ROOT = "skilltree/runtime/servers/" + serverId;
         this.api = api;
         this.clock = clock;
         this.saveState = saveState;
@@ -145,7 +148,7 @@ final class CharacterRuntime {
                 var r = call("POST",accountPath(account,"sessions"),session(lease));
                 if (!r.getAsJsonObject().get("acquired").getAsBoolean()) throw new IOException("保存権限を取得できません");
                 // 現行世代で読めることを確認する。ノードの自動移行やパッチ適用はしない。
-                Map<String,String> headers = Map.of("X-SkillTree-Generation",generation,"X-SkillTree-Server","Dev2",
+                Map<String,String> headers = Map.of("X-SkillTree-Generation",generation,"X-SkillTree-Server",serverId,
                         "X-SkillTree-Boot",boot.toString(),"X-SkillTree-Account-Session",lease.id.toString(),"X-SkillTree-Account-Token",lease.token);
                 var state = api.request("GET","account-skilltree/"+account,null,headers).getAsJsonObject();
                 if (!account.toString().equalsIgnoreCase(state.get("accountId").getAsString())) throw new IOException("ツリー状態の所有者が一致しません");
@@ -175,7 +178,7 @@ final class CharacterRuntime {
         synchronized (lease) {
             if (!valid(owner,account,expected)) throw new AstralApi.SnapshotConflict("参加セッションの保存権限が失効しました");
             var proof = session(lease);
-            proof.addProperty("serverId","Dev2");
+            proof.addProperty("serverId",serverId);
             return proof;
         }
     }
@@ -284,7 +287,7 @@ final class CharacterRuntime {
     }
     private void checkServer(JsonElement raw) throws IOException {
         var r = raw.getAsJsonObject();
-        if (!r.get("ready").getAsBoolean() || !"Dev2".equals(r.get("serverId").getAsString()) ||
+        if (!r.get("ready").getAsBoolean() || !serverId.equals(r.get("serverId").getAsString()) ||
                 !boot.toString().equalsIgnoreCase(r.get("serverSessionId").getAsString()) ||
                 !generation.equals(r.get("definitionGenerationId").getAsString())) throw new AstralApi.SnapshotConflict("Dev2の起動世代が一致しません");
     }
@@ -297,5 +300,5 @@ final class CharacterRuntime {
     private JsonObject session(Lease l) {
         var j=base(); j.addProperty("accountSessionId",l.id.toString()); j.addProperty("accountLeaseToken",l.token); return j;
     }
-    private static String accountPath(UUID account,String action) { return ROOT+"/accounts/"+account+"/"+action; }
+    private String accountPath(UUID account,String action) { return ROOT+"/accounts/"+account+"/"+action; }
 }

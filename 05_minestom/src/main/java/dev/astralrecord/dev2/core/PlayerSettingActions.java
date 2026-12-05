@@ -4,6 +4,7 @@ import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.mob.SpawnerDisplays;
+import dev.astralrecord.dev2.feature.playersetting.LanguagePreference;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.user.UserAccess;
@@ -54,11 +55,77 @@ final class PlayerSettingActions {
         this.spawnerViewer = spawnerViewer;
     }
 
-    static void applyLoaded(Player player, PlayerSettings settings) {
+    static void projectSettings(Player player, PlayerSettings settings) {
         player.setTag(PlayerSettings.TAG, settings);
+        applyLoaded(player, settings);
+    }
+
+    static void applyLoaded(Player player, PlayerSettings settings) {
+        // 停止準備の取り消しで、まだ投影していないキャラクターの効果を有効にしない。
+        if (player.getTag(PlayerSettings.TAG) != settings) return;
         nightVision(player);
         PlayerSettingPresentation.refreshEquipment(player);
         PlayerSettingMenu.refresh(player);
+    }
+
+    static void readLocalLanguage(Session session, AstralApi api) throws IOException {
+        var saved = api.savedLanguagePreference(session.userId);
+        synchronized (session) {
+            if (session.choseLanguage) return;
+            session.localLanguage = saved == null ? null : saved.language();
+            session.pendingLanguage = saved != null && saved.pending() ? saved.language() : null;
+        }
+    }
+
+    static void loadSettings(Player player, Session session, AstralApi api, PlayerSessions sessions) throws IOException {
+        if (session.settings != null) return;
+        var loaded = api.loadPlayerSettings(player.getUuid());
+        // 前回の退出保存が、参加時の仮読込の後で完了することがある。
+        try {
+            readLocalLanguage(session, api);
+        } catch (IOException unavailable) {
+            System.err.println("保存済みの表示言語を取得できませんでした。");
+        }
+        session.settings = loaded;
+        sessions.onTick(player, session, () -> applyLoadedLanguage(player, session, api, sessions));
+    }
+
+    static void applyLoadedLanguage(Player player, Session session, AstralApi api, PlayerSessions sessions) {
+        synchronized (session) {
+            var decision = LanguagePreference.resolve(
+                    session.pendingLanguage, session.settings.explicit(LANGUAGE), session.localLanguage);
+            String language = decision.language();
+            if (language == null) return;
+            session.language = language;
+            decision.apply(session.settings);
+            session.pendingLanguage = null;
+            if (session.settings.pending(LANGUAGE)) {
+                // キャラクターの画面反映より先に、接続キューへ設定の保存を積める。
+                sessions.scheduleSettingsSave(session, api, () -> {});
+            } else if (!language.equals(session.localLanguage)) {
+                sessions.finish(session, () -> {
+                    if (language.equals(session.language)) cacheLanguage(player, session, api, language, false);
+                });
+            }
+        }
+    }
+
+    static boolean cacheLanguage(Player player, Session session, AstralApi api, String language, boolean choice) {
+        try {
+            boolean pending;
+            synchronized (session) {
+                // 先行する保存処理が、直前の tick で受け付けた選択もすでに確定した場合がある。
+                pending = choice && (session.settings == null || session.pendingLanguage != null
+                        || session.settings.pending(LANGUAGE) || !language.equals(session.settings.explicit(LANGUAGE)));
+            }
+            if (pending) api.savePendingLanguage(player.getUuid(), language);
+            else api.savePlayerLanguageCache(player.getUuid(), language);
+            session.localLanguage = language;
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            System.err.println("表示言語のキャッシュを更新できませんでした。");
+            return false;
+        }
     }
 
     private static void nightVision(Player player) {
@@ -68,7 +135,7 @@ final class PlayerSettingActions {
     }
 
     boolean canSuggest(Player player, PlayerSettingKey key) {
-        return key != null && available(player, key)
+        return key != null && key != LANGUAGE && available(player, key)
                 && (key != SPAWNER_VISUAL_MODE || spawnerViewer.test(player))
                 && (key != ADVENTURE_RECORD_SUPER_MODE || access.maySuggest(player.getUuid(), false));
     }
@@ -90,9 +157,10 @@ final class PlayerSettingActions {
         var previous = player.getOpenInventory();
         if (!sessions.submit(session, () -> {
             try {
-                if (session.settings == null) session.settings = api.loadPlayerSettings(player.getUuid());
+                loadSettings(player, session, api, sessions);
                 sessions.onTick(player, session, () -> {
-                    applyLoaded(player, session.settings);
+                    if (session.character == null) return;
+                    projectSettings(player, session.settings);
                     if (!session.transferring && previous == player.getOpenInventory()) action.accept(session);
                 });
             } catch (IOException unavailable) {
@@ -104,7 +172,7 @@ final class PlayerSettingActions {
     void list(Player player) {
         ready(player, session -> {
             for (var key : PlayerSettingKey.values()) {
-                if (key == PERFORMANCE_INFO_DISPLAY || key == ADVENTURE_RECORD_SUPER_MODE
+                if (key == LANGUAGE || key == PERFORMANCE_INFO_DISPLAY || key == ADVENTURE_RECORD_SUPER_MODE
                         || key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) continue;
                 if (!available(player, key)) send(player, "P_6812", name(player, key));
                 else send(player, "P_5322", name(player, key), Component.text(key.label(session.settings.value(key))));
@@ -115,6 +183,7 @@ final class PlayerSettingActions {
     void change(Player player, String input, String value) {
         var key = PlayerSettingKey.find(input);
         if (key == null) { send(player, "P_5323", Component.text(input)); return; }
+        if (key == LANGUAGE) { send(player, "P_5324", Component.text(key.name()), Component.text(value)); return; }
         if (!available(player, key)) { send(player, "P_6812", name(player, key)); return; }
         if (key == SPAWNER_VISUAL_MODE && !spawnerViewer.test(player)) { send(player, "P_5719"); return; }
         String parsed = key.parse(value);

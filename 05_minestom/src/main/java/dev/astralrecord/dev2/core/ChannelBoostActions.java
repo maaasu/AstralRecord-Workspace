@@ -20,7 +20,7 @@ final class ChannelBoostActions {
         this.api = api;
         this.sessions = sessions;
         this.inventories = inventories;
-        boosts = new ChannelBoosts(api, "dev2", events -> MinecraftServer.getSchedulerManager().scheduleNextTick(
+        boosts = new ChannelBoosts(api, api.channelName(), events -> MinecraftServer.getSchedulerManager().scheduleNextTick(
                 () -> sessions.forEach((player, session) -> {
                     if (player.isOnline() && !session.transferring)
                         events.forEach(event -> player.sendMessage(event.message(api.messages(), session.language)));

@@ -200,7 +200,7 @@ final class PlacementCommands implements AutoCloseable {
 
     private void create(Player player, Session session, String name, String lock, long cost, String iconName) {
         if (!api.canWriteWorldPlacements()) {
-            send(player, session, "P_6416");
+            send(player, session, api.placementsReadOnly() ? "P_6430" : "P_6416");
             return;
         }
         boolean locked = "true".equalsIgnoreCase(lock);
@@ -228,7 +228,7 @@ final class PlacementCommands implements AutoCloseable {
 
     private void remove(Player player, Session session, String id) {
         if (!api.canWriteWorldPlacements()) {
-            send(player, session, "P_6416");
+            send(player, session, api.placementsReadOnly() ? "P_6430" : "P_6416");
             return;
         }
         var before = state;

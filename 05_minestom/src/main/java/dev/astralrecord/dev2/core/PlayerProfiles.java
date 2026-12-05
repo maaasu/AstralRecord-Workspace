@@ -81,16 +81,18 @@ final class PlayerProfiles {
 
     void begin(Player player, Session session) {
         try {
-            session.language = api.playerLanguage(player.getUuid());
+            PlayerSettingActions.readLocalLanguage(session, api);
+            if (session.localLanguage != null) session.language = session.localLanguage;
         } catch (IOException invalid) {
             System.err.println("表示言語を取得できないため日本語を使用します。");
         }
         player.setTag(dev.astralrecord.dev2.feature.combat.CombatLog.MESSAGES,
                 (key, args) -> api.messages().sendSystem(player, session.language, key, args));
         session.onSettingsRebased = () -> sessions.onTick(player, session, () -> {
-            if (!session.transferring) PlayerSettingActions.applyLoaded(player, session.settings);
+            PlayerSettingActions.applyLoadedLanguage(player, session, api, sessions);
+            if (!session.transferring && session.character != null) PlayerSettingActions.projectSettings(player, session.settings);
         });
-        session.login = login.begin(player, session.language);
+        session.login = login.begin(player, () -> session.language);
     }
 
     private record Loaded(
@@ -323,6 +325,7 @@ final class PlayerProfiles {
     private void releaseAccountLease(Session session) throws ChangeReloadFailed {
         if (session.leaseId == null) return;
         try {
+            session.finishPlayTime();
             api.closeCharacterRuntime(session.leaseAccount, session.leaseId);
         } catch (IOException | RuntimeException unconfirmed) {
             // ローカルのリースは終了済みでも、API側の終了が確認できるまで古いセッションを再利用しない。
@@ -367,7 +370,7 @@ final class PlayerProfiles {
             if (change != null) result(change);
             sessions.awaitPriorDeparture(id);
         } else inventory.flushCharacter(session);
-        JsonObject profile = joining ? null : api.player(id, false);
+        JsonObject profile = joining ? null : api.player(id, false, session.language);
         return readState(player, session, joining, profile);
     }
 
@@ -379,9 +382,9 @@ final class PlayerProfiles {
         CharacterLoad loaded = api.loadCharacter(id, snapshot);
         CharacterState next = loaded.state();
         if (next != null) session.flushSettings(api);
-        if (next != null && session.settings == null) {
+        if (session.settings == null) {
             try {
-                session.settings = api.loadPlayerSettings(id);
+                PlayerSettingActions.loadSettings(player, session, api, sessions);
             } catch (IOException unavailable) {
                 System.err.println("プレイヤー設定を読み込めませんでした。定期保存時に再取得します。");
             }
@@ -409,13 +412,13 @@ final class PlayerProfiles {
     private boolean show(Player player, Session session, boolean joining, Loaded loaded) {
         if (joining) session.joining = false;
         if (loaded.profile() != null) {
-            session.language = loaded.profile().get("language").getAsString();
             loaded.profile()
                     .getAsJsonArray("lines")
                     .forEach(line -> player.sendMessage(Component.text(line.getAsString())));
         }
         CharacterState previous = session.character;
         if (loaded.character().status() != CharacterLoad.Status.READY) {
+            session.pausePlayTime();
             session.character = null;
             session.inventory.initialize(null);
             session.inventoryDefinitions = null;
@@ -438,7 +441,7 @@ final class PlayerProfiles {
             var view = session.inventory.view();
             if (view != null) character = view.project(character);
             if (session.settings != null && player.getTag(PlayerSettings.TAG) != session.settings)
-                PlayerSettingActions.applyLoaded(player, session.settings);
+                PlayerSettingActions.projectSettings(player, session.settings);
             projectCharacter(player, character, switched, loaded.resetControls());
             if (view != null)
                 inventory.menus.projectBag(
@@ -447,6 +450,7 @@ final class PlayerProfiles {
                                 view, loaded.masters(), session, character));
             else inventory.menus.invalidate(player);
         } catch (IOException | RuntimeException badItem) {
+            session.pausePlayTime();
             inventory.menus.invalidate(player);
             session.inventory.initialize(null);
             session.inventoryDefinitions = null;
@@ -459,6 +463,7 @@ final class PlayerProfiles {
             return false;
         }
         session.character = character;
+        session.resumePlayTime(character);
         PlayerSettingMenu.refresh(player);
         if (previous == null || !previous.name().equals(character.name())) {
             player.setDisplayName(Component.text(character.name()));
@@ -477,6 +482,7 @@ final class PlayerProfiles {
                             MinecraftServer.getConnectionManager()
                                     .getOnlinePlayers()
                                     .forEach(viewer -> viewer.sendMessage(line)));
+            sessions.activity.loggedIn(player, character);
             login.unread(player, session.language, loaded.unread());
         } else if (loaded.profile() != null) message(player, session, "character_ready");
         if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");

@@ -161,7 +161,9 @@ final class PlayerSettingMenu {
                 navigation.showSettings(player, true, backToMenu);
             });
             button(33, ItemStack.of(Material.WRITABLE_BOOK).withCustomName(msg("language_title"))
-                    .withLore(msg("option_" + session.language), msg("P_6825")), () ->
+                    .withLore(msg("option_" + session.language),
+                            msg("ja".equals(session.language) && !settings.messages.englishAvailable()
+                                    ? "option_unavailable" : "P_6825")), () ->
                     navigation.changeLanguage(player, session.language.equals("ja") ? "en" : "ja", () -> {
                         if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu) refresh(player);
                     }));

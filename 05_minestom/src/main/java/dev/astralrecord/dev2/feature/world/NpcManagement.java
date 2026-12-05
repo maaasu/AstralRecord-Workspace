@@ -284,7 +284,7 @@ public final class NpcManagement implements AutoCloseable {
             return false;
         }
         if (!api.canWriteWorldPlacements()) {
-            send(player, "P_6416");
+            send(player, api.placementsReadOnly() ? "P_6430" : "P_6416");
             return false;
         }
         return true;
