@@ -27,6 +27,8 @@ import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import net.minestom.server.event.EventDispatcher;
+import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
@@ -51,6 +53,7 @@ public final class CombatDisplayTest {
         MinecraftServer.init();
         instance = MinecraftServer.getInstanceManager().createInstanceContainer();
         display = new CombatDisplay(sessions, ignored -> Component.text("討伐 2/10"));
+        GameEvents.combatDisplay(display);
         target = new LivingEntity(EntityType.PIG);
         target.setInstance(instance, SPAWN.add(2, 0, 0)).join();
         target.set(DataComponents.CUSTOM_NAME, Component.text("グラスボア"));
@@ -105,7 +108,7 @@ public final class CombatDisplayTest {
         Component initial = owner.lastBar();
 
         for (tick = 1; tick <= 120; tick++) {
-            display.tick(owner.player());
+            EventDispatcher.call(new PlayerTickEvent(owner.player()));
             assertEquals("tick " + tick, 1 + (int) tick / 10, owner.bars().size());
             assertEquals(initial, owner.lastBar());
         }
@@ -157,8 +160,12 @@ public final class CombatDisplayTest {
         InstanceContainer other = MinecraftServer.getInstanceManager().createInstanceContainer();
         try {
             tick = 3;
+            display.hit(owner.player(), target, 8.5f, false);
+            owner.player().scheduler().processTick();
+            Entity departingNumber = numbers().getFirst();
             owner.player().setInstance(other, SPAWN).join();
-            display.tick(owner.player());
+            assertTrue(departingNumber.isRemoved());
+            EventDispatcher.call(new PlayerTickEvent(owner.player()));
             assertEquals(4, owner.bars().size());
             assertEquals(replacement, owner.lastBar());
 

@@ -105,6 +105,14 @@ final class CombatDisplay {
         });
     }
 
+    void leaveInstance(Player player) {
+        State state = player.getTag(STATE);
+        if (state == null) return;
+        state.removeNumbers();
+        state.target = null;
+        state.nextHudTick = 0;
+    }
+
     void reset(Player player) {
         reset(player, true);
     }
@@ -113,7 +121,7 @@ final class CombatDisplay {
         State state = player.getTag(STATE);
         if (state == null) return;
         player.removeTag(STATE);
-        for (Entity display : state.numbers) display.remove();
+        state.removeNumbers();
         if (clearHud && player.isOnline()) player.sendActionBar(Component.empty());
     }
 
@@ -214,6 +222,11 @@ final class CombatDisplay {
             this.session = session;
             this.account = account;
             this.instance = instance;
+        }
+
+        private void removeNumbers() {
+            for (Entity display : numbers) display.remove();
+            numbers.clear();
         }
     }
 }
