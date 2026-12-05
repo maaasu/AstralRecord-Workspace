@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
+import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
@@ -75,6 +76,7 @@ public final class Dev2Server {
     }
 
     public void run(MinecraftServer server, String address, int port) throws IOException {
+        TickMetricsPublisher.register();
         server.start(address, port);
         try {
             api.startCharacterRuntime();
