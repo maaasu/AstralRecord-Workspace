@@ -134,6 +134,31 @@ public final class AttackActionsTest {
     }
 
     @Test
+    public void stopsDelayedHitsWhileTheCharacterReloads() {
+        equip(weapon("SWORD", "IRON_SWORD"));
+        var mob = target(EntityType.ZOMBIE, 2.5);
+
+        packet(new ClientAttackPacket(mob.getEntityId()));
+        playerTick(0);
+        session.reloading = true;
+        playerTick(1);
+        mob.scheduler().processTick();
+        assertEquals(TARGET_HP, mob.getHealth(), 0.001);
+
+        session.reloading = false;
+        packet(new ClientAttackPacket(mob.getEntityId()));
+        playerTick(2);
+        mob.scheduler().processTick();
+        assertEquals(TARGET_HP, mob.getHealth(), 0.001);
+
+        tick = 20;
+        packet(new ClientAttackPacket(mob.getEntityId()));
+        playerTick(20);
+        mob.scheduler().processTick();
+        assertEquals(TARGET_HP - BASE_ATTACK, mob.getHealth(), 0.001);
+    }
+
+    @Test
     public void preservesNpcInteractionAndRejectsUnprojectedEquipment() {
         equip(weapon("SWORD", "IRON_SWORD"));
         npc = target(EntityType.VILLAGER, 1d);

@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayDeque;
 import java.util.UUID;
@@ -81,7 +82,7 @@ final class CombatDisplay {
         if (instance == null || player.getInstance() != instance || !canDisplay(player, session, character)) return;
 
         State previousDisplay = player.getTag(STATE);
-        Component name = target.get(DataComponents.CUSTOM_NAME);
+        Component name = target instanceof CombatMob mob ? mob.displayName() : target.get(DataComponents.CUSTOM_NAME);
         if (name == null) name = Component.translatable(target.getEntityType());
         Hit hit = new Hit(name, target.getPosition().add(0, target.getBoundingBox().height() + 0.3, 0),
                 target.getHealth(), target.getAttributeValue(Attribute.MAX_HEALTH), damage, critical);

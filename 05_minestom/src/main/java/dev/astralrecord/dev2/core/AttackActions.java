@@ -122,6 +122,10 @@ final class AttackActions {
         Session session = sessions.get(player);
         if (session == null) return;
         State state = session.attackInput;
+        if (session.reloading) {
+            state.clearInputs();
+            return;
+        }
         CharacterState character = session.character;
         if (!playable(player, session, character)) {
             if (state.account != null || state.action != null || state.swing != null) state.reset(player);
@@ -236,7 +240,7 @@ final class AttackActions {
     }
 
     private static boolean playable(Player player, Session session, CharacterState character) {
-        return character != null && character.gameplay() && !session.joining && !session.transferring
+        return character != null && character.gameplay() && !session.joining && !session.reloading && !session.transferring
                 && player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null
                 && player.getGameMode() != GameMode.SPECTATOR;
     }

@@ -85,8 +85,7 @@ final class QuestActions {
     void recordKill(Player player, UUID defeatId, String mobId, int mobLevel) {
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
-        if (character == null || !character.gameplay() || session.joining
-                || session.transferring || session.reloading) return;
+        if (character == null || !character.gameplay() || session.joining || session.transferring) return;
         var tracking = session.questTracking;
         var account = character.accountId();
         if (tracking != null && account.equals(tracking.account()) && !tracking.page().tracksKill(mobId, mobLevel))
