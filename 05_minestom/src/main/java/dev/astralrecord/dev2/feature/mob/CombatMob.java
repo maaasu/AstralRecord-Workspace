@@ -1,18 +1,28 @@
 package dev.astralrecord.dev2.feature.mob;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.combat.NormalAttack;
+import java.io.IOException;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.EntityCreature;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 
 /** 配置から出現し、自身のtickで追跡と通常攻撃を行う戦闘Mob。 */
 public final class CombatMob extends EntityCreature {
@@ -23,21 +33,115 @@ public final class CombatMob extends EntityCreature {
     private final Pos home;
     private final Predicate<Player> eligible;
     private final Function<Player, CombatDefense> playerDefense;
+    private final boolean challenge;
+    private final Supplier<CombatMob> core;
+    private final double nativeScale;
+    private final double attackScale;
+    private final int retaliationTicks;
+    private final double retaliationRange;
+    private long retaliateUntil;
+    private String category = "ENEMY";
+    private long experience;
+    private JsonObject drops = new JsonObject();
     private long nextPath;
     private long nextAttack;
     private long displayedHealth = -1;
 
     CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
               Function<Player, CombatDefense> playerDefense) {
+        this(definition, home, eligible, playerDefense, false, null, 1, 1, 0, 0);
+    }
+
+    private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
+                      Function<Player, CombatDefense> playerDefense, boolean challenge, Supplier<CombatMob> core,
+                      double healthScale, double attackScale, int retaliationTicks, double retaliationRange) {
         super(definition.type());
         this.definition = definition;
         this.home = home;
         this.eligible = eligible;
         this.playerDefense = playerDefense;
-        getAttribute(Attribute.MAX_HEALTH).setBaseValue(Math.min(definition.health(), Attribute.MAX_HEALTH.maxValue()));
+        this.challenge = challenge;
+        this.core = core;
+        this.attackScale = attackScale;
+        this.retaliationTicks = retaliationTicks;
+        this.retaliationRange = retaliationRange;
+        double hp = definition.health() * healthScale;
+        if (!Double.isFinite(hp) || hp <= 0 || !Double.isFinite(attackScale) || attackScale < 0)
+            throw new IllegalArgumentException("挑戦Mobの補正値が不正です");
+        double visible = Math.min(hp, Attribute.MAX_HEALTH.maxValue());
+        nativeScale = challenge ? hp / visible : 1;
+        getAttribute(Attribute.MAX_HEALTH).setBaseValue(visible);
         getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
         setCustomNameVisible(true);
         heal();
+    }
+
+    public static CombatMob challenge(JsonObject master, int level, Pos home, Predicate<Player> eligible,
+                                      Function<Player, CombatDefense> defense, Supplier<CombatMob> core,
+                                      double healthScale, double attackScale, int retaliationSeconds,
+                                      double retaliationRange) {
+        MobMaster.ChallengeDefinition parsed;
+        try {
+            parsed = MobMaster.challenge(master, level);
+        } catch (IOException invalid) {
+            throw new IllegalArgumentException("挑戦Mobの定義が不正です", invalid);
+        }
+        var mob = new CombatMob(parsed.mob(), home, eligible, defense, true, core, healthScale, attackScale,
+                (int) Math.min(Integer.MAX_VALUE, retaliationSeconds * 20L), retaliationRange);
+        JsonObject source = parsed.source();
+        if (source.get("category") instanceof JsonPrimitive category)
+            mob.category = category.getAsString();
+        if (source.get("drops") instanceof JsonObject drops) {
+            mob.drops = drops.deepCopy();
+            if (drops.get("exp") instanceof JsonPrimitive exp) mob.experience = Math.max(0, exp.getAsLong());
+        }
+        if (source.get("variant") instanceof JsonObject variant && variant.get("scale") instanceof JsonPrimitive scale) {
+            double multiplier = scale.getAsDouble();
+            if (Double.isFinite(multiplier) && multiplier > 0)
+                mob.getAttribute(Attribute.SCALE).setBaseValue(Math.clamp(multiplier, Attribute.SCALE.minValue(), Attribute.SCALE.maxValue()));
+        }
+        if (source.get("equipment") instanceof JsonObject equipment) {
+            Material main = material(equipment, "mainHand");
+            Material off = material(equipment, "offHand");
+            if (main != null) mob.setItemInMainHand(ItemStack.of(main));
+            if (off != null) mob.setItemInOffHand(ItemStack.of(off));
+        }
+        return mob;
+    }
+
+    public static CombatMob defenseCore(Pos point, Component name, double health, double defense) {
+        var stats = new CombatDefense(0, defense, 0, 0, 0);
+        var definition = new MobMaster.Definition("defense_objective", 1, EntityType.ARMOR_STAND, name, health, stats,
+                new MobMaster.Behavior(0, 0, 0, true, 0),
+                new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, 0, 0));
+        var core = new CombatMob(definition, point, player -> false, ignored -> CombatDefense.NONE,
+                true, null, 1, 1, 0, 0);
+        core.setNoGravity(true);
+        core.getAttribute(Attribute.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        return core;
+    }
+
+    private static Material material(JsonObject equipment, String slot) {
+        if (!(equipment.get(slot) instanceof JsonPrimitive value)) return null;
+        return Material.fromKey(value.getAsString().toLowerCase(Locale.ROOT));
+    }
+
+    public boolean inChallenge() { return challenge; }
+    public String mobCategory() { return category; }
+    public long experience() { return experience; }
+    public JsonObject drops() { return drops.deepCopy(); }
+    public boolean canBeAttackedBy(Player player) { return !challenge || eligible.test(player); }
+    public float currentHealth() { return (float) (getHealth() * nativeScale); }
+    public double maximumHealth() { return getAttributeValue(Attribute.MAX_HEALTH) * nativeScale; }
+    public double healthRatio() { return Math.clamp(getHealth() / getAttributeValue(Attribute.MAX_HEALTH), 0, 1); }
+
+    @Override
+    public boolean damage(Damage damage) {
+        if (challenge) {
+            if (damage.getAttacker() instanceof Player player && !canBeAttackedBy(player)) return false;
+            damage.setAmount((float) (damage.getAmount() / nativeScale));
+        }
+        return super.damage(damage);
     }
 
     public String mobId() { return definition.id(); }
@@ -46,7 +150,12 @@ public final class CombatMob extends EntityCreature {
     public CombatDefense defense() { return definition.defense(); }
 
     public void retaliateAgainst(Player player) {
-        if (!inCombat() && canTarget(player, definition.behavior().deaggro())) setTarget(player);
+        if (core != null) {
+            if (retaliationTicks > 0 && canTarget(player, retaliationRange)) {
+                setTarget(player);
+                retaliateUntil = getAliveTicks() + retaliationTicks;
+            }
+        } else if (!inCombat() && canTarget(player, definition.behavior().deaggro())) setTarget(player);
     }
 
     boolean inCombat() {
@@ -56,11 +165,11 @@ public final class CombatMob extends EntityCreature {
     @Override
     public void setHealth(float health) {
         super.setHealth(health);
-        if (definition == null) return;
-        long current = (long) Math.ceil(getHealth());
+        if (definition == null || nativeScale == 0) return;
+        long current = (long) Math.ceil(currentHealth());
         if (current == displayedHealth) return;
         displayedHealth = current;
-        long maximum = (long) Math.ceil(getAttributeValue(Attribute.MAX_HEALTH));
+        long maximum = (long) Math.ceil(maximumHealth());
         setCustomName(displayName().append(Component.text("  HP " + current + "/" + maximum, NamedTextColor.RED)));
     }
 
@@ -70,8 +179,15 @@ public final class CombatMob extends EntityCreature {
         if (isDead() || getInstance() == null) return;
         var behavior = definition.behavior();
         long tick = getAliveTicks();
-        Player target = getTarget() instanceof Player player && canTarget(player, behavior.deaggro()) ? player : null;
-        if (target == null && !behavior.retaliateOnly() && behavior.aggro() > 0d
+        LivingEntity target;
+        if (core == null) {
+            target = getTarget() instanceof Player player && canTarget(player, behavior.deaggro()) ? player : null;
+        } else {
+            target = getTarget() instanceof Player player && tick < retaliateUntil && canTarget(player, retaliationRange)
+                    ? player : core.get();
+            if (!canReachTarget(target)) target = null;
+        }
+        if (core == null && target == null && !behavior.retaliateOnly() && behavior.aggro() > 0d
                 && tick % SEARCH_INTERVAL == Math.floorMod(getEntityId(), SEARCH_INTERVAL)) {
             target = getInstance().getPlayers().stream().filter(player -> canTarget(player, behavior.aggro()))
                     .min(Comparator.comparingDouble(player -> getPosition().distanceSquared(player.getPosition())))
@@ -91,7 +207,7 @@ public final class CombatMob extends EntityCreature {
                 nextAttack = tick + attack.interval();
                 lookAt(target);
                 swingMainHand();
-                Player victim = target;
+                LivingEntity victim = target;
                 victim.scheduler().scheduleNextTick(() -> attack(victim, attack));
             }
         } else if (tick >= nextPath) {
@@ -105,16 +221,26 @@ public final class CombatMob extends EntityCreature {
                 12, null);
     }
 
-    private void attack(Player target, MobMaster.Offense attack) {
-        if (isDead() || isRemoved() || !canTarget(target, attack.range()) || !hasLineOfSight(target)) return;
-        CombatDefense defense = playerDefense.apply(target);
+    private void attack(LivingEntity target, MobMaster.Offense attack) {
+        if (isDead() || isRemoved() || !canReachTarget(target) || !hasLineOfSight(target)
+                || getPosition().distanceSquared(target.getPosition()) > squared(attack.range())) return;
+        CombatDefense defense = target instanceof Player player ? playerDefense.apply(player)
+                : target instanceof CombatMob mob ? mob.defense() : CombatDefense.NONE;
         var random = ThreadLocalRandom.current();
         if (random.nextDouble(100) >= defense.hitChance(attack.accuracy())) return;
-        double damage = attack.power() * defense.damageMultiplier(attack.power(), attack.kind(), 0d, 0d);
+        double power = attack.power() * attackScale;
+        double damage = power * defense.damageMultiplier(power, attack.kind(), 0d, 0d);
         if (random.nextDouble(100) < attack.criticalRate()) damage *= attack.criticalMultiplier();
         if (damage > 0d && Double.isFinite(damage)) {
             target.damage(Damage.fromEntity(this, (float) Math.min(damage, Float.MAX_VALUE)));
         }
+    }
+
+    private boolean canReachTarget(LivingEntity entity) {
+        if (entity == null || entity.isDead() || entity.isRemoved() || entity.getInstance() != getInstance()) return false;
+        return entity instanceof Player player
+                ? canTarget(player, core == null ? definition.behavior().deaggro() : retaliationRange)
+                : core != null && entity == core.get();
     }
 
     private boolean canTarget(Player player, double range) {

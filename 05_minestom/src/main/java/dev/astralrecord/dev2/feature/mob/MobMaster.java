@@ -173,6 +173,28 @@ final class MobMaster {
                 Math.max(1, (int) number(limits, "spawnPerPlayer", 1)));
     }
 
+    record ChallengeDefinition(Definition mob, JsonObject source) {}
+
+    static ChallengeDefinition challenge(JsonObject root, int level) throws IOException {
+        String id = text(root, "id", "");
+        var definitions = levels(id, root);
+        var definition = definitions.getOrDefault(level, definitions.values().iterator().next());
+        JsonObject source = root;
+        for (JsonElement row : array(root, "levels")) {
+            if (row instanceof JsonObject profile && number(profile, "level", 0) == definition.level()) {
+                source = merge(root, profile);
+                break;
+            }
+        }
+        if (definition.offense().interval() <= 0 && definition.offense().power() > 0) {
+            var offense = definition.offense();
+            definition = new Definition(id, definition.level(), definition.type(), definition.name(), definition.health(),
+                    definition.defense(), definition.behavior(), new Offense(offense.kind(), offense.power(),
+                            offense.accuracy(), offense.criticalRate(), offense.criticalMultiplier(), offense.range(), 24));
+        }
+        return new ChallengeDefinition(definition, source);
+    }
+
     private static Map<Integer, Definition> levels(String id, JsonObject root) throws IOException {
         if (!id.equals(text(root, "id", "")) || "NPC".equals(text(root, "category", ""))) {
             throw new IOException("戦闘MobのIDまたは種別が一致しません　" + id);

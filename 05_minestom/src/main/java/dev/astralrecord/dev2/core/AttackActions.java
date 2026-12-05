@@ -177,7 +177,8 @@ final class AttackActions {
         };
         Predicate<LivingEntity> targetAllowed = target -> target.getInstance() == selection.instance()
                 && target.isActive() && !target.isRemoved() && !target.isDead() && !target.isInvulnerable()
-                && !(target instanceof Player) && !npc.test(target);
+                && !(target instanceof Player) && !npc.test(target)
+                && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player));
         player.swingMainHand();
         attacks.cast(player, weapon.attack(), eye, current, targetAllowed, (target, ratio) -> {
             // 命中時の体力は対象のtickで変更し、死亡・退出・ワールド移動を再確認する。
@@ -188,9 +189,9 @@ final class AttackActions {
                 var roll = weapon.rollDamage(ratio, strike.damageMultiplier(), defense, ThreadLocalRandom.current()::nextDouble);
                 if (roll.damage() <= 0d) return;
 
-                float before = target.getHealth();
+                float before = mob == null ? target.getHealth() : mob.currentHealth();
                 if (!target.damage(Damage.fromPlayer(player, (float) Math.min(roll.damage(), Float.MAX_VALUE)))) return;
-                float applied = before - Math.max(0f, target.getHealth());
+                float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth());
                 if (applied <= 0f) return;
                 boolean defeated = target.isDead();
                 if (mob != null && !defeated) mob.retaliateAgainst(player);

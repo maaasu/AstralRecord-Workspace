@@ -841,6 +841,17 @@ public final class InventoryStore {
         return new PreparedSettlement(baseline, working, operation);
     }
 
+    View saveAdventureReward(View baseline, View working, UUID lease, UUID operation, JsonObject adventure,
+                              JsonObject progress, boolean retry) throws IOException {
+        var inventories = InventoryStoreSnapshot.payload(baseline, working);
+        var ack = retry ? api.findInventorySnapshot(baseline.account, operation) : null;
+        if (ack == null)
+            ack = api.saveAdventureSnapshot(baseline.player, baseline.account, operation, lease,
+                    inventories, adventure, progress);
+        AstralApi.confirmAdventureSnapshot(ack, adventure, progress);
+        return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
+    }
+
     View save(View baseline, View working, UUID lease, UUID operation, boolean retry) throws IOException {
         var payload = InventoryStoreSnapshot.payload(baseline, working);
         if (payload.isEmpty()) return baseline;

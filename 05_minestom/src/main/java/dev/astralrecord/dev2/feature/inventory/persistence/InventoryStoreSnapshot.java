@@ -45,6 +45,13 @@ final class InventoryStoreSnapshot {
             if (old != null && equipmentContent(old).equals(updated)) continue;
             updated.addProperty("equipmentInstanceId", id.toString());
             if (old == null) {
+                var itemId = text(current, "itemId");
+                if (!working.account.equals(uuid(current, "accountId"))
+                        || !id.equals(uuid(current, "equipmentInstanceId"))
+                        || itemId == null || text(current, "updatedAt") != null
+                        || after.values().stream().noneMatch(row -> id.equals(row.instanceId())
+                                && "EQUIPMENT".equals(row.instanceType()) && itemId.equalsIgnoreCase(row.itemId())))
+                    throw new IOException("新規装備個体と所持行が一致しません");
                 updated.addProperty("isNew", true);
                 updated.addProperty("itemId", text(current, "itemId"));
                 updated.add("statRolls", equipmentRows(current, "statRolls",

@@ -83,10 +83,12 @@ final class CombatDisplay {
         if (instance == null || player.getInstance() != instance || !canDisplay(player, session, character)) return;
 
         State previousDisplay = player.getTag(STATE);
-        Component name = target instanceof CombatMob mob ? mob.displayName() : target.get(DataComponents.CUSTOM_NAME);
+        CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
+        Component name = mob == null ? target.get(DataComponents.CUSTOM_NAME) : mob.displayName();
         if (name == null) name = Component.translatable(target.getEntityType());
         Hit hit = new Hit(name, target.getPosition().add(0, target.getBoundingBox().height() + 0.3, 0),
-                target.getHealth(), target.getAttributeValue(Attribute.MAX_HEALTH), damage, critical);
+                mob == null ? target.getHealth() : mob.currentHealth(),
+                mob == null ? target.getAttributeValue(Attribute.MAX_HEALTH) : mob.maximumHealth(), damage, critical);
         player.scheduler().scheduleNextTick(() -> {
             CharacterState current = session.character;
             if (!sessions.isCurrent(player, session) || player.getInstance() != instance

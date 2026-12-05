@@ -65,6 +65,20 @@ Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 �
 
 ガイド・スキル・装備を一括適用する開発用の `/account progression` は移行の残件です。
 
+## 挑戦の受付と報酬
+
+| 操作 | 内容 |
+| --- | --- |
+| 受付ゲートでスニーク、または `/dungeon start <ID>` | ボス・ダンジョンの挑戦受付。ダンジョンでは討伐で次の区画を開放する |
+| `/boss horologium`、`/boss cancel`、`/dungeon leave` | 拠点・ハブからホロロギウムを受け付ける。挑戦の中止・退出にも使用 |
+| `/drop` | 踏破後、会場で未受取報酬を開き直す。バッグの空きに応じて単体受取や一括受取ができる |
+| `/defense join`、`/defense leave`、`/defense status` | 防衛戦の参加・離脱・進行確認。開催と段階報酬のメール配送には既存の運営 Web と API を使う |
+| `/bosstp`、`/dungeontp`、`/instancetp` | 管理者用の受付転送。進行中の挑戦には `/boss instances` の一覧から観戦で移動できる |
+
+パーティーで入る場合は、同じ受付でメンバー全員が参加を確認します。受付は既存の共有マスターから取得します。Dev2 に受付の固定地形を用意する場合は `worlds/<ワールドID>/dimensions/minecraft/overworld/region` と同じワールドの `level.dat` を配置します。ボスや防衛の会場テンプレートは `worlds/boss_field/<会場ID>` に配置します。会場テンプレートの `region` は Paper の階層と Dev2 の階層の両方に対応し、挑戦ごとに専用のコピーを使います。
+
+防衛戦は `config/defense-runtime.json` に運営 Web の `server_id` と API の `runtime_key` を設定すると有効になります。開催前にコア、入口、出現地点、報酬段階と防衛対象 Mob を設定します。
+
 ## 運転
 
 `C:\server\AstralRecord-Dev\99_Dev` で PowerShell 7 を使用します。起動中は別の PowerShell から同じ Windows ログオンセッション内で停止または NPC 状態照会ができます。

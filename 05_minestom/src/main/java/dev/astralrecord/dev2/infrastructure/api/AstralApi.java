@@ -359,10 +359,40 @@ public final class AstralApi {
         URI uri = URI.create(relativePath);
         if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null ||
                 !uri.getRawPath().matches("master-data/(health|runtime-filebase)|(?:Class|Item|Skill)/details|"
-                        + "Mob(?:/[a-zA-Z0-9_-]+)?|enchant/[a-zA-Z0-9_-]+")) {
+                        + "Mob(?:/[a-zA-Z0-9_-]+)?|Loot/(?:pool|table)|enchant/[a-zA-Z0-9_-]+")) {
             throw new IOException("不明なマスターデータ要求です");
         }
         return get(api, relativePath, false);
+    }
+
+    public JsonObject defenseRequest(String method, String relativePath, String runtimeKey, JsonObject body) throws IOException {
+        if (relativePath == null || runtimeKey == null || runtimeKey.isBlank()) {
+            throw new IOException("防衛戦ランタイムの要求が不正です");
+        }
+        String root = "defense/runtime/[a-zA-Z0-9_-]+";
+        String uuid = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}";
+        boolean poll = "GET".equals(method) && body == null
+                && relativePath.matches(root + "\\?instanceId=" + uuid);
+        boolean report = "POST".equals(method) && body != null
+                && relativePath.matches(root + "/(?:registration|runs/" + uuid + "/(?:report|rewards))");
+        if (!poll && !report) {
+            throw new IOException("防衛戦ランタイムの要求が不正です");
+        }
+        HttpRequest.Builder request = HttpRequest.newBuilder(api.resolve(relativePath)).timeout(Duration.ofSeconds(20))
+                .header("X-Api-Key", apiKey).header("X-Defense-Runtime-Key", runtimeKey);
+        if (poll) {
+            request.GET();
+        } else {
+            request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+        }
+        JsonElement result = send(request.build(), false);
+        if (result instanceof JsonObject response) return response;
+        if (relativePath.endsWith("/rewards") && result.isJsonArray()) {
+            JsonObject response = new JsonObject();
+            response.add("rewards", result);
+            return response;
+        }
+        throw new IOException("防衛戦ランタイムの応答形式が不正です");
     }
 
     public CharacterLoad loadCharacter(UUID playerId, MasterData.Snapshot masters) throws IOException {
@@ -433,6 +463,31 @@ public final class AstralApi {
         sections.add("questState", section.deepCopy());
         if (progress != null) sections.add("accountProgress", progress.deepCopy());
         return submitSnapshot(playerId, accountId, lease, snapshotId, sections);
+    }
+
+    public JsonObject saveAdventureSnapshot(UUID player, UUID account, UUID operation, UUID lease,
+                                            JsonObject inventories, JsonObject adventure, JsonObject progress)
+            throws IOException {
+        if (!Set.of("inventories", "equipment").containsAll(inventories.keySet())
+                || !account.toString().equalsIgnoreCase(adventure.get("accountId").getAsString()))
+            throw new IOException("冒険記録の保存対象が一致しません");
+        var sections = inventories.deepCopy();
+        sections.add("adventureRecords", adventure.deepCopy());
+        if (progress != null) sections.add("accountProgress", progress.deepCopy());
+        return submitSnapshot(player, account, lease, operation, sections);
+    }
+
+    public static void confirmAdventureSnapshot(JsonObject ack, JsonObject adventure, JsonObject progress)
+            throws IOException {
+        try {
+            var row = ack.getAsJsonObject("adventureRecords");
+            if (row == null || !adventure.get("clientRevision").equals(row.get("clientRevision")))
+                throw new IOException("冒険記録の保存結果が一致しません");
+        } catch (RuntimeException invalid) {
+            throw new IOException("冒険記録の保存結果の形式が不正です", invalid);
+        }
+        if (progress != null)
+            confirmSection(ack, "accountProgress", progress, "expectedProgressVersion", "progressVersion");
     }
 
     public static void confirmQuestSnapshot(JsonObject ack, JsonObject quest, JsonObject progress) throws IOException {

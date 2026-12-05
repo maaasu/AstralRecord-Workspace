@@ -21,9 +21,11 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 
@@ -43,6 +45,7 @@ public final class Dev2Server {
     private final LobbyTransfers transfers;
     private final MarketCommands market;
     private final OperationalCommands operations;
+    private final ChallengeActions challenges;
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
@@ -112,7 +115,7 @@ public final class Dev2Server {
                     GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
                 }, api.messages(),
                 (player, target, applied, critical, defeated) -> {
-                    if (defeated && target instanceof CombatMob mob) {
+                    if (defeated && target instanceof CombatMob mob && !mob.inChallenge()) {
                         quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
                         guide.defeated(player, mob.mobId(), mob.mobLevel());
                     }
@@ -122,6 +125,8 @@ public final class Dev2Server {
         GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers);
         var effects = DiagnosticEffectCommands.register(sessions, api);
         GameEvents.connections(sessions, profiles, transfers, packs, effects, userAccess);
+        challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
+                party, userAccess, channel.boosts, guide);
         inventories.scheduleSaves();
         transfers.retryDepartures();
         economy.scheduleRecovery();
@@ -168,6 +173,7 @@ public final class Dev2Server {
             System.err.println("共有APIでDev2の保存セッションを開始できませんでした。キャラクター情報は閲覧できます。");
         }
         market.startWebPurchasePolling();
+        challenges.start();
         masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);
         System.out.printf(
                 "Dev2 起動完了　Minestom %s / protocol %d / port %d%n",
@@ -218,7 +224,7 @@ public final class Dev2Server {
             String commandText = line.strip();
             if (commandText.startsWith("/")) commandText = commandText.substring(1);
             String commandName = commandText.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-            if (commandName.equals("item") || commandName.equals("enhance")) {
+            if (commandName.equals("item") || commandName.equals("enhance") || commandName.equals("boss")) {
                 String command = commandText;
                 MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                     var manager = MinecraftServer.getCommandManager();
@@ -233,6 +239,16 @@ public final class Dev2Server {
             }
             switch (line.strip().toLowerCase(Locale.ROOT)) {
                 case "stop", "/stop" -> {
+                    try {
+                        challenges.shutdown().get(30, TimeUnit.SECONDS);
+                        challenges.finishJournalWrites();
+                    } catch (TimeoutException | ExecutionException unfinished) {
+                        System.err.println("挑戦会場を回収中のため停止を保留しました。");
+                        continue;
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("挑戦会場の回収待機が中断しました", interrupted);
+                    }
                     if (!transfers.prepareShutdown()) {
                         System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。");
                         continue;
@@ -258,7 +274,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、item、enhance、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、boss instances、stop");
                 }
             }
         }

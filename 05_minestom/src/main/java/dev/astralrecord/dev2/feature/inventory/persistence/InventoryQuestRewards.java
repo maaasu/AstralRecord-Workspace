@@ -25,20 +25,34 @@ public final class InventoryQuestRewards {
 
     public static View plan(View baseline, QuestCatalog.Quest quest, QuestRewardProgress progress, UUID operation)
             throws IOException {
-        var result = baseline;
-        long gold = quest.gold();
-        long denomination = 1_000_000;
-        for (int index = GOLD_IDS.size() - 1; index >= 0 && gold > 0; index--, denomination /= 10) {
-            long units = gold / denomination;
-            if (units > 0) result = add(result, GOLD_IDS.get(index), units, operation);
-            gold %= denomination;
-        }
+        var result = planGold(baseline, quest.gold(), operation);
         if (progress != null && progress.expPoints() > 0)
             result = add(result, EXP_POINT_ITEM, progress.expPoints(), operation);
         for (var item : quest.rewards())
             result = add(result, item.id(), item.amount(), operation);
         if (progress != null && progress.rebirthCompleted())
             result = add(result, REBIRTH_ORB, 1, operation);
+        return result;
+    }
+
+    /** 討伐経験値から発生した転生報酬も同じ所持欄に配置する。 */
+    public static View planProgress(View baseline, QuestRewardProgress progress, UUID operation) throws IOException {
+        var result = baseline;
+        if (progress != null && progress.expPoints() > 0)
+            result = add(result, EXP_POINT_ITEM, progress.expPoints(), operation);
+        if (progress != null && progress.rebirthCompleted())
+            result = add(result, REBIRTH_ORB, 1, operation);
+        return result;
+    }
+
+    public static View planGold(View baseline, long gold, UUID operation) throws IOException {
+        var result = baseline;
+        long denomination = 1_000_000;
+        for (int index = GOLD_IDS.size() - 1; index >= 0 && gold > 0; index--, denomination /= 10) {
+            long units = gold / denomination;
+            if (units > 0) result = add(result, GOLD_IDS.get(index), units, operation);
+            gold %= denomination;
+        }
         return result;
     }
 

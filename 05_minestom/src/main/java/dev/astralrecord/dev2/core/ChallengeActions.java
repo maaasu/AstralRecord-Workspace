@@ -1,0 +1,682 @@
+package dev.astralrecord.dev2.core;
+
+import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.core.ChallengeAdmission.PartySnapshot;
+import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
+import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
+import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.party.PartyFeature;
+import dev.astralrecord.dev2.feature.user.UserAccess;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
+import dev.astralrecord.dev2.feature.challenge.ChallengeRuns;
+import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Outcome;
+import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
+import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.State;
+import dev.astralrecord.dev2.feature.challenge.ChallengeType;
+import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
+import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.text.MessageFormat;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.CommandSender;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.entity.EntityDamageEvent;
+import net.minestom.server.event.entity.EntityDeathEvent;
+import net.minestom.server.event.player.PlayerBlockInteractEvent;
+import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerPacketEvent;
+import net.minestom.server.event.player.PlayerSpawnEvent;
+import net.minestom.server.event.player.PlayerTickEvent;
+import net.minestom.server.event.player.PlayerUseItemEvent;
+import net.minestom.server.entity.PlayerHand;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.network.packet.client.play.ClientInputPacket;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
+
+/** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
+final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
+        DefenseChallenges.Hooks, ChallengeAdmission.Hooks {
+    private static final String HOROLOGIUM = "horologium_clockwork_sovereign";
+    private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
+
+    private final AstralApi api;
+    private final MasterData masters;
+    private final Worlds worlds;
+    private final PlayerSessions sessions;
+    private final ChallengeRuns runs;
+    private final ChallengeRewards rewards;
+    private final ChallengeProgress progress;
+    private final DungeonCartograph cartograph;
+    private final QuestActions quests;
+    private final GuideActions guide;
+    private final PartyFeature parties;
+    private final UserAccess userAccess;
+    private final ChannelBoosts boosts;
+    private final ChallengeAdmission admission;
+    private final DefenseChallenges defense;
+    private final Map<UUID, ChallengeCatalog> runMasters = new ConcurrentHashMap<>();
+    private final Map<Player, UUID> enrolledAccounts = new ConcurrentHashMap<>();
+    private final Map<UUID, UUID> runParties = new ConcurrentHashMap<>();
+    private final Map<Player, UUID> readyAccounts = new ConcurrentHashMap<>();
+    private final Set<Player> shifting = ConcurrentHashMap.newKeySet();
+    private final Set<Player> traveling = ConcurrentHashMap.newKeySet();
+    private final ScheduledExecutorService masterReads = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofVirtual().name("dev2-challenge-masters").factory());
+    private final Task permissionRefresh;
+    private final Task admissionTimer;
+    private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
+    private String appliedRevision;
+
+    ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
+                     InventoryActions inventory, QuestActions quests, PartyFeature parties,
+                     UserAccess userAccess, ChannelBoosts boosts, GuideActions guide) {
+        this.api = api;
+        this.masters = masters;
+        this.worlds = worlds;
+        this.sessions = sessions;
+        runs = new ChallengeRuns(root.resolve("worlds"), worlds, this);
+        this.quests = quests;
+        this.parties = parties;
+        this.userAccess = userAccess;
+        this.boosts = boosts;
+        this.guide = guide;
+        admission = new ChallengeAdmission(this);
+        rewards = new ChallengeRewards(sessions, inventory, api);
+        progress = new ChallengeProgress(root, sessions, inventory);
+        cartograph = new DungeonCartograph(inventory, sessions, masters, runs);
+        defense = new DefenseChallenges(root, api, runs, () -> catalog, this);
+        ChallengeCommands.register(this);
+        registerEvents();
+        permissionRefresh = MinecraftServer.getSchedulerManager().buildTask(
+                () -> sessions.forEach((player, session) -> refreshPermission(player)))
+                .delay(TaskSchedule.seconds(30)).repeat(TaskSchedule.seconds(30)).schedule();
+        admissionTimer = MinecraftServer.getSchedulerManager().buildTask(admission::tick)
+                .delay(TaskSchedule.seconds(1)).repeat(TaskSchedule.seconds(1)).schedule();
+    }
+
+    void start() {
+        masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
+    }
+
+    private void refreshCatalog() {
+        String revision = masters.snapshot().revision();
+        if (!revision.equals(appliedRevision)) {
+            try {
+                var next = ChallengeCatalog.load(api, revision);
+                // 公開時点で利用できる受付地形だけを読み込む。
+                for (var definition : allEntries(next)) {
+                    var entrance = definition.entrance();
+                    try {
+                        worlds.prepareChallengeEntrance(entrance.world(), entrance.position());
+                    } catch (Exception unavailable) {
+                        LOG.log(System.Logger.Level.WARNING, "挑戦受付の地形を読み込めません　" + entrance.world());
+                    }
+                }
+                catalog = next;
+                appliedRevision = revision;
+            } catch (Exception unavailable) {
+                LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
+            }
+        }
+    }
+
+    private void registerEvents() {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerSpawnEvent.class, event -> {
+            if (event.isFirstSpawn()) refreshPermission(event.getPlayer());
+        });
+        events.addListener(PlayerDisconnectEvent.class, event -> {
+            var player = event.getPlayer();
+            admission.disconnected(player);
+            defense.disconnected(player);
+            runs.disconnected(player);
+            enrolledAccounts.remove(player);
+            readyAccounts.remove(player);
+            shifting.remove(player);
+            traveling.remove(player);
+        });
+        events.addListener(PlayerTickEvent.class, event -> {
+            var player = event.getPlayer();
+            var enrolled = enrolledAccounts.get(player);
+            var session = sessions.get(player);
+            if (enrolled != null && session != null && !session.reloading && !session.transferring
+                    && (session.character == null || !enrolled.equals(session.character.accountId()))) {
+                runs.leave(player);
+                enrolledAccounts.remove(player, enrolled);
+            }
+            UUID account = account(player);
+            if (account == null) readyAccounts.remove(player);
+            else if (!account.equals(readyAccounts.put(player, account))) {
+                runs.reconnect(player);
+                progress.resume(player);
+            }
+        });
+        events.addListener(PlayerPacketEvent.class, event -> {
+            if (!(event.getPacket() instanceof ClientInputPacket input)) return;
+            var player = event.getPlayer();
+            if (!input.shift()) shifting.remove(player);
+            else if (shifting.add(player)) {
+                var run = runs.find(player).orElse(null);
+                if (run != null && run.definition().type() == ChallengeType.DUNGEON
+                        && run.instance() == player.getInstance() && run.returnPosition() != null
+                        && run.returnPosition().distanceSquared(player.getPosition()) <= 4) {
+                    runs.returnGate(player);
+                    return;
+                }
+                allEntries(catalog).stream().filter(definition -> inEntrance(player, definition))
+                        .min(Comparator.comparingDouble(d -> d.entrance().position().distanceSquared(player.getPosition())))
+                        .ifPresent(definition -> {
+                            if (definition.type() == ChallengeType.DUNGEON) startDungeon(player, definition.id());
+                            else offer(player, definition, false);
+                        });
+            }
+        });
+        events.addListener(PlayerMoveEvent.class, event -> {
+            if (event.isCancelled()) return;
+            runs.moved(event.getPlayer(), event.getNewPosition());
+            defense.moved(event.getPlayer(), event.getNewPosition());
+        });
+        events.addListener(PlayerUseItemEvent.class, event -> {
+            if (!event.isCancelled() && event.getHand() == PlayerHand.MAIN && cartograph.rightClick(event.getPlayer())) event.setCancelled(true);
+        });
+        events.addListener(PlayerBlockInteractEvent.class, event -> {
+            var player = event.getPlayer();
+            if (event.getHand() != PlayerHand.MAIN) return;
+            var run = runs.find(player).orElse(null);
+            if (run == null || run.definition().type() != ChallengeType.DUNGEON || player.getInstance() != run.instance())
+                return;
+            if (run.state() == State.RESULT && event.getBlock().compare(Block.CHEST)
+                    && event.getBlockPosition().sameBlock(run.rewardPosition()) && rewards.open(player, run)) {
+                event.setCancelled(true);
+            } else if (run.returnPosition() != null && event.getBlockPosition().sameBlock(run.returnPosition())) {
+                event.setCancelled(true);
+                runs.returnGate(player);
+            } else if (cartograph.rightClick(player)) {
+                event.setCancelled(true);
+            }
+        });
+        events.addListener(EntityDamageEvent.class, event -> {
+            if (event.isCancelled() || !(event.getEntity() instanceof Player player)) return;
+            Run run = runs.find(player).filter(value -> player.getInstance() == value.instance()).orElse(null);
+            if (run == null) return;
+            boolean defenseRun = run.definition().type() == ChallengeType.DEFENSE;
+            if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)) {
+                event.setCancelled(true);
+            } else if (event.getDamage().getAmount() >= player.getHealth()) {
+                if (defenseRun ? defense.death(player) : runs.death(player)) event.setCancelled(true);
+            }
+        });
+        events.addListener(EntityDeathEvent.class, event -> {
+            if (!(event.getEntity() instanceof CombatMob mob) || !mob.inChallenge()) return;
+            var damage = mob.getLastDamageSource();
+            Player killer = damage != null && damage.getAttacker() instanceof Player player ? player : null;
+            Instance instance = mob.getInstance();
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                Run run = runs.active().stream().filter(candidate -> candidate.instance() == instance)
+                        .findFirst().orElse(null);
+                if (run == null || instance == null) return;
+                var recipients = run.members().stream().filter(this::isCurrent)
+                        .filter(player -> player.getInstance() == instance).toList();
+                var snapshot = runMasters.getOrDefault(run.id(), catalog);
+                if (runs.defeated(instance, mob, killer)) {
+                    for (Player recipient : recipients) {
+                        try {
+                            settleDefeat(run, snapshot, mob, recipient);
+                        } catch (RuntimeException invalid) {
+                            LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), invalid);
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient) {
+        quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
+        guide.defeated(recipient, mob.mobId(), mob.mobLevel());
+        var rates = boosts.rates();
+        var character = sessions.get(recipient).character;
+        int gap = Math.abs(character.level() - mob.mobLevel());
+        long exp = mob.experience() == 0 ? 0 : Math.max(1, Math.round(mob.experience() * Math.max(.1, 1 - gap * .05) * rates.exp()));
+        JsonObject drops = mob.drops();
+        var random = ThreadLocalRandom.current();
+        long gold = 0;
+        if (drops.get("money") instanceof JsonObject range) {
+            int low = Math.max(0, range.get("min").getAsInt());
+            int high = Math.max(0, range.get("max").getAsInt());
+            gold = random.nextLong(Math.min(low, high), (long) Math.max(low, high) + 1);
+        }
+        var items = run.definition().type() == ChallengeType.DUNGEON
+                ? snapshot.roll(drops, 0, rates.drop() * 100, random) : List.<ChallengeLoot.Reward>of();
+        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
+    }
+
+    private void refreshPermission(Player player) {
+        var session = sessions.get(player);
+        if (session == null || !sessions.isCurrent(player, session)) return;
+        sessions.submit(session, () -> {
+            boolean previous = userAccess.maySuggest(player.getUuid(), false);
+            try {
+                userAccess.isAdministrator(player.getUuid());
+            } catch (IOException ignored) {
+                // 共有の入場管理がキャッシュを無効にする。
+            }
+            if (previous != userAccess.maySuggest(player.getUuid(), false)) {
+                sessions.onTick(player, session, player::refreshCommands);
+            }
+        });
+    }
+
+    @Override public boolean isAdmin(Player player) {
+        return player.isOnline() && userAccess.maySuggest(player.getUuid(), false);
+    }
+
+    @Override public UUID account(Player player) {
+        var session = sessions.get(player);
+        if (session == null || session.joining || session.reloading || session.transferring
+                || !sessions.isCurrent(player, session) || !player.isOnline()) return null;
+        var character = session.character;
+        return character == null || !character.gameplay() ? null : character.accountId();
+    }
+
+    @Override public UUID accountId(Player player) { return account(player); }
+
+    @Override public CombatDefense defense(Player player) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        return character == null ? CombatDefense.NONE : character.combat().defense(player.getHeldSlot());
+    }
+
+    @Override public boolean isCurrent(Player player) {
+        var account = account(player);
+        var enrolled = enrolledAccounts.get(player);
+        return account != null && (enrolled == null || account.equals(enrolled));
+    }
+
+    @Override public String message(CommandSender sender, String key, Object... args) {
+        var session = sender instanceof Player player ? sessions.get(player) : null;
+        String template = api.messages().text(session == null ? "ja" : session.language, key);
+        return args.length == 0 ? template : MessageFormat.format(template, args);
+    }
+
+    @Override public void message(Player player, String key, Object... args) {
+        if (player.isOnline()) player.sendMessage(Component.text(message((CommandSender) player, key, args)));
+    }
+
+    private boolean inEntrance(Player player, Definition definition) {
+        var entrance = definition.entrance();
+        return worlds.contains(entrance.world()) && worlds.instance(entrance.world()) == player.getInstance()
+                && player.getPosition().distanceSquared(entrance.position()) <= entrance.radius() * entrance.radius();
+    }
+
+    private boolean baseOrHub(Player player) {
+        return worlds.isBaseOrHub(player.getInstance());
+    }
+
+    @Override public Integer horologiumRecommendedLevel() {
+        return catalog.find(ChallengeType.BOSS, HOROLOGIUM).map(Definition::recommendedLevel)
+                .filter(level -> level > 0).orElse(null);
+    }
+
+    @Override public void startHorologium(Player player) {
+        catalog.find(ChallengeType.BOSS, HOROLOGIUM).ifPresentOrElse(
+                definition -> offer(player, definition, true),
+                () -> message(player, "challenge_boss_unavailable"));
+    }
+
+    @Override public void startDungeon(Player player, String id) {
+        catalog.find(ChallengeType.DUNGEON, id.toLowerCase(Locale.ROOT)).ifPresentOrElse(
+                definition -> {
+                    if (isCurrent(player) && inEntrance(player, definition)
+                            && runs.active().stream().anyMatch(run -> run.definition().id().equals(definition.id())
+                                    && run.definition().type() == definition.type() && runs.rejoin(player, run, false))) return;
+                    offer(player, definition, false);
+                },
+                () -> message(player, "challenge_definition_missing", id));
+    }
+
+    private void offer(Player player, Definition definition, boolean commandEntry) {
+        if (!admissible(player, definition, commandEntry)) return;
+        var session = sessions.get(player);
+        UUID account = session.character.accountId();
+        String name = plain(definition.name());
+        var group = party(player);
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
+                Component.text(message((CommandSender) player, "challenge_confirm_title", name)));
+        String start = session.character.level() < definition.recommendedLevel()
+                ? message((CommandSender) player, "challenge_confirm_low_level", definition.recommendedLevel())
+                : message((CommandSender) player, "challenge_confirm_begin");
+        menu.button(11, ItemStack.of(Material.LIME_CONCRETE).withCustomName(Component.text(start)), () -> {
+            player.closeInventory();
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (!account.equals(account(player)) || !admissible(player, definition, commandEntry)) return;
+                if (catalog.find(definition.type(), definition.id()).orElse(null) != definition) {
+                    message(player, "challenge_definition_changed");
+                    return;
+                }
+                admission.confirmed(player, definition, group);
+            });
+        });
+        menu.button(15, ItemStack.of(Material.RED_CONCRETE).withCustomName(
+                Component.text(message((CommandSender) player, "challenge_entry_close"))), player::closeInventory);
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    private boolean admissible(Player player, Definition definition, boolean commandEntry) {
+        if (!isCurrent(player) || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
+            message(player, "challenge_gameplay_required");
+            return false;
+        }
+        if (!available(player, definition)) {
+            message(player, "challenge_conflict");
+            return false;
+        }
+        if (commandEntry ? !baseOrHub(player) : !inEntrance(player, definition)) {
+            message(player, commandEntry ? "challenge_horologium_location" : "challenge_entry_required");
+            return false;
+        }
+        return true;
+    }
+
+    @Override public boolean available(Player player, Definition definition) {
+        if (!isCurrent(player) || player.isDead() || traveling.contains(player) || defense.waiting(player)
+                || runs.find(player).isPresent() || player.getGameMode() == GameMode.SPECTATOR) return false;
+        var party = parties.membership(player.getUuid());
+        return party == null || !runParties.containsValue(party.id());
+    }
+
+    @Override public Object revision() { return catalog; }
+
+    @Override public PartySnapshot party(Player player) {
+        var membership = parties.membership(player.getUuid());
+        if (membership == null) return new PartySnapshot(null, player.getUuid(), List.of(player));
+        var manager = MinecraftServer.getConnectionManager();
+        var online = membership.members().stream().map(manager::getOnlinePlayerByUuid)
+                .filter(java.util.Objects::nonNull).toList();
+        return online.size() == membership.members().size()
+                ? new PartySnapshot(membership.id(), membership.leader(), online) : null;
+    }
+
+    @Override public void start(Definition definition, List<Player> players, Player initiator) {
+        var current = catalog;
+        if (current.find(definition.type(), definition.id()).orElse(null) != definition) {
+            message(initiator, "challenge_definition_changed");
+            return;
+        }
+        UUID id = UUID.randomUUID();
+        for (Player member : players) {
+            if (account(member) == null) {
+                message(initiator, "challenge_admission_changed");
+                return;
+            }
+        }
+        runMasters.put(id, current);
+        var membership = parties.membership(initiator.getUuid());
+        if (membership != null) runParties.put(id, membership.id());
+        players.forEach(member -> {
+            UUID selected = account(member);
+            if (selected != null) enrolledAccounts.put(member, selected);
+        });
+        runs.start(definition, id, players, initiator).whenComplete((run, failure) -> {
+            if (failure == null) return;
+            runMasters.remove(id);
+            runParties.remove(id);
+            players.forEach(member -> {
+                enrolledAccounts.remove(member);
+                message(member, "challenge_start_failed");
+            });
+        });
+    }
+
+    @Override public CompletableFuture<? extends Entity> spawn(Instance instance, String mobId, int level, Pos point) {
+        Run run = runs.active().stream().filter(candidate -> candidate.instance() == instance).findFirst().orElse(null);
+        if (run == null) return CompletableFuture.failedFuture(new IllegalStateException("挑戦が終了しました"));
+        var snapshot = runMasters.getOrDefault(run.id(), catalog);
+        var master = snapshot.mob(mobId).orElse(null);
+        if (master == null) return CompletableFuture.failedFuture(new IllegalArgumentException("挑戦Mobがありません　" + mobId));
+        var mob = CombatMob.challenge(master, level, point,
+                player -> player.getGameMode() != GameMode.SPECTATOR && isCurrent(player)
+                        && player.getInstance() == instance && run.members().contains(player),
+                this::defense, null, 1, 1, 0, 0);
+        return mob.setInstance(instance, point).thenApply(ignored -> mob);
+    }
+
+    @Override public void rejoined(Run run, Player player) {
+        var account = account(player);
+        if (account != null) enrolledAccounts.put(player, account);
+    }
+
+    @Override public void started(Run run) {
+        if (run.definition().type() == ChallengeType.DEFENSE)
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.started(run));
+    }
+
+    @Override public void resolved(Run run, Outcome outcome, List<Player> eligible) {
+        if (run.definition().type() == ChallengeType.DEFENSE)
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.resolved(run, outcome));
+        else if (outcome == Outcome.VICTORY) {
+            rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
+            if (run.definition().type() == ChallengeType.DUNGEON)
+                eligible.forEach(player -> {
+                    progress.recordDungeonClear(player, run.id(), run.definition().id());
+                    guide.record(player, "DUNGEON_CLEARED", run.definition().id());
+                });
+        }
+        else {
+            String key = switch (outcome) {
+                case TIMEOUT -> "challenge_result_timeout";
+                case DEFEAT -> "challenge_result_defeat";
+                case FAILED -> "challenge_start_failed";
+                default -> "challenge_result_stopped";
+            };
+            run.members().forEach(player -> message(player, key));
+        }
+    }
+
+    @Override public void closed(Run run) {
+        rewards.close(run);
+        cartograph.closed(run);
+        runMasters.remove(run.id());
+        runParties.remove(run.id());
+        run.members().forEach(enrolledAccounts::remove);
+    }
+
+    @Override public List<ChallengeCommands.Active> activeChallenges() {
+        return runs.active().stream().filter(run -> run.definition().type() != ChallengeType.DEFENSE)
+                .filter(run -> run.state() != State.CLOSING && run.state() != State.CLOSED)
+                .map(run -> new ChallengeCommands.Active(kind(run.definition()), run.id(),
+                        plain(run.definition().name()) + "　" + run.leader().getUsername() + "　"
+                                + run.members().size() + "人　" + run.id())).toList();
+    }
+
+    @Override public boolean stopBoss(String selector) {
+        var matches = runs.active().stream().filter(run -> run.definition().type() == ChallengeType.BOSS)
+                .filter(run -> run.id().toString().startsWith(selector.toLowerCase(Locale.ROOT))
+                        || run.leader().getUuid().toString().equalsIgnoreCase(selector)
+                        || ("solo:" + run.leader().getUuid()).equalsIgnoreCase(selector)
+                        || matchesParty(run, selector)).toList();
+        if (matches.size() != 1) return false;
+        runs.stop(matches.getFirst());
+        return true;
+    }
+
+    private boolean matchesParty(Run run, String selector) {
+        UUID party = runParties.get(run.id());
+        return party != null && (party.toString().equalsIgnoreCase(selector) || ("party:" + party).equalsIgnoreCase(selector));
+    }
+
+    @Override public void cancelBoss(Player player) {
+        if (admission.leave(player, ChallengeType.BOSS)) return;
+        Run run = runs.find(player).filter(value -> value.definition().type() == ChallengeType.BOSS).orElse(null);
+        if (run == null) message(player, "challenge_boss_none");
+        else if (run.leader() != player) message(player, "challenge_boss_leader_only");
+        else {
+            runs.stop(run);
+            message(player, "challenge_boss_stopped", plain(run.definition().name()));
+        }
+    }
+
+    @Override public boolean teleportToLeader(Player player, ChallengeCommands.Kind kind, UUID id) {
+        if (!isAdmin(player)) return false;
+        return runs.active().stream().filter(run -> run.id().equals(id) && run.definition().type() == type(kind))
+                .findFirst().map(run -> runs.spectate(player, run)).orElse(false);
+    }
+
+    @Override public void leaveDungeon(Player player) {
+        if (admission.leave(player, ChallengeType.DUNGEON)) return;
+        if (runs.find(player).filter(run -> run.definition().type() == ChallengeType.DUNGEON).isEmpty()) {
+            message(player, "challenge_dungeon_none");
+        } else {
+            runs.leave(player);
+            message(player, "challenge_dungeon_left");
+        }
+    }
+
+    @Override public boolean joinEmergency(Player player, UUID sessionId, int roomId) {
+        return runs.find(player).filter(run -> run.definition().type() == ChallengeType.DUNGEON
+                && run.id().equals(sessionId)).map(run -> runs.joinEmergency(player, run, roomId)).orElse(false);
+    }
+
+    @Override public void joinDefense(Player player) {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (admission.pending(player)) message(player, "challenge.defense.conflict");
+            else defense.join(player);
+        });
+    }
+    @Override public void leaveDefense(Player player) { defense.leave(player); }
+    @Override public void showDefenseStatus(Player player) { defense.status(player); }
+
+    @Override public List<ChallengeCommands.Entry> entries() {
+        return allEntries(catalog).stream().map(definition -> new ChallengeCommands.Entry(kind(definition),
+                definition.id(), plain(definition.name()),
+                definition.recommendedLevel() > 0 ? definition.recommendedLevel() : null,
+                List.of(formatEntryDetails(definition)), worlds.contains(definition.entrance().world()))).toList();
+    }
+
+    private String formatEntryDetails(Definition definition) {
+        return message((CommandSender) null, "challenge_entry_capacity", definition.minimumPlayers(),
+                definition.maximumPlayers(), definition.entrance().world());
+    }
+
+    @Override public void teleportToEntry(Player player, ChallengeCommands.Kind kind, String id) {
+        if (!isAdmin(player) || !traveling.add(player)) return;
+        var definition = catalog.find(type(kind), id).orElse(null);
+        var session = sessions.get(player);
+        if (definition == null || session == null || session.transferring || session.reloading
+                || !worlds.contains(definition.entrance().world())) {
+            traveling.remove(player);
+            message(player, "challenge_entry_unavailable");
+            return;
+        }
+        player.closeInventory();
+        var entrance = definition.entrance();
+        Instance target = worlds.instance(entrance.world());
+        Pos position = entrance.position().withView(player.getPosition());
+        target.loadChunk(position).thenCompose(chunk -> {
+            var active = new CompletableFuture<Void>();
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (!isAdmin(player) || !sessions.isCurrent(player, session) || session.transferring
+                        || session.reloading || chunk.getSections().stream().allMatch(s -> s.blockPalette().isEmpty())) {
+                    active.completeExceptionally(new IllegalStateException("転送条件が変わりました"));
+                    return;
+                }
+                try {
+                    var travel = player.getInstance() == target ? player.teleport(position) : player.setInstance(target, position);
+                    travel.whenComplete((nothing, failure) -> {
+                        if (failure == null) active.complete(null);
+                        else active.completeExceptionally(failure);
+                    });
+                } catch (RuntimeException failure) {
+                    active.completeExceptionally(failure);
+                }
+            });
+            return active;
+        }).whenComplete((nothing, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            traveling.remove(player);
+            if (sessions.isCurrent(player, session)) {
+                if (failure == null) {
+                    runs.leave(player);
+                    player.setRespawnPoint(position);
+                    message(player, "challenge_entry_arrived", plain(definition.name()));
+                }
+                else message(player, "challenge_entry_unavailable");
+            }
+        }));
+    }
+
+    @Override public boolean openDrop(Player player) {
+        return runs.find(player).filter(run -> run.definition().type() == ChallengeType.DUNGEON
+                && run.state() == State.RESULT && player.getInstance() == run.instance())
+                .map(run -> rewards.open(player, run)).orElse(false);
+    }
+
+    private static List<Definition> allEntries(ChallengeCatalog snapshot) {
+        return Stream.concat(snapshot.definitions(ChallengeType.BOSS).stream(),
+                snapshot.definitions(ChallengeType.DUNGEON).stream()).toList();
+    }
+
+    private static ChallengeCommands.Kind kind(Definition definition) {
+        return definition.type() == ChallengeType.BOSS ? ChallengeCommands.Kind.BOSS : ChallengeCommands.Kind.DUNGEON;
+    }
+
+    private static ChallengeType type(ChallengeCommands.Kind kind) { return ChallengeType.valueOf(kind.name()); }
+
+    private static String plain(String name) {
+        return PlainTextComponentSerializer.plainText().serialize(
+                LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&')));
+    }
+
+    void finishJournalWrites() { progress.finishJournalWrites(); }
+
+    CompletableFuture<Void> shutdown() {
+        permissionRefresh.cancel();
+        admissionTimer.cancel();
+        masterReads.shutdownNow();
+        var stopped = new CompletableFuture<Void>();
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            try {
+                admission.close();
+                defense.close();
+                runs.shutdown().whenComplete((ignored, failure) -> {
+                    if (failure == null) stopped.complete(null);
+                    else stopped.completeExceptionally(failure);
+                });
+            } catch (RuntimeException failure) {
+                stopped.completeExceptionally(failure);
+            }
+        });
+        return stopped;
+    }
+}

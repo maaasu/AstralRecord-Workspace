@@ -165,6 +165,14 @@ public final class PartyFeature {
         deliver(roster.disconnect(player.getUuid(), player.getUsername()));
     }
 
+    public record Membership(UUID id, UUID leader, List<UUID> members) {}
+
+    /** 挑戦受付が、現在のリーダーと構成メンバーを同じ状態から参照する。 */
+    public Membership membership(UUID playerId) {
+        View party = roster.party(playerId);
+        return party == null ? null : new Membership(party.id(), party.leader(), party.members());
+    }
+
     public List<UUID> members(UUID playerId) {
         View party = roster.party(playerId);
         return party == null ? List.of() : party.members();

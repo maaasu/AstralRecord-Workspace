@@ -1,0 +1,900 @@
+package dev.astralrecord.dev2.feature.challenge;
+
+import dev.astralrecord.dev2.feature.world.Worlds;
+
+import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.*;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
+
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+public final class ChallengeRuns implements AutoCloseable {
+    public enum State {
+        PREPARING,
+        COUNTDOWN,
+        RUNNING,
+        RESULT,
+        CLOSING,
+        CLOSED
+    }
+
+    public enum Outcome {
+        VICTORY,
+        TIMEOUT,
+        DEFEAT,
+        ABANDONED,
+        FAILED,
+        STOPPED
+    }
+
+    public interface Hooks {
+        boolean isCurrent(Player player);
+
+        default UUID accountId(Player player) {
+            return player.getUuid();
+        }
+
+        CompletableFuture<? extends Entity> spawn(
+                Instance instance, String mobId, int level, Pos position);
+
+        void resolved(Run run, Outcome outcome, List<Player> eligible);
+
+        default void progressed(Run run, int stage) {}
+
+        default void started(Run run) {}
+
+        default void closed(Run run) {}
+
+        default void rejoined(Run run, Player player) {}
+    }
+
+    private record Return(Instance instance, Pos position, GameMode mode) {}
+
+    public static final class Run {
+        private final UUID id;
+        private final ChallengeCatalog.Definition definition;
+        private final Player leader;
+        private final Map<UUID, Player> members = new LinkedHashMap<>();
+        private final Map<UUID, Return> returns = new HashMap<>();
+        private final Map<UUID, Integer> revive = new HashMap<>();
+        private final Map<UUID, Entity> foes = new HashMap<>();
+        private final Set<UUID> transfers = new HashSet<>();
+        private final Set<UUID> leaving = new HashSet<>();
+        private final Map<UUID, Integer> reconnectSeconds = new HashMap<>();
+        private final Set<UUID> gateUsers = new HashSet<>();
+        private final Set<UUID> spectators = new HashSet<>();
+        private final Set<UUID> spectatorReturns = new HashSet<>();
+        private final Map<UUID, UUID> accounts = new HashMap<>();
+        private final Map<UUID, Integer> emergencyInvitations = new HashMap<>();
+        private final CompletableFuture<Run> ready = new CompletableFuture<>();
+        private volatile ChallengeArena arena;
+        private volatile State state = State.PREPARING;
+        private volatile int stage;
+        private Outcome outcome;
+        private Task timer;
+        private int seconds, deaths, pending = 1;
+        private boolean launching, awaiting;
+        private boolean emergencyTransferring;
+        private long emergencyReadyAt;
+
+        private Run(
+                UUID id,
+                ChallengeCatalog.Definition definition,
+                Player leader,
+                List<Player> players) {
+            this.id = id;
+            this.definition = definition;
+            this.leader = leader;
+            for (Player p : players) {
+                members.put(p.getUuid(), p);
+                returns.put(
+                        p.getUuid(), new Return(p.getInstance(), p.getPosition(), p.getGameMode()));
+            }
+        }
+
+        public UUID id() {
+            return id;
+        }
+
+        public ChallengeCatalog.Definition definition() {
+            return definition;
+        }
+
+        public Player leader() {
+            return leader;
+        }
+
+        public synchronized List<Player> members() {
+            return List.copyOf(members.values());
+        }
+
+        public InstanceContainer instance() {
+            return arena == null ? null : arena.instance();
+        }
+
+        public State state() {
+            return state;
+        }
+
+        public int stage() {
+            return stage;
+        }
+
+        public Pos rewardPosition() {
+            return arena != null && arena.rooms() != null
+                    ? arena.rooms().reward()
+                    : definition.playerSpawn();
+        }
+
+        public Pos returnPosition() {
+            return dungeon() ? arena.rooms().spawn().add(2, 0, 0) : null;
+        }
+
+        private Pos spawn() {
+            return arena.rooms() == null ? definition.playerSpawn() : arena.rooms().spawn();
+        }
+
+        private boolean dungeon() {
+            return arena != null && arena.rooms() != null;
+        }
+
+        private boolean defense() {
+            return definition.type() == ChallengeType.DEFENSE;
+        }
+
+        private void tell(String message) {
+            for (Player player : members()) player.sendMessage(Component.text(message));
+        }
+    }
+
+    private final Path root;
+    private final Worlds worlds;
+    private final Hooks hooks;
+    private final Map<UUID, Run> runs = new LinkedHashMap<>(), participants = new HashMap<>();
+    private final Map<Instance, Run> byInstance = new HashMap<>();
+    private boolean closed;
+    private final CompletableFuture<Void> stopped = new CompletableFuture<>();
+
+    public ChallengeRuns(Path root, Worlds worlds, Hooks hooks) {
+        this.root = root;
+        this.worlds = worlds;
+        this.hooks = hooks;
+    }
+
+    public synchronized Collection<Run> active() {
+        return List.copyOf(runs.values());
+    }
+
+    public synchronized Optional<Run> find(Player player) {
+        return Optional.ofNullable(participants.get(player.getUuid()));
+    }
+
+    public synchronized CompletableFuture<Run> start(
+            ChallengeCatalog.Definition def, UUID id, List<Player> players, Player leader) {
+        if (closed
+                || runs.containsKey(id)
+                || players.size() < def.minimumPlayers()
+                || players.size() > def.maximumPlayers()
+                || !players.contains(leader)
+                || players.stream().map(Player::getUuid).distinct().count() != players.size()
+                || players.stream()
+                        .anyMatch(
+                                p -> !hooks.isCurrent(p) || participants.containsKey(p.getUuid())))
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("参加条件を満たさないか、別の挑戦に参加中です。"));
+        Run run = new Run(id, def, leader, players);
+        for (Player p : players) {
+            UUID account = hooks.accountId(p);
+            if (account == null)
+                return CompletableFuture.failedFuture(
+                        new IllegalStateException("キャラクターが確定していません。"));
+            run.accounts.put(p.getUuid(), account);
+        }
+        runs.put(id, run);
+        players.forEach(p -> participants.put(p.getUuid(), run));
+        run.timer =
+                MinecraftServer.getSchedulerManager()
+                        .buildTask(() -> tick(run))
+                        .delay(TaskSchedule.seconds(1))
+                        .repeat(TaskSchedule.seconds(1))
+                        .schedule();
+        CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                return ChallengeArena.open(root, def, id);
+                            } catch (Exception e) {
+                                throw new CompletionException(e);
+                            }
+                        })
+                .whenComplete((arena, error) -> main(() -> prepared(run, arena, error)));
+        return run.ready;
+    }
+
+    private void main(Runnable action) {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(action);
+    }
+
+    private synchronized void prepared(Run run, ChallengeArena arena, Throwable error) {
+        run.pending--;
+        run.arena = arena;
+        if (arena != null) byInstance.put(arena.instance(), run);
+        if (error != null) {
+            failure(run, error);
+            return;
+        }
+        if (run.state != State.PREPARING) {
+            reclaim(run);
+            return;
+        }
+        run.pending++;
+        try {
+            prepareChunks(run, arena);
+        } catch (RuntimeException e) {
+            enter(run, e);
+        }
+    }
+
+    private void prepareChunks(Run run, ChallengeArena arena) {
+        List<CompletableFuture<?>> chunks = new ArrayList<>();
+        chunks.add(
+                arena.instance()
+                        .loadChunk(run.spawn())
+                        .thenAccept(
+                                chunk -> {
+                                    if (chunk.getSections().stream()
+                                            .allMatch(s -> s.blockPalette().isEmpty()))
+                                        throw new IllegalStateException("入場地点の地形が空です。");
+                                }));
+        if (run.dungeon())
+            for (int i = 0; i < arena.rooms().count(); i++)
+                for (Pos p : arena.rooms().gateChunks(i)) chunks.add(arena.instance().loadChunk(p));
+        CompletableFuture.allOf(chunks.toArray(CompletableFuture[]::new))
+                .whenComplete((v, e) -> main(() -> enter(run, e)));
+    }
+
+    private synchronized void enter(Run run, Throwable error) {
+        run.pending--;
+        if (error != null) {
+            failure(run, error);
+            return;
+        }
+        if (run.state != State.PREPARING) {
+            reclaim(run);
+            return;
+        }
+        try {
+            if (run.dungeon()) {
+                for (int i = 0; i < run.arena.rooms().count(); i++)
+                    run.arena.rooms().gate(run.instance(), i, false);
+                run.instance().setBlock(run.returnPosition(), Block.LODESTONE);
+            }
+            for (Player player : run.members()) {
+                if (!sameAccount(run, player)) {
+                    finish(run, Outcome.ABANDONED);
+                    return;
+                }
+                run.pending++;
+                run.transfers.add(player.getUuid());
+                try {
+                    player.setInstance(run.instance(), run.spawn())
+                            .whenComplete((v, e) -> main(() -> arrived(run, player, e)));
+                } catch (RuntimeException e) {
+                    arrived(run, player, e);
+                    return;
+                }
+            }
+        } catch (RuntimeException e) {
+            failure(run, e);
+        }
+    }
+
+    private synchronized void arrived(Run run, Player player, Throwable error) {
+        run.pending--;
+        run.transfers.remove(player.getUuid());
+        if (error == null && run.state == State.PREPARING && !sameAccount(run, player)) {
+            finish(run, Outcome.ABANDONED);
+            return;
+        }
+        if (error != null) {
+            failure(run, error);
+            return;
+        }
+        if (run.state != State.PREPARING || !run.members.containsKey(player.getUuid())) {
+            evacuate(run, player);
+            reclaim(run);
+            return;
+        }
+        if (run.pending == 0) {
+            run.state = State.COUNTDOWN;
+            run.seconds = 10;
+            run.tell("挑戦を10秒後に開始します。");
+            run.ready.complete(run);
+        }
+    }
+
+    synchronized void tick(Run run) {
+        try {
+            if (run.state == State.CLOSED) return;
+            if (run.state == State.CLOSING) {
+                reclaim(run);
+                return;
+            }
+            if (run.state == State.RUNNING
+                    || run.state == State.COUNTDOWN
+                    || run.state == State.RESULT) {
+                for (Player p : run.members()) {
+                    if (p.isOnline()
+                            && p.getInstance() != run.instance()
+                            && !run.transfers.contains(p.getUuid())
+                            && !run.leaving.contains(p.getUuid())) depart(p, false);
+                }
+                if (run.state == State.CLOSED || run.state == State.CLOSING) return;
+            }
+            if (run.instance() != null)
+                for (Player p : List.copyOf(run.instance().getPlayers())) {
+                    if (!run.members.containsKey(p.getUuid())
+                            && !run.spectators.contains(p.getUuid())) evacuate(run, p);
+                }
+            if (run.state == State.COUNTDOWN && --run.seconds <= 0) {
+                if (run.members().size() < run.definition.minimumPlayers()) {
+                    finish(run, Outcome.ABANDONED);
+                    return;
+                }
+                run.state = State.RUNNING;
+                run.seconds = run.definition.timeLimitSeconds();
+                hooks.started(run);
+                if (run.state == State.RUNNING && run.dungeon()) cleared(run);
+                else if (run.state == State.RUNNING && !run.defense()) launch(run);
+            } else if (run.state == State.RUNNING) {
+                for (UUID id : List.copyOf(run.reconnectSeconds.keySet())) {
+                    if (run.reconnectSeconds.merge(id, -1, Integer::sum) <= 0) {
+                        run.reconnectSeconds.remove(id);
+                        participants.remove(id, run);
+                    }
+                }
+                if (run.members().isEmpty() && run.reconnectSeconds.isEmpty()) {
+                    finish(run, Outcome.ABANDONED);
+                    return;
+                }
+                if (run.definition.timeLimitSeconds() > 0 && --run.seconds <= 0) {
+                    finish(run, Outcome.TIMEOUT);
+                    return;
+                }
+                for (UUID uuid : List.copyOf(run.revive.keySet()))
+                    if (run.revive.computeIfPresent(uuid, (k, n) -> n - 1) <= 0) {
+                        run.revive.remove(uuid);
+                        Player p = run.members.get(uuid);
+                        if (p != null && hooks.isCurrent(p)) {
+                            p.teleport(run.spawn());
+                            p.setGameMode(run.returns.get(uuid).mode());
+                            p.setHealth(20);
+                        }
+                    }
+            } else if (run.state == State.RESULT && --run.seconds <= 0) beginClose(run);
+        } catch (RuntimeException e) {
+            failure(run, e);
+        }
+    }
+
+    private void launch(Run run) {
+        run.awaiting = false;
+        run.launching = true;
+        List<DungeonRooms.Foe> foes =
+                run.dungeon()
+                        ? run.arena.rooms().foes(run.stage)
+                        : List.of(
+                                new DungeonRooms.Foe(
+                                        run.definition.id(),
+                                        Math.max(
+                                                1,
+                                                DungeonRooms.number(
+                                                        run.definition.raw(), "level", 1)),
+                                        run.definition.bossSpawn()));
+        if (foes.isEmpty()) {
+            run.launching = false;
+            if (run.dungeon() && run.stage < run.arena.rooms().count() - 1) cleared(run);
+            else finish(run, Outcome.FAILED);
+            return;
+        }
+        List<CompletableFuture<?>> spawned = new ArrayList<>();
+        for (var foe : foes) {
+            run.pending++;
+            var registered = new CompletableFuture<Void>();
+            spawned.add(registered);
+            try {
+                hooks.spawn(run.instance(), foe.id(), foe.level(), foe.position())
+                        .whenComplete(
+                                (entity, error) -> {
+                                    synchronized (this) {
+                                        run.pending--;
+                                        if (error != null || entity == null)
+                                            registered.completeExceptionally(
+                                                    error == null
+                                                            ? new IllegalStateException(
+                                                                    "Mobを生成できません: " + foe.id())
+                                                            : error);
+                                        else {
+                                            if (run.state == State.RUNNING)
+                                                run.foes.put(entity.getUuid(), entity);
+                                            else entity.remove();
+                                            registered.complete(null);
+                                        }
+                                    }
+                                });
+            } catch (RuntimeException e) {
+                run.pending--;
+                registered.completeExceptionally(e);
+            }
+        }
+        CompletableFuture.allOf(spawned.toArray(CompletableFuture[]::new))
+                .whenComplete(
+                        (v, e) ->
+                                main(
+                                        () -> {
+                                            synchronized (this) {
+                                                run.launching = false;
+                                                if (run.state != State.RUNNING) {
+                                                    reclaim(run);
+                                                    return;
+                                                }
+                                                if (e != null) {
+                                                    failure(run, e);
+                                                    return;
+                                                }
+                                                if (run.foes.isEmpty()) cleared(run);
+                                            }
+                                        }));
+    }
+
+    public boolean defeated(Entity entity, Player killer) {
+        return defeated(entity.getInstance(), entity, killer);
+    }
+
+    public synchronized boolean defeated(Instance instance, Entity entity, Player killer) {
+        Run run = byInstance.get(instance);
+        if (run == null || run.state != State.RUNNING || run.foes.remove(entity.getUuid()) == null)
+            return false;
+        if (!run.launching && run.foes.isEmpty()) cleared(run);
+        return true;
+    }
+
+    private void cleared(Run run) {
+        if (!run.dungeon() || run.stage + 1 == run.arena.rooms().count()) {
+            finish(run, Outcome.VICTORY);
+            return;
+        }
+        run.arena.rooms().gate(run.instance(), run.stage, true);
+        run.emergencyInvitations.clear();
+        run.stage++;
+        run.awaiting = true;
+        hooks.progressed(run, run.stage);
+        run.tell("扉が開きました。次の部屋へ進んでください。");
+    }
+
+    public synchronized void moved(Player player, Pos position) {
+        Run run = participants.get(player.getUuid());
+        if (run != null
+                && run.state == State.RUNNING
+                && run.awaiting
+                && run.members.get(player.getUuid()) == player
+                && sameAccount(run, player)
+                && !run.revive.containsKey(player.getUuid())
+                && run.instance() == player.getInstance()
+                && run.arena.rooms().entered(run.stage, position)) launch(run);
+    }
+
+    public synchronized boolean death(Player player) {
+        Run run = participants.get(player.getUuid());
+        if (run == null
+                || run.state != State.RUNNING
+                || run.members.get(player.getUuid()) != player
+                || player.getInstance() != run.instance()
+                || !sameAccount(run, player)) return false;
+        if (run.revive.containsKey(player.getUuid())) return true;
+        if (++run.deaths > run.definition.deathLimit() && !run.defense()) {
+            finish(run, Outcome.DEFEAT);
+            return true;
+        }
+        player.setHealth(20);
+        player.setGameMode(GameMode.SPECTATOR);
+        run.revive.put(player.getUuid(), Math.max(1, run.definition.reviveDelaySeconds()));
+        return true;
+    }
+
+    public synchronized void leave(Player player) {
+        depart(player, false);
+    }
+
+    public synchronized void disconnected(Player player) {
+        depart(player, true);
+    }
+
+    public synchronized boolean spectate(Player player, Run run) {
+        if (!player.isOnline()
+                || participants.containsKey(player.getUuid())
+                || run.state != State.RUNNING) return false;
+        remember(run, player);
+        run.spectators.add(player.getUuid());
+        run.spectatorReturns.add(player.getUuid());
+        player.setGameMode(GameMode.SPECTATOR);
+        Player leader = run.members.get(run.leader.getUuid());
+        return transferExtra(
+                run,
+                player,
+                leader != null && leader.getInstance() == run.instance()
+                        ? leader.getPosition()
+                        : run.spawn(),
+                false);
+    }
+
+    public synchronized boolean reconnect(Player player) {
+        Run run = participants.get(player.getUuid());
+        if (run == null
+                || !sameAccount(run, player)
+                || run.state != State.RUNNING
+                || run.reconnectSeconds.remove(player.getUuid()) == null) return false;
+        synchronized (run) {
+            run.members.put(player.getUuid(), player);
+        }
+        return transferExtra(run, player, run.spawn(), true);
+    }
+
+    public synchronized boolean rejoin(Player player, Run run, boolean emergency) {
+        if (emergency
+                || !run.dungeon()
+                || run.state != State.RUNNING
+                || !sameAccount(run, player)
+                || participants.containsKey(player.getUuid())
+                || !run.gateUsers.remove(player.getUuid())) return false;
+        remember(run, player);
+        synchronized (run) {
+            run.members.put(player.getUuid(), player);
+        }
+        return transferExtra(run, player, run.spawn(), true);
+    }
+
+    private boolean sameAccount(Run run, Player player) {
+        UUID account = run.accounts.get(player.getUuid());
+        return account != null
+                && hooks.isCurrent(player)
+                && account.equals(hooks.accountId(player));
+    }
+
+    public record MapRoom(
+            int id, Pos center, boolean cleared, boolean available, boolean active, boolean boss) {}
+
+    public record DungeonMap(List<MapRoom> rooms, int currentRoom, long cooldown) {}
+
+    public synchronized DungeonMap dungeonMap(Player viewer, Run run) {
+        if (!canMap(viewer, run)) return null;
+        DungeonRooms layout = run.arena.rooms();
+        int current = -1;
+        List<MapRoom> rooms = new ArrayList<>();
+        for (int i = 0; i < layout.count(); i++) {
+            if (layout.entered(i, viewer.getPosition())) current = i;
+            rooms.add(
+                    new MapRoom(
+                            i,
+                            layout.center(i),
+                            i < run.stage || run.state == State.RESULT,
+                            i == run.stage && run.awaiting,
+                            i == run.stage && !run.awaiting && run.state == State.RUNNING,
+                            i == layout.count() - 1));
+        }
+        long seconds =
+                Math.max(
+                        0,
+                        (run.emergencyReadyAt - System.nanoTime() + 999_999_999L) / 1_000_000_000L);
+        return new DungeonMap(List.copyOf(rooms), current, seconds);
+    }
+
+    private boolean canMap(Player p, Run run) {
+        return run != null
+                && run.dungeon()
+                && (run.state == State.RUNNING
+                        || run.state == State.RESULT
+                        || run.state == State.COUNTDOWN)
+                && run.members.get(p.getUuid()) == p
+                && !run.revive.containsKey(p.getUuid())
+                && p.getInstance() == run.instance()
+                && sameAccount(run, p);
+    }
+
+    public synchronized CompletableFuture<Boolean> emergency(Player player, Run run, int room) {
+        if (!canMap(player, run)
+                || run.state != State.RUNNING
+                || room <= 0
+                || room != run.stage
+                || !run.awaiting
+                || run.emergencyTransferring
+                || run.emergencyReadyAt > System.nanoTime())
+            return CompletableFuture.completedFuture(false);
+        run.emergencyTransferring = true;
+        run.pending++;
+        var done = new CompletableFuture<Boolean>();
+        try {
+            player.teleport(run.arena.rooms().center(room))
+                    .whenComplete(
+                            (v, e) ->
+                                    main(
+                                            () -> {
+                                                synchronized (this) {
+                                                    run.emergencyTransferring = false;
+                                                    run.pending--;
+                                                    boolean ok =
+                                                            e == null
+                                                                    && canMap(player, run)
+                                                                    && run.state == State.RUNNING
+                                                                    && room == run.stage;
+                                                    if (ok) {
+                                                        long duration =
+                                                                Math.max(
+                                                                        1,
+                                                                        run.definition
+                                                                                        .timeLimitSeconds()
+                                                                                / run.arena
+                                                                                        .rooms()
+                                                                                        .count());
+                                                        run.emergencyReadyAt =
+                                                                System.nanoTime()
+                                                                        + duration * 1_000_000_000L;
+                                                        for (Player member : run.members())
+                                                            if (member != player
+                                                                    && canMap(member, run))
+                                                                run.emergencyInvitations.put(
+                                                                        member.getUuid(), room);
+                                                        if (run.awaiting) launch(run);
+                                                    }
+                                                    done.complete(ok);
+                                                    reclaim(run);
+                                                }
+                                            }));
+        } catch (RuntimeException failure) {
+            run.emergencyTransferring = false;
+            run.pending--;
+            done.completeExceptionally(failure);
+        }
+        return done;
+    }
+
+    public synchronized boolean joinEmergency(Player player, Run run, int room) {
+        if (!run.dungeon()
+                || run.state != State.RUNNING
+                || run.members.get(player.getUuid()) != player
+                || player.getInstance() != run.instance()
+                || run.revive.containsKey(player.getUuid())
+                || !sameAccount(run, player)
+                || room != run.stage
+                || !run.emergencyInvitations.remove(player.getUuid(), room)) return false;
+        player.teleport(run.arena.rooms().center(room));
+        return true;
+    }
+
+    public synchronized boolean returnGate(Player player) {
+        Run run = participants.get(player.getUuid());
+        if (run == null
+                || !run.dungeon()
+                || !run.members.containsKey(player.getUuid())
+                || run.state != State.RUNNING && run.state != State.RESULT) return false;
+        run.gateUsers.add(player.getUuid());
+        depart(player, false);
+        return true;
+    }
+
+    private void remember(Run run, Player p) {
+        run.spectatorReturns.remove(p.getUuid());
+        participants.put(p.getUuid(), run);
+        run.returns.put(p.getUuid(), new Return(p.getInstance(), p.getPosition(), p.getGameMode()));
+    }
+
+    private boolean transferExtra(Run run, Player p, Pos destination, boolean rejoined) {
+        UUID id = p.getUuid();
+        run.pending++;
+        run.transfers.add(id);
+        try {
+            p.setInstance(run.instance(), destination)
+                    .whenComplete(
+                            (v, e) ->
+                                    main(
+                                            () -> {
+                                                synchronized (this) {
+                                                    run.pending--;
+                                                    run.transfers.remove(id);
+                                                    if (e != null) {
+                                                        depart(p, false);
+                                                        p.sendMessage(
+                                                                Component.text("会場への転送に失敗しました。"));
+                                                    } else if (!run.members.containsKey(id)
+                                                            && !run.spectators.contains(id))
+                                                        evacuate(run, p);
+                                                    else if (rejoined
+                                                            && run.state == State.RUNNING
+                                                            && sameAccount(run, p))
+                                                        hooks.rejoined(run, p);
+                                                    reclaim(run);
+                                                }
+                                            }));
+            return true;
+        } catch (RuntimeException e) {
+            run.pending--;
+            run.transfers.remove(id);
+            depart(p, false);
+            return false;
+        }
+    }
+
+    private void depart(Player player, boolean disconnected) {
+        Run run = participants.get(player.getUuid());
+        if (run == null) {
+            if (disconnected) runs.values().forEach(r -> r.gateUsers.remove(player.getUuid()));
+            return;
+        }
+        UUID id = player.getUuid();
+        run.emergencyInvitations.remove(id);
+        if (run.spectators.contains(id)) {
+            if (disconnected) participants.remove(id, run);
+            else evacuate(run, player);
+            run.spectators.remove(id);
+            return;
+        }
+        synchronized (run) {
+            run.members.remove(player.getUuid());
+        }
+        if (disconnected
+                && run.state == State.RUNNING
+                && (run.defense() || !run.dungeon() && run.revive.containsKey(id))) {
+            int grace =
+                    run.defense()
+                            ? DungeonRooms.number(run.definition.raw(), "reconnectGraceSeconds", 0)
+                            : run.revive.get(id);
+            if (grace > 0) {
+                run.reconnectSeconds.put(id, grace);
+                return;
+            }
+        }
+        run.reconnectSeconds.remove(id);
+        run.revive.remove(player.getUuid());
+        if (!disconnected) evacuate(run, player);
+        else participants.remove(player.getUuid(), run);
+        if (run.members().isEmpty() && run.reconnectSeconds.isEmpty()
+                || run.state == State.PREPARING
+                || run.state == State.COUNTDOWN) {
+            if (run.outcome == null) finish(run, Outcome.ABANDONED);
+            else beginClose(run);
+        }
+    }
+
+    public synchronized void stop(Run run) {
+        if (run.outcome != null) beginClose(run);
+        else finish(run, Outcome.STOPPED);
+    }
+
+    public synchronized void finish(Run run, Outcome outcome) {
+        if (run.outcome != null || runs.get(run.id) != run) return;
+        run.outcome = outcome;
+        run.state = State.RESULT;
+        if (!run.ready.isDone())
+            run.ready.completeExceptionally(new IllegalStateException("挑戦を開始できません: " + outcome));
+        for (Entity mob : run.foes.values()) mob.remove();
+        run.foes.clear();
+        boolean win = outcome == Outcome.VICTORY;
+        run.seconds = run.dungeon() ? 30 : 15;
+        try {
+            if (win && run.dungeon()) run.instance().setBlock(run.rewardPosition(), Block.CHEST);
+            hooks.resolved(
+                    run,
+                    outcome,
+                    win ? run.members().stream().filter(hooks::isCurrent).toList() : List.of());
+        } finally {
+            if (!win) beginClose(run);
+        }
+    }
+
+    private void failure(Run run, Throwable error) {
+        System.err.println("挑戦 " + run.id + " の処理に失敗しました: " + error);
+        run.ready.completeExceptionally(error);
+        if (run.outcome == null) finish(run, Outcome.FAILED);
+        else reclaim(run);
+    }
+
+    private void beginClose(Run run) {
+        if (run.state == State.CLOSED) return;
+        run.state = State.CLOSING;
+        reclaim(run);
+    }
+
+    private void evacuate(Run run, Player p) {
+        UUID id = p.getUuid();
+        if (run.transfers.contains(id) || run.leaving.contains(id)) return;
+        Return back = run.returns.get(id);
+        if (!p.isOnline() || run.instance() == null || p.getInstance() != run.instance()) {
+            if (!run.members.containsKey(id)) participants.remove(id, run);
+            if (p.isOnline() && back != null && p.getGameMode() == GameMode.SPECTATOR)
+                p.setGameMode(back.mode());
+            return;
+        }
+        run.leaving.add(id);
+        var entrance = run.definition.entrance();
+        Instance target;
+        Pos pos;
+        if (back != null
+                && !run.spectatorReturns.contains(id)
+                && worlds != null
+                && worlds.contains(entrance.world())) {
+            target = worlds.instance(entrance.world());
+            pos = entrance.position();
+        } else if (back != null) {
+            target = back.instance();
+            pos = back.position();
+        } else {
+            target = worlds.instance(Worlds.FIRST_WORLD);
+            pos = worlds.spawn(Worlds.FIRST_WORLD);
+        }
+        if (back != null) p.setGameMode(back.mode());
+        try {
+            p.setInstance(target, pos)
+                    .whenComplete(
+                            (v, e) ->
+                                    main(
+                                            () -> {
+                                                synchronized (this) {
+                                                    run.leaving.remove(id);
+                                                    if (e == null) {
+                                                        if (!run.members.containsKey(id))
+                                                            participants.remove(id, run);
+                                                        reclaim(run);
+                                                    } else
+                                                        System.err.println("挑戦からの帰還を再試行します: " + e);
+                                                }
+                                            }));
+        } catch (RuntimeException e) {
+            run.leaving.remove(id);
+        }
+    }
+
+    private void reclaim(Run run) {
+        if (run.state != State.CLOSING || run.pending > 0) return;
+        if (run.arena != null) {
+            for (Player p : List.copyOf(run.instance().getPlayers())) evacuate(run, p);
+            if (!run.instance().getPlayers().isEmpty() || !run.leaving.isEmpty()) return;
+            for (Entity e : List.copyOf(run.instance().getEntities())) e.remove();
+            try {
+                run.arena.release();
+            } catch (RuntimeException e) {
+                System.err.println("挑戦会場の解放を再試行します: " + run.id + " " + e);
+                return;
+            }
+            byInstance.remove(run.instance(), run);
+        }
+        runs.remove(run.id, run);
+        run.returns.keySet().forEach(id -> participants.remove(id, run));
+        run.state = State.CLOSED;
+        run.timer.cancel();
+        try {
+            hooks.closed(run);
+        } finally {
+            if (closed && runs.isEmpty()) stopped.complete(null);
+        }
+    }
+
+    @Override
+    public synchronized void close() {
+        shutdown();
+    }
+
+    public synchronized CompletableFuture<Void> shutdown() {
+        closed = true;
+        for (Run run : List.copyOf(runs.values())) stop(run);
+        if (runs.isEmpty()) stopped.complete(null);
+        return stopped.copy();
+    }
+}
