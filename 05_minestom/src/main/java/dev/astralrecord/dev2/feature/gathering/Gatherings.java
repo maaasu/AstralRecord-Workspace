@@ -99,10 +99,6 @@ public final class Gatherings implements AutoCloseable {
         reload(false);
     }
 
-    public void register() {
-        register((player, edit) -> {});
-    }
-
     /** 通常攻撃より先に採集の操作を受け取り、配置編集は権限確認済みの処理から実行する。 */
     public synchronized void register(BiConsumer<Player, Runnable> authorizePlacement) {
         if (closed || command != null) throw new IllegalStateException("採集管理の登録状態が不正です");

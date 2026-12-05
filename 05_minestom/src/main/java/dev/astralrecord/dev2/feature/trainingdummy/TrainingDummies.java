@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
@@ -46,6 +47,7 @@ public final class TrainingDummies implements AutoCloseable {
     private final Worlds worlds;
     private final MessageCatalog messages;
     private final Predicate<Player> admin;
+    private final BiConsumer<Player, Runnable> authorize;
     private final TrainingDummyStore store;
     private final TrainingDummyMenu menu;
     private final EventNode<Event> events = EventNode.all("dev2-training-dummies");
@@ -58,10 +60,12 @@ public final class TrainingDummies implements AutoCloseable {
 
     public record Health(double current, double maximum) {}
 
-    public TrainingDummies(Path root, Worlds worlds, MessageCatalog messages, Predicate<Player> admin) throws IOException {
+    public TrainingDummies(Path root, Worlds worlds, MessageCatalog messages, Predicate<Player> admin,
+                           BiConsumer<Player, Runnable> authorize) throws IOException {
         this.worlds = worlds;
         this.messages = messages;
         this.admin = admin;
+        this.authorize = authorize;
         this.store = new TrainingDummyStore(root.resolve("data/training-dummies.yml"));
         this.menu = new TrainingDummyMenu(messages);
         definitions = store.load();
@@ -173,7 +177,13 @@ public final class TrainingDummies implements AutoCloseable {
     }
 
     private ActionMenu createMenu(Player player, Definition definition) {
-        return menu.create(player, definition, change -> modify(player, definition.id(), change));
+        return menu.create(player, definition, change -> {
+            var current = BedrockInventoryBridge.page(player.getOpenInventory());
+            authorize.accept(player, () -> {
+                if (BedrockInventoryBridge.page(player.getOpenInventory()) == current
+                        && definitions.get(definition.id()) == definition) modify(player, definition.id(), change);
+            });
+        });
     }
 
     private void modify(Player player, String id, Change action) {
@@ -213,7 +223,11 @@ public final class TrainingDummies implements AutoCloseable {
         var eye = player.getPosition().add(0, player.getEyeHeight(), 0);
         if (NpcAttackTargeting.find(player, eye, this::isDummy) instanceof DummyTarget target) {
             event.setCancelled(true);
-            open(player, target.definition().id());
+            authorize.accept(player, () -> {
+                if (player.getOpenInventory() != null) return;
+                var currentEye = player.getPosition().add(0, player.getEyeHeight(), 0);
+                if (NpcAttackTargeting.find(player, currentEye, this::isDummy) == target) open(player, target.definition().id());
+            });
         }
     }
 

@@ -112,7 +112,7 @@ public final class Dev2Server {
         var npc = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
                 worldAdmin, worldAdmin);
         var dummies = new TrainingDummies(root, worlds, MessageCatalog.load(root, "dummy"),
-                worldAdmin);
+                worldAdmin, worldAccess::authorize);
         var gatherings = new Gatherings(root.resolve("data"), () -> {
             var snapshot = masters.snapshot();
             return new Gatherings.Source(snapshot.gathering(), snapshot.gatheringSpawners());
@@ -138,7 +138,7 @@ public final class Dev2Server {
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
-        gatherings.register();
+        gatherings.register(worldAccess::authorize);
         GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
                 (player, npc) -> {
                     quests.visitBoard(worlds, player, npc, "leftClick");
