@@ -23,6 +23,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -53,20 +54,11 @@ final class ItemTooltip {
     static ItemStack decorate(ItemStack item, JsonObject master, String id, String name,
                               boolean javaPack, boolean bedrock, JsonObject instance,
                               Function<String, JsonObject> itemMaster) {
-        String resolvedName = name == null || name.isBlank() ? Objects.toString(id, "") : name;
+        JsonObject gear = object(master, "equipment");
+        String resolvedName = displayName(gear, id, name, instance);
         if (master == null) return item.withCustomName(text(resolvedName));
         Category category = Category.from(value(master, "category"));
         Rarity rarity = Rarity.from(value(master, "rarity"));
-        JsonObject gear = object(master, "equipment");
-        if (integer(instance, "transcendenceRank") > 0) {
-            for (JsonElement element : array(gear, "transcendence")) {
-                if (!(element instanceof JsonObject stage)
-                        || integer(stage, "rank") != integer(instance, "transcendenceRank")) continue;
-                String alternative = value(object(stage, "overrides"), "name");
-                if (!alternative.isBlank()) resolvedName = alternative;
-                break;
-            }
-        }
         Component title = text(rarity.color() + resolvedName);
         if (javaPack || bedrock) {
             var glyph = Component.text(category.glyph(gear), NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false);
@@ -93,6 +85,23 @@ final class ItemTooltip {
         if (category != Category.CURRENCY && unsellable) lore.add(text("&c✖ 売却不可"));
         item = item.withCustomName(title).withLore(lore);
         return javaPack ? item.with(DataComponents.TOOLTIP_STYLE, STYLE) : item.without(DataComponents.TOOLTIP_STYLE);
+    }
+
+    static String plainName(JsonObject master, String id, String name, JsonObject instance) {
+        return PlainTextComponentSerializer.plainText().serialize(text(displayName(object(master, "equipment"),
+                id, name, instance))).strip();
+    }
+
+    private static String displayName(JsonObject gear, String id, String name, JsonObject instance) {
+        String resolvedName = name == null || name.isBlank() ? Objects.toString(id, "") : name;
+        int rank = integer(instance, "transcendenceRank");
+        if (rank <= 0) return resolvedName;
+        for (JsonElement element : array(gear, "transcendence")) {
+            if (!(element instanceof JsonObject stage) || integer(stage, "rank") != rank) continue;
+            String alternative = value(object(stage, "overrides"), "name");
+            return alternative.isBlank() ? resolvedName : alternative;
+        }
+        return resolvedName;
     }
 
     private static void appendEquipment(List<Component> lore, JsonObject gear, JsonObject instance,

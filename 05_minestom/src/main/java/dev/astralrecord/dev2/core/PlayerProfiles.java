@@ -98,6 +98,14 @@ final class PlayerProfiles {
             int unread) {}
 
     void load(Player player, Session session, boolean joining) {
+        load(player, session, joining, () -> {});
+    }
+
+    void reloadInventoryDefinitions(Player player, Session session, Runnable afterReload) {
+        load(player, session, false, afterReload);
+    }
+
+    private void load(Player player, Session session, boolean joining, Runnable afterReload) {
         if (session == null) return;
         synchronized (session) {
             if (session.transferring || session.reloading) return;
@@ -125,6 +133,7 @@ final class PlayerProfiles {
                                             }
                                             if (!session.transferring && session.character != null)
                                                 characterReady.accept(player);
+                                            afterReload.run();
                                         });
                             } catch (Exception error) {
                                 sessions.onTick(
@@ -141,6 +150,7 @@ final class PlayerProfiles {
                                                     characterReady.accept(player);
                                             }
                                             System.err.println("登録情報の取得に失敗しました。");
+                                            afterReload.run();
                                         });
                             }
                         });
@@ -148,6 +158,7 @@ final class PlayerProfiles {
             session.reloading = false;
             if (!session.transferring && session.character != null) characterReady.accept(player);
             message(player, session, "request_pending");
+            afterReload.run();
         }
     }
 

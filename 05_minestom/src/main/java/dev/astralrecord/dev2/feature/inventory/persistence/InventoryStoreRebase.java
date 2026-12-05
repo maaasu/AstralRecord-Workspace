@@ -84,7 +84,10 @@ final class InventoryStoreRebase {
             if (local.discardedEquipment.contains(id) && !baseline.discardedEquipment.contains(id)
                     && !sameEquipment(original, saved)) throw conflict();
             if (equipment != null) {
-                if (saved == null) throw conflict();
+                if (saved == null) {
+                    if (!local.discardedEquipment.contains(id)) instances.put(id, equipment);
+                    continue;
+                }
                 var versioned = equipment.deepCopy();
                 var version = saved.get("updatedAt");
                 if (version != null) versioned.add("updatedAt", version.deepCopy());
@@ -162,6 +165,7 @@ final class InventoryStoreRebase {
 
     private static JsonObject equipmentData(JsonObject equipment) {
         var content = equipment.deepCopy();
+        InventoryStoreSnapshot.normalizeDurability(content);
         removeVersions(content);
         for (String type : List.of("statRolls", "enchants", "runes"))
             for (var row : array(content, type))

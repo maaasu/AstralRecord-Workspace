@@ -57,6 +57,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private volatile boolean snapshotsUnavailable;
     private volatile boolean loseNextLeaseClose;
     private UUID lease;
+    private volatile boolean administrator;
     private long revision;
     private CyclicBarrier simultaneousPosts;
     private ReceiptLookup nextReceiptLookup;
@@ -66,6 +67,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private enum ReceiptLookup { FOUND, MISSING, INTERRUPTED }
 
     public AstralApi connect(Path root) throws IOException {
+        return connect(root, this);
+    }
+
+    AstralApi connect(Path root, AstralApi.Transport transport) throws IOException {
         Path config = root.resolve("config");
         Files.createDirectories(config.resolve("lang"));
         Files.writeString(config.resolve("api.json"), """
@@ -76,7 +81,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                 {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000"}
                 """);
         CharacterRuntimeFixtureTest.writeConfig(config);
-        return new AstralApi(root, this);
+        return new AstralApi(root, transport);
     }
 
     public UUID playerId() {
@@ -97,6 +102,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
 
     public void loseNextLeaseClose() {
         loseNextLeaseClose = true;
+    }
+
+    public void setAdministrator(boolean administrator) {
+        this.administrator = administrator;
     }
 
     public UUID join(AstralApi api) throws IOException {
@@ -181,6 +190,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return seed(kind, slot, item, amount, null, null, null);
     }
 
+    void setBagSlotCapacity(int capacity) {
+        parents.get(inventory(Kind.BAG).toString()).addProperty("slotCapacity", capacity);
+    }
+
     public UUID addEquipment(Kind kind, int slot, UUID instance, String metadata) {
         JsonObject owned = new JsonObject();
         owned.addProperty("accountId", account.toString());
@@ -207,6 +220,17 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         pets.put(instance.toString(), new PetInstance(type, item));
         UUID row = seed(Kind.STORAGE, slot, item, 1, type, instance, null);
         rows.get(row.toString()).add("itemId", JsonNull.INSTANCE);
+        return row;
+    }
+
+    synchronized UUID addBagPet(UUID instance, boolean egg) {
+        var parent = inventory(Kind.BAG);
+        assertNotNull("ペット作成の前に BAG が保存されている", parent);
+        String type = egg ? "PET_EGG" : "PET";
+        String item = egg ? PET_EGG : PET;
+        pets.put(instance.toString(), new PetInstance(type, item));
+        UUID row = seed(Kind.BAG, null, item, 1, type, instance, null);
+        parents.get(parent.toString()).addProperty("updatedAt", stamp());
         return row;
     }
 
@@ -249,7 +273,12 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         synchronized (runtime) {
             runtimeReply = runtime.handle(request);
         }
-        if (runtimeReply != null) return runtimeReply;
+        if (runtimeReply != null) {
+            if (path.equals("/api/" + CharacterRuntime.ROOT + "/accounts/" + account + "/sessions")
+                    && request.method().equals("POST") && runtimeReply.status() == 200)
+                lease = UUID.fromString(text(CharacterRuntimeFixtureTest.body(request), "accountSessionId"));
+            return runtimeReply;
+        }
 
         String query = request.uri().getQuery();
         if (path.equals(SNAPSHOTS) && request.method().equals("POST")) {
@@ -263,10 +292,16 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             return save(CharacterRuntimeFixtureTest.body(request));
         }
         assertEquals("GET", request.method());
+        if (path.equals("/api/network/admissions/" + player) && "serverId=Dev2".equals(query)) {
+            return ok(JsonParser.parseString("""
+                    {"uuid":"%s","settingsInitialized":true,"channelKnown":true,"registered":true,
+                     "admitted":true,"permission":%d,"debugUser":false}
+                    """.formatted(player, administrator ? 99 : 0)));
+        }
         if (path.equals("/api/User/" + player)) {
             return ok(JsonParser.parseString("""
-                    {"uuid":"%s","accountId":"%s","isDeleted":false}
-                    """.formatted(player, selected)));
+                    {"uuid":"%s","accountId":"%s","mcid":"Fixture","permission":%d,"isDeleted":false}
+                    """.formatted(player, selected, administrator ? 99 : 0)));
         }
         if (path.equals("/api/Account") && query.equals("user_id=" + player)) {
             JsonObject active = character(account, 0);
@@ -317,7 +352,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     private synchronized AstralApi.Reply save(JsonObject request) throws IOException {
-        var keys = new HashSet<>(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority", "inventories"));
+        var keys = new HashSet<>(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority"));
+        if (request.has("inventories") || !request.has("equipment")) keys.add("inventories");
+        if (request.has("equipment")) keys.add("equipment");
+        if (request.has("deletedEquipmentInstanceIds")) keys.add("deletedEquipmentInstanceIds");
         if (questState != null) keys.addAll(Set.of("questState", "accountProgress"));
         assertEquals(keys, request.keySet());
         assertEquals(account.toString(), text(request, "accountId"));
@@ -335,6 +373,32 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         String version = stamp();
         Map<String, JsonObject> nextParents = new LinkedHashMap<>(parents);
         Map<String, JsonObject> nextRows = new LinkedHashMap<>(rows);
+        Map<String, JsonObject> nextEquipment = new LinkedHashMap<>(equipment);
+        Set<String> touchedEquipment = new HashSet<>();
+        for (JsonObject write : objects(request, "equipment")) {
+            String id = text(write, "equipmentInstanceId");
+            assertTrue(touchedEquipment.add(id));
+            var previous = equipment.get(id);
+            boolean creating = flag(write, "isNew");
+            if (creating != (previous == null)
+                    || !Objects.equals(text(write, "expectedUpdatedAt"), previous == null ? null : text(previous, "updatedAt")))
+                return conflict();
+            if (creating) {
+                assertNotNull(text(write, "itemId"));
+                assertTrue(write.has("statRolls"));
+            } else {
+                assertFalse(write.has("itemId"));
+                assertFalse(write.has("statRolls"));
+            }
+            var updated = creating ? new JsonObject() : previous.deepCopy();
+            write.entrySet().forEach(field -> updated.add(field.getKey(), field.getValue().deepCopy()));
+            updated.remove("isNew");
+            updated.remove("expectedUpdatedAt");
+            updated.addProperty("accountId", account.toString());
+            updated.addProperty("updatedAt", version);
+            if (creating) updated.addProperty("createdAt", version);
+            nextEquipment.put(id, updated);
+        }
         Set<String> touchedParents = new HashSet<>(), expectedIds = new HashSet<>(), writtenIds = new HashSet<>();
         List<JsonObject> changes = objects(request, "inventories");
         for (JsonObject change : changes) {
@@ -358,7 +422,16 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                         || !Objects.equals(text(write, "expectedUpdatedAt"), text(old, "updatedAt"))) {
                     return conflict();
                 }
-                nextRows.put(id, writtenRow(write, parent, old, version));
+                nextRows.put(id, writtenRow(write, parent, old, version, nextEquipment));
+            }
+        }
+        if (request.has("deletedEquipmentInstanceIds")) {
+            for (var discarded : request.getAsJsonArray("deletedEquipmentInstanceIds")) {
+                String id = discarded.getAsString();
+                assertFalse(touchedEquipment.contains(id));
+                assertFalse(nextRows.values().stream().anyMatch(row -> id.equals(text(row, "instanceId"))
+                        && !row.get("isDeleted").getAsBoolean()));
+                assertNotNull(nextEquipment.remove(id));
             }
         }
 
@@ -369,6 +442,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         ack.addProperty("accountId", account.toString());
         ack.add("inventories", ackRows(touchedParents, nextParents, "inventoryId", false));
         ack.add("entries", ackRows(expectedIds, nextRows, "inventoryEntryId", true));
+        if (!touchedEquipment.isEmpty())
+            ack.add("equipment", ackRows(touchedEquipment, nextEquipment, "equipmentInstanceId", false));
         if (questState != null) {
             var quest = request.getAsJsonObject("questState");
             var progress = request.getAsJsonObject("accountProgress");
@@ -384,6 +459,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         }
         parents.putAll(nextParents);
         rows.putAll(nextRows);
+        equipment.clear();
+        equipment.putAll(nextEquipment);
         receipts.put(snapshot, new Receipt(request, ack));
         if (nextReceiptLookup != null) {
             lostAck.put(snapshot, nextReceiptLookup);
@@ -451,7 +528,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         next.put(id, deleted);
     }
 
-    private JsonObject writtenRow(JsonObject write, String parent, JsonObject old, String version) {
+    private JsonObject writtenRow(JsonObject write, String parent, JsonObject old, String version,
+                                  Map<String, JsonObject> nextEquipment) {
         JsonObject row = write.deepCopy();
         row.remove("expectedUpdatedAt");
         row.addProperty("inventoryId", parent);
@@ -462,7 +540,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         assertTrue(write.get("quantity").getAsLong() > 0);
         String type = text(write, "instanceType");
         if ("EQUIPMENT".equals(type)) {
-            JsonObject instance = equipment.get(text(write, "instanceId"));
+            JsonObject instance = nextEquipment.get(text(write, "instanceId"));
             assertNotNull(instance);
             assertEquals(1, write.get("quantity").getAsLong());
             String item = text(instance, "itemId");
@@ -594,7 +672,8 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     private static List<JsonObject> objects(JsonObject object, String key) {
-        return object.getAsJsonArray(key).asList().stream().map(JsonElement::getAsJsonObject).toList();
+        var rows = object.getAsJsonArray(key);
+        return rows == null ? List.of() : rows.asList().stream().map(JsonElement::getAsJsonObject).toList();
     }
 
     private static JsonElement field(JsonObject object, String name) {

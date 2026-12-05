@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.mail.MailService;
@@ -372,6 +373,106 @@ public final class AstralApi {
         if(!path.matches("Inventory\\?account_id="+id+"|Inventory/"+id+"/entries|equipment/loadouts\\?account_id="+id+
                 "&loadout_profile=GAME|equipment/(?:instances|loadouts)/"+id)) throw new IOException("不明な所持品API要求です");
         return get(api,path,false);
+    }
+
+    /** 同じ個体作成を照会・再送するときに保持する要求。 */
+    public record PetGrant(UUID accountId, UUID operationId, String speciesId, String itemId, boolean egg) {}
+
+    public static final class PetGrantRejected extends IOException {
+        private PetGrantRejected(IOException cause) {
+            super("ペット付与要求が拒否されました", cause);
+        }
+    }
+
+    /** 卵または孵化済み個体のアイテム ID に一意に対応するペット種を返す。 */
+    public String petGrantSpecies(String itemId, boolean egg) throws IOException {
+        var response = get(api, "pet/master", true);
+        if (response == null) return null;
+        if (!(response instanceof JsonObject master) || !(master.get("species") instanceof JsonArray species))
+            throw new IOException("ペットマスターの形式が不正です");
+        String match = null;
+        for (var value : species) {
+            if (!(value instanceof JsonObject row)) throw new IOException("ペット種の形式が不正です");
+            String reference = petText(row, egg ? "eggItemId" : "petItemId");
+            if (!itemId.equalsIgnoreCase(reference.substring(reference.indexOf(':') + 1).strip())) continue;
+            String id = petText(row, "id");
+            if (match != null || id.isBlank()) return null;
+            match = id;
+        }
+        return match;
+    }
+
+    /** 原子的に個体と BAG の所有行を作成する。HTTP 結果が不明な場合は呼出元で同じ要求を保つ。 */
+    public void createPetGrant(PetGrant grant, boolean retry) throws IOException {
+        var body = new JsonObject();
+        body.addProperty("operationId", grant.operationId().toString());
+        body.addProperty("updatedBy", grant.accountId().toString());
+        body.addProperty("speciesId", grant.speciesId());
+        String path = petAccountPath(grant) + (grant.egg() ? "/eggs" : "/admin-grants");
+        var request = HttpRequest.newBuilder(api.resolve(path)).header("X-Api-Key", apiKey)
+                .header("Content-Type", "application/json").timeout(Duration.ofSeconds(8))
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+        try {
+            validatePetGrant(grant, send(request, false), retry);
+        } catch (SnapshotConflict | RequestRejected rejected) {
+            throw new PetGrantRejected(rejected);
+        }
+    }
+
+    /** API が同じ所有者の操作について作成済みの受領記録を返す場合に true。 */
+    public boolean findPetGrant(PetGrant grant) throws IOException {
+        var receipt = get(api, petAccountPath(grant) + "/operations/" + grant.operationId(), true);
+        if (receipt == null) return false;
+        validatePetGrant(grant, receipt, true);
+        return true;
+    }
+
+    private static String petAccountPath(PetGrant grant) {
+        return "pet/accounts/" + grant.accountId();
+    }
+
+    private static void validatePetGrant(PetGrant grant, JsonElement value, boolean receipt) throws IOException {
+        if (!(value instanceof JsonObject response)
+                || !(response.get("inventorySnapshot") instanceof JsonObject inventory)
+                || !grant.accountId().toString().equalsIgnoreCase(petText(inventory, "accountId"))
+                || !(inventory.get("coveredEntryIds") instanceof JsonArray entries)
+                || entries.size() != 1 || !petUuid(entries.get(0)))
+            throw new IOException("ペット付与の確定応答と所有者が一致しません");
+        var instance = response.get("instance");
+        // 照会や再送時は現在の個体を返すため、孵化や移転後も元の操作は確定済み。
+        if (receipt && (instance == null || instance.isJsonNull())) return;
+        if (!(instance instanceof JsonObject pet)
+                || !grant.accountId().toString().equalsIgnoreCase(petText(pet, "accountId"))
+                || !grant.speciesId().equalsIgnoreCase(petText(pet, "speciesId"))
+                || !petUuid(pet.get("instanceId")))
+            throw new IOException("ペット個体の所有者または種が一致しません");
+        if (!receipt && (!grant.itemId().equalsIgnoreCase(petText(pet, "itemId"))
+                || !(pet.get("isEgg") instanceof JsonPrimitive flag) || !flag.isBoolean()
+                || flag.getAsBoolean() != grant.egg()
+                || !matchesNewPetEntry(grant, inventory, entries.get(0).getAsString(), petText(pet, "instanceId"))))
+            throw new IOException("作成したペット個体が要求と一致しません");
+    }
+
+    private static boolean matchesNewPetEntry(PetGrant grant, JsonObject inventory, String id, String instance) {
+        if (!(inventory.get("entries") instanceof JsonArray rows) || rows.size() != 1
+                || !(rows.get(0) instanceof JsonObject row)) return false;
+        String category = grant.egg() ? "pet_egg" : "pet";
+        return id.equalsIgnoreCase(petText(row, "inventoryEntryId"))
+                && instance.equalsIgnoreCase(petText(row, "instanceId"))
+                && category.equalsIgnoreCase(petText(row, "instanceType"))
+                && category.equalsIgnoreCase(petText(row, "itemCategory"))
+                && grant.itemId().equalsIgnoreCase(petText(row, "itemId"))
+                && row.get("quantity") instanceof JsonPrimitive quantity && quantity.isNumber()
+                && "1".equals(quantity.getAsString());
+    }
+
+    private static boolean petUuid(JsonElement value) {
+        return value instanceof JsonPrimitive primitive && primitive.isString()
+                && primitive.getAsString().matches("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
+    }
+
+    private static String petText(JsonObject value, String key) {
+        return value.get(key) instanceof JsonPrimitive field && field.isString() ? field.getAsString() : "";
     }
 
     public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }

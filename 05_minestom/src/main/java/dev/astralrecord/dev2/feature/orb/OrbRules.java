@@ -93,10 +93,10 @@ public final class OrbRules {
 
     private static Plan enhancement(Orb orb, Target target, int boostLimit) {
         if (!matchesSlot(orb, target, false) || !matchesRank(orb, target.rank())) return null;
-        int max = effectiveMax(target, "enhance", "maxLevel", "overridesEnhanceMaxLevel");
+        int max = enhanceCap(target);
         if (target.level() < 0 || target.level() >= max) return null;
         int next = target.level() + 1;
-        var detail = objects(object(target.equipment(), "enhance"), "levels").stream()
+        var detail = enhanceLevels(target).stream()
                 .filter(level -> number(level, "level") == next).findFirst().orElse(null);
         if (detail == null) return null;
         BigDecimal base = decimal(detail, "successRate", BigDecimal.ONE).max(BigDecimal.ZERO).min(BigDecimal.ONE);
@@ -126,7 +126,7 @@ public final class OrbRules {
         int rank = number(next, "rank");
         boolean current = "CURRENT".equalsIgnoreCase(text(orb.effect(), "rankBasis"));
         if (!matchesRank(orb, current ? target.rank() : rank)
-                || target.level() < effectiveMax(target, "enhance", "maxLevel", "overridesEnhanceMaxLevel")
+                || target.level() < enhanceCap(target)
                 || target.level() < number(next, "requiredEnhanceLevel")) return null;
         var materials = new LinkedHashMap<String, Long>();
         for (var row : objects(next, "requiredMaterials")) {
@@ -160,22 +160,12 @@ public final class OrbRules {
                 int level = succeeded ? plan.value() : switch (plan.failAction()) {
                     case "SET_LEVEL" -> present(plan.detail(), "failTargetLevel")
                             ? Math.clamp(number(plan.detail(), "failTargetLevel"), 0,
-                                    effectiveMax(target, "enhance", "maxLevel", "overridesEnhanceMaxLevel"))
+                                    enhanceCap(target))
                             : target.level();
                     case "DECREASE_ONE" -> Math.max(0, target.level() - 1);
                     default -> target.level();
                 };
-                if (level != target.level()) {
-                    long delta = durabilityBonus(target, level) - durabilityBonus(target, target.level());
-                    next.addProperty("enhanceLevel", level);
-                    // 耐久を持たない個体の null は差分がない限り保持する。
-                    if (delta != 0) {
-                        int max = Math.toIntExact(Math.max(0L, number(next, "durabilityMax") + delta));
-                        int value = (int) Math.clamp(number(next, "durabilityValue") + delta, 0L, max);
-                        next.addProperty("durabilityMax", max);
-                        next.addProperty("durabilityValue", value);
-                    }
-                }
+                updateEnhanceLevel(next, target, level);
             }
             case REPAIR -> next.addProperty("durabilityValue", number(next, "durabilityValue") + plan.value());
             case TRANSCENDENCE -> next.addProperty("transcendenceRank", plan.value());
@@ -251,8 +241,48 @@ public final class OrbRules {
                 .sorted(Comparator.comparingInt(row -> number(row, "rank"))).toList();
     }
 
+    private static int enhanceCap(Target target) {
+        return effectiveMax(target, "enhance", "maxLevel", "overridesEnhanceMaxLevel");
+    }
+
+    private static List<JsonObject> enhanceLevels(Target target) {
+        return objects(object(target.equipment(), "enhance"), "levels");
+    }
+
+    /** 現在の超越上限まで、1 から連続する強化定義の最大値を返す。 */
+    public static int reachableEnhanceLevel(Target target) {
+        int cap = enhanceCap(target);
+        int reachable = 0;
+        var levels = enhanceLevels(target).stream().mapToInt(row -> number(row, "level")).distinct().sorted().toArray();
+        for (int level : levels) {
+            if (level <= reachable) continue;
+            if (level > cap || (long) level != (long) reachable + 1) break;
+            reachable = level;
+        }
+        return reachable;
+    }
+
+    /** 装備の個体情報を保ち、強化値と累積耐久補正を反映したコピーを返す。 */
+    public static JsonObject withEnhanceLevel(Target target, int level) {
+        var next = target.instance().deepCopy();
+        updateEnhanceLevel(next, target, level);
+        return next;
+    }
+
+    private static void updateEnhanceLevel(JsonObject next, Target target, int level) {
+        if (level == target.level()) return;
+        long delta = durabilityBonus(target, level) - durabilityBonus(target, target.level());
+        next.addProperty("enhanceLevel", level);
+        // 耐久を持たない個体の null は差分がない限り保持する。
+        if (delta == 0) return;
+        int max = Math.toIntExact(Math.max(0L, number(next, "durabilityMax") + delta));
+        int value = (int) Math.clamp(number(next, "durabilityValue") + delta, 0L, max);
+        next.addProperty("durabilityMax", max);
+        next.addProperty("durabilityValue", value);
+    }
+
     private static long durabilityBonus(Target target, int level) {
-        return objects(object(target.equipment(), "enhance"), "levels").stream()
+        return enhanceLevels(target).stream()
                 .filter(row -> number(row, "level") <= level).mapToLong(row -> count(row, "durabilityBonus")).sum();
     }
 
