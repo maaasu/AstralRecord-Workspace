@@ -53,7 +53,7 @@ public class PlayerActivityBossClearsTest {
                 assertFalse(f.boss.damage(cancelled));
                 assertTrue(f.boss.damage(amplified));
                 float left = f.boss.currentHealth();
-                assertEquals(98650, left, .02);
+                assertEquals(98150, left, .02); // 途中参加者の500は HP に入るが履歴には数えない。
                 assertTrue(f.boss.damage(Damage.fromPlayer(f.ally, 200000)));
                 events.bossDeath(f.run, f.player);
                 events.bossDeath(f.run, f.player);
@@ -76,7 +76,7 @@ public class PlayerActivityBossClearsTest {
             assertEquals(f.player.getUuid().toString(), first.getAsJsonObject("player").get("userUuid").getAsString());
             assertEquals(f.ally.getUuid().toString(), second.getAsJsonObject("player").get("userUuid").getAsString());
             assertEquals(1350, first.get("damageDealt").getAsDouble(), .02);
-            assertEquals(98650, second.get("damageDealt").getAsDouble(), .02);
+            assertEquals(98150, second.get("damageDealt").getAsDouble(), .02);
             assertEquals(2, first.get("deathCount").getAsInt());
             assertEquals(0, second.get("deathCount").getAsInt());
         }

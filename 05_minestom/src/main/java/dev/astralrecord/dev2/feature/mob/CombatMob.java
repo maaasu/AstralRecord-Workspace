@@ -67,9 +67,6 @@ public final class CombatMob extends EntityCreature {
     private long rechargeShieldAt;
     private volatile Player tauntedBy;
     private volatile long tauntedUntil;
-    private volatile boolean scripted;
-
-    public void setScripted(boolean scripted) { this.scripted = scripted; }
 
     public record ShieldPortion(double health, double shield) {}
 
@@ -234,12 +231,6 @@ public final class CombatMob extends EntityCreature {
         long tick = getAliveTicks();
         synchronized (this) {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
-        }
-        if (scripted) {
-            clearPath();
-            if (wandering) endWander(tick);
-            setTarget(null);
-            return;
         }
         if (SkillConditions.movementBlocked(this)) {
             clearPath();

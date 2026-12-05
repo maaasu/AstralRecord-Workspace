@@ -6,28 +6,23 @@ import dev.astralrecord.dev2.feature.mob.CombatMob;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
-import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.ServerProcess;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
-import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 
-import static org.junit.Assert.assertTrue;
-
-/** 実際の時計盤・個体イベント・スケジューラを使うメモリ内の挑戦。 */
+/** 実際の生成会場・個体イベント・スケジューラを使うメモリ内のボス挑戦。 */
 public final class BossChallengeFixture implements AutoCloseable {
     public final ServerProcess process = MinecraftServer.updateProcess();
     public final Player player;
@@ -36,9 +31,6 @@ public final class BossChallengeFixture implements AutoCloseable {
     public final ChallengeRuns runs;
     public CombatMob boss;
     public ChallengeRuns.Outcome outcome;
-    public boolean current = true;
-    public boolean failParticipants;
-    public boolean failBar;
 
     public BossChallengeFixture() throws Exception {
         this(false);
@@ -52,24 +44,18 @@ public final class BossChallengeFixture implements AutoCloseable {
         ally = party ? player("Ally") : null;
         if (party) ally.setInstance(lobby, player.getPosition()).join();
         var master = JsonParser.parseString("""
-                {"id":"horologium_clockwork_sovereign","name":"&6時計","category":"BOSS","entityType":"IRON_GOLEM",
+                {"id":"test_boss","name":"&6時計","category":"BOSS","entityType":"IRON_GOLEM",
                  "baseStats":[{"status":"MAX_HEALTH","value":100000},{"status":"ATTACK","value":10}],
                  "ai":{"combat":{"style":"MAGIC"}}}
                 """).getAsJsonObject();
         var definition = new ChallengeCatalog.Definition(ChallengeType.BOSS, master.get("id").getAsString(),
-                "&6時計", new ChallengeCatalog.Entrance("lobby", Pos.ZERO, 3), "horologium_clockwork_field",
+                "&6時計", new ChallengeCatalog.Entrance("lobby", Pos.ZERO, 3), "astral_observatory",
                 new Pos(.5, 64, -7.5), new Pos(5, 64, 5), 1, 4, 900, 3, 5, 1, master);
         runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
             public boolean isCurrent(Player p) { return true; }
 
             public CompletableFuture<? extends Entity> spawn(Instance instance, String id, int level, Pos pos) {
                 boss = CombatMob.challenge(master, level, pos, p -> true, p -> CombatDefense.NONE, null, 1, 1, 0, 0);
-                var encounter = new HorologiumEncounter(run, boss, master, pos, p -> {
-                    if (failParticipants) throw new IllegalStateException("参加者解決のテスト");
-                    return current;
-                }, p -> CombatDefense.NONE, (viewer, key, args) -> key,
-                        () -> runs.finish(run, ChallengeRuns.Outcome.FAILED));
-                boss.eventNode().addListener(EntityDamageEvent.class, encounter::incoming);
                 return boss.setInstance(instance, pos).thenApply(v -> boss);
             }
 
@@ -92,10 +78,6 @@ public final class BossChallengeFixture implements AutoCloseable {
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
         var member = new Player(connection, new GameProfile(UUID.randomUUID(), name)) {
-            @Override public void showBossBar(BossBar bar) {
-                if (failBar) throw new IllegalStateException("予兆バーのテスト");
-                super.showBossBar(bar);
-            }
             @Override public void sendMessage(Component message) { messages.add(message); }
         };
         member.setNoGravity(true);
@@ -106,10 +88,6 @@ public final class BossChallengeFixture implements AutoCloseable {
 
     public final List<Component> messages = new java.util.ArrayList<>();
 
-    public Collection<BossBar> bars() {
-        return MinecraftServer.getBossBarManager().getPlayerBossBars(player);
-    }
-
     public void await(BooleanSupplier done) throws Exception {
         long deadline = System.nanoTime() + 10_000_000_000L;
         while (!done.getAsBoolean() && System.nanoTime() < deadline) {
@@ -118,7 +96,7 @@ public final class BossChallengeFixture implements AutoCloseable {
         }
         if (!done.getAsBoolean()) throw new AssertionError("待機期限超過: player=" + player.getPosition()
                 + ", hp=" + player.getHealth() + ", bossTick=" + (boss == null ? null : boss.getAliveTicks())
-                + ", run=" + (run == null ? null : run.state()) + ", bars=" + bars() + ", messages=" + messages);
+                + ", run=" + (run == null ? null : run.state()) + ", messages=" + messages);
     }
 
     @Override public void close() {
