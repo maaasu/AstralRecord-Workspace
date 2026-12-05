@@ -50,6 +50,8 @@ import net.minestom.server.instance.block.Block;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
@@ -874,6 +876,84 @@ public final class StorageIntegrationTest {
     }
 
     @Test
+    public void switchingFromStorageToAnotherMenuSavesButFilterRoundTripDoesNot() throws Exception {
+        assertStorageVisitSavesOnReplacement(false);
+    }
+
+    @Test
+    public void switchingBedrockLogicalPageSavesButFilterRoundTripDoesNot() throws Exception {
+        assertStorageVisitSavesOnReplacement(true);
+    }
+
+    @Test
+    public void bedrockPhysicalReopenIsStillTheSameStorageVisit() throws Exception {
+        Player first = player;
+        sessions.remove(first).closeLease(api);
+        inventory.menus.forget(first);
+        first.remove();
+        join(".StorageFixture");
+        openVault();
+        click(player.getInventory(), 9);
+        var previous = player.getOpenInventory();
+
+        player.getInventory().setCursorItem(ItemStack.of(Material.STICK));
+        click(previous, 46);
+        assertNotSame("カーソルを空にできない時は物理コンテナを開き直す", previous, player.getOpenInventory());
+        awaitSave();
+        assertEquals(0, fixture.postCount());
+
+        player.getInventory().setCursorItem(ItemStack.AIR);
+        click(player.getOpenInventory(), 49);
+        click(player.getInventory(), 9);
+        closeVault();
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, fixture.postCount());
+        assertEquals(2, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    @Test
+    public void closingStorageFromTheServerAlsoSaves() throws Exception {
+        openVault();
+        click(player.getInventory(), 9);
+        player.closeInventory();
+        awaitSave();
+        assertNull(player.getOpenInventory());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    private void assertStorageVisitSavesOnReplacement(boolean bedrock) throws Exception {
+        if (bedrock) {
+            Player first = player;
+            sessions.remove(first).closeLease(api);
+            inventory.menus.forget(first);
+            first.remove();
+            join(".StorageFixture");
+        }
+        openVault();
+        var physical = player.getOpenInventory();
+        click(player.getInventory(), 9);
+        click(player.getOpenInventory(), 46);
+        awaitSave();
+        assertEquals("フィルター選択の途中で保存しない", 0, fixture.postCount());
+        click(player.getOpenInventory(), 49);
+        awaitSave();
+        assertEquals("倉庫一覧に戻るだけでは保存しない", 0, fixture.postCount());
+
+        var settings = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("設定"));
+        var shown = BedrockInventoryBridge.open(player, settings);
+        if (bedrock) assertSame(physical, shown);
+        awaitSave();
+        assertSame(settings, BedrockInventoryBridge.page(player.getOpenInventory()));
+        assertEquals("倉庫を離れた時点で保存する", 1, fixture.commitCount());
+        assertEquals(1, fixture.postCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        player.closeInventory(true, shown.getWindowId());
+        awaitSave();
+        assertEquals("他の画面を閉じても倉庫保存を重ねない", 1, fixture.postCount());
+    }
+
+    @Test
     public void storageRecoveryDoesNotCloseANewerBedrockPageOrMoveEquipmentTwice() throws Exception {
         Player first = player;
         var firstSession = sessions.remove(first);
@@ -899,13 +979,7 @@ public final class StorageIntegrationTest {
         var settings = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("設定"));
         assertSame(physical, BedrockInventoryBridge.open(player, settings));
         assertNotSame(original, BedrockInventoryBridge.page(physical));
-        nextTick();
-
-        assertSame(physical, player.getOpenInventory());
-        assertSame(settings, BedrockInventoryBridge.page(physical));
-        assertTrue(session.uncertainInventory);
-
-        inventory.requestSave(player);
+        // 画面を離れると同じ操作の保存結果を自動照会する。状態の変化は照会を待って確認する。
         awaitSave();
         assertFalse(session.uncertainInventory);
         assertSame(physical, player.getOpenInventory());
