@@ -378,6 +378,41 @@ final class InventoryActions {
         }
     }
 
+    void saveAdventureItems(Player player, Session session, UUID account, UUID operation, String category,
+                            List<Reward> drops) throws IOException {
+        if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+        flush(session);
+        if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+        if (api.findInventorySnapshot(account, operation) != null) return;
+        synchronized (session) {
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+            if (session.pendingPetGrant != null || !session.inventory.reserveQuestReward())
+                throw new RewardUnavailable("reward_pending");
+        }
+        long recovery = session.inventory.recoveryRevision();
+        try {
+            flush(session);
+            var working = session.inventory.questRewardBaseline();
+            for (Reward reward : drops) {
+                var placement = InventoryRewardGrant.add(working, reward.itemId(), reward.amount());
+                if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
+                working = placement.view();
+            }
+            if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
+            session.inventory.saveChallengeLoot(store, definitions(session), working, session.leaseId, operation,
+                    confirmed -> showQuestReward(player, session, confirmed, null, () ->
+                            announceDrops(player, definitions(session), category, drops)), () -> {});
+            session.uncertainInventory = false;
+        } catch (IOException failure) {
+            if (session.inventory.rewardPending(operation) || session.inventory.questRewardPending())
+                session.uncertainInventory = true;
+            throw failure;
+        } finally {
+            session.inventory.releaseQuestReward();
+            if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+        }
+    }
+
     void announceDrops(Player recipient, MasterData.Snapshot masters, String category, List<Reward> drops) {
         for (var drop : drops) {
             boolean rare = drop.rare(category);
