@@ -114,7 +114,7 @@ try {
         # 旧版の復旧は記録に含まれるファイルだけに適用する。
         Check ($script:files[6] -ceq 'config/lang/mail-ja.json') 'メール辞書を既存の配布順の末尾に追加'
         Check (($script:files[7..8] -join ',') -ceq 'config/lang/user-management-ja.json,config/lang/account-ja.json') 'ユーザー管理・キャラクター管理辞書を末尾に追加'
-        foreach ($oldCount in @(4, 6, 7)) {
+        foreach ($oldCount in @(4, 6, 7, 9)) {
             $pending=New-PendingFixture
             $planFile=Join-Path $pending 'plan'
             $oldPlan=ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planFile))

@@ -20,6 +20,23 @@ import net.minestom.server.entity.Player;
 
 /** 接続ごとに処理の順序を保ち、切断した接続へ非同期結果を配信しない。 */
 final class PlayerSessions {
+    private static final int ADMIN_ACCOUNT_MODE = 2;
+
+    boolean worldManagementReady(Player player) {
+        return worldManagementReady(get(player));
+    }
+
+    boolean canViewSpawners(Player player) {
+        Session session = get(player);
+        CharacterState character = session == null ? null : session.character;
+        return character != null && worldManagementReady(session) && character.mode() == ADMIN_ACCOUNT_MODE;
+    }
+
+    private static boolean worldManagementReady(Session session) {
+        return session != null && session.character != null && !session.joining
+                && !session.reloading && !session.transferring;
+    }
+
     static final class Session {
         volatile String language = "ja";
         volatile ItemPetGrants.Operation pendingPetGrant;

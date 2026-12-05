@@ -6,18 +6,32 @@ import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.CoordConversion;
+import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.event.Event;
+import net.minestom.server.event.EventNode;
+import net.minestom.server.event.player.PlayerBlockBreakEvent;
+import net.minestom.server.event.player.PlayerBlockInteractEvent;
+import net.minestom.server.event.player.PlayerBlockPlaceEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.timer.Task;
@@ -31,9 +45,17 @@ public final class CombatMobs implements AutoCloseable {
     private static final int SEARCH_COLUMNS = 6;
     private static final int OUT_OF_RANGE_MARGIN = 16;
 
-    private final List<Site> sites;
+    private List<Site> sites;
     private final Predicate<Player> eligible;
     private final Function<Player, CombatDefense> playerDefense;
+    private final Function<String, Instance> worldLookup;
+    private final MasterData.Source source;
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon(true).name("astral-mob-reload").factory());
+    private final List<Spawned> manual = new ArrayList<>();
+    private final EventNode<Event> placementGuards = EventNode.all("mob-spawner-placements");
+    private volatile MobMaster.Snapshot published;
+    private CompletableFuture<?> reloads = CompletableFuture.completedFuture(null);
     private Task task;
     private volatile boolean closed;
     private long tick;
@@ -45,8 +67,13 @@ public final class CombatMobs implements AutoCloseable {
 
     public CombatMobs(Worlds worlds, JsonArray placements, MasterData.Source source, Predicate<Player> eligible,
                       Function<Player, CombatDefense> playerDefense) throws IOException {
-        this(MobMaster.load(placements, id -> worlds.contains(id) ? worlds.instance(id) : null, source),
-                eligible, playerDefense);
+        this.worldLookup = worlds::findInstance;
+        this.source = source;
+        this.eligible = eligible;
+        this.playerDefense = playerDefense;
+        var masters = MobMaster.load(placements, worldLookup, source);
+        published = masters;
+        sites = masters.locations().stream().map(Site::new).toList();
     }
 
     CombatMobs(List<MobMaster.Placement> placements, Predicate<Player> eligible,
@@ -54,10 +81,14 @@ public final class CombatMobs implements AutoCloseable {
         this.sites = placements.stream().map(Site::new).toList();
         this.eligible = eligible;
         this.playerDefense = playerDefense;
+        worldLookup = null;
+        source = null;
+        published = MobMaster.Snapshot.EMPTY;
     }
 
     public synchronized void start() {
-        if (closed || task != null || sites.isEmpty()) return;
+        if (closed || task != null) return;
+        MinecraftServer.getGlobalEventHandler().addChild(placementGuards);
         task = MinecraftServer.getSchedulerManager().scheduleTask(this::update, TaskSchedule.nextTick(), TaskSchedule.tick(STEP));
     }
 
@@ -65,14 +96,170 @@ public final class CombatMobs implements AutoCloseable {
     public synchronized void close() {
         closed = true;
         if (task != null) task.cancel();
-        for (Site site : sites) {
-            for (Spawned spawn : site.mobs) spawn.mob().remove();
-            site.mobs.clear();
+        MinecraftServer.getGlobalEventHandler().removeChild(placementGuards);
+        loader.shutdownNow();
+        sites.forEach(Site::clear);
+        manual.forEach(spawn -> spawn.mob().remove());
+        manual.clear();
+    }
+
+    void protectSpawnerPlacements(Consumer<Player> notifyReadOnly) {
+        placementGuards.addListener(PlayerBlockInteractEvent.class, event -> {
+            if (!MobCommands.isSpawnerTool(event.getPlayer().getItemInHand(event.getHand()))) return;
+            event.setCancelled(true);
+            event.setBlockingItemUse(true);
+            notifyReadOnly.accept(event.getPlayer());
+        });
+        placementGuards.addListener(PlayerBlockPlaceEvent.class, event -> {
+            if (!MobCommands.isSpawnerTool(event.getPlayer().getItemInHand(event.getHand()))) return;
+            event.setCancelled(true);
+            notifyReadOnly.accept(event.getPlayer());
+        });
+        placementGuards.addListener(PlayerBlockBreakEvent.class, event -> {
+            if (!hasSpawnerAt(event.getInstance(), event.getBlockPosition())) return;
+            event.setCancelled(true);
+            notifyReadOnly.accept(event.getPlayer());
+        });
+    }
+
+    private boolean hasSpawnerAt(Instance world, Point location) {
+        return published.locations().stream().anyMatch(placement -> placement.instance() == world
+                && placement.origin().sameBlock(location));
+    }
+
+    /** 読み込めたスナップショットだけを適用し、同じ定義の配置と出現済み個体を引き継ぐ。 */
+    public synchronized CompletableFuture<Integer> refreshPlacements(PlacementSource placements) {
+        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Mobサービスが終了しています"));
+        var result = reloads.handleAsync((ignored, previousFailure) -> {
+            try {
+                // 読み込みを直列化し、同時に走った要求が古い結果で新しい版を上書きすることを防ぐ。
+                return MobMaster.load(placements.read(), worldLookup, source);
+            } catch (IOException | RuntimeException failed) {
+                throw new CompletionException(failed);
+            }
+        }, loader).thenCompose(next -> {
+            var applied = new CompletableFuture<Integer>();
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                try {
+                    applied.complete(publish(next));
+                } catch (RuntimeException failed) {
+                    applied.completeExceptionally(failed);
+                }
+            });
+            return applied;
+        });
+        reloads = result;
+        return result;
+    }
+
+    @FunctionalInterface
+    public interface PlacementSource { JsonArray read() throws IOException; }
+
+    private synchronized int publish(MobMaster.Snapshot next) {
+        if (closed) throw new IllegalStateException("Mobサービスが終了しています");
+        Map<String, Site> previous = new HashMap<>();
+        for (Site site : sites) previous.put(site.placement.id(), site);
+        var updated = new ArrayList<Site>();
+        for (var placement : next.locations()) {
+            var old = previous.get(placement.id());
+            if (old != null && old.placement.equals(placement)) {
+                previous.remove(placement.id());
+                updated.add(old);
+            } else {
+                updated.add(new Site(placement));
+            }
         }
+        previous.values().forEach(Site::clear);
+        firstSite = 0;
+        sites = List.copyOf(updated);
+        published = next;
+        return next.mobs().size();
+    }
+
+    public List<SpawnerDisplays.Site> displaySites() {
+        var masters = published;
+        return masters.locations().stream().map(location -> {
+            var tool = masters.tools().get(location.template());
+            Pos origin = location.origin();
+            Pos center = new Pos(origin.blockX() + .5, origin.blockY(), origin.blockZ() + .5);
+            return new SpawnerDisplays.Site(location.instance(), center, tool.material(),
+                    Component.text(tool.label().isBlank() ? "出現対象なし" : tool.label()));
+        }).toList();
+    }
+
+    Collection<String> mobIds() { return published.mobs().keySet(); }
+
+    List<String> mobSelectors(boolean spawnableOnly) {
+        return published.mobs().values().stream()
+                .filter(summary -> !spawnableOnly || summary.spawnable())
+                .flatMap(summary -> summary.name().isBlank() || summary.id().equalsIgnoreCase(summary.name())
+                        ? Stream.of(summary.id()) : Stream.of(summary.id(), summary.name(), summary.combinedName()))
+                .filter(candidate -> !candidate.isBlank()).distinct().toList();
+    }
+
+    synchronized List<String> instanceIds() {
+        return activeMobs().map(spawn -> spawn.mob().getUuid().toString()).toList();
+    }
+
+    Collection<String> spawnerIds() { return published.tools().keySet(); }
+
+    int placementCount() { return published.locations().size(); }
+
+    MobMaster.Tool tool(String id) { return published.tools().get(id); }
+
+    CompletableFuture<MobMaster.Definition> resolveSpawn(String input) {
+        String id = resolve(input, true);
+        if (id == null) return CompletableFuture.completedFuture(null);
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return MobMaster.lowestLevel(id, source);
+            } catch (IOException | RuntimeException failed) {
+                throw new CompletionException(failed);
+            }
+        }, loader);
+    }
+
+    synchronized CompletableFuture<CombatMob> spawn(MobMaster.Definition definition, Instance world, Pos position) {
+        if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Mobサービスが終了しています"));
+        var result = register(definition, world, position);
+        manual.add(result);
+        return result.registration().thenApply(ignored -> result.mob());
+    }
+
+    synchronized int delete(String selector) {
+        UUID uuid = null;
+        try {
+            uuid = UUID.fromString(selector);
+        } catch (IllegalArgumentException ignored) {
+            // UUID 以外の場合はテンプレート ID または表示名で照合する。
+        }
+        String id = uuid == null ? resolve(selector, false) : null;
+        UUID targetUuid = uuid;
+        var targets = activeMobs().map(Spawned::mob).filter(mob -> targetUuid != null
+                ? mob.getUuid().equals(targetUuid) : mob.mobId().equals(id)).toList();
+        targets.forEach(CombatMob::remove);
+        return targets.size();
+    }
+
+    private String resolve(String input, boolean spawnableOnly) {
+        var summaries = published.mobs().values();
+        var matches = summaries.stream().filter(summary -> !spawnableOnly || summary.spawnable()).toList();
+        for (var entry : matches) {
+            if (entry.id().equalsIgnoreCase(input) || entry.combinedName().equalsIgnoreCase(input)
+                    || (entry.id() + "(" + entry.name() + ")").equalsIgnoreCase(input)) return entry.id();
+        }
+        var named = matches.stream().filter(entry -> entry.name().equalsIgnoreCase(input)).limit(2).toList();
+        return named.size() == 1 ? named.getFirst().id() : null;
+    }
+
+    private Stream<Spawned> activeMobs() {
+        return Stream.concat(manual.stream(), sites.stream().flatMap(site -> site.mobs.stream())).filter(Spawned::counted);
     }
 
     synchronized void update() {
-        if (closed || sites.isEmpty()) return;
+        if (closed) return;
+        manual.removeIf(spawn -> spawn.mob().isRemoved() || spawn.registration().isCompletedExceptionally());
+        if (sites.isEmpty()) return;
         tick += STEP;
         Map<Instance, List<Player>> playersByInstance = new HashMap<>();
 
@@ -106,13 +293,17 @@ public final class CombatMobs implements AutoCloseable {
         Pos position = spawnPosition(site.placement, definition, random);
         if (position == null) return true;
 
+        site.mobs.add(register(definition, site.placement.instance(), position));
+        return true;
+    }
+
+    private Spawned register(MobMaster.Definition definition, Instance instance, Pos position) {
         var mob = new CombatMob(definition, position, eligible, playerDefense);
-        var registration = mob.setInstance(site.placement.instance(), position);
-        site.mobs.add(new Spawned(mob, position, registration));
+        var registration = mob.setInstance(instance, position);
         registration.whenComplete((unused, failure) -> {
             if (closed || failure != null) mob.remove();
         });
-        return true;
+        return new Spawned(mob, position, registration);
     }
 
     private long nearby(Site site) {
@@ -200,6 +391,11 @@ public final class CombatMobs implements AutoCloseable {
         private Site(MobMaster.Placement placement) {
             this.placement = placement;
             nextAttempt = Math.floorMod(placement.id().hashCode(), placement.spawner().interval());
+        }
+
+        private void clear() {
+            mobs.forEach(spawn -> spawn.mob().remove());
+            mobs.clear();
         }
 
         private void refresh(List<Player> players) {

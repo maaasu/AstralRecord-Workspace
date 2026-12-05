@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.combat.NormalAttackChain;
 import dev.astralrecord.dev2.feature.combat.WeaponAttacks;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.status.CharacterCombat.Weapon;
+import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.UUID;
@@ -47,6 +48,7 @@ final class AttackActions {
     private final MessageCatalog messages;
     private final WeaponAttacks attacks;
     private final HitListener hits;
+    private final TrainingDummies dummies;
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages) {
@@ -55,11 +57,17 @@ final class AttackActions {
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages, HitListener hits) {
+        this(sessions, npc, npcInteraction, messages, null, hits);
+    }
+
+    AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
+                  MessageCatalog messages, TrainingDummies dummies, HitListener hits) {
         this.sessions = sessions;
         this.npc = npc;
         this.npcInteraction = npcInteraction;
         this.messages = messages;
         this.hits = hits;
+        this.dummies = dummies;
         this.attacks = new WeaponAttacks(player -> {
             Session session = sessions.get(player);
             return session != null && session.guiPackReady;
@@ -176,7 +184,8 @@ final class AttackActions {
                     && selection.account().equals(character.accountId());
         };
         Predicate<LivingEntity> targetAllowed = target -> target.getInstance() == selection.instance()
-                && target.isActive() && !target.isRemoved() && !target.isDead() && !target.isInvulnerable()
+                && target.isActive() && !target.isRemoved() && !target.isDead()
+                && (!target.isInvulnerable() || (dummies != null && dummies.isDummy(target)))
                 && !(target instanceof Player) && !npc.test(target)
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player));
         player.swingMainHand();
@@ -185,9 +194,16 @@ final class AttackActions {
             target.scheduler().scheduleNextTick(() -> {
                 if (!current.getAsBoolean() || !targetAllowed.test(target)) return;
                 CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
-                CombatDefense defense = mob == null ? CombatDefense.NONE : mob.defense();
+                CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
+                CombatDefense defense = dummyDefense;
+                if (defense == null) defense = mob == null ? CombatDefense.NONE : mob.defense();
                 var roll = weapon.rollDamage(ratio, strike.damageMultiplier(), defense, ThreadLocalRandom.current()::nextDouble);
                 if (roll.damage() <= 0d) return;
+                if (dummyDefense != null) {
+                    float applied = dummies.hit(target, roll.damage());
+                    if (applied > 0f) hits.hit(player, target, applied, roll.critical(), false);
+                    return;
+                }
 
                 float before = mob == null ? target.getHealth() : mob.currentHealth();
                 if (!target.damage(Damage.fromPlayer(player, (float) Math.min(roll.damage(), Float.MAX_VALUE)))) return;

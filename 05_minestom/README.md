@@ -65,6 +65,22 @@ Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 �
 
 ガイド・スキル・装備を一括適用する開発用の `/account progression` は移行の残件です。
 
+### ワールド管理コマンド
+
+| コマンド | 操作 |
+| --- | --- |
+| `/mob` | `list`、`spawn <Mob ID>`、`delete <Mob ID・NPC ID・個体UUID>`、`load`。`spawner list` で定義と配置件数を照会し、`spawner item <ID> [個数]` で管理アイテムを取得 |
+| `/npc`（`/mob npc`） | `place <NPC ID> [x y z]`、`remove <NPC ID>`、`list`、`reload` |
+| `/mobspawnerdisplay <normal\|light\|off>` | 本人に表示する Mob・採集スポナーの目印を切り替え。`normal` は近くで詳細も表示し、`light` はブロック表示のみ |
+| `/dummy` | `place <ID>`、`remove <ID>`、`open <ID>`、`reload`。攻撃ダメージを確認し、設定画面で防御・魔法防御・シールドを調整 |
+| `/gathering` | `load`、`list`、`spawn <採集ID>`、`spawner list`、`spawner reload`、`spawner item <ID> [個数]`。設置アイテムを持って右クリックし、管理者モードでは撤去する配置へ視線を合わせて左クリック |
+
+管理操作の実行前に実効管理者権限を照会します。スポナー表示は選択キャラクターが管理者モードのときに利用でき、表示モードは共有のプレイヤー設定に保存します。
+
+NPC の追加・撤去は `config/api.json` の `placement_write_key` で Dev 配置 API に保存します。Mob スポナーは共有配置 API で管理し、ゲームからは `/mob load` で配置を再取得できます。
+
+Paper の既存配置を引き継ぐ場合は、採集スポナーの `gathering_spawners.yml` と訓練人形の `training-dummies.yml` を Dev2 の `data/` に配置します。
+
 ## 挑戦の受付と報酬
 
 | 操作 | 内容 |

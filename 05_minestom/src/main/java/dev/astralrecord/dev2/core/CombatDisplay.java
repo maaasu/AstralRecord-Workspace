@@ -76,6 +76,12 @@ final class CombatDisplay {
 
     /** 呼び出しは命中対象のtick。確定した値を取り出してから攻撃者のtickへ渡す。 */
     void hit(Player player, LivingEntity target, float damage, boolean critical) {
+        CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
+        hit(player, target, damage, critical, mob == null ? target.getHealth() : mob.currentHealth(),
+                mob == null ? target.getAttributeValue(Attribute.MAX_HEALTH) : mob.maximumHealth());
+    }
+
+    void hit(Player player, LivingEntity target, float damage, boolean critical, double currentHealth, double maximumHealth) {
         if (!Float.isFinite(damage) || damage <= 0f) return;
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
@@ -87,8 +93,7 @@ final class CombatDisplay {
         Component name = mob == null ? target.get(DataComponents.CUSTOM_NAME) : mob.displayName();
         if (name == null) name = Component.translatable(target.getEntityType());
         Hit hit = new Hit(name, target.getPosition().add(0, target.getBoundingBox().height() + 0.3, 0),
-                mob == null ? target.getHealth() : mob.currentHealth(),
-                mob == null ? target.getAttributeValue(Attribute.MAX_HEALTH) : mob.maximumHealth(), damage, critical);
+                currentHealth, maximumHealth, damage, critical);
         player.scheduler().scheduleNextTick(() -> {
             CharacterState current = session.character;
             if (!sessions.isCurrent(player, session) || player.getInstance() != instance
@@ -204,7 +209,7 @@ final class CombatDisplay {
         return tenths % 10 == 0 ? Long.toString(tenths / 10) : (tenths / 10) + "." + (tenths % 10);
     }
 
-    private record Hit(Component name, Pos origin, float currentHealth, double maximumHealth,
+    private record Hit(Component name, Pos origin, double currentHealth, double maximumHealth,
                        float damage, boolean critical) {}
 
     private static final class State {

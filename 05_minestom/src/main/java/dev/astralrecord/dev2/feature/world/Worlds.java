@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.world;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
@@ -14,10 +15,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
@@ -41,10 +44,21 @@ public final class Worlds {
     private static final List<String> CORE_WORLDS = List.of(FIRST_WORLD, "skill_tree", "skyhaven_isle");
     private final Map<String, Area> areas = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Path worldsRoot;
-    private final Map<String, Entity> placements = new HashMap<>();
-    private final Map<Entity, JsonObject> interactions = new HashMap<>();
+    private final Map<String, NpcPlacement> placements = new LinkedHashMap<>();
+    private volatile Map<Entity, JsonObject> interactions = Map.of();
 
-    private record Area(InstanceContainer instance, Pos spawn) {}
+    private record Area(InstanceContainer instance, Pos spawn, String worldName) {}
+    private record NpcPlacement(JsonObject definition, Entity entity, Entity hitbox) {
+        boolean active() {
+            return entity.isActive() && !entity.isRemoved()
+                    && (hitbox == null || hitbox.isActive() && !hitbox.isRemoved());
+        }
+
+        void remove() {
+            entity.remove();
+            if (hitbox != null) hitbox.remove();
+        }
+    }
 
     public static List<String> availableWorlds(Path worldsRoot) {
         var names = new ArrayList<>(CORE_WORLDS);
@@ -61,14 +75,15 @@ public final class Worlds {
             if (!expected.contains(id) || areas.containsKey(id)) {
                 throw new IllegalArgumentException("未対応または重複したワールド ID: " + id);
             }
-            areas.put(id, loadArea(id, position(world)));
+            String worldName = world.has("world_name") ? normalizeWorldName(world.get("world_name").getAsString()) : id;
+            areas.put(id, loadArea(id, position(world), worldName));
         }
         if (!areas.keySet().equals(expected)) {
             throw new IllegalStateException("起動に必要なワールドの定義が不足しています: " + areas.keySet());
         }
-        for (JsonElement entry : bootstrap.getAsJsonArray("npcs")) {
-            place(entry.getAsJsonObject());
-        }
+        var npcs = bootstrap.getAsJsonArray("npcs");
+        prepareNpcs(npcs);
+        replaceNpcs(npcs);
     }
 
     public List<String> names() {
@@ -81,7 +96,7 @@ public final class Worlds {
     public void prepareChallengeEntrance(String id, Pos position) throws IOException {
         if (contains(id)) return;
         if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("受付ワールドIDが不正です");
-        areas.put(id, loadArea(id, position));
+        areas.put(id, loadArea(id, position, id));
     }
 
     private static boolean hasTerrain(Path folder) {
@@ -89,7 +104,7 @@ public final class Worlds {
                 && Files.isDirectory(folder.resolve(OVERWORLD_REGIONS));
     }
 
-    private Area loadArea(String id, Pos position) throws IOException {
+    private Area loadArea(String id, Pos position, String worldName) throws IOException {
         Path folder = worldsRoot.resolve(id);
         if (!hasTerrain(folder)) throw new IOException("地形が配置されていません　" + folder);
         int converted = AnvilCompatibility.prepare(folder.resolve(OVERWORLD_REGIONS));
@@ -99,7 +114,7 @@ public final class Worlds {
         var instance = manager.createInstanceContainer(loader);
         try {
             requireTerrain(instance, position, id);
-            return new Area(instance, position);
+            return new Area(instance, position, worldName);
         } catch (RuntimeException invalid) {
             manager.unregisterInstance(instance);
             throw invalid;
@@ -122,6 +137,37 @@ public final class Worlds {
         return area(id).spawn();
     }
 
+    public String worldId(Instance instance) {
+        synchronized (areas) {
+            return areas.entrySet().stream().filter(area -> area.getValue().instance() == instance)
+                    .map(Map.Entry::getKey).findFirst().orElse(null);
+        }
+    }
+
+    public String worldIdForName(String worldName) {
+        if (worldName == null) return null;
+        String normalized = normalizeWorldName(worldName);
+        if (areas.containsKey(normalized)) return normalized;
+        synchronized (areas) {
+            return areas.entrySet().stream().filter(area -> area.getValue().worldName().equals(normalized))
+                    .map(Map.Entry::getKey).findFirst().orElse(null);
+        }
+    }
+
+    public InstanceContainer findInstance(String worldName) {
+        String id = worldIdForName(worldName);
+        return id == null ? null : instance(id);
+    }
+
+    private static String normalizeWorldName(String worldName) {
+        return worldName.strip().replace('\\', '/').replaceAll("/{2,}", "/")
+                .replaceFirst("^\\./", "").replaceFirst("/+$", "");
+    }
+
+    public String worldName(String worldId) {
+        return area(worldId).worldName();
+    }
+
     public CompletableFuture<Void> travel(Player player, String id) {
         Area target = area(id);
         if (target.instance().equals(player.getInstance())) {
@@ -132,7 +178,11 @@ public final class Worlds {
         });
     }
 
-    public int npcCount() {
+    public synchronized int npcCount() {
+        return (int) placements.values().stream().filter(NpcPlacement::active).count();
+    }
+
+    public synchronized int npcPlacementCount() {
         return placements.size();
     }
 
@@ -153,6 +203,102 @@ public final class Worlds {
         return interactions.get(entity);
     }
 
+    public synchronized List<String> npcSelectors() {
+        var selectors = new TreeSet<String>();
+        for (NpcPlacement placement : placements.values()) {
+            if (!placement.active()) continue;
+            var definition = placement.definition();
+            selectors.addAll(NpcManagement.selectors(definition.get("template").getAsString(),
+                    definition.get("name").getAsString()));
+            selectors.add(placement.entity().getUuid().toString());
+        }
+        return List.copyOf(selectors);
+    }
+
+    /** 配置データを保持しながら、/mob delete の対象となった実体だけを撤去する。 */
+    public synchronized int removeNpcEntities(String selector) {
+        int count = 0;
+        for (var row : placements.entrySet()) {
+            NpcPlacement placement = row.getValue();
+            if (!placement.active()) continue;
+            var definition = placement.definition();
+            if (row.getKey().equalsIgnoreCase(selector) || placement.entity().getUuid().toString().equalsIgnoreCase(selector)
+                    || NpcManagement.matches(selector, definition.get("template").getAsString(),
+                    definition.get("name").getAsString())) {
+                placement.remove();
+                count++;
+            }
+        }
+        if (count > 0) publishNpcTargets();
+        return count;
+    }
+
+    /** Chunkのロードをtick外で済ませてから、ゲーム内の配置を更新する。 */
+    void prepareNpcs(JsonArray definitions) {
+        List<JsonObject> changed = new ArrayList<>();
+        synchronized (this) {
+            for (JsonElement entry : definitions) {
+                var row = entry.getAsJsonObject();
+                var existing = placements.get(row.get("id").getAsString());
+                if (existing == null || !existing.active() || !existing.definition().equals(row)) changed.add(row);
+            }
+        }
+        for (var row : changed) {
+            prepareNpc(row.get("world_id").getAsString(), position(row), row.get("entity_type").getAsString());
+        }
+    }
+
+    void prepareNpc(String worldId, Pos pos, String entityType) {
+        InstanceContainer instance = instance(worldId);
+        String type = npcType(entityType);
+        boolean display = blockNpc(type);
+        if (!display && npcEntityType(type) == null) {
+            throw new IllegalArgumentException("NPC の種別が未定義です: " + type);
+        }
+        requireTerrain(instance, pos, worldId);
+        if (display) instance.loadChunk(pos.add(0.5, 0, 0.5)).join();
+    }
+
+    /** 変更分の生成に失敗した場合は、既存の配置と入力先を維持する。 */
+    synchronized void replaceNpcs(JsonArray definitions) {
+        Map<String, NpcPlacement> next = new LinkedHashMap<>();
+        List<NpcPlacement> created = new ArrayList<>();
+        try {
+            for (JsonElement entry : definitions) {
+                var row = entry.getAsJsonObject();
+                String id = row.get("id").getAsString();
+                if (next.containsKey(id)) throw new IllegalArgumentException("NPC 配置 ID が重複しています: " + id);
+                NpcPlacement existing = placements.get(id);
+                if (existing != null && existing.active() && existing.definition().equals(row)) {
+                    next.put(id, existing);
+                    continue;
+                }
+                NpcPlacement replacement = spawnNpc(row, existing != null && existing.active());
+                created.add(replacement);
+                next.put(id, replacement);
+            }
+        } catch (RuntimeException failure) {
+            created.forEach(NpcPlacement::remove);
+            throw failure;
+        }
+        placements.forEach((id, placement) -> {
+            if (next.get(id) != placement) placement.remove();
+        });
+        placements.clear();
+        placements.putAll(next);
+        publishNpcTargets();
+    }
+
+    private void publishNpcTargets() {
+        Map<Entity, JsonObject> targets = new HashMap<>();
+        for (NpcPlacement placement : placements.values()) {
+            if (!placement.active()) continue;
+            targets.put(placement.entity(), placement.definition());
+            if (placement.hitbox() != null) targets.put(placement.hitbox(), placement.definition());
+        }
+        interactions = Map.copyOf(targets);
+    }
+
     private Area area(String id) {
         Area area = areas.get(id);
         if (area == null) throw new IllegalArgumentException("未対応のワールドです: " + id);
@@ -171,30 +317,40 @@ public final class Worlds {
         }
     }
 
-    private void place(JsonObject npc) {
+    private static String npcType(String type) {
+        String normalized = type.toLowerCase(Locale.ROOT);
+        return normalized.startsWith("minecraft:") ? normalized.substring("minecraft:".length()) : normalized;
+    }
+
+    private static boolean blockNpc(String type) {
+        return type.equals("chest") || type.equals("blast_furnace");
+    }
+
+    private static EntityType npcEntityType(String type) {
+        return type.equals("player") ? EntityType.MANNEQUIN : EntityType.fromKey("minecraft:" + type);
+    }
+
+    private NpcPlacement spawnNpc(JsonObject npc, boolean replacingActive) {
         String id = npc.get("id").getAsString();
-        if (placements.containsKey(id)) throw new IllegalArgumentException("NPC 配置 ID が重複しています: " + id);
         InstanceContainer instance = instance(npc.get("world_id").getAsString());
         Pos pos = position(npc);
-        requireTerrain(instance, pos, id);
-        String type = npc.get("entity_type").getAsString().toLowerCase(Locale.ROOT);
-        if (type.startsWith("minecraft:")) type = type.substring("minecraft:".length());
-        UUID uuid = UUID.nameUUIDFromBytes(("astralrecord:npc:" + id).getBytes(StandardCharsets.UTF_8));
+        String type = npcType(npc.get("entity_type").getAsString());
+        UUID uuid = replacingActive ? UUID.randomUUID()
+                : UUID.nameUUIDFromBytes(("astralrecord:npc:" + id).getBytes(StandardCharsets.UTF_8));
         Entity entity;
-        if (type.equals("chest") || type.equals("blast_furnace")) {
+        Entity hitbox = null;
+        if (blockNpc(type)) {
             entity = new Entity(EntityType.BLOCK_DISPLAY, uuid);
             ((BlockDisplayMeta) entity.getEntityMeta()).setBlockState(
                     type.equals("chest") ? Block.CHEST : Block.BLAST_FURNACE);
-            Entity hitbox = new Entity(EntityType.INTERACTION);
+            hitbox = new Entity(EntityType.INTERACTION);
             InteractionMeta meta = (InteractionMeta) hitbox.getEntityMeta();
             meta.setWidth(1);
             meta.setHeight(1);
             hitbox.setHasPhysics(false);
             hitbox.setNoGravity(true);
-            hitbox.setInstance(instance, pos.add(0.5, 0, 0.5)).join();
-            interactions.put(hitbox, npc);
         } else {
-            EntityType kind = type.equals("player") ? EntityType.MANNEQUIN : EntityType.fromKey("minecraft:" + type);
+            EntityType kind = npcEntityType(type);
             if (kind == null) throw new IllegalArgumentException("NPC の種別が未定義です: " + type + " (" + id + ")");
             LivingEntity living = new LivingEntity(kind, uuid);
             living.setInvulnerable(true);
@@ -206,16 +362,26 @@ public final class Worlds {
             entity = living;
         }
         String name = npc.get("name").getAsString().replace('§', '&');
-        entity.setCustomName(LegacyComponentSerializer.legacyAmpersand().deserialize(name));
+        entity.set(DataComponents.CUSTOM_NAME, LegacyComponentSerializer.legacyAmpersand().deserialize(name));
         entity.setCustomNameVisible(true);
         entity.setHasPhysics(false);
         entity.setNoGravity(true);
         entity.setSilent(true);
-        entity.setInstance(instance, pos).join();
-        if (entity.getInstance() != instance || !entity.isActive()) {
-            throw new IllegalStateException("NPC を配置できません: " + id);
+        var placement = new NpcPlacement(npc, entity, hitbox);
+        try {
+            attachNpcEntity(entity, instance, pos, id);
+            if (hitbox != null) attachNpcEntity(hitbox, instance, pos.add(0.5, 0, 0.5), id);
+            return placement;
+        } catch (RuntimeException failure) {
+            placement.remove();
+            throw failure;
         }
-        placements.put(id, entity);
-        interactions.put(entity, npc);
+    }
+
+    private static void attachNpcEntity(Entity entity, InstanceContainer instance, Pos pos, String id) {
+        Chunk chunk = instance.getChunkAt(pos);
+        if (chunk == null || !chunk.isLoaded()) throw new IllegalStateException("NPC の配置先を読み込めません: " + id);
+        entity.setInstance(instance, pos).join();
+        if (entity.getInstance() != instance || !entity.isActive()) throw new IllegalStateException("NPC を配置できません: " + id);
     }
 }
