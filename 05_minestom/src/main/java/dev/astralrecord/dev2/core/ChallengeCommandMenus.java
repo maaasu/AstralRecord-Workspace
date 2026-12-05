@@ -30,7 +30,6 @@ final class ChallengeCommandMenus {
     }
 
     private void openList(Player player, Kind filter, int requestedPage) {
-        if (!actions.isAdmin(player)) return;
         List<Entry> entries = actions.entries().stream()
                 .filter(entry -> filter == null || entry.kind() == filter)
                 .sorted(Comparator.comparing(Entry::recommendedLevel, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -46,41 +45,46 @@ final class ChallengeCommandMenus {
             Entry entry = entries.get(index);
             ItemStack display = entryItem(player, entry);
             if (entry.available()) {
-                menu.button(index - start, display, () -> {
-                    if (actions.isAdmin(player)) actions.teleportToEntry(player, entry.kind(), entry.id());
-                });
+                adminButton(menu, player, index - start, display,
+                        () -> actions.teleportToEntry(player, entry.kind(), entry.id()));
             } else {
                 menu.setItemStack(index - start, display);
             }
         }
         if (entries.isEmpty()) menu.setItemStack(22, item(Material.BARRIER, text(player, "challenge_entry_empty")));
-        if (page > 0) menu.button(45, item(Material.ARROW, text(player, "challenge_previous_page")),
+        if (page > 0) adminButton(menu, player, 45, item(Material.ARROW, text(player, "challenge_previous_page")),
                 () -> openList(player, filter, page - 1));
-        menu.button(46, item(Material.HOPPER, text(player, "challenge_entry_filter", label(player, filter))),
+        adminButton(menu, player, 46, item(Material.HOPPER, text(player, "challenge_entry_filter", label(player, filter))),
                 () -> openFilters(player, filter, page));
-        menu.button(48, item(Material.BARRIER, text(player, "challenge_entry_reset")),
+        adminButton(menu, player, 48, item(Material.BARRIER, text(player, "challenge_entry_reset")),
                 () -> openList(player, null, 0));
         menu.button(49, item(Material.OAK_DOOR, text(player, "challenge_entry_close")), player::closeInventory);
         menu.setItemStack(51, item(Material.PAPER,
                 text(player, "challenge_entry_guide", page + 1, pageCount, entries.size())));
-        if (page + 1 < pageCount) menu.button(53, item(Material.ARROW, text(player, "challenge_next_page")),
+        if (page + 1 < pageCount) adminButton(menu, player, 53, item(Material.ARROW, text(player, "challenge_next_page")),
                 () -> openList(player, filter, page + 1));
         BedrockInventoryBridge.open(player, menu);
     }
 
     private void openFilters(Player player, Kind previousFilter, int page) {
-        if (!actions.isAdmin(player)) return;
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, text(player, "challenge_entry_filter_title"));
         filterButton(menu, player, 0, null);
         filterButton(menu, player, 1, Kind.BOSS);
         filterButton(menu, player, 2, Kind.DUNGEON);
-        menu.button(22, item(Material.ARROW, text(player, "challenge_entry_back")),
+        adminButton(menu, player, 22, item(Material.ARROW, text(player, "challenge_entry_back")),
                 () -> openList(player, previousFilter, page));
         BedrockInventoryBridge.open(player, menu);
     }
 
     private void filterButton(ActionMenu menu, Player player, int slot, Kind filter) {
-        menu.button(slot, item(icon(filter), Component.text(label(player, filter))), () -> openList(player, filter, 0));
+        adminButton(menu, player, slot, item(icon(filter), Component.text(label(player, filter))),
+                () -> openList(player, filter, 0));
+    }
+
+    private void adminButton(ActionMenu menu, Player player, int slot, ItemStack icon, Runnable action) {
+        menu.button(slot, icon, () -> actions.authorizeAdmin(player, () -> {
+            if (BedrockInventoryBridge.page(player.getOpenInventory()) == menu) action.run();
+        }));
     }
 
     private ItemStack entryItem(Player player, Entry entry) {

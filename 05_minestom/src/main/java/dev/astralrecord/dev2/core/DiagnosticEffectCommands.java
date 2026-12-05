@@ -6,12 +6,10 @@ import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.effect.DiagnosticParticles;
 import dev.astralrecord.dev2.feature.effect.ParticlePreview;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
-import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.kyori.adventure.sound.Sound;
@@ -45,21 +43,17 @@ final class DiagnosticEffectCommands {
 
     private final PlayerSessions sessions;
     private final AstralApi api;
+    private final AdminCommandAccess access;
 
-    private DiagnosticEffectCommands(PlayerSessions sessions, AstralApi api) {
+    private DiagnosticEffectCommands(PlayerSessions sessions, AstralApi api, AdminCommandAccess access) {
         this.sessions = sessions;
         this.api = api;
+        this.access = access;
     }
 
-    static DiagnosticEffectCommands register(PlayerSessions sessions, AstralApi api) {
-        var commands = new DiagnosticEffectCommands(sessions, api);
+    static void register(PlayerSessions sessions, AstralApi api, AdminCommandAccess access) {
+        var commands = new DiagnosticEffectCommands(sessions, api, access);
         MinecraftServer.getCommandManager().register(commands.particleCommand(), commands.soundCommand());
-        return commands;
-    }
-
-    /** 初回参加時に候補公開用の権限を取得する。実行時の権限判定には使わない。 */
-    void refreshAccess(Player player, Session session) {
-        requestAccess(player, session, failure -> {});
     }
 
     private Command particleCommand() {
@@ -84,9 +78,7 @@ final class DiagnosticEffectCommands {
 
     private Command configure(Command command, String usage, Effect effect,
                               ArgumentWord first, ArgumentWord second, ArgumentWord third) {
-        // コマンドツリーの構築時だけキャッシュで絞り、手入力は最新の権限を確認する。
-        command.setCondition((sender, input) ->
-                sender instanceof Player player && (input != null || canSeeCommands(player)));
+        command.setCondition(access.condition(false));
         CommandExecutor run = (sender, context) -> execute(sender, context, usage, effect);
         command.setDefaultExecutor(run);
         command.addSyntax(run, first);
@@ -98,7 +90,7 @@ final class DiagnosticEffectCommands {
     private ArgumentWord suggestedWord(String name, int index, Function<String[], List<String>> candidates) {
         var argument = Word(name);
         argument.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !canSeeCommands(player)) return;
+            if (!(sender instanceof Player player) || !access.maySuggest(player)) return;
             String input = suggestion.getInput();
             String[] tokens = input.split(" +");
             if (tokens.length != index + 1) return;
@@ -113,59 +105,22 @@ final class DiagnosticEffectCommands {
         return argument;
     }
 
-    private boolean canSeeCommands(Player player) {
-        var session = sessions.get(player);
-        return session != null && player.isOnline() && !session.transferring && session.diagnosticEffectsAuthorized;
-    }
-
     private void execute(CommandSender sender, CommandContext context, String usage, Effect effect) {
         if (!(sender instanceof Player player)) return;
         var session = sessions.get(player);
         var instance = player.getInstance();
-        if (session == null || session.transferring || !player.isOnline() || instance == null) return;
-        if (session.joining) {
-            send(player, session, "inventory_loading");
-            return;
-        }
+        if (session == null || instance == null) return;
         var origin = new Origin(instance, player.getPosition(), player.getEyeHeight(), session.diagnosticWorldChanges);
         String[] input = context.getInput().strip().split("\\s+");
-        boolean accepted = requestAccess(player, session, failure -> {
-            if (!origin.isCurrent(player, session)) {
-                send(player, session, "command_effect_world_changed");
-            } else if (failure != null) {
-                send(player, session, failure);
+        access.run(player, "command_effect_denied", "command_effect_permission_unavailable", current -> {
+            if (!origin.isCurrent(player, current)) {
+                send(player, current, "command_effect_world_changed");
             } else if (input.length < 2 || input.length > 4) {
-                send(player, session, usage);
+                send(player, current, usage);
             } else {
-                effect.run(player, session, origin, input);
+                effect.run(player, current, origin, input);
             }
         });
-        if (!accepted) send(player, session, "request_pending");
-    }
-
-    /** API 照会は接続キューで直列に行い、現行接続への適用だけを tick へ戻す。 */
-    private boolean requestAccess(Player player, Session session, Consumer<String> result) {
-        return sessions.submit(session, () -> {
-            if (!sessions.isCurrent(player, session) || session.transferring) return;
-            String failure = permissionFailure(player);
-            sessions.onTick(player, session, () -> {
-                if (session.transferring) return;
-                boolean authorized = failure == null;
-                if (session.diagnosticEffectsAuthorized != authorized) {
-                    session.diagnosticEffectsAuthorized = authorized;
-                    player.sendPacket(MinecraftServer.getCommandManager().createDeclareCommandsPacket(player));
-                }
-                result.accept(failure);
-            });
-        });
-    }
-
-    private String permissionFailure(Player player) {
-        try {
-            return api.hasAdministratorPermission(player.getUuid()) ? null : "command_effect_denied";
-        } catch (IOException | RuntimeException unavailable) {
-            return "command_effect_permission_unavailable";
-        }
     }
 
     private void particle(Player player, Session session, Origin origin, String[] input) {
@@ -188,7 +143,7 @@ final class DiagnosticEffectCommands {
         Pos center = origin.position().add(0, origin.eyeHeight(), 0).add(origin.position().direction().mul(3));
         ParticlePreview.show(origin.instance(), center, definition, amount, seconds,
                 () -> sessions.isCurrent(player, session) && player.isOnline() && !session.transferring
-                        && session.diagnosticEffectsAuthorized && origin.isCurrent(player, session));
+                        && access.maySuggest(player) && origin.isCurrent(player, session));
         send(player, session, "P_6900", Component.text(definition.id()), Component.text(amount), Component.text(seconds));
     }
 

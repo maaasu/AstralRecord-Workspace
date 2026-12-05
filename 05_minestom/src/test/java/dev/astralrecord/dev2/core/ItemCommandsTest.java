@@ -78,7 +78,7 @@ public final class ItemCommandsTest {
             var session = join(fixture, api, definitions, sessions, inventory, player);
 
             var access = access(root, api);
-            ItemCommands.register(sessions, api, masters, inventory, null, null, access, null);
+            ItemCommands.register(sessions, api, masters, inventory, null, null, new AdminCommandAccess(api, sessions, access), null);
             var manager = MinecraftServer.getCommandManager();
             String command = "item get " + StorageTransportFixture.ORE + " 3";
             assertTrue(suggestions(player, "/item get ").isEmpty());
@@ -134,7 +134,8 @@ public final class ItemCommandsTest {
         var player = player(fixture);
         try (var masterUpdates = Executors.newSingleThreadScheduledExecutor()) {
             var session = join(fixture, api, joinedDefinitions, sessions, inventory, player);
-            ItemCommands.register(sessions, api, masters, inventory, null, profiles, access(root, api), masterUpdates);
+            ItemCommands.register(sessions, api, masters, inventory, null, profiles,
+                    new AdminCommandAccess(api, sessions, access(root, api)), masterUpdates);
             var commands = MinecraftServer.getCommandManager();
             assertNull(joinedDefinitions.item(PUBLISHED_ITEM));
 
@@ -194,7 +195,7 @@ public final class ItemCommandsTest {
         try {
             var session = join(fixture, api, definitions, sessions, inventory, player);
             var access = access(root, api);
-            ItemCommands.register(sessions, api, masters, inventory, null, null, access, null);
+            ItemCommands.register(sessions, api, masters, inventory, null, null, new AdminCommandAccess(api, sessions, access), null);
             inventory.menus.projectBag(player,
                     InventoryActions.inventoryData(session.inventory.view(), definitions, session, session.character));
             int bagScrollDown = 35;

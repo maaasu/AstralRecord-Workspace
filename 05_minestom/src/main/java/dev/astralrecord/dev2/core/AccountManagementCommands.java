@@ -21,7 +21,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -41,11 +40,6 @@ final class AccountManagementCommands {
     private static final Pattern JAVA_NAME = Pattern.compile("[A-Za-z0-9_]{3,50}");
     private static final Pattern BEDROCK_NAME = Pattern.compile("[A-Za-z_]{3,49}");
     private static final long CONFIRM_WINDOW = Duration.ofMinutes(2).toNanos();
-
-    @FunctionalInterface
-    interface Administrator {
-        boolean allowed(UUID user) throws IOException;
-    }
 
     @FunctionalInterface
     private interface Operation {
@@ -77,27 +71,24 @@ final class AccountManagementCommands {
     private final AccountManagementApi accounts;
     private final PlayerSessions sessions;
     private final PlayerProfiles profiles;
-    private final Administrator administrator;
-    private final Predicate<UUID> maySuggest;
+    private final AdminCommandAccess admin;
     private final Set<CommandSender> busyActors = ConcurrentHashMap.newKeySet();
     private final Set<UUID> busyUsers = new HashSet<>();
     private final ConcurrentHashMap<CommandSender, Confirmation> confirmations = new ConcurrentHashMap<>();
 
     private AccountManagementCommands(MessageCatalog messages, AccountManagementApi accounts,
-            PlayerSessions sessions, PlayerProfiles profiles, Administrator administrator, Predicate<UUID> maySuggest) {
+            PlayerSessions sessions, PlayerProfiles profiles, AdminCommandAccess admin) {
         this.messages = messages;
         this.accounts = accounts;
         this.sessions = sessions;
         this.profiles = profiles;
-        this.administrator = administrator;
-        this.maySuggest = maySuggest;
+        this.admin = admin;
     }
 
     static Command register(Path root, AccountManagementApi accounts,
-            PlayerSessions sessions, PlayerProfiles profiles, Administrator administrator,
-            Predicate<UUID> maySuggest) throws IOException {
+            PlayerSessions sessions, PlayerProfiles profiles, AdminCommandAccess admin) throws IOException {
         var commands = new AccountManagementCommands(
-                MessageCatalog.load(root, "account"), accounts, sessions, profiles, administrator, maySuggest);
+                MessageCatalog.load(root, "account"), accounts, sessions, profiles, admin);
         var account = commands.accountCommand();
         MinecraftServer.getCommandManager().register(account, commands.modeAlias());
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
@@ -135,8 +126,7 @@ final class AccountManagementCommands {
 
     private Command managementCommand(String name, String usage) {
         var command = new Command(name);
-        command.setCondition((sender, input) -> sender instanceof ConsoleSender
-                || sender instanceof Player player && (input != null || maySuggest.test(player.getUuid())));
+        command.setCondition(admin.condition(true));
         command.setDefaultExecutor((sender, context) -> dispatch(sender, (actor, ignored) -> send(actor, usage),
                 new String[0]));
         return command;
@@ -167,7 +157,7 @@ final class AccountManagementCommands {
         var argument = Word(name);
         if (name.equals("mode_value") || name.contains("player") || name.equals("slot_or_target")) {
             argument.setSuggestionCallback((sender, context, suggestion) -> {
-                if (sender instanceof Player player && !maySuggest.test(player.getUuid())) return;
+                if (sender instanceof Player player && !admin.maySuggest(player)) return;
                 String input = suggestion.getInput();
                 String prefix = input.substring(input.lastIndexOf(' ') + 1).replace("\0", "").toLowerCase(Locale.ROOT);
                 if (input.endsWith("\0")) suggestion.setLength(0);
@@ -214,7 +204,8 @@ final class AccountManagementCommands {
                 || actor.session().transferring || actor.session().character == null) {
             throw new CommandFailure("request_pending");
         }
-        if (!administrator.allowed(actor.id())) throw new CommandFailure("account_permission");
+        String error = admin.permissionError(player, "account_permission", "account_failed");
+        if (error != null) throw new CommandFailure(error);
     }
 
     private boolean current(Actor actor, Player player) {

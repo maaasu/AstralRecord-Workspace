@@ -291,6 +291,13 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             }
             return save(CharacterRuntimeFixtureTest.body(request));
         }
+        if (path.equals("/api/Account/" + account) && request.method().equals("PUT")) {
+            JsonObject change = CharacterRuntimeFixtureTest.body(request);
+            assertEquals(Set.of("updatedBy", "mode"), change.keySet());
+            assertEquals(player.toString(), text(change, "updatedBy"));
+            characterMode = change.get("mode").getAsInt();
+            return ok(character(account, 0));
+        }
         assertEquals("GET", request.method());
         if (path.equals("/api/network/admissions/" + player) && "serverId=Dev2".equals(query)) {
             return ok(JsonParser.parseString("""

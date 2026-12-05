@@ -29,9 +29,12 @@ public final class UserAccess {
     private final MessageCatalog messages;
     private final Clock clock;
     // 接続時と実行時に確認した権限を、通信を待たないコマンド補完にだけ使う。
-    private final ConcurrentHashMap<UUID, Role> suggestionRoles = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, RoleState> suggestionRoles = new ConcurrentHashMap<>();
 
     private record Role(boolean admin, boolean debug) {}
+    private static final class RoleState {
+        volatile Role visible = UNAUTHORIZED;
+    }
 
     public record BanWindow(long days, Instant expiry) {
         public static BanWindow indefinite() {
@@ -53,6 +56,21 @@ public final class UserAccess {
 
     /** サーバーtick外で判定し、許可した接続の登録名・最終参加日時・IPだけを書き込む。 */
     public Component admit(UUID userId, String mcid, InetAddress ip) throws IOException {
+        RoleState state = roleState(userId);
+        synchronized (state) {
+            if (suggestionRoles.get(userId) != state) return unavailable();
+            boolean admitted = false;
+            try {
+                Component denied = admit(userId, mcid, ip, state);
+                admitted = denied == null;
+                return denied;
+            } finally {
+                if (!admitted) suggestionRoles.remove(userId, state);
+            }
+        }
+    }
+
+    private Component admit(UUID userId, String mcid, InetAddress ip, RoleState state) throws IOException {
         Role role;
         boolean registered;
         if (settings.managed()) {
@@ -88,7 +106,7 @@ public final class UserAccess {
             if (!settings.allowsLocally(userId)) return gameMessage("ja", "P_7112");
             role = localRole(updated);
         }
-        suggestionRoles.put(userId, role);
+        publishRole(userId, state, role);
         return null;
     }
 
@@ -117,22 +135,37 @@ public final class UserAccess {
     }
 
     private Role refreshRole(UUID userId) throws IOException {
-        Role role;
-        try {
-            if (settings.managed()) {
-                Admission admission = users.admission(userId);
-                role = denial(admission) == null && admission.registered() ? networkRole(admission) : UNAUTHORIZED;
-            } else {
-                User user = users.findUser(userId);
-                role = user == null || user.bannedAt(LocalDateTime.now(clock)) || !settings.allowsLocally(userId)
-                        ? UNAUTHORIZED : localRole(user);
+        RoleState state = roleState(userId);
+        synchronized (state) {
+            if (suggestionRoles.get(userId) != state) return UNAUTHORIZED;
+            Role role;
+            try {
+                if (settings.managed()) {
+                    Admission admission = users.admission(userId);
+                    role = denial(admission) == null && admission.registered() ? networkRole(admission) : UNAUTHORIZED;
+                } else {
+                    User user = users.findUser(userId);
+                    role = user == null || user.bannedAt(LocalDateTime.now(clock)) || !settings.allowsLocally(userId)
+                            ? UNAUTHORIZED : localRole(user);
+                }
+            } catch (IOException | RuntimeException failure) {
+                publishRole(userId, state, UNAUTHORIZED);
+                throw failure;
             }
-        } catch (IOException failure) {
-            forget(userId);
-            throw failure;
+            return publishRole(userId, state, role) ? role : UNAUTHORIZED;
         }
-        suggestionRoles.put(userId, role);
-        return role;
+    }
+
+    private RoleState roleState(UUID userId) {
+        return suggestionRoles.computeIfAbsent(userId, id -> new RoleState());
+    }
+
+    private boolean publishRole(UUID userId, RoleState state, Role role) {
+        // 権限変更や再接続で破棄された照会結果は、別の接続の権限に反映しない。
+        return suggestionRoles.computeIfPresent(userId, (id, current) -> {
+            if (current == state) current.visible = role;
+            return current;
+        }) == state;
     }
 
     private static Role networkRole(Admission admission) {
@@ -140,11 +173,18 @@ public final class UserAccess {
     }
 
     private Role localRole(User user) {
-        return new Role(user.permission() >= ADMIN_LEVEL, settings.isDebugUser(user.uuid()));
+        boolean debug = settings.isDebugUser(user.uuid());
+        try {
+            return new Role(user.permission() >= ADMIN_LEVEL || users.isNetworkAuthority(user.uuid()), debug);
+        } catch (IOException unavailable) {
+            return new Role(false, debug);
+        }
     }
 
     public boolean maySuggest(UUID userId, boolean permissionCommand) {
-        Role role = suggestionRoles.getOrDefault(userId, UNAUTHORIZED);
+        RoleState current = suggestionRoles.get(userId);
+        if (current == null) return false;
+        Role role = current.visible;
         return role.admin() || permissionCommand && role.debug();
     }
 
@@ -161,9 +201,11 @@ public final class UserAccess {
     }
 
     public User setPermission(UUID id, int permission, UUID actor) throws IOException {
-        User updated = users.setPermission(id, permission, actor);
-        forget(id);
-        return updated;
+        try {
+            return users.setPermission(id, permission, actor);
+        } finally {
+            forget(id);
+        }
     }
 
     public static Integer parsePermission(String permission) {
@@ -192,12 +234,14 @@ public final class UserAccess {
     }
 
     public boolean ban(UUID id, BanWindow period, UUID actor) throws IOException {
-        boolean saved = settings.managed()
-                ? users.setNetworkBan(id, period.expiry(), actor, settings.moderationKey()) != null
-                : users.setLegacyBan(id, period.expiry() == null ? null
-                        : LocalDateTime.ofInstant(period.expiry(), clock.getZone()), actor) != null;
-        if (saved) forget(id);
-        return saved;
+        try {
+            return settings.managed()
+                    ? users.setNetworkBan(id, period.expiry(), actor, settings.moderationKey()) != null
+                    : users.setLegacyBan(id, period.expiry() == null ? null
+                            : LocalDateTime.ofInstant(period.expiry(), clock.getZone()), actor) != null;
+        } finally {
+            forget(id);
+        }
     }
 
     public String displayExpiry(BanWindow period) {

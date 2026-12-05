@@ -290,7 +290,7 @@ final class GameEvents {
             PlayerProfiles profiles,
             LobbyTransfers transfers,
             ServerResourcePack packs,
-            DiagnosticEffectCommands effects,
+            AdminCommandAccess admin,
             UserAccess access) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
@@ -321,7 +321,7 @@ final class GameEvents {
                     profiles.begin(player, session);
                     packs.offer(player, session);
                     profiles.load(player, session, true);
-                    effects.refreshAccess(player, session);
+                    admin.syncClient(player, session);
                 });
         events.addListener(
                 PlayerDisconnectEvent.class,

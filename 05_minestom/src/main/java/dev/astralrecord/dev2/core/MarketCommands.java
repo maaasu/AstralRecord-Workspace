@@ -58,8 +58,9 @@ final class MarketCommands {
         menus = new MarketMenus(api.messages());
     }
 
-    void register() {
+    void register(AdminCommandAccess access) {
         var command = new Command("market");
+        command.setCondition(access.condition(false));
         command.setDefaultExecutor((sender, input) -> {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(Component.text(api.message("ja", "player_only")));
@@ -71,12 +72,8 @@ final class MarketCommands {
                 return;
             }
             var origin = BedrockInventoryBridge.page(player.getOpenInventory());
-            economy.query(player, () -> api.hasAdministratorPermission(player.getUuid()), authorized -> {
-                if (!shown(context, origin)) return;
-                if (authorized) openMarket(context);
-                else send(context, "market_command_denied");
-            }, failure -> {
-                if (shown(context, origin)) send(context, "market_unavailable");
+            access.run(player, "market_command_denied", "market_unavailable", session -> {
+                if (shown(context, origin)) openMarket(context);
             });
         });
         MinecraftServer.getCommandManager().register(command);

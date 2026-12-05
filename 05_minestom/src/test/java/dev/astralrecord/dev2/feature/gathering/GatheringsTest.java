@@ -56,7 +56,7 @@ public final class GatheringsTest {
     private final AtomicBoolean tools = new AtomicBoolean(true);
     private final AtomicBoolean spawnerViewer = new AtomicBoolean(true);
     private final List<SendablePacket> packets = new ArrayList<>();
-    private BiConsumer<Player, Runnable> placementAuthorization = (actor, edit) -> edit.run();
+    private BiConsumer<Player, Runnable> authorization = (actor, edit) -> edit.run();
     private InstanceContainer instance;
     private Player player;
     private Gatherings gatherings;
@@ -85,7 +85,7 @@ public final class GatheringsTest {
                 id -> "starlit_nox".equals(id) || PAPER_WORLD.equals(id) ? instance : null,
                 ignored -> admin.get(), ignored -> tools.get(), ignored -> spawnerViewer.get(),
                 ignored -> "ja", messages);
-        gatherings.register((actor, edit) -> placementAuthorization.accept(actor, edit));
+        gatherings.register((actor, edit) -> authorization.accept(actor, edit));
     }
 
     @After
@@ -97,10 +97,11 @@ public final class GatheringsTest {
 
     @Test
     public void placedToolPersistsAndCanBeRemovedWithoutEditingTheTerrain() throws IOException {
-        admin.set(false);
+        authorization = (actor, edit) -> {};
         command("gathering spawner item herbs 2");
         assertTrue(player.getItemInMainHand().isAir());
-        admin.set(true);
+        authorization = (actor, edit) -> edit.run();
+        admin.set(false);
         tools.set(false);
         command("gathering spawner item herbs 2");
         assertTrue(player.getItemInMainHand().isAir());
@@ -113,6 +114,7 @@ public final class GatheringsTest {
         command("gathering spawner item herbs 2");
         assertEquals("herbs", player.getItemInMainHand().getTag(Gatherings.SPAWNER_ITEM));
         assertEquals(2, player.getItemInMainHand().amount());
+        admin.set(true);
 
         var packet = new ClientPlayerBlockPlacementPacket(PlayerHand.MAIN, FLOOR, BlockFace.TOP,
                 0.5f, 1, 0.5f, false, false, 42);
@@ -216,9 +218,9 @@ public final class GatheringsTest {
 
     @Test
     public void cachedPermissionAloneDoesNotPlaceOrRemove() throws IOException {
-        var requests = new ArrayList<Runnable>();
-        placementAuthorization = (actor, edit) -> requests.add(edit);
         command("gathering spawner item herbs");
+        var requests = new ArrayList<Runnable>();
+        authorization = (actor, edit) -> requests.add(edit);
 
         usePlacementTool(44);
         assertTrue(packets.contains(new AcknowledgeBlockChangePacket(44)));
@@ -240,9 +242,9 @@ public final class GatheringsTest {
 
     @Test
     public void delayedEditsRecheckTheToolWorldAndPlacement() throws IOException {
-        var requests = new ArrayList<Runnable>();
-        placementAuthorization = (actor, edit) -> requests.add(edit);
         command("gathering spawner item herbs");
+        var requests = new ArrayList<Runnable>();
+        authorization = (actor, edit) -> requests.add(edit);
         var tool = player.getItemInMainHand();
 
         usePlacementTool(45);

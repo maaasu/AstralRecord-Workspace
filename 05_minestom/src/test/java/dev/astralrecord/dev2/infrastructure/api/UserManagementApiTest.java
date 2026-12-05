@@ -116,6 +116,7 @@ public final class UserManagementApiTest {
             assertEquals("GET", request.method());
             if (path.equals("/api/User/" + USER)) return ok(user("Member", USER, permission.get()));
             if (path.equals("/api/User/" + DEBUG)) return ok(user("Debug", DEBUG, 0));
+            if (path.equals("/api/network/authorities")) return new AstralApi.Reply(200, "[]");
             throw new AssertionError("Unexpected request: " + request);
         });
         var access = new UserAccess(root, api);

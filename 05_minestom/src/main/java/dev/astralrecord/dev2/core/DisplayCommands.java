@@ -63,15 +63,15 @@ final class DisplayCommands implements AutoCloseable {
     private volatile boolean closed;
 
     static DisplayCommands register(
-            Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, RecordsReader reader) throws IOException {
-        return new DisplayCommands(root, worlds, api, sessions, reader);
+            Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admin, RecordsReader reader) throws IOException {
+        return new DisplayCommands(root, worlds, api, sessions, admin, reader);
     }
 
-    private DisplayCommands(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, RecordsReader reader)
+    private DisplayCommands(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admin, RecordsReader reader)
             throws IOException {
         this.worlds = worlds;
         this.sessions = sessions;
-        admin = new AdminCommandAccess(api, sessions);
+        this.admin = admin;
         messages = api.messages();
         Map<?, ?> settings = DisplayDataFile.readSettings(root.resolve("config/server-displays.yml"));
         Path legacy = root.resolve("plugins/AstralRecord");
@@ -120,12 +120,13 @@ final class DisplayCommands implements AutoCloseable {
 
     private Command command(String name, boolean ranking) {
         var command = new Command(name);
+        if (!ranking) command.setCondition(admin.condition(false));
         var action = Word("action");
         action.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player)) return;
             var options = new ArrayList<String>();
             if (ranking) options.addAll(List.of("help", "back"));
-            if (admin.recentlyAuthorized(player)) {
+            if (admin.maySuggest(player)) {
                 options.addAll(ranking ? RECORD_OPERATIONS : TEXT_OPERATIONS);
                 if (ranking) options.addAll(RANKINGS);
             }
@@ -133,7 +134,7 @@ final class DisplayCommands implements AutoCloseable {
         });
         var arguments = StringArray("arguments");
         arguments.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !admin.recentlyAuthorized(player)) return;
+            if (!(sender instanceof Player player) || !admin.maySuggest(player)) return;
             String operation = context.get(action);
             if (operation == null) return;
             switch (operation.toLowerCase(Locale.ROOT)) {

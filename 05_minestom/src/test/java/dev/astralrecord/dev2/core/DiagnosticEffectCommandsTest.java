@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.infrastructure.api.DiagnosticEffectApiFixture;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -46,7 +47,7 @@ public final class DiagnosticEffectCommandsTest {
     private final List<InstanceContainer> instances = new ArrayList<>();
     private final List<Viewer> viewers = new ArrayList<>();
 
-    private DiagnosticEffectCommands commands;
+    private AdminCommandAccess access;
     private InstanceContainer world;
     private Viewer admin;
     private Viewer nearby;
@@ -54,8 +55,10 @@ public final class DiagnosticEffectCommandsTest {
     @Before
     public void setUp() throws Exception {
         MinecraftServer.init();
-        commands = DiagnosticEffectCommands.register(sessions,
-                DiagnosticEffectApiFixture.connect(temporary.getRoot().toPath(), permissions));
+        var root = temporary.getRoot().toPath();
+        var api = DiagnosticEffectApiFixture.connect(root, permissions);
+        access = new AdminCommandAccess(api, sessions, new UserAccess(root, api));
+        DiagnosticEffectCommands.register(sessions, api, access);
         world = createInstance();
         admin = join(world, "Admin", ORIGIN);
         nearby = join(world, "Nearby", ORIGIN.add(1, 0, 1));
@@ -63,6 +66,8 @@ public final class DiagnosticEffectCommandsTest {
         permissions.put(nearby.player().getUuid(), 0);
         refreshAccess(admin);
         refreshAccess(nearby);
+        assertEquals(2, admin.player().getPermissionLevel());
+        assertEquals(0, nearby.player().getPermissionLevel());
     }
 
     @After
@@ -156,12 +161,16 @@ public final class DiagnosticEffectCommandsTest {
         execute(admin, "p crit");
         assertTrue(nearby.effects().isEmpty());
         assertEquals(List.of(), suggestions(admin, "/p crit "));
+        assertEquals(0, admin.player().getPermissionLevel());
 
         permissions.put(adminId, 99);
-        refreshAccess(admin);
+        execute(admin, "p crit");
+        assertEquals(1, nearby.effects().size());
+        assertEquals(2, admin.player().getPermissionLevel());
         permissions.remove(adminId);
         execute(admin, "sound " + PLING);
-        assertTrue(nearby.effects().isEmpty());
+        assertEquals(1, nearby.effects().size());
+        assertEquals(0, admin.player().getPermissionLevel());
         assertEquals(List.of(), suggestions(admin, "/sound block_note_block_pli"));
     }
 
@@ -197,7 +206,9 @@ public final class DiagnosticEffectCommandsTest {
     }
 
     private void refreshAccess(Viewer viewer) throws Exception {
-        commands.refreshAccess(viewer.player(), sessions.get(viewer.player()));
+        var player = viewer.player();
+        assertTrue(sessions.submit(sessions.get(player), () ->
+                access.permissionError(player, "command_effect_denied", "command_effect_permission_unavailable")));
         awaitResult(viewer);
     }
 

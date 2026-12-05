@@ -10,6 +10,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -17,6 +19,7 @@ import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
+import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.CommandExecutor;
@@ -38,26 +41,29 @@ public final class MobCommands {
 
     private final CombatMobs mobs;
     private final Predicate<Player> admin;
+    private final BiConsumer<Player, Runnable> authorize;
     private final MessageCatalog messages;
     private final Function<Player, String> language;
 
-    private MobCommands(CombatMobs mobs, Predicate<Player> admin, MessageCatalog messages,
-                        Function<Player, String> language) {
+    private MobCommands(CombatMobs mobs, Predicate<Player> admin, BiConsumer<Player, Runnable> authorize,
+                        MessageCatalog messages, Function<Player, String> language) {
         this.mobs = mobs;
         this.admin = admin;
+        this.authorize = authorize;
         this.messages = messages;
         this.language = language;
     }
 
     public static Command mob(CombatMobs mobs, CombatMobs.PlacementSource placements, Predicate<Player> admin,
-                              Predicate<Player> adminMode, Command npc, ToIntFunction<String> npcDelete,
+                              Predicate<Player> adminMode, BiConsumer<Player, Runnable> authorize,
+                              Command npc, ToIntFunction<String> npcDelete,
                               Supplier<List<String>> npcSelectors, MessageCatalog messages,
                               Function<Player, String> language) {
-        var handler = new MobCommands(mobs, admin, messages, language);
+        var handler = new MobCommands(mobs, admin, authorize, messages, language);
         mobs.protectSpawnerPlacements(player -> handler.send(player, "mob_spawner_read_only"));
         Command mob = new Command("mob");
-        mob.setCondition((sender, ignored) -> sender instanceof Player player && admin.test(player));
-        mob.setDefaultExecutor((sender, ignored) -> handler.send((Player) sender, "mob_usage"));
+        mob.setCondition(handler::canUse);
+        mob.setDefaultExecutor((sender, ignored) -> withAdmin(sender, authorize, player -> handler.send(player, "mob_usage")));
         mob.addSyntax(handler.checked(2, "mob_usage", (sender, ignored) -> handler.reload((Player) sender, placements)),
                 Literal("load"));
         mob.addSyntax(handler.checked(2, "mob_usage", (sender, ignored) -> handler.list((Player) sender)), Literal("list"));
@@ -79,23 +85,27 @@ public final class MobCommands {
         return mob;
     }
 
-    public static Command display(SpawnerDisplays displays, Predicate<Player> spawnerViewer, MessageCatalog messages,
+    public static Command display(SpawnerDisplays displays, Predicate<Player> admin, Predicate<Player> adminMode,
+                                  BiConsumer<Player, Runnable> authorize, MessageCatalog messages,
                                   Function<Player, String> language) {
         var command = new Command("mobspawnerdisplay");
-        command.setCondition((sender, ignored) -> sender instanceof Player player && spawnerViewer.test(player));
-        command.setDefaultExecutor((sender, ignored) -> messages.sendSystem((Player) sender,
-                language.apply((Player) sender), "P_5738"));
+        var spawnerViewer = admin.and(adminMode);
+        command.setCondition((sender, input) -> sender instanceof Player player && (input != null || spawnerViewer.test(player)));
         var mode = selector("mode", spawnerViewer, () -> Arrays.stream(SpawnerDisplays.Mode.values())
                 .map(value -> value.name().toLowerCase(Locale.ROOT)).toList());
-        command.addSyntax((sender, args) -> {
-            var player = (Player) sender;
-            if (!hasTokens(args, 2)) {
+        CommandExecutor execute = (sender, args) -> withAdmin(sender, authorize, player -> {
+            if (!adminMode.test(player)) {
+                messages.sendSystem(player, language.apply(player), "P_5719");
+                return;
+            }
+            String requested = args.get(mode);
+            if (requested == null || !hasTokens(args, 2)) {
                 messages.sendSystem(player, language.apply(player), "P_5738");
                 return;
             }
             SpawnerDisplays.Mode selected;
             try {
-                selected = SpawnerDisplays.Mode.valueOf(args.get(mode).toUpperCase(Locale.ROOT));
+                selected = SpawnerDisplays.Mode.valueOf(requested.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException invalid) {
                 messages.sendSystem(player, language.apply(player), "P_5738");
                 return;
@@ -109,7 +119,9 @@ public final class MobCommands {
                 } : "mob_display_save_failed";
                 messages.sendSystem(player, language.apply(player), key);
             }));
-        }, mode);
+        });
+        command.setDefaultExecutor(execute);
+        command.addSyntax(execute, mode);
         return command;
     }
 
@@ -119,15 +131,16 @@ public final class MobCommands {
 
     private Command spawner(Predicate<Player> adminMode) {
         var command = new Command("spawner");
-        command.setCondition((sender, ignored) -> sender instanceof Player player && admin.test(player));
-        command.setDefaultExecutor((sender, ignored) -> send((Player) sender, "mob_spawner_usage"));
+        command.setCondition(this::canUse);
+        command.setDefaultExecutor((sender, ignored) -> withAdmin(sender, authorize, player -> send(player, "mob_spawner_usage")));
         command.addSyntax(checked(3, "mob_spawner_usage", (sender, ignored) -> send((Player) sender, "mob_spawner_read_only")),
                 Literal("reload"));
         command.addSyntax(checked(3, "mob_spawner_usage", (sender, ignored) -> send((Player) sender, "P_5713",
                 Component.text(String.join(", ", mobs.spawnerIds())), Component.text(mobs.placementCount()))), Literal("list"));
-        var id = selector("spawner", adminMode, mobs::spawnerIds);
+        var canSuggestTools = admin.and(adminMode);
+        var id = selector("spawner", canSuggestTools, mobs::spawnerIds);
         var amount = Word("amount");
-        suggest(amount, adminMode, context -> {
+        suggest(amount, canSuggestTools, context -> {
             var selected = context.get(id);
             return selected != null && mobs.tool(selected) != null ? List.of("1", "16", "64") : List.of();
         }, false);
@@ -224,11 +237,20 @@ public final class MobCommands {
         messages.sendSystem(player, language.apply(player), key, arguments);
     }
 
+    private boolean canUse(CommandSender sender, String input) {
+        return sender instanceof Player player && (input != null || admin.test(player));
+    }
+
+    private static void withAdmin(CommandSender sender, BiConsumer<Player, Runnable> authorize,
+                                  Consumer<Player> action) {
+        if (sender instanceof Player player) authorize.accept(player, () -> action.accept(player));
+    }
+
     private CommandExecutor checked(int count, String usage, CommandExecutor action) {
-        return (sender, context) -> {
-            if (hasTokens(context, count)) action.apply(sender, context);
-            else send((Player) sender, usage);
-        };
+        return (sender, context) -> withAdmin(sender, authorize, player -> {
+            if (hasTokens(context, count)) action.apply(player, context);
+            else send(player, usage);
+        });
     }
 
     private static boolean hasTokens(CommandContext context, int count) {

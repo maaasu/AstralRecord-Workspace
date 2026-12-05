@@ -16,6 +16,8 @@ import java.util.UUID;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.builder.Command;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -47,36 +49,21 @@ final class SellCommands {
         this.settlement = settlement;
     }
 
-    void register() {
-        GameCommands.registerPlayerCommand("sell", this::openFromCommand);
-    }
-
-    private void openFromCommand(Player player) {
-        var session = sessions.get(player);
-        var character = session == null ? null : session.character;
-        if (character == null || session.joining || session.transferring || session.reloading || !character.gameplay()) {
-            tell(player, "inventory_loading");
-            return;
-        }
-        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
-        boolean queued = sessions.submit(session, () -> {
-            String denied = permission(player.getUuid());
-            sessions.onTick(player, session, () -> {
-                if (session.character == null || !character.accountId().equals(session.character.accountId())
-                        || BedrockInventoryBridge.page(player.getOpenInventory()) != previous) return;
-                if (denied == null) open(player);
-                else tell(player, denied);
+    void register(AdminCommandAccess access) {
+        var command = new Command("sell");
+        command.setCondition(access.condition(false));
+        command.setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player player)) return;
+            var origin = BedrockInventoryBridge.page(player.getOpenInventory());
+            access.run(player, "sell_permission_denied", "storage_command_permission_unavailable", session -> {
+                if (session.character == null || !session.character.gameplay()) {
+                    tell(player, "inventory_loading");
+                } else if (BedrockInventoryBridge.page(player.getOpenInventory()) == origin) {
+                    open(player);
+                }
             });
         });
-        if (!queued) tell(player, "request_pending");
-    }
-
-    private String permission(UUID player) {
-        try {
-            return api.hasAdministratorPermission(player) ? null : "sell_permission_denied";
-        } catch (IOException | RuntimeException unavailable) {
-            return "storage_command_permission_unavailable";
-        }
+        MinecraftServer.getCommandManager().register(command);
     }
 
     /** アイテム買取 NPC と管理者コマンドで共通の売却画面を開く。 */

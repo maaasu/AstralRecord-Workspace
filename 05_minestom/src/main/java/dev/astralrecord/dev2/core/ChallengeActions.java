@@ -8,7 +8,6 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
-import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Outcome;
@@ -21,7 +20,6 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Comparator;
@@ -45,6 +43,7 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
+import net.minestom.server.command.builder.condition.CommandCondition;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.GameMode;
@@ -55,7 +54,6 @@ import net.minestom.server.event.player.PlayerBlockInteractEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
-import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.entity.PlayerHand;
@@ -85,7 +83,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final QuestActions quests;
     private final GuideActions guide;
     private final PartyFeature parties;
-    private final UserAccess userAccess;
+    private final AdminCommandAccess adminAccess;
     private final ChannelBoosts boosts;
     private final ChallengeAdmission admission;
     private final DefenseChallenges defense;
@@ -97,7 +95,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final Set<Player> traveling = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService masterReads = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("dev2-challenge-masters").factory());
-    private final Task permissionRefresh;
     private final Task admissionTimer;
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
@@ -105,7 +102,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
-                     UserAccess userAccess, ChannelBoosts boosts, GuideActions guide) {
+                     AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide) {
         this.api = api;
         this.masters = masters;
         this.worlds = worlds;
@@ -113,7 +110,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         runs = new ChallengeRuns(root.resolve("worlds"), worlds, this);
         this.quests = quests;
         this.parties = parties;
-        this.userAccess = userAccess;
+        this.adminAccess = adminAccess;
         this.boosts = boosts;
         this.guide = guide;
         admission = new ChallengeAdmission(this);
@@ -123,9 +120,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         defense = new DefenseChallenges(root, api, runs, () -> catalog, this);
         ChallengeCommands.register(this);
         registerEvents();
-        permissionRefresh = MinecraftServer.getSchedulerManager().buildTask(
-                () -> sessions.forEach((player, session) -> refreshPermission(player)))
-                .delay(TaskSchedule.seconds(30)).repeat(TaskSchedule.seconds(30)).schedule();
         admissionTimer = MinecraftServer.getSchedulerManager().buildTask(admission::tick)
                 .delay(TaskSchedule.seconds(1)).repeat(TaskSchedule.seconds(1)).schedule();
     }
@@ -180,9 +174,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     private void registerEvents() {
         var events = MinecraftServer.getGlobalEventHandler();
-        events.addListener(PlayerSpawnEvent.class, event -> {
-            if (event.isFirstSpawn()) refreshPermission(event.getPlayer());
-        });
         events.addListener(PlayerDisconnectEvent.class, event -> {
             var player = event.getPlayer();
             admission.disconnected(player);
@@ -318,24 +309,16 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
     }
 
-    private void refreshPermission(Player player) {
-        var session = sessions.get(player);
-        if (session == null || !sessions.isCurrent(player, session)) return;
-        sessions.submit(session, () -> {
-            boolean previous = userAccess.maySuggest(player.getUuid(), false);
-            try {
-                userAccess.isAdministrator(player.getUuid());
-            } catch (IOException ignored) {
-                // 共有の入場管理がキャッシュを無効にする。
-            }
-            if (previous != userAccess.maySuggest(player.getUuid(), false)) {
-                sessions.onTick(player, session, player::refreshCommands);
-            }
-        });
+    @Override public boolean maySuggestAdmin(Player player) {
+        return adminAccess.maySuggest(player);
     }
 
-    @Override public boolean isAdmin(Player player) {
-        return player.isOnline() && userAccess.maySuggest(player.getUuid(), false);
+    @Override public CommandCondition adminPlayerCondition() {
+        return adminAccess.condition(false);
+    }
+
+    @Override public void authorizeAdmin(Player player, Runnable action) {
+        adminAccess.run(player, "challenge_permission", "world_admin_permission_unavailable", session -> action.run());
     }
 
     @Override public UUID account(Player player) {
@@ -584,7 +567,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public boolean teleportToLeader(Player player, ChallengeCommands.Kind kind, UUID id) {
-        if (!isAdmin(player)) return false;
         return runs.active().stream().filter(run -> run.id().equals(id) && run.definition().type() == type(kind))
                 .findFirst().map(run -> runs.spectate(player, run)).orElse(false);
     }
@@ -626,7 +608,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void teleportToEntry(Player player, ChallengeCommands.Kind kind, String id) {
-        if (!isAdmin(player) || !traveling.add(player)) return;
+        if (!traveling.add(player)) return;
         var definition = catalog.find(type(kind), id).orElse(null);
         var session = sessions.get(player);
         if (definition == null || session == null || session.transferring || session.reloading
@@ -642,7 +624,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         target.loadChunk(position).thenCompose(chunk -> {
             var active = new CompletableFuture<Void>();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                if (!isAdmin(player) || !sessions.isCurrent(player, session) || session.transferring
+                if (!adminAccess.maySuggest(player) || !sessions.isCurrent(player, session) || session.transferring
                         || session.reloading || chunk.getSections().stream().allMatch(s -> s.blockPalette().isEmpty())) {
                     active.completeExceptionally(new IllegalStateException("転送条件が変わりました"));
                     return;
@@ -696,7 +678,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     void finishJournalWrites() { progress.finishJournalWrites(); }
 
     CompletableFuture<Void> shutdown() {
-        permissionRefresh.cancel();
         admissionTimer.cancel();
         masterReads.shutdownNow();
         var stopped = new CompletableFuture<Void>();

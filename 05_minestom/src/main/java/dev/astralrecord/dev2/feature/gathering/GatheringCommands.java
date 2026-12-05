@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.shared.item.HotbarItems;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -21,9 +22,11 @@ import net.minestom.server.entity.Player;
 final class GatheringCommands {
     private static final System.Logger LOG = System.getLogger(GatheringCommands.class.getName());
     private final Gatherings gatherings;
+    private final BiConsumer<Player, Runnable> authorize;
 
-    GatheringCommands(Gatherings gatherings) {
+    GatheringCommands(Gatherings gatherings, BiConsumer<Player, Runnable> authorize) {
         this.gatherings = gatherings;
+        this.authorize = authorize;
     }
 
     Command command() {
@@ -31,7 +34,8 @@ final class GatheringCommands {
         var gatheringId = choice("gatheringId", gatherings::objectIds, false);
         var spawnerId = choice("spawnerId", gatherings::spawnerIds, true);
         var amount = choice("amount", () -> List.of("1", "16", "64"), true);
-        command.setCondition((sender, input) -> input != null || sender instanceof Player player && gatherings.canAdmin(player));
+        command.setCondition((sender, input) ->
+                sender instanceof Player player && (input != null || gatherings.canAdmin(player)));
         command.setDefaultExecutor((sender, context) -> execute(sender, player -> gatherings.tell(player, "gathering_usage")));
         syntax(command, (player, context) -> reload(player, false), Literal("load"));
         syntax(command, (player, context) -> gatherings.tell(player, "P_5721",
@@ -61,13 +65,7 @@ final class GatheringCommands {
     }
 
     private void execute(CommandSender sender, Consumer<Player> action) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage(Component.text("プレイヤーのみ実行できます。"));
-        } else if (!gatherings.canAdmin(player)) {
-            gatherings.tell(player, "gathering_denied");
-        } else {
-            action.accept(player);
-        }
+        if (sender instanceof Player player) authorize.accept(player, () -> action.accept(player));
     }
 
     private ArgumentWord choice(String name, Supplier<List<String>> values, boolean tools) {
@@ -112,7 +110,7 @@ final class GatheringCommands {
     }
 
     private void give(Player player, String id, int amount) {
-        if (!gatherings.canManageTools(player)) {
+        if (!gatherings.inAdminMode(player)) {
             gatherings.tell(player, "P_5719");
             return;
         }

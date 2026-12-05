@@ -108,12 +108,12 @@ final class BuilderCommands implements AutoCloseable {
         }
     }
 
-    private BuilderCommands(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions,
+    private BuilderCommands(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access,
                             BuilderSchematicApi schematics) throws IOException {
         this.worlds = worlds;
         this.sessions = sessions;
         this.schematics = schematics;
-        access = new AdminCommandAccess(api, sessions);
+        this.access = access;
         messages = api.messages();
         var config = config(root.resolve("config/builder.json"));
         maxBlocks = config.has("max_blocks") ? config.get("max_blocks").getAsInt() : DEFAULT_LIMIT;
@@ -121,10 +121,11 @@ final class BuilderCommands implements AutoCloseable {
         uploadPage = config.has("web_base_url") ? webPage(config.get("web_base_url").getAsString()) : null;
     }
 
-    static BuilderCommands register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions,
+    static BuilderCommands register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access,
                                     BuilderSchematicApi schematics) throws IOException {
-        var actions = new BuilderCommands(root, worlds, api, sessions, schematics);
+        var actions = new BuilderCommands(root, worlds, api, sessions, access, schematics);
         var command = new Command("builder", "bg");
+        command.setCondition(access.condition(false));
         command.setDefaultExecutor(actions::execute);
         command.addSyntax(actions::execute, Literal("upload"));
         command.addSyntax(actions::execute, Literal("load"));

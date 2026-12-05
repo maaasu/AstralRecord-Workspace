@@ -8,7 +8,6 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.item.AdminItemCatalog;
 import dev.astralrecord.dev2.feature.item.ItemAdminMenu;
 import dev.astralrecord.dev2.feature.item.ItemEnhancement;
-import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
@@ -25,7 +24,6 @@ import java.util.WeakHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
@@ -56,13 +54,13 @@ final class ItemCommands {
     private final InventoryActions inventory;
     private final ItemPetGrants pets;
     private final PlayerProfiles profiles;
-    private final UserAccess access;
+    private final AdminCommandAccess access;
     private final ScheduledExecutorService masterUpdates;
     private final Map<MasterData.Snapshot, AdminItemCatalog> catalogs = new WeakHashMap<>();
 
     private ItemCommands(PlayerSessions sessions, AstralApi api, MasterData masters,
                          InventoryActions inventory, ItemPetGrants pets, PlayerProfiles profiles,
-                         UserAccess access, ScheduledExecutorService masterUpdates) {
+                         AdminCommandAccess access, ScheduledExecutorService masterUpdates) {
         this.sessions = sessions;
         this.api = api;
         this.masters = masters;
@@ -74,7 +72,7 @@ final class ItemCommands {
     }
 
     static void register(PlayerSessions sessions, AstralApi api, MasterData masters, InventoryActions inventory,
-                         ItemPetGrants pets, PlayerProfiles profiles, UserAccess access,
+                         ItemPetGrants pets, PlayerProfiles profiles, AdminCommandAccess access,
                          ScheduledExecutorService masterUpdates) {
         var items = new ItemCommands(sessions, api, masters, inventory, pets, profiles, access, masterUpdates);
         var manager = MinecraftServer.getCommandManager();
@@ -85,7 +83,7 @@ final class ItemCommands {
     private Command itemCommand() {
         Command command = new Command("item");
         var arguments = StringArray("arguments");
-        command.setCondition(this::canUseCommand);
+        command.setCondition(access.condition(true));
         command.setDefaultExecutor((sender, ctx) -> {
             Targets targets = targets(sender, new String[0]);
             authorize(sender, () -> openMenu(sender, targets));
@@ -104,7 +102,7 @@ final class ItemCommands {
     private Command enhanceCommand() {
         Command command = new Command("enhance");
         var arguments = StringArray("arguments");
-        command.setCondition(this::canUseCommand);
+        command.setCondition(access.condition(true));
         command.setDefaultExecutor((sender, ctx) -> authorize(sender, () -> usage(sender, ENHANCE_USAGE)));
         command.addSyntax((sender, ctx) -> {
             String[] words = ItemCommandInput.words(String.join(" ", ctx.get(arguments)));
@@ -340,17 +338,12 @@ final class ItemCommands {
         choices.apply(partial.stripLeading()).stream().map(SuggestionEntry::new).forEach(suggestion::addEntry);
     }
 
-    private boolean canUseCommand(CommandSender sender, String input) {
-        return sender instanceof ConsoleSender
-                || sender instanceof Player player && (input != null || access.maySuggest(player.getUuid(), false));
-    }
-
     /** 表示用キャッシュだけを補完に使い、実行するたびに権限を照会する。 */
     private boolean canSuggest(CommandSender sender) {
         var session = session(sender);
         return sender instanceof ConsoleSender
                 || sender instanceof Player player && session != null && !session.joining && !session.transferring
-                        && access.maySuggest(player.getUuid(), false);
+                        && access.maySuggest(player);
     }
 
     private void authorize(CommandSender sender, Runnable action) {
@@ -358,37 +351,8 @@ final class ItemCommands {
             action.run();
             return;
         }
-        if (!(sender instanceof Player player)) return;
-        var session = sessions.get(player);
-        if (session == null || session.joining || session.transferring) {
-            send(sender, "inventory_loading");
-            return;
-        }
-        var account = account(session);
-        if (!checkPermission(player, session, denied -> {
-            if (session.transferring || !Objects.equals(account, account(session))) return;
-            if (denied == null) action.run();
-            else send(sender, denied);
-        })) send(sender, "request_pending");
-    }
-
-    private boolean checkPermission(Player player, Session session, Consumer<String> callback) {
-        return sessions.submit(session, () -> {
-            if (!sessions.isCurrent(player, session) || session.transferring) return;
-            boolean visible = access.maySuggest(player.getUuid(), false);
-            String denied = permissionError(player.getUuid());
-            sessions.onTick(player, session, () -> {
-                if (visible != access.maySuggest(player.getUuid(), false)) player.refreshCommands();
-                callback.accept(denied);
-            });
-        });
-    }
-
-    private String permissionError(UUID player) {
-        try {
-            return access.isAdministrator(player) ? null : "item_command_denied";
-        } catch (IOException | RuntimeException unavailable) {
-            return "item_command_permission_unavailable";
+        if (sender instanceof Player player) {
+            access.run(player, "item_command_denied", "item_command_permission_unavailable", session -> action.run());
         }
     }
 

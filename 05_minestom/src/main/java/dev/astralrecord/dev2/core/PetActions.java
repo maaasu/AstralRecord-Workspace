@@ -20,14 +20,15 @@ final class PetActions {
     private final InventoryActions inventories;
     private final GuideActions guide;
 
-    PetActions(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
+    PetActions(AstralApi api, PlayerSessions sessions, InventoryActions inventories, AdminCommandAccess admin,
                GuideActions guide, Consumer<Player> equipment) {
         this.api = api;
         this.sessions = sessions;
         this.inventories = inventories;
         this.guide = guide;
         feature = new PetFeature(api, this::access, this::mutate, equipment,
-                (player, species) -> guide.record(player, "PET_FOLLOW_STARTED", null));
+                (player, species) -> guide.record(player, "PET_FOLLOW_STARTED", null),
+                admin.condition(false), player -> admin.permissionError(player, "P_5061", "P_9619"));
     }
 
     void visit(Worlds worlds, Player player, Entity entity) {

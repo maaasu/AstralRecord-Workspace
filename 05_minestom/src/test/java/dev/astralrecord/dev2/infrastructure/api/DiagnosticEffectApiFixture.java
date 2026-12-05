@@ -22,19 +22,22 @@ public final class DiagnosticEffectApiFixture {
         Files.writeString(config.resolve("api.json"), """
                 {"api_base":"http://127.0.0.1/api","placement_base":"http://127.0.0.1/api","api_key":"fixture"}
                 """);
+        Files.writeString(config.resolve("user-management.yml"), "network: {enabled: false}");
         Files.copy(Path.of("config/lang/ja.json"), config.resolve("lang/ja.json"));
+        Files.copy(Path.of("config/lang/user-management-ja.json"), config.resolve("lang/user-management-ja.json"));
         Files.writeString(config.resolve("resource-pack.json"), """
                 {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000"}
                 """);
         return new AstralApi(root, request -> {
             assertEquals("GET", request.method());
             String path = request.uri().getPath();
+            if ("/api/network/authorities".equals(path)) return new AstralApi.Reply(200, "[]");
             assertTrue(path.startsWith(USER_PATH));
             UUID id = UUID.fromString(path.substring(USER_PATH.length()));
             Integer permission = permissions.get(id);
             if (permission == null) return new AstralApi.Reply(503, "");
             return new AstralApi.Reply(200, """
-                    {"uuid":"%s","isDeleted":false,"permission":%d}
+                    {"uuid":"%s","mcid":"Fixture","isDeleted":false,"banIndefinite":false,"permission":%d}
                     """.formatted(id, permission));
         });
     }

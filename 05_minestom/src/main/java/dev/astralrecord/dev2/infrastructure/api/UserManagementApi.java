@@ -81,6 +81,15 @@ public final class UserManagementApi {
         }
     }
 
+    public boolean isNetworkAuthority(UUID id) throws IOException {
+        JsonElement authorities = get("network/authorities", true);
+        if (authorities == null) return false;
+        if (!authorities.isJsonArray()) throw invalidResponse();
+        return StreamSupport.stream(authorities.getAsJsonArray().spliterator(), false)
+                .anyMatch(value -> value instanceof JsonPrimitive authority && authority.isString()
+                        && id.toString().equalsIgnoreCase(authority.getAsString()));
+    }
+
     public User register(UUID id, String name, String ip, LocalDateTime now) throws IOException {
         var body = new JsonObject();
         body.addProperty("uuid", id.toString());

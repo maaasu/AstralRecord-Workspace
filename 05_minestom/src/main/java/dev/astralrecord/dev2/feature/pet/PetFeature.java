@@ -32,6 +32,7 @@ import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
+import net.minestom.server.command.builder.condition.CommandCondition;
 import net.minestom.server.entity.Player;
 import net.minestom.server.item.ItemStack;
 
@@ -56,6 +57,8 @@ public final class PetFeature implements AutoCloseable {
     }
 
     private final AstralApi api;
+    private final CommandCondition adminVisibility;
+    private final Function<Player, String> adminPermissionError;
     private final Function<Player, Access> access;
     private final BiFunction<Player, Mutation, CompletableFuture<JsonObject>> mutate;
     private final PetFollowers followers;
@@ -69,8 +72,11 @@ public final class PetFeature implements AutoCloseable {
 
     public PetFeature(AstralApi api, Function<Player, Access> access,
                       BiFunction<Player, Mutation, CompletableFuture<JsonObject>> mutate,
-                      Consumer<Player> returnToEquipment, BiConsumer<Player, String> onPetFollow) {
+                      Consumer<Player> returnToEquipment, BiConsumer<Player, String> onPetFollow,
+                      CommandCondition adminVisibility, Function<Player, String> adminPermissionError) {
         this.api = api;
+        this.adminVisibility = adminVisibility;
+        this.adminPermissionError = adminPermissionError;
         this.access = access;
         this.mutate = mutate;
         this.followers = new PetFollowers(onPetFollow);
@@ -79,6 +85,7 @@ public final class PetFeature implements AutoCloseable {
 
     public Command command() {
         var command = new Command("pet");
+        command.setCondition(adminVisibility);
         var name = StringArray("name");
         var level = StringArray("level");
         command.setDefaultExecutor((sender, ctx) -> admin(sender, (player, state) -> {
@@ -336,18 +343,13 @@ public final class PetFeature implements AutoCloseable {
             return;
         }
         state.checkingPermission = true;
-        CompletableFuture.supplyAsync(() -> {
-            try {
-                return api.hasPetAdministratorPermission(player.getUuid());
-            } catch (IOException e) {
-                throw new java.util.concurrent.CompletionException(e);
-            }
-        }, reads).whenComplete((allowed, failure) -> onTick(player, state, () -> {
-            state.checkingPermission = false;
-            if (failure != null) tell(player, "P_9619");
-            else if (Boolean.TRUE.equals(allowed)) action.run();
-            else tell(player, "P_5061");
-        }));
+        CompletableFuture.supplyAsync(() -> adminPermissionError.apply(player), reads)
+                .whenComplete((denied, failure) -> onTick(player, state, () -> {
+                    state.checkingPermission = false;
+                    if (failure != null) tell(player, "P_9619");
+                    else if (denied != null) tell(player, denied);
+                    else action.run();
+                }));
     }
 
     private void admin(CommandSender sender, BiConsumer<Player, State> action) {
