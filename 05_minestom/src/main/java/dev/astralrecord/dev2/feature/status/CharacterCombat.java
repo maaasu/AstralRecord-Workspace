@@ -4,7 +4,6 @@ import dev.astralrecord.dev2.feature.combat.CombatLog;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
-import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.dev2.feature.status.EquipmentHealth.Range;
 import java.util.HashMap;
 import java.util.List;
@@ -14,41 +13,38 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
-import net.minestom.server.entity.Player;
 
 /** キャラクターと同じ世代のマスターで計算した、持ち替えごとの戦闘ステータス。 */
 public final class CharacterCombat {
-    public static final CharacterCombat EMPTY =
-            new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of(), Range.ZERO, Map.of());
-
-    private static final String LUCK = "LUCK";
-
     private static final Set<String> WORN_SLOTS = Set.of("HEAD", "CHEST", "LEGS", "FEET", "ACCESSORY", "SUBWEAPON");
     private static final Set<String> STATS = Set.of(
             "ATTACK", "MELEE_ATTACK", "RANGED_ATTACK", "MAGIC_ATTACK", "STRENGTH", "DEXTERITY", "INTELLIGENCE",
             "ATTACK_SPEED", "AGILITY", "ATTACK_SPEED_RELATIVE_INCREASE",
             "COOLDOWN_REDUCTION", "COOLDOWN_REDUCTION_RELATIVE_INCREASE", "NORMAL_ATTACK_DEGRADATION_DELAY",
             "NORMAL_ATTACK_DAMAGE_INCREASE", "NONE_DAMAGE_INCREASE", "FINAL_DAMAGE_MULTIPLIER", "FIXED_HEALTH_DAMAGE",
-            "ACCURACY", "ACCURACY_RELATIVE_INCREASE", LUCK, "CRITICAL_RATE", "CRITICAL_RATE_RELATIVE_INCREASE",
+            "ACCURACY", "ACCURACY_RELATIVE_INCREASE", "LUCK", "CRITICAL_RATE", "CRITICAL_RATE_RELATIVE_INCREASE",
             "NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", "CRITICAL_DAMAGE", "CRITICAL_DAMAGE_RELATIVE_INCREASE",
             "DEFENSE_PENETRATION_RATE", "MELEE_DEFENSE_PENETRATION_RATE", "RANGED_DEFENSE_PENETRATION_RATE",
             "MAGIC_DEFENSE_PENETRATION_RATE", "VITALITY", "EVASION", "DEFENSE", "MELEE_DEFENSE",
-            "RANGED_DEFENSE", "MAGIC_DEFENSE");
+            "RANGED_DEFENSE", "MAGIC_DEFENSE", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE");
+
+    public static final CharacterCombat EMPTY = new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of(),
+            stats(Map.of(), Map.of()), Map.of());
 
     private final Map<Integer, Weapon> weaponsByHeldSlot;
     private final CombatDefense defenseWithoutMainHand;
     private final Map<Integer, CombatDefense> defenseByHeldSlot;
-    private final Range luckWithoutMainHand;
-    private final Map<Integer, Range> luckByHeldSlot;
+    private final Map<String, Range> statsWithoutMainHand;
+    private final Map<Integer, Map<String, Range>> rewardStatsByHeldSlot;
 
     private CharacterCombat(Map<Integer, Weapon> weaponsByHeldSlot, CombatDefense defenseWithoutMainHand,
-                            Map<Integer, CombatDefense> defenseByHeldSlot, Range luckWithoutMainHand,
-                            Map<Integer, Range> luckByHeldSlot) {
+                            Map<Integer, CombatDefense> defenseByHeldSlot, Map<String, Range> statsWithoutMainHand,
+                            Map<Integer, Map<String, Range>> rewardStatsByHeldSlot) {
         this.weaponsByHeldSlot = Map.copyOf(weaponsByHeldSlot);
         this.defenseWithoutMainHand = defenseWithoutMainHand;
         this.defenseByHeldSlot = Map.copyOf(defenseByHeldSlot);
-        this.luckWithoutMainHand = luckWithoutMainHand;
-        this.luckByHeldSlot = Map.copyOf(luckByHeldSlot);
+        this.statsWithoutMainHand = statsWithoutMainHand;
+        this.rewardStatsByHeldSlot = Map.copyOf(rewardStatsByHeldSlot);
     }
 
     public static CharacterCombat calculate(int mode, int level, String classId, int classLevel,
@@ -64,10 +60,11 @@ public final class CharacterCombat {
         }
         var wornBonuses = new HashMap<String, Range>();
         worn.values().forEach(piece -> piece.bonus().forEach((stat, value) -> wornBonuses.merge(stat, value, Range::plus)));
-        Map<String, Range> baseStats = stats(classBonuses, wornBonuses);
+        var baseStats = stats(classBonuses, wornBonuses);
+        CombatDefense baseDefense = defense(baseStats);
         var weapons = new HashMap<Integer, Weapon>();
         var defenseBySlot = new HashMap<Integer, CombatDefense>();
-        var luckBySlot = new HashMap<Integer, Range>();
+        var rewardsBySlot = new HashMap<Integer, Map<String, Range>>();
         for (var entry : hotbar.entrySet()) {
             int dbSlot = entry.getKey();
             if (dbSlot < 1 || dbSlot > 9) continue;
@@ -83,11 +80,11 @@ public final class CharacterCombat {
             }
             Map<String, Range> slotStats = stats(classBonuses, bonuses);
             defenseBySlot.put(dbSlot - 1, defense(slotStats));
-            luckBySlot.put(dbSlot - 1, slotStats.get(LUCK));
+            if (weapon) rewardsBySlot.put(dbSlot - 1, slotStats);
             NormalAttack attack = weapon ? NormalAttack.fromTag(EquipmentHealth.text(main.definition(), "tag")) : null;
             if (attack != null) weapons.put(dbSlot - 1, new Weapon(main.id(), attack, slotStats));
         }
-        return new CharacterCombat(weapons, defense(baseStats), defenseBySlot, baseStats.get(LUCK), luckBySlot);
+        return new CharacterCombat(weapons, baseDefense, defenseBySlot, baseStats, rewardsBySlot);
     }
 
     /** Minestomの選択中ホットバー枠は0から8。 */
@@ -99,15 +96,22 @@ public final class CharacterCombat {
         return defenseByHeldSlot.getOrDefault(heldSlot, defenseWithoutMainHand);
     }
 
-    /** 受取者の選択枠と有効なバフを反映し、報酬抽選一回分の幸運を返す。未読込のステータスは null を渡す。 */
-    public static double rollLuck(Player recipient, CharacterCombat combat, DoubleSupplier random) {
-        if (combat == null || combat == EMPTY) return 0d;
-        Range range = combat.luckByHeldSlot.getOrDefault((int) recipient.getHeldSlot(), combat.luckWithoutMainHand);
-        double luck = rollRange(range, random);
-        return Math.max(0d, SkillBuffs.values(recipient, Map.of(LUCK, luck)).get(LUCK));
+    /** 選択中の武器と装備から、討伐報酬に使う幸運と経験値獲得率を抽選する。 */
+    public Map<String, Double> rollExperienceAndLuck(int heldSlot, DoubleSupplier random) {
+        var values = rewardStats(heldSlot);
+        return Map.of("LUCK", roll(values.get("LUCK"), random),
+                "EXPERIENCE_GAIN_RATE", roll(values.get("EXPERIENCE_GAIN_RATE"), random));
     }
 
-    private static double rollRange(Range range, DoubleSupplier random) {
+    public double rollDropRate(int heldSlot, DoubleSupplier random) {
+        return roll(rewardStats(heldSlot).get("DROP_RATE_INCREASE"), random);
+    }
+
+    private Map<String, Range> rewardStats(int heldSlot) {
+        return rewardStatsByHeldSlot.getOrDefault(heldSlot, statsWithoutMainHand);
+    }
+
+    private static double roll(Range range, DoubleSupplier random) {
         return range.min() == range.max() ? range.min() : Math.clamp(
                 Math.fma(range.max() - range.min(), random.getAsDouble(), range.min()), range.min(), range.max());
     }
@@ -135,18 +139,18 @@ public final class CharacterCombat {
         for (String stat : STATS) {
             double base = switch (stat) {
                 case "ATTACK" -> 8d;
-                case "STRENGTH", "DEXTERITY", "INTELLIGENCE", "VITALITY", "AGILITY", LUCK,
+                case "STRENGTH", "DEXTERITY", "INTELLIGENCE", "VITALITY", "AGILITY", "LUCK",
                         "CRITICAL_RATE", "DEFENSE" -> 5d;
                 case "EVASION", "MAGIC_DEFENSE" -> 3d;
                 case "ACCURACY" -> 95d;
-                case "ATTACK_SPEED", "FINAL_DAMAGE_MULTIPLIER" -> 100d;
+                case "ATTACK_SPEED", "FINAL_DAMAGE_MULTIPLIER", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE" -> 100d;
                 case "CRITICAL_DAMAGE" -> 150d;
                 default -> 0d;
             } + classes.getOrDefault(stat, 0d);
             values.put(stat, new Range(base, base).plus(equipment.getOrDefault(stat, Range.ZERO)));
         }
         values.merge("ATTACK_SPEED", values.get("AGILITY"), Range::plus);
-        values.merge("CRITICAL_RATE", values.get(LUCK).multiply(new Range(0.1d, 0.1d)), Range::plus);
+        values.merge("CRITICAL_RATE", values.get("LUCK").multiply(new Range(0.1d, 0.1d)), Range::plus);
         for (String stat : List.of("ACCURACY", "ATTACK_SPEED", "COOLDOWN_REDUCTION", "CRITICAL_RATE", "CRITICAL_DAMAGE")) {
             Range increase = values.get(stat + "_RELATIVE_INCREASE");
             if ("CRITICAL_RATE".equals(stat)) increase = increase.plus(values.get("NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE"));
@@ -262,7 +266,7 @@ public final class CharacterCombat {
         }
 
         private double roll(String stat, DoubleSupplier random) {
-            return rollRange(stats.get(stat), random);
+            return CharacterCombat.roll(stats.get(stat), random);
         }
     }
 }

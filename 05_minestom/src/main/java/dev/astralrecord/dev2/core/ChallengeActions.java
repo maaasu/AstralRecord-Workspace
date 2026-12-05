@@ -25,6 +25,7 @@ import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -89,6 +90,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final PartyFeature parties;
     private final AdminCommandAccess adminAccess;
     private final ChannelBoosts boosts;
+    private final FieldAfk afk;
     private final ChallengeAdmission admission;
     private final DefenseChallenges defense;
     private final Map<UUID, ChallengeCatalog> runMasters = new ConcurrentHashMap<>();
@@ -106,7 +108,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
-                     AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide) {
+                     AdminCommandAccess adminAccess, ChannelBoosts boosts, GuideActions guide, FieldAfk afk) {
         this.api = api;
         this.masters = masters;
         this.worlds = worlds;
@@ -117,6 +119,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         this.adminAccess = adminAccess;
         this.boosts = boosts;
         this.guide = guide;
+        this.afk = afk;
         admission = new ChallengeAdmission(this);
         rewards = new ChallengeRewards(sessions, inventory, api);
         progress = new ChallengeProgress(root, sessions, inventory);
@@ -268,6 +271,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 boolean wasSpectator = player.getGameMode() == GameMode.SPECTATOR;
                 if (defenseRun ? defense.death(player) : runs.death(player)) {
                     event.setCancelled(true);
+                    // 挑戦内の死亡は致死ダメージを取り消すため、PlayerDeathEvent が発火しない。
+                    CombatMob.forgetAttackerEverywhere(player.getUuid());
                     if (!wasSpectator && run.definition().type() == ChallengeType.BOSS)
                         sessions.activity.bossDeath(run, player);
                     if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
@@ -308,24 +313,85 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         });
     }
 
+    void fieldDefeated(Player killer, CombatMob mob) {
+        if (mob.inChallenge() || !mob.claimDefeat()) return;
+        UUID killerId = killer.getUuid();
+        var attackers = mob.attackers();
+        var party = parties.members(killerId);
+        var manager = MinecraftServer.getConnectionManager();
+        var players = new HashMap<UUID, Player>();
+        players.put(killerId, killer);
+        var candidates = new HashMap<UUID, FieldDefeatRewards.Candidate>();
+        candidates.put(killerId, fieldCandidate(killer));
+        for (UUID id : Stream.concat(attackers.stream(), party.stream()).distinct().toList()) {
+            if (id.equals(killerId)) continue;
+            Player player = manager.getOnlinePlayerByUuid(id);
+            if (player == null) continue;
+            players.put(id, player);
+            candidates.put(id, fieldCandidate(player));
+        }
+        for (UUID id : FieldDefeatRewards.recipients(attackers, killerId, party, candidates)) {
+            try {
+                settleFieldDefeat(mob, players.get(id));
+            } catch (RuntimeException failure) {
+                LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), failure);
+            }
+        }
+    }
+
+    private FieldDefeatRewards.Candidate fieldCandidate(Player player) {
+        var instance = player.getInstance();
+        var position = player.getPosition();
+        return new FieldDefeatRewards.Candidate(instance == null ? null : instance.getUuid(),
+                position.x(), position.y(), position.z(), player.isOnline(), player.isDead(), account(player) != null);
+    }
+
     private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient) {
         quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
         guide.defeated(recipient, mob.mobId(), mob.mobLevel());
         var rates = boosts.rates();
         var character = sessions.get(recipient).character;
-        int gap = Math.abs(character.level() - mob.mobLevel());
-        long exp = mob.experience() == 0 ? 0 : Math.max(1, Math.round(mob.experience() * Math.max(.1, 1 - gap * .05) * rates.exp()));
+        long exp = challengeExperience(mob.experience(), character.level(), mob.mobLevel(), rates.exp());
         JsonObject drops = mob.drops();
         var random = ThreadLocalRandom.current();
-        long gold = 0;
-        if (drops.get("money") instanceof JsonObject range) {
-            int low = Math.max(0, range.get("min").getAsInt());
-            int high = Math.max(0, range.get("max").getAsInt());
-            gold = random.nextLong(Math.min(low, high), (long) Math.max(low, high) + 1);
-        }
+        long gold = rollGold(drops, random);
         var items = run.definition().type() == ChallengeType.DUNGEON
-                ? snapshot.roll(drops, 0, rates.drop() * 100, random) : List.<ChallengeLoot.Reward>of();
+                ? snapshot.roll(drops, FieldDefeatRewards.luck(recipient, character.combat(), random), rates.drop() * 100, random)
+                : List.<ChallengeLoot.Reward>of();
         progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
+    }
+
+    static long challengeExperience(long experience, int playerLevel, int mobLevel, double expBoost) {
+        int gap = Math.abs(playerLevel - mobLevel);
+        return experience == 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * expBoost));
+    }
+
+    private void settleFieldDefeat(CombatMob mob, Player recipient) {
+        UUID owner = account(recipient);
+        if (owner == null) return;
+        var session = sessions.get(recipient);
+        var character = session == null ? null : session.character;
+        if (character == null || !owner.equals(character.accountId())) return;
+        quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
+        guide.defeated(recipient, mob.mobId(), mob.mobLevel());
+        long exp = 0;
+        long gold = 0;
+        List<ChallengeLoot.Reward> items = List.of();
+        if (!afk.isAfk(recipient)) {
+            var random = ThreadLocalRandom.current();
+            var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
+            exp = FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.expPercent());
+            gold = mob.rollFieldGold(random);
+            items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
+        }
+        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
+    }
+
+    private static long rollGold(JsonObject drops, ThreadLocalRandom random) {
+        if (!(drops.get("money") instanceof JsonObject range)) return 0;
+        int low = Math.max(0, range.get("min").getAsInt());
+        int high = Math.max(0, range.get("max").getAsInt());
+        return random.nextLong(Math.min(low, high), (long) Math.max(low, high) + 1);
     }
 
     @Override public boolean maySuggestAdmin(Player player) {

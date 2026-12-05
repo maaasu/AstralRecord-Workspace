@@ -9,7 +9,6 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryRewardGrant;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
-import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
@@ -72,7 +71,7 @@ final class ChallengeRewards {
             var pending = new LinkedHashMap<Integer, Reward>();
             var random = ThreadLocalRandom.current();
             double luck = run.definition().type() == ChallengeType.DUNGEON
-                    ? CharacterCombat.rollLuck(player, character.combat(), random::nextDouble) : 0d;
+                    ? FieldDefeatRewards.luck(player, character.combat(), random) : 0d;
             for (var reward : catalog.rewardsFor(run.definition(), luck, dropRatePercent, random)) {
                 pending.put(pending.size(), reward);
             }
