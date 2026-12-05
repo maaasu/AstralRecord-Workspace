@@ -157,7 +157,39 @@ function Get-RequiredJobPlan($Options) {
     $tokenPath = $null
     $maintenanceDigest = $null
 
-    if ($Options['toolId'] -ceq '12') {
+    if ($Options['toolId'] -ceq 'minestom') {
+        $entry = Join-Path $toolRoot '01-deploy-debug/Update-MinestomDev2.ps1'
+        $scriptFiles += (Join-Path $toolRoot '19-minestom-dev2-deploy/Deploy-MinestomDev2.ps1'),
+            (Join-Path $toolRoot '19-minestom-dev2-deploy/MinestomDeployment.psm1')
+        switch -CaseSensitive ($Options['minestomUpdateMode']) {
+            'Update' { $summary.Add('ビルドとテストの後に配布し、Dev2 を起動または再起動します。') }
+            'KeepStopped' {
+                $invoke.KeepStopped = $true
+                $summary.Add('配布前に停止中なら停止を維持し、無人で稼働中なら再起動します。')
+            }
+            'BuildOnly' {
+                $invoke.BuildOnly = $true
+                $summary.Add('選択中のワークスペースでビルドとテストを実行します。')
+            }
+            'RecoverOnly' {
+                $invoke.RecoverOnly = $true
+                $summary.Add('中断した Dev2 配布を既存の配布記録から復旧します。')
+            }
+            default { throw 'Minestom Dev2 の実行方法を選択してください。' }
+        }
+        if (-not $invoke.BuildOnly -and $env:COMPUTERNAME -ine 'DEV-01') {
+            $canRun = $false
+            $warnings.Add('Dev2 の配布・復旧は DEV-01 で実行してください。')
+        }
+    } elseif ($Options['toolId'] -ceq '02') {
+        $entry = Join-Path $toolRoot '02-deploy-debug-plugin-only/HotSwap-MinestomDev2.ps1'
+        $scriptFiles += Join-Path $toolRoot '19-minestom-dev2-deploy/MinestomDeployment.psm1'
+        $summary.Add('ビルドとテストの後、起動中の Dev2 JVM で互換性のあるメソッド本体を差し替えます。')
+        if ($env:COMPUTERNAME -ine 'DEV-01') {
+            $canRun = $false
+            $warnings.Add('Dev2 のホットスワップは DEV-01 で実行してください。')
+        }
+    } elseif ($Options['toolId'] -ceq '12') {
         $entry = Join-Path $toolRoot '12-build-network-plugins/build-network-plugins.ps1'
         $output = Join-Path $toolRoot '12-build-network-plugins/output'
         if (Test-Path -LiteralPath $output -PathType Leaf) { throw "成果物ディレクトリがファイルです: $output" }
@@ -491,7 +523,7 @@ function Get-RequiredJobPlan($Options) {
 }
 
 function Invoke-JobPlan($Plan, [string]$ToolId) {
-    if ($ToolId -cin @('09', '12')) { return }
+    if ($ToolId -cin @('09', '12', 'minestom', '02')) { return }
     $parameters = $Plan.Invoke.Clone()
     foreach ($name in @('ServersStopped','AutomaticWritersStopped','AdmissionClosed','Recovery','RecoveryChecked')) {
         $parameters.Remove($name)
@@ -580,7 +612,7 @@ try {
         Write-JobJson @{pid=$PID;startedAtTicks=$process.StartTime.ToUniversalTime().Ticks} (Join-Path $JobDirectory 'worker.json')
         $editorJobContext.Log = [IO.File]::Open((Join-Path $JobDirectory 'log.jsonl'), 'Append', 'Write', 'Read')
         $toolId = $editorJobContext.Run.toolId
-        if ($toolId -cnotin @('01', '03', '09', '12', '16', 'world-map')) { throw '対応する運用ツールを選択してください。' }
+        if ($toolId -cnotin @('01', '03', '09', '12', '16', 'minestom', '02', 'world-map')) { throw '対応する運用ツールを選択してください。' }
         try { $toolLock = [IO.File]::Open((Join-Path $root "active-$toolId.lock"), 'OpenOrCreate', 'ReadWrite', 'None') }
         catch [IO.IOException] { throw "$toolId は実行中です。完了後に再実行してください。" }
         $editorJobContext.Run.status = 'running'

@@ -51,7 +51,7 @@ it('warns about unsaved equipment design before master reflection', async () => 
   expect(await screen.findByText('未保存のマスタ編集があります。実行には保存済みのファイルを使用します。')).toBeVisible()
 })
 
-it('shows the Minestom commands before the separately labeled Paper action', async () => {
+it('shows the Minestom operations before the separately labeled Paper action', async () => {
   vi.spyOn(toolJobApi, 'capabilities').mockResolvedValue({ enabled: true, reason: null, workspaceRoot: 'C:/fixture', activeRunId: null })
   const runs = vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
   render(<App />)
@@ -60,10 +60,17 @@ it('shows the Minestom commands before the separately labeled Paper action', asy
   const minestom = navigation.getByRole('button', { name: /01.*Minestom Dev2 更新/ })
   expect(navigation.getAllByRole('button')[0]).toBe(minestom)
   fireEvent.click(minestom)
-  const commands = within(await screen.findByRole('region', { name: 'Minestom Dev2 の更新コマンド' }))
-  expect(commands.getByText('.\\60_tool\\01-deploy-debug.bat -BuildOnly')).toBeVisible()
-  expect(commands.getByText('.\\60_tool\\02-deploy-debug-plugin-only.bat')).toBeVisible()
-  expect(runs).not.toHaveBeenCalled()
+  const mode = await screen.findByRole('combobox', { name: '実行方法' })
+  expect(mode).toHaveValue('Update')
+  expect(within(mode).getAllByRole('option').map(option => option.textContent)).toEqual([
+    '通常更新', '停止状態を維持して配布', 'ビルド・テストのみ', '中断した配布の復旧',
+  ])
+  expect(runs).toHaveBeenCalled()
+
+  const hotswap = navigation.getByRole('button', { name: /02.*Minestom Dev2 ホットスワップ/ })
+  expect(navigation.getAllByRole('button')[1]).toBe(hotswap)
+  fireEvent.click(hotswap)
+  expect(await screen.findByRole('button', { name: 'ホットスワップ' })).toBeVisible()
 
   fireEvent.click(navigation.getByRole('button', { name: '旧 Paper Dev 更新' }))
   expect(await screen.findByRole('combobox', { name: 'Paper プラグインのテスト' })).toHaveValue('All')

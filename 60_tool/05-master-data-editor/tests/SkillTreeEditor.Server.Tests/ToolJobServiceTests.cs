@@ -10,6 +10,31 @@ namespace SkillTreeEditor.Server.Tests;
 
 public sealed class ToolJobServiceTests
 {
+    [Theory]
+    [InlineData(null, "Update")]
+    [InlineData("Update", "Update")]
+    [InlineData("KeepStopped", "KeepStopped")]
+    [InlineData("BuildOnly", "BuildOnly")]
+    [InlineData("RecoverOnly", "RecoverOnly")]
+    public void MinestomUpdateModeIsScopedToTheMinestomUpdate(string? mode, string expected)
+    {
+        var options = ToolJobService.Normalize(new ToolJobPlanRequest("minestom", MinestomUpdateMode: mode));
+        Assert.Equal(expected, options.MinestomUpdateMode);
+        Assert.Null(options.Recovery);
+    }
+
+    [Fact]
+    public void MinestomRejectsArgumentsFromOtherToolsAndUnknownModes()
+    {
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("minestom", MinestomUpdateMode: "-Offline")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("minestom", Recovery: "Auto")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("02", MinestomUpdateMode: "BuildOnly")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("02", Recovery: "Auto")));
+        Assert.Throws<ToolJobException>(() => ToolJobService.Normalize(new ToolJobPlanRequest("01", MinestomUpdateMode: "BuildOnly")));
+        Assert.Null(ToolJobService.Normalize(new ToolJobPlanRequest("02")).Recovery);
+        Assert.Equal("Auto", ToolJobService.Normalize(new ToolJobPlanRequest("01")).Recovery);
+    }
+
     [Fact]
     public void ArchitectModeIsScopedToTool09()
     {
@@ -61,6 +86,12 @@ public sealed class ToolJobServiceTests
         var refreshDenied = await Assert.ThrowsAsync<ToolJobException>(() => service.CreatePlanAsync(
             new ToolJobPlanRequest("world-map", WorldId: "arneria_island"), default));
         Assert.Equal(404, refreshDenied.StatusCode);
+        foreach (var toolId in new[] { "minestom", "02" })
+        {
+            var deniedStart = await Assert.ThrowsAsync<ToolJobException>(() => service.StartDirectAsync(
+                new ToolJobDirectStartRequest(Guid.NewGuid(), new ToolJobPlanRequest(toolId)), default));
+            Assert.Equal(404, deniedStart.StatusCode);
+        }
     }
 
     [Fact]

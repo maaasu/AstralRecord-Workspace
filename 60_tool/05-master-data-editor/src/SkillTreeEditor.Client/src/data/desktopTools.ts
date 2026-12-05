@@ -1,8 +1,18 @@
 import type { ToolId, ToolJobId } from '../api/toolJobApi'
 
-export const minestomDevLabel = 'Minestom Dev2 更新'
-
 export const toolSpecs = {
+  minestom: {
+    label: 'Minestom Dev2 更新',
+    description: '選択中のワークスペースから Dev2 を更新します。',
+    action: '実行',
+    steps: ['選択した方法に従ってビルド・テスト、配布、または中断した配布の復旧を実行'],
+  },
+  '02': {
+    label: 'Minestom Dev2 ホットスワップ',
+    description: '起動中の Dev2 JVM で互換性のあるメソッド本体を差し替えます。',
+    action: 'ホットスワップ',
+    steps: ['ビルドとテストを実行', '稼働中の Dev2 で差し替え結果を確認'],
+  },
   '03': {
     label: 'マスタ反映',
     description: '保存済みの Filebase を同期し、マスタを再読込してパッチを公開します。',
@@ -35,7 +45,11 @@ export const toolSpecs = {
   },
 } satisfies Record<ToolId, { label: string; description: string; action: string; steps: string[] }>
 
-export const toolIds: readonly ToolId[] = ['03', '09', '12', '16', '01']
+export const toolIds: readonly ToolId[] = ['minestom', '02', '03', '09', '12', '16', '01']
+
+export function toolNumber(id: ToolId) {
+  return id === 'minestom' ? '01' : id
+}
 
 export function toolJobLabel(id: ToolJobId) {
   return id === 'world-map' ? 'Dev の地図を更新' : toolSpecs[id].label

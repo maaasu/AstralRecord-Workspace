@@ -49,6 +49,11 @@ it('Dev の地図更新を実行履歴に表示し、対象ワールドと結果
 })
 
 it.each([
+  { toolId: 'minestom', minestomUpdateMode: 'Update' },
+  { toolId: 'minestom', minestomUpdateMode: 'KeepStopped' },
+  { toolId: 'minestom', minestomUpdateMode: 'BuildOnly' },
+  { toolId: 'minestom', minestomUpdateMode: 'RecoverOnly' },
+  { toolId: '02' },
   { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
   { toolId: '01', pluginTestMode: 'All', recovery: 'Auto' },
   { toolId: '12', networkTarget: 'All', skipTests: false },
@@ -64,7 +69,10 @@ it.each([
   })
   render(<DesktopToolWorkspace {...props} page={settings.toolId} />)
 
-  const action = screen.getByRole('button', { name: '実行' })
+  if (settings.toolId === 'minestom') {
+    fireEvent.change(screen.getByLabelText('実行方法'), { target: { value: settings.minestomUpdateMode } })
+  }
+  const action = screen.getByRole('button', { name: settings.toolId === '02' ? 'ホットスワップ' : '実行' })
   await waitFor(() => expect(action).toBeEnabled())
   fireEvent.click(action)
   await waitFor(() => expect(startDirect).toHaveBeenCalledExactlyOnceWith(expect.any(String), settings))
