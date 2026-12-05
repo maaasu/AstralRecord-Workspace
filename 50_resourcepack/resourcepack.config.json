@@ -9,14 +9,10 @@
   },
   "referenceStrategy": "Prefer relative paths so the repository works across environments. Use absolutePathOverrides only when a local checkout cannot use the relative paths.",
   "references": {
-    "astralRecordPom": "../10_plugin/AstralRecord/pom.xml",
-    "astralRecordPluginResources": "../10_plugin/AstralRecord/src/main/resources",
     "filebaseRoot": "../40_filebase",
     "workspaceRoot": ".."
   },
   "absolutePathOverrides": {
-    "astralRecordPom": "",
-    "astralRecordPluginResources": "",
     "filebaseRoot": "",
     "workspaceRoot": ""
   },

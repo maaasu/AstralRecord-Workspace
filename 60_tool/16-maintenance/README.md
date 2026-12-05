@@ -2,7 +2,7 @@
 
 Control管理を有効にしたPCで16を実行するときは、[既存ツールgate](../control-gate/README.md)の`controlGate`をmaintenance設定に追加し、事前にControl CLIへ対話ログインしてください。`maintenance.ps1`の直接実行と子Deploy/Restoreも同じ予約を使用します。全対象の停止はRunner snapshotで検証し、`-ServersStopped`宣言だけでは開始できません。
 
-`../16-maintenance.bat` はDev/Buildから各サーバーへファイルを配布する入口です。PowerShell 7 (`pwsh`) が必要です。既定の `Workflow` は配布・seed・手動起動の案内と待機・現在のパッチ公開まで進めます。プレイヤーの一括更新は含みません。通常はログイン時に各プレイヤーを更新し、大きな仕様変更・復旧時の一括更新は [17の専用入口](../17-player-patch-migration/README.md) を使用します。停止・起動と入場制限の解除は運用者が行います。変更なしで確認する場合だけ `-Phase Plan` を使用します。
+`../16-maintenance.bat` は、現行の Paper 系 Dev/Build からのファイル配布と、Lobby・Proxy・Geyser 拡張の配布に使います。Minestom Dev2 を更新する場合は [通常の 01 番](../01-deploy-debug/README.md) を参照してください。PowerShell 7 (`pwsh`) が必要です。既定の `Workflow` は配布・seed・手動起動の案内と待機・現在のパッチ公開まで進めます。プレイヤーの一括更新は含みません。通常はログイン時に各プレイヤーを更新し、大きな仕様変更・復旧時の一括更新は [17の専用入口](../17-player-patch-migration/README.md) を使用します。停止・起動と入場制限の解除は運用者が行います。変更なしで確認する場合だけ `-Phase Plan` を使用します。
 
 ## 初回設定
 
@@ -84,7 +84,7 @@ $digest = '一覧に表示されたSHA-256をここに貼り付け'
 
 ManagedのDevビルド再試行では、旧状態・進行記録・ログを同じrun内の `build-retries/attempt-<ID>` にハッシュ照合して保全し、同じControl予約の停止条件を再検証します。`ReadyToDeploy`を保存してから旧進行記録を除去するため、その間に中断しても同じrunで準備を再開できます。以下のactive-run退避と新規実行への切替は、このManaged再試行には適用しません。
 
-Managedの01で `Database/Failed` になった場合は、[01の確認済み復旧手順](../01-deploy-debug/README.md#失敗時)に従います。明示確認・同一のPrepared予約と実行記録・Devの正常停止・seed/配置/公開未着手を再検証し、旧記録を `database-retries/attempt-<ID>` へ保全して同じrunで再試行します。この経路もactive-runを新規実行へ切り替えません。Files段階や不明な中断を自動再試行する機能ではありません。
+Control 管理下の旧 Paper Dev 更新が `Database/Failed` になった場合は、[Paper 更新の復旧手順](../01-deploy-debug/Paper.md#失敗時)に従います。明示確認・同一のPrepared予約と実行記録・Devの正常停止・seed/配置/公開未着手を再検証し、旧記録を `database-retries/attempt-<ID>` へ保全して同じrunで再試行します。この経路もactive-runを新規実行へ切り替えません。Files段階や不明な中断を自動再試行する機能ではありません。
 
 01/16を再実行すると、排他ロックを取得し、前回の記録から次を判定します。
 
@@ -141,7 +141,7 @@ Managedの01で `Database/Failed` になった場合は、[01の確認済み復�
 
 公開登録は `POST /api/skilltree/runtime/servers/{serverId}/patches/publish?server_session_id={guid}` に確認済みの `definitionGenerationId` を送ります。返された同じ世代と正の `patchVersion` を検証して `patch-publication-result.json` に保存します。認証拒否・古い設定の再公開拒否などHTTP失敗は完了扱いにしません。既に公開済みの同じ世代には同じ番号を使い、プレイヤーデータは変更しません。
 
-通常のDev更新は [01の手順](../01-deploy-debug/README.md) を使用してください。共有DBを使うDevで新パッチを公開すると、同じDBを使う古い設定のチャンネルへの参加が制限されます。Devと本番を別の公開段階に保つ場合は、API・DBの分離が必要です。
+旧 Paper Dev のパッチ公開を伴う更新は [Paper Dev の手順](../01-deploy-debug/Paper.md) を使用してください。共有DBを使うDevで新パッチを公開すると、同じDBを使う古い設定のチャンネルへの参加が制限されます。Devと本番を別の公開段階に保つ場合は、API・DBの分離が必要です。
 
 大きな仕様変更や復旧のための手動一括更新は [17の手順](../17-player-patch-migration/README.md) を参照してください。16には `MigratePreview` / `MigrateCommit` フェーズはありません。
 

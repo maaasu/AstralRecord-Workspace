@@ -32,7 +32,7 @@ Buff（一定時間付与される効果）のスキーマ定義。
 
 ### hudIconTexture
 
-`astralrecord:buff_hud/<id>.png` 形式で指定します。ID は英小文字と数字で構成し、語の区切りにアンダースコアを使えます。使用可能な値は[プラグインの登録一覧](../../10_plugin/AstralRecord/src/main/resources/buff-hud-icons.json)にあるものに限ります。画像は[Java 版リソースパック](../../50_resourcepack/assets/astralrecord/textures/buff_hud/)に配置します。
+`astralrecord:buff_hud/<id>.png` 形式で指定します。ID は英小文字と数字で構成し、語の区切りにアンダースコアを使えます。使用できる値はパックのバフ HUD 台帳に登録します。画像は Java 版リソースパックに配置します。[バフ HUD 台帳](../../50_resourcepack/hud-metadata/buff-hud-icons.json) · [アイコンの配置先](../../50_resourcepack/assets/astralrecord/textures/buff_hud/)
 
 省略、`null`、または実行中のプラグインに登録されていない値の場合は、`isDebuff` に応じて汎用のバフまたはデバフのアイコンを表示します。
 

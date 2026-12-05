@@ -1,18 +1,18 @@
 # AstralRecord Workspace
 
-AstralRecord のモノレポです。この README はプロジェクトと資料の入口です。作業の進め方・Skillの選択は [AGENTS.md](AGENTS.md)、機能別の作業ルールと、依頼をまたいで参照する要望・判断理由は [AIパーソナライズ](00_docs/10_AIパーソナライズ/README.md) を参照してください。
+AstralRecord のモノレポです。ゲームサーバーの新規開発と通常の修正は `05_minestom/` で行います。作業の進め方・Skillの選択は [AGENTS.md](AGENTS.md)、機能別の作業ルールと、依頼をまたいで参照する要望・判断理由は [AIパーソナライズ](00_docs/10_AIパーソナライズ/README.md) を参照してください。
 
 ## プロジェクト一覧
 
 | プロジェクト | 役割 | 参照先 |
 |:--|:--|:--|
-| `05_minestom/` | Java 25・Minestom 26.3 による Dev2 ゲームサーバー | [Minestom 版の開発・運転](05_minestom/README.md) |
-| `10_plugin/AstralRecord/` | Minecraft MMO RPG Plugin | [Pluginガイド](PLUGIN_GUIDE.md) |
+| `05_minestom/` | 主系統の RPG ゲームサーバー。Java 25・Minestom 26.3 による Dev2 | [Minestom の開発・運転](05_minestom/README.md) |
+| `10_plugin/AstralRecord/` | 廃止対象の旧 Paper RPG プラグイン。機能・データ・設定の移行元 | [旧 Paper 版の参照先](10_plugin/AstralRecord/README.md) |
 | `10_plugin/AstralRecordLobby/` | Lobby Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |
 | `10_plugin/AstralRecordProxy/` | Velocity Proxy Plugin | [ネットワークPluginのビルド](60_tool/12-build-network-plugins/README.md) |
 | `10_plugin/AstralRecordGeyserExtension/` | Bedrock向けカスタムヘッド、パック配布、ダメージ数値変換 | [Extension README](10_plugin/AstralRecordGeyserExtension/README.md) |
 | `10_plugin/AstralArchitect/` | AI建築候補の作成・適用 | [AstralArchitect README](10_plugin/AstralArchitect/README.md) |
-| `20_api/AstralRecordApi/` | Plugin・Web向けREST API | [APIの探し方](00_docs/10_AIパーソナライズ/API/README.md) |
+| `20_api/AstralRecordApi/` | ゲームサーバーと Web、ネットワーク用プラグインが共用する REST API | [APIの探し方](00_docs/10_AIパーソナライズ/API/README.md) |
 | `30_web/AstralRecordWeb/` | 管理・公開用Web UI | [Webの資料](#astralrecord-web) |
 | `00_docs/40_Database設計書/` | SQL Serverのスキーマ・テーブル定義 | [Database設計書](00_docs/40_Database設計書/README.md) |
 | `40_filebase/` | YAML・JSONのマスタデータ | [Filebaseの資料](#astralrecord-filebase) |
@@ -28,11 +28,14 @@ AstralRecord のモノレポです。この README はプロジェクトと資�
 - [APIの探し方](00_docs/10_AIパーソナライズ/API/README.md)から、Controller、利用側のコード、APIの実装・テスト規約を確認できます。
 - [ネットワーク運用手順](60_tool/14-management-db-migrate/README.md#ネットワーク管理の初回導入): ManagementDBを含む初回配置。
 
-## AstralRecord Plugin
+## AstralRecord ゲームサーバー
 
-- [Pluginガイド](PLUGIN_GUIDE.md): 実装・メッセージ・共通基盤のルール。
-- [プレイヤー状態の保存](00_docs/10_AIパーソナライズ/プラグイン/プレイヤー状態の保存.md): 非同期保存を採用した理由と、外部取引・再送時の扱い。
-- [GUIの可否表示](00_docs/10_AIパーソナライズ/プラグイン/GUIの可否表示.md): 使える・使えない・未習得をアイコンで見分ける規則。
+- Dev2 への参加、ローカルでの起動、ビルドとテストの手順を確認します。[Minestom の開発・運転](05_minestom/README.md)
+- 起動入口、各ゲーム機能、API 連携、辞書の実装場所を確認します。[Minestom の設計目次](05_minestom/docs/ARCHITECTURE.md)
+- コマンドの補完、プレイヤー状態の保存、GUI の設計判断を確認します。[ゲームサーバーの作業メモ](00_docs/10_AIパーソナライズ/プラグイン/README.md)
+- 旧 Paper 版の機能やデータの移行項目、既存環境の正式切替と切戻しを確認します。正式な運用切替は未実施です。[Paper からの移行台帳](05_minestom/PAPER_MIGRATION.md)
+
+Lobby、Proxy、Geyser 拡張、AstralArchitect はそれぞれのプロジェクトで開発・運用します。REST API、Filebase、Java／統合版のリソースパックは共用です。
 
 ## AstralRecord Web
 

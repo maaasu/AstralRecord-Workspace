@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 
 PACK = Path(__file__).resolve().parents[1]
 ASSETS = PACK / "assets/astralrecord"
+CATALOG = PACK / "hud-metadata/buff-hud-icons.json"
 ATLAS = ASSETS / "textures/font/buff_hud.png"
 FONT = ASSETS / "font/buff_hud.json"
 FINGERPRINT = PACK / "buff-hud-assets.sha256"
@@ -25,10 +26,7 @@ FALLBACKS = ["astralrecord:buff_hud/general_buff.png", "astralrecord:buff_hud/ge
 
 
 def registry() -> list[str]:
-    config = json.loads((PACK / "resourcepack.config.json").read_text(encoding="utf-8"))
-    reference = "astralRecordPluginResources"
-    resources = config["absolutePathOverrides"].get(reference) or config["references"][reference]
-    icons = json.loads((PACK / resources / "buff-hud-icons.json").read_text(encoding="utf-8"))
+    icons = json.loads(CATALOG.read_text(encoding="utf-8"))
     if not isinstance(icons, list) or icons[:2] != FALLBACKS or len(icons) > CAPACITY:
         raise ValueError("buff-hud-icons.json must start with both fallback icons and reserve U+EA00 through U+EAFF.")
     return icons

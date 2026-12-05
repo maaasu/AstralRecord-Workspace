@@ -24,10 +24,6 @@ var targets = new Dictionary<string, string>
 {
     [Path.Combine(
         options.RepositoryRoot,
-        "10_plugin", "AstralRecord", "src", "main", "java", "io", "github", "maaasu", "astralRecord",
-        "shared", "masterdata", "tag", "MasterTagIds.java")] = CodeTemplates.Java(catalog),
-    [Path.Combine(
-        options.RepositoryRoot,
         "20_api", "AstralRecordApi", "AstralRecordApi", "Models", "MasterTagIds.generated.cs")] =
         CodeTemplates.CSharp(catalog),
     [Path.Combine(
@@ -35,6 +31,13 @@ var targets = new Dictionary<string, string>
         "60_tool", "05-master-data-editor", "src", "SkillTreeEditor.Client", "src", "data", "masterTags.generated.ts")] =
         CodeTemplates.TypeScript(catalog),
 };
+if (options.IncludeLegacyPaper)
+{
+    targets[Path.Combine(
+        options.RepositoryRoot,
+        "10_plugin", "AstralRecord", "src", "main", "java", "io", "github", "maaasu", "astralRecord",
+        "shared", "masterdata", "tag", "MasterTagIds.java")] = CodeTemplates.Java(catalog);
+}
 
 var staleTargets = new List<string>();
 foreach (var (target, generated) in targets)
@@ -65,7 +68,8 @@ if (staleTargets.Count > 0)
     Console.Error.WriteLine("Tag type generated files are stale:");
     foreach (var target in staleTargets)
         Console.Error.WriteLine($"  - {target}");
-    Console.Error.WriteLine("Run .\\60_tool\\08-generate-tag-types.bat and commit the generated files.");
+    var legacyOption = options.IncludeLegacyPaper ? " -IncludeLegacyPaper" : "";
+    Console.Error.WriteLine($"Run .\\60_tool\\08-generate-tag-types.bat{legacyOption} and commit the generated files.");
     Environment.ExitCode = 2;
 }
 else if (options.CheckOnly)
@@ -73,12 +77,13 @@ else if (options.CheckOnly)
     Console.WriteLine("Tag catalog, filebase usages, and generated files are up to date.");
 }
 
-internal sealed record GeneratorOptions(string RepositoryRoot, bool CheckOnly)
+internal sealed record GeneratorOptions(string RepositoryRoot, bool CheckOnly, bool IncludeLegacyPaper)
 {
     public static GeneratorOptions Parse(string[] arguments)
     {
         string? repositoryRoot = null;
         var checkOnly = false;
+        var includeLegacyPaper = false;
         for (var index = 0; index < arguments.Length; index++)
         {
             switch (arguments[index])
@@ -89,6 +94,9 @@ internal sealed record GeneratorOptions(string RepositoryRoot, bool CheckOnly)
                 case "--check":
                     checkOnly = true;
                     break;
+                case "--include-legacy-paper":
+                    includeLegacyPaper = true;
+                    break;
                 default:
                     throw new ArgumentException($"Unknown or incomplete argument: {arguments[index]}");
             }
@@ -96,7 +104,7 @@ internal sealed record GeneratorOptions(string RepositoryRoot, bool CheckOnly)
 
         if (string.IsNullOrWhiteSpace(repositoryRoot))
             throw new ArgumentException("--repo-root is required.");
-        return new GeneratorOptions(Path.GetFullPath(repositoryRoot), checkOnly);
+        return new GeneratorOptions(Path.GetFullPath(repositoryRoot), checkOnly, includeLegacyPaper);
     }
 }
 

@@ -2,7 +2,7 @@
 
 ## 役割
 
-Skilltree は、skill や能力解放の順序、前提関係、選択分岐を定義します。ノード定義と配置・接続構造は filebase JSON を正本とし、プレイヤー別の解放状態は `account-skilltree` API / DB を正本とします。
+Skilltree は、skill や能力解放の順序、前提関係、選択分岐を定義します。ノード定義と配置・接続構造は filebase JSON を正本とし、プレイヤー別の解放状態は `account-skilltree` API / DB を正本とします。Paper の表示、習得、保存の契約は Minestom への移植時に照合します。[スキルツリー・習得の移行項目 G4](../../../../05_minestom/PAPER_MIGRATION.md#所持品成長戦闘生活)
 
 ## 設計方針
 
@@ -33,7 +33,7 @@ Skilltree は、skill や能力解放の順序、前提関係、選択分岐を�
 - ときどき強ノード（主要・出口）を置きます。強ノードには、その方向を主に伸ばすビルドではなく、別の方向を主に伸ばすビルドが必須級として取りに来る効果を置き、一方向だけを伸ばし続けない構成にします。
 - `skill` 効果とノード固有の説明は PP ノードに追加しません。
 
-PP の獲得量と残高計算は API / Plugin の契約を正本とします。
+PP の獲得量と残高計算は現行 API の契約と整合させます。Minestom への移植時は Paper の既存計算と照合します。
 
 #### PPとCPの配分
 
@@ -90,7 +90,7 @@ CP小ノードは単一効果を基本とします。各効果の下限は、調
 | 一次職ひな形 | ソードマン・ハンター・メイジが四象限各60スロットの座標と接続を共有。各職の技能5個を追加する。 |
 | 二次職ひな形 | 四象限各125スロットを共有。ソードマンからパラディン・ソードマスター、ハンターからシャープシューター・ファントムアーチャー、メイジからウィザード・アークメイジへ進む。 |
 
-Plugin・API の既定構造は `astral` です。
+API と旧 Paper 版の既定構造は `astral` です。
 
 ### 共通方針
 
@@ -789,8 +789,8 @@ Holyの攻撃を北西、盾・支援・回復を南西に分けます。Guardia
 - ノード定義、配置、接続の編集は同エディターから行います。
 - JSON Schema と意味検証に成功したデータだけを保存し、保存前ファイルをバックアップします。
 - JSON Schema が追加された場合、汎用 JSON テキスト編集と Schema 検証をフォールバックとして使用します。
-- ゲーム内表示シミュレーションでは現在職とプレイヤーレベルを指定し、Plugin と同じ祖先職・レベル条件でノードと両端が可視な edge だけを表示します。
-- Plugin 設定編集はリポジトリ上の `10_plugin/AstralRecord/src/main/resources/config.yml` を対象とします。稼働環境の設定と filebase へデプロイまたは同期した後、`/masterdata reload` で反映し、エディターから稼働サーバーへ直接書き込みません。
+- ゲーム内表示シミュレーションでは現在職とプレイヤーレベルを指定し、旧 Paper 版と同じ祖先職・レベル条件でノードと両端が可視な edge だけを表示します。
+- 既存 Paper 環境のスキルツリー表示設定と `/masterdata reload` は旧版の運転手順で扱います。Minestom の表示設定と反映方法はスキルツリーの移植とともに確定します。[マスタデータエディタの手順](../../../../60_tool/05-master-data-editor/README.md)
 - ステータス効果は`75.shared.status`の日本語名と整形済み値を一覧・キャンバスのホバー・詳細へ表示し、編集候補も日本語名付きで提示します。保存JSONには従来どおり不変IDだけを記録します。
 - ノードタグは`76.shared.tag`のうち`SKILLTREE_NODE`に適用できる定義を日本語名・説明付きで一覧、キャンバス、詳細、編集候補へ表示します。保存JSONにはタグIDだけを記録し、未定義または対象外のタグは保存しません。
 - スキル効果は`30.features.skill`から日本語名・種別を読み、一覧・キャンバスのホバー・詳細へ表示します。説明文は表示・取得しません。保存JSONには従来どおり`skillId`だけを記録します。
@@ -806,5 +806,5 @@ Holyの攻撃を北西、盾・支援・回復を南西に分けます。Guardia
 - JSON 契約: [docs.skilltree.JSONスキーマ定義.md](../../../../40_filebase/35.features.skilltree/docs.skilltree.JSONスキーマ定義.md)
 - JSON Schema: [schemas](../../../../40_filebase/35.features.skilltree/schemas/)
 - タグカタログ: [v1.tags.yml](../../../../40_filebase/76.shared.tag/v1.tags.yml)
-- [Pluginのスキルツリー実装](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skilltree/service/SkillTreeService.java)
+- 既存データと画面の仕様を移植時に照合します。[旧 Paper のスキルツリー実装](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skilltree/service/SkillTreeService.java)
 - [APIのスキルツリー編集](../../../../20_api/AstralRecordApi/AstralRecordApi/Controllers/SkillTreeEditorController.cs)

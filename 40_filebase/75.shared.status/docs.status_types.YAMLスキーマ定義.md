@@ -1,13 +1,12 @@
 # Status Type YAML スキーマ定義
 
-ステータスID・日本語表示名・カテゴリ・表示書式を、Plugin/API/Webで共有するためのカタログです。
+ステータスID・日本語表示名・カテゴリ・表示書式を、ゲームサーバー、API、エディタで共有するためのカタログです。
 
 ## 正本
 
 - マスタ: `v1.status_types.yml`
 - JSON Schema: `schemas/status-types.v1.schema.json`
-- 生成入口: `E:\AstralRecord-Workspace\60_tool\07-generate-status-types.bat`
-- BAT入口: `E:\AstralRecord-Workspace\60_tool\07-generate-status-types.bat`
+- [生成・検証手順](../../60_tool/07-generate-status-types/README.md)
 
 各プラットフォームの型は生成物であり、直接編集しません。YAMLを変更した後に生成スクリプトを実行し、生成物も同じcommitへ含めます。
 
@@ -37,9 +36,10 @@ IDは既存filebaseが使用する`MAX_HEALTH`などを維持します。表示�
 
 | Platform | 出力 |
 | --- | --- |
-| Kotlin / Plugin | `10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/status/model/StatusType.kt` |
 | C# / API | `20_api/AstralRecordApi/AstralRecordApi/Models/StatusType.generated.cs` |
+| C# / マスタデータエディタ | `60_tool/05-master-data-editor/src/SkillTreeEditor.Server/Services/RelativeStatusTypes.generated.cs` |
 | TypeScript / Skill Tree Editor | `60_tool/05-master-data-editor/src/SkillTreeEditor.Client/src/data/statusTypes.generated.ts` |
+| Kotlin / 移行元 Paper | `-IncludeLegacyPaper` を指定したときの `StatusType.kt` |
 
 通常生成:
 

@@ -34,7 +34,18 @@ VAGUE_ERRORS = ["TBD", "TODO", "未定", "要検討", "検討する", "適宜", 
 VAGUE_WARNINGS = ["など", "程度", "くらい", "ぐらい", "想定", "目安", "なるべく", "できれば"]
 
 SKILL_ITEM_LABELS = ["予兆", "判定", "効果", "回避・対処", "統合版表示", "手本"]
-BOUNDARY_ROWS = ["参加者が0人", "死亡", "ログアウト", "一時的に無効", "LEASHED", "制限時間", "プラグイン停止", "同時に複数", "統合版", "例外"]
+BOUNDARY_ROWS = [
+    ("参加者が0人",),
+    ("死亡",),
+    ("ログアウト",),
+    ("一時的に無効",),
+    ("挑戦外", "LEASHED"),
+    ("制限時間",),
+    ("サーバー停止", "プラグイン停止"),
+    ("同時に複数",),
+    ("統合版",),
+    ("例外",),
+]
 
 
 def strip_code(text: str) -> str:
@@ -123,9 +134,9 @@ def main() -> int:
         errors.append("8章に「### 段階<n>: <名前>」がありません")
 
     boundary = sections.get("## 9. 境界と失敗時の挙動", "")
-    for key in BOUNDARY_ROWS:
-        if key not in boundary:
-            errors.append(f"9章に「{key}」を含む行がありません")
+    for labels in BOUNDARY_ROWS:
+        if not any(label in boundary for label in labels):
+            errors.append(f"9章に「{labels[0]}」を含む行がありません")
 
     if "## 12. 確認事項" in sections:
         rest = strip_code(sections["## 12. 確認事項"]).strip()

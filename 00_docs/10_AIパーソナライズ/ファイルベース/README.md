@@ -1,6 +1,6 @@
 # ファイルベース
 
-`40_filebase/` のマスタデータと設計資料を扱います。作業の対象に合う項目を参照します。
+`40_filebase/` は Minestom と AstralRecord API、関連ツールが共用するマスタデータです。ゲーム内での適用状況は Minestom の利用側とテストで確認し、未移植の仕様は移行台帳を参照します。[Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行台帳](../../../05_minestom/PAPER_MIGRATION.md)
 
 ## 読む場面
 

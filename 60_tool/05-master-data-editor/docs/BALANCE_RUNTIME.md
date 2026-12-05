@@ -1,6 +1,6 @@
 # 戦闘runtimeの入力・対応条件・照合範囲
 
-統合バランスラボの戦闘runtimeは、明示した位置・操作・味方状態を20 tick/秒で処理する限定モデルです。Pluginの実executorとruntime serviceを参照して、専用資源、パッシブ、飛翔体、範囲効果、遅延処理を計算します。対応判定は現在のマスターとアダプターから生成され、全マスターの取得件数と、条件付きで計算できる件数は別です。
+統合バランスラボの戦闘runtimeは、明示した位置・操作・味方状態を20 tick/秒で処理する限定モデルです。旧 Paper 版の実 executor と runtime service を参照して、専用資源、パッシブ、飛翔体、範囲効果、遅延処理を計算します。対応判定は現在のマスターとアダプターから生成され、全マスターの取得件数と、条件付きで計算できる件数は別です。
 
 画面の基本操作・API・計算量上限は[BALANCE_LAB.md](BALANCE_LAB.md)、スキルの対応判定は[BALANCE_SKILLS.md](BALANCE_SKILLS.md)を参照してください。この文書の入力契約は`BalanceRuntimeWorld`、発動・イベント接続は`BalanceCombat`と`BalanceCombatSimulation`、効果は各`Balance*Runtime`を正本にしています。
 

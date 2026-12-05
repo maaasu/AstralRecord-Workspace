@@ -84,6 +84,7 @@ public sealed class MobileEditorEndpointTests : IDisposable
         var workspacePaths = new MasterDataPaths(new WorkspacePaths(_workspace));
         var tileDirectory = Path.Combine(workspacePaths.ResourcePackRoot, "bedrock");
         Directory.CreateDirectory(tileDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(workspacePaths.SkillIconRegistry)!);
         await File.WriteAllTextAsync(workspacePaths.SkillIconRegistry, """{ "adventurer_smash": 11 }""");
         await File.WriteAllTextAsync(Path.Combine(tileDirectory, "action-ring-icon-tiles.json"), $$"""{ "11": "{{skillPng}}" }""");
         using var skillIcon = await host.SendAsync(HttpMethod.Get, skillIconApi, fetchSite: "same-origin");

@@ -1,4 +1,7 @@
 interface:
-  display_name: "AstralRecord 未使用プロパティ整理"
-  short_description: "player/logger.properties の未使用定義を洗い出し、削除する"
-  default_prompt: "$astralrecord-unused-properties-prune を使って、E:\\AstralRecord-Workspace\\10_plugin\\AstralRecord の player/logger プロパティ未使用定義を調査・削除し、結果を報告してください。"
+  display_name: "AstralRecord 旧 Paper 版のプロパティ照合"
+  short_description: "移行元の旧 Paper 版で未使用のプロパティ候補を照合する"
+  default_prompt: "$astralrecord-unused-properties-prune を使って、移行元 10_plugin/AstralRecord の未使用プロパティ候補を調査してください。"
+
+policy:
+  allow_implicit_invocation: false

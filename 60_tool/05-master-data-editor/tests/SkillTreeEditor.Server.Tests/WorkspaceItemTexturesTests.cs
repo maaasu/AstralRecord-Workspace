@@ -11,11 +11,11 @@ public sealed class WorkspaceItemTexturesTests : IDisposable
     {
         const string red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
         const string black = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==";
+        const string skillRegistry = "hud-metadata/action-ring-icons.json";
         const string tileBundle = "bedrock/action-ring-icon-tiles.json";
         var paths = new MasterDataPaths(new WorkspacePaths(root));
         var textures = new WorkspaceItemTextures(paths);
-        Directory.CreateDirectory(Path.GetDirectoryName(paths.SkillIconRegistry)!);
-        File.WriteAllText(paths.SkillIconRegistry, """{ "adventurer_smash": 11, "adventurer_astral_edge": 5, "missing": 3, "invalid_tile": 4 }""");
+        Write(skillRegistry, """{ "adventurer_smash": 11, "adventurer_astral_edge": 5, "missing": 3, "invalid_tile": 4 }""");
         Assert.Null(textures.FindSkillIcon("adventurer_smash"));
 
         var tiles = Write(tileBundle, $$"""{ "5": "{{black}}", "11": "{{red}}", "4": "Zm9v" }""");
@@ -27,7 +27,7 @@ public sealed class WorkspaceItemTexturesTests : IDisposable
         Assert.Null(textures.FindSkillIcon("missing"));
         Assert.Null(textures.FindSkillIcon("invalid_tile"));
 
-        File.WriteAllText(paths.SkillIconRegistry, """{ "adventurer_smash": 5 }""");
+        Write(skillRegistry, """{ "adventurer_smash": 5 }""");
         Assert.Equal(Convert.FromBase64String(black), textures.FindSkillIcon("adventurer_smash")?.ToArray());
         Assert.Null(textures.FindSkillIcon("adventurer_astral_edge"));
         Write(tileBundle, $$"""{ "5": "{{red}}" }""");

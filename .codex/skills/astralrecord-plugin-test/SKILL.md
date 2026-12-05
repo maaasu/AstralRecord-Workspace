@@ -1,13 +1,13 @@
 ---
 name: astralrecord-plugin-test
-description: AstralRecord の Minecraft プラグイン `10_plugin/AstralRecord` 向けに、コンテンツ非依存の共通ロジックに限定した JUnit 恒久テスト、使い捨て診断テスト、一時 Purpur/Paper サーバー、実サーバーの複製による統合検証基盤を整備する。小規模テストの整理や AI デバッグ用の最小再現を行い、プラグイン本体の機能仕様変更を主目的としないときに使う。
+description: 移行元の旧 Paper 版 `10_plugin/AstralRecord` について、旧版の挙動照合や再現を目的に明示された作業で使う。既存の JUnit、使い捨て診断、隔離した Purpur/Paper サーバーを扱う。
 ---
 
-# AstralRecord プラグインテスト
+# AstralRecord 旧 Paper 版のテスト
 
 ## 基本ルール
 
-`10_plugin/AstralRecord` のテストと検証基盤だけを扱います。恒久テストはコンテンツ非依存の共通ロジックに限定し、守るべき挙動がテスト名とアサーションから分かるようにします。個別コンテンツや一時的な診断は恒久テストへ混ぜません。主目的が機能実装や仕様変更なら `$astralrecord-code` を使い、このスキルでは小規模な共通ロジックテスト、一時診断、開発サーバー、実サーバーの複製を使う再現手順に集中します。
+移行で旧版のテストや再現が明示された場合に `10_plugin/AstralRecord` のテストと検証基盤を扱います。Minestom のテストには [Minestom の検証手順](../astralrecord-code/references/minestom-code.md#検証) を使います。恒久テストはコンテンツ非依存の共通ロジックに限定し、守るべき挙動がテスト名とアサーションから分かるようにします。個別コンテンツや一時的な診断は恒久テストへ混ぜません。主目的が機能実装や仕様変更なら `$astralrecord-code` を使い、このスキルでは小規模な共通ロジックテスト、一時診断、開発サーバー、実サーバーの複製を使う再現手順に集中します。
 
 作業開始時に `git rev-parse --show-toplevel` を実行して現在の作業用チェックアウトを `<task-root>` として解決し、以後の資料・ソース・スクリプトはすべて同じ `<task-root>` から読む。メインのワークスペースの固定パスへ読み替えない。実サーバーの外部配置先だけは `scripts/dev-server.config.json` の設定値を正本とする。
 
@@ -24,7 +24,7 @@ description: AstralRecord の Minecraft プラグイン `10_plugin/AstralRecord`
 ## 必須コンテキスト
 
 1. `<task-root>\AGENTS.md`
-2. `<task-root>\README.md` の 「AstralRecord Plugin」セクション
+2. `<task-root>\README.md` の旧 Paper 版の案内
 3. `<task-root>\PLUGIN_GUIDE.md`
 4. `<task-root>\.codex\skills\astralrecord-code\references\plugin-code.md`
 5. `<task-root>\10_plugin\AstralRecord\scripts\dev-server.config.json`

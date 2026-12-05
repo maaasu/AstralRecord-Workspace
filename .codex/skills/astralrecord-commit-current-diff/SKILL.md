@@ -9,12 +9,12 @@ description: AstralRecord ワークスペースの現在のブランチ／作業
 
 現在のブランチまたは作業ツリーで、依頼された変更に属するファイルだけをコミットする。このスキルではブランチの作成・切り替え・マージを行わない。`git add .` や `git add -A` は絶対に使わない。
 
-コミットメッセージの形式は `E:\AstralRecord-Workspace\COMMIT_RULES.md` を正本とする。無関係な未コミット差分は内容とステージ状態を保持して続行し、[分離手順](../astralrecord-git-worktree-develop/references/unrelated-changes.md)に従う。安全に分離できない場合は停止する。
+コミットメッセージの形式は `COMMIT_RULES.md` を正本とする。無関係な未コミット差分は内容とステージ状態を保持して続行し、[分離手順](../astralrecord-git-worktree-develop/references/unrelated-changes.md)に従う。安全に分離できない場合は停止する。
 
 ## 手順
 
-1. `E:\AstralRecord-Workspace\AGENTS.md` を読む。
-2. `E:\AstralRecord-Workspace\COMMIT_RULES.md` を読む。
+1. `AGENTS.md` を読む。
+2. `COMMIT_RULES.md` を読む。
 3. 現在のリポジトリ状態を確認する。
    - `git status --short --branch`
    - `git status --porcelain=v1 -uall`
@@ -41,7 +41,7 @@ description: AstralRecord ワークスペースの現在のブランチ／作業
    - `python <current-worktree-root>\.codex\skills\astralrecord-git-worktree-develop\scripts\staged_mojibake_check.py <current-worktree-root>` を実行する。
    - 今回誤ってステージした対象外ファイルだけを `git restore --staged -- <path>` で外す。操作前からのステージ状態は変更しない。
 8. コミットメッセージを作成する。
-   - `E:\AstralRecord-Workspace\COMMIT_RULES.md` に従う。
+   - `COMMIT_RULES.md` に従う。
    - 主目的に合う種別 `feat`、`fix`、`docs`、`refactor`、`test`、`build`、`chore` のいずれかを使う。
    - 要約は日本語で書く。
    - 処理ではなく実際の差分を記載する。
@@ -70,11 +70,11 @@ description: AstralRecord ワークスペースの現在のブランチ／作業
 ## 使用例
 
 ```text
-$astralrecord-commit-current-diff を使って、E:\AstralRecord-Workspace\.codex\skills の現在のスキル変更だけをコミットし、結果を報告してください。
+$astralrecord-commit-current-diff を使って、.codex/skills の現在のスキル変更だけをコミットし、結果を報告してください。
 ```
 
 ```text
-$astralrecord-commit-current-diff を使って、現在の作業ブランチから E:\AstralRecord-Workspace\10_plugin\AstralRecord のプラグイン変更だけをコミットし、結果を報告してください。
+$astralrecord-commit-current-diff を使って、現在の作業ブランチから 05_minestom のゲームサーバー変更だけをコミットし、結果を報告してください。
 ```
 
 

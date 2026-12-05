@@ -51,6 +51,25 @@ it('warns about unsaved equipment design before master reflection', async () => 
   expect(await screen.findByText('未保存のマスタ編集があります。実行には保存済みのファイルを使用します。')).toBeVisible()
 })
 
+it('shows the Minestom commands before the separately labeled Paper action', async () => {
+  vi.spyOn(toolJobApi, 'capabilities').mockResolvedValue({ enabled: true, reason: null, workspaceRoot: 'C:/fixture', activeRunId: null })
+  const runs = vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  render(<App />)
+
+  const navigation = within(await screen.findByRole('navigation', { name: 'ビルド・反映' }))
+  const minestom = navigation.getByRole('button', { name: /01.*Minestom Dev2 更新/ })
+  expect(navigation.getAllByRole('button')[0]).toBe(minestom)
+  fireEvent.click(minestom)
+  const commands = within(await screen.findByRole('region', { name: 'Minestom Dev2 の更新コマンド' }))
+  expect(commands.getByText('.\\60_tool\\01-deploy-debug.bat -BuildOnly')).toBeVisible()
+  expect(commands.getByText('.\\60_tool\\02-deploy-debug-plugin-only.bat')).toBeVisible()
+  expect(runs).not.toHaveBeenCalled()
+
+  fireEvent.click(navigation.getByRole('button', { name: '旧 Paper Dev 更新' }))
+  expect(await screen.findByRole('combobox', { name: 'Paper プラグインのテスト' })).toHaveValue('All')
+  expect(runs).toHaveBeenCalled()
+})
+
 it('shows the active workspace and retains edited inputs across navigation', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   render(<App />)

@@ -1,4 +1,7 @@
 interface:
-  display_name: "AstralRecord プラグインテスト整備"
-  short_description: "共通ロジックのテストと一時診断、実機検証の手順を整備する"
-  default_prompt: "$astralrecord-plugin-test を使って、現在の作業ルートにある 10_plugin/AstralRecord の共通ロジックのテストまたは検証基盤を整備し、結果を報告してください。"
+  display_name: "AstralRecord 旧 Paper 版テスト"
+  short_description: "移行で必要な旧版の挙動を既存テストや隔離環境で確認する"
+  default_prompt: "$astralrecord-plugin-test を使って、移行元 10_plugin/AstralRecord の挙動を既存テストで照合してください。"
+
+policy:
+  allow_implicit_invocation: false

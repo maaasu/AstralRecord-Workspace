@@ -758,13 +758,6 @@ if ($skillEffectSlots.Count -eq 0 -or $skillEffectSlots.Count -gt 170 -or
     ($skillEffectSlots -join "`n") -cne ($skillEffectProfiles.id -join "`n")) {
     throw 'Skill effect slot list and art catalog must have matching, unique IDs in slot order.'
 }
-$pluginSlotFile = Join-Path $root '../10_plugin/AstralRecord/src/main/resources/skill-effect-slots.txt'
-if (Test-Path -LiteralPath $pluginSlotFile) {
-    $pluginSlots = Get-Content -LiteralPath $pluginSlotFile -Encoding UTF8
-    if (($skillEffectSlots -join "`n") -cne ($pluginSlots -join "`n")) {
-        throw 'Skill effect slot list differs from the plugin slot list.'
-    }
-}
 
 $skillFont = ConvertFrom-Json -InputObject ($utf8.GetString($java['assets/astralrecord/font/skill_effect.json']))
 $skillFontProvider = $skillFont.providers[0]

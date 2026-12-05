@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 # 配布途中の旧版の記録も復旧するため、既存の番号は変えずに末尾に追加する。
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
     'config/lang/inventory-ja.json', 'config/lang/login-ja.json', 'config/lang/mail-ja.json')
+
+function Get-MinestomDeploymentFiles { $script:files }
 $script:port = 25574
 
 function Build-MinestomProject {
@@ -367,4 +369,4 @@ function Publish-MinestomDeployment([string]$Project, [string]$Target, [switch]$
     Publish-DeploymentCore -Project $Project -Target $Target -StartIfStopped:$StartIfStopped
 }
 
-Export-ModuleMember -Function Build-MinestomProject,Publish-MinestomDeployment,Restore-MinestomDeployment,Wait-Dev2HotSwap
+Export-ModuleMember -Function Build-MinestomProject,Get-MinestomDeploymentFiles,Publish-MinestomDeployment,Restore-MinestomDeployment,Wait-Dev2HotSwap

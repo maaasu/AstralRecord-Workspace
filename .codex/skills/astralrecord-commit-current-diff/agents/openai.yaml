@@ -1,4 +1,4 @@
 interface:
   display_name: "AstralRecord 現在差分コミット"
   short_description: "現在のブランチ／作業ツリーの未コミット差分を選別して安全にコミットする"
-  default_prompt: "$astralrecord-commit-current-diff を使って、E:\\AstralRecord-Workspace\\.codex\\skills の現在差分から今回の作業分だけをコミットし、結果を報告してください。"
+  default_prompt: "$astralrecord-commit-current-diff を使って、現在の差分から今回の 05_minestom の変更だけをコミットしてください。"

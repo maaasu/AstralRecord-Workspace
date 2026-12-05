@@ -1,16 +1,15 @@
 ---
 name: astralrecord-unused-properties-prune
-description: '`10_plugin/AstralRecord` の `player.properties` と `logger.properties` について、対応する `PlayerMsgId.java` / `LogId.java` と Java・Kotlin ソース全体を照合し、未使用定義の一覧化と削除を行う。properties のみにある定義、列挙型のみにある定義、列挙型と properties の両方にあるものの列挙型ファイル以外から参照されていない定義を調べたいときに使う。'
+description: '移行元の旧 Paper 版で `player.properties` と `logger.properties` の照合が明示された場合に使う。`PlayerMsgId.java` / `LogId.java` と Java・Kotlin ソースを照合し、未使用定義の候補を一覧化する。'
 ---
 
-# AstralRecord 未使用プロパティ整理
+# AstralRecord 旧 Paper 版のプロパティ照合
 
-`player.properties` と `logger.properties` の掃除専用スキルとして扱う。
-一覧検索は必ず同梱スクリプトで行い、その結果を根拠に AI が削除する。
+移行元の `player.properties` と `logger.properties` の照合を明示された場合に使う。対象を同梱スクリプトで確認し、旧版での削除は依頼に含まれる場合に該当キーだけを扱う。Minestom の辞書は [Minestom の実装手順](../astralrecord-code/references/minestom-code.md) を参照する。
 
 ## 対象
 
-- `E:\AstralRecord-Workspace\10_plugin\AstralRecord`
+- `10_plugin\AstralRecord`
 - `src/main/resources/player.properties`
 - `src/main/resources/logger.properties`
 - `src/main/java/io/github/maaasu/astralRecord/feature/player/PlayerMsgId.java`
@@ -18,18 +17,18 @@ description: '`10_plugin/AstralRecord` の `player.properties` と `logger.prope
 
 ## 手順
 
-1. `E:\AstralRecord-Workspace\AGENTS.md` と `E:\AstralRecord-Workspace\PLUGIN_GUIDE.md` を読む。
-2. 次のスクリプトを実行して削除候補を取得する。
+1. `AGENTS.md` と `PLUGIN_GUIDE.md` を読む。
+2. 作業ルートから次のスクリプトを実行して未使用候補を取得する。
 
 ```powershell
-python E:\AstralRecord-Workspace\.codex\skills\astralrecord-unused-properties-prune\scripts\find_unused_properties.py --root E:\AstralRecord-Workspace\10_plugin\AstralRecord
+python .codex\skills\astralrecord-unused-properties-prune\scripts\find_unused_properties.py --root 10_plugin\AstralRecord
 ```
 
 3. レポートを次の 3 区分で確認する。
    - `properties のみに存在`
    - `enum のみに存在`
    - `enum だけが接続点になっている定義`
-4. 削除するときは対応をそろえる。
+4. 削除の依頼もある場合は対応をそろえる。
    - `properties のみに存在`: `*.properties` から削除する。
    - `enum のみに存在`: `PlayerMsgId.java` または `LogId.java` から削除する。
    - `enum だけが接続点になっている定義`: `*.properties` と列挙型の両方から同じキーを削除する。
@@ -56,11 +55,11 @@ python E:\AstralRecord-Workspace\.codex\skills\astralrecord-unused-properties-pr
 - JSON が必要な場合:
 
 ```powershell
-python E:\AstralRecord-Workspace\.codex\skills\astralrecord-unused-properties-prune\scripts\find_unused_properties.py --root E:\AstralRecord-Workspace\10_plugin\AstralRecord --format json
+python .codex\skills\astralrecord-unused-properties-prune\scripts\find_unused_properties.py --root 10_plugin\AstralRecord --format json
 ```
 
 - レポートを保存したい場合:
 
 ```powershell
-python E:\AstralRecord-Workspace\.codex\skills\astralrecord-unused-properties-prune\scripts\find_unused_properties.py --root E:\AstralRecord-Workspace\10_plugin\AstralRecord --write E:\AstralRecord-Workspace\work\unused-properties-report.md
+python .codex\skills\astralrecord-unused-properties-prune\scripts\find_unused_properties.py --root 10_plugin\AstralRecord --write "<レポートの出力先>"
 ```

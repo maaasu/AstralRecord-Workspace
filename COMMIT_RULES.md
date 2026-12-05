@@ -57,7 +57,7 @@ AstralRecord モノレポ全体のコミット運用ルールです。
 
 例外として、テンプレートや共有ルールとして明示的に管理するファイルはコミットしてよい。例: `.env.example`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.agents/`, `.github/`, `.codex/skills/`。
 
-`60_tool/07-generate-status-types.bat`と`60_tool/08-generate-tag-types.bat`が共有カタログから生成するKotlin/Java/C#/TypeScriptソースは、プラットフォーム間の型同期を保証するための管理対象ソースとして例外的にコミットする。生成物を直接編集せず、YAMLと生成物を同じcommitへ含める。
+`60_tool/07-generate-status-types.bat` と `60_tool/08-generate-tag-types.bat` が共有カタログから生成する C#/TypeScript ソースは管理対象とし、変更した YAML と同じコミットに含める。移行のために `-IncludeLegacyPaper` で生成した Kotlin/Java ソースも管理対象とする。
 
 ## コミットメッセージ
 

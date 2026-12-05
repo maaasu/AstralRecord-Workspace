@@ -171,13 +171,7 @@ function Add-RingBedrockPanel {
 }
 
 function Get-ActionRingIcons {
-    $config = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root 'resourcepack.config.json') | ConvertFrom-Json
-    $pluginResources = if ($config.absolutePathOverrides.astralRecordPluginResources) {
-        $config.absolutePathOverrides.astralRecordPluginResources
-    } else {
-        Join-Path $root $config.references.astralRecordPluginResources
-    }
-    $catalogPath = Join-Path $pluginResources 'action-ring-icons.json'
+    $catalogPath = Join-Path $root 'hud-metadata/action-ring-icons.json'
     $catalogText = $utf8.GetString([IO.File]::ReadAllBytes($catalogPath)).Replace("`r`n", "`n")
     $catalog = ConvertFrom-Json -InputObject $catalogText
     $tiles = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $bedrockRoot 'action-ring-icon-tiles.json') | ConvertFrom-Json

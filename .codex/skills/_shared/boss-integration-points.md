@@ -1,30 +1,28 @@
-# ボス実装の統合箇所
+# Minestom のボス実装で確認する統合箇所
 
-新しいボスを動かすために触る可能性がある箇所の一覧です。ボス設計書の「7. 統合箇所」では全IDについて対象・対象外を判定し、実装担当はその判定どおりに作業します。行番号は変わるため、クラス名・メソッド名と手本のボスで位置を探します。
+ボス設計書の「7. 統合箇所」で I01〜I18 を判定し、実際に編集するファイル、処理、手本を記載します。`05_minestom` に接続先がない場合は、新規の配置と先行する共通処理を設計書に記載します。W3 と G7・E3・W1 の現状を確認してから、インスタンス、戦闘 Mob、パーティー資格、報酬の契約を定めます。旧 Paper 版の実装は、既存ボスの挙動とデータの照合に使います。[Minestom の設計目次](../../../05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行項目](../../../05_minestom/PAPER_MIGRATION.md)
 
-パスの省略形: `boss/` = `10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/boss/service/`、`plugin/` = `10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/`、`res/` = `10_plugin/AstralRecord/src/main/resources/`。
-
-| ID | 区分 | 対象になる条件 | ファイル | 追加・変更する内容 | 手本 |
-|:--|:--|:--|:--|:--|:--|
-| I01 | ボスマスタ | 常に | `40_filebase/40.features.mob/boss/v1.<boss_id>.yml` | 設計書の YAML をそのまま配置する。スキーマは同ディレクトリの `docs.boss.YAMLスキーマ定義.md` | `v1.horologium_clockwork_sovereign.yml` |
-| I02 | フィールドワールド | 専用の挑戦フィールドを新設する | `40_filebase/60.features.world/v1.<field_id>.yml` | `worldType: BOSS_FIELD` のワールドマスタ | `v1.umbral_orrery.yml` |
-| I03 | 報酬・交換 | 専用の報酬アイテム・交換所がある | `40_filebase` の item / `45.features.shop` | アイテム・交換マスタ | コミット `3d703e9e8` の horologium 関連 YAML |
-| I04 | 戦闘制御クラス | 常に | `boss/<Name>EncounterController.java`（新規） | `BOSS_ID` 定数、インスタンスごとの状態 Map、`tick` / `clear` / `clearAll` / `retain`、必要なら `incomingDamageMultiplier`。`tick` 内の例外は `LogId` で記録し、状態を閉じて戦闘を中断する | `HorologiumEncounterController` |
-| I05 | 闘技場の座標 | 座標・範囲の判定がある | `boss/<Name>Arena.java`（新規） | 基準点・半径などの定数と `inside(...)` などの判定 | `NyxeronArena` |
-| I06 | フィールド生成 | 地形をコードで生成する（建築済みワールドを複製する場合は対象外） | `boss/<Name>FieldGenerator.java`（新規）と `BossFieldInstanceService` | 生成器と、フィールドIDによる分岐（必要チャンク・生成・スポーン位置） | `HorologiumFieldGenerator`、`BossFieldInstanceService#isHorologiumField` |
-| I07 | 戦闘制御の組み込み | 常に | `boss/BossMechanicService.java` | (1) フィールドとコンストラクタでの生成 (2) `tick()` のボス判定 boolean、先頭の除外条件 `if (profile == null && ...)` への追加、active 集合、挑戦外で `LEASHED` / `IDLE` のときの `clear`、`canAct` の算出と `tick` 呼び出し (3) `tick()` 末尾の `retain` (4) `handleMobDestroyed` の `clear` (5) `stop` の `clearAll` (6) 参加者解決メソッドと直接参加者 Map (7) `canApplyCombatDamage` の参加者判定 | `nyxeron` を含む各行 |
-| I08 | 被ダメ倍率・HP下限 | 無敵・弱点・HP下限がある | `BossMechanicService#incomingDamageMultiplier` / `#minimumHealthAfterDamage` | 制御クラスへの委譲 | nyxeron の行 |
-| I09 | 被弾表示 | 被弾時に表示を切り替える | `BossMechanicService#showHurt` | 制御クラスへの委譲 | nyxeron の分岐 |
-| I10 | 一時効果 | 一時ステータス効果を付与する | `BossMechanicService#setTemporarySkillEffectService` | 制御クラスへの受け渡し | knocker の行 |
-| I11 | プレイヤーメッセージ | 常に | `plugin/feature/player/PlayerMsgId.java`、`res/player.properties` | 設計書のメッセージ表を空き番号で登録する。規則は `astralrecord-code/references/plugin-code.md` のプレイヤーメッセージのルール | 既存ボスの `P_80xx` |
-| I12 | ログ | 常に | `plugin/infrastructure/logging/LogId.java`、`res/logger.properties` | 設計書のログ表を空き番号で登録する。規則は同参照のログのルール | `E_6542` 付近 |
-| I13 | パーティクル定義 | 新しい色・形の粒子を使う | `plugin/shared/effect/SharedParticleDefinitions.java` | 設計書のパーティクル表の定義 | `NYXERON_*` |
-| I14 | 冒険記録の頭アイコン | `iconModel` に専用の頭モデルを使う | `plugin/feature/adventurerecord/gui/AdventureRecordMobIcon.java` | `BOSS_HEAD_ROLES` への登録 | nyxeron の行 |
-| I15 | コマンド受付 | 拠点からコマンドで挑戦させる（通常は `challenge.entryLocation` のスニーク受付だけで足り、対象外） | `boss/command/BossCommand.java`、`BossTabCompleter.java`、`BossChallengeService.java` | サブコマンドと受付処理 | horologium の分岐 |
-| I16 | 両版パック表示 | 専用モデルを Java 版・統合版のパックで表示する | `<Name>PackDisplay`、`ResourcePackService` / `Repository`、`BackendProtocol`、`NetworkBridgeService`、Geyser 拡張、Proxy、API の `ResourcePackManifest`、`50_resourcepack` | **別タスク（上位モデル）**。ボス設計書の実装範囲に含めない | コミット `417a4e04c` |
-| I17 | 外観モデル制作 | 新しいモデルを作る | Blockbench / `50_resourcepack` | **別タスク**: `$astralrecord-mob-model-author` | - |
-| I18 | フィールド建築 | 新しい建築が必要 | AstralArchitect チケット | **別タスク**: `$astralarchitect-builder` | - |
+| ID | 区分 | 対象になる条件 | Minestom 側の統合内容 |
+|:--|:--|:--|:--|
+| I01 | ボスマスター | 常に | `40_filebase/40.features.mob/boss/v1.<boss_id>.yml` のボスマスターと、Minestom での読込・登録に必要な契約 |
+| I02 | フィールドワールド | 専用フィールドを新設する | `40_filebase/60.features.world/v1.<field_id>.yml` にスキーマに沿ったワールドマスターを置き、実行時のインスタンスへ解決する方法を決める |
+| I03 | 報酬・交換 | 専用の報酬や交換所がある | `40_filebase` のアイテム・ショップ・戦利品定義と、討伐確定時の報酬の所有者・一度限りの付与 |
+| I04 | 戦闘制御 | 常に | `05_minestom/src/main/java/dev/astralrecord/dev2/feature/<機能名>` に置く遭遇処理。実行単位ごとの参加者・フェーズ・技・タスクを所有し、例外時は戦闘を閉じて回収する |
+| I05 | 闘技場の座標 | 座標や範囲の判定がある | 使用する Minestom のインスタンスと座標系、判定に使う基準点・向き・高さ・境界 |
+| I06 | フィールド生成 | コードで生成または地形を複製する | 地形テンプレート、実行中インスタンス、チャンクや Entity の生成と破棄の所有者 |
+| I07 | 戦闘制御の接続 | 常に | `core` のイベント・コマンドから各機能へ接続し、受付・開始・tick・撃破・全滅・離脱・終了で行う登録・解除を決める。別の実行中インスタンスや観戦者に処理を漏らさない |
+| I08 | 被ダメ倍率・HP下限 | 無敵・弱点・HP下限がある | 戦闘処理のどの境界に倍率、被弾可否、下限を適用するか |
+| I09 | 被弾表示 | 被弾時の表示を切り替える | Minestom の Entity、閲覧者、被弾状態に合わせた表示更新 |
+| I10 | 一時効果 | 一時的なステータス変化がある | 実行単位・対象にひもづく効果の付与、重ね掛け、解除 |
+| I11 | プレイヤーメッセージ | 常に | `05_minestom/config/lang` と `shared/text/MessageCatalog` に沿った辞書キー、引数、送信先、送信時点 |
+| I12 | ログ | 常に | ログ箇所と条件、対象のボス ID・インスタンス ID・フェーズ、追跡に必要なエラー情報 |
+| I13 | パーティクル定義 | 新しい形・色・段階がある | Minestom の粒子・表示の送信先とタイミング、パック対応に応じた Java 版・統合版の代替表示 |
+| I14 | 冒険記録の頭アイコン | `iconModel` の専用頭モデルを使う | 冒険記録の表示側、パック、必要な Geyser 拡張の登録。冒険記録の未移植部分は Q3 と照合 |
+| I15 | コマンド受付 | 拠点からの挑戦コマンドを追加する | `core/GameCommands` と受付側の権限・参加条件、失敗時・再試行時の動作 |
+| I16 | 両版パック表示 | 専用モデルを Java 版・統合版のパックで表示する | **別タスク**。Minestom の表示経路と、`50_resourcepack`、配布マニフェスト、Proxy、Geyser 拡張を U3 に沿って照合 |
+| I17 | 外観モデル制作 | 新しいモデルを作る | **別タスク**。Blockbench と `50_resourcepack` は `$astralrecord-mob-model-author` を使う |
+| I18 | フィールド建築 | 新しい建築が必要 | **別タスク**。AstralArchitect チケットは `$astralarchitect-builder` を使う |
 
 ## 別タスクとの境界
 
-I16〜I18 は判断量が多く、下位モデルに任せると完成度が落ちるため、ボス設計書の実装範囲から外します。設計書の実装範囲は、別タスクが終わっていなくても戦闘が成立するように書きます（`entityType` と `variant` による仮の外観、`DUST` による範囲表示など）。
+I16〜I18 は共通契約と実機の見た目を扱う担当へ渡します。設計書には別タスクの完了前でも戦闘が成立する、既存 Entity の仮外観や両版で読める予兆を明記します。実行基盤の担当と接点は [インスタンスの設計](../../../05_minestom/handoff/H1-instances-design.md) と [Mob・遭遇処理の設計](../../../05_minestom/handoff/H2-mobs-design.md) を参照します。

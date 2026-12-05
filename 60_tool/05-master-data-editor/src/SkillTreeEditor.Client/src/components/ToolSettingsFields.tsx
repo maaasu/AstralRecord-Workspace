@@ -85,7 +85,7 @@ export function ToolSettingsFields({ value, onChange, maintenanceScope, onMainte
       </>
     case '01':
       return <>
-        <Choice label="Plugin テスト" value={value.pluginTestMode} choices={pluginTestModes}
+        <Choice label="Paper プラグインのテスト" value={value.pluginTestMode} choices={pluginTestModes}
           onChange={pluginTestMode => onChange({ ...value, pluginTestMode })} />
         {value.pluginTestMode === 'Selected' && <label className="tool-field"><span>対象テスト</span>
           <input value={value.pluginTests ?? ''} onChange={event => onChange({ ...value, pluginTests: event.target.value })} placeholder="ClassRepositoryTest" />

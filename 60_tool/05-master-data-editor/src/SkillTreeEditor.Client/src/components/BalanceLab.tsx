@@ -378,7 +378,7 @@ export function BalanceLab() {
     return true
   }
   return <div className="balance-lab">
-    <div className="balance-heading"><div><h2>統合バランスラボ</h2><p>保存済みマスターを使って戦闘と育成・経済を試算します。調整案はこの画面のシナリオにだけ適用します。</p></div><button className="button" disabled={importing} onClick={() => setRevision(value => value + 1)}>カタログ再読込</button></div>
+    <div className="balance-heading"><div><h2>統合バランスラボ</h2><p>保存済みマスターを使って戦闘と育成・経済を試算します。戦闘・スキルの計算と照合は旧 Paper 版の実装に基づきます。調整案はこの画面のシナリオにだけ適用します。</p></div><button className="button" disabled={importing} onClick={() => setRevision(value => value + 1)}>カタログ再読込</button></div>
     {error && <p role="alert" className="balance-error">{error}</p>}{notice && <p role="status" className="balance-notice">{notice}</p>}
     {importing && <p role="status">条件JSONを読み込んでいます…</p>}
     {!catalog ? <p role="status">マスターを読み込んでいます…</p> : <fieldset className="balance-scenario-fields" disabled={importing} aria-label="バランスラボの条件と結果">

@@ -9,10 +9,10 @@ Skill は、プレイヤーまたは Mob が実行する能動・受動能力を
 - 1 skill につき、攻撃、防御、移動、回復、補助の主目的を1つ定めます。
 - 発動条件、対象、コスト、クールダウン、効果範囲を組み合わせて強さを制御します。
 - class や equipment の弱点を無条件で消す効果は避けます。
-- 実行可能な action と値は Plugin 設計・実装を正とします。
+- 実行可能な action と値はスキーマと Minestom の実行処理を確認します。個別スキルの旧版での挙動は移植時の照合に使います。対応する実行処理が未移植の場合は、スキル定義と合わせて移植対象にします。[Paper からの移行台帳](../../../../05_minestom/PAPER_MIGRATION.md)
 - プレイヤー向け職業スキルの ID は、職業または共有職系の prefix と lowercase snake_case を組み合わせ、`implementationId` と同じ値にします。シャープシューターとファントムアーチャーで共用する `archer_air_shift` / `archer_heal_arrow_alpha` には `archer_` を使い、使用許可は各職の `usableSkills` または職業別skilltree nodeから与えます。
 - リソース種別・消費量・クールダウン・詠唱時間などの共通値は top-level 項目へ定義し、`params` は実装固有の拡張が本当に必要な場合だけ使用します。
-- 当たり判定、倍率、状態異常、演出はスキルごとの Plugin 実装へ型付きで定義し、YAML へ同じ既定値を大量に複製しません。プレイヤーが判断するために必要な効果値は `description` / `lore` と実装を同期します。
+- 当たり判定、倍率、状態異常、演出は Minestom のスキル実行処理へ型付きで定義し、YAML へ同じ既定値を大量に複製しません。プレイヤーが判断するために必要な効果値は `description` / `lore` と実装を同期します。
 - 攻撃演出は当たり判定の形と発生時刻が読み取れる輪郭を優先し、持続パーティクルを常時大量に表示しません。
 - スキルジェムは生成しません。skill master の `learnRequiredItems` と `levelUpRequiredItems` は、初回習得・レベルアップ時にスキルマネージャーから消費する item ID と個数です。各項目を未指定にした場合は無条件で実行できます。
 - レベル別status補正には共有カタログの既知status IDだけを指定します。
@@ -206,7 +206,7 @@ EXPポイント交換所で扱う基本シジルは、同じ習得済みスキ�
 ## 正本参照
 
 - YAML: [docs.skill.YAMLスキーマ定義.md](../../../../40_filebase/30.features.skill/docs.skill.YAMLスキーマ定義.md)
-- [Pluginのスキル実装](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill)
+- 既存スキルの実行順、状態管理、発動・中断条件は Paper の実装を移植元として照合します。[旧 Paper のスキル実装](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/skill)
 
 ## Tier2職のビルド用追加技能
 

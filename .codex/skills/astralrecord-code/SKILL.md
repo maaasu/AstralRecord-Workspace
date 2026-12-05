@@ -1,6 +1,6 @@
 ---
 name: astralrecord-code
-description: 準備済みの作業ツリーで AstralRecord のプラグイン、API、Web、DB、Filebase、リソースパックの挙動や契約を変更する実装担当。作業ツリー作成や develop への反映を伴う変更は統合入口 `$astralrecord-code-version-commit-develop` を優先する。
+description: 準備済みの作業ツリーで AstralRecord の Minestom ゲームサーバー、API、Web、DB、Filebase、リソースパックの挙動や契約を変更する実装担当。作業ツリー作成や develop への反映を伴う変更は統合入口 `$astralrecord-code-version-commit-develop` を優先する。
 ---
 
 # AstralRecord コード実装
@@ -12,9 +12,10 @@ description: 準備済みの作業ツリーで AstralRecord のプラグイン�
 ## 必須コンテキスト
 
 1. 作業ルートの `AGENTS.md` を読む。
-2. 明示されたパス、技術用語、影響ファイルから対象プロジェクトを特定する。
+2. 明示されたパス、技術用語、影響ファイルから対象プロジェクトを特定する。ゲームサーバーの新機能・修正は `05_minestom` を既定とする。
 3. 編集前に対象プロジェクトのルールファイルを読む。
-   - Minecraft プラグインのコードでは `PLUGIN_GUIDE.md` と `references/plugin-code.md`。
+   - ゲームサーバーのコードでは [Minestom のゲームサーバー実装](references/minestom-code.md)。
+   - 移行作業で旧 Paper 版のコードを照合する場合は [旧 Paper 版のコード規約](references/plugin-code.md)。ほかのネットワークプラグインや AstralArchitect はルート README から対象プロジェクトの規約をたどる。
    - REST API のコードでは [API コード規約](references/api-code.md)。
    - Razor Pages の Web コードでは、ルート `README.md` の「AstralRecord Web」節。
    - SQL Serverのスキーマまたはテーブルの設計書では `00_docs/40_Database設計書/README.md`。
@@ -22,15 +23,14 @@ description: 準備済みの作業ツリーで AstralRecord のプラグイン�
    - リソース Pack の素材または JSON では、ルート `README.md` の「AstralRecord Resource Pack」節。
 4. 依頼がプロジェクト境界をまたぐ場合は、プロジェクトごとに作業を分け、それぞれのルールを読む。
 
-Filebase のキー・型・必須・列挙・参照・命名などの定義契約、Plugin / API のマスター読込・変換、装備比較やプレイヤー / クラス成長式を変更する場合は、[Filebase 編集サイトの同期規則](../_shared/filebase-editor-sync.md) を読む。定義と `60_tool/05-master-data-editor` のフォーム・検証・候補・命名・比較・グラフを同時に整合させる。
+Filebase のキー・型・必須・列挙・参照・命名などの定義契約、Minestom / API のマスター読込・変換、装備比較やプレイヤー / クラス成長式を変更する場合は、[Filebase 編集サイトの同期規則](../_shared/filebase-editor-sync.md) を読む。定義と `60_tool/05-master-data-editor` のフォーム・検証・候補・命名・比較・グラフを同時に整合させる。
 
 対象パスと依頼から作業範囲を特定できない場合は、必要な情報を確認する。
 
 ## 手順
 
 1. 依頼を分類する。
-   - `10_plugin/AstralRecord` 配下のプラグイン実装 → `PLUGIN_GUIDE.md` と `references/plugin-code.md` を使う。
-   - `10_plugin/AstralRecord` 配下のプラグインテスト / 一時MockBukkit診断 / dev-server の足場作り → 主目的が機能挙動ではなく検証基盤なら `$astralrecord-plugin-test` を優先する。
+   - ゲームサーバーの実装・テスト → [Minestom のゲームサーバー実装](references/minestom-code.md) を使う。未移植の機能は、移行表の先行項目と旧版から引き継ぐ契約を特定してから Minestom 側に実装する。
    - API 実装 → [API コード規約](references/api-code.md) を使い、その後このスキルの一般手順を適用する。
    - Web 実装 → ルート `README.md` の「AstralRecord Web」節を使い、その後このスキルの一般手順を適用する。
    - データベース、ファイルベース、リソースパック の変更 → `00_docs/40_Database設計書/README.md` またはルート `README.md` の「AstralRecord Filebase」/「AstralRecord Resource Pack」節を使う。プロジェクトルールが別途定めない限り、生成物と実行時出力は対象外とする。
@@ -49,14 +49,9 @@ Filebase のキー・型・必須・列挙・参照・命名などの定義契�
 6. 検証する。
    - 変更したプロジェクトに対して、意味のある最小限のテストまたはビルド確認を実行する。
    - 機能/挙動変更、実行可能スクリプト、スキーマ/データ契約、ワークスペーススキルの処理、複数ファイル作業、セキュリティ/並行性/データ整合性変更では、標準エラーを含む完全な検証出力を取得し、終了コードだけでなく警告も確認する。作業が原因の警告は解消して同じ確認を再実行する。残った警告は既存（可能なら現在のローカル `develop` で確認）か外部/ツールチェーン起因かを分類し、コマンド、警告概要、分類、理由を報告する。ユーザーが明示的に先送りを承認しない限り、新規の未説明警告または作業起因の警告が残る変更を引き渡さない。
-   - プラグインのソース/リソース変更では、ビルド/テストに渡す前に必ず `python .codex/skills/astralrecord-code/scripts/check_plugin_resources.py --repo-root <task-worktree>` を実行する。ID/プロパティのずれ、重複キー、ログプレースホルダーの不一致、直接のロガー/メッセージ呼び出し、コマンドメッセージ補助処理に渡す文字列リテラルを解消し、再利用した ID のプロパティ文言が実際の操作を表すことも手動確認する。
-   - [プラグインテストの構成検証](references/plugin-code.md#プラグインテストの構成検証) の実行条件に該当する場合は、構成検証を実行する。
+   - ゲームサーバーの変更は [Minestom の検証手順](references/minestom-code.md#検証) に従う。移行作業で旧 Paper 版の差分を扱う場合は、その範囲に [旧 Paper 版のリソース・テスト検証](references/plugin-code.md) を適用する。
    - 全体ビルドが高コストまたはブロックされる場合は、対象を絞ったコンパイル/テスト/静的検査確認を実行し、未実行のものを報告する。
    - 変更した箇所とその呼び出し元を確認し、差分が依頼と確定条件を満たすことを確かめる。
-
-## プラグイン固有ルール
-
-`10_plugin/AstralRecord` では、コード変更前に必ず `PLUGIN_GUIDE.md` を読み、その後 `references/plugin-code.md` を使う。旧 `/code` プロンプトと旧補助処理プロンプトは、その参照に移行済みとして扱う。
 
 ## 報告形式
 

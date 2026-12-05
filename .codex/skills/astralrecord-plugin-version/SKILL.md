@@ -1,13 +1,13 @@
 ---
 name: astralrecord-plugin-version
-description: AstralRecord の Minecraft プラグイン `10_plugin/AstralRecord` のバージョン番号を更新する。`pom.xml` の版番号を正本として、機能追加・不具合修正・リリース準備・開発版採番のたびに一貫した版番号へ更新したい場合に使う。並列作業では、最新版のローカル develop へリベース済みの作業ツリーで統合直前にだけ実行する。
+description: 移行用の旧 Paper 成果物 `10_plugin/AstralRecord` の版番号更新を明示的に依頼された場合に使う。旧版 pom.xml の採番と結果報告を行う。
 ---
 
-# AstralRecord プラグイン版番号
+# AstralRecord 旧 Paper 版の版番号
 
 ## 基本ルール
 
-プラグイン版番号の正本は `E:\AstralRecord-Workspace\10_plugin\AstralRecord\pom.xml` だけとする。`src/main/resources/plugin.yml` は Maven 絞り込みによって `version: ${project.version}` を解決するため、版番号更新のために編集しない。
+移行用途で旧 Paper 版の採番が明示された場合に使う。旧版の版番号の正本は `10_plugin\AstralRecord\pom.xml` だけとする。`src/main/resources/plugin.yml` は Maven 絞り込みによって `version: ${project.version}` を解決するため、版番号更新のために編集しない。
 
 既定の作業ブランチ作業手順では、作業ブランチを最新のローカル `develop` にリベースした後、最終マージまたはリリースコミットの直前にだけこのスキルを実行する。同じ古い基点コミットを共有する複数の並列作業ツリー内で、`pom.xml` を先に引き上げしない。
 
@@ -20,11 +20,11 @@ SemVer ベースの方式を使う。
 
 ## 必須コンテキスト
 
-1. `E:\AstralRecord-Workspace\AGENTS.md` を読む。
-2. `E:\AstralRecord-Workspace\PLUGIN_GUIDE.md` を読む。
-3. `E:\AstralRecord-Workspace\10_plugin\AstralRecord\pom.xml` を読む。
-4. `E:\AstralRecord-Workspace\10_plugin\AstralRecord\src\main\resources\plugin.yml` が引き続き `${project.version}` を使っていることを確認する。
-5. 現在の作業ツリーが最新のローカル `develop` にすでにリベース済みであること、または依頼が単独ののリリース/版番号管理作業であることを確認する。
+1. `AGENTS.md` を読む。
+2. `PLUGIN_GUIDE.md` を読む。
+3. `10_plugin\AstralRecord\pom.xml` を読む。
+4. `10_plugin\AstralRecord\src\main\resources\plugin.yml` が引き続き `${project.version}` を使っていることを確認する。
+5. 現在の作業ツリーが最新のローカル `develop` にすでにリベース済みであること、または依頼が単独のリリース/版番号管理作業であることを確認する。
 
 対象がプラグインプロジェクトではない場合、またはユーザーが標準外の版番号文字列を明示的に求めた場合だけ停止して質問する。
 
@@ -40,12 +40,14 @@ SemVer ベースの方式を使う。
 版番号形式を選ぶ。
 
 - ユーザーがリリースまたは開発版番号を求めた場合、またはコミット前の実装作業手順の一部である場合は `MAJOR.MINOR.PATCH` を書く。
-- 通常の作業作業手順の一部である場合は、実装コミットとリベースがすでに完了しており、マージ前の最後の変更可能な手順であるとみなす。
+- 通常の作業手順の一部である場合は、実装コミットとリベースがすでに完了しており、マージ前の最後の変更可能な手順であるとみなす。
 - ユーザーがステージ済みリリーステストを明示的に求めた場合は、連番付きの `alpha`、`beta`、`rc` を使う。
 
 依頼が曖昧な場合の既定は、通常版番号の `patch` 引き上げとする。
 
 ## 手順
+
+コマンドは作業ルートから実行する。
 
 1. `pom.xml` の現在のプラグイン版番号を確認する。
 2. この作業ツリーがリベース済みの完了処理対象であること、または作業が意図的な単独のリリース/版番号更新操作であることを確認する。
@@ -53,7 +55,7 @@ SemVer ベースの方式を使う。
 4. 同梱更新ツールを実行する。
 
 ```text
-python E:\AstralRecord-Workspace\.codex\skills\astralrecord-plugin-version\scripts\update_plugin_version.py --pom E:\AstralRecord-Workspace\10_plugin\AstralRecord\pom.xml --kind release --bump patch
+python .codex\skills\astralrecord-plugin-version\scripts\update_plugin_version.py --pom 10_plugin\AstralRecord\pom.xml --kind release --bump patch
 ```
 
 5. `pom.xml` を再読し、書き込まれた版番号文字列を確認する。
@@ -63,7 +65,7 @@ python E:\AstralRecord-Workspace\.codex\skills\astralrecord-plugin-version\scrip
 必要な場合は明示的な上書きを使う。
 
 ```text
-python E:\AstralRecord-Workspace\.codex\skills\astralrecord-plugin-version\scripts\update_plugin_version.py --pom E:\AstralRecord-Workspace\10_plugin\AstralRecord\pom.xml --set-version 1.3.0-rc.1
+python .codex\skills\astralrecord-plugin-version\scripts\update_plugin_version.py --pom 10_plugin\AstralRecord\pom.xml --set-version 1.3.0-rc.1
 ```
 
 ## 判断メモ
@@ -73,7 +75,7 @@ python E:\AstralRecord-Workspace\.codex\skills\astralrecord-plugin-version\scrip
 - 無関係なメタデータを減らしたり書き換えたりしない。
 - artifactId、groupId、プラグイン名前、Minecraft `api-version` を編集しない。
 - 依頼された変更が設計書またはプラグイン以外のプロジェクトだけに触れる場合は、このスキルを使わない。
-- 並列作業作業手順では、作業ブランチを最新のローカル `develop` にリベースする前にこのスキルを実行しない。
+- 並列作業手順では、作業ブランチを最新のローカル `develop` にリベースする前にこのスキルを実行しない。
 
 ## 報告形式
 

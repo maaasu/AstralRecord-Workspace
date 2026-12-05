@@ -1,4 +1,4 @@
 interface:
   display_name: "AstralRecord 実装"
   short_description: "AstralRecord の変更依頼を既存の挙動と契約に照らして実装する"
-  default_prompt: "$astralrecord-code を使って、<target-path> の変更依頼と既存の契約を確認し、必要な変更を実装・検証してください。"
+  default_prompt: "$astralrecord-code を使って、ゲームサーバーの変更を 05_minestom で実装し、既存の契約とテストを確認してください。"

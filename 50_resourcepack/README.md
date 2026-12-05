@@ -2,6 +2,10 @@
 
 Java Edition と Bedrock Edition に戦闘 HUD、討伐リザルト、ダメージ数値、アクションリング、アイテムモデル、武器通常攻撃と釣りの演出、GUI共通アイコンを配布します。配布するアイテムの外観は `item-models.json`、GUI専用の221種・269割り当ては `gui-icons.json` で管理します。
 
+両版のパックは Minestom と既存 Paper 環境で共用します。Minestom で表示できる画面・演出は機能ごとの実装で確認し、以下の Paper 版の画面構成と演出は移植時の照合に使います。[Minestom の設計目次](../05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行台帳](../05_minestom/PAPER_MIGRATION.md)
+
+アクションリングとバフ HUD の台帳、クエストと職業名の字幅は [パックの HUD メタデータ](hud-metadata/) で管理します。画面を移植するときは既存の識別子と字幅を照合します。
+
 ## GUI
 
 所持品、チェスト系メニュー、作業台などを、紺と金の枠と天体の装飾で揃えます。Java 版の Plugin 管理の1～6行チェストは、互換版1の管理パックの適用成功後に、暗いタイトル帯とクリーム色の文字を送信時だけ重ねます。通常のチェストや作業画面はクライアントのテクスチャを使います。統合版は Classic・Pocket の各画面に背景を指定し、チェストを使う Plugin メニューにも適用します。
@@ -41,7 +45,7 @@ Javaの互換版3・4は、ガイドを青緑、クエストを金の菱形と�
 
 `python scripts/generate-quest-hud-java.py --check --preview <PNG> --preview-pack <配布ZIP>` は、配布したアトラス・フォント定義、4形式のシェーダー、サーバーの字送りを照合し、GUI倍率4（論理画面640×360）の左HUDを透過PNGにします。`--preview-rows <JSON>` でプレイヤーの状態例、`--preview-background <画像>` で比較用背景を指定できます。統合版の `python scripts/preview-quest-hud-bedrock.py --preview <PNG> --pack <配布mcpack> --bedrock-font <font.brarchiveまたは字形PNGのフォルダ>` は、JSON UIのラベル位置・行間・影と、指定したクライアントの標準Unicode字形を描画します。`--background <風景画像>` を付けると、その風景上で文字と透明な余白を確認できます。Windows版1.26.6501.0ではインストール先の `data/resource_packs/vanilla/__brarchive/font.brarchive` を使用しました。フォント指定を省いた場合は、Javaパックの代替書体を用いて10行・省略・解除等の配置を検査します。両方とも配布データの静的描画で、端末のフォント設定・画面倍率・実クライアントの表示は個別に確認します。
 
-互換版4の専用本文 `astralrecord:quest_hud_pixel_text` は、章名、操作文、クエスト名、進行数をMinecraft風のピクセル字形と黒い1px影で表示します。ASCIIはクライアント標準の `minecraft:font/ascii.png` を参照します。日本語・記号は1.21.11の `jp=true` のプロバイダ順でGNU Unifont 17.0.01のJPパッチを優先し、共通字形で補います。1字あたり8×8または16×16の元画素を論理8px高で描きます。文字マーカー・負ascent（−3840）ともに一致する頂点だけが新版の対象です。3,323文字の実幅はプラグインの `quest-hud-pixel-advances.txt` に記録します。旧版のNoto Sans CJK JP Bold（`licenses/OFL-NotoSansJP.txt`）は既存の字形・字送りのまま残ります。
+互換版4の専用本文 `astralrecord:quest_hud_pixel_text` は、章名、操作文、クエスト名、進行数をMinecraft風のピクセル字形と黒い1px影で表示します。ASCIIはクライアント標準の `minecraft:font/ascii.png` を参照します。日本語・記号は1.21.11の `jp=true` のプロバイダ順でGNU Unifont 17.0.01のJPパッチを優先し、共通字形で補います。1字あたり8×8または16×16の元画素を論理8px高で描きます。文字マーカー・負ascent（−3840）ともに一致する頂点だけが新版の対象です。3,323文字の実幅は `hud-metadata/quest-hud-pixel-advances.txt` に記録します。旧版のNoto Sans CJK JP Bold（`licenses/OFL-NotoSansJP.txt`）は既存の字形・字送りのまま残ります。
 
 現行版の再生成は `python scripts/generate-quest-hud-java.py --clients-dir <4版の公式JARのフォルダ> --vanilla-assets <ランチャーのassetsフォルダ>`、再検証は同じ引数に `--check` を付けます。Minecraft 1.21.11の公式client.jarのSHA-1は `ba2df812c2d12e0219c489c4cd9a5e1f0760f5bd`、内蔵ASCII PNGのSHA-256は `e8646f1ed1f4bfd597d262cca3d8fac88ceaaa62807bbd5e607b2e3fe41c928a`。資産index 29のSHA-1は `39cafd4fd3edc4a1e3c2f20bd83ea3382dab43f1`。同indexの `font/include/unifont.json` は `402ded0eebd448033ef415e861a17513075f80e7`、`font/unifont_jp.zip` は `590470ab0f17afb73a4e41d9cb56fdbe069d275a`、`font/unifont.zip` は `ccd5ac4767ce0a9c71d1dd62f2dc25449789b5dd`（いずれもSHA-1）です。生成元と配布条件は [字形の出典](licenses/NOTICE-Quest-Pixel.txt)、[Unifontのライセンス](licenses/LICENSE-Unifont-17.0.01.txt) に記載しています。両文書は配布ZIPにも同梱します。
 
@@ -254,7 +258,9 @@ Java 版の管理パックには、回復時の暖色の光を描くビットマ
 
 ## アイテムモデル
 
-Filebase の `icon` が基本素材、`customModelData` がモデル番号です。Paper はクライアントへの送信アイテムに番号を適用します。ビルドは `item-models.json` をもとに、JE 用の振り分けと、Geyser が BE 用パックから読み込む登録情報を生成します。パックとマスターの番号が一致すると、両版で該当アイテムの立体モデルまたは2Dアイコンを使います。未登録の番号は各版の基本素材で表示します。
+Filebase の `icon` が基本素材、`customModelData` がモデル番号です。Minestom のアイテム表示はマスターの番号をアイテムのコンポーネントに反映します。[アイテム表示の実装](../05_minestom/src/main/java/dev/astralrecord/dev2/shared/item/ItemAppearance.java)
+
+ビルドは `item-models.json` をもとに、JE 用の振り分けと、Geyser が BE 用パックから読み込む登録情報を生成します。パックとマスターの番号が一致すると、両版で該当アイテムの立体モデルまたは2Dアイコンを使います。未登録の番号は各版の基本素材で表示します。
 
 1. 台帳の `id` に小文字のアセット名、`base_item` にマスター `icon` の Minecraft ID、`custom_model_data` に同じモデル番号を設定します。モデル番号は 1～16777215 の整数で、アイテム間で重複させません。`java_virtual_trident` は両版の長押し表示に参加する武器なら `true`、通常表示のみなら `false` を明記します。
 2. Java Block/Item の書き出し先は `assets/astralrecord/models/item/custom/<id>.json`、テクスチャは `assets/astralrecord/textures/item/custom/<id>.png` です。新しい基本素材を使う場合は `java-item-fallbacks/<base_itemのパス>.json` に対象クライアントのバニラ定義を置きます。弓は `<id>_pull_0.json` ～ `<id>_pull_2.json` も用意します。
@@ -374,7 +380,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-resourcepack.p
 
 スキルアイコンは `scripts/generate-action-ring-icons.py` で生成します。生成元の既存番号を保持し、新しいスキルは未使用の番号に追加します。アイコンを更新したら、同じスプライトを使う固定 HUD 字形も再生成します。パックのビルド時に字形とスプライトの一致を検査します。Java・統合版のスキル表示用アイテムモデルの素材は `PAPER`、モデル番号は `920000 + スプライト番号` です。
 
-Java 版アクションバーのバフアイコンは `assets/astralrecord/textures/buff_hud/` の 10×10 RGBA PNG から `scripts/generate-buff-hud.py` で生成します。右端に不透明または半透明の画素を置くと、字形の送り幅が 11 px に揃います。プラグインの [buff-hud-icons.json](../10_plugin/AstralRecord/src/main/resources/buff-hud-icons.json) の順番が U+EA00 からの字形番号に対応します。既存項目の順番を保持し、新しいアイコンは末尾に追加してください。`uv run --with pillow==13.0.0 python scripts/generate-buff-hud.py --check --preview <PNGパス>` で生成済みアセットとプレビューを確認できます。パックのビルドは原画と生成済みアセットの組み合わせを検査します。
+Java 版アクションバーのバフアイコンは `assets/astralrecord/textures/buff_hud/` の 10×10 RGBA PNG から `scripts/generate-buff-hud.py` で生成します。右端に不透明または半透明の画素を置くと、字形の送り幅が 11 px に揃います。既存パックとの互換性のため、台帳の順番と U+EA00 からの字形番号を維持します。Minestom への画面移植では、表示側の番号と配布パックを照合します。[バフ HUD 台帳](hud-metadata/buff-hud-icons.json)
+
+`uv run --with pillow==13.0.0 python scripts/generate-buff-hud.py --check --preview <PNGパス>` で生成済みアセットとプレビューを確認できます。パックのビルドは原画と生成済みアセットの組み合わせを検査します。
 
 通常攻撃の絵柄を変更するときは `scripts/generate-weapon-attack-assets.py` で両版の32 pxスプライトを再生成します。
 
@@ -400,11 +408,17 @@ Java 版の立体装備は、握りの中心と左右の一人称表示を配布
 
 ## サーバー配布
 
-1. API・Web・Plugin を有効にした設定で [01-deploy-debug.bat](../60_tool/01-deploy-debug/README.md) を実行します。API の配置物に両版のパックと最新ハッシュを含め、対応する RPG Plugin を各チャンネルに配置します。
+### Minestom Dev2
+
+両版のパックをビルドし、配布用アーカイブとハッシュを共有 API・Web の配布物に含めます。Dev2 の Java パックの配信設定と参加確認は、対象版の Minestom の手順に従います。統合版は独立した Proxy と Geyser 拡張の配布経路を確認します。[ビルド・配置の入口](../60_tool/README.md) · [Minestom の参加と確認](../05_minestom/README.md#参加と確認) · [Geyser 拡張](../10_plugin/AstralRecordGeyserExtension/README.md)
+
+### 既存 Paper チャネル
+
+1. 既存の Paper 環境で配布が必要な場合は、API・Web・Plugin を有効にした設定で `paper-deploy-debug.bat` を実行します。API の配置物に両版のパックと最新ハッシュを含め、対応する RPG Plugin を各チャンネルに配置します。[既存 Paper の配布手順](../60_tool/01-deploy-debug/Paper.md)
 2. [Geyser Extension の導入手順](../10_plugin/AstralRecordGeyserExtension/README.md) に従って、同じ Velocity 上の AstralRecordProxy と Geyser 拡張を更新します。Geyser で `gameplay.enable-custom-content: true` と `gameplay.force-resource-packs: true` を設定して再起動します。拡張は起動時と以後約60秒ごとに Bedrock パックを確認し、新しい接続へ配布します。
 3. RPG Plugin で `resourcePack.managed.enabled: true` を設定し、`resourcePack.managed.publicBaseUrl` に Java ZIP の公開 Web を指定します。Java ZIP は公開 Web の受信上限 250 MiB 以内に収め、配置後に `/resource-packs/java/{sha1}.zip` から取得した ZIP の SHA-1 が API のマニフェストと一致することを確認します。Paper の `server.properties` は `resource-pack=` と `require-resource-pack=false` にして、RPG Plugin の管理配布に一本化します。
 
-### 参加条件
+#### 参加条件
 
 - Java 版の RPG チャンネルは、API が公開した固定 HUD 対応リビジョンのパックについて、接続の構成段階で `SUCCESSFULLY_LOADED` を受け取ってから参加を許可します。`ACCEPTED` と `DOWNLOADED` の段階では待機します。拒否した場合は、サーバー一覧で AstralRecord を選び、「編集」から「サーバーリソースパック」を「有効」にして再接続してください。
 - 統合版は、固定 HUD 対応リビジョンを含む管理パックを Geyser がその接続の配布対象に登録し、強制配布の交渉を完了してから参加を許可します。拒否した場合や読み込みに失敗した場合は、サーバーに再接続し、表示されたパックのダウンロードと適用を許可してください。Geyser の公開 API で確認できるのは、配布対象の登録と接続単位の交渉完了までです。
@@ -414,7 +428,7 @@ RPG Plugin の `resourcePack.bedrockNamePrefixes` は、Velocity の Floodgate �
 
 後続の機能は RPG の `ResourcePackService.hasRequiredPack(UUID)` で接続の適用済み判定を参照できます。Java 版では構成段階から引き継いだ適用結果を、統合版では RPG が Proxy から受け取った固定 HUD 対応リビジョンを使います。統合版の参加制御は Geyser と Velocity の段階で実行され、RPG への通知はチャンネルに接続した後に届きます。Velocity からは Geyser 拡張の `hasRequiredResourcePack(UUID)` で現在の統合版接続を確認できます。
 
-### 参加条件の検証
+#### 参加条件の検証
 
 - Purpur 1.21.11 の隔離サーバーで、Java 版の承諾・ダウンロード完了・別の要求 ID への成功応答では参加を待機し、対象の読み込み成功で参加したことを確認しました。拒否、ダウンロード失敗、読み込み失敗、非対応リビジョン、配布情報なしの場合に、対応する日本語の切断理由を確認しました。同じプレイヤーが再接続すると、新しい要求を照合しました。
 - Velocity 4.3.1 上の Geyser 2.12.1 で、統合版のパック広告・スタック・交渉完了後の参加、交渉中の拒否、非対応リビジョン、強制配布無効時の切断を確認しました。交渉中の拒否と転送・読み込み失敗には、Geyser が返す共通理由に対して日本語の案内を返します。
