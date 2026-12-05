@@ -1,0 +1,179 @@
+package dev.astralrecord.dev2.feature.gathering;
+
+import dev.astralrecord.dev2.feature.gathering.GatheringPlacements.Site;
+import java.io.IOException;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minestom.server.collision.BoundingBox;
+import net.minestom.server.collision.CollisionUtils;
+import net.minestom.server.coordinate.Point;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.EventListener;
+import net.minestom.server.event.GlobalEventHandler;
+import net.minestom.server.event.player.PlayerBlockBreakEvent;
+import net.minestom.server.event.player.PlayerBlockInteractEvent;
+import net.minestom.server.event.player.PlayerDisconnectEvent;
+import net.minestom.server.event.player.PlayerPacketEvent;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
+import net.minestom.server.network.packet.client.play.ClientPunchPacket;
+import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
+import net.minestom.server.network.packet.server.play.BlockChangePacket;
+
+final class GatheringInputs implements AutoCloseable {
+    private static final System.Logger LOG = System.getLogger(GatheringInputs.class.getName());
+    private static final double REACH = 6.0;
+    private static final double RADIUS = 0.9;
+    private static final BoundingBox POINT = new BoundingBox(0, 0, 0);
+
+    private final Gatherings gatherings;
+    private final Map<UUID, Long> lastRemoval = new ConcurrentHashMap<>();
+    private final EventListener<PlayerBlockInteractEvent> place =
+            EventListener.of(PlayerBlockInteractEvent.class, this::place);
+    private final EventListener<PlayerBlockBreakEvent> breakBlock =
+            EventListener.of(PlayerBlockBreakEvent.class, this::breakBlock);
+    private final EventListener<PlayerPacketEvent> packet =
+            EventListener.of(PlayerPacketEvent.class, this::packet);
+    private final EventListener<PlayerDisconnectEvent> disconnect =
+            EventListener.of(PlayerDisconnectEvent.class, event -> lastRemoval.remove(event.getPlayer().getUuid()));
+    private GlobalEventHandler events;
+
+    GatheringInputs(Gatherings gatherings) {
+        this.gatherings = gatherings;
+    }
+
+    void register(GlobalEventHandler events) {
+        this.events = events;
+        events.addListener(place).addListener(breakBlock).addListener(packet).addListener(disconnect);
+    }
+
+    private void place(PlayerBlockInteractEvent event) {
+        Player player = event.getPlayer();
+        var item = player.getItemInHand(event.getHand());
+        String id = item.getTag(Gatherings.SPAWNER_ITEM);
+        if (id == null || event.isCancelled()) return;
+        event.setCancelled(true);
+        event.setBlockingItemUse(true);
+        if (!gatherings.canManageTools(player) || player.getGameMode() == GameMode.SPECTATOR) {
+            gatherings.tell(player, "P_5719");
+            return;
+        }
+        Instance instance = event.getInstance();
+        var normal = event.getBlockFace().toDirection();
+        var pos = event.getBlockPosition().add(normal.normalX(), normal.normalY(), normal.normalZ());
+        Site site = gatherings.site(instance, pos);
+        Block previous = loadedBlock(instance, pos);
+        if (previous != null) player.sendPacket(new BlockChangePacket(pos, previous));
+        try {
+            if (previous == null || !previous.replaceable() || previous.liquid()
+                    || !gatherings.place(id, site)) {
+                gatherings.tell(player, "P_5711", gatherings.spawnerName(id));
+                return;
+            }
+            gatherings.tell(player, "P_5709", gatherings.spawnerName(id));
+        } catch (IOException failure) {
+            saveFailed(player, failure);
+        }
+    }
+
+    private void breakBlock(PlayerBlockBreakEvent event) {
+        if (event.isCancelled()) return;
+        Player player = event.getPlayer();
+        Site site = gatherings.site(event.getInstance(), event.getBlockPosition());
+        if (site == null || !gatherings.isPlacement(site)) return;
+        event.setCancelled(true);
+        if (!gatherings.canManageTools(player)) gatherings.tell(player, "P_5719");
+        else remove(player, site);
+    }
+
+    private void packet(PlayerPacketEvent event) {
+        if (event.isCancelled()) return;
+        Player player = event.getPlayer();
+        Instance instance = player.getInstance();
+        if (instance == null || !gatherings.canManageTools(player) || player.getGameMode() == GameMode.SPECTATOR) return;
+        ClientPlayerActionPacket block = event.getPacket() instanceof ClientPlayerActionPacket action ? action : null;
+        if (block == null && !(event.getPacket() instanceof ClientPunchPacket)) return;
+        if (block != null && switch (block.status()) {
+            case STARTED_DIGGING, FINISHED_DIGGING, CANCELLED_DIGGING, CHANGED_DIGGING_DIRECTION -> false;
+            default -> true;
+        }) return;
+        Site site = target(player, instance);
+        long tick = player.getAliveTicks();
+        Long previous = lastRemoval.get(player.getUuid());
+        boolean duplicate = previous != null && tick - previous <= 1;
+        if (site == null && !duplicate) return;
+        event.setCancelled(true);
+        if (block != null) {
+            Block original = loadedBlock(instance, block.blockPosition());
+            if (original != null) player.sendPacket(new BlockChangePacket(block.blockPosition(), original));
+            player.sendPacket(new AcknowledgeBlockChangePacket(block.sequence()));
+        }
+        if (!duplicate && site != null
+                && (block == null || block.status() == ClientPlayerActionPacket.Status.STARTED_DIGGING))
+            remove(player, site);
+    }
+
+    private static Block loadedBlock(Instance instance, Point position) {
+        var dimension = instance.getCachedDimensionType();
+        if (position.blockY() < dimension.minY() || position.blockY() >= dimension.maxY()) return null;
+        var chunk = instance.getChunkAt(position);
+        if (chunk == null) return null;
+        chunk.lockReadLock();
+        try {
+            return chunk.isLoaded() ? chunk.getBlock(position) : null;
+        } finally {
+            chunk.unlockReadLock();
+        }
+    }
+
+    private Site target(Player player, Instance instance) {
+        var sites = gatherings.sites(instance);
+        if (sites.isEmpty()) return null;
+        Pos eye = player.getPosition().add(0, player.getEyeHeight(), 0);
+        var chunk = instance.getChunkAt(eye);
+        if (chunk == null || !chunk.isLoaded()) return null;
+        var direction = eye.direction();
+        var trace = CollisionUtils.handlePhysics(instance, chunk, POINT, eye, direction.mul(REACH), null, true);
+        double nearest = trace.hasCollision() ? eye.distance(trace.newPosition()) : REACH;
+        Site selected = null;
+        for (Site site : sites) {
+            var offset = site.center().add(0, 0.75, 0).sub(eye);
+            double along = direction.dot(offset);
+            double discriminant = along * along - offset.lengthSquared() + RADIUS * RADIUS;
+            if (discriminant < 0) continue;
+            double chord = Math.sqrt(discriminant);
+            double entry = Math.max(0, along - chord);
+            if (along + chord >= 0 && entry <= nearest) {
+                nearest = entry;
+                selected = site;
+            }
+        }
+        return selected;
+    }
+
+    private void remove(Player player, Site site) {
+        try {
+            if (gatherings.remove(site)) {
+                lastRemoval.put(player.getUuid(), player.getAliveTicks());
+                gatherings.tell(player, "P_5710");
+            }
+        } catch (IOException failure) {
+            saveFailed(player, failure);
+        }
+    }
+
+    private void saveFailed(Player player, IOException failure) {
+        gatherings.tell(player, "gathering_save_failed");
+        LOG.log(System.Logger.Level.WARNING, "採集スポナー配置を保存できませんでした", failure);
+    }
+
+    @Override
+    public void close() {
+        events.removeListener(place).removeListener(breakBlock).removeListener(packet).removeListener(disconnect);
+        lastRemoval.clear();
+    }
+}
