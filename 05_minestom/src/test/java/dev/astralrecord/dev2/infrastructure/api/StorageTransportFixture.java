@@ -55,6 +55,33 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private UUID selected = account;
     private volatile int characterMode;
     private volatile boolean snapshotsUnavailable;
+    private boolean failSettingsPost;
+    private UUID otherLease;
+
+    public void failNextSettingsPost() { failSettingsPost = true; }
+    private volatile boolean settingsUnavailable;
+
+    public void settingsUnavailable(boolean unavailable) { settingsUnavailable = unavailable; }
+
+    public synchronized void updateSettingOutsideSession(String key, String json) {
+        var copy = settings.deepCopy();
+        var row = copy.asList().stream().map(e -> e.getAsJsonObject())
+                .filter(e -> key.equals(text(e, "settingKey"))).findFirst().orElse(null);
+        if (row == null) {
+            row = new JsonObject();
+            row.addProperty("userId", player.toString());
+            row.addProperty("userSettingId", UUID.randomUUID().toString());
+            row.addProperty("settingKey", key);
+            row.addProperty("isDeleted", false);
+            row.addProperty("version", 0);
+            copy.add(row);
+        }
+        row.addProperty("version", row.get("version").getAsInt() + 1);
+        row.addProperty("settingValueJson", json);
+        settings = copy;
+    }
+
+    private volatile JsonArray settings = new JsonArray();
     private volatile boolean loseNextLeaseClose;
     private UUID lease;
     private volatile boolean administrator;
@@ -131,6 +158,9 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     public void switchCharacter() {
         selected = otherCharacter;
     }
+
+    public void selectOriginalCharacter() { selected = account; }
+    public void clearSelection() { selected = null; }
 
     void rendezvousAtNextTwoPosts() {
         simultaneousPosts = new CyclicBarrier(2);
@@ -274,6 +304,9 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             runtimeReply = runtime.handle(request);
         }
         if (runtimeReply != null) {
+            if (path.equals("/api/" + CharacterRuntime.ROOT + "/accounts/" + otherCharacter + "/sessions")
+                    && request.method().equals("POST") && runtimeReply.status() == 200)
+                otherLease = UUID.fromString(text(CharacterRuntimeFixtureTest.body(request), "accountSessionId"));
             if (path.equals("/api/" + CharacterRuntime.ROOT + "/accounts/" + account + "/sessions")
                     && request.method().equals("POST") && runtimeReply.status() == 200)
                 lease = UUID.fromString(text(CharacterRuntimeFixtureTest.body(request), "accountSessionId"));
@@ -305,10 +338,17 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                      "admitted":true,"permission":%d,"debugUser":false}
                     """.formatted(player, administrator ? 99 : 0)));
         }
+        if (path.equals("/api/player-setting")) {
+            assertEquals("user_id=" + player, query);
+            if (settingsUnavailable) throw new IOException("設定取得の通信断を模擬");
+            return ok(settings.deepCopy());
+        }
         if (path.equals("/api/User/" + player)) {
-            return ok(JsonParser.parseString("""
+            var user = JsonParser.parseString("""
                     {"uuid":"%s","accountId":"%s","mcid":"Fixture","permission":%d,"isDeleted":false}
-                    """.formatted(player, selected, administrator ? 99 : 0)));
+                    """.formatted(player, selected, administrator ? 99 : 0)).getAsJsonObject();
+            if (selected == null) user.remove("accountId");
+            return ok(user);
         }
         if (path.equals("/api/Account") && query.equals("user_id=" + player)) {
             JsonObject active = character(account, 0);
@@ -342,10 +382,11 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             return ok(instance);
         }
         if (path.startsWith(SNAPSHOTS + "/")) {
-            assertEquals("accountId=" + account, query);
             String id = path.substring(SNAPSHOTS.length() + 1);
             probes.add(id);
             Receipt receipt = receipts.get(id);
+            if (receipt != null && !query.equals("accountId=" + text(receipt.request(), "accountId")))
+                return new AstralApi.Reply(404, "");
             ReceiptLookup lookup = lostAck.remove(id);
             if (lookup == ReceiptLookup.INTERRUPTED) throw new IOException("確定結果の照会喪失を模擬");
             if (lookup == ReceiptLookup.MISSING || receipt == null) {
@@ -360,17 +401,24 @@ public final class StorageTransportFixture implements AstralApi.Transport {
 
     private synchronized AstralApi.Reply save(JsonObject request) throws IOException {
         var keys = new HashSet<>(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority"));
-        if (request.has("inventories") || !request.has("equipment")) keys.add("inventories");
+        if (request.has("playerSettings")) keys.add("playerSettings");
+        else if (request.has("inventories") || !request.has("equipment")) keys.add("inventories");
         if (request.has("equipment")) keys.add("equipment");
         if (request.has("deletedEquipmentInstanceIds")) keys.add("deletedEquipmentInstanceIds");
         if (questState != null) keys.addAll(Set.of("questState", "accountProgress"));
         assertEquals(keys, request.keySet());
-        assertEquals(account.toString(), text(request, "accountId"));
+        UUID destination = request.has("playerSettings") ? selected : account;
+        assertEquals(destination.toString(), text(request, "accountId"));
         assertEquals(player.toString(), text(request, "updatedBy"));
         JsonObject proof = request.getAsJsonObject("runtimeAuthority");
         assertEquals("Dev2", text(proof, "serverId"));
-        assertEquals(lease.toString(), text(proof, "accountSessionId"));
+        assertEquals((destination.equals(account) ? lease : otherLease).toString(), text(proof, "accountSessionId"));
         posts.add(request);
+        if (request.has("playerSettings") && failSettingsPost) {
+            failSettingsPost = false;
+            snapshotsUnavailable = true;
+            throw new IOException("設定の受領前に通信断");
+        }
         String snapshot = text(request, "snapshotId");
         Receipt prior = receipts.get(snapshot);
         if (prior != null) {
@@ -446,7 +494,31 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         expectedIds.addAll(writtenIds);
         JsonObject ack = new JsonObject();
         ack.addProperty("snapshotId", snapshot);
-        ack.addProperty("accountId", account.toString());
+        ack.addProperty("accountId", destination.toString());
+        if (request.has("playerSettings")) {
+            var section = request.getAsJsonObject("playerSettings");
+            assertEquals(player.toString(), text(section, "userId"));
+            var result = new JsonArray();
+            var existing = new LinkedHashMap<String, JsonObject>();
+            settings.forEach(row -> existing.put(text(row.getAsJsonObject(), "userSettingId"), row.getAsJsonObject()));
+            for (var submitted : objects(section, "settings")) {
+                var old = existing.remove(text(submitted, "userSettingId"));
+                if (old == null ? submitted.has("expectedVersion") : !old.get("version").equals(submitted.get("expectedVersion"))
+                        || !text(old, "settingKey").equalsIgnoreCase(text(submitted, "settingKey"))) return conflict();
+                var entry = submitted.deepCopy();
+                entry.addProperty("version", entry.has("expectedVersion") ? entry.get("expectedVersion").getAsInt() + 1 : 1);
+                entry.remove("expectedVersion");
+                entry.addProperty("userId", player.toString());
+                entry.addProperty("isDeleted", false);
+                result.add(entry);
+            }
+            if (!existing.isEmpty()) return conflict();
+            settings = result;
+            var saved = new JsonObject();
+            saved.add("clientRevision", section.get("clientRevision"));
+            saved.add("settings", result.deepCopy());
+            ack.add("playerSettings", saved);
+        }
         ack.add("inventories", ackRows(touchedParents, nextParents, "inventoryId", false));
         ack.add("entries", ackRows(expectedIds, nextRows, "inventoryEntryId", true));
         if (!touchedEquipment.isEmpty())

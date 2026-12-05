@@ -1,6 +1,8 @@
 package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.*;
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.NIGHT_VISION;
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_DISPLAY;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
@@ -11,17 +13,20 @@ import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -253,6 +258,154 @@ public final class StorageIntegrationTest {
         assertEquals(2, fixture.probeCount());
         assertEquals(1, fixture.commitCount());
         assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    private LobbyTransfers transfers() throws Exception {
+        Path root = temporary.getRoot().toPath();
+        Files.copy(Path.of("config/lang/login-ja.json"), root.resolve("config/lang/login-ja.json"));
+        return new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory);
+    }
+
+    @Test
+    public void retriesDepartedUserSettingsOnTheNewSelection() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        openVault();
+        click(player.getInventory(), 9);
+        assertTrue(session.inventory.dirty());
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        session.settings.edit(Map.of(NIGHT_VISION, "ON"));
+        fixture.failNextSettingsPost();
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        assertTrue(session.settings.pending());
+        var retired = session.settings.nextSnapshot(fixture.accountId());
+        fixture.switchCharacter();
+        fixture.updateSettingOutsideSession("PAPER_ONLY", "{\"future\":2}");
+        fixture.snapshotsUnavailable(false);
+        sessions.awaitPriorDeparture(player.getUuid());
+        transfers.retryDeparture(player.getUuid());
+        assertFalse(session.settings.pending());
+        assertEquals("ON", api.loadPlayerSettings(player.getUuid()).value(NIGHT_VISION));
+        assertEquals(character().accountId().toString(), fixture.lastPostedSnapshot().get("accountId").getAsString());
+        assertNotEquals(retired.id().toString(), fixture.postedSnapshotIds().getLast());
+        assertTrue(fixture.lastPostedSnapshot().toString().contains("PAPER_ONLY"));
+        assertEquals(fixture.accountId(), session.character.accountId());
+        assertEquals(1, fixture.commitCount());
+        assertTrue(session.inventory.dirty());
+        fixture.selectOriginalCharacter();
+        transfers.retryDeparture(player.getUuid());
+        assertFalse(session.inventory.dirty());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertEquals(fixture.accountId().toString(), fixture.lastPostedSnapshot().get("accountId").getAsString());
+    }
+
+    @Test
+    public void shutdownConfirmsOldInventoryByReceiptWhileAnotherCharacterIsSelected() throws Exception {
+        var transfers = transfers();
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.loseNextAcknowledgementAndLookup();
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        assertEquals(1, fixture.commitCount());
+        fixture.switchCharacter();
+        assertTrue(transfers.prepareShutdown());
+        assertEquals(1, fixture.postCount());
+        fixture.selectOriginalCharacter();
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    @Test
+    public void resolvesLostReceiptOnItsSendingAccountAfterSelectionChangesAgain() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        session.settings.edit(Map.of(NIGHT_VISION, "ON"));
+        fixture.failNextSettingsPost();
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+
+        fixture.switchCharacter();
+        fixture.snapshotsUnavailable(false);
+        fixture.loseNextAcknowledgementAndLookup();
+        assertThrows(java.io.IOException.class, () -> transfers.retryDeparture(player.getUuid()));
+        assertEquals(1, fixture.commitCount());
+        fixture.selectOriginalCharacter();
+        fixture.updateSettingOutsideSession("NIGHT_VISION", "{\"enabled\":false}");
+        int posts = fixture.postCount();
+        transfers.retryDeparture(player.getUuid());
+        assertFalse(session.settings.pending());
+        assertEquals(posts, fixture.postCount());
+        assertEquals("OFF", api.loadPlayerSettings(player.getUuid()).value(NIGHT_VISION));
+    }
+
+    @Test
+    public void reloadWithNoSelectedCharacterKeepsTheOpenDraftForTheNextSelection() throws Exception {
+        var session = sessions.get(player);
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        var menus = new PlayerMenus(api, sessions, null, null);
+        menus.settings = new PlayerSettingActions(api, sessions, null, sessions::adminCharacter);
+        var profiles = new PlayerProfiles(api, definitions, inventory, sessions, null, transfers(),
+                new TrashActions(api, sessions, inventory), p -> {}, p -> {});
+        menus.showSettings(player, false);
+        ActionMenu.click(new InventoryPreClickEvent(player.getOpenInventory(), player, new Click.Left(22)));
+        fixture.clearSelection();
+        profiles.load(player, session, false);
+        awaitSave();
+        assertNull(session.character);
+        assertNull(player.getOpenInventory());
+        assertTrue(session.settings.pending());
+        fixture.switchCharacter();
+        profiles.load(player, session, false);
+        awaitSave();
+        assertNotNull(session.character);
+        assertFalse(session.settings.pending());
+        assertEquals("ON", api.loadPlayerSettings(player.getUuid()).value(NIGHT_VISION));
+    }
+
+    @Test
+    public void editsShareOneSaveReservationDuringAnOutage() throws Exception {
+        var session = sessions.get(player);
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        var actions = new PlayerSettingActions(api, sessions, null, sessions::adminCharacter);
+        var gate = new CompletableFuture<Void>();
+        sessions.finish(session, gate::join);
+        fixture.snapshotsUnavailable(true);
+        CompletableFuture<Void> saved;
+        try {
+            saved = actions.save(player, session, Map.of(GUIDE_DISPLAY, "ON"), false);
+            for (int i = 0; i < 30; i++)
+                assertSame(saved, actions.save(player, session, Map.of(GUIDE_DISPLAY, i % 2 == 0 ? "ON" : "OFF"), false));
+        } finally {
+            gate.complete(null);
+        }
+        assertThrows(java.util.concurrent.ExecutionException.class, () -> saved.get(5, TimeUnit.SECONDS));
+        fixture.snapshotsUnavailable(false);
+        transfers().endSession(player).get(5, TimeUnit.SECONDS);
+        assertEquals(1, fixture.commitCount());
+        assertEquals("OFF", api.loadPlayerSettings(player.getUuid()).value(GUIDE_DISPLAY));
+    }
+
+    @Test
+    public void shutdownCollectsTheLastClickOnThePlayerTick() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        var menus = new PlayerMenus(api, sessions, null, null);
+        menus.settings = new PlayerSettingActions(api, sessions, null, sessions::adminCharacter);
+        menus.showSettings(player, false);
+        var page = player.getOpenInventory();
+        var shutdown = CompletableFuture.supplyAsync(transfers::prepareShutdown);
+        // tick の開始前に届いたクリックは停止時の保存対象になる。
+        assertThrows(TimeoutException.class, () -> shutdown.get(200, TimeUnit.MILLISECONDS));
+        ActionMenu.click(new InventoryPreClickEvent(page, player, new Click.Left(22)));
+        for (int i = 0; i < 100 && !shutdown.isDone(); i++) {
+            player.scheduler().processTick();
+            nextTick();
+            Thread.sleep(10);
+        }
+        assertTrue(shutdown.get(5, TimeUnit.SECONDS));
+        ActionMenu.click(new InventoryPreClickEvent(page, player, new Click.Left(23)));
+        assertNull(page.getItemStack(23).get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE));
+        assertEquals("ON", api.loadPlayerSettings(player.getUuid()).value(NIGHT_VISION));
     }
 
     private void join() throws Exception {

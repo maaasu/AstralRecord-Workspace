@@ -81,6 +81,7 @@ public final class SkillEffects {
             var stats = target.getTag(TARGET_STATS);
             return stats == null ? Map.of() : stats;
         }
+        default void healed(Player source, Player target, float amount) {}
         default void hit(Player source, LivingEntity target, float applied, boolean critical, boolean defeated) {}
     }
 

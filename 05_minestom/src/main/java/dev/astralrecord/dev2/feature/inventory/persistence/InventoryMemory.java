@@ -63,6 +63,7 @@ public final class InventoryMemory {
     public synchronized boolean dirty() { return pending != null || savedContents != current || staleVersion; }
     public synchronized boolean blocked() { return blocked || questRewardReserved || waystoneReserved || skillPending(); }
     public synchronized boolean hasPendingSave() { return pending != null; }
+    public synchronized UUID pendingSnapshotId() { return pending == null ? null : pending.id(); }
     public synchronized boolean skillPending() { return pending != null && pending.skill() != null; }
     public synchronized long recoveryRevision() { return recoveryRevision; }
 

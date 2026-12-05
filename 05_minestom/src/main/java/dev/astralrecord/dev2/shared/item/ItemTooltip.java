@@ -29,7 +29,23 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
 /** Paper の共通アイテムツールチップを、表示用のスタックへ組み立てる。 */
-final class ItemTooltip {
+public final class ItemTooltip {
+    private static final String ROLL_RANGE = "astralrecord:roll_range:";
+
+    public static ItemStack showRandomRanges(ItemStack item) {
+        List<Component> original = item.get(DataComponents.LORE, List.of());
+        if (original.stream().noneMatch(line -> line.insertion() != null && line.insertion().startsWith(ROLL_RANGE)))
+            return item;
+        var lore = new ArrayList<Component>();
+        for (var line : original) {
+            String marker = line.insertion();
+            if (marker != null && marker.startsWith(ROLL_RANGE)) {
+                lore.add(line.insertion(null));
+                lore.add(text("&7   └" + marker.substring(ROLL_RANGE.length())));
+            } else lore.add(line);
+        }
+        return item.withLore(lore);
+    }
     private static final String STYLE = "astralrecord:shared_item";
     private static final Key FONT = Key.key("astralrecord:tooltip_icons");
     private static final LegacyComponentSerializer COLORS =
@@ -122,7 +138,12 @@ final class ItemTooltip {
                 String status = value(roll, "status");
                 String type = rollType(stats, status, integer(roll, "sortOrder"));
                 Component line = stat(status, type, value(roll, "min"), value(roll, "max"));
-                if (line != null) performance.add(line);
+                if (line != null) {
+                    int order = integer(roll, "sortOrder");
+                    String range = order >= 0 && order < stats.size() && stats.get(order) instanceof JsonObject definition
+                            && status.equalsIgnoreCase(value(definition, "status")) ? randomRange(definition) : "";
+                    performance.add(range.isEmpty() ? line : line.insertion(ROLL_RANGE + range));
+                }
             }
         }
         if (!performance.isEmpty()) {
@@ -218,6 +239,32 @@ final class ItemTooltip {
     private static List<JsonObject> sockets(JsonObject instance, String key) {
         return array(instance, key).asList().stream().filter(JsonElement::isJsonObject).map(JsonElement::getAsJsonObject)
                 .sorted(Comparator.comparingInt(slot -> integer(slot, "slotIndex"))).toList();
+    }
+
+    private static String randomRange(JsonObject definition) {
+        var bounds = object(definition, "value");
+        String min = value(bounds, "min"), max = value(bounds, "max");
+        String scalar = value(definition, "value");
+        if (!scalar.isBlank()) {
+            String[] ends = scalar.split("\\s*[~～]\\s*", 2);
+            min = ends[0];
+            max = ends[ends.length - 1];
+        }
+        if (min.isBlank()) min = value(definition, "min");
+        if (max.isBlank()) max = value(definition, "max");
+        var random = object(definition, "random");
+        if (random != null) {
+            try {
+                BigDecimal base = new BigDecimal(min);
+                String range = base.add(new BigDecimal(value(random, "offsetMin"))).stripTrailingZeros().toPlainString()
+                        + "～" + base.add(new BigDecimal(value(random, "offsetMax"))).stripTrailingZeros().toPlainString();
+                String chance = value(random, "zeroChance");
+                if (chance.isBlank() || new BigDecimal(chance).signum() == 0) return range;
+                return "0 (" + new BigDecimal(chance).movePointRight(2).stripTrailingZeros().toPlainString() + "%) / " + range;
+            } catch (NumberFormatException invalid) { return ""; }
+        }
+        if (!(min.contains("~") || min.contains("～") || max.contains("~") || max.contains("～"))) return "";
+        return min.replace('~', '-').replace('～', '-') + "～" + max.replace('~', '-').replace('～', '-');
     }
 
     private static String rollType(JsonArray stats, String status, int order) {

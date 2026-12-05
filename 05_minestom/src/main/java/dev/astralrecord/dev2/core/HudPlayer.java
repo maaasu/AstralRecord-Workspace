@@ -1,6 +1,12 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.feature.skill.input.HotbarProjection;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import net.minestom.server.entity.Metadata;
@@ -26,6 +32,11 @@ final class HudPlayer extends Player {
 
     @Override
     public void sendPacket(SendablePacket packet) {
+        var rendered = render(packet);
+        if (rendered != null) super.sendPacket(rendered);
+    }
+
+    private SendablePacket render(SendablePacket packet) {
         // Minestom 26.3の初期化・属性更新・HP同期はいずれも本人へこの経路で送る。
         if (packet instanceof UpdateHealthPacket health && !BedrockInventoryBridge.isBedrock(this)) {
             packet = new UpdateHealthPacket(heartHudHealth(health.health()), health.food(), health.foodSaturation());
@@ -37,7 +48,33 @@ final class HudPlayer extends Player {
             // 同じプレイヤーの同期メタデータでも、クライアントの現在HPが更新される。
             packet = heartHudMetadata(metadata);
         }
-        super.sendPacket(packet);
+        if (getPlayerConnection().getServerState() == ConnectionState.PLAY) {
+            var original = SendablePacket.extractServerPacket(ConnectionState.PLAY, packet);
+            if (original instanceof ParticlePacket particles) {
+                var rendered = PlayerSettingPresentation.particles(this, particles);
+                if (rendered == null) return null;
+                if (rendered != original) packet = rendered;
+            } else if (original != null) {
+                var rendered = PlayerSettingPresentation.render(this, HotbarProjection.project(this, original));
+                if (rendered != original) packet = rendered;
+            }
+        }
+        return packet;
+    }
+
+    @Override
+    public void sendPackets(SendablePacket... packets) {
+        sendPackets(Arrays.asList(packets));
+    }
+
+    @Override
+    public void sendPackets(Collection<? extends SendablePacket> packets) {
+        var rendered = new ArrayList<SendablePacket>(packets.size());
+        for (var packet : packets) {
+            var next = render(packet);
+            if (next != null) rendered.add(next);
+        }
+        super.sendPackets(rendered);
     }
 
     private static EntityAttributesPacket heartHudAttributes(EntityAttributesPacket attributes) {

@@ -252,7 +252,7 @@ final class MeleeMigrationEffects {
         boolean empowered = reserve(cast) > 0;
         double maximum = player.getAttributeValue(Attribute.MAX_HEALTH);
         double ratio = cast.positive("healHpRatio", 0.12) + (empowered ? cast.positive("riposteHealHpRatio", 0.1) : 0);
-        if (!SkillConditions.healingBlocked(player)) player.setHealth((float) Math.min(maximum,
+        if (!SkillConditions.healingBlocked(player)) MagicSkillEffects.applyHealing(cast, player, Math.min(maximum,
                 player.getHealth() + maximum * ratio * cast.hpRecoveryMultiplier()));
         if (empowered) cast.recoverEnergy(player, cast.positive("energyRecovery", 15));
         boolean gained = !empowered && cast.passive(SEIJAKU) != null && cast.positive("riposteGain", 1) > 0;

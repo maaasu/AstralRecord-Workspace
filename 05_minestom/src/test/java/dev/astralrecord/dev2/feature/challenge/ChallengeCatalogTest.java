@@ -26,14 +26,14 @@ public final class ChallengeCatalogTest {
         assertEquals("hub", dungeon.entrance().world());
         assertEquals(0, dungeon.timeLimitSeconds());
         var rewards = catalog.rewardsFor(dungeon, new Random(4));
-        assertEquals(java.util.List.of(new ChallengeLoot.Reward("40a00001", 3)), rewards);
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("40a00001", 3, 100d)), rewards);
         assertThrows(UnsupportedOperationException.class, rewards::clear);
 
         var boss = catalog.find(ChallengeType.BOSS, "warden").orElseThrow();
         assertEquals("arena", boss.fieldWorld());
         assertEquals(6, boss.maximumPlayers());
         boss.raw().getAsJsonObject("drops").getAsJsonArray("items").remove(0);
-        assertEquals(java.util.List.of(new ChallengeLoot.Reward("10a00001", 2)),
+        assertEquals(java.util.List.of(new ChallengeLoot.Reward("10a00001", 2, 100d)),
                 catalog.rewardsFor(boss, new Random(4)));
         assertEquals(1, catalog.defenseMobs().size());
         catalog.defenseMobs().getFirst().remove("id");

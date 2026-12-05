@@ -1,5 +1,8 @@
 package dev.astralrecord.dev2.core;
 
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
@@ -66,7 +69,9 @@ final class CombatDisplay {
         long now = player.getAliveTicks();
         boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
         Component casting = resourceHud.casting().apply(player);
-        if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)) return;
+        boolean questHud = PlayerSettings.enabled(player, QUEST_HUD_DISPLAY);
+        if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)
+                && questHud == state.lastQuestHud) return;
 
         boolean castingActive = !casting.equals(Component.empty());
         boolean fixedQuest = pack && resourceHud.features().questTracking();
@@ -76,7 +81,7 @@ final class CombatDisplay {
         state.numbers.removeIf(Entity::isRemoved);
         if (state.target != null && now >= state.targetUntil) state.target = null;
         Component details = castingActive ? casting : targetDetails(state, now, pack);
-        if (!castingActive && !fixedQuest) details = join(details, tracking.apply(player));
+        if (questHud && !castingActive && !fixedQuest) details = join(details, tracking.apply(player));
 
         Component hud;
         if (fixedProfile) {
@@ -86,11 +91,12 @@ final class CombatDisplay {
         } else {
             hud = join(health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack), details);
         }
-        if (fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
+        if (questHud && fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
         if (fixedSkills) hud = hud.append(resourceHud.equippedSkills().apply(player));
         player.sendActionBar(hud);
         state.lastHudUsedPack = pack;
         state.lastCasting = casting;
+        state.lastQuestHud = questHud;
         state.nextHudTick = now + REFRESH_TICKS;
     }
 
@@ -141,8 +147,8 @@ final class CombatDisplay {
             state.target = hit;
             state.targetUntil = now + TARGET_TICKS;
             state.numberUntil = now + NUMBER_TICKS;
-            state.inlineNumber = BedrockInventoryBridge.isBedrock(player)
-                    || !showNumber(player, state, hit, session.guiPackReady);
+            state.inlineNumber = PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY) && (BedrockInventoryBridge.isBedrock(player)
+                    || !showNumber(player, state, hit, session.guiPackReady));
             state.nextHudTick = now;
         });
     }
@@ -196,7 +202,12 @@ final class CombatDisplay {
         display.editEntityMeta(TextDisplayMeta.class, meta -> {
             meta.setText(number(hit.damage(), hit.critical(), pack));
             meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
-            meta.setScale(new Vec(hit.critical() ? 1.3 : 1.0));
+            double scale = switch (PlayerSettings.value(player, DAMAGE_NUMBER_SIZE)) {
+                case "SMALL" -> .75;
+                case "LARGE" -> 1.35;
+                default -> 1;
+            };
+            meta.setScale(new Vec(scale * (hit.critical() ? 1.3 : 1.0)));
             meta.setBrightness(15, 15);
             meta.setBackgroundColor(0);
             meta.setShadow(true);
@@ -238,7 +249,7 @@ final class CombatDisplay {
     }
 
     /** 分数のHPを残し、丸めで微小な変化を0と表示しない。 */
-    private static String amount(double value) {
+    static String amount(double value) {
         long tenths = Math.round(value * 10d);
         if (tenths == 0 && value > 0d) return "<0.1";
         return tenths % 10 == 0 ? Long.toString(tenths / 10) : (tenths / 10) + "." + (tenths % 10);
@@ -258,6 +269,7 @@ final class CombatDisplay {
         long nextHudTick;
         boolean lastHudUsedPack;
         Component lastCasting = Component.empty();
+        boolean lastQuestHud;
         int numberSequence;
         boolean inlineNumber;
 

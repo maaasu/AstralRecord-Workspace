@@ -12,7 +12,14 @@ import java.util.random.RandomGenerator;
 import static dev.astralrecord.dev2.feature.challenge.ChallengeMasterValues.*;
 
 public final class ChallengeLoot {
-    public record Reward(String itemId, int amount) {}
+    public record Reward(String itemId, int amount, Double rate) {
+        public Reward(String itemId, int amount) { this(itemId, amount, null); }
+
+        public boolean rare(String category) {
+            return rate != null && rate >= 0 && ("BOSS".equals(category) && rate <= 5
+                    || "ENEMY".equals(category) && rate <= .1);
+        }
+    }
 
     record Table(Range rolls, List<Pool> pools) {}
     record Pool(Range pick, List<Entry> entries) {}
@@ -113,6 +120,6 @@ public final class ChallengeLoot {
 
     private static void add(List<Reward> rewards, Entry entry, RandomGenerator random) {
         int amount = entry.quantity().roll(random);
-        if (amount > 0) rewards.add(new Reward(entry.itemId(), amount));
+        if (amount > 0) rewards.add(new Reward(entry.itemId(), amount, entry.rate()));
     }
 }

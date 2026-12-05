@@ -435,6 +435,7 @@ function Publish-ResourcePacks {
     $profileHud = $null
     $questTrackingHud = $null
     $actionRingCooldownHud = $null
+    $actionRingLabel = $null
     $dodgeChargesHud = $null
     $locationHud = $null
     $fishingRodTip = $null
@@ -448,6 +449,20 @@ function Publish-ResourcePacks {
         try { $panelRevision = $reader.ReadToEnd() }
         finally { $reader.Dispose() }
         if ($panelRevision -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid action ring panel revision.' }
+        $ringLabelEntry = $archive.GetEntry('action-ring-label-version.txt')
+        if ($null -ne $ringLabelEntry) {
+            $reader = [IO.StreamReader]::new($ringLabelEntry.Open())
+            try { $actionRingLabel = $reader.ReadToEnd() }
+            finally { $reader.Dispose() }
+            if ($actionRingLabel -cne '1') { throw 'Invalid action ring label version marker.' }
+            foreach ($asset in @(
+                'assets/astralrecord/font/action_ring_label.json'
+                'assets/astralrecord/textures/font/action_ring_label.png'
+            )) {
+                $entry = $archive.GetEntry($asset)
+                if ($null -eq $entry -or $entry.Length -eq 0) { throw "Missing action ring label asset: $asset" }
+            }
+        }
         $guiEntry = $archive.GetEntry('gui-theme-version.txt')
         if ($null -eq $guiEntry -or $guiEntry.Length -ne 1) { throw 'Missing GUI theme version in Java pack.' }
         $reader = [IO.StreamReader]::new($guiEntry.Open())
@@ -1175,6 +1190,9 @@ function Publish-ResourcePacks {
     }
     if ($null -ne $actionRingCooldownHud) {
         $javaManifest.actionRingCooldownHud = $actionRingCooldownHud
+    }
+    if ($null -ne $actionRingLabel) {
+        $javaManifest.actionRingLabel = $actionRingLabel
     }
     if ($null -ne $dodgeChargesHud) {
         $javaManifest.dodgeChargesHud = $dodgeChargesHud

@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.mob;
 
+import dev.astralrecord.dev2.feature.combat.CombatLog;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
@@ -271,13 +272,26 @@ public final class CombatMob extends EntityCreature {
         CombatDefense defense = target instanceof Player player ? playerDefense.apply(player)
                 : target instanceof CombatMob mob ? mob.defense() : CombatDefense.NONE;
         var random = ThreadLocalRandom.current();
-        if (random.nextDouble(100) >= defense.hitChance(attack.accuracy())) return;
         double power = attack.power() * attackScale;
+        double armor = defense.effective(attack.kind(), 0, 0);
+        var log = CombatLog.attack(attack.kind(), java.util.List.of("NONE"), power, armor, armor, attack.accuracy(), defense.evasion());
+        if (random.nextDouble(100) >= defense.hitChance(attack.accuracy())) {
+            if (target instanceof Player viewer) log.miss(viewer, false);
+            return;
+        }
         double damage = power * defense.damageMultiplier(power, attack.kind(), 0d, 0d);
         damage *= SkillConditions.damageMultiplier(this);
-        if (random.nextDouble(100) < attack.criticalRate()) damage *= attack.criticalMultiplier();
+        boolean critical = random.nextDouble(100) < attack.criticalRate();
+        if (critical) damage *= attack.criticalMultiplier();
         if (damage > 0d && Double.isFinite(damage)) {
-            target.damage(Damage.fromEntity(this, (float) Math.min(damage, Float.MAX_VALUE)));
+            var eventDamage = Damage.fromEntity(this, (float) Math.min(damage, Float.MAX_VALUE));
+            eventDamage.setTag(CombatLog.ATTACK, log);
+            double before = target.getHealth();
+            boolean hit = target.damage(eventDamage);
+            double absorbed = eventDamage.getTag(CombatLog.ABSORBED);
+            if ((hit || absorbed > 0) && target instanceof Player viewer)
+                log.hit(viewer, false, Math.max(0, before - target.getHealth()), absorbed, critical,
+                        before, target.getHealth(), CombatLog.maximum(target));
         }
     }
 

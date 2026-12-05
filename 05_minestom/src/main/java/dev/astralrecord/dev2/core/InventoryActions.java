@@ -1,5 +1,17 @@
 package dev.astralrecord.dev2.core;
 
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.AUTO_SAVE_MESSAGE;
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.DROP_LOG_DISPLAY;
+
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.RANDOM_STATUS_RANGE_DISPLAY;
+
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
+import dev.astralrecord.dev2.shared.item.ItemTooltip;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import net.minestom.server.component.DataComponents;
+import java.math.BigDecimal;
+
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward;
@@ -24,10 +36,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.sound.Sound;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.timer.TaskSchedule;
+import net.minestom.server.sound.SoundEvent;
 
 final class InventoryActions {
     final InventoryStore store;
@@ -318,7 +332,7 @@ final class InventoryActions {
 
     /** 接続の直列キュー上で、冒険記録とキャラクター進行を一つの保存に渡す。 */
     void saveAdventureReward(Player player, Session session, UUID account, UUID operation, JsonObject adventure,
-                             long experience, List<Reward> drops, long gold) throws IOException {
+                             String category, long experience, List<Reward> drops, long gold) throws IOException {
         if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
         // 応答不明の保存があれば、同じ操作IDと内容を先に確定させる。
         flush(session);
@@ -352,7 +366,8 @@ final class InventoryActions {
             if (!canWriteInventory(player, session, account)) throw new RewardUnavailable("read_only");
             session.inventory.saveAdventureReward(store, definitions(session), working, session.leaseId, operation,
                     adventure, progress == null ? null : progress.snapshot(), confirmed ->
-                            showQuestReward(player, session, confirmed, progress, () -> {}));
+                            showQuestReward(player, session, confirmed, progress, () ->
+                                    announceDrops(player, definitions(session), category, drops)));
             session.uncertainInventory = false;
         } catch (IOException failure) {
             if (session.inventory.questRewardPending()) session.uncertainInventory = true;
@@ -360,6 +375,39 @@ final class InventoryActions {
         } finally {
             session.inventory.releaseQuestReward();
             if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+        }
+    }
+
+    void announceDrops(Player recipient, MasterData.Snapshot masters, String category, List<Reward> drops) {
+        for (var drop : drops) {
+            boolean rare = drop.rare(category);
+            if (rare) {
+                recipient.playSound(Sound.sound(SoundEvent.BLOCK_RESPAWN_ANCHOR_CHARGE, Sound.Source.PLAYER, 1.4f, .55f));
+                recipient.playSound(Sound.sound(SoundEvent.UI_TOAST_CHALLENGE_COMPLETE, Sound.Source.PLAYER, 1.2f, .75f));
+                recipient.scheduler().scheduleTask(() -> recipient.playSound(Sound.sound(SoundEvent.BLOCK_AMETHYST_BLOCK_RESONATE, Sound.Source.PLAYER, 1f, 1.35f)), TaskSchedule.tick(2), TaskSchedule.stop());
+            }
+            var master = masters.item(drop.itemId());
+            String label = master != null && master.has("name") ? master.get("name").getAsString() : drop.itemId();
+            sessions.forEach((viewer, session) -> {
+                if (viewer != recipient && !rare || !PlayerSettings.enabled(viewer, DROP_LOG_DISPLAY)) return;
+                var item = ItemAppearance.displayStack(master, drop.itemId(), label,
+                        drop.amount(), false, session.guiPackReady,
+                        BedrockInventoryBridge.isBedrock(viewer));
+                if (PlayerSettings.enabled(viewer, RANDOM_STATUS_RANGE_DISPLAY))
+                    item = ItemTooltip.showRandomRanges(item);
+                var name = item.get(DataComponents.CUSTOM_NAME, Component.text(drop.itemId()))
+                        .hoverEvent(item.asHoverEvent());
+                var quantity = Component.text(drop.amount());
+                if (!rare) message(viewer, session, "P_5732", name, quantity);
+                else {
+                    var rate = Component.text(BigDecimal.valueOf(drop.rate()).stripTrailingZeros().toPlainString());
+                    if (viewer == recipient) message(viewer, session, "P_5728", name, quantity, rate);
+                    else {
+                        message(viewer, session, "P_5733", Component.text(recipient.getUsername()), name, quantity, rate);
+                        viewer.playSound(Sound.sound(SoundEvent.BLOCK_GRAVEL_PLACE, Sound.Source.PLAYER, .8f, .75f));
+                    }
+                }
+            });
         }
     }
 
@@ -442,6 +490,11 @@ final class InventoryActions {
     }
 
     void flush(Session session) throws IOException {
+        session.flushSettings(api);
+        flushCharacter(session);
+    }
+
+    void flushCharacter(Session session) throws IOException {
         if (session.economyBusy) throw new IOException("決済の確定結果を確認中です");
         external.reconcile(session);
         flushLocal(session);
@@ -492,7 +545,7 @@ final class InventoryActions {
         if (!session.transferring) showRecoveredInventory(session);
     }
 
-    private void saveOne(Session session) throws IOException {
+    void saveOne(Session session) throws IOException {
         long recovery = session.inventory.recoveryRevision();
         boolean rewardPending = session.inventory.questRewardPending();
         boolean skillPending = session.inventory.skillPending();
@@ -542,6 +595,10 @@ final class InventoryActions {
     }
 
     void requestSave(Player player) {
+        requestSave(player, false);
+    }
+
+    private void requestSave(Player player, boolean periodic) {
         Session session = sessions.get(player);
         if (session == null) return;
         synchronized (session) {
@@ -557,7 +614,14 @@ final class InventoryActions {
             if (!session.inventory.queueSave()) return;
             if (sessions.submit(session, () -> {
                 try {
+                    boolean notify = periodic && PlayerSettings.enabled(player, AUTO_SAVE_MESSAGE);
+                    long start = System.nanoTime();
+                    if (notify) sessions.onTick(player, session, () -> message(player, session, "P_5280"));
                     saveOne(session);
+                    if (notify) {
+                        long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                        sessions.onTick(player, session, () -> message(player, session, "P_5281", Component.text(elapsed)));
+                    }
                 } catch (IOException unavailable) {
                     if (session.inventory.noteSaveFailure()) {
                         String key = session.inventory.blocked() && !session.inventory.skillPending()
@@ -573,9 +637,35 @@ final class InventoryActions {
         }
     }
 
+    private void maintainSettings(Player player, Session session) {
+        if (session.character == null || session.transferring || session.joining || session.reloading) return;
+        if (session.settings != null) {
+            if (session.settings.pending()) sessions.scheduleSettingsSave(session, api, () -> {});
+            return;
+        }
+        if (!session.settingsMaintenance.compareAndSet(false, true)) return;
+        boolean queued = sessions.submit(session, () -> {
+            try {
+                if (session.character == null) return;
+                if (session.settings == null) {
+                    session.settings = api.loadPlayerSettings(player.getUuid());
+                    sessions.onTick(player, session, () -> PlayerSettingActions.applyLoaded(player, session.settings));
+                }
+            } catch (IOException unavailable) {
+                // 次の周期または退出時に同じ保存要求を照合する。
+            } finally {
+                session.settingsMaintenance.set(false);
+            }
+        });
+        if (!queued) session.settingsMaintenance.set(false);
+    }
+
     void scheduleSaves() {
         MinecraftServer.getSchedulerManager().buildTask(
-                        () -> sessions.forEach((player, session) -> requestSave(player)))
+                        () -> sessions.forEach((player, session) -> {
+                            maintainSettings(player, session);
+                            requestSave(player, true);
+                        }))
                 .delay(TaskSchedule.seconds(5))
                 .repeat(TaskSchedule.seconds(5))
                 .schedule();

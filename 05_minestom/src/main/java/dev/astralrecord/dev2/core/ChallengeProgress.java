@@ -146,7 +146,7 @@ final class ChallengeProgress {
             }
             try {
                 inventory.saveAdventureReward(player, connection.session(), event.account(), event.operation(),
-                        adventure(event), event.experience(), event.drops(), event.gold());
+                        adventure(event), event.category(), event.experience(), event.drops(), event.gold());
             } catch (RewardUnavailable unavailable) {
                 if (!"reward_no_space".equals(unavailable.getMessage())) throw unavailable;
                 if (drain.notified.add(event.operation())) inventory.notifyAdventureSpace(player, connection.session(), event.account());

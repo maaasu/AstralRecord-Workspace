@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
@@ -53,8 +54,6 @@ final class ChallengeRewards {
         }
     }
 
-    private record Reward(String itemId, int amount) {}
-
     ChallengeRewards(PlayerSessions sessions, InventoryActions inventory, AstralApi api) {
         this.sessions = sessions;
         this.inventory = inventory;
@@ -71,7 +70,7 @@ final class ChallengeRewards {
             if (character == null || !character.gameplay() || session.joining || session.transferring) continue;
             var pending = new LinkedHashMap<Integer, Reward>();
             for (var reward : catalog.rewardsFor(run.definition(), 0, dropRatePercent, ThreadLocalRandom.current())) {
-                pending.put(pending.size(), new Reward(reward.itemId(), reward.amount()));
+                pending.put(pending.size(), reward);
             }
             claims.put(player, new Rewards(session, character.accountId(), pending));
         }
@@ -144,7 +143,7 @@ final class ChallengeRewards {
         }
     }
 
-    private record Claim(InventoryStore.View view, Map<Integer, Reward> remaining, long received) {}
+    private record Claim(InventoryStore.View view, Map<Integer, Reward> remaining, List<Reward> received) {}
 
     private void receive(Run run, Player player, Rewards rewards, Integer selected, ActionMenu source, int page) {
         Map<Integer, Reward> before;
@@ -174,16 +173,16 @@ final class ChallengeRewards {
                        boolean allOrNothing) throws IOException {
         var updated = baseline;
         var remaining = new LinkedHashMap<>(before);
-        long received = 0;
+        var received = new ArrayList<Reward>();
         for (var choice : before.entrySet()) {
             if (selected != null && !selected.equals(choice.getKey())) continue;
             var reward = choice.getValue();
             var result = InventoryRewardGrant.add(updated, reward.itemId(), reward.amount());
-            if (allOrNothing && result.amount() < reward.amount()) return new Claim(baseline, before, 0);
+            if (allOrNothing && result.amount() < reward.amount()) return new Claim(baseline, before, List.of());
             updated = result.view();
-            received += result.amount();
+            if (result.amount() > 0) received.add(new Reward(reward.itemId(), result.amount(), reward.rate()));
             if (result.amount() == reward.amount()) remaining.remove(choice.getKey());
-            else remaining.put(choice.getKey(), new Reward(reward.itemId(), reward.amount() - result.amount()));
+            else remaining.put(choice.getKey(), new Reward(reward.itemId(), reward.amount() - result.amount(), reward.rate()));
         }
         return new Claim(updated, remaining, received);
     }
@@ -197,8 +196,12 @@ final class ChallengeRewards {
                 rewards.pending.putAll(claim.remaining());
             }
             if (!sameAccount(player, rewards)) return;
-            if (claim.received() > 0) send(player, rewards.session, "challenge_rewards_received",
-                    Component.text(claim.received()));
+            if (!claim.received().isEmpty()) {
+                send(player, rewards.session, "challenge_rewards_received",
+                        Component.text(claim.received().stream().mapToLong(Reward::amount).sum()));
+                if (run.definition().type() == ChallengeType.BOSS)
+                    inventory.announceDrops(player, inventory.definitions(rewards.session), "BOSS", claim.received());
+            }
             boolean unclaimed = selected == null ? !claim.remaining().isEmpty() : claim.remaining().containsKey(selected);
             if (unclaimed) send(player, rewards.session, "challenge_rewards_full");
             if (source != null && menuOpen(player, rewards.menu)) show(run, player, rewards, page);

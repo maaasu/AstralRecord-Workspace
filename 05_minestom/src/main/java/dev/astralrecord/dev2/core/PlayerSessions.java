@@ -6,6 +6,8 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
+import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,6 +41,62 @@ final class PlayerSessions {
 
     static final class Session {
         volatile String language = "ja";
+        volatile PlayerSettings settings;
+        Runnable onSettingsRebased = () -> {};
+        final AtomicBoolean settingsMaintenance = new AtomicBoolean();
+
+        // REST は接続キューで直列化する。tick からの編集は通信中も追記できる。
+        void flushSettings(AstralApi api) throws IOException {
+            var model = settings;
+            if (model == null) return;
+            var owner = character;
+            if (!model.pending()) return;
+            var user = model.user();
+            UUID destination = owner == null ? api.selectedSettingsAccount(user) : owner.accountId();
+            int conflicts = 0;
+            PlayerSettings.Snapshot pending;
+            while ((pending = model.nextSnapshot(destination)) != null) {
+                var account = pending.account();
+                var receipt = api.findInventorySnapshot(account, pending.id());
+                if (receipt == null) {
+                    destination = api.selectedSettingsAccount(user);
+                    if (!destination.equals(account)) {
+                        if (++conflicts > 2) throw new IOException("設定の保存中にキャラクター選択が変わりました");
+                        model.rebase(api.loadPlayerSettings(user));
+                        onSettingsRebased.run();
+                        continue;
+                    }
+                    UUID temporaryLease = null;
+                    UUID lease = leaseId;
+                    try {
+                        if (!api.hasCharacterRuntime(user, account, lease)) {
+                            if (owner != null && account.equals(owner.accountId())) {
+                                closeLease(api);
+                                lease = api.openSettingsRuntime(user, account);
+                                leaseId = lease;
+                                leaseAccount = account;
+                            } else {
+                                // 所持品・操作状態のリースは退出元のキャラクターに残す。
+                                temporaryLease = api.openSettingsRuntime(user, account);
+                                lease = temporaryLease;
+                            }
+                        }
+                        receipt = api.savePlayerSettings(user, account, lease, pending.id(), pending.section());
+                    } catch (AstralApi.SnapshotConflict conflict) {
+                        if (++conflicts > 2) throw conflict;
+                        if (!conflict.selectionChanged() && !conflict.authorityLost()
+                                && api.hasCharacterRuntime(user, account, lease)) {
+                            model.rebase(api.loadPlayerSettings(user));
+                            onSettingsRebased.run();
+                        }
+                        continue;
+                    } finally {
+                        if (temporaryLease != null) api.closeCharacterRuntime(account, temporaryLease);
+                    }
+                }
+                model.acknowledge(pending, receipt);
+            }
+        }
         volatile ItemPetGrants.Operation pendingPetGrant;
         volatile CharacterState character;
         volatile QuestActions.Tracking questTracking;
@@ -68,6 +126,7 @@ final class PlayerSessions {
         volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
         private int queued;
+        private CompletableFuture<Void> settingsSave;
 
         boolean inventoryOperationPending() {
             return economyBusy || externalInventory != null || pendingPetGrant != null;
@@ -106,7 +165,7 @@ final class PlayerSessions {
         boolean updateLease(AstralApi api, CharacterState next) {
             if (leaseId != null
                     && (next == null
-                            || !next.gameplay()
+                            || (!next.gameplay() && next.mode() != 2)
                             || !next.accountId().equals(leaseAccount))) {
                 closeLease(api);
             }
@@ -187,6 +246,29 @@ final class PlayerSessions {
 
     CompletableFuture<Void> finish(Session session, Runnable task) {
         return session.finish(requests, task);
+    }
+
+    CompletableFuture<Void> scheduleSettingsSave(Session session, AstralApi api, Runnable failed) {
+        synchronized (session) {
+            if (session.settingsSave != null) return session.settingsSave;
+            session.settingsSave = finish(session, () -> {
+                try {
+                    while (true) {
+                        session.flushSettings(api);
+                        synchronized (session) {
+                            if (session.settings.pending()) continue;
+                            session.settingsSave = null;
+                            return;
+                        }
+                    }
+                } catch (IOException | RuntimeException error) {
+                    synchronized (session) { session.settingsSave = null; }
+                    failed.run();
+                    throw new java.util.concurrent.CompletionException(error);
+                }
+            });
+            return session.settingsSave;
+        }
     }
 
     void forEach(BiConsumer<Player, Session> visit) {

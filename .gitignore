@@ -91,6 +91,7 @@ token.txt
 *.SourceManifest.xml
 
 # Logs and temporary files
+/99_work/action-ring-label-preview/
 *.log
 *.tmp
 *.bak

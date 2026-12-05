@@ -86,6 +86,11 @@ public final class BedrockInventoryBridge {
         };
     }
 
+    public static void refresh(Player player, ActionMenu target) {
+        if (player.getOpenInventory() instanceof ActionMenu display && display.getTag(PAGE) == target)
+            displayPage(display, target);
+    }
+
     private static void displayPage(ActionMenu display, ActionMenu target) {
         var items = Arrays.copyOf(target.getItemStacks(), SIZE);
         Arrays.fill(items, target.getSize(), SIZE, ItemStack.AIR);
