@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
@@ -51,8 +52,17 @@ final class OrbActions {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final InventoryActions inventory;
+    private final BiConsumer<Player, UUID> revivePet;
+    private final BiConsumer<Player, String> guideUse;
 
     OrbActions(AstralApi api, PlayerSessions sessions, InventoryActions inventory) {
+        this(api, sessions, inventory, (player, entry) -> {}, (player, orb) -> {});
+    }
+
+    OrbActions(AstralApi api, PlayerSessions sessions, InventoryActions inventory,
+               BiConsumer<Player, UUID> revivePet, BiConsumer<Player, String> guideUse) {
+        this.revivePet = revivePet;
+        this.guideUse = guideUse;
         this.api = api;
         this.sessions = sessions;
         this.inventory = inventory;
@@ -111,6 +121,12 @@ final class OrbActions {
         }
         if (orb.type() == OrbRules.Type.ENHANCE_BOOST) {
             send(player, session, "P_5997");
+            return;
+        }
+        if (orb.type() == OrbRules.Type.PET_REVIVE) {
+            view.entries().stream().filter(row -> itemId.equals(row.itemId()) && "BAG".equals(row.container()))
+                    .findFirst().ifPresentOrElse(row -> revivePet.accept(player, row.id()),
+                            () -> send(player, session, "pet_revive_bag"));
             return;
         }
         if (!orb.type().equipment()) {
@@ -384,11 +400,26 @@ final class OrbActions {
             return;
         }
         notifyUse(player, session, selection, updated, operations);
+        if (operations.stream().anyMatch(OrbActions::advancesWeaponGuide))
+            guideUse.accept(player, selection.orb().id());
         long remaining = OrbPayments.owned(updated, selection.orb().id());
         var refreshed = new Selection(updated, selection.masters(), selection.orb(), selection.page(),
                 (int) Math.clamp(selection.amount(), 1, Math.max(1L, remaining)), selection.boost());
         if (remaining > 0 && !targets(player, refreshed).isEmpty()) showTargets(player, session, refreshed);
         else showOwned(player, session, updated, selection.masters(), false, 0);
+    }
+
+    private static boolean advancesWeaponGuide(Applied operation) {
+        var plan = operation.plan();
+        var weapon = plan.target().master().getAsJsonObject("equipment");
+        return switch (plan.orb().id()) {
+            case "40a00003" -> "20a00001".equals(plan.target().master().get("id").getAsString())
+                    && operation.result().enhancementSucceeded()
+                    && OrbRules.number(operation.result().equipment(), "enhanceLevel") == 1;
+            case "40a00011" -> plan.value() > 0 && weapon != null
+                    && "WEAPON".equalsIgnoreCase(weapon.get("slot").getAsString());
+            default -> false;
+        };
     }
 
     private static View use(View view, Selection selection, Target shown, RuneChoice rune, List<Applied> operations)

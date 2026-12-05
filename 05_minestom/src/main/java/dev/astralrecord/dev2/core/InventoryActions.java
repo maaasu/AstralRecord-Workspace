@@ -24,6 +24,7 @@ import net.minestom.server.timer.TaskSchedule;
 final class InventoryActions {
     final InventoryStore store;
     final InventoryMenus menus;
+    final ExternalInventoryActions external;
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final MasterData masters;
@@ -39,6 +40,7 @@ final class InventoryActions {
         this.sessions = sessions;
         this.masters = masters;
         this.store = new InventoryStore(api);
+        this.external = new ExternalInventoryActions(api, sessions, this);
         this.menus =
                 new InventoryMenus(
                         root,
@@ -48,7 +50,7 @@ final class InventoryActions {
                             var session = sessions.get(p);
                             return session != null && session.guiPackReady;
                         },
-                        navigation::navigateMenu);
+                        navigation::navigateMenu, navigation::mainOpened, navigation::equippedPet);
     }
 
     @FunctionalInterface
@@ -164,7 +166,7 @@ final class InventoryActions {
             var character = session.character;
             if (character == null || !character.gameplay() || session.joining || session.transferring
                     || session.reloading || !sessions.isCurrent(player, session)
-                    || !player.isOnline() || session.inventory.blocked()
+                    || !player.isOnline() || session.inventory.blocked() || session.externalInventory != null
                     || !api.hasCharacterRuntime(player.getUuid(), character.accountId(), session.leaseId))
                 throw new IOException("所持品を変更できません");
             var current = session.inventory.view();
@@ -212,7 +214,7 @@ final class InventoryActions {
     }
 
     void saveQuestReward(Player player, UUID operation, JsonObject questState, QuestCatalog.Quest quest,
-                         Runnable refreshTracking) throws IOException {
+                         long experience, Runnable refreshTracking) throws IOException {
         Session session = sessions.get(player);
         var account = UUID.fromString(questState.get("accountId").getAsString());
         if (session == null) throw new RewardUnavailable("read_only");
@@ -228,10 +230,10 @@ final class InventoryActions {
             var baseline = session.inventory.questRewardBaseline();
             QuestRewardProgress progress = null;
             JsonObject clazz = null;
-            if (quest.exp() > 0) {
+            if (experience > 0) {
                 var savedAccount = api.inventoryAccount(player.getUuid(), account);
                 clazz = definitions(session).characterClass(savedAccount.get("classId").getAsString());
-                progress = QuestRewardProgress.plan(account, savedAccount, clazz, quest.exp());
+                progress = QuestRewardProgress.plan(account, savedAccount, clazz, experience);
             }
             var reward = InventoryQuestRewards.plan(baseline, quest, progress, operation);
             if (progress != null) reward = reward.withProgress(progress, clazz);
@@ -260,7 +262,7 @@ final class InventoryActions {
         var character = session.character;
         return sessions.isCurrent(player, session) && player.isOnline() && !session.joining
                 && !session.transferring && !session.reloading && character != null && character.gameplay()
-                && account.equals(character.accountId())
+                && account.equals(character.accountId()) && session.externalInventory == null
                 && api.hasCharacterRuntime(player.getUuid(), account, session.leaseId);
     }
 
@@ -286,6 +288,11 @@ final class InventoryActions {
     }
 
     void flush(Session session) throws IOException {
+        external.reconcile(session);
+        flushLocal(session);
+    }
+
+    void flushLocal(Session session) throws IOException {
         while (session.inventory.dirty()) saveOne(session);
     }
 
@@ -310,7 +317,7 @@ final class InventoryActions {
         }
     }
 
-    private void showRecoveredInventory(Session session) {
+    void showRecoveredInventory(Session session) {
         var recovered = session.inventory.view();
         sessions.forEach((player, connected) -> {
             if (connected != session) return;
@@ -336,7 +343,12 @@ final class InventoryActions {
         Session session = sessions.get(player);
         if (session == null) return;
         synchronized (session) {
-            if (session.joining || session.transferring || !session.inventory.queueSave()) return;
+            if (session.joining || session.transferring) return;
+            if (session.externalInventory != null) {
+                external.retry(session);
+                return;
+            }
+            if (!session.inventory.queueSave()) return;
             if (sessions.submit(session, () -> {
                 try {
                     saveOne(session);

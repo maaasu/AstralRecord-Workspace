@@ -19,7 +19,7 @@ import net.minestom.server.entity.Player;
 
 /** プレイヤーコマンドの登録。状態の読み書きは各機能に委譲する。 */
 final class GameCommands {
-    private static final String MENU_USAGE = "/menu [status|mail|equipment|quest|setting|trash]";
+    private static final String MENU_USAGE = "/menu [status|mail|equipment|quest|setting|trash|guide|party]";
 
     private GameCommands() {}
 
@@ -34,7 +34,7 @@ final class GameCommands {
                         navigation.sendUsage(player, MENU_USAGE);
                     }
                 });
-        for (String section : List.of("status", "mail", "equipment", "quest", "setting", "trash")) {
+        for (String section : List.of("status", "mail", "equipment", "quest", "setting", "trash", "guide", "party")) {
             menu.addSyntax(
                     (sender, ctx) -> {
                         if (!(sender instanceof Player player)) return;

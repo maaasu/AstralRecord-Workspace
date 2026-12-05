@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
@@ -14,6 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
@@ -32,6 +34,8 @@ final class QuestActions {
     private final QuestService service;
     private final MessageCatalog messages;
     private InventoryActions inventories;
+    private ChannelBoosts boosts;
+    private BiConsumer<Player, JsonObject> guideProgress;
 
     QuestActions(Path root, AstralApi api, MasterData masters, PlayerSessions sessions)
             throws IOException {
@@ -45,14 +49,18 @@ final class QuestActions {
                         saveReward(player, operation, questState, quest));
     }
 
-    void bindInventory(InventoryActions inventory) {
+    void bindInventory(InventoryActions inventory, ChannelBoosts boosts,
+                       BiConsumer<Player, JsonObject> guideProgress) {
         this.inventories = inventory;
+        this.boosts = boosts;
+        this.guideProgress = guideProgress;
     }
 
     private void saveReward(Player player, UUID operation, JsonObject state, QuestCatalog.Quest quest)
             throws IOException {
         if (inventories == null) throw new QuestService.RewardUnavailable("reward_pending");
-        inventories.saveQuestReward(player, operation, state, quest, () -> refreshTracking(player));
+        long experience = Math.round(quest.exp() * boosts.rates().exp());
+        inventories.saveQuestReward(player, operation, state, quest, experience, () -> refreshTracking(player));
     }
 
     Component tracking(Player player) {
@@ -137,7 +145,20 @@ final class QuestActions {
         Session session = sessions.get(player);
         UUID account = UUID.fromString(page.state().get("accountId").getAsString());
         if (session == null || !sameCharacter(player, session, account)) return;
+        var previous = session.questTracking;
         session.questTracking = new Tracking(account, page, display(page, session.language));
+        var state = page.state();
+        if (guideProgress != null && (previous == null || !account.equals(previous.account())
+                || !questIds(state).equals(questIds(previous.page().state()))
+                || !state.get("completions").equals(previous.page().state().get("completions"))))
+            guideProgress.accept(player, state);
+    }
+
+    private static java.util.Set<String> questIds(JsonObject state) {
+        var ids = new java.util.HashSet<String>();
+        for (var quest : state.getAsJsonArray("activeQuests"))
+            ids.add(quest.getAsJsonObject().get("questId").getAsString());
+        return ids;
     }
 
     private Component display(QuestService.Page page, String language) {

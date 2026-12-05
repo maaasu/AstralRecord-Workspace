@@ -66,7 +66,8 @@ public final class PlayerProfilesTransitionTest {
         var inventory = new InventoryActions(root, api, masters, sessions, new PlayerMenus(api, sessions, null, null));
         var login = new LoginPresentation(root);
         transfers = new LobbyTransfers(api, sessions, login, inventory);
-        profiles = new PlayerProfiles(api, masters, inventory, sessions, login, transfers, null, ignored -> {});
+        profiles = new PlayerProfiles(api, masters, inventory, sessions, login, transfers, null,
+                ignored -> {}, ignored -> {});
         instance = MinecraftServer.getInstanceManager().createInstanceContainer();
         instance.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
         instance.enableAutoChunkLoad(false);

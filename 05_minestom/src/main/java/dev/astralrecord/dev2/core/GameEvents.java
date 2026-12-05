@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
@@ -27,7 +28,9 @@ import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
+import net.minestom.server.event.player.PlayerAnvilInputEvent;
 import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
+import net.minestom.server.event.player.PlayerChatEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
@@ -37,6 +40,7 @@ import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
+import net.minestom.server.event.player.PlayerUseItemOnBlockEvent;
 import net.minestom.server.event.server.ServerListPingEvent;
 import net.minestom.server.inventory.PlayerInventory;
 import net.minestom.server.inventory.click.Click;
@@ -67,6 +71,7 @@ final class GameEvents {
         events.addListener(
                 InventoryPreClickEvent.class,
                 event -> {
+                    if (event.isCancelled()) return;
                     if (clickTrash.test(event) || storage.menus.click(event) || clickOrb.test(event)) return;
                     ActionMenu.click(event);
                     Player player = event.getPlayer();
@@ -86,6 +91,51 @@ final class GameEvents {
                     Session session = sessions.get(player);
                     return session != null && session.character != null;
                 });
+    }
+
+    static void channelBoosts(ChannelBoostActions channel, InventoryMenus inventories) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerUseItemEvent.class, event -> {
+            if (!event.isCancelled() && channel.useHeld(event.getPlayer(), event.getHand()))
+                event.setCancelled(true);
+        });
+        events.addListener(PlayerUseItemOnBlockEvent.class, event ->
+                channel.useHeld(event.getPlayer(), event.getHand()));
+        events.addListener(InventoryPreClickEvent.class, event -> {
+            Player player = event.getPlayer();
+            if (!event.isCancelled() && player.getOpenInventory() == null
+                    && event.getInventory() instanceof PlayerInventory && event.getClick() instanceof Click.Right
+                    && channel.use(player, inventories.storageSource(player, event.getSlot())))
+                event.setCancelled(true);
+        });
+    }
+
+    static void parties(PartyFeature party) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerChatEvent.class, party::chat);
+        events.addListener(PlayerAnvilInputEvent.class, party::anvilInput);
+        events.addListener(PlayerDisconnectEvent.class, event -> party.disconnect(event.getPlayer()));
+    }
+
+    static void guides(GuideActions guide) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerTickEvent.class, event -> {
+            Player player = event.getPlayer();
+            if (player.getAliveTicks() % 5 == 0) guide.observeEquipment(player);
+        });
+        events.addListener(PlayerDisconnectEvent.class, event -> guide.finish(event.getPlayer()));
+        events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) guide.clearHighlight(player);
+        });
+    }
+
+    static void pets(PetActions pets, Worlds worlds) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerEntityInteractEvent.class, event -> {
+            if (event.getHand() == PlayerHand.MAIN)
+                pets.visit(worlds, event.getPlayer(), event.getTarget());
+        });
+        events.addListener(PlayerDisconnectEvent.class, event -> pets.feature.remove(event.getPlayer()));
     }
 
     static void storage(StorageActions storage, Function<Entity, JsonObject> npcLookup) {

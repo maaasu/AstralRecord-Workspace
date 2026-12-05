@@ -1,14 +1,19 @@
 package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.party.PartyFeature;
+import dev.astralrecord.dev2.feature.pet.PetFeature;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
@@ -21,6 +26,10 @@ final class PlayerMenus {
     private final MailActions mail;
     private Consumer<Player> trashMenu;
     private BiConsumer<Player, String> orbMenu;
+    private InventoryMenus inventories;
+    private PartyFeature party;
+    private GuideActions guide;
+    private PetFeature pets;
 
     PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
@@ -32,6 +41,21 @@ final class PlayerMenus {
     void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs) {
         trashMenu = trash;
         orbMenu = orbs;
+    }
+
+    void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
+        this.inventories = inventories;
+        this.party = party;
+        this.guide = guide;
+        this.pets = pets;
+    }
+
+    ItemStack equippedPet(Player player) {
+        return pets == null ? null : pets.equippedItem(player);
+    }
+
+    void mainOpened(Player player) {
+        if (guide != null) guide.record(player, "MAIN_MENU_OPENED", null);
     }
 
     void navigateMenu(Player player, String target) {
@@ -48,6 +72,18 @@ final class PlayerMenus {
                 character.describe(api.messages(), session.language)
                         .forEach(line -> player.sendMessage(Component.text(line)));
             }
+            case "main" -> inventories.openMain(player);
+            case "equipment" -> inventories.openEquipment(player);
+            case "guide" -> guide.open(player);
+            case "party" -> party.openBoard(player, () -> inventories.openMain(player));
+            case "pet" -> pets.openPet(player);
+            case "pet_unequip" -> pets.unequipFromSlot(player);
+            case "skill_bind" -> {
+                var manager = MinecraftServer.getCommandManager();
+                if (manager.getCommand("skill") != null) {
+                    manager.execute(player, "skill");
+                } else api.messages().sendSystem(player, session.language, "guide_action_unavailable");
+            }
             case "settings" -> showLanguageMenu(player);
             case "quest" -> questMenus.openList(player);
             case "mail" -> mail.open(player);
@@ -56,6 +92,8 @@ final class PlayerMenus {
             default -> {
                 if (target.startsWith("orb:")) {
                     orbMenu.accept(player, target.substring("orb:".length()));
+                } else if (target.startsWith("pet_equip:")) {
+                    pets.equipFromBag(player, UUID.fromString(target.substring("pet_equip:".length())));
                 } else throw new IllegalArgumentException("不明なメニュー遷移: " + target);
             }
         }

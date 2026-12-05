@@ -112,6 +112,19 @@ public final class Worlds {
         return placements.size();
     }
 
+    /** ガイドの指定と一致する表示用NPCを、現在のワールドから優先して探す。 */
+    public Entity locateNpc(Player player, String id) {
+        return interactions.entrySet().stream()
+                .filter(entry -> !entry.getKey().getEntityType().equals(EntityType.INTERACTION))
+                .filter(entry -> entry.getKey().isActive())
+                .filter(entry -> id.equals(entry.getValue().get("template").getAsString())
+                        || id.equals(entry.getValue().get("id").getAsString()))
+                .map(Map.Entry::getKey)
+                .min(java.util.Comparator.comparingDouble(npc -> npc.getInstance() == player.getInstance()
+                        ? npc.getDistanceSquared(player) : Double.POSITIVE_INFINITY))
+                .orElse(null);
+    }
+
     public JsonObject npc(Entity entity) {
         return interactions.get(entity);
     }
