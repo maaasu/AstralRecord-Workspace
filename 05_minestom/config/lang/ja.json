@@ -8,6 +8,7 @@
   "unavailable": "登録情報を取得できませんでした。しばらくしてから /astral で再表示できます。",
   "help": "設定は /setting、クエスト一覧は /quest で開けます。",
   "language_title": "表示言語",
+  "language_back": "戻る",
   "option_ja": "日本語",
   "option_en": "English（未訳の項目は日本語表示）",
   "option_current": "現在選択中",

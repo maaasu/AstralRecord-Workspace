@@ -59,12 +59,16 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private enum ReceiptLookup { FOUND, MISSING, INTERRUPTED }
 
     public AstralApi connect(Path root) throws IOException {
+        return connect(root, "{}");
+    }
+
+    public AstralApi connect(Path root, String japaneseMessages) throws IOException {
         Path config = root.resolve("config");
         Files.createDirectories(config.resolve("lang"));
         Files.writeString(config.resolve("api.json"), """
                 {"api_base":"http://127.0.0.1/api","placement_base":"http://127.0.0.1/api","api_key":"fixture"}
                 """);
-        Files.writeString(config.resolve("lang/ja.json"), "{}");
+        Files.writeString(config.resolve("lang/ja.json"), japaneseMessages);
         Files.writeString(config.resolve("resource-pack.json"), """
                 {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000"}
                 """);

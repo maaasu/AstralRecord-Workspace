@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
@@ -44,7 +45,8 @@ final class PlayerMenus {
 
     void showLanguageMenu(Player player) {
         Session session = sessions.get(player);
-        if (session == null) return;
+        if (session == null || session.transferring) return;
+        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
         ActionMenu menu =
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
@@ -71,7 +73,15 @@ final class PlayerMenus {
                         changeLanguage(player, option);
                     });
         }
-        player.openInventory(menu);
+        menu.button(4,
+                ItemStack.of(Material.ARROW)
+                        .withCustomName(Component.text(api.message(session.language, "language_back"))),
+                () -> {
+                    if (!sessions.isCurrent(player, session) || session.transferring) return;
+                    if (previous instanceof ActionMenu prior) BedrockInventoryBridge.open(player, prior);
+                    else player.closeInventory();
+                });
+        BedrockInventoryBridge.open(player, menu);
     }
 
     void changeLanguage(Player player, String language) {
