@@ -1,5 +1,6 @@
 param(
-    [switch]$Check
+    [switch]$Check,
+    [switch]$IncludeLegacyPaper
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,6 +10,9 @@ $project = Join-Path $toolRoot 'StatusCatalogCodegen.csproj'
 $generatorArguments = @('--repo-root', $repositoryRoot)
 if ($Check) {
     $generatorArguments += '--check'
+}
+if ($IncludeLegacyPaper) {
+    $generatorArguments += '--include-legacy-paper'
 }
 
 & dotnet run --project $project --configuration Release -- @generatorArguments

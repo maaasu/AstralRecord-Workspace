@@ -19,7 +19,7 @@ Dev2 のエントリーポイントは `dev.astralrecord.dev2.Main` です。起
 | Javaエージェント | [infrastructure/hotswap](../src/main/java/dev/astralrecord/dev2/infrastructure/hotswap/) | 稼働中クラスの差分判定・適用と、結果の記録 |
 | 共通表示 | [shared/gui](../src/main/java/dev/astralrecord/dev2/shared/gui/)・[shared/item](../src/main/java/dev/astralrecord/dev2/shared/item/)・[shared/text](../src/main/java/dev/astralrecord/dev2/shared/text/) | 表示専用スロットの保護、統合版の物理チェスト、マスター由来のアイテム外観、辞書と日本語フォールバック |
 
-追加するゲーム機能は、Paperの対応する機能を参照しながら `feature/<機能名>` に置きます。画面と状態遷移を別々に扱う例は `feature/quest/gui` と `feature/quest/service` にあります。イベントの登録と解除、接続中の本人への結果反映は `core` に接続します。APIの接続情報と保存セッションは `infrastructure/api` が管理します。[Paperからの移行項目](../PAPER_MIGRATION.md)
+追加するゲーム機能は `feature/<機能名>` に置きます。画面と状態遷移を別々に扱う例は `feature/quest/gui` と `feature/quest/service` にあります。イベントの登録と解除、接続中の本人への結果反映は `core` に接続します。APIの接続情報と保存セッションは `infrastructure/api` が管理します。旧機能の操作や保存契約を引き継ぐときは [Paperからの移行項目](../PAPER_MIGRATION.md) を確認します。
 
 今後のワールド、ダンジョン、ボス、モブは、既存のゲーム仕様とデータとの互換性を保ち、Minestomのインスタンス・エンティティ・イベントに合わせて個別に設計します。
 
