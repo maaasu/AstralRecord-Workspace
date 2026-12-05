@@ -37,6 +37,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.item.ItemStack;
@@ -131,6 +132,7 @@ final class SkillActions {
             interruptMeditation(player);
         });
         events.addListener(PlayerDeathEvent.class, event -> interrupt(event.getPlayer()));
+        events.addListener(PlayerDisconnectEvent.class, event -> forget(event.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) interrupt(player);
         });
@@ -311,6 +313,7 @@ final class SkillActions {
                          Consumer<SkillCasting.Result> completion) {
         Runtime state = current(player);
         if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
+        if (state.connection.inventory.skillPending()) return deny(player, state, "request_pending");
         var loadout = state.loadout;
         if (loadout == null || !loadout.selectedPreset().unlocked()) return false;
         Build build = state.build(state.connection.character, weaponSlot, masters.snapshot());
@@ -392,7 +395,8 @@ final class SkillActions {
 
     private SkillDefinition.Resolved meditation(Runtime state, Build build) {
         var loadout = state.loadout;
-        if (loadout == null || !loadout.selectedPreset().unlocked() || !permitted(state, build, MEDITATION)) return null;
+        if (state.connection.inventory.skillPending() || loadout == null
+                || !loadout.selectedPreset().unlocked() || !permitted(state, build, MEDITATION)) return null;
         var definition = definition(build.masters(), MEDITATION);
         if (definition == null || build.character().level() < definition.requiredLevel()
                 || !definition.meetsStatuses(build.stats().values())) return null;
@@ -455,25 +459,16 @@ final class SkillActions {
 
     private void materials(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
                            Consumer<List<InventoryStore.Entry>> show) {
-        if (current(player) != state || state.loadout != expected) return;
+        if (current(player) != state || state.loadout != expected || state.connection.inventory.skillPending()) return;
         var page = new OpenPage(player);
-        if (!sessions.submit(state.connection, () -> {
-            try {
-                if (!current(player, state, state.connection.character)) return;
-                var entries = inventory.store.load(player.getUuid(), state.account, masters.snapshot()).entries();
-                sessions.onTick(player, state.connection, () -> {
-                    if (current(player) == state && state.loadout == expected && page.stillOpen(player)) show.accept(entries);
-                });
-            } catch (IOException unavailable) {
-                sessions.onTick(player, state.connection, () -> deny(player, state, "skill_loading"));
-            }
-        })) deny(player, state, "request_pending");
+        inventory.readLocal(player, view -> {
+            if (current(player) == state && state.loadout == expected && page.stillOpen(player)) show.accept(view.entries());
+        }, failure -> deny(player, state, "skill_loading"));
     }
 
     private void edit(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
                       SkillLoadout proposal, SkillMenus.Mutation mutation) {
-        if (current(player) != state || state.loadout != expected) return;
-        if (proposal == expected) return;
+        if (current(player) != state || state.loadout != expected || proposal == expected) return;
         if (!state.busy.compareAndSet(false, true)) {
             deny(player, state, "request_pending");
             return;
@@ -482,48 +477,57 @@ final class SkillActions {
         var playerId = player.getUuid();
         int slot = player.getHeldSlot();
         if (!sessions.submit(state.connection, () -> {
-            boolean touchedInventory = false;
+            boolean staged = false;
             try {
                 var character = state.connection.character;
                 var lease = state.connection.leaseId;
                 if (!current(player, state, character) || state.loadout != expected) return;
                 if (!api.hasCharacterRuntime(playerId, state.account, lease)) throw new IOException("スキル保存セッションがありません");
                 var operation = UUID.randomUUID();
-                var snapshot = masters.snapshot();
-                SkillLoadout saved;
                 if (proposal != null) {
-                    saved = retry(() -> api.saveSkillLoadout(character, lease, operation, proposal));
-                } else {
-                    if (state.connection.uncertainInventory) throw new IOException("所持品の保存状態が未確定です");
-                    var previous = inventory.store.load(playerId, state.account, snapshot);
-                    if (mutation.kind() == SkillMenus.Kind.LEARN
-                            && !permitted(state, state.build(character, slot, snapshot), mutation.skillId())) {
-                        throw new InventoryStore.InvalidMove(api.message(state.connection.language, "skill_forbidden"));
-                    }
-                    touchedInventory = mutation.kind() != SkillMenus.Kind.FORGET;
-                    if (touchedInventory) state.connection.uncertainInventory = true;
-                    saved = switch (mutation.kind()) {
-                        case LEARN -> retry(() -> api.learnSkill(character, lease, operation, expected, previous, snapshot, mutation.skillId()));
-                        case LEVEL_UP -> retry(() -> api.levelUpSkill(character, lease, operation, expected,
-                                previous, snapshot, mutation.learnedId()));
-                        case FORGET -> retry(() -> api.forgetSkill(character, lease, operation, expected, mutation.learnedId()));
-                        case ATTACH -> retry(() -> api.attachSkillSigil(character, lease, operation, expected,
-                                previous, snapshot, mutation.learnedId(), mutation.orbEntry(), mutation.sigil()));
-                        case DETACH -> retry(() -> api.detachSkillSigil(character, lease, operation, expected,
-                                previous, snapshot, mutation.learnedId(), mutation.orbEntry(), mutation.sigil()));
-                    };
-                    inventory.reloadProjection(player, state.connection, state.account, snapshot);
+                    var saved = retry(() -> api.saveSkillLoadout(character, lease, operation, proposal));
+                    applyLoadout(player, inventory, state, page, saved, false);
+                    return;
                 }
-                applyLoadout(player, inventory, state, page, saved, false);
+
+                var snapshot = inventory.definitions(state.connection);
+                if (mutation.kind() == SkillMenus.Kind.LEARN
+                        && !permitted(state, state.build(character, slot, snapshot), mutation.skillId())) {
+                    throw new InventoryStore.InvalidMove(api.message(state.connection.language, "skill_forbidden"));
+                }
+                var result = inventory.stageSkill(player, state.connection, state.account, lease, operation,
+                        view -> switch (mutation.kind()) {
+                            case LEARN -> api.prepareLearnSkill(character, operation, expected, view, snapshot, mutation.skillId());
+                            case LEVEL_UP -> api.prepareLevelUpSkill(character, expected, view, snapshot, mutation.learnedId());
+                            case FORGET -> api.prepareForgetSkill(character, expected, view, mutation.learnedId());
+                            case ATTACH -> api.prepareAttachSkillSigil(character, operation, expected, view, snapshot,
+                                    mutation.learnedId(), mutation.orbEntry(), mutation.sigil());
+                            case DETACH -> api.prepareDetachSkillSigil(character, operation, expected, view, snapshot,
+                                    mutation.learnedId(), mutation.orbEntry(), mutation.sigil());
+                        });
+                staged = true;
+                result.whenComplete((saved, rejected) -> {
+                    try {
+                        if (rejected == null) applyLoadout(player, inventory, state, page, saved, false);
+                        else reconcile(player, inventory, state, page);
+                    } finally {
+                        release(player, state);
+                    }
+                });
+                try {
+                    inventory.saveStagedSkill(state.connection);
+                } catch (IOException uncertain) {
+                    if (!result.isDone()) sessions.onTick(player, state.connection,
+                            () -> deny(player, state, "request_pending"));
+                }
             } catch (InventoryStore.InvalidMove denied) {
-                if (touchedInventory) state.connection.uncertainInventory = false;
                 sessions.onTick(player, state.connection, () -> {
                     if (current(player) == state) player.sendMessage(Component.text(denied.getMessage(), NamedTextColor.RED));
                 });
             } catch (IOException | RuntimeException failed) {
-                reconcile(player, inventory, state, page, touchedInventory);
+                if (!staged) reconcile(player, inventory, state, page);
             } finally {
-                release(player, state);
+                if (!staged) release(player, state);
             }
         })) {
             state.busy.set(false);
@@ -531,15 +535,13 @@ final class SkillActions {
         }
     }
 
-    private void reconcile(Player player, InventoryActions inventory, Runtime state, OpenPage page, boolean touchedInventory) {
+    private void reconcile(Player player, InventoryActions inventory, Runtime state, OpenPage page) {
+        if (current(player) != state) return;
         SkillLoadout saved = null;
         try {
-            if (current(player) != state) return;
-            if (touchedInventory) inventory.reloadProjection(player, state.connection, state.account, masters.snapshot());
             saved = api.loadSkillLoadout(state.connection.character);
         } catch (IOException | RuntimeException unavailable) {
-            if (touchedInventory && state.connection.uncertainInventory)
-                sessions.onTick(player, state.connection, () -> inventory.menus.invalidate(player));
+            // 再読込できない間は既存のスキル表示を使わない。
         }
         applyLoadout(player, inventory, state, page, saved, true);
     }
@@ -547,8 +549,10 @@ final class SkillActions {
     private void applyLoadout(Player player, InventoryActions inventory, Runtime state, OpenPage page,
                               SkillLoadout saved, boolean retryMessage) {
         sessions.onTick(player, state.connection, () -> {
-            if (current(player) != state) return;
+            if (players.get(player) != state || state.connection.character == null
+                    || !state.account.equals(state.connection.character.accountId())) return;
             state.loadout = saved;
+            if (current(player) != state) return;
             if (retryMessage) deny(player, state, "skill_save_failed");
             if (page.stillOpen(player)) {
                 if (saved == null) player.closeInventory();

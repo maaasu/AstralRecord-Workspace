@@ -3,15 +3,14 @@ package dev.astralrecord.dev2.core;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Slot;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
-import dev.astralrecord.dev2.feature.skill.disk.CastDiskDurability;
 import dev.astralrecord.dev2.feature.skill.disk.CastDiskMenu;
 import dev.astralrecord.dev2.feature.skill.disk.CastDiskSettings;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
-import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.util.Objects;
@@ -78,27 +77,33 @@ final class SkillDisks {
             message(player, held, "skill_disk_no_durability");
             return true;
         }
-        var session = held.session();
-        if (session.uncertainInventory || !api.hasCharacterRuntime(player.getUuid(), held.account(), session.leaseId)) {
+        if (!canUse(player, held)) {
             message(player, held, "skill_disk_unavailable");
             return true;
         }
         var operation = UUID.randomUUID();
         if (pending.putIfAbsent(player, operation) != null) return true;
-        var lease = session.leaseId;
         boolean started = false;
         try {
             started = skills.castFromDisk(player, settings.actionSlotIndex(), settings.weaponHotbarSlot(),
-                    () -> sameDisk(player, held), result -> {
-                        if (result == SkillCasting.Result.ACCEPTED) {
-                            session.uncertainInventory = true;
-                            sessions.finish(session, () -> consume(player, held, lease, operation));
-                        } else pending.remove(player, operation);
+                    () -> sameDisk(player, held) && canUse(player, held),
+                    result -> {
+                        try {
+                            if (result == SkillCasting.Result.ACCEPTED) consume(player, held);
+                        } finally {
+                            pending.remove(player, operation);
+                        }
                     });
         } finally {
             if (!started) pending.remove(player, operation);
         }
         return true;
+    }
+
+    private boolean canUse(Player player, Held held) {
+        var session = held.session();
+        return !session.inventoryOperationPending() && !session.inventory.blocked()
+                && api.hasCharacterRuntime(player.getUuid(), held.account(), session.leaseId);
     }
 
     private boolean use(Player player) {
@@ -113,7 +118,7 @@ final class SkillDisks {
     private Held held(Player player) {
         if (player.isDead()) return null;
         var session = sessions.get(player);
-        if (session == null || session.joining || session.transferring) return null;
+        if (session == null || session.joining || session.transferring || session.reloading) return null;
         var character = session.character;
         if (character == null || !character.gameplay()) return null;
         int slot = player.getHeldSlot();
@@ -149,88 +154,41 @@ final class SkillDisks {
     }
 
     private void saveSettings(Player player, Held held, SkillLoadout loadout, CastDiskSettings change) {
-        Session session = held.session();
-        if (!sameDisk(player, held) || skills.loadout(player) != loadout || session.uncertainInventory) return;
-        if (change.equals(CastDiskSettings.read(held.item().metadata()))) return;
-        var operation = UUID.randomUUID();
-        if (pending.putIfAbsent(player, operation) != null) return;
-        var origin = player.getOpenInventory();
-        var page = BedrockInventoryBridge.page(origin);
-        if (!sessions.submit(session, () -> {
-            try {
-                if (!sameDisk(player, held) || skills.loadout(player) != loadout) return;
-                var snapshot = masters.snapshot();
-                var view = inventory.store.load(player.getUuid(), held.account(), snapshot);
-                var row = findRow(held, view);
-                session.uncertainInventory = true;
-                inventory.store.saveCastDiskSettings(view, player.getUuid(), held.account(), session.leaseId,
-                        operation, row, change, loadout.activeSlotCount());
-                inventory.reloadProjection(player, session, held.account(), snapshot);
-                redraw(player, held, loadout, origin, page);
-            } catch (IOException | RuntimeException failed) {
-                reconcile(player, held);
-                sessions.onTick(player, session, () -> {
-                    message(player, held, "skill_save_failed");
-                    if (session.uncertainInventory && player.getOpenInventory() == origin
-                            && BedrockInventoryBridge.page(origin) == page) player.closeInventory();
-                });
-                redraw(player, held, loadout, origin, page);
-            } finally {
-                sessions.onTick(player, session, () -> pending.remove(player, operation));
-            }
-        })) {
-            pending.remove(player, operation);
-            message(player, held, "request_pending");
-        }
-    }
-
-    private void redraw(Player player, Held held, SkillLoadout loadout, AbstractInventory origin, AbstractInventory page) {
-        sessions.onTick(player, held.session(), () -> {
-            var updated = held(player);
-            if (held.session().uncertainInventory || updated == null || !updated.account().equals(held.account())
-                    || updated.slot() != held.slot() || !updated.item().instanceId().equals(held.item().instanceId())
-                    || skills.loadout(player) != loadout || player.getOpenInventory() != origin
-                    || BedrockInventoryBridge.page(origin) != page) return;
-            open(player, updated, loadout);
-        });
-    }
-
-    private void consume(Player player, Held held, UUID lease, UUID operation) {
+        var session = held.session();
+        if (!sameDisk(player, held) || skills.loadout(player) != loadout || !canUse(player, held)
+                || pending.containsKey(player) || change.equals(CastDiskSettings.read(held.item().metadata()))) return;
         try {
-            var snapshot = masters.snapshot();
-            var view = inventory.store.load(player.getUuid(), held.account(), snapshot);
+            var view = session.inventory.view();
             var row = findRow(held, view);
-            var plan = CastDiskDurability.prepare(held.account(), row, held.item().instance(), snapshot.item(held.item().id()));
-            CastDiskDurability.Transport save = body -> api.saveCastDiskEquipment(player.getUuid(), held.account(), lease, operation, body);
-            try {
-                plan.save(save);
-            } catch (AstralApi.SnapshotConflict conflict) {
-                throw conflict;
-            } catch (IOException uncertain) {
-                plan.save(save);
-            }
-            inventory.reloadProjection(player, held.session(), held.account(), snapshot);
+            inventory.mutateLocal(player, view,
+                    current -> InventoryStore.configureSkillDisk(current, row, change, loadout.activeSlotCount()));
         } catch (IOException | RuntimeException failed) {
-            // 発動が済んだため、未照合の耐久を使って次の発動を許可しない。
-            sessions.onTick(player, held.session(), () -> message(player, held, "skill_disk_unavailable"));
-        } finally {
-            sessions.onTick(player, held.session(), () -> pending.remove(player, operation));
+            message(player, held, "skill_save_failed");
         }
+        var updated = held(player);
+        if (updated != null && updated.session() == session && updated.account().equals(held.account())
+                && updated.slot() == held.slot() && updated.item().instanceId().equals(held.item().instanceId())
+                && skills.loadout(player) == loadout) open(player, updated, loadout);
+        else player.closeInventory();
     }
 
-    private void reconcile(Player player, Held held) {
-        if (!held.session().uncertainInventory) return;
+    private void consume(Player player, Held held) {
         try {
-            inventory.reloadProjection(player, held.session(), held.account(), masters.snapshot());
-        } catch (IOException | RuntimeException unavailable) {
-            sessions.onTick(player, held.session(), () -> inventory.menus.invalidate(player));
+            var view = held.session().inventory.view();
+            var row = findRow(held, view);
+            inventory.mutateLocal(player, view, current -> InventoryStore.wearSkillDisk(current, row));
+        } catch (IOException | RuntimeException failed) {
+            message(player, held, "skill_disk_unavailable");
         }
     }
 
     private static InventoryStore.Entry findRow(Held held, InventoryStore.View view) throws IOException {
-        return view.entries().stream().filter(row -> "HOTBAR".equals(row.container()) && Objects.equals(row.slot(), held.slot() + 1)
-                && held.item().instanceId().equals(row.instanceId()) && Objects.equals(held.item().metadata(), row.metadata()))
-                .findFirst().orElseThrow(() -> new IOException("キャストディスクの所持行が変わりました"));
+        var row = view == null ? null : view.entryAt(new Slot("HOTBAR", held.slot() + 1));
+        if (row == null || !held.account().equals(view.accountId()) || !held.item().instanceId().equals(row.instanceId())
+                || !Objects.equals(held.item().metadata(), row.metadata())) {
+            throw new IOException("キャストディスクの所持行が変わりました");
+        }
+        return row;
     }
 
     void forget(Player player) { pending.remove(player); }

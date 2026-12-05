@@ -1,83 +1,120 @@
 package dev.astralrecord.dev2.feature.inventory.persistence;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.*;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Container;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
+import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.disk.CastDiskSettings;
-import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
+import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.Rule;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Player;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
+import org.junit.BeforeClass;
 import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
 
 public final class CastDiskInventoryPlanTest {
-    @Rule public final TemporaryFolder temp = new TemporaryFolder();
-    private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000011");
-    private static final UUID ACCOUNT = UUID.fromString("00000000-0000-0000-0000-000000000012");
-    private static final UUID INVENTORY = UUID.fromString("00000000-0000-0000-0000-000000000013");
-    private static final UUID ROW = UUID.fromString("00000000-0000-0000-0000-000000000014");
-    private static final UUID INSTANCE = UUID.fromString("00000000-0000-0000-0000-000000000015");
+    private static final UUID PLAYER = new UUID(0, 11);
+    private static final UUID ACCOUNT = new UUID(0, 12);
+    private static final UUID INVENTORY = new UUID(0, 13);
+    private static final UUID ROW = new UUID(0, 14);
+    private static final UUID INSTANCE = new UUID(0, 15);
     private static final String BEFORE = "2026-12-05T01:02:03.1234567Z";
-    private static final String AFTER = "2026-12-05T01:02:03.1234568Z";
     private static final String METADATA = "{\"enchantAppearance\":{\"tint\":7},\"castDisk\":{\"actionSlot\":1}}";
 
-    @Test
-    public void plansOnlyTheExistingVersionedHotbarRow() throws IOException {
-        var current = disk(INSTANCE, 3);
-        var context = view(current, "SKILL_CAST_DISK");
-        assertEquals(current, InventoryStore.requireCastDisk(context, PLAYER, ACCOUNT, current));
-        String metadata = new CastDiskSettings(10, 5).write(current.metadata());
-        JsonObject plan = InventoryStorePlan.castDiskMetadataPayload(context.containers.get("HOTBAR"), current, metadata);
-        assertEquals(1, plan.size());
-        var inventory = plan.getAsJsonArray("inventories").get(0).getAsJsonObject();
-        assertEquals(INVENTORY.toString(), inventory.get("inventoryId").getAsString());
-        assertEquals("DELTA", inventory.get("entryMode").getAsString());
-        assertFalse(inventory.has("metadataDirty"));
-        assertEquals(1, inventory.getAsJsonArray("entries").size());
-        assertEquals(1, inventory.getAsJsonArray("expectedEntries").size());
-        var row = inventory.getAsJsonArray("entries").get(0).getAsJsonObject();
-        assertEquals(ROW.toString(), row.get("inventoryEntryId").getAsString());
-        assertEquals(INSTANCE.toString(), row.get("instanceId").getAsString());
-        assertEquals("EQUIPMENT", row.get("instanceType").getAsString());
-        assertEquals(3, row.get("slotIndex").getAsInt());
-        assertEquals(1, row.get("quantity").getAsInt());
-        assertEquals(BEFORE, row.get("expectedUpdatedAt").getAsString());
-        assertEquals(7, JsonParser.parseString(row.get("metadataJson").getAsString()).getAsJsonObject()
+    @BeforeClass public static void init() { MinecraftServer.init(); }
+
+    @Test public void projectsSettingsAndInstanceWithoutLosingUnrelatedRowChanges() throws IOException {
+        var disk = disk(INSTANCE, 3);
+        var baseline = view(disk, "SKILL_CAST_DISK");
+        var holder = baseline.container("HOTBAR");
+        var other = holder.rows().get(1);
+        var moved = other.at(new InventoryStore.Slot("HOTBAR", 8), other.quantity(), other.id());
+        var draft = baseline.withContainers(Map.of("HOTBAR", holder.withRows(List.of(disk, moved))));
+        var configured = InventoryStore.configureSkillDisk(draft, disk, new CastDiskSettings(10, 5), 12);
+
+        assertEquals(8, configured.row(other.id()).slot().intValue());
+        assertEquals(METADATA, baseline.row(ROW).metadata());
+        var projected = configured.project(character()).hotbar().get(3);
+        assertEquals(new CastDiskSettings(10, 5), CastDiskSettings.read(projected.metadata()));
+        assertEquals(INSTANCE.toString(), projected.instance().get("equipmentInstanceId").getAsString());
+        assertEquals(7, JsonParser.parseString(projected.metadata()).getAsJsonObject()
                 .getAsJsonObject("enchantAppearance").get("tint").getAsInt());
+
+        var payload = InventoryStoreSnapshot.payload(baseline, configured);
+        var inventory = payload.getAsJsonArray("inventories").get(0).getAsJsonObject();
+        assertEquals(INVENTORY.toString(), inventory.get("inventoryId").getAsString());
+        assertEquals(BEFORE, inventory.get("expectedUpdatedAt").getAsString());
+        assertEquals(2, inventory.getAsJsonArray("entries").size());
+        assertFalse(payload.has("equipment"));
     }
 
-    @Test
-    public void rejectsChangedOwnerSlotIndividualOrUnavailableActionSlotBeforeSending() throws IOException {
-        var current = disk(INSTANCE, 3);
-        var context = view(current, "SKILL_CAST_DISK");
-        assertThrows(IOException.class, () -> InventoryStore.requireCastDisk(context, PLAYER, UUID.randomUUID(), current));
-        assertThrows(IOException.class, () -> InventoryStore.requireCastDisk(context, PLAYER, ACCOUNT, disk(INSTANCE, 9)));
-        assertThrows(IOException.class, () -> InventoryStore.requireCastDisk(context, PLAYER, ACCOUNT, disk(UUID.randomUUID(), 3)));
-        assertThrows(IOException.class, () -> InventoryStore.requireCastDisk(view(current, "DODGE_CAST_DISK"), PLAYER, ACCOUNT, current));
-        var fixture = new StorageTransportFixture();
-        var store = new InventoryStore(fixture.connect(temp.getRoot().toPath()));
-        assertThrows(InventoryStore.InvalidMove.class, () -> store.saveCastDiskSettings(context, PLAYER, ACCOUNT,
-                UUID.randomUUID(), UUID.randomUUID(), current, new CastDiskSettings(9, 5), 8));
-        assertEquals(0, fixture.postCount());
+    @Test public void rejectsStaleOrWrongDiskAndLockedActionSlots() throws IOException {
+        var disk = disk(INSTANCE, 3);
+        var context = view(disk, "SKILL_CAST_DISK");
+        var desired = new CastDiskSettings(7, 5);
+        assertThrows(IOException.class, () -> InventoryStore.configureSkillDisk(context, disk(INSTANCE, 9), desired, 8));
+        assertThrows(IOException.class, () -> InventoryStore.configureSkillDisk(context, disk(UUID.randomUUID(), 3), desired, 8));
+        assertThrows(IOException.class, () -> InventoryStore.configureSkillDisk(view(disk, "DODGE_CAST_DISK"), disk, desired, 8));
+        assertThrows(InventoryStore.InvalidMove.class, () -> InventoryStore.configureSkillDisk(context, disk,
+                new CastDiskSettings(9, 5), 8));
     }
 
-    @Test
-    public void rejectsAnAcknowledgementForADeletedOrUnchangedOrDifferentRow() throws IOException {
-        var current = disk(INSTANCE, 3);
-        var container = view(current, "SKILL_CAST_DISK").containers.get("HOTBAR");
-        InventoryStore.requireCastDiskAcknowledgement(container, current, acknowledgement(ROW, AFTER, false));
-        assertThrows(IOException.class, () -> InventoryStore.requireCastDiskAcknowledgement(container, current, acknowledgement(ROW, AFTER, true)));
-        assertThrows(IOException.class, () -> InventoryStore.requireCastDiskAcknowledgement(container, current, acknowledgement(ROW, BEFORE, false)));
-        assertThrows(IOException.class, () -> InventoryStore.requireCastDiskAcknowledgement(container, current, acknowledgement(UUID.randomUUID(), AFTER, false)));
+    @Test public void onlySuccessfulCompletionWearsLocalDiskAndSavesTheEquipmentDelta() throws IOException {
+        var disk = disk(INSTANCE, 3);
+        var baseline = view(disk, "SKILL_CAST_DISK");
+        var visible = new AtomicReference<>(baseline);
+        var caster = new Player(new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public java.net.SocketAddress getRemoteAddress() {
+                return new java.net.InetSocketAddress("127.0.0.1", 0);
+            }
+        }, new GameProfile(PLAYER, "fixture"));
+        var definition = new SkillDefinition(JsonParser.parseString("{\"id\":\"fixture\",\"name\":\"fixture\"}").getAsJsonObject());
+        var resolved = definition.resolve(new CharacterState.Skill("fixture", 1), ignored -> null);
+        var casting = new SkillCasting();
+        java.util.function.Consumer<SkillCasting.Result> wear = result -> {
+            if (result != SkillCasting.Result.ACCEPTED) return;
+            try {
+                visible.set(InventoryStore.wearSkillDisk(visible.get(), disk));
+            } catch (IOException invalid) {
+                throw new UncheckedIOException(invalid);
+            }
+        };
+        assertEquals(SkillCasting.Result.FAILED,
+                casting.start(caster, definition, resolved, Map.of(), () -> true, () -> new SkillEffects.Execution(false, 0), wear));
+        assertSame(baseline, visible.get());
+        assertEquals(SkillCasting.Result.ACCEPTED,
+                casting.start(caster, definition, resolved, Map.of(), () -> true, () -> new SkillEffects.Execution(true, 0), wear));
+        assertEquals(1, visible.get().equipmentInstance(INSTANCE).get("durabilityValue").getAsInt());
+        assertEquals(3, baseline.equipmentInstance(INSTANCE).get("durabilityValue").getAsInt());
+        var payload = InventoryStoreSnapshot.payload(baseline, visible.get());
+        assertEquals(1, payload.size());
+        var equipment = payload.getAsJsonArray("equipment").get(0).getAsJsonObject();
+        assertEquals(INSTANCE.toString(), equipment.get("equipmentInstanceId").getAsString());
+        assertEquals(BEFORE, equipment.get("expectedUpdatedAt").getAsString());
+        assertEquals(1, equipment.get("durabilityValue").getAsInt());
+        assertEquals(4, equipment.get("enhanceLevel").getAsInt());
+    }
+
+    private static CharacterState character() {
+        return new CharacterState(PLAYER, ACCOUNT, "fixture", 1, 0, 5, 0, "adventurer", "fixture",
+                1, 0, 0, 0, 0, 0, false, Map.of(), List.of(), Map.of(), List.of(), List.of(),
+                new CharacterHealth(30, Map.of()));
     }
 
     private static Entry disk(UUID instance, int slot) {
@@ -86,19 +123,18 @@ public final class CastDiskInventoryPlanTest {
 
     private static View view(Entry disk, String tag) throws IOException {
         var master = JsonParser.parseString("""
-                {"id":"20a00067","category":"equipment","equipment":{"slot":"TOOL","tag":"%s"}}
+                {"id":"20a00067","category":"equipment","name":"fixture","icon":"PAPER",
+                 "equipment":{"slot":"TOOL","tag":"%s","durability":{"consume":2}}}
                 """.formatted(tag)).getAsJsonObject();
-        var other = new Entry(UUID.randomUUID(), "HOTBAR", 5, "weapon", "equipment",
+        var instance = JsonParser.parseString("""
+                {"accountId":"%s","equipmentInstanceId":"%s","itemId":"20a00067","updatedAt":"%s",
+                 "durabilityMax":50,"durabilityValue":3,"enhanceLevel":4,"runeMaxSlots":1,"transcendenceRank":2,
+                 "statRolls":[],"enchants":[],"runes":[]}
+                """.formatted(ACCOUNT, INSTANCE, BEFORE)).getAsJsonObject();
+        var other = new Entry(UUID.randomUUID(), "HOTBAR", 5, "fixture_weapon", "equipment",
                 UUID.randomUUID(), "EQUIPMENT", 1, null, BEFORE);
         var container = new Container(INVENTORY, "HOTBAR", 10, "{\"keep\":true}", BEFORE, List.of(disk, other));
-        return new View(PLAYER, ACCOUNT, 5, 1, "adventurer", ignored -> master, Map.of("HOTBAR", container),
-                Map.of(), Map.of(), 18);
-    }
-
-    private static JsonObject acknowledgement(UUID row, String version, boolean deleted) {
-        return JsonParser.parseString("""
-                {"inventories":[{"inventoryId":"%s","updatedAt":"%s"}],
-                 "entries":[{"inventoryEntryId":"%s","updatedAt":"%s","isDeleted":%b}]}
-                """.formatted(INVENTORY, version, row, version, deleted)).getAsJsonObject();
+        return new View(PLAYER, ACCOUNT, 5, 1, "adventurer", id -> id.equals("20a00067") ? master : null,
+                Map.of("HOTBAR", container), Map.of(), Map.of(), 18).withInstances(Map.of(INSTANCE, instance));
     }
 }
