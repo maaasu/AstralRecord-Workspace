@@ -15,12 +15,27 @@ public class MasterDataController(
     IRuntimeFilebaseRepository runtimeFilebase) : ControllerBase
 {
     /// <summary>Plugin 実行時に必要な filebase 定義を一括取得する</summary>
+    /// <param name="scope">省略時は従来の全定義。dev2 を1つ指定すると Minestom が参照する定義のみ。</param>
+    /// <param name="cancellationToken">要求のキャンセルを通知するトークン。</param>
     /// <response code="200">定義ファイルの一貫したスナップショット</response>
+    /// <response code="400">未対応の scope または複数の scope を指定した</response>
     [HttpGet("runtime-filebase")]
     [ProducesResponseType<RuntimeFilebaseSnapshotResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<RuntimeFilebaseSnapshotResponse>> GetRuntimeFilebase(
+        [FromQuery] string[]? scope,
         CancellationToken cancellationToken)
-        => Ok(await runtimeFilebase.GetSnapshotAsync(cancellationToken));
+    {
+        RuntimeFilebaseScope? snapshotScope = scope switch
+        {
+            null or [] => RuntimeFilebaseScope.Full,
+            ["dev2"] => RuntimeFilebaseScope.Dev2,
+            _ => null,
+        };
+        return snapshotScope is null
+            ? BadRequest()
+            : Ok(await runtimeFilebase.GetSnapshotAsync(cancellationToken, snapshotScope.Value));
+    }
 
     [HttpGet("files")]
     public ActionResult<IReadOnlyList<MasterDataFileSummaryResponse>> ListFiles([FromQuery] string? directory)
