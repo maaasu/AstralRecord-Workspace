@@ -23,6 +23,7 @@ final class PlayerSessions {
         volatile CharacterState character;
         volatile boolean transferring;
         volatile boolean joining = true;
+        final AttackActions.State attackInput = new AttackActions.State();
         LoginPresentation.Attempt login;
         PlayerControls controls;
         boolean controlsConflict;

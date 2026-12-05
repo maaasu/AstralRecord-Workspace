@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
@@ -114,15 +115,23 @@ final class CharacterLoader {
             requireOwner(skill, id);
             skills.add(new CharacterState.Skill(text(skill, "skillId"), skill.get("level").getAsInt()));
         }
-        var health = CharacterHealth.calculate(mode, level, classId, classLevel, bonuses,
-                worn.stream().map(slot -> equipment.get(slot.item().instanceId())).toList(), hotbarEquipment,
+        var wornInstances = worn.stream().map(slot -> equipment.get(slot.item().instanceId())).toList();
+        var health = CharacterHealth.calculate(mode, level, classId, classLevel, bonuses, wornInstances, hotbarEquipment,
+                itemId -> items.computeIfAbsent(itemId, masters::item));
+        // 装備一個体の所持行だけを攻撃元とし、表示できなかった保存値や副手を除く。
+        var mainHand = new HashMap<Integer, JsonObject>();
+        hotbarEquipment.forEach((slot, instance) -> {
+            CharacterState.Item projected = hotbar.get(slot);
+            if (slot <= 9 && projected != null && projected.quantity() == 1) mainHand.put(slot, instance);
+        });
+        var combat = CharacterCombat.calculate(mode, level, classId, classLevel, bonuses, wornInstances, mainHand,
                 itemId -> items.computeIfAbsent(itemId, masters::item));
         var state = new CharacterState(playerId, id, text(a, "accountName"), a.get("slotIndex").getAsInt(), mode,
                 level, a.get("totalExperience").getAsLong(), classId,
                 text(clazz,"name"), classLevel, a.get("classExperience").getAsLong(),
                 a.get("controlsVersion").getAsInt(), a.get("selectedHotbarSlot").getAsInt(), a.get("viewYaw").getAsFloat(), a.get("viewPitch").getAsFloat(),
                 text(a,"rebirthOriginalLevel") != null && a.get("rebirthOriginalLevel").getAsInt() > a.get("level").getAsInt(),
-                bonuses, entries, hotbar, worn, skills, health);
+                bonuses, entries, hotbar, worn, skills, health, combat);
         return new CharacterLoad(READY, state);
     }
 
