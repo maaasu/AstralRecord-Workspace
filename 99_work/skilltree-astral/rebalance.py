@@ -1,4 +1,4 @@
-"""CP配分の基準・目標と、Pluginと共通の職業別ポイント計算。"""
+"""CP配分の基準・目標と、移植元のPaper版に合わせた職業別ポイント計算。"""
 from collections import Counter, defaultdict
 from fractions import Fraction
 from functools import cache
