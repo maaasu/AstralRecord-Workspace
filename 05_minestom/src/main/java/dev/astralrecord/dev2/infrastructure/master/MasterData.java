@@ -103,6 +103,11 @@ public final class MasterData {
         return true;
     }
 
+    /** 別途取得した定義を関連付ける前に、公開版と共有側の成功版を照合する。 */
+    public boolean matchesLatestSeed(Snapshot snapshot) throws IOException {
+        return current == snapshot && snapshot.revision().equals(successfulSeed()) && current == snapshot;
+    }
+
     private String successfulSeed() throws IOException {
         try {
             JsonObject health = source.get("master-data/health").getAsJsonObject();

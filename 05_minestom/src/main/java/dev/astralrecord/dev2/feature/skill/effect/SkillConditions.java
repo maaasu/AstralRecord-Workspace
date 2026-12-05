@@ -1,10 +1,10 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import dev.astralrecord.dev2.feature.combat.CombatLog;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.coordinate.Vec;
@@ -49,14 +49,19 @@ public final class SkillConditions {
         TargetState(Instance world) { this.world = world; }
     }
 
+    @FunctionalInterface
+    interface DamageListener {
+        void hit(LivingEntity target, float applied, double finalDamage);
+    }
+
     private record Condition(Player source, long end, long nextDamage, long nextControl, long controlEnd,
-                             double power, BooleanSupplier active, BiConsumer<LivingEntity, Float> onDamage) {}
+                             double power, BooleanSupplier active, DamageListener onDamage) {}
 
     private SkillConditions() {}
 
     static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
-                         BooleanSupplier active, BiConsumer<LivingEntity, Float> onDamage) {
+                         BooleanSupplier active, DamageListener onDamage) {
         Instance world = target.getInstance();
         if (world == null || !aliveIn(target, world) || source.getInstance() != world || !active.getAsBoolean()) return false;
         String status = type.statusKey();
@@ -120,14 +125,16 @@ public final class SkillConditions {
                 long controlEnd = current.controlEnd();
                 if (current.power() > 0d && now >= damageAt) {
                     var source = current.source();
-                    double damage = Math.min(current.power(), Float.MAX_VALUE);
+                    var damage = Damage.fromPlayer(source, (float) Math.min(current.power(), Float.MAX_VALUE));
                     double before = CombatLog.health(target);
-                    if (target.damage(Damage.fromPlayer(source, (float) damage))) {
+                    if (target.damage(damage)) {
                         double after = CombatLog.health(target);
                         double applied = before - after;
                         if (applied > 0) {
                             CombatLog.UNKNOWN.hit(source, true, applied, false, before, after, CombatLog.maximum(target));
-                            current.onDamage().accept(target, (float) applied);
+                            double finalDamage = target instanceof CombatMob mob
+                                    ? mob.toCombatHealth(damage.getAmount()) : damage.getAmount();
+                            current.onDamage().hit(target, (float) applied, finalDamage);
                         }
                     }
                     damageAt = now + 20;

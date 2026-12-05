@@ -82,7 +82,7 @@ final class SkillActions {
     private final ActionRing ring;
     private final SkillDisks disks;
     private final boolean javaRingArt;
-    private AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {};
+    private AttackActions.HitListener hits = (player, target, applied, finalDamage, critical, defeated) -> {};
     private BiPredicate<Player, Player> party = (player, other) -> player == other;
     private SkillSignal signal = (player, type, id) -> {};
     private ChallengeActions challenges;
@@ -370,9 +370,10 @@ final class SkillActions {
                         Component.text(source.getUsername()), recovery);
         }
 
-        @Override public void hit(Player source, LivingEntity target, float applied, boolean critical, boolean defeated) {
+        @Override public void hit(Player source, LivingEntity target, float applied, double finalDamage,
+                                  boolean critical, boolean defeated) {
             if (target instanceof CombatMob mob && !defeated) mob.retaliateAgainst(source);
-            hits.hit(source, target, applied, critical, defeated);
+            hits.hit(source, target, applied, finalDamage, critical, defeated);
         }
 
         @Override public SkillEffects.DeathAnchor deathAnchor(Player player) {
