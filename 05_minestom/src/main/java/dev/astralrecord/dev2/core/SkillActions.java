@@ -211,7 +211,7 @@ final class SkillActions {
             synchronized (state) {
                 var anchor = state.resurrection;
                 if (anchor != null && anchor.instance() == event.getPlayer().getInstance())
-                    event.setRespawnPosition(new Pos(anchor.position()));
+                    event.setRespawnPosition(anchor.position().asPos());
                 state.death = null;
                 state.resurrection = null;
             }
@@ -362,7 +362,7 @@ final class SkillActions {
                 state.resurrection = anchor;
             }
             if (pendingChallenge) {
-                boolean revived = challenges.reviveWithSkill(player, new Pos(anchor.position()));
+                boolean revived = challenges.reviveWithSkill(player, anchor.position().asPos());
                 synchronized (state) {
                     if (anchor.equals(state.resurrection)) {
                         state.resurrection = null;

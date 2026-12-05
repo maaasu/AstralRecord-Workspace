@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.EntityCreature;
 import net.minestom.server.entity.EntityType;
@@ -198,7 +199,8 @@ public final class CombatMob extends EntityCreature {
         if (current == displayedHealth) return;
         displayedHealth = current;
         long maximum = (long) Math.ceil(maximumHealth());
-        setCustomName(displayName().append(Component.text("  HP " + current + "/" + maximum, NamedTextColor.RED)));
+        set(DataComponents.CUSTOM_NAME,
+                displayName().append(Component.text("  HP " + current + "/" + maximum, NamedTextColor.RED)));
     }
 
     @Override

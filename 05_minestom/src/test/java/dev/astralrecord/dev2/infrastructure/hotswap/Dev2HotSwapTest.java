@@ -86,13 +86,7 @@ public class Dev2HotSwapTest {
                 assertEquals("REJECTED",request(root,changedAgent,control,console));
                 expectValue(output,input,child.pid(),"updated");
                 if (System.getProperty("os.name").startsWith("Windows")) {
-                    // 配布 JAR の読取は許可されるが rename が失敗する。VM 側再定義後のロールバックを通す。
-                    try (var locked=java.nio.channels.FileChannel.open(disk,StandardOpenOption.READ,
-                            com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE)) {
-                        assertTrue(locked.isOpen());
-                        assertEquals("REJECTED",request(root,old,control,console));
-                        expectValue(output,input,child.pid(),"updated");
-                    }
+                    expectRollbackWithLockedJar(root,disk,old,replacement,control,console,output,input,child.pid());
                 }
                 Files.copy(structural,disk,StandardCopyOption.REPLACE_EXISTING);
                 assertEquals("REJECTED",request(root,old,control,console));
@@ -120,7 +114,57 @@ public class Dev2HotSwapTest {
         output.println("value"); assertEquals(pid+":"+value,input.readLine());
     }
 
+    private static void expectRollbackWithLockedJar(Path root,Path disk,Path old,Path replacement,
+            PrintWriter control,BufferedReader console,PrintWriter output,BufferedReader input,long pid) throws Exception {
+        // FileShare.Read は配布 JAR の読み取りを許可し、置換に必要な削除の共有を拒否する。
+        ProcessBuilder locker=new ProcessBuilder("powershell.exe","-NoProfile","-NonInteractive","-Command","""
+                $ErrorActionPreference = 'Stop'
+                [Console]::OutputEncoding = [Text.Encoding]::UTF8
+                $file = [IO.File]::Open($env:ASTRAL_TEST_LOCKED_JAR, 'Open', 'Read', 'Read')
+                try {
+                    [IO.File]::WriteAllText($env:ASTRAL_TEST_LOCK_READY, 'ready')
+                    [void][Console]::ReadLine()
+                } finally {
+                    $file.Dispose()
+                }
+                """);
+        Path ready=root.resolve("jar-lock-ready");
+        Path log=root.resolve("jar-lock.log");
+        locker.environment().put("ASTRAL_TEST_LOCKED_JAR",disk.toAbsolutePath().toString());
+        locker.environment().put("ASTRAL_TEST_LOCK_READY",ready.toAbsolutePath().toString());
+        Process locking=locker.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try (var release=locking.getOutputStream()) {
+            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+            while (!Files.exists(ready) && System.nanoTime()<deadline && !locking.waitFor(25,TimeUnit.MILLISECONDS)) {
+                // PowerShell がファイルを開き終えるまで更新操作を開始しない。
+            }
+            if (!Files.exists(ready) || !locking.isAlive()) {
+                fail("配布 JAR のロックを取得できませんでした。\n"+Files.readString(log));
+            }
+            assertEquals(-1L,Files.mismatch(replacement,disk));
+            JsonObject result=requestResult(root,old,control,console);
+            assertEquals("REJECTED",result.get("status").getAsString());
+            String reason=result.get("message").getAsString();
+            assertTrue(reason,reason.contains(".dev2-next-") && reason.contains("server.jar"));
+            expectValue(output,input,pid,"updated");
+            assertEquals(-1L,Files.mismatch(replacement,disk));
+        } finally {
+            try {
+                if (!locking.waitFor(5,TimeUnit.SECONDS)) {
+                    locking.destroyForcibly();
+                    assertTrue("配布 JAR をロックするプロセスが終了しませんでした。",locking.waitFor(5,TimeUnit.SECONDS));
+                }
+            } finally {
+                if (locking.isAlive()) locking.destroyForcibly();
+            }
+        }
+    }
+
     private static String request(Path root,Path jar,PrintWriter control,BufferedReader console) throws IOException {
+        return requestResult(root,jar,control,console).get("status").getAsString();
+    }
+
+    private static JsonObject requestResult(Path root,Path jar,PrintWriter control,BufferedReader console) throws IOException {
         UUID id=UUID.randomUUID();
         Path work=Files.createDirectory(root.resolve(".minestom-hotswap").resolve(id.toString()));
         Files.copy(jar,work.resolve("candidate.jar"));
@@ -131,7 +175,7 @@ public class Dev2HotSwapTest {
         System.out.println("ホットスワップ試験: "+result.get("status").getAsString()+" "+result.get("message").getAsString());
         if (jar.getFileName().toString().equals("agent-change.jar"))
             assertEquals("更新機構自身は通常配布してください。",result.get("message").getAsString());
-        return result.get("status").getAsString();
+        return result;
     }
 
     private static Path jar(Path root,String label,String value,String fields,boolean resourceChange) throws Exception {

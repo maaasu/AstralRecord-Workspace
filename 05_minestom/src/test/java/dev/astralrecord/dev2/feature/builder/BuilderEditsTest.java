@@ -14,7 +14,11 @@ import dev.astralrecord.dev2.feature.builder.BuilderEdits.Request;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.zip.GZIPOutputStream;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.instance.Chunk;
@@ -85,7 +89,26 @@ public final class BuilderEditsTest {
             Cell origin = new Cell(0, 70, 0);
             var options = new Options(Block.STONE, Block.AIR, 3, 5, 1, Direction.EAST, true);
             var request = new Request(world, Operation.SET, Region.between(origin, origin), origin, null, options, null);
-            assertFalse(BuilderEdits.execute(request, 100, () -> true).saved());
+            var logger = Logger.getLogger(BuilderEdits.class.getName());
+            var previousFilter = logger.getFilter();
+            var testThread = Thread.currentThread();
+            var expectedWarnings = new ArrayList<LogRecord>();
+            logger.setFilter(record -> {
+                if (Thread.currentThread() == testThread && record.getLevel() == Level.WARNING
+                        && "建築を地形ファイルに保存できませんでした。".equals(record.getMessage())
+                        && record.getThrown() instanceof IllegalStateException failure
+                        && "保存したチャンクを読み戻せません".equals(failure.getMessage())) {
+                    expectedWarnings.add(record);
+                    return false;
+                }
+                return previousFilter == null || previousFilter.isLoggable(record);
+            });
+            try {
+                assertFalse(BuilderEdits.execute(request, 100, () -> true).saved());
+                assertEquals(1, expectedWarnings.size());
+            } finally {
+                logger.setFilter(previousFilter);
+            }
         } finally {
             manager.unregisterInstance(world);
         }
