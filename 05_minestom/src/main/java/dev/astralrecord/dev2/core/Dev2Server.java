@@ -85,9 +85,17 @@ public final class Dev2Server {
     public Dev2Server(Path root) throws Exception {
         this.root = root;
         MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
+        long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
+        logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
+
+        long masterStartedAt = System.nanoTime();
         masters = new MasterData(api::readMaster);
-        masters.refresh();
+        masters.refresh(stage -> System.out.printf(
+                "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));
+        logStartupTime("マスターデータの読み込みが完了しました", masterStartedAt);
+
+        long playerFeaturesStartedAt = System.nanoTime();
         operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
         var login = new LoginPresentation(root, masters);
         var userAccess = new UserAccess(root, api);
@@ -102,11 +110,18 @@ public final class Dev2Server {
         var trash = new TrashActions(api, sessions, inventories);
         var petGrants = new ItemPetGrants(api, sessions, inventories);
         transfers = new LobbyTransfers(api, sessions, login, inventories);
+        logStartupTime("接続・キャラクターの基本機能を初期化しました", playerFeaturesStartedAt);
 
+        long worldsStartedAt = System.nanoTime();
+        System.out.println("[起動] ワールドの地形と NPC 配置を読み込みます。");
         Path worldsRoot = root.resolve("worlds");
         var worldDefinitions = api.worldDefinitions();
         JsonObject bootstrap = api.bootstrap(Worlds.availableWorlds(worldsRoot, worldDefinitions), worldDefinitions);
         worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
+        logStartupTime("ワールドの読み込みが完了しました　" + worlds.names().size() + " ワールド", worldsStartedAt);
+
+        long gameplayStartedAt = System.nanoTime();
+        System.out.println("[起動] ゲーム機能とコマンドを初期化します。");
         channel = new ChannelBoostActions(api, sessions, inventories);
         var party = new PartyFeature(api, sessions::language, this::isCombatPlayer);
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
@@ -254,6 +269,7 @@ public final class Dev2Server {
         scheduler.buildShutdownTask(placements::close);
         scheduler.buildShutdownTask(displays::close);
         scheduler.buildShutdownTask(builder::close);
+        logStartupTime("ゲーム機能とコマンドの初期化が完了しました", gameplayStartedAt);
     }
 
     private Runnable preparePlacements(NpcManagement npcManagement, JsonObject layout) throws IOException {
@@ -278,9 +294,13 @@ public final class Dev2Server {
         if (session != null) skills.reload(player, session, session.character);
     }
 
-    public void run(MinecraftServer server, String address, int port) throws IOException {
+    public void run(MinecraftServer server, String address, int port, long startupStartedAt) throws IOException {
+        long listenerStartedAt = System.nanoTime();
         TickMetricsPublisher.register();
         server.start(address, port);
+        logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + port, listenerStartedAt);
+
+        long servicesStartedAt = System.nanoTime();
         mobs.start();
         spawnerDisplays.start();
         channel.boosts.start();
@@ -301,12 +321,16 @@ public final class Dev2Server {
         market.startWebPurchasePolling();
         challenges.start();
         masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);
-        System.out.printf(
-                "Dev2 起動完了　Minestom %s / protocol %d / port %d%n",
-                MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION, port);
+        logStartupTime("運用サービスの起動処理にかかった時間", servicesStartedAt);
         System.out.println(npcStatus("ja"));
         System.out.println(masterStatus());
+        logStartupTime("Dev2 起動完了　所要時間", startupStartedAt);
         readConsole();
+    }
+
+    private static void logStartupTime(String message, long startedAt) {
+        double seconds = (System.nanoTime() - startedAt) / 1_000_000_000.0;
+        System.out.printf(Locale.ROOT, "[起動] %s（%.3f 秒）%n", message, seconds);
     }
 
     private boolean isCombatPlayer(Player player) {

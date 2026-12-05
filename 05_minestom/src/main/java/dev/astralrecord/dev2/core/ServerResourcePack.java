@@ -12,6 +12,7 @@ import java.net.URI;
 import java.util.UUID;
 import net.kyori.adventure.resource.ResourcePackInfo;
 import net.kyori.adventure.resource.ResourcePackRequest;
+import net.kyori.adventure.resource.ResourcePackStatus;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
@@ -74,7 +75,6 @@ final class ServerResourcePack {
         if (!bedrock) {
             session.waitingForPack.set(true);
             player.sendResourcePacks(packRequest);
-            System.out.println("Javaリソースパックの適用を要求しました。");
         }
     }
 
@@ -83,24 +83,26 @@ final class ServerResourcePack {
             PlayerSessions sessions,
             InventoryMenus inventories,
             AstralApi api) {
-        if (!PACK_ID.equals(event.getPackUuid()) || event.getStatus().intermediate()) return;
+        ResourcePackStatus status = event.getStatus();
+        if (!PACK_ID.equals(event.getPackUuid()) || status.intermediate()) return;
         Player player = event.getPlayer();
         Session session = sessions.get(player);
         if (session == null || BedrockInventoryBridge.isBedrock(player)) return;
         boolean requested = session.waitingForPack.getAndSet(false);
-        boolean loaded =
-                event.getStatus()
-                        == net.kyori.adventure.resource.ResourcePackStatus.SUCCESSFULLY_LOADED;
+        boolean loaded = status == ResourcePackStatus.SUCCESSFULLY_LOADED;
         if (!requested && (!session.guiPackReady || loaded)) return;
         session.guiPackReady = loaded;
         inventories.themeChanged(player);
         String key =
-                switch (event.getStatus()) {
+                switch (status) {
                     case SUCCESSFULLY_LOADED -> "pack_loaded";
                     case DECLINED -> "pack_declined";
                     default -> "pack_failed";
                 };
         player.sendMessage(Component.text(api.message(session.language, key)));
-        System.out.println("Javaリソースパック適用結果　" + event.getStatus());
+        if (!loaded && (status != ResourcePackStatus.DECLINED || packRequest.required())) {
+            System.err.printf("Javaリソースパックの適用に失敗しました。%s（%s）%n",
+                    player.getUsername(), status);
+        }
     }
 }

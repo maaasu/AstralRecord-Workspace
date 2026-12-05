@@ -114,8 +114,10 @@ final class OperationalCommands implements AutoCloseable {
         try {
             if (closed) return;
             if (force) {
-                System.out.println("マスターを再読込しています。");
-                masters.refresh();
+                masters.refresh(stage -> {
+                    if (!closed) System.out.printf(
+                            "マスターデータ再読込 %d%%　%s%n", stage.percent(), stage.description());
+                });
                 if (!closed) System.out.println("マスターの再読込が完了しました。 " + masterStatus.get());
             } else if (masters.refreshIfChanged() && !closed) {
                 System.out.println(masterStatus.get());

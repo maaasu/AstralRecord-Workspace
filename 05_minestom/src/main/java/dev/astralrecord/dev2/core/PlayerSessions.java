@@ -148,6 +148,7 @@ final class PlayerSessions {
         if (draining) return null;
         Session session = new Session();
         connections.put(player, session);
+        System.out.printf("[入室] %s がサーバーに参加しました。%n", player.getUsername());
         return session;
     }
 
@@ -168,7 +169,11 @@ final class PlayerSessions {
     }
 
     Session remove(Player player) {
-        return connections.remove(player);
+        Session session = connections.remove(player);
+        if (session != null) {
+            System.out.printf("[退出] %s がサーバーから退出しました。%n", player.getUsername());
+        }
+        return session;
     }
 
     boolean isCurrent(Player player, Session session) {

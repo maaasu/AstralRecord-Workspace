@@ -460,7 +460,6 @@ final class PlayerProfiles {
             login.unread(player, session.language, loaded.unread());
         } else if (loaded.profile() != null) message(player, session, "character_ready");
         if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");
-        System.out.println("キャラクターの装備・ホットバーをプレイヤーに反映しました。");
         return true;
     }
 
