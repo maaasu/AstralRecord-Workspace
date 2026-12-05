@@ -33,4 +33,4 @@ Pet は、装備して主人と行動し、長期育成・配合・スキル継�
 - 個別マスター [v1.pets.yml](../../../../40_filebase/55.features.pet/v1.pets.yml)
 - [素材の確認と導入運用](../../../../40_filebase/55.features.pet/docs.pet.導入運用.md)
 - [アイテム共通の YAML スキーマ定義](../../../../40_filebase/10.features.item/docs.item.YAMLスキーマ定義.md)
-- 主人の経験値式 [AccountService.java](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/account/service/AccountService.java)
+- 主人の経験値曲線を移植するときに照合します。[旧 Paper の AccountService.java](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/account/service/AccountService.java)

@@ -14,15 +14,15 @@ Equipment は、装備中のステータス、武器タグに応じた通常攻�
 | 補助装備  | 主武器の補助、防御、操作追加      | 主武器を補完する防御・補助系                  |
 | 防具    | 被ダメージ抑制と生存方針        | `DEFENSE`、`MAGIC_DEFENSE`、リソース系 |
 | アクセサリ | ビルドの補強・特化           | 装備種別の役割に応じた少数のステータス             |
-| ツール   | 採集など戦闘外の機能          | Plugin が対応する用途タグと関連能力           |
+| ツール   | 採集など戦闘外の機能          | 対象のゲームサーバーが扱う用途タグと関連能力           |
 | スキルブック | 指定スキルの使用許可 | スキルの習得・バインド条件は従来どおり |
 
 使用可能な slot、hand type、accessory slot、tool/accessory tag は本書へ複製せず、正本参照先を確認します。
 
 ## 装備可能数
 
-- 通常装備の slot と装着動作は Plugin の `ItemEquipmentSlot` と inventory 実装を正とします。
-- アクセサリの種類別装備可能数は Plugin の `AccessorySlotType` を正とします。
+- 現行 Minestom の装備枠と装着動作はインベントリの実装・テストを参照します。[インベントリと装備の実装](../../../../05_minestom/src/main/java/dev/astralrecord/dev2/feature/inventory)
+- 移植時には、Paper の `ItemEquipmentSlot`、`AccessorySlotType` と比較し、互換性が必要な装着数や装備枠を確認します。[Paper からの移行台帳](../../../../05_minestom/PAPER_MIGRATION.md)
 - 装備可能数が多いカテゴリほど、1個あたりの性能配分を小さくします。
 
 ## 必要能力値
@@ -33,7 +33,7 @@ Equipment は、装備中のステータス、武器タグに応じた通常攻�
 
 - 主役となるステータスは1〜2種類を基本とします。
 - 近接武器は `MELEE_ATTACK`、遠隔武器は `RANGED_ATTACK`、魔法武器は `MAGIC_ATTACK` を主攻撃力として設計します。共通の `ATTACK` を追加する場合は、全攻撃種別へ影響させる意図を明示します。
-- 特定ステータスへ触れることはできますが、使用可能な一覧は `StatusType.kt` を正とします。
+- 使用可能なステータス ID は共有カタログから選びます。[ステータス共有カタログ](../../../../40_filebase/75.shared.status/v1.status_types.yml)
 - 固定値とランダム範囲は、同じ進行度・レアリティの装備間で期待値を比較できるようにします。
 - 通常の装備説明では、現在の性能がゼロで、到達可能な強化段階でも変わらないステータスの行を省きます。所持装備で加算補正を打ち消すゼロの最終乗数は表示します。購入・交換前の表示は [Shop 設計](45-shop.md) に従います。
 
@@ -53,7 +53,7 @@ Equipment は、装備中のステータス、武器タグに応じた通常攻�
 - エンチャントは基礎ステータスの抽選と別の仕組みです。装備の `enchant.maxSlots` は後から付与できる枠数を定め、付与候補・重みは装備種別ごとの共通 enchant マスタ、付与操作は enchant orb が定めます。`enchant` を書くだけで生成時に効果が自動付与されるわけではありません。対象装備種別に有効な共通候補と入手機会も確認します。
 - ルーンは装備の `rune.maxSlots` で装着可能数を定めます。個体ごとに枠数も変えたい場合だけ、スキーマが認めるランダム範囲を使います。ルーン自体の適合条件・入手機会を確認し、装着できない枠を形式的に付けません。
 - セット効果は同じ `setId` を持つ複数の装備と set effect マスタで構成します。成立可能な部位・入手段階を確認し、段階効果の累積を含めて単品性能、ランダム値、エンチャントとの合計を評価します。単品で完結する装備に架空のセットを作りません。
-- 固定値または各枠の省略は、支給・チュートリアル装備、機能優先のツール、スキル使用許可が目的のスキルブック、性能を一定にする理由のある固有品などで選べます。理由はその装備の役割・入手経路・Plugin の対応機能から判断し、単に既存の固定値マスタを写すことを理由にしません。ノクスの初回武器更新など、既に定めた個別条件を優先します。
+- 固定値または各枠の省略は、支給・チュートリアル装備、機能優先のツール、スキル使用許可が目的のスキルブック、性能を一定にする理由のある固有品などで選べます。理由はその装備の役割・入手経路・Minestom の対応機能から判断し、単に既存の固定値マスタを写すことを理由にしません。ノクスの初回武器更新など、既に定めた個別条件を優先します。
 - 値や範囲、枠数、セット効果量は一律の予算で決めず、同じ progression・レアリティの代替装備、最も早い入手経路、装備可能数、強化後の性能と合わせて検証します。
 
 ### 副ステータスの抽選と強化
@@ -103,7 +103,7 @@ Equipment は、装備中のステータス、武器タグに応じた通常攻�
 
 今後追加する強化対応の武器・防具も、ノクス装備を除き、状態変化前（rank 0）の各強化レベルで少なくともこの基準を満たす値を明記します。状態変化後（rank 1 以上）で追加される強化レベルの値は、状態変化後の個別設計として定義します。
 
-- enchant、rune、transcendence は、Plugin と各スキーマに存在する仕組みだけを使用します。`SKILLBOOK` の `usableSkills` 以外の装備・rune・セット効果には skill 使用許可を定義しません。
+- enchant、rune、transcendence は各スキーマと Minestom の対応範囲を確認して使用します。`SKILLBOOK` の `usableSkills` 以外の装備・rune・セット効果には skill 使用許可を定義しません。
 - 特殊効果を持たせる場合、発動条件、対象、頻度、代替できない理由を明確にします。
 
 ## カルトグラフ
@@ -171,9 +171,9 @@ Equipment は、装備中のステータス、武器タグに応じた通常攻�
 - orb YAML: [docs.orb.YAMLスキーマ定義.md](../../../../40_filebase/10.features.item/40.orb/docs.orb.YAMLスキーマ定義.md)
 - set effect YAML: [docs.set_effect.YAMLスキーマ定義.md](../../../../40_filebase/10.features.item/20.equipment/set_effect/docs.set_effect.YAMLスキーマ定義.md)
 - status: [v1.status_types.yml](../../../../40_filebase/75.shared.status/v1.status_types.yml)
-- slot / hand type / enhance / enchant / rune / transcendence: [ItemEquipment.kt](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/item/model/ItemEquipment.kt)
-- accessory slot / tag: [AccessorySlotType.java](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/inventory/model/AccessorySlotType.java)
-- inventory slot mapping: [EquipmentType.kt](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/inventory/model/EquipmentType.kt)
+- Paper 版の slot / hand type / enhance / enchant / rune / transcendence を照合します。[ItemEquipment.kt](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/item/model/ItemEquipment.kt)
+- Paper 版のアクセサリ枠とタグを照合します。[AccessorySlotType.java](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/inventory/model/AccessorySlotType.java)
+- Paper 版のインベントリ枠を照合します。[EquipmentType.kt](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/inventory/model/EquipmentType.kt)
 
 
 ## 6職追加装備の保管

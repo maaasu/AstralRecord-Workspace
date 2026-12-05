@@ -1,6 +1,8 @@
-# AstralRecord Plugin
+# 旧 AstralRecord Paper プラグインの実装資料
 
-`10_plugin/AstralRecord/` は Minecraft MMO RPG「AstralRecord」のサーバープラグインです。コード追加・修正全般は `$astralrecord-code` を使い、実装時の詳細ルールは `.codex/skills/astralrecord-code/references/plugin-code.md` を正本として扱います。
+`10_plugin/AstralRecord/` は廃止対象の旧 RPG サーバー実装です。以下は移行時に Paper 版の機能、設定、保存、表示の仕様を照合するための資料です。既存 Paper 環境の運転と復旧には専用手順を参照します。[旧 Paper 版の参照先](10_plugin/AstralRecord/README.md)
+
+ゲームサーバーの新規機能と通常修正は `05_minestom/` を対象とします。担当スキル、実装先、移行項目は各ガイドで確認します。[ワークスペースのスキル](.codex/skills/README.md) · [Minestom の設計目次](05_minestom/docs/ARCHITECTURE.md) · [Paper からの移行台帳](05_minestom/PAPER_MIGRATION.md)
 
 ## 技術スタック
 
@@ -101,9 +103,9 @@ Plugin 設定の `database.sqlserver`、`database.file`、`database.pool` と SQ
 
 ステータスの適用は [Pluginのステータス処理](10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/status)、攻撃種別ごとのダメージ計算は [DamageCalculator](10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/combat/service/DamageCalculator.java) を参照します。
 
-ステータスID・日本語表示名・カテゴリ・表示書式の正本は`E:\AstralRecord-Workspace\40_filebase\75.shared.status\v1.status_types.yml`です。Pluginの`StatusType.kt`は`.\60_tool\07-generate-status-types.bat`で生成し、直接編集しません。
+ステータス ID・日本語表示名・カテゴリ・表示書式の正本は共有カタログです。移行対応で Paper 側の `StatusType.kt` が必要なときは `.\60_tool\07-generate-status-types.bat -IncludeLegacyPaper` で生成します。[ステータス共有カタログ](40_filebase/75.shared.status/v1.status_types.yml)
 
-マスターデータタグのID・日本語表示名・適用対象の正本は`E:\AstralRecord-Workspace\40_filebase\76.shared.tag\v1.tags.yml`です。PluginでタグIDにより処理を分岐するときは`.\60_tool\08-generate-tag-types.bat`が生成する`MasterTagIds.java`の定数を使用し、文字列を直接記述しません。
+マスターデータタグの ID・日本語表示名・適用対象の正本は共有カタログです。移行対応で Paper 側の `MasterTagIds.java` が必要なときは `.\60_tool\08-generate-tag-types.bat -IncludeLegacyPaper` で生成します。[タグ共有カタログ](40_filebase/76.shared.tag/v1.tags.yml)
 
 ## パーティクル表示共通ルール
 
