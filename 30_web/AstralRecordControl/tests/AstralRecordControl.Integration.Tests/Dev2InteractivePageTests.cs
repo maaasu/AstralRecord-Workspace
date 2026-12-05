@@ -39,19 +39,37 @@ public sealed partial class LiveTransportTests
         var hello = await Invoke<HelloAck>(hub, "Hello", new AgentHello
         {
             AgentStoreId = Guid.NewGuid(), AgentVersion = "dev2-interactive-fixture", RunnerEpoch = runnerEpoch, LocalResources = fixture.Resources,
-            Capabilities = ["P0.Inventory", Dev2InteractiveProtocol.Capability]
+            Capabilities = ["P0.Inventory", Dev2InteractiveProtocol.Capability, Dev2ServerLogsProtocol.Capability]
         }, timeout.Token);
         connectionEpoch = hello.ConnectionEpoch;
         await Invoke<ReconcileAck>(hub, "Reconcile", new ReconcileRequest { ConnectionEpoch = connectionEpoch, RunnerEpoch = runnerEpoch }, timeout.Token);
 
         var target = await CreateServerAsync("dev2", "Dev2", "99_Dev", 25574);
         var other = await CreateServerAsync("other", "Other", "other", 25575);
+        var managed = await CreateServerAsync("dev", "Dev", "dev", 25565, observeOnly: false);
         var firstPage = await owner.GetStringAsync("/Servers", timeout.Token);
         var ready = ServerRow(firstPage, "Dev2");
-        Assert.Contains("DEV-01で運転", ready);
+        Assert.DoesNotContain("DEV-01で運転", ready);
+        Assert.Contains(">登録済み<", ready);
+        Assert.Contains("版を表示", ready);
+        Assert.Contains($"登録版 {target.DesiredRevision}", ready);
+        Assert.DoesNotContain("適用", ready);
+        Assert.Contains("停止中。起動できます。", ready);
+        Assert.Contains($"href=\"/Servers/{target.ServerId}/GameLogs\"", ActionLinks(ready));
+        Assert.Contains($"href=\"/Servers/{target.ServerId}\"", ActionLinks(ready));
+        var managedLinks = ActionLinks(ServerRow(firstPage, "Dev"));
+        Assert.Contains($"href=\"/Servers/{managed.ServerId}/Operations\"", managedLinks);
+        Assert.Contains($"href=\"/Servers/{managed.ServerId}\"", managedLinks);
         Assert.DoesNotContain("disabled", Button(ready, "Start"));
         Assert.Contains("disabled", Button(ready, "Stop"));
-        Assert.DoesNotContain("<button", ServerRow(firstPage, "Other"));
+        var observation = ServerRow(firstPage, "Other");
+        Assert.Contains("状態監視のみ", observation);
+        Assert.DoesNotContain("版を表示", observation);
+        Assert.DoesNotContain("<button", observation);
+        var settings = WebUtility.HtmlDecode(await owner.GetStringAsync($"/Servers/{target.ServerId}", timeout.Token));
+        Assert.Contains("既存システムのサーバーID（任意） <input name=\"runtimeServerId\"", settings);
+        Assert.Contains(">設定を保存</button>", settings);
+        Assert.Contains("操作受付が稼働して Agent が Control に接続している必要があります。", settings);
         var csrf = WebUtility.HtmlDecode(Regex.Match(firstPage, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
         var startKey = Guid.NewGuid();
 
@@ -90,6 +108,7 @@ public sealed partial class LiveTransportTests
 
         state = Dev2InteractiveResult.ReadyToStop;
         var running = ServerRow(await owner.GetStringAsync("/Servers", timeout.Token), "Dev2");
+        Assert.Contains("稼働中。正常停止できます。", running);
         Assert.Contains("disabled", Button(running, "Start"));
         Assert.DoesNotContain("disabled", Button(running, "Stop"));
         using (var response = await SubmitAsync(target, Guid.NewGuid(), "Stop", csrf))
@@ -98,16 +117,17 @@ public sealed partial class LiveTransportTests
 
         state = Dev2InteractiveResult.Unavailable;
         var unavailable = ServerRow(await owner.GetStringAsync("/Servers", timeout.Token), "Dev2");
+        Assert.Contains("起動・停止を利用できません。DEV-01 のサインインと接続を確認してください。", unavailable);
         Assert.Contains("disabled", Button(unavailable, "Start"));
         Assert.Contains("disabled", Button(unavailable, "Stop"));
 
-        async Task<InventoryServer> CreateServerAsync(string key, string displayName, string directory, int port)
+        async Task<InventoryServer> CreateServerAsync(string key, string displayName, string directory, int port, bool observeOnly = true)
         {
             var config = new ServerConfig
             {
                 ServerId = Guid.NewGuid(), HostId = host.HostId, Revision = 1, Kind = ServerKind.Java, ListenPort = port,
                 ManagedRootId = fixture.Resources.Roots.Single().Id, ExecutableId = fixture.Resources.Executables.Single().Id,
-                ServerDirectory = directory, ObserveOnly = true
+                ServerDirectory = directory, ObserveOnly = observeOnly
             };
             return await fixture.OwnerApiAsync<InventoryServer>(owner, HttpMethod.Post, "/api/control/v1/servers",
                 new ServerCreateRequest(host.HostId, key, displayName, config), create: true);
@@ -128,6 +148,7 @@ public sealed partial class LiveTransportTests
 
         static string ServerRow(string page, string displayName) => Assert.Single(Regex.Matches(WebUtility.HtmlDecode(page), "<tr>.*?</tr>", RegexOptions.Singleline),
             candidate => candidate.Value.Contains($"<strong>{displayName}</strong>", StringComparison.Ordinal)).Value;
+        static string ActionLinks(string row) => Assert.Single(Regex.Matches(row, "<div class=\"server-action-links\">.*?</div>", RegexOptions.Singleline)).Value;
         static string Button(string row, string action) => Assert.Single(Regex.Matches(row, "<button[^>]*>"),
             candidate => candidate.Value.Contains($"value=\"{action}\"", StringComparison.Ordinal)).Value;
     }
