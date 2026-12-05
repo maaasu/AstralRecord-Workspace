@@ -184,16 +184,24 @@ final class GameEvents {
     }
 
     static void storage(StorageActions storage, Function<Entity, JsonObject> npcLookup) {
-        MinecraftServer.getGlobalEventHandler().addListener(
-                PlayerEntityInteractEvent.class,
-                event -> {
-                    if (event.getHand() != PlayerHand.MAIN) return;
-                    var target = event.getTarget();
-                    var npc = npcLookup.apply(target);
-                    var template = npc == null ? null : npc.get("template");
-                    if (template != null && template.isJsonPrimitive() && "storage".equals(template.getAsString()))
-                        storage.visitNpc(event.getPlayer(), target);
-                });
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerEntityInteractEvent.class, event -> {
+            if (event.getHand() == PlayerHand.MAIN && isStorageNpc(npcLookup.apply(event.getTarget())))
+                storage.visitNpc(event.getPlayer(), event.getTarget());
+        });
+        events.addListener(EntityAttackEvent.class, event -> {
+            if (event.getEntity() instanceof Player player)
+                hintStorage(storage, npcLookup, player, event.getTarget());
+        });
+    }
+
+    static void hintStorage(StorageActions storage, Function<Entity, JsonObject> npcLookup, Player player, Entity target) {
+        if (isStorageNpc(npcLookup.apply(target))) storage.hintNpc(player, target);
+    }
+
+    private static boolean isStorageNpc(JsonObject npc) {
+        var template = npc == null ? null : npc.get("template");
+        return template != null && template.isJsonPrimitive() && "storage".equals(template.getAsString());
     }
 
     static void quests(QuestActions quests, Worlds worlds) {

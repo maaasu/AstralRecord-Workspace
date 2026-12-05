@@ -25,6 +25,7 @@ import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
@@ -43,6 +45,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.event.EventDispatcher;
+import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.instance.InstanceContainer;
@@ -54,6 +57,7 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.SystemChatPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import net.minestom.server.tag.Tag;
@@ -82,6 +86,7 @@ public final class StorageIntegrationTest {
     private InstanceContainer instance;
     private Entity npc;
     private Player player;
+    private final List<String> npcMessages = new ArrayList<>();
 
     @Before
     public void setup() throws Exception {
@@ -126,6 +131,23 @@ public final class StorageIntegrationTest {
         if (player != null) player.remove();
         if (npc != null) npc.remove();
         if (instance != null) MinecraftServer.getInstanceManager().unregisterInstance(instance);
+    }
+
+    @Test
+    public void leftClickStorageShowsPaperHelpOnlyWhenWithinSight() throws Exception {
+        npcMessages.clear();
+        player.setView(0, 0);
+        EventDispatcher.call(new EntityAttackEvent(player, npc));
+        assertTrue(npcMessages.isEmpty());
+        lookAtNpc();
+        instance.setBlock(8, 65, 9, Block.STONE);
+        EventDispatcher.call(new EntityAttackEvent(player, npc));
+        assertTrue(npcMessages.isEmpty());
+        instance.setBlock(8, 65, 9, Block.AIR);
+        EventDispatcher.call(new EntityAttackEvent(player, npc));
+        assertEquals(List.of("ストレージ: 右クリックでストレージを開けます。"), npcMessages);
+        assertNull("左クリックでは倉庫を開かない", player.getOpenInventory());
+        openVault();
     }
 
     @Test
@@ -1015,7 +1037,12 @@ public final class StorageIntegrationTest {
 
     private void join(String name) throws Exception {
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) {
+                if (packet instanceof SystemChatPacket chat) {
+                    String text = PlainTextComponentSerializer.plainText().serialize(chat.message());
+                    if (text.contains("右クリック")) npcMessages.add(text);
+                }
+            }
 
             @Override public SocketAddress getRemoteAddress() {
                 return new InetSocketAddress("127.0.0.1", 0);
