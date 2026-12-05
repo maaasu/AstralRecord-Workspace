@@ -10,13 +10,42 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 
 final class PlayerProfiles {
+    @FunctionalInterface
+    interface AccountChange<T> {
+        T run() throws IOException;
+    }
+
+    static final class ChangeBusy extends IOException {}
+
+    static final class ChangeCursor extends IOException {}
+
+    static final class ChangeReloadFailed extends IOException {
+        ChangeReloadFailed(Throwable cause) { super(cause); }
+    }
+
+    private record AccountTransition(Player player, Session session, PlayerControls.Values controls,
+                                     CompletableFuture<Void> prepared, CompletableFuture<Void> restored) {
+        AccountTransition(Player player, Session session) {
+            this(player, session, LobbyTransfers.captureControls(player),
+                    new CompletableFuture<>(), new CompletableFuture<>());
+        }
+    }
+
     private final AstralApi api;
     private final MasterData masters;
     private final InventoryActions inventory;
@@ -25,6 +54,7 @@ final class PlayerProfiles {
     private final LobbyTransfers transfers;
     private final TrashActions trash;
     private final Consumer<Player> refreshQuestTracking;
+    private final Map<UUID, CompletableFuture<Void>> accountChanges = new ConcurrentHashMap<>();
 
     PlayerProfiles(
             AstralApi api,
@@ -109,22 +139,208 @@ final class PlayerProfiles {
         }
     }
 
+    /** オンラインの関係者を凍結し、接続ごとの保存キューを保持したまま変更を確定します。 */
+    <T> T changeAccounts(Set<UUID> users, AccountChange<T> change) throws IOException {
+        var completed = new CompletableFuture<Void>();
+        synchronized (accountChanges) {
+            for (UUID user : users) if (accountChanges.containsKey(user)) throw new ChangeBusy();
+            users.forEach(user -> accountChanges.put(user, completed));
+        }
+        try {
+            return changeConnectedAccounts(users, change);
+        } finally {
+            users.forEach(user -> accountChanges.remove(user, completed));
+            completed.complete(null);
+        }
+    }
+
+    private <T> T changeConnectedAccounts(Set<UUID> users, AccountChange<T> change) throws IOException {
+        var targets = result(nextTick(() -> beginAccountChanges(users)));
+        var scheduled = new ArrayList<AccountTransition>();
+        var updated = new CompletableFuture<Void>();
+        IOException failed = null;
+        try {
+            // オフラインでも退出時に保留された旧キャラクターを先に確定する。
+            for (UUID user : users) {
+                sessions.awaitPriorDeparture(user);
+                transfers.retryDeparture(user);
+            }
+            for (var target : targets) {
+                if (!sessions.submit(target.session(), () -> transitionAccount(target, updated))) throw new ChangeBusy();
+                scheduled.add(target);
+            }
+            for (var target : targets) result(target.prepared());
+            for (var target : targets) if (!isChanging(target)) throw new ChangeBusy();
+            return change.run();
+        } catch (IOException failure) {
+            failed = failure;
+            throw failure;
+        } finally {
+            updated.complete(null);
+            IOException recoveryFailure = null;
+            for (var target : scheduled) {
+                try {
+                    result(target.restored());
+                } catch (IOException failure) {
+                    if (recoveryFailure == null) recoveryFailure = failure;
+                    else recoveryFailure.addSuppressed(failure);
+                }
+            }
+            result(nextTick(() -> {
+                for (var target : targets) {
+                    target.session().reloading = false;
+                    if (isChanging(target)) refreshQuestTracking.accept(target.player());
+                }
+                return null;
+            }));
+            if (recoveryFailure != null) {
+                if (failed == null) throw recoveryFailure;
+                if (failed != recoveryFailure) failed.addSuppressed(recoveryFailure);
+            }
+        }
+    }
+
+    private List<AccountTransition> beginAccountChanges(Set<UUID> users) throws IOException {
+        var connecting = MinecraftServer.getConnectionManager().getConfigPlayers();
+        if (connecting.stream().anyMatch(player -> users.contains(player.getUuid()))) throw new ChangeBusy();
+        var connected = new HashMap<UUID, Player>();
+        sessions.forEach((player, session) -> {
+            if (users.contains(player.getUuid())) connected.put(player.getUuid(), player);
+        });
+        var targets = new ArrayList<AccountTransition>();
+        try {
+            for (UUID user : users) {
+                Player player = connected.get(user);
+                if (player == null) player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(user);
+                if (player == null) continue;
+                if (!player.isOnline()) throw new ChangeBusy();
+                Session session = sessions.get(player);
+                if (session == null) throw new ChangeBusy();
+                synchronized (session) {
+                    if (session.joining || session.transferring || session.reloading) throw new ChangeBusy();
+                    if (!player.getInventory().getCursorItem().isAir()) throw new ChangeCursor();
+                    targets.add(new AccountTransition(player, session));
+                    session.reloading = true;
+                }
+                if (player.getOpenInventory() != null) player.closeInventory();
+            }
+            return targets;
+        } catch (IOException | RuntimeException failed) {
+            targets.forEach(target -> target.session().reloading = false);
+            throw failed;
+        }
+    }
+
+    private void transitionAccount(AccountTransition target, CompletableFuture<Void> updated) {
+        var session = target.session();
+        var player = target.player();
+        boolean reload = false;
+        ChangeReloadFailed unconfirmedClose = null;
+        try {
+            if (!isChanging(target)) throw new ChangeBusy();
+            inventory.flush(session);
+            if (session.uncertainInventory) throw new ChangeBusy();
+            transfers.flushControls(session, session.character, target.controls());
+            releaseAccountLease(session);
+            reload = true;
+            target.prepared().complete(null);
+        } catch (ChangeReloadFailed failed) {
+            unconfirmedClose = failed;
+            target.prepared().completeExceptionally(failed);
+        } catch (IOException | RuntimeException failed) {
+            target.prepared().completeExceptionally(failed);
+        }
+        try {
+            updated.join();
+            if (unconfirmedClose != null) throw unconfirmedClose;
+            if (reload && isChanging(target)) {
+                var loaded = readState(player, session, false, null);
+                boolean restored = result(nextTick(() -> !isChanging(target) || show(player, session, false, loaded)));
+                if (!restored) throw new IOException("変更後のキャラクターを表示できません");
+            }
+            target.restored().complete(null);
+        } catch (IOException | RuntimeException failed) {
+            // 応答が途切れても古い選択状態をゲームに戻さず、再参加時に正本を読み直します。
+            session.inventory.initialize(null);
+            session.inventoryDefinitions = null;
+            session.controls = null;
+            session.closeLease(api);
+            nextTick(() -> {
+                if (isChanging(target)) {
+                    session.character = null;
+                    inventory.menus.invalidate(player);
+                    CharacterState.clearProjection(player);
+                    player.setDisplayName(null);
+                    player.kick(api.messages().component(session.language, "unavailable"));
+                }
+                return null;
+            }).whenComplete((ignored, cleanupFailure) -> target.restored().completeExceptionally(
+                    failed instanceof ChangeReloadFailed unrecovered ? unrecovered : new ChangeReloadFailed(failed)));
+        }
+    }
+
+    private void releaseAccountLease(Session session) throws ChangeReloadFailed {
+        if (session.leaseId == null) return;
+        try {
+            api.closeCharacterRuntime(session.leaseAccount, session.leaseId);
+        } catch (IOException | RuntimeException unconfirmed) {
+            // ローカルのリースは終了済みでも、API側の終了が確認できるまで古いセッションを再利用しない。
+            throw new ChangeReloadFailed(unconfirmed);
+        } finally {
+            session.leaseId = null;
+            session.leaseAccount = null;
+        }
+    }
+
+    private boolean isChanging(AccountTransition target) {
+        return target.player().isOnline() && sessions.isCurrent(target.player(), target.session())
+                && !target.session().transferring;
+    }
+
+    private static <T> CompletableFuture<T> nextTick(AccountChange<T> action) {
+        var future = new CompletableFuture<T>();
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            try {
+                future.complete(action.run());
+            } catch (IOException | RuntimeException failed) {
+                future.completeExceptionally(failed);
+            }
+        });
+        return future;
+    }
+
+    private static <T> T result(CompletableFuture<T> future) throws IOException {
+        try {
+            return future.join();
+        } catch (CompletionException failed) {
+            if (failed.getCause() instanceof IOException failure) throw failure;
+            throw new IOException("キャラクターの変更処理に失敗しました", failed.getCause());
+        }
+    }
+
     // REST照会と保存権限の更新は、この接続のキュー内でのみ実行する。
     private Loaded read(Player player, Session session, boolean joining) throws IOException {
         UUID id = player.getUuid();
         if (joining || session.character == null) {
+            var change = accountChanges.get(id);
+            if (change != null) result(change);
             sessions.awaitPriorDeparture(id);
             transfers.retryDeparture(id);
         } else inventory.flush(session);
         JsonObject profile = joining ? null : api.player(id, false);
+        return readState(player, session, joining, profile);
+    }
+
+    private Loaded readState(Player player, Session session, boolean joining, JsonObject profile) throws IOException {
+        UUID id = player.getUuid();
         var snapshot = masters.snapshot();
         CharacterLoad loaded = api.loadCharacter(id, snapshot);
         CharacterState next = loaded.state();
-        boolean writable = session.updateLease(api, next);
         var bag =
                 next != null && next.gameplay()
                         ? inventory.store.load(id, next.accountId(), snapshot)
                         : null;
+        boolean writable = session.updateLease(api, next);
         boolean reset = next != null && session.controlsConflict;
         if (next != null
                 && (session.controls == null
@@ -140,7 +356,7 @@ final class PlayerProfiles {
     }
 
     // キャラクター・装備・画面・チャットの反映は同一接続のサーバーtick上で行う。
-    private void show(Player player, Session session, boolean joining, Loaded loaded) {
+    private boolean show(Player player, Session session, boolean joining, Loaded loaded) {
         if (joining) session.joining = false;
         if (loaded.profile() != null) {
             session.language = loaded.profile().get("language").getAsString();
@@ -157,10 +373,11 @@ final class PlayerProfiles {
             if (previous != null) {
                 player.closeInventory();
                 CharacterState.clearProjection(player);
+                player.setDisplayName(null);
             }
             if (joining) login.failed(session.login, loaded.character().status());
             else message(player, session, "character_not_selected");
-            return;
+            return false;
         }
         CharacterState character = loaded.character().state();
         boolean switched = previous == null || !previous.accountId().equals(character.accountId());
@@ -182,13 +399,17 @@ final class PlayerProfiles {
             session.inventory.initialize(null);
             session.inventoryDefinitions = null;
             CharacterState.clearProjection(player);
+            player.setDisplayName(null);
             session.character = null;
             if (joining) login.failed(session.login, null);
             else message(player, session, "unavailable");
             System.err.println("プレイヤーへの所持品反映に失敗しました　" + badItem.getClass().getSimpleName());
-            return;
+            return false;
         }
         session.character = character;
+        if (previous == null || !previous.name().equals(character.name())) {
+            player.setDisplayName(Component.text(character.name()));
+        }
         if (switched || loaded.resetControls()) {
             session.observedSlot = character.selectedHotbarSlot();
             session.controlsDue = 0;
@@ -204,9 +425,10 @@ final class PlayerProfiles {
                                     .getOnlinePlayers()
                                     .forEach(viewer -> viewer.sendMessage(line)));
             login.unread(player, session.language, loaded.unread());
-        } else message(player, session, "character_ready");
+        } else if (loaded.profile() != null) message(player, session, "character_ready");
         if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");
         System.out.println("キャラクターの装備・ホットバーをプレイヤーに反映しました。");
+        return true;
     }
 
     static void projectCharacter(
