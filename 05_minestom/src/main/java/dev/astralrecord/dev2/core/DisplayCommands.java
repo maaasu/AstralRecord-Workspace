@@ -355,7 +355,7 @@ final class DisplayCommands implements AutoCloseable {
         events.addListener(PlayerSpawnEvent.class, event -> {
             var player = event.getPlayer();
             gateContacts.remove(player);
-            if (visits.isRecordWorld(event.getSpawnInstance())) {
+            if (visits.isRecordWorld(event.getInstance())) {
                 send(player, "P_7810");
                 observeGates(player, player.getPosition());
             }

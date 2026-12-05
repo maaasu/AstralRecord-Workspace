@@ -6,27 +6,34 @@ import com.google.gson.JsonObject;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.instance.anvil.AnvilLoader;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.tag.Tag;
+import net.minestom.server.world.DimensionType;
 
-import org.junit.Assume;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
 
 public class ChallengeTemplateTest {
-    /** 配備済みの Paper 地形を読み取り専用で使い、原本全体と2組の変更を照合する。 */
+    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+
+    /** 指定時は配備済みの Paper 地形を使い、原本全体と2組の変更を照合する。 */
     @Test
     public void originalTemplateSurvivesConcurrentArenas() throws Exception {
         String fixture = System.getProperty("astral.challenge.templateRoot");
-        Assume.assumeNotNull(fixture);
-        Path root = Path.of(fixture);
+        Path root = fixture == null ? temporary.getRoot().toPath() : Path.of(fixture);
         Path source = root.resolve("boss_field/umbral_orrery");
-        Map<String, String> before = hashes(source);
         var process = MinecraftServer.updateProcess();
         try {
             var entry = new Pos(10.5, -42, -41.5);
+            var floor = entry.sub(0, 1, 0);
+            if (fixture == null) createTerrain(source, floor);
+            Map<String, String> before = hashes(source);
             var def =
                     new ChallengeCatalog.Definition(
                             ChallengeType.BOSS,
@@ -47,16 +54,17 @@ public class ChallengeTemplateTest {
             try {
                 var b = ChallengeArena.open(root, def, UUID.randomUUID());
                 try {
-                    var floor = entry.sub(0, 1, 0);
                     a.instance().loadChunk(floor).join();
                     b.instance().loadChunk(floor).join();
                     Block original = b.instance().getBlock(floor);
                     assertNotEquals(Block.AIR, original);
+                    assertEquals(original, a.instance().getBlock(floor));
                     Block changed =
                             original.equals(Block.GOLD_BLOCK)
                                     ? Block.DIAMOND_BLOCK
                                     : Block.GOLD_BLOCK;
                     a.instance().setBlock(floor, changed);
+                    assertEquals(changed, a.instance().getBlock(floor));
                     assertEquals(original, b.instance().getBlock(floor));
                 } finally {
                     b.release();
@@ -69,6 +77,23 @@ public class ChallengeTemplateTest {
             assertEquals(before, hashes(source));
         } finally {
             process.stop();
+        }
+    }
+
+    private static void createTerrain(Path source, Pos floor) throws Exception {
+        Files.createDirectories(source);
+        var manager = MinecraftServer.getInstanceManager();
+        var world =
+                manager.createInstanceContainer(new AnvilLoader(source, DimensionType.OVERWORLD.key()));
+        try {
+            world.loadChunk(floor).join();
+            world.setBlock(floor, Block.STONE);
+            world.saveChunksToStorage().join();
+            // 固定版ローダーはタグが空のとき level.dat を作成しない。
+            world.setTag(Tag.Boolean("fixture"), true);
+            world.saveInstance().join();
+        } finally {
+            manager.unregisterInstance(world);
         }
     }
 
