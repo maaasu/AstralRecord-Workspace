@@ -736,18 +736,19 @@ final class InventoryActions {
     }
 
     private void maintainSettings(Player player, Session session) {
-        if (session.character == null || session.transferring || session.joining || session.reloading) return;
+        if (session.transferring || session.joining || session.reloading) return;
         if (session.settings != null) {
-            if (session.settings.pending()) sessions.scheduleSettingsSave(session, api, () -> {});
+            if (session.settingsSaveDue()) sessions.scheduleSettingsSave(session, api, () -> {});
             return;
         }
         if (!session.settingsMaintenance.compareAndSet(false, true)) return;
         boolean queued = sessions.submit(session, () -> {
             try {
-                if (session.character == null) return;
                 if (session.settings == null) {
-                    session.settings = api.loadPlayerSettings(player.getUuid());
-                    sessions.onTick(player, session, () -> PlayerSettingActions.applyLoaded(player, session.settings));
+                    PlayerSettingActions.loadSettings(player, session, api, sessions);
+                    sessions.onTick(player, session, () -> {
+                        if (session.character != null) PlayerSettingActions.projectSettings(player, session.settings);
+                    });
                 }
             } catch (IOException unavailable) {
                 // 次の周期または退出時に同じ保存要求を照合する。

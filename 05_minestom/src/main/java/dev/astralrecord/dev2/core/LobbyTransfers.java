@@ -103,6 +103,8 @@ final class LobbyTransfers {
     void restoreDepartures() {
         journal.restore(entry -> {
             var session = new Session();
+            session.userId = entry.user();
+            session.departed = true;
             var character = entry.character() == null ? null : entry.character().restore();
             session.character = character;
             session.transferring = true;

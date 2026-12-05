@@ -34,7 +34,8 @@ public enum PlayerSettingKey {
     ACTION_RING_HOLD_SELECT(false),
     SKILL_TREE_COMPACT_DISPLAY(false),
     ADVENTURE_RECORD_SUPER_MODE(false),
-    SPAWNER_VISUAL_MODE("NORMAL", List.of("NORMAL", "LIGHT", "OFF"), List.of("通常", "軽量", "非表示"));
+    SPAWNER_VISUAL_MODE("NORMAL", List.of("NORMAL", "LIGHT", "OFF"), List.of("通常", "軽量", "非表示")),
+    LANGUAGE("ja", List.of("ja", "en"), List.of("日本語", "English"));
 
     private final String initial;
     private final List<String> choices;
@@ -66,9 +67,13 @@ public enum PlayerSettingKey {
         return input.trim().replace('-', '_').toUpperCase(Locale.ROOT);
     }
 
+    private boolean isToggle() {
+        return choices.size() == 2 && choices.contains("ON") && choices.contains("OFF");
+    }
+
     public String parse(String input) {
-        String normalized = normalize(input);
-        if (choices.size() == 2) {
+        String normalized = this == LANGUAGE ? input.trim().toLowerCase(Locale.ROOT) : normalize(input);
+        if (isToggle()) {
             if (normalized.equals("TRUE")) return "ON";
             if (normalized.equals("FALSE")) return "OFF";
         }
@@ -78,14 +83,14 @@ public enum PlayerSettingKey {
     String decode(String json) {
         JsonElement value = JsonParser.parseString(json);
         if (value instanceof JsonObject wrapper)
-            value = wrapper.has("enabled") ? wrapper.get("enabled") : wrapper.get("value");
+            value = this != LANGUAGE && wrapper.has("enabled") ? wrapper.get("enabled") : wrapper.get("value");
         String parsed = value != null && value.isJsonPrimitive() ? parse(value.getAsString()) : null;
         return parsed == null ? initial : parsed;
     }
 
     String encode(String value) {
         JsonObject wrapper = new JsonObject();
-        if (choices.size() == 2) wrapper.addProperty("enabled", "ON".equals(value));
+        if (isToggle()) wrapper.addProperty("enabled", "ON".equals(value));
         else wrapper.addProperty("value", value);
         return wrapper.toString();
     }

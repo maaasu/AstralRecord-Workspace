@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -24,10 +25,20 @@ public final class PlayerSettings {
     private volatile Map<PlayerSettingKey, String> values;
     private long revision;
     private final EnumMap<PlayerSettingKey, String> queued = new EnumMap<>(PlayerSettingKey.class);
+    private final EnumSet<PlayerSettingKey> insertOnly = EnumSet.noneOf(PlayerSettingKey.class);
     private Snapshot inFlight;
 
     public synchronized void edit(Map<PlayerSettingKey, String> changes) {
         var edit = expanded(changes);
+        insertOnly.removeAll(edit.keySet());
+        queued.putAll(edit);
+        values = overlay(values, edit);
+    }
+
+    public synchronized void editIfAbsent(Map<PlayerSettingKey, String> changes) {
+        var edit = expanded(changes);
+        edit.keySet().removeIf(key -> explicit(key) != null);
+        insertOnly.addAll(edit.keySet());
         queued.putAll(edit);
         values = overlay(values, edit);
     }
@@ -40,6 +51,15 @@ public final class PlayerSettings {
     }
 
     public synchronized boolean pending() { return inFlight != null || !queued.isEmpty(); }
+
+    public synchronized boolean pending(PlayerSettingKey key) {
+        return queued.containsKey(key) || inFlight != null && inFlight.changes().containsKey(key);
+    }
+
+    public synchronized boolean onlyLanguagePending() {
+        return pending(LANGUAGE) && queued.keySet().stream().allMatch(key -> key == LANGUAGE)
+                && (inFlight == null || inFlight.changes().keySet().stream().allMatch(key -> key == LANGUAGE));
+    }
 
     public UUID user() { return user; }
 
@@ -63,8 +83,14 @@ public final class PlayerSettings {
 
     public synchronized void rebase(PlayerSettings latest, boolean departed) {
         var edits = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
-        edits.putAll(inFlight.changes());
+        if (inFlight != null) edits.putAll(inFlight.changes());
         edits.putAll(queued);
+        // 初回移行は共有行が無いときだけ作る。競合後に行があれば取り下げる。
+        insertOnly.removeIf(key -> {
+            if (!latest.rows.containsKey(key.name())) return false;
+            edits.remove(key);
+            return true;
+        });
         if (departed) {
             edits.keySet().removeIf(key -> {
                 var before = rows.get(key.name());
@@ -123,6 +149,12 @@ public final class PlayerSettings {
     public static boolean enabled(Player player, PlayerSettingKey key) { return "ON".equals(value(player, key)); }
     public String value(PlayerSettingKey key) { return values.getOrDefault(key, key.initial()); }
 
+    public synchronized String explicit(PlayerSettingKey key) {
+        if (rows.containsKey(key.name()) || queued.containsKey(key)
+                || (inFlight != null && inFlight.changes().containsKey(key))) return value(key);
+        return null;
+    }
+
     public record Snapshot(UUID account, UUID id, JsonObject section, Map<PlayerSettingKey, String> changes) {}
 
     public record Departure(Snapshot snapshot, Map<PlayerSettingKey, String> queued, JsonArray rows, long revision) {}
@@ -178,6 +210,7 @@ public final class PlayerSettings {
         var complete = new LinkedHashMap<>(rows);
         for (var key : PlayerSettingKey.values()) {
             Row old = rows.get(key.name());
+            if (key == LANGUAGE && old == null && !dirty.containsKey(key)) continue;
             if (departed && !dirty.containsKey(key)) continue;
             String json = key.encode(dirty.getOrDefault(key, value(key)));
             complete.put(key.name(), old == null ? new Row(UUID.randomUUID(), key.name(), json, 0)
@@ -228,6 +261,7 @@ public final class PlayerSettings {
         }
         rows.clear();
         rows.putAll(confirmed);
+        insertOnly.removeAll(sent.changes().keySet());
         if (inFlight == sent) inFlight = null;
         else values = overlay(values, sent.changes());
     }
