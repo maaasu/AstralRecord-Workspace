@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.orb;
 
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Container;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
@@ -13,7 +14,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -24,11 +24,6 @@ public final class OrbPayments {
             .thenComparing(Entry::slot, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Entry::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Entry::id);
-    private static final List<String> GOLD_IDS = List.of(
-            "99a00001", "99a00002", "99a00003", "99a00004", "99a00005", "99a00006", "99a00007");
-    private static final List<String> LEGACY_GOLD_IDS = List.of(
-            "gold", "gold_coin", "gold_ingot", "gold_block", "gold_diamond", "gold_diamond_block", "yggdrasil_star_core");
-    private static final long[] DENOMINATIONS = {1, 10, 100, 1_000, 10_000, 100_000, 1_000_000};
 
     private OrbPayments() {}
 
@@ -58,19 +53,12 @@ public final class OrbPayments {
     }
 
     public static boolean hasRemoteToken(View view) {
-        return currency(view).stream().anyMatch(row -> isNormal(row) && row.quantity() > 0
+        return GoldCurrency.rows(view).stream().anyMatch(row -> isNormal(row) && row.quantity() > 0
                 && OrbRules.REMOTE_TOKEN.equalsIgnoreCase(row.itemId()));
     }
 
     public static long gold(View view) {
-        long total = 0;
-        for (var row : currency(view)) {
-            int index = goldIndex(row);
-            if (index < 0) continue;
-            long value = DENOMINATIONS[index];
-            total = saturatedAdd(total, row.quantity() > Long.MAX_VALUE / value ? Long.MAX_VALUE : row.quantity() * value);
-        }
-        return total;
+        return GoldCurrency.balance(view);
     }
 
     public static long saturatedAdd(long left, long right) {
@@ -87,7 +75,7 @@ public final class OrbPayments {
         if (plan.boosts() > 0) needed.merge(OrbRules.BOOST_ITEM, (long) plan.boosts(), Math::addExact);
         if (rune != null && rune.slot() == null) needed.merge(rune.itemId(), 1L, Math::addExact);
         var changed = consumeNormal(view, needed, plan.orb().type() == OrbRules.Type.TRANSCENDENCE ? "P_5291" : "P_5289");
-        if (plan.gold() > 0) changed = spendGold(changed, plan.gold());
+        if (plan.gold() > 0) changed = GoldCurrency.change(changed, -plan.gold(), UUID.randomUUID());
         if (mutation.returnedRune() != null) changed = returnRune(changed, rune);
         return changed.withEquipment(plan.target().id(), mutation.equipment());
     }
@@ -125,44 +113,6 @@ public final class OrbPayments {
         return view.withContainers(changed);
     }
 
-    private static View spendGold(View view, long cost) throws IOException {
-        long[] amounts = new long[DENOMINATIONS.length];
-        var rows = new ArrayList<Entry>();
-        var original = new HashMap<Integer, Entry>();
-        for (var row : currency(view)) {
-            int index = goldIndex(row);
-            if (index < 0) {
-                rows.add(row);
-            } else {
-                amounts[index] = Math.addExact(amounts[index], row.quantity());
-                if (GOLD_IDS.get(index).equalsIgnoreCase(row.itemId())) original.putIfAbsent(index, row);
-            }
-        }
-        for (int index = 0; index < DENOMINATIONS.length && cost > 0; index++) {
-            long value = DENOMINATIONS[index];
-            long units = Math.min(amounts[index], cost / value);
-            amounts[index] -= units;
-            cost -= units * value;
-            if (cost == 0 || amounts[index] == 0) continue;
-            // 使う額面を必要最小限だけ崩し、釣りは上位額面から戻す。
-            amounts[index]--;
-            long change = value - cost;
-            for (int smaller = index - 1; smaller >= 0; smaller--) {
-                amounts[smaller] = Math.addExact(amounts[smaller], change / DENOMINATIONS[smaller]);
-                change %= DENOMINATIONS[smaller];
-            }
-            cost = 0;
-        }
-        if (cost != 0) throw new Rejected("P_5299", cost);
-        for (int index = 0; index < amounts.length; index++) {
-            if (amounts[index] == 0) continue;
-            Entry row = original.get(index);
-            rows.add(row == null ? newEntry("CURRENCY", null, GOLD_IDS.get(index), "currency", amounts[index])
-                    : withQuantity(row, amounts[index]));
-        }
-        return view.withContainers(Map.of("CURRENCY", withRows(view.container("CURRENCY"), rows)));
-    }
-
     private static View returnRune(View view, OrbRules.RuneChoice rune) throws IOException {
         var holder = view.container("BAG");
         if (holder != null && !holder.enabled()) throw new Rejected("P_5992", 0);
@@ -188,19 +138,6 @@ public final class OrbPayments {
             holder = new Container(id, "BAG", null, null, null, List.of());
         }
         return view.withContainers(Map.of("BAG", withRows(holder, rows)));
-    }
-
-    private static List<Entry> currency(View view) {
-        Container holder = view.container("CURRENCY");
-        return holder == null || !holder.enabled() ? List.of() : holder.rows();
-    }
-
-    private static int goldIndex(Entry row) {
-        if (!isNormal(row) || !"currency".equalsIgnoreCase(row.category())) return -1;
-        String id = row.itemId().toLowerCase(Locale.ROOT);
-        if (id.equals("ast_gold")) return 0;
-        int index = GOLD_IDS.indexOf(id);
-        return index >= 0 ? index : LEGACY_GOLD_IDS.indexOf(id);
     }
 
     private static Container withRows(Container holder, List<Entry> rows) {

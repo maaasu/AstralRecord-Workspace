@@ -150,6 +150,8 @@ public final class AstralApi {
                 var rejected = petMissingReceipt(result.body());
                 if (rejected != null) return rejected;
             }
+            if (mode == RejectionMode.SNAPSHOT && retryableStatus(result.status()))
+                throw new IOException("APIがHTTP " + result.status() + "を返しました");
             if (result.status() >= 400 && result.status() < 500) throw new RequestRejected(result.status());
             if (result.status() != 200 && !(allowCreated && result.status() == 201))
                 throw new IOException("APIがHTTP " + result.status() + "を返しました");
@@ -176,16 +178,24 @@ public final class AstralApi {
     public static final class SnapshotConflict extends IOException {
         private final boolean authorityLost;
         private final boolean staleInventory;
+        private final boolean selectionChanged;
 
         public SnapshotConflict(String message) { this(message, false, false); }
 
         private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory) {
+            this(message, authorityLost, staleInventory, false);
+        }
+
+        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory, boolean selectionChanged) {
             super(message);
             this.authorityLost = authorityLost;
             this.staleInventory = staleInventory;
+            this.selectionChanged = selectionChanged;
         }
 
         public boolean staleInventoryVersion() { return staleInventory; }
+        public boolean selectionChanged() { return selectionChanged; }
+        public boolean authorityLost() { return authorityLost; }
     }
 
     public static final class RequestRejected extends IOException {
@@ -248,6 +258,88 @@ public final class AstralApi {
     private static JsonObject responseObject(JsonElement value) throws IOException {
         if (value == null || !value.isJsonObject()) throw new IOException("API応答の形式が不正です");
         return value.getAsJsonObject();
+    }
+
+    public static final class CommerceRejected extends IOException {
+        private final int status;
+        private final String code;
+
+        CommerceRejected(int status, String code) {
+            super("決済APIがHTTP " + status + "を返しました");
+            this.status = status;
+            this.code = code;
+        }
+
+        public int status() { return status; }
+        public String code() { return code; }
+    }
+
+    public static final class CommerceUncertain extends IOException {
+        public CommerceUncertain(String message) { super(message); }
+        public CommerceUncertain(String message, Throwable cause) { super(message, cause); }
+    }
+
+    public JsonElement commerceGet(String path) throws IOException {
+        return commerce(commerceRequest(path).GET().build(), false);
+    }
+
+    public JsonObject commercePost(String path, JsonObject body) throws IOException {
+        var request = commerceRequest(path).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
+        var result = commerce(request, true);
+        if (!result.isJsonObject()) throw new CommerceUncertain("決済の確定応答が不正です");
+        return result.getAsJsonObject();
+    }
+
+    private HttpRequest.Builder commerceRequest(String path) throws IOException {
+        try {
+            String relative = path.startsWith("/api/") ? path.substring(5) : path;
+            URI target = URI.create(relative);
+            if (target.isAbsolute() || target.getRawAuthority() != null || target.getRawFragment() != null
+                    || !target.getRawPath().matches("market/[a-zA-Z0-9/-]+|trade/commit"))
+                throw new IOException("不明な決済API要求です");
+            return HttpRequest.newBuilder(api.resolve(target)).header("X-Api-Key", apiKey)
+                    .timeout(Duration.ofSeconds(8));
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("決済APIの要求形式が不正です", invalid);
+        }
+    }
+
+    private JsonElement commerce(HttpRequest request, boolean writes) throws IOException {
+        try {
+            var reply = transport.send(request);
+            if (reply.status() >= 400 && reply.status() < 500 && !retryableStatus(reply.status()))
+                throw new CommerceRejected(reply.status(), commerceCode(reply.body()));
+            if (reply.status() != 200 && reply.status() != 201)
+                throw new IOException("決済APIがHTTP " + reply.status() + "を返しました");
+            return JsonParser.parseString(reply.body());
+        } catch (CommerceRejected rejected) {
+            throw rejected;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            if (writes) throw new CommerceUncertain("決済の確定結果を確認できません", interrupted);
+            throw new IOException("決済情報の取得が中断されました", interrupted);
+        } catch (IOException | RuntimeException unavailable) {
+            if (writes) throw new CommerceUncertain("決済の確定結果を確認できません", unavailable);
+            throw new IOException("決済情報を取得できません", unavailable);
+        }
+    }
+
+    private static boolean retryableStatus(int status) {
+        return status == 408 || status == 425 || status == 429;
+    }
+
+    private static String commerceCode(String body) {
+        try {
+            var problem = JsonParser.parseString(body).getAsJsonObject();
+            for (String key : List.of("code", "title")) {
+                var value = problem.get(key);
+                if (value != null && value.isJsonPrimitive()) return value.getAsString();
+            }
+        } catch (RuntimeException ignored) {
+            // レスポンス本文を画面・ログへ出さず、HTTP ステータスで処理する。
+        }
+        return "";
     }
 
     JsonElement managementRequest(
@@ -364,7 +456,8 @@ public final class AstralApi {
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
         var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(playerId);
         if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString())
-                || selected.account().get("mode").getAsInt() != 0) throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません");
+                || selected.account().get("mode").getAsInt() != 0)
+            throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true);
         return selected.account();
     }
 
@@ -618,10 +711,19 @@ public final class AstralApi {
 
     /** 画面で操作する所持欄、ロードアウト、確認済みの個体破棄を一括保存する。 */
     public JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation, JsonObject sections) throws IOException {
+        return saveInventorySnapshot(player, account, lease, operation, sections, true);
+    }
+
+    public JsonObject saveSettlementSnapshot(UUID player, UUID account, UUID lease, UUID operation, JsonObject sections) throws IOException {
+        return saveInventorySnapshot(player, account, lease, operation, sections, false);
+    }
+
+    private JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation,
+                                             JsonObject sections, boolean autoRetry) throws IOException {
         if (sections.isEmpty() || !Set.of("inventories", "loadouts", "equipment", "deletedEquipmentInstanceIds",
                 "deletedPetInstanceIds").containsAll(sections.keySet()))
             throw new IOException("所持品スナップショットの対象が不正です");
-        return submitSnapshot(player, account, lease, operation, sections);
+        return submitSnapshot(player, account, lease, operation, sections, autoRetry);
     }
 
     public JsonObject findInventorySnapshot(UUID account, UUID operation) throws IOException {
@@ -632,6 +734,11 @@ public final class AstralApi {
     }
 
     private JsonObject submitSnapshot(UUID playerId, UUID accountId, UUID lease, UUID snapshotId, JsonObject sections) throws IOException {
+        return submitSnapshot(playerId, accountId, lease, snapshotId, sections, true);
+    }
+
+    private JsonObject submitSnapshot(UUID playerId, UUID accountId, UUID lease, UUID snapshotId,
+                                      JsonObject sections, boolean autoRetry) throws IOException {
         if (!hasCharacterRuntime(playerId, accountId, lease)) throw new SnapshotConflict("現在の参加セッションでは保存できません");
         inventoryAccount(playerId,accountId);
         JsonObject proof = characterRuntime().proof(playerId,accountId,lease);
@@ -643,6 +750,7 @@ public final class AstralApi {
         var req = HttpRequest.newBuilder(api.resolve("player-state/snapshots")).header("X-Api-Key", apiKey)
                 .header("Content-Type", "application/json").timeout(Duration.ofSeconds(8))
                 .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
+        if (!autoRetry) return snapshotAck(accountId, snapshotId, sendSnapshot(req, accountId, proof));
         JsonElement ack;
         try {
             ack = sendSnapshot(req,accountId,proof);

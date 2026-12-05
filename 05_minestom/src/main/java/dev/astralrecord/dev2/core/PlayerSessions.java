@@ -28,6 +28,7 @@ final class PlayerSessions {
         volatile boolean transferring;
         volatile boolean joining = true;
         volatile boolean reloading;
+        volatile boolean economyBusy;
         volatile boolean diagnosticEffectsAuthorized;
         volatile long diagnosticWorldChanges;
         final InventoryMemory inventory = new InventoryMemory();
@@ -49,6 +50,10 @@ final class PlayerSessions {
         volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
         private int queued;
+
+        boolean inventoryOperationPending() {
+            return economyBusy || externalInventory != null || pendingPetGrant != null;
+        }
 
         synchronized boolean submit(ExecutorService executor, Runnable action) {
             if (queued >= 8) return false;

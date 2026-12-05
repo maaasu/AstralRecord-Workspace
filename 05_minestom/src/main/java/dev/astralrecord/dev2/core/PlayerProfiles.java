@@ -108,7 +108,7 @@ final class PlayerProfiles {
     private void load(Player player, Session session, boolean joining, Runnable afterReload) {
         if (session == null) return;
         synchronized (session) {
-            if (session.transferring || session.reloading) return;
+            if (session.transferring || session.reloading || session.economyBusy) return;
             session.reloading = true;
             session.characterGeneration++;
             session.questTracking = null;
@@ -241,7 +241,8 @@ final class PlayerProfiles {
                 Session session = sessions.get(player);
                 if (session == null) throw new ChangeBusy();
                 synchronized (session) {
-                    if (session.joining || session.transferring || session.reloading) throw new ChangeBusy();
+                    if (session.joining || session.transferring || session.reloading || session.economyBusy)
+                        throw new ChangeBusy();
                     if (!player.getInventory().getCursorItem().isAir()) throw new ChangeCursor();
                     targets.add(new AccountTransition(player, session));
                     session.reloading = true;

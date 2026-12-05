@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.shared.gui;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.Inventory;
@@ -13,6 +14,7 @@ import net.minestom.server.item.ItemStack;
 public final class ActionMenu extends Inventory {
     private final Map<Integer, Runnable> buttons = new HashMap<>();
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
+    private final Map<Integer, Consumer<Click>> clickButtons = new HashMap<>();
 
     public ActionMenu(InventoryType type, Component title) {
         super(type, title);
@@ -27,6 +29,11 @@ public final class ActionMenu extends Inventory {
         dropButtons.put(slot, action);
     }
 
+    public void buttonClick(int slot, ItemStack item, Consumer<Click> action) {
+        setItemStack(slot, item);
+        clickButtons.put(slot, action);
+    }
+
     /** 同じ型・タイトルを表示したまま、クリック処理と変化した表示枠を更新する。 */
     public boolean refreshFrom(ActionMenu content) {
         if (getInventoryType() != content.getInventoryType() || !getTitle().equals(content.getTitle())) return false;
@@ -35,6 +42,8 @@ public final class ActionMenu extends Inventory {
         buttons.putAll(content.buttons);
         dropButtons.clear();
         dropButtons.putAll(content.dropButtons);
+        clickButtons.clear();
+        clickButtons.putAll(content.clickButtons);
         for (int slot = 0; slot < getSize(); slot++) {
             ItemStack item = content.getItemStack(slot);
             if (!item.equals(getItemStack(slot))) setItemStack(slot, item);
@@ -47,6 +56,13 @@ public final class ActionMenu extends Inventory {
         event.setCancelled(true);
         if (event.getInventory() != menu) return;
         menu = BedrockInventoryBridge.logical(menu);
+        Click click = event.getClick();
+        var withClick = menu.clickButtons.get(event.getSlot());
+        if (withClick != null && (click instanceof Click.Left || click instanceof Click.Right
+                || click instanceof Click.LeftShift || click instanceof Click.RightShift)) {
+            withClick.accept(click);
+            return;
+        }
         Runnable action;
         if (event.getClick() instanceof Click.DropSlot) {
             action = menu.dropButtons.get(event.getSlot());

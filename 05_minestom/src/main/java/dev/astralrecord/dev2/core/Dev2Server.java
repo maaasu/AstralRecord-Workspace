@@ -41,6 +41,7 @@ public final class Dev2Server {
     private final ChannelBoostActions channel;
     private final PetActions pets;
     private final LobbyTransfers transfers;
+    private final MarketCommands market;
     private final OperationalCommands operations;
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
@@ -73,7 +74,6 @@ public final class Dev2Server {
         pets = new PetActions(api, sessions, inventories, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));
-        navigation.itemMenus(trash::open, orbs::open);
         navigation.gameMenus(inventories.menus, party, guide, pets.feature);
         quests.bindInventory(inventories, channel.boosts, guide::recordQuests);
         var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash,
@@ -85,20 +85,32 @@ public final class Dev2Server {
                     guide.ready(player);
                     pets.feature.observe(player);
                 });
+        var economy = new EconomySettlement(api, sessions, inventories,
+                player -> profiles.load(player, sessions.get(player), false));
+        var currency = new CurrencyCommands(api, economy);
+        var sell = new SellCommands(api, sessions, economy);
+        var shops = new ShopCommands(api, sessions, economy);
+        market = new MarketCommands(api, economy, sessions);
+        navigation.itemMenus(trash::open, orbs::open, currency::open);
+        var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
         mobs = new CombatMobs(worlds, bootstrap.getAsJsonArray("spawners"), api::readMaster,
                 this::isCombatPlayer, this::playerDefense);
         placementCount = bootstrap.getAsJsonArray("npcs").size();
         var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
         var combatDisplay = new CombatDisplay(sessions, quests::tracking);
         GameEvents.channelBoosts(channel, inventories.menus);
-        GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click);
+        GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click, trade::click);
         GameEvents.parties(party);
         GameEvents.guides(guide);
         GameEvents.pets(pets, worlds);
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
+        GameEvents.economy(worlds, masters, currency, sell, shops, market);
         GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
-                (player, npc) -> quests.visitBoard(worlds, player, npc, "leftClick"), api.messages(),
+                (player, npc) -> {
+                    quests.visitBoard(worlds, player, npc, "leftClick");
+                    GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
+                }, api.messages(),
                 (player, target, applied, critical, defeated) -> {
                     if (defeated && target instanceof CombatMob mob) {
                         quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
@@ -112,6 +124,7 @@ public final class Dev2Server {
         GameEvents.connections(sessions, profiles, transfers, packs, effects, userAccess);
         inventories.scheduleSaves();
         transfers.retryDepartures();
+        economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
         CharacterCommands.register(sessions, api, channel.boosts);
@@ -124,6 +137,11 @@ public final class Dev2Server {
         CommunicationCommands.register(sessions, api);
         ItemShareCommands.register(sessions, api, inventories.menus);
         ItemCommands.register(sessions, api, masters, inventories, petGrants, profiles, userAccess, masterUpdates);
+        currency.register();
+        sell.register();
+        shops.register();
+        market.register();
+        trade.register();
         GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
         GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
         GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> guide.finish(player)));
@@ -149,6 +167,7 @@ public final class Dev2Server {
         } catch (Exception unavailable) {
             System.err.println("共有APIでDev2の保存セッションを開始できませんでした。キャラクター情報は閲覧できます。");
         }
+        market.startWebPurchasePolling();
         masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);
         System.out.printf(
                 "Dev2 起動完了　Minestom %s / protocol %d / port %d%n",
@@ -219,6 +238,7 @@ public final class Dev2Server {
                         continue;
                     }
                     operations.close();
+                    market.shutdown();
                     masterUpdates.shutdownNow();
                     MinecraftServer.stopCleanly();
                     try {

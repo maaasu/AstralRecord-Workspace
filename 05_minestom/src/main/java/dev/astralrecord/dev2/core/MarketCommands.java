@@ -1,0 +1,496 @@
+package dev.astralrecord.dev2.core;
+
+import static dev.astralrecord.dev2.feature.market.MarketMenus.number;
+
+import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
+import dev.astralrecord.dev2.feature.market.MarketInventory;
+import dev.astralrecord.dev2.feature.market.MarketMenus;
+import dev.astralrecord.dev2.feature.market.MarketService;
+import dev.astralrecord.dev2.feature.market.MarketService.Listing;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.io.IOException;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongConsumer;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.builder.Command;
+import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.inventory.click.Click;
+import net.minestom.server.item.Material;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
+
+/** マーケットの操作をキャラクターの保存キューに接続します。 */
+final class MarketCommands {
+    private final AstralApi api;
+    private final EconomySettlement economy;
+    private final PlayerSessions sessions;
+    private final MarketService market;
+    private final MarketMenus menus;
+    private final ConcurrentHashMap<Player, Context> webInFlight = new ConcurrentHashMap<>();
+    private Task webPolling;
+    private volatile boolean closing;
+
+    private record Context(Player player, PlayerSessions.Session session, UUID account, String language) {}
+
+    private static final class Denied extends IOException {
+        private final String key;
+
+        Denied(String key) {
+            super(key);
+            this.key = key;
+        }
+    }
+
+    MarketCommands(AstralApi api, EconomySettlement economy, PlayerSessions sessions) {
+        this.api = api;
+        this.economy = economy;
+        this.sessions = sessions;
+        market = new MarketService(api);
+        menus = new MarketMenus(api.messages());
+    }
+
+    void register() {
+        var command = new Command("market");
+        command.setDefaultExecutor((sender, input) -> {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Component.text(api.message("ja", "player_only")));
+                return;
+            }
+            var context = context(player);
+            if (context == null) {
+                unavailable(player);
+                return;
+            }
+            var origin = BedrockInventoryBridge.page(player.getOpenInventory());
+            economy.query(player, () -> api.hasAdministratorPermission(player.getUuid()), authorized -> {
+                if (!shown(context, origin)) return;
+                if (authorized) openMarket(context);
+                else send(context, "market_command_denied");
+            }, failure -> {
+                if (shown(context, origin)) send(context, "market_unavailable");
+            });
+        });
+        MinecraftServer.getCommandManager().register(command);
+    }
+
+    void openFromNpc(Player player) {
+        var context = context(player);
+        if (context == null) unavailable(player);
+        else openMarket(context);
+    }
+
+    private void openMarket(Context context) {
+        browse(context, false, 1);
+        sound(context, "open", "block.chest.open", 0.6f, 1.28f);
+    }
+
+    private Context context(Player player) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        if (character == null || !character.gameplay() || session.joining || session.transferring || session.reloading)
+            return null;
+        return new Context(player, session, character.accountId(), session.language);
+    }
+
+    private boolean current(Context context) {
+        var session = context.session();
+        var character = session.character;
+        return !closing && sessions.isCurrent(context.player(), session) && context.player().isOnline()
+                && !session.joining && !session.transferring && !session.reloading && character != null
+                && character.gameplay() && context.account().equals(character.accountId());
+    }
+
+    private boolean shown(Context context, AbstractInventory menu) {
+        return current(context) && BedrockInventoryBridge.page(context.player().getOpenInventory()) == menu;
+    }
+
+    private boolean open(Context context, ActionMenu menu) {
+        return current(context) && BedrockInventoryBridge.open(context.player(), menu) != null;
+    }
+
+    private void browse(Context context, boolean own, int page) {
+        var loading = menus.loading(context.language());
+        if (!open(context, loading)) return;
+        economy.read(context.player(), view -> {
+            if (!shown(context, loading)) return;
+            economy.query(context.player(), () -> market.listings(context.account(), own, page), result -> {
+                if (!shown(context, loading)) return;
+                if (page > 1 && result.listings().isEmpty()) browse(context, own, 1);
+                else renderListings(context, view, own, page, result);
+            }, failure -> closeOnFailure(context, loading, failure));
+        }, failure -> closeOnFailure(context, loading, failure));
+    }
+
+    private void renderListings(Context context, View view, boolean own, int page, MarketService.Page result) {
+        String lang = context.language();
+        var menu = menus.menu(lang, own ? "market_own_title" : "market_title", true);
+        if (own) control(context, menu, 4, Material.CHEST, "market_create", () -> selectSource(context, page, 1));
+        else control(context, menu, 4, Material.CLOCK, "market_refresh", () -> browse(context, false, page));
+        var definitions = economy.definitions(context.player());
+        for (int i = 0; i < result.listings().size(); i++) {
+            var listing = result.listings().get(i);
+            menu.button(9 + i, menus.listing(context.player(), lang, definitions, context.session().guiPackReady,
+                    listing, own), () -> chooseListing(context, listing, own, page, menu));
+        }
+        if (result.listings().isEmpty())
+            menu.setItemStack(22, menus.icon(lang, Material.PAPER, "market_empty"));
+        if (page > 1) control(context, menu, 45, Material.ARROW, "market_previous", () -> browse(context, own, page - 1));
+        control(context, menu, 46, Material.COMPASS, "market_browse", () -> browse(context, false, 1));
+        control(context, menu, 47, Material.WRITABLE_BOOK, "market_own", () -> browse(context, true, 1));
+        menu.setItemStack(50, menus.icon(lang, Material.GOLD_INGOT, "market_balance", number(GoldCurrency.balance(view)))
+                .withLore(menus.text(lang, "market_slots", number(result.usedSlots()), number(result.maxSlots()))));
+        if (result.hasNext()) control(context, menu, 53, Material.ARROW, "market_next", () -> browse(context, own, page + 1));
+        open(context, menu);
+    }
+
+    private void chooseListing(Context context, Listing listing, boolean own, int page, ActionMenu origin) {
+        if (!shown(context, origin)) return;
+        if (!own && context.account().equals(listing.seller())) {
+            send(context, "market_self");
+            return;
+        }
+        economy.read(context.player(), view -> {
+            if (!shown(context, origin)) return;
+            if (!own) purchaseConfirmation(context, view, listing, page, 1);
+            else if (listing.claimable()) claimConfirmation(context, view, listing, page);
+            else if (listing.returnable()) cancelConfirmation(context, view, listing, page);
+        }, failure -> {
+            if (shown(context, origin)) failed(context, failure);
+        });
+    }
+
+    private void selectSource(Context context, int ownPage, int page) {
+        var loading = menus.loading(context.language());
+        if (!open(context, loading)) return;
+        economy.read(context.player(), view -> {
+            if (!shown(context, loading)) return;
+            var definitions = economy.definitions(context.player());
+            var available = MarketInventory.candidates(view, definitions);
+            int start = (page - 1) * MarketService.PAGE_SIZE;
+            var menu = menus.menu(context.language(), "market_source_title", true);
+            int end = Math.min(start + MarketService.PAGE_SIZE, available.size());
+            for (int i = start; i < end; i++) {
+                var row = available.get(i);
+                var icon = menus.owned(context.player(), definitions, row, view.equipmentInstance(row.instanceId()),
+                        context.session().guiPackReady);
+                menu.button(9 + i - start, icon, () -> quote(context, view, row.id(), ownPage, page));
+            }
+            if (available.isEmpty()) menu.setItemStack(22, menus.icon(context.language(), Material.PAPER, "market_no_items"));
+            if (page > 1) control(context, menu, 45, Material.ARROW, "market_previous",
+                    () -> selectSource(context, ownPage, page - 1));
+            if (end < available.size()) control(context, menu, 53, Material.ARROW, "market_next",
+                    () -> selectSource(context, ownPage, page + 1));
+            control(context, menu, 49, Material.BARRIER, "market_back", () -> browse(context, true, ownPage));
+            open(context, menu);
+        }, failure -> closeOnFailure(context, loading, failure));
+    }
+
+    private void quote(Context context, View view, UUID source, int ownPage, int sourcePage) {
+        var selection = MarketInventory.selection(view, economy.definitions(context.player()), source);
+        if (selection == null) {
+            send(context, "market_item_denied");
+            return;
+        }
+        var loading = menus.loading(context.language());
+        if (!open(context, loading)) return;
+        economy.query(context.player(), () -> market.quote(context.account(), selection), quote -> {
+            if (shown(context, loading)) listingConfirmation(context, view,
+                    new Draft(selection, quote, ownPage, sourcePage, 1, Math.max(selection.minPrice(), quote.suggested())));
+        }, failure -> {
+            if (shown(context, loading)) listingConfirmation(context, view,
+                    new Draft(selection, null, ownPage, sourcePage, 1, selection.minPrice()));
+        });
+    }
+
+    private record Draft(MarketInventory.Selection selection, MarketService.Quote quote, int ownPage,
+                         int sourcePage, long quantity, long price) {
+        long maximumPrice() {
+            return Long.MAX_VALUE / quantity;
+        }
+
+        Draft quantity(long amount) {
+            return new Draft(selection, quote, ownPage, sourcePage, amount, Math.min(price, Long.MAX_VALUE / amount));
+        }
+
+        Draft price(long value) {
+            return new Draft(selection, quote, ownPage, sourcePage, quantity,
+                    Math.clamp(value, selection.minPrice(), maximumPrice()));
+        }
+    }
+
+    private void listingConfirmation(Context context, View view, Draft draft) {
+        String lang = context.language();
+        var menu = menus.menu(lang, "market_listing_title", false);
+        var row = draft.selection().item();
+        var definitions = economy.definitions(context.player());
+        menu.setItemStack(13, menus.owned(context.player(), definitions, row,
+                view.equipmentInstance(row.instanceId()), context.session().guiPackReady));
+        quantityControls(context, menu, draft.quantity(), draft.selection().maxQuantity(),
+                amount -> listingConfirmation(context, view, draft.quantity(amount)));
+        var price = menus.icon(lang, Material.GOLD_INGOT, "market_unit_price", number(draft.price()));
+        if (draft.quote() != null) price = price.withLore(menus.text(lang, "market_quote",
+                number(draft.quote().minimum()), number(draft.quote().maximum())));
+        menu.button(15, price, () -> editPrice(context, view, draft, 0));
+        control(context, menu, 21, Material.BARRIER, "market_back",
+                () -> selectSource(context, draft.ownPage(), draft.sourcePage()));
+        control(context, menu, 23, Material.EMERALD_BLOCK, "market_create_confirm", () -> submit(context, view,
+                (before, operation) -> {
+                    var selection = MarketInventory.selection(before, definitions, row.id());
+                    if (selection == null || draft.quantity() > selection.maxQuantity()
+                            || draft.price() < selection.minPrice()) throw new Denied("market_item_denied");
+                    return market.create(operation, before.accountId(), selection, selection.sources(draft.quantity()),
+                            draft.quantity(), draft.price());
+                }, "market_created", true, draft.ownPage()), number(draft.price() * draft.quantity()));
+        open(context, menu);
+    }
+
+    private void editPrice(Context context, View view, Draft draft, int group) {
+        String lang = context.language();
+        var menu = menus.menu(lang, "market_price_title", false);
+        long step = switch (group) {
+            case 1 -> 100_000L;
+            case 2 -> 10_000_000_000L;
+            case 3 -> 1_000_000_000_000_000L;
+            default -> 1L;
+        };
+        int digits = group == 3 ? 4 : 5;
+        for (int i = 0; i < digits; i++) {
+            long value = step;
+            if (value > draft.maximumPrice()) break;
+            priceControl(context, menu, i, false, value, draft, price -> editPrice(context, view, draft.price(price), group));
+            priceControl(context, menu, 9 + i, true, value, draft, price -> editPrice(context, view, draft.price(price), group));
+            if (i + 1 < digits) step *= 10;
+        }
+        menu.setItemStack(7, menus.icon(lang, Material.GOLD_INGOT, "market_unit_price", number(draft.price())));
+        if (group > 0) control(context, menu, 18, Material.ARROW, "market_previous",
+                () -> editPrice(context, view, draft, group - 1));
+        if (group < 3) control(context, menu, 26, Material.ARROW, "market_next",
+                () -> editPrice(context, view, draft, group + 1));
+        control(context, menu, 20, Material.PAPER, "market_minimum",
+                () -> editPrice(context, view, draft.price(draft.selection().minPrice()), group));
+        if (draft.quote() != null) control(context, menu, 22, Material.GOLD_NUGGET, "market_suggested",
+                () -> editPrice(context, view, draft.price(draft.quote().suggested()), group));
+        control(context, menu, 24, Material.EMERALD_BLOCK, "market_price_done",
+                () -> listingConfirmation(context, view, draft));
+        open(context, menu);
+    }
+
+    private void priceControl(Context context, ActionMenu menu, int slot, boolean increase, long step, Draft draft,
+                              LongConsumer change) {
+        String lang = context.language();
+        long gap = increase ? draft.maximumPrice() - draft.price() : draft.price() - draft.selection().minPrice();
+        var button = menus.icon(lang, increase ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
+                increase ? "market_add" : "market_subtract", number(step)).withLore(menus.text(lang, "market_price_multiplier"));
+        menu.buttonClick(slot, button, click -> {
+            if (!shown(context, menu)) return;
+            long multiplier = shift(click) ? 10 : click instanceof Click.Right ? 5 : 1;
+            long delta = step > gap / multiplier ? gap : step * multiplier;
+            change.accept(increase ? draft.price() + delta : draft.price() - delta);
+        });
+    }
+
+    private void purchaseConfirmation(Context context, View view, Listing listing, int page, long quantity) {
+        long max = listing.unitPrice() > 0
+                ? Math.min(Math.min(listing.remaining(), Integer.MAX_VALUE), Long.MAX_VALUE / listing.unitPrice()) : 0;
+        if (max < 1 || listing.expired()) {
+            send(context, "market_stale");
+            browse(context, false, page);
+            return;
+        }
+        String lang = context.language();
+        var menu = menus.menu(lang, "market_purchase_title", false);
+        showListing(context, menu, listing, false);
+        long total = listing.unitPrice() * quantity;
+        var definitions = economy.definitions(context.player());
+        menu.setItemStack(15, menus.icon(lang, Material.GOLD_INGOT, "market_unit_price", number(listing.unitPrice()))
+                .withLore(menus.text(lang, "market_balance", number(GoldCurrency.balance(view)))));
+        quantityControls(context, menu, quantity, max,
+                amount -> purchaseConfirmation(context, view, listing, page, amount));
+        control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, false, page));
+        control(context, menu, 23, Material.EMERALD_BLOCK, "market_purchase_confirm", () -> submit(context, view,
+                (before, operation) -> {
+                    if (GoldCurrency.balance(before) < total) throw new Denied("market_insufficient_gold");
+                    if (!MarketInventory.canReceive(before, definitions, listing, quantity, true))
+                        throw new Denied("market_full");
+                    return market.purchase(listing, before.accountId(), operation, quantity);
+                }, "market_purchased", false, page), number(total));
+        open(context, menu);
+    }
+
+    private void cancelConfirmation(Context context, View view, Listing listing, int page) {
+        boolean expired = listing.expired();
+        var definitions = economy.definitions(context.player());
+        var menu = menus.menu(context.language(), expired ? "market_expired_title" : "market_cancel_title", false);
+        showListing(context, menu, listing, true);
+        control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, true, page));
+        control(context, menu, 23, Material.ORANGE_CONCRETE, expired ? "market_return_confirm" : "market_cancel_confirm",
+                () -> submit(context, view, (before, operation) -> {
+                    if (!MarketInventory.canReceive(before, definitions, listing, listing.remaining(), false))
+                        throw new Denied("market_full");
+                    return market.cancel(listing, before.accountId(), expired);
+                }, expired ? "market_returned" : "market_cancelled", true, page));
+        open(context, menu);
+    }
+
+    private void claimConfirmation(Context context, View view, Listing listing, int page) {
+        var menu = menus.menu(context.language(), "market_claim_title", false);
+        showListing(context, menu, listing, true);
+        control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, true, page));
+        control(context, menu, 23, Material.EMERALD_BLOCK, "market_claim_confirm", () -> submit(context, view,
+                (before, operation) -> market.claim(listing, before.accountId()), "market_claimed", true, page),
+                number(listing.proceeds()));
+        open(context, menu);
+    }
+
+    private void showListing(Context context, ActionMenu menu, Listing listing, boolean own) {
+        menu.setItemStack(13, menus.listing(context.player(), context.language(), economy.definitions(context.player()),
+                context.session().guiPackReady, listing, own));
+    }
+
+    private void quantityControls(Context context, ActionMenu menu, long quantity, long max, LongConsumer change) {
+        menu.setItemStack(11, menus.icon(context.language(), Material.HOPPER, "market_quantity", number(quantity), number(max)));
+        if (quantity > 1) {
+            quantityControl(context, menu, 10, false, quantity, max, change);
+            control(context, menu, 9, Material.RED_CONCRETE, "market_min_quantity", () -> change.accept(1));
+        }
+        if (quantity < max) {
+            quantityControl(context, menu, 16, true, quantity, max, change);
+            control(context, menu, 17, Material.LIME_CONCRETE, "market_max_quantity", () -> change.accept(max));
+        }
+    }
+
+    private void quantityControl(Context context, ActionMenu menu, int slot, boolean increase, long quantity, long max,
+                                 LongConsumer change) {
+        String lang = context.language();
+        var button = menus.icon(lang, increase ? Material.LIME_CONCRETE : Material.RED_CONCRETE,
+                increase ? "market_add" : "market_subtract", number(1)).withLore(menus.text(lang, "market_quantity_multiplier"));
+        menu.buttonClick(slot, button, click -> {
+            if (!shown(context, menu)) return;
+            long delta = shift(click) ? 16 : 1;
+            change.accept(Math.clamp(increase ? quantity + delta : quantity - delta, 1, max));
+        });
+    }
+
+    private static boolean shift(Click click) {
+        return click instanceof Click.LeftShift || click instanceof Click.RightShift;
+    }
+
+    private void control(Context context, ActionMenu menu, int slot, Material type, String label, Runnable action,
+                         Component... args) {
+        menu.button(slot, menus.icon(context.language(), type, label, args), () -> {
+            if (shown(context, menu)) {
+                if ("market_previous".equals(label) || "market_next".equals(label))
+                    sound(context, "page", "item.book.page_turn", 0.55f, 1.3f);
+                else sound(context, "select", "ui.button.click", 0.6f, 1.4f);
+                action.run();
+            }
+        });
+    }
+
+    private void submit(Context context, View view, EconomySettlement.ExternalChange<JsonObject> action,
+                        String success, boolean own, int page) {
+        var loading = menus.loading(context.language());
+        if (!open(context, loading)) return;
+        economy.external(context.player(), view, action, result -> {
+            if (!current(context)) return;
+            send(context, success);
+            if ("market_purchased".equals(success)) {
+                sound(context, "purchase", "entity.villager.trade", 0.75f, 1.1f);
+                if (!context.session().guiPackReady)
+                    sound(context, "purchase", "block.note_block.chime", 0.85f, 1.5f);
+            } else sound(context, "success", "entity.player.levelup", 0.65f, 1.15f);
+            if (shown(context, loading)) browse(context, own, page);
+        }, failure -> {
+            if (!current(context)) return;
+            failed(context, failure);
+            if (shown(context, loading)) browse(context, own, page);
+        });
+    }
+
+    void startWebPurchasePolling() {
+        if (webPolling != null) return;
+        webPolling = MinecraftServer.getSchedulerManager().buildTask(this::pollWebPurchases)
+                .delay(TaskSchedule.seconds(2)).repeat(TaskSchedule.seconds(2)).schedule();
+    }
+
+    void shutdown() {
+        closing = true;
+        if (webPolling != null) webPolling.cancel();
+        webInFlight.clear();
+    }
+
+    private void pollWebPurchases() {
+        if (closing) return;
+        webInFlight.values().removeIf(context -> !current(context));
+        sessions.forEach((player, session) -> {
+            var context = context(player);
+            var view = session.inventory.view();
+            if (context == null || view == null || !view.accountId().equals(context.account())
+                    || webInFlight.putIfAbsent(player, context) != null) return;
+            economy.query(player, () -> market.pending(context.account()), pending -> {
+                var purchase = pending.stream().filter(x -> context.account().equals(x.account()))
+                        .findFirst().orElse(null);
+                if (purchase == null || !current(context)) {
+                    webInFlight.remove(player, context);
+                    return;
+                }
+                var latest = session.inventory.view();
+                if (latest == null || !context.account().equals(latest.accountId())) {
+                    webInFlight.remove(player, context);
+                    return;
+                }
+                economy.external(player, latest, (before, operation) -> market.processWeb(purchase, before.playerId()),
+                        ignored -> {
+                            webInFlight.remove(player, context);
+                            if (current(context)) send(context, "market_web_purchased");
+                        }, failure -> webInFlight.remove(player, context));
+            }, failure -> webInFlight.remove(player, context));
+        });
+    }
+
+    private void unavailable(Player player) {
+        api.messages().sendSystem(player, economy.language(player), "market_gameplay_required");
+    }
+
+    private void closeOnFailure(Context context, ActionMenu menu, Exception failure) {
+        if (!shown(context, menu)) return;
+        failed(context, failure);
+        context.player().closeInventory();
+    }
+
+    private void failed(Context context, Exception failure) {
+        sound(context, "deny", "block.note_block.bass", 0.5f, 0.7f);
+        if (failure instanceof Denied denied) send(context, denied.key);
+        else if (failure instanceof AstralApi.CommerceRejected rejected) {
+            String key = switch (rejected.code() == null ? "" : rejected.code()) {
+                case "market.listing_slot_limit_exceeded" -> "market_limit";
+                case "market.insufficient_gold" -> "market_insufficient_gold";
+                case "market.price_guard_rejected" -> "market_price_too_low";
+                case "market.listing_not_active", "market.listing_expired", "market.insufficient_listing_quantity",
+                        "market.listing_not_found", "market.cancel_invalid_status" -> "market_stale";
+                case "market.instance_protected", "market.quantity_shortage" -> "market_item_denied";
+                default -> "market_rejected";
+            };
+            send(context, key);
+        } else send(context, "market_unavailable");
+    }
+
+    private static void sound(Context context, String packed, String fallback, float volume, float pitch) {
+        boolean pack = context.session().guiPackReady;
+        var key = pack ? Key.key("astralrecord", "gui." + packed) : Key.key("minecraft", fallback);
+        context.player().playSound(Sound.sound(key, Sound.Source.PLAYER, volume, pack ? 1.0f : pitch));
+    }
+
+    private void send(Context context, String key) {
+        api.messages().sendSystem(context.player(), context.language(), key);
+    }
+}

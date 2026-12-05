@@ -25,6 +25,7 @@ final class PlayerMenus {
     private final QuestMenus questMenus;
     private final MailActions mail;
     private Consumer<Player> trashMenu;
+    private Consumer<Player> currencyMenu;
     private BiConsumer<Player, String> orbMenu;
     private InventoryMenus inventories;
     private PartyFeature party;
@@ -38,9 +39,10 @@ final class PlayerMenus {
         this.mail = mail;
     }
 
-    void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs) {
+    void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs, Consumer<Player> currency) {
         trashMenu = trash;
         orbMenu = orbs;
+        currencyMenu = currency;
     }
 
     void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
@@ -88,6 +90,7 @@ final class PlayerMenus {
             case "quest" -> questMenus.openList(player);
             case "mail" -> mail.open(player);
             case "trash" -> trashMenu.accept(player);
+            case "currency" -> currencyMenu.accept(player);
             case "orb_list" -> orbMenu.accept(player, null);
             default -> {
                 if (target.startsWith("orb:")) {
