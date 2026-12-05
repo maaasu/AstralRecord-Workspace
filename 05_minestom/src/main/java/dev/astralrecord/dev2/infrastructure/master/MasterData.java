@@ -68,6 +68,7 @@ public final class MasterData {
             String generation = classes.generation();
             DetailPage items = details("Item", generation);
             DetailPage skills = details("Skill", generation);
+            Map<String, JsonObject> sets = loadSets(items.rows());
             Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
             loadFilebase(quests, boards);
             checkReferences(quests, boards, items.rows());
@@ -78,7 +79,7 @@ public final class MasterData {
                 throw new IOException("読み込み中にマスターの版が変わりました");
             }
             Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
-                    quests, boards, receptions);
+                    quests, boards, receptions, sets);
             current = ready;
             return ready;
         } catch (RuntimeException failure) {
@@ -113,6 +114,36 @@ public final class MasterData {
             offset += entries.size();
         } while (offset < total);
         return new DetailPage(generation, rows);
+    }
+
+    private Map<String, JsonObject> loadSets(Map<String, JsonObject> items) throws IOException {
+        var wanted = new java.util.TreeSet<String>();
+        for (var item : items.values()) {
+            if (!(item.get("equipment") instanceof JsonObject equipment)) continue;
+            String id = optionalText(equipment.get("setId"));
+            if (id != null) wanted.add(id);
+        }
+        Map<String, JsonObject> sets = new LinkedHashMap<>();
+        if (wanted.isEmpty()) return sets;
+        for (var id : wanted) {
+            JsonObject definition = source.get("seteffect/" + encode(id)).getAsJsonObject();
+            if (!id.equals(requiredText(definition, "id"))) {
+                throw new IOException("セット効果の識別子が不一致です: " + id);
+            }
+            // 不完全な応答で、稼働中の世代に公開済みのセット効果を消さない。
+            for (var piece : definition.getAsJsonArray("pieces")) {
+                var threshold = piece.getAsJsonObject();
+                threshold.get("count").getAsInt();
+                for (var stat : threshold.getAsJsonArray("stats")) {
+                    var value = stat.getAsJsonObject();
+                    requiredText(value, "status");
+                    requiredText(value, "type");
+                    requiredText(value, "value");
+                }
+            }
+            sets.put(id, definition);
+        }
+        return sets;
     }
 
     private void loadFilebase(Map<String,JsonObject> quests, Map<String,JsonObject> boards) throws IOException {
@@ -245,12 +276,12 @@ public final class MasterData {
     /** JSON には防御的コピーを返す。1回のゲーム処理では同じ Snapshot を使い続けられる。 */
     public static final class Snapshot {
         private final String revision, generation;
-        private final Map<String,JsonObject> classes, items, skills, quests, boards;
+        private final Map<String,JsonObject> classes, items, skills, quests, boards, sets;
         private final Map<NpcClick,String> receptions;
 
         private Snapshot(String revision, String generation, Map<String,JsonObject> classes, Map<String,JsonObject> items,
                          Map<String,JsonObject> skills, Map<String,JsonObject> quests, Map<String,JsonObject> boards,
-                         Map<NpcClick,String> receptions) {
+                         Map<NpcClick,String> receptions, Map<String,JsonObject> sets) {
             this.revision = revision;
             this.generation = generation;
             this.classes = classes;
@@ -259,6 +290,7 @@ public final class MasterData {
             this.quests = quests;
             this.boards = boards;
             this.receptions = receptions;
+            this.sets = sets;
         }
 
         public String revision() { return revision; }
@@ -275,6 +307,7 @@ public final class MasterData {
         public Map<String,JsonObject> questBoards() { return copies(boards); }
         public JsonObject characterClass(String id) { return copy(classes.get(id)); }
         public JsonObject item(String id) { return copy(items.get(id)); }
+        public JsonObject equipmentSet(String id) { return copy(sets.get(id)); }
         public JsonObject skill(String id) { return copy(skills.get(id)); }
         public JsonObject quest(String id) { return copy(quests.get(id)); }
         public JsonObject questBoard(String id) { return copy(boards.get(id)); }

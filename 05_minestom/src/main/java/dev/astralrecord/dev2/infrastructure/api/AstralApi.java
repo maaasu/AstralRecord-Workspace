@@ -146,7 +146,7 @@ public final class AstralApi {
     public JsonElement readMaster(String relativePath) throws IOException {
         URI uri = URI.create(relativePath);
         if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null ||
-                !uri.getRawPath().matches("master-data/(health|runtime-filebase)|(?:Class|Item|Skill)/details|Mob(?:/[a-zA-Z0-9_-]+)?")) {
+                !uri.getRawPath().matches("master-data/(health|runtime-filebase)|(?:Class|Item|Skill)/details|Mob(?:/[a-zA-Z0-9_-]+)?|seteffect/[a-zA-Z0-9_-]+")) {
             throw new IOException("不明なマスターデータ要求です");
         }
         return get(api, relativePath, false);
