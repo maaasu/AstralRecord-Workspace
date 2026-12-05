@@ -57,7 +57,8 @@ final class ServerResourcePack {
         String location = property(published, "locationHud");
         int locationVersion = pixelGlyphs && "7".equals(location) ? 7 : pixelGlyphs && "6".equals(location) ? 6 : 0;
         return new Features(
-                ActionRing.javaHudRevision().equals(property(published, "actionRingPanel")),
+                ActionRing.javaHudRevision().equals(property(published, "actionRingPanel"))
+                        && "1".equals(property(published, "actionRingLabel")),
                 pixelGlyphs && "4".equals(property(published, "questTrackingHud")),
                 locationVersion,
                 "6".equals(property(published, "profileHud")),

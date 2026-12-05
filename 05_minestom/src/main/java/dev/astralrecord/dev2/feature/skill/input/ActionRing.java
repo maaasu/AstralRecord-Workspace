@@ -487,7 +487,7 @@ public final class ActionRing {
     }
 
     private void renderJava(Player player, JavaSession session, List<Slot> slots) {
-        session.hud.render(player, slots, session.focus, session.confirmed, session.holding, session.openedAt,
+        session.hud.render(player, slots, session.focus, session.confirmed, session.openedAt,
                 session.focusedAt, session.confirmedAt, player.getAliveTicks());
     }
 

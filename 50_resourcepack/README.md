@@ -378,6 +378,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-resourcepack.p
 
 固定 HUD の原画と Java 版の字形は `scripts/generate-action-ring-hud.py` で再生成します。編集と描画確認には Pillow を使います。 `python scripts/generate-action-ring-hud.py --check --preview <PNGパス>` で生成済みアセットとプレビューを確認できます。統合版の旧 RPG 向けワールド表示の輪郭は `scripts/generate-action-ring-assets.py` で再生成します。
 
+Java 版でリングの下にスキル名を描く `astralrecord:action_ring_label` は、配布済みの `location_hud_text` の字形から `scripts/generate-action-ring-label.py` で再生成します。`--check --preview <出力ディレクトリ>` で生成済みアセット、スキル名の字形の収録状況、GUI 倍率 2・3 のプレビューを確認できます。
+
 スキルアイコンは `scripts/generate-action-ring-icons.py` で生成します。生成元の既存番号を保持し、新しいスキルは未使用の番号に追加します。アイコンを更新したら、同じスプライトを使う固定 HUD 字形も再生成します。パックのビルド時に字形とスプライトの一致を検査します。Java・統合版のスキル表示用アイテムモデルの素材は `PAPER`、モデル番号は `920000 + スプライト番号` です。
 
 Java 版アクションバーのバフアイコンは `assets/astralrecord/textures/buff_hud/` の 10×10 RGBA PNG から `scripts/generate-buff-hud.py` で生成します。右端に不透明または半透明の画素を置くと、字形の送り幅が 11 px に揃います。既存パックとの互換性のため、台帳の順番と U+EA00 からの字形番号を維持します。Minestom への画面移植では、表示側の番号と配布パックを照合します。[バフ HUD 台帳](hud-metadata/buff-hud-icons.json)

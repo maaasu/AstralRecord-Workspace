@@ -6,6 +6,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.minestom.server.entity.Player;
 import net.minestom.server.network.packet.server.play.ClearTitlesPacket;
 import net.minestom.server.network.packet.server.play.SetTitleSubTitlePacket;
@@ -15,6 +16,7 @@ import net.minestom.server.network.packet.server.play.SetTitleTimePacket;
 /** Java 版のタイトル領域に、配布済みのフォントで本人のリングを描画する。 */
 final class ActionRingHud {
     private static final String REWIND = "\uE400";
+    private static final Key LABEL_FONT = Key.key("astralrecord", "action_ring_label");
     private static final TextColor DIMMED = TextColor.color(0x9a9eae);
     private static final int TITLE_HEARTBEAT = 16;
 
@@ -22,7 +24,7 @@ final class ActionRingHud {
     private Component lastDetail;
     private long lastSent;
 
-    void render(Player player, List<ActionRing.Slot> slots, int focus, int confirmed, boolean hold,
+    void render(Player player, List<ActionRing.Slot> slots, int focus, int confirmed,
                 long openedTick, long focusTick, long confirmedTick, long tick) {
         long age = tick - openedTick;
         int count = slots.size();
@@ -34,7 +36,7 @@ final class ActionRingHud {
             ActionRing.Slot slot = slots.get(confirmed);
             glyph(image, 0xe409 + frame, null, false);
             glyph(image, 0xf000 + sprite(slot), null, true);
-            detail = slot.name().append(Component.text("　攻撃で発動", NamedTextColor.GREEN));
+            if (age >= 2) detail = label(slot, true);
         } else {
             glyph(image, 0xe401 + (int) Math.clamp(age, 0, 7), null, false);
             if (age >= 2) {
@@ -46,8 +48,7 @@ final class ActionRingHud {
                 int timer = (int) Math.clamp(Math.round(24.0 * (ActionRing.JAVA_SELECTION_TICKS - age)
                         / ActionRing.JAVA_SELECTION_TICKS), 0, 24);
                 glyph(image, 0xe450 + timer, null, true);
-                detail = focus < 0 ? Component.text(hold ? "視点で選択・使う操作を離して確定" : "視点で選択・攻撃で確定",
-                        NamedTextColor.YELLOW) : detail(slots.get(focus));
+                if (focus >= 0) detail = label(slots.get(focus), false);
             }
         }
         Component display = image.build();
@@ -81,11 +82,15 @@ final class ActionRingHud {
         }
     }
 
-    private static Component detail(ActionRing.Slot slot) {
-        if (slot.remainingTicks() > 0) return slot.name().append(Component.text(
-                "　クールタイム " + ActionRing.cooldownCount(slot.remainingTicks()) + "秒", NamedTextColor.YELLOW));
-        if (!slot.available()) return slot.name().append(Component.text("　使用不可", NamedTextColor.RED));
-        return slot.name();
+    private static Component label(ActionRing.Slot slot, boolean confirmed) {
+        var label = Component.text().font(LABEL_FONT).color(NamedTextColor.WHITE)
+                .decoration(TextDecoration.BOLD, false).append(slot.name());
+        if (confirmed) label.append(Component.text("  攻撃で発動", NamedTextColor.GREEN));
+        else if (slot.remainingTicks() > 0) label.append(Component.text(
+                "  " + ActionRing.cooldownCount(slot.remainingTicks()) + "秒", NamedTextColor.GOLD));
+        else if (!slot.available()) label.append(Component.text("  使用不可", NamedTextColor.RED));
+        return label.mapChildrenDeep(child -> child.hasDecoration(TextDecoration.BOLD)
+                ? child.decoration(TextDecoration.BOLD, false) : child).build();
     }
 
     private static void glyph(TextComponent.Builder image, int code, TextColor color, boolean overlay) {

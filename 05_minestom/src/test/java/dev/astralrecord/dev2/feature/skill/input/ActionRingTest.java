@@ -10,7 +10,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
@@ -18,7 +22,6 @@ import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerPacketEvent;
-import net.minestom.server.event.player.PlayerPacketOutEvent;
 import net.minestom.server.event.player.PlayerTickEndEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.Instance;
@@ -37,6 +40,7 @@ import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePack
 import net.minestom.server.network.packet.server.play.ClearTitlesPacket;
 import net.minestom.server.network.packet.server.play.HeldItemChangePacket;
 import net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket;
+import net.minestom.server.network.packet.server.play.SetTitleSubTitlePacket;
 import net.minestom.server.network.packet.server.play.SetTitleTextPacket;
 import net.minestom.server.network.packet.server.play.WindowItemsPacket;
 import net.minestom.server.network.player.GameProfile;
@@ -108,10 +112,9 @@ public final class ActionRingTest {
         context(false, false, 0);
         assertTrue(use());
         assertTrue(packet(new ClientHeldItemChangePacket((short) 1)));
-        var unsolicited = new PlayerPacketOutEvent(player, new SetPlayerInventorySlotPacket(1, weapon));
-        events.call(unsolicited);
-        assertTrue(unsolicited.isCancelled());
-        assertEquals(Material.PAPER, lastSlot(1).material());
+        var unsolicited = new SetPlayerInventorySlotPacket(1, weapon);
+        var projected = (SetPlayerInventorySlotPacket) HotbarProjection.project(player, unsolicited);
+        assertEquals(Material.PAPER, projected.itemStack().material());
         castSucceeds = false;
         tick = 3;
         assertTrue(packet(new ClientPunchPacket()));
@@ -163,12 +166,17 @@ public final class ActionRingTest {
         context(false, true, 0);
         assertTrue(use());
         assertTrue(packets.stream().anyMatch(SetTitleTextPacket.class::isInstance));
+        assertEquals(Component.empty(), lastSubtitle());
+        tick = 2;
+        events.call(new PlayerTickEndEvent(player));
+        assertEquals(Component.empty(), lastSubtitle());
         tick = 4;
         assertTrue(packet(new ClientPunchPacket()));
         pos = pos.withView(0, -10);
         assertTrue(packet(new ClientAttackPacket(1)));
         events.call(new PlayerTickEndEvent(player));
         assertTrue(casts.isEmpty());
+        assertEquals(Component.text("  攻撃で発動", NamedTextColor.GREEN), lastSubtitle().children().getLast());
         assertTrue(packet(new ClientPunchPacket()));
         assertEquals(List.of("learned-edge"), casts);
         assertTrue(packets.contains(new ClearTitlesPacket(true)));
@@ -185,6 +193,9 @@ public final class ActionRingTest {
         assertEquals(Material.TRIDENT, lastSlot(2).material());
         assertEquals(weapon, player.getItemInMainHand());
         assertTrue(use());
+        tick = 2;
+        events.call(new PlayerTickEndEvent(player));
+        assertEquals(Component.empty(), lastSubtitle());
         tick = 4;
         assertTrue(packet(new ClientPlayerActionPacket(ClientPlayerActionPacket.Status.UPDATE_ITEM_STATE,
                 Pos.ZERO, BlockFace.BOTTOM, 0)));
@@ -194,6 +205,37 @@ public final class ActionRingTest {
         tick++;
         assertTrue(packet(new ClientPunchPacket()));
         assertEquals(List.of("learned-edge"), casts);
+    }
+
+    @Test
+    public void javaRingLabelUsesThePackFontAndShortColoredStates() {
+        player(false);
+        var hud = new ActionRingHud();
+        var name = LegacyComponentSerializer.legacyAmpersand().deserialize("雷&b&l撃&r魔法");
+        var ready = new ActionRing.Slot("learned-bolt", "adventurer_lightning_bolt", name,
+                Material.TRIDENT, true, 0);
+        var cooling = new ActionRing.Slot(ready.binding(), ready.skillId(), name, ready.material(), true, 60);
+        var unavailable = new ActionRing.Slot(ready.binding(), ready.skillId(), name, ready.material(), false, 0);
+        var slots = List.of(ready, cooling, unavailable);
+
+        hud.render(player, slots, 0, -1, 0, 0, 0, 1);
+        assertEquals(Component.empty(), lastSubtitle());
+        hud.render(player, slots, -1, -1, 0, 0, 0, 2);
+        assertEquals(Component.empty(), lastSubtitle());
+
+        var expectedName = Component.text("雷")
+                .append(Component.text("撃", NamedTextColor.AQUA).decoration(TextDecoration.BOLD, false))
+                .append(Component.text("魔法"));
+        var label = Component.text().font(Key.key("astralrecord", "action_ring_label"))
+                .color(NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false).append(expectedName);
+        hud.render(player, slots, 0, -1, 0, 2, 0, 2);
+        assertEquals(label.build(), lastSubtitle());
+        hud.render(player, slots, 1, -1, 0, 3, 0, 3);
+        assertEquals(label.build().append(Component.text("  3秒", NamedTextColor.GOLD)), lastSubtitle());
+        hud.render(player, slots, 2, -1, 0, 4, 0, 4);
+        assertEquals(label.build().append(Component.text("  使用不可", NamedTextColor.RED)), lastSubtitle());
+        hud.render(player, slots, 0, 0, 0, 5, 5, 5);
+        assertEquals(label.build().append(Component.text("  攻撃で発動", NamedTextColor.GREEN)), lastSubtitle());
     }
 
     @Test
@@ -252,5 +294,11 @@ public final class ActionRingTest {
         return packets.stream().filter(SetPlayerInventorySlotPacket.class::isInstance)
                 .map(SetPlayerInventorySlotPacket.class::cast).filter(packet -> packet.slot() == inventorySlot)
                 .map(SetPlayerInventorySlotPacket::itemStack).reduce((left, right) -> right).orElseThrow();
+    }
+
+    private Component lastSubtitle() {
+        return packets.stream().filter(SetTitleSubTitlePacket.class::isInstance)
+                .map(SetTitleSubTitlePacket.class::cast).map(SetTitleSubTitlePacket::subtitle)
+                .reduce((left, right) -> right).orElseThrow();
     }
 }
