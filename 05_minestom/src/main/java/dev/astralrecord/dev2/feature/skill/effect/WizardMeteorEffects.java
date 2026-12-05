@@ -1,5 +1,7 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +39,23 @@ final class WizardMeteorEffects {
 
     void burnStrike(SkillEffects.Cast cast, Vec impact) {
         summon(cast, impact, new Meteor(2.5, 1.5, 20, 0.75, 0, 0, false));
+    }
+
+    void phoenixHatch(SkillEffects.Cast cast, Vec impact, SkillDefinition.Resolved maximumLevel) {
+        var params = maximumLevel.params();
+        int delay = maximumLevelValue(params, "impactDelayTicks", 60).intValue();
+        if (delay < 4 || (delay & 1) != 0) return;
+        summon(cast, impact, new Meteor(maximumLevelValue(params, "radius", 8),
+                maximumLevelValue(params, "damageRatio", 6.30), delay, 1,
+                maximumLevelValue(params, "burningChance", 25),
+                maximumLevelValue(params, "burningDurationTicks", 100).intValue(), true));
+    }
+
+    private static Double maximumLevelValue(com.google.gson.JsonObject params, String name, double fallback) {
+        var raw = params.get(name);
+        if (raw == null || !raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isNumber()) return fallback;
+        double value = raw.getAsDouble();
+        return Double.isFinite(value) && value >= 0 ? value : fallback;
     }
 
     private void summon(SkillEffects.Cast cast, Vec impact, Meteor spec) {

@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,10 +41,23 @@ public class MagicMigrationEffectsTest {
     private final AtomicBoolean live = new AtomicBoolean(true);
     private final List<String> cooldownClears = new ArrayList<>();
     private final List<Double> energyRestores = new ArrayList<>();
+    private final List<Double> manaSpent = new ArrayList<>();
+    private final List<Double> manaRestores = new ArrayList<>();
+    private final Map<String, SkillDefinition.Resolved> passives = new HashMap<>();
     private final SkillEffects.Resources resources = new SkillEffects.Resources() {
         @Override public double recover(Player target, SkillDefinition.Resource type, double amount) {
             if (type == SkillDefinition.Resource.ENERGY) energyRestores.add(amount);
+            if (type == SkillDefinition.Resource.MANA) manaRestores.add(amount);
             return amount;
+        }
+
+        @Override public SkillDefinition.Resolved passive(Player player, String id) {
+            return passives.get(id);
+        }
+
+        @Override public boolean consume(Player player, Map<SkillDefinition.Resource, Double> amounts) {
+            manaSpent.add(amounts.getOrDefault(SkillDefinition.Resource.MANA, 0d));
+            return true;
         }
 
         @Override public void clearCooldown(Player target, String id) {
@@ -227,6 +241,99 @@ public class MagicMigrationEffectsTest {
         assertEquals(8.75, MagicArcaneFlow.castTimeReduction(player, "wizard_elemental_ball", true, configured), DELTA);
         MagicArcaneFlow.clear(player);
         assertEquals(0, MagicArcaneFlow.castTimeReduction(player, "wizard_elemental_ball", true, configured), DELTA);
+    }
+
+    @Test public void phoenixConsumesManaForANormalAttackTargetAndCleansBothEditionBodies() throws Exception {
+        enablePhoenix(500);
+        var target = enemy(5, 9);
+        magic.onDirectMobHit(cast(new JsonObject(), 1), target, true, () -> null);
+        assertTrue(magic.phoenixSnapshot(player).active());
+        assertEquals(500, magic.phoenixSnapshot(player).current(), DELTA);
+        assertEquals(1, entities(EntityType.PARROT));
+        assertEquals(1, entities(EntityType.ITEM_DISPLAY));
+        tick(159);
+        assertTrue(manaSpent.isEmpty());
+        tick(2);
+        assertEquals(List.of(20d), manaSpent);
+        tick(31);
+        assertEquals(98.8, target.getHealth(), DELTA);
+        assertEquals(480, magic.phoenixSnapshot(player).current(), DELTA);
+        live.set(false);
+        tick(2);
+        assertEquals(0, entities(EntityType.PARROT));
+        assertEquals(0, entities(EntityType.ITEM_DISPLAY));
+    }
+
+    @Test public void phoenixEggRestoresItsGaugeAndUsesTheProvidedMaximumLevelMeteor() throws Exception {
+        enablePhoenix(20);
+        var target = enemy(5, 9);
+        var maximumLevel = new SkillDefinition.Resolved(
+                params("radius", 8, "damageRatio", 2, "impactDelayTicks", 4, "burningChance", 0),
+                Map.of(), Set.of(), 0, 0, Map.of());
+        magic.onDirectMobHit(cast(new JsonObject(), 1), target, true, () -> maximumLevel);
+        tick(192);
+        assertEquals(0, magic.phoenixSnapshot(player).current(), DELTA);
+        assertEquals(0, entities(EntityType.PARROT));
+        assertEquals(10, entities(EntityType.BLOCK_DISPLAY));
+        tick(605);
+        assertEquals(20, magic.phoenixSnapshot(player).current(), DELTA);
+        assertEquals(1, entities(EntityType.PARROT));
+        assertEquals(90.8, target.getHealth(), DELTA);
+        assertEquals(0, entities(EntityType.BLOCK_DISPLAY));
+    }
+
+    @Test public void prismConditionEndsAfterTheFirstRealManaRestoration() throws Exception {
+        passives.put("wizard_prism_condition", new SkillDefinition.Resolved(
+                params("radius", 1, "manaRecoveryRatio", 0.03), Map.of(), Set.of(), 0, 0, Map.of()));
+        var enemy = enemy(5, 8);
+        var source = cast(new JsonObject(), 1);
+        magic.onConditionApplied(source, enemy, SkillConditions.Type.SHOCKED, ignored -> false);
+        tick(3);
+        assertTrue(manaRestores.isEmpty());
+        player.teleport(new Pos(5, 64, 8)).get(5, TimeUnit.SECONDS);
+        tick(12);
+        assertEquals(List.of(3d), manaRestores);
+    }
+
+    @Test public void lightningStrikeRequiresActualResourcePayment() throws Exception {
+        passives.put("wizard_lightning_strike", new SkillDefinition.Resolved(
+                params("damageRatio", 1.5), Map.of(), Set.of(), 0, 0, Map.of()));
+        var enemy = enemy(5, 8);
+        var source = cast(new JsonObject(), 1);
+        magic.onConditionApplied(source, enemy, SkillConditions.Type.SHOCKED, ignored -> false);
+        assertEquals(100, enemy.getHealth(), DELTA);
+        magic.onConditionApplied(source, enemy, SkillConditions.Type.SHOCKED, ignored -> true);
+        assertEquals(94, enemy.getHealth(), DELTA);
+    }
+
+    @Test public void spectralOrreryWaitsForThreeDifferentElementsAndTheNextTick() throws Exception {
+        passives.put("wizard_spectral_orrery", new SkillDefinition.Resolved(
+                params("damageRatio", 0.4), Map.of(), Set.of(), 0, 100, Map.of()));
+        var enemy = enemy(5, 8);
+        var source = cast(new JsonObject(), 1);
+        int[] payments = {0};
+        java.util.function.Predicate<SkillDefinition.Resolved> consume = ignored -> {
+            payments[0]++;
+            return true;
+        };
+        magic.onMagicHit(source, enemy, Set.of(SkillDamage.Element.FIRE), consume);
+        magic.onMagicHit(source, enemy, Set.of(SkillDamage.Element.FIRE, SkillDamage.Element.ICE), consume);
+        tick(3);
+        assertEquals(0, payments[0]);
+        magic.onMagicHit(source, enemy, Set.of(SkillDamage.Element.LIGHTNING), consume);
+        assertEquals(100, enemy.getHealth(), DELTA);
+        tick(2);
+        assertEquals(1, payments[0]);
+        assertEquals(95.2, enemy.getHealth(), DELTA);
+    }
+
+    private void enablePhoenix(double maximum) {
+        passives.put("archmage_phoenix_resonance", new SkillDefinition.Resolved(
+                params("phoenixMax", maximum), Map.of(), Set.of(), 0, 0, Map.of()));
+    }
+
+    private long entities(EntityType type) {
+        return world.getEntities().stream().filter(entity -> entity.getEntityType() == type && !entity.isRemoved()).count();
     }
 
     private boolean use(String id, JsonObject parameters) {

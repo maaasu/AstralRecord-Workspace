@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -30,18 +31,20 @@ final class MagicCircles {
 
     Circle open(SkillEffects.Cast cast, String scope, Predicate<Player> influence, Runnable onClose) {
         var circle = new Circle(cast, scope, influence, onClose);
+        var replaced = new ArrayList<Circle>();
         circles.compute(cast.player().getUuid(), (owner, field) -> {
             var active = field == null ? ConcurrentHashMap.<Circle>newKeySet() : field;
+            if (scope != null) {
+                for (var current : active) {
+                    if (current.sameOwner(cast) && Objects.equals(current.scope, scope) && active.remove(current)) {
+                        replaced.add(current);
+                    }
+                }
+            }
             active.add(circle);
             return active;
         });
-        if (scope != null) {
-            var current = circles.get(cast.player().getUuid());
-            if (current != null) {
-                current.stream().filter(other -> other != circle && other.sameOwner(cast)
-                        && Objects.equals(other.scope, scope)).forEach(Circle::close);
-            }
-        }
+        replaced.forEach(Circle::close);
         return circle;
     }
 

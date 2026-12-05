@@ -81,8 +81,10 @@ final class ArchmageFieldEffects {
         circle.repeat(duration, 1, age -> {
             if (age % 4 == 0) draw(cast, center, radius, Particle.HEART, false);
             for (var target : players(cast, center, radius, 0.45).toList()) {
+                var current = stats(cast, target);
+                if (current == null) continue;
                 double amount = target.getAttributeValue(Attribute.MAX_HEALTH) * healPercent / 100;
-                if (MagicSkillEffects.heal(cast, target, amount, stats(cast, target))) {
+                if (MagicSkillEffects.heal(cast, target, amount, current)) {
                     cast.clearCooldown("archmage_heal_circle");
                     SkillVisuals.point(cast.instance(), target.getPosition().asVec().add(0, 1, 0), Particle.HEART);
                     cast.sound(target.getPosition().asVec(), "block.beacon.activate", 0.45f, 1.6f);
@@ -120,6 +122,7 @@ final class ArchmageFieldEffects {
             boolean any = false;
             for (var target : players(cast, center, radius, 2).toList()) {
                 var stats = stats(cast, target);
+                if (stats == null) continue;
                 boolean effective = switch (field) {
                     case AEGIS -> cast.recoverShield(target, SkillDamage.value(stats, "MAX_SHIELD", 0) * power) > 0;
                     case RENEWAL -> MagicSkillEffects.heal(cast, target,

@@ -3,8 +3,10 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
 
 /** 魔法系追加スキルの登録と、そのサーバー内の魔法陣ライフサイクルを所有する。 */
 final class MagicMigrationEffects {
@@ -25,6 +27,7 @@ final class MagicMigrationEffects {
     private final ArchmageCelestialEffects celestial = new ArchmageCelestialEffects(circles);
     private final ArchmageRebornEffects reborn = new ArchmageRebornEffects(circles);
     private final WizardPassiveEffects passives = new WizardPassiveEffects(circles, meteors);
+    private final ArchmagePhoenixEffects phoenix = new ArchmagePhoenixEffects(circles, meteors);
 
     static boolean supports(String implementationId) {
         return implementationId != null && ACTIVE.contains(implementationId);
@@ -74,6 +77,21 @@ final class MagicMigrationEffects {
     void onMagicHit(SkillEffects.Cast cast, LivingEntity target, Set<SkillDamage.Element> elements,
                     Predicate<SkillDefinition.Resolved> consume) {
         passives.onMagicHit(cast, target, elements, consume);
+    }
+
+    void onDirectMobHit(SkillEffects.Cast cast, LivingEntity target, boolean normalAttack,
+                        Supplier<SkillDefinition.Resolved> maximumMeteor) {
+        phoenix.onDirectMobHit(cast, target, normalAttack, maximumMeteor);
+    }
+
+    ArchmagePhoenixEffects.Snapshot phoenixSnapshot(Player player) {
+        return phoenix.snapshot(player);
+    }
+
+    void clear(Player player) {
+        phoenix.clear(player);
+        MagicArcaneFlow.clear(player);
+        WizardPassiveEffects.clear(player);
     }
 
     SkillEffects.ProjectileInterception prismIntercept(SkillEffects.Cast cast, SkillDamage.Element element,
