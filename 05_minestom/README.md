@@ -46,7 +46,7 @@ Java 版 26.3 でロビーのサーバー選択を開き、カボチャの「Dev
 | `/guide` | ガイドの章一覧、手順と進み具合を表示。章の達成報酬はメールで自動送付 |
 | `/pet` | 管理者向けのペット施設、`name` で改名、`level` で成長度を設定。通常の装備と解除はバッグ・装備画面から |
 | `/server-info` | 全チャンネルのEXP・DROPブーストと残り時間を表示 |
-| `/astral language ja`、`/astral language en` | 表示言語を選択。訳文がない項目は日本語にフォールバック |
+| `/astral language ja`、`/astral language en` | 表示言語を選択。`en` は英語辞書（`config/lang/en.json`）がある間だけ選べ、ない間は「準備中」と案内する。訳文がない項目は日本語にフォールバック |
 | `/astral npcs` | 通常 NPC の定義数・配置数を表示 |
 | `/astral world starlit_nox`、`skill_tree`、`skyhaven_isle` | 指定したワールドの開始地点に移動 |
 | `/astral world arneria_island` | 地形が配置済みの Dev2 でアルネリア始まりの島へ移動 |
@@ -57,7 +57,7 @@ Java 版リソースパックの配信元は `config/resource-pack.json` で選�
 
 必須の Java パックは入場前に要求し、適用完了を最大60秒待ちます。辞退・失敗・時間切れの場合は再参加を案内します。任意パックは初回スポーン後に要求します。対応パックを適用すると、専用フォントで左上に受注中の依頼、右上に装備スキルとクールタイム、画面下に HP・MP・ENG と個人情報を表示します。マニフェスト方式のカスタム GUI は適用完了と `guiTheme: "1"` が揃うと有効になります。パック未適用時や統合版では、アクションバーの標準文字で HP とクエスト進捗を読み取れます。統合版への配信は Geyser が担当します。
 
-日本語の文面は `config/lang/ja.json`、表示言語の選択は `data/player-settings/<UUID>.json` にあります。
+日本語の文面は `config/lang/ja.json` にあります。表示言語の選択は共有設定（`dbo.user_setting` の `LANGUAGE`）に保存し、サーバー間で引き継ぎます。`data/player-settings/<UUID>.json` は共有設定の読込前に使う仮の値と、旧方式の値の初回移行にだけ使うため、このファイルを書き換えても共有設定に値があればそちらが優先されます。
 
 ### ユーザーとキャラクターの管理
 
@@ -123,6 +123,7 @@ Paper の既存配置を引き継ぐ場合は、採集スポナーの `gathering
 
 - 地形は Paper を停止してから Dev2 の `worlds/<World マスター ID>/` にコピーします。`level.dat` と、`region/` または `dimensions/minecraft/overworld/region/` が必要です。Dev2 は配置済みの地形を起動時にロードします。記録ワールドを使う場合は `worlds/server_record/` に用意します。
 - NPC、スポナー、ウェイストーンは [配置移行ツール](../60_tool/world-placement/README.md) で旧データを Dev の配置 API へ取り込みます。既に Dev 配置 API を使用している場合は、Dev2 の `config/api.json` に同じ `placement_base` を設定します。ゲーム内でウェイストーンを保存・削除する場合は、同ファイルの `placement_write_key` に Dev 配置専用の書込キーを設定します。
+- `config/api.json` の `server_id`（既定 `Dev2`、Paper の `api.serverId`）はスキルツリーの実行時登録と参加可否・BAN 更新に使います。`channel_name`（既定 `Dev2`、Paper の `network.channelName`）はチャンネルブーストの発動先に使います。`placement_environment`（既定 `dev`、Paper の `worldPlacements.environment`）は `dev` または `channels` で、配置の書き込みには `dev` と `placement_write_key` が必要です。`channels` の場合は `placement_base` を `ConnectionStrings:WorldPlacement` が設定された通常の共有 API に向けてください。Dev 専用配置 API では `channels` の取得が 404 になります。
 - 固定テキストとランキング表示・帰還先は `data/text_displays.yml`、`data/server_records.yml`、`data/server_record_returns.yml` に保存します。初回取込元は `config/server-displays.yml` の `legacyDirectory` で指定でき、既定は `plugins/AstralRecord` です。Dev2 の `data/` に同名のファイルがあれば、そのファイルを使用します。
 - 建築ファイルの Web 登録を使う場合は、`config/api.json` の `builder_dev_key` と `config/builder.json` の `web_base_url` を設定します。建築操作の `max_blocks` は既定で100,000です。読み込める建築ファイルは、Dev2 にあるブロック状態を使う Sponge Schematic v3 です。
 

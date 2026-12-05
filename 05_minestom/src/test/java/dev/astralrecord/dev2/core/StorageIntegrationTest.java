@@ -3,19 +3,26 @@ package dev.astralrecord.dev2.core;
 import static org.junit.Assert.*;
 import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.NIGHT_VISION;
 import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.GUIDE_DISPLAY;
+import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.DAMAGE_NUMBER_SIZE;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
+import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -58,12 +65,15 @@ public final class StorageIntegrationTest {
     private static final Pos NPC_POSITION = new Pos(8.5, 64, 8.5);
     private static final Pos PLAYER_POSITION = new Pos(8.5, 64, 10.75);
     private static final Tag<String> PROJECTED_INSTANCE = Tag.String("astralrecord.instance");
+    private static final PlayerControls.Values DEPARTURE_CONTROLS = new PlayerControls.Values(4, 70, -20);
+    private static final StorageTransportFixture.AccountControls EXTERNAL_CONTROLS =
+            new StorageTransportFixture.AccountControls(1, 6, -80, 25);
 
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
 
     private final StorageTransportFixture fixture = new StorageTransportFixture();
     private final UUID equipment = UUID.randomUUID();
-    private final PlayerSessions sessions = new PlayerSessions();
+    private PlayerSessions sessions = new PlayerSessions();
     private AstralApi api;
     private MasterData definitions;
     private InventoryActions inventory;
@@ -213,7 +223,7 @@ public final class StorageIntegrationTest {
 
         Path root = temporary.getRoot().toPath();
         Files.copy(Path.of("config/lang/login-ja.json"), root.resolve("config/lang/login-ja.json"));
-        var transfers = new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory);
+        var transfers = new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory, root);
         var gate = new CountDownLatch(1);
         assertTrue(sessions.submit(sessions.get(player), () -> {
             try {
@@ -241,7 +251,484 @@ public final class StorageIntegrationTest {
     private LobbyTransfers transfers() throws Exception {
         Path root = temporary.getRoot().toPath();
         Files.copy(Path.of("config/lang/login-ja.json"), root.resolve("config/lang/login-ja.json"));
-        return new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory);
+        return new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory, root);
+    }
+
+    @Test
+    public void restoresDepartureWithAnOrdinaryHotbarItem() throws Exception {
+        fixture.addItem(Kind.HOTBAR, 1, StorageTransportFixture.ORE, 2);
+        var session = sessions.get(player);
+        session.character = character();
+        assertTrue(session.character.hotbar().values().stream().anyMatch(item ->
+                StorageTransportFixture.ORE.equals(item.id()) && item.instance() == null));
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.snapshotsUnavailable(true);
+        transfers().endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+
+        fixture.snapshotsUnavailable(false);
+        restartTransfers().retryDeparture(fixture.playerId());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void keepsExternallyChangedSettingAfterDeparture() throws Exception {
+        assertDepartedSettingMerge(false);
+    }
+
+    @Test
+    public void keepsExternallyChangedSettingAfterRestart() throws Exception {
+        assertDepartedSettingMerge(true);
+    }
+
+    private void assertDepartedSettingMerge(boolean restart) throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        fixture.updateSettingOutsideSession("DAMAGE_NUMBER_SIZE", "{\"value\":\"NORMAL\"}");
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        session.settings.edit(restart ? Map.of(DAMAGE_NUMBER_SIZE, "LARGE", NIGHT_VISION, "ON")
+                : Map.of(DAMAGE_NUMBER_SIZE, "LARGE"));
+        fixture.failNextSettingsPost();
+        assertThrows(IOException.class, () -> session.flushSettings(api));
+        assertTrue(session.settings.pending());
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+        String external = "{\"value\":\"SMALL\",\"paper\":true}";
+        fixture.updateSettingOutsideSession("DAMAGE_NUMBER_SIZE", external);
+        fixture.snapshotsUnavailable(false);
+
+        (restart ? restartTransfers() : transfers).retryDeparture(fixture.playerId());
+        var latest = api.loadPlayerSettings(fixture.playerId());
+        assertEquals("SMALL", latest.value(DAMAGE_NUMBER_SIZE));
+        if (restart) {
+            assertEquals("ON", latest.value(NIGHT_VISION));
+            var rows = fixture.lastPostedSnapshot().getAsJsonObject("playerSettings").getAsJsonArray("settings");
+            assertTrue(rows.asList().stream().map(row -> row.getAsJsonObject())
+                    .anyMatch(row -> external.equals(row.get("settingValueJson").getAsString())));
+        }
+        assertEquals(restart ? 1 : 0, fixture.commitCount());
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void savesOrdinaryInventoryBeforeStagingSkill() throws Exception {
+        var session = sessions.get(player);
+        openVault();
+        click(player.getInventory(), 9);
+        assertTrue(session.inventory.dirty());
+        assertFalse(session.inventory.hasPendingSave());
+        var presets = java.util.stream.IntStream.rangeClosed(1, SkillLoadout.PRESET_COUNT)
+                .mapToObj(index -> new SkillLoadout.Preset(index, List.of(), null, List.of(), true, 0)).toList();
+        var learned = new CharacterState.Skill("fixture-skill", 1, UUID.randomUUID(), 1, List.of());
+        var skills = new SkillLoadout(fixture.accountId(), List.of(learned), presets, 1, 0, 8, 0);
+        UUID operation = UUID.randomUUID();
+        var skill = inventory.stageSkill(player, session, fixture.accountId(), session.leaseId, operation,
+                view -> api.prepareForgetSkill(session.character, skills, view, learned.learnedId()));
+        assertEquals(1, fixture.commitCount());
+        assertTrue(fixture.lastPostedSnapshot().has("inventories"));
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        inventory.saveStagedSkill(session);
+        assertTrue(skill.get(5, TimeUnit.SECONDS).skills().isEmpty());
+        var submitted = fixture.lastPostedSnapshot();
+        assertEquals(operation.toString(), submitted.get("snapshotId").getAsString());
+        assertEquals(learned.learnedId().toString(), submitted.getAsJsonObject("learnedSkills")
+                .getAsJsonArray("deletedSkills").get(0).getAsJsonObject().get("learnedSkillId").getAsString());
+        assertFalse(submitted.has("inventories"));
+    }
+
+    @Test
+    public void recordsUnacknowledgedInventoryBeforeTheFirstDeparturePost() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.snapshotsUnavailable(true);
+        assertThrows(IOException.class, () -> inventory.saveOne(session));
+        UUID pending = session.inventory.pendingSnapshotId();
+        assertNotNull(pending);
+        fixture.snapshotsUnavailable(false);
+        assertJournalAtNextInventoryPost();
+
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        assertEquals(List.of(pending.toString()), fixture.postedSnapshotIds());
+        assertEquals(1, fixture.commitCount());
+    }
+
+    private void assertJournalAtNextInventoryPost() {
+        fixture.onNextPost(post -> {
+            try {
+                assertEquals(post.get("snapshotId").getAsString(), inventoryOperation(soleDeparture()));
+            } catch (Exception failure) {
+                throw new AssertionError("送信前に所持品の操作IDが記録されていません", failure);
+            }
+        });
+    }
+
+    @Test
+    public void retriesControlsAfterLosingDepartureLease() throws Exception {
+        assertTransientControlsConflict(false);
+    }
+
+    @Test
+    public void retriesControlsAfterSelectionChangesDuringDeparturePost() throws Exception {
+        assertTransientControlsConflict(true);
+    }
+
+    @Test
+    public void retriesControlsAfterLosingLeaseWhileConnected() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        session.controls = new PlayerControls(session.character);
+        player.setHeldItemSlot((byte) 4);
+        fixture.loseAuthorityOnNextControlsPost();
+        var values = LobbyTransfers.captureControls(player);
+        assertThrows(AstralApi.SnapshotConflict.class, () -> transfers.flushControls(session, session.character, values));
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        var operations = fixture.postedSnapshotIds();
+        assertEquals(2, operations.size());
+        assertEquals(operations.getFirst(), operations.getLast());
+        assertEquals(4, fixture.controls().selectedHotbarSlot());
+    }
+
+    private void assertTransientControlsConflict(boolean switchSelection) throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        session.controls = new PlayerControls(session.character);
+        player.setHeldItemSlot((byte) 4);
+        if (switchSelection) fixture.onNextPost(post -> fixture.switchCharacter());
+        else fixture.loseAuthorityOnNextControlsPost();
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+        assertEquals(0, fixture.commitCount());
+        String operation = fixture.postedSnapshotIds().getFirst();
+        fixture.selectOriginalCharacter();
+        transfers.retryDeparture(fixture.playerId());
+        assertEquals(List.of(operation, operation), fixture.postedSnapshotIds());
+        assertEquals(4, fixture.controls().selectedHotbarSlot());
+        assertEquals(1, fixture.commitCount());
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void waitsForSelectionWithoutBlockingRejoin() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        session.controls = new PlayerControls(session.character);
+        player.setHeldItemSlot((byte) 4);
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.snapshotsUnavailable(true);
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+        fixture.snapshotsUnavailable(false);
+        fixture.clearSelection();
+        transfers.retryDeparture(fixture.playerId());
+        assertTrue(Files.exists(file));
+        assertEquals(0, fixture.commitCount());
+
+        fixture.selectOriginalCharacter();
+        transfers.retryDeparture(fixture.playerId());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertEquals(4, fixture.controls().selectedHotbarSlot());
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void waitsForSelectionWithPendingSettingsAndControls() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        session.settings = api.loadPlayerSettings(fixture.playerId());
+        session.settings.edit(Map.of(NIGHT_VISION, "ON"));
+        session.controls = new PlayerControls(session.character);
+        player.setHeldItemSlot((byte) 4);
+        fixture.failNextSettingsPost();
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+        fixture.snapshotsUnavailable(false);
+        fixture.clearSelection();
+        transfers.retryDeparture(fixture.playerId());
+        assertTrue(Files.exists(file));
+        assertEquals(0, fixture.commitCount());
+
+        fixture.selectOriginalCharacter();
+        transfers.retryDeparture(fixture.playerId());
+        assertEquals("ON", api.loadPlayerSettings(fixture.playerId()).value(NIGHT_VISION));
+        assertEquals(4, fixture.controls().selectedHotbarSlot());
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void retriesDepartureDespiteControlsVersionConflict() throws Exception {
+        var transfers = transfers();
+        Path file = deferDepartureWithControlsConflict(transfers);
+
+        transfers.retryDeparture(fixture.playerId());
+
+        assertDepartureCompletedAfterControlsConflict(file);
+    }
+
+    @Test
+    public void shutsDownDespiteDepartedControlsVersionConflict() throws Exception {
+        var transfers = transfers();
+        Path file = deferDepartureWithControlsConflict(transfers);
+
+        assertTrue(transfers.prepareShutdown());
+
+        assertDepartureCompletedAfterControlsConflict(file);
+    }
+
+    @Test
+    public void retriesRestoredDepartureDespiteControlsVersionConflict() throws Exception {
+        Path file = deferDepartureWithControlsConflict(transfers());
+
+        restartTransfers().retryDeparture(fixture.playerId());
+
+        assertDepartureCompletedAfterControlsConflict(file);
+    }
+
+    private Path deferDepartureWithControlsConflict(LobbyTransfers transfers) throws Exception {
+        var session = sessions.get(player);
+        session.controls = new PlayerControls(session.character);
+        openVault();
+        click(player.getInventory(), 9);
+        assertNotEquals(session.character.selectedHotbarSlot(), DEPARTURE_CONTROLS.slot());
+        player.setHeldItemSlot((byte) DEPARTURE_CONTROLS.slot());
+        player.setView(DEPARTURE_CONTROLS.yaw(), DEPARTURE_CONTROLS.pitch());
+
+        fixture.snapshotsUnavailable(true);
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+        assertEquals(0, fixture.commitCount());
+        assertEquals(3, count("BAG", StorageTransportFixture.ORE));
+        assertEquals(0, count("STORAGE", StorageTransportFixture.ORE));
+
+        fixture.updateControlsOutsideSession(EXTERNAL_CONTROLS.selectedHotbarSlot(), EXTERNAL_CONTROLS.yaw(),
+                EXTERNAL_CONTROLS.pitch());
+        fixture.snapshotsUnavailable(false);
+        return file;
+    }
+
+    private void assertDepartureCompletedAfterControlsConflict(Path file) throws Exception {
+        assertEquals(2, fixture.postCount());
+        var submitted = fixture.lastPostedSnapshot().getAsJsonObject("accountControls");
+        assertNotNull(submitted);
+        assertEquals(EXTERNAL_CONTROLS.version() - 1, submitted.get("expectedVersion").getAsInt());
+        assertEquals(DEPARTURE_CONTROLS.slot(), submitted.get("selectedHotbarSlot").getAsInt());
+        assertEquals(DEPARTURE_CONTROLS.yaw(), submitted.get("viewYaw").getAsFloat(), 0f);
+        assertEquals(DEPARTURE_CONTROLS.pitch(), submitted.get("viewPitch").getAsFloat(), 0f);
+        assertEquals(EXTERNAL_CONTROLS, fixture.controls());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(2, count("BAG", StorageTransportFixture.ORE));
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void restoresInventoryAndSettingsAfterProcessRestart() throws Exception {
+        var transfers = transfers();
+        var session = sessions.get(player);
+        openVault();
+        click(player.getInventory(), 9);
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        session.settings.edit(Map.of(NIGHT_VISION, "ON"));
+        fixture.failNextSettingsPost();
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+
+        Path file = soleDeparture();
+        String settingId = fixture.postedSnapshotIds().getFirst();
+        assertEquals(0, fixture.commitCount());
+        var restored = restartTransfers();
+        assertThrows(IOException.class, () -> restored.retryDeparture(fixture.playerId()));
+        assertTrue(Files.exists(file));
+        fixture.snapshotsUnavailable(false);
+        restored.retryDeparture(fixture.playerId());
+
+        assertEquals("ON", api.loadPlayerSettings(fixture.playerId()).value(NIGHT_VISION));
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertEquals(2, count("BAG", StorageTransportFixture.ORE));
+        assertTrue(fixture.probedSnapshotIds().contains(settingId));
+        assertEquals(2, fixture.commitCount());
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void acknowledgesCommittedInventoryAfterProcessRestartWithoutPostingAgain() throws Exception {
+        var transfers = transfers();
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.loseNextAcknowledgementAndLookup();
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+
+        Path file = soleDeparture();
+        String accepted = fixture.postedSnapshotIds().getFirst();
+        assertEquals(1, fixture.commitCount());
+        var restored = restartTransfers();
+        fixture.clearSelection();
+        restored.retryDeparture(fixture.playerId());
+        fixture.selectOriginalCharacter();
+
+        assertEquals(List.of(accepted), fixture.postedSnapshotIds());
+        assertEquals(List.of(accepted, accepted), fixture.probedSnapshotIds());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void restoresRebasedInventoryIdAfterAnotherLostReplyAndRestart() throws Exception {
+        var transfers = transfers();
+        String herb = "fixture-herb";
+        var other = fixture.addItem(Kind.BAG, 2, herb, 4);
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.snapshotsUnavailable(true);
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+        String first = inventoryOperation(file);
+
+        fixture.updateQuantityOutsideSession(other, 10);
+        var restored = restartTransfers();
+        fixture.snapshotsUnavailable(false);
+        fixture.loseNextAcknowledgementAndLookup();
+        assertThrows(IOException.class, () -> restored.retryDeparture(fixture.playerId()));
+
+        String replacement = inventoryOperation(file);
+        assertNotEquals(first, replacement);
+        assertEquals(List.of(first, replacement), fixture.postedSnapshotIds());
+        assertEquals(1, fixture.commitCount());
+        restartTransfers().retryDeparture(fixture.playerId());
+        assertEquals(List.of(first, replacement), fixture.postedSnapshotIds());
+        assertEquals(replacement, fixture.probedSnapshotIds().getLast());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertEquals(10, count("BAG", herb));
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void waitsForJournalReplacementBeforePostingTheRebasedInventory() throws Exception {
+        var transfers = transfers();
+        String herb = "fixture-herb";
+        var other = fixture.addItem(Kind.BAG, 2, herb, 4);
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.snapshotsUnavailable(true);
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path file = soleDeparture();
+        String first = inventoryOperation(file);
+        fixture.updateQuantityOutsideSession(other, 10);
+
+        // 元の記録を退避し、新しいIDのファイルへの置換を失敗させる。
+        Path previous = Files.move(file, file.resolveSibling("previous.bak"));
+        Files.createDirectory(file);
+        Path blocker = Files.createFile(file.resolve("block"));
+        fixture.snapshotsUnavailable(false);
+        try {
+            assertThrows(IOException.class, () -> transfers.retryDeparture(fixture.playerId()));
+            assertEquals(List.of(first), fixture.postedSnapshotIds());
+            assertEquals(0, fixture.commitCount());
+        } finally {
+            Files.delete(blocker);
+            Files.delete(file);
+            Files.move(previous, file);
+        }
+
+        transfers.retryDeparture(fixture.playerId());
+        assertEquals(2, fixture.postCount());
+        assertNotEquals(first, fixture.postedSnapshotIds().getLast());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertEquals(10, count("BAG", herb));
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    public void retriesInMemoryWhenTheFirstDepartureFileCannotBeCreated() throws Exception {
+        var transfers = transfers();
+        openVault();
+        click(player.getInventory(), 9);
+        Path directory = temporary.getRoot().toPath().resolve("data/pending-departures");
+        Files.createDirectories(directory);
+        Path blocker = Files.createFile(directory.resolve(fixture.playerId().toString()));
+
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        assertEquals(0, fixture.postCount());
+        assertThrows(IOException.class, () -> transfers.retryDeparture(fixture.playerId()));
+        assertEquals(0, fixture.postCount());
+        Files.delete(blocker);
+        assertJournalAtNextInventoryPost();
+        transfers.retryDeparture(fixture.playerId());
+        try (var files = Files.list(directory.resolve(fixture.playerId().toString()))) {
+            assertEquals(0, files.count());
+        }
+        assertEquals(1, fixture.commitCount());
+        assertEquals(2, count("BAG", StorageTransportFixture.ORE));
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    @Test
+    public void restoresValidDepartureAlongsideDamagedAndMisplacedFiles() throws Exception {
+        var transfers = transfers();
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.snapshotsUnavailable(true);
+        transfers.endSession(player).get(5, TimeUnit.SECONDS);
+        Path valid = soleDeparture();
+        Path damaged = Files.writeString(valid.resolveSibling(UUID.randomUUID() + ".json"), "{");
+        Path wrongName = Files.copy(valid, valid.resolveSibling(UUID.randomUUID() + ".json"));
+        Path wrongOwner = Files.copy(valid, Files.createDirectory(
+                valid.getParent().resolveSibling(UUID.randomUUID().toString())).resolve(valid.getFileName()));
+
+        fixture.snapshotsUnavailable(false);
+        var errors = new ByteArrayOutputStream();
+        var stderr = System.err;
+        try (var capture = new PrintStream(errors, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            restartTransfers().retryDeparture(fixture.playerId());
+        } finally {
+            System.setErr(stderr);
+        }
+
+        String log = errors.toString(StandardCharsets.UTF_8);
+        for (Path rejected : List.of(damaged, wrongName, wrongOwner)) {
+            assertTrue(Files.exists(rejected));
+            assertTrue(log, log.contains(rejected.toString()));
+        }
+        assertEquals("{", Files.readString(damaged));
+        assertFalse(Files.exists(valid));
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    private Path soleDeparture() throws Exception {
+        Path owner = temporary.getRoot().toPath().resolve("data/pending-departures").resolve(fixture.playerId().toString());
+        try (var files = Files.list(owner)) {
+            var records = files.toList();
+            assertEquals(1, records.size());
+            Path file = records.getFirst();
+            assertTrue(file.getFileName().toString().endsWith(".json"));
+            return file;
+        }
+    }
+
+    private String inventoryOperation(Path file) throws Exception {
+        return JsonParser.parseString(Files.readString(file)).getAsJsonObject()
+                .getAsJsonObject("inventory").get("id").getAsString();
+    }
+
+    private LobbyTransfers restartTransfers() throws Exception {
+        Path root = temporary.getRoot().toPath();
+        sessions.shutdown(p -> { throw new AssertionError("退出済みの接続が残っています"); });
+        api.stopCharacterRuntime();
+        api = fixture.connect(root, Files.readString(root.resolve("config/lang/ja.json")));
+        api.startCharacterRuntime();
+        sessions = new PlayerSessions();
+        inventory = new InventoryActions(root, api, definitions, sessions, new PlayerMenus(api, sessions, null, null));
+        var transfers = new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory, root);
+        transfers.restoreDepartures();
+        return transfers;
     }
 
     @Test

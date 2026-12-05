@@ -1288,10 +1288,8 @@ public sealed class PlayerStateSnapshotRepository(
     {
         var existing = await FindPlayerSettingsForUpdateAsync(section.UserId);
         var existingById = existing.ToDictionary(setting => setting.UserSettingId);
-        var requestedIds = section.Settings.Select(setting => setting.UserSettingId).ToHashSet();
-        if (existingById.Keys.Any(id => !requestedIds.Contains(id)))
-            return null;
-        var newIds = requestedIds.Where(id => !existingById.ContainsKey(id)).ToArray();
+        var existingKeys = existing.Select(setting => setting.SettingKey.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var newIds = section.Settings.Select(setting => setting.UserSettingId).Where(id => !existingById.ContainsKey(id)).ToArray();
         if (newIds.Length > 0 && await dbContext.PlayerSettings.AsNoTracking()
             .AnyAsync(setting => newIds.Contains(setting.UserSettingId)))
             return null;
@@ -1311,7 +1309,7 @@ public sealed class PlayerStateSnapshotRepository(
             }
             else
             {
-                if (snapshot.ExpectedVersion.HasValue)
+                if (snapshot.ExpectedVersion.HasValue || existingKeys.Contains(snapshot.SettingKey.Trim()))
                     return null;
                 await dbContext.PlayerSettings.AddAsync(new PlayerSettingEntity
                 {

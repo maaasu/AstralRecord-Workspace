@@ -131,8 +131,23 @@ public class ChallengeRunsTest {
             assertTrue(runs.active().isEmpty());
             var interrupted = runs.start(def, UUID.randomUUID(), List.of(first), first);
             var shutdown = runs.shutdown();
+            assertFalse(runs.reopen());
             await(process, shutdown::isDone);
+            shutdown.join();
             assertTrue(interrupted.isCompletedExceptionally());
+            assertTrue(runs.active().isEmpty());
+            assertTrue(runs.start(def, UUID.randomUUID(), List.of(first), first).isCompletedExceptionally());
+
+            assertTrue(runs.reopen());
+            var restarted = runs.start(def, UUID.randomUUID(), List.of(first), first);
+            await(process, restarted::isDone);
+            var reopenedRun = restarted.join();
+            var secondShutdown = runs.shutdown();
+            assertFalse(secondShutdown.isDone());
+            await(process, secondShutdown::isDone);
+            secondShutdown.join();
+            assertEquals(ChallengeRuns.State.CLOSED, reopenedRun.state());
+            assertSame(lobby, first.getInstance());
             assertTrue(runs.active().isEmpty());
             first.remove();
             second.remove();

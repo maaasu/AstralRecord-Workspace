@@ -154,6 +154,41 @@ public final class PlacementManagementTest {
         }
     }
 
+    @Test public void npcEditingReportsReadOnlyEnvironmentOrMissingDevKey() throws IOException {
+        MinecraftServer.init();
+        var messages = new ArrayList<String>();
+        var player = player(messages);
+        var bootstrap = JsonParser.parseString("""
+                {"npc_templates":[],"npcs":[]}
+                """).getAsJsonObject();
+        var apiConfig = root.resolve("config/api.json");
+        var settings = JsonParser.parseString(Files.readString(apiConfig)).getAsJsonObject();
+        settings.addProperty("placement_environment", "channels");
+        Files.writeString(apiConfig, settings.toString());
+        assertNpcEditingBlocked(player, messages, bootstrap, "配置環境 channels は読み取り専用です。");
+
+        settings.addProperty("placement_environment", "dev");
+        settings.remove("placement_write_key");
+        Files.writeString(apiConfig, settings.toString());
+        assertNpcEditingBlocked(player, messages, bootstrap, "Dev 配置の更新キーが設定されていません。");
+    }
+
+    private void assertNpcEditingBlocked(Player player, List<String> messages, JsonObject bootstrap, String expected)
+            throws IOException {
+        var api = new AstralApi(root, request -> { throw new AssertionError("配置の編集が無効のため通信なし"); });
+        var commandManager = new CommandManager();
+        try (var npcs = new NpcManagement(api, null, bootstrap, MessageCatalog.load(root, "npc"), p -> true, p -> true,
+                (p, action) -> action.run())) {
+            commandManager.register(npcs.command());
+            for (String input : List.of("npc place guide", "npc remove guide")) {
+                messages.clear();
+                commandManager.execute(player, input);
+                assertEquals(input, 1, messages.size());
+                assertTrue(messages.getFirst(), messages.getFirst().contains(expected));
+            }
+        }
+    }
+
     private static Player player(List<String> messages) {
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}

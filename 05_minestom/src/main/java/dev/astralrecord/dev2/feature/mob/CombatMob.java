@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.mob;
 
 import dev.astralrecord.dev2.feature.combat.CombatLog;
+import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
@@ -214,6 +215,7 @@ public final class CombatMob extends EntityCreature {
     }
 
     public String mobId() { return definition.id(); }
+    public String historyName() { return definition.historyName(); }
     public int mobLevel() { return definition.level(); }
     public Component displayName() { return definition.name(); }
     public CombatDefense defense() { return definition.defense(); }
@@ -354,6 +356,9 @@ public final class CombatMob extends EntityCreature {
             eventDamage.setTag(CombatLog.ATTACK, log);
             double before = target.getHealth();
             boolean hit = target.damage(eventDamage);
+            if (hit && target instanceof Player victim && target.getHealth() < before)
+                PlayerActivityEvents.mobHit(victim, definition.id(), definition.historyName(),
+                        before - Math.max(0, target.getHealth()), target.isDead() || target.getHealth() <= 0);
             double absorbed = eventDamage.getTag(CombatLog.ABSORBED);
             if ((hit || absorbed > 0) && target instanceof Player viewer)
                 log.hit(viewer, false, Math.max(0, before - target.getHealth()), absorbed, critical,

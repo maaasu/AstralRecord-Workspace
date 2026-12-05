@@ -1021,6 +1021,16 @@ public final class InventoryStore {
         return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
     }
 
+    View saveMailClaim(View baseline, View working, UUID lease, UUID operation, JsonObject mailClaim, boolean retry)
+            throws IOException {
+        var inventories = InventoryStoreSnapshot.payload(baseline, working);
+        var ack = retry ? api.findInventorySnapshot(baseline.account, operation) : null;
+        if (ack == null)
+            ack = api.saveMailClaimSnapshot(baseline.player, baseline.account, operation, lease, inventories, mailClaim);
+        AstralApi.confirmMailClaimSnapshot(ack, mailClaim);
+        return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
+    }
+
     View save(View baseline, View working, UUID lease, UUID operation, boolean retry) throws IOException {
         var payload = InventoryStoreSnapshot.payload(baseline, working);
         if (payload.isEmpty()) return baseline;

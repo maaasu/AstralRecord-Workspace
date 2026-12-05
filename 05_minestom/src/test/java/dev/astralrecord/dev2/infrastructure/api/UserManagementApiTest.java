@@ -177,6 +177,35 @@ public final class UserManagementApiTest {
     }
 
     @Test
+    public void admissionAndBanUseServerIdRegardlessOfBoostChannel() throws Exception {
+        Path root = fixture();
+        Path config = root.resolve("config/api.json");
+        var settings = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
+        settings.addProperty("server_id", "Runtime-Blue_2");
+        for (String channel : new String[] {"boost.1", "boost.2"}) {
+            settings.addProperty("channel_name", channel);
+            Files.writeString(config, settings.toString());
+            var api = new UserManagementApi(new AstralApi(root, request -> {
+                return switch (request.method() + " " + request.uri().getPath()) {
+                    case String route when route.equals("GET /api/network/admissions/" + USER) -> {
+                        assertEquals("serverId=Runtime-Blue_2", request.uri().getRawQuery());
+                        yield ok(admission(true, true, true, 0, false));
+                    }
+                    case String route when route.equals("GET /api/network/bans/" + USER) -> ok(networkBan(4, null));
+                    case String route when route.equals("PUT /api/network/bans/" + USER) -> {
+                        assertEquals("actor_user_uuid=" + DEBUG + "&serverId=Runtime-Blue_2", request.uri().getRawQuery());
+                        yield ok(networkBan(5, Instant.parse("2050-12-05T14:00:00Z")));
+                    }
+                    default -> throw new AssertionError(request);
+                };
+            }));
+            assertTrue(api.admission(USER).admitted());
+            assertEquals(5, api.setNetworkBan(USER, Instant.parse("2050-12-05T14:00:00Z"),
+                    DEBUG, "fixture-moderation").revision());
+        }
+    }
+
+    @Test
     public void confirmsStoredLocalBanAfterLostResponse() throws Exception {
         Path root = fixture();
         Files.writeString(root.resolve("config/user-management.yml"), "network:\n  enabled: false\n");

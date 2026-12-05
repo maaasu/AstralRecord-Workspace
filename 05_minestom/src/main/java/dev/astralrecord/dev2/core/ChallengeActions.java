@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
@@ -38,7 +39,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -70,7 +73,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
 final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
-        DefenseChallenges.Hooks, ChallengeAdmission.Hooks {
+        DefenseChallenges.Hooks, ChallengeAdmission.Hooks, ShutdownSequence.Challenges {
     private static final String HOROLOGIUM = "horologium_clockwork_sovereign";
     private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
 
@@ -263,10 +266,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)) {
                 event.setCancelled(true);
             } else if (event.getDamage().getAmount() >= player.getHealth()) {
+                float healthBefore = player.getHealth();
+                boolean wasSpectator = player.getGameMode() == GameMode.SPECTATOR;
                 if (defenseRun ? defense.death(player) : runs.death(player)) {
                     event.setCancelled(true);
                     // 挑戦内の死亡は致死ダメージを取り消すため、PlayerDeathEvent が発火しない。
                     CombatMob.forgetAttacker(run.instance(), player.getUuid());
+                    if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
+                            && event.getDamage().getAttacker() instanceof CombatMob mob)
+                        PlayerActivityEvents.mobHit(player, mob.mobId(), mob.historyName(), healthBefore, true);
                     if (skillRevivePending(player) && runs.claimSkillReviveNotice(player)) {
                         try {
                             skillReviveNotice.accept(player);
@@ -531,8 +539,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             UUID selected = account(member);
             if (selected != null) enrolledAccounts.put(member, selected);
         });
+        sessions.activity.admitted(id, definition.type(), players);
         runs.start(definition, id, players, initiator).whenComplete((run, failure) -> {
             if (failure == null) return;
+            sessions.activity.closed(id);
             runMasters.remove(id);
             runParties.remove(id);
             players.forEach(member -> {
@@ -561,6 +571,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void started(Run run) {
+        sessions.activity.started(run);
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.started(run));
     }
@@ -569,6 +580,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.resolved(run, outcome));
         else if (outcome == Outcome.VICTORY) {
+            sessions.activity.cleared(run);
             rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog()), boosts.rates().drop() * 100);
             if (run.definition().type() == ChallengeType.DUNGEON)
                 eligible.forEach(player -> {
@@ -588,6 +600,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void closed(Run run) {
+        sessions.activity.closed(run.id());
         rewards.close(run);
         cartograph.closed(run);
         runMasters.remove(run.id());
@@ -739,27 +752,57 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&')));
     }
 
-    void finishJournalWrites() { progress.finishJournalWrites(); }
-
-    CompletableFuture<Void> shutdown() {
-        admissionTimer.cancel();
-        fieldRewardTimer.cancel();
-        masterReads.shutdownNow();
+    @Override public CompletableFuture<Void> suspend() {
         var stopped = new CompletableFuture<Void>();
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             try {
+                // 保存の前に、確定できる通常討伐報酬をジャーナルへ渡す。再開に備えて残りは保持する。
                 fieldRewards.drain();
-                fieldRewards.clear();
                 admission.close();
                 defense.close();
-                runs.shutdown().whenComplete((ignored, failure) -> {
-                    if (failure == null) stopped.complete(null);
-                    else stopped.completeExceptionally(failure);
-                });
+                suspendRuns(rewards::claiming, runs::shutdown, stopped);
             } catch (RuntimeException failure) {
                 stopped.completeExceptionally(failure);
             }
         });
         return stopped;
+    }
+
+    static void suspendRuns(BooleanSupplier claiming, Supplier<CompletableFuture<Void>> shutdown,
+                            CompletableFuture<Void> stopped) {
+        try {
+            if (claiming.getAsBoolean()) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> suspendRuns(claiming, shutdown, stopped));
+                return;
+            }
+            shutdown.get().whenComplete((ignored, failure) -> {
+                if (failure == null) stopped.complete(null);
+                else stopped.completeExceptionally(failure);
+            });
+        } catch (RuntimeException failure) {
+            stopped.completeExceptionally(failure);
+        }
+    }
+
+    @Override public boolean flush() { return progress.flushJournalWrites(); }
+
+    @Override public void resume() {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (!runs.reopen()) return;
+            defense.reopen();
+            admission.reopen();
+            for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+                // 停止用の保存で設定した transferring の解除後に受領を試す。
+                player.scheduler().scheduleNextTick(() -> progress.resume(player));
+            }
+        });
+    }
+
+    @Override public void finish() {
+        admissionTimer.cancel();
+        fieldRewardTimer.cancel();
+        fieldRewards.clear();
+        masterReads.shutdownNow();
+        progress.closeJournalWrites();
     }
 }

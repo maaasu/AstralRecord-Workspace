@@ -60,6 +60,9 @@ public final class AstralApi {
     private final URI placements;
     private final BuilderSchematicApi builderSchematics;
     private final String placementWriteKey;
+    private final String serverId;
+    private final String channelName;
+    private final String placementEnvironment;
     private final PlayerPreferences preferences;
     private final MessageCatalog messages;
     private final JsonObject pack;
@@ -77,6 +80,12 @@ public final class AstralApi {
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
         apiKey = settings.get("api_key").getAsString();
+        serverId = validatedSetting(settings, "server_id", "Dev2", "[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
+        if (serverId.equalsIgnoreCase("Dev2") && !serverId.equals("Dev2")) {
+            throw new IOException("server_id の Dev2 は大文字小文字を区別します");
+        }
+        channelName = validatedSetting(settings, "channel_name", "Dev2", "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}");
+        placementEnvironment = validatedSetting(settings, "placement_environment", "dev", "dev|channels");
         JsonElement placementKey = settings.get("placement_write_key");
         placementWriteKey = placementKey == null || placementKey.isJsonNull() ? "" : placementKey.getAsString();
         if (placementWriteKey.chars().anyMatch(character -> character < 32 || character > 126)) {
@@ -99,6 +108,19 @@ public final class AstralApi {
 
     public BuilderSchematicApi builderSchematics() {
         return builderSchematics;
+    }
+
+    public String serverId() { return serverId; }
+
+    public String channelName() { return channelName; }
+
+    private static String validatedSetting(JsonObject settings, String key, String fallback, String pattern) throws IOException {
+        JsonElement value = settings.get(key);
+        if (value == null || value.isJsonNull()) return fallback;
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString() || !value.getAsString().matches(pattern)) {
+            throw new IOException(key + " の形式が不正です");
+        }
+        return value.getAsString();
     }
 
     private static HttpClient https(Path config) throws IOException {
@@ -165,7 +187,8 @@ public final class AstralApi {
                 boolean staleInventory = body.contains("Inventory entry baseline snapshot is stale.") ||
                         body.contains("Inventory metadata snapshot is stale.") ||
                         body.contains("Inventory entry snapshot is stale.");
-                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory);
+                boolean staleControls = body.contains("accountControls section conflicts with current state.");
+                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory, false, staleControls);
             }
             if (result.status() == 409 && mode == RejectionMode.OPERATION)
                 return JsonParser.parseString(result.body());
@@ -204,21 +227,21 @@ public final class AstralApi {
         private final boolean authorityLost;
         private final boolean staleInventory;
         private final boolean selectionChanged;
+        private final boolean staleControls;
 
-        public SnapshotConflict(String message) { this(message, false, false); }
+        public SnapshotConflict(String message) { this(message, false, false, false, false); }
 
-        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory) {
-            this(message, authorityLost, staleInventory, false);
-        }
-
-        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory, boolean selectionChanged) {
+        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory, boolean selectionChanged,
+                                 boolean staleControls) {
             super(message);
             this.authorityLost = authorityLost;
             this.staleInventory = staleInventory;
             this.selectionChanged = selectionChanged;
+            this.staleControls = staleControls;
         }
 
         public boolean staleInventoryVersion() { return staleInventory; }
+        public boolean staleControlsVersion() { return staleControls; }
         public boolean selectionChanged() { return selectionChanged; }
         public boolean authorityLost() { return authorityLost; }
     }
@@ -263,7 +286,7 @@ public final class AstralApi {
     }
 
     public JsonObject activateChannelBoost(String channelId, JsonObject body) throws IOException {
-        if (!channelId.matches("[a-z0-9_-]{1,64}"))
+        if (!channelId.matches("[a-z0-9][a-z0-9_.-]{0,63}"))
             throw new IOException("チャンネルIDが不正です");
         return responseObject(featureRequest("POST", "channel-boosts/" + channelId + "/activate", body, true));
     }
@@ -901,7 +924,7 @@ public final class AstralApi {
                 CharacterRuntime current = runtime;
                 return current == null ? null : current.liveUntil();
             });
-            runtime = new CharacterRuntime(configDirectory, this::runtimeRequest, System::nanoTime, status::write);
+            runtime = new CharacterRuntime(configDirectory, serverId, this::runtimeRequest, System::nanoTime, status::write);
         }
         runtime.start();
     }
@@ -924,9 +947,13 @@ public final class AstralApi {
                 HttpRequest.BodyPublishers.ofString(body.toString())).build(), false, allowCreated);
     }
 
+    public static final class NoSelectedAccount extends IOException {
+        private NoSelectedAccount() { super("設定の保存先が選択されていません"); }
+    }
+
     public UUID selectedSettingsAccount(UUID user) throws IOException {
         var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(user).account();
-        if (selected == null) throw new IOException("設定の保存先が選択されていません");
+        if (selected == null) throw new NoSelectedAccount();
         return UUID.fromString(selected.get("uuid").getAsString());
     }
 
@@ -991,6 +1018,27 @@ public final class AstralApi {
         return submitSnapshot(player, account, lease, operation, sections);
     }
 
+    public JsonObject saveMailClaimSnapshot(UUID player, UUID account, UUID operation, UUID lease,
+                                            JsonObject inventories, JsonObject mailClaim) throws IOException {
+        if (!Set.of("inventories", "equipment").containsAll(inventories.keySet())
+                || !new JsonPrimitive(account.toString()).equals(mailClaim.get("accountId")))
+            throw new IOException("メール報酬の保存対象が一致しません");
+        var sections = inventories.deepCopy();
+        sections.add("mailClaim", mailClaim.deepCopy());
+        return submitSnapshot(player, account, lease, operation, sections);
+    }
+
+    public static void confirmMailClaimSnapshot(JsonObject ack, JsonObject mailClaim) throws IOException {
+        if (ack != null && ack.get("mailClaim") instanceof JsonObject saved
+                && saved.get("clientRevision") instanceof JsonPrimitive revision && revision.isString()
+                && revision.equals(mailClaim.get("clientRevision"))
+                && saved.get("mailId") instanceof JsonPrimitive id && id.isString() && id.equals(mailClaim.get("mailId"))
+                && saved.get("version") instanceof JsonPrimitive version && version.isNumber()
+                && saved.get("readAt") instanceof JsonPrimitive readAt && readAt.isString()
+                && !readAt.getAsString().isBlank()) return;
+        throw new IOException("メール報酬の保存結果を確認できません");
+    }
+
     public static void confirmAdventureSnapshot(JsonObject ack, JsonObject adventure, JsonObject progress)
             throws IOException {
         try {
@@ -1025,14 +1073,14 @@ public final class AstralApi {
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
         var account = selectedAccount(playerId, accountId);
         if (account.get("mode").getAsInt() != 0)
-            throw new SnapshotConflict("通常プレイ用のキャラクターではありません", false, false, true);
+            throw new SnapshotConflict("通常プレイ用のキャラクターではありません", false, false, true, false);
         return account;
     }
 
     private JsonObject selectedAccount(UUID playerId, UUID accountId) throws IOException {
         var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(playerId);
         if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString()))
-            throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true);
+            throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true, false);
         return selected.account();
     }
 
@@ -1144,6 +1192,16 @@ public final class AstralApi {
     }
 
     public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
+
+    public String savedPlayerLanguage(UUID playerId) throws IOException { return preferences.savedLanguage(playerId); }
+
+    public PlayerPreferences.Saved savedLanguagePreference(UUID user) throws IOException { return preferences.read(user); }
+
+    public void savePendingLanguage(UUID user, String language) throws IOException { preferences.save(user, language, true); }
+
+    public void acknowledgeLanguage(UUID user, String language) throws IOException { preferences.acknowledge(user, language); }
+
+    public boolean englishAvailable() { return messages.englishAvailable(); }
 
     /** ゲーム内で発行者に一度表示する Web ログイン情報。 */
     public record WebLoginChallenge(String code, Instant expiresAt, String url) {
@@ -1270,6 +1328,29 @@ public final class AstralApi {
         return submitSnapshot(player, account, lease, operation, sections, autoRetry);
     }
 
+    public JsonObject savePlayTime(UUID player, UUID account, UUID lease, UUID snapshotId, long deltaSeconds)
+            throws IOException {
+        var playTime = new JsonObject();
+        playTime.addProperty("accountId", account.toString());
+        playTime.addProperty("deltaSeconds", deltaSeconds);
+        var sections = new JsonObject();
+        sections.add("playTime", playTime);
+        return submitSnapshot(player, account, lease, snapshotId, sections, false);
+    }
+
+    public int sendActivityBatch(JsonObject batch) throws IOException {
+        var request = HttpRequest.newBuilder(api.resolve("history/activity/batch"))
+                .header("X-Api-Key", apiKey).header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(8))
+                .POST(HttpRequest.BodyPublishers.ofString(batch.toString())).build();
+        try {
+            return transport.send(request).status();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("活動履歴の送信が中断されました", interrupted);
+        }
+    }
+
     public JsonObject findInventorySnapshot(UUID account, UUID operation) throws IOException {
         var saved = get(api, "player-state/snapshots/" + operation + "?accountId=" + account, true);
         if (saved == null) return null;
@@ -1380,11 +1461,15 @@ public final class AstralApi {
     }
 
     public JsonObject worldPlacements() throws IOException {
-        return validatePlacements(get(placements, "world-placements/dev", false));
+        return validatePlacements(get(placements, "world-placements/" + placementEnvironment, false));
+    }
+
+    public boolean placementsReadOnly() {
+        return !placementEnvironment.equals("dev");
     }
 
     public boolean canWriteWorldPlacements() {
-        return !placementWriteKey.isBlank();
+        return !placementsReadOnly() && !placementWriteKey.isBlank();
     }
 
     public JsonObject saveNpcPlacement(String revision, JsonObject placement) throws IOException {
@@ -1392,7 +1477,7 @@ public final class AstralApi {
         body.addProperty("expectedRevision", revision);
         body.add("placement", placement);
         String id = UUID.fromString(placement.get("placementId").getAsString()).toString();
-        return putWorldPlacements("world-placements/dev/" + id, body,
+        return putWorldPlacements("world-placements/" + placementEnvironment + "/" + id, body,
                 snapshot -> containsNpcPlacement(snapshot, placement));
     }
 
@@ -1415,7 +1500,7 @@ public final class AstralApi {
         var body = new JsonObject();
         body.add("expectedRevision", previous.get("revision"));
         body.add("placements", retained);
-        var saved = putWorldPlacements("world-placements/dev", body,
+        var saved = putWorldPlacements("world-placements/" + placementEnvironment, body,
                 snapshot -> snapshot.getAsJsonArray("placements").asList().stream()
                         .noneMatch(entry -> removed.contains(entry.getAsJsonObject().get("placementId").getAsString())));
         return new NpcRemoval(saved, removed.size());
@@ -1445,10 +1530,10 @@ public final class AstralApi {
                         .noneMatch(entry -> id.equals(entry.getAsJsonObject().get("placementId").getAsString())));
     }
 
-    private static String placementPath(String id) throws IOException {
+    private String placementPath(String id) throws IOException {
         if (!id.matches("[A-Za-z0-9_.:-]{1,128}") || id.equals(".") || id.equals(".."))
             throw new IOException("配置 ID の形式が不正です");
-        return "world-placements/dev/" + URLEncoder.encode(id, StandardCharsets.UTF_8);
+        return "world-placements/" + placementEnvironment + "/" + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
     private JsonObject confirmPlacementWrite(HttpRequest request, long expectedRevision,
@@ -1516,7 +1601,8 @@ public final class AstralApi {
     }
 
     private HttpRequest.Builder placementWriteRequest(String path) throws IOException {
-        if (!canWriteWorldPlacements()) throw new IOException("Dev 配置の更新キーが設定されていません");
+        if (placementsReadOnly()) throw new IOException("この配置環境は読み取り専用です");
+        if (placementWriteKey.isBlank()) throw new IOException("Dev 配置の更新キーが設定されていません");
         return HttpRequest.newBuilder(placements.resolve(path))
                 .header("X-Api-Key", apiKey)
                 .header("X-World-Placement-Key", placementWriteKey)
@@ -1620,8 +1706,7 @@ public final class AstralApi {
     }
 
     /** 呼出元は接続プレイヤー本人のUUIDを渡す。返却する行は本人用の公開表示項目に限定する。 */
-    public JsonObject player(UUID uuid, boolean join) throws IOException {
-        String language = preferences.language(uuid);
+    public JsonObject player(UUID uuid, boolean join, String language) {
         JsonArray lines = new JsonArray();
         if (join) lines.add(message(language, "join"));
         try {
@@ -1658,11 +1743,8 @@ public final class AstralApi {
         return lines(language, lines);
     }
 
-    public JsonObject language(UUID uuid, String language) throws IOException {
+    public void savePlayerLanguageCache(UUID uuid, String language) throws IOException {
         preferences.save(uuid, language);
-        var lines = new JsonArray();
-        lines.add(message(language, "language_" + language));
-        return lines(language, lines);
     }
 
     private static JsonObject lines(String language, JsonArray lines) {

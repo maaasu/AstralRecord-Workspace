@@ -61,9 +61,10 @@ public final class DefenseChallenges implements AutoCloseable {
     private final String apiPath;
     private final String runtimeKey;
     private final DefenseJournal journal;
-    private final Task timer;
+    private Task timer;
     private Session session;
     private Thread connection;
+    private long generation;
     private long lastPoll;
     private long lastLog;
     private int ticks;
@@ -94,7 +95,11 @@ public final class DefenseChallenges implements AutoCloseable {
         this.runtimeKey = key;
         this.apiPath = path;
         this.journal = store;
-        this.timer = path == null ? null : MinecraftServer.getSchedulerManager().buildTask(this::tick)
+        this.timer = scheduleTimer();
+    }
+
+    private Task scheduleTimer() {
+        return apiPath == null ? null : MinecraftServer.getSchedulerManager().buildTask(this::tick)
                 .delay(TaskSchedule.tick(1)).repeat(TaskSchedule.tick(1)).schedule();
     }
 
@@ -446,6 +451,7 @@ public final class DefenseChallenges implements AutoCloseable {
 
     private void poll() {
         if (connection != null) return;
+        long issued = generation;
         List<DefenseJournal.Delivery> batch = journal.batch();
         JsonObject registration = common();
         registration.addProperty("status", !ready || session != null && session.began != 0 ? "CLOSED"
@@ -468,15 +474,17 @@ public final class DefenseChallenges implements AutoCloseable {
             }
             JsonObject result = response;
             IOException error = failure;
-            onTick(() -> received(result, delivered, error));
+            onTick(() -> received(result, delivered, error, issued));
         });
     }
 
-    private synchronized void received(JsonObject response, List<DefenseJournal.Delivery> delivered, IOException error) {
+    private synchronized void received(JsonObject response, List<DefenseJournal.Delivery> delivered, IOException error,
+                                       long issued) {
         connection = null;
-        if (closed || !healthy) return;
+        if (!healthy) return;
         try {
             journal.acknowledge(delivered);
+            if (closed || issued != generation) return;
             if (response != null) receive(response);
             if (error != null) log("防衛戦APIとの通信に失敗しました", error);
         } catch (IOException failure) {
@@ -601,10 +609,19 @@ public final class DefenseChallenges implements AutoCloseable {
     public synchronized void close() {
         if (closed) return;
         terminate("SERVER_STOPPED", Outcome.STOPPED);
+        generation++;
         closed = true;
         waiting.clear();
         if (timer != null) timer.cancel();
         if (connection != null) connection.interrupt();
+    }
+
+    public synchronized void reopen() {
+        if (!closed) return;
+        closed = false;
+        ready = false;
+        lastPoll = 0;
+        timer = scheduleTimer();
     }
 
     private boolean matches(ChallengeRuns.Run run) {

@@ -6,6 +6,8 @@ import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -13,7 +15,8 @@ import java.util.function.Consumer;
 
 /** 表示中の所持品と保存済みの版を分け、API 応答を待つ間の操作も保持する。 */
 public final class InventoryMemory {
-    private record ConfirmedReward(JsonObject quest, JsonObject adventure, JsonObject progress, Consumer<View> applied, Runnable rejected) {}
+    private record ConfirmedReward(JsonObject quest, JsonObject adventure, JsonObject progress, JsonObject mailClaim,
+                                   Consumer<View> applied, Runnable rejected) {}
     private record SkillBatch(AstralApi.SkillWrite change, CompletableFuture<SkillLoadout> applied) {}
 
     private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward,
@@ -22,10 +25,60 @@ public final class InventoryMemory {
     }
     private record Confirmation(Batch batch, View confirmed) {}
 
+    /** 退出後の再送で使う値だけを保存し、マスターの参照は起動時に結び直す。 */
+    public record SavedView(UUID player, UUID account, int level, int classLevel, String classId,
+                            Map<String, InventoryStore.Container> containers, Map<UUID, InventoryStore.Loadout> loadouts,
+                            Map<UUID, String> itemIds, int normalCapacity, Map<UUID, JsonObject> instances,
+                            Set<UUID> discardedEquipment, Set<UUID> discardedPets) {
+        private SavedView(View view) {
+            this(view.player, view.account, view.level, view.classLevel, view.classId, view.containers,
+                    view.loadouts, view.itemIds, view.normalCapacity, view.equipmentInstances,
+                    view.discardedEquipment, view.discardedPets);
+        }
+
+        private View restore(MasterData.Snapshot masters, UUID user, UUID character) throws IOException {
+            if (!user.equals(player) || !character.equals(account))
+                throw new IOException("所持品の保留記録の所有者が一致しません");
+            var view = new View(player, account, level, classLevel, classId, masters::item,
+                    containers, loadouts, itemIds, normalCapacity);
+            return view.withInstances(instances).withState(containers, loadouts, discardedEquipment, discardedPets);
+        }
+    }
+
+    public record DepartureBatch(UUID id, SavedView baseline, SavedView contents, SavedView later) {}
+
+    @FunctionalInterface
+    public interface BeforeSave { void record() throws IOException; }
+    private BeforeSave beforeSave;
+
+    public void beforeDepartureSave(BeforeSave record) { beforeSave = record; }
+
+    public synchronized DepartureBatch departureBatch() {
+        if (pending == null && savedContents != current) {
+            pending = new Batch(baseline, current, UUID.randomUUID());
+            unsubmittedDeparture = pending;
+        }
+        if (pending == null || questRewardPending() || waystoneUnlockPending() || skillPending()) return null;
+        return new DepartureBatch(pending.id(), new SavedView(pending.baseline()), new SavedView(pending.contents()),
+                current == pending.contents() ? null : new SavedView(current));
+    }
+
+    public synchronized void restoreDeparture(DepartureBatch batch, MasterData.Snapshot masters, UUID user, UUID account)
+            throws IOException {
+        if (batch.id() == null) throw new IOException("所持品の保留記録に操作IDがありません");
+        baseline = batch.baseline().restore(masters, user, account);
+        var contents = batch.contents().restore(masters, user, account);
+        savedContents = baseline;
+        current = batch.later() == null ? contents : batch.later().restore(masters, user, account);
+        pending = new Batch(baseline, contents, batch.id());
+    }
+
     private View baseline;
     private View current;
     private View savedContents;
     private Batch pending;
+    // 初回送信前に退出記録用のIDだけを割り当てたバッチ。復元後は必ず受領を照会する。
+    private Batch unsubmittedDeparture;
     private boolean saveQueued;
     private boolean blocked;
     private boolean questRewardReserved;
@@ -105,21 +158,29 @@ public final class InventoryMemory {
     public void saveQuestReward(InventoryStore store, MasterData.Snapshot masters, View working,
                                 UUID lease, UUID operation, JsonObject quest, JsonObject progress,
                                 Consumer<View> applied) throws IOException {
-        saveConfirmedReward(store, masters, working, lease, operation, new ConfirmedReward(quest, null, progress, applied, () -> {}));
+        saveConfirmedReward(store, masters, working, lease, operation,
+                new ConfirmedReward(quest, null, progress, null, applied, () -> {}));
     }
 
     public void saveAdventureReward(InventoryStore store, MasterData.Snapshot masters, View working,
                                     UUID lease, UUID operation, JsonObject adventure, JsonObject progress,
                                     Consumer<View> applied) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, adventure, progress, applied, () -> {}));
+                new ConfirmedReward(null, adventure, progress, null, applied, () -> {}));
+    }
+
+    public void saveMailClaim(InventoryStore store, MasterData.Snapshot masters, View working,
+                              UUID lease, UUID operation, JsonObject mailClaim,
+                              Consumer<View> applied, Runnable rejected) throws IOException {
+        saveConfirmedReward(store, masters, working, lease, operation,
+                new ConfirmedReward(null, null, null, mailClaim.deepCopy(), applied, rejected));
     }
 
     public void saveChallengeLoot(InventoryStore store, MasterData.Snapshot masters, View working,
                                   UUID lease, UUID operation, Consumer<View> applied, Runnable rejected)
             throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, null, null, applied, rejected));
+                new ConfirmedReward(null, null, null, null, applied, rejected));
     }
 
     public synchronized boolean rewardPending(UUID operation) {
@@ -201,7 +262,8 @@ public final class InventoryMemory {
         boolean stale;
         synchronized (this) {
             if (!dirty()) return;
-            retry = pending != null;
+            retry = pending != null && pending != unsubmittedDeparture;
+            unsubmittedDeparture = null;
             stale = staleVersion;
             reload = needsInventoryRefresh() ? baseline : null;
             if (reload == null && pending == null) pending = new Batch(baseline, current, UUID.randomUUID());
@@ -258,6 +320,9 @@ public final class InventoryMemory {
             } else if (reward.adventure() != null) {
                 confirmed = store.saveAdventureReward(batch.baseline(), batch.contents(), lease, batch.id(),
                         reward.adventure(), reward.progress(), retry);
+            } else if (reward.mailClaim() != null) {
+                confirmed = store.saveMailClaim(batch.baseline(), batch.contents(), lease, batch.id(),
+                        reward.mailClaim(), retry);
             } else {
                 confirmed = store.save(batch.baseline(), batch.contents(), lease, batch.id(), retry);
             }
@@ -374,6 +439,14 @@ public final class InventoryMemory {
 
     private Confirmation saveOrReconcile(InventoryStore store, UUID lease, MasterData.Snapshot masters,
                                          Batch batch, boolean retry) throws IOException {
+        if (beforeSave != null) {
+            if (retry) {
+                var receipt = store.acknowledgeIfSaved(batch.baseline(), batch.contents(), batch.id());
+                if (receipt != null) return new Confirmation(batch, receipt);
+            }
+            beforeSave.record();
+            retry = false;
+        }
         try {
             return new Confirmation(batch, store.save(batch.baseline(), batch.contents(), lease, batch.id(), retry));
         } catch (AstralApi.SnapshotConflict conflict) {
@@ -397,6 +470,7 @@ public final class InventoryMemory {
         if (recorded != null) return new Confirmation(batch, recorded);
 
         // 受領台帳の404だけが、元のIDを確定済みとして扱わず別の版を試す根拠になる。
+        if (beforeSave != null) beforeSave.record();
         var fresh = store.load(batch.baseline().playerId(), batch.baseline().accountId(), masters);
         var merged = InventoryStoreRebase.merge(batch.baseline(), local, fresh);
         var next = new Batch(merged.baseline(), merged.contents(), UUID.randomUUID());
@@ -408,6 +482,7 @@ public final class InventoryMemory {
             staleVersion = false;
             recoveryRevision++;
         }
+        if (beforeSave != null) beforeSave.record();
         return new Confirmation(next, store.save(next.baseline(), next.contents(), lease, next.id(), false));
     }
 }

@@ -37,6 +37,10 @@ public final class InventoryItemGrant {
     }
 
     public static Result grant(View view, JsonObject model, int requested) throws IOException {
+        return grant(view, model, requested, true);
+    }
+
+    static Result grant(View view, JsonObject model, int requested, boolean respectBagCapacity) throws IOException {
         String id = text(model, "id");
         String category = text(model, "category");
         if (requested <= 0 || id == null || id.isBlank() || category == null || category.isBlank())
@@ -52,19 +56,20 @@ public final class InventoryItemGrant {
                 if (stored != view) return new Result(stored, requested);
             }
         }
-        var placed = addToBag(view, model, id, category, requested, UUID.randomUUID());
+        var placed = addToBag(view, model, id, category, requested, UUID.randomUUID(), respectBagCapacity);
         return new Result(placed.view(), Math.toIntExact(placed.amount()));
     }
 
     public static int freeBagSlots(View view) {
         var bag = container(view, "BAG");
-        return bag.enabled() ? bagSlots(view, bag).free() : 0;
+        return bag.enabled() ? bagSlots(view, bag, true).free() : 0;
     }
 
     private record BagSlots(int limit, Set<Integer> occupied, int free) {}
 
-    private static BagSlots bagSlots(View view, Container bag) {
-        int limit = bag.capacity() == null ? view.unlockedBagSlots() : Math.min(view.unlockedBagSlots(), bag.capacity());
+    private static BagSlots bagSlots(View view, Container bag, boolean respectBagCapacity) {
+        int limit = view.unlockedBagSlots();
+        if (respectBagCapacity && bag.capacity() != null) limit = Math.min(limit, bag.capacity());
         var occupied = new HashSet<Integer>();
         int unassigned = 0;
         for (var row : bag.rows()) {
@@ -78,10 +83,15 @@ public final class InventoryItemGrant {
     /** クエスト報酬も同じ空き枠・最大スタックを使い、全量入るときだけ結果を採用する。 */
     static BagGrant addToBag(View view, JsonObject model, String itemId, String category, long requested,
                              UUID operation) throws IOException {
+        return addToBag(view, model, itemId, category, requested, operation, true);
+    }
+
+    private static BagGrant addToBag(View view, JsonObject model, String itemId, String category, long requested,
+                                    UUID operation, boolean respectBagCapacity) throws IOException {
         var bag = container(view, "BAG");
         if (!bag.enabled()) return new BagGrant(view, 0);
         boolean equipment = category.equals("equipment");
-        var slots = bagSlots(view, bag);
+        var slots = bagSlots(view, bag, respectBagCapacity);
         long maxStack = equipment ? 1 : Math.max(1, Objects.requireNonNullElse(integer(model, "maxStack"), 64));
         long remaining = requested;
         var rows = new ArrayList<>(bag.rows());

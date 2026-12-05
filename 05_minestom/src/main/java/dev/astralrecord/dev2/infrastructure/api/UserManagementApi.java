@@ -20,7 +20,6 @@ import java.util.stream.StreamSupport;
 public final class UserManagementApi {
     public static final UUID SYSTEM_USER = new UUID(0, 0);
     private static final DateTimeFormatter LEGACY_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
-    private static final String DEV2 = "Dev2";
     private final AstralApi api;
 
     public record User(UUID uuid, String mcid, int permission, boolean banIndefinite, LocalDateTime banDate) {
@@ -71,7 +70,7 @@ public final class UserManagementApi {
 
     public Admission admission(UUID id) throws IOException {
         try {
-            JsonObject body = get("network/admissions/" + id + "?serverId=" + DEV2, false).getAsJsonObject();
+            JsonObject body = get("network/admissions/" + id + "?serverId=" + api.serverId(), false).getAsJsonObject();
             requireId(body, "uuid", id);
             return new Admission(flag(body, "settingsInitialized"), flag(body, "channelKnown"),
                     flag(body, "admitted"), flag(body, "registered"), optionalString(body, "denyReason"),
@@ -147,7 +146,7 @@ public final class UserManagementApi {
         body.addProperty("expiresAtUtc", expiry == null ? null : expiry.toString());
         body.addProperty("reason", before.reason());
         try {
-            JsonElement result = api.managementRequest("PUT", path + "?actor_user_uuid=" + actor + "&serverId=" + DEV2,
+            JsonElement result = api.managementRequest("PUT", path + "?actor_user_uuid=" + actor + "&serverId=" + api.serverId(),
                     body, true, Map.of("X-Network-Moderation-Key", moderationKey));
             if (result == null) return null;
             NetworkBan updated = networkBan(result, id);

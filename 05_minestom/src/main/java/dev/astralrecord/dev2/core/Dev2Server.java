@@ -23,19 +23,19 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import dev.astralrecord.dev2.feature.player.PlayerPlayTimeService;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
@@ -88,6 +88,7 @@ public final class Dev2Server {
         MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
+        sessions.playTime = new PlayerPlayTimeService(api, root);
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
@@ -113,10 +114,11 @@ public final class Dev2Server {
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.inventory.InventoryCloseEvent.class,
                 PlayerSettingMenu::closed);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
+        mail.inventories = inventories;
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
         var petGrants = new ItemPetGrants(api, sessions, inventories);
-        transfers = new LobbyTransfers(api, sessions, login, inventories);
+        transfers = new LobbyTransfers(api, sessions, login, inventories, root);
         logStartupTime("接続・キャラクターの基本機能を初期化しました", playerFeaturesStartedAt);
 
         long worldsStartedAt = System.nanoTime();
@@ -145,6 +147,7 @@ public final class Dev2Server {
                     return new PartyFeature.MemberDetails(className, character.classLevel(), character.level());
                 });
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
+        mail.guideSignals(guide::record);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));
@@ -258,6 +261,7 @@ public final class Dev2Server {
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);
         inventories.scheduleSaves();
+        transfers.restoreDepartures();
         transfers.retryDepartures();
         economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
@@ -328,6 +332,7 @@ public final class Dev2Server {
     public void run(MinecraftServer server, String address, int port, long startupStartedAt) throws IOException {
         long listenerStartedAt = System.nanoTime();
         TickMetricsPublisher.register();
+        sessions.activity.start(api);
         server.start(address, port);
         logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + port, listenerStartedAt);
 
@@ -336,6 +341,8 @@ public final class Dev2Server {
         spawnerDisplays.start();
         channel.boosts.start();
         var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildShutdownTask(sessions.activity::stop);
+        scheduler.buildShutdownTask(sessions::stopPlayTime);
         scheduler.buildShutdownTask(mobs::close);
         scheduler.buildShutdownTask(channel.boosts::close);
         var follow = scheduler.buildTask(pets.feature::tick)
@@ -349,6 +356,7 @@ public final class Dev2Server {
         } catch (Exception unavailable) {
             System.err.println("Dev2の保存セッションの初期化に失敗しました。設定を確認してください。参加は受け付けません。");
         }
+        sessions.startPlayTime();
         market.startWebPurchasePolling();
         challenges.start();
         masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);
@@ -419,18 +427,23 @@ public final class Dev2Server {
             }
             switch (line.strip().toLowerCase(Locale.ROOT)) {
                 case "stop", "/stop" -> {
+                    ShutdownSequence.Result result;
                     try {
-                        challenges.shutdown().get(30, TimeUnit.SECONDS);
-                        challenges.finishJournalWrites();
-                    } catch (TimeoutException | ExecutionException unfinished) {
-                        System.err.println("挑戦会場を回収中のため停止を保留しました。");
-                        continue;
+                        result = ShutdownSequence.attempt(challenges, transfers::prepareShutdown, Duration.ofSeconds(30));
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         throw new IOException("挑戦会場の回収待機が中断しました", interrupted);
                     }
-                    if (!transfers.prepareShutdown()) {
-                        System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。");
+                    if (result == ShutdownSequence.Result.HELD_CHALLENGES) {
+                        System.err.println("挑戦会場を回収中のため停止を保留しました。");
+                        continue;
+                    }
+                    if (result == ShutdownSequence.Result.HELD_JOURNAL) {
+                        System.err.println("挑戦の報酬記録の書き込みが未完了のため停止を保留しました。挑戦の受付を再開しました。");
+                        continue;
+                    }
+                    if (result == ShutdownSequence.Result.HELD_SAVES) {
+                        System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。挑戦の受付を再開しました。");
                         continue;
                     }
                     operations.close();

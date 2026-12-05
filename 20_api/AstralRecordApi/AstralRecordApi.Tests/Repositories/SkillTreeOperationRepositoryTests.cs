@@ -250,6 +250,32 @@ public sealed class SkillTreeOperationRepositoryTests
         Assert.False(await f.Repository.ValidateRuntimeStateSaveAsync(f.Account, f.Server, f.Boot, f.Generation, f.Session, f.Token));
     }
 
+    [Theory]
+    [InlineData("Dev2", "dev2")]
+    [InlineData("Island-1", "ISLAND-1")]
+    public async Task RegistrationRejectsDifferentServerIdCasingWithoutReplacingSession(string serverId, string differentCasing)
+    {
+        await using var f = await Fixture.CreateAsync();
+        Assert.NotNull(await f.Repository.RegisterServerAsync(serverId, f.Registration()));
+        var next = new SkillTreeServerRegistrationRequest
+        {
+            ServerSessionId = Guid.NewGuid(), ServerStartedAtUtc = f.Started.AddSeconds(1), PublicationRevision = 1,
+            DefinitionGenerationId = f.Generation, CanonicalSnapshotJson = f.Canonical,
+            PluginVersion = "new", CompatibilityVersion = "skilltree-operation-v1", Ready = true,
+        };
+
+        Assert.Null(await f.Repository.RegisterServerAsync(differentCasing, next));
+        var existing = await f.Db.SkillTreeServerRuntimes.AsNoTracking().SingleAsync(x => x.ServerId != f.Server);
+        Assert.Equal(serverId, existing.ServerId);
+        Assert.Equal(f.Boot, existing.ServerSessionId);
+
+        var registered = await f.Repository.RegisterServerAsync(serverId, next);
+        Assert.NotNull(registered);
+        Assert.Equal(next.ServerSessionId, registered.ServerSessionId);
+        Assert.Equal(next.ServerSessionId, (await f.Db.SkillTreeServerRuntimes.AsNoTracking()
+            .SingleAsync(x => x.ServerId == serverId)).ServerSessionId);
+    }
+
     [Fact]
     public async Task ViewSequenceCannotMoveBackwards_AndStaleViewIsNotOffline()
     {

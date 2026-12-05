@@ -14,10 +14,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.timer.TaskSchedule;
@@ -36,6 +41,7 @@ final class ChallengeProgress {
     private final InventoryActions inventory;
     private final ChallengeJournal journal;
     private final ExecutorService writes = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
+    private final Set<UUID> unwritten = ConcurrentHashMap.newKeySet();
     private final Map<Connection, Drain> active = new HashMap<>();
 
     ChallengeProgress(Path root, PlayerSessions sessions, InventoryActions inventory) {
@@ -86,7 +92,9 @@ final class ChallengeProgress {
 
     private void enqueue(Player player, Event event) {
         synchronized (writes) {
-            if (!writes.isShutdown()) writes.execute(() -> persist(player, event));
+            if (writes.isShutdown()) return;
+            unwritten.add(event.operation());
+            writes.execute(() -> persist(player, event));
         }
     }
 
@@ -99,6 +107,7 @@ final class ChallengeProgress {
                     .delay(TaskSchedule.seconds(5)).schedule();
             return;
         }
+        unwritten.remove(event.operation());
         var connected = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(event.owner());
         resume(connected == null ? player : connected);
     }
@@ -198,7 +207,25 @@ final class ChallengeProgress {
                 && character != null && character.gameplay() && connection.account().equals(character.accountId());
     }
 
-    void finishJournalWrites() {
+    boolean flushJournalWrites() {
+        Future<?> flushed;
+        synchronized (writes) {
+            if (writes.isShutdown()) return writes.isTerminated() && unwritten.isEmpty();
+            flushed = writes.submit(() -> {});
+        }
+        try {
+            flushed.get(5, TimeUnit.SECONDS);
+            return unwritten.isEmpty();
+        } catch (TimeoutException | ExecutionException unfinished) {
+            System.err.println("挑戦の保留記録の書き込みが終了していません");
+            return false;
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    void closeJournalWrites() {
         synchronized (writes) {
             writes.shutdown();
         }
