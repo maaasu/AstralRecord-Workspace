@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStoreFixtures;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
@@ -19,9 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -295,6 +298,27 @@ public class InventoryMenusTest {
         assertEquals(Material.NETHERITE_CHESTPLATE, window.getItemStack(12).material());
         click(player, 49, true);
         assertNull(player.getOpenInventory());
+    }
+
+    @Test
+    public void inventoryInvalidationDoesNotCloseAnotherBedrockPageInTheSameWindow() throws Exception {
+        MinecraftServer.init();
+        Player player = fixturePlayer(new UUID(0, 177), ".StaleFixture");
+        var data = new InventoryMenus.Data(
+                InventoryStoreFixtures.emptyBag(player.getUuid()), null, "ja", "テスト");
+        var menus = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> reply.accept(data),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        menus.refreshInventory(player);
+        menus.openMain(player);
+        var window = player.getOpenInventory();
+        var anotherScreen = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("メール"));
+        assertSame(window, BedrockInventoryBridge.open(player, anotherScreen));
+
+        menus.invalidate(player);
+
+        assertSame(window, player.getOpenInventory());
+        assertSame(anotherScreen, BedrockInventoryBridge.page(window));
     }
 
     private static Player fixturePlayer(UUID playerId, String name) {
