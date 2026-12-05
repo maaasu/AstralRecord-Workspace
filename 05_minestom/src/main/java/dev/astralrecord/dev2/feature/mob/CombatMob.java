@@ -47,6 +47,10 @@ public final class CombatMob extends EntityCreature {
     private static final int SEARCH_INTERVAL = 10;
     private static final int THREAT_DECAY_INTERVAL = 100;
     private static final double THREAT_DECAY = .99d;
+    private static final int PATH_STALE_TICKS = 60;
+    private static final float BODY_TURN_PER_TICK = 10;
+    private static final float HEAD_TURN_PER_TICK = 12;
+    private static final int WANDER_PATH_TICKS = 100;
 
     private final MobMaster.Definition definition;
     private final Pos home;
@@ -67,6 +71,13 @@ public final class CombatMob extends EntityCreature {
     private boolean returningHome;
     private boolean defeatClaimed;
     private long nextPath;
+    private long pathStaleAt;
+    private Pos lastPathDestination;
+    private LivingEntity pathTarget;
+    private boolean updatingNativeMovement;
+    private long wanderAt;
+    private long wanderExpires;
+    private boolean wandering;
     private long nextAttack;
     private long displayedHealth = -1;
     private final double maxShield;
@@ -277,7 +288,13 @@ public final class CombatMob extends EntityCreature {
 
     @Override
     public void update(long time) {
-        super.update(time);
+        var before = getPosition();
+        updatingNativeMovement = true;
+        try {
+            super.update(time);
+        } finally {
+            updatingNativeMovement = false;
+        }
         if (isDead() || getInstance() == null) return;
         var behavior = definition.behavior();
         long tick = getAliveTicks();
@@ -287,7 +304,8 @@ public final class CombatMob extends EntityCreature {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
         }
         if (SkillConditions.movementBlocked(this)) {
-            getNavigator().reset();
+            clearPath();
+            if (wandering) endWander(tick);
             return;
         }
         Player forced = tauntedBy;
@@ -311,37 +329,126 @@ public final class CombatMob extends EntityCreature {
                     .orElse(null);
         }
         boolean atHome = getPosition().distanceSquared(home) <= 1d;
+        boolean wanders = core == null && behavior.wanderRadius() > 0 && behavior.wanderSpeed() > 0
+                && behavior.speed() > 0;
         if (!challenge) {
-            if (atHome && (returningHome || target == null && getTarget() != null)) {
+            // Paper は帰還完了で脅威表を消す。徘徊する Mob は出現位置へ戻らないため、追跡をやめた時点で消す。
+            boolean disengaged = target == null && getTarget() != null;
+            if (disengaged && (wanders || atHome) || atHome && returningHome) {
                 clearAttackers();
-                if (target == null) getNavigator().reset();
+                if (target == null && !wanders) clearPath();
             }
-            returningHome = target == null && !atHome;
+            returningHome = target == null && !atHome && !wanders;
         }
         setTarget(target);
+        orient(before, target);
+        if (pathTarget != target) {
+            if (pathTarget != null) clearPath();
+            pathTarget = target;
+            if (target != null) nextPath = tick;
+        }
         if (target == null) {
-            if (tick >= nextPath && !atHome) follow(home, .5d, tick);
+            if (wanders) idleWander(tick, behavior);
+            else if (tick >= nextPath && !atHome) follow(home, .5d, tick);
             return;
+        }
+        if (wandering) {
+            endWander(tick);
+            nextPath = tick;
         }
 
         var attack = definition.offense();
         boolean closeEnough = getPosition().distanceSquared(target.getPosition()) <= squared(attack.range());
         if (closeEnough && hasLineOfSight(target)) {
-            getNavigator().reset();
+            if (lastPathDestination != null) clearPath();
             if (tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
                 nextAttack = tick + attack.interval();
-                lookAt(target);
                 swingMainHand();
                 LivingEntity victim = target;
                 victim.scheduler().scheduleNextTick(() -> attack(victim, attack));
             }
-        } else if (tick >= nextPath) {
+        } else if (tick >= nextPath && (lastPathDestination == null
+                || target.getPosition().distanceSquared(lastPathDestination) >= 1
+                || getNavigator().isComplete() || tick >= pathStaleAt)) {
             follow(target.getPosition(), Math.max(.5d, attack.range() * .75d), tick);
         }
     }
 
+    /** GroundNodeFollower の位置更新と向き制御を分離し、移動パケットで頭の角度を上書きしない。 */
+    @Override
+    public void refreshPosition(Pos next) {
+        if (updatingNativeMovement) super.refreshPosition(next, true);
+        else super.refreshPosition(next);
+    }
+
+    private void orient(Pos before, LivingEntity target) {
+        Pos now = getPosition();
+        double dx = now.x() - before.x(), dz = now.z() - before.z();
+        boolean moving = dx * dx + dz * dz > .000025;
+        float body = now.yaw();
+        if (moving)
+            body = turn(body, before.withLookAt(now.withY(before.y())).yaw(), BODY_TURN_PER_TICK);
+        float wantedHead = body, wantedPitch = 0;
+        if (target != null) {
+            Pos eyes = now.add(0, getEyeHeight(), 0);
+            Pos targetEyes = target.getPosition().add(0, target.getEyeHeight(), 0);
+            if (eyes.distanceSquared(targetEyes) > .000001) {
+                var aim = eyes.withLookAt(targetEyes);
+                wantedHead = aim.yaw();
+                wantedPitch = aim.pitch();
+            }
+            if (!moving && Math.abs(Math.IEEEremainder(wantedHead - body, 360)) > 60)
+                body = turn(body, wantedHead, BODY_TURN_PER_TICK);
+        }
+        float head = turn(getHeadRotation(), wantedHead, HEAD_TURN_PER_TICK);
+        float pitch = now.pitch() + Math.clamp(wantedPitch - now.pitch(), -8f, 8f);
+        if (Math.abs(Math.IEEEremainder(body - now.yaw(), 360)) >= .25 || Math.abs(pitch - now.pitch()) >= .25
+                || Math.abs(Math.IEEEremainder(head - getHeadRotation(), 360)) >= .25)
+            setView(body, pitch, head);
+    }
+
+    private static float turn(float from, float to, float limit) {
+        return from + (float) Math.clamp(Math.IEEEremainder(to - from, 360), -limit, limit);
+    }
+
+    private void clearPath() {
+        getNavigator().reset();
+        lastPathDestination = null;
+    }
+
+    private void idleWander(long tick, MobMaster.Behavior behavior) {
+        if (wandering) {
+            if (tick >= wanderExpires || getNavigator().isComplete()) endWander(tick);
+            return;
+        }
+        if (tick < wanderAt || tick < nextPath) return;
+        var random = ThreadLocalRandom.current();
+        double radius = Math.min(behavior.wanderRadius(), behavior.leash());
+        double angle = random.nextDouble(2.0 * Math.PI);
+        double distance = radius * random.nextDouble(.45, .9);
+        Pos destination = home.add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+        wanderAt = tick + random.nextInt(20, 61);
+        // 徘徊のために未ロードチャンクを開かず、次の待機時に別の方向を試す。
+        if (distance < .5 || !getInstance().isChunkLoaded(destination)) return;
+        getNavigator().reset();
+        if (getNavigator().setPathTo(destination, .5, Math.max(4, Math.min(64, radius * 2)), 6, null)) {
+            getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * behavior.speed() * behavior.wanderSpeed() / 100d);
+            wandering = true;
+            wanderExpires = tick + WANDER_PATH_TICKS;
+        }
+    }
+
+    private void endWander(long tick) {
+        getNavigator().reset();
+        getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
+        wandering = false;
+        wanderAt = tick + ThreadLocalRandom.current().nextInt(20, 61);
+    }
+
     private void follow(Pos destination, double distance, long tick) {
         nextPath = tick + PATH_INTERVAL;
+        pathStaleAt = tick + PATH_STALE_TICKS;
+        lastPathDestination = destination;
         getNavigator().setPathTo(destination, distance, Math.max(PATH_INTERVAL, definition.behavior().leash()),
                 12, null);
     }

@@ -94,7 +94,12 @@ final class MobMaster {
         }
     }
 
-    record Behavior(double aggro, double deaggro, double leash, boolean retaliateOnly, double speed) {}
+    record Behavior(double aggro, double deaggro, double leash, boolean retaliateOnly, double speed,
+                    double wanderRadius, double wanderSpeed) {
+        Behavior(double aggro, double deaggro, double leash, boolean retaliateOnly, double speed) {
+            this(aggro, deaggro, leash, retaliateOnly, speed, 0, 1);
+        }
+    }
 
     record Offense(NormalAttack.Kind kind, double power, double accuracy, double criticalRate, double criticalMultiplier,
                    double range, int interval) {}
@@ -342,9 +347,13 @@ final class MobMaster {
         JsonObject ai = object(row, "ai");
         JsonObject targeting = object(ai, "targeting");
         double aggro = Math.max(0, number(targeting, "aggroRange", 0));
+        JsonObject idle = object(ai, "idle");
+        double wanderRadius = "WANDER".equalsIgnoreCase(text(idle, "behavior", ""))
+                ? Math.max(0, number(idle, "wanderRadius", 10)) : 0;
         var behavior = new Behavior(aggro, Math.max(aggro, number(targeting, "deaggroRange", aggro)),
                 Math.max(aggro, number(targeting, "leashRange", 30)),
-                bool(targeting, "retaliateOnly", false), Math.max(0, stats.getOrDefault("MOVEMENT_SPEED", 100d)));
+                bool(targeting, "retaliateOnly", false), Math.max(0, stats.getOrDefault("MOVEMENT_SPEED", 100d)),
+                wanderRadius, Math.max(0, number(idle, "speed", 1)));
         JsonObject combat = object(ai, "combat");
         JsonObject attack = object(combat, "normalAttack");
         var kind = switch (text(combat, "style", "").toUpperCase(Locale.ROOT)) {

@@ -1,9 +1,11 @@
 package dev.astralrecord.dev2.shared.gui;
 
 import java.util.Arrays;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
@@ -17,6 +19,8 @@ public final class BedrockInventoryBridge {
     // 物理インベントリだけに保持する。クライアントへの送信や静的なプレイヤー参照は発生しない。
     private static final Tag<ActionMenu> PAGE = Tag.Transient("astralrecord.bedrock_menu_page");
     private static final Tag<Runnable> REPLACED = Tag.Transient("astralrecord.menu_replaced");
+
+    private static final Tag<Object> PAGE_REQUEST = Tag.Transient("astralrecord.menu_page_request");
 
     private BedrockInventoryBridge() {}
 
@@ -36,6 +40,22 @@ public final class BedrockInventoryBridge {
         return display instanceof ActionMenu menu ? logical(menu) : display;
     }
 
+    /** 後から開く画面が、要求時の同じ訪問に属する場合だけ表示する。ゲームスレッドで使う。 */
+    public static BooleanSupplier watchPageRequest(Player player) {
+        AbstractInventory source = page(player.getOpenInventory());
+        var request = new Object();
+        player.setTag(PAGE_REQUEST, request);
+        return () -> player.getTag(PAGE_REQUEST) == request && page(player.getOpenInventory()) == source;
+    }
+
+    public static void inventoryClosed(InventoryCloseEvent event) {
+        var player = event.getPlayer();
+        var open = player.getOpenInventory();
+        if (open == event.getInventory() || open == null && event.getInventory() == player.getInventory()) {
+            player.removeTag(PAGE_REQUEST);
+        }
+    }
+
     /** 閉じるイベントを経由せず別のメニューへ移ったときの通知。 */
     public static void onReplace(ActionMenu page, Runnable action) {
         page.setTag(REPLACED, action);
@@ -51,6 +71,7 @@ public final class BedrockInventoryBridge {
                 && display.hasTag(PAGE)
                 && player.getInventory().getCursorItem().isAir()) {
             ActionMenu previous = logical(display);
+            if (previous != target) player.removeTag(PAGE_REQUEST);
             displayPage(display, target);
             replaced(previous, target);
             return display;
@@ -67,9 +88,12 @@ public final class BedrockInventoryBridge {
     }
 
     public static ActionMenu openWindow(Player player, ActionMenu menu) {
-        var previous = page(player.getOpenInventory());
+        var previousWindow = player.getOpenInventory();
+        var previous = page(previousWindow);
         player.openInventory(menu);
-        if (player.getOpenInventory() != menu) return null;
+        var current = player.getOpenInventory();
+        if (current != previousWindow) player.removeTag(PAGE_REQUEST);
+        if (current != menu) return null;
         if (previous instanceof ActionMenu old) replaced(old, logical(menu));
         return menu;
     }

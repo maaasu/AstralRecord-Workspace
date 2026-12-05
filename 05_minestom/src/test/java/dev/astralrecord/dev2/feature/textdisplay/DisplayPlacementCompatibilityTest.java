@@ -53,6 +53,8 @@ public final class DisplayPlacementCompatibilityTest {
             displays.chunkLoaded(chunk);
             Entity original = instance.getEntities().iterator().next();
             assertEquals(position, original.getPosition());
+            assertFalse("常設の案内は Java の壁越しフラグを使わない",
+                    ((TextDisplayMeta) original.getEntityMeta()).isSeeThrough());
             assertEquals("おかえり\n2行目", PlainTextComponentSerializer.plainText().serialize(
                     ((TextDisplayMeta) original.getEntityMeta()).getText()));
             assertEquals(1, displays.reload());

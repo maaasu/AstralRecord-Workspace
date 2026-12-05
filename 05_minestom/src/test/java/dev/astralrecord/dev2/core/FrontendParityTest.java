@@ -2,8 +2,10 @@ package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.*;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
@@ -105,6 +107,28 @@ public final class FrontendParityTest {
         assertEquals(9, player.getOpenInventory().getSize());
         click(player, 4);
         assertNull(player.getOpenInventory());
+    }
+
+    @Test
+    public void javaRingPanelCanBeUsedWithoutTheLabelVersion() {
+        String sha1 = "1".repeat(40);
+        var published = new JsonObject();
+        published.addProperty("sha1", sha1);
+        published.addProperty("actionRingPanel", ActionRing.javaHudRevision());
+        var panelOnly = ServerResourcePack.features(sha1, published);
+        assertTrue(panelOnly.actionRing());
+        assertFalse(panelOnly.actionRingLabel());
+
+        published.addProperty("actionRingLabel", "1");
+        var withLabel = ServerResourcePack.features(sha1, published);
+        assertTrue(withLabel.actionRing());
+        assertTrue(withLabel.actionRingLabel());
+        assertEquals(ServerResourcePack.Features.NONE, ServerResourcePack.features("2".repeat(40), published));
+
+        published.addProperty("actionRingPanel", "incompatible");
+        var wrongPanel = ServerResourcePack.features(sha1, published);
+        assertFalse(wrongPanel.actionRing());
+        assertFalse(wrongPanel.actionRingLabel());
     }
 
     @Test

@@ -1422,7 +1422,11 @@ public final class AstralApi {
     }
 
     JsonObject resourcePack() throws IOException {
-        if (!pack.has("public_base")) return pack.deepCopy();
+        if (!pack.has("public_base")) {
+            JsonObject fixed = pack.deepCopy();
+            fixed.remove("published_features"); // 固定URLでは設定ファイルを配布マニフェストとみなさない。
+            return fixed;
+        }
         return JavaPackDistribution.resolve(pack, resourcePackManifest());
     }
 

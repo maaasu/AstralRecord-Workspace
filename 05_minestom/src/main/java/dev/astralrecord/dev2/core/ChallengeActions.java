@@ -264,6 +264,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                     event.setCancelled(true);
                     // 挑戦内の死亡は致死ダメージを取り消すため、PlayerDeathEvent が発火しない。
                     CombatMob.forgetAttackerEverywhere(player.getUuid());
+                    if (!wasSpectator && run.definition().type() == ChallengeType.BOSS)
+                        sessions.activity.bossDeath(run, player);
                     if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
                             && event.getDamage().getAttacker() instanceof CombatMob mob)
                         PlayerActivityEvents.mobHit(player, mob.mobId(), mob.historyName(), healthBefore, true);
@@ -563,6 +565,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 player -> player.getGameMode() != GameMode.SPECTATOR && isCurrent(player)
                         && player.getInstance() == instance && run.members().contains(player),
                 this::defense, null, 1, 1, 0, 0);
+        if (run.definition().type() == ChallengeType.BOSS)
+            mob.eventNode().addListener(EntityDamageEvent.class, event -> sessions.activity.bossDamage(run, mob, event));
         return mob.setInstance(instance, point).thenApply(ignored -> mob);
     }
 

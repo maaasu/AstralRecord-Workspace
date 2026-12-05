@@ -24,13 +24,18 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.MobMeta;
 import net.minestom.server.entity.metadata.avatar.MannequinMeta;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.Instance;
@@ -444,7 +449,6 @@ public final class Worlds {
             throw new IllegalArgumentException("NPC の種別が未定義です: " + type);
         }
         requireTerrain(instance.loadChunk(position).join(), position, worldId);
-        if (blockNpc(type)) instance.loadChunk(position.add(0.5, 0, 0.5)).join();
     }
 
     /** 新しい配置をすべて生成してから、その API 版と入力先を同時に公開します。 */
@@ -520,13 +524,14 @@ public final class Worlds {
         Entity entity;
         Entity hitbox = null;
         if (blockNpc(type)) {
-            entity = new Entity(EntityType.BLOCK_DISPLAY, uuid);
-            ((BlockDisplayMeta) entity.getEntityMeta()).setBlockState(
-                    type.equals("chest") ? Block.CHEST : Block.BLAST_FURNACE);
+            pos = pos.withView(pos.yaw(), 0);
+            entity = blockNpcDisplay(type, uuid);
             hitbox = new Entity(EntityType.INTERACTION);
+            hitbox.setBoundingBox(1, 1, 1);
             InteractionMeta meta = (InteractionMeta) hitbox.getEntityMeta();
             meta.setWidth(1);
             meta.setHeight(1);
+            meta.setResponse(true);
             hitbox.setHasPhysics(false);
             hitbox.setNoGravity(true);
         } else {
@@ -549,13 +554,37 @@ public final class Worlds {
         entity.setSilent(true);
         try {
             mount(entity, instance, pos, id);
-            if (hitbox != null) mount(hitbox, instance, pos.add(0.5, 0, 0.5), id);
+            if (hitbox != null) mount(hitbox, instance, pos, id);
             return new Npc(npc.deepCopy(), entity, hitbox);
         } catch (RuntimeException failure) {
             entity.remove();
             if (hitbox != null) hitbox.remove();
             throw failure;
         }
+    }
+
+    private static Entity blockNpcDisplay(String type, UUID uuid) {
+        // ブロック実体が必要な宝箱は BlockDisplay ではなく、旧Paperと同じ中心原点のアイテムモデル。
+        boolean chest = type.equals("chest");
+        var entity = new Entity(chest ? EntityType.ITEM_DISPLAY : EntityType.BLOCK_DISPLAY, uuid);
+        var meta = (AbstractDisplayMeta) entity.getEntityMeta();
+        meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.FIXED);
+        meta.setViewRange(64);
+        meta.setWidth(1);
+        meta.setHeight(1);
+        meta.setBrightness(15, 15);
+        meta.setPosRotInterpolationDuration(1);
+        meta.setScale(new Vec(.75));
+        if (meta instanceof ItemDisplayMeta item) {
+            item.setTranslation(new Vec(0, .375, 0));
+            item.setDisplayContext(ItemDisplayMeta.DisplayContext.NONE);
+            item.setItemStack(ItemStack.of(Material.CHEST).withCustomModelData(
+                    List.of(), List.of(), List.of("astralrecord:world/storage"), List.of()));
+        } else if (meta instanceof BlockDisplayMeta block) {
+            block.setTranslation(new Vec(-.375, 0, -.375));
+            block.setBlockState(Block.BLAST_FURNACE);
+        }
+        return entity;
     }
 
     private static void mount(Entity entity, Instance instance, Pos position, String id) {
