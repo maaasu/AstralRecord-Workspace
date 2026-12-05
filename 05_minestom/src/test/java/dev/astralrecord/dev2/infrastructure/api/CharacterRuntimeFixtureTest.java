@@ -10,11 +10,18 @@ import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.Flow;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import static org.junit.Assert.*;
 
 public final class CharacterRuntimeFixtureTest {
+    @Rule public final TemporaryFolder temp = new TemporaryFolder();
     @Test public void checksSessionBoundaries() throws Exception { main(new String[0]); }
 
     static void writeConfig(Path config) throws IOException {
@@ -43,6 +50,7 @@ public final class CharacterRuntimeFixtureTest {
 
     static final class Server implements CharacterRuntime.Endpoint {
         final List<String> calls = new ArrayList<>();
+        final List<JsonObject> registrations = new ArrayList<>();
         boolean renew = true;
         boolean temporaryFailure;
         boolean serverConflict;
@@ -55,6 +63,7 @@ public final class CharacterRuntimeFixtureTest {
                 return state;
             }
             require(path.startsWith(CharacterRuntime.ROOT) && "fixture-runtime".equals(headers.get("X-SkillTree-Runtime-Key")));
+            if (path.equals(CharacterRuntime.ROOT) && method.equals("PUT")) registrations.add(b.deepCopy());
             if (path.equals(CharacterRuntime.ROOT) || path.equals(CharacterRuntime.ROOT+"/heartbeat")) {
                 if (temporaryFailure) throw new IOException("一時通信断");
                 if (serverConflict) throw new AstralApi.SnapshotConflict("起動世代失効");
@@ -82,6 +91,155 @@ public final class CharacterRuntimeFixtureTest {
             req.headers().map().forEach((k,v)->headers.put(k,v.get(0)));
             JsonElement result=request(req.method(),path,req.method().equals("GET")?null:body(req),headers);
             return new AstralApi.Reply(200,result.toString());
+        }
+    }
+
+    @Test public void registersAfterOneFailure() throws Exception { checkRegistrationRetry(1); }
+    @Test public void registersAfterRepeatedFailures() throws Exception { checkRegistrationRetry(2); }
+
+    private void checkRegistrationRetry(int failures) throws Exception {
+        Path config = temp.newFolder().toPath();
+        writeConfig(config);
+        var fake = new Server();
+        var states = new ArrayList<String>();
+        var timer = new ManualTimer();
+        var now = new AtomicLong(1);
+        var runtime = new CharacterRuntime(config,fake,now::get,(boot,state) -> states.add(state),timer);
+        var owner = UUID.randomUUID();
+        var account = UUID.randomUUID();
+        try {
+            fake.temporaryFailure = true;
+            runtime.start();
+            runtime.start(); // 登録待ちの start 呼び出しで試行を重複させない
+            assertEquals(1, fake.registrations.size());
+            for (int attempt=1; attempt<=failures; attempt++) {
+                assertFalse(runtime.ready());
+                denied(() -> runtime.open(owner,account));
+                assertEquals(List.of("PENDING"), states);
+                assertEquals(attempt, fake.calls.size());
+                assertNull(timer.heartbeat);
+                assertEquals(1, timer.retries.size());
+                fake.temporaryFailure = attempt < failures;
+                timer.retries.removeFirst().run();
+            }
+            assertTrue(runtime.ready());
+            assertEquals(List.of("PENDING","LIVE"), states);
+            assertNotNull(runtime.open(owner,account));
+            assertEquals(failures+1, fake.registrations.size());
+            assertTrue(timer.retries.isEmpty());
+            assertNotNull(timer.heartbeat);
+            var first = fake.registrations.getFirst();
+            for (var retry : fake.registrations.subList(1,fake.registrations.size())) {
+                assertEquals(first.get("serverSessionId"), retry.get("serverSessionId"));
+                assertEquals(first.get("serverStartedAtUtc"), retry.get("serverStartedAtUtc"));
+            }
+            fake.serverConflict = true;
+            timer.heartbeat.run();
+            assertFalse(runtime.ready());
+            assertEquals(List.of("PENDING","LIVE","LOST"), states);
+            denied(runtime::start);
+            assertTrue(timer.retries.isEmpty());
+            assertEquals(failures+1, fake.registrations.size());
+        } finally { runtime.stop(); }
+    }
+
+    @Test public void stopCancelsPendingRegistration() throws Exception {
+        Path config = temp.newFolder().toPath();
+        writeConfig(config);
+        var fake = new Server();
+        var states = new ArrayList<String>();
+        var timer = new ManualTimer();
+        var runtime = new CharacterRuntime(config,fake,System::nanoTime,(boot,state) -> states.add(state),timer);
+        try {
+            fake.temporaryFailure = true;
+            runtime.start();
+            assertEquals(1, timer.retries.size());
+        } finally { runtime.stop(); }
+        assertTrue(timer.isShutdown());
+        fake.temporaryFailure = false;
+        timer.retries.removeFirst().run(); // 停止直前に取り出されたタスクも CLOSED では何もしない
+        assertEquals(1, fake.registrations.size());
+        assertEquals(List.of("PENDING"), states);
+        assertFalse(runtime.ready());
+        assertNull(timer.heartbeat);
+    }
+
+    @Test public void writesAndReplacesSaveSessionStatus() throws Exception {
+        Path root = temp.newFolder().toPath();
+        var expires = java.time.Instant.parse("2030-01-01T00:00:40Z");
+        var status = new SaveSessionStatus(root, () -> expires);
+        var boot = UUID.randomUUID();
+        Path file = root.resolve(".minestom-save-session.json");
+        for (String state : List.of("PENDING","LIVE")) {
+            status.write(boot,state);
+            var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            assertEquals(Set.of("pid","serverSessionId","state","updatedAtUtc","expiresAtUtc"), json.keySet());
+            // 有効期限は LIVE のときだけ書き、ほかの状態では null にする。
+            if (state.equals("LIVE")) assertEquals(expires.toString(), json.get("expiresAtUtc").getAsString());
+            else assertTrue(json.get("expiresAtUtc").isJsonNull());
+            assertEquals(ProcessHandle.current().pid(), json.get("pid").getAsLong());
+            assertEquals(boot.toString(), json.get("serverSessionId").getAsString());
+            assertEquals(state, json.get("state").getAsString());
+            assertNotNull(java.time.Instant.parse(json.get("updatedAtUtc").getAsString()));
+        }
+        try (var files = Files.list(root)) { assertEquals(List.of(file), files.toList()); }
+    }
+
+    @Test public void republishesLiveWithExpiryAfterFailedWrite() throws Exception {
+        Path config = temp.newFolder().toPath();
+        writeConfig(config);
+        Path root = temp.newFolder().toPath();
+        Path file = root.resolve(".minestom-save-session.json");
+        // 状態ファイルの位置を空でないディレクトリで塞ぎ、PENDING と LIVE の書き込みを失敗させる。
+        Files.createDirectories(file);
+        Files.writeString(file.resolve("lock"),"x");
+        var fake = new Server();
+        var timer = new ManualTimer();
+        var now = new AtomicLong(1);
+        var holder = new CharacterRuntime[1];
+        var status = new SaveSessionStatus(root, () -> holder[0].liveUntil());
+        var runtime = new CharacterRuntime(config,fake,now::get,status::write,timer);
+        holder[0] = runtime;
+        try {
+            runtime.start();
+            assertTrue(runtime.ready());
+            assertTrue(Files.isDirectory(file));
+            Files.delete(file.resolve("lock"));
+            Files.delete(file);
+            // ロックが解消した後の最初のハートビートで LIVE と有効期限を書き直す。
+            now.addAndGet(TimeUnit.SECONDS.toNanos(15));
+            var before = java.time.Instant.now();
+            timer.heartbeat.run();
+            var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            assertEquals("LIVE", json.get("state").getAsString());
+            var expires = java.time.Instant.parse(json.get("expiresAtUtc").getAsString());
+            assertFalse(expires.isBefore(before.plusSeconds(39)));
+            assertFalse(expires.isAfter(java.time.Instant.now().plusSeconds(40)));
+            // 保存権限の期限を過ぎた後は、ファイルの書き直しを待たずに期限切れと判定できる。
+            now.addAndGet(TimeUnit.SECONDS.toNanos(41));
+            assertFalse(runtime.ready());
+            assertNull(runtime.liveUntil());
+        } finally { runtime.stop(); }
+    }
+
+    private static final class ManualTimer extends ScheduledThreadPoolExecutor {
+        final Deque<Runnable> retries = new ArrayDeque<>();
+        Runnable heartbeat;
+
+        ManualTimer() { super(1); }
+
+        @Override public ScheduledFuture<?> schedule(Runnable task, long delay, TimeUnit unit) {
+            assertEquals(10, unit.toSeconds(delay));
+            retries.addLast(task);
+            return super.schedule(task,1,TimeUnit.DAYS);
+        }
+
+        @Override public ScheduledFuture<?> scheduleWithFixedDelay(Runnable task, long initial, long delay, TimeUnit unit) {
+            assertEquals(15, unit.toSeconds(initial));
+            assertEquals(15, unit.toSeconds(delay));
+            assertNull(heartbeat);
+            heartbeat = task;
+            return super.scheduleWithFixedDelay(task,1,1,TimeUnit.DAYS);
         }
     }
 
