@@ -1,7 +1,10 @@
 package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.mob.CombatMobs;
 import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -18,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Player;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
 public final class Dev2Server {
@@ -25,6 +29,7 @@ public final class Dev2Server {
     private final AstralApi api;
     private final MasterData masters;
     private final Worlds worlds;
+    private final CombatMobs mobs;
     private final int placementCount;
     private final PlayerSessions sessions = new PlayerSessions();
     private final LobbyTransfers transfers;
@@ -44,22 +49,34 @@ public final class Dev2Server {
         var mail = new MailActions(root, api, sessions);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
+        quests.bindInventory(inventories);
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
         var orbs = new OrbActions(api, sessions, inventories);
         navigation.itemMenus(trash::open, orbs::open);
         transfers = new LobbyTransfers(api, sessions, login, inventories);
-        var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash);
+        var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash,
+                quests::refreshTracking);
 
-        JsonObject bootstrap = api.bootstrap();
-        worlds = new Worlds(root.resolve("worlds"), bootstrap);
+        Path worldsRoot = root.resolve("worlds");
+        JsonObject bootstrap = api.bootstrap(Worlds.availableWorlds(worldsRoot));
+        worlds = new Worlds(worldsRoot, bootstrap);
+        mobs = new CombatMobs(worlds, bootstrap.getAsJsonArray("spawners"), api::readMaster,
+                this::isCombatPlayer, this::playerDefense);
         placementCount = bootstrap.getAsJsonArray("npcs").size();
         var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
+        var combatDisplay = new CombatDisplay(sessions, quests::tracking);
         GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click);
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
         GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
-                (player, npc) -> quests.visitBoard(worlds, player, npc, "leftClick"), api.messages()));
+                (player, npc) -> quests.visitBoard(worlds, player, npc, "leftClick"), api.messages(),
+                (player, target, applied, critical, defeated) -> {
+                    if (defeated && target instanceof CombatMob mob)
+                        quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
+                    combatDisplay.hit(player, target, applied, critical);
+                }));
+        GameEvents.combatDisplay(combatDisplay);
         GameEvents.worlds(worlds);
         GameEvents.connections(sessions, profiles, transfers, packs);
         inventories.scheduleSaves();
@@ -78,6 +95,8 @@ public final class Dev2Server {
     public void run(MinecraftServer server, String address, int port) throws IOException {
         TickMetricsPublisher.register();
         server.start(address, port);
+        mobs.start();
+        MinecraftServer.getSchedulerManager().buildShutdownTask(mobs::close);
         try {
             api.startCharacterRuntime();
         } catch (Exception unavailable) {
@@ -90,6 +109,19 @@ public final class Dev2Server {
         System.out.println(npcStatus("ja"));
         System.out.println(masterStatus());
         readConsole();
+    }
+
+    private boolean isCombatPlayer(Player player) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        return character != null && character.gameplay()
+                && !session.joining && !session.reloading && !session.transferring;
+    }
+
+    private CombatDefense playerDefense(Player player) {
+        var session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        return character == null ? CombatDefense.NONE : character.combat().defense(player.getHeldSlot());
     }
 
     private String masterStatus() {

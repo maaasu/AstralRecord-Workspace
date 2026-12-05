@@ -11,6 +11,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
@@ -23,6 +24,7 @@ final class PlayerProfiles {
     private final LoginPresentation login;
     private final LobbyTransfers transfers;
     private final TrashActions trash;
+    private final Consumer<Player> refreshQuestTracking;
 
     PlayerProfiles(
             AstralApi api,
@@ -31,7 +33,8 @@ final class PlayerProfiles {
             PlayerSessions sessions,
             LoginPresentation login,
             LobbyTransfers transfers,
-            TrashActions trash) {
+            TrashActions trash,
+            Consumer<Player> refreshQuestTracking) {
         this.api = api;
         this.masters = masters;
         this.inventory = inventory;
@@ -39,6 +42,7 @@ final class PlayerProfiles {
         this.login = login;
         this.transfers = transfers;
         this.trash = trash;
+        this.refreshQuestTracking = refreshQuestTracking;
     }
 
     void begin(Player player, Session session) {
@@ -83,6 +87,7 @@ final class PlayerProfiles {
                                             } finally {
                                                 session.reloading = false;
                                             }
+                                            if (!session.transferring) refreshQuestTracking.accept(player);
                                         });
                             } catch (Exception error) {
                                 sessions.onTick(
