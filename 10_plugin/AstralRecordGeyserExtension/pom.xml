@@ -19,7 +19,7 @@
         <resources>
             <resource><directory>src/main/resources</directory></resource>
             <resource>
-                <directory>../AstralRecord/src/main/resources</directory>
+                <directory>../../50_resourcepack/hud-metadata</directory>
                 <includes><include>action-ring-icons.json</include></includes>
             </resource>
         </resources>

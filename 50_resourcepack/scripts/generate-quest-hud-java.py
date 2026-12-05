@@ -21,7 +21,6 @@ import dodge_charges_hud
 import minecraft_pixel_font
 
 PACK = Path(__file__).resolve().parents[1]
-ROOT = PACK.parent
 VARIANTS = [
     ('1.21.11', 'ba2df812c2d12e0219c489c4cd9a5e1f0760f5bd', '0d0fbb2b68614be09056a25cecfbf068ab05b947003c9efa3bb3ad813d544dbd', '', 'rendertype_text'),
     ('26.1', '191771837687b766537a8c4607cb6fad79c533a1', '668142b13a06c3c2f731b7083715c0d11f11e44083bea933c0937b70c2daf6ff', 'quest_hud_84/', 'rendertype_text'),
@@ -986,7 +985,7 @@ def preview(path, packed=None, backdrop=None, row_file=None, client_jar=None):
             assert injection(version) in asset(directory + f'assets/minecraft/shaders/core/{stem}.vsh').decode()
         assert asset('quest-tracking-hud-version.txt') == b'4'
 
-    metrics = ROOT / '10_plugin/AstralRecord/src/main/resources/quest-hud-pixel-advances.txt'
+    metrics = PACK / 'hud-metadata/quest-hud-pixel-advances.txt'
     recorded = {int(key, 16): int(value) for key, value in map(str.split, metrics.read_text().splitlines())}
     def advance(c):
         return recorded.get(ord(c), recorded[ord('?')])

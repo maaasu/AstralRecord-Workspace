@@ -2,18 +2,11 @@
 function Get-GuiIconRegistry {
     param($ItemModels)
 
-    $path = Join-Path $root 'gui-icons.json'
-    $registry = Get-PackJson $path
+    $registry = Get-PackJson (Join-Path $root 'gui-icons.json')
     if (($registry.format_version -isnot [int] -and $registry.format_version -isnot [long]) -or
         $registry.format_version -ne 1 -or $registry.icons -isnot [array] -or !$registry.icons.Count -or
         ($registry.PSObject.Properties.Name | Where-Object { $_ -cnotin @('format_version', 'icons') })) {
         throw 'gui-icons.json must declare integer format_version 1 and a nonempty icons array.'
-    }
-    $pluginPath = Join-Path $root '../10_plugin/AstralRecord/src/main/resources/gui-icons.json'
-    $sourceText = [System.IO.File]::ReadAllText($path, $utf8).Replace("`r`n", "`n")
-    $pluginText = [System.IO.File]::ReadAllText($pluginPath, $utf8).Replace("`r`n", "`n")
-    if ($sourceText -cne $pluginText) {
-        throw 'The plugin gui-icons.json must be an exact copy of the pack GUI registry.'
     }
     $ids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $numbers = [System.Collections.Generic.HashSet[int]]::new()

@@ -105,7 +105,7 @@ def check_assets(pack, client_jar=None):
     assert ascii_bitmap["file"] == ASCII_FILE and all(p["height"] == 8 and p["ascent"] == PIXEL_ASCENT
                                                      for p in (ascii_bitmap, jp_bitmap))
     assert jp_bitmap["file"] == "astralrecord:font/quest_hud_pixel_text.png"
-    path = pack.parent / "10_plugin/AstralRecord/src/main/resources/quest-hud-pixel-advances.txt"
+    path = pack / "hud-metadata/quest-hud-pixel-advances.txt"
     advances = {int(cp, 16): int(step) for cp, step in map(str.split, path.read_text().splitlines())}
     ascii_codes = {ord(ch) for line in ascii_bitmap["chars"] for ch in line if ch != "\0"}
     measured = dict(SPACE)
@@ -170,7 +170,7 @@ def generate(pack, client_jar, assets_dir, verify=False):
     result = {
         base / "font/quest_hud_pixel_text.json": json.dumps({"providers": providers}, ensure_ascii=True, indent=2) + "\n",
         base / "textures/font/quest_hud_pixel_text.png": image_out.getvalue(),
-        pack.parent / "10_plugin/AstralRecord/src/main/resources/quest-hud-pixel-advances.txt":
+        pack / "hud-metadata/quest-hud-pixel-advances.txt":
             "".join(f"{cp:04X} {width}\n" for cp, width in metrics.items()),
         pack / "licenses/LICENSE-Unifont-17.0.01.txt": license_text,
     }
