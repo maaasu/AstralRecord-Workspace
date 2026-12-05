@@ -271,7 +271,7 @@ public final class SkillSnapshotTransportTest {
         assertNull(forgotten.learned(forgotten.selectedPreset().active().getFirst()));
     }
 
-    @Test public void questAndSkillBatchesShareTheConfirmedInventoryWithoutOverlapping() throws IOException {
+    @Test public void skillBatchesShareInventoryWithQuestRewardsAndWaystoneUnlocks() throws IOException {
         var masters = masters();
         var store = new InventoryStore(api);
         var memory = loaded(store, masters);
@@ -284,10 +284,16 @@ public final class SkillSnapshotTransportTest {
         assertTrue(memory.reserveQuestReward());
         assertThrows(IOException.class, () -> memory.stageSkill(shown, learn, operation));
         memory.releaseQuestReward();
+        assertTrue(memory.reserveWaystoneUnlock());
+        assertThrows(IOException.class, () -> memory.stageSkill(shown, learn, operation));
+        memory.releaseWaystoneUnlock();
         var learned = memory.stageSkill(shown, learn, operation);
         assertFalse(memory.reserveQuestReward());
+        assertFalse(memory.reserveWaystoneUnlock());
         memory.saveOne(store, lease, masters);
         assertTrue(learned.isDone());
+        assertTrue(memory.reserveWaystoneUnlock());
+        memory.releaseWaystoneUnlock();
 
         assertTrue(memory.reserveQuestReward());
         var baseline = memory.questRewardBaseline();
