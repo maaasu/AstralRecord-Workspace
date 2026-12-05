@@ -72,12 +72,45 @@ public sealed class RuntimeFilebaseRepositoryTests
     }
 
     [Fact]
-    public async Task GetSnapshot_RejectsMissingRuntimeDirectory()
+    public async Task GetSnapshot_Dev2IncludesTheEightRuntimeDirectoriesWithoutLegacyDirectories()
+    {
+        using var fixture = new FilebaseFixture(includeLegacy: false);
+        var expected = Directories.Where(directory => !IsSkillTreeDirectory(directory))
+            .Select(directory => directory + "/definition.yml").ToArray();
+        foreach (var path in expected)
+            fixture.Write(path, "id: example\r\n");
+
+        var snapshot = await fixture.Repository.GetSnapshotAsync(scope: RuntimeFilebaseScope.Dev2);
+
+        Assert.Equal(1, snapshot.SchemaVersion);
+        Assert.Equal(expected.Order(StringComparer.Ordinal), snapshot.Files.Select(file => file.Path));
+        Assert.All(snapshot.Files, file => Assert.Equal("id: example\r\n", file.Content));
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => fixture.Repository.GetSnapshotAsync());
+    }
+
+    [Fact]
+    public async Task GetSnapshot_Dev2DoesNotReadPopulatedLegacyDirectories()
+    {
+        using var fixture = new FilebaseFixture();
+        fixture.Write("90.shared.progression_preset/example.yml", "id: legacy\n");
+        File.WriteAllBytes(Path.Combine(fixture.Root, "35.features.skilltree", "nodes", "bad.json"), [0xff, 0xfe]);
+        fixture.Write("42.features.gathering/mining/deep.yml", "id: included\n");
+
+        var snapshot = await fixture.Repository.GetSnapshotAsync(scope: RuntimeFilebaseScope.Dev2);
+
+        Assert.Equal("42.features.gathering/mining/deep.yml", Assert.Single(snapshot.Files).Path);
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => fixture.Repository.GetSnapshotAsync());
+    }
+
+    [Theory]
+    [InlineData(RuntimeFilebaseScope.Full)]
+    [InlineData(RuntimeFilebaseScope.Dev2)]
+    public async Task GetSnapshot_RejectsMissingRuntimeDirectory(RuntimeFilebaseScope scope)
     {
         using var fixture = new FilebaseFixture();
         Directory.Delete(Path.Combine(fixture.Root, "65.features.dungeon"));
 
-        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => fixture.Repository.GetSnapshotAsync());
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => fixture.Repository.GetSnapshotAsync(scope: scope));
     }
 
     [Fact]
@@ -89,15 +122,18 @@ public sealed class RuntimeFilebaseRepositoryTests
         await Assert.ThrowsAsync<DecoderFallbackException>(() => fixture.Repository.GetSnapshotAsync());
     }
 
+    private static bool IsSkillTreeDirectory(string directory) =>
+        directory.StartsWith("35.features.skilltree/", StringComparison.Ordinal);
+
     private sealed class FilebaseFixture : IDisposable
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "astral-runtime-filebase-" + Guid.NewGuid().ToString("N"));
 
         public RuntimeFilebaseRepository Repository { get; }
 
-        public FilebaseFixture()
+        public FilebaseFixture(bool includeLegacy = true)
         {
-            foreach (var directory in Directories)
+            foreach (var directory in Directories.Where(directory => includeLegacy || !IsSkillTreeDirectory(directory)))
                 Directory.CreateDirectory(Path.Combine(Root, directory.Replace('/', Path.DirectorySeparatorChar)));
             Repository = new RuntimeFilebaseRepository(
                 Microsoft.Extensions.Options.Options.Create(new FileDatabaseOptions { RootPath = Root }));

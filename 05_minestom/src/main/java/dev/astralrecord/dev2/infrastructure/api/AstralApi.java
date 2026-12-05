@@ -23,6 +23,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -48,6 +49,7 @@ import javax.net.ssl.TrustManagerFactory;
 /** Dev2から既存APIへ接続し、ゲーム進行は版付きスナップショットで更新する。 */
 public final class AstralApi {
     private static final System.Logger LOG = System.getLogger(AstralApi.class.getName());
+    private static final String RUNTIME_FILEBASE = "master-data/runtime-filebase";
     record Reply(int status, String body) {}
     interface Transport { Reply send(HttpRequest request) throws IOException, InterruptedException; }
     private final Transport transport;
@@ -386,7 +388,22 @@ public final class AstralApi {
                         + "Mob(?:/[a-zA-Z0-9_-]+)?|Loot/(?:pool|table)|enchant/[a-zA-Z0-9_-]+")) {
             throw new IOException("不明なマスターデータ要求です");
         }
-        return get(api, relativePath, false);
+        if (!RUNTIME_FILEBASE.equals(uri.getRawPath())) return get(api, relativePath, false);
+
+        String path = RUNTIME_FILEBASE + "?scope=dev2";
+        try {
+            return get(api, path, false);
+        } catch (HttpTimeoutException first) {
+            if (Thread.currentThread().isInterrupted()) throw first;
+            LOG.log(System.Logger.Level.WARNING, "マスターデータ要求 " + RUNTIME_FILEBASE
+                    + " がタイムアウトしたため、1回再試行します。");
+            try {
+                return get(api, path, false);
+            } catch (IOException failed) {
+                if (failed != first) failed.addSuppressed(first);
+                throw failed;
+            }
+        }
     }
 
     public JsonObject defenseRequest(String method, String relativePath, String runtimeKey, JsonObject body) throws IOException {
