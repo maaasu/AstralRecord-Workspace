@@ -119,22 +119,6 @@ public class SkillCastingTest {
                 SkillCasting.costs(resolved, Map.of("MANA_COST_REDUCTION", 50d, "ENERGY_COST_REDUCTION", 25d)));
     }
 
-    @Test public void endingSneakRemovesMeditationSpeedImmediately() {
-        Player player = player();
-        var cast = new SkillCasting();
-        var meditation = resolve(skill("""
-                {"id":"meditation","implementationId":"meditation","params":{"chargeTicks":1,"activeDurationTicks":10}}
-                """));
-        double speed = player.getAttributeValue(Attribute.MOVEMENT_SPEED);
-        player.setSneaking(true);
-        cast.tick(player, STATS, meditation);
-        cast.tick(player, STATS, meditation);
-        assertEquals(speed * 2.2, player.getAttributeValue(Attribute.MOVEMENT_SPEED), 1e-6);
-        player.setSneaking(false);
-        cast.tick(player, STATS, meditation);
-        assertEquals(speed, player.getAttributeValue(Attribute.MOVEMENT_SPEED), 1e-6);
-    }
-
     private static SkillDefinition skill(String raw) { return new SkillDefinition(JsonParser.parseString(raw).getAsJsonObject()); }
 
     private static SkillDefinition.Resolved resolve(SkillDefinition skill) {

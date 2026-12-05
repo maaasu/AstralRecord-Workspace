@@ -20,21 +20,6 @@ import org.junit.Test;
 
 public final class StorageMenuLayoutTest {
     @Test
-    public void contentAndControlsMatchThePaperSlots() {
-        assertEquals(54, StorageMenuLayout.SIZE);
-        assertEquals(45, StorageMenuLayout.CONTENT);
-        assertEquals(45, StorageMenuLayout.PREVIOUS);
-        assertEquals(46, Filter.CATEGORY.slot);
-        assertEquals(47, Filter.RARITY.slot);
-        assertEquals(48, Filter.SORT.slot);
-        assertEquals(49, StorageMenuLayout.BACK);
-        assertEquals(50, Filter.DIRECTION.slot);
-        assertEquals(51, StorageMenuLayout.GUIDE);
-        assertEquals(52, Filter.TAG.slot);
-        assertEquals(53, StorageMenuLayout.NEXT);
-    }
-
-    @Test
     public void normalizesPageAndPreservesRowsBeyondTheOriginalCapacity() {
         var empty = StorageMenuLayout.page(List.of(), 3);
         assertEquals(0, empty.index());

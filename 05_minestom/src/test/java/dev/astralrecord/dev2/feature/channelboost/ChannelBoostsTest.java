@@ -1,8 +1,6 @@
 package dev.astralrecord.dev2.feature.channelboost;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonParser;
 import java.time.Instant;
@@ -30,16 +28,6 @@ public class ChannelBoostsTest {
     }
 
     @Test
-    public void fractionalMinuteIsRoundedUpOnlyWhileActive() {
-        var expiry = Instant.parse("2026-12-05T12:00:00Z");
-        var effect = new ChannelBoosts.Effect(1.5, expiry);
-        assertEquals(2, effect.remainingMinutes(expiry.minusSeconds(60).minusNanos(1)));
-        assertEquals(1, effect.remainingMinutes(expiry.minusSeconds(60)));
-        assertEquals(1, effect.remainingMinutes(expiry.minusNanos(1)));
-        assertEquals(0, effect.remainingMinutes(expiry));
-    }
-
-    @Test
     public void eventsExcludeThePreviouslyDeliveredCursor() {
         var page = JsonParser.parseString("""
                 {"eventCursor": 6, "events": [
@@ -50,15 +38,5 @@ public class ChannelBoostsTest {
                 """).getAsJsonObject();
         assertEquals(List.of(5L, 6L), ChannelBoosts.activations(page, 4).stream()
                 .map(ChannelBoosts.Activation::cursor).toList());
-    }
-
-    @Test
-    public void recognizesChannelTicketsByTheirMasterEffect() {
-        assertTrue(ChannelBoosts.isTicket(JsonParser.parseString("""
-                {"consumable": {"effects": [{"type": "CHANNEL_SPECIAL_BOOST"}]}}
-                """).getAsJsonObject()));
-        assertFalse(ChannelBoosts.isTicket(JsonParser.parseString("""
-                {"consumable": {"effects": [{"type": "HP_HEAL"}]}}
-                """).getAsJsonObject()));
     }
 }

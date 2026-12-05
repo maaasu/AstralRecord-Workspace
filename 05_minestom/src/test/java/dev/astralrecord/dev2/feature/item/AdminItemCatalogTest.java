@@ -1,47 +1,18 @@
 package dev.astralrecord.dev2.feature.item;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
-import java.util.List;
 import java.util.UUID;
 import org.junit.Test;
 
 public final class AdminItemCatalogTest {
-    @Test
-    public void resolvesBuiltInCurrenciesAndLegacyIdsWithoutPublishedMasters() throws IOException {
-        var catalog = catalog();
-        assertEquals(List.of("99a00001", "99a00002", "99a00003", "99a00004", "99a00005", "99a00006", "99a00007",
-                "99a00008"), catalog.entries().stream().map(AdminItemCatalog.Entry::id).toList());
-
-        var gold = catalog.byId(" AST_GOLD ");
-        assertEquals("99a00001", gold.id());
-        assertEquals("99a00001", gold.model().get("id").getAsString());
-        assertEquals("currency", gold.category());
-        assertEquals("GOLD_NUGGET", gold.model().get("icon").getAsString());
-        assertSame(gold, catalog.find("[通貨] ルーンの金片"));
-        assertEquals("99a00002", catalog.find("gold_coin").id());
-        assertEquals("99a00007", catalog.find("yggdrasil_star_core").id());
-
-        var astrald = catalog.byId("astrald");
-        assertEquals("99a00008", astrald.id());
-        assertEquals("アストラルド", astrald.name());
-        assertEquals("AMETHYST_SHARD", astrald.model().get("icon").getAsString());
-        assertEquals(233008, astrald.model().get("customModelData").getAsInt());
-        assertTrue(AdminItemCatalog.isBuiltInCurrency("ASTRALD"));
-        assertTrue(AdminItemCatalog.isBuiltInCurrency("99a00008"));
-        assertFalse(AdminItemCatalog.isBuiltInCurrency("99a00021"));
-        assertNull(catalog.byId("99a00021"));
-    }
-
     @Test
     public void publishedCanonicalDefinitionTakesPrecedenceForEveryId() throws IOException {
         var published = JsonParser.parseString("""

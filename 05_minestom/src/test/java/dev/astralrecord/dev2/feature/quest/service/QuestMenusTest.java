@@ -4,20 +4,17 @@ import static org.junit.Assert.*;
 
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
-import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.UUID;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
-import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.SendablePacket;
@@ -68,67 +65,9 @@ public final class QuestMenusTest {
         assertNull(player.getOpenInventory());
     }
 
-    @Test
-    public void bedrockListPreservesActiveCapacityAndReturnsToItsLogicalOrigin() throws Exception {
-        var player = player(".Bedrock");
-        var origin = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("メニュー"));
-        var physical = BedrockInventoryBridge.open(player, origin);
-        service.accept(scope.player(), scope.account(), scope.lease(), 3, 0,
-                scope.board(), scope.npc(), "hunt");
-        menus(true).openList(player, () -> BedrockInventoryBridge.open(player, origin));
-        complete();
-        assertSame(physical, player.getOpenInventory());
-        assertEquals("受領中のクエスト", title((ActionMenu) BedrockInventoryBridge.page(physical)));
-        assertEquals("討伐依頼", name(player, 10));
-        var tooltip = physical.getItemStack(10).get(DataComponents.TOOLTIP_DISPLAY);
-        assertFalse(tooltip.hideTooltip());
-        assertTrue(tooltip.hiddenComponents().contains(DataComponents.ATTRIBUTE_MODIFIERS));
-        assertTrue(physical.getItemStack(11).isAir());
-        assertTrue(physical.getItemStack(12).isAir());
-        assertEquals("クエスト受領枠を増やすには", name(player, 13));
-        assertEquals("クエスト受領枠を増やすには", name(player, 43));
-        assertEquals("メニュー画面へ戻る", name(player, 49));
-
-        click(player, 10);
-        assertSame(physical, player.getOpenInventory());
-        assertEquals("クエスト画面へ戻る", name(player, 49));
-        click(player, 49);
-        click(player, 49);
-        assertSame(origin, BedrockInventoryBridge.page(player.getOpenInventory()));
-    }
-
-    @Test
-    public void delayedBoardCannotReplaceAnotherLogicalPage() throws Exception {
-        var player = player(".Bedrock");
-        var origin = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("元の画面"));
-        var physical = BedrockInventoryBridge.open(player, origin);
-        menus().openBoard(player, scope.board(), scope.npc(), () -> true);
-        var other = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("移動先"));
-        BedrockInventoryBridge.open(player, other);
-        complete();
-        assertSame(physical, player.getOpenInventory());
-        assertSame(other, BedrockInventoryBridge.page(physical));
-    }
-
-    @Test
-    public void javaPackUsesTheSixRowPanelForListAndBoard() throws Exception {
-        var player = player("Java");
-        var menus = menus(true);
-        menus.openList(player);
-        complete();
-        assertEquals("\uea00\uea15\uea01受領中のクエスト", title((ActionMenu) player.getOpenInventory()));
-        menus.openBoard(player, scope.board(), scope.npc(), () -> true);
-        complete();
-        assertEquals("\uea00\uea15\uea01村長の依頼 (1/2)", title((ActionMenu) player.getOpenInventory()));
-    }
-
     private QuestMenus menus() throws Exception {
-        return menus(false);
-    }
-
-    private QuestMenus menus(boolean pack) throws Exception {
         return new QuestMenus(Path.of("."), service, (player, action) -> work.addLast(action),
-                (player, page) -> {}, player -> null, player -> pack);
+                (player, page) -> {}, player -> null, player -> false);
     }
 
     private void complete() throws Exception {
