@@ -75,7 +75,7 @@ public final class Worlds {
             if (!expected.contains(id) || areas.containsKey(id)) {
                 throw new IllegalArgumentException("未対応または重複したワールド ID: " + id);
             }
-            String worldName = world.has("world_name") ? world.get("world_name").getAsString() : id;
+            String worldName = world.has("world_name") ? normalizeWorldName(world.get("world_name").getAsString()) : id;
             areas.put(id, loadArea(id, position(world), worldName));
         }
         if (!areas.keySet().equals(expected)) {
@@ -138,14 +138,30 @@ public final class Worlds {
     }
 
     public String worldId(Instance instance) {
-        return areas.entrySet().stream().filter(area -> area.getValue().instance() == instance)
-                .map(Map.Entry::getKey).findFirst().orElse(null);
+        synchronized (areas) {
+            return areas.entrySet().stream().filter(area -> area.getValue().instance() == instance)
+                    .map(Map.Entry::getKey).findFirst().orElse(null);
+        }
     }
 
     public String worldIdForName(String worldName) {
-        if (areas.containsKey(worldName)) return worldName;
-        return areas.entrySet().stream().filter(area -> area.getValue().worldName().equals(worldName))
-                .map(Map.Entry::getKey).findFirst().orElse(null);
+        if (worldName == null) return null;
+        String normalized = normalizeWorldName(worldName);
+        if (areas.containsKey(normalized)) return normalized;
+        synchronized (areas) {
+            return areas.entrySet().stream().filter(area -> area.getValue().worldName().equals(normalized))
+                    .map(Map.Entry::getKey).findFirst().orElse(null);
+        }
+    }
+
+    public InstanceContainer findInstance(String worldName) {
+        String id = worldIdForName(worldName);
+        return id == null ? null : instance(id);
+    }
+
+    private static String normalizeWorldName(String worldName) {
+        return worldName.strip().replace('\\', '/').replaceAll("/{2,}", "/")
+                .replaceFirst("^\\./", "").replaceFirst("/+$", "");
     }
 
     public String worldName(String worldId) {

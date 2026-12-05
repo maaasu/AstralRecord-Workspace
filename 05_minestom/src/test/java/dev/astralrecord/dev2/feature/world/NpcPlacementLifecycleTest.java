@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.world;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 
 import com.google.gson.JsonArray;
@@ -41,6 +42,7 @@ public final class NpcPlacementLifecycleTest {
             }
             var world = coordinates();
             world.addProperty("id", id);
+            world.addProperty("world_name", "plugins/AstralRecord/worlds/base/" + id);
             worlds.add(world);
         }
         bootstrap.add("worlds", worlds);
@@ -51,6 +53,8 @@ public final class NpcPlacementLifecycleTest {
         var loaded = new Worlds(root, bootstrap);
         var instance = loaded.instance(Worlds.FIRST_WORLD);
         try {
+            assertSame(instance, loaded.findInstance("plugins/AstralRecord/worlds/base/starlit_nox"));
+            assertSame(instance, loaded.findInstance(".\\plugins\\AstralRecord\\worlds\\base\\starlit_nox"));
             assertEquals(1, loaded.npcPlacementCount());
             assertEquals(2, instance.getEntities().size());
             for (Entity entity : instance.getEntities()) assertNotNull(loaded.npc(entity));

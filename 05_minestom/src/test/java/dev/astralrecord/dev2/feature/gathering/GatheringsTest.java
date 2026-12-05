@@ -45,11 +45,13 @@ import org.junit.rules.TemporaryFolder;
 public final class GatheringsTest {
     private static final Pos ORIGIN = new Pos(8.5, 40, 8.5, 0, 24);
     private static final Pos FLOOR = new Pos(8, 39, 10);
+    private static final String PAPER_WORLD = "plugins/AstralRecord/worlds/base/starlit_nox";
     private static final Site PLACEMENT = new Site("starlit_nox", 8, 40, 10);
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
     private final AtomicBoolean admin = new AtomicBoolean(true);
     private final AtomicBoolean tools = new AtomicBoolean(true);
+    private final AtomicBoolean spawnerViewer = new AtomicBoolean(true);
     private final List<SendablePacket> packets = new ArrayList<>();
     private InstanceContainer instance;
     private Player player;
@@ -76,8 +78,9 @@ public final class GatheringsTest {
         var messages = MessageCatalog.load(Path.of("."), "gathering");
         gatherings = new Gatherings(directory, GatheringsTest::definitions,
                 world -> world == instance ? "starlit_nox" : null,
-                id -> "starlit_nox".equals(id) ? instance : null,
-                ignored -> admin.get(), ignored -> tools.get(), ignored -> "ja", messages);
+                id -> "starlit_nox".equals(id) || PAPER_WORLD.equals(id) ? instance : null,
+                ignored -> admin.get(), ignored -> tools.get(), ignored -> spawnerViewer.get(),
+                ignored -> "ja", messages);
         gatherings.register();
     }
 
@@ -126,6 +129,12 @@ public final class GatheringsTest {
         assertTrue(packets.contains(new AcknowledgeBlockChangePacket(43)));
         assertEquals(1, gatherings.placementCount());
 
+        spawnerViewer.set(false);
+        player.addPacketToQueue(new ClientPunchPacket());
+        player.interpretPacketQueue();
+        assertEquals(Map.of(PLACEMENT, "herbs"), new GatheringPlacements(directory).read());
+
+        spawnerViewer.set(true);
         player.addPacketToQueue(new ClientPunchPacket());
         player.interpretPacketQueue();
         assertEquals(0, gatherings.placementCount());
@@ -139,7 +148,7 @@ public final class GatheringsTest {
         Files.writeString(file, """
                 spawners:
                 - id: herbs
-                  world: starlit_nox
+                  world: %s
                   x: 8
                   y: 40
                   z: 10
@@ -148,10 +157,19 @@ public final class GatheringsTest {
                   x: -25
                   y: 72
                   z: -10
-                """);
+                """.formatted(PAPER_WORLD));
         command("gathering load");
         assertEquals(2, gatherings.placementCount());
         assertEquals(1, gatherings.displaySites().size());
+        Files.writeString(file, Files.readString(file) + """
+                - id: herbs
+                  world: starlit_nox
+                  x: 8
+                  y: 40
+                  z: 10
+                """);
+        assertThrows(IOException.class, () -> gatherings.reload(true));
+        assertEquals(2, gatherings.placementCount());
         assertTrue(gatherings.remove(PLACEMENT));
         assertEquals(Map.of(new Site("unloaded_legacy_world", -25, 72, -10), "retired_spawner"),
                 new GatheringPlacements(directory).read());

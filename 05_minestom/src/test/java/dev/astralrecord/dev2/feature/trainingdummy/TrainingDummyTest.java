@@ -34,9 +34,12 @@ public final class TrainingDummyTest {
                   shieldEnabled: true
                   shieldMax: 10
                   recoveryIntervalTicks: 40
+                - world: starlit_nox
+                - id: no_world
                 """);
         var store = new TrainingDummyStore(file);
         var definitions = store.load();
+        assertEquals(1, definitions.size());
         store.save(definitions.values());
         assertEquals(definitions, store.load());
 

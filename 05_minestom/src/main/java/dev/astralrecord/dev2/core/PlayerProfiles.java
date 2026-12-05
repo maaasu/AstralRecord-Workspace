@@ -130,6 +130,7 @@ final class PlayerProfiles {
                                                 if (!session.transferring) show(player, session, joining, loaded);
                                             } finally {
                                                 session.reloading = false;
+                                                if (!session.transferring) player.refreshCommands();
                                             }
                                             if (!session.transferring && session.character != null)
                                                 characterReady.accept(player);
@@ -212,8 +213,10 @@ final class PlayerProfiles {
             result(nextTick(() -> {
                 for (var target : targets) {
                     target.session().reloading = false;
-                    if (isChanging(target) && target.session().character != null)
-                        characterReady.accept(target.player());
+                    if (isChanging(target)) {
+                        if (target.session().character != null) characterReady.accept(target.player());
+                        target.player().refreshCommands();
+                    }
                 }
                 return null;
             }));

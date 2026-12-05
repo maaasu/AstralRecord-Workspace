@@ -3,11 +3,11 @@ package dev.astralrecord.dev2.feature.mob;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
+import dev.astralrecord.dev2.shared.item.HotbarItems;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -25,14 +25,12 @@ import net.minestom.server.command.builder.arguments.ArgumentString;
 import net.minestom.server.command.builder.arguments.ArgumentWord;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
-import net.minestom.server.inventory.PlayerInventory;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.tag.Tag;
 
 /** Paper の Mob・スポナー管理コマンド。 */
 public final class MobCommands {
     private static final Tag<String> SPAWNER_ID = Tag.String("astralrecord_mob_spawner");
-    private static final Tag<Boolean> BAG_DISPLAY = Tag.Boolean("astralrecord.bag_display");
     private static final Pattern TOKEN = Pattern.compile("\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|\\S+");
     private static final int HOTBAR_SIZE = 9;
     private static final int MAX_TOOL_AMOUNT = HOTBAR_SIZE * 64;
@@ -207,34 +205,13 @@ public final class MobCommands {
         lore.add(messages.component(viewerLanguage, "mob_tool_limits", Component.text(tool.siteLimit()),
                 Component.text(tool.nearbyLimit()), Component.text(tool.playerLimit())));
         for (var target : tool.targets()) lore.add(Component.text(target));
-        var item = ItemStack.builder(tool.material()).amount(count)
+        var item = ItemStack.builder(tool.material())
                 .customName(messages.component(viewerLanguage, "P_5730", label)).lore(lore)
                 .set(SPAWNER_ID, id).build();
-        if (addToHotbar(player.getInventory(), item)) {
+        if (HotbarItems.add(player.getInventory(), item, count)) {
             send(player, "P_5714", label, Component.text(count));
         } else {
             send(player, "mob_tool_hotbar_full");
-        }
-    }
-
-    static boolean addToHotbar(PlayerInventory inventory, ItemStack item) {
-        synchronized (inventory) {
-            // Dev2 では通常インベントリからのドラッグが抑止されるので、手持ちに切り替えられる枠だけを使う。
-            var update = new LinkedHashMap<Integer, ItemStack>();
-            int remaining = item.amount();
-            for (int slot = 0; slot < HOTBAR_SIZE && remaining > 0; slot++) {
-                var previous = inventory.getItemStack(slot);
-                boolean empty = previous.isAir() || Boolean.TRUE.equals(previous.getTag(BAG_DISPLAY));
-                if (!empty && !previous.isSimilar(item)) continue;
-                int existing = empty ? 0 : previous.amount();
-                int added = Math.min(remaining, item.maxStackSize() - existing);
-                if (added <= 0) continue;
-                update.put(slot, item.withAmount(existing + added));
-                remaining -= added;
-            }
-            if (remaining > 0) return false;
-            update.forEach(inventory::setItemStack);
-            return true;
         }
     }
 

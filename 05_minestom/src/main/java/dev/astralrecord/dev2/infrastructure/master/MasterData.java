@@ -72,7 +72,15 @@ public final class MasterData {
             Map<String, JsonObject> enchants = loadOrbEnchants(items.rows());
             Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
             Map<String,JsonObject> shops = new LinkedHashMap<>(), recipes = new LinkedHashMap<>();
-            loadFilebase(quests, boards, shops, recipes);
+            Map<String, JsonObject> gathering = new LinkedHashMap<>(), gatheringSpawners = new LinkedHashMap<>();
+            loadFilebase(Map.of(
+                    "51.features.quest", new FilebaseCategory("QUEST", quests),
+                    "52.features.quest_board", new FilebaseCategory("QUEST_BOARD", boards),
+                    "45.features.shop", new FilebaseCategory("SHOP", shops),
+                    "85.shared.recipe", new FilebaseCategory("RECIPE", recipes),
+                    "42.features.gathering/harvesting", new FilebaseCategory("GATHERING", gathering),
+                    "42.features.gathering/mining", new FilebaseCategory("GATHERING", gathering),
+                    "43.features.gathering.spawner", new FilebaseCategory("GATHERING_SPAWNER", gatheringSpawners)));
             checkReferences(quests, boards, items.rows());
             NpcMenus menus = loadNpcMenus(boards, shops);
             // Seeder と API 内の詳細キャッシュは別の版を持つ。両方が最後まで一定だった場合のみ公開する。
@@ -81,7 +89,7 @@ public final class MasterData {
                 throw new IOException("読み込み中にマスターの版が変わりました");
             }
             Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
-                    quests, boards, enchants, shops, recipes, menus);
+                    quests, boards, enchants, shops, recipes, menus, gathering, gatheringSpawners);
             current = ready;
             return ready;
         } catch (RuntimeException failure) {
@@ -139,8 +147,9 @@ public final class MasterData {
         return new DetailPage(generation, rows);
     }
 
-    private void loadFilebase(Map<String,JsonObject> quests, Map<String,JsonObject> boards,
-                              Map<String,JsonObject> shops, Map<String,JsonObject> recipes) throws IOException {
+    private record FilebaseCategory(String type, Map<String, JsonObject> rows) {}
+
+    private void loadFilebase(Map<String, FilebaseCategory> categories) throws IOException {
         JsonObject runtime = source.get("master-data/runtime-filebase").getAsJsonObject();
         requireV1(runtime);
         LoaderOptions options = new LoaderOptions();
@@ -149,16 +158,10 @@ public final class MasterData {
         for (JsonElement entry : runtime.getAsJsonArray("files")) {
             JsonObject file = entry.getAsJsonObject();
             String path = requiredText(file, "path");
-            int slash = path.indexOf('/');
-            if (slash < 0 || path.indexOf('/', slash + 1) >= 0 || !path.endsWith(".yml")) continue;
-            String expected = switch (path.substring(0, slash)) {
-                case "51.features.quest" -> "QUEST";
-                case "52.features.quest_board" -> "QUEST_BOARD";
-                case "45.features.shop" -> "SHOP";
-                case "85.shared.recipe" -> "RECIPE";
-                default -> null;
-            };
-            if (expected == null) continue;
+            int slash = path.lastIndexOf('/');
+            if (slash < 0 || !path.endsWith(".yml")) continue;
+            FilebaseCategory category = categories.get(path.substring(0, slash));
+            if (category == null) continue;
             JsonObject doc;
             try {
                 Object parsed = yaml.load(requiredText(file, "content"));
@@ -167,15 +170,9 @@ public final class MasterData {
                 throw new IOException("マスター YAML を読めません: " + path, invalid);
             }
             requireV1(doc);
-            if (!expected.equals(requiredText(doc, "type"))) throw new IOException("定義種別が異なります: " + path);
-            switch (expected) {
-                case "QUEST" -> putById(quests, doc, path);
-                case "QUEST_BOARD" -> putById(boards, doc, path);
-                case "SHOP" -> putById(shops, doc, path);
-                case "RECIPE" -> {
-                    if ("SHOP".equalsIgnoreCase(optionalText(doc.get("category")))) putById(recipes, doc, path);
-                }
-            }
+            if (!category.type().equals(requiredText(doc, "type"))) throw new IOException("定義種別が異なります: " + path);
+            if ("RECIPE".equals(category.type()) && !"SHOP".equalsIgnoreCase(optionalText(doc.get("category")))) continue;
+            putById(category.rows(), doc, path);
         }
     }
 
@@ -294,11 +291,13 @@ public final class MasterData {
         private final String revision, generation;
         private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants, shops, recipes;
         private final NpcMenus menus;
+        private final Map<String, JsonObject> gathering, gatheringSpawners;
 
         private Snapshot(String revision, String generation, Map<String,JsonObject> classes, Map<String,JsonObject> items,
                          Map<String,JsonObject> skills, Map<String,JsonObject> quests, Map<String,JsonObject> boards,
                          Map<String,JsonObject> enchants, Map<String,JsonObject> shops,
-                         Map<String,JsonObject> recipes, NpcMenus menus) {
+                         Map<String,JsonObject> recipes, NpcMenus menus,
+                         Map<String, JsonObject> gathering, Map<String, JsonObject> gatheringSpawners) {
             this.revision = revision;
             this.generation = generation;
             this.classes = classes;
@@ -310,6 +309,8 @@ public final class MasterData {
             this.shops = shops;
             this.recipes = recipes;
             this.menus = menus;
+            this.gathering = gathering;
+            this.gatheringSpawners = gatheringSpawners;
         }
 
         public String revision() { return revision; }
@@ -326,6 +327,8 @@ public final class MasterData {
         public Map<String,JsonObject> questBoards() { return copies(boards); }
         public Map<String,JsonObject> shops() { return copies(shops); }
         public Map<String,JsonObject> shopRecipes() { return copies(recipes); }
+        public Map<String, JsonObject> gathering() { return copies(gathering); }
+        public Map<String, JsonObject> gatheringSpawners() { return copies(gatheringSpawners); }
         public JsonObject characterClass(String id) { return copy(classes.get(id)); }
         public JsonObject item(String id) { return copy(items.get(id)); }
         public JsonObject skill(String id) { return copy(skills.get(id)); }

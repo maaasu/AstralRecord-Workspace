@@ -2,17 +2,23 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.gathering.Gatherings;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.mob.CombatMobs;
+import dev.astralrecord.dev2.feature.mob.MobCommands;
+import dev.astralrecord.dev2.feature.mob.SpawnerDisplays;
 import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
+import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.user.UserAccess;
+import dev.astralrecord.dev2.feature.world.NpcManagement;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -26,6 +32,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 
@@ -38,7 +45,7 @@ public final class Dev2Server {
     private final MasterData masters;
     private final Worlds worlds;
     private final CombatMobs mobs;
-    private final int placementCount;
+    private final SpawnerDisplays spawnerDisplays;
     private final PlayerSessions sessions = new PlayerSessions();
     private final ChannelBoostActions channel;
     private final PetActions pets;
@@ -58,6 +65,8 @@ public final class Dev2Server {
         operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
         var login = new LoginPresentation(root, masters);
         var userAccess = new UserAccess(root, api);
+        Predicate<Player> worldAdmin = player -> sessions.worldManagementReady(player)
+                && userAccess.maySuggest(player.getUuid(), false);
         var accounts = new AccountManagementApi(api);
         var quests = new QuestActions(root, api, masters, sessions);
         var mail = new MailActions(root, api, sessions);
@@ -98,7 +107,25 @@ public final class Dev2Server {
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
         mobs = new CombatMobs(worlds, bootstrap.getAsJsonArray("spawners"), api::readMaster,
                 this::isCombatPlayer, this::playerDefense);
-        placementCount = bootstrap.getAsJsonArray("npcs").size();
+        var npc = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
+                worldAdmin, worldAdmin);
+        var dummies = new TrainingDummies(root, worlds, MessageCatalog.load(root, "dummy"),
+                worldAdmin);
+        var gatherings = new Gatherings(root.resolve("data"), () -> {
+            var snapshot = masters.snapshot();
+            return new Gatherings.Source(snapshot.gathering(), snapshot.gatheringSpawners());
+        }, instance -> {
+            String id = worlds.worldId(instance);
+            return id == null ? null : worlds.worldName(id);
+        }, worlds::findInstance, worldAdmin, worldAdmin, sessions::canViewSpawners,
+                sessions::language, MessageCatalog.load(root, "gathering"));
+
+        spawnerDisplays = new SpawnerDisplays(mobs::displaySites,
+                () -> gatherings.displaySites().stream()
+                        .map(site -> new SpawnerDisplays.Site(
+                                site.instance(), site.center(), site.material(), site.label()))
+                        .toList(),
+                sessions::canViewSpawners, api.spawnerVisualSettings());
         var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
         var combatDisplay = new CombatDisplay(sessions, quests::tracking);
         GameEvents.channelBoosts(channel, inventories.menus);
@@ -109,17 +136,20 @@ public final class Dev2Server {
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
+        gatherings.register();
         GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
                 (player, npc) -> {
                     quests.visitBoard(worlds, player, npc, "leftClick");
                     GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
-                }, api.messages(),
+                }, api.messages(), dummies,
                 (player, target, applied, critical, defeated) -> {
                     if (defeated && target instanceof CombatMob mob && !mob.inChallenge()) {
                         quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
                         guide.defeated(player, mob.mobId(), mob.mobLevel());
                     }
-                    combatDisplay.hit(player, target, applied, critical);
+                    var dummyHealth = dummies.vitals(target);
+                    if (dummyHealth == null) combatDisplay.hit(player, target, applied, critical);
+                    else combatDisplay.hit(player, target, applied, critical, dummyHealth.current(), dummyHealth.maximum());
                 }));
         GameEvents.combatDisplay(combatDisplay);
         GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers);
@@ -151,12 +181,26 @@ public final class Dev2Server {
         GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
         GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> guide.finish(player)));
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
+        MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
+        MinecraftServer.getCommandManager().register(
+                npc.command(), dummies.command(),
+                MobCommands.mob(mobs, () -> api.worldPlacements().getAsJsonArray("placements"),
+                        worldAdmin, worldAdmin, npc.command(),
+                        worlds::removeNpcEntities, worlds::npcSelectors, mobMessages, sessions::language),
+                MobCommands.display(spawnerDisplays, sessions::canViewSpawners, mobMessages, sessions::language));
+
+        var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildShutdownTask(spawnerDisplays::close);
+        scheduler.buildShutdownTask(gatherings::close);
+        scheduler.buildShutdownTask(npc::close);
+        scheduler.buildShutdownTask(dummies::close);
     }
 
     public void run(MinecraftServer server, String address, int port) throws IOException {
         TickMetricsPublisher.register();
         server.start(address, port);
         mobs.start();
+        spawnerDisplays.start();
         channel.boosts.start();
         var scheduler = MinecraftServer.getSchedulerManager();
         scheduler.buildShutdownTask(mobs::close);
@@ -211,7 +255,7 @@ public final class Dev2Server {
 
     private String npcStatus(String language) {
         return api.message(language, "npc_status")
-                .replace("{definitions}", Integer.toString(placementCount))
+                .replace("{definitions}", Integer.toString(worlds.npcPlacementCount()))
                 .replace("{visible}", Integer.toString(worlds.npcCount()));
     }
 

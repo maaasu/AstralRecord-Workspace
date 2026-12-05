@@ -82,7 +82,8 @@ public final class SpawnerDisplays implements AutoCloseable {
         events.addListener(PlayerSpawnEvent.class, event -> clearPlayer(event.getPlayer()));
         events.addListener(PlayerChunkUnloadEvent.class, this::unloadChunk);
         MinecraftServer.getGlobalEventHandler().addChild(events);
-        task = MinecraftServer.getSchedulerManager().scheduleTask(this::refresh, TaskSchedule.nextTick(),
+        task = MinecraftServer.getSchedulerManager().scheduleTask(
+                () -> refresh(MinecraftServer.getConnectionManager().getOnlinePlayers()), TaskSchedule.nextTick(),
                 TaskSchedule.tick(PERIOD));
     }
 
@@ -105,9 +106,9 @@ public final class SpawnerDisplays implements AutoCloseable {
         var result = new CompletableFuture<Void>();
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             synchronized (this) {
-                if (!closed && viewers.get(player) == viewer && canDisplay(player)) {
+                if (!closed && viewers.get(player) == viewer) {
                     viewer.mode = mode;
-                    render(player, viewer, mobs.get(), gatherings.get(), false);
+                    if (canDisplay(player)) render(player, viewer, mobs.get(), gatherings.get(), false);
                 }
             }
             result.complete(null);
@@ -115,7 +116,7 @@ public final class SpawnerDisplays implements AutoCloseable {
         return result;
     }
 
-    private synchronized void refresh() {
+    synchronized void refresh(Iterable<Player> players) {
         if (closed) return;
         cycle++;
         viewers.entrySet().removeIf(entry -> {
@@ -126,7 +127,7 @@ public final class SpawnerDisplays implements AutoCloseable {
         });
         var mobSites = mobs.get();
         var gatheringSites = gatherings.get();
-        for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+        for (Player player : players) {
             if (!canDisplay(player)) continue;
             var viewer = viewers.computeIfAbsent(player, ignored -> new Viewer());
             if (viewer.mode != null) {
@@ -147,11 +148,11 @@ public final class SpawnerDisplays implements AutoCloseable {
             }
         }, settings).whenComplete((mode, failure) -> MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             synchronized (this) {
-                if (closed || viewers.get(player) != viewer || !canDisplay(player)) return;
+                if (closed || viewers.get(player) != viewer) return;
                 viewer.loading = false;
                 if (failure == null && mode != null) {
                     if (viewer.mode == null) viewer.mode = mode;
-                    render(player, viewer, mobs.get(), gatherings.get(), false);
+                    if (canDisplay(player)) render(player, viewer, mobs.get(), gatherings.get(), false);
                 } else {
                     viewer.retryAfter = cycle + 5;
                     LOG.log(System.Logger.Level.WARNING, "スポナー表示の設定を読み込めませんでした。");

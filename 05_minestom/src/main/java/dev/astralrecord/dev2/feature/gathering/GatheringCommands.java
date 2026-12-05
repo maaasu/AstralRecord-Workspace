@@ -3,8 +3,8 @@ package dev.astralrecord.dev2.feature.gathering;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
 import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
+import dev.astralrecord.dev2.shared.item.HotbarItems;
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -17,13 +17,9 @@ import net.minestom.server.command.builder.arguments.Argument;
 import net.minestom.server.command.builder.arguments.ArgumentWord;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
-import net.minestom.server.item.ItemStack;
-import net.minestom.server.tag.Tag;
 
 final class GatheringCommands {
     private static final System.Logger LOG = System.getLogger(GatheringCommands.class.getName());
-    private static final Tag<Boolean> BAG_DISPLAY = Tag.Boolean("astralrecord.bag_display");
-    private static final int HOTBAR_SIZE = 9;
     private final Gatherings gatherings;
 
     GatheringCommands(Gatherings gatherings) {
@@ -125,32 +121,11 @@ final class GatheringCommands {
             gatherings.tell(player, "P_5708", Component.text(id));
             return;
         }
-        if (!giveToHotbar(player, item, amount)) {
+        if (!HotbarItems.add(player.getInventory(), item, amount)) {
             gatherings.tell(player, "P_5241");
             return;
         }
         gatherings.tell(player, "P_5714", gatherings.spawnerName(id), Component.text(amount));
-    }
-
-    private static boolean giveToHotbar(Player player, ItemStack item, int amount) {
-        var inventory = player.getInventory();
-        synchronized (inventory) {
-            var changes = new LinkedHashMap<Integer, ItemStack>();
-            int remaining = amount;
-            for (int slot = 0; slot < HOTBAR_SIZE && remaining > 0; slot++) {
-                ItemStack current = inventory.getItemStack(slot);
-                boolean empty = current.isAir() || Boolean.TRUE.equals(current.getTag(BAG_DISPLAY));
-                if (!empty && !current.isSimilar(item)) continue;
-                int existing = empty ? 0 : current.amount();
-                int added = Math.min(remaining, item.maxStackSize() - existing);
-                if (added <= 0) continue;
-                changes.put(slot, item.withAmount(existing + added));
-                remaining -= added;
-            }
-            if (remaining > 0) return false;
-            changes.forEach(inventory::setItemStack);
-            return true;
-        }
     }
 
     private static int amount(String input) {

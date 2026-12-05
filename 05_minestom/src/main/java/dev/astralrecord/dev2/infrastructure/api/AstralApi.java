@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.mail.MailService;
+import dev.astralrecord.dev2.feature.mob.SpawnerDisplays.ModeStore;
 import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -423,11 +424,16 @@ public final class AstralApi {
     }
 
     private JsonElement runtimeRequest(String method,String path,JsonObject body,Map<String,String> headers) throws IOException {
+        return apiRequest(method, path, body, headers, false);
+    }
+
+    private JsonElement apiRequest(String method, String path, JsonObject body, Map<String, String> headers,
+                                   boolean allowCreated) throws IOException {
         var req = HttpRequest.newBuilder(api.resolve(path)).timeout(Duration.ofSeconds(8)).header("X-Api-Key",apiKey);
         headers.forEach(req::header);
         if (body != null) req.header("Content-Type","application/json");
         return send(req.method(method,body == null ? HttpRequest.BodyPublishers.noBody() :
-                HttpRequest.BodyPublishers.ofString(body.toString())).build(),false);
+                HttpRequest.BodyPublishers.ofString(body.toString())).build(), false, allowCreated);
     }
 
     public UUID openCharacterRuntime(CharacterState state) throws IOException {
@@ -737,6 +743,11 @@ public final class AstralApi {
         return issueWebLoginChallenge(userId, registeredMcid);
     }
 
+    public ModeStore spawnerVisualSettings() {
+        return new SpawnerVisualSettings((method, path, body) ->
+                apiRequest(method, path, body, Map.of(), "POST".equals(method)));
+    }
+
     public MailService mailService() {
         return new MailService((method, path, body) -> switch (method) {
             case "GET" -> get(api, path, false);
@@ -866,9 +877,7 @@ public final class AstralApi {
             JsonObject spawn = world.getAsJsonObject("spawnLocation").deepCopy();
             spawn.addProperty("id", id);
             if (world.has("baseWorldPath") && !world.get("baseWorldPath").isJsonNull()) {
-                String basePath = world.get("baseWorldPath").getAsString().replace('\\', '/');
-                String folder = basePath.replaceFirst("/+$", "");
-                String worldName = folder.substring(folder.lastIndexOf('/') + 1);
+                String worldName = world.get("baseWorldPath").getAsString();
                 if (!worldName.isBlank()) spawn.addProperty("world_name", worldName);
             }
             worlds.add(spawn);

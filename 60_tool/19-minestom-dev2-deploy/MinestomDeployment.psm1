@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Stop'
 # 配布途中の旧版の記録も復旧するため、既存の番号は変えずに末尾に追加する。
 $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.json', 'Start-Minestom.ps1',
     'config/lang/inventory-ja.json', 'config/lang/login-ja.json', 'config/lang/mail-ja.json',
-    'config/lang/user-management-ja.json', 'config/lang/account-ja.json')
+    'config/lang/user-management-ja.json', 'config/lang/account-ja.json',
+    'config/lang/mob-ja.json', 'config/lang/npc-ja.json', 'config/lang/dummy-ja.json', 'config/lang/gathering-ja.json')
 
 function Get-MinestomDeploymentFiles { $script:files }
 $script:port = 25574
@@ -235,7 +236,7 @@ function Restore-DeploymentCore {
     }
     $plan = ConvertFrom-Json -AsHashtable -InputObject ([IO.File]::ReadAllText($planPath))
     $count = $plan.oldHashes.Count
-    if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, 6, 7, $script:files.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
+    if ($plan.wasRunning -isnot [bool] -or $count -notin @(4, 6, 7, 9, $script:files.Count) -or $plan.newHashes.Count -ne $count) { throw '配布の復旧記録が不正です。' }
     $changed = @()
     for ($i = 0; $i -lt $count; $i++) {
         $old = Join-Path $directory "old$i"

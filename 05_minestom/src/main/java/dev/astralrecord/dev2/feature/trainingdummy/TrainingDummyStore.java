@@ -50,9 +50,12 @@ final class TrainingDummyStore {
             }
             Map<String, Definition> definitions = new LinkedHashMap<>();
             for (Object entry : entries) {
-                if (!(entry instanceof Map<?, ?> row)) throw new IOException("カカシ配置の行が不正です");
-                String id = normalize(text(row, "id"));
+                if (!(entry instanceof Map<?, ?> row)) continue;
+                String name = text(row, "id");
                 String world = text(row, "world");
+                // Paper の読込と同様に、識別できない行は読み飛ばす。
+                if (name.isEmpty() || world.isEmpty()) continue;
+                String id = normalize(name);
                 var position = new Pos(numeric(row, "x", 0d), numeric(row, "y", 0d),
                         numeric(row, "z", 0d), (float) numeric(row, "yaw", 0d), 0);
                 if (!validId(id) || !Float.isFinite(position.yaw())) throw new IOException("カカシ配置の ID または角度が不正です");
@@ -118,10 +121,9 @@ final class TrainingDummyStore {
         return !id.isEmpty() && id.codePoints().noneMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c));
     }
 
-    private static String text(Map<?, ?> row, String key) throws IOException {
+    private static String text(Map<?, ?> row, String key) {
         Object value = row.get(key);
-        if (value == null || value.toString().isBlank()) throw new IOException("カカシ配置に " + key + " がありません");
-        return value.toString().strip();
+        return value == null ? "" : value.toString().strip();
     }
 
     private static double numeric(Map<?, ?> row, String key, double fallback) throws IOException {

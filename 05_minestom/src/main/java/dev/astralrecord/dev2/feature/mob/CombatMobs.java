@@ -67,7 +67,7 @@ public final class CombatMobs implements AutoCloseable {
 
     public CombatMobs(Worlds worlds, JsonArray placements, MasterData.Source source, Predicate<Player> eligible,
                       Function<Player, CombatDefense> playerDefense) throws IOException {
-        this.worldLookup = id -> worlds.contains(id) ? worlds.instance(id) : null;
+        this.worldLookup = worlds::findInstance;
         this.source = source;
         this.eligible = eligible;
         this.playerDefense = playerDefense;

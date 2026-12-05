@@ -9,7 +9,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
+import dev.astralrecord.dev2.shared.item.HotbarItems;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
@@ -17,7 +19,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
@@ -173,15 +177,15 @@ public final class CombatMobsTest {
         var spawner = ItemStack.of(Material.SPAWNER);
         for (int slot = 0; slot < 8; slot++) inventory.setItemStack(slot, ItemStack.of(Material.STONE));
         inventory.setItemStack(8, spawner.withAmount(63));
-        assertFalse(MobCommands.addToHotbar(inventory, spawner.withAmount(2)));
+        assertFalse(HotbarItems.add(inventory, spawner, 2));
         assertEquals(63, inventory.getItemStack(8).amount());
         assertTrue(inventory.getItemStack(9).isAir());
-        assertTrue(MobCommands.addToHotbar(inventory, spawner));
+        assertTrue(HotbarItems.add(inventory, spawner, 1));
         assertEquals(64, inventory.getItemStack(8).amount());
         var placeholder = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                 .set(Tag.Boolean("astralrecord.bag_display"), true).build();
         inventory.setItemStack(0, placeholder);
-        assertTrue(MobCommands.addToHotbar(inventory, spawner));
+        assertTrue(HotbarItems.add(inventory, spawner, 1));
         assertEquals(spawner, inventory.getItemStack(0));
         assertEquals(ItemStack.of(Material.STONE), inventory.getItemStack(1));
     }
@@ -217,6 +221,45 @@ public final class CombatMobsTest {
                     .map(DestroyEntitiesPacket.class::cast).mapToInt(packet -> packet.entityIds().size()).sum());
             assertTrue(otherPackets.isEmpty());
             assertEquals(List.of(SpawnerDisplays.Mode.LIGHT, SpawnerDisplays.Mode.NORMAL, SpawnerDisplays.Mode.OFF), modes);
+        }
+    }
+
+    @Test
+    public void keepsSavedModeWhenEligibilityReturnsAfterAProfileReload() throws Exception {
+        var instance = world();
+        var packets = new ArrayList<SendablePacket>();
+        var admin = player(instance, ORIGIN, packets);
+        var eligible = new AtomicBoolean(true);
+        var saving = new CountDownLatch(1);
+        var resumeSave = new CountDownLatch(1);
+        var site = new SpawnerDisplays.Site(instance, ORIGIN, Material.SPAWNER, Component.text("Boar"));
+
+        try (var displays = new SpawnerDisplays(() -> List.of(site), List::of, viewer -> eligible.get(),
+                new SpawnerDisplays.ModeStore() {
+                    @Override public SpawnerDisplays.Mode read(UUID playerId) { return SpawnerDisplays.Mode.NORMAL; }
+
+                    @Override public void save(UUID playerId, SpawnerDisplays.Mode mode) throws IOException {
+                        if (mode != SpawnerDisplays.Mode.OFF) return;
+                        saving.countDown();
+                        try {
+                            if (!resumeSave.await(3, TimeUnit.SECONDS)) throw new IOException("設定保存の試験待機が終了");
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException(interrupted);
+                        }
+                    }
+                })) {
+            waitForDisplay(displays.changeMode(admin, SpawnerDisplays.Mode.LIGHT));
+            packets.clear();
+            var off = displays.changeMode(admin, SpawnerDisplays.Mode.OFF);
+            assertTrue(saving.await(3, TimeUnit.SECONDS));
+            eligible.set(false);
+            resumeSave.countDown();
+            waitForDisplay(off);
+
+            eligible.set(true);
+            displays.refresh(List.of(admin));
+            assertEquals(1, packets.stream().filter(DestroyEntitiesPacket.class::isInstance).count());
         }
     }
 

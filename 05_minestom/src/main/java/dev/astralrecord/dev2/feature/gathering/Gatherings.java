@@ -66,6 +66,7 @@ public final class Gatherings implements AutoCloseable {
     private final Function<String, Instance> findWorld;
     private final Predicate<Player> admin;
     private final Predicate<Player> adminMode;
+    private final Predicate<Player> spawnerViewer;
     private final Function<Player, String> language;
     private final MessageCatalog messages;
     private final Map<Site, Node> nodes = new HashMap<>();
@@ -83,13 +84,15 @@ public final class Gatherings implements AutoCloseable {
 
     public Gatherings(Path dataRoot, Supplier<Source> definitions, Function<Instance, String> worldId,
                       Function<String, Instance> findWorld, Predicate<Player> admin, Predicate<Player> adminMode,
-                      Function<Player, String> language, MessageCatalog messages) throws IOException {
+                      Predicate<Player> spawnerViewer, Function<Player, String> language,
+                      MessageCatalog messages) throws IOException {
         this.files = new GatheringPlacements(dataRoot);
         this.source = definitions;
         this.worldId = worldId;
         this.findWorld = findWorld;
         this.admin = admin;
         this.adminMode = adminMode;
+        this.spawnerViewer = spawnerViewer;
         this.language = language;
         this.messages = messages;
         reload(false);
@@ -110,7 +113,7 @@ public final class Gatherings implements AutoCloseable {
         Source definitions = source.get();
         Map<String, ObjectType> nextObjects = spawnersOnly ? objects : GatheringDefinitions.objects(definitions.gatherings());
         Map<String, Spawner> nextSpawners = GatheringDefinitions.spawners(definitions.spawners());
-        Map<Site, String> nextPlacements = files.read();
+        Map<Site, String> nextPlacements = readPlacements();
         clearNodes();
         objects = nextObjects;
         spawners = nextSpawners;
@@ -199,6 +202,10 @@ public final class Gatherings implements AutoCloseable {
         return canAdmin(player) && adminMode.test(player);
     }
 
+    boolean canRemoveBySight(Player player) {
+        return canManageTools(player) && spawnerViewer.test(player);
+    }
+
     void tell(Player player, String key, Component... values) {
         messages.sendSystem(player, language.apply(player), key, values);
     }
@@ -240,6 +247,19 @@ public final class Gatherings implements AutoCloseable {
             return true;
         });
         return true;
+    }
+
+    private Map<Site, String> readPlacements() throws IOException {
+        Map<Site, String> normalized = new LinkedHashMap<>();
+        for (var entry : files.read().entrySet()) {
+            Site site = entry.getKey();
+            Instance instance = findWorld.apply(site.world());
+            String name = instance == null ? null : worldId.apply(instance);
+            Site location = name == null ? site : new Site(name, site.x(), site.y(), site.z());
+            if (normalized.putIfAbsent(location, entry.getValue()) != null)
+                throw new IOException("採集スポナーの配置座標が重複しています " + location);
+        }
+        return normalized;
     }
 
     private void installPlacements(Map<Site, String> locations) {

@@ -79,6 +79,12 @@ public final class MasterDataTest {
                 entries.add(file("51.features.quest/v1.q.yml", QUEST));
                 entries.add(file("52.features.quest_board/v1.b.yml", board));
                 entries.add(file("41.features.mob.spawner/ignored.yml", "this is not: [yaml"));
+                entries.add(file("42.features.gathering/harvesting/herb.yml",
+                        "schemaVersion: 1\nid: herb\ntype: GATHERING\nname: herb"));
+                entries.add(file("42.features.gathering/mining/ore.yml",
+                        "schemaVersion: 1\nid: ore\ntype: GATHERING\nname: ore"));
+                entries.add(file("43.features.gathering.spawner/patch.yml",
+                        "schemaVersion: 1\nid: patch\ntype: GATHERING_SPAWNER"));
                 files.add("files", entries); return files;
             }
             if (path.equals("Mob?category=NPC")) return JsonParser.parseString("[{\"id\":\"villager\"}]");
@@ -105,6 +111,10 @@ public final class MasterDataTest {
         check(original.economyForNpc("villager", "rightClick") == null, "クエスト受付をマーケットとして扱わない");
         check(original.economyForNpc("villager", "leftClick").type() == MasterData.EconomyNpcType.MARKET,
                 "マーケット NPC のクリック定義");
+        check(original.gathering().keySet().equals(java.util.Set.of("herb", "ore")), "採集の両カテゴリを読込");
+        check(original.gatheringSpawners().containsKey("patch"), "採集スポナーを読込");
+        original.gathering().get("herb").remove("name");
+        check(original.gathering().get("herb").has("name"), "採集定義の防御的コピー");
         original.quests().get("q").remove("rewards");
         check(original.quest("q").getAsJsonObject("rewards").get("gold").getAsInt() == 10, "公開値のコピー");
         check(!master.refreshIfChanged() && master.snapshot() == original, "同じ成功版");

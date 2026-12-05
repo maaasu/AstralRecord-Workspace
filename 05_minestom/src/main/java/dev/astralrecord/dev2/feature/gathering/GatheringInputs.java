@@ -94,7 +94,7 @@ final class GatheringInputs implements AutoCloseable {
         if (event.isCancelled()) return;
         Player player = event.getPlayer();
         Instance instance = player.getInstance();
-        if (instance == null || !gatherings.canManageTools(player) || player.getGameMode() == GameMode.SPECTATOR) return;
+        if (instance == null || !gatherings.canRemoveBySight(player) || player.getGameMode() == GameMode.SPECTATOR) return;
         ClientPlayerActionPacket block = event.getPacket() instanceof ClientPlayerActionPacket action ? action : null;
         if (block == null && !(event.getPacket() instanceof ClientPunchPacket)) return;
         if (block != null && switch (block.status()) {
