@@ -132,7 +132,7 @@ final class GameEvents {
         events.addListener(PlayerDeathEvent.class, event -> display.reset(event.getPlayer()));
         events.addListener(PlayerDisconnectEvent.class, event -> display.reset(event.getPlayer()));
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
-            if (event.getEntity() instanceof Player player) display.reset(player);
+            if (event.getEntity() instanceof Player player) display.leaveInstance(player);
         });
     }
 

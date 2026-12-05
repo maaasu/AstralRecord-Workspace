@@ -53,9 +53,9 @@ final class CombatDisplay {
         }
         State state = state(player, session, character.accountId());
         long now = player.getAliveTicks();
-        if (now < state.nextHudTick) return;
-
         boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
+        if (now < state.nextHudTick && pack == state.lastHudUsedPack) return;
+
         Component hud = health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack);
         state.numbers.removeIf(Entity::isRemoved);
         if (state.target != null && now >= state.targetUntil) state.target = null;
@@ -70,6 +70,7 @@ final class CombatDisplay {
         Component progress = tracking.apply(player);
         if (!progress.equals(Component.empty())) hud = hud.append(GAP).append(progress);
         player.sendActionBar(hud);
+        state.lastHudUsedPack = pack;
         state.nextHudTick = now + REFRESH_TICKS;
     }
 
@@ -104,12 +105,24 @@ final class CombatDisplay {
         });
     }
 
+    void leaveInstance(Player player) {
+        State state = player.getTag(STATE);
+        if (state == null) return;
+        state.removeNumbers();
+        state.target = null;
+        state.nextHudTick = 0;
+    }
+
     void reset(Player player) {
+        reset(player, true);
+    }
+
+    private void reset(Player player, boolean clearHud) {
         State state = player.getTag(STATE);
         if (state == null) return;
         player.removeTag(STATE);
-        for (Entity display : state.numbers) display.remove();
-        if (player.isOnline()) player.sendActionBar(Component.empty());
+        state.removeNumbers();
+        if (clearHud && player.isOnline()) player.sendActionBar(Component.empty());
     }
 
     private State state(Player player, Session session, UUID account) {
@@ -117,7 +130,7 @@ final class CombatDisplay {
         if (state != null && state.session == session && state.account.equals(account)
                 && state.instance == player.getInstance()) return state;
 
-        reset(player);
+        reset(player, false);
         State replacement = new State(session, account, player.getInstance());
         player.setTag(STATE, replacement);
         return replacement;
@@ -201,6 +214,7 @@ final class CombatDisplay {
         long targetUntil;
         long numberUntil;
         long nextHudTick;
+        boolean lastHudUsedPack;
         int numberSequence;
         boolean inlineNumber;
 
@@ -208,6 +222,11 @@ final class CombatDisplay {
             this.session = session;
             this.account = account;
             this.instance = instance;
+        }
+
+        private void removeNumbers() {
+            for (Entity display : numbers) display.remove();
+            numbers.clear();
         }
     }
 }
