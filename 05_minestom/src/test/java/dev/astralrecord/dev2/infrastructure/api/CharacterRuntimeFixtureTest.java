@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.Test;
 
 public final class CharacterRuntimeFixtureTest {
+    static final String DEFAULT_ROOT = "skilltree/runtime/servers/Dev2";
+
     @Test public void checksSessionBoundaries() throws Exception { main(new String[0]); }
 
     static void writeConfig(Path config) throws IOException {
@@ -54,8 +56,8 @@ public final class CharacterRuntimeFixtureTest {
                 state.addProperty("definitionGenerationId",headers.get("X-SkillTree-Generation"));
                 return state;
             }
-            require(path.startsWith(CharacterRuntime.ROOT) && "fixture-runtime".equals(headers.get("X-SkillTree-Runtime-Key")));
-            if (path.equals(CharacterRuntime.ROOT) || path.equals(CharacterRuntime.ROOT+"/heartbeat")) {
+            require(path.startsWith(DEFAULT_ROOT) && "fixture-runtime".equals(headers.get("X-SkillTree-Runtime-Key")));
+            if (path.equals(DEFAULT_ROOT) || path.equals(DEFAULT_ROOT+"/heartbeat")) {
                 if (temporaryFailure) throw new IOException("一時通信断");
                 if (serverConflict) throw new AstralApi.SnapshotConflict("起動世代失効");
                 var r=b.deepCopy(); r.addProperty("serverId","Dev2"); return r;
@@ -77,7 +79,7 @@ public final class CharacterRuntimeFixtureTest {
         }
         AstralApi.Reply handle(HttpRequest req) throws IOException {
             String path=req.uri().getPath().substring("/api/".length());
-            if (!path.startsWith(CharacterRuntime.ROOT) && !path.startsWith("account-skilltree/")) return null;
+            if (!path.startsWith(DEFAULT_ROOT) && !path.startsWith("account-skilltree/")) return null;
             var headers = new TreeMap<String,String>(String.CASE_INSENSITIVE_ORDER);
             req.headers().map().forEach((k,v)->headers.put(k,v.get(0)));
             JsonElement result=request(req.method(),path,req.method().equals("GET")?null:body(req),headers);
@@ -91,7 +93,7 @@ public final class CharacterRuntimeFixtureTest {
         var now=new AtomicLong(1);
         try {
             writeConfig(d);
-            var runtime=new CharacterRuntime(d,fake,now::get);
+            var runtime=new CharacterRuntime(d,"Dev2",fake,now::get);
             var owner=UUID.randomUUID(); var account=UUID.randomUUID();
             try {
                 runtime.start();
@@ -117,14 +119,14 @@ public final class CharacterRuntimeFixtureTest {
                 now.addAndGet(TimeUnit.SECONDS.toNanos(46)); denied(runtime::heartbeat);
             } finally { runtime.stop(); }
             fake.renew=true;
-            var fenced=new CharacterRuntime(d,fake,now::get);
+            var fenced=new CharacterRuntime(d,"Dev2",fake,now::get);
             try {
                 fenced.start(); var token=fenced.open(owner,account);
                 fake.serverConflict=true; denied(fenced::heartbeat);
                 fake.serverConflict=false; denied(()->fenced.proof(owner,account,token)); denied(fenced::start);
             } finally { fenced.stop(); }
             Files.writeString(d.resolve("skilltree-definition.json"),"{\"different\":true}");
-            denied(()->new CharacterRuntime(d,fake,now::get));
+            denied(()->new CharacterRuntime(d,"Dev2",fake,now::get));
             require(fake.calls.stream().noneMatch(p->p.contains("publish") || p.contains("login-patch") || p.contains("operations/")));
         } finally {
             try(var files=Files.walk(d)){for(var f:files.sorted(Comparator.reverseOrder()).toList()) Files.delete(f);}

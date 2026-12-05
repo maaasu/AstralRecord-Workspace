@@ -314,10 +314,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             runtimeReply = runtime.handle(request);
         }
         if (runtimeReply != null) {
-            if (path.equals("/api/" + CharacterRuntime.ROOT + "/accounts/" + otherCharacter + "/sessions")
+            if (path.equals("/api/" + CharacterRuntimeFixtureTest.DEFAULT_ROOT + "/accounts/" + otherCharacter + "/sessions")
                     && request.method().equals("POST") && runtimeReply.status() == 200)
                 otherLease = UUID.fromString(text(CharacterRuntimeFixtureTest.body(request), "accountSessionId"));
-            if (path.equals("/api/" + CharacterRuntime.ROOT + "/accounts/" + account + "/sessions")
+            if (path.equals("/api/" + CharacterRuntimeFixtureTest.DEFAULT_ROOT + "/accounts/" + account + "/sessions")
                     && request.method().equals("POST") && runtimeReply.status() == 200)
                 lease = UUID.fromString(text(CharacterRuntimeFixtureTest.body(request), "accountSessionId"));
             return runtimeReply;
