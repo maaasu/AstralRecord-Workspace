@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.ChallengeAdmission.PartySnapshot;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
+import dev.astralrecord.dev2.feature.challenge.HorologiumEncounter;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
@@ -259,6 +260,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 boolean wasSpectator = player.getGameMode() == GameMode.SPECTATOR;
                 if (defenseRun ? defense.death(player) : runs.death(player)) {
                     event.setCancelled(true);
+                    if (!wasSpectator && run.definition().type() == ChallengeType.BOSS)
+                        sessions.activity.bossDeath(run, player);
                     if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
                             && event.getDamage().getAttacker() instanceof CombatMob mob)
                         PlayerActivityEvents.mobHit(player, mob.mobId(), mob.historyName(), healthBefore, true);
@@ -498,16 +501,33 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 player -> player.getGameMode() != GameMode.SPECTATOR && isCurrent(player)
                         && player.getInstance() == instance && run.members().contains(player),
                 this::defense, null, 1, 1, 0, 0);
+        if (run.definition().type() == ChallengeType.BOSS) {
+            var encounter = HOROLOGIUM.equals(mobId)
+                    ? new HorologiumEncounter(run, mob, master, point, this::isCurrent, this::defense,
+                            this::message, () -> runs.finish(run, Outcome.FAILED)) : null;
+            mob.eventNode().addListener(EntityDamageEvent.class, event -> {
+                if (encounter != null) encounter.incoming(event);
+                sessions.activity.bossDamage(run, mob, event);
+            });
+        }
         return mob.setInstance(instance, point).thenApply(ignored -> mob);
     }
 
     @Override public void rejoined(Run run, Player player) {
+        horologiumGuide(run, player);
         var account = account(player);
         if (account != null) enrolledAccounts.put(player, account);
     }
 
+    private void horologiumGuide(Run run, Player player) {
+        if (run.definition().type() == ChallengeType.BOSS && HOROLOGIUM.equals(run.definition().id()))
+            player.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(
+                    message((CommandSender) player, "horologium_reward_guide")));
+    }
+
     @Override public void started(Run run) {
         sessions.activity.started(run);
+        run.members().forEach(player -> horologiumGuide(run, player));
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.started(run));
     }
