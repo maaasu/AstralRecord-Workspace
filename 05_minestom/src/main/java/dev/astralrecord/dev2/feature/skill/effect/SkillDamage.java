@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleSupplier;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
@@ -27,9 +28,9 @@ final class SkillDamage {
 
     enum Element { NONE, FIRE, ICE, LIGHTNING, LIGHT, DARK, WIND, EARTH, WATER }
 
-    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded, float applied) {
-        static final Hit MISSED = new Hit(false, false, false, true, 0f);
-        static final Hit BLOCKED = new Hit(false, false, false, false, 0f);
+    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded, float applied, float shieldDamage) {
+        static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f);
+        static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f);
     }
 
     record Calculation(double amount, boolean critical, boolean evaded) {
@@ -59,12 +60,20 @@ final class SkillDamage {
         if (calculated.evaded) return Hit.MISSED;
         double damage = calculated.amount * SkillConditions.damageMultiplier(player);
         if (damage <= 0) return Hit.BLOCKED;
+        float shieldDamage = 0f;
+        if (target instanceof CombatMob mob) {
+            var split = mob.absorbShield(damage, value(stats, "SHIELD_DAMAGE_MULTIPLIER", 1d));
+            damage = split.health();
+            shieldDamage = (float) split.shield();
+            if (damage <= 0) return new Hit(true, calculated.critical, false, false, 0f, shieldDamage);
+        }
         float healthBefore = target.getHealth();
         if (!target.damage(Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE)))) {
             return Hit.MISSED;
         }
         float applied = healthBefore - Math.max(0f, target.getHealth());
-        return applied > 0 ? new Hit(true, calculated.critical, target.isDead(), false, applied) : Hit.BLOCKED;
+        return applied > 0 || shieldDamage > 0
+                ? new Hit(true, calculated.critical, target.isDead(), false, applied, shieldDamage) : Hit.BLOCKED;
     }
 
     static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {

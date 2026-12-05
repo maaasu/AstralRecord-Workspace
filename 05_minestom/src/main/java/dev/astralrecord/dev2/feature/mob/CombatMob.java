@@ -4,9 +4,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
+import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import java.io.IOException;
 import java.util.Comparator;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -46,6 +48,13 @@ public final class CombatMob extends EntityCreature {
     private long nextPath;
     private long nextAttack;
     private long displayedHealth = -1;
+    private final double maxShield;
+    private double shield;
+    private long rechargeShieldAt;
+    private volatile Player tauntedBy;
+    private volatile long tauntedUntil;
+
+    public record ShieldPortion(double health, double shield) {}
 
     CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
               Function<Player, CombatDefense> playerDefense) {
@@ -71,6 +80,8 @@ public final class CombatMob extends EntityCreature {
         double visible = Math.min(hp, Attribute.MAX_HEALTH.maxValue());
         nativeScale = challenge ? hp / visible : 1;
         getAttribute(Attribute.MAX_HEALTH).setBaseValue(visible);
+        maxShield = Math.max(0, definition.stats().getOrDefault("MAX_SHIELD", 0d));
+        shield = maxShield;
         getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
         setCustomNameVisible(true);
         heal();
@@ -148,6 +159,23 @@ public final class CombatMob extends EntityCreature {
     public int mobLevel() { return definition.level(); }
     public Component displayName() { return definition.name(); }
     public CombatDefense defense() { return definition.defense(); }
+    public Map<String, Double> skillStats() { return definition.stats(); }
+
+    public synchronized ShieldPortion absorbShield(double damage, double multiplier) {
+        if (shield <= 0d || damage <= 0d || multiplier <= 0d || !Double.isFinite(multiplier))
+            return new ShieldPortion(damage, 0d);
+        double portion = Math.min(shield, damage * multiplier);
+        shield -= portion;
+        rechargeShieldAt = getAliveTicks() + 100;
+        return new ShieldPortion(Math.max(0d, damage - portion / multiplier), portion);
+    }
+
+    public void taunt(Player player, long ticks) {
+        if (ticks <= 0 || !canTarget(player, definition.behavior().deaggro())) return;
+        tauntedBy = player;
+        tauntedUntil = getAliveTicks() + Math.min(ticks, Long.MAX_VALUE - getAliveTicks());
+        setTarget(player);
+    }
 
     public void retaliateAgainst(Player player) {
         if (core != null) {
@@ -179,8 +207,21 @@ public final class CombatMob extends EntityCreature {
         if (isDead() || getInstance() == null) return;
         var behavior = definition.behavior();
         long tick = getAliveTicks();
+        synchronized (this) {
+            if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
+        }
+        if (SkillConditions.movementBlocked(this)) {
+            getNavigator().reset();
+            return;
+        }
+        Player forced = tauntedBy;
+        if (forced != null && (tauntedUntil <= tick || !canTarget(forced, behavior.deaggro()))) {
+            tauntedBy = null;
+            forced = null;
+        }
         LivingEntity target;
-        if (core == null) {
+        if (forced != null) target = forced;
+        else if (core == null) {
             target = getTarget() instanceof Player player && canTarget(player, behavior.deaggro()) ? player : null;
         } else {
             target = getTarget() instanceof Player player && tick < retaliateUntil && canTarget(player, retaliationRange)
@@ -224,12 +265,14 @@ public final class CombatMob extends EntityCreature {
     private void attack(LivingEntity target, MobMaster.Offense attack) {
         if (isDead() || isRemoved() || !canReachTarget(target) || !hasLineOfSight(target)
                 || getPosition().distanceSquared(target.getPosition()) > squared(attack.range())) return;
+        if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) return;
         CombatDefense defense = target instanceof Player player ? playerDefense.apply(player)
                 : target instanceof CombatMob mob ? mob.defense() : CombatDefense.NONE;
         var random = ThreadLocalRandom.current();
         if (random.nextDouble(100) >= defense.hitChance(attack.accuracy())) return;
         double power = attack.power() * attackScale;
         double damage = power * defense.damageMultiplier(power, attack.kind(), 0d, 0d);
+        damage *= SkillConditions.damageMultiplier(this);
         if (random.nextDouble(100) < attack.criticalRate()) damage *= attack.criticalMultiplier();
         if (damage > 0d && Double.isFinite(damage)) {
             target.damage(Damage.fromEntity(this, (float) Math.min(damage, Float.MAX_VALUE)));

@@ -78,7 +78,12 @@ final class MobMaster {
     record Candidate(Definition mob, int weight, TimeOfDay time) {}
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
-                      Behavior behavior, Offense offense) {}
+                      Behavior behavior, Offense offense, Map<String, Double> stats) {
+        Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
+                   Behavior behavior, Offense offense) {
+            this(id, level, type, name, health, defense, behavior, offense, Map.of());
+        }
+    }
 
     record Behavior(double aggro, double deaggro, double leash, boolean retaliateOnly, double speed) {}
 
@@ -325,7 +330,7 @@ final class MobMaster {
                 number(attack, "range", number(combat, "preferredRange", 1)),
                 (int) number(attack, "intervalTicks", number(combat, "attackIntervalTicks", 0)));
         return new Definition(id, level, type, name, Math.max(1d, stats.getOrDefault("MAX_HEALTH", 20d)),
-                defense, behavior, offense);
+                defense, behavior, offense, Map.copyOf(stats));
     }
 
     private static Component displayName(JsonObject row, String id) {

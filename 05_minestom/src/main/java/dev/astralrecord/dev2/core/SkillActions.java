@@ -229,6 +229,10 @@ final class SkillActions {
             if (caster != null) caster.grantTemporaryShield(amount, ticks);
         }
 
+        @Override public void taunt(Player player, LivingEntity target, long ticks) {
+            if (target instanceof CombatMob mob) mob.taunt(player, ticks);
+        }
+
         @Override public void clearCooldown(Player player, String skillId) {
             var caster = caster(player);
             if (caster == null) return;
@@ -248,6 +252,7 @@ final class SkillActions {
             var defense = mob.defense();
             var stats = new HashMap<>(Map.of("EVASION", defense.evasion(), "DEFENSE", defense.general(),
                     "MELEE_DEFENSE", defense.melee(), "RANGED_DEFENSE", defense.ranged(), "MAGIC_DEFENSE", defense.magic()));
+            stats.putAll(mob.skillStats());
             stats.putAll(extra);
             return stats;
         }

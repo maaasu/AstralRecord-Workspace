@@ -19,6 +19,7 @@ import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
@@ -114,7 +115,8 @@ public final class SkillEffects {
 
     public boolean supports(String implementationId) {
         return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
-                || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId));
+                || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
+                || RangedMigrationEffects.supports(implementationId));
     }
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
@@ -144,11 +146,20 @@ public final class SkillEffects {
     public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
                                    Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                                    BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld) {
+        return executeResult(player, implementationId, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld, false);
+    }
+
+    public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                                   Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                                   BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld,
+                                   boolean rangedAttack) {
         if (!supports(implementationId) || player.getInstance() == null) return Execution.FAILED;
         Objects.requireNonNull(sigils);
         var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
                 active, weaponTag, weaponStillHeld);
         if (!cast.present()) return Execution.FAILED;
+        Execution result = Execution.ACCEPTED;
         switch (implementationId) {
             case ASTRAL_EDGE -> astralEdge(cast);
             case BLAST_ARROW -> blastArrow(cast);
@@ -156,10 +167,41 @@ public final class SkillEffects {
             case MANA_BURST -> manaBurst(cast);
             case QUICK_SHOT -> quickShot(cast);
             case SMASH -> smash(cast);
-            default -> { return MeleeMigrationEffects.supports(implementationId)
-                    ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast); }
+            default -> {
+                if (RangedMigrationEffects.supports(implementationId))
+                    result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
+                else result = MeleeMigrationEffects.supports(implementationId)
+                        ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
+            }
         }
-        return Execution.ACCEPTED;
+        if (result.accepted()) RangedMigrationEffects.recordAccepted(implementationId, cast, rangedAttack);
+        return result;
+    }
+
+    public RangedNormalBow prepareNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
+                                             BooleanSupplier active, BooleanSupplier held, Predicate<String> spend) {
+        var cast = snapshot(player, new JsonObject(), stats, Set.of(), ignored -> {}, null, active, weaponTag, held);
+        Vec forward = eye.direction().normalize();
+        Vec right = forward.cross(UP);
+        var aim = new Cast(player, cast.instance(), cast.feet(), eye.asVec(), forward,
+                right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0), cast.params(), cast.stats(),
+                cast.recoverEnergyRatio(), cast.recoverMana(), active, supportTargetStats, targeting,
+                cast.sigils(), resources, cast.manaRatio(), prism, weaponTag, held);
+        return RangedMigrationEffects.prepareNormalBow(aim, spend);
+    }
+
+    public boolean tryAirShift(Player player, JsonObject params, Map<String, Double> stats, Vec worldInput,
+                               BooleanSupplier active, BooleanSupplier spend, Runnable justDodge) {
+        return RangedMigrationEffects.tryAirShift(snapshot(player, params, stats, Set.of(), ignored -> {}, null,
+                active, "", active), worldInput, spend, justDodge);
+    }
+
+    public static Map<String, Double> modifiers(Player player, Map<String, Double> base) {
+        return RangedMigrationEffects.modifyStats(player, SkillBuffs.values(player, base));
+    }
+
+    public static double cooldownMultiplier(Player player, String id) {
+        return RangedMigrationEffects.cooldownMultiplier(player, id);
     }
 
     private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
@@ -435,7 +477,7 @@ public final class SkillEffects {
         SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios) {
             if (!present()) return SkillDamage.Hit.MISSED;
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios, resources.targetStats(target));
-            if (hit.damaged()) resources.hit(player, target, hit.applied(), hit.critical(), hit.killed());
+            if (hit.damaged()) resources.hit(player, target, hit.applied() + hit.shieldDamage(), hit.critical(), hit.killed());
             return hit;
         }
 
