@@ -117,13 +117,13 @@ public final class MasterData {
             Map<String,JsonObject> shops = new LinkedHashMap<>(), recipes = new LinkedHashMap<>();
             Map<String, JsonObject> gathering = new LinkedHashMap<>(), gatheringSpawners = new LinkedHashMap<>();
             loadFilebase(Map.of(
-                    "51.features.quest", new FilebaseCategory("QUEST", quests),
-                    "52.features.quest_board", new FilebaseCategory("QUEST_BOARD", boards),
-                    "45.features.shop", new FilebaseCategory("SHOP", shops),
-                    "85.shared.recipe", new FilebaseCategory("RECIPE", recipes),
-                    "42.features.gathering/harvesting", new FilebaseCategory("GATHERING", gathering),
-                    "42.features.gathering/mining", new FilebaseCategory("GATHERING", gathering),
-                    "43.features.gathering.spawner", new FilebaseCategory("GATHERING_SPAWNER", gatheringSpawners)));
+                    RuntimeFilebaseCategory.QUEST.directory(), new FilebaseCategory("QUEST", quests),
+                    RuntimeFilebaseCategory.QUEST_BOARD.directory(), new FilebaseCategory("QUEST_BOARD", boards),
+                    RuntimeFilebaseCategory.SHOP.directory(), new FilebaseCategory("SHOP", shops),
+                    RuntimeFilebaseCategory.RECIPE.directory(), new FilebaseCategory("RECIPE", recipes),
+                    RuntimeFilebaseCategory.GATHERING.directory() + "/harvesting", new FilebaseCategory("GATHERING", gathering),
+                    RuntimeFilebaseCategory.GATHERING.directory() + "/mining", new FilebaseCategory("GATHERING", gathering),
+                    RuntimeFilebaseCategory.GATHERING_SPAWNER.directory(), new FilebaseCategory("GATHERING_SPAWNER", gatheringSpawners)));
             progress.accept(LoadStage.FILEBASE_LOADED);
             checkReferences(quests, boards, items.rows());
             NpcMenus menus = loadNpcMenus(boards, shops);

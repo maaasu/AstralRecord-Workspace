@@ -16,6 +16,7 @@ import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.net.URI;
@@ -33,6 +34,7 @@ import java.security.cert.CertificateFactory;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -387,20 +389,44 @@ public final class AstralApi {
         }
         if (!RUNTIME_FILEBASE.equals(uri.getRawPath())) return get(api, relativePath, false);
 
-        String path = RUNTIME_FILEBASE + "?scope=dev2";
+        var directories = Arrays.stream(RuntimeFilebaseCategory.values()).map(RuntimeFilebaseCategory::directory).toList();
+        var query = new StringBuilder(RUNTIME_FILEBASE).append("?scope=dev2");
+        for (String directory : directories) {
+            query.append("&category=").append(URLEncoder.encode(directory, StandardCharsets.UTF_8));
+        }
+        String path = query.toString();
         try {
-            return get(api, path, false);
+            return getRuntimeFilebase(path, directories);
         } catch (HttpTimeoutException first) {
             if (Thread.currentThread().isInterrupted()) throw first;
             LOG.log(System.Logger.Level.WARNING, "マスターデータ要求 " + RUNTIME_FILEBASE
                     + " がタイムアウトしたため、1回再試行します。");
             try {
-                return get(api, path, false);
+                return getRuntimeFilebase(path, directories);
             } catch (IOException failed) {
                 if (failed != first) failed.addSuppressed(first);
                 throw failed;
             }
         }
+    }
+
+    private JsonObject getRuntimeFilebase(String path, List<String> directories) throws IOException {
+        JsonElement result;
+        try {
+            result = get(api, path, false);
+        } catch (RequestRejected rejected) {
+            if (rejected.status() != 400) throw rejected;
+            throw new IOException("runtime-filebase のカテゴリ要求を共有APIが拒否しました（HTTP 400）。API と Dev2 のカテゴリ定義を確認してください", rejected);
+        }
+        if (!(result instanceof JsonObject snapshot) || !(snapshot.get("categories") instanceof JsonArray categories)
+                || categories.asList().stream().anyMatch(category -> !(category instanceof JsonPrimitive value) || !value.isString())) {
+            throw new IOException("共有APIが runtime-filebase のカテゴリ一覧を返しません。Dev2 のカテゴリ指定に対応した API へ更新してください");
+        }
+        var missing = directories.stream().filter(directory -> !categories.contains(new JsonPrimitive(directory))).toList();
+        if (!missing.isEmpty()) {
+            throw new IOException("共有APIが Dev2 に必要なマスターのカテゴリを返しませんでした: " + String.join(", ", missing));
+        }
+        return snapshot;
     }
 
     public JsonObject defenseRequest(String method, String relativePath, String runtimeKey, JsonObject body) throws IOException {

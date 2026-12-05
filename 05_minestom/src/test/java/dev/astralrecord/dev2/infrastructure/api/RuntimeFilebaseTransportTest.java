@@ -1,14 +1,20 @@
 package dev.astralrecord.dev2.infrastructure.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -21,7 +27,9 @@ import org.junit.rules.TemporaryFolder;
 public final class RuntimeFilebaseTransportTest {
     private static final String FILEBASE = "master-data/runtime-filebase";
     private static final AstralApi.Reply SNAPSHOT = new AstralApi.Reply(200, """
-            {"schemaVersion":1,"files":[{"path":"51.features.quest/quest.yml","content":"id: quest"}]}
+            {"schemaVersion":1,"files":[{"path":"51.features.quest/quest.yml","content":"id: quest"}],
+             "categories":["51.features.quest","52.features.quest_board","45.features.shop","85.shared.recipe",
+                           "42.features.gathering","43.features.gathering.spawner","41.features.mob.spawner","65.features.dungeon"]}
             """);
 
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
@@ -40,7 +48,7 @@ public final class RuntimeFilebaseTransportTest {
     }
 
     @Test
-    public void scopedRequestRetainsTheTimeoutAndAcceptsTheExistingSnapshotShape() throws IOException {
+    public void scopedRequestRetainsTheTimeoutAndAcceptsASnapshotWithAllCategories() throws IOException {
         var requests = new ArrayList<HttpRequest>();
         var api = api(request -> {
             requests.add(request);
@@ -51,6 +59,53 @@ public final class RuntimeFilebaseTransportTest {
         assertEquals(1, result.get("schemaVersion").getAsInt());
         assertEquals("51.features.quest/quest.yml",
                 result.getAsJsonArray("files").get(0).getAsJsonObject().get("path").getAsString());
+        assertEquals(1, requests.size());
+        assertScoped(requests.getFirst());
+    }
+
+    @Test
+    public void rejectsMissingOrMalformedCategoryList() throws IOException {
+        for (String body : List.of(
+                """
+                {"schemaVersion":1,"files":[]}
+                """,
+                """
+                {"schemaVersion":1,"files":[],"categories":{}}
+                """,
+                """
+                {"schemaVersion":1,"files":[],"categories":[42]}
+                """)) {
+            var api = api(request -> new AstralApi.Reply(200, body));
+            var failure = assertThrows(IOException.class, () -> api.readMaster(FILEBASE));
+            assertTrue(failure.getMessage().contains("カテゴリ一覧を返しません"));
+        }
+    }
+
+    @Test
+    public void reportsTheMissingCategory() throws IOException {
+        var snapshot = JsonParser.parseString(SNAPSHOT.body()).getAsJsonObject();
+        String missing = RuntimeFilebaseCategory.DUNGEON.directory();
+        assertTrue(snapshot.getAsJsonArray("categories").remove(new JsonPrimitive(missing)));
+        var api = api(request -> new AstralApi.Reply(200, snapshot.toString()));
+
+        var failure = assertThrows(IOException.class, () -> api.readMaster(FILEBASE));
+        assertTrue(failure.getMessage().contains("必要なマスターのカテゴリを返しませんでした"));
+        assertTrue(failure.getMessage().contains(missing));
+    }
+
+    @Test
+    public void identifiesABadRequestWithoutExposingTheResponseBody() throws IOException {
+        String body = "API fixture error body";
+        var requests = new ArrayList<HttpRequest>();
+        var api = api(request -> {
+            requests.add(request);
+            return new AstralApi.Reply(400, body);
+        });
+
+        var failure = assertThrows(IOException.class, () -> api.readMaster(FILEBASE));
+        assertTrue(failure.getMessage().contains("runtime-filebase"));
+        assertTrue(failure.getMessage().contains("HTTP 400"));
+        assertFalse(failure.getMessage().contains(body));
         assertEquals(1, requests.size());
         assertScoped(requests.getFirst());
     }
@@ -143,7 +198,12 @@ public final class RuntimeFilebaseTransportTest {
     private static void assertScoped(HttpRequest request) {
         assertEquals("GET", request.method());
         assertEquals("/api/" + FILEBASE, request.uri().getPath());
-        assertEquals("scope=dev2", request.uri().getRawQuery());
+        var query = new ArrayList<String>();
+        query.add("scope=dev2");
+        for (var category : RuntimeFilebaseCategory.values()) {
+            query.add("category=" + URLEncoder.encode(category.directory(), StandardCharsets.UTF_8));
+        }
+        assertEquals(String.join("&", query), request.uri().getRawQuery());
         assertEquals(Duration.ofSeconds(20), request.timeout().orElseThrow());
     }
 }
