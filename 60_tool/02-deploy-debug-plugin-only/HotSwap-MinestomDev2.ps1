@@ -30,8 +30,8 @@ try {
     $base = Join-Path $target '.minestom-hotswap'
     Assert-RegularPath $base
     if (Test-Path -LiteralPath (Join-Path $target '.minestom-deploy')) { throw '01番の配布記録を先に復旧してください。' }
-    # ディスク上の辞書やランチャーは標準 HotSwap で入れ替わらない。
-    foreach ($relative in 'Start-Minestom.ps1','config/lang/ja.json','config/lang/quest-ja.json','config/lang/inventory-ja.json','config/lang/login-ja.json') {
+    # JAR 以外の配布物は通常の再起動付き配布で更新する。
+    foreach ($relative in @(Get-MinestomDeploymentFiles).Where({ $_ -ne 'server.jar' })) {
         $liveFile = Join-Path $target $relative
         Assert-RegularPath $liveFile
         if (!(Test-Path -LiteralPath $liveFile -PathType Leaf) -or
