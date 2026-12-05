@@ -197,12 +197,12 @@ final class LobbyTransfers {
                 .schedule();
     }
 
-    private static PlayerControls.Values captureControls(Player player) {
+    static PlayerControls.Values captureControls(Player player) {
         var position = player.getPosition();
         return new PlayerControls.Values(player.getHeldSlot(), position.yaw(), position.pitch());
     }
 
-    private void flushControls(
+    void flushControls(
             Session session, CharacterState character, PlayerControls.Values values)
             throws IOException {
         if (character == null

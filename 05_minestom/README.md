@@ -39,6 +39,21 @@ Java 版 26.3 でロビーのサーバー選択を開き、カボチャの「Dev
 
 Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 で配信し、クライアントが返した結果を表示します。適用後は既存の専用フォントでHPゲージとダメージを表示します。パック未適用時や統合版では標準文字で読み取れます。パックの更新時は、既存 API のマニフェストに合わせて URL と SHA-1 を一緒に更新してください。日本語の文面は `config/lang/ja.json`、個人の選択は `data/player-settings/<UUID>.json` にあります。
 
+### ユーザーとキャラクターの管理
+
+| 操作 | 内容 |
+| --- | --- |
+| `/user permission`、`/uperm` | 登録ユーザーの権限を `PLAYER`（0）または `ADMIN`（99）に変更 |
+| `/ban` | 登録済み Minecraft ID に無期限または日数指定の BAN を設定 |
+| `/whitelist`、`/wl` | ローカル運用で許可リストを切り替え、Minecraft ID を指定して追加・削除 |
+| `/account`、`/am` | キャラクターの作成、改名、切替、UUID 照会、モード変更（`/am`）、複製と上書き確認、削除 |
+
+初参加では共有 API にユーザーとスロット 0 のキャラクターを登録します。再参加では保存済みの選択を取得します。選択を切り替えるときは旧キャラクターの所持品、選択スロット、視線を保存します。
+
+既定では共有 API が Dev2 チャンネルの BAN と参加可否を判定します。管理画面に Dev2 チャンネルを登録し、ゲーム内から BAN を更新する場合は `config/user-management.yml` の `api.networkModerationKey` を設定します。中央管理時の許可リストは管理画面で変更します。ローカルでの運用には同じファイルで `network.enabled: false` を指定し、Paper の `plugin.whitelistEnabled`、`plugin.whitelistUsers`、`plugin.debugUsers` を設定します。
+
+ガイド・スキル・装備を一括適用する開発用の `/account progression` は移行の残件です。
+
 ## 運転
 
 `C:\server\AstralRecord-Dev\99_Dev` で PowerShell 7 を使用します。起動中は別の PowerShell から同じ Windows ログオンセッション内で停止または NPC 状態照会ができます。

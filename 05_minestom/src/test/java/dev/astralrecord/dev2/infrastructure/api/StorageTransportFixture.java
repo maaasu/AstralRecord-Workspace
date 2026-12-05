@@ -53,6 +53,9 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private JsonObject questState;
     private JsonObject accountProgress;
     private UUID selected = account;
+    private volatile int characterMode;
+    private volatile boolean snapshotsUnavailable;
+    private volatile boolean loseNextLeaseClose;
     private UUID lease;
     private long revision;
     private CyclicBarrier simultaneousPosts;
@@ -84,6 +87,18 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return account;
     }
 
+    public void characterMode(int mode) {
+        characterMode = mode;
+    }
+
+    public void snapshotsUnavailable(boolean unavailable) {
+        snapshotsUnavailable = unavailable;
+    }
+
+    public void loseNextLeaseClose() {
+        loseNextLeaseClose = true;
+    }
+
     public UUID join(AstralApi api) throws IOException {
         if (lease != null) api.closeCharacterRuntime(account, lease);
         lease = api.openCharacterRuntime(player, account);
@@ -104,7 +119,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
 
     public synchronized JsonObject lastPostedSnapshot() { return posts.getLast().deepCopy(); }
 
-    void switchCharacter() {
+    public void switchCharacter() {
         selected = otherCharacter;
     }
 
@@ -224,13 +239,18 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     @Override
     public AstralApi.Reply send(HttpRequest request) throws IOException, InterruptedException {
         assertEquals("fixture", request.headers().firstValue("X-Api-Key").orElseThrow());
+        String path = request.uri().getPath();
+        if (path.endsWith("/session-close") && loseNextLeaseClose) {
+            loseNextLeaseClose = false;
+            throw new IOException("保存リース終了要求の通信断を模擬");
+        }
+        if (path.startsWith(SNAPSHOTS) && snapshotsUnavailable) throw new IOException("退出保存の通信断を模擬");
         AstralApi.Reply runtimeReply;
         synchronized (runtime) {
             runtimeReply = runtime.handle(request);
         }
         if (runtimeReply != null) return runtimeReply;
 
-        String path = request.uri().getPath();
         String query = request.uri().getQuery();
         if (path.equals(SNAPSHOTS) && request.method().equals("POST")) {
             if (simultaneousPosts != null) {
@@ -254,8 +274,9 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             return ok(array(List.of(active, character(otherCharacter, 1))));
         }
         if (path.equals("/api/account-quest/" + account) && questState != null) return ok(questState);
-        if (path.equals("/api/equipment/loadouts") && query.equals("account_id=" + account + "&loadout_profile=GAME")
-                || path.equals("/api/account-skills/" + account)) {
+        if (path.equals("/api/equipment/loadouts") && (query.equals("account_id=" + account + "&loadout_profile=GAME")
+                || query.equals("account_id=" + otherCharacter + "&loadout_profile=GAME"))
+                || path.equals("/api/account-skills/" + account) || path.equals("/api/account-skills/" + otherCharacter)) {
             return ok(new JsonArray());
         }
         return readStorage(path, query);
@@ -266,6 +287,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         if (path.equals("/api/Inventory") && query.equals("account_id=" + account)) {
             return ok(array(parents.values()));
         }
+        if (path.equals("/api/Inventory") && query.equals("account_id=" + otherCharacter)) return ok(new JsonArray());
         for (String parent : parents.keySet()) {
             if (path.equals("/api/Inventory/" + parent + "/entries")) {
                 return ok(array(rows.values().stream().filter(row -> liveIn(row, parent)).toList()));
@@ -497,10 +519,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
 
     private JsonObject character(UUID id, int slot) {
         return JsonParser.parseString("""
-                {"uuid":"%s","userId":"%s","accountName":"fixture","mode":0,"classId":"test","level":1,
+                {"uuid":"%s","userId":"%s","accountName":"fixture","mode":%d,"classId":"test","level":1,
                  "classLevel":1,"totalExperience":0,"classExperience":0,"controlsVersion":0,
                  "selectedHotbarSlot":0,"viewYaw":0,"viewPitch":0,"slotIndex":%d,"isActive":false,"isDeleted":false}
-                """.formatted(id, player, slot)).getAsJsonObject();
+                """.formatted(id, player, characterMode, slot)).getAsJsonObject();
     }
 
     static MasterData.Snapshot masters() throws IOException {

@@ -6,7 +6,9 @@ import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.mob.CombatMobs;
 import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
+import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -16,6 +18,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -25,6 +28,8 @@ import net.minestom.server.entity.Player;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
 public final class Dev2Server {
+    private static final Set<String> CONSOLE_COMMANDS =
+            Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -45,6 +50,8 @@ public final class Dev2Server {
         masters.refresh();
         operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
         var login = new LoginPresentation(root, masters);
+        var userAccess = new UserAccess(root, api);
+        var accounts = new AccountManagementApi(api);
         var quests = new QuestActions(root, api, masters, sessions);
         var mail = new MailActions(root, api, sessions);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
@@ -77,14 +84,17 @@ public final class Dev2Server {
                     combatDisplay.hit(player, target, applied, critical);
                 }));
         GameEvents.combatDisplay(combatDisplay);
-        GameEvents.worlds(worlds);
+        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers);
         var effects = DiagnosticEffectCommands.register(sessions, api);
-        GameEvents.connections(sessions, profiles, transfers, packs, effects);
+        GameEvents.connections(sessions, profiles, transfers, packs, effects, userAccess);
         inventories.scheduleSaves();
         transfers.retryDepartures();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
         CharacterCommands.register(sessions, api);
+        UserManagementCommands.register(api, sessions, userAccess);
+        AccountManagementCommands.register(root, accounts, sessions, profiles, userAccess::isAdministrator,
+                id -> userAccess.maySuggest(id, false));
         CommunicationCommands.register(sessions, api);
         ItemShareCommands.register(sessions, api, inventories.menus);
         GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
@@ -156,7 +166,7 @@ public final class Dev2Server {
             String commandText = line.strip();
             if (commandText.startsWith("/")) commandText = commandText.substring(1);
             String commandName = commandText.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-            if (commandName.equals("uuid") || commandName.equals("web")) {
+            if (CONSOLE_COMMANDS.contains(commandName)) {
                 var manager = MinecraftServer.getCommandManager();
                 manager.execute(manager.getConsoleSender(), commandText);
                 continue;
@@ -187,7 +197,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、flyspeed、adminmessage、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、flyspeed、adminmessage、user、uperm、ban、whitelist（wl）、account、am、stop");
                 }
             }
         }

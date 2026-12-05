@@ -185,7 +185,7 @@ final class InventoryActions {
 
     static boolean selectHeldSlot(PlayerSessions sessions, Player player, byte slot) {
         Session session = sessions.get(player);
-        if (session == null || session.joining || session.transferring || !player.isOnline())
+        if (session == null || session.joining || session.reloading || session.transferring || !player.isOnline())
             return false;
         CharacterState character = session.character;
         if (character == null || !character.gameplay()) return false;

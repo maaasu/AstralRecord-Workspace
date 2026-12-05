@@ -158,7 +158,10 @@ final class PlayerSessions {
     }
 
     void awaitPriorDeparture(UUID id) {
-        var prior = departures.get(id);
+        CompletableFuture<Void> prior;
+        synchronized (this) {
+            prior = departures.get(id);
+        }
         if (prior != null) prior.join();
     }
 

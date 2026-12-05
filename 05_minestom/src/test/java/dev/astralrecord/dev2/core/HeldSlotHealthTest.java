@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
@@ -154,6 +155,26 @@ public final class HeldSlotHealthTest {
     }
 
     @Test
+    public void ignoresClientSlotChangesDuringCharacterReload() {
+        session.reloading = true;
+        select(1);
+        assertEquals(0, player.getHeldSlot());
+        tick();
+        assertHealth(145d, 145f);
+    }
+
+    @Test
+    public void switchesGameModeWhenTheSelectedAccountChangesMode() {
+        player.setGameMode(GameMode.ADVENTURE);
+        var admin = character(new CharacterHealth(20d, Map.of()), 2);
+        PlayerProfiles.projectCharacter(player, admin, false, false);
+        assertEquals(GameMode.SURVIVAL, player.getGameMode());
+
+        PlayerProfiles.projectCharacter(player, session.character, false, false);
+        assertEquals(GameMode.ADVENTURE, player.getGameMode());
+    }
+
+    @Test
     public void equipmentMenuSelectsAnExistingWeaponAndAnEmptySlot() throws IOException {
         var menus = equipmentMenu();
         player.setHealth(130f);
@@ -252,8 +273,12 @@ public final class HeldSlotHealthTest {
     }
 
     private CharacterState character(CharacterHealth health) {
+        return character(health, 0);
+    }
+
+    private CharacterState character(CharacterHealth health, int mode) {
         return new CharacterState(player.getUuid(), UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                "fixture", 0, 0, 1, 0, "adventurer", "fixture", 1, 0, 0, 2, 0f, 0f, false,
+                "fixture", 0, mode, 1, 0, "adventurer", "fixture", 1, 0, 0, 2, 0f, 0f, false,
                 Map.of(), List.of(), Map.of(), List.of(), List.of(), health);
     }
 

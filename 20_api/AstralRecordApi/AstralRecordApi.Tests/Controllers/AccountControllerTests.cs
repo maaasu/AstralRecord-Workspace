@@ -3,6 +3,7 @@ using AstralRecordApi.Models;
 using AstralRecordApi.Repositories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json;
 using Xunit;
 
 namespace AstralRecordApi.Tests.Controllers;
@@ -76,18 +77,15 @@ public class AccountControllerTests
     }
 
     [Fact]
-    public async Task Delete_ReturnsBadRequest_WhenDeletedByIsEmpty()
+    public void Delete_RequestRequiresExplicitDeletedBy()
     {
-        var controller = new AccountController(new DeleteRepository(null));
-
-        var result = await controller.Delete(Guid.NewGuid(), new AccountDeleteRequest());
-
-        var problem = Assert.IsType<ObjectResult>(result);
-        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<AccountDeleteRequest>("{}"));
     }
 
-    [Fact]
-    public async Task Delete_ReturnsSelectedReplacementOrRemainingAccount()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_ReturnsSelectedReplacementOrRemainingAccount(bool console)
     {
         var deletedAccountId = Guid.NewGuid();
         var selectedAccountId = Guid.NewGuid();
@@ -100,7 +98,7 @@ public class AccountControllerTests
             CreatedReplacement = true,
         }));
 
-        var result = await controller.Delete(deletedAccountId, new AccountDeleteRequest { DeletedBy = Guid.NewGuid() });
+        var result = await controller.Delete(deletedAccountId, new AccountDeleteRequest { DeletedBy = console ? Guid.Empty : Guid.NewGuid() });
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var response = Assert.IsType<AccountDeleteResponse>(ok.Value);
