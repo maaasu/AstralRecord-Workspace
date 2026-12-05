@@ -25,6 +25,20 @@ public final class MasterData {
         JsonElement get(String path) throws IOException;
     }
 
+    public static String seedRevision(Source source) throws IOException {
+        try {
+            JsonObject health = source.get("master-data/health").getAsJsonObject();
+            var status = health.get("lastSeedRunStatus");
+            if (status == null || !status.isJsonPrimitive() || !"SUCCEEDED".equals(status.getAsString())
+                    || !health.has("lastSucceededAt") || health.get("lastSucceededAt").isJsonNull()) {
+                throw new IOException("成功済みマスター版を確認できません");
+            }
+            return UUID.fromString(health.getAsJsonPrimitive("lastSeedRunId").getAsString()).toString();
+        } catch (RuntimeException invalid) {
+            throw new IOException("マスター監視の応答が不正です", invalid);
+        }
+    }
+
     /** 読み込みの完了割合は、処理を終えた工程数に基づく。 */
     public enum LoadStage {
         STARTED("公開版を確認中"),

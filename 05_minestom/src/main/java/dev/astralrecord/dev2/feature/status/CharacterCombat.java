@@ -16,8 +16,6 @@ import java.util.function.Function;
 
 /** キャラクターと同じ世代のマスターで計算した、持ち替えごとの戦闘ステータス。 */
 public final class CharacterCombat {
-    public static final CharacterCombat EMPTY = new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of());
-
     private static final Set<String> WORN_SLOTS = Set.of("HEAD", "CHEST", "LEGS", "FEET", "ACCESSORY", "SUBWEAPON");
     private static final Set<String> STATS = Set.of(
             "ATTACK", "MELEE_ATTACK", "RANGED_ATTACK", "MAGIC_ATTACK", "STRENGTH", "DEXTERITY", "INTELLIGENCE",
@@ -28,17 +26,25 @@ public final class CharacterCombat {
             "NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", "CRITICAL_DAMAGE", "CRITICAL_DAMAGE_RELATIVE_INCREASE",
             "DEFENSE_PENETRATION_RATE", "MELEE_DEFENSE_PENETRATION_RATE", "RANGED_DEFENSE_PENETRATION_RATE",
             "MAGIC_DEFENSE_PENETRATION_RATE", "VITALITY", "EVASION", "DEFENSE", "MELEE_DEFENSE",
-            "RANGED_DEFENSE", "MAGIC_DEFENSE");
+            "RANGED_DEFENSE", "MAGIC_DEFENSE", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE");
+
+    public static final CharacterCombat EMPTY = new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of(),
+            stats(Map.of(), Map.of()), Map.of());
 
     private final Map<Integer, Weapon> weaponsByHeldSlot;
     private final CombatDefense defenseWithoutMainHand;
     private final Map<Integer, CombatDefense> defenseByHeldSlot;
+    private final Map<String, Range> statsWithoutMainHand;
+    private final Map<Integer, Map<String, Range>> rewardStatsByHeldSlot;
 
     private CharacterCombat(Map<Integer, Weapon> weaponsByHeldSlot, CombatDefense defenseWithoutMainHand,
-                            Map<Integer, CombatDefense> defenseByHeldSlot) {
+                            Map<Integer, CombatDefense> defenseByHeldSlot, Map<String, Range> statsWithoutMainHand,
+                            Map<Integer, Map<String, Range>> rewardStatsByHeldSlot) {
         this.weaponsByHeldSlot = Map.copyOf(weaponsByHeldSlot);
         this.defenseWithoutMainHand = defenseWithoutMainHand;
         this.defenseByHeldSlot = Map.copyOf(defenseByHeldSlot);
+        this.statsWithoutMainHand = statsWithoutMainHand;
+        this.rewardStatsByHeldSlot = Map.copyOf(rewardStatsByHeldSlot);
     }
 
     public static CharacterCombat calculate(int mode, int level, String classId, int classLevel,
@@ -54,9 +60,11 @@ public final class CharacterCombat {
         }
         var wornBonuses = new HashMap<String, Range>();
         worn.values().forEach(piece -> piece.bonus().forEach((stat, value) -> wornBonuses.merge(stat, value, Range::plus)));
-        CombatDefense baseDefense = defense(stats(classBonuses, wornBonuses));
+        var baseStats = stats(classBonuses, wornBonuses);
+        CombatDefense baseDefense = defense(baseStats);
         var weapons = new HashMap<Integer, Weapon>();
         var defenseBySlot = new HashMap<Integer, CombatDefense>();
+        var rewardsBySlot = new HashMap<Integer, Map<String, Range>>();
         for (var entry : hotbar.entrySet()) {
             int dbSlot = entry.getKey();
             if (dbSlot < 1 || dbSlot > 9) continue;
@@ -72,10 +80,11 @@ public final class CharacterCombat {
             }
             Map<String, Range> slotStats = stats(classBonuses, bonuses);
             defenseBySlot.put(dbSlot - 1, defense(slotStats));
+            if (weapon) rewardsBySlot.put(dbSlot - 1, slotStats);
             NormalAttack attack = weapon ? NormalAttack.fromTag(EquipmentHealth.text(main.definition(), "tag")) : null;
             if (attack != null) weapons.put(dbSlot - 1, new Weapon(main.id(), attack, slotStats));
         }
-        return new CharacterCombat(weapons, baseDefense, defenseBySlot);
+        return new CharacterCombat(weapons, baseDefense, defenseBySlot, baseStats, rewardsBySlot);
     }
 
     /** Minestomの選択中ホットバー枠は0から8。 */
@@ -85,6 +94,26 @@ public final class CharacterCombat {
 
     public CombatDefense defense(int heldSlot) {
         return defenseByHeldSlot.getOrDefault(heldSlot, defenseWithoutMainHand);
+    }
+
+    /** 選択中の武器と装備から、討伐報酬に使う幸運と経験値獲得率を抽選する。 */
+    public Map<String, Double> rollExperienceAndLuck(int heldSlot, DoubleSupplier random) {
+        var values = rewardStats(heldSlot);
+        return Map.of("LUCK", roll(values.get("LUCK"), random),
+                "EXPERIENCE_GAIN_RATE", roll(values.get("EXPERIENCE_GAIN_RATE"), random));
+    }
+
+    public double rollDropRate(int heldSlot, DoubleSupplier random) {
+        return roll(rewardStats(heldSlot).get("DROP_RATE_INCREASE"), random);
+    }
+
+    private Map<String, Range> rewardStats(int heldSlot) {
+        return rewardStatsByHeldSlot.getOrDefault(heldSlot, statsWithoutMainHand);
+    }
+
+    private static double roll(Range range, DoubleSupplier random) {
+        return range.min() == range.max() ? range.min() : Math.clamp(
+                Math.fma(range.max() - range.min(), random.getAsDouble(), range.min()), range.min(), range.max());
     }
 
     private static CombatDefense defense(Map<String, Range> stats) {
@@ -114,7 +143,7 @@ public final class CharacterCombat {
                         "CRITICAL_RATE", "DEFENSE" -> 5d;
                 case "EVASION", "MAGIC_DEFENSE" -> 3d;
                 case "ACCURACY" -> 95d;
-                case "ATTACK_SPEED", "FINAL_DAMAGE_MULTIPLIER" -> 100d;
+                case "ATTACK_SPEED", "FINAL_DAMAGE_MULTIPLIER", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE" -> 100d;
                 case "CRITICAL_DAMAGE" -> 150d;
                 default -> 0d;
             } + classes.getOrDefault(stat, 0d);
@@ -237,9 +266,7 @@ public final class CharacterCombat {
         }
 
         private double roll(String stat, DoubleSupplier random) {
-            Range range = stats.get(stat);
-            return range.min() == range.max() ? range.min() : Math.clamp(
-                    Math.fma(range.max() - range.min(), random.getAsDouble(), range.min()), range.min(), range.max());
+            return CharacterCombat.roll(stats.get(stat), random);
         }
     }
 }

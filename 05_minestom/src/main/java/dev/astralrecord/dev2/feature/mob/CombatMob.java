@@ -4,21 +4,29 @@ import dev.astralrecord.dev2.feature.combat.CombatLog;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import java.io.IOException;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityCreature;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.LivingEntity;
@@ -26,6 +34,10 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
+import net.minestom.server.event.Event;
+import net.minestom.server.event.EventNode;
+import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
@@ -33,6 +45,8 @@ import net.minestom.server.item.Material;
 public final class CombatMob extends EntityCreature {
     private static final int PATH_INTERVAL = 20;
     private static final int SEARCH_INTERVAL = 10;
+    private static final int THREAT_DECAY_INTERVAL = 100;
+    private static final double THREAT_DECAY = .99d;
     private static final int PATH_STALE_TICKS = 60;
     private static final float BODY_TURN_PER_TICK = 10;
     private static final float HEAD_TURN_PER_TICK = 12;
@@ -52,6 +66,10 @@ public final class CombatMob extends EntityCreature {
     private String category = "ENEMY";
     private long experience;
     private JsonObject drops = new JsonObject();
+    private final MobMaster.FieldDrops fieldLoot;
+    private final Map<UUID, Double> attackers = new LinkedHashMap<>();
+    private boolean returningHome;
+    private boolean defeatClaimed;
     private long nextPath;
     private long pathStaleAt;
     private Pos lastPathDestination;
@@ -70,13 +88,17 @@ public final class CombatMob extends EntityCreature {
 
     public record ShieldPortion(double health, double shield) {}
 
-    CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
+    CombatMob(MobMaster.FieldDefinition field, Pos home, Predicate<Player> eligible,
               Function<Player, CombatDefense> playerDefense) {
-        this(definition, home, eligible, playerDefense, false, null, 1, 1, 0, 0);
+        this(field.mob(), home, eligible, playerDefense, false, field.loot(), null, 1, 1, 0, 0);
+        category = field.category();
+        experience = field.experience();
+        drops = field.drops().deepCopy();
     }
 
     private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
-                      Function<Player, CombatDefense> playerDefense, boolean challenge, Supplier<CombatMob> core,
+                      Function<Player, CombatDefense> playerDefense, boolean challenge, MobMaster.FieldDrops fieldLoot,
+                      Supplier<CombatMob> core,
                       double healthScale, double attackScale, int retaliationTicks, double retaliationRange) {
         super(definition.type());
         this.definition = definition;
@@ -84,6 +106,7 @@ public final class CombatMob extends EntityCreature {
         this.eligible = eligible;
         this.playerDefense = playerDefense;
         this.challenge = challenge;
+        this.fieldLoot = fieldLoot;
         this.core = core;
         this.attackScale = attackScale;
         this.retaliationTicks = retaliationTicks;
@@ -111,7 +134,7 @@ public final class CombatMob extends EntityCreature {
         } catch (IOException invalid) {
             throw new IllegalArgumentException("挑戦Mobの定義が不正です", invalid);
         }
-        var mob = new CombatMob(parsed.mob(), home, eligible, defense, true, core, healthScale, attackScale,
+        var mob = new CombatMob(parsed.mob(), home, eligible, defense, true, null, core, healthScale, attackScale,
                 (int) Math.min(Integer.MAX_VALUE, retaliationSeconds * 20L), retaliationRange);
         JsonObject source = parsed.source();
         if (source.get("category") instanceof JsonPrimitive category)
@@ -140,7 +163,7 @@ public final class CombatMob extends EntityCreature {
                 new MobMaster.Behavior(0, 0, 0, true, 0),
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, 0, 0));
         var core = new CombatMob(definition, point, player -> false, ignored -> CombatDefense.NONE,
-                true, null, 1, 1, 0, 0);
+                true, null, null, 1, 1, 0, 0);
         core.setNoGravity(true);
         core.getAttribute(Attribute.KNOCKBACK_RESISTANCE).setBaseValue(1);
         return core;
@@ -155,6 +178,59 @@ public final class CombatMob extends EntityCreature {
     public String mobCategory() { return category; }
     public long experience() { return experience; }
     public JsonObject drops() { return drops.deepCopy(); }
+
+    public List<ChallengeLoot.Reward> rollFieldLoot(double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
+        if (challenge) throw new IllegalStateException("通常Mobの戦利品がありません");
+        return ChallengeLoot.rollField(fieldLoot.items(), fieldLoot.table(), luck, dropRatePercent, random);
+    }
+
+    public long rollFieldGold(RandomGenerator random) {
+        long min = fieldLoot.goldMin(), max = fieldLoot.goldMax();
+        if (min == max) return min;
+        if (max == Long.MAX_VALUE) return random.nextLong(min - 1, max) + 1;
+        return random.nextLong(min, max + 1);
+    }
+
+    public synchronized void recordAttacker(UUID player, double damage) {
+        if (!challenge && damage > 0d && Double.isFinite(damage)) attackers.merge(player, damage, Double::sum);
+    }
+
+    public synchronized void forgetAttacker(UUID player) {
+        attackers.remove(player);
+    }
+
+    public static void registerThreatCleanup(EventNode<Event> events) {
+        events.addListener(PlayerDeathEvent.class, event ->
+                forgetAttackerEverywhere(event.getPlayer().getUuid()));
+    }
+
+    public static void forgetAttackerEverywhere(UUID player) {
+        for (Instance instance : MinecraftServer.getInstanceManager().getInstances()) {
+            for (Entity entity : instance.getEntities()) {
+                if (entity instanceof CombatMob mob) mob.forgetAttacker(player);
+            }
+        }
+    }
+
+    public synchronized List<UUID> attackers() {
+        return List.copyOf(attackers.keySet());
+    }
+
+    private synchronized void decayThreat() {
+        attackers.replaceAll((player, threat) -> threat * THREAT_DECAY);
+        attackers.values().removeIf(threat -> threat < 1d);
+    }
+
+    private synchronized void clearAttackers() {
+        attackers.clear();
+    }
+
+    public synchronized boolean claimDefeat() {
+        if (defeatClaimed) return false;
+        defeatClaimed = true;
+        return true;
+    }
+
     public boolean canBeAttackedBy(Player player) { return !challenge || eligible.test(player); }
     public float currentHealth() { return (float) toCombatHealth(getHealth()); }
     public double maximumHealth() { return toCombatHealth(getAttributeValue(Attribute.MAX_HEALTH)); }
@@ -232,6 +308,8 @@ public final class CombatMob extends EntityCreature {
         if (isDead() || getInstance() == null) return;
         var behavior = definition.behavior();
         long tick = getAliveTicks();
+        // Minestom は update の後に生存 tick を加算する。
+        if (!challenge && (tick + 1) % THREAT_DECAY_INTERVAL == 0) decayThreat();
         synchronized (this) {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
         }
@@ -260,6 +338,18 @@ public final class CombatMob extends EntityCreature {
                     .min(Comparator.comparingDouble(player -> getPosition().distanceSquared(player.getPosition())))
                     .orElse(null);
         }
+        boolean atHome = getPosition().distanceSquared(home) <= 1d;
+        boolean wanders = core == null && behavior.wanderRadius() > 0 && behavior.wanderSpeed() > 0
+                && behavior.speed() > 0;
+        if (!challenge) {
+            // Paper は帰還完了で脅威表を消す。徘徊する Mob は出現位置へ戻らないため、追跡をやめた時点で消す。
+            boolean disengaged = target == null && getTarget() != null;
+            if (disengaged && (wanders || atHome) || atHome && returningHome) {
+                clearAttackers();
+                if (target == null && !wanders) clearPath();
+            }
+            returningHome = target == null && !atHome && !wanders;
+        }
         setTarget(target);
         orient(before, target);
         if (pathTarget != target) {
@@ -268,9 +358,8 @@ public final class CombatMob extends EntityCreature {
             if (target != null) nextPath = tick;
         }
         if (target == null) {
-            if (core == null && behavior.wanderRadius() > 0 && behavior.wanderSpeed() > 0
-                    && behavior.speed() > 0) idleWander(tick, behavior);
-            else if (tick >= nextPath && getPosition().distanceSquared(home) > 1d) follow(home, .5d, tick);
+            if (wanders) idleWander(tick, behavior);
+            else if (tick >= nextPath && !atHome) follow(home, .5d, tick);
             return;
         }
         if (wandering) {

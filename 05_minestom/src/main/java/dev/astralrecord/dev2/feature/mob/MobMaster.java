@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
@@ -36,14 +38,21 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** 配信済みの配置・スポナー定義・Mobのレベルプロファイルを出現条件へ変換する。 */
 final class MobMaster {
+    private static final System.Logger LOG = System.getLogger(MobMaster.class.getName());
     private static final String SPAWNER_PATH = RuntimeFilebaseCategory.MOB_SPAWNER.directory() + "/";
     private static final int DAY_LENGTH = 24_000;
     private static final int NIGHT_START = 12_000;
+    private static final int REVISION_ATTEMPTS = 3;
     private static final Gson GSON = new Gson();
 
     record Placement(String id, Instance instance, Pos origin, String template, Spawner spawner) {
         Placement(String id, Instance instance, Pos origin, Spawner spawner) {
             this(id, instance, origin, id, spawner);
+        }
+
+        boolean canRetainMobs(Placement next) {
+            return id.equals(next.id) && instance == next.instance && origin.equals(next.origin)
+                    && template.equals(next.template) && spawner.canRetainMobs(next.spawner);
         }
     }
 
@@ -54,8 +63,8 @@ final class MobMaster {
     record Tool(Material material, String label, String region, double radius, int interval,
                 List<String> targets, int siteLimit, int nearbyLimit, int playerLimit) {}
 
-    record Snapshot(Map<String, Summary> mobs, Map<String, Tool> tools, List<Placement> locations) {
-        static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), List.of());
+    record Snapshot(Map<String, Summary> mobs, Map<String, Tool> tools, List<Placement> locations, boolean awaitingLoot) {
+        static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), List.of(), false);
     }
 
     record Spawner(double radius, Set<Block> ground, List<Candidate> candidates, List<Window> times,
@@ -64,6 +73,20 @@ final class MobMaster {
             if (times.stream().noneMatch(window -> window.contains(time))) return List.of();
             TimeOfDay now = Math.floorMod(time, DAY_LENGTH) < NIGHT_START ? TimeOfDay.DAY : TimeOfDay.NIGHT;
             return candidates.stream().filter(entry -> !overworld || entry.time == TimeOfDay.ANY || entry.time == now).toList();
+        }
+
+        boolean canRetainMobs(Spawner next) {
+            if (Double.compare(radius, next.radius) != 0 || !ground.equals(next.ground) || !times.equals(next.times)
+                    || interval != next.interval || Double.compare(chance, next.chance) != 0 || limit != next.limit
+                    || nearbyLimit != next.nearbyLimit || typeLimit != next.typeLimit || perPlayer != next.perPlayer
+                    || candidates.size() != next.candidates.size()) return false;
+            for (int i = 0; i < candidates.size(); i++) {
+                var before = candidates.get(i);
+                var after = next.candidates.get(i);
+                if (before.weight != after.weight || before.time != after.time
+                        || !before.field.canRetainMobs(after.field)) return false;
+            }
+            return true;
         }
     }
 
@@ -76,7 +99,22 @@ final class MobMaster {
         }
     }
 
-    record Candidate(Definition mob, int weight, TimeOfDay time) {}
+    record Candidate(FieldDefinition field, int weight, TimeOfDay time) {
+        Definition mob() { return field.mob(); }
+    }
+
+    record FieldDefinition(Definition mob, String category, long experience, JsonObject drops, FieldDrops loot,
+                           String tableId, boolean awaitingLoot) {
+        boolean canRetainMobs(FieldDefinition next) {
+            if (!mob.equals(next.mob) || !category.equals(next.category) || experience != next.experience) return false;
+            if (!awaitingLoot && !next.awaitingLoot) return loot.equals(next.loot);
+            // 取得待ちの間は表の内容を比較できない。参照先と、表以外の解決済み報酬を照合する。
+            return Objects.equals(tableId, next.tableId) && loot.items.equals(next.loot.items)
+                    && loot.goldMin == next.loot.goldMin && loot.goldMax == next.loot.goldMax;
+        }
+    }
+
+    record FieldDrops(List<ChallengeLoot.Entry> items, ChallengeLoot.Table table, long goldMin, long goldMax) {}
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                       Behavior behavior, Offense offense, Map<String, Double> stats, String historyName) {
@@ -101,6 +139,39 @@ final class MobMaster {
 
     static Snapshot load(JsonArray placements, Function<String, Instance> worlds, MasterData.Source source)
             throws IOException {
+        return consistentRead(source, () -> readPlacements(placements, worlds, source));
+    }
+
+    @FunctionalInterface
+    private interface Read<T> { T get() throws IOException; }
+
+    private static <T> T consistentRead(MasterData.Source source, Read<T> read) throws IOException {
+        for (int attempt = 1; attempt <= REVISION_ATTEMPTS; attempt++) {
+            String revision = revisionForAttempt(source, attempt);
+            if (revision == null) continue;
+            T result;
+            try {
+                result = read.get();
+            } catch (IOException | RuntimeException failure) {
+                if (revision.equals(revisionForAttempt(source, attempt))) throw failure;
+                continue;
+            }
+            if (revision.equals(revisionForAttempt(source, attempt))) return result;
+        }
+        throw new IOException("読み込み中に Mob マスターの版が変わりました（" + REVISION_ATTEMPTS + " 回）");
+    }
+
+    private static String revisionForAttempt(MasterData.Source source, int attempt) throws IOException {
+        try {
+            return MasterData.seedRevision(source);
+        } catch (IOException unavailable) {
+            if (attempt == REVISION_ATTEMPTS) throw unavailable;
+            return null;
+        }
+    }
+
+    private static Snapshot readPlacements(JsonArray placements, Function<String, Instance> worlds, MasterData.Source source)
+            throws IOException {
         var mobs = summaries(source);
         var filebase = spawnerFilebase(source);
         var tools = new LinkedHashMap<String, Tool>();
@@ -121,8 +192,41 @@ final class MobMaster {
             var position = new Pos(number(value, "x", 0), number(value, "y", 0), number(value, "z", 0));
             locations.add(new PlacementRow(text(value, "placementId", ""), text(value, "templateId", ""), instance, position));
         }
+        Map<String, Map<Integer, FieldProfile>> profiles = new HashMap<>();
+        Map<Target, FieldProfile> targets = new LinkedHashMap<>();
+        for (String template : locations.stream().map(PlacementRow::template).distinct().toList()) {
+            JsonObject definition = filebase.get(template);
+            if (definition == null) throw new IOException("スポナーの定義がありません　" + template);
+            try {
+                for (JsonElement entry : array(definition, "spawnMobs")) {
+                    Target target = target(entry.getAsJsonObject());
+                    var levels = profiles.get(target.id());
+                    if (levels == null) {
+                        levels = fieldLevels(target.id(), source);
+                        profiles.put(target.id(), levels);
+                    }
+                    targets.put(target, levels.getOrDefault(target.level(), levels.values().iterator().next()));
+                }
+            } catch (RuntimeException invalid) {
+                throw new IOException("スポナーの定義が不正です　" + template, invalid);
+            }
+        }
+        ChallengeLoot loot = null;
+        boolean awaitingLoot = false;
+        if (targets.values().stream().anyMatch(profile -> profile.tableId() != null)) {
+            try {
+                loot = ChallengeLoot.loadFieldTables(source);
+            } catch (IOException unavailable) {
+                awaitingLoot = true;
+                LOG.log(System.Logger.Level.WARNING, "戦利品表を参照するスポナー候補の出現を保留します", unavailable);
+            }
+        }
+        Map<Target, FieldDefinition> fields = new HashMap<>();
+        for (var entry : targets.entrySet()) {
+            var profile = entry.getValue();
+            fields.put(entry.getKey(), profile.resolve(loot));
+        }
         Map<String, Spawner> spawners = new HashMap<>();
-        Map<String, Map<Integer, Definition>> profiles = new HashMap<>();
         List<Placement> result = new ArrayList<>();
         Set<String> seen = new java.util.HashSet<>();
         for (PlacementRow location : locations) {
@@ -130,9 +234,8 @@ final class MobMaster {
             Spawner spawner = spawners.get(location.template());
             if (spawner == null) {
                 JsonObject definition = filebase.get(location.template());
-                if (definition == null) throw new IOException("スポナーの定義がありません　" + location.template());
                 try {
-                    spawner = spawner(definition, source, profiles);
+                    spawner = spawner(definition, fields);
                 } catch (RuntimeException invalid) {
                     throw new IOException("スポナーの定義が不正です　" + location.template(), invalid);
                 }
@@ -140,7 +243,7 @@ final class MobMaster {
             }
             result.add(new Placement(location.id(), location.instance(), location.origin(), location.template(), spawner));
         }
-        return new Snapshot(mobs, Collections.unmodifiableMap(tools), List.copyOf(result));
+        return new Snapshot(mobs, Collections.unmodifiableMap(tools), List.copyOf(result), awaitingLoot);
     }
 
     private record PlacementRow(String id, String template, Instance instance, Pos origin) {}
@@ -216,8 +319,13 @@ final class MobMaster {
                 (int) number(limits, "spawnPerPlayer", 1));
     }
 
-    private static Spawner spawner(JsonObject row, MasterData.Source source, Map<String, Map<Integer, Definition>> mobs)
-            throws IOException {
+    private record Target(String id, int level) {}
+
+    private static Target target(JsonObject row) {
+        return new Target(mobReference(row), (int) number(row, "level", 0));
+    }
+
+    private static Spawner spawner(JsonObject row, Map<Target, FieldDefinition> fields) {
         Set<Block> ground = array(row, "spawnGroundMaterials").asList().stream()
                 .map(value -> Block.fromKey(registryKey(value.getAsString()))).map(Objects::requireNonNull)
                 .collect(Collectors.toUnmodifiableSet());
@@ -228,16 +336,8 @@ final class MobMaster {
         var candidates = new ArrayList<Candidate>();
         for (JsonElement entry : array(row, "spawnMobs")) {
             JsonObject value = entry.getAsJsonObject();
-            String id = mobReference(value);
-            Map<Integer, Definition> levels = mobs.get(id);
-            if (levels == null) {
-                levels = levels(id, source.get("Mob/" + id).getAsJsonObject());
-                mobs.put(id, levels);
-            }
-            int level = (int) number(value, "level", 0);
-            Definition mob = levels.get(level);
-            if (mob == null) mob = levels.values().iterator().next();
-            candidates.add(new Candidate(mob, Math.max(1, (int) number(value, "weight", 1)),
+            FieldDefinition field = fields.get(target(value));
+            candidates.add(new Candidate(field, Math.max(1, (int) number(value, "weight", 1)),
                     TimeOfDay.valueOf(text(value, "timeOfDay", "ANY").toUpperCase(Locale.ROOT))));
         }
         JsonObject limits = object(row, "spawnLimit");
@@ -254,7 +354,7 @@ final class MobMaster {
 
     static ChallengeDefinition challenge(JsonObject root, int level) throws IOException {
         String id = text(root, "id", "");
-        var definitions = levels(id, root);
+        var definitions = levels(id, root, (definition, source) -> definition);
         var definition = definitions.getOrDefault(level, definitions.values().iterator().next());
         JsonObject source = root;
         for (JsonElement row : array(root, "levels")) {
@@ -281,11 +381,70 @@ final class MobMaster {
         return id;
     }
 
-    static Definition lowestLevel(String id, MasterData.Source source) throws IOException {
-        return levels(id, source.get("Mob/" + id).getAsJsonObject()).values().iterator().next();
+    static FieldDefinition lowestLevel(String id, MasterData.Source source) throws IOException {
+        return consistentRead(source, () -> {
+            var profile = fieldLevels(id, source).values().iterator().next();
+            return profile.resolve(profile.tableId() == null ? null : ChallengeLoot.loadFieldTables(source));
+        });
     }
 
-    private static Map<Integer, Definition> levels(String id, JsonObject root) throws IOException {
+    private static Map<Integer, FieldProfile> fieldLevels(String id, MasterData.Source source) throws IOException {
+        return levels(id, source.get("Mob/" + id).getAsJsonObject(), FieldProfile::parse);
+    }
+
+    private record FieldProfile(Definition mob, String category, JsonObject drops, String tableId) {
+        static FieldProfile parse(Definition mob, JsonObject source) {
+            JsonObject drops = object(source, "drops").deepCopy();
+            String table = null;
+            try {
+                table = ChallengeLoot.tableId(drops);
+            } catch (IllegalArgumentException invalid) {
+                LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} の戦利品表の参照が不正です　{2}",
+                        mob.id(), mob.level(), drops.get("lootTable"));
+            }
+            return new FieldProfile(mob, text(source, "category", "ENEMY"), drops, table);
+        }
+
+        FieldDefinition resolve(ChallengeLoot loot) {
+            String owner = mob.id() + " Lv." + mob.level();
+            boolean awaitingLoot = tableId != null && loot == null;
+            var table = tableId == null || awaitingLoot ? null : loot.fieldTable(tableId);
+            if (tableId != null && !awaitingLoot && table == null) {
+                LOG.log(System.Logger.Level.WARNING, "Mob {0} のルートテーブルが未定義です　{1}", owner, tableId);
+            }
+            long experience = 0, min = 0, max = 0;
+            if (drops.has("exp")) {
+                try {
+                    experience = rewardAmount(drops.get("exp"));
+                } catch (IllegalArgumentException | ArithmeticException invalid) {
+                    LOG.log(System.Logger.Level.WARNING, "Mob {0} の経験値が不正です　{1}", owner, drops.get("exp"));
+                }
+            }
+            if (drops.has("money")) {
+                try {
+                    JsonObject money = object(drops, "money");
+                    long first = rewardAmount(money.get("min"));
+                    long last = rewardAmount(money.get("max"));
+                    min = Math.min(first, last);
+                    max = Math.max(first, last);
+                } catch (IllegalArgumentException | ArithmeticException invalid) {
+                    LOG.log(System.Logger.Level.WARNING, "Mob {0} のゴールド範囲が不正です　{1}", owner, drops.get("money"));
+                }
+            }
+            return new FieldDefinition(mob, category, experience, drops,
+                    new FieldDrops(ChallengeLoot.fieldItems(drops, owner), table, min, max), tableId, awaitingLoot);
+        }
+    }
+
+    private static long rewardAmount(JsonElement value) {
+        if (!(value instanceof JsonPrimitive number) || number.isBoolean()) throw new IllegalArgumentException();
+        long amount = number.getAsBigDecimal().longValueExact();
+        if (amount < 0) throw new IllegalArgumentException();
+        return amount;
+    }
+
+    private static <T> Map<Integer, T> levels(String id, JsonObject root, BiFunction<Definition, JsonObject, T> create)
+            throws IOException {
         String category = text(root, "category", "");
         if (!id.equals(text(root, "id", "")) ||
                 !("ENEMY".equalsIgnoreCase(category) || "BOSS".equalsIgnoreCase(category))) {
@@ -294,15 +453,18 @@ final class MobMaster {
         String type = text(root, "entityType", "");
         EntityType entityType = "PLAYER".equalsIgnoreCase(type) ? EntityType.ZOMBIE : EntityType.fromKey(registryKey(type));
         if (entityType == null) throw new IOException("Mobの種類を読み込めません　" + id + " " + type);
-        var levels = new TreeMap<Integer, Definition>();
+        var levels = new TreeMap<Integer, T>();
         for (JsonElement entry : array(root, "levels")) {
             var profile = entry.getAsJsonObject();
             int level = (int) number(profile, "level", 0);
-            if (level > 0 && !levels.containsKey(level)) levels.put(level, definition(id, level, entityType, merge(root, profile)));
+            if (level > 0 && !levels.containsKey(level)) {
+                JsonObject merged = merge(root, profile);
+                levels.put(level, create.apply(definition(id, level, entityType, merged), merged));
+            }
         }
         if (levels.isEmpty()) {
             int level = Math.max(1, (int) number(root, "level", 1));
-            levels.put(level, definition(id, level, entityType, root));
+            levels.put(level, create.apply(definition(id, level, entityType, root), root));
         }
         return new LinkedHashMap<>(levels);
     }

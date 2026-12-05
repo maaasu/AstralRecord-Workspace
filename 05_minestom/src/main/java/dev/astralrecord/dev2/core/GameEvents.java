@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.item.ItemAdminMenu;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.player.DoubleJump;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
@@ -29,6 +30,7 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.entity.EntityAttackEvent;
+import net.minestom.server.event.entity.EntityTeleportEvent;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
@@ -242,6 +244,19 @@ final class GameEvents {
         events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
             if (event.getEntity() instanceof Player player) display.leaveInstance(player);
         });
+    }
+
+    static void fieldCombat(FieldAfk afk) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerSpawnEvent.class, event -> afk.spawn(event.getPlayer(), event.isFirstSpawn()));
+        events.addListener(PlayerDisconnectEvent.class, event -> afk.disconnect(event.getPlayer()));
+        events.addListener(PlayerMoveEvent.class, event -> {
+            if (!event.isCancelled()) afk.move(event.getPlayer(), event.getNewPosition(), false);
+        });
+        events.addListener(EntityTeleportEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) afk.move(player, event.getNewPosition(), true);
+        });
+        CombatMob.registerThreatCleanup(events);
     }
 
     static void doubleJump(PlayerSessions sessions, SkillActions skills) {

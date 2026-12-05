@@ -16,8 +16,10 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
@@ -41,6 +43,8 @@ import net.minestom.server.world.DimensionType;
 /** 起動時のスポナー配置に従って出現したMobの同時上限と寿命を管理する。 */
 public final class CombatMobs implements AutoCloseable {
     private static final int STEP = 5;
+    private static final long LOOT_RETRY_NANOS = TimeUnit.SECONDS.toNanos(30);
+    private static final System.Logger LOG = System.getLogger(CombatMobs.class.getName());
     private static final int SPAWN_ATTEMPTS_PER_STEP = 2;
     private static final int SEARCH_COLUMNS = 6;
     private static final int OUT_OF_RANGE_MARGIN = 16;
@@ -50,6 +54,7 @@ public final class CombatMobs implements AutoCloseable {
     private final Function<Player, CombatDefense> playerDefense;
     private final Function<String, Instance> worldLookup;
     private final MasterData.Source source;
+    private final LongSupplier nanoTime;
     private final ExecutorService loader = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon(true).name("astral-mob-reload").factory());
     private final List<Spawned> manual = new ArrayList<>();
@@ -59,10 +64,12 @@ public final class CombatMobs implements AutoCloseable {
     private Task task;
     private volatile boolean closed;
     private long tick;
-    private long placementRevision = -1;
+    private long placementRevision = Long.MIN_VALUE;
+    private JsonObject pendingLootPlacements;
+    private long nextLootRetry;
     private int firstSite;
 
-    private record PlacementUpdate(long revision, MobMaster.Snapshot masters) {}
+    private record PlacementUpdate(long revision, MobMaster.Snapshot masters, JsonObject pendingLootPlacements) {}
 
     public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source) throws IOException {
         this(worlds, placements, source, player -> true, player -> CombatDefense.NONE);
@@ -70,15 +77,19 @@ public final class CombatMobs implements AutoCloseable {
 
     public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source, Predicate<Player> eligible,
                       Function<Player, CombatDefense> playerDefense) throws IOException {
-        this.worldLookup = worlds::findInstance;
+        this(worlds::findInstance, placements, source, eligible, playerDefense, System::nanoTime);
+    }
+
+    CombatMobs(Function<String, Instance> worldLookup, JsonObject placements, MasterData.Source source,
+               Predicate<Player> eligible, Function<Player, CombatDefense> playerDefense, LongSupplier nanoTime) throws IOException {
+        this.worldLookup = worldLookup;
+        this.nanoTime = nanoTime;
         this.source = source;
         this.eligible = eligible;
         this.playerDefense = playerDefense;
         var initial = preparePlacementUpdate(placements);
-        var masters = initial.masters();
-        placementRevision = initial.revision();
-        published = masters;
-        sites = masters.locations().stream().map(Site::new).toList();
+        sites = List.of();
+        publish(initial, null);
     }
 
     CombatMobs(List<MobMaster.Placement> placements, Predicate<Player> eligible,
@@ -88,6 +99,7 @@ public final class CombatMobs implements AutoCloseable {
         this.playerDefense = playerDefense;
         worldLookup = null;
         source = null;
+        nanoTime = System::nanoTime;
         published = MobMaster.Snapshot.EMPTY;
     }
 
@@ -134,6 +146,10 @@ public final class CombatMobs implements AutoCloseable {
 
     /** 読み込めたスナップショットだけを適用し、同じ定義の配置と出現済み個体を引き継ぐ。 */
     public synchronized CompletableFuture<Integer> refreshPlacements(PlacementSource placements) {
+        return refreshPlacements(placements, null);
+    }
+
+    private CompletableFuture<Integer> refreshPlacements(PlacementSource placements, JsonObject retryOf) {
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Mobサービスが終了しています"));
         var result = reloads.handleAsync((ignored, previousFailure) -> {
             try {
@@ -146,7 +162,7 @@ public final class CombatMobs implements AutoCloseable {
             var applied = new CompletableFuture<Integer>();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 try {
-                    applied.complete(publish(next));
+                    applied.complete(publish(next, retryOf));
                 } catch (RuntimeException failed) {
                     applied.completeExceptionally(failed);
                 }
@@ -163,7 +179,7 @@ public final class CombatMobs implements AutoCloseable {
     /** 配置を通信ワーカーで構築し、共通の公開処理だけを呼び出し元の tick に返す。 */
     public Runnable preparePlacementReload(JsonObject snapshot) throws IOException {
         PlacementUpdate update = preparePlacementUpdate(snapshot);
-        return () -> publish(update);
+        return () -> publish(update, null);
     }
 
     /** 全配置の再読込で、他の配置と同じ版を適用できるか確認する。 */
@@ -172,21 +188,25 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     private PlacementUpdate preparePlacementUpdate(JsonObject snapshot) throws IOException {
-        return new PlacementUpdate(snapshot.get("revision").getAsLong(),
-                MobMaster.load(snapshot.getAsJsonArray("placements"), worldLookup, source));
+        var masters = MobMaster.load(snapshot.getAsJsonArray("placements"), worldLookup, source);
+        return new PlacementUpdate(snapshot.get("revision").getAsLong(), masters,
+                masters.awaitingLoot() ? snapshot.deepCopy() : null);
     }
 
-    private synchronized int publish(PlacementUpdate update) {
+    private synchronized int publish(PlacementUpdate update, JsonObject retryOf) {
         if (closed) throw new IllegalStateException("Mobサービスが終了しています");
-        if (update.revision() < placementRevision) return published.mobs().size();
+        if (update.revision() < placementRevision || retryOf != null && retryOf != pendingLootPlacements) {
+            return published.mobs().size();
+        }
         var next = update.masters();
         Map<String, Site> previous = new HashMap<>();
         for (Site site : sites) previous.put(site.placement.id(), site);
         var updated = new ArrayList<Site>();
         for (var placement : next.locations()) {
             var old = previous.get(placement.id());
-            if (old != null && old.placement.equals(placement)) {
+            if (old != null && old.placement.canRetainMobs(placement)) {
                 previous.remove(placement.id());
+                old.placement = placement;
                 updated.add(old);
             } else {
                 updated.add(new Site(placement));
@@ -197,6 +217,8 @@ public final class CombatMobs implements AutoCloseable {
         sites = List.copyOf(updated);
         published = next;
         placementRevision = update.revision();
+        pendingLootPlacements = update.pendingLootPlacements();
+        if (pendingLootPlacements != null) nextLootRetry = nanoTime.getAsLong() + LOOT_RETRY_NANOS;
         return next.mobs().size();
     }
 
@@ -231,7 +253,7 @@ public final class CombatMobs implements AutoCloseable {
 
     MobMaster.Tool tool(String id) { return published.tools().get(id); }
 
-    CompletableFuture<MobMaster.Definition> resolveSpawn(String input) {
+    CompletableFuture<MobMaster.FieldDefinition> resolveSpawn(String input) {
         String id = resolve(input, true);
         if (id == null) return CompletableFuture.completedFuture(null);
         return CompletableFuture.supplyAsync(() -> {
@@ -243,7 +265,7 @@ public final class CombatMobs implements AutoCloseable {
         }, loader);
     }
 
-    synchronized CompletableFuture<CombatMob> spawn(MobMaster.Definition definition, Instance world, Pos position) {
+    synchronized CompletableFuture<CombatMob> spawn(MobMaster.FieldDefinition definition, Instance world, Pos position) {
         if (closed) return CompletableFuture.failedFuture(new IllegalStateException("Mobサービスが終了しています"));
         var result = register(definition, world, position);
         manual.add(result);
@@ -283,6 +305,13 @@ public final class CombatMobs implements AutoCloseable {
     synchronized void update() {
         if (closed) return;
         manual.removeIf(spawn -> spawn.mob().isRemoved() || spawn.registration().isCompletedExceptionally());
+        if (pendingLootPlacements != null && nanoTime.getAsLong() - nextLootRetry >= 0 && reloads.isDone()) {
+            var pending = pendingLootPlacements;
+            nextLootRetry = nanoTime.getAsLong() + LOOT_RETRY_NANOS;
+            refreshPlacements(() -> pending, pending).whenComplete((ignored, failure) -> {
+                if (failure != null && !closed) LOG.log(System.Logger.Level.WARNING, "戦利品待ちの配置を再読込できません", failure);
+            });
+        }
         if (sites.isEmpty()) return;
         tick += STEP;
         Map<Instance, List<Player>> playersByInstance = new HashMap<>();
@@ -310,18 +339,19 @@ public final class CombatMobs implements AutoCloseable {
         if (random.nextDouble(100) >= spawner.chance()) return false;
         if (nearby(site) >= spawner.nearbyLimit()) return false;
         var candidates = site.candidates.stream()
+                .filter(entry -> !entry.field().awaitingLoot())
                 .filter(entry -> spawner.typeLimit() == 0 || population(entry.mob().id()) < spawner.typeLimit())
                 .toList();
         if (candidates.isEmpty()) return false;
-        MobMaster.Definition definition = choose(candidates, random);
-        Pos position = spawnPosition(site.placement, definition, random);
+        var definition = choose(candidates, random);
+        Pos position = spawnPosition(site.placement, definition.mob(), random);
         if (position == null) return true;
 
         site.mobs.add(register(definition, site.placement.instance(), position));
         return true;
     }
 
-    private Spawned register(MobMaster.Definition definition, Instance instance, Pos position) {
+    private Spawned register(MobMaster.FieldDefinition definition, Instance instance, Pos position) {
         var mob = new CombatMob(definition, position, eligible, playerDefense);
         var registration = mob.setInstance(instance, position);
         registration.whenComplete((unused, failure) -> {
@@ -343,12 +373,12 @@ public final class CombatMobs implements AutoCloseable {
                 .filter(spawn -> spawn.mob().mobId().equals(id)).count();
     }
 
-    private static MobMaster.Definition choose(List<MobMaster.Candidate> candidates, ThreadLocalRandom random) {
+    private static MobMaster.FieldDefinition choose(List<MobMaster.Candidate> candidates, ThreadLocalRandom random) {
         long total = candidates.stream().mapToLong(MobMaster.Candidate::weight).sum();
         long roll = random.nextLong(total);
         for (MobMaster.Candidate candidate : candidates) {
             roll -= candidate.weight();
-            if (roll < 0) return candidate.mob();
+            if (roll < 0) return candidate.field();
         }
         throw new IllegalStateException("スポナーに抽選可能なMobがありません");
     }
@@ -407,7 +437,7 @@ public final class CombatMobs implements AutoCloseable {
     }
 
     private static final class Site {
-        private final MobMaster.Placement placement;
+        private MobMaster.Placement placement;
         private final List<Spawned> mobs = new ArrayList<>();
         private List<MobMaster.Candidate> candidates = List.of();
         private long nextAttempt;

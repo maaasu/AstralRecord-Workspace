@@ -13,7 +13,6 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.random.RandomGenerator;
 
 import static dev.astralrecord.dev2.feature.challenge.ChallengeMasterValues.*;
@@ -73,7 +71,7 @@ public final class ChallengeCatalog {
 
     static ChallengeCatalog load(MasterData.Source source, String expectedRevision) throws IOException {
         try {
-            String revision = seedRevision(source);
+            String revision = MasterData.seedRevision(source);
             if (expectedRevision != null && !expectedRevision.equals(revision)) {
                 throw new IOException("挑戦マスターと共有マスターの版が一致しません");
             }
@@ -105,7 +103,7 @@ public final class ChallengeCatalog {
                 }
             }
 
-            ChallengeLoot loot = loadLoot(source);
+            ChallengeLoot loot = ChallengeLoot.load(source);
             for (JsonObject mob : mobs.values()) {
                 loot.validate(object(mob, "drops"));
                 for (JsonElement level : array(mob, "levels")) {
@@ -114,7 +112,7 @@ public final class ChallengeCatalog {
             }
             for (Definition dungeon : dungeons.values()) loot.validate(object(dungeon.raw, "clearRewards"));
 
-            if (!revision.equals(seedRevision(source))) {
+            if (!revision.equals(MasterData.seedRevision(source))) {
                 throw new IOException("読み込み中に挑戦マスターの版が変わりました");
             }
             var definitions = new EnumMap<ChallengeType, Map<String, Definition>>(ChallengeType.class);
@@ -162,14 +160,6 @@ public final class ChallengeCatalog {
             case DUNGEON -> roll(object(definition.raw, "clearRewards"), luck, dropRatePercent, random);
             case DEFENSE -> List.of();
         };
-    }
-
-    private static String seedRevision(MasterData.Source source) throws IOException {
-        JsonObject health = source.get("master-data/health").getAsJsonObject();
-        if (!"SUCCEEDED".equals(text(health, "lastSeedRunStatus")) || value(health, "lastSucceededAt") == null) {
-            throw new IOException("挑戦マスターの成功済みマスター版を確認できません");
-        }
-        return UUID.fromString(text(health, "lastSeedRunId")).toString();
     }
 
     private static Map<String, Definition> loadDungeons(MasterData.Source source) throws IOException {
@@ -225,37 +215,6 @@ public final class ChallengeCatalog {
             throw new IllegalArgumentException("defenseEligible は真偽値が必要です");
         }
         return eligible.getAsBoolean();
-    }
-
-    private static ChallengeLoot loadLoot(MasterData.Source source) throws IOException {
-        Map<String, ChallengeLoot.Pool> pools = new LinkedHashMap<>();
-        for (JsonElement row : source.get("Loot/pool").getAsJsonArray()) {
-            JsonObject raw = row.getAsJsonObject();
-            requireV1(raw);
-            String id = ref(raw.get("id"), "loot_pool");
-            if (!"LOOT_POOL".equals(text(raw, "type")) || pools.containsKey(id)) {
-                throw new IllegalArgumentException("ルートプールのIDまたは種別が不正です: " + id);
-            }
-            pools.put(id, new ChallengeLoot.Pool(ChallengeLoot.range(raw, "pick"), ChallengeLoot.entries(raw, "contents")));
-        }
-        Map<String, ChallengeLoot.Table> tables = new LinkedHashMap<>();
-        for (JsonElement row : source.get("Loot/table").getAsJsonArray()) {
-            JsonObject raw = row.getAsJsonObject();
-            requireV1(raw);
-            String id = ref(raw.get("id"), "loot_table");
-            if (!"LOOT_TABLE".equals(text(raw, "type")) || tables.containsKey(id)) {
-                throw new IllegalArgumentException("ルートテーブルのIDまたは種別が不正です: " + id);
-            }
-            var entries = new ArrayList<ChallengeLoot.Pool>();
-            for (JsonElement entry : array(raw, "pools")) {
-                String poolId = ref(entry, "loot_pool");
-                ChallengeLoot.Pool pool = pools.get(poolId);
-                if (pool == null) throw new IllegalArgumentException("未定義のルートプール: " + poolId);
-                entries.add(pool);
-            }
-            tables.put(id, new ChallengeLoot.Table(ChallengeLoot.range(raw, "rolls"), List.copyOf(entries)));
-        }
-        return new ChallengeLoot(tables);
     }
 
     private static Definition boss(JsonObject raw) {
