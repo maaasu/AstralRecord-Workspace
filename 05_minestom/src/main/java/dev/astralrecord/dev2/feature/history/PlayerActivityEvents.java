@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.instance.Instance;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -198,7 +199,8 @@ public final class PlayerActivityEvents {
 
     /** クライアントの移動イベントから、同じインスタンス内の攻略中の移動を記録する。 */
     public void moved(Run run, Player player, Instance instance, Pos from, Pos to) {
-        if (run.state() != State.RUNNING || instance != run.instance() || !run.members().contains(player)) return;
+        if (run.state() != State.RUNNING || instance != run.instance() || !run.members().contains(player)
+                || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) return; // 復活待ち・観戦中の飛行は数えない
         moved(run.id(), player.getUuid(), instance, from, to);
     }
 

@@ -2,13 +2,16 @@ package dev.astralrecord.dev2.feature.history;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
+import dev.astralrecord.dev2.feature.challenge.DungeonRunFixture;
 import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.ActivityBatch;
 import dev.astralrecord.dev2.feature.history.PlayerActivityHistoryService.DungeonParticipant;
 import java.util.List;
 import java.util.UUID;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -94,6 +97,30 @@ public class PlayerActivityEventsTest {
         } finally {
             instances.unregisterInstance(firstArena);
             instances.unregisterInstance(secondArena);
+        }
+    }
+
+    @Test public void ignoresSpectatorAndDeadPlayerMovementDuringDungeonCombat() throws Exception {
+        try (var fixture = new DungeonRunFixture()) {
+            var participant = player("participant");
+            var member = fixture.join("participant", participant.userUuid());
+            var run = fixture.start(3, 17, member);
+            fixture.startCombat(run);
+            var events = new PlayerActivityEvents(player -> null);
+            events.admitted(run.id(), List.of(participant));
+            events.started(run.id(), run.instance());
+
+            var origin = member.getPosition();
+            events.moved(run, member, run.instance(), origin, origin.add(2, 0, 0));
+            member.setGameMode(GameMode.SPECTATOR);
+            events.moved(run, member, run.instance(), origin, origin.add(4, 0, 0));
+            member.setGameMode(GameMode.SURVIVAL);
+            member.setHealth(0);
+            assertTrue(member.isDead());
+            events.moved(run, member, run.instance(), origin, origin.add(8, 0, 0));
+
+            assertEquals(List.of(new DungeonParticipant(participant, 2d, 2)),
+                    events.cleared(run.id(), "ruins", "遺跡").participants());
         }
     }
 

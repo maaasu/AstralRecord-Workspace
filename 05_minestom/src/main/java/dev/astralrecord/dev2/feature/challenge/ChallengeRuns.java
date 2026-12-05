@@ -19,6 +19,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 public final class ChallengeRuns implements AutoCloseable {
     public enum State {
@@ -185,6 +186,7 @@ public final class ChallengeRuns implements AutoCloseable {
     private final Hooks hooks;
     private final Map<UUID, Run> runs = new LinkedHashMap<>(), participants = new HashMap<>();
     private final Map<Instance, Run> byInstance = new HashMap<>();
+    private Consumer<Run> dungeonMapChanged = run -> {};
     private boolean closed;
     private CompletableFuture<Void> stopped = new CompletableFuture<>();
 
@@ -428,6 +430,7 @@ public final class ChallengeRuns implements AutoCloseable {
         if (run.dungeon()) {
             if (!run.progress.activate(room)) return;
             run.arena.rooms().entrance(run.instance(), room, false);
+            dungeonMapChanged.accept(run);
         }
         run.launching.add(room);
         List<DungeonRooms.Foe> foes =
@@ -526,9 +529,11 @@ public final class ChallengeRuns implements AutoCloseable {
         run.emergencyInvitations.values().removeIf(target -> target == room);
         if (room == rooms.layout.bossRoomId()) {
             finish(run, Outcome.VICTORY);
+            dungeonMapChanged.accept(run);
             return;
         }
         for (var edge : opened) rooms.gate(run.instance(), edge.id(), true);
+        dungeonMapChanged.accept(run);
         hooks.progressed(run, run.stage());
         if (!opened.isEmpty()) run.tell("扉が開きました。次の部屋へ進んでください。");
     }
@@ -694,7 +699,8 @@ public final class ChallengeRuns implements AutoCloseable {
     }
 
     public record MapRoom(
-            int id, Pos center, DungeonMapRoomState state, DungeonLayout.RoomRole role, int page, int slot) {
+            int id, Pos center, DungeonMapRoomState state, DungeonLayout.RoomRole role,
+            DungeonRoomType type, int page, int slot) {
         public boolean emergencyTarget() {
             return role != DungeonLayout.RoomRole.START
                     && (state == DungeonMapRoomState.AVAILABLE || state == DungeonMapRoomState.ACTIVE);
@@ -718,6 +724,11 @@ public final class ChallengeRuns implements AutoCloseable {
     public record DungeonMap(List<MapRoom> rooms, int currentRoom, long cooldown,
                              List<MapCorridor> corridors) {}
 
+    /** ダンジョン地図の表示側へ、部屋の状態と扉を更新した後に通知する。 */
+    public synchronized void onDungeonMapChanged(Consumer<Run> listener) {
+        dungeonMapChanged = listener;
+    }
+
     public synchronized DungeonMap dungeonMap(Player viewer, Run run) {
         if (!canMap(viewer, run)) return null;
         var layout = run.arena.rooms();
@@ -725,7 +736,8 @@ public final class ChallengeRuns implements AutoCloseable {
         List<MapRoom> rooms = new ArrayList<>();
         for (var place : layout.placements) {
             int id = place.roomId();
-            rooms.add(new MapRoom(id, layout.center(id), run.progress.state(id), layout.layout.rooms().get(id).role(),
+            var room = layout.layout.rooms().get(id);
+            rooms.add(new MapRoom(id, layout.center(id), run.progress.state(id), room.role(), room.type(),
                     place.page(), place.slot()));
         }
         long seconds =

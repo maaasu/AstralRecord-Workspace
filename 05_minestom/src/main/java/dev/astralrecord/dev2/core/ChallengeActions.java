@@ -231,12 +231,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (event.isCancelled()) return;
             var player = event.getPlayer();
             Pos requested = event.getNewPosition();
-            Pos resolved = runs.moved(player, requested);
-            event.setNewPosition(resolved);
-            // 戦闘中の部屋への着地点補正はテレポート扱いとし、移動距離に含めない。
-            if (resolved.samePoint(requested))
-                runs.find(player).ifPresent(run -> sessions.activity.moved(run, player, player.getInstance(),
-                        player.getPosition(), resolved));
+            // 歩いた区間は記録し、戦闘中の部屋への着地点補正（requested→resolved）だけをテレポート扱いで除く。
+            runs.find(player).ifPresent(run -> sessions.activity.moved(run, player, player.getInstance(),
+                    player.getPosition(), requested));
+            event.setNewPosition(runs.moved(player, requested));
             defense.moved(player, event.getNewPosition());
         });
         events.addListener(PlayerUseItemEvent.class, event -> {
