@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.combat.NormalAttackChain;
 import dev.astralrecord.dev2.feature.combat.WeaponAttacks;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.status.CharacterCombat.Weapon;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
@@ -15,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -42,6 +44,15 @@ final class AttackActions {
         void hit(Player player, LivingEntity target, float applied, boolean critical, boolean defeated);
     }
 
+    @FunctionalInterface
+    interface PrepareSkill {
+        AttackSkill prepare(Player player, NormalAttack weapon, int slot, Pos eye, BooleanSupplier active);
+    }
+
+    record AttackSkill(double multiplier, BiConsumer<LivingEntity, Boolean> hit) {
+        static final AttackSkill NONE = new AttackSkill(1d, (target, applied) -> {});
+    }
+
     private final PlayerSessions sessions;
     private final Predicate<Entity> npc;
     private final BiConsumer<Player, Entity> npcInteraction;
@@ -49,11 +60,23 @@ final class AttackActions {
     private final WeaponAttacks attacks;
     private final HitListener hits;
     private final TrainingDummies dummies;
+    private Predicate<Player> extraHand = player -> false;
+    private Predicate<Player> leftClick = player -> false;
+    private Consumer<Player> onAttack = player -> {};
+    private PrepareSkill prepareSkill = (player, weapon, slot, eye, active) -> AttackSkill.NONE;
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages) {
         this(sessions, npc, npcInteraction, messages, (player, target, applied, critical, defeated) -> {});
     }
+
+    void skills(Predicate<Player> extraHand, Predicate<Player> leftClick, Consumer<Player> onAttack) {
+        this.extraHand = extraHand;
+        this.leftClick = leftClick;
+        this.onAttack = onAttack;
+    }
+
+    void prepareSkill(PrepareSkill prepareSkill) { this.prepareSkill = prepareSkill; }
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages, HitListener hits) {
@@ -99,7 +122,7 @@ final class AttackActions {
                     }
                     case STAB -> {
                         Selection selection = selected(player, session);
-                        if (selection != null && selection.weapon().attack() == NormalAttack.SPEAR) {
+                        if (selection != null && selection.weapon() != null && selection.weapon().attack() == NormalAttack.SPEAR) {
                             event.setCancelled(true);
                             session.attackInput.attack(selection, player.getAliveTicks(), false);
                         }
@@ -153,7 +176,8 @@ final class AttackActions {
             if (selectedAtClick.sameHand(current)) {
                 Entity targetedNpc = input.findNpc() ? NpcAttackTargeting.find(player, selectedAtClick.eye(), npc) : null;
                 if (targetedNpc != null) npcInteraction.accept(player, targetedNpc);
-                else cast(player, session, current, selectedAtClick.eye(), tick, now);
+                else if (!leftClick.test(player) && current.weapon() != null)
+                    cast(player, session, current, selectedAtClick.eye(), tick, now);
             }
         }
         showDegradation(player, session, state.chain.degradation(now));
@@ -169,13 +193,37 @@ final class AttackActions {
         if (session != null) session.attackInput.clearInputs();
     }
 
-    private void cast(Player player, Session session, Selection selection, Pos eye, long tick, long now) {
+    long remaining(Player player) {
+        var session = sessions.get(player);
+        return session == null ? 0 : session.attackInput.chain.remaining(player.getAliveTicks());
+    }
+
+    boolean castBound(Player player, int slot) {
+        var session = sessions.get(player);
+        if (session == null) return false;
+        var selection = selected(player, session, slot, false);
+        if (selection == null) return false;
+        if (!selection.account().equals(session.attackInput.account)) {
+            session.attackInput.reset(player);
+            session.attackInput.account = selection.account();
+        }
+        return cast(player, session, selection, selection.eye(), player.getAliveTicks(), System.nanoTime());
+    }
+
+    static boolean combatTarget(LivingEntity target, Predicate<Entity> npc) {
+        return target.isActive() && !target.isRemoved() && !target.isDead() && !target.isInvulnerable()
+                && !(target instanceof Player) && !npc.test(target);
+    }
+
+    private boolean cast(Player player, Session session, Selection selection, Pos eye, long tick, long now) {
+        if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return false;
         State state = session.attackInput;
         Weapon weapon = selection.weapon();
         var random = ThreadLocalRandom.current();
         var strike = state.chain.begin(tick, now, weapon.attack().cooldownTicks(), weapon.attackSpeed(random::nextDouble),
                 weapon.cooldownReduction(random::nextDouble), weapon.degradationDelay(), !"adventurer".equalsIgnoreCase(selection.classId()));
-        if (strike == null) return;
+        if (strike == null) return false;
+        onAttack.accept(player);
         long generation = state.generation;
         BooleanSupplier current = () -> {
             CharacterState character = session.character;
@@ -188,6 +236,7 @@ final class AttackActions {
                 && (!target.isInvulnerable() || (dummies != null && dummies.isDummy(target)))
                 && !(target instanceof Player) && !npc.test(target)
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player));
+        var skill = prepareSkill.prepare(player, weapon.attack(), selection.slot(), eye, current);
         player.swingMainHand();
         attacks.cast(player, weapon.attack(), eye, current, targetAllowed, (target, ratio) -> {
             // 命中時の体力は対象のtickで変更し、死亡・退出・ワールド移動を再確認する。
@@ -195,13 +244,17 @@ final class AttackActions {
                 if (!current.getAsBoolean() || !targetAllowed.test(target)) return;
                 CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
                 CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
-                CombatDefense defense = dummyDefense;
-                if (defense == null) defense = mob == null ? CombatDefense.NONE : mob.defense();
-                var roll = weapon.rollDamage(ratio, strike.damageMultiplier(), defense, ThreadLocalRandom.current()::nextDouble);
-                if (roll.damage() <= 0d) return;
+                CombatDefense defense = dummyDefense != null ? dummyDefense : mob == null ? CombatDefense.NONE : mob.defense();
+                double multiplier = strike.damageMultiplier() * skill.multiplier() * SkillConditions.damageMultiplier(player);
+                var roll = weapon.rollDamage(ratio, multiplier, defense, ThreadLocalRandom.current()::nextDouble);
+                if (roll.damage() <= 0d) {
+                    skill.hit().accept(target, false);
+                    return;
+                }
                 if (dummyDefense != null) {
                     float applied = dummies.hit(target, roll.damage());
                     if (applied > 0f) hits.hit(player, target, applied, roll.critical(), false);
+                    skill.hit().accept(target, applied > 0f);
                     return;
                 }
 
@@ -212,8 +265,10 @@ final class AttackActions {
                 boolean defeated = target.isDead();
                 if (mob != null && !defeated) mob.retaliateAgainst(player);
                 hits.hit(player, target, applied, roll.critical(), defeated);
+                skill.hit().accept(target, true);
             });
         });
+        return true;
     }
 
     private void showDegradation(Player player, Session session, NormalAttackChain.Degradation degradation) {
@@ -244,28 +299,36 @@ final class AttackActions {
         player.sendPacket(new AcknowledgeBlockChangePacket(action.sequence()));
     }
 
-    private static Selection selected(Player player, Session session) {
+    private Selection selected(Player player, Session session) {
+        return selected(player, session, player.getHeldSlot(), true);
+    }
+
+    private Selection selected(Player player, Session session, int slot, boolean allowExtraHand) {
         CharacterState character = session.character;
         if (!playable(player, session, character) || player.getOpenInventory() != null) return null;
-        int slot = player.getHeldSlot();
         Weapon weapon = character.combat().weapon(slot);
-        if (weapon == null) return null;
         CharacterState.Item item = character.hotbar().get(slot + 1);
-        if (item == null || !weapon.instanceId().equals(item.instanceId()) || !item.matches(player.getItemInMainHand())) return null;
+        if (item == null || !item.matches(player.getInventory().getItemStack(slot))) return null;
+        if (weapon == null && !(allowExtraHand && extraHand.test(player))) return null;
+        if (weapon != null && !weapon.instanceId().equals(item.instanceId())) return null;
         Pos eye = player.getPosition().add(0, player.getEyeHeight(), 0);
-        return new Selection(character.accountId(), character.classId(), player.getInstance(), slot, weapon, eye);
+        return new Selection(character.accountId(), character.classId(), player.getInstance(), slot, item.instanceId(), weapon, eye);
     }
 
     private static boolean playable(Player player, Session session, CharacterState character) {
         return character != null && character.gameplay() && !session.joining && !session.reloading && !session.transferring
-                && player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null
+                && canFight(player);
+    }
+
+    static boolean canFight(Player player) {
+        return player.isOnline() && player.isActive() && !player.isDead() && player.getInstance() != null
                 && player.getGameMode() != GameMode.SPECTATOR;
     }
 
-    private record Selection(UUID account, String classId, Instance instance, int slot, Weapon weapon, Pos eye) {
+    private record Selection(UUID account, String classId, Instance instance, int slot, UUID item, Weapon weapon, Pos eye) {
         boolean sameHand(Selection other) {
             return other != null && account.equals(other.account) && instance == other.instance && slot == other.slot
-                    && weapon.instanceId().equals(other.weapon.instanceId());
+                    && item.equals(other.item);
         }
     }
 

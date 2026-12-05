@@ -6,6 +6,7 @@ import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.MANA;
 
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
+import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -41,6 +42,14 @@ public final class SkillCasting {
     private Attempt pending;
     private double maxMana;
     private double maxEnergy;
+    private double maxShield;
+    private double shield;
+    private int shieldRechargeTicks = 100;
+    private long shieldRechargeAt;
+    private double maxGuard;
+    private long guardGainedAt;
+    private long guardDecayedAt;
+    private double guardDecay;
     private long sneakedAt = -1;
     private boolean meditationCompleted;
     private long meditationSpeedUntil;
@@ -76,7 +85,8 @@ public final class SkillCasting {
         Result ready = preview(key, costs);
         if (ready != Result.ACCEPTED) return ready;
         interruptMeditation(player);
-        long castTicks = duration(resolved.castTicks(), stats.getOrDefault("CAST_TIME_REDUCTION", 0d));
+        long castTicks = (long) Math.ceil(duration(resolved.castTicks(), stats.getOrDefault("CAST_TIME_REDUCTION", 0d))
+                * SkillConditions.castTimeMultiplier(player));
         long cooldown = duration(resolved.cooldownTicks(), stats.getOrDefault("COOLDOWN_REDUCTION", 0d));
         Attempt attempt = new Attempt(definition, costs, cooldown, tick + castTicks, castTicks, valid, effect, completion);
         if (castTicks == 0) {
@@ -114,11 +124,18 @@ public final class SkillCasting {
         current.put(ENERGY, Math.min(energy, current.getOrDefault(ENERGY, energy)));
         maxMana = mana;
         maxEnergy = energy;
+        maxShield = Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d));
+        shieldRechargeTicks = (int) duration(100, stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d));
+        shield = Math.min(maxShield, shield);
+        if (tick >= shieldRechargeAt && !SkillConditions.healingBlocked(player)) shield = maxShield;
+        decayGuard();
 
         double regenMultiplier = meditationMultiplier(player, meditation);
         if (tick % 20 == 0) {
-            restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
-            restore(ENERGY, stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier, energy);
+            if (!SkillConditions.healingBlocked(player)) {
+                restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
+                restore(ENERGY, stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier, energy);
+            }
             cooldowns.values().removeIf(ends -> ends <= tick);
         }
 
@@ -138,6 +155,60 @@ public final class SkillCasting {
 
     public synchronized void recoverEnergy(double ratio) { restore(ENERGY, maxEnergy * ratio, maxEnergy); }
     public synchronized void recoverMana(double amount) { restore(MANA, amount, maxMana); }
+
+    public synchronized double manaRatio() { return maxMana > 0d ? available(MANA) / maxMana : 0d; }
+
+    public synchronized double recover(Resource resource, double amount) {
+        double before = available(resource);
+        double maximum = switch (resource) {
+            case MANA -> maxMana;
+            case ENERGY -> maxEnergy;
+            case GUARD -> maxGuard;
+        };
+        restore(resource, amount, maximum);
+        return available(resource) - before;
+    }
+
+    public synchronized double recoverShield(double amount) {
+        double before = shield;
+        if (amount > 0d) shield = Math.min(maxShield, shield + amount);
+        return shield - before;
+    }
+
+    public synchronized void clearCooldown(String cooldownId) { cooldowns.remove(cooldownId); }
+
+    /** 最大ガードは有効なガードコンバートの最高レベルから更新する。 */
+    public synchronized void guardLevel(int level) {
+        maxGuard = Math.max(0d, level * 10d);
+        current.put(GUARD, Math.min(maxGuard, available(GUARD)));
+        if (level <= 0) guardDecay = 0d;
+    }
+
+    public synchronized double shieldDamage(double incoming) {
+        if (incoming <= 0 || maxShield <= 0) return incoming;
+        double absorbed = Math.min(shield, incoming);
+        shield -= absorbed;
+        shieldRechargeAt = tick + shieldRechargeTicks;
+        return incoming - absorbed;
+    }
+
+    public synchronized void recordGuardDamage(double raw, double healthDamage, double maxHealth) {
+        if (maxGuard <= 0d || raw <= 0d || maxHealth <= 0d) return;
+        double gain = (Math.max(0, 1d - healthDamage / raw) + Math.max(0, healthDamage) / maxHealth) * 10d;
+        if (gain <= 0d) return;
+        restore(GUARD, gain, maxGuard);
+        guardGainedAt = tick;
+        guardDecayedAt = tick;
+        guardDecay = 0d;
+    }
+
+    private void decayGuard() {
+        double guard = available(GUARD);
+        if (guard <= 0 || tick - guardGainedAt < 200 || tick - guardDecayedAt < 20) return;
+        if (guardDecay == 0d) guardDecay = guard * 0.1d;
+        current.put(GUARD, Math.max(0d, guard - guardDecay));
+        guardDecayedAt = tick;
+    }
 
     private double available(Resource type) { return current.getOrDefault(type, 0d); }
 
