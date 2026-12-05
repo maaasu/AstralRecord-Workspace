@@ -13,6 +13,8 @@ public sealed class AgentDev2ServerLogs
     private const string LogPrefix = "minestom-deploy-";
     private const string OutputSuffix = ".log";
     private const string ErrorSuffix = ".err.log";
+    private const uint OpenExisting = 3;
+    private const uint OpenReparsePoint = 0x00200000;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(3);
     private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly Encoding WindowsJapanese = CodePagesEncodingProvider.Instance.GetEncoding(932)!;
@@ -90,17 +92,21 @@ public sealed class AgentDev2ServerLogs
 
     private static FileStream? TryOpenLog(string path)
     {
-        FileStream? stream = null;
+        const uint genericRead = 0x80000000;
+        SafeFileHandle? handle = null;
         try
         {
             AgentResourceBoundary.ValidateLocalPath(path);
-            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-                bufferSize: 1, FileOptions.Asynchronous | FileOptions.RandomAccess);
-            if (IsExpectedPath(stream.SafeFileHandle, path, directory: false)) return stream;
+            // Open the leaf itself even if it was replaced with a reparse point after the attribute check.
+            handle = CreateFileW(path, genericRead, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero, OpenExisting,
+                OpenReparsePoint | (uint)(FileOptions.Asynchronous | FileOptions.RandomAccess), IntPtr.Zero);
+            if (handle.IsInvalid || !IsExpectedPath(handle, path, directory: false)) return null;
+            var stream = new FileStream(handle, FileAccess.Read, bufferSize: 1, isAsync: true);
+            handle = null; // The stream owns the verified handle.
+            return stream;
         }
-        catch (Exception error) when (error is AgentFault or IOException or UnauthorizedAccessException or SecurityException) { }
-        stream?.Dispose();
-        return null;
+        catch (Exception error) when (error is AgentFault or IOException or UnauthorizedAccessException or SecurityException) { return null; }
+        finally { handle?.Dispose(); }
     }
 
     private static async Task<(string Text, bool Truncated)> ReadTailAsync(FileStream? stream, CancellationToken token)
@@ -179,9 +185,9 @@ public sealed class AgentDev2ServerLogs
     private static SafeFileHandle? OpenDirectory(string path)
     {
         // Do not share deletion while enumerating the verified directory.
-        const uint readAttributes = 0x80, openExisting = 3, backupSemantics = 0x02000000, openReparsePoint = 0x00200000;
+        const uint readAttributes = 0x80, backupSemantics = 0x02000000;
         var handle = CreateFileW(path, readAttributes, FileShare.Read | FileShare.Write, IntPtr.Zero,
-            openExisting, backupSemantics | openReparsePoint, IntPtr.Zero);
+            OpenExisting, backupSemantics | OpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastPInvokeError();
