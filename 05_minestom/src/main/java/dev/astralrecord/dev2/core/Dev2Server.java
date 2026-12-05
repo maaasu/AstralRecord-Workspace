@@ -109,7 +109,7 @@ public final class Dev2Server {
                 this::isCombatPlayer, this::playerDefense);
         MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
         var worldAccess = new WorldManagementAccess(sessions, userAccess::isAdministrator, mobMessages);
-        var npc = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
+        var npcManagement = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
                 worldAdmin, worldAdmin);
         var dummies = new TrainingDummies(root, worlds, MessageCatalog.load(root, "dummy"),
                 worldAdmin, worldAccess::authorize);
@@ -185,16 +185,16 @@ public final class Dev2Server {
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
         worldAccess.registerCommands();
         MinecraftServer.getCommandManager().register(
-                npc.command(), dummies.command(),
+                npcManagement.command(), dummies.command(),
                 MobCommands.mob(mobs, () -> api.worldPlacements().getAsJsonArray("placements"),
-                        worldAdmin, worldAdmin, npc.command(),
+                        worldAdmin, worldAdmin, npcManagement.command(),
                         worlds::removeNpcEntities, worlds::npcSelectors, mobMessages, sessions::language),
                 MobCommands.display(spawnerDisplays, sessions::canViewSpawners, mobMessages, sessions::language));
 
         var scheduler = MinecraftServer.getSchedulerManager();
         scheduler.buildShutdownTask(spawnerDisplays::close);
         scheduler.buildShutdownTask(gatherings::close);
-        scheduler.buildShutdownTask(npc::close);
+        scheduler.buildShutdownTask(npcManagement::close);
         scheduler.buildShutdownTask(dummies::close);
     }
 
