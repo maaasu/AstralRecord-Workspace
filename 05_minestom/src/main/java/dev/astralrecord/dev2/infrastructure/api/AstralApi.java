@@ -870,8 +870,16 @@ public final class AstralApi {
     }
 
     public synchronized void startCharacterRuntime() throws IOException {
-        if (runtime == null) runtime = new CharacterRuntime(configDirectory, this::runtimeRequest, System::nanoTime);
+        if (runtime == null) {
+            var status = new SaveSessionStatus(configDirectory.toAbsolutePath().getParent());
+            runtime = new CharacterRuntime(configDirectory, this::runtimeRequest, System::nanoTime, status::write);
+        }
         runtime.start();
+    }
+
+    public boolean characterRuntimeReady() {
+        CharacterRuntime current = runtime;
+        return current != null && current.ready();
     }
 
     private JsonElement runtimeRequest(String method,String path,JsonObject body,Map<String,String> headers) throws IOException {

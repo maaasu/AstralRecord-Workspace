@@ -242,7 +242,7 @@ public final class Dev2Server {
         gatherings.register(adminAccess::runWorld);
         GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
-        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers);
+        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api::characterRuntimeReady);
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
@@ -340,7 +340,7 @@ public final class Dev2Server {
         try {
             api.startCharacterRuntime();
         } catch (Exception unavailable) {
-            System.err.println("共有APIでDev2の保存セッションを開始できませんでした。キャラクター情報は閲覧できます。");
+            System.err.println("Dev2の保存セッションの初期化に失敗しました。設定を確認してください。参加は受け付けません。");
         }
         market.startWebPurchasePolling();
         challenges.start();

@@ -35,16 +35,64 @@ try {
         [IO.File]::WriteAllText("$identityDir/owner",(@{pid=$PID;started=1} | ConvertTo-Json))
         Check (!(Test-OwnedMinestomStart $identityDir)) 'PID 再利用を所有扱いしない'
         $self.Dispose()
+
+        $sessionTarget=Join-Path $root 'save-session'
+        $null=[IO.Directory]::CreateDirectory($sessionTarget)
+        $sessionFile=Join-Path $sessionTarget '.minestom-save-session.json'
+        $sessionId=[guid]::NewGuid().ToString('D')
+        $script:listenerProcess=[pscustomobject]@{ Id=1234; StartedAtUtc=[DateTime]::UtcNow.AddSeconds(-5) }
+        function script:Get-MinestomListenerProcess { return $script:listenerProcess }
+        function Write-SessionFixture([long]$owner,[string]$state) {
+            $json=@{pid=$owner;state=$state;serverSessionId=$sessionId;updatedAtUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Compress
+            [IO.File]::WriteAllText($sessionFile,$json)
+        }
+        Check ($null -eq (Get-MinestomSaveSession $sessionTarget)) '状態ファイルなし'
+        Write-SessionFixture 1234 'LIVE'
+        $session=Get-MinestomSaveSession $sessionTarget
+        Check ($session.State -ceq 'LIVE' -and $session.ServerSessionId -ceq $sessionId) '待受 PID と一致する LIVE'
+        Write-SessionFixture 1235 'LIVE'
+        Check ($null -eq (Get-MinestomSaveSession $sessionTarget)) '待受 PID の不一致'
+        Write-SessionFixture 1234 'LIVE'
+        [IO.File]::SetLastWriteTimeUtc($sessionFile,$script:listenerProcess.StartedAtUtc.AddSeconds(-1))
+        Check ($null -eq (Get-MinestomSaveSession $sessionTarget)) 'PID が同じでもプロセス開始前の状態ファイルは無効'
+        [IO.File]::WriteAllText($sessionFile,'{')
+        Check ($null -eq (Get-MinestomSaveSession $sessionTarget)) '不正な状態ファイルは無効'
+        Write-SessionFixture 1234 'PENDING'
+        Check ((Get-MinestomSaveSession $sessionTarget).State -ceq 'PENDING') '待受 PID と一致する PENDING'
+
+        $script:launched=$false
+        $script:saveSessionTimeoutSeconds=1
+        function script:Test-MinestomWrapper { return $script:launched }
+        function script:Get-MinestomStatus { return [pscustomobject]@{Online=0} }
+        function script:Start-Process {
+            param($FilePath,$ArgumentList,$WorkingDirectory,$WindowStyle,$RedirectStandardOutput,$RedirectStandardError,[switch]$PassThru)
+            $script:launched=$true
+            $dummy=[pscustomobject]@{ HasExited=$false }
+            return ($dummy | Add-Member -MemberType ScriptMethod -Name Dispose -Value {} -PassThru)
+        }
+        try { Start-MinestomChecked $sessionTarget -RequireSaveSession; throw '試験失敗: 登録未確認で起動成功' }
+        catch { if ($_.Exception.Message -notlike '*保存セッション登録を確認できません (PENDING*') { throw } }
+        $script:launched=$false
+        Write-SessionFixture 1234 'LIVE'
+        Start-MinestomChecked $sessionTarget -RequireSaveSession
+        $script:saveSessionTimeoutSeconds=90
+
         $script:pendingStart=$false; $script:ownerMatch=$false
         $script:online=$null; $script:stops=0; $script:starts=0; $script:failStart=$false
+        $script:failSaveSession=$false; $script:requireSaveSessionCalls=@()
         function script:Get-MinestomStatus { if ($null -ne $script:online) { return [pscustomobject]@{Online=$script:online} } }
         function script:Test-MinestomWrapper { return ($null -ne $script:online -or $script:pendingStart) }
         function script:Stop-MinestomSafely([string]$Target) {
             if ($script:online -ne 0) { throw '人数が変化しました' }
             $script:stops++; $script:online=$null
         }
-        function script:Start-MinestomChecked([string]$Target) {
+        function script:Start-MinestomChecked([string]$Target,[string]$Transaction,[switch]$RequireSaveSession) {
+            $script:requireSaveSessionCalls+=@($RequireSaveSession.IsPresent)
             if ($script:failStart) { $script:failStart=$false; throw '試験用起動失敗' }
+            if ($script:failSaveSession -and $RequireSaveSession) {
+                $script:ownerMatch=$true; $script:online=0
+                throw '共有APIへの保存セッション登録を確認できません (PENDING)。'
+            }
             $script:starts++; $script:online=0
         }
         function script:Test-OwnedMinestomStart([string]$directory) { return $script:ownerMatch }
@@ -73,7 +121,17 @@ try {
         foreach($rel in $script:files){Check ([IO.File]::ReadAllText((Join-Path $target $rel)) -ceq "old:$rel") "失敗後の復旧 $rel"}
         Check ($script:online -eq 0 -and $script:starts -eq 1) '旧版の再起動'
 
+        $script:failSaveSession=$true; $script:requireSaveSessionCalls=@(); $oldStops=$script:stops
+        try { Publish-DeploymentCore $source $target; throw '試験失敗: 保存セッション未確認の配布を許可' }
+        catch { if ($_.Exception.Message -notlike '*旧版に戻しました*保存セッション登録を確認できません*') { throw } }
+        Check (($script:requireSaveSessionCalls -join ',') -ceq 'True,False') '配布の起動だけに保存セッション登録を要求'
+        foreach($rel in $script:files){Check ([IO.File]::ReadAllText((Join-Path $target $rel)) -ceq "old:$rel") "保存セッション未確認後の復旧 $rel"}
+        Check ($script:stops -eq $oldStops+2 -and $script:online -eq 0 -and !(Test-Path "$target/.minestom-deploy")) '登録待ちの新版を停止して旧版を復旧'
+        $script:failSaveSession=$false; $script:ownerMatch=$false
+
+        $script:requireSaveSessionCalls=@()
         Publish-DeploymentCore $source $target
+        Check (($script:requireSaveSessionCalls -join ',') -ceq 'True') '正常配布の起動でも保存セッション登録を要求'
         foreach($rel in $script:files){Check ([IO.File]::ReadAllText((Join-Path $target $rel)) -ceq "new:$rel") "正常配布 $rel"}
         Check ([IO.File]::ReadAllText("$target/config/api.json") -ceq 'keep' -and [IO.File]::ReadAllText("$target/worlds/terrain") -ceq 'keep') '個別設定・地形を保持'
         $script:online=$null; $startCount=$script:starts
@@ -143,7 +201,7 @@ try {
             catch { if ($_.Exception.Message -notlike '*配布に失敗*') {throw} }
         } finally { $locked.Dispose() }
         Check ([IO.File]::ReadAllText("$target/server.jar") -ceq 'before-0' -and !(Test-Path $pending)) 'ロック中ファイルを保持'
-        Write-Host 'Dev2 配布・通常起動・中断復旧・外部変更の保持・実プロトコル照会の試験に成功しました。'
+        Write-Host 'Dev2 配布・通常起動・保存セッション確認・中断復旧・外部変更の保持・実プロトコル照会の試験に成功しました。'
     } $fixtureRoot
 } finally {
     $actual=(Resolve-Path -LiteralPath $fixtureRoot).ProviderPath

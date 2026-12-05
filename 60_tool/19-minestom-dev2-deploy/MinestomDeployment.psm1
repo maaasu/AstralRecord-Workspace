@@ -9,6 +9,7 @@ $script:files = @('server.jar', 'config/lang/ja.json', 'config/lang/quest-ja.jso
 
 function Get-MinestomDeploymentFiles { $script:files }
 $script:port = 25574
+$script:saveSessionTimeoutSeconds = 90
 
 function Build-MinestomProject {
     param([string]$Project, [string]$ToolsRoot, [switch]$Offline)
@@ -139,7 +140,40 @@ function Wait-MinestomStop {
     throw 'Dev2 の正常停止が期限内に完了しませんでした。'
 }
 
-function Start-MinestomChecked([string]$Target, [string]$Transaction) {
+function Get-MinestomListenerProcess {
+    $listening = @(Get-NetTCPConnection -LocalPort $script:port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($listening.Count -ne 1) { return $null }
+    $process = Get-Process -Id $listening[0] -ErrorAction SilentlyContinue
+    if (!$process) { return $null }
+    try { return [pscustomobject]@{ Id=$process.Id; StartedAtUtc=$process.StartTime.ToUniversalTime() } }
+    catch { return $null }
+    finally { $process.Dispose() }
+}
+
+function Get-MinestomSaveSession([string]$Target) {
+    $path = Join-Path $Target '.minestom-save-session.json'
+    $entry = Get-Item -Force -LiteralPath $path -ErrorAction SilentlyContinue
+    if (!$entry) { return $null }
+    if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "保存セッションの状態ファイルにリンクがあります ($path)。" }
+    $listener = Get-MinestomListenerProcess
+    if (!$listener -or $entry.PSIsContainer -or $entry.LastWriteTimeUtc -lt $listener.StartedAtUtc) { return $null }
+    try {
+        # 読み取り中も JVM が状態ファイルを原子的に置換できるようにする。
+        $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        try {
+            $reader = [IO.StreamReader]::new($stream)
+            $session = ConvertFrom-Json -AsHashtable -NoEnumerate -InputObject ($reader.ReadToEnd())
+        } finally { $stream.Dispose() }
+    } catch { return $null }
+    if ($session -isnot [Collections.IDictionary]) { return $null }
+    $owner = $session['pid']; $state = $session['state']; $boot = $session['serverSessionId']
+    if (($owner -isnot [long] -and $owner -isnot [int]) -or $owner -ne $listener.Id -or
+        $state -isnot [string] -or $state -cnotin 'PENDING','LIVE','LOST' -or
+        $boot -isnot [string] -or [string]::IsNullOrWhiteSpace($boot)) { return $null }
+    return [pscustomobject]@{ State=$state; ServerSessionId=$boot }
+}
+
+function Start-MinestomChecked([string]$Target, [string]$Transaction, [switch]$RequireSaveSession) {
     if (Test-MinestomWrapper) { throw 'Dev2 は起動または停止処理中です。' }
     $pwshPath = (Get-Process -Id $PID).Path
     $launcher = Join-Path $Target 'Start-Minestom.ps1'
@@ -154,12 +188,25 @@ function Start-MinestomChecked([string]$Target, [string]$Transaction) {
             [IO.File]::Move((Join-Path $Transaction 'prepared'),(Join-Path $Transaction 'owner'),$true)
         }
         $timer = [Diagnostics.Stopwatch]::StartNew()
-        while ($timer.Elapsed.TotalSeconds -lt 120) {
+        while ($true) {
+            if ($timer.Elapsed.TotalSeconds -ge 120) { throw "Dev2 の Minecraft 応答を確認できません ($prefix.log)。" }
             if ($proc.HasExited) { throw "Dev2 の起動処理が終了しました ($prefix.err.log)。" }
-            if ((Test-MinestomWrapper) -and (Get-MinestomStatus)) { return }
+            if ((Test-MinestomWrapper) -and (Get-MinestomStatus)) { break }
             Start-Sleep -Milliseconds 500
         }
-        throw "Dev2 の Minecraft 応答を確認できません ($prefix.log)。"
+        if (!$RequireSaveSession) { return }
+        $timer.Restart()
+        $lastState = '状態ファイルなし、または無効'
+        while ($timer.Elapsed.TotalSeconds -lt $script:saveSessionTimeoutSeconds) {
+            if ($proc.HasExited) { throw "Dev2 の起動処理が終了しました ($prefix.err.log)。" }
+            $session = Get-MinestomSaveSession $Target
+            if ($session) {
+                $lastState = $session.State
+                if ($lastState -ceq 'LIVE') { return }
+            } else { $lastState = '状態ファイルなし、または無効' }
+            Start-Sleep -Milliseconds 1000
+        }
+        throw "Dev2 は起動しましたが、共有APIへの保存セッション登録を確認できません ($lastState / $prefix.log)。"
     } finally { $proc.Dispose() }
 }
 
@@ -180,7 +227,7 @@ function Assert-ProductionTarget([string]$Target) {
 
 function Assert-LocalDeploymentPaths([string]$Target) {
     if (!(Test-Path -LiteralPath $Target -PathType Container)) { throw "Dev2 のディレクトリが存在しません ($Target)。" }
-    $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'))
+    $paths = @($Target,(Join-Path $Target 'config'),(Join-Path $Target 'config/lang'),(Join-Path $Target 'logs'),(Join-Path $Target '.minestom-deploy'),(Join-Path $Target '.minestom-save-session.json'))
     $paths += @($script:files | ForEach-Object { Join-Path $Target $_ })
     $parent = [IO.Directory]::GetParent($Target)
     while ($parent) { $paths += $parent.FullName; $parent = $parent.Parent }
@@ -270,7 +317,11 @@ function Restore-DeploymentCore {
         }
         $status=$null
     }
-    if ($plan.wasRunning -and !$status) { Start-MinestomChecked $Target }
+    if ($plan.wasRunning -and !$status) {
+        Start-MinestomChecked $Target
+        $session = Get-MinestomSaveSession $Target
+        if (!$session -or $session.State -cne 'LIVE') { Write-Warning '旧版は起動しましたが保存セッション登録は未確認です。' }
+    }
     Clear-Transaction $directory
     Write-Host '中断した Dev2 配布の前の状態を復元しました。'
 }
@@ -347,7 +398,7 @@ function Publish-DeploymentCore {
             if ($actual -cne $hashes[$i]) { throw "配布準備後に変更されたファイルを保持します ($dst)。" }
             Write-DeploymentFile (Join-Path $directory "new$i") $dst $directory
         }
-        if ($status -or $StartIfStopped) { Start-MinestomChecked $Target $directory }
+        if ($status -or $StartIfStopped) { Start-MinestomChecked $Target $directory -RequireSaveSession }
         [IO.File]::WriteAllText((Join-Path $directory 'committed'),'ok')
     } catch {
         $failure=$_.Exception.Message
