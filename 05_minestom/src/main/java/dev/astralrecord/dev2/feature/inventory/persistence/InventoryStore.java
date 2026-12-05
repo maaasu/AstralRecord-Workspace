@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.inventory.persistence;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -388,8 +389,21 @@ public final class InventoryStore {
             return item != null && target.quantity < item.get("maxStack").getAsLong();
         }
 
+        public View withProgress(QuestRewardProgress progress, JsonObject clazz) throws IOException {
+            int nextLevel = progress.level();
+            int nextClassLevel = progress.classLevel();
+            if (level == nextLevel && classLevel == nextClassLevel) return this;
+            return new View(player, account, nextLevel, nextClassLevel, classId, master, containers, loadouts, itemIds,
+                    bagSlots(nextLevel, nextClassLevel, clazz), equipmentInstances, classBonuses(clazz, nextClassLevel),
+                    discardedEquipment, discardedPets);
+        }
+
         /** キャラクターの進行情報を維持し、所持品・装備とその能力値を同じ表示版から作る。 */
         public CharacterState project(CharacterState previous) throws IOException {
+            return project(previous, null);
+        }
+
+        public CharacterState project(CharacterState previous, QuestRewardProgress progress) throws IOException {
             if (!account.equals(previous.accountId()) || !player.equals(previous.playerId()))
                 throw new IOException("所持品の所有者が一致しません");
             var rows = new ArrayList<CharacterState.Entry>();
@@ -423,20 +437,24 @@ public final class InventoryStore {
             var wornInstances = equipped.stream().map(CharacterState.Equipped::instance).toList();
             var definitions = new HashMap<String, JsonObject>();
             Function<String, JsonObject> itemMaster = id -> definitions.computeIfAbsent(id, master);
+            var bonuses = progress == null ? previous.classBonuses() : classBonuses;
             var health = CharacterHealth.calculate(previous.mode(), level, classId, classLevel,
-                    previous.classBonuses(), wornInstances, hotbarInstances, itemMaster);
+                    bonuses, wornInstances, hotbarInstances, itemMaster);
             var mainHand = new HashMap<Integer, JsonObject>();
             hotbarInstances.forEach((slot, instance) -> {
                 var displayed = hotbar.get(slot);
                 if (slot <= 9 && displayed != null && displayed.quantity() == 1) mainHand.put(slot, instance);
             });
             var combat = CharacterCombat.calculate(previous.mode(), level, classId, classLevel,
-                    previous.classBonuses(), wornInstances, mainHand, itemMaster);
+                    bonuses, wornInstances, mainHand, itemMaster);
             return new CharacterState(player, account, previous.name(), previous.slotIndex(), previous.mode(),
-                    previous.level(), previous.experience(), previous.classId(), previous.className(),
-                    previous.classLevel(), previous.classExperience(), previous.controlsVersion(),
-                    previous.selectedHotbarSlot(), previous.yaw(), previous.pitch(), previous.rebirth(),
-                    previous.classBonuses(), rows, hotbar, equipped, previous.skills(), health, combat);
+                    progress == null ? previous.level() : progress.level(),
+                    progress == null ? previous.experience() : progress.experience(), previous.classId(), previous.className(),
+                    progress == null ? previous.classLevel() : progress.classLevel(),
+                    progress == null ? previous.classExperience() : progress.classExperience(), previous.controlsVersion(),
+                    previous.selectedHotbarSlot(), previous.yaw(), previous.pitch(),
+                    progress == null ? previous.rebirth() : progress.rebirth(),
+                    bonuses, rows, hotbar, equipped, previous.skills(), health, combat);
         }
 
         private CharacterState.Item item(String id, long quantity, UUID instance) {
@@ -701,6 +719,16 @@ public final class InventoryStore {
 
     public View save(View baseline, View working, UUID lease, UUID operation) throws IOException {
         return save(baseline, working, lease, operation, false);
+    }
+
+    View saveQuestReward(View baseline, View working, UUID lease, UUID operation, JsonObject quest,
+                         JsonObject progress, boolean retry) throws IOException {
+        var inventories = InventoryStoreSnapshot.payload(baseline, working);
+        var ack = retry ? api.findInventorySnapshot(baseline.account, operation) : null;
+        if (ack == null)
+            ack = api.saveQuestSnapshot(baseline.player, baseline.account, operation, quest, lease, inventories, progress);
+        AstralApi.confirmQuestSnapshot(ack, quest, progress);
+        return InventoryStoreSnapshot.acknowledge(baseline, working, inventories, ack);
     }
 
     View save(View baseline, View working, UUID lease, UUID operation, boolean retry) throws IOException {

@@ -1,9 +1,14 @@
 package dev.astralrecord.dev2.core;
 
+import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryQuestRewards;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
+import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
+import dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
@@ -206,12 +211,81 @@ final class InventoryActions {
         return true;
     }
 
+    void saveQuestReward(Player player, UUID operation, JsonObject questState, QuestCatalog.Quest quest,
+                         Runnable refreshTracking) throws IOException {
+        Session session = sessions.get(player);
+        var account = UUID.fromString(questState.get("accountId").getAsString());
+        if (session == null) throw new RewardUnavailable("read_only");
+        synchronized (session) {
+            if (!canReport(player, session, account)) throw new RewardUnavailable("read_only");
+            if (!session.inventory.reserveQuestReward())
+                throw new RewardUnavailable(session.inventory.questRewardPending() ? "reward_confirming" : "reward_pending");
+        }
+        try {
+            flush(session);
+            if (!canReport(player, session, account)) throw new RewardUnavailable("read_only");
+            var baseline = session.inventory.questRewardBaseline();
+            QuestRewardProgress progress = null;
+            JsonObject clazz = null;
+            if (quest.exp() > 0) {
+                var savedAccount = api.inventoryAccount(player.getUuid(), account);
+                clazz = definitions(session).characterClass(savedAccount.get("classId").getAsString());
+                progress = QuestRewardProgress.plan(account, savedAccount, clazz, quest.exp());
+            }
+            var reward = InventoryQuestRewards.plan(baseline, quest, progress, operation);
+            if (progress != null) reward = reward.withProgress(progress, clazz);
+            QuestRewardProgress calculated = progress;
+            session.inventory.saveQuestReward(store, reward, session.leaseId, operation, questState,
+                    progress == null ? null : progress.snapshot(), confirmed ->
+                            showQuestReward(player, session, confirmed, calculated, refreshTracking));
+            session.uncertainInventory = false;
+        } catch (IOException failure) {
+            if (session.inventory.questRewardPending()) {
+                session.uncertainInventory = true;
+                throw new RewardUnavailable("reward_confirming");
+            }
+            throw failure;
+        } finally {
+            session.inventory.releaseQuestReward();
+        }
+    }
+
+    private boolean canReport(Player player, Session session, UUID account) {
+        var character = session.character;
+        return sessions.isCurrent(player, session) && player.isOnline() && !session.joining
+                && !session.transferring && !session.reloading && character != null && character.gameplay()
+                && account.equals(character.accountId())
+                && api.hasCharacterRuntime(player.getUuid(), account, session.leaseId);
+    }
+
+    private void showQuestReward(Player player, Session session, InventoryStore.View confirmed,
+                                 QuestRewardProgress progress, Runnable refreshTracking) {
+        sessions.onTick(player, session, () -> {
+            synchronized (session) {
+                var character = session.character;
+                var current = session.inventory.view();
+                if (character == null || current == null || session.transferring
+                        || !character.accountId().equals(confirmed.accountId())) return;
+                try {
+                    var updated = current.project(character, progress);
+                    if (projectInventory(player, session, updated, null))
+                        menus.projectBag(player, inventoryData(current, definitions(session), session, updated));
+                } catch (IOException | RuntimeException invalid) {
+                    menus.invalidate(player);
+                    message(player, session, "inventory_retry");
+                }
+            }
+            refreshTracking.run();
+        });
+    }
+
     void flush(Session session) throws IOException {
         while (session.inventory.dirty()) saveOne(session);
     }
 
     private void saveOne(Session session) throws IOException {
         long recovery = session.inventory.recoveryRevision();
+        boolean rewardPending = session.inventory.questRewardPending();
         try {
             var character = session.character;
             if (session.inventory.dirty() && character != null
@@ -220,7 +294,7 @@ final class InventoryActions {
             session.inventory.saveOne(store, session.leaseId, definitions(session));
             session.uncertainInventory = false;
         } catch (IOException failure) {
-            session.uncertainInventory = true;
+            session.uncertainInventory = !rewardPending || session.inventory.questRewardPending();
             throw failure;
         } catch (RuntimeException invalid) {
             session.uncertainInventory = true;

@@ -21,6 +21,10 @@ public final class QuestServiceFixture {
                 state.addProperty("accountId",key.toString()); return state;
             }).deepCopy();
         }
+        public boolean wasSaved(UUID account, UUID operation) {
+            return writes.containsKey(operation);
+        }
+
         public void save(UUID player,UUID account,UUID lease,UUID op,JsonObject section) throws IOException {
             check(LEASE.equals(lease) && PLAYER.equals(player) && account.toString().equals(section.get("accountId").getAsString()));
             JsonObject sent = writes.get(op);
@@ -38,6 +42,52 @@ public final class QuestServiceFixture {
             writes.put(op,section.deepCopy());
         }
     }
+    static void defeatProgressAndPaidReport() throws Exception {
+        var q = json("""
+                {"name":"討伐","objectives":[
+                    {"id":"boar","type":"KILL_MOB","targetId":"mob:midgard_grassboar","amount":2,"level":2},
+                    {"id":"bone","type":"KILL_MOB","targetId":"mob:arneria_nightbone","amount":1}],
+                 "completion":{"mode":"NPC","turnInNpcId":"mob:village_elder"},"rewards":{"exp":120,"gold":75}}
+                """);
+        var board = json("{\"quests\":[{\"questId\":\"quest:hunt\"}]}");
+        var catalog = new QuestCatalog(Map.of("hunt", q), Map.of(BOARD, board),
+                (npc, boardId) -> BOARD.equals(boardId), id -> null);
+        var db = new Memory();
+        var service = new QuestService(() -> catalog, db);
+        check(service.accept(PLAYER, ACCOUNT, LEASE, 3, 0, BOARD, NPC, "hunt").version() == 1);
+        check(service.load(ACCOUNT, 3).tracksKill("midgard_grassboar", 2));
+        check(!service.load(ACCOUNT, 3).tracksKill("midgard_grassboar", 1));
+        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "midgard_grassboar", 1).version() == 1);
+        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "random_pig", 2).version() == 1);
+        UUID first = UUID.randomUUID();
+        check(service.recordKill(PLAYER, ACCOUNT, LEASE, 3, first, "midgard_grassboar", 2).version() == 2);
+        QuestService rejoined = new QuestService(() -> catalog, db);
+        var replay = rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, first, "midgard_grassboar", 2);
+        check(replay.version() == 2 && QuestService.progress(replay.active("hunt"), "boar") == 1);
+        rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "midgard_grassboar", 2);
+        var ready = rejoined.recordKill(PLAYER, ACCOUNT, LEASE, 3, UUID.randomUUID(), "arneria_nightbone", 4);
+        check(ready.status(catalog.quest("hunt")) == QuestService.Status.READY);
+        check(!ready.tracksKill("midgard_grassboar", 2));
+
+        int shown = ready.version();
+        check("wrong_npc".equals(rejoined.report(PLAYER, ACCOUNT, LEASE, 3, shown, BOARD, "other", "hunt",
+                (id, section, quest) -> { throw new AssertionError(); }).notice()));
+        var full = rejoined.report(PLAYER, ACCOUNT, LEASE, 3, shown, BOARD, NPC, "hunt",
+                (id, section, quest) -> { throw new QuestService.RewardUnavailable("reward_no_space"); });
+        check("reward_no_space".equals(full.notice()) && full.status(catalog.quest("hunt")) == QuestService.Status.READY);
+        check(rejoined.load(ACCOUNT, 3).version() == shown);
+        var reported = rejoined.report(PLAYER, ACCOUNT, LEASE, 3, shown, BOARD, NPC, "hunt", (id, section, quest) -> {
+            check(quest.exp() == 120 && quest.gold() == 75);
+            check(section.getAsJsonArray("activeQuests").isEmpty());
+            check(section.getAsJsonArray("completions").size() == 1);
+            db.save(PLAYER, ACCOUNT, LEASE, id, section);
+        });
+        check(reported.status(catalog.quest("hunt")) == QuestService.Status.COMPLETED);
+        check(rejoined.load(ACCOUNT, 3).status(catalog.quest("hunt")) == QuestService.Status.COMPLETED);
+        check("stale".equals(rejoined.report(PLAYER, ACCOUNT, LEASE, 3, shown, BOARD, NPC, "hunt",
+                (id, section, quest) -> { throw new AssertionError(); }).notice()));
+    }
+
     public static void main(String[] args) throws Exception {
         String fixture = """
             {"name":"採集","objectives":[{"id":"herb","type":"GATHERING","targetId":{"ref":"gathering:herb"},"amount":2}],
