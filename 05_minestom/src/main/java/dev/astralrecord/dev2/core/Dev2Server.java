@@ -207,7 +207,7 @@ public final class Dev2Server {
         var builder = BuilderCommands.register(root, worlds, api, sessions, adminAccess, api.builderSchematics());
         AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {
             if (target instanceof CombatMob mob && !mob.inChallenge()) {
-                if (applied > 0) mob.recordAttacker(player.getUuid());
+                mob.recordAttacker(player.getUuid(), applied);
                 if (defeated) {
                     // 後で初期化される挑戦サービスをリスナー実行時に参照する。
                     var server = this;
@@ -251,10 +251,12 @@ public final class Dev2Server {
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
+        var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
-                party, adminAccess, channel.boosts, guide);
+                party, adminAccess, channel.boosts, guide, afk);
         skills.connectChallenges(challenges);
         GameEvents.doubleJump(sessions, skills);
+        GameEvents.fieldCombat(afk);
         inventories.scheduleSaves();
         transfers.retryDepartures();
         economy.scheduleRecovery();

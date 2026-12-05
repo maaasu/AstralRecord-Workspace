@@ -8,11 +8,10 @@ import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import java.io.IOException;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
@@ -22,6 +21,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityCreature;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.LivingEntity;
@@ -29,6 +29,10 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
+import net.minestom.server.event.Event;
+import net.minestom.server.event.EventNode;
+import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
@@ -36,6 +40,8 @@ import net.minestom.server.item.Material;
 public final class CombatMob extends EntityCreature {
     private static final int PATH_INTERVAL = 20;
     private static final int SEARCH_INTERVAL = 10;
+    private static final int THREAT_DECAY_INTERVAL = 100;
+    private static final double THREAT_DECAY = .99d;
 
     private final MobMaster.Definition definition;
     private final Pos home;
@@ -51,7 +57,8 @@ public final class CombatMob extends EntityCreature {
     private String category = "ENEMY";
     private long experience;
     private JsonObject drops = new JsonObject();
-    private final Set<UUID> attackers = new LinkedHashSet<>();
+    private final Map<UUID, Double> attackers = new LinkedHashMap<>();
+    private boolean returningHome;
     private boolean defeatClaimed;
     private long nextPath;
     private long nextAttack;
@@ -153,12 +160,37 @@ public final class CombatMob extends EntityCreature {
     public long experience() { return experience; }
     public JsonObject drops() { return drops.deepCopy(); }
 
-    public synchronized void recordAttacker(UUID player) {
-        if (!challenge) attackers.add(player);
+    public synchronized void recordAttacker(UUID player, double damage) {
+        if (!challenge && damage > 0d && Double.isFinite(damage)) attackers.merge(player, damage, Double::sum);
+    }
+
+    public synchronized void forgetAttacker(UUID player) {
+        attackers.remove(player);
+    }
+
+    public static void registerThreatCleanup(EventNode<Event> events) {
+        events.addListener(PlayerDeathEvent.class, event ->
+                forgetAttacker(event.getPlayer().getInstance(), event.getPlayer().getUuid()));
+    }
+
+    public static void forgetAttacker(Instance world, UUID player) {
+        if (world == null) return;
+        for (Entity entity : world.getEntities()) {
+            if (entity instanceof CombatMob mob) mob.forgetAttacker(player);
+        }
     }
 
     public synchronized List<UUID> attackers() {
-        return List.copyOf(attackers);
+        return List.copyOf(attackers.keySet());
+    }
+
+    private synchronized void decayThreat() {
+        attackers.replaceAll((player, threat) -> threat * THREAT_DECAY);
+        attackers.values().removeIf(threat -> threat < 1d);
+    }
+
+    private synchronized void clearAttackers() {
+        attackers.clear();
     }
 
     public synchronized boolean claimDefeat() {
@@ -234,6 +266,8 @@ public final class CombatMob extends EntityCreature {
         if (isDead() || getInstance() == null) return;
         var behavior = definition.behavior();
         long tick = getAliveTicks();
+        // Minestom は update の後に生存 tick を加算する。
+        if (!challenge && (tick + 1) % THREAT_DECAY_INTERVAL == 0) decayThreat();
         synchronized (this) {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
         }
@@ -261,9 +295,17 @@ public final class CombatMob extends EntityCreature {
                     .min(Comparator.comparingDouble(player -> getPosition().distanceSquared(player.getPosition())))
                     .orElse(null);
         }
+        boolean atHome = getPosition().distanceSquared(home) <= 1d;
+        if (!challenge) {
+            if (atHome && (returningHome || target == null && getTarget() != null)) {
+                clearAttackers();
+                if (target == null) getNavigator().reset();
+            }
+            returningHome = target == null && !atHome;
+        }
         setTarget(target);
         if (target == null) {
-            if (tick >= nextPath && getPosition().distanceSquared(home) > 1d) follow(home, .5d, tick);
+            if (tick >= nextPath && !atHome) follow(home, .5d, tick);
             return;
         }
 

@@ -33,7 +33,12 @@ public final class FieldLootCatalogTest {
                 """).getAsJsonObject();
         assertEquals(List.of(new ChallengeLoot.Reward("hide", 1, 50d),
                 new ChallengeLoot.Reward("field_gem", 2, 50d)), catalog.roll(drops, 0, 200, new Random(4)));
+        var highRoll = new Random(4) {
+            @Override public double nextDouble(double bound) { return bound * .75; }
+        };
+        assertEquals(List.of(new ChallengeLoot.Reward("hide", 1, 50d)), catalog.roll(drops, 100, 100, highRoll));
         drops.addProperty("lootTable", "loot_table:missing");
         assertThrows(IllegalArgumentException.class, () -> catalog.roll(drops, 0, 200, new Random(4)));
+        assertEquals(List.of(new ChallengeLoot.Reward("hide", 1, 50d)), catalog.rollDirect(drops, 100, 100, new Random(4)));
     }
 }

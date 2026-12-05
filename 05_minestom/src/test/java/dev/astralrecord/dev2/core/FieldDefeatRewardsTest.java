@@ -1,11 +1,25 @@
 package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.core.FieldDefeatRewards.Candidate;
+import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
+import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
+import dev.astralrecord.dev2.feature.status.CharacterCombat;
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.Player;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
 import org.junit.Test;
 
 public final class FieldDefeatRewardsTest {
@@ -60,14 +74,67 @@ public final class FieldDefeatRewardsTest {
 
     @Test
     public void scalesExperienceByAbsoluteLevelGapWithAFloor() {
-        assertEquals(100, FieldDefeatRewards.experience(100, 10, 10, 1));
-        assertEquals(95, FieldDefeatRewards.experience(100, 11, 10, 1));
-        assertEquals(90, FieldDefeatRewards.experience(100, 8, 10, 1));
-        assertEquals(15, FieldDefeatRewards.experience(100, 10, 27, 1));
-        assertEquals(10, FieldDefeatRewards.experience(100, 10, 28, 1));
-        assertEquals(15, FieldDefeatRewards.experience(100, 80, 10, 1.5));
-        assertEquals(1, FieldDefeatRewards.experience(1, 80, 10, 1));
-        assertEquals(0, FieldDefeatRewards.experience(0, 10, 10, 1.5));
+        assertEquals(100, FieldDefeatRewards.experience(100, 10, 10, 100));
+        assertEquals(95, FieldDefeatRewards.experience(100, 11, 10, 100));
+        assertEquals(90, FieldDefeatRewards.experience(100, 8, 10, 100));
+        assertEquals(15, FieldDefeatRewards.experience(100, 10, 27, 100));
+        assertEquals(10, FieldDefeatRewards.experience(100, 10, 28, 100));
+        assertEquals(15, FieldDefeatRewards.experience(100, 80, 10, 150));
+        assertEquals(1, FieldDefeatRewards.experience(1, 80, 10, 100));
+        assertEquals(0, FieldDefeatRewards.experience(0, 10, 10, 150));
+        assertEquals(0, FieldDefeatRewards.experience(-1, 10, 10, 150));
+    }
+
+    @Test
+    public void roundsLevelAdjustmentBeforeApplyingTheExperienceRate() {
+        assertEquals(15, FieldDefeatRewards.experience(16, 12, 10, 110));
+        assertEquals(0, FieldDefeatRewards.experience(1, 12, 10, 49));
+    }
+
+    @Test
+    public void rollsTheSelectedWeaponsRewardStatsAndAppliesBuffsBeforeChannelBoosts() {
+        var master = JsonParser.parseString("""
+                {"equipment":{"slot":"WEAPON","tag":"SWORD","stats":[{"status":"LUCK"},
+                 {"status":"EXPERIENCE_GAIN_RATE"},{"status":"DROP_RATE_INCREASE"}]}}
+                """).getAsJsonObject();
+        var item = JsonParser.parseString("""
+                {"equipmentInstanceId":"%s","itemId":"sword","durabilityMax":100,"durabilityValue":100,
+                 "statRolls":[{"status":"LUCK","min":2,"max":6},
+                 {"status":"EXPERIENCE_GAIN_RATE","min":10,"max":10},
+                 {"status":"DROP_RATE_INCREASE","min":15,"max":25}]}
+                """.formatted(UUID.randomUUID())).getAsJsonObject();
+        var combat = CharacterCombat.calculate(0, 1, "adventurer", 1, Map.of(), List.of(), Map.of(2, item), ignored -> master);
+        assertEquals(Map.of("LUCK", 5d, "EXPERIENCE_GAIN_RATE", 100d, "DROP_RATE_INCREASE", 100d),
+                combat.rollRewardStats(0, () -> .5));
+
+        MinecraftServer.init();
+        var world = MinecraftServer.getInstanceManager().createInstanceContainer();
+        var origin = new Pos(4, 70, 4);
+        world.loadChunk(origin).join();
+        var connection = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public InetSocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+        };
+        var player = new Player(connection, new GameProfile(UUID.randomUUID(), "fixture"));
+        try {
+            connection.setPlayer(player);
+            connection.setClientState(ConnectionState.PLAY);
+            connection.setServerState(ConnectionState.PLAY);
+            player.setInstance(world, origin).join();
+            player.setHeldItemSlot((byte) 1);
+            assertTrue(SkillBuffs.apply(player, "reward_test", 20, List.of(
+                    new SkillBuffs.Modifier("LUCK", SkillBuffs.Operation.FLAT, 7),
+                    new SkillBuffs.Modifier("EXPERIENCE_GAIN_RATE", SkillBuffs.Operation.FLAT, 10),
+                    new SkillBuffs.Modifier("DROP_RATE_INCREASE", SkillBuffs.Operation.FLAT, 10)), false));
+            var random = new Random(4) {
+                @Override public double nextDouble() { return .5; }
+            };
+            assertEquals(new FieldDefeatRewards.Rates(16, 180, 260),
+                    FieldDefeatRewards.rates(player, combat, new ChannelBoosts.Rates(1.5, 2), random));
+        } finally {
+            player.remove();
+            MinecraftServer.getInstanceManager().unregisterInstance(world);
+        }
     }
 
     private static Candidate at(UUID instance, double x, double y, double z) {

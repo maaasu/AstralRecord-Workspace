@@ -180,9 +180,9 @@ public final class CombatMobsTest {
         var mob = new CombatMob(boar(), ORIGIN, ignored -> true, ignored -> CombatDefense.NONE);
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        mob.recordAttacker(first);
-        mob.recordAttacker(second);
-        mob.recordAttacker(first);
+        mob.recordAttacker(first, 2);
+        mob.recordAttacker(second, 3);
+        mob.recordAttacker(first, 5);
         assertEquals(List.of(first, second), mob.attackers());
         assertEquals(1, IntStream.range(0, 32).parallel().filter(ignored -> mob.claimDefeat()).count());
         assertFalse(mob.claimDefeat());
@@ -377,6 +377,84 @@ public final class CombatMobsTest {
                 new MobMaster.Behavior(8, 10, 12, true, 100d),
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 10d, 100d, 100d, 3d, 2d, 20));
         return new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject());
+    }
+
+    @Test
+    public void accumulatesThreatInOrderAndDecaysItEveryHundredTicks() {
+        var mob = new CombatMob(boar(), ORIGIN, player -> true, ignored -> CombatDefense.NONE);
+        try {
+            mob.setInstance(world(), ORIGIN).join();
+            mob.setNoGravity(true);
+            UUID first = UUID.randomUUID(), second = UUID.randomUUID(), third = UUID.randomUUID();
+            mob.recordAttacker(first, .51);
+            mob.recordAttacker(second, 1);
+            mob.recordAttacker(first, .51);
+            mob.recordAttacker(third, 0);
+            mob.recordAttacker(third, -1);
+            assertEquals(List.of(first, second), mob.attackers());
+
+            for (int tick = 1; tick <= 99; tick++) mob.tick(tick * 50L);
+            assertEquals(List.of(first, second), mob.attackers());
+            mob.tick(100 * 50L);
+            assertEquals(List.of(first), mob.attackers());
+            for (int tick = 101; tick <= 199; tick++) mob.tick(tick * 50L);
+            assertEquals(List.of(first), mob.attackers());
+            mob.tick(200 * 50L);
+            assertTrue(mob.attackers().isEmpty());
+        } finally {
+            mob.remove();
+        }
+    }
+
+    @Test
+    public void keepsThreatUntilTheMobFinishesReturningHome() {
+        var instance = world();
+        var mob = new CombatMob(boar(), ORIGIN, player -> true, ignored -> CombatDefense.NONE);
+        var victim = player(instance, ORIGIN.add(0, 0, 3));
+        UUID helper = UUID.randomUUID();
+        try {
+            mob.setInstance(instance, ORIGIN.add(0, 0, 2)).join();
+            mob.setTarget(victim);
+            mob.recordAttacker(victim.getUuid(), 20);
+            mob.recordAttacker(helper, 30);
+            victim.teleport(ORIGIN.add(0, 0, -4)).join();
+            // 対象を発見できない状態で帰還を開始する。
+            victim.setGameMode(GameMode.SPECTATOR);
+            mob.tick(50);
+            assertEquals(List.of(victim.getUuid(), helper), mob.attackers());
+            mob.teleport(ORIGIN).join();
+            mob.tick(100);
+            assertTrue(mob.attackers().isEmpty());
+        } finally {
+            mob.remove();
+        }
+    }
+
+    @Test
+    public void deathClearsOnlyThePlayerFromMobsInTheSameInstance() {
+        CombatMob.registerThreatCleanup(MinecraftServer.getGlobalEventHandler());
+        var instance = world();
+        var elsewhere = world();
+        var victim = player(instance, ORIGIN);
+        UUID helper = UUID.randomUUID();
+        var local = new CombatMob(boar(), ORIGIN, player -> true, ignored -> CombatDefense.NONE);
+        var alsoLocal = new CombatMob(boar(), ORIGIN, player -> true, ignored -> CombatDefense.NONE);
+        var remote = new CombatMob(boar(), ORIGIN, player -> true, ignored -> CombatDefense.NONE);
+        try {
+            local.setInstance(instance, ORIGIN).join();
+            alsoLocal.setInstance(instance, ORIGIN).join();
+            remote.setInstance(elsewhere, ORIGIN).join();
+            for (var mob : List.of(local, alsoLocal, remote)) mob.recordAttacker(victim.getUuid(), 20);
+            local.recordAttacker(helper, 30);
+            victim.kill();
+            assertEquals(List.of(helper), local.attackers());
+            assertTrue(alsoLocal.attackers().isEmpty());
+            assertEquals(List.of(victim.getUuid()), remote.attackers());
+        } finally {
+            local.remove();
+            alsoLocal.remove();
+            remote.remove();
+        }
     }
 
     private InstanceContainer world() {

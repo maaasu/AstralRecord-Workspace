@@ -151,6 +151,11 @@ public final class ChallengeCatalog {
         return loot.roll(drops == null ? new JsonObject() : drops, luck, dropRatePercent, random);
     }
 
+    /** 戦利品表を参照せず、直接指定されたアイテムだけを抽選する。 */
+    public List<ChallengeLoot.Reward> rollDirect(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
+        return loot.rollDirect(drops == null ? new JsonObject() : drops, luck, dropRatePercent, random);
+    }
+
     public List<ChallengeLoot.Reward> rewardsFor(Definition definition, RandomGenerator random) {
         return rewardsFor(definition, 0, 100, random);
     }

@@ -72,13 +72,24 @@ public final class ChallengeLoot {
 
     List<Reward> roll(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
         var rewards = new ArrayList<Reward>();
+        rollDirect(drops, luck, dropRatePercent, random, rewards);
+        Table table = table(drops);
+        if (table != null) rollTable(table, safePercent(dropRatePercent), random, rewards);
+        return List.copyOf(rewards);
+    }
+
+    List<Reward> rollDirect(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
+        var rewards = new ArrayList<Reward>();
+        rollDirect(drops, luck, dropRatePercent, random, rewards);
+        return List.copyOf(rewards);
+    }
+
+    private static void rollDirect(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random,
+                                   List<Reward> rewards) {
         for (Entry entry : entries(drops, "items")) {
             double luckMultiplier = entry.luckAffected() && Double.isFinite(luck) ? 1 + Math.max(0, luck) / 100 : 1;
             if (hit(entry, safePercent(dropRatePercent) * luckMultiplier, random)) add(rewards, entry, random);
         }
-        Table table = table(drops);
-        if (table != null) rollTable(table, safePercent(dropRatePercent), random, rewards);
-        return List.copyOf(rewards);
     }
 
     private Table table(JsonObject drops) {
