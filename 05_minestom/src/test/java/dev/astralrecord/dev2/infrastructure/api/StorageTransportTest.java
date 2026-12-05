@@ -116,6 +116,35 @@ public final class StorageTransportTest {
     }
 
     @Test
+    public void removingTheLastItemInABagSlotCompactsOnlyTheBagLikePaper() throws IOException {
+        UUID ore = state.addItem(Kind.BAG, 1, ORE, 2);
+        UUID herb = state.addItem(Kind.BAG, 2, HERB, 3);
+        UUID instance = UUID.randomUUID();
+        UUID blade = state.addEquipment(Kind.BAG, 3, instance, BLADE_METADATA);
+        UUID hotbar = state.addItem(Kind.HOTBAR, 3, HERB, 4);
+
+        assertEquals(1, move(load(), Kind.BAG, ore, Amount.ONE));
+        View partial = load();
+        assertEquals(Integer.valueOf(2), entry(partial, Kind.BAG, herb).slot());
+        assertEquals(1, move(partial, Kind.BAG, ore, Amount.ONE));
+
+        View after = load();
+        assertEquals(Integer.valueOf(1), entry(after, Kind.BAG, herb).slot());
+        assertEquals(3, entry(after, Kind.BAG, herb).quantity());
+        Entry movedBlade = entry(after, Kind.BAG, blade);
+        assertEquals(Integer.valueOf(2), movedBlade.slot());
+        assertEquals(instance, movedBlade.instanceId());
+        assertBlade(movedBlade);
+        assertEquals(Integer.valueOf(3), entry(after, Kind.HOTBAR, hotbar).slot());
+        assertEquals(2, quantity(after, Kind.STORAGE, ORE));
+        assertEquals(2, state.commitCount());
+    }
+
+    private static Entry entry(View view, Kind kind, UUID id) {
+        return view.entries(kind).stream().filter(row -> id.equals(row.id())).findFirst().orElseThrow();
+    }
+
+    @Test
     public void fullStorageAllowsExistingStackAndExpansionTokenAllowsNewRow() throws IOException {
         UUID ore = state.addItem(Kind.BAG, 1, ORE, 6);
         UUID herb = state.addItem(Kind.BAG, 2, HERB, 2);
