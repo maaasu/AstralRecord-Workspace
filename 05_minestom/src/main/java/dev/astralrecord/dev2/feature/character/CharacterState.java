@@ -34,12 +34,28 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
     private static final int[] XP_WAVE = {0,90,35,140,60,185,95,230};
 
     public record Entry(String inventory, Integer slot, String itemId, String category, long quantity, UUID instanceId) {}
-    public record Skill(String id, int level) {}
+    public record Skill(String id, int level, UUID learnedId, int version, List<Sigil> sigils) {
+        public Skill {
+            sigils = List.copyOf(sigils);
+        }
+
+        public Skill(String id, int level) {
+            this(id, level, null, 0, List.of());
+        }
+    }
+    public record Sigil(UUID learnedSigilId, String id, String equipGroupId, int slotIndex) {}
     public record Equipped(String slotType, int slot, Item item, JsonObject instance) {
         public Equipped { instance = instance.deepCopy(); }
         @Override public JsonObject instance() { return instance.deepCopy(); }
     }
-    public record Item(String id, String name, long quantity, ItemAppearance appearance, UUID instanceId) {
+    public record Item(String id, String name, long quantity, ItemAppearance appearance, UUID instanceId,
+                       JsonObject instance, String metadata) {
+        public Item { instance = instance == null ? null : instance.deepCopy(); }
+        public Item(String id, String name, long quantity, ItemAppearance appearance, UUID instanceId) {
+            this(id, name, quantity, appearance, instanceId, null, null);
+        }
+        @Override public JsonObject instance() { return instance == null ? null : instance.deepCopy(); }
+
         ItemStack stack() {
             ItemStack item = appearance.stack(quantity, instanceId != null)
                     .withCustomName(COLORS.deserialize(name).decoration(TextDecoration.ITALIC, false))

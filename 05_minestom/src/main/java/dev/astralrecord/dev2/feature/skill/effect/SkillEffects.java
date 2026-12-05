@@ -1,0 +1,432 @@
+package dev.astralrecord.dev2.feature.skill.effect;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.particle.Particle;
+import net.minestom.server.tag.Tag;
+import net.minestom.server.timer.TaskSchedule;
+
+/** Java版・統合版の入力から共通に呼び出す発動スキルの効果。 */
+public final class SkillEffects {
+    /** RPGの戦闘Mobを登録した際にだけ true を設定する。 */
+    public static final Tag<Boolean> HOSTILE = Tag.Transient("astralrecord.skill.hostile");
+    /** 戦闘側で管理する感電状態。解除時にはタグも解除する。 */
+    public static final Tag<Boolean> SHOCKED = Tag.Transient("astralrecord.skill.shocked");
+    /** RPG戦闘側の確定済み防御力・回避・属性耐性。 */
+    public static final Tag<Map<String, Double>> TARGET_STATS = Tag.Transient("astralrecord.skill.target_stats");
+    /** RPG状態異常の移動制限と回復阻害を個別の効果から参照する。 */
+    public static final Tag<Boolean> MOVEMENT_BLOCKED = Tag.Transient("astralrecord.skill.movement_blocked");
+    public static final Tag<Boolean> HEALING_BLOCKED = Tag.Transient("astralrecord.skill.healing_blocked");
+
+    private static final String ASTRAL_EDGE = "adventurer_astral_edge";
+    private static final String BLAST_ARROW = "adventurer_blast_arrow";
+    private static final String LIGHTNING_BOLT = "adventurer_lightning_bolt";
+    private static final String MANA_BURST = "adventurer_mana_burst";
+    private static final String QUICK_SHOT = "adventurer_quick_shot";
+    private static final String SMASH = "adventurer_smash";
+
+    private static final Set<String> IMPLEMENTATIONS = Set.of(
+            ASTRAL_EDGE, BLAST_ARROW, LIGHTNING_BOLT, MANA_BURST, QUICK_SHOT, SMASH);
+    private static final Vec UP = new Vec(0, 1, 0);
+    private static final double EPSILON = 1.0E-6;
+    private final Function<Player, Map<String, Double>> supportTargetStats;
+    private final SkillTargeting targeting;
+
+    public SkillEffects() {
+        this(player -> null);
+    }
+
+    /** ゲームプレイ中の回復対象だけステータスを返す。 */
+    public SkillEffects(Function<Player, Map<String, Double>> supportTargetStats) {
+        this(supportTargetStats, target -> Boolean.TRUE.equals(target.getTag(HOSTILE)));
+    }
+
+    /** 敵対対象の判定は探索と実際の命中の両方で用いる。 */
+    public SkillEffects(Function<Player, Map<String, Double>> supportTargetStats,
+                        Predicate<LivingEntity> hostileTarget) {
+        this.supportTargetStats = Objects.requireNonNull(supportTargetStats);
+        targeting = new SkillTargeting(hostileTarget);
+    }
+
+    public boolean supports(String implementationId) {
+        return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
+                || ClassSkillEffects.supports(implementationId));
+    }
+
+    /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
+    public record Execution(boolean accepted, long cooldownOverrideTicks) {
+        static final Execution ACCEPTED = new Execution(true, 0);
+        static final Execution FAILED = new Execution(false, 0);
+
+        static Execution of(boolean accepted) {
+            return accepted ? ACCEPTED : FAILED;
+        }
+    }
+
+    /** params と stats はスキルレベルとシジルを反映した発動時点の値。 */
+    public boolean execute(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                           Set<String> sigils, DoubleConsumer recoverEnergyRatio, BooleanSupplier active) {
+        return executeResult(player, implementationId, params, stats, sigils, recoverEnergyRatio, null, active).accepted();
+    }
+
+    /** recoverMana は割合ではなく、命中後に回復する固定MP量を受け取る。 */
+    public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                                   Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                                   BooleanSupplier active) {
+        if (!supports(implementationId) || player.getInstance() == null) return Execution.FAILED;
+        Objects.requireNonNull(sigils);
+        var cast = snapshot(player, params, stats, recoverEnergyRatio, recoverMana, active);
+        if (!cast.present()) return Execution.FAILED;
+        switch (implementationId) {
+            case ASTRAL_EDGE -> astralEdge(cast);
+            case BLAST_ARROW -> blastArrow(cast);
+            case LIGHTNING_BOLT -> lightningBolt(cast);
+            case MANA_BURST -> manaBurst(cast);
+            case QUICK_SHOT -> quickShot(cast);
+            case SMASH -> smash(cast);
+            default -> { return ClassSkillEffects.execute(implementationId, cast); }
+        }
+        return Execution.ACCEPTED;
+    }
+
+    private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats,
+                          DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active) {
+        Vec feet = player.getPosition().asVec();
+        Vec eye = feet.add(0, player.getEyeHeight(), 0);
+        Vec forward = player.getPosition().direction().normalize();
+        Vec right = forward.cross(UP);
+        right = right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0);
+        return new Cast(player, player.getInstance(), feet, eye, forward, right,
+                params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats, targeting);
+    }
+
+    private static void astralEdge(Cast cast) {
+        double reach = cast.positive("reach", 5.5);
+        int limit = cast.positiveInt("maxTargets", 5);
+        double sweepDamage = cast.ratioAt("damageRatios", 0, 1.2);
+        double thrustDamage = cast.ratioAt("damageRatios", 1, 0.6);
+        double energyRecovery = Math.min(1, cast.positive("energyRecoveryRatio", 0.05));
+        Set<UUID> hitIds = new HashSet<>();
+        int frames = 6;
+        double[] sweepRadii = {2.4, 3.9, 5.4};
+        cast.repeat(frames, frame -> {
+            double start = 55 - 110.0 * frame / frames;
+            double end = 55 - 110.0 * (frame + 1) / frames;
+            for (double radius : sweepRadii) {
+                SkillVisuals.arc(cast.instance, cast.eye, cast.forward, cast.right, radius * reach / 5.5,
+                        start, end, 5, Particle.CRIT);
+            }
+            List<LivingEntity> targets = cast.targeting.arc(cast.instance, cast.eye, cast.forward, cast.right,
+                    reach, start, end, limit);
+            for (LivingEntity target : targets) {
+                if (hitIds.size() >= limit) break;
+                if (!hitIds.add(target.getUuid())) continue;
+                if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, sweepDamage)) {
+                    cast.recoverEnergyRatio.accept(energyRecovery);
+                }
+                cast.sound(SkillTargeting.center(target), "entity.player.attack.crit", 0.85f, 1.2f);
+                cast.later(4, () -> thrust(cast, target, thrustDamage, energyRecovery));
+            }
+        });
+        cast.sound(cast.eye, "entity.player.attack.sweep", 1, 1.05f);
+    }
+
+    private static void thrust(Cast cast, LivingEntity target, double ratio, double energyRecovery) {
+        if (!cast.targeting.canHit(cast.instance, target)) return;
+        Vec eye = cast.player.getPosition().asVec().add(0, cast.player.getEyeHeight(), 0);
+        Vec impact = SkillTargeting.center(target);
+        SkillVisuals.line(cast.instance, eye, impact, 0.38, Particle.SWEEP_ATTACK);
+        if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio)) {
+            cast.recoverEnergyRatio.accept(energyRecovery);
+        }
+        cast.sound(impact, "entity.player.attack.crit", 0.85f, 1.2f);
+    }
+
+    private static void blastArrow(Cast cast) {
+        double range = cast.positive("range", 14);
+        double radius = cast.positive("radius", 4.5);
+        double ratio = cast.positive("damageRatio", 1.74);
+        int limit = cast.positiveInt("maxTargets", 6);
+        double speed = cast.positive("projectileSpeed", 1.35);
+        double padding = cast.positive("projectileHitRadius", 0.45);
+        projectile(cast, range, speed, padding, Particle.FLAME, Particle.EXPLOSION,
+                (target, impact) -> detonate(cast, impact, impact, radius, ratio, limit),
+                (impact, inside) -> detonate(cast, impact, inside, radius, ratio, limit));
+        cast.sound(cast.eye, "entity.arrow.shoot", 1.15f, 0.90f);
+    }
+
+    private static void detonate(Cast cast, Vec display, Vec center, double radius, double ratio, int limit) {
+        SkillVisuals.point(cast.instance, display, Particle.EXPLOSION);
+        SkillVisuals.ring(cast.instance, display, radius, 18, Particle.FLAME);
+        cast.targeting.radius(cast.instance, center, radius, limit).forEach(target ->
+                cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, ratio));
+        cast.sound(display, "entity.arrow.hit", 0.9f, 0.85f);
+        cast.sound(display, "entity.generic.explode", 0.55f, 1.65f);
+    }
+
+    private static void lightningBolt(Cast cast) {
+        double range = cast.positive("range", 14);
+        double ratio = cast.positive("damageRatio", 1.74);
+        double radius = cast.positive("chainRadius", 5);
+        double chainRatio = cast.positive("chainDamageRatio", 0.48);
+        int limit = cast.positiveInt("maxChainTargets", 2);
+        double speed = cast.positive("projectileSpeed", 2.8);
+        double padding = cast.positive("projectileHitRadius", 0.45);
+        projectile(cast, range, speed, padding, Particle.ELECTRIC_SPARK, Particle.ELECTRIC_SPARK,
+                (primary, impact) -> {
+                    cast.hit(primary, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, ratio);
+                    cast.sound(impact, "entity.lightning_bolt.impact", 0.75f, 1.15f);
+                    cast.targeting.radius(cast.instance, impact, radius, Integer.MAX_VALUE).stream()
+                            .filter(target -> target != primary && Boolean.TRUE.equals(target.getTag(SHOCKED)))
+                            .limit(limit)
+                            .forEach(target -> {
+                                Vec center = SkillTargeting.center(target);
+                                SkillVisuals.line(cast.instance, impact, center, 0.22, Particle.ELECTRIC_SPARK);
+                                cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.LIGHTNING, chainRatio);
+                                cast.sound(center, "entity.lightning_bolt.impact", 0.55f, 1.55f);
+                            });
+                }, null);
+    }
+
+    private static void manaBurst(Cast cast) {
+        double range = cast.positive("range", 7);
+        double angle = Math.min(180, cast.positive("angle", 60));
+        double ratio = cast.positive("damageRatio", 1.32);
+        int limit = cast.positiveInt("maxTargets", 6);
+        Vec origin = cast.eye.add(cast.forward.mul(0.35)).add(0, -0.25, 0);
+        var block = SkillTargeting.blockHit(cast.instance, cast.eye, cast.forward.mul(range));
+        Vec end = block == null ? cast.eye.add(cast.forward.mul(range)) : block.position();
+        double extent = Math.max(0.5, origin.distance(end));
+        double last = 0;
+        for (double radius : new double[]{Math.min(1.8, extent), Math.min(3.6, extent), extent}) {
+            if (radius <= last + EPSILON) continue;
+            SkillVisuals.arc(cast.instance, origin, cast.forward, cast.right, radius,
+                    -angle / 2, angle / 2, 12, Particle.ENCHANT);
+            last = radius;
+        }
+        for (LivingEntity target : cast.targeting.cone(cast.instance, cast.feet, cast.eye, cast.forward,
+                range, angle, limit)) {
+            cast.hit(target, SkillDamage.Attack.MAGIC, SkillDamage.Element.NONE, ratio);
+            SkillVisuals.point(cast.instance, SkillTargeting.center(target), Particle.ENCHANTED_HIT);
+        }
+        cast.sound(origin, "block.amethyst_block.chime", 0.9f, 1.35f);
+    }
+
+    private static void quickShot(Cast cast) {
+        // Paperのクイックショットは、直接射撃の射程と威力をレベル補正から独立させる。
+        projectile(cast, 12, 2.2, 0.45, Particle.CRIT, Particle.CRIT,
+                (target, impact) -> cast.hit(target, SkillDamage.Attack.RANGED, SkillDamage.Element.NONE, 2.25), null);
+        cast.sound(cast.eye, "entity.arrow.shoot", 0.8f, 1.25f);
+    }
+
+    private static void smash(Cast cast) {
+        double primaryRadius = cast.positive("primaryRadius", 6);
+        double impactRadius = cast.positive("impactRadius", 3);
+        double ratio = cast.positive("damageRatio", 3.6);
+        double secondaryRatio = cast.positive("secondaryRatio", 0.576);
+        double knockback = cast.positive("secondaryKnockback", 1);
+        int delay = cast.nonnegativeInt("impactDelayTicks", 8);
+        int limit = cast.positiveInt("maxSecondaryTargets", 8);
+        var candidates = cast.targeting.radius(cast.instance, cast.eye, primaryRadius, Integer.MAX_VALUE);
+        LivingEntity primary = candidates.stream()
+                .filter(target -> Double.isFinite(SkillTargeting.rayDistance(target, cast.eye, cast.forward, primaryRadius)))
+                .findFirst().orElse(candidates.isEmpty() ? null : candidates.getFirst());
+        Vec impact = primary == null ? groundImpact(cast) : primary.getPosition().asVec().add(0, 0.05, 0);
+        Vec strike = impact == null ? cast.feet : impact;
+        Vec right = cast.player.getPosition().withPitch(0).direction().cross(UP).mul(1.8);
+        SkillVisuals.line(cast.instance, strike.add(right).add(0, 3, 0), strike, 1.25, Particle.ELECTRIC_SPARK);
+        cast.sound(cast.feet, "entity.player.attack.sweep", 1, 0.65f);
+        if (impact == null) return;
+        cast.later(delay, () -> {
+            if (primary != null) cast.hit(primary, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, ratio);
+            cast.targeting.radius(cast.instance, impact, impactRadius, Integer.MAX_VALUE).stream()
+                    .filter(target -> target != primary).limit(limit).forEach(target -> {
+                        if (cast.hit(target, SkillDamage.Attack.MELEE, SkillDamage.Element.NONE, secondaryRatio)) {
+                            knockback(cast, target, impact, knockback);
+                        }
+                    });
+            SkillVisuals.point(cast.instance, impact.add(0, 0.5, 0), Particle.CRIT);
+            cast.repeat(3, frame -> SkillVisuals.ring(cast.instance, impact, impactRadius * (frame + 1) / 3,
+                    8, Particle.SWEEP_ATTACK));
+            cast.sound(impact, "entity.player.attack.strong", 1.1f, 0.7f);
+        });
+    }
+
+    private static Vec groundImpact(Cast cast) {
+        Vec direction = cast.player.getPosition().withPitch(0).direction();
+        Vec start = cast.feet.add(0, 0.85, 0);
+        var wall = SkillTargeting.blockHit(cast.instance, start, direction.mul(3));
+        double clear = wall == null ? 3 : wall.clearDistance();
+        for (double distance = clear; distance > 0; distance -= 0.5) {
+            Vec probe = start.add(direction.mul(distance));
+            var ground = SkillTargeting.blockHit(cast.instance, probe, new Vec(0, -2.85, 0));
+            if (ground != null) return ground.position().add(0, 0.05, 0);
+        }
+        var ground = SkillTargeting.blockHit(cast.instance, start, new Vec(0, -8, 0));
+        return ground == null ? null : ground.position().add(0, 0.05, 0);
+    }
+
+    private static void knockback(Cast cast, LivingEntity target, Vec source, double strength) {
+        Vec away = target.getPosition().asVec().sub(source).withY(0);
+        if (away.lengthSquared() > EPSILON) away = away.normalize().mul(strength);
+        SkillMovement.applyMobVelocity(cast, target, away.withY(0.25));
+    }
+
+    static void projectile(Cast cast, double range, double speed, double padding,
+                           Particle trail, Particle impactParticle, BiConsumer<LivingEntity, Vec> hit,
+                           BiConsumer<Vec, Vec> blockImpact) {
+        projectile(cast, cast.eye, cast.forward, new Projectile(range, speed, padding, trail, impactParticle),
+                1, hit, blockImpact);
+    }
+
+    static void projectile(Cast cast, Vec origin, Vec aim, Projectile shot, int maximumHits,
+                           BiConsumer<LivingEntity, Vec> hit, BiConsumer<Vec, Vec> blockImpact) {
+        cast.instance.scheduler().scheduleTask(new Supplier<>() {
+            private Vec current = origin;
+            private double remaining = shot.range;
+            private final Set<UUID> struck = new HashSet<>();
+
+            @Override public TaskSchedule get() {
+                if (!cast.present()) return TaskSchedule.stop();
+                double step = Math.min(remaining, shot.speed);
+                var block = SkillTargeting.blockHit(cast.instance, current, aim.mul(step));
+                double clear = block == null ? step : Math.min(step, current.distance(block.position()));
+                var contacts = cast.targeting.line(cast.instance, current, aim, clear, shot.padding, block != null)
+                        .filter(contact -> !struck.contains(contact.entity().getUuid()))
+                        .limit(maximumHits - struck.size()).toList();
+                for (var target : contacts) {
+                    struck.add(target.entity().getUuid());
+                    Vec next = current.add(aim.mul(target.distance()));
+                    SkillVisuals.point(cast.instance, next, shot.impact);
+                    hit.accept(target.entity(), next);
+                    if (struck.size() == maximumHits) {
+                        SkillVisuals.line(cast.instance, current, next, 0.65, shot.trail);
+                        return TaskSchedule.stop();
+                    }
+                }
+                double visible = block == null ? step : Math.max(0, clear - 0.1);
+                Vec next = current.add(aim.mul(visible));
+                SkillVisuals.line(cast.instance, current, next, 0.65, shot.trail);
+                if (block != null) {
+                    if (blockImpact != null) blockImpact.accept(block.position(), next);
+                    else SkillVisuals.point(cast.instance, block.position(), shot.impact);
+                    return TaskSchedule.stop();
+                }
+                current = next;
+                remaining -= step;
+                return remaining > EPSILON ? TaskSchedule.nextTick() : TaskSchedule.stop();
+            }
+        }, TaskSchedule.nextTick());
+    }
+
+    record Projectile(double range, double speed, double padding, Particle trail, Particle impact) {}
+
+    record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
+                JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting) {
+        boolean present() {
+            return player.isOnline() && !player.isDead() && player.getInstance() == instance && active.getAsBoolean();
+        }
+
+        boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
+            return strike(target, attack, element, ratio).damaged();
+        }
+
+        SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
+            return present() ? SkillDamage.hit(targeting, player, target, stats, attack, element, ratio)
+                    : SkillDamage.Hit.MISSED;
+        }
+
+        void sound(Vec point, String sound, float volume, float pitch) {
+            SkillVisuals.sound(instance, point, sound, volume, pitch);
+        }
+
+        void later(int ticks, Runnable action) {
+            if (ticks == 0) {
+                if (present()) action.run();
+                return;
+            }
+            instance.scheduler().scheduleTask(() -> {
+                if (present()) action.run();
+            }, TaskSchedule.tick(ticks), TaskSchedule.stop());
+        }
+
+        void repeat(int frames, IntConsumer action) {
+            repeat(frames, 1, action);
+        }
+
+        void repeat(int frames, int interval, IntConsumer action) {
+            repeat(frames, interval, action, () -> {});
+        }
+
+        void repeat(int frames, int interval, IntConsumer action, Runnable finished) {
+            instance.scheduler().scheduleTask(new Supplier<>() {
+                private int frame;
+
+                @Override public TaskSchedule get() {
+                    if (present()) {
+                        try {
+                            action.accept(frame++);
+                        } catch (RuntimeException | Error failure) {
+                            finished.run();
+                            throw failure;
+                        }
+                        if (frame < frames) return TaskSchedule.tick(interval);
+                    }
+                    finished.run();
+                    return TaskSchedule.stop();
+                }
+            }, TaskSchedule.nextTick());
+        }
+
+        double positive(String key, double fallback) {
+            double value = numeric(params.get(key), fallback);
+            return value > 0 ? value : fallback;
+        }
+
+        double nonnegative(String key, double fallback) {
+            double value = numeric(params.get(key), fallback);
+            return value >= 0 ? value : fallback;
+        }
+
+        int positiveInt(String key, int fallback) {
+            double value = numeric(params.get(key), fallback);
+            return value >= 1 && value <= Integer.MAX_VALUE && value == Math.rint(value) ? (int) value : fallback;
+        }
+
+        int nonnegativeInt(String key, int fallback) {
+            return numeric(params.get(key), fallback) == 0 ? 0 : positiveInt(key, fallback);
+        }
+
+        double ratioAt(String key, int index, double fallback) {
+            var values = params.get(key);
+            if (values == null || !values.isJsonArray() || index >= values.getAsJsonArray().size()) return fallback;
+            double value = numeric(values.getAsJsonArray().get(index), fallback);
+            return value > 0 ? value : fallback;
+        }
+
+        private static double numeric(JsonElement value, double fallback) {
+            if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return fallback;
+            double number = value.getAsDouble();
+            return Double.isFinite(number) ? number : fallback;
+        }
+    }
+}

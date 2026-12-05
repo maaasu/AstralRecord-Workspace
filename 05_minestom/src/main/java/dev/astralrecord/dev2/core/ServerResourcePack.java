@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
+import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.io.IOException;
@@ -33,6 +34,17 @@ final class ServerResourcePack {
                         .required(pack.get("force").getAsBoolean())
                         .replace(false)
                         .build();
+    }
+
+    static boolean hasActionRingArt(AstralApi api, JsonObject pack) {
+        try {
+            var published = api.resourcePackManifest().getAsJsonObject("java");
+            return pack.get("sha1").getAsString().equalsIgnoreCase(published.get("sha1").getAsString())
+                    && published.has("actionRingPanel") && !published.get("actionRingPanel").isJsonNull()
+                    && ActionRing.javaHudRevision().equals(published.get("actionRingPanel").getAsString());
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
     }
 
     void offer(Player player, Session session) {

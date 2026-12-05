@@ -38,6 +38,8 @@ public final class NormalAttackChain {
         return new Degradation(stage, (float) (1d - (double) elapsed / RESET_NANOS));
     }
 
+    public long remaining(long tick) { return Math.max(0, nextTick - tick); }
+
     public void clear() {
         nextTick = 0;
         count = 0;

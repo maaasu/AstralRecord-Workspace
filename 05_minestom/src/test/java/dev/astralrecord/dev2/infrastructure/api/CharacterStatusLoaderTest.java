@@ -1,12 +1,15 @@
 package dev.astralrecord.dev2.infrastructure.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -28,6 +31,9 @@ public final class CharacterStatusLoaderTest {
     private static final UUID WEAPON = new UUID(0, 4);
     private static final UUID LOADOUT = new UUID(0, 5);
     private static final UUID HOTBAR = new UUID(0, 6);
+    private static final UUID SKILL = new UUID(0, 8);
+    private static final UUID SIGIL = new UUID(0, 9);
+    private static final String HOTBAR_METADATA = "{\"castDisk\":{\"actionSlot\":2}}";
 
     @BeforeClass public static void registries() { MinecraftServer.init(); }
 
@@ -74,6 +80,34 @@ public final class CharacterStatusLoaderTest {
         assertEquals(324.8d, state.health().maximumHealth(0), 1e-9);
     }
 
+    @Test public void retainsSkillOwnershipAndHeldEquipmentDataAlongsideNormalAttack() throws IOException {
+        var masters = masters();
+        var state = load(masters, false);
+        var learned = state.skills().getFirst();
+        assertEquals(SKILL, learned.learnedId());
+        assertEquals(3, learned.version());
+        assertEquals(new CharacterState.Sigil(SIGIL, "fixture_sigil", "fixture_group", 0), learned.sigils().getFirst());
+
+        var item = state.hotbar().get(3);
+        assertEquals(HOTBAR_METADATA, item.metadata());
+        assertEquals(WEAPON.toString(), item.instance().get("equipmentInstanceId").getAsString());
+        item.instance().addProperty("durabilityValue", 0);
+        assertEquals(75, item.instance().get("durabilityValue").getAsInt());
+        var player = player();
+        state.apply(player, true);
+        var projected = player.getInventory().getItemStack(2);
+        assertTrue(item.matches(projected));
+        assertFalse(item.matches(projected.withAmount(2)));
+        assertEquals(WEAPON, state.combat().weapon(2).instanceId());
+
+        var stats = CharacterSkillStats.from(state, 2, masters);
+        assertEquals("SWORD", stats.weaponTag());
+        assertEquals(37d, stats.values().get("MAX_MANA"), 0d);
+        assertEquals(107d, stats.values().get("MAX_ENERGY"), 0d);
+        assertEquals(15d, stats.values().get("CAST_TIME_REDUCTION"), 0d);
+        assertEquals(5d, stats.values().get("SKILL_DAMAGE_INCREASE"), 0d);
+    }
+
     private static CharacterState load(MasterData.Snapshot masters, boolean helmetEquipped) throws IOException {
         return load(masters, helmetEquipped, 1);
     }
@@ -92,10 +126,14 @@ public final class CharacterStatusLoaderTest {
                     [{"accountId":"%s","inventoryId":"%s","inventoryProfile":"GAME","inventoryType":"HOTBAR",
                       "isDeleted":false,"isEnabled":true}]
                     """.formatted(ACCOUNT, HOTBAR));
-            case String path when path.equals("Inventory/" + HOTBAR + "/entries") -> json("""
+            case String path when path.equals("Inventory/" + HOTBAR + "/entries") -> {
+                var rows = json("""
                     [{"inventoryId":"%s","slotIndex":3,"itemId":"fixture_weapon","itemCategory":"EQUIPMENT",
                       "quantity":1,"instanceId":"%s","instanceType":"EQUIPMENT","isDeleted":false}]
-                    """.formatted(HOTBAR, WEAPON));
+                    """.formatted(HOTBAR, WEAPON)).getAsJsonArray();
+                rows.get(0).getAsJsonObject().addProperty("metadataJson", HOTBAR_METADATA);
+                yield rows;
+            }
             case String path when path.equals("equipment/loadouts?account_id=" + ACCOUNT + "&loadout_profile=GAME") -> json("""
                     [{"accountId":"%s","equipmentLoadoutId":"%s","isActive":true,"isDeleted":false,"slots":[
                       {"equipmentLoadoutId":"%s","slotType":"HEAD","slotIndex":0,"equipmentInstanceId":"%s","isDeleted":%b}
@@ -103,17 +141,27 @@ public final class CharacterStatusLoaderTest {
                     """.formatted(ACCOUNT, LOADOUT, LOADOUT, HELM, !helmetEquipped));
             case String path when path.equals("equipment/instances/" + HELM) -> equipment(HELM, "20a00009", 5);
             case String path when path.equals("equipment/instances/" + WEAPON) -> equipment(WEAPON, "fixture_weapon", 6);
-            case String path when path.equals("account-skills/" + ACCOUNT) -> new JsonArray();
+            case String path when path.equals("account-skills/" + ACCOUNT) -> json("""
+                    [{"accountId":"%s","learnedSkillId":"%s","skillId":"fixture_skill","level":2,"version":3,
+                      "sigils":[{"learnedSkillSigilId":"%s","sigilId":"fixture_sigil","equipGroupId":"fixture_group","slotIndex":0}]}]
+                    """.formatted(ACCOUNT, SKILL, SIGIL));
             default -> throw new IOException("想定外のキャラクター取得 " + request);
         }, masters);
         return loader.load(USER).state();
     }
 
     private static JsonElement equipment(UUID instance, String itemId, int hp) {
-        return json("""
+        var item = json("""
                 {"accountId":"%s","equipmentInstanceId":"%s","itemId":"%s","durabilityMax":90,"durabilityValue":75,
                  "statRolls":[{"status":"MAX_HEALTH","min":"%d","max":"%d","sortOrder":1}]}
-                """.formatted(ACCOUNT, instance, itemId, hp, hp));
+                """.formatted(ACCOUNT, instance, itemId, hp, hp)).getAsJsonObject();
+        if (WEAPON.equals(instance)) item.getAsJsonArray("statRolls").addAll(json("""
+                [{"status":"MAX_MANA","min":"20","max":"24"},
+                 {"status":"MAX_ENERGY","min":"7","max":"7"},
+                 {"status":"CAST_TIME_REDUCTION","min":"10","max":"20"},
+                 {"status":"SKILL_DAMAGE_INCREASE","min":"4","max":"6"}]
+                """).getAsJsonArray());
+        return item;
     }
 
     private static MasterData.Snapshot masters() throws IOException {
@@ -139,7 +187,7 @@ public final class CharacterStatusLoaderTest {
                      ]}}
                     """, """
                     {"schemaVersion":1,"id":"fixture_weapon","name":"試験用の武器","icon":"PAPER",
-                     "equipment":{"slot":"WEAPON","stats":[]}}
+                     "equipment":{"slot":"WEAPON","tag":"SWORD","stats":[]}}
                     """);
             case "Skill/details?offset=0&limit=100&generation=fixture" -> page();
             default -> throw new IOException("想定外のマスター取得 " + request);

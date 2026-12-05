@@ -1,0 +1,595 @@
+package dev.astralrecord.dev2.core;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.core.PlayerSessions.Session;
+import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
+import dev.astralrecord.dev2.feature.skill.SkillCasting;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.dev2.feature.skill.SkillLoadout;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
+import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
+import dev.astralrecord.dev2.feature.skill.input.ActionRing;
+import dev.astralrecord.dev2.feature.status.CharacterSkillStats;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.event.entity.EntityDamageEvent;
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import net.minestom.server.timer.TaskSchedule;
+
+/** 接続の保存キューとサーバーのスキル入力・画面を結ぶ。 */
+final class SkillActions {
+    private static final String MEDITATION = "adventurer_meditation";
+    private static final String NORMAL = SkillLoadout.NORMAL_ATTACK;
+    private final AstralApi api;
+    private final MasterData masters;
+    private final PlayerSessions sessions;
+    private final SkillEffects effects;
+    private final AttackActions attacks;
+    private final Map<Player, Runtime> players = new ConcurrentHashMap<>();
+    private final ActionRing ring;
+    private final SkillDisks disks;
+    private final boolean javaRingArt;
+
+    private static final class Runtime {
+        final Session connection;
+        final UUID account;
+        final SkillCasting casting = new SkillCasting();
+        final AtomicBoolean busy = new AtomicBoolean();
+        final AtomicLong activity = new AtomicLong();
+        volatile SkillLoadout loadout;
+        volatile Settings settings = Settings.DEFAULT;
+        volatile Set<String> treeSkills = Set.of();
+        private Build build;
+        private MasterData.Snapshot definitionMasters;
+        private SkillLoadout definitionLoadout;
+        private final Map<String, PreparedSkill> prepared = new HashMap<>();
+
+        Runtime(Session connection, UUID account) {
+            this.connection = connection;
+            this.account = account;
+        }
+
+        synchronized Build build(CharacterState character, int slot, MasterData.Snapshot masters) {
+            if (build == null || build.character() != character || build.slot() != slot || build.masters() != masters) {
+                build = new Build(character, slot, masters, CharacterSkillStats.from(character, slot, masters));
+            }
+            return build;
+        }
+
+        synchronized PreparedSkill prepare(MasterData.Snapshot masters, SkillLoadout loadout, CharacterState.Skill skill) {
+            if (skill == null || skill.learnedId() == null) return null;
+            if (definitionMasters != masters || definitionLoadout != loadout) {
+                prepared.clear();
+                definitionMasters = masters;
+                definitionLoadout = loadout;
+            }
+            return prepared.computeIfAbsent(skill.learnedId().toString(), id -> {
+                var definition = definition(masters, skill.id());
+                return definition == null ? null : new PreparedSkill(definition, definition.resolve(skill, masters::item));
+            });
+        }
+    }
+
+    private record Build(CharacterState character, int slot, MasterData.Snapshot masters, CharacterSkillStats stats) {}
+    private record PreparedSkill(SkillDefinition definition, SkillDefinition.Resolved resolved) {}
+    private record OpenPage(AbstractInventory window, AbstractInventory content) {
+        OpenPage(Player player) { this(player.getOpenInventory(), BedrockInventoryBridge.page(player.getOpenInventory())); }
+        boolean stillOpen(Player player) {
+            return player.getOpenInventory() == window && BedrockInventoryBridge.page(window) == content;
+        }
+    }
+    private record Settings(boolean holdSelect, boolean cooldownDisplay) {
+        static final Settings DEFAULT = new Settings(false, true);
+    }
+
+    SkillActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory,
+                 boolean javaRingArt, AttackActions attacks, Predicate<Entity> npc) {
+        this.api = api;
+        this.masters = masters;
+        this.sessions = sessions;
+        this.javaRingArt = javaRingArt;
+        this.attacks = attacks;
+        effects = new SkillEffects(this::supportStats, target -> AttackActions.combatTarget(target, npc));
+        disks = new SkillDisks(api, masters, sessions, inventory, this);
+        ring = new ActionRing(this::ringContext, this::cast);
+        attacks.skills(disks::isHeld, this::leftClick, this::interruptMeditation);
+    }
+
+    void register() {
+        var events = MinecraftServer.getGlobalEventHandler();
+        ring.register(events);
+        disks.register(events);
+        events.addListener(EntityDamageEvent.class, event -> {
+            if (event.isCancelled() || !(event.getEntity() instanceof Player player)) return;
+            interruptMeditation(player);
+        });
+        events.addListener(PlayerDeathEvent.class, event -> interrupt(event.getPlayer()));
+        events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) interrupt(player);
+        });
+        MinecraftServer.getSchedulerManager().scheduleTask(this::tick, TaskSchedule.nextTick(), TaskSchedule.tick(1));
+    }
+
+    void reload(Player player, Session connection, CharacterState character) {
+        if (character == null || !character.gameplay()) {
+            forget(player);
+            return;
+        }
+        Runtime state = players.get(player);
+        if (state == null || state.connection != connection || !character.accountId().equals(state.account)) {
+            forget(player);
+            state = new Runtime(connection, character.accountId());
+            players.put(player, state);
+        }
+        reload(player, state);
+    }
+
+    private void reload(Player player, Runtime state) {
+        if (!state.busy.compareAndSet(false, true)) return;
+        if (!sessions.submit(state.connection, () -> {
+            try {
+                var character = state.connection.character;
+                if (!current(player, state, character)) return;
+                SkillLoadout loadout = api.loadSkillLoadout(character);
+                var settings = settings(player.getUuid());
+                var treeSkills = treeSkills(character, state.connection.leaseId);
+                sessions.onTick(player, state.connection, () -> {
+                    if (!current(player, state, state.connection.character)) return;
+                    state.loadout = loadout;
+                    state.settings = settings;
+                    state.treeSkills = treeSkills;
+                });
+            } catch (IOException | RuntimeException unavailable) {
+                System.getLogger(SkillActions.class.getName()).log(System.Logger.Level.WARNING,
+                        "スキルの保存状態を確認できませんでした。");
+            } finally {
+                release(player, state);
+            }
+        })) state.busy.set(false);
+    }
+
+    private Settings settings(UUID playerId) {
+        boolean hold = false;
+        boolean cooldown = true;
+        try {
+            for (var element : api.playerSkillSettings(playerId)) {
+                var row = element.getAsJsonObject();
+                if (row.get("isDeleted").getAsBoolean() || !playerId.toString().equalsIgnoreCase(row.get("userId").getAsString())) continue;
+                String key = row.get("settingKey").getAsString();
+                if (!key.equals("ACTION_RING_HOLD_SELECT") && !key.equals("ACTION_RING_COOLDOWN_DISPLAY")) continue;
+                var value = JsonParser.parseString(row.get("settingValueJson").getAsString());
+                if (value instanceof JsonObject wrapped) value = wrapped.get("value");
+                if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean()) continue;
+                if (key.equals("ACTION_RING_HOLD_SELECT")) hold = value.getAsBoolean();
+                else cooldown = value.getAsBoolean();
+            }
+        } catch (IOException | RuntimeException unavailable) {
+            return Settings.DEFAULT;
+        }
+        return new Settings(hold, cooldown);
+    }
+
+    private Set<String> treeSkills(CharacterState character, UUID lease) {
+        try {
+            return api.runtimeSkillPermissions(character, lease);
+        } catch (IOException | RuntimeException unavailable) {
+            return Set.of();
+        }
+    }
+
+    private boolean current(Player player, Runtime state, CharacterState character) {
+        return character != null && character.gameplay() && state.account.equals(character.accountId())
+                && players.get(player) == state && sessions.isCurrent(player, state.connection)
+                && !state.connection.joining && !state.connection.transferring;
+    }
+
+    private Runtime current(Player player) {
+        var state = players.get(player);
+        return state != null && current(player, state, state.connection.character) ? state : null;
+    }
+
+    private Build build(Player player, Runtime state) {
+        return state.build(state.connection.character, player.getHeldSlot(), masters.snapshot());
+    }
+
+    private Map<String, Double> supportStats(Player player) {
+        var state = current(player);
+        return state == null || !AttackActions.canFight(player) ? null : build(player, state).stats().values();
+    }
+
+    private static ItemStack weapon(Player player, Build build) {
+        if (build.stats().weaponTag().isBlank()) return ItemStack.AIR;
+        var item = player.getInventory().getItemStack(build.slot());
+        var expected = build.character().hotbar().get(build.slot() + 1);
+        return expected != null && expected.matches(item) ? item : ItemStack.AIR;
+    }
+
+    private ActionRing.Context ringContext(Player player) {
+        var state = current(player);
+        if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return null;
+        var loadout = state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return null;
+        var build = build(player, state);
+        var weapon = weapon(player, build);
+        if (weapon.isAir()) return null;
+        var slots = new ArrayList<ActionRing.Slot>(SkillLoadout.RING_SLOTS);
+        for (int index = 0; index < SkillLoadout.RING_SLOTS; index++) {
+            slots.add(slot(player, state, build, loadout, loadout.selectedPreset().active().get(index)));
+        }
+        return new ActionRing.Context(state.account, weapon, slots, state.settings.holdSelect(),
+                javaRingArt && state.connection.guiPackReady);
+    }
+
+    private ActionRing.Slot slot(Player player, Runtime state, Build build, SkillLoadout loadout, String binding) {
+        if (binding == null) return ActionRing.Slot.empty();
+        if (NORMAL.equals(binding)) {
+            long remaining = attacks.remaining(player);
+            return new ActionRing.Slot(binding, binding, Component.text("通常攻撃"), Material.IRON_SWORD,
+                    build.character().combat().weapon(build.slot()) != null && remaining == 0 && !state.casting.isCasting(),
+                    state.settings.cooldownDisplay() ? remaining : 0);
+        }
+        var skill = state.prepare(build.masters(), loadout, loadout.learned(binding));
+        if (skill == null) return new ActionRing.Slot(binding, null, Component.text("未習得のスキル"), Material.BARRIER, false, 0);
+        var definition = skill.definition();
+        var stats = castStats(build, skill.resolved());
+        long remaining = state.casting.remaining(definition.cooldownId());
+        boolean available = denial(state, build, definition) == null
+                && state.casting.preview(definition.cooldownId(), skill.resolved(), stats) == SkillCasting.Result.ACCEPTED;
+        return new ActionRing.Slot(binding, definition.id(), definition.name(), definition.icon(), available,
+                state.settings.cooldownDisplay() ? remaining : 0);
+    }
+
+    private boolean leftClick(Player player) {
+        if (disks.attack(player)) return true;
+        var state = current(player);
+        if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
+        var loadout = state.loadout;
+        if (loadout == null) return false;
+        if (!loadout.selectedPreset().unlocked()) return true;
+        String binding = loadout.selectedPreset().leftClick();
+        if (NORMAL.equals(binding)) return state.casting.isCasting();
+        if (binding != null) cast(player, binding);
+        return true;
+    }
+
+    private void interruptMeditation(Player player) {
+        var state = players.get(player);
+        if (state != null) state.casting.interruptMeditation(player);
+    }
+
+    private boolean cast(Player player, String binding) {
+        int slot = player.getHeldSlot();
+        return cast(player, binding, slot, () -> player.getHeldSlot() == slot, result -> {});
+    }
+
+    SkillLoadout loadout(Player player) {
+        var state = current(player);
+        return state == null ? null : state.loadout;
+    }
+
+    boolean castFromDisk(Player player, int activeSlot, int weaponSlot, BooleanSupplier diskHeld,
+                         Consumer<SkillCasting.Result> completion) {
+        var state = current(player);
+        var loadout = state == null ? null : state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked() || activeSlot < 0
+                || activeSlot >= loadout.activeSlotCount() || weaponSlot < 0 || weaponSlot >= 9) return false;
+        String binding = loadout.selectedPreset().active().get(activeSlot);
+        if (binding == null) return deny(player, state, "skill_disk_unassigned");
+        if (weapon(player, state.build(state.connection.character, weaponSlot, masters.snapshot())).isAir())
+            return deny(player, state, "skill_disk_weapon");
+        return cast(player, binding, weaponSlot, diskHeld, completion);
+    }
+
+    private boolean cast(Player player, String binding, int weaponSlot, BooleanSupplier holding,
+                         Consumer<SkillCasting.Result> completion) {
+        Runtime state = current(player);
+        if (state == null || !AttackActions.canFight(player) || player.getOpenInventory() != null) return false;
+        var loadout = state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked()) return false;
+        Build build = state.build(state.connection.character, weaponSlot, masters.snapshot());
+        ItemStack weapon = weapon(player, build);
+        if (weapon.isAir() || !holding.getAsBoolean()) return false;
+        Instance world = player.getInstance();
+        long activity = state.activity.get();
+        BooleanSupplier active = () -> current(player) == state && state.activity.get() == activity
+                && AttackActions.canFight(player) && player.getInstance() == world;
+
+        if (NORMAL.equals(binding)) {
+            if (state.casting.isCasting() || !attacks.castBound(player, weaponSlot)) return false;
+            completion.accept(SkillCasting.Result.ACCEPTED);
+            return true;
+        }
+        var skill = loadout.learned(binding);
+        if (skill == null) return deny(player, state, "skill_unlearned");
+        var prepared = state.prepare(build.masters(), loadout, skill);
+        if (prepared == null) return deny(player, state, "skill_missing");
+        var definition = prepared.definition();
+        String denial = denial(state, build, definition);
+        if (denial != null) return deny(player, state, denial);
+        var resolved = prepared.resolved();
+        var stats = castStats(build, resolved);
+        var result = state.casting.start(player, definition, resolved, stats, () -> active.getAsBoolean()
+                        && player.getOpenInventory() == null && holding.getAsBoolean()
+                        && stillPermitted(player, state, binding, weaponSlot, weapon),
+                () -> effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
+                        resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active),
+                finished -> {
+                    report(player, state, finished);
+                    completion.accept(finished);
+                });
+        return report(player, state, result);
+    }
+
+    private boolean stillPermitted(Player player, Runtime state, String binding, int weaponSlot, ItemStack weapon) {
+        var loadout = state.loadout;
+        var skill = loadout == null ? null : loadout.learned(binding);
+        var build = state.build(state.connection.character, weaponSlot, masters.snapshot());
+        var definition = definition(build.masters(), skill == null ? null : skill.id());
+        return definition != null && weapon.equals(weapon(player, build)) && denial(state, build, definition) == null;
+    }
+
+    private String denial(Runtime state, Build build, SkillDefinition definition) {
+        if (!permitted(state, build, definition.id())) return "skill_forbidden";
+        if (build.character().level() < definition.requiredLevel()) return "skill_level_required";
+        if (!definition.meetsStatuses(build.stats().values())) return "skill_status_required";
+        if (definition.passive() || definition.requiresGuard() || !effects.supports(definition.implementationId())) return "skill_unavailable_effect";
+        return null;
+    }
+
+    private boolean permitted(Runtime state, Build build, String id) {
+        return build.stats().permissions().contains(id) || state.treeSkills.contains(id);
+    }
+
+    private static Map<String, Double> castStats(Build build, SkillDefinition.Resolved resolved) {
+        var stats = new HashMap<>(build.stats().values());
+        resolved.bonuses().forEach((key, value) -> stats.merge(key, value, Double::sum));
+        return stats;
+    }
+
+    private static SkillDefinition definition(MasterData.Snapshot masters, String id) {
+        var row = id == null ? null : masters.skill(id);
+        return row == null ? null : new SkillDefinition(row);
+    }
+
+    private void tick() {
+        players.forEach((player, state) -> {
+            if (!current(player, state, state.connection.character)) return;
+            if (!AttackActions.canFight(player)) {
+                interrupt(player);
+                return;
+            }
+            Build build = build(player, state);
+            state.casting.tick(player, build.stats().values(), player.isSneaking() ? meditation(state, build) : null);
+        });
+    }
+
+    private SkillDefinition.Resolved meditation(Runtime state, Build build) {
+        var loadout = state.loadout;
+        if (loadout == null || !loadout.selectedPreset().unlocked() || !permitted(state, build, MEDITATION)) return null;
+        var definition = definition(build.masters(), MEDITATION);
+        if (definition == null || build.character().level() < definition.requiredLevel()
+                || !definition.meetsStatuses(build.stats().values())) return null;
+        if (!definition.bindRequired()) {
+            for (var skill : loadout.skills()) if (MEDITATION.equals(skill.id()) && skill.learnedId() != null)
+                return state.prepare(build.masters(), loadout, skill).resolved();
+            return null;
+        }
+        for (int index = 0; index < loadout.passiveSlotCount(); index++) {
+            var skill = loadout.learned(loadout.selectedPreset().passive().get(index));
+            if (skill != null && MEDITATION.equals(skill.id())) return state.prepare(build.masters(), loadout, skill).resolved();
+        }
+        return null;
+    }
+
+    void interrupt(Player player) {
+        ring.close(player);
+        var state = players.get(player);
+        if (state != null) {
+            state.activity.incrementAndGet();
+            state.casting.close(player);
+        }
+    }
+
+    void forget(Player player) {
+        if (player.isOnline()) ring.close(player);
+        ring.forget(player);
+        disks.forget(player);
+        var state = players.remove(player);
+        if (state != null) state.casting.close(player);
+    }
+
+    void open(Player player, InventoryActions inventory) {
+        var state = current(player);
+        if (state == null) {
+            var session = sessions.get(player);
+            if (session != null && !session.transferring)
+                player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            return;
+        }
+        var loadout = state.loadout;
+        if (loadout == null) {
+            reload(player, state);
+            deny(player, state, "skill_loading");
+            return;
+        }
+        showMenu(player, inventory, state, loadout);
+    }
+
+    private void showMenu(Player player, InventoryActions inventory, Runtime state, SkillLoadout loadout) {
+        var build = build(player, state);
+        var allowed = new HashSet<>(build.stats().permissions());
+        allowed.addAll(state.treeSkills);
+        new SkillMenus(player, loadout, build.masters(), allowed,
+                proposed -> edit(player, inventory, state, loadout, proposed, null),
+                mutation -> edit(player, inventory, state, loadout, null, mutation),
+                show -> materials(player, inventory, state, loadout, show),
+                () -> inventory.menus.openMain(player)).open();
+    }
+
+    private void materials(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
+                           Consumer<List<InventoryStore.Entry>> show) {
+        if (current(player) != state || state.loadout != expected) return;
+        var page = new OpenPage(player);
+        if (!sessions.submit(state.connection, () -> {
+            try {
+                if (!current(player, state, state.connection.character)) return;
+                var entries = inventory.store.load(player.getUuid(), state.account, masters.snapshot()).entries();
+                sessions.onTick(player, state.connection, () -> {
+                    if (current(player) == state && state.loadout == expected && page.stillOpen(player)) show.accept(entries);
+                });
+            } catch (IOException unavailable) {
+                sessions.onTick(player, state.connection, () -> deny(player, state, "skill_loading"));
+            }
+        })) deny(player, state, "request_pending");
+    }
+
+    private void edit(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,
+                      SkillLoadout proposal, SkillMenus.Mutation mutation) {
+        if (current(player) != state || state.loadout != expected) return;
+        if (proposal == expected) return;
+        if (!state.busy.compareAndSet(false, true)) {
+            deny(player, state, "request_pending");
+            return;
+        }
+        var page = new OpenPage(player);
+        var playerId = player.getUuid();
+        int slot = player.getHeldSlot();
+        if (!sessions.submit(state.connection, () -> {
+            boolean touchedInventory = false;
+            try {
+                var character = state.connection.character;
+                var lease = state.connection.leaseId;
+                if (!current(player, state, character) || state.loadout != expected) return;
+                if (!api.hasCharacterRuntime(playerId, state.account, lease)) throw new IOException("スキル保存セッションがありません");
+                var operation = UUID.randomUUID();
+                var snapshot = masters.snapshot();
+                SkillLoadout saved;
+                if (proposal != null) {
+                    saved = retry(() -> api.saveSkillLoadout(character, lease, operation, proposal));
+                } else {
+                    if (state.connection.uncertainInventory) throw new IOException("所持品の保存状態が未確定です");
+                    var previous = inventory.store.load(playerId, state.account, snapshot);
+                    if (mutation.kind() == SkillMenus.Kind.LEARN
+                            && !permitted(state, state.build(character, slot, snapshot), mutation.skillId())) {
+                        throw new InventoryStore.InvalidMove(api.message(state.connection.language, "skill_forbidden"));
+                    }
+                    touchedInventory = mutation.kind() != SkillMenus.Kind.FORGET;
+                    if (touchedInventory) state.connection.uncertainInventory = true;
+                    saved = switch (mutation.kind()) {
+                        case LEARN -> retry(() -> api.learnSkill(character, lease, operation, expected, previous, snapshot, mutation.skillId()));
+                        case LEVEL_UP -> retry(() -> api.levelUpSkill(character, lease, operation, expected,
+                                previous, snapshot, mutation.learnedId()));
+                        case FORGET -> retry(() -> api.forgetSkill(character, lease, operation, expected, mutation.learnedId()));
+                        case ATTACH -> retry(() -> api.attachSkillSigil(character, lease, operation, expected,
+                                previous, snapshot, mutation.learnedId(), mutation.orbEntry(), mutation.sigil()));
+                        case DETACH -> retry(() -> api.detachSkillSigil(character, lease, operation, expected,
+                                previous, snapshot, mutation.learnedId(), mutation.orbEntry(), mutation.sigil()));
+                    };
+                    inventory.reloadProjection(player, state.connection, state.account, snapshot);
+                }
+                applyLoadout(player, inventory, state, page, saved, false);
+            } catch (InventoryStore.InvalidMove denied) {
+                if (touchedInventory) state.connection.uncertainInventory = false;
+                sessions.onTick(player, state.connection, () -> {
+                    if (current(player) == state) player.sendMessage(Component.text(denied.getMessage(), NamedTextColor.RED));
+                });
+            } catch (IOException | RuntimeException failed) {
+                reconcile(player, inventory, state, page, touchedInventory);
+            } finally {
+                release(player, state);
+            }
+        })) {
+            state.busy.set(false);
+            deny(player, state, "request_pending");
+        }
+    }
+
+    private void reconcile(Player player, InventoryActions inventory, Runtime state, OpenPage page, boolean touchedInventory) {
+        SkillLoadout saved = null;
+        try {
+            if (current(player) != state) return;
+            if (touchedInventory) inventory.reloadProjection(player, state.connection, state.account, masters.snapshot());
+            saved = api.loadSkillLoadout(state.connection.character);
+        } catch (IOException | RuntimeException unavailable) {
+            if (touchedInventory && state.connection.uncertainInventory)
+                sessions.onTick(player, state.connection, () -> inventory.menus.invalidate(player));
+        }
+        applyLoadout(player, inventory, state, page, saved, true);
+    }
+
+    private void applyLoadout(Player player, InventoryActions inventory, Runtime state, OpenPage page,
+                              SkillLoadout saved, boolean retryMessage) {
+        sessions.onTick(player, state.connection, () -> {
+            if (current(player) != state) return;
+            state.loadout = saved;
+            if (retryMessage) deny(player, state, "skill_save_failed");
+            if (page.stillOpen(player)) {
+                if (saved == null) player.closeInventory();
+                else showMenu(player, inventory, state, saved);
+            }
+        });
+    }
+
+    private void release(Player player, Runtime state) {
+        sessions.onTick(player, state.connection, () -> state.busy.set(false));
+    }
+
+    @FunctionalInterface
+    private interface Save { SkillLoadout run() throws IOException; }
+
+    private static SkillLoadout retry(Save save) throws IOException {
+        try {
+            return save.run();
+        } catch (AstralApi.SnapshotConflict | InventoryStore.InvalidMove rejected) {
+            throw rejected;
+        } catch (IOException uncertain) {
+            return save.run();
+        }
+    }
+
+    private boolean report(Player player, Runtime state, SkillCasting.Result result) {
+        if (result == SkillCasting.Result.ACCEPTED) return true;
+        if (result == SkillCasting.Result.CANCELLED) return false;
+        String text = switch (result) {
+            case BUSY -> "skill_cast_busy";
+            case COOLDOWN -> "skill_cooldown";
+            case NO_MANA -> "skill_no_mana";
+            case NO_ENERGY -> "skill_no_energy";
+            case NO_GUARD -> "skill_no_guard";
+            default -> "skill_cast_failed";
+        };
+        return deny(player, state, text);
+    }
+
+    private boolean deny(Player player, Runtime state, String key) {
+        player.sendMessage(Component.text(api.message(state.connection.language, key), NamedTextColor.RED));
+        return false;
+    }
+}
