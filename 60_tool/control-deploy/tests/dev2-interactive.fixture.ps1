@@ -82,6 +82,7 @@ try {
     Assert-Equal $timedOut $true '無応答の判定'
     if ($time.ElapsedMilliseconds -ge 1400) { throw '無応答ポートの照会が長すぎます。' }
 } finally { $probe.Stop() }
+Assert-Equal (Test-Dev2InteractiveGame $port) $false '待受のないポートは停止扱い'
 
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $root = [IO.Path]::GetFullPath((Join-Path $temp ('dev2-interactive-fixture-' + [guid]::NewGuid().ToString('N'))))
