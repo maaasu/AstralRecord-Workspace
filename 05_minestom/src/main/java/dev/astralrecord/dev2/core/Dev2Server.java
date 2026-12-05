@@ -28,14 +28,13 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
@@ -412,18 +411,19 @@ public final class Dev2Server {
             }
             switch (line.strip().toLowerCase(Locale.ROOT)) {
                 case "stop", "/stop" -> {
+                    ShutdownSequence.Result result;
                     try {
-                        challenges.shutdown().get(30, TimeUnit.SECONDS);
-                        challenges.finishJournalWrites();
-                    } catch (TimeoutException | ExecutionException unfinished) {
-                        System.err.println("挑戦会場を回収中のため停止を保留しました。");
-                        continue;
+                        result = ShutdownSequence.attempt(challenges, transfers::prepareShutdown, Duration.ofSeconds(30));
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         throw new IOException("挑戦会場の回収待機が中断しました", interrupted);
                     }
-                    if (!transfers.prepareShutdown()) {
-                        System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。");
+                    if (result == ShutdownSequence.Result.HELD_CHALLENGES) {
+                        System.err.println("挑戦会場を回収中のため停止を保留しました。");
+                        continue;
+                    }
+                    if (result == ShutdownSequence.Result.HELD_SAVES) {
+                        System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。挑戦の受付を再開しました。");
                         continue;
                     }
                     operations.close();

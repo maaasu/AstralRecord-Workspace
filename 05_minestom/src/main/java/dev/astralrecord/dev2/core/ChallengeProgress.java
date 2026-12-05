@@ -16,9 +16,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.timer.TaskSchedule;
@@ -184,7 +187,22 @@ final class ChallengeProgress {
                 && character != null && character.gameplay() && connection.account().equals(character.accountId());
     }
 
-    void finishJournalWrites() {
+    void flushJournalWrites() {
+        Future<?> flushed;
+        synchronized (writes) {
+            if (writes.isShutdown()) return;
+            flushed = writes.submit(() -> {});
+        }
+        try {
+            flushed.get(5, TimeUnit.SECONDS);
+        } catch (TimeoutException | ExecutionException unfinished) {
+            System.err.println("挑戦の保留記録の書き込みが終了していません");
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    void closeJournalWrites() {
         synchronized (writes) {
             writes.shutdown();
         }

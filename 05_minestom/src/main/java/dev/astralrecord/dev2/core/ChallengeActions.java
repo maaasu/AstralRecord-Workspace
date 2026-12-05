@@ -68,7 +68,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
 final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
-        DefenseChallenges.Hooks, ChallengeAdmission.Hooks {
+        DefenseChallenges.Hooks, ChallengeAdmission.Hooks, ShutdownSequence.Challenges {
     private static final String HOROLOGIUM = "horologium_clockwork_sovereign";
     private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
 
@@ -675,11 +675,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&')));
     }
 
-    void finishJournalWrites() { progress.finishJournalWrites(); }
-
-    CompletableFuture<Void> shutdown() {
-        admissionTimer.cancel();
-        masterReads.shutdownNow();
+    @Override public CompletableFuture<Void> suspend() {
         var stopped = new CompletableFuture<Void>();
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             try {
@@ -694,5 +690,25 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             }
         });
         return stopped;
+    }
+
+    @Override public void flush() { progress.flushJournalWrites(); }
+
+    @Override public void resume() {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (!runs.reopen()) return;
+            defense.reopen();
+            admission.reopen();
+            for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+                // 停止用の保存で設定した transferring の解除後に受領を試す。
+                player.scheduler().scheduleNextTick(() -> progress.resume(player));
+            }
+        });
+    }
+
+    @Override public void finish() {
+        admissionTimer.cancel();
+        masterReads.shutdownNow();
+        progress.closeJournalWrites();
     }
 }

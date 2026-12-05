@@ -61,7 +61,7 @@ public final class DefenseChallenges implements AutoCloseable {
     private final String apiPath;
     private final String runtimeKey;
     private final DefenseJournal journal;
-    private final Task timer;
+    private Task timer;
     private Session session;
     private Thread connection;
     private long lastPoll;
@@ -94,7 +94,11 @@ public final class DefenseChallenges implements AutoCloseable {
         this.runtimeKey = key;
         this.apiPath = path;
         this.journal = store;
-        this.timer = path == null ? null : MinecraftServer.getSchedulerManager().buildTask(this::tick)
+        this.timer = scheduleTimer();
+    }
+
+    private Task scheduleTimer() {
+        return apiPath == null ? null : MinecraftServer.getSchedulerManager().buildTask(this::tick)
                 .delay(TaskSchedule.tick(1)).repeat(TaskSchedule.tick(1)).schedule();
     }
 
@@ -605,6 +609,12 @@ public final class DefenseChallenges implements AutoCloseable {
         waiting.clear();
         if (timer != null) timer.cancel();
         if (connection != null) connection.interrupt();
+    }
+
+    public synchronized void reopen() {
+        if (!closed) return;
+        closed = false;
+        timer = scheduleTimer();
     }
 
     private boolean matches(ChallengeRuns.Run run) {

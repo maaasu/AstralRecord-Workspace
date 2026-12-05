@@ -179,7 +179,7 @@ public final class ChallengeRuns implements AutoCloseable {
     private final Map<UUID, Run> runs = new LinkedHashMap<>(), participants = new HashMap<>();
     private final Map<Instance, Run> byInstance = new HashMap<>();
     private boolean closed;
-    private final CompletableFuture<Void> stopped = new CompletableFuture<>();
+    private CompletableFuture<Void> stopped = new CompletableFuture<>();
 
     public ChallengeRuns(Path root, Worlds worlds, Hooks hooks) {
         this.root = root;
@@ -968,5 +968,12 @@ public final class ChallengeRuns implements AutoCloseable {
         for (Run run : List.copyOf(runs.values())) stop(run);
         if (runs.isEmpty()) stopped.complete(null);
         return stopped.copy();
+    }
+
+    public synchronized boolean reopen() {
+        if (!closed || !runs.isEmpty()) return false;
+        stopped = new CompletableFuture<>();
+        closed = false;
+        return true;
     }
 }

@@ -256,4 +256,8 @@ final class ChallengeAdmission implements AutoCloseable {
         closed = true;
         for (Booking booking : new LinkedHashSet<>(byPlayer.values())) cancel(booking, "closed");
     }
+
+    synchronized void reopen() {
+        closed = false;
+    }
 }
