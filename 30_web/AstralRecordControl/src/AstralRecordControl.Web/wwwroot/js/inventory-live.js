@@ -9,6 +9,7 @@
     url.search = "";
     url.hash = "";
     let stopped = false, pending = false, pendingOperation = null, controller = null, timer = null;
+    let dev2Operation = false;
     const buttons = () => root.querySelectorAll('[data-list-operation-form] button[name="kind"]');
     const disable = () => { for (const button of buttons()) button.disabled = true; };
     const stop = () => {
@@ -95,6 +96,7 @@
             }
             kind.value = button.value;
             pendingOperation = button.value === "Start" ? "起動" : "正常停止";
+            dev2Operation = form.hasAttribute("data-dev2-operation");
             status.textContent = `${pendingOperation}を送信しています。`;
         }
         pending = true;
@@ -105,8 +107,14 @@
     const wake = () => { if (!document.hidden) refresh(); };
     const resume = () => {
         if (pendingOperation) {
-            status.textContent = `${pendingOperation}の受付結果を確認できません。履歴を確認してから、最新の状態を開いてください。`;
-            if (recovery) recovery.hidden = false;
+            status.textContent = dev2Operation
+                ? `Dev2の${pendingOperation}の受付結果を確認できません。最新の状態を開いてください。`
+                : `${pendingOperation}の受付結果を確認できません。履歴を確認してから、最新の状態を開いてください。`;
+            if (recovery) {
+                const history = recovery.querySelector?.("[data-recover-managed-operation]");
+                if (history) history.hidden = dev2Operation;
+                recovery.hidden = false;
+            }
             return;
         }
         pending = false;

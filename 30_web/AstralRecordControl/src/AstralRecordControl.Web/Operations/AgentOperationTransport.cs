@@ -18,6 +18,8 @@ public interface IAgentOperationTransport
     Task<RunnerSnapshot> SnapshotAsync(Guid hostId, CancellationToken cancellationToken);
     Task<ExternalJavaStatusResponse?> ObserveExternalJavaAsync(InventoryHost host, int port, CancellationToken cancellationToken)
         => Task.FromResult<ExternalJavaStatusResponse?>(null);
+    Task<Dev2InteractiveResult> ControlDev2Async(InventoryHost host, Dev2InteractiveAction action, CancellationToken cancellationToken)
+        => Task.FromResult(Dev2InteractiveResult.Unavailable);
     Task<LogBatch> ReadLogsAsync(Guid hostId, ReadLogsRequest request, CancellationToken cancellationToken);
     Task<RecoveryInspection> InspectRecoveryAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken);
     Task<BackupPage> ListBackupsAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken, Guid? cursor = null, int limit = 100, Guid? backupId = null) => throw new InventoryFault(409, "UnsupportedCapability");
@@ -97,6 +99,29 @@ public sealed class AgentOperationTransport(IHubContext<AgentHub> hub, AgentConn
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }
         catch (Exception error) when (error is HubException or IOException or InvalidOperationException or TimeoutException) { return null; }
+    }
+    public async Task<Dev2InteractiveResult> ControlDev2Async(InventoryHost host, Dev2InteractiveAction action, CancellationToken cancellationToken)
+    {
+        var connection = connections.Current(host.HostId);
+        if (connection == null || host.RecoveryRequired || host.ConnectionEpoch != connection.Epoch ||
+            !ProcessControlAvailability.HasCurrentReport(host, clock.GetUtcNow()) ||
+            !ControlJson.Deserialize<string[]>(host.CapabilitiesJson).Contains(Dev2InteractiveProtocol.Capability))
+            return Dev2InteractiveResult.Unavailable;
+        if (action != Dev2InteractiveAction.GetState && (await RequireAsync(host.HostId)).Epoch != connection.Epoch)
+            return Dev2InteractiveResult.Unavailable;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        var unconfirmed = action == Dev2InteractiveAction.GetState ? Dev2InteractiveResult.Unavailable : Dev2InteractiveResult.Unknown;
+        try
+        {
+            var response = await hub.Clients.Client(connection.ConnectionId).InvokeAsync<Dev2InteractiveResponse>(
+                Dev2InteractiveProtocol.Method, new Dev2InteractiveRequest(connection.Epoch, action), timeout.Token);
+            return connections.Current(host.HostId) == connection && response != null && Enum.IsDefined(response.Result)
+                ? response.Result : unconfirmed;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return unconfirmed; }
+        catch (Exception error) when (error is HubException or IOException or InvalidOperationException or TimeoutException) { return unconfirmed; }
     }
     public async Task<LogBatch> ReadLogsAsync(Guid hostId, ReadLogsRequest request, CancellationToken cancellationToken)
     {

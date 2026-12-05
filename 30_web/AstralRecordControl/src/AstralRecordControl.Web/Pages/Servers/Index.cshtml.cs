@@ -18,6 +18,8 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
 {
     private Dictionary<Guid, ServerRuntimeSnapshot> runtime = [];
     private Dictionary<Guid, ExternalJavaStatusResponse?> observedGames = [];
+    private Dev2InteractiveResult dev2State;
+    [TempData] public string? Dev2OperationMessage { get; set; }
     private Dictionary<Guid, ControlOperation> pendingOperations = [];
     private Dictionary<Guid, ServerConfig> appliedSettings = [];
     private ControlReservation[] activeReservations = [];
@@ -58,6 +60,72 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
             return Page();
         }
     }
+    public async Task<IActionResult> OnPostOperateDev2Async(Guid serverId, Guid requestKey, long configRevision, OperationKind? kind)
+    {
+        if (!ModelState.IsValid || requestKey == Guid.Empty || kind is not (OperationKind.Start or OperationKind.Stop))
+            return BadRequest();
+
+        var action = kind == OperationKind.Start ? Dev2InteractiveAction.Start : Dev2InteractiveAction.Stop;
+        var actionLabel = action == Dev2InteractiveAction.Start ? "起動" : "正常停止";
+        var hash = ControlProtocol.Hash($"Dev2Interactive/{serverId:D}/{configRevision}/{action}");
+        try
+        {
+            var fresh = await store.WriteAsync(async () =>
+            {
+                await RequireInteractiveDev2Async(serverId, configRevision);
+                var previous = await db.InventoryRequests.FindAsync([requestKey], HttpContext.RequestAborted);
+                if (previous != null)
+                {
+                    if (previous.RequestSha256 != hash) throw new InventoryFault(409, "OperationConflict");
+                    return false;
+                }
+                // Commit the request key before delivery. A retry cannot send a second command.
+                db.InventoryRequests.Add(new InventoryRequest
+                {
+                    IdempotencyKey = requestKey, RequestSha256 = hash, EntityId = serverId,
+                    EntityKind = "Dev2Interactive", CreatedAtUtc = clock.GetUtcNow()
+                });
+                return true;
+            });
+
+            var result = fresh ? await store.WriteAsync(async () =>
+            {
+                var token = HttpContext.RequestAborted;
+                var (server, host) = await RequireInteractiveDev2Async(serverId, configRevision);
+                var reservations = await ProcessControlAvailability.ActiveReservations(db).ToArrayAsync(token);
+                if (ProcessControlAvailability.ConflictingReservations(server, Configuration(server), reservations).Any())
+                    throw new InventoryFault(409, "ReservationConflict");
+
+                // Keep the reservation check and the bounded delivery in the same write gate.
+                return await agents.ControlDev2Async(host, action, token);
+            }) : Dev2InteractiveResult.Unknown;
+            Dev2OperationMessage = result switch
+            {
+                Dev2InteractiveResult.Accepted => $"Dev2の{actionLabel}を受け付けました。稼働状態が更新されるまでお待ちください。",
+                Dev2InteractiveResult.Unknown => $"Dev2の{actionLabel}の受付結果を確認できません。現在の稼働状況を確認してください。",
+                Dev2InteractiveResult.Failed => $"Dev2の{actionLabel}を開始できませんでした。DEV-01の操作ログを確認してください。",
+                _ => $"Dev2の{actionLabel}を開始できませんでした。{Dev2OperationHint(result)}"
+            };
+        }
+        catch (InventoryFault fault)
+        {
+            if (fault.Status == 404) return NotFound();
+            Dev2OperationMessage = $"Dev2の{actionLabel}を開始できませんでした。{ControlDisplay.OperationError(fault.Code)}";
+        }
+        return RedirectToPage();
+    }
+
+    private async Task<(InventoryServer Server, InventoryHost Host)> RequireInteractiveDev2Async(Guid serverId, long configRevision)
+    {
+        var token = HttpContext.RequestAborted;
+        var server = await db.Servers.AsNoTracking().SingleOrDefaultAsync(row => row.ServerId == serverId, token);
+        if (server == null) throw new InventoryFault(404, "NotFound");
+        var host = await db.Hosts.AsNoTracking().SingleOrDefaultAsync(row => row.HostId == server.HostId, token);
+        if (host == null || !IsDev2Interactive(server, host)) throw new InventoryFault(404, "NotFound");
+        if (server.DesiredRevision != configRevision) throw new InventoryFault(409, "StaleRevision");
+        return (server, host);
+    }
+
     public async Task<IActionResult> OnPostCreateAsync(Guid requestKey, Guid serverId, Guid hostId, string serverKey, string displayName, Guid? environmentId, string? runtimeServerId, ServerKind kind, Guid managedRootId, Guid executableId, string serverDirectory, string? arguments, int? listenPort, string? stopCommand)
     {
         try
@@ -101,7 +169,33 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
             return (server.ServerId, Status: status);
         }));
         observedGames = observed.ToDictionary(entry => entry.ServerId, entry => entry.Status);
+
+        var devHost = Hosts.FirstOrDefault(host => host.HostKey == "dev-01");
+        if (devHost != null && Servers.Any(server => IsDev2Interactive(server, devHost)))
+            dev2State = await agents.ControlDev2Async(devHost, Dev2InteractiveAction.GetState, HttpContext.RequestAborted);
     }
+
+    public bool IsDev2Interactive(InventoryServer server) =>
+        IsDev2Interactive(server, Hosts.FirstOrDefault(host => host.HostId == server.HostId));
+
+    private bool IsDev2Interactive(InventoryServer server, InventoryHost? host) =>
+        server.ServerKey == "dev2" && ProcessControlAvailability.SupportsDev2Interactive(
+            server, Configuration(server), host, configuration.GetValue<bool>("Control:EnableProcessControl"));
+
+    public Dev2InteractiveResult Dev2ActionState(InventoryServer server) =>
+        ProcessControlAvailability.ConflictingReservations(server, Configuration(server), activeReservations).Any()
+            ? Dev2InteractiveResult.Busy : dev2State;
+
+    public static string Dev2OperationHint(Dev2InteractiveResult state) => state switch
+    {
+        Dev2InteractiveResult.ReadyToStart => "起動できます。",
+        Dev2InteractiveResult.ReadyToStop => "正常停止できます。",
+        Dev2InteractiveResult.Busy => "配布・運転処理が終わってから操作してください。",
+        Dev2InteractiveResult.Conflict => "DEV-01で起動中のプロセスや待受ポートを確認してください。",
+        Dev2InteractiveResult.Failed => "DEV-01の操作ログを確認してください。",
+        _ => "操作できる状態を確認できません。DEV-01のサインインと接続状況を確認してください。"
+    };
+
     public HostResources Resources(InventoryHost host) => ControlJson.Deserialize<HostResources>(host.ResourcesJson);
     public ServerConfig Configuration(InventoryServer server) => ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
     public ControlDisplay.RuntimeStatus Status(InventoryServer server) => observedGames.TryGetValue(server.ServerId, out var report)
