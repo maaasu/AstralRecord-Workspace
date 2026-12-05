@@ -182,6 +182,9 @@ public sealed class IndexModel(ControlDbContext db, InventoryStore store, Invent
         server.ServerKey == "dev2" && ProcessControlAvailability.SupportsDev2Interactive(
             server, Configuration(server), host, configuration.GetValue<bool>("Control:EnableProcessControl"));
 
+    public bool CanViewDev2Logs(InventoryServer server, ServerConfig config) =>
+        ProcessControlAvailability.SupportsDev2Logs(server, config, Hosts.FirstOrDefault(host => host.HostId == server.HostId));
+
     public Dev2InteractiveResult Dev2ActionState(InventoryServer server) =>
         ProcessControlAvailability.ConflictingReservations(server, Configuration(server), activeReservations).Any()
             ? Dev2InteractiveResult.Busy : dev2State;

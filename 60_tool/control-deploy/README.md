@@ -190,6 +190,12 @@ APP-01のWebとDEV-01のAgentを「コンポーネント別の更新」で更新
 
 旧Agentに戻す場合は、旧版を起動する前に `dev2InteractiveUserSid` を追加する前のAgent設定を復元します。
 
+### Dev2のサーバーログ
+
+対応版のAPP-01 WebとDEV-01 Agentをコンポーネント別に更新します。DEV-01のAgent設定 `config.json` に `"enableDev2Logs": true` を追加してAgentを再起動すると、サーバー台帳のDev2行から「サーバーログ」を開けます。Agentが既存の `99_Dev/logs/minestom-deploy-*.log` と対応する `*.err.log` を読み取ります。
+
+「最新」は新しい起動記録に追従します。起動記録を選ぶと過去のログを表示します。選択欄は最近30件、表示は標準出力・標準エラーそれぞれファイル末尾32KiBまでです。DEV-01のWindowsサインインやDev2の稼働状態にかかわらず、Agentが接続していれば保存済みのログを閲覧できます。
+
 ### MC-01のJava実行資源をJava 25へ更新
 
 `Update-ControlJavaRuntime.ps1`はMC-01専用です。署名と配布元を別経路で確認したJDK 25 ZIPのSHA-256、既存のJava executable資源ID、Control CLI、閉域APIの公開CA証明書とそのDER SHA-256を指定します。Proxy用Velocity資源は別IDのまま残します。全管理サーバーのStopped・Sessionなし・holdなしを、Agent停止前と停止後にRunnerの`check-update`で確認します。ゲームを自動停止しません。公式ZIPの全entryを検査してMC-01ローカルの`%ProgramFiles%\AstralRecordControl\Java`に版・hash別のreleaseとして展開し、Agent/RunnerサービスSIDへ読取・実行ACLを設定して`java -version`で25系を確認します。新JDKの`cacerts`へ検証済みAPI公開CAを`astralrecord-api-root`として登録し、exportした証明書のSHA-256を再確認してからreleaseを確定します。両サービスの`%ProgramData%\AstralRecordControl\<Component>\config.json`を退避し、指定IDの`path`だけを同じ新`java.exe`へ変更します。Runner、元々稼働していたAgentの順で再開します。APIのTLS検証設定は変更しません。

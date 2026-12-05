@@ -20,6 +20,8 @@ public interface IAgentOperationTransport
         => Task.FromResult<ExternalJavaStatusResponse?>(null);
     Task<Dev2InteractiveResult> ControlDev2Async(InventoryHost host, Dev2InteractiveAction action, CancellationToken cancellationToken)
         => Task.FromResult(Dev2InteractiveResult.Unavailable);
+    Task<Dev2ServerLogsSnapshot?> ReadDev2ServerLogsAsync(InventoryHost host, string? runId, CancellationToken cancellationToken)
+        => Task.FromResult<Dev2ServerLogsSnapshot?>(null);
     Task<LogBatch> ReadLogsAsync(Guid hostId, ReadLogsRequest request, CancellationToken cancellationToken);
     Task<RecoveryInspection> InspectRecoveryAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken);
     Task<BackupPage> ListBackupsAsync(Guid hostId, Guid serverId, CancellationToken cancellationToken, Guid? cursor = null, int limit = 100, Guid? backupId = null) => throw new InventoryFault(409, "UnsupportedCapability");
@@ -122,6 +124,28 @@ public sealed class AgentOperationTransport(IHubContext<AgentHub> hub, AgentConn
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return unconfirmed; }
         catch (Exception error) when (error is HubException or IOException or InvalidOperationException or TimeoutException) { return unconfirmed; }
+    }
+    public async Task<Dev2ServerLogsSnapshot?> ReadDev2ServerLogsAsync(InventoryHost host, string? runId, CancellationToken cancellationToken)
+    {
+        if (!ControlJson.Deserialize<string[]>(host.CapabilitiesJson).Contains(Dev2ServerLogsProtocol.Capability))
+            return null;
+        try
+        {
+            var connection = await RequireAsync(host.HostId);
+            if (host.ConnectionEpoch != connection.Epoch) return null;
+            using var timeout = Deadline(cancellationToken);
+            var snapshot = await hub.Clients.Client(connection.ConnectionId).InvokeAsync<Dev2ServerLogsSnapshot>(
+                Dev2ServerLogsProtocol.Method, new Dev2ServerLogsRequest(connection.Epoch, runId), timeout.Token);
+            if (connections.Current(host.HostId) != connection ||
+                snapshot is not { Runs.Length: <= Dev2ServerLogsProtocol.MaximumRuns,
+                    StandardOutput.Length: <= Dev2ServerLogsProtocol.MaximumTailBytes, StandardError.Length: <= Dev2ServerLogsProtocol.MaximumTailBytes } ||
+                !snapshot.Runs.All(Dev2ServerLogsProtocol.IsRunId) ||
+                (snapshot.RunId != null && (!Dev2ServerLogsProtocol.IsRunId(snapshot.RunId) || runId != null && snapshot.RunId != runId)))
+                return null;
+            return snapshot;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is InventoryFault or HubException or IOException or InvalidOperationException or TimeoutException) { return null; }
     }
     public async Task<LogBatch> ReadLogsAsync(Guid hostId, ReadLogsRequest request, CancellationToken cancellationToken)
     {

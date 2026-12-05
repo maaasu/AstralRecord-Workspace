@@ -63,6 +63,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<AgentScheduleServi
 builder.Services.AddSingleton<IJavaServerStatusProbe, JavaServerStatusProbe>();
 builder.Services.AddSingleton<AgentExternalJavaStatus>();
 builder.Services.AddSingleton<AgentDev2InteractiveControl>();
+builder.Services.AddSingleton<AgentDev2ServerLogs>();
 builder.Services.AddSingleton<AgentMetricsSampler>();
 builder.Services.AddHostedService<AgentRuntimeMonitor>();
 builder.Services.AddSingleton(_ => new AstralRecordControl.Agent.Storage.P2StorageService(Path.Combine(dataRoot, "storage"), configuration.LocalResources));
