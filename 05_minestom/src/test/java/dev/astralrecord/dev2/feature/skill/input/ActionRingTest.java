@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
@@ -18,6 +20,8 @@ import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerPacketEvent;
+import net.minestom.server.event.player.PlayerTickEndEvent;
+import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.BlockFace;
 import net.minestom.server.item.ItemStack;
@@ -32,6 +36,8 @@ import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
 import net.minestom.server.network.packet.server.play.HeldItemChangePacket;
 import net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket;
+import net.minestom.server.network.packet.server.play.SetTitleSubTitlePacket;
+import net.minestom.server.network.packet.server.play.SetTitleTextPacket;
 import net.minestom.server.network.packet.server.play.WindowItemsPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
@@ -54,10 +60,6 @@ public final class ActionRingTest {
     public void initialize() {
         MinecraftServer.init();
         world = MinecraftServer.getInstanceManager().createInstanceContainer();
-        new ActionRing(ignored -> context, (ignored, binding) -> {
-            casts.add(binding);
-            return true;
-        }).register(events);
     }
 
     @Test
@@ -107,7 +109,54 @@ public final class ActionRingTest {
         assertTrue(packets.contains(new HeldItemChangePacket((byte) 2)));
     }
 
+    @Test
+    public void javaRingWithPanelOnlyShowsSkillAndStatusInTheStandardSubtitle() {
+        player(false, false);
+        context(false, true, 21);
+        assertTrue(use());
+        assertTrue(packets.stream().anyMatch(SetTitleTextPacket.class::isInstance));
+
+        tick = 2;
+        pos = pos.withView(0, 10);
+        events.call(new PlayerTickEvent(player));
+        var cooldown = lastSubtitle();
+        assertEquals(Key.key("minecraft", "default"), cooldown.font());
+        assertEquals(List.of(Component.text("武器通常攻撃"), Component.text("  2秒", NamedTextColor.GOLD)),
+                cooldown.children());
+
+        tick = 3;
+        pos = pos.withView(0, -10);
+        assertTrue(packet(new ClientPunchPacket()));
+        events.call(new PlayerTickEndEvent(player));
+        var confirmed = lastSubtitle();
+        assertEquals(Key.key("minecraft", "default"), confirmed.font());
+        assertEquals(List.of(Component.text("アストラルエッジ"), Component.text("  攻撃で発動", NamedTextColor.GREEN)),
+                confirmed.children());
+        assertTrue(packet(new ClientPunchPacket()));
+        assertEquals(List.of("learned-edge"), casts);
+    }
+
+    @Test
+    public void javaRingWithLabelAssetsKeepsTheDedicatedFont() {
+        player(false);
+        context(false, true, 0);
+        assertTrue(use());
+        tick = 2;
+        pos = pos.withView(0, -10);
+        events.call(new PlayerTickEvent(player));
+        assertEquals(Key.key("astralrecord", "action_ring_label"), lastSubtitle().font());
+        assertEquals(List.of(Component.text("アストラルエッジ")), lastSubtitle().children());
+    }
+
     private void player(boolean bedrock) {
+        player(bedrock, true);
+    }
+
+    private void player(boolean bedrock, boolean javaRingLabel) {
+        new ActionRing(ignored -> context, (ignored, binding) -> {
+            casts.add(binding);
+            return true;
+        }, javaRingLabel).register(events);
         player = new Player(new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
@@ -147,5 +196,11 @@ public final class ActionRingTest {
         return packets.stream().filter(SetPlayerInventorySlotPacket.class::isInstance)
                 .map(SetPlayerInventorySlotPacket.class::cast).filter(packet -> packet.slot() == inventorySlot)
                 .map(SetPlayerInventorySlotPacket::itemStack).reduce((left, right) -> right).orElseThrow();
+    }
+
+    private Component lastSubtitle() {
+        return packets.stream().filter(SetTitleSubTitlePacket.class::isInstance)
+                .map(SetTitleSubTitlePacket.class::cast).map(SetTitleSubTitlePacket::subtitle)
+                .reduce((left, right) -> right).orElseThrow();
     }
 }

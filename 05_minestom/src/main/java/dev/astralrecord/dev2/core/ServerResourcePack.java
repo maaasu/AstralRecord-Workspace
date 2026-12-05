@@ -27,9 +27,9 @@ final class ServerResourcePack {
     private static final Tag<Boolean> CONFIGURED_GUI_THEME = Tag.Boolean("astralrecord:configured_gui_theme")
             .defaultValue(false);
 
-    record Features(boolean actionRing, boolean questTracking, int locationHudVersion,
+    record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
                     boolean profile, boolean wideCombatMeter) {
-        static final Features NONE = new Features(false, false, 0, false, false);
+        static final Features NONE = new Features(false, false, false, 0, false, false);
     }
 
     private final URI url;
@@ -120,9 +120,10 @@ final class ServerResourcePack {
         boolean pixelGlyphs = HudGlyphs.available();
         String location = property(published, "locationHud");
         int locationVersion = pixelGlyphs && "7".equals(location) ? 7 : pixelGlyphs && "6".equals(location) ? 6 : 0;
+        boolean actionRing = ActionRing.javaHudRevision().equals(property(published, "actionRingPanel"));
         return new Features(
-                ActionRing.javaHudRevision().equals(property(published, "actionRingPanel"))
-                        && "1".equals(property(published, "actionRingLabel")),
+                actionRing,
+                actionRing && "1".equals(property(published, "actionRingLabel")),
                 pixelGlyphs && "4".equals(property(published, "questTrackingHud")),
                 locationVersion,
                 "6".equals(property(published, "profileHud")),

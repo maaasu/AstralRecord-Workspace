@@ -227,7 +227,7 @@ public final class Dev2Server {
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, hits);
         skills = new SkillActions(api, masters, sessions, inventories,
-                packFeatures.actionRing(), attacks, isNpc);
+                packFeatures.actionRing(), packFeatures.actionRingLabel(), attacks, isNpc);
         skills.hitListener(hits);
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);
