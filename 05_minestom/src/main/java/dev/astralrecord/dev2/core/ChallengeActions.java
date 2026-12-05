@@ -37,7 +37,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -69,7 +71,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 /** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
 final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
-        DefenseChallenges.Hooks, ChallengeAdmission.Hooks {
+        DefenseChallenges.Hooks, ChallengeAdmission.Hooks, ShutdownSequence.Challenges {
     private static final String HOROLOGIUM = "horologium_clockwork_sovereign";
     private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
 
@@ -686,24 +688,53 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&')));
     }
 
-    void finishJournalWrites() { progress.finishJournalWrites(); }
-
-    CompletableFuture<Void> shutdown() {
-        admissionTimer.cancel();
-        masterReads.shutdownNow();
+    @Override public CompletableFuture<Void> suspend() {
         var stopped = new CompletableFuture<Void>();
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             try {
                 admission.close();
                 defense.close();
-                runs.shutdown().whenComplete((ignored, failure) -> {
-                    if (failure == null) stopped.complete(null);
-                    else stopped.completeExceptionally(failure);
-                });
+                suspendRuns(rewards::claiming, runs::shutdown, stopped);
             } catch (RuntimeException failure) {
                 stopped.completeExceptionally(failure);
             }
         });
         return stopped;
+    }
+
+    static void suspendRuns(BooleanSupplier claiming, Supplier<CompletableFuture<Void>> shutdown,
+                            CompletableFuture<Void> stopped) {
+        try {
+            if (claiming.getAsBoolean()) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> suspendRuns(claiming, shutdown, stopped));
+                return;
+            }
+            shutdown.get().whenComplete((ignored, failure) -> {
+                if (failure == null) stopped.complete(null);
+                else stopped.completeExceptionally(failure);
+            });
+        } catch (RuntimeException failure) {
+            stopped.completeExceptionally(failure);
+        }
+    }
+
+    @Override public boolean flush() { return progress.flushJournalWrites(); }
+
+    @Override public void resume() {
+        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+            if (!runs.reopen()) return;
+            defense.reopen();
+            admission.reopen();
+            for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
+                // 停止用の保存で設定した transferring の解除後に受領を試す。
+                player.scheduler().scheduleNextTick(() -> progress.resume(player));
+            }
+        });
+    }
+
+    @Override public void finish() {
+        admissionTimer.cancel();
+        masterReads.shutdownNow();
+        progress.closeJournalWrites();
     }
 }

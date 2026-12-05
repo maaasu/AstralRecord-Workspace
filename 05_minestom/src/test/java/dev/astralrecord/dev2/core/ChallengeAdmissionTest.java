@@ -110,6 +110,15 @@ public class ChallengeAdmissionTest {
             assertFalse(admission.pending(member));
             admission.confirmed(member, boss, roster);
             assertEquals("challenge_admission_closed", hooks.last(member));
+            assertEquals(3, hooks.starts);
+
+            admission.reopen();
+            assertFalse(admission.pending(leader));
+            assertFalse(admission.pending(member));
+            admission.confirmed(leader, dungeon, roster);
+            assertEquals("challenge_admission_invite", hooks.last(member));
+            admission.confirmed(member, dungeon, roster);
+            assertEquals(4, hooks.starts);
         } finally {
             process.stop();
         }

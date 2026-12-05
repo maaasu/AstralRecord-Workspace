@@ -112,10 +112,11 @@ public final class ChallengeMobHistoryTest {
                             event.getAsJsonObject("victim").get("accountId").getAsString());
                 }
             } finally {
-                var stopped = actions.shutdown();
+                var stopped = actions.suspend();
                 await(process, stopped::isDone);
                 stopped.join();
-                actions.finishJournalWrites();
+                actions.flush();
+                actions.finish();
             }
         } finally {
             sessions.activity.stop();
