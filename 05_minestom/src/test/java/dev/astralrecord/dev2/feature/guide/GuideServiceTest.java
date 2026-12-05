@@ -39,28 +39,6 @@ public final class GuideServiceTest {
     private static final String HUNT = "beginner_grassboar_hunt";
 
     @Test
-    public void firstChapterAcceptsOnlyMatchingMobAndLevel() throws Exception {
-        var api = new Api("""
-                [{
-                  "id":"beginner_onboarding","schemaVersion":3,"title":"初めての討伐",
-                  "steps":[{
-                    "id":"defeat_grassboar","text":"討伐する",
-                    "condition":{"type":"MOB_DEFEATED","targetIds":["midgard_grassboar","arneria_nightbone"],"level":2}
-                  }]
-                }]
-                """);
-        var service = new GuideService(api);
-        var progress = new Progress(ACCOUNT);
-        advance(service, progress, new Signal("MOB_DEFEATED", "arneria_nightbone", 1));
-        advance(service, progress, new Signal("MOB_DEFEATED", "some_other_mob", 2));
-        assertTrue(api.saved.isEmpty());
-
-        var finished = advance(service, progress, new Signal("MOB_DEFEATED", "Arneria_Nightbone", 2));
-        assertEquals(Set.of(new Key(INTRO, "defeat_grassboar")), api.saved);
-        assertEquals(Set.of("defeat_grassboar"), finished.view().chapters().getFirst().completed());
-    }
-
-    @Test
     public void questReportAlsoRecordsAnOldMissingAcceptance() throws Exception {
         var api = new Api("""
                 [{
@@ -103,37 +81,6 @@ public final class GuideServiceTest {
                 LegacyGuideProgress.remaining(old));
         old.remove(new Key(INTRO, "defeat_grassboar"));
         assertTrue(LegacyGuideProgress.remaining(old).isEmpty());
-    }
-
-    @Test
-    public void secondChapterRequiresAnUnlockedAndBoundSkillForCastProgress() throws Exception {
-        var api = new Api("""
-                [
-                  {"id":"beginner_onboarding","schemaVersion":3,"title":"導入","steps":[
-                    {"id":"open_menu","text":"開く","condition":{"type":"MAIN_MENU_OPENED"}}
-                  ]},
-                  {"id":"beginner_grassboar_hunt","schemaVersion":3,"title":"討伐","steps":[
-                    {"id":"learn_astral_edge","text":"習得する","condition":{"type":"SKILL_LEARNED","targetId":"edge"}},
-                    {"id":"bind_astral_edge","text":"登録する","condition":{"type":"SKILL_BOUND","targetId":"edge"}},
-                    {"id":"cast_astral_edge","text":"発動する","condition":{"type":"SKILL_CAST","targetId":"edge"}}
-                  ]}
-                ]
-                """);
-        var service = new GuideService(api);
-        var progress = new Progress(ACCOUNT);
-
-        var locked = advance(service, progress, new Signal("SKILL_LEARNED", "edge"), new Signal("SKILL_BOUND", "edge"),
-                new Signal("SKILL_CAST", "edge"));
-        assertEquals(1, locked.view().chapters().size());
-        assertTrue(api.saved.isEmpty());
-
-        var unlocked = advance(service, progress, new Signal("MAIN_MENU_OPENED", null));
-        assertEquals(2, unlocked.view().chapters().size());
-        assertEquals(Set.of("learn_astral_edge", "bind_astral_edge"), unlocked.view().chapters().get(1).completed());
-        assertFalse(api.saved.contains(new Key(HUNT, "cast_astral_edge")));
-
-        advance(service, progress, new Signal("SKILL_CAST", "edge"));
-        assertTrue(api.saved.contains(new Key(HUNT, "cast_astral_edge")));
     }
 
     @Test

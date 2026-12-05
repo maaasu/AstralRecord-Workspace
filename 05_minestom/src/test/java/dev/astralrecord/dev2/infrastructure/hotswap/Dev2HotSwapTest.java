@@ -65,12 +65,14 @@ public class Dev2HotSwapTest {
         Path disk=root.resolve("server.jar"), boot=root.resolve("running.jar");
         Files.copy(old,disk); Files.copy(old,boot);
         String executable=Path.of(System.getProperty("java.home"),"bin","java").toString();
-        Process child=new ProcessBuilder(executable,"-javaagent:"+boot,"-jar",boot.toString())
+        // 削除保留の警告など日本語の標準エラーを UTF-8 で読めるよう、子 JVM の出力文字コードを固定する。
+        Process child=new ProcessBuilder(executable,"-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8",
+                "-javaagent:"+boot,"-jar",boot.toString())
                 .directory(root.toFile()).redirectError(root.resolve("process-errors.log").toFile()).start();
         try (var control=new PrintWriter(child.getOutputStream(),true);
              var console=child.inputReader(StandardCharsets.UTF_8)) {
             String port=console.readLine();
-            assertNotNull(Files.readString(root.resolve("process-errors.log")),port);
+            if (port==null) fail("子 JVM が起動しませんでした。\n"+Files.readString(root.resolve("process-errors.log")));
             try (var socket=new Socket(InetAddress.getLoopbackAddress(),Integer.parseInt(port));
                  var output=new PrintWriter(socket.getOutputStream(),true);
                  var input=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8))) {

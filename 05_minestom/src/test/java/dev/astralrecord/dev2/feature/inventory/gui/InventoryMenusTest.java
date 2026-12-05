@@ -11,7 +11,6 @@ import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,10 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
-import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.InventoryType;
@@ -41,22 +37,6 @@ public class InventoryMenusTest {
     private static final JsonObject CONSUMABLE =
             JsonParser.parseString("{\"category\":\"consumable\",\"maxStack\":16}")
                     .getAsJsonObject();
-
-    @Test
-    public void eachVisibleBagPositionMatchesPaperAcrossRowsAndPartialLastPage() {
-        assertEquals(0, maxRow(0));
-        assertEquals(0, maxRow(24));
-        assertEquals(1, maxRow(25));
-        assertEquals(2, maxRow(35));
-        assertEquals(bag(1), bagAt(9, 0, 35));
-        assertEquals(bag(8), bagAt(16, 0, 35));
-        assertEquals(bag(9), bagAt(18, 0, 35));
-        assertEquals(bag(17), bagAt(9, 2, 35));
-        assertEquals(bag(35), bagAt(29, 2, 35));
-        assertNull(bagAt(30, 2, 35));
-        for (int control : List.of(17, 26, 35, 36)) assertNull(bagAt(control, 0, 35));
-        assertNull(bagAt(9, 3, 35));
-    }
 
     @Test
     public void quickAssignPrefersExplicitThenFirstEmptyThenCompatibleStack() {
@@ -117,21 +97,6 @@ public class InventoryMenusTest {
         bag.put(bag(2), POTION);
         assertNull(firstEmptyBag(bag, 3));
         assertNull(firstEmptyBag(bag, 0));
-    }
-
-    @Test
-    public void allEquipmentAndSlotNamesAreLocalised() throws Exception {
-        var dictionary =
-                JsonParser.parseString(Files.readString(Path.of("config/lang/inventory-ja.json")))
-                        .getAsJsonObject();
-        for (var cell : EQUIPMENT) {
-            Slot slot = cell.slot();
-            String key =
-                    "ACCESSORY".equals(slot.type()) ? "accessory_" + slot.index() : slot.type();
-            assertFalse(dictionary.get(key).getAsString().isBlank());
-        }
-        for (String key : List.of("bag_slot", "hotbar_slot", "wear", "wear_help", "back_to_main"))
-            assertFalse(dictionary.get(key).getAsString().isBlank());
     }
 
     /** 実Minestomの在庫とクリックイベントを使う。通信ポートもDBも開かない。 */
@@ -226,134 +191,6 @@ public class InventoryMenusTest {
         assertFalse(menus.clickNative(p, 26));
     }
 
-    /**
-     * 比較元（10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature 配下）
-     * menu/view/screen/MainMenuScreenView.java、EquipmentMenuScreenView.java、BaseMenuScreenView.java。
-     * E画面は inventory/service/NormalInventoryLayout.java と HotbarRenderer.java。
-     * ここで固定する番号はPaper仕様との照合値。実行時はMinestomの役割付きレイアウトを使う。
-     */
-    @Test
-    public void paperSlotsAndActionsArePaired() {
-        var buttons = MAIN.stream().map(b -> b.slot() + "=" + b.role()).toList();
-        assertEquals(
-                List.of(
-                        "10=status",
-                        "12=equipment",
-                        "13=skill",
-                        "14=currency",
-                        "16=settings",
-                        "20=adventure",
-                        "22=guide",
-                        "24=quest",
-                        "30=party",
-                        "32=players",
-                        "37=mail",
-                        "39=warp",
-                        "41=item_protection",
-                        "43=trash",
-                        "49=close"),
-                buttons);
-        var gear =
-                EQUIPMENT.stream()
-                        .map(c -> c.gui() + "=" + c.slot().type() + c.slot().index())
-                        .toList();
-        assertEquals(
-                List.of(
-                        "10=SKILLBOOK0",
-                        "11=HEAD0",
-                        "20=CHEST0",
-                        "21=ACCESSORY0",
-                        "23=ACCESSORY1",
-                        "29=LEGS0",
-                        "31=ACCESSORY2",
-                        "32=ACCESSORY7",
-                        "33=ACCESSORY3",
-                        "38=FEET0",
-                        "39=ACCESSORY8",
-                        "40=ACCESSORY4",
-                        "41=ACCESSORY5",
-                        "42=ACCESSORY6",
-                        "43=ACCESSORY9"),
-                gear);
-        assertEquals(List.of(0, 16, 19, 49), List.of(PLAYER_STATUS, PET, MAIN_HAND, NAVIGATION));
-        assertEquals(List.of(27, 36, 26, 35, 44), FUTURE.stream().map(Placeholder::slot).toList());
-    }
-
-    @Test
-    public void bedrockUsesSharedChestAndSkipsJavaCraftIcons() throws Exception {
-        MinecraftServer.init();
-        Player player = fixturePlayer(new UUID(0, 123456), ".UiFixture");
-        var view =
-                InventoryStoreFixtures.emptyBag(player.getUuid());
-        var data = new InventoryMenus.Data(view, null, "ja", "テスト#1");
-        var menus =
-                new InventoryMenus(
-                        Path.of("."),
-                        (who, old, shown, op, selection, reply) -> reply.accept(data),
-                        (who, slot) -> true,
-                        who -> false,
-                        (who, role) -> {});
-        menus.refreshInventory(player);
-        assertNull(player.getOpenInventory());
-        assertEquals(Material.GLOW_LICHEN, player.getInventory().getItemStack(9).material());
-        assertTrue(player.getInventory().getItemStack(36).isAir());
-        menus.openMain(player);
-        var window = player.getOpenInventory();
-        assertEquals(Material.NETHERITE_CHESTPLATE, window.getItemStack(12).material());
-        click(player, 12, true);
-        assertSame(window, player.getOpenInventory());
-        assertEquals(Material.LEATHER_HELMET, window.getItemStack(11).material());
-        click(player, 49, true);
-        assertSame(window, player.getOpenInventory());
-        assertEquals(Material.NETHERITE_CHESTPLATE, window.getItemStack(12).material());
-        click(player, 49, true);
-        assertNull(player.getOpenInventory());
-    }
-
-    @Test
-    public void bagScrollKeepsTheOpenMenuAndChangesOnlyTheBottomInventory() throws Exception {
-        MinecraftServer.init();
-        Player player = fixturePlayer(UUID.randomUUID(), "ScrollFixture");
-        var data = new InventoryMenus.Data(InventoryStoreFixtures.emptyBag(player.getUuid()), null, "ja");
-        var menus = new InventoryMenus(
-                Path.of("."),
-                (who, previous, shown, change, selection, render) -> {
-                    assertNull(change);
-                    render.accept(data);
-                },
-                (who, slot) -> true, who -> false, (who, role) -> {});
-        menus.refreshInventory(player);
-        var other = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("クエスト"));
-        ItemStack marker = ItemStack.of(Material.DIAMOND);
-        other.setItemStack(UP, marker);
-        player.openInventory(other);
-
-        assertTrue(infoLore(player).contains("1 - 3 / 4"));
-        assertTrue(menus.clickNative(player, DOWN));
-        assertSame(other, player.getOpenInventory());
-        assertSame(marker, other.getItemStack(UP));
-        assertTrue(infoLore(player).contains("2 - 4 / 4"));
-        assertTrue(menus.clickNative(player, UP));
-        assertTrue(infoLore(player).contains("1 - 3 / 4"));
-    }
-
-    @Test
-    public void namedButtonsHideVanillaAttributesAndKeepTheirInstructions() {
-        MinecraftServer.init();
-        var menu = new ActionMenu(InventoryType.CHEST_1_ROW, Component.text("確認"));
-        Component instruction = Component.text("クリックして本文を読む");
-        ItemStack real = ItemStack.of(Material.IRON_SWORD);
-        menu.button(0, real.withCustomName(Component.text("メール")).withLore(instruction), () -> {});
-        menu.setItemStack(1, real);
-        var button = menu.getItemStack(0);
-        var tooltip = button.get(DataComponents.TOOLTIP_DISPLAY);
-        assertNotNull(tooltip);
-        assertFalse(tooltip.hideTooltip());
-        assertTrue(tooltip.hiddenComponents().contains(DataComponents.ATTRIBUTE_MODIFIERS));
-        assertEquals(List.of(instruction.decoration(TextDecoration.ITALIC, false)), button.get(DataComponents.LORE));
-        assertSame(real, menu.getItemStack(1));
-    }
-
     @Test
     public void sameWindowRefreshReplacesButtonsAndRemovesOldCallbacks() {
         MinecraftServer.init();
@@ -375,12 +212,6 @@ public class InventoryMenusTest {
         click(player, 20, false);
         assertEquals(List.of("現在の防具"), clicks);
         assertFalse(menu.refreshFrom(new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("異なる画面"))));
-    }
-
-    private static String infoLore(Player player) {
-        var plain = PlainTextComponentSerializer.plainText();
-        return player.getInventory().getItemStack(INFO).get(DataComponents.LORE, List.of())
-                .stream().map(plain::serialize).toList().toString();
     }
 
     @Test

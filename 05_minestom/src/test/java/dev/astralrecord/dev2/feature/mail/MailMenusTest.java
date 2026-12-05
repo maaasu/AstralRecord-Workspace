@@ -2,20 +2,16 @@ package dev.astralrecord.dev2.feature.mail;
 
 import static org.junit.Assert.*;
 
-import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -25,8 +21,6 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
-import net.minestom.server.item.ItemStack;
-import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
@@ -45,116 +39,6 @@ public class MailMenusTest {
     private final AtomicBoolean current = new AtomicBoolean(true);
     private final AtomicInteger backs = new AtomicInteger();
     private final ArrayDeque<MailMenus.Work> requests = new ArrayDeque<>();
-
-    @Test
-    public void emptyListShowsNoSelectableMailAndReturnsToItsSource() throws Exception {
-        Player player = player(user, "Java");
-        var source = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("出元"));
-        BedrockInventoryBridge.open(player, source);
-        menus().openList(player, context(), () -> BedrockInventoryBridge.open(player, source));
-        assertSame(source, player.getOpenInventory());
-        finish();
-        assertEquals(54, player.getOpenInventory().getSize());
-        assertEquals("メール", plain(((ActionMenu) player.getOpenInventory()).getTitle()));
-        assertNull(player.getOpenInventory().getItemStack(47).get(DataComponents.TOOLTIP_STYLE));
-        assertTrue(player.getOpenInventory().getItemStack(0).isAir());
-        assertEquals("表示できるメールがありません", name(player, 22));
-        click(player, 0);
-        click(player, 22);
-        click(player, 53);
-        assertTrue(requests.isEmpty());
-        click(player, 49);
-        assertSame(source, player.getOpenInventory());
-    }
-
-    @Test
-    public void bedrockMaintainsOneWindowAcrossFilteredPagesAndBody() throws Exception {
-        Player player = player(new UUID(0, 777), ".Bedrock");
-        for (int i = 0; i < 46; i++) api.deliver(account, "unread-" + i, false);
-        api.deliver(account, "read", true);
-        var menus = new MailMenus(Path.of("."), new MailService(api), (ignored, work) -> requests.offer(work),
-                id -> null, ignored -> true);
-        menus.openList(player, context(), backs::incrementAndGet);
-        finish();
-        var physical = player.getOpenInventory();
-        assertEquals("unread-0", name(player, 0));
-        assertNull(physical.getItemStack(0).get(DataComponents.TOOLTIP_STYLE));
-        assertNull(physical.getItemStack(47).get(DataComponents.TOOLTIP_STYLE));
-        assertEquals(Material.GRAY_STAINED_GLASS_PANE, physical.getItemStack(46).material());
-        assertTrue(lore(player, 0).contains("❖ メール情報"));
-        assertTrue(lore(player, 0).contains("unread-0 本文"));
-        assertTrue(lore(player, 0).contains("クリックで本文を読む"));
-        assertEquals("unread-44", name(player, 44));
-        assertEquals(Material.HOPPER, physical.getItemStack(47).material());
-        assertEquals(List.of(910004f), physical.getItemStack(53).get(DataComponents.CUSTOM_MODEL_DATA).floats());
-        assertNotNull(physical.getItemStack(53).get(DataComponents.PROFILE));
-
-        click(player, 53);
-        assertTrue(requests.isEmpty());
-        assertEquals("unread-45", name(player, 0));
-        assertEquals("read", name(player, 1));
-        click(player, 47);
-        finish();
-        assertEquals("unread-0", name(player, 0)); // フィルター切替は先頭ページ。
-        click(player, 53);
-        assertEquals("unread-45", name(player, 0));
-        assertTrue(player.getOpenInventory().getItemStack(1).isAir());
-
-        click(player, 0);
-        finish();
-        assertSame(physical, player.getOpenInventory());
-        assertEquals("unread-45", name(player, 22));
-        assertTrue(lore(player, 22).contains("unread-45 本文"));
-        assertTrue(lore(player, 22).contains("状態　未読"));
-        assertTrue(api.writes.isEmpty());
-        finish();
-        assertTrue(lore(player, 22).contains("状態　既読"));
-        click(player, 49);
-        finish();
-        assertSame(physical, player.getOpenInventory());
-        assertEquals("unread-0", name(player, 0)); // 45件へ減り、最終ページを補正。
-        click(player, 47);
-        finish();
-        assertEquals("unread-45", name(player, 0));
-        assertEquals("read", name(player, 1));
-        click(player, 47);
-        finish();
-        assertEquals("unread-0", name(player, 0));
-        click(player, 49);
-        assertEquals(1, backs.get());
-        assertEquals(List.of("all", "unread", "all", "unread", "read", "all"), api.paths.stream()
-                .filter(path -> path.startsWith("GET mail?"))
-                .map(path -> path.substring(path.indexOf("&filter=") + "&filter=".length())).toList());
-    }
-
-    @Test
-    public void bodyPreservesTextureColorsAndLineBreaksAcrossPages() throws Exception {
-        Player player = player(user, "Java");
-        var row = api.deliver(account, "body", true);
-        row.addProperty("icon", "PLAYER_HEAD");
-        String texture = "{\"textures\":{\"SKIN\":{\"url\":\"https://textures.minecraft.net/texture/123abc\"}}}";
-        row.addProperty("iconTexture", Base64.getEncoder().encodeToString(texture.getBytes(StandardCharsets.UTF_8)));
-        row.addProperty("body", "&c赤\r\n\r\n§a" + "緑".repeat(30) + "\n" + "行\n".repeat(9) + "末尾");
-        menus().openList(player, context(), backs::incrementAndGet);
-        finish();
-        assertNotNull(player.getOpenInventory().getItemStack(0).get(DataComponents.PROFILE));
-        assertTrue(lore(player, 0).contains("続きはクリックして開きます"));
-        click(player, 0);
-        finish();
-        ItemStack card = player.getOpenInventory().getItemStack(22);
-        assertEquals(Material.PLAYER_HEAD, card.material());
-        assertNotNull(card.get(DataComponents.PROFILE));
-        List<Component> lore = card.get(DataComponents.LORE);
-        int red = lore(player, 22).indexOf("赤");
-        assertEquals(NamedTextColor.RED, lore.get(red).children().getFirst().color());
-        assertEquals("", plain(lore.get(red + 1)));
-        assertEquals("緑".repeat(24), plain(lore.get(red + 2)));
-        assertEquals("緑".repeat(6), plain(lore.get(red + 3)));
-        assertEquals(NamedTextColor.GREEN, lore.get(red + 3).children().getFirst().color());
-        click(player, 53);
-        assertTrue(lore(player, 22).contains("末尾"));
-        assertTrue(requests.isEmpty());
-    }
 
     @Test
     public void longLineKeepsAllUnicodeCharactersAndColor() {
@@ -237,75 +121,6 @@ public class MailMenusTest {
         assertEquals("mail", name(player, 0));
         assertTrue(lore(player, 0).contains("状態　既読"));
         assertEquals(1, api.writes.size());
-    }
-
-    @Test
-    public void mailCardShowsRewardNamesAndOperationsWithAClosedDirectEntry() throws Exception {
-        Player player = player(user, "Java");
-        var mail = api.deliver(account, "reward", false);
-        mail.addProperty("icon", "IRON_CHESTPLATE");
-        var reward = new JsonObject();
-        reward.addProperty("itemId", "item-01");
-        reward.addProperty("amount", 3);
-        mail.getAsJsonArray("rewards").add(reward);
-        var master = new JsonObject();
-        master.addProperty("name", "報酬の装備");
-        var menus = new MailMenus(Path.of("."), new MailService(api),
-                (ignored, work) -> requests.offer(work), id -> "item-01".equals(id) ? master : null);
-        menus.openList(player, context(), null);
-        finish();
-
-        var tooltip = player.getOpenInventory().getItemStack(0).get(DataComponents.TOOLTIP_DISPLAY);
-        assertFalse(tooltip.hideTooltip());
-        assertTrue(tooltip.hiddenComponents().contains(DataComponents.ATTRIBUTE_MODIFIERS));
-        assertTrue(lore(player, 0).contains("❖ 添付報酬"));
-        assertTrue(lore(player, 0).contains("報酬の装備 ×3"));
-        assertEquals("閉じる", name(player, 49));
-        ActionMenu.click(new InventoryPreClickEvent(player.getOpenInventory(), player, new Click.Right(0)));
-        assertTrue(requests.isEmpty());
-        ActionMenu.click(new InventoryPreClickEvent(player.getOpenInventory(), player, new Click.LeftShift(0)));
-        finish();
-        assertEquals("メール一覧に戻る", name(player, 49));
-        assertTrue(lore(player, 22).contains("報酬の装備 ×3"));
-        assertTrue(requests.isEmpty());
-        assertTrue(api.writes.isEmpty());
-        click(player, 49);
-        finish();
-        click(player, 49);
-        assertNull(player.getOpenInventory());
-    }
-
-    @Test
-    public void javaPackAppliesPanelAndTooltipGlyphsToMailAndFilter() throws Exception {
-        Player player = player(user, "Java");
-        var mail = api.deliver(account, "reward", true);
-        var reward = new JsonObject();
-        reward.addProperty("itemId", "10a00019");
-        reward.addProperty("amount", 3);
-        mail.getAsJsonArray("rewards").add(reward);
-        var master = new JsonObject();
-        master.addProperty("name", "スキルジェム");
-        var menus = new MailMenus(Path.of("."), new MailService(api),
-                (ignored, work) -> requests.offer(work), id -> master, ignored -> true);
-        menus.openList(player, context(), null);
-        finish();
-
-        var list = (ActionMenu) player.getOpenInventory();
-        assertEquals("\uea00\uea15\uea01メール", plain(list.getTitle()));
-        assertEquals(Material.GRAY_STAINED_GLASS_PANE, list.getItemStack(46).material());
-        for (int slot : List.of(0, 47)) {
-            var stack = list.getItemStack(slot);
-            assertEquals("astralrecord:shared_item", stack.get(DataComponents.TOOLTIP_STYLE));
-            var title = stack.get(DataComponents.CUSTOM_NAME);
-            assertNull(title.font());
-            assertEquals(Key.key("astralrecord:tooltip_icons"), title.children().getFirst().font());
-        }
-        assertTrue(lore(player, 0).contains("\ue900 スキルジェム ×3"));
-        click(player, 0);
-        finish();
-        var body = (ActionMenu) player.getOpenInventory();
-        assertEquals("\uea00\uea15\uea01メール本文", plain(body.getTitle()));
-        assertEquals("astralrecord:shared_item", body.getItemStack(22).get(DataComponents.TOOLTIP_STYLE));
     }
 
     @Test

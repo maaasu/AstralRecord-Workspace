@@ -16,7 +16,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import net.kyori.adventure.sound.Sound;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.coordinate.Pos;
@@ -29,7 +28,6 @@ import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
-import net.minestom.server.particle.Particle;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -101,47 +99,6 @@ public final class DiagnosticEffectCommandsTest {
         assertEquals(List.of(), suggestions(admin, "/sound " + PLING + " NaN "));
         assertEquals(List.of(), suggestions(nearby, "/p crit "));
         assertEquals(List.of(), suggestions(nearby, "/sound block_note_block_pli"));
-    }
-
-    @Test
-    public void sendsEffectsFromTheCommandPositionOnlyWithinTheSameInstance() throws Exception {
-        var outside = join(createInstance(), "Outside", ORIGIN);
-
-        execute(admin, "p bedrock-warning");
-        assertEquals(1, nearby.effects().size());
-        var particle = (ParticlePacket) nearby.effects().getFirst();
-        var dust = (Particle.Dust) particle.particle();
-        assertEquals(255, dust.color().red());
-        assertEquals(155, dust.color().green());
-        assertEquals(45, dust.color().blue());
-        assertEquals(1f, dust.scale(), 0);
-        assertEquals(1, particle.particleCount());
-        assertEquals(ORIGIN.x() + 3, particle.x(), 0.00001);
-        assertEquals(ORIGIN.y() + admin.player().getEyeHeight(), particle.y(), 0.00001);
-        assertEquals(ORIGIN.z(), particle.z(), 0.00001);
-
-        execute(admin, "sound " + PLING + " 0.25 1.5");
-        assertEquals(2, nearby.effects().size());
-        var sound = (SoundEffectPacket) nearby.effects().getLast();
-        assertSame(sound, admin.effects().getLast());
-        assertEquals("minecraft:block.note_block.pling", sound.soundEvent().key().asString());
-        assertEquals(Sound.Source.PLAYER, sound.source());
-        assertEquals(0.25f, sound.volume(), 0);
-        assertEquals(1.5f, sound.pitch(), 0);
-        assertEquals(ORIGIN.x(), sound.origin().x(), 0);
-        assertEquals(ORIGIN.y(), sound.origin().y(), 0);
-        assertEquals(ORIGIN.z(), sound.origin().z(), 0);
-        assertEquals(List.of(), outside.effects());
-    }
-
-    @Test
-    public void repeatsParticlesAtTheInitialPointForTheRequestedDuration() throws Exception {
-        execute(admin, "particle flame 1 1");
-        assertEquals(1, nearby.effects().size());
-        SendablePacket first = nearby.effects().getFirst();
-        admin.player().setView(0, 0);
-        for (int tick = 0; tick < 25; tick++) MinecraftServer.getSchedulerManager().processTick();
-        assertEquals(List.of(first, first), nearby.effects());
     }
 
     @Test

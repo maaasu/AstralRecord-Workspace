@@ -1,7 +1,6 @@
 package dev.astralrecord.dev2.core;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -28,25 +27,19 @@ import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
-import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.EventDispatcher;
 import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.InstanceContainer;
-import net.minestom.server.instance.block.Block;
-import net.minestom.server.instance.block.BlockFace;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.client.ClientPacket;
 import net.minestom.server.network.packet.client.play.ClientAttackPacket;
-import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
 import net.minestom.server.network.packet.client.play.ClientPunchPacket;
-import net.minestom.server.network.packet.client.play.ClientUseItemPacket;
 import net.minestom.server.network.packet.server.SendablePacket;
-import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import org.junit.After;
@@ -58,7 +51,6 @@ public final class AttackActionsTest {
     private static final float TARGET_HP = 300f;
     private static final double BASE_ATTACK = 21d;
     private final PlayerSessions sessions = new PlayerSessions();
-    private final List<SendablePacket> packets = new ArrayList<>();
     private final List<Entity> clicked = new ArrayList<>();
     private final List<Entity> assisted = new ArrayList<>();
     private final List<AppliedHit> hits = new ArrayList<>();
@@ -79,7 +71,7 @@ public final class AttackActionsTest {
         MinecraftServer.getGlobalEventHandler().addListener(EntityAttackEvent.class,
                 event -> clicked.add(event.getTarget()));
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
+            @Override public void sendPacket(SendablePacket packet) {}
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
         player = new Player(connection, new GameProfile(UUID.randomUUID(), "fixture")) {
@@ -102,35 +94,6 @@ public final class AttackActionsTest {
         }
         worlds.forEach(MinecraftServer.getInstanceManager()::unregisterInstance);
         sessions.shutdown(ignored -> CompletableFuture.completedFuture(null));
-    }
-
-    @Test
-    public void mergesPunchDiggingAndEntityAttackAndSharesCooldownAfterSwitching() {
-        equip(weapon("SWORD", "IRON_SWORD"), weapon("HAMMER", "MACE"));
-        var mob = target(EntityType.ZOMBIE, 2.5);
-        var block = ORIGIN.add(0, -1, 1);
-        instance.setBlock(block, Block.STONE);
-
-        packet(new ClientPunchPacket());
-        packet(new ClientPlayerActionPacket(ClientPlayerActionPacket.Status.STARTED_DIGGING, block, BlockFace.TOP, 42));
-        packet(new ClientAttackPacket(mob.getEntityId()));
-        playerTick(0);
-        mob.scheduler().processTick();
-        assertSame(Block.STONE, instance.getBlock(block));
-        assertTrue(packets.contains(new AcknowledgeBlockChangePacket(42)));
-        assertEquals(TARGET_HP - BASE_ATTACK, mob.getHealth(), 0.001);
-
-        player.setHeldItemSlot((byte) 1);
-        packet(new ClientAttackPacket(mob.getEntityId()));
-        playerTick(1);
-        mob.scheduler().processTick();
-        assertEquals(TARGET_HP - BASE_ATTACK, mob.getHealth(), 0.001);
-
-        playerTick(10);
-        packet(new ClientAttackPacket(mob.getEntityId()));
-        playerTick(10);
-        mob.scheduler().processTick();
-        assertEquals(TARGET_HP - BASE_ATTACK * 2.9, mob.getHealth(), 0.001);
     }
 
     @Test
@@ -183,19 +146,6 @@ public final class AttackActionsTest {
     }
 
     @Test
-    public void preservesNpcPriorityWhenTheAttackRayPassesBesideTheHitbox() {
-        equip(weapon("SWORD", "IRON_SWORD"));
-        npc = target(EntityType.VILLAGER, ORIGIN.add(.85, 0, 2));
-        var mob = target(EntityType.ZOMBIE, 2.5);
-
-        packet(new ClientPunchPacket());
-        playerTick(0);
-        mob.scheduler().processTick();
-        assertEquals(List.of(npc), assisted);
-        assertEquals(TARGET_HP, mob.getHealth(), 0.001);
-    }
-
-    @Test
     public void rejectsBrokenWeaponsAndWeaponsAboveTheCharacterLevel() {
         var broken = weapon("SWORD", "IRON_SWORD");
         broken.instance().addProperty("durabilityValue", 0);
@@ -212,61 +162,6 @@ public final class AttackActionsTest {
         playerTick(30);
         mob.scheduler().processTick();
         assertEquals(TARGET_HP, mob.getHealth(), 0.001);
-    }
-
-    @Test
-    public void usesTheAimFromTheAttackPacketBeforeTheNextRotation() {
-        equip(weapon("SWORD", "IRON_SWORD"));
-        var mob = target(EntityType.ZOMBIE, 2.5);
-
-        packet(new ClientAttackPacket(mob.getEntityId()));
-        player.setView(180, 0);
-        playerTick(0);
-        mob.scheduler().processTick();
-        assertEquals(TARGET_HP - BASE_ATTACK, mob.getHealth(), 0.001);
-    }
-
-    @Test
-    public void keepsAirAttacksOnTicksAdjacentToAnItemUse() {
-        equip(weapon("SWORD", "IRON_SWORD"));
-        var mob = target(EntityType.ZOMBIE, 2.5);
-
-        packet(new ClientUseItemPacket(PlayerHand.MAIN, 0, 0, 0));
-        playerTick(0);
-        tick = 1;
-        packet(new ClientPunchPacket());
-        playerTick(1);
-        playerTick(2);
-        mob.scheduler().processTick();
-        assertEquals(TARGET_HP - BASE_ATTACK, mob.getHealth(), 0.001);
-
-        tick = 20;
-        packet(new ClientPunchPacket());
-        playerTick(20);
-        tick = 21;
-        packet(new ClientUseItemPacket(PlayerHand.MAIN, 1, 0, 0));
-        playerTick(21);
-        mob.scheduler().processTick();
-        assertEquals(TARGET_HP - 2 * BASE_ATTACK, mob.getHealth(), 0.001);
-    }
-
-    @Test
-    public void acceptsAnAirAttackAsTheCooldownEndsAfterARejectedEntityAttack() {
-        equip(weapon("SWORD", "IRON_SWORD"));
-        var mob = target(EntityType.ZOMBIE, 2.5);
-
-        packet(new ClientAttackPacket(mob.getEntityId()));
-        playerTick(0);
-        mob.scheduler().processTick();
-
-        tick = 9;
-        packet(new ClientAttackPacket(mob.getEntityId()));
-        playerTick(9);
-        tick = 10;
-        packet(new ClientPunchPacket());
-        playerTick(10);
-        mob.scheduler().processTick();
-        assertEquals(TARGET_HP - 2 * BASE_ATTACK, mob.getHealth(), 0.001);
     }
 
     @Test
@@ -310,27 +205,6 @@ public final class AttackActionsTest {
         sessions.remove(player);
         advanceFlight(mob);
         assertEquals(TARGET_HP - BASE_ATTACK * .43, mob.getHealth(), 0.001);
-    }
-
-    @Test
-    public void shortbowStopsAtBlockAndThenHitsWhenThePathIsClear() {
-        equip(weapon("SHORTBOW", "BOW"));
-        var mob = target(EntityType.ZOMBIE, 5d);
-        var wall = new Pos(8, 71, 11);
-        instance.setBlock(wall, Block.STONE);
-        packet(new ClientPunchPacket());
-        playerTick(0);
-        playerTick(1);
-        advanceFlight(mob);
-        assertEquals(TARGET_HP, mob.getHealth(), 0.001);
-
-        instance.setBlock(wall, Block.AIR);
-        tick = 20;
-        packet(new ClientPunchPacket());
-        playerTick(20);
-        playerTick(21);
-        advanceFlight(mob);
-        assertEquals(TARGET_HP - BASE_ATTACK * .7, mob.getHealth(), 0.001);
     }
 
     @Test

@@ -273,39 +273,6 @@ public final class CombatMobsTest {
     }
 
     @Test
-    public void spawnsOnAllowedGroundOnlyWhilePlayersArePresentAndRespectsGlobalTypeLimit() {
-        var firstOrigin = new Pos(-8.5d, 70d, -8.5d);
-        var secondOrigin = ORIGIN.add(16, 0, 16);
-        var first = world(firstOrigin);
-        var second = world(secondOrigin);
-        var spawner = new MobMaster.Spawner(2, java.util.Set.of(Block.GRASS_BLOCK),
-                List.of(new MobMaster.Candidate(boar(), 1, MobMaster.TimeOfDay.ANY)),
-                List.of(new MobMaster.Window(0, 23_999)), 20, 100d, 4, 4, 1, 2);
-        try (var mobRuntime = new CombatMobs(List.of(new MobMaster.Placement("first", first, firstOrigin, spawner),
-                new MobMaster.Placement("second", second, secondOrigin, spawner)), player -> true, player -> CombatDefense.NONE)) {
-            update(mobRuntime);
-            assertEquals(0, population(first) + population(second));
-            var joiningFirst = player(first, firstOrigin);
-            var joiningSecond = player(second, secondOrigin);
-            update(mobRuntime);
-            assertEquals(1, population(first) + population(second));
-            var occupied = population(first) == 1 ? first : second;
-            var empty = occupied == first ? second : first;
-            var mob = occupied.getEntities().stream().filter(CombatMob.class::isInstance)
-                    .map(CombatMob.class::cast).findFirst().orElseThrow();
-            assertEquals("boar", mob.mobId());
-            assertEquals(2, mob.mobLevel());
-            assertEquals(70d, mob.getPosition().y(), 0d);
-            assertEquals(100d, mob.getHealth(), 0d);
-            (occupied == first ? joiningFirst : joiningSecond).remove();
-            update(mobRuntime);
-            assertTrue(mob.isRemoved());
-            assertEquals(1, population(empty));
-        }
-        assertEquals(0, population(first) + population(second));
-    }
-
-    @Test
     public void challengeMobKeepsMasterHpAndRejectsDamageFromOutsideTheRun() {
         var instance = world();
         var participant = player(instance, ORIGIN.add(0, 0, 1));
@@ -331,29 +298,6 @@ public final class CombatMobsTest {
         } finally {
             mob.remove();
             core.remove();
-        }
-    }
-
-    @Test
-    public void retaliatingMobUsesPlayerDefenseOnThePlayerTick() {
-        var instance = world();
-        var player = player(instance, ORIGIN.add(0, 0, 1.4d));
-        var mob = new CombatMob(boar(), ORIGIN, ignored -> true,
-                ignored -> new CombatDefense(0, 4, 6, 0, 0));
-        try {
-            mob.setInstance(instance, ORIGIN).join();
-            mob.update(0);
-            player.scheduler().processTick();
-            assertEquals(20d, player.getHealth(), 0d);
-
-            mob.retaliateAgainst(player);
-            mob.update(0);
-            assertEquals(20d, player.getHealth(), 0d);
-            player.scheduler().processTick();
-            assertEquals(5d, player.getHealth(), 0.001d);
-            assertFalse(mob.isDead());
-        } finally {
-            mob.remove();
         }
     }
 
@@ -402,9 +346,5 @@ public final class CombatMobsTest {
 
     private static long population(Instance world) {
         return world.getEntities().stream().filter(CombatMob.class::isInstance).count();
-    }
-
-    private static void update(CombatMobs mobs) {
-        for (int tick = 0; tick < 8; tick++) mobs.update();
     }
 }

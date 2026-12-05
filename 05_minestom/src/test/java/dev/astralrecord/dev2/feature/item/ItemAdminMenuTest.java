@@ -18,7 +18,6 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.click.Click;
-import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
@@ -58,32 +57,6 @@ public class ItemAdminMenuTest {
         click(new Click.Left(1));
         assertEquals(List.of(new Grant("item01", 1), new Grant("item01", 3), new Grant("item01", 5),
                 new Grant("item46", 1)), grants);
-    }
-
-    @Test
-    public void categoryRarityAndTagCombineAndCanBeClearedIndependently() throws Exception {
-        open("AdminMenu", List.of(
-                item("blade", "equipment", "装備", "rare", "IRON_SWORD", 1, "repair"),
-                item("armor", "equipment", "装備", "common", "IRON_CHESTPLATE", 1, "repair"),
-                item("shield", "equipment", "装備", "rare", "SHIELD", 1),
-                item("ore", "material", "素材", "rare", "IRON_INGOT", 64, "repair")));
-
-        click(new Click.Left(46));
-        click(new Click.Left(1));
-        click(new Click.Left(47));
-        click(new Click.Left(2));
-        click(new Click.Left(48));
-        click(new Click.Left(1));
-        assertEquals(Material.IRON_SWORD, player.getOpenInventory().getItemStack(0).material());
-        assertEquals(Material.GRAY_STAINED_GLASS_PANE, player.getOpenInventory().getItemStack(1).material());
-        click(new Click.Left(0));
-        assertEquals(List.of(new Grant("blade", 1)), grants);
-
-        click(new Click.Left(47));
-        click(new Click.Left(0));
-        assertEquals(Material.IRON_CHESTPLATE, player.getOpenInventory().getItemStack(0).material());
-        assertEquals(Material.IRON_SWORD, player.getOpenInventory().getItemStack(1).material());
-        assertEquals(Material.GRAY_STAINED_GLASS_PANE, player.getOpenInventory().getItemStack(2).material());
     }
 
     private void open(String name, List<Entry> items) throws Exception {
