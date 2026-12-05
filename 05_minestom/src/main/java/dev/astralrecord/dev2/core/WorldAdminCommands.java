@@ -17,9 +17,7 @@ import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
@@ -42,32 +40,23 @@ final class WorldAdminCommands {
     private static final String TELEPORT_USAGE = "/wtp <worldId>";
     private final Worlds worlds;
     private final WorldAdministration administration;
-    private final WorldLoader loader;
+    private final AstralApi api;
     private final PlayerSessions sessions;
     private final AdminCommandAccess access;
     private final MessageCatalog messages;
     private final AtomicBoolean reloading = new AtomicBoolean();
 
-    @FunctionalInterface
-    interface WorldLoader {
-        JsonArray load() throws IOException;
-    }
-
-    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, JsonArray initial,
-                               WorldLoader loader, Consumer<Map<String, Pos>> replaceSpawns,
-                               Supplier<List<String>> loadedNames) {
+    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, JsonArray initial) {
         this.worlds = worlds;
         this.sessions = sessions;
-        this.loader = loader;
+        this.api = api;
         messages = api.messages();
         access = new AdminCommandAccess(api, sessions);
-        administration = new WorldAdministration(worlds, initial, replaceSpawns, loadedNames);
+        administration = new WorldAdministration(worlds, initial);
     }
 
-    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, JsonArray initial,
-                         WorldLoader loader, Consumer<Map<String, Pos>> replaceSpawns,
-                         Supplier<List<String>> loadedNames) {
-        var actions = new WorldAdminCommands(worlds, api, sessions, initial, loader, replaceSpawns, loadedNames);
+    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, JsonArray initial) {
+        var actions = new WorldAdminCommands(worlds, api, sessions, initial);
         MinecraftServer.getCommandManager().register(actions.worldCommand(), actions.teleportCommand(),
                 actions.itemCommand());
         var events = MinecraftServer.getGlobalEventHandler();
@@ -222,9 +211,7 @@ final class WorldAdminCommands {
         }
         var instance = worlds.instance(id);
         Pos destination = worlds.spawn(id).withView(player.getPosition());
-        var movement = instance == player.getInstance()
-                ? player.teleport(destination) : player.setInstance(instance, destination);
-        movement.whenComplete((unused, error) -> sessions.onTick(player, session, () -> {
+        worlds.travel(player, id, destination).whenComplete((unused, error) -> sessions.onTick(player, session, () -> {
             if (!access.ready(player, session)) return;
             if (error == null && player.getInstance() == instance) {
                 send(player, session, "P_5761", definition == null ? Component.text(id) : definition.display());
@@ -248,7 +235,7 @@ final class WorldAdminCommands {
     private void readReload(Player player, Session session) {
         WorldAdministration.Reload prepared = null;
         try {
-            if (access.ready(player, session)) prepared = administration.prepare(loader.load());
+            if (access.ready(player, session)) prepared = administration.prepare(api.worldDefinitions());
         } catch (IOException | RuntimeException failure) {
             LOG.log(System.Logger.Level.WARNING, "ワールドマスターを再読み込みできませんでした。", failure);
         }
@@ -278,7 +265,7 @@ final class WorldAdminCommands {
             send(player, session, "P_5783");
             return;
         }
-        String id = args.length == 3 ? administration.loadedId(player.getInstance()) : administration.commandId(args[3]);
+        String id = args.length == 3 ? worlds.id(player.getInstance()) : administration.commandId(args[3]);
         if (id == null || !worlds.contains(id)) {
             send(player, session, "P_5784", args.length == 3 ? label(session, "world_current") : Component.text(args[3]));
         } else if (!administration.hasClock(id)) {

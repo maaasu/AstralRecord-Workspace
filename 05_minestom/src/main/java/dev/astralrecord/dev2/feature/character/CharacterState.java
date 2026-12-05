@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.character;
 
+import dev.astralrecord.dev2.feature.world.admin.AdminWorldTeleportItem;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
@@ -130,7 +131,9 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         health.apply(player, switched);
         for (int i = 0; i < 9; i++) {
             ItemStack next = bar.get(i + 1);
-            if (next != null || isProjected(player.getInventory().getItemStack(i)))
+            ItemStack previous = player.getInventory().getItemStack(i);
+            boolean retainAdminItem = !switched && AdminWorldTeleportItem.matches(previous);
+            if (next != null || (isProjected(previous) && !retainAdminItem))
                 player.getInventory().setItemStack(i, next == null ? ItemStack.AIR : next);
         }
         if (bar.containsKey(10)) armor.putIfAbsent(EquipmentSlot.OFF_HAND,bar.get(10));

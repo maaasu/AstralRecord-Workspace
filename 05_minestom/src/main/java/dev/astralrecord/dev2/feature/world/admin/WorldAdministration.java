@@ -7,23 +7,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.instance.Instance;
 
 /** 管理コマンドが参照するワールドマスター、スポーン、共通の昼夜サイクルを扱う。 */
 public final class WorldAdministration {
     private final Worlds worlds;
-    private final Consumer<Map<String, Pos>> replaceSpawns;
-    private final Supplier<List<String>> loadedNames;
     private volatile Map<String, WorldDefinition> catalog;
 
-    public WorldAdministration(Worlds worlds, JsonArray initial, Consumer<Map<String, Pos>> replaceSpawns,
-                               Supplier<List<String>> loadedNames) {
+    public WorldAdministration(Worlds worlds, JsonArray initial) {
         this.worlds = worlds;
-        this.replaceSpawns = replaceSpawns;
-        this.loadedNames = loadedNames;
         catalog = WorldDefinition.catalog(initial);
         applyClocks();
     }
@@ -35,11 +28,7 @@ public final class WorldAdministration {
     }
 
     public List<String> loadedNames() {
-        return loadedNames.get();
-    }
-
-    public String loadedId(Instance instance) {
-        return loadedNames().stream().filter(id -> worlds.instance(id) == instance).findFirst().orElse(null);
+        return worlds.names();
     }
 
     public String commandId(String name) {
@@ -48,7 +37,8 @@ public final class WorldAdministration {
             String temporary = id.substring("[temp]".length());
             if (worlds.contains(temporary) && !catalog.containsKey(temporary)) return temporary;
         }
-        return id;
+        String mounted = worlds.resolve(id);
+        return mounted == null ? id : mounted;
     }
 
     /** ワールドを先に検証し、失敗時は現行マスターとスポーンの更新を行わない。 */
@@ -80,7 +70,7 @@ public final class WorldAdministration {
 
     /** 検証済みの読み込み結果をサーバー tick で反映する。 */
     public void apply(Reload next) {
-        replaceSpawns.accept(next.spawns());
+        worlds.replaceSpawns(next.spawns());
         catalog = next.catalog();
         applyClocks();
     }
