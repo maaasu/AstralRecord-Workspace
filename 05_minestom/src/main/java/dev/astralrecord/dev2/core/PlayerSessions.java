@@ -27,6 +27,8 @@ final class PlayerSessions {
         volatile boolean transferring;
         volatile boolean joining = true;
         volatile boolean reloading;
+        volatile boolean diagnosticEffectsAuthorized;
+        volatile long diagnosticWorldChanges;
         final InventoryMemory inventory = new InventoryMemory();
         volatile MasterData.Snapshot inventoryDefinitions;
         final AttackActions.State attackInput = new AttackActions.State();

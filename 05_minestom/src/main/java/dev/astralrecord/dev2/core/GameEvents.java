@@ -167,7 +167,8 @@ final class GameEvents {
             PlayerSessions sessions,
             PlayerProfiles profiles,
             LobbyTransfers transfers,
-            ServerResourcePack packs) {
+            ServerResourcePack packs,
+            DiagnosticEffectCommands effects) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 PlayerMoveEvent.class,
@@ -179,8 +180,12 @@ final class GameEvents {
         events.addListener(
                 PlayerSpawnEvent.class,
                 event -> {
-                    if (!event.isFirstSpawn()) return;
                     Player player = event.getPlayer();
+                    if (!event.isFirstSpawn()) {
+                        Session current = sessions.get(player);
+                        if (current != null) current.diagnosticWorldChanges++;
+                        return;
+                    }
                     Session session = sessions.begin(player);
                     if (session == null) {
                         profiles.kickDuringShutdown(player);
@@ -189,6 +194,7 @@ final class GameEvents {
                     profiles.begin(player, session);
                     packs.offer(player, session);
                     profiles.load(player, session, true);
+                    effects.refreshAccess(player, session);
                 });
         events.addListener(
                 PlayerDisconnectEvent.class, event -> transfers.endSession(event.getPlayer()));

@@ -78,7 +78,8 @@ public final class Dev2Server {
                 }));
         GameEvents.combatDisplay(combatDisplay);
         GameEvents.worlds(worlds);
-        GameEvents.connections(sessions, profiles, transfers, packs);
+        var effects = DiagnosticEffectCommands.register(sessions, api);
+        GameEvents.connections(sessions, profiles, transfers, packs, effects);
         inventories.scheduleSaves();
         transfers.retryDepartures();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
