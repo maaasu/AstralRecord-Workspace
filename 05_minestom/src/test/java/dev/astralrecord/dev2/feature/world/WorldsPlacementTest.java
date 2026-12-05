@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -55,7 +56,15 @@ public class WorldsPlacementTest {
         try {
             assertEquals("server_record", worlds.resolve("plugins\\AstralRecord\\worlds\\base\\server_record"));
             assertTrue(worlds.isBase("server_record"));
-            createTerrain(Files.createDirectory(root.resolve("challenge_gate")), false);
+            worlds.prepareChallengeEntrance("challenge_gate", SPAWN);
+            assertFalse(worlds.contains("challenge_gate"));
+            Path challengeFolder = Files.createDirectory(root.resolve("challenge_gate"));
+            assertThrows(IOException.class, () -> worlds.prepareChallengeEntrance("challenge_gate", SPAWN));
+            assertFalse(worlds.contains("challenge_gate"));
+            createTerrain(challengeFolder, false);
+            assertThrows(IllegalStateException.class,
+                    () -> worlds.prepareChallengeEntrance("challenge_gate", SPAWN.add(32, 0, 0)));
+            assertFalse(worlds.contains("challenge_gate"));
             worlds.prepareChallengeEntrance("challenge_gate", SPAWN);
             assertFalse(worlds.isFixedPlacementWorld("challenge_gate"));
             var changed = definitions.deepCopy();

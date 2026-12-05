@@ -7,6 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minestom.server.Auth;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.instance.block.BlockEntityType;
+import net.minestom.server.instance.block.BlockHandler;
+import net.minestom.server.instance.block.BlockManager;
 
 public final class Main {
     private Main() {}
@@ -24,7 +27,16 @@ public final class Main {
         String address = System.getenv().getOrDefault("DEV2_BIND", "0.0.0.0");
         int port = Integer.parseInt(System.getenv().getOrDefault("DEV2_PORT", "25574"));
         MinecraftServer server = MinecraftServer.init(new Auth.Velocity(secret));
+        registerBlockEntityHandlers(MinecraftServer.getBlockManager());
         MinecraftServer.setBrandName("AstralRecord Dev2");
         new Dev2Server(root).run(server, address, port);
+    }
+
+    static void registerBlockEntityHandlers(BlockManager blocks) {
+        for (var type : BlockEntityType.values()) {
+            // Anvilの保存時にブロックエンティティのIDを復元する。
+            BlockHandler handler = type::key;
+            blocks.registerHandler(type.key(), () -> handler);
+        }
     }
 }
