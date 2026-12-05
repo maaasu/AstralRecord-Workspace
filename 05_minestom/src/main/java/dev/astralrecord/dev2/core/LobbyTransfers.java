@@ -134,6 +134,7 @@ final class LobbyTransfers {
         Session session = sessions.remove(player);
         if (session == null) return CompletableFuture.completedFuture(null);
         synchronized (session) {
+            session.pausePlayTime();
             session.transferring = true;
             PlayerSettingMenu.collect(player);
         }
@@ -236,6 +237,7 @@ final class LobbyTransfers {
                         try {
                             synchronized (session) {
                                 if (!session.transferring) resume.put(player, session);
+                                session.pausePlayTime();
                                 session.transferring = true;
                                 PlayerSettingMenu.collect(player);
                             }
@@ -271,6 +273,7 @@ final class LobbyTransfers {
             resume.forEach((player, session) -> player.scheduler().scheduleNextTick(() -> {
                 if (!sessions.isCurrent(player, session)) return;
                 session.transferring = false;
+                session.resumePlayTime(session.character);
                 if (session.settings != null) PlayerSettingActions.applyLoaded(player, session.settings);
             }));
             sessions.setDraining(false);
@@ -412,6 +415,7 @@ final class LobbyTransfers {
                 return;
             }
             PlayerSettingMenu.finish(player);
+            session.pausePlayTime();
             session.transferring = true;
         }
         beforeTransfer.run();
@@ -427,6 +431,7 @@ final class LobbyTransfers {
                         if (session.uncertainInventory) throw new IOException("所持品の保存結果を確認できません");
                         flushControls(session, character, controls);
                         if (session.leaseId != null) {
+                            session.finishPlayTime();
                             api.closeCharacterRuntime(session.leaseAccount, session.leaseId);
                             session.leaseId = null;
                             session.leaseAccount = null;
@@ -457,6 +462,7 @@ final class LobbyTransfers {
                                 .scheduleNextTick(
                                         () -> {
                                             session.transferring = false;
+                                            if (sessions.isCurrent(player, session)) session.resumePlayTime(session.character);
                                             if (player.isOnline()
                                                     && sessions.get(player) == session)
                                                 api.messages().sendSystem(player, session.language,
