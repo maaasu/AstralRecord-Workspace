@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
@@ -11,6 +12,7 @@ import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
+import dev.astralrecord.dev2.feature.skill.effect.MagicArcaneFlow;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
@@ -133,6 +135,7 @@ final class SkillActions {
         disks = new SkillDisks(api, masters, sessions, inventory, this);
         ring = new ActionRing(this::ringContext, this::cast);
         attacks.skills(disks::isHeld, this::leftClick, this::interruptMeditation);
+        attacks.prepareSkill(this::prepareWeaponSkill);
     }
 
     void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
@@ -364,7 +367,34 @@ final class SkillActions {
 
     private Map<String, Double> supportStats(Player player) {
         var state = current(player);
-        return state == null || !AttackActions.canFight(player) ? null : SkillBuffs.values(player, build(player, state).stats().values());
+        return state == null || !AttackActions.canFight(player) ? null : SkillEffects.modifiers(player, build(player, state).stats().values());
+    }
+
+    private AttackActions.AttackSkill prepareWeaponSkill(Player player, NormalAttack weapon, int slot, Pos eye,
+                                                         BooleanSupplier active) {
+        if (weapon.kind() != NormalAttack.Kind.RANGED) return AttackActions.AttackSkill.NONE;
+        var state = current(player);
+        if (state == null || state.connection.inventory.skillPending()) return AttackActions.AttackSkill.NONE;
+        var build = state.build(state.connection.character, slot, masters.snapshot());
+        int selected = player.getHeldSlot();
+        var original = weapon(player, build);
+        BooleanSupplier held = () -> current(player) == state && player.getHeldSlot() == selected
+                && original.equals(weapon(player, state.build(state.connection.character, slot, masters.snapshot())));
+        var stats = SkillEffects.modifiers(player, build.stats().values());
+        var bow = effects.prepareNormalBow(player, eye, stats, build.stats().weaponTag(), active, held,
+                id -> consumeInherited(player, state, id, stats));
+        return new AttackActions.AttackSkill(bow, (target, hit) -> {});
+    }
+
+    private boolean consumeInherited(Player player, Runtime state, String id, Map<String, Double> stats) {
+        var loadout = state.loadout;
+        if (current(player) != state || loadout == null || state.connection.inventory.skillPending()) return false;
+        var build = build(player, state);
+        if (!permitted(state, build, id)) return false;
+        var learned = loadout.skills().stream().filter(skill -> id.equals(skill.id()) && skill.learnedId() != null)
+                .max(java.util.Comparator.comparingInt(CharacterState.Skill::level)).orElse(null);
+        var prepared = state.prepare(build.masters(), loadout, learned);
+        return prepared != null && state.casting.consume(SkillCasting.costs(prepared.resolved(), stats));
     }
 
     private static ItemStack weapon(Player player, Build build) {
@@ -401,7 +431,7 @@ final class SkillActions {
         var skill = state.prepare(build.masters(), loadout, loadout.learned(binding));
         if (skill == null) return new ActionRing.Slot(binding, null, Component.text("未習得のスキル"), Material.BARRIER, false, 0);
         var definition = skill.definition();
-        var stats = SkillBuffs.values(player, castStats(build, skill.resolved()));
+        var stats = SkillEffects.modifiers(player, castStats(build, skill.resolved()));
         long remaining = state.casting.remaining(definition.cooldownId());
         boolean available = denial(state, build, definition) == null
                 && state.casting.preview(definition.cooldownId(), skill.resolved(), stats) == SkillCasting.Result.ACCEPTED;
@@ -477,8 +507,13 @@ final class SkillActions {
         var definition = prepared.definition();
         String denial = denial(state, build, definition);
         if (denial != null) return deny(player, state, denial);
-        var resolved = prepared.resolved();
-        var stats = SkillBuffs.values(player, castStats(build, resolved));
+        var resolved = withCooldown(player, definition, prepared.resolved());
+        var stats = new HashMap<>(SkillEffects.modifiers(player, castStats(build, resolved)));
+        var flow = passive(state, build, "mage_arcane_flow");
+        double additional = MagicArcaneFlow.castTimeReduction(player, definition.implementationId(), definition.tagged("magic"),
+                flow == null ? null : flow.resolved());
+        double currentReduction = Math.clamp(stats.getOrDefault("CAST_TIME_REDUCTION", 0d), 0d, 50d);
+        if (additional > 0) stats.put("CAST_TIME_REDUCTION", currentReduction + additional * (1d - currentReduction / 100d));
         if (SkillConditions.has(player, SkillConditions.Type.FROZEN)) return deny(player, state, "skill_cast_failed");
         BooleanSupplier weaponStillHeld = () -> holding.getAsBoolean()
                 && weapon.equals(weapon(player, state.build(state.connection.character, weaponSlot, masters.snapshot())));
@@ -488,12 +523,18 @@ final class SkillActions {
                         && stillPermitted(player, state, binding, weaponSlot, weapon),
                 () -> effects.executeResult(player, definition.implementationId(), resolved.params(), stats,
                         resolved.sigils(), state.casting::recoverEnergy, state.casting::recoverMana, active,
-                        build.stats().weaponTag(), weaponStillHeld),
+                        build.stats().weaponTag(), weaponStillHeld, definition.tagged("ranged")),
                 finished -> {
                     report(player, state, finished);
                     completion.accept(finished);
                 });
         return report(player, state, result);
+    }
+
+    private static SkillDefinition.Resolved withCooldown(Player player, SkillDefinition definition, SkillDefinition.Resolved resolved) {
+        double scale = SkillEffects.cooldownMultiplier(player, definition.implementationId());
+        return scale == 1d ? resolved : new SkillDefinition.Resolved(resolved.params(), resolved.bonuses(), resolved.sigils(),
+                resolved.castTicks(), (long) Math.ceil(resolved.cooldownTicks() * scale), resolved.costs());
     }
 
     private boolean stillPermitted(Player player, Runtime state, String binding, int weaponSlot, ItemStack weapon) {
@@ -538,7 +579,7 @@ final class SkillActions {
             var guard = passive(state, build, GUARD);
             state.casting.guardLevel(guard == null ? 0 : guard.level());
             var meditation = player.isSneaking() ? passive(state, build, MEDITATION) : null;
-            state.casting.tick(player, SkillBuffs.values(player, build.stats().values()), meditation == null ? null : meditation.resolved());
+            state.casting.tick(player, SkillEffects.modifiers(player, build.stats().values()), meditation == null ? null : meditation.resolved());
         });
     }
 
@@ -566,6 +607,7 @@ final class SkillActions {
         ring.close(player);
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
+        MagicArcaneFlow.clear(player);
         var state = players.get(player);
         if (state != null) {
             state.activity.incrementAndGet();
@@ -578,6 +620,7 @@ final class SkillActions {
         ring.forget(player);
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
+        MagicArcaneFlow.clear(player);
         disks.forget(player);
         var state = players.remove(player);
         if (state != null) state.casting.close(player);

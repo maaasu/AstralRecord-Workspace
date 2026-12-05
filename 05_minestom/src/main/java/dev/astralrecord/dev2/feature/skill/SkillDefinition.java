@@ -41,7 +41,10 @@ public final class SkillDefinition {
     public int requiredLevel() { return (int) number(master, "requiredLevel", 1); }
     public int maxLevel() { return (int) number(master, "maxLevel", 1); }
     public boolean passive() { return master.get("passive") instanceof JsonObject; }
-    public boolean requiresGuard() { return resource(object(master, "params")) == Resource.GUARD; }
+    public boolean tagged(String tag) {
+        for (var item : array(master, "tags")) if (tag.equalsIgnoreCase(item.getAsString())) return true;
+        return false;
+    }
     public boolean bindRequired() {
         JsonObject passive = object(master, "passive");
         return !passive.has("bindRequired") || passive.get("bindRequired").getAsBoolean();

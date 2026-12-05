@@ -167,6 +167,11 @@ public final class CharacterCombat {
 
         /** 0以上1未満の抽選値を使い、命中・会心・防御貫通を含む通常攻撃を計算する。 */
         public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, DoubleSupplier random) {
+            return rollDamage(ratio, powerMultiplier, target, 0d, Set.of("NONE"), Map.of(), random);
+        }
+
+        public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, double criticalBonus,
+                                     Set<String> elements, Map<String, Double> resistances, DoubleSupplier random) {
             if (!(ratio > 0d) || !(powerMultiplier > 0d)) return DamageRoll.NONE;
             double accuracy = target.hitChance(roll("ACCURACY", random));
             if (accuracy < 100d && random.getAsDouble() * 100d >= accuracy) return DamageRoll.NONE;
@@ -180,7 +185,7 @@ public final class CharacterCombat {
                     * (1d + roll(primary, random) / 100d);
             double damage = Math.max(0d, attackPower) * ratio * powerMultiplier
                     * factor(roll("NORMAL_ATTACK_DAMAGE_INCREASE", random));
-            double criticalChance = Math.clamp(roll("CRITICAL_RATE", random), 0d, 100d);
+            double criticalChance = Math.clamp(roll("CRITICAL_RATE", random) + criticalBonus, 0d, 100d);
             boolean critical = damage > 0d && criticalChance > 0d && random.getAsDouble() * 100d < criticalChance;
             if (critical) {
                 double criticalDamage = roll("CRITICAL_DAMAGE", random);
@@ -188,7 +193,15 @@ public final class CharacterCombat {
             }
             damage *= target.damageMultiplier(attackPower, attack.kind(), roll("DEFENSE_PENETRATION_RATE", random),
                     roll(kind + "_DEFENSE_PENETRATION_RATE", random));
-            double total = damage * factor(roll("NONE_DAMAGE_INCREASE", random))
+            double affinity = 0d;
+            for (String element : elements) {
+                double cap = resistances.getOrDefault(element + "_RESISTANCE_CAP", "NONE".equals(element) ? 50d : 75d);
+                double resist = Math.min(cap, resistances.getOrDefault(element + "_RESISTANCE", 0d));
+                double increase = stats.containsKey(element + "_DAMAGE_INCREASE") ? roll(element + "_DAMAGE_INCREASE", random) : 0d;
+                affinity += factor(increase) * Math.max(0d, 1d - resist / 100d);
+            }
+            affinity = elements.isEmpty() ? 1d : affinity / elements.size();
+            double total = damage * affinity
                     * Math.max(0d, roll("FINAL_DAMAGE_MULTIPLIER", random)) / 100d
                     + Math.max(0d, roll("FIXED_HEALTH_DAMAGE", random));
             return Double.isFinite(total) && total > 0d ? new DamageRoll(total, critical) : DamageRoll.NONE;

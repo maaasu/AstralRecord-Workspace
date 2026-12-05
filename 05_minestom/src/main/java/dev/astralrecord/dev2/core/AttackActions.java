@@ -8,11 +8,14 @@ import dev.astralrecord.dev2.feature.combat.NormalAttackChain;
 import dev.astralrecord.dev2.feature.combat.WeaponAttacks;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
+import dev.astralrecord.dev2.feature.skill.effect.RangedNormalBow;
 import dev.astralrecord.dev2.feature.status.CharacterCombat.Weapon;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.util.UUID;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -36,6 +39,7 @@ import net.minestom.server.network.packet.client.play.ClientPunchPacket;
 import net.minestom.server.network.packet.client.play.ClientUseItemPacket;
 import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
 import net.minestom.server.network.packet.server.play.BlockChangePacket;
+import net.minestom.server.timer.TaskSchedule;
 
 /** 左クリックの競合を解決し、確定した主手武器を戦闘処理へ渡す。 */
 final class AttackActions {
@@ -49,8 +53,8 @@ final class AttackActions {
         AttackSkill prepare(Player player, NormalAttack weapon, int slot, Pos eye, BooleanSupplier active);
     }
 
-    record AttackSkill(double multiplier, BiConsumer<LivingEntity, Boolean> hit) {
-        static final AttackSkill NONE = new AttackSkill(1d, (target, applied) -> {});
+    record AttackSkill(RangedNormalBow bow, BiConsumer<LivingEntity, Boolean> hit) {
+        static final AttackSkill NONE = new AttackSkill(null, (target, applied) -> {});
     }
 
     private final PlayerSessions sessions;
@@ -237,17 +241,23 @@ final class AttackActions {
                 && !(target instanceof Player) && !npc.test(target)
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player));
         var skill = prepareSkill.prepare(player, weapon.attack(), selection.slot(), eye, current);
+        var bow = skill.bow();
+        var elements = bow == null ? Set.of("NONE") : bow.elements();
+        double criticalBonus = bow == null ? 0d : bow.criticalRateBonus();
         player.swingMainHand();
-        attacks.cast(player, weapon.attack(), eye, current, targetAllowed, (target, ratio) -> {
+        WeaponAttacks.ProjectileHit hit = (target, ratio, point, direction) -> {
             // 命中時の体力は対象のtickで変更し、死亡・退出・ワールド移動を再確認する。
             target.scheduler().scheduleNextTick(() -> {
                 if (!current.getAsBoolean() || !targetAllowed.test(target)) return;
                 CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
                 CombatDefense dummyDefense = dummies == null ? null : dummies.defense(target);
                 CombatDefense defense = dummyDefense != null ? dummyDefense : mob == null ? CombatDefense.NONE : mob.defense();
-                double multiplier = strike.damageMultiplier() * skill.multiplier() * SkillConditions.damageMultiplier(player);
-                var roll = weapon.rollDamage(ratio, multiplier, defense, ThreadLocalRandom.current()::nextDouble);
+                double multiplier = strike.damageMultiplier() * SkillConditions.damageMultiplier(player)
+                        * (bow == null ? 1d : bow.damageMultiplier());
+                var roll = weapon.rollDamage(ratio, multiplier, defense, criticalBonus, elements,
+                        mob == null ? Map.of() : mob.skillStats(), ThreadLocalRandom.current()::nextDouble);
                 if (roll.damage() <= 0d) {
+                    if (bow != null) bow.impact(target, point, direction, false);
                     skill.hit().accept(target, false);
                     return;
                 }
@@ -258,16 +268,35 @@ final class AttackActions {
                     return;
                 }
 
+                var split = mob == null ? new CombatMob.ShieldPortion(roll.damage(), 0d) : mob.absorbShield(roll.damage(), 1d);
                 float before = mob == null ? target.getHealth() : mob.currentHealth();
-                if (!target.damage(Damage.fromPlayer(player, (float) Math.min(roll.damage(), Float.MAX_VALUE)))) return;
-                float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth());
+                if (split.health() > 0 && !target.damage(Damage.fromPlayer(player, (float) Math.min(split.health(), Float.MAX_VALUE)))) return;
+                float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth()) + (float) split.shield();
                 if (applied <= 0f) return;
                 boolean defeated = target.isDead();
                 if (mob != null && !defeated) mob.retaliateAgainst(player);
                 hits.hit(player, target, applied, roll.critical(), defeated);
+                if (bow != null) bow.impact(target, point, direction, true);
                 skill.hit().accept(target, true);
             });
-        });
+        };
+        int spread = bow == null ? 1 : bow.spreadCount();
+        for (int i = 0; i < spread; i++) {
+            double offset = spread == 1 ? 0d : (i / (double) (spread - 1) - 0.5d) * bow.spreadAngle();
+            attacks.cast(player, weapon.attack(), eye.withYaw(eye.yaw() + (float) offset), current, targetAllowed,
+                    hit, (point, direction) -> { if (bow != null) bow.impact(null, point, direction, false); });
+        }
+        if (bow != null) {
+            int initialHeld = player.getHeldSlot();
+            for (int arrow = 1; arrow <= bow.extraCount(); arrow++) {
+                selection.instance().scheduler().scheduleTask(() -> {
+                    if (!current.getAsBoolean() || player.getHeldSlot() != initialHeld
+                            || !selection.sameHand(selected(player, session, selection.slot(), false))) return;
+                    attacks.cast(player, weapon.attack(), eye, current, targetAllowed, hit,
+                            (point, direction) -> bow.impact(null, point, direction, false));
+                }, TaskSchedule.tick(arrow * Math.max(1, bow.extraInterval())), TaskSchedule.stop());
+            }
+        }
         return true;
     }
 

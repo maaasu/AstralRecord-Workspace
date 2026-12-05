@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,7 @@ public final class SkillEffects {
     private final Function<Player, Map<String, Double>> supportTargetStats;
     private final SkillTargeting targeting;
     private final Resources resources;
-    private PrismInterceptor prism = (source, element, point, direction, range, radius) -> null;
+    private final MagicMigrationEffects magic = new MagicMigrationEffects();
 
     /** 稼働中のキャラクターに属するリソースだけを参照・更新する。 */
     public interface Resources {
@@ -116,7 +117,7 @@ public final class SkillEffects {
     public boolean supports(String implementationId) {
         return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
                 || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
-                || RangedMigrationEffects.supports(implementationId));
+                || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId));
     }
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
@@ -170,11 +171,15 @@ public final class SkillEffects {
             default -> {
                 if (RangedMigrationEffects.supports(implementationId))
                     result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
+                else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
                 else result = MeleeMigrationEffects.supports(implementationId)
                         ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
             }
         }
-        if (result.accepted()) RangedMigrationEffects.recordAccepted(implementationId, cast, rangedAttack);
+        if (result.accepted()) {
+            RangedMigrationEffects.recordAccepted(implementationId, cast, rangedAttack);
+            MagicArcaneFlow.record(player, implementationId, cast.passive("mage_arcane_flow"));
+        }
         return result;
     }
 
@@ -186,7 +191,7 @@ public final class SkillEffects {
         var aim = new Cast(player, cast.instance(), cast.feet(), eye.asVec(), forward,
                 right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0), cast.params(), cast.stats(),
                 cast.recoverEnergyRatio(), cast.recoverMana(), active, supportTargetStats, targeting,
-                cast.sigils(), resources, cast.manaRatio(), prism, weaponTag, held);
+                cast.sigils(), resources, cast.manaRatio(), magic, weaponTag, held);
         return RangedMigrationEffects.prepareNormalBow(aim, spend);
     }
 
@@ -214,7 +219,7 @@ public final class SkillEffects {
         right = right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0);
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
                 params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
-                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), prism, weaponTag, weaponStillHeld);
+                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), magic, weaponTag, weaponStillHeld);
     }
 
     private static void astralEdge(Cast cast) {
@@ -409,7 +414,7 @@ public final class SkillEffects {
                 var block = SkillTargeting.blockHit(cast.instance, current, aim.mul(step));
                 double clear = block == null ? step : Math.min(step, current.distance(block.position()));
                 var intercepted = shot.prismElement == null ? null
-                        : cast.prism.find(cast, shot.prismElement, current, aim, clear, shot.padding);
+                        : cast.magic.prismIntercept(cast, shot.prismElement, current, aim, clear, shot.padding);
                 boolean prismFirst = intercepted != null && intercepted.distance() >= 0
                         && (block == null ? intercepted.distance() <= clear : intercepted.distance() < clear);
                 if (prismFirst) clear = intercepted.distance();
@@ -456,7 +461,7 @@ public final class SkillEffects {
     record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
                 JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                 BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
-                Set<String> sigils, Resources resources, double manaRatio, PrismInterceptor prism,
+                Set<String> sigils, Resources resources, double manaRatio, MagicMigrationEffects magic,
                 String weaponTag, BooleanSupplier retainedWeapon) {
         boolean present() {
             return player.isOnline() && !player.isDead() && player.getInstance() == instance && active.getAsBoolean();
@@ -465,6 +470,8 @@ public final class SkillEffects {
         boolean weaponStillHeld() { return present() && retainedWeapon.getAsBoolean(); }
 
         Resolved passive(String skillId) { return present() ? resources.passive(player, skillId) : null; }
+
+        PrismInterceptor prism() { return magic::prismIntercept; }
 
         boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, element, ratio).damaged();
@@ -478,6 +485,8 @@ public final class SkillEffects {
             if (!present()) return SkillDamage.Hit.MISSED;
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios, resources.targetStats(target));
             if (hit.damaged()) resources.hit(player, target, hit.applied() + hit.shieldDamage(), hit.critical(), hit.killed());
+            if (hit.damaged() && attack == SkillDamage.Attack.MAGIC)
+                magic.onMagicHit(this, target, ratios.keySet(), this::consume);
             return hit;
         }
 
@@ -490,7 +499,10 @@ public final class SkillEffects {
             if (!present() || !targeting.canHit(instance, target)) return false;
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
                     resources.targetStats(target), this::present);
-            if (applied) resources.conditionApplied(player, target, type);
+            if (applied) {
+                resources.conditionApplied(player, target, type);
+                magic.onConditionApplied(this, target, type, this::consume);
+            }
             return applied;
         }
 
@@ -522,6 +534,10 @@ public final class SkillEffects {
         double recoverMana(Player target, double amount) { return restore(target, Resource.MANA, amount); }
 
         double recoverEnergy(Player target, double amount) { return restore(target, Resource.ENERGY, amount); }
+
+        boolean consume(Resolved skill) {
+            return present() && resources.consume(player, SkillCasting.costs(skill, stats));
+        }
 
         double recoverShield(Player target, double amount) {
             return present() && target.getInstance() == instance ? resources.recoverShield(target, amount) : 0d;
