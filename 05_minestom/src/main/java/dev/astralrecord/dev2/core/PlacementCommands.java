@@ -389,15 +389,19 @@ final class PlacementCommands implements AutoCloseable {
 
     private void unlock(WaystoneVisit visit) {
         var session = visit.session();
-        UUID lease = session.leaseId;
-        if (lease == null || !visit.account().equals(session.leaseAccount)
-                || session.inventoryDefinitions == null || session.uncertainInventory) {
-            send(visit.player(), session, "P_5963");
-            return;
-        }
-        if (!session.inventory.reserveWaystoneUnlock()) {
-            send(visit.player(), session, "request_pending");
-            return;
+        UUID lease;
+        synchronized (session) {
+            lease = session.leaseId;
+            if (lease == null || !visit.account().equals(session.leaseAccount)
+                    || session.inventoryDefinitions == null || session.uncertainInventory
+                    || !inventories.canWriteInventory(visit.player(), session, visit.account())) {
+                send(visit.player(), session, "P_5963");
+                return;
+            }
+            if (session.pendingPetGrant != null || !session.inventory.reserveWaystoneUnlock()) {
+                send(visit.player(), session, "request_pending");
+                return;
+            }
         }
         interacting.add(visit.player());
         if (!sessions.submit(session, () -> payAndUnlock(visit, lease))) {
@@ -421,7 +425,7 @@ final class PlacementCommands implements AutoCloseable {
                 return;
             }
             var definitions = session.inventoryDefinitions;
-            inventories.flush(session);
+            inventories.flushLocal(session);
             Set<String> unlocked = api.unlockedWaystones(visit.account());
             if (!currentCharacter(visit) || !lease.equals(session.leaseId) || !sourceCurrent(visit)) {
                 interactionResult(visit, () -> {});

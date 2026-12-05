@@ -486,12 +486,18 @@ public final class BuilderEdits {
                 Chunk chunk = entry.getKey();
                 Chunk saved = world.getChunkLoader().loadChunk(world, chunk.getChunkX(), chunk.getChunkZ());
                 if (saved == null) throw new IllegalStateException("保存したチャンクを読み戻せません");
-                for (Change change : entry.getValue()) {
-                    Cell cell = change.cell;
-                    Block observed = saved.getBlock(cell.x & 15, cell.y, cell.z & 15);
-                    if (observed.stateId() != change.after.stateId() || !observed.nbtOrEmpty().equals(change.after.nbtOrEmpty())) {
-                        throw new IllegalStateException("保存したブロックが一致しません " + cell);
+                saved.lockReadLock();
+                try {
+                    for (Change change : entry.getValue()) {
+                        Cell cell = change.cell;
+                        Block observed = saved.getBlock(cell.x & 15, cell.y, cell.z & 15);
+                        if (observed.stateId() != change.after.stateId()
+                                || !observed.nbtOrEmpty().equals(change.after.nbtOrEmpty())) {
+                            throw new IllegalStateException("保存したブロックが一致しません " + cell);
+                        }
                     }
+                } finally {
+                    saved.unlockReadLock();
                 }
             }
         }
