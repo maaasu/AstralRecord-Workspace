@@ -65,7 +65,11 @@ public final class SkillEffects {
         default int clearNegativeBuffs(Player player) { return 0; }
         default void conditionApplied(Player source, LivingEntity target, SkillConditions.Type condition) {}
         default Resolved passive(Player player, String skillId) { return null; }
+        default DeathAnchor deathAnchor(Player player) { return null; }
+        default boolean revive(Player player, DeathAnchor anchor) { return false; }
     }
+
+    public record DeathAnchor(Instance instance, Vec position, UUID deathId) {}
 
     record ProjectileInterception(double distance, Runnable onHit) {}
 
@@ -99,7 +103,7 @@ public final class SkillEffects {
 
     public boolean supports(String implementationId) {
         return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
-                || ClassSkillEffects.supports(implementationId));
+                || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId));
     }
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
@@ -141,7 +145,8 @@ public final class SkillEffects {
             case MANA_BURST -> manaBurst(cast);
             case QUICK_SHOT -> quickShot(cast);
             case SMASH -> smash(cast);
-            default -> { return ClassSkillEffects.execute(implementationId, cast); }
+            default -> { return MeleeMigrationEffects.supports(implementationId)
+                    ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast); }
         }
         return Execution.ACCEPTED;
     }
@@ -445,11 +450,19 @@ public final class SkillEffects {
             if (present() && targeting.canHit(instance, target)) SkillConditions.slow(target, flatReduction, duration);
         }
 
+        boolean bind(LivingEntity target, long duration) {
+            return present() && targeting.canHit(instance, target) && SkillConditions.bind(target, duration);
+        }
+
         int clearNegativeEffects(Player target) {
             if (!present() || target.getInstance() != instance) return 0;
-            int removed = resources.clearNegativeBuffs(target);
+            int removed = resources.clearNegativeBuffs(target) + SkillBuffs.clearNegative(target);
             for (var type : SkillConditions.Type.values()) if (SkillConditions.remove(target, type)) removed++;
             return removed;
+        }
+
+        boolean buff(LivingEntity target, String id, long duration, List<SkillBuffs.Modifier> modifiers, boolean negative) {
+            return present() && target.getInstance() == instance && SkillBuffs.apply(target, id, duration, modifiers, negative);
         }
 
         double recoverMana(Player target, double amount) { return restore(target, Resource.MANA, amount); }

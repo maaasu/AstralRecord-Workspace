@@ -42,6 +42,7 @@ public final class SkillConditions {
         double speed = 1d;
         double slow = 1d;
         long slowUntil;
+        long boundUntil;
 
         TargetState(Instance world) { this.world = world; }
     }
@@ -130,7 +131,7 @@ public final class SkillConditions {
                             controlEnd, current.power(), current.active()));
                 }
             }
-            if (state.conditions.isEmpty() && now >= state.slowUntil) {
+            if (state.conditions.isEmpty() && now >= state.slowUntil && now >= state.boundUntil) {
                 clear(target);
                 return TaskSchedule.stop();
             }
@@ -177,6 +178,24 @@ public final class SkillConditions {
         }
     }
 
+    static boolean bind(LivingEntity target, long duration) {
+        var world = target.getInstance();
+        if (world == null || duration <= 0 || !aliveIn(target, world)) return false;
+        var state = activeState(target, world);
+        synchronized (state) {
+            long now = target.getAliveTicks();
+            state.boundUntil = Math.max(state.boundUntil, now + Math.min(duration, Long.MAX_VALUE - now));
+            movement(target, state, now);
+        }
+        return true;
+    }
+
+    public static boolean bound(LivingEntity target) {
+        var state = state(target);
+        if (state == null) return false;
+        synchronized (state) { return target.getAliveTicks() < state.boundUntil; }
+    }
+
     public static boolean has(LivingEntity target, Type type) {
         var state = state(target);
         if (state == null) return type == Type.SHOCKED && Boolean.TRUE.equals(target.getTag(SkillEffects.SHOCKED));
@@ -197,7 +216,8 @@ public final class SkillConditions {
         if (state == null) return false;
         synchronized (state) {
             var shock = state.conditions.get(Type.SHOCKED);
-            return shock != null && shock.controlEnd() > target.getAliveTicks() && shock.active().getAsBoolean();
+            return state.boundUntil > target.getAliveTicks()
+                    || shock != null && shock.controlEnd() > target.getAliveTicks() && shock.active().getAsBoolean();
         }
     }
 
@@ -230,7 +250,8 @@ public final class SkillConditions {
 
     private static void movement(LivingEntity target, TargetState state, long now) {
         var shock = state.conditions.get(Type.SHOCKED);
-        boolean stopped = state.conditions.containsKey(Type.FROZEN) || shock != null && shock.controlEnd() > now;
+        boolean stopped = state.boundUntil > now || state.conditions.containsKey(Type.FROZEN)
+                || shock != null && shock.controlEnd() > now;
         double speed = stopped ? 0d : state.conditions.containsKey(Type.CHILLED) ? 0.5d : 1d;
         if (state.slowUntil > now) speed = Math.min(speed, state.slow);
         if (stopped) target.setVelocity(Vec.ZERO);

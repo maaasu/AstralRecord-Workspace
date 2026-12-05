@@ -28,7 +28,7 @@ final class SkillMovement {
 
     static Vec backstepVelocity(SkillEffects.Cast cast, double speed) {
         Player player = cast.player();
-        if (!cast.present() || Boolean.TRUE.equals(player.getTag(SkillEffects.MOVEMENT_BLOCKED))) return null;
+        if (!cast.present() || SkillConditions.movementBlocked(player)) return null;
         Vec velocity = player.getPosition().withPitch(0).direction().mul(-speed);
         player.setVelocity(velocity.mul(20));
         return velocity;
@@ -50,7 +50,7 @@ final class SkillMovement {
 
     private static Vec move(SkillEffects.Cast cast, double range, boolean backwards) {
         Player player = cast.player();
-        if (Boolean.TRUE.equals(player.getTag(SkillEffects.MOVEMENT_BLOCKED))) return null;
+        if (SkillConditions.movementBlocked(player)) return null;
         Pos start = player.getPosition();
         Vec direction = start.withPitch(0).direction();
         if (backwards) direction = direction.neg();
