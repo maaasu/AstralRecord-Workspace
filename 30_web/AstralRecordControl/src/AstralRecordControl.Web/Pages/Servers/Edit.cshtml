@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = Model.Server.DisplayName;
     ViewData["ServerTab"] = "Edit";
+    ViewData["Dev2LogsAvailable"] = Model.Dev2LogsAvailable;
     ViewData["ServerManaged"] = !Model.Config.ObserveOnly && Model.Config.Kind == ServerKind.Java;
     ViewData["ServerProcessManaged"] = !Model.Config.ObserveOnly && ServerProcessSupport.IsSupported(Model.Config.Kind);
     var canEnableObservation = !Model.Config.ObserveOnly && Model.Config.Kind == ServerKind.Java && Model.Server.AppliedRevision == 0;

@@ -49,6 +49,10 @@
                             </form>
                             <span class="secondary-text" id="operation-state-@server.ServerId">@AstralRecordControl.Web.Pages.Servers.IndexModel.Dev2OperationHint(actionState)</span>
                         }
+                        @if (Model.CanViewDev2Logs(server, config))
+                        {
+                            <a class="button-link" asp-page="Dev2Logs" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-logs")">サーバーログ</a>
+                        }
                         <a class="button-link" asp-page="Edit" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-edit")">設定・詳細</a>
                     </div></td>
                 </tr>

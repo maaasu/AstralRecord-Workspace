@@ -1,0 +1,44 @@
+@page "/Servers/{serverId:guid}/GameLogs"
+@model AstralRecordControl.Web.Pages.Servers.Dev2LogsModel
+@{
+    ViewData["Title"] = "Dev2のサーバーログ";
+    ViewData["ServerTab"] = "Dev2Logs";
+    ViewData["Dev2LogsAvailable"] = true;
+    string[] runs = Model.Snapshot?.Runs ?? [];
+    var currentRun = Model.Snapshot?.RunId;
+    var status = Model.Snapshot is null ? "DEV-01からログを取得できません。"
+        : currentRun is not null ? "表示中の起動記録 " + Dev2LogsModel.FormatRunId(currentRun)
+        : Model.RequestedRun is not null ? "指定した起動記録が見つかりません。"
+        : "保存されたサーバーログはありません。";
+}
+<div class="page-heading"><h1>Dev2のサーバーログ</h1><a class="button-link button-link--back" asp-page="/Servers/Index">サーバー台帳へ戻る</a></div>
+<partial name="_ServerTabs" model="Model.Server.ServerId" />
+<div id="dev2-server-logs" data-snapshot-url="@Url.Page("/Servers/Dev2Logs", "Snapshot", new { serverId = Model.Server.ServerId, runId = Model.RequestedRun })" data-requested-run="@Model.RequestedRun" data-current-run="@currentRun">
+    <form method="get" asp-page="/Servers/Dev2Logs" asp-route-serverId="@Model.Server.ServerId" class="dev2-log-picker">
+        <label>起動記録
+        <select id="dev2-log-run" name="runId">
+            <option value="">最新</option>
+            @if (Model.RequestedRun is string requested && !runs.Contains(requested))
+            {
+                <option value="@requested" selected>@Dev2LogsModel.FormatRunId(requested)</option>
+            }
+            @foreach (var run in runs)
+            {
+                <option value="@run" selected="@(run == Model.RequestedRun)">@Dev2LogsModel.FormatRunId(run)</option>
+            }
+        </select></label>
+        <button type="submit">表示</button>
+    </form>
+    <p id="dev2-log-status" role="status">@status</p>
+    <section class="server-console" aria-labelledby="dev2-stdout-heading">
+        <h2 id="dev2-stdout-heading">標準出力</h2>
+        <p id="dev2-stdout-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardOutputTruncated != true)">ファイル末尾を表示しています。</p>
+        <pre id="dev2-stdout" class="dev2-log-stream" tabindex="0" aria-labelledby="dev2-stdout-heading"><!--email_off-->@(Model.Snapshot?.StandardOutput ?? "")<!--/email_off--></pre>
+    </section>
+    <section class="server-console" aria-labelledby="dev2-stderr-heading">
+        <h2 id="dev2-stderr-heading">標準エラー</h2>
+        <p id="dev2-stderr-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardErrorTruncated != true)">ファイル末尾を表示しています。</p>
+        <pre id="dev2-stderr" class="dev2-log-stream" tabindex="0" aria-labelledby="dev2-stderr-heading"><!--email_off-->@(Model.Snapshot?.StandardError ?? "")<!--/email_off--></pre>
+    </section>
+</div>
+@section Scripts { <script src="~/js/dev2-server-logs.js" asp-append-version="true" defer></script> }
