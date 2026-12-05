@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -196,12 +197,14 @@ public final class Worlds {
                 ? new AnvilLoader(folder) : new AnvilLoader(folder, DimensionType.OVERWORLD.key());
     }
 
-    /** 地形を読み込めるスレッドから、挑戦の受付ワールドを準備する。 */
+    /** 地形を読み込めるスレッドから、配置済みの挑戦受付ワールドを準備する。 */
     public void prepareChallengeEntrance(String id, Pos position) throws IOException {
         synchronized (entranceLoads) {
             if (contains(id)) return;
             if (!id.matches("[a-zA-Z0-9_-]+")) throw new IOException("受付ワールドIDが不正です");
-            Area prepared = loadArea(worldsRoot.resolve(id), id, position);
+            Path folder = worldsRoot.resolve(id);
+            if (Files.notExists(folder, LinkOption.NOFOLLOW_LINKS)) return;
+            Area prepared = loadArea(folder, id, position);
             synchronized (this) {
                 var current = layout;
                 var updated = new HashMap<>(current.areas());

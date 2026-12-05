@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -157,12 +158,16 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             try {
                 var next = ChallengeCatalog.load(api, revision);
                 // 公開時点で利用できる受付地形だけを読み込む。
+                var warnedWorlds = new HashSet<String>();
                 for (var definition : allEntries(next)) {
                     var entrance = definition.entrance();
                     try {
                         worlds.prepareChallengeEntrance(entrance.world(), entrance.position());
                     } catch (Exception unavailable) {
-                        LOG.log(System.Logger.Level.WARNING, "挑戦受付の地形を読み込めません　" + entrance.world());
+                        if (warnedWorlds.add(entrance.world())) {
+                            LOG.log(System.Logger.Level.WARNING, "挑戦受付の地形を読み込めません　"
+                                    + entrance.world() + " (" + definition.id() + ")", unavailable);
+                        }
                     }
                 }
                 catalog = next;
