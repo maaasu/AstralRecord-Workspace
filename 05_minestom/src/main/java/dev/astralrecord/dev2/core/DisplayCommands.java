@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -36,6 +37,7 @@ import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.instance.InstanceChunkLoadEvent;
 import net.minestom.server.event.instance.InstanceChunkUnloadEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
@@ -320,7 +322,8 @@ final class DisplayCommands implements AutoCloseable {
     private void travel(Player player, boolean back) {
         var session = sessions.get(player);
         if (!admin.ready(player, session)) return;
-        (back ? visits.back(player) : visits.enter(player)).thenAccept(result -> {
+        BooleanSupplier ready = () -> admin.ready(player, session);
+        (back ? visits.back(player, ready) : visits.enter(player, ready)).thenAccept(result -> {
             if (result == RecordVisits.Result.NONE) return;
             sessions.onTick(player, session, () -> {
                 if (closed) return;
@@ -365,11 +368,14 @@ final class DisplayCommands implements AutoCloseable {
                 observeGates(event.getPlayer(), after);
             }
         });
-        events.addListener(PlayerDisconnectEvent.class, event -> {
-            gateContacts.remove(event.getPlayer());
-            visits.disconnect(event.getPlayer());
-        });
+        events.addListener(PlayerDeathEvent.class, event -> discardTravel(event.getPlayer()));
+        events.addListener(PlayerDisconnectEvent.class, event -> discardTravel(event.getPlayer()));
         MinecraftServer.getGlobalEventHandler().addChild(events);
+    }
+
+    private void discardTravel(Player player) {
+        gateContacts.remove(player);
+        visits.discard(player);
     }
 
     private void observeGates(Player player, Pos position) {
@@ -427,6 +433,7 @@ final class DisplayCommands implements AutoCloseable {
 
     /** 実際にワールド移動を要求する前に、記録ワールドから元の位置へ戻れるようにする。 */
     boolean allowTravel(Player player, String id) {
+        visits.beforeTravel(player, id);
         if (!RecordVisits.WORLD.equals(id) || visits.isRecordWorld(player.getInstance())) return true;
         if (visits.rememberEntry(player)) return true;
         send(player, "P_7805");
