@@ -93,16 +93,23 @@ public final class StorageMenus {
 
     private record Contents(Listing listing, Slice<Row> rows) {}
 
+    private static final class Visit {
+        boolean ended;
+        boolean changingPage;
+    }
+
     private static final class Screen {
         final Player player;
         final boolean packReady;
+        final Visit visit;
         final Contents contents;
         final Map<Integer, Runnable> controls = new HashMap<>();
         final AtomicBoolean pending = new AtomicBoolean();
 
-        Screen(Player player, boolean packReady, Contents contents) {
+        Screen(Player player, boolean packReady, Visit visit, Contents contents) {
             this.player = player;
             this.packReady = packReady;
+            this.visit = visit;
             this.contents = contents;
         }
     }
@@ -133,6 +140,7 @@ public final class StorageMenus {
             }
         }
         var opening = new Opening();
+        var visit = new Visit();
         dispatch.submit(player, null, result -> {
             if (!opening.acceptReply()) return;
             if (!stillNear.getAsBoolean()) {
@@ -140,7 +148,7 @@ public final class StorageMenus {
                 return;
             }
             Options options = player.getTag(PREFERENCES);
-            showList(player, packReady, new Listing(result.view(), options == null ? Options.DEFAULT : options), 0);
+            showList(player, packReady, visit, new Listing(result.view(), options == null ? Options.DEFAULT : options), 0);
             Cue.OPEN.play(player, packReady);
         }, failure -> {
             if (!opening.acceptReply()) return;
@@ -151,7 +159,7 @@ public final class StorageMenus {
             }
         });
         if (opening.finished) return;
-        var screen = new Screen(player, packReady, null);
+        var screen = new Screen(player, packReady, visit, null);
         var loading = menu(screen, "ストレージ", NamedTextColor.GOLD);
         loading.setItemStack(22, processing("倉庫を読み込んでいます"));
         ActionMenu displayed = BedrockInventoryBridge.open(player, loading);
@@ -192,14 +200,18 @@ public final class StorageMenus {
         return true;
     }
 
-    /** クライアント自身が倉庫を閉じた場合だけ閉じる音を再生する。 */
+    /** 閉じる音はクライアント操作だけ。保存は別画面への移動でも要求する。 */
     public void close(InventoryCloseEvent event) {
-        if (!event.isFromClient() || !(event.getInventory() instanceof ActionMenu display)) return;
-        Screen screen = BedrockInventoryBridge.logical(display).getTag(SCREEN);
-        if (screen != null && screen.player == event.getPlayer()) {
-            Cue.CLOSE.play(screen.player, screen.packReady);
-            saveOnClose.accept(screen.player);
-        }
+        OpenPage open = openPage(event.getPlayer());
+        if (open == null || event.getInventory() != open.physical()) return;
+        if (!open.screen().visit.changingPage) endVisit(open.screen(), event.isFromClient());
+    }
+
+    private void endVisit(Screen screen, boolean playClose) {
+        if (screen.visit.ended) return;
+        screen.visit.ended = true;
+        if (playClose) Cue.CLOSE.play(screen.player, screen.packReady);
+        saveOnClose.accept(screen.player);
     }
 
     static Amount amount(Click click) {
@@ -257,7 +269,7 @@ public final class StorageMenus {
                         Component.text(result.moved()));
             }
         }
-        showList(screen.player, screen.packReady, new Listing(updated, old.options()), screen.contents.rows().index());
+        showList(screen.player, screen.packReady, screen.visit, new Listing(updated, old.options()), screen.contents.rows().index());
         Cue.SELECT.play(screen.player, screen.packReady);
     }
 
@@ -280,10 +292,10 @@ public final class StorageMenus {
         screen.player.closeInventory();
     }
 
-    private void showList(Player player, boolean packReady, Listing listing, int requested) {
+    private void showList(Player player, boolean packReady, Visit visit, Listing listing, int requested) {
         // 拡張トークンが減った場合も、すでに収納した行を取り出せるよう一覧に残す。
         var rows = StorageMenuLayout.page(listing.rows(), requested);
-        var screen = new Screen(player, packReady, new Contents(listing, rows));
+        var screen = new Screen(player, packReady, visit, new Contents(listing, rows));
         var menu = menu(screen, "ストレージ " + (rows.index() + 1) + "/" + rows.total(), NamedTextColor.GOLD);
         boolean bedrock = BedrockInventoryBridge.isBedrock(player);
         for (int slot = 0; slot < rows.items().size(); slot++) {
@@ -293,7 +305,7 @@ public final class StorageMenus {
             menu.setItemStack(slot, StorageMenuAppearance.storedItem(row, individual, packReady && !bedrock, bedrock,
                     listing.view()::item));
         }
-        navigation(screen, menu, rows, next -> showList(player, packReady, listing, next));
+        navigation(screen, menu, rows, next -> showList(player, packReady, visit, listing, next));
         for (Filter filter : Filter.values()) {
             menu.setItemStack(filter.slot, filterButton(filter, listing.options()));
             screen.controls.put(filter.slot, () -> {
@@ -316,7 +328,7 @@ public final class StorageMenus {
         boolean packReady = origin.packReady;
         Listing listing = origin.contents.listing();
         Options options = listing.options();
-        var screen = new Screen(player, packReady, null);
+        var screen = new Screen(player, packReady, origin.visit, null);
         var menu = menu(screen, filter.label + "を選択", filter.color);
         var page = StorageMenuLayout.page(choices, requested);
         for (int slot = 0; slot < page.items().size(); slot++) {
@@ -331,14 +343,14 @@ public final class StorageMenus {
                 Cue.SELECT.play(player, packReady);
                 Options updated = options.select(filter, choice.id());
                 player.setTag(PREFERENCES, updated);
-                showList(player, packReady, new Listing(listing.view(), updated), 0);
+                showList(player, packReady, origin.visit, new Listing(listing.view(), updated), 0);
             });
         }
         navigation(screen, menu, page, next -> showChoices(origin, filter, choices, next));
         menu.setItemStack(BACK, themed("back", control(Material.CHEST, "ストレージに戻る", NamedTextColor.GREEN)));
         screen.controls.put(BACK, () -> {
             Cue.SELECT.play(player, packReady);
-            showList(player, packReady, listing, origin.contents.rows().index());
+            showList(player, packReady, origin.visit, listing, origin.contents.rows().index());
         });
         show(player, menu);
     }
@@ -379,17 +391,21 @@ public final class StorageMenus {
         });
     }
 
-    private static ActionMenu menu(Screen screen, String title, NamedTextColor color) {
+    private ActionMenu menu(Screen screen, String title, NamedTextColor color) {
         var menu = new ActionMenu(InventoryType.CHEST_6_ROW, StorageMenuAppearance.title(
                 title, color, screen.packReady && !BedrockInventoryBridge.isBedrock(screen.player)));
         menu.setTag(SCREEN, screen);
+        BedrockInventoryBridge.onReplace(menu, () -> {
+            OpenPage current = openPage(screen.player);
+            if (current == null || current.screen().visit != screen.visit) endVisit(screen, false);
+        });
         ItemStack[] items = new ItemStack[SIZE];
         Arrays.fill(items, panel());
         menu.copyContents(items);
         return menu;
     }
 
-    private static void show(Player player, ActionMenu menu) {
+    private void show(Player player, ActionMenu menu) {
         OpenPage previous = openPage(player);
         if (previous != null && previous.physical() == previous.logical()
                 && previous.physical().getTitle().equals(menu.getTitle())) {
@@ -397,7 +413,20 @@ public final class StorageMenus {
             previous.logical().copyContents(menu.getItemStacks());
             return;
         }
-        BedrockInventoryBridge.open(player, menu);
+        Screen next = menu.getTag(SCREEN);
+        if (previous == null || previous.screen().visit != next.visit) {
+            BedrockInventoryBridge.open(player, menu);
+            return;
+        }
+        // カーソルに物がある統合版では、倉庫内の遷移でも物理ウィンドウを一度閉じる。
+        next.visit.changingPage = true;
+        try {
+            BedrockInventoryBridge.open(player, menu);
+        } finally {
+            next.visit.changingPage = false;
+            OpenPage current = openPage(player);
+            if (current == null || current.screen().visit != next.visit) endVisit(next, false);
+        }
     }
 
     private static OpenPage openPage(Player player) {

@@ -7,6 +7,9 @@ import com.google.gson.JsonParser;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.ServerProcess;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.collision.BoundingBox;
+import net.minestom.server.collision.CollisionUtils;
 import net.minestom.server.entity.*;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
@@ -105,11 +108,22 @@ public class ChallengeRunsTest {
                             b.id().getMostSignificantBits() ^ b.id().getLeastSignificantBits());
             runs.moved(second, bRooms.center(1));
             await(process, () -> mobs.size() == 2);
+            var aGate = gateOfFixture(rooms);
+            var bGate = gateOfFixture(bRooms);
+            assertEquals(Block.IRON_BARS, a.instance().getBlock(aGate.visual()));
+            assertEquals("鉄格子とは別に衝突を保証する", Block.BARRIER, a.instance().getBlock(aGate.barrier()));
+            assertEquals(Block.BARRIER, b.instance().getBlock(bGate.barrier()));
+            assertTrue(aGate.blocks(a.instance()));
+            assertTrue(bGate.blocks(b.instance()));
             Entity firstMob = mobs.get(a.instance());
             assertTrue(runs.defeated(firstMob, first));
             assertFalse(runs.defeated(firstMob, first));
             await(process, () -> a.stage() == 2);
             assertEquals(1, b.stage());
+            assertEquals(Block.AIR, a.instance().getBlock(aGate.visual()));
+            assertEquals(Block.AIR, a.instance().getBlock(aGate.barrier()));
+            assertFalse(aGate.blocks(a.instance()));
+            assertTrue(bGate.blocks(b.instance()));
             assertFalse(runs.emergency(first, a, 2).join());
             runs.moved(first, rooms.center(2));
             await(process, () -> mobs.get(a.instance()) != firstMob);
@@ -125,6 +139,9 @@ public class ChallengeRunsTest {
             assertSame(lobby, viewer.getInstance());
             assertEquals(List.of(ChallengeRuns.Outcome.VICTORY), outcomes.get(a.id()));
             assertEquals(ChallengeRuns.State.RUNNING, b.state());
+            assertNull(process.instance().getInstance(a.instance().getUuid()));
+            assertSame(b.instance(), process.instance().getInstance(b.instance().getUuid()));
+            assertTrue(bGate.blocks(b.instance()));
             assertTrue(runs.death(second));
             await(process, () -> b.state() == ChallengeRuns.State.CLOSED);
             assertEquals(List.of(ChallengeRuns.Outcome.DEFEAT), outcomes.get(b.id()));
@@ -304,6 +321,25 @@ public class ChallengeRunsTest {
         } finally {
             process.stop();
         }
+    }
+
+    private record GateFixture(Pos visual, Pos barrier, Vec forward) {
+        boolean blocks(Instance instance) {
+            // 接続方向に横幅 0.6 のプレイヤー相当の箱を通す。
+            var start = visual.add(.5, 0, .5).sub(forward);
+            var result = CollisionUtils.handlePhysics(instance, instance.getChunkAt(start),
+                    new BoundingBox(.6, 1.8, .6), start, forward.mul(3), null, false);
+            return forward.x() == 0 ? result.collisionZ() : result.collisionX();
+        }
+    }
+
+    private static GateFixture gateOfFixture(DungeonRooms rooms) {
+        Pos first = rooms.center(1), second = rooms.center(2);
+        var forward = new Vec(Integer.compare(second.blockX(), first.blockX()), 0,
+                Integer.compare(second.blockZ(), first.blockZ()));
+        // fixture の標準部屋は幅17、半径8。
+        var visual = new Pos(first.blockX(), first.blockY(), first.blockZ()).add(forward.mul(9));
+        return new GateFixture(visual, visual.add(forward), forward);
     }
 
     private static ChallengeCatalog.Definition definition() {

@@ -23,6 +23,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
@@ -36,6 +37,8 @@ public class MailMenusTest {
     @BeforeClass
     public static void start() {
         MinecraftServer.init();
+        MinecraftServer.getGlobalEventHandler()
+                .addListener(InventoryCloseEvent.class, BedrockInventoryBridge::inventoryClosed);
     }
 
     private final MailTestApi api = new MailTestApi();
@@ -232,6 +235,60 @@ public class MailMenusTest {
         assertSame(physical, player.getOpenInventory());
         assertSame(intervening, BedrockInventoryBridge.page(physical));
         assertTrue(requests.isEmpty());
+        assertTrue(api.writes.isEmpty());
+    }
+
+    @Test
+    public void sharedBedrockWindowCannotReopenMailAfterLeavingAndReturningToSource() throws Exception {
+        Player player = player(new UUID(0, 43), ".Bedrock");
+        api.deliver(account, "mail", false);
+        var origin = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("出元"));
+        BedrockInventoryBridge.open(player, origin);
+        var physical = player.getOpenInventory();
+        menus().openList(player, context(), backs::incrementAndGet);
+        Runnable delayed = requests.removeFirst().run();
+
+        var settings = new ActionMenu(InventoryType.CHEST_1_ROW, Component.text("設定"));
+        BedrockInventoryBridge.open(player, settings);
+        BedrockInventoryBridge.open(player, origin);
+        assertSame(physical, player.getOpenInventory());
+        delayed.run();
+        assertSame(origin, BedrockInventoryBridge.page(physical));
+        assertTrue(api.writes.isEmpty());
+    }
+
+    @Test
+    public void closingAndReopeningTheSameJavaPageInvalidatesOldMailRequest() throws Exception {
+        Player player = player(user, "Java");
+        api.deliver(account, "mail", false);
+        var origin = new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("出元"));
+        BedrockInventoryBridge.open(player, origin);
+        menus().openList(player, context(), backs::incrementAndGet);
+        Runnable delayed = requests.removeFirst().run();
+
+        player.closeInventory();
+        // 同じ論理インベントリが、前の画面として再度開かれる場合。
+        player.openInventory(origin);
+        delayed.run();
+        assertSame(origin, player.getOpenInventory());
+        assertTrue(api.writes.isEmpty());
+    }
+
+    @Test
+    public void latestMailOpenFromTheSamePageWins() throws Exception {
+        Player player = player(user, "Java");
+        api.deliver(account, "old", false);
+        var menus = menus();
+        menus.openList(player, context(), backs::incrementAndGet);
+        Runnable oldResult = requests.removeFirst().run();
+        api.deliver(account, "new", false);
+        menus.openList(player, context(), backs::incrementAndGet);
+
+        oldResult.run();
+        assertNull(player.getOpenInventory());
+        finish();
+        assertEquals("old", name(player, 0));
+        assertEquals("new", name(player, 1));
         assertTrue(api.writes.isEmpty());
     }
 

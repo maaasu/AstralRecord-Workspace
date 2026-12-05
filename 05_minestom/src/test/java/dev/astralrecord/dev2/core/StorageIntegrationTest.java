@@ -25,6 +25,7 @@ import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
@@ -43,6 +45,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.event.EventDispatcher;
+import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.instance.InstanceContainer;
@@ -50,8 +53,11 @@ import net.minestom.server.instance.block.Block;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.SystemChatPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import net.minestom.server.tag.Tag;
@@ -80,6 +86,7 @@ public final class StorageIntegrationTest {
     private InstanceContainer instance;
     private Entity npc;
     private Player player;
+    private final List<String> npcMessages = new ArrayList<>();
 
     @Before
     public void setup() throws Exception {
@@ -124,6 +131,23 @@ public final class StorageIntegrationTest {
         if (player != null) player.remove();
         if (npc != null) npc.remove();
         if (instance != null) MinecraftServer.getInstanceManager().unregisterInstance(instance);
+    }
+
+    @Test
+    public void leftClickStorageShowsPaperHelpOnlyWhenWithinSight() throws Exception {
+        npcMessages.clear();
+        player.setView(0, 0);
+        EventDispatcher.call(new EntityAttackEvent(player, npc));
+        assertTrue(npcMessages.isEmpty());
+        lookAtNpc();
+        instance.setBlock(8, 65, 9, Block.STONE);
+        EventDispatcher.call(new EntityAttackEvent(player, npc));
+        assertTrue(npcMessages.isEmpty());
+        instance.setBlock(8, 65, 9, Block.AIR);
+        EventDispatcher.call(new EntityAttackEvent(player, npc));
+        assertEquals(List.of("ストレージ: 右クリックでストレージを開けます。"), npcMessages);
+        assertNull("左クリックでは倉庫を開かない", player.getOpenInventory());
+        openVault();
     }
 
     @Test
@@ -874,6 +898,84 @@ public final class StorageIntegrationTest {
     }
 
     @Test
+    public void switchingFromStorageToAnotherMenuSavesButFilterRoundTripDoesNot() throws Exception {
+        assertStorageVisitSavesOnReplacement(false);
+    }
+
+    @Test
+    public void switchingBedrockLogicalPageSavesButFilterRoundTripDoesNot() throws Exception {
+        assertStorageVisitSavesOnReplacement(true);
+    }
+
+    @Test
+    public void bedrockPhysicalReopenIsStillTheSameStorageVisit() throws Exception {
+        Player first = player;
+        sessions.remove(first).closeLease(api);
+        inventory.menus.forget(first);
+        first.remove();
+        join(".StorageFixture");
+        openVault();
+        click(player.getInventory(), 9);
+        var previous = player.getOpenInventory();
+
+        player.getInventory().setCursorItem(ItemStack.of(Material.STICK));
+        click(previous, 46);
+        assertNotSame("カーソルを空にできない時は物理コンテナを開き直す", previous, player.getOpenInventory());
+        awaitSave();
+        assertEquals(0, fixture.postCount());
+
+        player.getInventory().setCursorItem(ItemStack.AIR);
+        click(player.getOpenInventory(), 49);
+        click(player.getInventory(), 9);
+        closeVault();
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, fixture.postCount());
+        assertEquals(2, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    @Test
+    public void closingStorageFromTheServerAlsoSaves() throws Exception {
+        openVault();
+        click(player.getInventory(), 9);
+        player.closeInventory();
+        awaitSave();
+        assertNull(player.getOpenInventory());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+    }
+
+    private void assertStorageVisitSavesOnReplacement(boolean bedrock) throws Exception {
+        if (bedrock) {
+            Player first = player;
+            sessions.remove(first).closeLease(api);
+            inventory.menus.forget(first);
+            first.remove();
+            join(".StorageFixture");
+        }
+        openVault();
+        var physical = player.getOpenInventory();
+        click(player.getInventory(), 9);
+        click(player.getOpenInventory(), 46);
+        awaitSave();
+        assertEquals("フィルター選択の途中で保存しない", 0, fixture.postCount());
+        click(player.getOpenInventory(), 49);
+        awaitSave();
+        assertEquals("倉庫一覧に戻るだけでは保存しない", 0, fixture.postCount());
+
+        var settings = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("設定"));
+        var shown = BedrockInventoryBridge.open(player, settings);
+        if (bedrock) assertSame(physical, shown);
+        awaitSave();
+        assertSame(settings, BedrockInventoryBridge.page(player.getOpenInventory()));
+        assertEquals("倉庫を離れた時点で保存する", 1, fixture.commitCount());
+        assertEquals(1, fixture.postCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        player.closeInventory(true, shown.getWindowId());
+        awaitSave();
+        assertEquals("他の画面を閉じても倉庫保存を重ねない", 1, fixture.postCount());
+    }
+
+    @Test
     public void storageRecoveryDoesNotCloseANewerBedrockPageOrMoveEquipmentTwice() throws Exception {
         Player first = player;
         var firstSession = sessions.remove(first);
@@ -899,13 +1001,7 @@ public final class StorageIntegrationTest {
         var settings = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("設定"));
         assertSame(physical, BedrockInventoryBridge.open(player, settings));
         assertNotSame(original, BedrockInventoryBridge.page(physical));
-        nextTick();
-
-        assertSame(physical, player.getOpenInventory());
-        assertSame(settings, BedrockInventoryBridge.page(physical));
-        assertTrue(session.uncertainInventory);
-
-        inventory.requestSave(player);
+        // 画面を離れると同じ操作の保存結果を自動照会する。状態の変化は照会を待って確認する。
         awaitSave();
         assertFalse(session.uncertainInventory);
         assertSame(physical, player.getOpenInventory());
@@ -941,7 +1037,12 @@ public final class StorageIntegrationTest {
 
     private void join(String name) throws Exception {
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) {
+                if (packet instanceof SystemChatPacket chat) {
+                    String text = PlainTextComponentSerializer.plainText().serialize(chat.message());
+                    if (text.contains("右クリック")) npcMessages.add(text);
+                }
+            }
 
             @Override public SocketAddress getRemoteAddress() {
                 return new InetSocketAddress("127.0.0.1", 0);
