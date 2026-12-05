@@ -128,24 +128,31 @@ public final class GuideMenus {
     }
 
     /** 1回分の定期通知を、ガイド進行を読み込んだ現在の接続へ送る。 */
-    public void sendReminder(Player player, UUID accountId, String language) {
+    public void sendReminder(Player player, UUID accountId, String language, GuideReminderDefinitions definitions) {
         if (!PlayerSettings.enabled(player, GUIDE_REMINDER) || !PlayerSettings.enabled(player, GUIDE_DISPLAY)) return;
         State state = players.get(player);
         if (state == null) return;
+        var loaded = definitions.current();
+        if (loaded == null) return;
         Reminder reminder;
         synchronized (state) {
             if (!current(player, state) || state.completed == null || !state.progress.accountId.equals(accountId)) return;
-            reminder = service.reminder(state.completed, state.guideOpened);
+            reminder = GuideService.reminder(loaded.chapters(), state.completed, state.guideOpened);
         }
+        var messages = new ArrayList<Component>(3);
         if (reminder.showLink()) {
             Component link = label(language, "P_5600").clickEvent(ClickEvent.runCommand(GUIDE_COMMAND));
-            player.sendMessage(systemMessage(language, link));
+            messages.add(systemMessage(language, link));
         }
         // Dev2 は Java 版のガイド専用 HUD が未実装なので、次手順はチャットで案内する。
         ChapterView chapter = reminder.nextChapter();
         if (chapter != null) {
-            player.sendMessage(systemMessage(language, label(language, "P_5185", masterText(chapter.chapter().title()))));
-            player.sendMessage(systemMessage(language, label(language, "P_5186", masterText(chapter.next().text()))));
+            messages.add(systemMessage(language, label(language, "P_5185", masterText(chapter.chapter().title()))));
+            messages.add(systemMessage(language, label(language, "P_5186", masterText(chapter.next().text()))));
+        }
+        for (Component message : messages) {
+            if (definitions.current() != loaded) return;
+            player.sendMessage(message);
         }
     }
 

@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import dev.astralrecord.dev2.feature.guide.GuideService;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -56,16 +55,10 @@ public final class MasterData {
     private static final Consumer<LoadStage> IGNORE_PROGRESS = stage -> {};
     private static final Gson GSON = new Gson();
     private final Source source;
-    private final GuideService.Requests guideRequests;
     private volatile Snapshot current;
 
     public MasterData(Source source) {
-        this(source, (method, path, body) -> new JsonArray());
-    }
-
-    public MasterData(Source source, GuideService.Requests guideRequests) {
         this.source = Objects.requireNonNull(source);
-        this.guideRequests = Objects.requireNonNull(guideRequests);
     }
 
     public Snapshot snapshot() {
@@ -94,6 +87,11 @@ public final class MasterData {
         if (revision == null || (current != null && revision.equals(current.revision()))) return false;
         publish(revision, IGNORE_PROGRESS);
         return true;
+    }
+
+    /** 別途取得した定義を関連付ける前に、公開版と共有側の成功版を照合する。 */
+    public boolean matchesLatestSeed(Snapshot snapshot) throws IOException {
+        return current == snapshot && snapshot.revision().equals(successfulSeed()) && current == snapshot;
     }
 
     private String successfulSeed() throws IOException {
@@ -134,15 +132,13 @@ public final class MasterData {
             progress.accept(LoadStage.FILEBASE_LOADED);
             checkReferences(quests, boards, items.rows());
             NpcMenus menus = loadNpcMenus(boards, shops);
-            // ガイドは runtime-filebase に含まれないため、既存のガイド API から同じ公開版に取り込む。
-            var guides = GuideService.loadDefinitions(guideRequests);
             // Seeder と API 内の詳細キャッシュは別の版を持つ。両方が最後まで一定だった場合のみ公開する。
             JsonObject tail = source.get("Class/details?offset=0&limit=1&generation=" + encode(generation)).getAsJsonObject();
             if (!generation.equals(requiredText(tail, "generation")) || !revision.equals(successfulSeed())) {
                 throw new IOException("読み込み中にマスターの版が変わりました");
             }
             Snapshot ready = new Snapshot(revision, generation, classes.rows(), items.rows(), skills.rows(),
-                    quests, boards, enchants, shops, recipes, menus, gathering, gatheringSpawners, sets, guides);
+                    quests, boards, enchants, shops, recipes, menus, gathering, gatheringSpawners, sets);
             current = ready;
             return ready;
         } catch (RuntimeException failure) {
@@ -375,14 +371,13 @@ public final class MasterData {
         private final Map<String,JsonObject> classes, items, skills, quests, boards, enchants, shops, recipes, sets;
         private final NpcMenus menus;
         private final Map<String, JsonObject> gathering, gatheringSpawners;
-        private final GuideService.Definitions guides;
 
         private Snapshot(String revision, String generation, Map<String,JsonObject> classes, Map<String,JsonObject> items,
                          Map<String,JsonObject> skills, Map<String,JsonObject> quests, Map<String,JsonObject> boards,
                          Map<String,JsonObject> enchants, Map<String,JsonObject> shops,
                          Map<String,JsonObject> recipes, NpcMenus menus,
                          Map<String, JsonObject> gathering, Map<String, JsonObject> gatheringSpawners,
-                         Map<String, JsonObject> sets, GuideService.Definitions guides) {
+                         Map<String, JsonObject> sets) {
             this.revision = revision;
             this.generation = generation;
             this.classes = classes;
@@ -397,7 +392,6 @@ public final class MasterData {
             this.gathering = gathering;
             this.gatheringSpawners = gatheringSpawners;
             this.sets = sets;
-            this.guides = guides;
         }
 
         public String revision() { return revision; }
@@ -407,7 +401,6 @@ public final class MasterData {
         public int skillCount() { return skills.size(); }
         public int questCount() { return quests.size(); }
         public int boardCount() { return boards.size(); }
-        public GuideService.Definitions guides() { return guides; }
         public Map<String,JsonObject> classes() { return copies(classes); }
         public Map<String,JsonObject> items() { return copies(items); }
         public Map<String,JsonObject> skills() { return copies(skills); }

@@ -109,7 +109,7 @@ public final class Dev2Server {
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
-        masters = new MasterData(api::readMaster, api::guideRequest);
+        masters = new MasterData(api::readMaster);
         masters.refresh(stage -> System.out.printf(
                 "[起動] マスターデータ %d%%　%s%n", stage.percent(), stage.description()));
         logStartupTime("マスターデータの読み込みが完了しました", masterStartedAt);
@@ -380,7 +380,11 @@ public final class Dev2Server {
         sessions.startPlayTime();
         market.startWebPurchasePolling();
         challenges.start();
-        masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);
+        masterUpdates.execute(guide::refreshReminderDefinitions);
+        masterUpdates.scheduleWithFixedDelay(() -> {
+            operations.refreshMastersIfChanged();
+            guide.refreshReminderDefinitions();
+        }, 30, 30, TimeUnit.SECONDS);
         logStartupTime("運用サービスの起動処理にかかった時間", servicesStartedAt);
         System.out.println(npcStatus("ja"));
         System.out.println(masterStatus());

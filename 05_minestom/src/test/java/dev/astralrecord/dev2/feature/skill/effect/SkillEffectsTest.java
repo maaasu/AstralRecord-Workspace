@@ -5,7 +5,10 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.CombatDps;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import java.net.InetSocketAddress;
@@ -114,8 +117,16 @@ public class SkillEffectsTest {
                 SkillDamage.Element.NONE, 1, 1, () -> 99).amount(), DELTA);
     }
 
-    @Test public void reportsPhoenixDirectDamageOnceForItsOwner() throws Exception {
-        var enemy = mob(5, 8, true);
+    @Test public void reportsPhoenixDirectDamageOnceWithCombatMobDefense() {
+        var definition = JsonParser.parseString("""
+                {"id":"defended","category":"BOSS","entityType":"ZOMBIE","name":"Defended","level":1,
+                 "baseStats":[{"status":"MAX_HEALTH","value":20},{"status":"MAGIC_DEFENSE","value":4}]}
+                """).getAsJsonObject();
+        var at = new Pos(5, 64, 8);
+        var enemy = CombatMob.challenge(definition, 1, at, source -> source == player,
+                ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+        enemy.setInstance(instance, at).join();
+        assertEquals(4d, enemy.defense().magic(), DELTA);
         var damage = new ArrayList<Double>();
         var phoenix = passiveDamageEffects("archmage_phoenix_resonance", enemy, STATS, damage::add);
         try {
@@ -123,9 +134,9 @@ public class SkillEffectsTest {
                     "STAFF", false, active::get, active::get);
             tick(220);
 
-            assertEquals(18.8, enemy.getHealth(), DELTA);
+            assertEquals(19.4, enemy.currentHealth(), DELTA);
             assertEquals(1, damage.size());
-            assertEquals(1.2, damage.getFirst(), DELTA);
+            assertEquals(0.6, damage.getFirst(), DELTA);
         } finally {
             phoenix.clear(player);
         }
@@ -188,6 +199,10 @@ public class SkillEffectsTest {
 
             @Override public boolean consume(Player source, Map<Resource, Double> costs) {
                 return true;
+            }
+
+            @Override public Map<String, Double> targetStats(LivingEntity target) {
+                return target instanceof CombatMob mob ? mob.skillStats() : SkillEffects.Resources.super.targetStats(target);
             }
 
             @Override public void hit(Player source, LivingEntity target, float applied, double finalDamage,

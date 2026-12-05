@@ -18,10 +18,13 @@ import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
+import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
+import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +34,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.nbt.BinaryTagIO;
+import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -48,6 +53,8 @@ import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.InstanceContainer;
+import net.minestom.server.instance.anvil.AnvilLoader;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
@@ -57,9 +64,12 @@ import net.minestom.server.network.packet.client.play.ClientPunchPacket;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
+import net.minestom.server.world.DimensionType;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public final class AttackActionsTest {
     private static final Pos ORIGIN = new Pos(8.5, 70, 8.5);
@@ -72,6 +82,7 @@ public final class AttackActionsTest {
     private final List<InstanceContainer> worlds = new ArrayList<>();
     private InstanceContainer instance;
     private Player player;
+    private AttackActions attacks;
     private PlayerSessions.Session session;
     private Entity npc;
     private long tick;
@@ -81,12 +92,15 @@ public final class AttackActionsTest {
     private Component casting = Component.empty();
     private Component tracking = Component.empty();
 
+    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+
     @Before
     public void join() throws Exception {
         MinecraftServer.init();
         instance = createWorld();
-        GameEvents.combat(new AttackActions(sessions, entity -> entity == npc, (ignored, target) -> assisted.add(target),
-                MessageCatalog.load(Path.of("."), ""), this::confirmedHit));
+        attacks = new AttackActions(sessions, entity -> entity == npc, (ignored, target) -> assisted.add(target),
+                MessageCatalog.load(Path.of("."), ""), this::confirmedHit);
+        GameEvents.combat(attacks);
         MinecraftServer.getGlobalEventHandler().addListener(EntityAttackEvent.class,
                 event -> clicked.add(event.getTarget()));
         var connection = new PlayerConnection() {
@@ -138,16 +152,7 @@ public final class AttackActionsTest {
     public void shieldOnlyHitDoesNotCountTowardsDps() {
         var dps = combatDisplay(ServerResourcePack.Features.NONE);
         equip(weapon("SWORD", "IRON_SWORD"));
-        var definition = JsonParser.parseString("""
-                {"id":"shielded","category":"BOSS","entityType":"ZOMBIE","name":"Shielded","level":1,
-                 "baseStats":[{"status":"MAX_HEALTH","value":300},{"status":"MAX_SHIELD","value":100}]}
-                """).getAsJsonObject();
-        var at = ORIGIN.add(0, 0, 2.5);
-        var mob = CombatMob.challenge(definition, 1, at, attacker -> attacker == player,
-                ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
-        mob.setNoGravity(true);
-        mob.setInstance(instance, at).join();
-        mob.addViewer(player);
+        var mob = shieldedMob(100);
 
         packet(new ClientAttackPacket(mob.getEntityId()));
         playerTick(0);
@@ -156,6 +161,91 @@ public final class AttackActionsTest {
         assertEquals(TARGET_HP, mob.currentHealth(), 0.001);
         assertEquals(List.of(new AppliedHit(player, mob, (float) BASE_ATTACK, 0d, false, false)), hits);
         assertEquals(0d, dps.averageDps(player.getUuid(), session.character.accountId()), 0.001);
+    }
+
+    @Test
+    public void normalHitThatBreaksShieldStillLandsWithoutAddingDps() {
+        var dps = combatDisplay(ServerResourcePack.Features.NONE);
+        equip(weapon("SWORD", "IRON_SWORD"));
+        var mob = shieldedMob(10);
+        var landed = new ArrayList<Boolean>();
+        attacks.prepareSkill((source, attack, slot, eye, active) ->
+                new AttackActions.AttackSkill(null, (target, applied) -> landed.add(applied), false, Map.of()));
+
+        packet(new ClientAttackPacket(mob.getEntityId()));
+        playerTick(0);
+        mob.scheduler().processTick();
+
+        assertEquals(TARGET_HP - 11f, mob.currentHealth(), 0.001);
+        assertEquals(List.of(new AppliedHit(player, mob, 21f, 0d, false, false)), hits);
+        assertEquals(List.of(true), landed);
+        assertEquals(0d, dps.averageDps(player.getUuid(), session.character.accountId()), 0d);
+    }
+
+    @Test
+    public void skillHitThatBreaksShieldReportsAppliedDamageWithoutAddingDps() {
+        var dps = combatDisplay(ServerResourcePack.Features.NONE);
+        equip(weapon("SWORD", "IRON_SWORD"));
+        var mob = shieldedMob(10);
+        var skill = new SkillEffects(ignored -> null, target -> target == mob, new SkillEffects.Resources() {
+            @Override public void hit(Player attacker, LivingEntity target, float applied, double finalDamage,
+                                      boolean critical, boolean defeated) {
+                confirmedHit(attacker, target, applied, finalDamage, critical, defeated);
+            }
+        });
+        var params = new JsonObject();
+        params.addProperty("damageRatio", 1d);
+        var stats = Map.of("ATTACK", 21d, "STRENGTH", 0d, "ACCURACY", 100d, "CRITICAL_RATE", 0d);
+
+        assertTrue(skill.execute(player, "adventurer_smash", params, stats, Set.of(), ignored -> {}, () -> true));
+        advanceFlight(mob);
+
+        assertEquals(TARGET_HP - 11f, mob.currentHealth(), 0.001);
+        assertEquals(List.of(new AppliedHit(player, mob, 21f, 0d, false, false)), hits);
+        assertEquals(0d, dps.averageDps(player.getUuid(), session.character.accountId()), 0d);
+    }
+
+    @Test
+    public void hitAtTrainingDummyHealthFloorAddsDpsWithoutDamageNumber() throws Exception {
+        Path root = temporary.getRoot().toPath();
+        var dummyWorlds = dummyWorlds(root.resolve("worlds"));
+        var dummyWorld = dummyWorlds.instance(Worlds.FIRST_WORLD);
+        player.setInstance(dummyWorld, ORIGIN).join();
+        var dps = combatDisplay(ServerResourcePack.Features.NONE);
+        equip(weapon("SWORD", "IRON_SWORD"));
+        Path data = Files.createDirectory(root.resolve("data"));
+        Files.writeString(data.resolve("training-dummies.yml"), """
+                dummies:
+                - id: target
+                  world: starlit_nox
+                  x: 8.5
+                  y: 70
+                  z: 11
+                """);
+        var messages = MessageCatalog.load(Path.of("."), "dummy");
+        try (var dummies = new TrainingDummies(root, dummyWorlds, messages, ignored -> false, (source, run) -> {})) {
+            var dummy = (LivingEntity) dummyWorld.getEntities().stream().filter(dummies::isDummy).findFirst().orElseThrow();
+            dummies.hit(dummy, Double.MAX_VALUE);
+            assertEquals(1d, dummies.vitals(dummy).current(), 0d);
+            var landed = new ArrayList<Boolean>();
+            var dummyAttacks = new AttackActions(sessions, ignored -> false, (source, target) -> {},
+                    messages, dummies, this::confirmedHit);
+            dummyAttacks.prepareSkill((source, attack, slot, eye, active) -> new AttackActions.AttackSkill(null,
+                    (target, applied) -> landed.add(applied), false, Map.of("FIXED_HEALTH_DAMAGE", 29d)));
+
+            dummyAttacks.attackEntity(player, dummy);
+            dummyAttacks.tick(player);
+            dummy.scheduler().processTick();
+            player.scheduler().processTick();
+            combatDisplay.tick(player);
+
+            assertEquals(1d, dummies.vitals(dummy).current(), 0d);
+            assertEquals(List.of(new AppliedHit(player, dummy, 0f, 50d, false, false)), hits);
+            assertEquals(List.of(false), landed);
+            assertEquals(5d, dps.averageDps(player.getUuid(), session.character.accountId()), 0d);
+            assertTrue(plain(actionBar).endsWith("〚DPS 5/s〛"));
+            assertFalse(dummyWorld.getEntities().stream().anyMatch(entity -> entity.getEntityType() == EntityType.TEXT_DISPLAY));
+        }
     }
 
     @Test
@@ -445,6 +535,51 @@ public final class AttackActionsTest {
         worlds.add(world);
         world.loadChunk(ORIGIN).join();
         return world;
+    }
+
+    private Worlds dummyWorlds(Path root) throws Exception {
+        var bootstrap = new JsonObject();
+        var spawns = new JsonArray();
+        for (String id : Worlds.availableWorlds(root)) {
+            Path folder = Files.createDirectories(root.resolve(id));
+            BinaryTagIO.writer().write(CompoundBinaryTag.empty(), folder.resolve("level.dat"), BinaryTagIO.Compression.GZIP);
+            var writer = MinecraftServer.getInstanceManager().createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
+            try {
+                var chunk = writer.loadChunk(ORIGIN).join();
+                writer.setBlock(8, 69, 8, Block.STONE);
+                writer.saveChunkToStorage(chunk).join();
+            } finally {
+                writer.unloadChunk(0, 0);
+                MinecraftServer.getInstanceManager().unregisterInstance(writer);
+            }
+            var spawn = new JsonObject();
+            spawn.addProperty("id", id);
+            spawn.addProperty("x", ORIGIN.x());
+            spawn.addProperty("y", ORIGIN.y());
+            spawn.addProperty("z", ORIGIN.z());
+            spawn.addProperty("yaw", 0);
+            spawn.addProperty("pitch", 0);
+            spawns.add(spawn);
+        }
+        bootstrap.add("worlds", spawns);
+        bootstrap.add("npcs", new JsonArray());
+        var loaded = new Worlds(root, bootstrap);
+        loaded.names().forEach(id -> worlds.add(loaded.instance(id)));
+        return loaded;
+    }
+
+    private CombatMob shieldedMob(int shield) {
+        var definition = JsonParser.parseString("""
+                {"id":"shielded","category":"BOSS","entityType":"ZOMBIE","name":"Shielded","level":1,
+                 "baseStats":[{"status":"MAX_HEALTH","value":300},{"status":"MAX_SHIELD","value":%d}]}
+                """.formatted(shield)).getAsJsonObject();
+        var at = ORIGIN.add(0, 0, 2.5);
+        var mob = CombatMob.challenge(definition, 1, at, attacker -> attacker == player,
+                ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+        mob.setNoGravity(true);
+        mob.setInstance(instance, at).join();
+        mob.addViewer(player);
+        return mob;
     }
 
     private LivingEntity target(EntityType type, double distance) {

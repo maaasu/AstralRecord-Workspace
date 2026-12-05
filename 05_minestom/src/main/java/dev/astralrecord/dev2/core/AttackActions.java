@@ -279,10 +279,10 @@ final class AttackActions {
                         var hitResult = dummies.hit(target, roll.damage());
                         float applied = hitResult.applied();
                         landed = applied > 0f;
-                        if (landed) {
+                        if (landed)
                             roll.log().hit(player, true, applied, roll.critical(), vitals.current(), dummies.vitals(target).current(), vitals.maximum());
+                        if (landed || hitResult.finalDamage() > 0d)
                             hits.hit(player, target, applied, hitResult.finalDamage(), roll.critical(), false);
-                        }
                         return;
                     }
 
@@ -292,7 +292,8 @@ final class AttackActions {
                     if (split.health() > 0d) {
                         var damage = Damage.fromPlayer(player, (float) Math.min(split.health(), Float.MAX_VALUE));
                         if (!target.damage(damage)) return;
-                        finalDamage = mob == null ? damage.getAmount() : mob.toCombatHealth(damage.getAmount());
+                        if (split.shield() == 0d)
+                            finalDamage = mob == null ? damage.getAmount() : mob.toCombatHealth(damage.getAmount());
                     }
                     float applied = before - Math.max(0f, mob == null ? target.getHealth() : mob.currentHealth()) + (float) split.shield();
                     if (applied <= 0f) return;

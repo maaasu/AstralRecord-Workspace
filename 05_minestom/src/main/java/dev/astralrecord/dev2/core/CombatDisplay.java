@@ -146,7 +146,6 @@ final class CombatDisplay {
 
     void hit(Player player, LivingEntity target, float damage, double finalDamage, boolean critical,
              double currentHealth, double maximumHealth) {
-        if (!Float.isFinite(damage) || damage <= 0f) return;
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
         long generation = session == null ? 0 : session.characterGeneration;
@@ -161,6 +160,7 @@ final class CombatDisplay {
                 dps.recordDamage(player.getUuid(), current.accountId(), finalDamage);
             }
         }
+        if (!Float.isFinite(damage) || damage <= 0f) return;
 
         State previousDisplay = player.getTag(STATE);
         CombatMob mob = target instanceof CombatMob enemy ? enemy : null;

@@ -65,10 +65,12 @@ final class SkillDamage {
         double damage = calculated.amount * SkillConditions.damageMultiplier(player)
                 * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target);
         if (damage <= 0) return Hit.BLOCKED;
+        boolean shieldConsumed = false;
         float shieldDamage = 0f;
         if (target instanceof CombatMob mob) {
             var split = mob.absorbShield(damage, value(stats, "SHIELD_DAMAGE_MULTIPLIER", 1d));
             damage = split.health();
+            shieldConsumed = split.shield() > 0d;
             shieldDamage = (float) split.shield();
             if (damage <= 0) {
                 calculated.log.hit(player, true, 0, shieldDamage, calculated.critical, mob.currentHealth(), mob.currentHealth(), mob.maximumHealth());
@@ -78,7 +80,9 @@ final class SkillDamage {
         float healthBefore = target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth();
         var impact = Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE));
         if (!target.damage(impact)) return Hit.MISSED;
-        double finalDamage = target instanceof CombatMob mob ? mob.toCombatHealth(impact.getAmount()) : impact.getAmount();
+        double finalDamage = 0d;
+        if (!shieldConsumed)
+            finalDamage = target instanceof CombatMob mob ? mob.toCombatHealth(impact.getAmount()) : impact.getAmount();
         float applied = healthBefore - Math.max(0f, target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth());
         if (applied > 0 || shieldDamage > 0)
             calculated.log.hit(player, true, applied, shieldDamage, calculated.critical, healthBefore, CombatLog.health(target), CombatLog.maximum(target));

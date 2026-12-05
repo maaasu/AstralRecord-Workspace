@@ -173,9 +173,8 @@ public final class GuideServiceTest {
 
         Api(String json) { chapters = JsonParser.parseString(json); }
 
-        GuideService service() throws IOException {
-            var definitions = GuideService.loadDefinitions(this);
-            return new GuideService(this, () -> definitions);
+        GuideService service() {
+            return new GuideService(this);
         }
 
         @Override

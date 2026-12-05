@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -13,9 +15,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 
-/** 公開済みの章マスターを使い、進行と報酬の API 呼び出しは接続キュー上で行う。 */
+/** Paper と同じ章マスター、完了行、達成報酬メールを使う。進行の API 呼び出しは接続キュー上で行う。 */
 public final class GuideService {
     private static final List<String> CHAPTER_IDS = List.of(
             "beginner_onboarding", "beginner_grassboar_hunt", "beginner_weapon_care",
@@ -32,6 +33,7 @@ public final class GuideService {
             new TutorialRequirement("defeat_grassboar", "MOB_DEFEATED", "midgard_grassboar", "arneria_nightbone"));
     private static final TutorialRequirement LEGACY_TUTORIAL_HUNT =
             new TutorialRequirement("defeat_grassboar", "MOB_DEFEATED", "midgard_grassboar");
+    private static final Duration CACHE_TIME = Duration.ofMinutes(1);
 
     @FunctionalInterface
     public interface Requests {
@@ -110,15 +112,7 @@ public final class GuideService {
     record Update(View view, List<Step> newlyCompleted, List<Chapter> rewardsSent, boolean retryRewards,
                   Set<Key> completed) {}
     record Reminder(boolean showLink, ChapterView nextChapter) {}
-
-    /** マスターの公開前に検証した、変更不可の章定義。 */
-    public static final class Definitions {
-        private final List<Chapter> chapters;
-
-        private Definitions(List<Chapter> chapters) {
-            this.chapters = List.copyOf(chapters);
-        }
-    }
+    private record Catalogue(List<Chapter> chapters, Instant expiresAt) {}
 
     static final class Progress {
         final UUID accountId;
@@ -132,26 +126,27 @@ public final class GuideService {
     }
 
     private final Requests requests;
-    private final Supplier<Definitions> definitions;
+    private volatile Catalogue cached;
 
-    public GuideService(Requests requests, Supplier<Definitions> definitions) {
+    public GuideService(Requests requests) {
         this.requests = Objects.requireNonNull(requests);
-        this.definitions = Objects.requireNonNull(definitions);
     }
 
-    /** 公開中の章で対象外のイベントは接続キューに入れない。 */
+    /** カタログ取得後は対象外のイベントを接続キューに入れない。 */
     boolean tracks(Signal signal) {
+        Catalogue definitions = cached;
         return switch (signal.type()) {
             case "PLAYER_LOGGED_IN", "GUIDE_OPENED", "SKILL_UNBOUND", "PASSIVE_SKILL_UNBOUND" -> true;
-            default -> definitions.get().chapters.stream().flatMap(chapter -> chapter.steps().stream())
-                    .anyMatch(step -> step.condition().matches(conditionSignal(signal)));
+            default -> definitions == null || !Instant.now().isBefore(definitions.expiresAt())
+                    || definitions.chapters().stream().flatMap(chapter -> chapter.steps().stream()).anyMatch(step ->
+                            step.condition().matches(conditionSignal(signal)));
         };
     }
 
     Update update(Context context, Progress progress, List<Signal> signals, boolean refresh,
                   BooleanSupplier current) throws IOException {
         if (!progress.accountId.equals(context.accountId())) throw new IllegalArgumentException("GUIDE account changed");
-        List<Chapter> chapters = definitions.get().chapters;
+        List<Chapter> chapters = catalogue();
         if (refresh || !progress.loaded) loadProgress(context, progress);
         for (Key key : LegacyGuideProgress.remaining(progress.completed)) {
             if (!current.getAsBoolean()) break;
@@ -184,8 +179,7 @@ public final class GuideService {
     }
 
     /** 公開中のマスターと読込済みの進行から定期通知を判定する。 */
-    Reminder reminder(Set<Key> completedKeys, boolean opened) {
-        List<Chapter> chapters = definitions.get().chapters;
+    static Reminder reminder(List<Chapter> chapters, Set<Key> completedKeys, boolean opened) {
         boolean showLink = !opened && !completedKeys.contains(GUIDE_OPENED)
                 && (hasIncompleteGuide(chapters, completedKeys) || tutorialCompleted(chapters, completedKeys));
         return new Reminder(showLink, view(chapters, completedKeys, Set.of()).nextChapter());
@@ -305,8 +299,20 @@ public final class GuideService {
         return new View(List.copyOf(visible));
     }
 
-    /** 既存のガイド API から、マスターと同時に公開する章定義を読み込む。 */
-    public static Definitions loadDefinitions(Requests requests) throws IOException {
+    private List<Chapter> catalogue() throws IOException {
+        Catalogue snapshot = cached;
+        if (snapshot != null && Instant.now().isBefore(snapshot.expiresAt())) return snapshot.chapters();
+        synchronized (this) {
+            snapshot = cached;
+            if (snapshot != null && Instant.now().isBefore(snapshot.expiresAt())) return snapshot.chapters();
+            snapshot = new Catalogue(loadDefinitions(requests), Instant.now().plus(CACHE_TIME));
+            cached = snapshot;
+            return snapshot.chapters();
+        }
+    }
+
+    /** 既存のガイド API から章定義を読み込む。 */
+    static List<Chapter> loadDefinitions(Requests requests) throws IOException {
         JsonElement response = requests.request("GET", "guide", null);
         try {
             JsonArray data = response.getAsJsonArray();
@@ -317,7 +323,7 @@ public final class GuideService {
                     if (id.equals(string(row, "id"))) chapters.add(parseChapter(row, chapters, id));
                 }
             }
-            return new Definitions(chapters);
+            return List.copyOf(chapters);
         } catch (RuntimeException invalid) {
             throw new IOException("ガイド定義の応答が不正です。", invalid);
         }

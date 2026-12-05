@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.guide.GuideMenus;
+import dev.astralrecord.dev2.feature.guide.GuideReminderDefinitions;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.guide.GuideService;
 import dev.astralrecord.dev2.feature.guide.GuideService.Signal;
@@ -36,6 +37,7 @@ final class GuideActions {
     private final PlayerSessions sessions;
     private final Worlds worlds;
     private final GuideMenus menus;
+    private final GuideReminderDefinitions reminderDefinitions;
     private final Map<Player, Highlight> highlights = new ConcurrentHashMap<>();
 
     GuideActions(AstralApi api, PlayerSessions sessions, MasterData masters, Worlds worlds,
@@ -43,7 +45,8 @@ final class GuideActions {
         this.api = api;
         this.sessions = sessions;
         this.worlds = worlds;
-        var service = new GuideService(api::guideRequest, () -> masters.snapshot().guides());
+        var service = new GuideService(api::guideRequest);
+        reminderDefinitions = new GuideReminderDefinitions(masters, api::guideRequest);
         menus = new GuideMenus(service, this::submit, menuAction, this::navigate,
                 api::message, id -> {
                     var item = masters.snapshot().item(id);
@@ -63,8 +66,13 @@ final class GuideActions {
         for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
             var session = sessions.gameplay(player);
             var character = session == null ? null : session.character;
-            if (character != null) menus.sendReminder(player, character.accountId(), session.language);
+            if (character != null)
+                menus.sendReminder(player, character.accountId(), session.language, reminderDefinitions);
         }
+    }
+
+    void refreshReminderDefinitions() {
+        reminderDefinitions.refresh();
     }
 
     void record(Player player, String type, String id) {
