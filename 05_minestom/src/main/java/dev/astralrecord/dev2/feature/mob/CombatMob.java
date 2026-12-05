@@ -236,7 +236,8 @@ public final class CombatMob extends EntityCreature {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
         }
         if (scripted) {
-            getNavigator().reset();
+            clearPath();
+            if (wandering) endWander(tick);
             setTarget(null);
             return;
         }
