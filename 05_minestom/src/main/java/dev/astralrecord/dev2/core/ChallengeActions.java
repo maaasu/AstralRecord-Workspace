@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -36,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -97,6 +99,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final Task permissionRefresh;
     private final Task admissionTimer;
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
+    private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
@@ -124,6 +127,24 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 .delay(TaskSchedule.seconds(30)).repeat(TaskSchedule.seconds(30)).schedule();
         admissionTimer = MinecraftServer.getSchedulerManager().buildTask(admission::tick)
                 .delay(TaskSchedule.seconds(1)).repeat(TaskSchedule.seconds(1)).schedule();
+    }
+
+    void onSkillRevivePending(Consumer<Player> listener) {
+        skillReviveNotice = Objects.requireNonNull(listener);
+    }
+
+    boolean skillRevivePending(Player player) {
+        var run = runs.find(player).orElse(null);
+        if (run == null) return false;
+        return run.definition().type() == ChallengeType.DEFENSE
+                ? defense.skillRevivePending(player) : runs.skillRevivePending(player);
+    }
+
+    boolean reviveWithSkill(Player player, Pos position) {
+        var run = runs.find(player).orElse(null);
+        if (run == null) return false;
+        return run.definition().type() == ChallengeType.DEFENSE
+                ? defense.reviveWithSkill(player, position) : runs.reviveWithSkill(player, position);
     }
 
     void start() {
@@ -235,7 +256,16 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)) {
                 event.setCancelled(true);
             } else if (event.getDamage().getAmount() >= player.getHealth()) {
-                if (defenseRun ? defense.death(player) : runs.death(player)) event.setCancelled(true);
+                if (defenseRun ? defense.death(player) : runs.death(player)) {
+                    event.setCancelled(true);
+                    if (skillRevivePending(player) && runs.claimSkillReviveNotice(player)) {
+                        try {
+                            skillReviveNotice.accept(player);
+                        } catch (RuntimeException failure) {
+                            LOG.log(System.Logger.Level.WARNING, "挑戦中の死亡を復活陣へ通知できません", failure);
+                        }
+                    }
+                }
             }
         });
         events.addListener(EntityDeathEvent.class, event -> {

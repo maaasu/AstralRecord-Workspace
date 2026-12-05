@@ -1,0 +1,161 @@
+package dev.astralrecord.dev2.feature.skill.effect;
+
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
+import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.damage.Damage;
+import net.minestom.server.tag.Tag;
+import net.minestom.server.timer.TaskSchedule;
+
+final class SkillDamage {
+    private static final double DEFENSE_EXPONENT = Math.log(0.5) / Math.log(0.6);
+    private static final Tag<DefenseReduction> SHIELD_IMPACT_DEFENSE = Tag.Transient("astralrecord.skill.shield_impact_defense");
+
+    private SkillDamage() {}
+
+    enum Attack {
+        MELEE("STRENGTH"), RANGED("DEXTERITY"), MAGIC("INTELLIGENCE");
+
+        final String primary;
+
+        Attack(String primary) {
+            this.primary = primary;
+        }
+    }
+
+    enum Element { NONE, FIRE, ICE, LIGHTNING, LIGHT, DARK, WIND, EARTH, WATER }
+
+    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded, float applied, float shieldDamage) {
+        static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f);
+        static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f);
+    }
+
+    record Calculation(double amount, boolean critical, boolean evaded) {
+        private static final Calculation MISS = new Calculation(0, false, true);
+        private static final Calculation NO_DAMAGE = new Calculation(0, false, false);
+    }
+
+    private record DefenseReduction(double multiplier) {}
+
+    static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Element element, double ratio) {
+        return hit(targeting, player, target, stats, attack, Map.of(element, ratio));
+    }
+
+    static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Map<Element, Double> ratios) {
+        Map<String, Double> defense = target.getTag(SkillEffects.TARGET_STATS);
+        return hit(targeting, player, target, stats, attack, ratios, defense == null ? Map.of() : defense);
+    }
+
+    static Hit hit(SkillTargeting targeting, Player player, LivingEntity target, Map<String, Double> stats,
+                   Attack attack, Map<Element, Double> ratios, Map<String, Double> defense) {
+        if (!targeting.canHit(player.getInstance(), target)) return Hit.MISSED;
+        DefenseReduction reduction = target.getTag(SHIELD_IMPACT_DEFENSE);
+        var calculated = calculate(stats, SkillBuffs.values(target, defense), attack, ratios,
+                reduction == null ? 1 : reduction.multiplier, () -> ThreadLocalRandom.current().nextDouble(100));
+        if (calculated.evaded) return Hit.MISSED;
+        double damage = calculated.amount * SkillConditions.damageMultiplier(player)
+                * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target);
+        if (damage <= 0) return Hit.BLOCKED;
+        float shieldDamage = 0f;
+        if (target instanceof CombatMob mob) {
+            var split = mob.absorbShield(damage, value(stats, "SHIELD_DAMAGE_MULTIPLIER", 1d));
+            damage = split.health();
+            shieldDamage = (float) split.shield();
+            if (damage <= 0) return new Hit(true, calculated.critical, false, false, 0f, shieldDamage);
+        }
+        float healthBefore = target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth();
+        if (!target.damage(Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE)))) {
+            return Hit.MISSED;
+        }
+        float applied = healthBefore - Math.max(0f, target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth());
+        return applied > 0 || shieldDamage > 0
+                ? new Hit(true, calculated.critical, target.isDead(), false, applied, shieldDamage) : Hit.BLOCKED;
+    }
+
+    static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {
+        var world = target.getInstance();
+        if (world == null || target.isDead()) return;
+        var reduction = new DefenseReduction(1 - Math.clamp(percent, 0, 100) / 100);
+        target.setTag(SHIELD_IMPACT_DEFENSE, reduction);
+        world.scheduler().scheduleTask(() -> {
+            if (target.getTag(SHIELD_IMPACT_DEFENSE) == reduction) target.removeTag(SHIELD_IMPACT_DEFENSE);
+        }, TaskSchedule.tick(duration), TaskSchedule.stop());
+    }
+
+    static Calculation calculate(Map<String, Double> stats, Map<String, Double> defense, Attack attack,
+                                 Element element, double ratio, double defenseMultiplier, DoubleSupplier roll) {
+        return calculate(stats, defense, attack, Map.of(element, ratio), defenseMultiplier, roll);
+    }
+
+    static Calculation calculate(Map<String, Double> stats, Map<String, Double> defense, Attack attack,
+                                 Map<Element, Double> ratios, double defenseMultiplier, DoubleSupplier roll) {
+        if (ratios.isEmpty()) return Calculation.NO_DAMAGE;
+        double accuracy = Math.max(0, value(stats, "ACCURACY", 95));
+        double evasion = Math.max(0, value(defense, "EVASION", 0));
+        double hitChance = Math.clamp(accuracy - evasion, 1, 100);
+        if (hitChance < 100 && roll.getAsDouble() >= hitChance) return Calculation.MISS;
+
+        double power = attackPower(stats, attack);
+        double damage = power * increase(stats, "SKILL_DAMAGE_INCREASE");
+        double criticalChance = value(stats, "CRITICAL_RATE", 5)
+                * increase(stats, "SKILL_CRITICAL_RATE_RELATIVE_INCREASE");
+        boolean critical = criticalChance > 0 && roll.getAsDouble() < criticalChance;
+        if (critical) {
+            damage *= criticalMultiplier(stats, "CRITICAL_DAMAGE", 150);
+        }
+        double superCriticalChance = value(stats, "SUPER_CRITICAL_RATE", 0);
+        boolean superCritical = superCriticalChance > 0 && roll.getAsDouble() < superCriticalChance;
+        if (superCritical) {
+            damage *= 1 + criticalMultiplier(stats, "SUPER_CRITICAL_DAMAGE", 30);
+        }
+
+        double armor = (defenseValue(stats, defense, "DEFENSE")
+                + defenseValue(stats, defense, attack + "_DEFENSE")) * defenseMultiplier;
+        double afterDefense = power > 0 ? Math.pow(Math.max(0, 1 - armor / (2.5 * power)), DEFENSE_EXPONENT) : 0;
+        double elementalRatio = 0d;
+        for (var entry : ratios.entrySet()) {
+            Element element = entry.getKey();
+            double resistance = Math.min(value(defense, element + "_RESISTANCE", 0),
+                    value(defense, element + "_RESISTANCE_CAP", element == Element.NONE ? 50 : 75));
+            double penetration = element == Element.NONE ? 0 : value(stats, element + "_PENETRATION", 0);
+            double modifier = increase(stats, element + "_DAMAGE_INCREASE")
+                    * Math.max(0, 1 - (resistance - penetration) / 100);
+            elementalRatio += Math.max(0, entry.getValue()) * modifier;
+        }
+        double finalMultiplier = Math.max(0, value(stats, "FINAL_DAMAGE_MULTIPLIER", 100)) / 100;
+        double incomingMultiplier = 1 - Math.clamp(value(defense, "DAMAGE_REDUCTION_RATE", 0), 0, 100) / 100;
+        double result = damage * afterDefense * elementalRatio
+                * finalMultiplier * incomingMultiplier + Math.max(0, value(stats, "FIXED_HEALTH_DAMAGE", 0));
+        return Double.isFinite(result) && result > 0
+                ? new Calculation(result, critical || superCritical, false) : Calculation.NO_DAMAGE;
+    }
+
+    private static double defenseValue(Map<String, Double> attacker, Map<String, Double> victim, String key) {
+        double penetration = Math.clamp(value(attacker, key + "_PENETRATION_RATE", 0), 0, 100);
+        return Math.max(0, value(victim, key, 0)) * (1 - penetration / 100);
+    }
+
+    static double attackPower(Map<String, Double> stats, Attack attack) {
+        return Math.max(0, (value(stats, "ATTACK", 8) + value(stats, attack + "_ATTACK", 0))
+                * (1 + value(stats, attack.primary, 5) / 100));
+    }
+
+    private static double criticalMultiplier(Map<String, Double> stats, String key, double fallback) {
+        double percent = value(stats, key, fallback);
+        return (percent > 0 ? percent : fallback) / 100;
+    }
+
+    private static double increase(Map<String, Double> stats, String key) {
+        return Math.max(0, 1 + value(stats, key, 0) / 100);
+    }
+
+    static double value(Map<String, Double> stats, String key, double fallback) {
+        double stat = stats.getOrDefault(key, fallback);
+        return Double.isFinite(stat) ? stat : fallback;
+    }
+}

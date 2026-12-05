@@ -1,0 +1,361 @@
+package dev.astralrecord.dev2.feature.skill;
+
+import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.ENERGY;
+import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.GUARD;
+import static dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource.MANA;
+
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
+import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.attribute.AttributeModifier;
+import net.minestom.server.entity.attribute.AttributeOperation;
+
+/** 1接続・1キャラクターの詠唱、残り時間、MP・ENGを保持する。 */
+public final class SkillCasting {
+    public enum Result { ACCEPTED, BUSY, COOLDOWN, NO_MANA, NO_ENERGY, NO_GUARD, CANCELLED, FAILED }
+
+    private static final Key CAST_SLOW = Key.key("astralrecord", "skill_cast_slow");
+    private static final Key MEDITATION_SPEED = Key.key("astralrecord", "meditation_speed");
+    private static final Key CAST_FEEDBACK = Key.key("minecraft", "block.amethyst_block.chime");
+
+    private record Attempt(SkillDefinition definition, Map<Resource, Double> costs, long cooldown,
+                           long ends, long duration, BooleanSupplier valid, Supplier<Execution> effect,
+                           Consumer<Result> completion) {}
+
+    private final Map<String, Long> cooldowns = new HashMap<>();
+    private final Map<Resource, Double> current = new EnumMap<>(Resource.class);
+    private long tick;
+    private Attempt pending;
+    private double maxMana;
+    private double maxEnergy;
+    private double maxShield;
+    private double shield;
+    private double temporaryShield;
+    private long temporaryShieldUntil;
+    private int shieldRechargeTicks = 600;
+    private int shieldBaseRechargeTicks = 600;
+    private double shieldRechargePercent;
+    private long shieldRechargeAt;
+    private long shieldLastRecharge;
+    private double maxGuard;
+    private long guardGainedAt;
+    private long guardDecayedAt;
+    private double guardDecay;
+    private Map<Resource, Double> reserved = Map.of();
+    private long sneakedAt = -1;
+    private boolean meditationCompleted;
+    private long meditationSpeedUntil;
+
+    public synchronized long remaining(String key) {
+        return Math.max(0, cooldowns.getOrDefault(key, 0L) - tick);
+    }
+
+    public synchronized boolean isCasting() { return pending != null; }
+
+    public synchronized Result preview(String key, Resolved definition, Map<String, Double> stats) {
+        return preview(key, costs(definition, stats));
+    }
+
+    private Result preview(String key, Map<Resource, Double> costs) {
+        if (pending != null) return Result.BUSY;
+        if (remaining(key) > 0) return Result.COOLDOWN;
+        return resources(costs);
+    }
+
+    private Result resources(Map<Resource, Double> costs) {
+        if (available(MANA) + 1.0e-6 < costs.getOrDefault(MANA, 0d)) return Result.NO_MANA;
+        if (available(ENERGY) + 1.0e-6 < costs.getOrDefault(ENERGY, 0d)) return Result.NO_ENERGY;
+        if (available(GUARD) + 1.0e-6 < costs.getOrDefault(GUARD, 0d)) return Result.NO_GUARD;
+        return Result.ACCEPTED;
+    }
+
+    public synchronized Result start(Player player, SkillDefinition definition, Resolved resolved,
+                                     Map<String, Double> stats, BooleanSupplier valid,
+                                     Supplier<Execution> effect, Consumer<Result> completion) {
+        String key = definition.cooldownId();
+        var costs = costs(resolved, stats);
+        Result ready = preview(key, costs);
+        if (ready != Result.ACCEPTED) return ready;
+        interruptMeditation(player);
+        long castTicks = (long) Math.ceil(duration(resolved.castTicks(), stats.getOrDefault("CAST_TIME_REDUCTION", 0d))
+                * SkillConditions.castTimeMultiplier(player));
+        long cooldown = duration(resolved.cooldownTicks(), stats.getOrDefault("COOLDOWN_REDUCTION", 0d));
+        Attempt attempt = new Attempt(definition, costs, cooldown, tick + castTicks, castTicks, valid, effect, completion);
+        if (castTicks == 0) {
+            Result result = execute(player, attempt);
+            if (result == Result.ACCEPTED) completion.accept(result);
+            return result;
+        }
+
+        pending = attempt;
+        player.getAttribute(Attribute.MOVEMENT_SPEED).addModifier(
+                new AttributeModifier(CAST_SLOW, -0.5, AttributeOperation.ADD_MULTIPLIED_TOTAL));
+        showProgress(player, attempt);
+        return Result.ACCEPTED;
+    }
+
+    private Result execute(Player player, Attempt attempt) {
+        if (!attempt.valid().getAsBoolean()) return Result.FAILED;
+        Result sufficient = resources(attempt.costs());
+        if (sufficient != Result.ACCEPTED) return sufficient;
+        Execution result;
+        reserved = attempt.costs();
+        try {
+            result = attempt.effect().get();
+        } finally {
+            reserved = Map.of();
+        }
+        if (!result.accepted()) return Result.FAILED;
+        attempt.costs().forEach((type, cost) -> current.put(type, Math.max(0d, available(type) - cost)));
+        long cooldown = result.cooldownOverrideTicks() > 0 ? result.cooldownOverrideTicks() : attempt.cooldown();
+        if (cooldown > 0) cooldowns.put(attempt.definition().cooldownId(), tick + cooldown);
+        String sound = attempt.definition().sound();
+        if (!sound.isEmpty()) player.playSound(Sound.sound(Key.key(sound), Sound.Source.PLAYER, 1f, 1f));
+        return Result.ACCEPTED;
+    }
+
+    public synchronized void tick(Player player, Map<String, Double> stats, Resolved meditation) {
+        tick++;
+        double mana = Math.max(0d, stats.getOrDefault("MAX_MANA", 0d));
+        double energy = Math.max(0d, stats.getOrDefault("MAX_ENERGY", 0d));
+        current.put(MANA, Math.min(mana, current.getOrDefault(MANA, mana)));
+        current.put(ENERGY, Math.min(energy, current.getOrDefault(ENERGY, energy)));
+        maxMana = mana;
+        maxEnergy = energy;
+        maxShield = Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d));
+        shieldRechargeTicks = (int) duration(shieldBaseRechargeTicks, stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d));
+        shield = Math.min(maxShield, shield);
+        if (tick >= temporaryShieldUntil) temporaryShield = 0d;
+        if (tick >= shieldRechargeAt && !SkillConditions.healingBlocked(player)) {
+            if (shieldRechargePercent <= 0) shield = maxShield;
+            else if (tick - shieldLastRecharge >= 20) {
+                shield = Math.min(maxShield, shield + maxShield * shieldRechargePercent / 100d);
+                shieldLastRecharge = tick;
+            }
+        }
+        decayGuard();
+
+        double regenMultiplier = meditationMultiplier(player, meditation);
+        if (tick % 20 == 0) {
+            if (!SkillConditions.healingBlocked(player)) {
+                restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
+                restore(ENERGY, stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier, energy);
+            }
+            cooldowns.values().removeIf(ends -> ends <= tick);
+        }
+
+        Attempt attempt = pending;
+        if (attempt == null) return;
+        if (!attempt.valid().getAsBoolean()) {
+            cancel(player);
+            return;
+        }
+        if (tick >= attempt.ends()) {
+            clearCast(player);
+            attempt.completion().accept(execute(player, attempt));
+        } else if ((attempt.ends() - tick) % 2 == attempt.duration() % 2) {
+            showProgress(player, attempt);
+        }
+    }
+
+    public synchronized void recoverEnergy(double ratio) { restore(ENERGY, maxEnergy * ratio, maxEnergy); }
+    public synchronized void recoverMana(double amount) { restore(MANA, amount, maxMana); }
+
+    public synchronized double manaRatio() { return maxMana > 0d ? available(MANA) / maxMana : 0d; }
+
+    public synchronized double currentMana() { return available(MANA); }
+
+    public synchronized void shieldPolicy(int delayTicks, double percent) {
+        shieldBaseRechargeTicks = Math.max(1, delayTicks);
+        shieldRechargePercent = Math.max(0d, percent);
+    }
+
+    public synchronized double recover(Resource resource, double amount) {
+        double before = available(resource);
+        double maximum = switch (resource) {
+            case MANA -> maxMana;
+            case ENERGY -> maxEnergy;
+            case GUARD -> maxGuard;
+        };
+        restore(resource, amount, maximum);
+        return available(resource) - before;
+    }
+
+    public synchronized double recoverShield(double amount) {
+        double before = shield;
+        if (amount > 0d) shield = Math.min(maxShield, shield + amount);
+        return shield - before;
+    }
+
+    public synchronized double currentShield() { return shield + temporaryShield; }
+
+    public synchronized boolean consumeShield(double amount) {
+        if (!Double.isFinite(amount) || amount < 0d || currentShield() + 1.0e-6 < amount) return false;
+        double used = Math.min(temporaryShield, amount);
+        temporaryShield -= used;
+        shield = Math.max(0d, shield - (amount - used));
+        return true;
+    }
+
+    public synchronized void grantTemporaryShield(double amount, long duration) {
+        if (amount > 0d && Double.isFinite(amount) && duration > 0) {
+            temporaryShield = amount;
+            temporaryShieldUntil = tick + Math.min(duration, Long.MAX_VALUE - tick);
+        }
+    }
+
+    public synchronized void clearCooldown(String cooldownId) { cooldowns.remove(cooldownId); }
+
+    public synchronized void startCooldown(String cooldownId, long ticks) {
+        if (ticks > 0) cooldowns.put(cooldownId, tick + Math.min(ticks, Long.MAX_VALUE - tick));
+    }
+
+    public synchronized boolean consume(Map<Resource, Double> costs) {
+        for (var item : costs.entrySet()) {
+            double remaining = available(item.getKey()) - reserved.getOrDefault(item.getKey(), 0d);
+            if (!Double.isFinite(item.getValue()) || item.getValue() < 0d || remaining + 1e-6 < item.getValue()) return false;
+        }
+        costs.forEach((type, amount) -> current.put(type, Math.max(0d, available(type) - amount)));
+        return true;
+    }
+
+    /** 最大ガードは有効なガードコンバートの最高レベルから更新する。 */
+    public synchronized void guardLevel(int level) {
+        maxGuard = Math.max(0d, level * 10d);
+        current.put(GUARD, Math.min(maxGuard, available(GUARD)));
+        if (level <= 0) guardDecay = 0d;
+    }
+
+    public synchronized double shieldDamage(double incoming) {
+        if (incoming <= 0 || (maxShield <= 0 && temporaryShield <= 0)) return incoming;
+        double absorbed = Math.min(currentShield(), incoming);
+        consumeShield(absorbed);
+        if (maxShield > 0) shieldRechargeAt = tick + shieldRechargeTicks;
+        return incoming - absorbed;
+    }
+
+    public synchronized void recordGuardDamage(double raw, double healthDamage, double maxHealth) {
+        if (maxGuard <= 0d || raw <= 0d || maxHealth <= 0d) return;
+        double gain = (Math.max(0, 1d - healthDamage / raw) + Math.max(0, healthDamage) / maxHealth) * 10d;
+        if (gain <= 0d) return;
+        restore(GUARD, gain, maxGuard);
+        guardGainedAt = tick;
+        guardDecayedAt = tick;
+        guardDecay = 0d;
+    }
+
+    private void decayGuard() {
+        double guard = available(GUARD);
+        if (guard <= 0 || tick - guardGainedAt < 200 || tick - guardDecayedAt < 20) return;
+        if (guardDecay == 0d) guardDecay = guard * 0.1d;
+        current.put(GUARD, Math.max(0d, guard - guardDecay));
+        guardDecayedAt = tick;
+    }
+
+    private double available(Resource type) { return current.getOrDefault(type, 0d); }
+
+    private void restore(Resource type, double amount, double maximum) {
+        if (amount > 0) current.put(type, Math.min(maximum, available(type) + amount));
+    }
+
+    public synchronized void interruptMeditation(Player player) {
+        clearMeditationSpeed(player);
+        sneakedAt = -1;
+        meditationCompleted = false;
+    }
+
+    private double meditationMultiplier(Player player, Resolved meditation) {
+        if (meditation == null || !player.isSneaking() || pending != null) {
+            interruptMeditation(player);
+            return 1d;
+        }
+        if (meditationCompleted) return 1d;
+        if (sneakedAt < 0) sneakedAt = tick;
+        var params = meditation.params();
+        long elapsed = tick - sneakedAt - (long) SkillDefinition.number(params, "chargeTicks", 60);
+        if (elapsed < 0) return 1d;
+        long duration = (long) SkillDefinition.number(params, "activeDurationTicks", 140);
+        if (elapsed == 0) {
+            meditationSpeedUntil = tick + duration;
+            player.getAttribute(Attribute.MOVEMENT_SPEED).addModifier(
+                    new AttributeModifier(MEDITATION_SPEED, 1.2d, AttributeOperation.ADD_MULTIPLIED_TOTAL));
+        }
+        if (elapsed >= duration) {
+            clearMeditationSpeed(player);
+            current.put(MANA, maxMana);
+            current.put(ENERGY, maxEnergy);
+            meditationCompleted = true;
+            return 1d;
+        }
+        return SkillDefinition.number(params, "initialRegenMultiplier", 2d)
+                + elapsed / 20 * SkillDefinition.number(params, "regenMultiplierIncrement", 0.5d);
+    }
+
+    public synchronized void cancel(Player player) {
+        Attempt previous = pending;
+        if (previous != null) {
+            clearCast(player);
+            previous.completion().accept(Result.FAILED);
+        }
+    }
+
+    public synchronized void close(Player player) {
+        var previous = pending;
+        if (previous != null) {
+            clearCast(player);
+            previous.completion().accept(Result.CANCELLED);
+        }
+        interruptMeditation(player);
+    }
+
+    private void clearMeditationSpeed(Player player) {
+        if (meditationSpeedUntil == 0) return;
+        player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(MEDITATION_SPEED);
+        meditationSpeedUntil = 0;
+    }
+
+    private void clearCast(Player player) {
+        pending = null;
+        player.getAttribute(Attribute.MOVEMENT_SPEED).removeModifier(CAST_SLOW);
+        if (player.isOnline()) player.sendActionBar(Component.empty());
+    }
+
+    private void showProgress(Player player, Attempt attempt) {
+        long remaining = attempt.ends() - tick;
+        double progress = 1d - (double) remaining / attempt.duration();
+        int filled = (int) Math.round(progress * 24);
+        player.sendActionBar(Component.text("詠唱中 ", NamedTextColor.AQUA).append(attempt.definition().name())
+                .append(Component.text(String.format(Locale.ROOT, " %.1f秒 ", remaining / 20d), NamedTextColor.YELLOW))
+                .append(Component.text("█".repeat(filled), NamedTextColor.GREEN))
+                .append(Component.text("█".repeat(24 - filled), NamedTextColor.GRAY)));
+        if ((attempt.duration() - remaining) % 10 == 0)
+            player.playSound(Sound.sound(CAST_FEEDBACK, Sound.Source.PLAYER, 0.35f, (float) (0.8 + 0.8 * progress)));
+    }
+
+    static long duration(long ticks, double reduction) {
+        return (long) Math.ceil(ticks * (1d - Math.clamp(reduction, 0d, 50d) / 100d));
+    }
+
+    public static Map<Resource, Double> costs(Resolved definition, Map<String, Double> stats) {
+        var result = new EnumMap<Resource, Double>(Resource.class);
+        definition.costs().forEach((type, cost) -> {
+            String reduction = type == ENERGY ? "ENERGY_COST_REDUCTION" : "MANA_COST_REDUCTION";
+            result.put(type, type == GUARD ? cost : cost * (1d - Math.clamp(stats.getOrDefault(reduction, 0d), 0d, 100d) / 100d));
+        });
+        return result;
+    }
+}

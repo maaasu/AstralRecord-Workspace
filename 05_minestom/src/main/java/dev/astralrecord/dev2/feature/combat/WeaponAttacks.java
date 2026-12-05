@@ -39,6 +39,17 @@ public final class WeaponAttacks {
             BooleanSupplier active,
             Predicate<LivingEntity> canHit,
             BiConsumer<LivingEntity, Double> hit) {
+        cast(player, attack, eye, active, canHit, (target, ratio, point, direction) -> hit.accept(target, ratio),
+                (point, direction) -> {});
+    }
+
+    @FunctionalInterface
+    public interface ProjectileHit {
+        void hit(LivingEntity target, double ratio, Vec point, Vec direction);
+    }
+
+    public void cast(Player player, NormalAttack attack, Pos eye, BooleanSupplier active,
+                     Predicate<LivingEntity> canHit, ProjectileHit hit, BiConsumer<Vec, Vec> blockImpact) {
         Instance instance = player.getInstance();
         if (instance == null) return;
         BooleanSupplier stillActive = () ->
@@ -56,13 +67,15 @@ public final class WeaponAttacks {
             case NormalAttack.Melee melee -> {
                 effects.release(instance, attack, start, direction, stillActive);
                 List<LivingEntity> victims = meleeTargets(instance, attack, melee, start, direction, validTarget);
+                BiConsumer<LivingEntity, Double> contact = (target, ratio) ->
+                        hit.hit(target, ratio, target.getPosition().asVec(), direction);
                 for (int index = 1; index < melee.hitCount(); index++) {
                     int delay = index * melee.hitIntervalTicks();
                     instance.scheduler().scheduleTask(
-                            () -> applyMeleeHit(attack, victims, stillActive, validTarget, hit),
+                            () -> applyMeleeHit(attack, victims, stillActive, validTarget, contact),
                             TaskSchedule.tick(delay), TaskSchedule.stop());
                 }
-                applyMeleeHit(attack, victims, stillActive, validTarget, hit);
+                applyMeleeHit(attack, victims, stillActive, validTarget, contact);
             }
             case NormalAttack.Projectile projectile -> {
                 PhysicsResult launch = traceBlocks(instance, eye, offset);
@@ -70,11 +83,12 @@ public final class WeaponAttacks {
                     Pos wall = launch.newPosition();
                     effects.release(instance, attack, wall, direction, stillActive);
                     effects.impact(instance, attack, wall, stillActive);
+                    blockImpact.accept(wall.asVec(), direction);
                     return;
                 }
                 effects.release(instance, attack, start, direction, stillActive);
                 ProjectileFlight flight = new ProjectileFlight(
-                        instance, attack, projectile, start, direction, stillActive, validTarget, hit);
+                        instance, attack, projectile, start, direction, stillActive, validTarget, hit, blockImpact);
                 instance.scheduler().scheduleTask(flight::tick, TaskSchedule.nextTick());
             }
         }
@@ -161,7 +175,8 @@ public final class WeaponAttacks {
         private final NormalAttack.Projectile projectile;
         private final BooleanSupplier active;
         private final Predicate<LivingEntity> canHit;
-        private final BiConsumer<LivingEntity, Double> hit;
+        private final ProjectileHit hit;
+        private final BiConsumer<Vec, Vec> blockImpact;
         private final Entity display;
         private final int maxTicks;
         private final BoundingBox impactBox;
@@ -179,13 +194,15 @@ public final class WeaponAttacks {
                 Vec direction,
                 BooleanSupplier active,
                 Predicate<LivingEntity> canHit,
-                BiConsumer<LivingEntity, Double> hit) {
+                ProjectileHit hit,
+                BiConsumer<Vec, Vec> blockImpact) {
             this.instance = instance;
             this.attack = attack;
             this.projectile = projectile;
             this.active = active;
             this.canHit = canHit;
             this.hit = hit;
+            this.blockImpact = blockImpact;
             position = start;
             velocity = direction.mul(projectile.speed());
             maxTicks = (int) Math.ceil(attack.range / projectile.speed()) + 2;
@@ -210,6 +227,7 @@ public final class WeaponAttacks {
                 PhysicsResult terrain = traceBlocks(instance, position, step);
                 if (terrain.hasCollision()) {
                     effects.impact(instance, attack, terrain.newPosition(), active);
+                    blockImpact.accept(terrain.newPosition().asVec(), velocity.normalize());
                     return finish();
                 }
 
@@ -220,7 +238,7 @@ public final class WeaponAttacks {
                 LivingEntity target = closestTarget(candidates, position, impactBox, true);
                 if (target != null) {
                     effects.impact(instance, attack, position, active);
-                    hit.accept(target, attack.damageRatio);
+                    hit.hit(target, attack.damageRatio, position.asVec(), step.normalize());
                     return finish();
                 }
                 effects.trail(instance, attack, previous, position, tick, active);

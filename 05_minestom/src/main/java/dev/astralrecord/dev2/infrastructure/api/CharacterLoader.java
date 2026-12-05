@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.infrastructure.api;
 
 import static dev.astralrecord.dev2.feature.character.CharacterLoad.Status.*;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
@@ -90,7 +91,8 @@ final class CharacterLoader {
                     iid = text(eq, "itemId");
                     hotbarEquipment.put(slot, eq);
                 }
-                if (iid != null && hotbar.put(slot, item(iid, entry.quantity(), entry.instanceId())) != null) {
+                if (iid != null && hotbar.put(slot,
+                        item(iid, entry.quantity(), entry.instanceId(), hotbarEquipment.get(slot), text(e, "metadataJson"))) != null) {
                     throw new IOException("ホットバーのスロットが重複しています");
                 }
             }
@@ -106,15 +108,10 @@ final class CharacterLoader {
                 UUID equipId = UUID.fromString(text(slot, "equipmentInstanceId"));
                 var eq = instance(id, equipId);
                 worn.add(new CharacterState.Equipped(text(slot, "slotType"), slot.get("slotIndex").getAsInt(),
-                        item(text(eq, "itemId"), 1, equipId), eq.deepCopy()));
+                        item(text(eq, "itemId"), 1, equipId, null, null), eq.deepCopy()));
             }
         }
-        var skills = new ArrayList<CharacterState.Skill>();
-        for (var element : api.read("account-skills/" + id, false).getAsJsonArray()) {
-            var skill = element.getAsJsonObject();
-            requireOwner(skill, id);
-            skills.add(new CharacterState.Skill(text(skill, "skillId"), skill.get("level").getAsInt()));
-        }
+        var skills = readSkills(api, id);
         var wornInstances = worn.stream().map(slot -> equipment.get(slot.item().instanceId())).toList();
         var health = CharacterHealth.calculate(mode, level, classId, classLevel, bonuses, wornInstances, hotbarEquipment,
                 itemId -> items.computeIfAbsent(itemId, masters::item));
@@ -135,6 +132,34 @@ final class CharacterLoader {
         return new CharacterLoad(READY, state);
     }
 
+    static List<CharacterState.Skill> readSkills(Reader api, UUID accountId) throws IOException {
+        var response = api.read("account-skills/" + accountId, true);
+        if (response == null) return List.of();
+        var skills = new ArrayList<CharacterState.Skill>();
+        var learnedIds = new HashSet<UUID>();
+        for (var element : response.getAsJsonArray()) {
+            var skill = element.getAsJsonObject();
+            requireOwner(skill, accountId);
+            UUID learnedId = UUID.fromString(text(skill, "learnedSkillId"));
+            int version = skill.has("version") ? skill.get("version").getAsInt() : 0;
+            int level = skill.get("level").getAsInt();
+            String id = text(skill, "skillId");
+            if (!learnedIds.add(learnedId) || version < 0 || level < 1 || id == null || id.isBlank()) {
+                throw new IOException("習得スキル個体が不正です");
+            }
+            var sigils = new ArrayList<CharacterState.Sigil>();
+            if (skill.get("sigils") instanceof JsonArray attached) {
+                for (var entry : attached) {
+                    var sigil = entry.getAsJsonObject();
+                    sigils.add(new CharacterState.Sigil(UUID.fromString(text(sigil, "learnedSkillSigilId")),
+                            text(sigil, "sigilId"), text(sigil, "equipGroupId"), sigil.get("slotIndex").getAsInt()));
+                }
+            }
+            skills.add(new CharacterState.Skill(id, level, learnedId, version, sigils));
+        }
+        return List.copyOf(skills);
+    }
+
     private static void addStats(Map<String, Double> stats, JsonObject clazz, String key, int factor) {
         for (var value : clazz.getAsJsonArray(key)) {
             var s = value.getAsJsonObject();
@@ -151,14 +176,14 @@ final class CharacterLoader {
         return result;
     }
 
-    private CharacterState.Item item(String id, long count, UUID instance) throws IOException {
+    private CharacterState.Item item(String id, long count, UUID instanceId, JsonObject instance, String metadata) throws IOException {
         var m = items.get(id);
         if (m == null) {
             m = masters.item(id);
             if (m == null || !id.equals(text(m, "id"))) throw new IOException("アイテムマスターが一致しません");
             items.put(id, m);
         }
-        return new CharacterState.Item(id, text(m, "name"), count, ItemAppearance.from(m), instance);
+        return new CharacterState.Item(id, text(m, "name"), count, ItemAppearance.from(m), instanceId, instance, metadata);
     }
 
     private static void requireOwner(JsonObject json, UUID owner) throws IOException {

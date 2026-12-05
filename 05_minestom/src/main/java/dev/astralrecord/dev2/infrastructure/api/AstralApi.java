@@ -4,13 +4,17 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mail.MailService;
 import dev.astralrecord.dev2.feature.mob.SpawnerDisplays.ModeStore;
 import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
@@ -31,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -414,11 +419,422 @@ public final class AstralApi {
         throw new IOException("防衛戦ランタイムの応答形式が不正です");
     }
 
+    public JsonArray playerSkillSettings(UUID playerId) throws IOException {
+        if (get(api, "player-setting?user_id=" + playerId, false) instanceof JsonArray settings) return settings;
+        throw new IOException("プレイヤー設定の応答形式が不正です");
+    }
+
+    public JsonObject resourcePackManifest() throws IOException {
+        if (get(api, "resource-packs/manifest", false) instanceof JsonObject manifest) return manifest;
+        throw new IOException("リソースパック配信情報の応答形式が不正です");
+    }
+
+    /** 参加時に検証した同一世代の解放状態へ、本人の現在のポイント・職業条件を適用します。 */
+    public Set<String> runtimeSkillPermissions(CharacterState character, UUID leaseId) throws IOException {
+        var currentRuntime = runtime;
+        if (currentRuntime == null || !character.gameplay()
+                || !currentRuntime.valid(character.playerId(), character.accountId(), leaseId)) return Set.of();
+        var progress = inventoryAccount(character.playerId(), character.accountId());
+        try {
+            if (!character.classId().equalsIgnoreCase(progress.get("classId").getAsString())
+                    || character.level() != progress.get("level").getAsInt()
+                    || character.classLevel() != progress.get("classLevel").getAsInt()) return Set.of();
+            return currentRuntime.skillPermissions(character.playerId(), character.accountId(), leaseId, progress);
+        } catch (RuntimeException invalid) {
+            throw new IOException("スキルツリー評価に必要なキャラクター情報が不正です", invalid);
+        }
+    }
+
     public CharacterLoad loadCharacter(UUID playerId, MasterData.Snapshot masters) throws IOException {
         try {
             return new CharacterLoader((path, missing) -> get(api, path, missing), masters).load(playerId);
         } catch (RuntimeException invalid) {
             throw new IOException("キャラクターの読込データが不正です", invalid);
+        }
+    }
+
+    /** 現行APIが旧形式のスキルIDを習得個体IDへ正規化した結果を読み取ります。 */
+    public SkillLoadout loadSkillLoadout(CharacterState character) throws IOException {
+        if (!character.gameplay()) throw new IOException("通常プレイ用のキャラクターではありません");
+        UUID accountId = character.accountId();
+        try {
+            var skills = CharacterLoader.readSkills((path, missing) -> get(api, path, missing), accountId);
+            var response = get(api, "skill-bind-presets?account_id=" + accountId, false).getAsJsonArray();
+            var ordered = new ArrayList<JsonObject>();
+            for (var element : response) ordered.add(element.getAsJsonObject());
+            ordered.sort(Comparator.comparingInt(row -> row.get("presetIndex").getAsInt()));
+
+            int unlocks = tokens(character, "99a00018", SkillLoadout.PRESET_COUNT - 3);
+            var presets = new ArrayList<SkillLoadout.Preset>();
+            int selected = 0;
+            for (var row : ordered) {
+                if (!accountId.toString().equalsIgnoreCase(row.get("accountId").getAsString())) {
+                    throw new IOException("スキルプリセットの所有者が一致しません");
+                }
+                int index = row.get("presetIndex").getAsInt();
+                if (row.has("isSelected") && row.get("isSelected").getAsBoolean()) {
+                    if (selected != 0) throw new IOException("選択中のスキルプリセットが重複しています");
+                    selected = index;
+                }
+                boolean unlocked = index <= 3 || row.get("isUnlocked").getAsBoolean();
+                if (!unlocked && unlocks > 0) {
+                    unlocked = true;
+                    unlocks--;
+                }
+                String leftClick = row.has("leftClickSkillId") ? slot(row.get("leftClickSkillId"))
+                        : SkillLoadout.NORMAL_ATTACK;
+                presets.add(new SkillLoadout.Preset(index, slots(row.getAsJsonArray("activeSkillSlots")), leftClick,
+                        slots(row.getAsJsonArray("passiveSkillSlots")), unlocked, row.get("version").getAsInt()));
+            }
+            int activeSlots = 9 + tokens(character, "99a00020", SkillLoadout.ACTIVE_SLOTS - 9);
+            int passiveBase = 5 + (int) Math.clamp(character.classBonuses().getOrDefault("PASSIVE_SKILL_SLOTS", 0d),
+                    0, SkillLoadout.PASSIVE_SLOTS - 5);
+            int passiveSlots = passiveBase + tokens(character, "99a00019", SkillLoadout.PASSIVE_SLOTS - passiveBase);
+            return new SkillLoadout(accountId, skills, presets, selected == 0 ? 1 : selected, 0,
+                    activeSlots, passiveSlots);
+        } catch (RuntimeException invalid) {
+            throw new IOException("スキルの読込データが不正です", invalid);
+        }
+    }
+
+    private static int tokens(CharacterState character, String itemId, int limit) {
+        int count = 0;
+        for (var entry : character.entries()) {
+            if ("CURRENCY".equals(entry.inventory()) && itemId.equals(entry.itemId()) && entry.quantity() > 0) {
+                count += (int) Math.min(limit - count, entry.quantity());
+            }
+        }
+        return count;
+    }
+
+    private static List<String> slots(JsonArray values) {
+        var result = new ArrayList<String>();
+        if (values != null) {
+            for (var value : values) result.add(slot(value));
+        }
+        return result;
+    }
+
+    private static String slot(JsonElement value) {
+        if (value == null || value.isJsonNull()) return null;
+        if (value instanceof JsonPrimitive primitive && primitive.isString()) return primitive.getAsString();
+        throw new IllegalArgumentException("スキル枠の形式が不正です");
+    }
+
+    /** 同じ変更を再照会する場合は、同じ操作IDとロードアウトを渡します。 */
+    public SkillLoadout saveSkillLoadout(CharacterState character, UUID leaseId, UUID operationId,
+            SkillLoadout proposed) throws IOException {
+        UUID accountId = character.accountId();
+        if (!character.gameplay() || !accountId.equals(proposed.accountId()) || !proposed.selectedPreset().unlocked()) {
+            throw new SnapshotConflict("保存対象のキャラクターまたはスキルプリセットが一致しません");
+        }
+        var section = new JsonObject();
+        section.addProperty("accountId", accountId.toString());
+        section.addProperty("clientRevision", proposed.revision());
+        section.addProperty("selectedPresetIndex", proposed.selectedPresetIndex());
+        var presets = new JsonArray();
+        for (var preset : proposed.presets()) {
+            var row = new JsonObject();
+            row.addProperty("presetIndex", preset.index());
+            row.add("activeSkillSlots", slotArray(preset.active()));
+            row.addProperty("leftClickSkillId", preset.leftClick());
+            row.add("passiveSkillSlots", slotArray(preset.passive()));
+            row.add("expectedVersion", preset.version() == 0 ? JsonNull.INSTANCE : new JsonPrimitive(preset.version()));
+            row.addProperty("targetVersion", preset.version() + 1);
+            presets.add(row);
+        }
+        section.add("presets", presets);
+        var sections = new JsonObject();
+        sections.add("skillBindPresets", section);
+        try {
+            var result = submitSnapshot(character.playerId(), accountId, leaseId, operationId, sections);
+            var ack = result.getAsJsonObject("skillBindPresets");
+            if (ack == null || !section.get("clientRevision").equals(ack.get("clientRevision"))) {
+                throw new IOException("スキルプリセット保存結果の操作版が一致しません");
+            }
+            var versions = ack.getAsJsonArray("entries");
+            if (versions == null || versions.size() != SkillLoadout.PRESET_COUNT) {
+                throw new IOException("スキルプリセット保存結果の件数が一致しません");
+            }
+            var confirmed = new ArrayList<SkillLoadout.Preset>(proposed.presets());
+            var seen = new HashSet<Integer>();
+            for (var element : versions) {
+                var row = element.getAsJsonObject();
+                int index = row.get("presetIndex").getAsInt();
+                if (index < 1 || index > confirmed.size() || !new JsonPrimitive(index).equals(row.get("presetIndex"))
+                        || !seen.add(index)) {
+                    throw new IOException("スキルプリセット保存結果の番号が不正です");
+                }
+                var before = proposed.presets().get(index - 1);
+                int version = before.version() + 1;
+                if (!new JsonPrimitive(version).equals(row.get("version"))) {
+                    throw new IOException("スキルプリセット保存結果の行版が一致しません");
+                }
+                confirmed.set(index - 1, new SkillLoadout.Preset(index, before.active(), before.leftClick(),
+                        before.passive(), before.unlocked(), version));
+            }
+            return new SkillLoadout(accountId, proposed.skills(), confirmed, proposed.selectedPresetIndex(),
+                    proposed.revision(), proposed.activeSlotCount(), proposed.passiveSlotCount());
+        } catch (RuntimeException invalid) {
+            throw new IOException("スキルプリセットの保存結果が不正です", invalid);
+        }
+    }
+
+    private static JsonArray slotArray(List<String> slots) {
+        var result = new JsonArray();
+        slots.forEach(result::add);
+        return result;
+    }
+
+    public SkillWrite prepareLearnSkill(CharacterState character, UUID operationId, SkillLoadout current,
+            InventoryStore.View inventory, MasterData.Snapshot masters, String skillId) throws IOException {
+        requireSkillOwner(character, current);
+        if (current.skills().stream().anyMatch(skill -> skill.id().equalsIgnoreCase(skillId))) {
+            throw new InventoryStore.InvalidMove("このスキルは習得済みです");
+        }
+        JsonObject master = requireSkillMaster(masters, skillId);
+        var payment = skillPayment(character, inventory, master, "learnRequiredItems");
+        UUID learnedId = UUID.nameUUIDFromBytes((operationId + "/learned-skill").getBytes(StandardCharsets.UTF_8));
+        var skills = new ArrayList<>(current.skills());
+        skills.add(new CharacterState.Skill(master.get("id").getAsString(), 1, learnedId, 0, List.of()));
+        return prepareSkillWrite(current, skills, null, payment);
+    }
+
+    public SkillWrite prepareLevelUpSkill(CharacterState character, SkillLoadout current,
+            InventoryStore.View inventory, MasterData.Snapshot masters, UUID learnedId) throws IOException {
+        requireSkillOwner(character, current);
+        var learned = requireLearnedSkill(current, learnedId);
+        JsonObject master = requireSkillMaster(masters, learned.id());
+        if (learned.level() >= new SkillDefinition(master).maxLevel()) {
+            throw new InventoryStore.InvalidMove("このスキルは上限レベルに達しています");
+        }
+        var payment = skillPayment(character, inventory, master, "levelUpRequiredItems");
+        var skills = new ArrayList<>(current.skills());
+        skills.set(skills.indexOf(learned), new CharacterState.Skill(learned.id(), learned.level() + 1,
+                learnedId, learned.version(), learned.sigils()));
+        return prepareSkillWrite(current, skills, null, payment);
+    }
+
+    public SkillWrite prepareForgetSkill(CharacterState character, SkillLoadout current,
+            InventoryStore.View inventory, UUID learnedId) throws IOException {
+        requireSkillOwner(character, current);
+        var learned = requireLearnedSkill(current, learnedId);
+        var skills = new ArrayList<>(current.skills());
+        skills.remove(learned);
+        return prepareSkillWrite(current, skills, learned, inventory);
+    }
+
+    public SkillWrite prepareAttachSkillSigil(CharacterState character, UUID operationId, SkillLoadout current,
+            InventoryStore.View inventory, MasterData.Snapshot masters, UUID learnedId, UUID orbEntry, UUID sigilEntry)
+            throws IOException {
+        requireSkillOwner(character, current);
+        var learned = requireLearnedSkill(current, learnedId);
+        var definition = new SkillDefinition(requireSkillMaster(masters, learned.id()));
+        requireSigilOrb(inventory, masters, orbEntry, "SIGIL_ATTACH");
+        var sigil = requireSkillMaterial(inventory, masters, sigilEntry, "sigil");
+        String itemId = sigil.get("id").getAsString();
+        var detail = sigil.getAsJsonObject("sigil");
+        if (detail == null || !definition.allowedSigils().contains(itemId)) {
+            throw new InventoryStore.InvalidMove("このスキルには指定したシジルを装着できません");
+        }
+        String group = detail.get("equipGroupId").getAsString();
+        if (group.isBlank() || learned.sigils().stream().anyMatch(value -> value.equipGroupId().equalsIgnoreCase(group))) {
+            throw new InventoryStore.InvalidMove("同じ系統のシジルが装着済みです");
+        }
+        var occupied = new HashSet<Integer>();
+        learned.sigils().forEach(value -> occupied.add(value.slotIndex()));
+        int slot = 0;
+        while (occupied.contains(slot)) slot++;
+        if (slot >= definition.sigilSlots(learned.level())) throw new InventoryStore.InvalidMove("シジル枠に空きがありません");
+
+        var paid = InventoryStore.skillSigilPayment(inventory, character.playerId(), character.accountId(),
+                Set.of(orbEntry, sigilEntry), null, operationId);
+        UUID attachedId = UUID.nameUUIDFromBytes((operationId + "/learned-sigil").getBytes(StandardCharsets.UTF_8));
+        var nextSigils = new ArrayList<>(learned.sigils());
+        nextSigils.add(new CharacterState.Sigil(attachedId, itemId, group, slot));
+        return prepareSkillSigils(current, learned, nextSigils, paid);
+    }
+
+    public SkillWrite prepareDetachSkillSigil(CharacterState character, UUID operationId, SkillLoadout current,
+            InventoryStore.View inventory, MasterData.Snapshot masters, UUID learnedId, UUID orbEntry, UUID attachedSigilId)
+            throws IOException {
+        requireSkillOwner(character, current);
+        var learned = requireLearnedSkill(current, learnedId);
+        requireSigilOrb(inventory, masters, orbEntry, "SIGIL_DETACH");
+        var attached = learned.sigils().stream().filter(value -> value.learnedSigilId().equals(attachedSigilId))
+                .findFirst().orElseThrow(() -> new InventoryStore.InvalidMove("取り外すシジルが見つかりません"));
+        var returned = masters.item(attached.id());
+        if (returned == null || !attached.id().equalsIgnoreCase(returned.get("id").getAsString())
+                || !"sigil".equalsIgnoreCase(returned.get("category").getAsString())) {
+            throw new InventoryStore.InvalidMove("取り外すシジルのマスターが一致しません");
+        }
+        var paid = InventoryStore.skillSigilPayment(inventory, character.playerId(), character.accountId(),
+                Set.of(orbEntry), returned, operationId);
+        var nextSigils = new ArrayList<>(learned.sigils());
+        nextSigils.remove(attached);
+        return prepareSkillSigils(current, learned, nextSigils, paid);
+    }
+
+    private SkillWrite prepareSkillSigils(SkillLoadout current,
+            CharacterState.Skill learned, List<CharacterState.Sigil> sigils, InventoryStore.View payment) throws IOException {
+        var skills = new ArrayList<>(current.skills());
+        skills.set(skills.indexOf(learned), new CharacterState.Skill(learned.id(), learned.level(), learned.learnedId(),
+                learned.version(), sigils));
+        return prepareSkillWrite(current, skills, null, payment);
+    }
+
+    private static JsonObject requireSkillMaterial(InventoryStore.View inventory, MasterData.Snapshot masters,
+            UUID entryId, String category) throws IOException {
+        if (inventory == null) throw new InventoryStore.InvalidMove("スキル素材の所持品が読み込まれていません");
+        var material = inventory.entries().stream().filter(row -> row.id().equals(entryId))
+                .findFirst().orElseThrow(() -> new InventoryStore.InvalidMove("スキル素材の所持行が見つかりません"));
+        var master = material.itemId() == null ? null : masters.item(material.itemId());
+        if (!category.equalsIgnoreCase(material.category()) || master == null
+                || !category.equalsIgnoreCase(master.get("category").getAsString())) {
+            throw new InventoryStore.InvalidMove("スキル素材の種類が一致しません");
+        }
+        return master;
+    }
+
+    private static void requireSigilOrb(InventoryStore.View inventory, MasterData.Snapshot masters, UUID entryId,
+            String effectType) throws IOException {
+        var orb = requireSkillMaterial(inventory, masters, entryId, "orb").getAsJsonObject("orb");
+        var effect = orb == null ? null : orb.getAsJsonObject("effect");
+        if (effect == null || !effectType.equalsIgnoreCase(effect.get("type").getAsString())) {
+            throw new InventoryStore.InvalidMove("この操作に対応したオーブを選んでください");
+        }
+    }
+
+    private static void requireSkillOwner(CharacterState character, SkillLoadout current) throws IOException {
+        if (!character.gameplay() || !character.accountId().equals(current.accountId())) {
+            throw new SnapshotConflict("操作対象のキャラクターが一致しません");
+        }
+    }
+
+    private static CharacterState.Skill requireLearnedSkill(SkillLoadout current, UUID learnedId) throws IOException {
+        var learned = current.learned(learnedId.toString());
+        if (learned == null || learned.version() < 1) {
+            throw new InventoryStore.InvalidMove("自分が習得した保存済みスキルを選んでください");
+        }
+        return learned;
+    }
+
+    private static JsonObject requireSkillMaster(MasterData.Snapshot masters, String id) throws IOException {
+        var master = masters.skill(id);
+        if (master == null || !id.equalsIgnoreCase(master.get("id").getAsString())) {
+            throw new InventoryStore.InvalidMove("スキルマスターが一致しません");
+        }
+        return master;
+    }
+
+    private static InventoryStore.View skillPayment(CharacterState character, InventoryStore.View inventory, JsonObject skill,
+            String field) throws IOException {
+        var requirements = new LinkedHashMap<String, Long>();
+        if (skill.get(field) instanceof JsonArray rows) {
+            for (var value : rows) {
+                var row = value.getAsJsonObject();
+                String itemId = SkillDefinition.reference(row.get("itemId"));
+                long amount = row.has("amount") ? row.get("amount").getAsLong() : 1;
+                if (itemId.isBlank() || amount < 1 || requirements.put(itemId, amount) != null) {
+                    throw new InventoryStore.InvalidMove("スキルマスターの素材条件が不正です");
+                }
+            }
+        }
+        return InventoryStore.skillPayment(inventory, character.playerId(), character.accountId(), requirements);
+    }
+
+    private SkillWrite prepareSkillWrite(SkillLoadout current,
+            List<CharacterState.Skill> skills, CharacterState.Skill removed, InventoryStore.View inventory)
+            throws IOException {
+        long revision = Math.incrementExact(current.revision());
+        var section = new JsonObject();
+        section.addProperty("accountId", current.accountId().toString());
+        section.addProperty("clientRevision", revision);
+        var rows = new JsonArray();
+        var seen = new HashSet<UUID>();
+        for (var skill : skills) {
+            if (skill.learnedId() == null || skill.version() < 0 || skill.version() == Integer.MAX_VALUE
+                    || !seen.add(skill.learnedId())) {
+                throw new InventoryStore.InvalidMove("習得スキル個体の保存版が不正です");
+            }
+            var row = new JsonObject();
+            row.addProperty("learnedSkillId", skill.learnedId().toString());
+            row.addProperty("skillId", skill.id());
+            row.addProperty("level", skill.level());
+            row.add("expectedVersion", skill.version() == 0 ? JsonNull.INSTANCE : new JsonPrimitive(skill.version()));
+            row.addProperty("targetVersion", skill.version() + 1);
+            var sigils = new JsonArray();
+            for (var sigil : skill.sigils()) {
+                var attachment = new JsonObject();
+                attachment.addProperty("learnedSkillSigilId", sigil.learnedSigilId().toString());
+                attachment.addProperty("sigilId", sigil.id());
+                attachment.addProperty("equipGroupId", sigil.equipGroupId());
+                attachment.addProperty("slotIndex", sigil.slotIndex());
+                sigils.add(attachment);
+            }
+            row.add("sigils", sigils);
+            rows.add(row);
+        }
+        section.add("skills", rows);
+        var deleted = new JsonArray();
+        if (removed != null) {
+            var row = new JsonObject();
+            row.addProperty("learnedSkillId", removed.learnedId().toString());
+            row.addProperty("expectedVersion", removed.version());
+            deleted.add(row);
+        }
+        section.add("deletedSkills", deleted);
+        var saved = skills.stream().map(skill -> new CharacterState.Skill(skill.id(), skill.level(),
+                skill.learnedId(), skill.version() + 1, skill.sigils())).toList();
+        return new SkillWrite(inventory, section, new SkillLoadout(current.accountId(), saved, current.presets(),
+                current.selectedPresetIndex(), revision, current.activeSlotCount(), current.passiveSlotCount()));
+    }
+
+    /** 確定確認までローカルへ反映しない、習得個体と所持品の変更計画。 */
+    public record SkillWrite(InventoryStore.View inventory, JsonObject section, SkillLoadout result) {
+        public SkillWrite { section = section.deepCopy(); }
+        @Override public JsonObject section() { return section.deepCopy(); }
+    }
+
+    public JsonObject saveSkillInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation,
+            JsonObject inventory, SkillWrite change) throws IOException {
+        if (!player.equals(change.inventory().playerId()) || !account.equals(change.inventory().accountId())
+                || !account.equals(change.result().accountId()) || !INVENTORY_SECTIONS.containsAll(inventory.keySet())) {
+            throw new IOException("習得スキルと所持品の保存対象が一致しません");
+        }
+        var sections = inventory.deepCopy();
+        sections.add("learnedSkills", change.section());
+        return submitSnapshot(player, account, lease, operation, sections);
+    }
+
+    public static void requireSkillAcknowledgement(SkillWrite change, JsonObject ack) throws IOException {
+        var expectedVersions = new HashMap<UUID, Integer>();
+        for (var skill : change.result().skills()) expectedVersions.put(skill.learnedId(), skill.version());
+        try {
+            var confirmed = ack.getAsJsonObject("learnedSkills");
+            if (confirmed == null || !new JsonPrimitive(change.result().revision()).equals(confirmed.get("clientRevision"))) {
+                throw new IOException("習得スキル保存結果の操作版が一致しません");
+            }
+            var deleted = change.section().getAsJsonArray("deletedSkills");
+            var deletedIds = confirmed.getAsJsonArray("deletedIds");
+            if (deletedIds.size() != deleted.size()) throw new IOException("忘却したスキル個体の確定結果が一致しません");
+            for (int index = 0; index < deleted.size(); index++) {
+                if (!deleted.get(index).getAsJsonObject().get("learnedSkillId").equals(deletedIds.get(index))) {
+                    throw new IOException("忘却したスキル個体の確定結果が一致しません");
+                }
+            }
+            for (var value : confirmed.getAsJsonArray("entries")) {
+                var row = value.getAsJsonObject();
+                UUID id = UUID.fromString(row.get("learnedSkillId").getAsString());
+                Integer expected = expectedVersions.remove(id);
+                if (expected == null || !new JsonPrimitive(expected).equals(row.get("version"))
+                        || row.get("isDeleted").getAsBoolean()) {
+                    throw new IOException("習得スキル保存結果の個体または行版が一致しません");
+                }
+            }
+            if (!expectedVersions.isEmpty()) throw new IOException("習得スキル保存結果に確定していない個体があります");
+        } catch (RuntimeException invalid) {
+            throw new IOException("習得スキルの保存結果が不正です", invalid);
         }
     }
 
@@ -793,7 +1209,10 @@ public final class AstralApi {
         return expectedVersion+1;
     }
 
-    /** 所持品とウェイストーンの解放を同じキャラクタースナップショットで保存する。 */
+    private static final Set<String> INVENTORY_SECTIONS = Set.of(
+            "inventories", "loadouts", "equipment", "deletedEquipmentInstanceIds", "deletedPetInstanceIds");
+
+    /** 所持品とロードアウト、個体破棄、ウェイストーン解放を一括保存する。 */
     public JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation, JsonObject sections) throws IOException {
         return saveInventorySnapshot(player, account, lease, operation, sections, true);
     }
@@ -804,8 +1223,8 @@ public final class AstralApi {
 
     private JsonObject saveInventorySnapshot(UUID player, UUID account, UUID lease, UUID operation,
                                              JsonObject sections, boolean autoRetry) throws IOException {
-        if (sections.isEmpty() || !Set.of("inventories", "loadouts", "equipment", "deletedEquipmentInstanceIds",
-                "deletedPetInstanceIds", "waystones").containsAll(sections.keySet()))
+        if (sections.isEmpty() || sections.keySet().stream()
+                .anyMatch(section -> !INVENTORY_SECTIONS.contains(section) && !"waystones".equals(section)))
             throw new IOException("所持品スナップショットの対象が不正です");
         return submitSnapshot(player, account, lease, operation, sections, autoRetry);
     }

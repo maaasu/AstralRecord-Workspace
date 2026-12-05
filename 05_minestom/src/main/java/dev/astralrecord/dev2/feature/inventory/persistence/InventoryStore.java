@@ -6,6 +6,8 @@ import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
+import dev.astralrecord.dev2.feature.skill.disk.CastDiskDurability;
+import dev.astralrecord.dev2.feature.skill.disk.CastDiskSettings;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
@@ -436,12 +438,11 @@ public final class InventoryStore {
                             entry.category(), entry.quantity(), entry.instanceId()));
                     if (!"HOTBAR".equals(entry.container()) || entry.slot() == null
                             || entry.slot() < 1 || entry.slot() > 10) continue;
-                    var object = item(entry.itemId(), entry.quantity(), entry.instanceId());
+                    JsonObject instance = "EQUIPMENT".equals(entry.instanceType()) && entry.instanceId() != null
+                            ? equipmentInstances.get(entry.instanceId()) : null;
+                    var object = item(entry.itemId(), entry.quantity(), entry.instanceId(), instance, entry.metadata());
                     if (object != null) hotbar.put(entry.slot(), object);
-                    if ("EQUIPMENT".equals(entry.instanceType()) && entry.instanceId() != null) {
-                        var instance = equipmentInstances.get(entry.instanceId());
-                        if (instance != null) hotbarInstances.put(entry.slot(), instance);
-                    }
+                    if (instance != null) hotbarInstances.put(entry.slot(), instance);
                 }
             }
             previous.entries().stream().filter(e -> !INVENTORIES.contains(e.inventory())).forEach(rows::add);
@@ -449,7 +450,7 @@ public final class InventoryStore {
             for (var entry : currentGear().entrySet()) {
                 UUID instanceId = entry.getValue();
                 var instance = equipmentInstances.get(instanceId);
-                var item = item(itemIds.get(instanceId), 1, instanceId);
+                var item = item(itemIds.get(instanceId), 1, instanceId, null, null);
                 if (instance != null && item != null)
                     equipped.add(new CharacterState.Equipped(
                             entry.getKey().type(), entry.getKey().index(), item, instance));
@@ -477,10 +478,10 @@ public final class InventoryStore {
                     bonuses, rows, hotbar, equipped, previous.skills(), health, combat);
         }
 
-        private CharacterState.Item item(String id, long quantity, UUID instance) {
+        private CharacterState.Item item(String id, long quantity, UUID idOfInstance, JsonObject instance, String metadata) {
             var definition = id == null ? null : master.apply(id);
             return definition == null ? null : new CharacterState.Item(
-                    id, text(definition, "name"), quantity, ItemAppearance.from(definition), instance);
+                    id, text(definition, "name"), quantity, ItemAppearance.from(definition), idOfInstance, instance, metadata);
         }
     }
 
@@ -761,6 +762,170 @@ public final class InventoryStore {
             });
         }
         return view.withState(containers, loadouts, discardedEquipment, discardedPets);
+    }
+
+    /** 現在のかばん・ホットバーから習得素材の変更だけを計画する。 */
+    public static View skillPayment(View view, UUID player, UUID account, Map<String, Long> requirements)
+            throws IOException {
+        requireSkillInventory(view, player, account);
+        var materials = view.entries().stream().filter(InventoryStore::normalSkillMaterial)
+                .sorted(Comparator.comparing(Entry::container)
+                        .thenComparing(Entry::slot, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(Entry::id)).toList();
+        var payment = new HashMap<UUID, Long>();
+        for (var requirement : requirements.entrySet()) {
+            long remaining = requirement.getValue();
+            if (remaining <= 0) throw new InvalidMove("スキル素材の必要数が不正です");
+            for (var material : materials) {
+                if (remaining == 0) break;
+                if (!requirement.getKey().equalsIgnoreCase(material.itemId())) continue;
+                long amount = Math.min(remaining, material.quantity() - payment.getOrDefault(material.id(), 0L));
+                if (amount > 0) payment.merge(material.id(), amount, Long::sum);
+                remaining -= amount;
+            }
+            if (remaining != 0) throw new InvalidMove("スキルの素材が不足しています");
+        }
+        return spendSkillMaterials(view, payment);
+    }
+
+    /** シジル操作は画面で選択した行を使い、取り外したシジルをかばんに返す。 */
+    public static View skillSigilPayment(View view, UUID player, UUID account, Set<UUID> materials,
+            JsonObject returnedItem, UUID operation) throws IOException {
+        requireSkillInventory(view, player, account);
+        var payment = new HashMap<UUID, Long>();
+        for (var row : view.entries()) {
+            if (!materials.contains(row.id())) continue;
+            if (!normalSkillMaterial(row)) throw new InvalidMove("シジル操作の素材は個体を持たない所持行を選んでください");
+            payment.put(row.id(), 1L);
+        }
+        if (!payment.keySet().equals(materials)) throw new InvalidMove("シジル操作の素材が見つかりません");
+        var changed = spendSkillMaterials(view, payment);
+        return returnedItem == null ? changed : returnSigil(changed, returnedItem, operation);
+    }
+
+    private static void requireSkillInventory(View view, UUID player, UUID account) throws IOException {
+        if (view == null || !view.playerId().equals(player) || !view.accountId().equals(account))
+            throw new InvalidMove("スキル素材の所持者が一致しません");
+    }
+
+    private static boolean normalSkillMaterial(Entry row) {
+        return row.quantity() > 0 && row.itemId() != null
+                && row.instanceId() == null && (row.instanceType() == null || row.instanceType().isBlank());
+    }
+
+    private static View spendSkillMaterials(View view, Map<UUID, Long> payment) throws IOException {
+        var changed = new HashMap<String, Container>();
+        for (var type : List.of("BAG", "HOTBAR")) {
+            var holder = view.container(type);
+            if (holder == null || !holder.enabled()) continue;
+            var rows = new ArrayList<Entry>();
+            boolean used = false;
+            for (var row : holder.rows()) {
+                long spent = payment.getOrDefault(row.id(), 0L);
+                used |= spent > 0;
+                if (spent < row.quantity()) rows.add(spent == 0 ? row : quantity(row, row.quantity() - spent));
+            }
+            if (used) changed.put(type, holder.withRows(type.equals("BAG") ? compactBag(rows) : rows));
+        }
+        return view.withContainers(changed);
+    }
+
+    private static View returnSigil(View view, JsonObject item, UUID operation) throws IOException {
+        String itemId = text(item, "id");
+        int maxStack = Math.max(1, integer(item, "maxStack"));
+        var bag = view.container("BAG");
+        if (bag != null && !bag.enabled()) throw new InvalidMove("シジルを戻せるバッグがありません");
+        var rows = new ArrayList<>(bag == null ? List.<Entry>of() : bag.rows());
+        for (int index = 0; index < rows.size(); index++) {
+            var row = rows.get(index);
+            if (normalSkillMaterial(row) && "sigil".equalsIgnoreCase(row.category()) && itemId.equalsIgnoreCase(row.itemId())
+                    && row.metadata() == null && row.quantity() < maxStack && row.slot() != null
+                    && row.slot() > 0 && row.slot() <= view.unlockedBagSlots()) {
+                rows.set(index, quantity(row, row.quantity() + 1));
+                return view.withContainers(Map.of("BAG", bag.withRows(rows)));
+            }
+        }
+        var occupied = new HashSet<Integer>();
+        rows.forEach(row -> occupied.add(row.slot()));
+        int slot = 1;
+        while (occupied.contains(slot)) slot++;
+        if (slot > view.unlockedBagSlots()) throw new InvalidMove("シジルを戻すバッグの空きがありません");
+        UUID rowId = UUID.nameUUIDFromBytes((operation + "/returned-sigil").getBytes(StandardCharsets.UTF_8));
+        rows.add(new Entry(rowId, "BAG", slot, itemId, "sigil", null, null, 1, null, null));
+        if (bag == null) {
+            UUID bagId = UUID.nameUUIDFromBytes(("astralrecord:inventory:v1:" + view.accountId() + ":GAME:BAG")
+                    .getBytes(StandardCharsets.UTF_8));
+            bag = new Container(bagId, "BAG", null, null, null, List.of());
+        }
+        return view.withContainers(Map.of("BAG", bag.withRows(rows)));
+    }
+
+    private static Entry quantity(Entry row, long amount) {
+        return new Entry(row.id(), row.container(), row.slot(), row.itemId(), row.category(), row.instanceId(),
+                row.instanceType(), amount, row.metadata(), row.updatedAt(), row.createdAt());
+    }
+
+    public static View configureSkillDisk(View view, Entry expected, CastDiskSettings settings, int activeSlots)
+            throws IOException {
+        var row = requireSkillDisk(view, expected);
+        if (settings.actionSlotIndex() < -1 || settings.actionSlotIndex() >= activeSlots
+                || settings.weaponHotbarSlot() < -1 || settings.weaponHotbarSlot() >= 9) {
+            throw new InvalidMove("使用できないキャストディスク枠です");
+        }
+        String metadata = settings.write(row.metadata());
+        if (Objects.equals(row.metadata(), metadata)) return view;
+        var holder = view.container("HOTBAR");
+        var rows = new ArrayList<>(holder.rows());
+        rows.set(rows.indexOf(row), new Entry(row.id(), row.container(), row.slot(), row.itemId(), row.category(),
+                row.instanceId(), row.instanceType(), row.quantity(), metadata, row.updatedAt(), row.createdAt()));
+        return view.withContainers(Map.of("HOTBAR", holder.withRows(rows)));
+    }
+
+    public static View wearSkillDisk(View view, Entry expected) throws IOException {
+        var row = requireSkillDisk(view, expected);
+        var instance = view.equipmentInstance(row.instanceId());
+        var plan = CastDiskDurability.prepare(view.accountId(), row, instance, view.master.apply(row.itemId()));
+        instance.addProperty("durabilityValue", plan.remaining());
+        return view.withEquipment(row.instanceId(), instance);
+    }
+
+    private static Entry requireSkillDisk(View view, Entry expected) throws IOException {
+        var row = view.row(expected.id());
+        if (row == null || !row.equals(expected) || !"HOTBAR".equals(row.container())
+                || row.slot() == null || row.slot() < 1 || row.slot() > 9 || row.quantity() != 1
+                || row.instanceId() == null || !"EQUIPMENT".equals(row.instanceType())
+                || !"equipment".equalsIgnoreCase(row.category()) || row.itemId() == null
+                || !CastDiskSettings.isSkillDisk(view.master.apply(row.itemId()))) {
+            throw new InvalidMove("操作対象のキャストディスクが変わりました");
+        }
+        return row;
+    }
+
+    View saveSkill(View baseline, View working, UUID lease, UUID operation, AstralApi.SkillWrite skill) throws IOException {
+        var payload = InventoryStoreSnapshot.payload(baseline, working);
+        var ack = api.findInventorySnapshot(baseline.account, operation);
+        if (ack == null) {
+            if (!api.hasCharacterRuntime(baseline.player, baseline.account, lease))
+                throw new IOException("習得スキルを保存できる参加セッションがありません");
+            try {
+                ack = api.saveSkillInventorySnapshot(baseline.player, baseline.account, lease, operation, payload, skill);
+            } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
+                ack = api.findInventorySnapshot(baseline.account, operation);
+                if (ack == null) {
+                    // リースやゲートウェイの拒否だけでは、応答を失った先行要求の結果は判定できない。
+                    if ((rejected instanceof AstralApi.SnapshotConflict conflict
+                                && (conflict.authorityLost() || conflict.selectionChanged()))
+                            || (rejected instanceof AstralApi.RequestRejected request
+                                && (request.status() == 401 || request.status() == 403
+                                    || request.status() == 408 || request.status() == 425 || request.status() == 429))) {
+                        throw new IOException("習得スキルの確定結果を引き続き確認します", rejected);
+                    }
+                    throw rejected;
+                }
+            }
+        }
+        AstralApi.requireSkillAcknowledgement(skill, ack);
+        return InventoryStoreSnapshot.acknowledge(baseline, working, payload, ack);
     }
 
     public View save(View baseline, View working, UUID lease, UUID operation) throws IOException {

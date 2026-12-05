@@ -25,6 +25,7 @@ final class CharacterRuntime {
         final String token;
         volatile long deadline = Long.MIN_VALUE;
         volatile boolean closed;
+        JsonObject skillTree;
         Lease(UUID owner) {
             this.owner = owner;
             byte[] random = new byte[32];
@@ -34,6 +35,7 @@ final class CharacterRuntime {
     }
     private final Endpoint api;
     private final String generation, canonical, key;
+    private final SkillTreePermissions skillTreePermissions;
     private final long revision;
     private final UUID boot = UUID.randomUUID();
     private final Instant started = Instant.now();
@@ -58,7 +60,8 @@ final class CharacterRuntime {
                 throw new IOException("配布された既存スキルツリー世代のハッシュが一致しません");
         } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
         canonical = new String(raw, StandardCharsets.UTF_8);
-        if (!JsonParser.parseString(canonical).isJsonObject()) throw new IOException("世代定義が不正です");
+        if (!(JsonParser.parseString(canonical) instanceof JsonObject definition)) throw new IOException("世代定義が不正です");
+        skillTreePermissions = new SkillTreePermissions(definition, settings);
     }
 
     synchronized void start() throws IOException {
@@ -100,6 +103,7 @@ final class CharacterRuntime {
                 if (!account.toString().equalsIgnoreCase(state.get("accountId").getAsString())) throw new IOException("ツリー状態の所有者が一致しません");
                 var id = state.get("definitionGenerationId");
                 if (id != null && !id.isJsonNull() && !generation.equals(id.getAsString())) throw new IOException("スキルツリー定義の世代が一致しません");
+                if (id != null && !id.isJsonNull()) lease.skillTree = state.deepCopy();
                 requireLive();
                 lease.deadline = grant;
                 return lease.id;
@@ -125,6 +129,15 @@ final class CharacterRuntime {
             var proof = session(lease);
             proof.addProperty("serverId","Dev2");
             return proof;
+        }
+    }
+
+    Set<String> skillPermissions(UUID owner, UUID account, UUID expected, JsonObject progress) throws IOException {
+        Lease lease = leases.get(account);
+        if (lease == null) return Set.of();
+        synchronized (lease) {
+            if (!valid(owner, account, expected) || lease.skillTree == null) return Set.of();
+            return skillTreePermissions.unlockedSkills(lease.skillTree, progress);
         }
     }
 

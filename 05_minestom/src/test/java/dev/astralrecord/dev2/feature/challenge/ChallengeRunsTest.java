@@ -8,6 +8,7 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.ServerProcess;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.*;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.network.ConnectionState;
@@ -143,7 +144,158 @@ public class ChallengeRunsTest {
         }
     }
 
+    @Test
+    public void skillRevivalWaivesOnlyTheCurrentPendingDeathAndLeavesAutomaticRevivalUnchanged()
+            throws Exception {
+        ServerProcess process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var participant = player("Revival");
+            participant.setGameMode(GameMode.ADVENTURE);
+            participant.setInstance(lobby, new Pos(1, 64, 1)).join();
+            var modeAccount = new java.util.concurrent.atomic.AtomicReference<>(UUID.randomUUID());
+            var outcomes = new ArrayList<ChallengeRuns.Outcome>();
+            var runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
+                @Override public boolean isCurrent(Player player) { return player == participant; }
+
+                @Override public UUID accountId(Player player) { return modeAccount.get(); }
+
+                @Override public CompletableFuture<? extends Entity> spawn(
+                        Instance instance, String mobId, int level, Pos position) {
+                    throw new AssertionError("復活試験中に敵を起動しません");
+                }
+
+                @Override public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome,
+                                               List<Player> eligible) {
+                    outcomes.add(outcome);
+                }
+            });
+            var started = runs.start(definition(1), UUID.randomUUID(), List.of(participant), participant);
+            await(process, started::isDone);
+            var run = started.join();
+            for (int index = 0; index < 10; index++) runs.tick(run);
+            assertEquals(ChallengeRuns.State.RUNNING, run.state());
+
+            Pos death = participant.getPosition().add(1.25, 0, 0.5).withView(123, -15);
+            participant.teleport(death).join();
+            participant.getAttribute(Attribute.MAX_HEALTH).setBaseValue(64);
+            participant.setHealth(1);
+            assertTrue(runs.death(participant));
+            assertTrue(runs.skillRevivePending(participant));
+            assertTrue(runs.claimSkillReviveNotice(participant));
+            assertTrue(runs.death(participant));
+            assertFalse(runs.claimSkillReviveNotice(participant));
+            assertEquals(GameMode.SPECTATOR, participant.getGameMode());
+            assertFalse(runs.reviveWithSkill(participant, death.add(0.25, 0, 0)));
+
+            UUID account = modeAccount.getAndSet(UUID.randomUUID());
+            assertFalse(runs.skillRevivePending(participant));
+            assertFalse(runs.reviveWithSkill(participant, death));
+            modeAccount.set(account);
+
+            Pos spectator = death.add(0, 1, 0).withView(0, 0);
+            participant.teleport(spectator).join();
+            assertTrue(runs.reviveWithSkill(participant, death.asVec().asPos()));
+            assertEquals(death, participant.getPosition());
+            assertEquals(GameMode.ADVENTURE, participant.getGameMode());
+            assertEquals(64f, participant.getHealth(), 0);
+            assertFalse(runs.skillRevivePending(participant));
+            assertFalse(runs.reviveWithSkill(participant, death));
+
+            participant.teleport(spectator).join();
+            participant.setHealth(23);
+            for (int index = 0; index < 6; index++) runs.tick(run);
+            assertEquals(spectator, participant.getPosition());
+            assertEquals(23f, participant.getHealth(), 0);
+
+            assertTrue(runs.death(participant));
+            assertTrue(runs.claimSkillReviveNotice(participant));
+            assertEquals(ChallengeRuns.State.RUNNING, run.state());
+            for (int index = 0; index < 5; index++) runs.tick(run);
+            assertEquals(GameMode.ADVENTURE, participant.getGameMode());
+            assertEquals(20f, participant.getHealth(), 0);
+            assertFalse(runs.reviveWithSkill(participant, spectator));
+
+            assertTrue(runs.death(participant));
+            assertFalse(runs.skillRevivePending(participant));
+            assertFalse(runs.claimSkillReviveNotice(participant));
+            assertEquals(List.of(ChallengeRuns.Outcome.DEFEAT), outcomes);
+            var shutdown = runs.shutdown();
+            await(process, shutdown::isDone);
+            participant.remove();
+            process.instance().unregisterInstance(lobby);
+        } finally {
+            process.stop();
+        }
+    }
+
+    @Test
+    public void reconnectCannotSpendTheOldConnectionsPendingSkillRevival() throws Exception {
+        ServerProcess process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var original = player("BeforeReconnect");
+            original.setGameMode(GameMode.ADVENTURE);
+            original.setInstance(lobby, new Pos(1, 64, 1)).join();
+            var active = new java.util.concurrent.atomic.AtomicReference<>(original);
+            UUID account = UUID.randomUUID();
+            var runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
+                @Override public boolean isCurrent(Player player) { return active.get() == player; }
+
+                @Override public UUID accountId(Player player) { return account; }
+
+                @Override public CompletableFuture<? extends Entity> spawn(
+                        Instance instance, String mobId, int level, Pos position) {
+                    var mob = new Entity(EntityType.ZOMBIE);
+                    return mob.setInstance(instance, position).thenApply(ignored -> mob);
+                }
+
+                @Override public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome,
+                                               List<Player> eligible) {}
+            });
+            var boss = new ChallengeCatalog.Definition(ChallengeType.BOSS, "test", "試験",
+                    new ChallengeCatalog.Entrance("lobby", Pos.ZERO, 5), "astral_observatory",
+                    new Pos(1, 64, 1), new Pos(6, 64, 6), 1, 2, 900, 1, 5, 1, new com.google.gson.JsonObject());
+            var started = runs.start(boss, UUID.randomUUID(), List.of(original), original);
+            await(process, started::isDone);
+            var run = started.join();
+            for (int index = 0; index < 10; index++) runs.tick(run);
+            Pos death = original.getPosition();
+            assertTrue(runs.death(original));
+            assertTrue(runs.claimSkillReviveNotice(original));
+            runs.disconnected(original);
+            UUID playerId = original.getUuid();
+            original.remove();
+
+            var returned = player("AfterReconnect", playerId);
+            active.set(returned);
+            returned.setInstance(lobby, new Pos(2, 64, 2)).join();
+            assertTrue(runs.reconnect(returned));
+            await(process, () -> returned.getInstance() == run.instance());
+            returned.setGameMode(GameMode.SPECTATOR);
+            assertFalse(runs.skillRevivePending(returned));
+            assertFalse(runs.claimSkillReviveNotice(returned));
+            assertFalse(runs.reviveWithSkill(returned, death));
+            for (int index = 0; index < 5; index++) runs.tick(run);
+            assertEquals(GameMode.ADVENTURE, returned.getGameMode());
+            assertEquals(20f, returned.getHealth(), 0);
+
+            var shutdown = runs.shutdown();
+            await(process, shutdown::isDone);
+            returned.remove();
+            process.instance().unregisterInstance(lobby);
+        } finally {
+            process.stop();
+        }
+    }
+
     private static ChallengeCatalog.Definition definition() {
+        return definition(0);
+    }
+
+    private static ChallengeCatalog.Definition definition(int deathLimit) {
         var raw =
                 JsonParser.parseString(
                                 """
@@ -162,13 +314,17 @@ public class ChallengeRunsTest {
                 1,
                 4,
                 900,
-                0,
+                deathLimit,
                 5,
                 1,
                 raw);
     }
 
     private static Player player(String name) {
+        return player(name, UUID.randomUUID());
+    }
+
+    private static Player player(String name, UUID playerId) {
         var connection =
                 new PlayerConnection() {
                     @Override
@@ -181,7 +337,7 @@ public class ChallengeRunsTest {
                 };
         connection.setClientState(ConnectionState.PLAY);
         connection.setServerState(ConnectionState.PLAY);
-        Player p = new Player(connection, new GameProfile(UUID.randomUUID(), name));
+        Player p = new Player(connection, new GameProfile(playerId, name));
         p.setHasPhysics(false);
         p.setNoGravity(true);
         return p;

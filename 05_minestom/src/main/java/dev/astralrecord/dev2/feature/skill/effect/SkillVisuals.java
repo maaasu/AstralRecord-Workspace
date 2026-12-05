@@ -1,0 +1,52 @@
+package dev.astralrecord.dev2.feature.skill.effect;
+
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.particle.Particle;
+
+/** 接続の種類に関わらず範囲と着弾を伝える粒子・効果音。 */
+final class SkillVisuals {
+    private static final double VIEW_DISTANCE_SQUARED = 32 * 32;
+
+    private SkillVisuals() {}
+
+    static void point(Instance instance, Vec point, Particle particle) {
+        var packet = new ParticlePacket(particle, point, Vec.ZERO, 0, 1);
+        for (var viewer : instance.getPlayers()) {
+            if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) viewer.sendPacket(packet);
+        }
+    }
+
+    static void line(Instance instance, Vec start, Vec end, double spacing, Particle particle) {
+        int steps = Math.max(1, (int) Math.ceil(start.distance(end) / spacing));
+        for (int index = 1; index <= steps; index++) {
+            point(instance, start.lerp(end, index / (double) steps), particle);
+        }
+    }
+
+    static void ring(Instance instance, Vec center, double radius, int points, Particle particle) {
+        for (int index = 0; index < points; index++) {
+            double angle = 2 * Math.PI * index / points;
+            point(instance, center.add(radius * Math.cos(angle), 0, radius * Math.sin(angle)), particle);
+        }
+    }
+
+    static void arc(Instance instance, Vec origin, Vec forward, Vec right, double radius,
+                    double start, double end, int points, Particle particle) {
+        for (int index = 1; index <= points; index++) {
+            double angle = Math.toRadians(start + (end - start) * index / points);
+            Vec offset = forward.mul(radius * Math.cos(angle)).add(right.mul(radius * Math.sin(angle)));
+            point(instance, origin.add(offset), particle);
+        }
+    }
+
+    static void sound(Instance instance, Vec point, String key, float volume, float pitch) {
+        var sound = Sound.sound(Key.key(key), Sound.Source.PLAYER, volume, pitch);
+        for (var viewer : instance.getPlayers()) {
+            if (viewer.getPosition().distanceSquared(point) <= VIEW_DISTANCE_SQUARED) viewer.playSound(sound, point);
+        }
+    }
+}

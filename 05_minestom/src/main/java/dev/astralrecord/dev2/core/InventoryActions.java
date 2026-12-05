@@ -12,12 +12,14 @@ import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable;
+import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -407,6 +409,38 @@ final class InventoryActions {
         });
     }
 
+    @FunctionalInterface
+    interface SkillMutation {
+        AstralApi.SkillWrite apply(InventoryStore.View current) throws IOException;
+    }
+
+    CompletableFuture<SkillLoadout> stageSkill(Player player, Session session, UUID account, UUID lease,
+            UUID operation, SkillMutation mutation) throws IOException {
+        synchronized (session) {
+            requireSkillActor(player, session, account, lease);
+        }
+        if (session.inventory.needsInventoryRefresh() || session.inventory.hasPendingSave()
+                && !session.inventory.skillPending() && !session.inventory.questRewardPending()) saveOne(session);
+        synchronized (session) {
+            requireSkillActor(player, session, account, lease);
+            var before = session.inventory.view();
+            if (before == null || !account.equals(before.accountId()) || session.inventory.blocked())
+                throw new IOException("習得操作が可能な所持品の状態を確認できません");
+            return session.inventory.stageSkill(before, mutation.apply(before), operation);
+        }
+    }
+
+    private void requireSkillActor(Player player, Session session, UUID account, UUID lease) throws IOException {
+        if (session.inventoryOperationPending() || !canWriteInventory(player, session, account)
+                || !java.util.Objects.equals(session.leaseId, lease)) {
+            throw new IOException("習得操作が可能な所持品の状態を確認できません");
+        }
+    }
+
+    void saveStagedSkill(Session session) throws IOException {
+        saveOne(session);
+    }
+
     void flush(Session session) throws IOException {
         if (session.economyBusy) throw new IOException("決済の確定結果を確認中です");
         external.reconcile(session);
@@ -461,6 +495,7 @@ final class InventoryActions {
     private void saveOne(Session session) throws IOException {
         long recovery = session.inventory.recoveryRevision();
         boolean rewardPending = session.inventory.questRewardPending();
+        boolean skillPending = session.inventory.skillPending();
         try {
             var character = session.character;
             if (session.inventory.dirty() && character != null
@@ -469,7 +504,8 @@ final class InventoryActions {
             session.inventory.saveOne(store, session.leaseId, definitions(session));
             session.uncertainInventory = false;
         } catch (IOException failure) {
-            session.uncertainInventory = !rewardPending || session.inventory.dirty();
+            session.uncertainInventory = rewardPending ? session.inventory.dirty()
+                    : !skillPending || session.inventory.skillPending() || session.inventory.blocked();
             throw failure;
         } catch (RuntimeException invalid) {
             session.uncertainInventory = true;
@@ -524,7 +560,8 @@ final class InventoryActions {
                     saveOne(session);
                 } catch (IOException unavailable) {
                     if (session.inventory.noteSaveFailure()) {
-                        String key = session.inventory.blocked() ? "inventory_save_conflict" : "inventory_save_pending";
+                        String key = session.inventory.blocked() && !session.inventory.skillPending()
+                                ? "inventory_save_conflict" : "inventory_save_pending";
                         sessions.onTick(player, session, () -> message(player, session, key));
                         System.err.println("所持品の保存を保留しました　" + unavailable.getClass().getSimpleName());
                     }

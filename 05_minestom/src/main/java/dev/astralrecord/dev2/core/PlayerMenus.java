@@ -24,6 +24,7 @@ final class PlayerMenus {
     private final PlayerSessions sessions;
     private final QuestMenus questMenus;
     private final MailActions mail;
+    private Consumer<Player> skills = player -> {};
     private Consumer<Player> trashMenu;
     private Consumer<Player> currencyMenu;
     private BiConsumer<Player, String> orbMenu;
@@ -44,6 +45,8 @@ final class PlayerMenus {
         orbMenu = orbs;
         currencyMenu = currency;
     }
+
+    void skillMenu(Consumer<Player> skills) { this.skills = skills; }
 
     void gameMenus(InventoryMenus inventories, PartyFeature party, GuideActions guide, PetFeature pets) {
         this.inventories = inventories;
@@ -89,6 +92,7 @@ final class PlayerMenus {
             case "settings" -> showLanguageMenu(player);
             case "quest" -> questMenus.openList(player);
             case "mail" -> mail.open(player);
+            case "skill" -> skills.accept(player);
             case "trash" -> trashMenu.accept(player);
             case "currency" -> currencyMenu.accept(player);
             case "orb_list" -> orbMenu.accept(player, null);

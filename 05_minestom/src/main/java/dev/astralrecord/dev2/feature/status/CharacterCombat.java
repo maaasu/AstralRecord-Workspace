@@ -167,8 +167,19 @@ public final class CharacterCombat {
 
         /** 0以上1未満の抽選値を使い、命中・会心・防御貫通を含む通常攻撃を計算する。 */
         public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, DoubleSupplier random) {
+            return rollDamage(ratio, powerMultiplier, target, 0d, Set.of("NONE"), Map.of(), random);
+        }
+
+        public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, double criticalBonus,
+                                     Set<String> elements, Map<String, Double> resistances, DoubleSupplier random) {
+            return rollDamage(ratio, powerMultiplier, target, criticalBonus, elements, resistances, Map.of(), random);
+        }
+
+        public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, double criticalBonus,
+                                     Set<String> elements, Map<String, Double> resistances, Map<String, Double> modifiers,
+                                     DoubleSupplier random) {
             if (!(ratio > 0d) || !(powerMultiplier > 0d)) return DamageRoll.NONE;
-            double accuracy = target.hitChance(roll("ACCURACY", random));
+            double accuracy = target.hitChance(roll("ACCURACY", random, modifiers));
             if (accuracy < 100d && random.getAsDouble() * 100d >= accuracy) return DamageRoll.NONE;
             String kind = attack.kind().name();
             String primary = switch (attack.kind()) {
@@ -176,22 +187,34 @@ public final class CharacterCombat {
                 case RANGED -> "DEXTERITY";
                 case MAGIC -> "INTELLIGENCE";
             };
-            double attackPower = (roll("ATTACK", random) + roll(kind + "_ATTACK", random))
-                    * (1d + roll(primary, random) / 100d);
+            double attackPower = (roll("ATTACK", random, modifiers) + roll(kind + "_ATTACK", random, modifiers))
+                    * (1d + roll(primary, random, modifiers) / 100d);
             double damage = Math.max(0d, attackPower) * ratio * powerMultiplier
-                    * factor(roll("NORMAL_ATTACK_DAMAGE_INCREASE", random));
-            double criticalChance = Math.clamp(roll("CRITICAL_RATE", random), 0d, 100d);
+                    * factor(roll("NORMAL_ATTACK_DAMAGE_INCREASE", random, modifiers));
+            double criticalChance = Math.clamp(roll("CRITICAL_RATE", random, modifiers) + criticalBonus, 0d, 100d);
             boolean critical = damage > 0d && criticalChance > 0d && random.getAsDouble() * 100d < criticalChance;
             if (critical) {
-                double criticalDamage = roll("CRITICAL_DAMAGE", random);
+                double criticalDamage = roll("CRITICAL_DAMAGE", random, modifiers);
                 damage *= criticalDamage > 0d ? criticalDamage / 100d : 1.5d;
             }
-            damage *= target.damageMultiplier(attackPower, attack.kind(), roll("DEFENSE_PENETRATION_RATE", random),
-                    roll(kind + "_DEFENSE_PENETRATION_RATE", random));
-            double total = damage * factor(roll("NONE_DAMAGE_INCREASE", random))
-                    * Math.max(0d, roll("FINAL_DAMAGE_MULTIPLIER", random)) / 100d
-                    + Math.max(0d, roll("FIXED_HEALTH_DAMAGE", random));
+            damage *= target.damageMultiplier(attackPower, attack.kind(), roll("DEFENSE_PENETRATION_RATE", random, modifiers),
+                    roll(kind + "_DEFENSE_PENETRATION_RATE", random, modifiers));
+            double affinity = 0d;
+            for (String element : elements) {
+                double cap = resistances.getOrDefault(element + "_RESISTANCE_CAP", "NONE".equals(element) ? 50d : 75d);
+                double resist = Math.min(cap, resistances.getOrDefault(element + "_RESISTANCE", 0d));
+                double increase = roll(element + "_DAMAGE_INCREASE", random, modifiers);
+                affinity += factor(increase) * Math.max(0d, 1d - resist / 100d);
+            }
+            affinity = elements.isEmpty() ? 1d : affinity / elements.size();
+            double total = damage * affinity
+                    * Math.max(0d, roll("FINAL_DAMAGE_MULTIPLIER", random, modifiers)) / 100d
+                    + Math.max(0d, roll("FIXED_HEALTH_DAMAGE", random, modifiers));
             return Double.isFinite(total) && total > 0d ? new DamageRoll(total, critical) : DamageRoll.NONE;
+        }
+
+        private double roll(String stat, DoubleSupplier random, Map<String, Double> modifiers) {
+            return (stats.containsKey(stat) ? roll(stat, random) : 0d) + modifiers.getOrDefault(stat, 0d);
         }
 
         private double roll(String stat, DoubleSupplier random) {

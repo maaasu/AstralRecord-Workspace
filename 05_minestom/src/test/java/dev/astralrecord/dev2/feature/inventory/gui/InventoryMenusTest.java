@@ -179,9 +179,9 @@ public class InventoryMenusTest {
         click(p, 24, false);
         assertEquals(List.of("orb_list", "quest"), nav);
         click(p, 13, false);
-        assertEquals(List.of("orb_list", "quest"), nav);
+        assertEquals(List.of("orb_list", "quest", "skill"), nav);
         click(p, 43, false);
-        assertEquals(List.of("orb_list", "quest", "trash"), nav);
+        assertEquals(List.of("orb_list", "quest", "skill", "trash"), nav);
         click(p, 12, false);
         var gear = p.getOpenInventory();
         assertEquals(54, gear.getSize());

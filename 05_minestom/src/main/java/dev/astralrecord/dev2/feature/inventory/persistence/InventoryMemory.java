@@ -2,19 +2,23 @@ package dev.astralrecord.dev2.feature.inventory.persistence;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
+import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /** 表示中の所持品と保存済みの版を分け、API 応答を待つ間の操作も保持する。 */
 public final class InventoryMemory {
     private record ConfirmedReward(JsonObject quest, JsonObject adventure, JsonObject progress, Consumer<View> applied, Runnable rejected) {}
+    private record SkillBatch(AstralApi.SkillWrite change, CompletableFuture<SkillLoadout> applied) {}
 
-    private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward, String waystone) {
-        Batch(View baseline, View contents, UUID id) { this(baseline, contents, id, null, null); }
+    private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward,
+                         String waystone, SkillBatch skill) {
+        Batch(View baseline, View contents, UUID id) { this(baseline, contents, id, null, null, null); }
     }
     private record Confirmation(Batch batch, View confirmed) {}
 
@@ -57,7 +61,9 @@ public final class InventoryMemory {
 
     public synchronized View view() { return current; }
     public synchronized boolean dirty() { return pending != null || savedContents != current || staleVersion; }
-    public synchronized boolean blocked() { return blocked || questRewardReserved || waystoneReserved; }
+    public synchronized boolean blocked() { return blocked || questRewardReserved || waystoneReserved || skillPending(); }
+    public synchronized boolean hasPendingSave() { return pending != null; }
+    public synchronized boolean skillPending() { return pending != null && pending.skill() != null; }
     public synchronized long recoveryRevision() { return recoveryRevision; }
 
     public synchronized boolean needsInventoryRefresh() { return staleVersion && pending == null; }
@@ -123,7 +129,7 @@ public final class InventoryMemory {
                                      UUID lease, UUID operation, ConfirmedReward reward) throws IOException {
         Batch batch;
         synchronized (this) {
-            batch = new Batch(questRewardBaseline(), working, operation, reward, null);
+            batch = new Batch(questRewardBaseline(), working, operation, reward, null, null);
             pending = batch;
         }
         saveConfirmedReward(store, lease, masters, batch, false);
@@ -150,10 +156,23 @@ public final class InventoryMemory {
         synchronized (this) {
             if (!waystoneReserved || blocked || dirty() || current == null || current != expected)
                 throw new IOException("ウェイストーンの支払い内容を確定できません");
-            batch = new Batch(baseline, paid, UUID.randomUUID(), null, waystone);
+            batch = new Batch(baseline, paid, UUID.randomUUID(), null, waystone, null);
             pending = batch;
         }
         saveWaystoneUnlock(store, lease, masters, batch, false);
+    }
+
+    /** 所持品を据え置いたまま、素材と習得更新を唯一の送信バッチとして予約する。 */
+    public synchronized CompletableFuture<SkillLoadout> stageSkill(View expected, AstralApi.SkillWrite change,
+            UUID operation) throws IOException {
+        if (blocked() || pending != null || current == null || current != expected
+                || !current.accountId().equals(change.inventory().accountId())
+                || !current.playerId().equals(change.inventory().playerId())) {
+            throw new IOException("習得操作に使う所持品が更新されました");
+        }
+        var applied = new CompletableFuture<SkillLoadout>();
+        pending = new Batch(baseline, change.inventory(), operation, null, null, new SkillBatch(change, applied));
+        return applied;
     }
 
     public synchronized boolean queueSave() {
@@ -197,6 +216,10 @@ public final class InventoryMemory {
         }
         if (batch.waystone() != null) {
             saveWaystoneUnlock(store, lease, masters, batch, retry);
+            return;
+        }
+        if (batch.skill() != null) {
+            saveSkill(store, lease, batch);
             return;
         }
         Confirmation confirmation;
@@ -313,6 +336,39 @@ public final class InventoryMemory {
             initialize(loaded, false);
             recoveryRevision++;
         }
+    }
+
+    private void saveSkill(InventoryStore store, UUID lease, Batch batch) throws IOException {
+        var skill = batch.skill();
+        View confirmed;
+        try {
+            confirmed = store.saveSkill(batch.baseline(), batch.contents(), lease, batch.id(), skill.change());
+        } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
+            boolean stale = rejected instanceof AstralApi.SnapshotConflict conflict && conflict.staleInventoryVersion();
+            synchronized (this) {
+                pending = null;
+                if (stale) {
+                    blocked = true;
+                    staleVersion = true;
+                    // 素材計画だけを破棄し、既存の未保存変更は共通の版再照合へ渡す。
+                    if (savedContents != current) pending = new Batch(baseline, current, UUID.randomUUID());
+                }
+            }
+            skill.applied().completeExceptionally(rejected);
+            throw rejected;
+        }
+        synchronized (this) {
+            baseline = confirmed;
+            savedContents = confirmed;
+            current = confirmed;
+            pending = null;
+            blocked = false;
+            saveFailure = false;
+            reportedConflict = false;
+            staleVersion = false;
+            recoveryRevision++;
+        }
+        skill.applied().complete(skill.change().result());
     }
 
     private Confirmation saveOrReconcile(InventoryStore store, UUID lease, MasterData.Snapshot masters,

@@ -1,0 +1,145 @@
+package dev.astralrecord.dev2.feature.skill;
+
+import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.ACCEPTED;
+import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.BUSY;
+import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.CANCELLED;
+import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.FAILED;
+import static dev.astralrecord.dev2.feature.skill.SkillCasting.Result.NO_MANA;
+import static org.junit.Assert.assertEquals;
+
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Execution;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.network.ConnectionState;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
+import org.junit.Test;
+
+public class SkillCastingTest {
+    private static final Map<String, Double> STATS = Map.of("MAX_MANA", 10d, "MAX_ENERGY", 100d);
+
+    @Test public void delayedCastSpendsOnceAndUsesExecutorCooldown() {
+        Player player = player();
+        var cast = new SkillCasting();
+        var skill = skill("""
+                {"id":"one","implementationId":"one","cooldownId":"shared","castTimeTicks":2,
+                 "cooldownTicks":10,"resourceCost":7}
+                """);
+        var resolved = resolve(skill);
+        var results = new ArrayList<SkillCasting.Result>();
+        var executed = new AtomicInteger();
+        cast.tick(player, STATS, null);
+        double speed = player.getAttributeValue(Attribute.MOVEMENT_SPEED);
+        assertEquals(ACCEPTED, cast.start(player, skill, resolved, STATS, () -> true, () -> {
+            executed.incrementAndGet();
+            return new Execution(true, 1);
+        }, results::add));
+        assertEquals(speed * 0.5, player.getAttributeValue(Attribute.MOVEMENT_SPEED), 1e-6);
+        assertEquals(BUSY, cast.preview("shared", resolved, STATS));
+        cast.tick(player, STATS, null);
+        assertEquals(0, executed.get());
+        cast.tick(player, STATS, null);
+        assertEquals(List.of(ACCEPTED), results);
+        assertEquals(1, cast.remaining("shared"));
+        assertEquals(speed, player.getAttributeValue(Attribute.MOVEMENT_SPEED), 1e-6);
+        cast.tick(player, STATS, null);
+        assertEquals(NO_MANA, cast.preview("shared", resolved, STATS));
+        assertEquals(1, executed.get());
+    }
+
+    @Test public void cancellationAndFailedEffectKeepResourcesAndClearMovementModifier() {
+        Player player = player();
+        var cast = new SkillCasting();
+        var skill = skill("""
+                {"id":"two","implementationId":"two","castTimeTicks":1,"cooldownTicks":20,"resourceCost":10}
+                """);
+        var resolved = resolve(skill);
+        var results = new ArrayList<SkillCasting.Result>();
+        var executes = new AtomicInteger();
+        cast.tick(player, STATS, null);
+        assertEquals(ACCEPTED, cast.start(player, skill, resolved, STATS, () -> true, () -> {
+            executes.incrementAndGet();
+            return new Execution(true, 0);
+        }, results::add));
+        cast.close(player);
+        cast.tick(player, STATS, null);
+        assertEquals(0, executes.get());
+        assertEquals(List.of(CANCELLED), results);
+
+        assertEquals(ACCEPTED, cast.start(player, skill, resolved, STATS, () -> true,
+                () -> new Execution(false, 0), results::add));
+        cast.tick(player, STATS, null);
+        assertEquals(List.of(CANCELLED, FAILED), results);
+        assertEquals(0, cast.remaining("two"));
+        assertEquals(ACCEPTED, cast.preview("two", resolved, STATS));
+    }
+
+    @Test public void accumulatedLevelsAndEquippedSigilsResolveBothResourceCosts() {
+        var skill = skill("""
+                {"id":"three","implementationId":"three","resourceType":"ENERGY","manaCost":3,
+                 "resourceCost":8,"cooldownTicks":30,"castTimeTicks":20,"allowedSigilIds":["a","b"],
+                 "params":{"ratio":[1,2]},"sigilSlotsByLevel":[{"level":2,"slots":2}],
+                 "levels":[{"level":2,"resourceCostDelta":-2,"cooldownTicksDelta":-4,
+                     "paramDeltas":{"ratio[1]":0.5},"statusModifiers":[{"status":"SKILL_DAMAGE_INCREASE","value":5}]}]}
+                """);
+        var learned = new CharacterState.Skill("three", 2, UUID.randomUUID(), 1, List.of(
+                new CharacterState.Sigil(UUID.randomUUID(), "a", "time", 0),
+                new CharacterState.Sigil(UUID.randomUUID(), "b", "time", 1)));
+        var resolved = skill.resolve(learned, ignored -> JsonParser.parseString("""
+                {"sigil":{"equipGroupId":"time","modifiers":[{"status":"COOLDOWN_REDUCTION","value":5}]}}
+                """).getAsJsonObject());
+        assertEquals(Set.of("a"), resolved.sigils());
+        assertEquals(26, resolved.cooldownTicks());
+        assertEquals(2.5, resolved.params().getAsJsonArray("ratio").get(1).getAsDouble(), 0);
+        assertEquals(Map.of(Resource.MANA, 6d, Resource.ENERGY, 12d), resolved.costs());
+        assertEquals(Map.of("SKILL_DAMAGE_INCREASE", 5d, "COOLDOWN_REDUCTION", 5d), resolved.bonuses());
+        assertEquals(Map.of(Resource.MANA, 3d, Resource.ENERGY, 9d),
+                SkillCasting.costs(resolved, Map.of("MANA_COST_REDUCTION", 50d, "ENERGY_COST_REDUCTION", 25d)));
+    }
+
+    @Test public void endingSneakRemovesMeditationSpeedImmediately() {
+        Player player = player();
+        var cast = new SkillCasting();
+        var meditation = resolve(skill("""
+                {"id":"meditation","implementationId":"meditation","params":{"chargeTicks":1,"activeDurationTicks":10}}
+                """));
+        double speed = player.getAttributeValue(Attribute.MOVEMENT_SPEED);
+        player.setSneaking(true);
+        cast.tick(player, STATS, meditation);
+        cast.tick(player, STATS, meditation);
+        assertEquals(speed * 2.2, player.getAttributeValue(Attribute.MOVEMENT_SPEED), 1e-6);
+        player.setSneaking(false);
+        cast.tick(player, STATS, meditation);
+        assertEquals(speed, player.getAttributeValue(Attribute.MOVEMENT_SPEED), 1e-6);
+    }
+
+    private static SkillDefinition skill(String raw) { return new SkillDefinition(JsonParser.parseString(raw).getAsJsonObject()); }
+
+    private static SkillDefinition.Resolved resolve(SkillDefinition skill) {
+        return skill.resolve(new CharacterState.Skill(skill.id(), 1), id -> null);
+    }
+
+    private static Player player() {
+        MinecraftServer.init();
+        var connection = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+        };
+        connection.setServerState(ConnectionState.PLAY);
+        connection.setClientState(ConnectionState.PLAY);
+        return new Player(connection, new GameProfile(UUID.randomUUID(), "CastTest"));
+    }
+}

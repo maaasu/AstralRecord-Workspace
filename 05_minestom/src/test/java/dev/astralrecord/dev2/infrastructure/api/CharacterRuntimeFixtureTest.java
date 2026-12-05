@@ -18,7 +18,10 @@ public final class CharacterRuntimeFixtureTest {
     @Test public void checksSessionBoundaries() throws Exception { main(new String[0]); }
 
     static void writeConfig(Path config) throws IOException {
-        String canonical="{\"nodes\":[],\"classes\":[]}";
+        writeConfig(config, "{\"nodes\":[],\"classes\":[]}");
+    }
+
+    static void writeConfig(Path config, String canonical) throws IOException {
         String hash;
         try { hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8))); }
         catch (Exception impossible) { throw new AssertionError(impossible); }
