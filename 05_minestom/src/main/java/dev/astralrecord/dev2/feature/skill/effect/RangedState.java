@@ -1,0 +1,115 @@
+package dev.astralrecord.dev2.feature.skill.effect;
+
+import dev.astralrecord.dev2.feature.skill.effect.SkillEffects.Cast;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
+import net.minestom.server.tag.Tag;
+
+/** 弓職の効果を、付与元のキャラクターとインスタンスの存命期間に結び付ける。 */
+final class RangedState {
+    private static final Tag<RangedState> STATE = Tag.Transient("astralrecord.ranged_skill_state");
+    private static final int MARK_CAP = 3;
+    private static final int MARK_TICKS = 120;
+
+    private final Cast owner;
+    private final Map<UUID, Timed<Integer>> marks = new ConcurrentHashMap<>();
+    final Map<String, Grant> inheritance = new ConcurrentHashMap<>();
+    volatile Timed<Double> rangedPower;
+    volatile Timed<Double> evasion;
+    volatile Timed<Boolean> healReceived;
+    volatile Timed<Boolean> spellStep;
+    volatile Timed<Double> phantomArrow;
+    volatile boolean airShiftUsed;
+    volatile long starweaveUntil;
+    volatile Object sentry;
+
+    private RangedState(Cast owner) { this.owner = owner; }
+
+    static RangedState of(Cast cast) {
+        RangedState current = current(cast.player());
+        if (current != null) return current;
+        var next = new RangedState(cast);
+        cast.player().setTag(STATE, next);
+        return next;
+    }
+
+    static RangedState current(Player player) {
+        RangedState state = player.getTag(STATE);
+        return state != null && state.owner.present() ? state : null;
+    }
+
+    static final class Grant {
+        final Cast source;
+        volatile long expires;
+
+        Grant(Cast source, long expires) {
+            this.source = source;
+            this.expires = expires;
+        }
+
+        boolean active(long now) { return now < expires && source.present(); }
+    }
+
+    record Timed<T>(long expires, T value, BooleanSupplier owner) {
+        boolean active(long now) { return expires > now && owner.getAsBoolean(); }
+    }
+
+    static <T> Timed<T> until(Cast cast, long duration, T value) {
+        return new Timed<>(cast.player().getAliveTicks() + duration, value, cast::present);
+    }
+
+    static boolean active(Timed<?> state, long now) { return state != null && state.active(now); }
+
+    void mark(Cast cast, LivingEntity target) {
+        if (target.isDead()) return;
+        long tick = cast.player().getAliveTicks();
+        marks.values().removeIf(mark -> !mark.active(tick));
+        marks.compute(target.getUuid(), (id, old) ->
+                until(cast, MARK_TICKS, Math.min(MARK_CAP, active(old, tick) ? old.value() + 1 : 1)));
+    }
+
+    int marks(Cast cast, LivingEntity target) {
+        Timed<Integer> mark = marks.get(target.getUuid());
+        return active(mark, cast.player().getAliveTicks()) ? mark.value() : 0;
+    }
+
+    void consumeMarks(LivingEntity target) { marks.remove(target.getUuid()); }
+
+    boolean hasInheritance(Cast cast) {
+        long now = cast.player().getAliveTicks();
+        inheritance.values().removeIf(buff -> !buff.active(now));
+        return !inheritance.isEmpty();
+    }
+
+    boolean inherited(Player player) {
+        long now = player.getAliveTicks();
+        return inheritance.values().stream().anyMatch(grant -> grant.active(now));
+    }
+
+    boolean masteryBound() { return owner.passive(RangedMigrationEffects.MASTERY) != null; }
+
+    boolean spellStepBound() { return owner.passive("hunter_spell_step") != null; }
+
+    static Map<String, Double> modified(Player player, Map<String, Double> base) {
+        RangedState state = current(player);
+        if (state == null) return base;
+        long now = player.getAliveTicks();
+        boolean ranged = active(state.rangedPower, now);
+        boolean dodge = active(state.evasion, now);
+        boolean healing = active(state.healReceived, now);
+        if (!ranged && !dodge && !healing) return base;
+        var updated = new HashMap<>(base);
+        if (ranged) {
+            double current = SkillDamage.value(base, "ATTACK", 8) + SkillDamage.value(base, "RANGED_ATTACK", 0);
+            updated.merge("RANGED_ATTACK", current * state.rangedPower.value(), Double::sum);
+        }
+        if (dodge) updated.put("EVASION", SkillDamage.value(base, "EVASION", 0) * state.evasion.value());
+        if (healing) updated.merge("HEALING_INCREASE", 1d, Double::sum);
+        return Map.copyOf(updated);
+    }
+}
