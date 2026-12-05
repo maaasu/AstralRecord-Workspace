@@ -129,6 +129,44 @@ public class PlayerSettingsTest {
                 .findFirst().orElseThrow();
     }
 
+    @Test public void migrationYieldsToConcurrentLanguageRowAndRetainsOtherEdits() throws IOException {
+        var settings = new PlayerSettings(user, new JsonArray());
+        var account = UUID.randomUUID();
+        settings.editIfAbsent(Map.of(LANGUAGE, "en"));
+        settings.nextSnapshot(account);
+        settings.edit(Map.of(NIGHT_VISION, "ON"));
+        var latest = new JsonArray();
+        latest.add(row("LANGUAGE", LANGUAGE.encode("ja")));
+        settings.rebase(new PlayerSettings(user, latest));
+
+        assertEquals("ja", settings.explicit(LANGUAGE));
+        var retried = settings.nextSnapshot(account);
+        assertEquals(Map.of(NIGHT_VISION, "ON"), retried.changes());
+        assertEquals(LANGUAGE.encode("ja"), languageRow(retried).get("settingValueJson").getAsString());
+    }
+
+    @Test public void migrationIsRetriedWhileLanguageRowIsAbsent() throws IOException {
+        var settings = new PlayerSettings(user, new JsonArray());
+        var account = UUID.randomUUID();
+        settings.editIfAbsent(Map.of(LANGUAGE, "en"));
+        settings.nextSnapshot(account);
+        settings.rebase(new PlayerSettings(user, new JsonArray()));
+        assertEquals(Map.of(LANGUAGE, "en"), settings.nextSnapshot(account).changes());
+    }
+
+    @Test public void explicitEditAfterMigrationSurvivesRebase() throws IOException {
+        var settings = new PlayerSettings(user, new JsonArray());
+        var account = UUID.randomUUID();
+        settings.editIfAbsent(Map.of(LANGUAGE, "en"));
+        settings.nextSnapshot(account);
+        settings.edit(Map.of(LANGUAGE, "ja"));
+        var latest = new JsonArray();
+        latest.add(row("LANGUAGE", LANGUAGE.encode("en")));
+        settings.rebase(new PlayerSettings(user, latest));
+        assertEquals("ja", settings.explicit(LANGUAGE));
+        assertEquals(Map.of(LANGUAGE, "ja"), settings.nextSnapshot(account).changes());
+    }
+
     private JsonObject row(String key, String json) {
         var row = new JsonObject();
         row.addProperty("settingKey", key);

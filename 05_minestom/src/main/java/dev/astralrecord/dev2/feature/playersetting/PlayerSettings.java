@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -23,10 +24,20 @@ public final class PlayerSettings {
     private volatile Map<PlayerSettingKey, String> values;
     private long revision;
     private final EnumMap<PlayerSettingKey, String> queued = new EnumMap<>(PlayerSettingKey.class);
+    private final EnumSet<PlayerSettingKey> insertOnly = EnumSet.noneOf(PlayerSettingKey.class);
     private Snapshot inFlight;
 
     public synchronized void edit(Map<PlayerSettingKey, String> changes) {
         var edit = expanded(changes);
+        insertOnly.removeAll(edit.keySet());
+        queued.putAll(edit);
+        values = overlay(values, edit);
+    }
+
+    public synchronized void editIfAbsent(Map<PlayerSettingKey, String> changes) {
+        var edit = expanded(changes);
+        edit.keySet().removeIf(key -> explicit(key) != null);
+        insertOnly.addAll(edit.keySet());
         queued.putAll(edit);
         values = overlay(values, edit);
     }
@@ -40,6 +51,15 @@ public final class PlayerSettings {
 
     public synchronized boolean pending() { return inFlight != null || !queued.isEmpty(); }
 
+    public synchronized boolean pending(PlayerSettingKey key) {
+        return queued.containsKey(key) || inFlight != null && inFlight.changes().containsKey(key);
+    }
+
+    public synchronized boolean onlyLanguagePending() {
+        return pending(LANGUAGE) && queued.keySet().stream().allMatch(key -> key == LANGUAGE)
+                && (inFlight == null || inFlight.changes().keySet().stream().allMatch(key -> key == LANGUAGE));
+    }
+
     public UUID user() { return user; }
 
     public synchronized Snapshot nextSnapshot(UUID account) {
@@ -51,10 +71,18 @@ public final class PlayerSettings {
     }
 
     public synchronized void rebase(PlayerSettings latest) {
-        var edits = overlay(inFlight.changes(), queued);
+        var edits = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
+        if (inFlight != null) edits.putAll(inFlight.changes());
+        edits.putAll(queued);
+        insertOnly.removeIf(key -> {
+            if (!latest.rows.containsKey(key.name())) return false;
+            edits.remove(key);
+            return true;
+        });
         rows.clear();
         rows.putAll(latest.rows);
         values = overlay(latest.values, edits);
+        queued.clear();
         queued.putAll(edits);
         inFlight = null;
     }
@@ -171,6 +199,7 @@ public final class PlayerSettings {
         }
         rows.clear();
         rows.putAll(confirmed);
+        insertOnly.removeAll(sent.changes().keySet());
         if (inFlight == sent) inFlight = null;
         else values = overlay(values, sent.changes());
     }

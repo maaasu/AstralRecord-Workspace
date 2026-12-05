@@ -26,9 +26,17 @@ public final class PlayerPreferences {
     }
 
     public String savedLanguage(UUID uuid) throws IOException {
+        var value = read(uuid);
+        return value == null ? null : value.language();
+    }
+
+    public record Saved(String language, boolean pending) {}
+
+    public Saved read(UUID uuid) throws IOException {
         try {
             JsonObject preferences = JsonParser.parseString(Files.readString(file(uuid))).getAsJsonObject();
-            return preferences.has("language") && "en".equals(preferences.get("language").getAsString()) ? "en" : "ja";
+            String language = preferences.has("language") && "en".equals(preferences.get("language").getAsString()) ? "en" : "ja";
+            return new Saved(language, preferences.has("pending") && preferences.get("pending").getAsBoolean());
         } catch (NoSuchFileException missing) {
             return null;
         } catch (RuntimeException invalid) {
@@ -37,6 +45,15 @@ public final class PlayerPreferences {
     }
 
     public void save(UUID uuid, String language) throws IOException {
+        save(uuid, language, false);
+    }
+
+    public synchronized void acknowledge(UUID uuid, String language) throws IOException {
+        var saved = read(uuid);
+        if (saved != null && saved.pending() && saved.language().equals(language)) save(uuid, language);
+    }
+
+    public synchronized void save(UUID uuid, String language, boolean pending) throws IOException {
         if (!"ja".equals(language) && !"en".equals(language)) {
             throw new IOException("未対応の言語です");
         }
@@ -45,6 +62,7 @@ public final class PlayerPreferences {
         try {
             JsonObject preferences = new JsonObject();
             preferences.addProperty("language", language);
+            if (pending) preferences.addProperty("pending", true);
             ByteBuffer data = StandardCharsets.UTF_8.encode(preferences + "\n");
             try (FileChannel out = FileChannel.open(temp, StandardOpenOption.WRITE)) {
                 while (data.hasRemaining()) out.write(data);

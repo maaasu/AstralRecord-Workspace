@@ -10,7 +10,6 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import java.io.IOException;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,27 +42,52 @@ final class PlayerSessions {
     }
 
     static final class Session {
+        UUID userId;
+        volatile boolean departed;
         volatile String language = "ja";
         volatile String localLanguage;
         String pendingLanguage;
+        boolean choseLanguage;
+        private volatile String languageToConfirm;
         volatile PlayerSettings settings;
         Runnable onSettingsRebased = () -> {};
         final AtomicBoolean settingsMaintenance = new AtomicBoolean();
 
         // REST は接続キューで直列化する。tick からの編集は通信中も追記できる。
-        void flushSettings(AstralApi api) throws IOException {
-            var model = settings;
-            if (model == null) return;
+        boolean flushSettings(AstralApi api) throws IOException {
+            try {
+                confirmLocalLanguage(api);
+                if (settings == null) {
+                    synchronized (this) {
+                        if (!transferring || pendingLanguage == null) return true;
+                    }
+                    settings = api.loadPlayerSettings(userId);
+                }
+                flushSettings(api, settings);
+                return true;
+            } catch (IOException unavailable) {
+                if (unavailable instanceof AstralApi.SettingsAccountNotSelected && character == null
+                        && settings != null && settings.onlyLanguagePending() && (!departed || !choseLanguage))
+                    return false;
+                // 退出後に言語だけの旧接続を再送すると、再参加後の選択を上書きしてしまう。
+                if (departed && (settings == null || settings.onlyLanguagePending())) {
+                    var saved = api.savedLanguagePreference(userId);
+                    String language = settings == null ? pendingLanguage : settings.explicit(PlayerSettingKey.LANGUAGE);
+                    if (saved != null && saved.pending() && saved.language().equals(language)) return false;
+                }
+                throw unavailable;
+            }
+        }
+
+        private void flushSettings(AstralApi api, PlayerSettings model) throws IOException {
             synchronized (this) {
                 // 読込直後の退出では、tick で反映する前に設定を保存する場合がある。
                 if (pendingLanguage != null || transferring) {
                     var decision = LanguagePreference.resolve(
                             pendingLanguage, model.explicit(PlayerSettingKey.LANGUAGE),
                             transferring ? localLanguage : null);
-                    if (decision.editShared()) {
-                        model.edit(Map.of(PlayerSettingKey.LANGUAGE, decision.language()));
-                        pendingLanguage = null;
-                    }
+                    decision.apply(model);
+                    pendingLanguage = null;
                 }
             }
             var owner = character;
@@ -112,7 +136,19 @@ final class PlayerSessions {
                     }
                 }
                 model.acknowledge(pending, receipt);
+                languageToConfirm = pending.changes().get(PlayerSettingKey.LANGUAGE);
+                confirmLocalLanguage(api);
             }
+        }
+
+        private void confirmLocalLanguage(AstralApi api) throws IOException {
+            if (languageToConfirm == null) return;
+            api.acknowledgeLanguage(userId, languageToConfirm);
+            languageToConfirm = null;
+        }
+
+        boolean settingsSaveDue() {
+            return languageToConfirm != null || character != null && settings != null && settings.pending();
         }
         volatile ItemPetGrants.Operation pendingPetGrant;
         volatile CharacterState character;
@@ -225,6 +261,7 @@ final class PlayerSessions {
     synchronized Session begin(Player player) {
         if (draining) return null;
         Session session = new Session();
+        session.userId = player.getUuid();
         session.guiPackReady = ServerResourcePack.configuredGuiTheme(player);
         connections.put(player, session);
         System.out.printf("[入室] %s がサーバーに参加しました。%n", player.getUsername());
@@ -250,6 +287,7 @@ final class PlayerSessions {
     Session remove(Player player) {
         Session session = connections.remove(player);
         if (session != null) {
+            session.departed = true;
             System.out.printf("[退出] %s がサーバーから退出しました。%n", player.getUsername());
         }
         return session;
@@ -273,9 +311,9 @@ final class PlayerSessions {
             session.settingsSave = finish(session, () -> {
                 try {
                     while (true) {
-                        session.flushSettings(api);
+                        boolean saved = session.flushSettings(api);
                         synchronized (session) {
-                            if (session.settings.pending()) continue;
+                            if (saved && session.settings.pending()) continue;
                             session.settingsSave = null;
                             return;
                         }

@@ -262,19 +262,23 @@ final class PlayerMenus {
             Runnable failed = () -> sessions.onTick(player, session, () ->
                     player.sendMessage(Component.text(api.message(session.language, "setting_failed"))));
             if (!sessions.submit(session, () -> {
-                if (!PlayerSettingActions.cacheLanguage(player, session, api, language) && session.settings == null)
+                if (!PlayerSettingActions.cacheLanguage(player, session, api, language, true)
+                        && (session.settings == null || session.character == null))
                     failed.run();
             })) {
                 player.sendMessage(Component.text(api.message(session.language, "request_pending")));
                 return;
             }
+            session.choseLanguage = true;
             session.language = language;
             if (session.settings == null) {
                 session.pendingLanguage = language;
             } else {
                 session.settings.edit(Map.of(PlayerSettingKey.LANGUAGE, language));
                 session.pendingLanguage = null;
-                sessions.scheduleSettingsSave(session, api, failed);
+                sessions.scheduleSettingsSave(session, api, () -> {
+                    if (session.character != null) failed.run();
+                });
             }
         }
         changed.run();

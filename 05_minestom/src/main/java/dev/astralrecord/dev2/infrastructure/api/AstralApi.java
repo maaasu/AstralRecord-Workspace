@@ -888,9 +888,14 @@ public final class AstralApi {
     }
 
     public UUID selectedSettingsAccount(UUID user) throws IOException {
-        var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(user).account();
-        if (selected == null) throw new IOException("設定の保存先が選択されていません");
-        return UUID.fromString(selected.get("uuid").getAsString());
+        var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(user);
+        if (selected.status() == CharacterLoad.Status.NO_SELECTION) throw new SettingsAccountNotSelected();
+        if (selected.account() == null) throw new IOException("設定の保存先を確認できません");
+        return UUID.fromString(selected.account().get("uuid").getAsString());
+    }
+
+    public static final class SettingsAccountNotSelected extends IOException {
+        private SettingsAccountNotSelected() { super("設定の保存先が選択されていません"); }
     }
 
     public UUID openSettingsRuntime(UUID user, UUID account) throws IOException {
@@ -1109,6 +1114,12 @@ public final class AstralApi {
     public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
 
     public String savedPlayerLanguage(UUID playerId) throws IOException { return preferences.savedLanguage(playerId); }
+
+    public PlayerPreferences.Saved savedLanguagePreference(UUID user) throws IOException { return preferences.read(user); }
+
+    public void savePendingLanguage(UUID user, String language) throws IOException { preferences.save(user, language, true); }
+
+    public void acknowledgeLanguage(UUID user, String language) throws IOException { preferences.acknowledge(user, language); }
 
     public boolean englishAvailable() { return messages.englishAvailable(); }
 

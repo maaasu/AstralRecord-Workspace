@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.LANGUAGE;
 import static org.junit.Assert.*;
 
+import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
@@ -11,6 +12,7 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -171,10 +173,211 @@ public final class PlayerLanguageMenuTest {
         menus.settings = new PlayerSettingActions(api, sessions, null, p -> false);
     }
 
+    @Test
+    public void loginReadyUsesLanguageSelectedAfterBegin() throws Exception {
+        setup(null);
+        var root = directory.getRoot().toPath();
+        var lang = root.resolve("config/lang");
+        Files.copy(Path.of("config/lang/login-ja.json"), lang.resolve("login-ja.json"));
+        Files.writeString(lang.resolve("login-en.json"), """
+                {"prefix":"[EN]","loaded":"Loaded","terms":"Read terms","same_ip":"Same IP",
+                 "joined":"Joined {0}","channel":"Channel {0} "}
+                """);
+        var login = new LoginPresentation(root);
+        var attempt = login.begin(player, () -> session.language);
+        var plain = PlainTextComponentSerializer.plainText();
+        assertTrue(plain.serialize(chat.getFirst()).contains("ロード中"));
+        chat.clear();
+
+        session.language = "en";
+        var character = api.loadCharacter(player.getUuid(), StorageTransportFixture.masterData().refresh()).state();
+        var announcements = new ArrayList<Component>();
+        login.ready(attempt, character, character.slotIndex(), true, announcements::add);
+        assertTrue(plain.serialize(announcements.getFirst()).startsWith("Joined Channel Dev2"));
+        assertEquals(List.of("[EN] Loaded", "[EN] Read terms", "[EN] Same IP"),
+                chat.stream().map(plain::serialize).toList());
+    }
+
+    @Test
+    public void settingsLanguageButtonShowsUnavailableOnlyWhenSwitchingToMissingEnglish() throws Exception {
+        setup(null);
+        menus.showSettings(player, false);
+        assertEquals("英語表示は準備中です", settingsLanguageHint());
+        session.language = "en";
+        PlayerSettingMenu.refresh(player);
+        assertEquals("クリックで切り替え", settingsLanguageHint());
+    }
+
+    @Test
+    public void settingsLanguageButtonOffersSwitchWhenEnglishIsAvailable() throws Exception {
+        setup("""
+                {"option_en":"English"}
+                """);
+        menus.showSettings(player, false);
+        assertEquals("クリックで切り替え", settingsLanguageHint());
+    }
+
+    private String settingsLanguageHint() {
+        var lore = player.getOpenInventory().getItemStack(33).get(DataComponents.LORE);
+        return PlainTextComponentSerializer.plainText().serialize(lore.get(1));
+    }
+
     private void clickEnglish() {
         var event = new InventoryPreClickEvent(player.getOpenInventory(), player, new Click.Left(6));
         ActionMenu.click(event);
         assertTrue(event.isCancelled());
+    }
+
+    @Test
+    public void offlineChoiceSurvivesDepartureAndOverridesSharedOnNextConnection() throws Exception {
+        setup(null);
+        api.startCharacterRuntime();
+        var profiles = profiles();
+        fixture.updateSettingOutsideSession("LANGUAGE", "{\"value\":\"en\"}");
+        fixture.settingsUnavailable(true);
+        menus.changeLanguage(player, "ja");
+        flushOnDeparture();
+        assertTrue(api.savedLanguagePreference(player.getUuid()).pending());
+
+        fixture.settingsUnavailable(false);
+        session = sessions.begin(player);
+        profiles.begin(player, session);
+        assertEquals("ja", session.pendingLanguage);
+        PlayerSettingActions.loadSettings(player, session, api, sessions);
+        MinecraftServer.getSchedulerManager().processTick();
+        awaitQueue();
+        assertEquals("ja", api.loadPlayerSettings(player.getUuid()).explicit(LANGUAGE));
+        assertFalse(api.savedLanguagePreference(player.getUuid()).pending());
+        assertEquals(1, fixture.commitCount());
+    }
+
+    @Test
+    public void departureCanFetchSettingsAndConfirmPreviouslyOfflineChoice() throws Exception {
+        setup(null);
+        api.startCharacterRuntime();
+        fixture.updateSettingOutsideSession("LANGUAGE", "{\"value\":\"en\"}");
+        fixture.settingsUnavailable(true);
+        menus.changeLanguage(player, "ja");
+        awaitQueue();
+        assertNull(session.settings);
+        assertTrue(api.savedLanguagePreference(player.getUuid()).pending());
+        fixture.settingsUnavailable(false);
+        flushOnDeparture();
+        assertEquals("ja", api.loadPlayerSettings(player.getUuid()).explicit(LANGUAGE));
+        assertFalse(api.savedLanguagePreference(player.getUuid()).pending());
+    }
+
+    @Test
+    public void profileLoadsLanguageWithoutCharacterAndDefersChoiceUntilSelection() throws Exception {
+        setup(null);
+        api.startCharacterRuntime();
+        fixture.clearSelection();
+        fixture.updateSettingOutsideSession("LANGUAGE", "{\"value\":\"en\"}");
+        var profiles = profiles();
+        profiles.begin(player, session);
+        profiles.load(player, session, true);
+        awaitQueue();
+        MinecraftServer.getSchedulerManager().processTick();
+        awaitQueue();
+        assertEquals("en", session.language);
+        assertNull(session.character);
+        // 未投影の接続では停止準備取消時の再適用でも個人設定を公開しない。
+        PlayerSettingActions.applyLoaded(player, session.settings);
+        assertNull(player.getTag(dev.astralrecord.dev2.feature.playersetting.PlayerSettings.TAG));
+
+        chat.clear();
+        menus.changeLanguage(player, "ja");
+        awaitQueue();
+        MinecraftServer.getSchedulerManager().processTick();
+        assertEquals(List.of(Component.text(api.message("ja", "language_ja"))), chat);
+        assertTrue(session.settings.pending());
+        assertTrue(api.savedLanguagePreference(player.getUuid()).pending());
+        assertEquals(0, fixture.commitCount());
+
+        fixture.selectOriginalCharacter();
+        // キャラクターの選択を反映する読込経路で、次の tick の画面更新より先に保存される。
+        profiles.load(player, session, false);
+        awaitQueue();
+        assertEquals("ja", api.loadPlayerSettings(player.getUuid()).explicit(LANGUAGE));
+        assertFalse(api.savedLanguagePreference(player.getUuid()).pending());
+        assertEquals(1, fixture.commitCount());
+        MinecraftServer.getSchedulerManager().processTick();
+        assertSame(session.settings, player.getTag(dev.astralrecord.dev2.feature.playersetting.PlayerSettings.TAG));
+    }
+
+    @Test
+    public void failedRemoteSaveBeforeCharacterProjectionKeepsChoiceQuietly() throws Exception {
+        setup(null);
+        api.startCharacterRuntime();
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        fixture.failNextSettingsPost();
+        menus.changeLanguage(player, "ja");
+        awaitQueue();
+        MinecraftServer.getSchedulerManager().processTick();
+        assertEquals(List.of(Component.text(api.message("ja", "language_ja"))), chat);
+        assertTrue(session.settings.pending());
+        assertTrue(api.savedLanguagePreference(player.getUuid()).pending());
+    }
+
+    @Test
+    public void cacheConfirmationFailureRetriesLocallyWithoutResendingSettings() throws Exception {
+        setup(null);
+        api.startCharacterRuntime();
+        fixture.clearSelection();
+        session.settings = api.loadPlayerSettings(player.getUuid());
+        menus.changeLanguage(player, "ja");
+        awaitQueue();
+        fixture.selectOriginalCharacter();
+        var file = directory.getRoot().toPath().resolve("data/player-settings").resolve(player.getUuid() + ".json");
+        var backup = file.resolveSibling("pending.json");
+        Files.move(file, backup);
+        Files.createDirectory(file);
+        try {
+            assertThrows(IOException.class, () -> session.flushSettings(api));
+            assertEquals(1, fixture.commitCount());
+            assertFalse(session.settings.pending());
+            assertTrue(session.settingsSaveDue());
+        } finally {
+            Files.delete(file);
+            Files.move(backup, file);
+        }
+        session.flushSettings(api);
+        assertFalse(api.savedLanguagePreference(player.getUuid()).pending());
+        assertFalse(session.settingsSaveDue());
+        assertEquals(1, fixture.postCount());
+    }
+
+    @Test
+    public void concurrentSharedChoiceReplacesMigrationInSessionAndLocalCache() throws Exception {
+        setup(null);
+        api.startCharacterRuntime();
+        api.savePlayerLanguageCache(player.getUuid(), "en");
+        profiles().begin(player, session);
+        PlayerSettingActions.loadSettings(player, session, api, sessions);
+        fixture.updateSettingOutsideSession("LANGUAGE", "{\"value\":\"ja\"}");
+
+        MinecraftServer.getSchedulerManager().processTick();
+        awaitQueue();
+        MinecraftServer.getSchedulerManager().processTick();
+        awaitQueue();
+        assertEquals("ja", session.language);
+        assertEquals("ja", api.savedPlayerLanguage(player.getUuid()));
+        assertEquals("ja", api.loadPlayerSettings(player.getUuid()).explicit(LANGUAGE));
+        assertFalse(session.settings.pending());
+        assertEquals(0, fixture.commitCount());
+    }
+
+    private PlayerProfiles profiles() throws IOException {
+        var root = directory.getRoot().toPath();
+        for (String file : List.of("login-ja.json", "inventory-ja.json"))
+            Files.copy(Path.of("config/lang", file), root.resolve("config/lang").resolve(file));
+        var masters = StorageTransportFixture.masterData();
+        masters.refresh();
+        var inventory = new InventoryActions(root, api, masters, sessions, menus);
+        var login = new LoginPresentation(root);
+        var transfers = new LobbyTransfers(api, sessions, login, inventory);
+        return new PlayerProfiles(api, masters, inventory, sessions, login, transfers,
+                new TrashActions(api, sessions, inventory), ignored -> {}, ignored -> {});
     }
 
     private void awaitQueue() throws Exception {
