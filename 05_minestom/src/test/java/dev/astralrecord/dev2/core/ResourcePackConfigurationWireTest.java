@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import static org.junit.Assert.*;
 
 import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -10,7 +11,12 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.resource.ResourcePackStatus;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
@@ -22,17 +28,47 @@ import net.minestom.server.network.packet.client.configuration.ClientSelectKnown
 import net.minestom.server.network.packet.client.handshake.ClientHandshakePacket;
 import net.minestom.server.network.packet.client.login.ClientLoginAcknowledgedPacket;
 import net.minestom.server.network.packet.client.login.ClientLoginStartPacket;
+import net.minestom.server.network.packet.server.common.DisconnectPacket;
 import net.minestom.server.network.packet.server.common.ResourcePackPushPacket;
 import net.minestom.server.network.packet.server.common.TagsPacket;
 import net.minestom.server.network.packet.server.configuration.FinishConfigurationPacket;
 import net.minestom.server.network.packet.server.configuration.SelectKnownPacksPacket;
 import net.minestom.server.network.packet.server.login.LoginSuccessPacket;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 /** 本物のローカルソケットでMinestomの構成段階を検証する。パック自体は取得しない。 */
 public final class ResourcePackConfigurationWireTest {
+    @Rule public final TemporaryFolder temporary = new TemporaryFolder();
+    private enum Result { SUCCESS, DECLINED, DOWNLOAD_FAILED, TIMEOUT, DISCONNECT }
+
     @Test(timeout = 15000)
     public void configurationFinishesOnlyAfterTheOfferedPackReportsSuccessfulLoad() throws Exception {
+        runCase(Result.SUCCESS);
+    }
+
+    @Test(timeout = 15000)
+    public void declinedPackEndsConfigurationWithTheLocalizedReason() throws Exception {
+        runCase(Result.DECLINED);
+    }
+
+    @Test(timeout = 15000)
+    public void failedDownloadEndsConfigurationWithTheLocalizedReason() throws Exception {
+        runCase(Result.DOWNLOAD_FAILED);
+    }
+
+    @Test(timeout = 15000)
+    public void missingResponseTimesOutAndEndsConfiguration() throws Exception {
+        runCase(Result.TIMEOUT);
+    }
+
+    @Test(timeout = 15000)
+    public void disconnectedClientReleasesTheConfigurationWait() throws Exception {
+        runCase(Result.DISCONNECT);
+    }
+
+    private void runCase(Result result) throws Exception {
         var server = MinecraftServer.init();
         var sessions = new PlayerSessions();
         var pack = new ServerResourcePack(JsonParser.parseString("""
@@ -40,10 +76,22 @@ public final class ResourcePackConfigurationWireTest {
                  "force":true}
                 """).getAsJsonObject());
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
-        MinecraftServer.getGlobalEventHandler().addListener(AsyncPlayerConfigurationEvent.class, event -> {
+        var api = new StorageTransportFixture().connect(temporary.getRoot().toPath(),
+                Files.readString(Path.of("config/lang/ja.json")));
+        var events = MinecraftServer.getGlobalEventHandler();
+        var configured = new CompletableFuture<net.minestom.server.entity.Player>();
+        events.addListener(AsyncPlayerConfigurationEvent.class, event -> {
             event.setSpawningInstance(world);
-            pack.offer(event.getPlayer(), sessions.begin(event.getPlayer()));
+            configured.complete(event.getPlayer());
         });
+        if (result == Result.TIMEOUT) {
+            events.addListener(AsyncPlayerConfigurationEvent.class,
+                    event -> pack.configure(event.getPlayer(), sessions, api, Duration.ofMillis(500)));
+            events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class,
+                    event -> pack.disconnected(event.getPlayer()));
+        } else {
+            GameEvents.resourcePacks(sessions, null, pack, api);
+        }
 
         MinecraftServer.setCompressionThreshold(0);
         int port;
@@ -88,16 +136,46 @@ public final class ResourcePackConfigurationWireTest {
                 incoming = frame(input);
                 assertNotEquals("構成段階をパック応答前に終了しない", finish, incoming.id());
             } while (incoming.id() != tags);
+            var player = configured.get(3, TimeUnit.SECONDS);
+            var pending = player.getResourcePackFuture();
+            if (result == Result.DISCONNECT) {
+                assertNotNull(pending);
+                client.close();
+                pending.get(3, TimeUnit.SECONDS);
+                assertFalse(player.isOnline());
+                return;
+            }
+            if (result != Result.SUCCESS) {
+                if (result == Result.DECLINED) reply(client, requested, ResourcePackStatus.DECLINED);
+                if (result == Result.DOWNLOAD_FAILED) reply(client, requested, ResourcePackStatus.FAILED_DOWNLOAD);
+                int disconnect = packetId(ConnectionState.CONFIGURATION, DisconnectPacket.class);
+                do {
+                    incoming = frame(input);
+                    assertNotEquals("適用できない接続は入場させない", finish, incoming.id());
+                } while (incoming.id() != disconnect);
+                String key = switch (result) {
+                    case DECLINED -> "pack_required_declined";
+                    case DOWNLOAD_FAILED -> "pack_required_failed";
+                    case TIMEOUT -> "pack_required_timeout";
+                    default -> throw new AssertionError(result);
+                };
+                assertEquals(net.kyori.adventure.text.Component.text(api.message("ja", key)),
+                        incoming.buffer().read(DisconnectPacket.SERIALIZER).message());
+                if (pending != null) pending.get(3, TimeUnit.SECONDS);
+                assertFalse(player.isOnline());
+                return;
+            }
+
             client.setSoTimeout(250);
             reply(client, requested, ResourcePackStatus.ACCEPTED);
             assertThrows("受諾だけでは入場させない", SocketTimeoutException.class,
                     input::readUnsignedByte);
-
             client.setSoTimeout(3500);
             reply(client, requested, ResourcePackStatus.SUCCESSFULLY_LOADED);
             while (frame(input).id() != finish) {
                 // 残った構成用パケットを読み飛ばす。
             }
+            assertTrue(sessions.begin(player).guiPackReady);
         } finally {
             MinecraftServer.stopCleanly();
         }

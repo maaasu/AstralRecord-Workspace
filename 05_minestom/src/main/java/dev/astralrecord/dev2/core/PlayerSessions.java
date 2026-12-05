@@ -109,9 +109,8 @@ final class PlayerSessions {
             new ConcurrentHashMap<>();
 
     Session begin(Player player) {
-        Session session = new Session();
-        connections.put(player, session);
-        return session;
+        // 必須パックの構成段階で作成済みなら、適用結果もスポーンへ引き継ぐ。
+        return connections.computeIfAbsent(player, ignored -> new Session());
     }
 
     Session get(Player player) {

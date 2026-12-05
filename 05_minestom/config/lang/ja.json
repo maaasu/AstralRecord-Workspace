@@ -32,6 +32,9 @@
   "pack_loaded": "リソースパックを適用しました。",
   "pack_declined": "リソースパックの適用を辞退しました。",
   "pack_failed": "リソースパックを適用できませんでした。",
+  "pack_required_declined": "リソースパックの適用が必要です。サーバーリソースパックを有効にして、もう一度接続してください。",
+  "pack_required_failed": "リソースパックを適用できませんでした。通信状況を確認して、もう一度接続してください。",
+  "pack_required_timeout": "リソースパックの適用を確認できませんでした。通信状況を確認して、もう一度接続してください。",
   "npc_status": "NPC配置　定義 {definitions} 件、読み込み済みエリアに {visible} 体",
   "world_unavailable": "ワールドまたは移動先の座標を取得できませんでした。",
   "request_pending": "処理中の操作があります。少し待ってからもう一度お試しください。"

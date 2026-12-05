@@ -189,6 +189,12 @@ final class GameEvents {
             AstralApi api) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
+                AsyncPlayerConfigurationEvent.class,
+                event -> {
+                    if (event.isFirstConfig()) packs.configure(event.getPlayer(), sessions, api);
+                });
+        events.addListener(PlayerDisconnectEvent.class, event -> packs.disconnected(event.getPlayer()));
+        events.addListener(
                 PlayerResourcePackStatusEvent.class,
                 event -> packs.handle(event, sessions, inventories, api));
     }

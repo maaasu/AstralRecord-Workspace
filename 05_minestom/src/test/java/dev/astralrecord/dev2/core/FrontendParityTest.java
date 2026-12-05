@@ -151,6 +151,21 @@ public final class FrontendParityTest {
         }
     }
     @Test
+    public void requiredJavaPackDoesNotGateBedrock() throws Exception {
+        var pack = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000",
+                 "force":true}
+                """).getAsJsonObject());
+        var bedrock = client(true);
+        var session = sessions.get(bedrock.player());
+        pack.configure(bedrock.player(), sessions, api);
+        pack.offer(bedrock.player(), session);
+        assertNull(session.packRequestId);
+        assertFalse(session.waitingForPack.get());
+        assertTrue(bedrock.packets().stream().noneMatch(ResourcePackPushPacket.class::isInstance));
+    }
+
+    @Test
     public void javaPackWithoutGuiThemeKeepsVanillaMenusAfterSuccessfulLoad() throws Exception {
         var inventories = new InventoryMenus(Path.of("."),
                 (who, old, shown, op, selection, reply) -> fail("不要なロード"),
