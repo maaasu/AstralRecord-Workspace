@@ -1,5 +1,7 @@
 package dev.astralrecord.dev2.infrastructure.master;
 
+import static org.junit.Assert.assertThrows;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -7,6 +9,8 @@ import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -104,7 +108,14 @@ public final class MasterDataTest {
     public static void main(String[] args) throws Exception {
         Fixture data = new Fixture();
         MasterData master = new MasterData(data);
-        MasterData.Snapshot original = master.refresh();
+        var progress = new ArrayList<Integer>();
+        MasterData.Snapshot original = master.refresh(stage -> {
+            progress.add(stage.percent());
+            if (stage == MasterData.LoadStage.PUBLISHED) {
+                check(master.snapshot().revision().equals(data.revision), "100%通知時には公開済み");
+            }
+        });
+        check(progress.equals(List.of(0, 14, 28, 42, 57, 71, 85, 100)), "読み込み工程の進捗");
         check(original.itemCount() == 101 && original.item("100") != null && data.pinnedSecondPage == 1, "ページング");
         check(original.questCount() == 1 && "board".equals(original.boardForNpc("villager", "rightClick")), "受付");
         check(original.boardForNpc("villager", "leftClick") == null, "クリックの分離");
@@ -141,7 +152,11 @@ public final class MasterDataTest {
         data.mixedGeneration = true; unchangedAfterFailure(master, original); data.mixedGeneration = false;
         data.board = BOARD.replace("quest:q", "quest:missing"); unchangedAfterFailure(master, original);
         data.board = BOARD + "\nid: duplicate\n"; unchangedAfterFailure(master, original); data.board = BOARD;
-        data.changeSeedAtEnd = true; unchangedAfterFailure(master, original); data.changeSeedAtEnd = false;
+        data.changeSeedAtEnd = true;
+        progress.clear();
+        assertThrows(IOException.class, () -> master.refresh(stage -> progress.add(stage.percent())));
+        check(progress.getLast() == 85 && master.snapshot() == original, "世代照合に失敗したときは100%未到達で前回値を維持");
+        data.changeSeedAtEnd = false;
 
         data.blocked = new CountDownLatch(1); data.release = new CountDownLatch(1);
         AtomicReference<Throwable> jobError = new AtomicReference<>();

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import net.minestom.server.Auth;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.instance.block.BlockEntityType;
@@ -15,6 +16,8 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] args) throws Exception {
+        long startupStartedAt = System.nanoTime();
+        System.out.println("[起動] AstralRecord Dev2 の起動を開始します。");
         Path root =
                 Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI())
                         .getParent();
@@ -29,7 +32,11 @@ public final class Main {
         MinecraftServer server = MinecraftServer.init(new Auth.Velocity(secret));
         registerBlockEntityHandlers(MinecraftServer.getBlockManager());
         MinecraftServer.setBrandName("AstralRecord Dev2");
-        new Dev2Server(root).run(server, address, port);
+        System.out.printf(Locale.ROOT,
+                "[起動] 設定と Minestom の初期化が完了しました（%.3f 秒）　Minecraft %s / プロトコル %d%n",
+                (System.nanoTime() - startupStartedAt) / 1_000_000_000.0,
+                MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION);
+        new Dev2Server(root).run(server, address, port, startupStartedAt);
     }
 
     static void registerBlockEntityHandlers(BlockManager blocks) {

@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -24,6 +25,34 @@ public final class MasterData {
         JsonElement get(String path) throws IOException;
     }
 
+    /** 読み込みの完了割合は、処理を終えた工程数に基づく。 */
+    public enum LoadStage {
+        STARTED("公開版を確認中"),
+        REVISION_CHECKED("公開版を確認"),
+        CLASSES_LOADED("職業を読み込み済み"),
+        ITEMS_LOADED("アイテムを読み込み済み"),
+        SKILLS_LOADED("スキルを読み込み済み"),
+        ENCHANTS_LOADED("オーブ用エンチャントを読み込み済み"),
+        FILEBASE_LOADED("クエスト・ショップ・採集などの定義を読み込み済み"),
+        PUBLISHED("定義を検証し、新しいスナップショットを公開");
+
+        private static final int TOTAL_STAGES = values().length - 1;
+        private final String description;
+
+        LoadStage(String description) {
+            this.description = description;
+        }
+
+        public int percent() {
+            return ordinal() * 100 / TOTAL_STAGES;
+        }
+
+        public String description() {
+            return description;
+        }
+    }
+
+    private static final Consumer<LoadStage> IGNORE_PROGRESS = stage -> {};
     private static final Gson GSON = new Gson();
     private final Source source;
     private volatile Snapshot current;
@@ -38,16 +67,25 @@ public final class MasterData {
         return snapshot;
     }
 
-    public synchronized Snapshot refresh() throws IOException {
+    public Snapshot refresh() throws IOException {
+        return refresh(IGNORE_PROGRESS);
+    }
+
+    /** 工程の進捗を呼び出し元のスレッドで通知しながら、成功済みの版を読み込む。 */
+    public synchronized Snapshot refresh(Consumer<LoadStage> progress) throws IOException {
+        progress.accept(LoadStage.STARTED);
         String revision = successfulSeed();
         if (revision == null) throw new IOException("成功済みのマスター版を確認できません");
-        return publish(revision);
+        progress.accept(LoadStage.REVISION_CHECKED);
+        Snapshot ready = publish(revision, progress);
+        progress.accept(LoadStage.PUBLISHED);
+        return ready;
     }
 
     public synchronized boolean refreshIfChanged() throws IOException {
         String revision = successfulSeed();
         if (revision == null || (current != null && revision.equals(current.revision()))) return false;
-        publish(revision);
+        publish(revision, IGNORE_PROGRESS);
         return true;
     }
 
@@ -63,13 +101,17 @@ public final class MasterData {
         }
     }
 
-    private Snapshot publish(String revision) throws IOException {
+    private Snapshot publish(String revision, Consumer<LoadStage> progress) throws IOException {
         try {
             DetailPage classes = details("Class", null);
+            progress.accept(LoadStage.CLASSES_LOADED);
             String generation = classes.generation();
             DetailPage items = details("Item", generation);
+            progress.accept(LoadStage.ITEMS_LOADED);
             DetailPage skills = details("Skill", generation);
+            progress.accept(LoadStage.SKILLS_LOADED);
             Map<String, JsonObject> enchants = loadOrbEnchants(items.rows());
+            progress.accept(LoadStage.ENCHANTS_LOADED);
             Map<String,JsonObject> quests = new LinkedHashMap<>(), boards = new LinkedHashMap<>();
             Map<String,JsonObject> shops = new LinkedHashMap<>(), recipes = new LinkedHashMap<>();
             Map<String, JsonObject> gathering = new LinkedHashMap<>(), gatheringSpawners = new LinkedHashMap<>();
@@ -81,6 +123,7 @@ public final class MasterData {
                     "42.features.gathering/harvesting", new FilebaseCategory("GATHERING", gathering),
                     "42.features.gathering/mining", new FilebaseCategory("GATHERING", gathering),
                     "43.features.gathering.spawner", new FilebaseCategory("GATHERING_SPAWNER", gatheringSpawners)));
+            progress.accept(LoadStage.FILEBASE_LOADED);
             checkReferences(quests, boards, items.rows());
             NpcMenus menus = loadNpcMenus(boards, shops);
             // Seeder と API 内の詳細キャッシュは別の版を持つ。両方が最後まで一定だった場合のみ公開する。
