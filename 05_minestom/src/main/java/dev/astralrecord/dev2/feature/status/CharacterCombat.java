@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.status;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.status.EquipmentHealth.Range;
 import java.util.HashMap;
@@ -12,9 +13,9 @@ import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 
-/** キャラクターと同じ世代のマスターで計算した、主手ごとの通常攻撃ステータス。 */
+/** キャラクターと同じ世代のマスターで計算した、持ち替えごとの戦闘ステータス。 */
 public final class CharacterCombat {
-    public static final CharacterCombat EMPTY = new CharacterCombat(Map.of());
+    public static final CharacterCombat EMPTY = new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of());
 
     private static final Set<String> WORN_SLOTS = Set.of("HEAD", "CHEST", "LEGS", "FEET", "ACCESSORY", "SUBWEAPON");
     private static final Set<String> STATS = Set.of(
@@ -23,18 +24,26 @@ public final class CharacterCombat {
             "COOLDOWN_REDUCTION", "COOLDOWN_REDUCTION_RELATIVE_INCREASE", "NORMAL_ATTACK_DEGRADATION_DELAY",
             "NORMAL_ATTACK_DAMAGE_INCREASE", "NONE_DAMAGE_INCREASE", "FINAL_DAMAGE_MULTIPLIER", "FIXED_HEALTH_DAMAGE",
             "ACCURACY", "ACCURACY_RELATIVE_INCREASE", "LUCK", "CRITICAL_RATE", "CRITICAL_RATE_RELATIVE_INCREASE",
-            "NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", "CRITICAL_DAMAGE", "CRITICAL_DAMAGE_RELATIVE_INCREASE");
+            "NORMAL_ATTACK_CRITICAL_RATE_RELATIVE_INCREASE", "CRITICAL_DAMAGE", "CRITICAL_DAMAGE_RELATIVE_INCREASE",
+            "DEFENSE_PENETRATION_RATE", "MELEE_DEFENSE_PENETRATION_RATE", "RANGED_DEFENSE_PENETRATION_RATE",
+            "MAGIC_DEFENSE_PENETRATION_RATE", "VITALITY", "EVASION", "DEFENSE", "MELEE_DEFENSE",
+            "RANGED_DEFENSE", "MAGIC_DEFENSE");
 
     private final Map<Integer, Weapon> weaponsByHeldSlot;
+    private final CombatDefense defenseWithoutMainHand;
+    private final Map<Integer, CombatDefense> defenseByHeldSlot;
 
-    private CharacterCombat(Map<Integer, Weapon> weaponsByHeldSlot) {
+    private CharacterCombat(Map<Integer, Weapon> weaponsByHeldSlot, CombatDefense defenseWithoutMainHand,
+                            Map<Integer, CombatDefense> defenseByHeldSlot) {
         this.weaponsByHeldSlot = Map.copyOf(weaponsByHeldSlot);
+        this.defenseWithoutMainHand = defenseWithoutMainHand;
+        this.defenseByHeldSlot = Map.copyOf(defenseByHeldSlot);
     }
 
     public static CharacterCombat calculate(int mode, int level, String classId, int classLevel,
                                              Map<String, Double> classBonuses, List<JsonObject> loadout,
                                              Map<Integer, JsonObject> hotbar, Function<String, JsonObject> itemMaster) {
-        if (mode != 0 || hotbar.isEmpty()) return EMPTY;
+        if (mode != 0) return EMPTY;
 
         var requirements = new EquipmentHealth.Requirements(level, classId, classLevel, 5d, classBonuses);
         var worn = new HashMap<UUID, Equipped>();
@@ -42,29 +51,46 @@ public final class CharacterCombat {
             Equipped piece = equipped(instance, requirements, itemMaster);
             if (piece != null && WORN_SLOTS.contains(piece.slot())) worn.putIfAbsent(piece.id(), piece);
         }
+        var wornBonuses = new HashMap<String, Range>();
+        worn.values().forEach(piece -> piece.bonus().forEach((stat, value) -> wornBonuses.merge(stat, value, Range::plus)));
+        CombatDefense baseDefense = defense(stats(classBonuses, wornBonuses));
         var weapons = new HashMap<Integer, Weapon>();
+        var defenseBySlot = new HashMap<Integer, CombatDefense>();
         for (var entry : hotbar.entrySet()) {
             int dbSlot = entry.getKey();
             if (dbSlot < 1 || dbSlot > 9) continue;
             Equipped main = equipped(entry.getValue(), requirements, itemMaster);
-            if (main == null || !"WEAPON".equals(main.slot())) continue;
-            NormalAttack attack = NormalAttack.fromTag(EquipmentHealth.text(main.definition(), "tag"));
-            if (attack == null) continue;
+            if (main == null) continue;
 
-            boolean twoHanded = "TWO".equalsIgnoreCase(EquipmentHealth.text(main.definition(), "handType").strip());
+            boolean weapon = "WEAPON".equals(main.slot());
+            boolean twoHanded = weapon && "TWO".equalsIgnoreCase(EquipmentHealth.text(main.definition(), "handType").strip());
             var bonuses = new HashMap<>(main.bonus());
             for (Equipped piece : worn.values()) {
                 if (main.id().equals(piece.id()) || twoHanded && "SUBWEAPON".equals(piece.slot())) continue;
                 piece.bonus().forEach((stat, value) -> bonuses.merge(stat, value, Range::plus));
             }
-            weapons.put(dbSlot - 1, new Weapon(main.id(), attack, stats(classBonuses, bonuses)));
+            Map<String, Range> slotStats = stats(classBonuses, bonuses);
+            defenseBySlot.put(dbSlot - 1, defense(slotStats));
+            NormalAttack attack = weapon ? NormalAttack.fromTag(EquipmentHealth.text(main.definition(), "tag")) : null;
+            if (attack != null) weapons.put(dbSlot - 1, new Weapon(main.id(), attack, slotStats));
         }
-        return weapons.isEmpty() ? EMPTY : new CharacterCombat(weapons);
+        return new CharacterCombat(weapons, baseDefense, defenseBySlot);
     }
 
     /** Minestomの選択中ホットバー枠は0から8。 */
     public Weapon weapon(int heldSlot) {
         return weaponsByHeldSlot.get(heldSlot);
+    }
+
+    public CombatDefense defense(int heldSlot) {
+        return defenseByHeldSlot.getOrDefault(heldSlot, defenseWithoutMainHand);
+    }
+
+    private static CombatDefense defense(Map<String, Range> stats) {
+        double vitality = stats.get("VITALITY").average();
+        return new CombatDefense(stats.get("EVASION").average() + stats.get("AGILITY").average() * .1d,
+                stats.get("DEFENSE").average() + vitality, stats.get("MELEE_DEFENSE").average(),
+                stats.get("RANGED_DEFENSE").average(), stats.get("MAGIC_DEFENSE").average() + vitality);
     }
 
     private static Equipped equipped(JsonObject instance, EquipmentHealth.Requirements requirements,
@@ -83,7 +109,9 @@ public final class CharacterCombat {
         for (String stat : STATS) {
             double base = switch (stat) {
                 case "ATTACK" -> 8d;
-                case "STRENGTH", "DEXTERITY", "INTELLIGENCE", "AGILITY", "LUCK", "CRITICAL_RATE" -> 5d;
+                case "STRENGTH", "DEXTERITY", "INTELLIGENCE", "VITALITY", "AGILITY", "LUCK",
+                        "CRITICAL_RATE", "DEFENSE" -> 5d;
+                case "EVASION", "MAGIC_DEFENSE" -> 3d;
                 case "ACCURACY" -> 95d;
                 case "ATTACK_SPEED", "FINAL_DAMAGE_MULTIPLIER" -> 100d;
                 case "CRITICAL_DAMAGE" -> 150d;
@@ -111,6 +139,10 @@ public final class CharacterCombat {
 
     private record Equipped(UUID id, String slot, JsonObject definition, Map<String, Range> bonus) {}
 
+    public record DamageRoll(double damage, boolean critical) {
+        private static final DamageRoll NONE = new DamageRoll(0d, false);
+    }
+
     public static final class Weapon {
         private final UUID instanceId;
         private final NormalAttack attack;
@@ -129,33 +161,37 @@ public final class CharacterCombat {
         public double cooldownReduction(DoubleSupplier random) { return roll("COOLDOWN_REDUCTION", random); }
         public double degradationDelay() { return stats.get("NORMAL_ATTACK_DEGRADATION_DELAY").average(); }
 
-        /** 0以上1未満の抽選値を使い、通常の敵への命中・会心・ステータス範囲を解決する。 */
         public double rollDamage(double ratio, double powerMultiplier, DoubleSupplier random) {
-            if (!(ratio > 0d) || !(powerMultiplier > 0d)) return 0d;
-            double accuracy = Math.clamp(roll("ACCURACY", random), 1d, 100d);
-            if (accuracy < 100d && random.getAsDouble() * 100d >= accuracy) return 0d;
-            String typed = switch (attack.kind()) {
-                case MELEE -> "MELEE_ATTACK";
-                case RANGED -> "RANGED_ATTACK";
-                case MAGIC -> "MAGIC_ATTACK";
-            };
+            return rollDamage(ratio, powerMultiplier, CombatDefense.NONE, random).damage();
+        }
+
+        /** 0以上1未満の抽選値を使い、命中・会心・防御貫通を含む通常攻撃を計算する。 */
+        public DamageRoll rollDamage(double ratio, double powerMultiplier, CombatDefense target, DoubleSupplier random) {
+            if (!(ratio > 0d) || !(powerMultiplier > 0d)) return DamageRoll.NONE;
+            double accuracy = target.hitChance(roll("ACCURACY", random));
+            if (accuracy < 100d && random.getAsDouble() * 100d >= accuracy) return DamageRoll.NONE;
+            String kind = attack.kind().name();
             String primary = switch (attack.kind()) {
                 case MELEE -> "STRENGTH";
                 case RANGED -> "DEXTERITY";
                 case MAGIC -> "INTELLIGENCE";
             };
-            double attackPower = (roll("ATTACK", random) + roll(typed, random)) * (1d + roll(primary, random) / 100d);
+            double attackPower = (roll("ATTACK", random) + roll(kind + "_ATTACK", random))
+                    * (1d + roll(primary, random) / 100d);
             double damage = Math.max(0d, attackPower) * ratio * powerMultiplier
                     * factor(roll("NORMAL_ATTACK_DAMAGE_INCREASE", random));
             double criticalChance = Math.clamp(roll("CRITICAL_RATE", random), 0d, 100d);
-            if (damage > 0d && criticalChance > 0d && random.getAsDouble() * 100d < criticalChance) {
-                double critical = roll("CRITICAL_DAMAGE", random);
-                damage *= critical > 0d ? critical / 100d : 1.5d;
+            boolean critical = damage > 0d && criticalChance > 0d && random.getAsDouble() * 100d < criticalChance;
+            if (critical) {
+                double criticalDamage = roll("CRITICAL_DAMAGE", random);
+                damage *= criticalDamage > 0d ? criticalDamage / 100d : 1.5d;
             }
+            damage *= target.damageMultiplier(attackPower, attack.kind(), roll("DEFENSE_PENETRATION_RATE", random),
+                    roll(kind + "_DEFENSE_PENETRATION_RATE", random));
             double total = damage * factor(roll("NONE_DAMAGE_INCREASE", random))
                     * Math.max(0d, roll("FINAL_DAMAGE_MULTIPLIER", random)) / 100d
                     + Math.max(0d, roll("FIXED_HEALTH_DAMAGE", random));
-            return Double.isFinite(total) ? total : 0d;
+            return Double.isFinite(total) && total > 0d ? new DamageRoll(total, critical) : DamageRoll.NONE;
         }
 
         private double roll(String stat, DoubleSupplier random) {

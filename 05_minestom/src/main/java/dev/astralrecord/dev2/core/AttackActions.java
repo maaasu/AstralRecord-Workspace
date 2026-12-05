@@ -2,9 +2,11 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.combat.NormalAttackChain;
 import dev.astralrecord.dev2.feature.combat.WeaponAttacks;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.status.CharacterCombat.Weapon;
 import dev.astralrecord.dev2.feature.world.NpcAttackTargeting;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -34,18 +36,30 @@ import net.minestom.server.network.packet.server.play.BlockChangePacket;
 
 /** 左クリックの競合を解決し、確定した主手武器を戦闘処理へ渡す。 */
 final class AttackActions {
+    @FunctionalInterface
+    interface HitListener {
+        void hit(Player player, LivingEntity target, float applied, boolean critical, boolean defeated);
+    }
+
     private final PlayerSessions sessions;
     private final Predicate<Entity> npc;
     private final BiConsumer<Player, Entity> npcInteraction;
     private final MessageCatalog messages;
     private final WeaponAttacks attacks;
+    private final HitListener hits;
 
     AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
                   MessageCatalog messages) {
+        this(sessions, npc, npcInteraction, messages, (player, target, applied, critical, defeated) -> {});
+    }
+
+    AttackActions(PlayerSessions sessions, Predicate<Entity> npc, BiConsumer<Player, Entity> npcInteraction,
+                  MessageCatalog messages, HitListener hits) {
         this.sessions = sessions;
         this.npc = npc;
         this.npcInteraction = npcInteraction;
         this.messages = messages;
+        this.hits = hits;
         this.attacks = new WeaponAttacks(player -> {
             Session session = sessions.get(player);
             return session != null && session.guiPackReady;
@@ -165,9 +179,18 @@ final class AttackActions {
             // 命中時の体力は対象のtickで変更し、死亡・退出・ワールド移動を再確認する。
             target.scheduler().scheduleNextTick(() -> {
                 if (!current.getAsBoolean() || !targetAllowed.test(target)) return;
-                double damage = weapon.rollDamage(ratio, strike.damageMultiplier(), ThreadLocalRandom.current()::nextDouble);
-                if (Double.isFinite(damage) && damage > 0d)
-                    target.damage(Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE)));
+                CombatMob mob = target instanceof CombatMob enemy ? enemy : null;
+                CombatDefense defense = mob == null ? CombatDefense.NONE : mob.defense();
+                var roll = weapon.rollDamage(ratio, strike.damageMultiplier(), defense, ThreadLocalRandom.current()::nextDouble);
+                if (roll.damage() <= 0d) return;
+
+                float before = target.getHealth();
+                if (!target.damage(Damage.fromPlayer(player, (float) Math.min(roll.damage(), Float.MAX_VALUE)))) return;
+                float applied = before - Math.max(0f, target.getHealth());
+                if (applied <= 0f) return;
+                boolean defeated = target.isDead();
+                if (mob != null && !defeated) mob.retaliateAgainst(player);
+                hits.hit(player, target, applied, roll.critical(), defeated);
             });
         });
     }

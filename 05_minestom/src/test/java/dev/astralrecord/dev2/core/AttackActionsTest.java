@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
@@ -31,6 +32,7 @@ import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.EventDispatcher;
 import net.minestom.server.event.entity.EntityAttackEvent;
+import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
@@ -59,6 +61,7 @@ public final class AttackActionsTest {
     private final List<SendablePacket> packets = new ArrayList<>();
     private final List<Entity> clicked = new ArrayList<>();
     private final List<Entity> assisted = new ArrayList<>();
+    private final List<AppliedHit> hits = new ArrayList<>();
     private final List<InstanceContainer> worlds = new ArrayList<>();
     private InstanceContainer instance;
     private Player player;
@@ -71,7 +74,8 @@ public final class AttackActionsTest {
         MinecraftServer.init();
         instance = createWorld();
         GameEvents.combat(new AttackActions(sessions, entity -> entity == npc, (ignored, target) -> assisted.add(target),
-                MessageCatalog.load(Path.of("."), "")));
+                MessageCatalog.load(Path.of("."), ""),
+                (attacker, target, amount, critical, defeated) -> hits.add(new AppliedHit(attacker, target, amount, critical, defeated))));
         MinecraftServer.getGlobalEventHandler().addListener(EntityAttackEvent.class,
                 event -> clicked.add(event.getTarget()));
         var connection = new PlayerConnection() {
@@ -304,6 +308,53 @@ public final class AttackActionsTest {
         assertEquals(TARGET_HP - BASE_ATTACK * .7, mob.getHealth(), 0.001);
     }
 
+    @Test
+    public void reportsActualDamageAfterListenersAndCountsSpearDefeatOnce() {
+        equip(weapon("SPEAR", "TRIDENT"));
+        var mob = target(EntityType.ZOMBIE, 4d);
+        mob.setHealth(5f);
+        MinecraftServer.getGlobalEventHandler().addListener(EntityDamageEvent.class, event -> {
+            if (event.getEntity() == mob) event.getDamage().setAmount(3f);
+        });
+
+        packet(new ClientPunchPacket());
+        playerTick(0);
+        advanceFlight(mob);
+
+        assertEquals(List.of(new AppliedHit(player, mob, 3f, false, false), new AppliedHit(player, mob, 2f, false, true)), hits);
+    }
+
+    @Test
+    public void cancelledDamageNeverReportsAHitOrDefeat() {
+        equip(weapon("SWORD", "IRON_SWORD"));
+        var mob = target(EntityType.ZOMBIE, 2.5d);
+        MinecraftServer.getGlobalEventHandler().addListener(EntityDamageEvent.class, event -> {
+            if (event.getEntity() == mob) event.setCancelled(true);
+        });
+
+        packet(new ClientPunchPacket());
+        playerTick(0);
+        mob.scheduler().processTick();
+
+        assertEquals(TARGET_HP, mob.getHealth(), 0.001);
+        assertTrue(hits.isEmpty());
+    }
+
+    @Test
+    public void evasionTypedDefensePenetrationAndCriticalApplyToWeaponDamage() {
+        var sword = weapon("SWORD", "IRON_SWORD");
+        var target = new CombatDefense(20d, 0d, 42d, 999d, 999d);
+        var accurate = Map.of("ACCURACY", 5d, "CRITICAL_RATE", 100d, "MELEE_DEFENSE_PENETRATION_RATE", 50d);
+        var combat = CharacterCombat.calculate(0, 1, "adventurer", 1, accurate, List.of(),
+                Map.of(1, sword.instance()), ignored -> sword.master());
+
+        var rolled = combat.weapon(0).rollDamage(1d, 1d, target, () -> .5d);
+        assertTrue(rolled.critical());
+        assertEquals(BASE_ATTACK * 1.5d * .5d, rolled.damage(), 0.001);
+        assertEquals(0d, combat.weapon(0).rollDamage(1d, 1d, target, () -> .8d).damage(), 0d);
+        assertEquals(new CombatDefense(3.5d, 10d, 0d, 0d, 8d), combat.defense(0));
+    }
+
     private void playerTick(long tick) {
         this.tick = tick;
         EventDispatcher.call(new PlayerTickEvent(player));
@@ -372,4 +423,5 @@ public final class AttackActionsTest {
     }
 
     private record WeaponFixture(CharacterState.Item item, JsonObject master, JsonObject instance) {}
+    private record AppliedHit(Player player, LivingEntity target, float amount, boolean critical, boolean defeated) {}
 }
