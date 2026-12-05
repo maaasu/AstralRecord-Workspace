@@ -128,6 +128,22 @@ public final class MarketServiceTransportTest {
     }
 
     @Test
+    public void acceptsOlderListingsWithoutRemainingQuantityOrProceedsFields() throws IOException {
+        replies.add(new AstralApi.Reply(200, """
+                [{"listingId":"%s","sellerAccountId":"%s","itemCategory":"consumable","itemId":"%s",
+                  "quantity":4,"unitPrice":12,"status":"active","expiresAt":"2099-04-01T00:00:00"}]
+                """.formatted(listing, account, ORE)));
+        replies.add(new AstralApi.Reply(200, """
+                {"activeListingCount":1,"maxActiveListingCount":3}
+                """));
+
+        var offer = market.listings(account, false, 1).listings().getFirst();
+        assertEquals(4, offer.remaining());
+        assertEquals(0, offer.proceeds());
+        assertEquals("ACTIVE", offer.status());
+    }
+
+    @Test
     public void respectsStackSpaceProtectedEquipmentAndSourceOrder() throws IOException {
         var fixture = new StorageTransportFixture();
         var bag = fixture.addItem(Kind.BAG, 1, ORE, 63);
