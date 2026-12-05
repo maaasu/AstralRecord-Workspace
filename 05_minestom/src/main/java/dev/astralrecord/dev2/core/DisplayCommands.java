@@ -34,7 +34,6 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
-import net.minestom.server.event.instance.AddEntityToInstanceEvent;
 import net.minestom.server.event.instance.InstanceChunkLoadEvent;
 import net.minestom.server.event.instance.InstanceChunkUnloadEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
@@ -349,13 +348,7 @@ final class DisplayCommands implements AutoCloseable {
                     text.chunkUnloaded(event.getChunk());
                     records.placements().chunkUnloaded(event.getChunk());
                 }));
-        events.addListener(AddEntityToInstanceEvent.class, event -> {
-            if (!event.isCancelled() && event.getEntity() instanceof Player player
-                    && visits.isRecordWorld(event.getInstance()) && !visits.rememberEntry(player)) {
-                event.setCancelled(true);
-                send(player, "P_7805");
-            }
-        });
+
         events.addListener(PlayerSpawnEvent.class, event -> {
             var player = event.getPlayer();
             gateContacts.remove(player);
@@ -432,6 +425,14 @@ final class DisplayCommands implements AutoCloseable {
         return emerald ? Block.EMERALD_BLOCK : Block.AIR;
     }
 
+    /** 実際にワールド移動を要求する前に、記録ワールドから元の位置へ戻れるようにする。 */
+    boolean allowTravel(Player player, String id) {
+        if (!RecordVisits.WORLD.equals(id) || visits.isRecordWorld(player.getInstance())) return true;
+        if (visits.rememberEntry(player)) return true;
+        send(player, "P_7805");
+        return false;
+    }
+
     private Instance resolveInstance(String stored) {
         String id = worlds.resolve(stored);
         return id == null || !worlds.contains(id) ? null : worlds.instance(id);
@@ -443,7 +444,7 @@ final class DisplayCommands implements AutoCloseable {
             send(player, "world_unavailable");
             return null;
         }
-        return new DisplayLocation(id, player.getPosition());
+        return new DisplayLocation(worlds.paperWorldName(id), player.getPosition());
     }
 
     private String language(CommandSender sender) {

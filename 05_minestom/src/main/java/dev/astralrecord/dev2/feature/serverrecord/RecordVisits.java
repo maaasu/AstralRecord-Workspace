@@ -61,7 +61,7 @@ public final class RecordVisits implements AutoCloseable {
         if (pending.get(player.getUuid()) == player) return true;
         String origin = player.getInstance() == null ? null : worlds.id(player.getInstance());
         if (origin == null || WORLD.equals(origin)) return true;
-        var location = new DisplayLocation(origin, player.getPosition());
+        var location = new DisplayLocation(worlds.paperWorldName(origin), player.getPosition());
         if (location.equals(returns.get(player.getUuid()))) return true;
         var next = new LinkedHashMap<>(returns);
         next.put(player.getUuid(), location);
