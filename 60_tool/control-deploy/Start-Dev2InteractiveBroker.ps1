@@ -40,6 +40,10 @@ function Read-Dev2InteractiveVarInt([IO.Stream]$Stream, [Threading.CancellationT
 
 # 既存配布スクリプトの起動後検査と同じステータスを、IPC受付用の短い期限で検証する。
 function Test-Dev2InteractiveGame([int]$Port = 25574) {
+    # Windows can time out before reporting connection refused on an unused port.
+    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    if (!$listeners.Where({ $_.Port -eq $Port }, 'First').Count) { return $false }
+
     $client = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
     $timeout = [Threading.CancellationTokenSource]::new(750)
     try {
