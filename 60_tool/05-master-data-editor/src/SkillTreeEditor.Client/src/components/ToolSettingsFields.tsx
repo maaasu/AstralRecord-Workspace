@@ -11,6 +11,8 @@ const maintenanceScopes = {
 export type MaintenanceScope = keyof typeof maintenanceScopes
 
 export const defaultToolSettings: { [Id in ToolId]: Extract<ToolSettings, { toolId: Id }> } = {
+  minestom: { toolId: 'minestom', minestomUpdateMode: 'Update' },
+  '02': { toolId: '02' },
   '03': { toolId: '03', serverAlreadyRunning: false, recovery: 'Auto' },
   '01': { toolId: '01', pluginTestMode: 'All', recovery: 'Auto' },
   '09': { toolId: '09', architectMode: 'BuildOnly' },
@@ -75,6 +77,21 @@ export function ToolSettingsFields({ value, onChange, maintenanceScope, onMainte
 }) {
   const distributionId = useId()
   switch (value.toolId) {
+    case 'minestom':
+      return <>
+        <Choice label="実行方法" value={value.minestomUpdateMode}
+          choices={{
+            Update: '通常更新',
+            KeepStopped: '停止状態を維持して配布',
+            BuildOnly: 'ビルド・テストのみ',
+            RecoverOnly: '中断した配布の復旧',
+          }}
+          onChange={minestomUpdateMode => onChange({ ...value, minestomUpdateMode })} />
+        {value.minestomUpdateMode === 'KeepStopped' && <p className="tool-muted">配布前に停止中なら停止を維持し、無人で稼働中なら再起動します。</p>}
+        <p className="tool-muted">{value.minestomUpdateMode === 'BuildOnly' ? 'この PC でビルドとテストを実行します。' : '配布・復旧は DEV-01 で行います。稼働中は Dev2 を起動した Windows セッションを使ってください。'}</p>
+      </>
+    case '02':
+      return <p className="tool-muted">DEV-01 で Dev2 を起動した Windows セッションから実行してください。</p>
     case '03':
       return <>
         <Choice label="Dev の稼働状態" value={value.serverAlreadyRunning ? 'running' : 'stopped'}

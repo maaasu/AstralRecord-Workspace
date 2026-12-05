@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { DockviewApi } from 'dockview-react'
-import { minestomDevLabel, toolIds, toolSpecs } from '../data/desktopTools'
+import { toolIds, toolSpecs } from '../data/desktopTools'
 import type { ToolPage } from '../api/toolJobApi'
 
 export const editorPages = [
@@ -29,11 +29,11 @@ export const editorPageDescriptions: Record<EditorPage, string> = {
   flow: 'ダンジョン・ショップ・アイテムなどの参照を矢印でつなぎ、職業別の進行をフロー図で設計',
   git: 'ファイルの差分確認、コミット、ブランチ履歴の表示',
 }
-export type Page = EditorPage | ToolPage | 'minestom'
+export type Page = EditorPage | ToolPage
 export type DockPanelId = Page | 'navigation' | 'master-folders' | 'master-files' | 'master-validation'
 
 export const isToolPage = (id: DockPanelId): id is ToolPage => id === 'history' || toolIds.some(tool => tool === id)
-export const isPage = (id: DockPanelId): id is Page => id === 'minestom' || editorPages.some(page => page.id === id) || isToolPage(id)
+export const isPage = (id: DockPanelId): id is Page => editorPages.some(page => page.id === id) || isToolPage(id)
 
 export const dockPanels: Record<DockPanelId, string> = {
   navigation: '編集ナビ',
@@ -47,7 +47,8 @@ export const dockPanels: Record<DockPanelId, string> = {
   flow: 'ゲーム進行フロー',
   spawner: 'ワールド配置・編集',
   git: 'Git 管理',
-  minestom: minestomDevLabel,
+  minestom: toolSpecs.minestom.label,
+  '02': toolSpecs['02'].label,
   '03': toolSpecs['03'].label,
   '01': toolSpecs['01'].label,
   '09': toolSpecs['09'].label,

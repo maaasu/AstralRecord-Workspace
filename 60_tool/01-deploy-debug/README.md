@@ -1,6 +1,11 @@
-# Minestom Dev2 の再起動付き更新
+# Minestom Dev2 の配布・復旧
 
-`60_tool\01-deploy-debug.bat` はゲームサーバーの通常の開発更新です。作業ツリーの `05_minestom` をビルド・テストします。配布は DEV-01 で行い、無人の Dev2 を正常停止して `99_Dev` に配置・起動します。停止中の Dev2 も配布後に起動します。`-Offline` でローカルの Maven キャッシュを使い、`-BuildOnly` でビルド検証のみを実行できます。
+`60_tool\01-deploy-debug.bat` はゲームサーバーの通常の開発更新です。作業ツリーの `05_minestom` をビルド・テストします。配布は DEV-01 で行い、無人の Dev2 を正常停止して `99_Dev` に配置・起動します。既定では停止中の Dev2 も配布後に起動します。
+
+- `-KeepStopped` を指定すると、配布前から停止していた Dev2 は停止したままです。稼働中で無人の場合は正常停止・配布・再起動します。
+- `-BuildOnly` はビルド・テストのみを実行します。
+- `-Offline` はローカルの Maven キャッシュを使います。通常配布、`-KeepStopped`、`-BuildOnly` に指定できます。
+- `-RecoverOnly` は中断した配布のファイルと稼働状態を復旧します。
 
 稼働中にメソッド本体だけを差し替えるには [02番](../02-deploy-debug-plugin-only/README.md) を使います。配布対象、失敗時の復旧は[Dev2の配布手順](../19-minestom-dev2-deploy/README.md)に従います。
 

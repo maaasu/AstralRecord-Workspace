@@ -3,9 +3,9 @@ import { editorApi } from './api/editorApi'
 import { isAndroidEditor } from './androidEditor'
 import { AndroidDisplayScale, useAndroidDisplayScale } from './androidDisplayScale'
 import { toolJobApi, type ToolCapabilities } from './api/toolJobApi'
-import { DesktopToolRunHistoryProvider, DesktopToolWorkspace, MinestomDevGuide } from './components/DesktopToolWorkspace'
+import { DesktopToolRunHistoryProvider, DesktopToolWorkspace } from './components/DesktopToolWorkspace'
 import { MasterQuickSearch } from './components/MasterQuickSearch'
-import { toolIds, toolSpecs } from './data/desktopTools'
+import { toolIds, toolNumber, toolSpecs } from './data/desktopTools'
 import { DockCommandMenu } from './docking/DockCommandMenu'
 import { DockIcon } from './docking/DockIcon'
 import { DockWindowButton, DockWorkspace, getDesktopBridge, workspaceLayoutKey, type DesktopBridge } from './docking/DockWorkspace'
@@ -27,7 +27,7 @@ function AppIcon({ path }: { path: string }) {
 }
 
 const filePanelIds = ['master-folders', 'master-files', 'master-validation'] as const
-const toolPanelIds = ['minestom', ...toolIds, 'history'] as const
+const toolPanelIds = [...toolIds, 'history'] as const
 
 function EditorCommandBar({ desktop, workspaceRoot, branch, page, selectPage, onOpenMaster }: {
   desktop?: DesktopBridge
@@ -181,11 +181,8 @@ function WorkspaceViews({ workspaceRoot, desktop }: { workspaceRoot: string; des
         </nav>
         <nav aria-label="ビルド・反映">
           <span className="workspace-nav-label">ビルド・反映</span>
-          <button type="button" className="workspace-nav-item" aria-current={page === 'minestom' ? 'page' : undefined} onClick={() => selectPage('minestom')}>
-            <code>01</code><span>{dockPanels.minestom}</span>
-          </button>
           {toolIds.map(id => <button key={id} type="button" className="workspace-nav-item" aria-current={page === id ? 'page' : undefined} onClick={() => selectPage(id)}>
-            {id !== '01' && <code>{id}</code>}<span>{toolSpecs[id].label}</span>
+            {id !== '01' && <code>{toolNumber(id)}</code>}<span>{toolSpecs[id].label}</span>
           </button>)}
         </nav>
         <button type="button" className="workspace-nav-item workspace-history-link" aria-current={page === 'history' ? 'page' : undefined} onClick={() => selectPage('history')}>
@@ -212,7 +209,6 @@ function WorkspaceViews({ workspaceRoot, desktop }: { workspaceRoot: string; des
         <GitWorkspace active={visible.has('git')} hasUnsavedChanges={dirty} />
       </Suspense>
     </div></DockPanelContent>}
-    {visited.has('minestom') && <DockPanelContent id="minestom"><div className="master-app-content"><MinestomDevGuide /></div></DockPanelContent>}
     <DesktopToolRunHistoryProvider enabled={capabilities?.enabled === true && [...visited].some(isToolPage)} externalRevision={toolHistoryRevision}>
       {[...visited].filter(isToolPage).map(tool => <DockPanelContent key={tool} id={tool}><div className="master-app-content">
         <DesktopToolWorkspace page={tool} visible={visible.has(tool)} capabilities={capabilities} capabilitiesError={capabilitiesError} onRetryCapabilities={retryCapabilities} hasUnsavedSource={masterDirty || treeDirty || designDirty || flowDirty} historyRunId={tool === 'history' ? historyRunId : undefined} onOpenHistory={openToolHistory} />

@@ -1,13 +1,14 @@
 # Minestom Dev2 のビルドと配布
 
-通常の再起動付き更新には [01 番](../01-deploy-debug/README.md) を使います。個別のビルド・配布・復旧は `60_tool\19-minestom-dev2-deploy.bat` で実行します。配布・復旧は DEV-01 で行います。呼び出した作業ツリーの `05_minestom` を Maven の `clean verify` でビルドし、テスト成功件数、Minestom 26.3 の固定ハッシュ、JAR、言語辞書と起動スクリプトを確認します。
+ビルド・配布・復旧は [01 番](../01-deploy-debug/README.md) の `60_tool\01-deploy-debug.bat` で実行します。配布・復旧は DEV-01 で行います。呼び出した作業ツリーの `05_minestom` を Maven の `clean verify` でビルドし、テスト成功件数、Minestom 26.3 の固定ハッシュ、JAR、言語辞書と起動スクリプトを確認します。
 
 | 実行例 | 結果 |
 | --- | --- |
-| `19-minestom-dev2-deploy.bat` | 稼働中の Dev2 が無人なら通常停止し、配布して再起動します。停止中ならファイル更新まで行います。 |
-| `19-minestom-dev2-deploy.bat -BuildOnly -Offline` | ローカルにある依存関係を使ってテスト・ビルドします。成果物は `05_minestom/target/server.jar` です。 |
-| `19-minestom-dev2-deploy.bat -Offline -StartIfStopped` | オフラインでビルド・配布し、事前に停止していた Dev2 も起動します。 |
-| `19-minestom-dev2-deploy.bat -RecoverOnly` | 中断記録がある場合に、配布前のファイルと稼働状態を復旧します。 |
+| `01-deploy-debug.bat` | 稼働中の Dev2 が無人なら通常停止し、配布して再起動します。停止中なら配布後に起動します。 |
+| `01-deploy-debug.bat -KeepStopped` | 配布前から停止していた Dev2 はファイル更新まで行います。稼働中で無人の場合は通常停止・配布・再起動します。 |
+| `01-deploy-debug.bat -BuildOnly -Offline` | ローカルにある依存関係を使ってテスト・ビルドします。成果物は `05_minestom/target/server.jar` です。 |
+| `01-deploy-debug.bat -KeepStopped -Offline` | オフラインでビルド・配布し、配布前から停止していた Dev2 は停止したままにします。 |
+| `01-deploy-debug.bat -RecoverOnly` | 中断記録がある場合に、配布前のファイルと稼働状態を復旧します。 |
 
 配布先は `C:\server\AstralRecord-Dev\99_Dev` 固定です。配布対象は `server.jar`、`Start-Minestom.ps1` と `config/lang` の日本語辞書（`ja.json`、`quest-ja.json`、`inventory-ja.json`、`login-ja.json`、`mail-ja.json`）です。接続先の確認にはローカルの Java Edition ステータス照会を使い、MOTD・プロトコル777・参加人数を確認します。稼働中は起動した Windows セッションから実行してください。配布中に別の起動操作を行わないでください。
 

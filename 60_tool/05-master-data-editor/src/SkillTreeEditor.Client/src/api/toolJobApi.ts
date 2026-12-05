@@ -1,13 +1,16 @@
 import { request } from './editorApi'
 
-export type ToolId = '03' | '01' | '09' | '12' | '16'
+export type ToolId = 'minestom' | '02' | '03' | '01' | '09' | '12' | '16'
 export type ToolJobId = ToolId | 'world-map'
 export type ToolPage = ToolId | 'history'
 export type PluginTestMode = 'All' | 'Selected' | 'Skip'
 export type NetworkTarget = 'All' | 'Lobby' | 'Proxy' | 'Extension'
 export type IncludeMode = 'Include' | 'Skip'
 export type RecoveryMode = 'Auto' | 'Restart' | 'Restore'
+export type MinestomUpdateMode = 'Update' | 'KeepStopped' | 'BuildOnly' | 'RecoverOnly'
 export type ToolSettings =
+  | { toolId: 'minestom'; minestomUpdateMode: MinestomUpdateMode }
+  | { toolId: '02' }
   | { toolId: '03'; serverAlreadyRunning: boolean; recovery: Exclude<RecoveryMode, 'Restore'> }
   | { toolId: '01'; pluginTestMode: PluginTestMode; pluginTests?: string; recovery: Exclude<RecoveryMode, 'Restore'> }
   | { toolId: '09'; architectMode: 'BuildOnly' | 'Deploy' }

@@ -8,7 +8,7 @@
 
 | 入口 | 設定ファイル（`60_tool/`からの相対パス） | 補足 |
 |---|---|---|
-| 01・02・19 | Minestom Dev2 の配布先にある `config/` | 配布先は DEV-01 の `99_Dev` 固定。[Dev2 のビルド・配布](19-minestom-dev2-deploy/README.md) |
+| 01・02 | Minestom Dev2 の配布先にある `config/` | 配布先は DEV-01 の `99_Dev` 固定。[Dev2 のビルド・配布](19-minestom-dev2-deploy/README.md) |
 | `paper-deploy-debug.bat`・03・10 | `01-deploy-debug/deploy-debug.local.json` → `deploy-debug.config.json` | [旧 Paper 更新と共有設定](01-deploy-debug/Paper.md) |
 | 04 | `04-db-rebuild/db-rebuild.local.json` → `db-rebuild.config.json` | BATがsource側の設定を指定する |
 | 09 | `09-astralarchitect-build-deploy/astralarchitect-deploy.local.json` → `astralarchitect-deploy.config.json` | `-PluginsDirectory`が配置先を優先上書き |

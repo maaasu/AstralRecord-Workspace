@@ -39,7 +39,7 @@ Minestom Dev2 は DEV-01 のローカルラッパーで運転します。Control
 
 ## Tool設定
 
-Minestom Dev2 の 01・02・19 は `99_Dev` の配布経路を使います。共有マスターの 03 と旧 Paper 用の `paper-deploy-debug.bat` は `01-deploy-debug/deploy-debug.config.json` を共用します。旧 Paper Dev の Bukkit JAR 配布先は `10_Dev/plugins/data/patchbukkit/patchbukkit-plugins`、プラグイン設定・建築チケットの正本は `10_Dev/plugins/data/patchbukkit/paper-runtime/plugins`。API/Web と Filebase は APP-01 へ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
+Minestom Dev2 の 01・02 は `99_Dev` の配布経路を使います。共有マスターの 03 と旧 Paper 用の `paper-deploy-debug.bat` は `01-deploy-debug/deploy-debug.config.json` を共用します。旧 Paper Dev の Bukkit JAR 配布先は `10_Dev/plugins/data/patchbukkit/patchbukkit-plugins`、プラグイン設定・建築チケットの正本は `10_Dev/plugins/data/patchbukkit/paper-runtime/plugins`。API/Web と Filebase は APP-01 へ配置する。API接続先は配置済みWeb設定の`https://app-01:444`と一致させ、認証キーは新APIの`appsettings.json`から参照する。DBツールも同じ配置先設定を参照し、DB接続文字列をリポジトリへ複製しない。ゲーム/マスタ/履歴/管理DBの既存接続先はAPP-01を参照していることを確認済み。
 
 16/17はGit管理外の`maintenance.local.json` / `player-patch-migration.local.json`を使用する。上表のrootと実際のruntime serverIdを対応させる。配布対象・公開対象は今回の更新範囲から決め、サンプルの小文字`channel1`/`channel2`をそのまま採用しない。ControlのHost/Server/Environment GUIDはWebで発行後に`controlGate`へ設定する。GUID未発行の状態でManaged設定や管理運用markerを作成しない。
 

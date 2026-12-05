@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isRunning, toolJobApi, type MaintenanceDistributionSelection, type ToolCapabilities, type ToolId, type ToolPage, type ToolPlan, type ToolRun, type ToolSettings } from '../api/toolJobApi'
-import { minestomDevLabel, toolIds, toolJobLabel, toolSpecs } from '../data/desktopTools'
+import { toolIds, toolJobLabel, toolNumber, toolSpecs } from '../data/desktopTools'
 import { displayToolDate, RunStatus, ToolPlanDetails, ToolRunDetails, toolError } from './ToolRunDetails'
 import { defaultToolSettings, ToolSettingsFields, type MaintenanceScope } from './ToolSettingsFields'
 import './desktopTools.css'
@@ -47,31 +47,6 @@ const RunHistoryContext = createContext<ReturnType<typeof useRunHistory> | undef
 export function DesktopToolRunHistoryProvider({ enabled, externalRevision, children }: { enabled: boolean; externalRevision?: number; children: ReactNode }) {
   const history = useRunHistory(enabled, true, externalRevision)
   return <RunHistoryContext.Provider value={history}>{children}</RunHistoryContext.Provider>
-}
-
-const minestomDevCommands = [
-  { label: '再起動して更新', command: '.\\60_tool\\01-deploy-debug.bat' },
-  { label: 'ビルド・テストのみ', command: '.\\60_tool\\01-deploy-debug.bat -BuildOnly' },
-  { label: 'メソッド本体のホットスワップ', command: '.\\60_tool\\02-deploy-debug-plugin-only.bat' },
-] as const
-
-export function MinestomDevGuide() {
-  return <main className="tool-workspace">
-    <div className="tool-heading">
-      <div>
-        <h1>{minestomDevLabel}</h1>
-        <p className="tool-muted">選択中のワークスペースのルートで PowerShell を開き、目的のコマンドを実行します。</p>
-      </div>
-    </div>
-    <section className="tool-panel" aria-label="Minestom Dev2 の更新コマンド">
-      <div className="tool-table-wrap"><table className="tool-table">
-        <thead><tr><th scope="col">目的</th><th scope="col">コマンド</th></tr></thead>
-        <tbody>{minestomDevCommands.map(({ label, command }) =>
-          <tr key={command}><th scope="row">{label}</th><td><code>{command}</code></td></tr>)}</tbody>
-      </table></div>
-      <p className="tool-note">配布は DEV-01 で行います。稼働中は Dev2 を起動した Windows セッションを使います。</p>
-    </section>
-  </main>
 }
 
 interface DesktopToolWorkspaceProps {
@@ -137,7 +112,7 @@ export function DesktopToolWorkspace({ page, visible, capabilities, capabilities
           <thead><tr><th scope="col">開始日時</th><th scope="col">処理</th><th scope="col">結果</th><th scope="col">詳細</th></tr></thead>
           <tbody>{runs.map(run => <tr key={run.id}>
             <td><time dateTime={run.startedAtUtc}>{displayToolDate(run.startedAtUtc)}</time></td>
-            <td>{run.toolId !== 'world-map' && `${run.toolId} `}{toolJobLabel(run.toolId)}</td>
+            <td>{run.toolId !== 'world-map' && `${toolNumber(run.toolId)} `}{toolJobLabel(run.toolId)}</td>
             <td><RunStatus status={run.status} /></td>
             <td><button type="button" className="text-button" aria-expanded={selected?.id === run.id}
               onClick={() => selectHistory(current => current === run.id ? '' : run.id)}>{selected?.id === run.id ? '詳細を閉じる' : '詳細を表示'}</button></td>

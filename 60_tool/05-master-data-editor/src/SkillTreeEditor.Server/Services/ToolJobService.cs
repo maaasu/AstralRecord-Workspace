@@ -94,7 +94,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         token.ThrowIfCancellationRequested();
         if (request.RequestId == Guid.Empty || request.Settings is null)
             throw new ToolJobException(400, "実行するツールと設定を指定してください。");
-        if (request.Settings.ToolId is not ("01" or "03" or "12"))
+        if (request.Settings.ToolId is not ("01" or "03" or "12" or "minestom" or "02"))
             throw new ToolJobException(400, "直接実行できるツールを指定してください。Dev の地図更新、AstralArchitect、メンテナンス配布は実行計画の確認が必要です。");
 
         var options = Normalize(request.Settings);
@@ -257,7 +257,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
     internal static ToolJobPlanRequest Normalize(ToolJobPlanRequest request)
     {
-        if (request.ToolId is not ("01" or "03" or "09" or "12" or "16" or WorldMapToolId))
+        if (request.ToolId is not ("01" or "03" or "09" or "12" or "16" or "minestom" or "02" or WorldMapToolId))
             throw new ToolJobException(400, "対応する運用ツールを選択してください。");
         var selection = request.DistributionSelection;
         var digest = request.DistributionConfigurationDigest;
@@ -267,7 +267,8 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.ToolId != "03" && request.ServerAlreadyRunning
             || request.ToolId != "01" && (request.PluginTestMode is not null || request.PluginTests is not null)
             || request.ToolId != "09" && request.ArchitectMode is not null
-            || request.ToolId is ("09" or "12" or WorldMapToolId) && request.Recovery is not null
+            || request.ToolId is ("09" or "12" or "minestom" or "02" or WorldMapToolId) && request.Recovery is not null
+            || request.ToolId != "minestom" && request.MinestomUpdateMode is not null
             || request.ToolId != WorldMapToolId && request.WorldId is not null)
             throw new ToolJobException(400, "選択したツールで使用できる項目を指定してください。");
 
@@ -275,6 +276,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             || request.WorldCopy is not (null or "Include" or "Skip")
             || request.NetworkPlugins is not (null or "Include" or "Skip")
             || request.ArchitectMode is not (null or "BuildOnly" or "Deploy")
+            || request.MinestomUpdateMode is not (null or "Update" or "KeepStopped" or "BuildOnly" or "RecoverOnly")
             || request.PluginTestMode is not (null or "All" or "Selected" or "Skip")
             || request.Recovery is not (null or "Auto" or "Restart" or "Restore")
             || request.Recovery == "Restore" && request.ToolId != "16"
@@ -304,7 +306,8 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             NetworkPlugins = request.ToolId == "16" && selection is null ? request.NetworkPlugins ?? "Skip" : null,
             DistributionSelection = selection?.Order(StringComparer.Ordinal).ToArray(),
             DistributionConfigurationDigest = digest?.ToUpperInvariant(),
-            Recovery = request.ToolId is ("09" or "12" or WorldMapToolId) ? null : request.Recovery ?? "Auto",
+            MinestomUpdateMode = request.ToolId == "minestom" ? request.MinestomUpdateMode ?? "Update" : null,
+            Recovery = request.ToolId is ("09" or "12" or "minestom" or "02" or WorldMapToolId) ? null : request.Recovery ?? "Auto",
             ArchitectMode = request.ToolId == "09" ? request.ArchitectMode ?? "BuildOnly" : null
         };
     }
