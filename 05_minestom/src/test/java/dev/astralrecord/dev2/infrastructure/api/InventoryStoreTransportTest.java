@@ -3,10 +3,10 @@ package dev.astralrecord.dev2.infrastructure.api;
 import static org.junit.Assert.*;
 
 import com.google.gson.*;
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStoreFixtures;
-import dev.astralrecord.dev2.feature.orb.OrbPayments;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.nio.file.*;
@@ -211,17 +211,20 @@ public final class InventoryStoreTransportTest {
         var view = InventoryStoreFixtures.movement(owner, account).withContainers(Map.of("CURRENCY", currency));
         memory.initialize(view, false);
         assertTrue(memory.reserveWaystoneUnlock());
-        var paid = OrbPayments.spendGold(view, 5);
+        var paid = GoldCurrency.change(view, -5, operation);
         var store = new InventoryStore(api);
 
         assertThrows(IOException.class, () -> memory.saveWaystoneUnlock(store, lease, null, view, paid, "ws-existing"));
         memory.releaseWaystoneUnlock();
         assertTrue(memory.blocked());
-        assertEquals(20, OrbPayments.gold(memory.view()));
+        assertTrue(memory.waystoneUnlockPending());
+        assertEquals(20, GoldCurrency.balance(memory.view()));
         assertEquals(1, writes.size());
         memory.saveOne(store, lease, null);
         assertFalse(memory.blocked());
-        assertEquals(15, OrbPayments.gold(memory.view()));
+        assertFalse(memory.waystoneUnlockPending());
+        assertEquals(15, GoldCurrency.balance(memory.view()));
+        assertEquals(1, memory.recoveryRevision());
         assertEquals(1, writes.size());
         assertEquals(2, checks);
     }
