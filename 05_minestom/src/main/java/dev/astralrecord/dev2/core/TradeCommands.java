@@ -242,7 +242,10 @@ final class TradeCommands {
                     // 開始後は通信途中での離脱でも、同じ要求の確定結果を回復する。
                     if (!started.get() && !current(draft)) throw new TradeService.Refused("P_6203");
                     started.set(true);
-                    return trade.send(source, target, operation, offer, definitions);
+                    var confirmed = trade.send(source, target, operation, offer, definitions);
+                    sessions.activity.traded(operation, draft.sender.player(), draft.sender.account(), draft.sender.name(),
+                            draft.target.player(), draft.target.account(), draft.target.name(), confirmed, definitions);
+                    return confirmed;
                 },
                 result -> {
                     close(draft);

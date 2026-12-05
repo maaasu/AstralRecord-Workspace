@@ -467,8 +467,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             UUID selected = account(member);
             if (selected != null) enrolledAccounts.put(member, selected);
         });
+        sessions.activity.admitted(id, definition.type(), players);
         runs.start(definition, id, players, initiator).whenComplete((run, failure) -> {
             if (failure == null) return;
+            sessions.activity.closed(id);
             runMasters.remove(id);
             runParties.remove(id);
             players.forEach(member -> {
@@ -497,6 +499,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void started(Run run) {
+        sessions.activity.started(run);
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.started(run));
     }
@@ -505,6 +508,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (run.definition().type() == ChallengeType.DEFENSE)
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.resolved(run, outcome));
         else if (outcome == Outcome.VICTORY) {
+            sessions.activity.cleared(run);
             rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
             if (run.definition().type() == ChallengeType.DUNGEON)
                 eligible.forEach(player -> {
@@ -524,6 +528,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void closed(Run run) {
+        sessions.activity.closed(run.id());
         rewards.close(run);
         cartograph.closed(run);
         runMasters.remove(run.id());

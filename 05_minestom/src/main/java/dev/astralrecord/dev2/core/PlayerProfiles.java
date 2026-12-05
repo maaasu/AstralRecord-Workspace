@@ -323,6 +323,7 @@ final class PlayerProfiles {
     private void releaseAccountLease(Session session) throws ChangeReloadFailed {
         if (session.leaseId == null) return;
         try {
+            session.finishPlayTime();
             api.closeCharacterRuntime(session.leaseAccount, session.leaseId);
         } catch (IOException | RuntimeException unconfirmed) {
             // ローカルのリースは終了済みでも、API側の終了が確認できるまで古いセッションを再利用しない。
@@ -416,6 +417,7 @@ final class PlayerProfiles {
         }
         CharacterState previous = session.character;
         if (loaded.character().status() != CharacterLoad.Status.READY) {
+            session.pausePlayTime();
             session.character = null;
             session.inventory.initialize(null);
             session.inventoryDefinitions = null;
@@ -447,6 +449,7 @@ final class PlayerProfiles {
                                 view, loaded.masters(), session, character));
             else inventory.menus.invalidate(player);
         } catch (IOException | RuntimeException badItem) {
+            session.pausePlayTime();
             inventory.menus.invalidate(player);
             session.inventory.initialize(null);
             session.inventoryDefinitions = null;
@@ -459,6 +462,7 @@ final class PlayerProfiles {
             return false;
         }
         session.character = character;
+        session.resumePlayTime(character);
         PlayerSettingMenu.refresh(player);
         if (previous == null || !previous.name().equals(character.name())) {
             player.setDisplayName(Component.text(character.name()));
@@ -477,6 +481,7 @@ final class PlayerProfiles {
                             MinecraftServer.getConnectionManager()
                                     .getOnlinePlayers()
                                     .forEach(viewer -> viewer.sendMessage(line)));
+            sessions.activity.loggedIn(player, character);
             login.unread(player, session.language, loaded.unread());
         } else if (loaded.profile() != null) message(player, session, "character_ready");
         if (character.gameplay() && !loaded.writable()) message(player, session, "quest_read_only");

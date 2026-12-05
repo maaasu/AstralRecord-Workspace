@@ -1233,6 +1233,29 @@ public final class AstralApi {
         return submitSnapshot(player, account, lease, operation, sections, autoRetry);
     }
 
+    public JsonObject savePlayTime(UUID player, UUID account, UUID lease, UUID snapshotId, long deltaSeconds)
+            throws IOException {
+        var playTime = new JsonObject();
+        playTime.addProperty("accountId", account.toString());
+        playTime.addProperty("deltaSeconds", deltaSeconds);
+        var sections = new JsonObject();
+        sections.add("playTime", playTime);
+        return submitSnapshot(player, account, lease, snapshotId, sections, false);
+    }
+
+    public int sendActivityBatch(JsonObject batch) throws IOException {
+        var request = HttpRequest.newBuilder(api.resolve("history/activity/batch"))
+                .header("X-Api-Key", apiKey).header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(8))
+                .POST(HttpRequest.BodyPublishers.ofString(batch.toString())).build();
+        try {
+            return transport.send(request).status();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("活動履歴の送信が中断されました", interrupted);
+        }
+    }
+
     public JsonObject findInventorySnapshot(UUID account, UUID operation) throws IOException {
         var saved = get(api, "player-state/snapshots/" + operation + "?accountId=" + account, true);
         if (saved == null) return null;

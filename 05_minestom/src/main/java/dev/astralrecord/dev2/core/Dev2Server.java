@@ -23,6 +23,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import dev.astralrecord.dev2.feature.player.PlayerPlayTimeService;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -88,6 +89,7 @@ public final class Dev2Server {
         MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
+        sessions.playTime = new PlayerPlayTimeService(api);
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
@@ -321,6 +323,7 @@ public final class Dev2Server {
     public void run(MinecraftServer server, String address, int port, long startupStartedAt) throws IOException {
         long listenerStartedAt = System.nanoTime();
         TickMetricsPublisher.register();
+        sessions.activity.start(api);
         server.start(address, port);
         logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + port, listenerStartedAt);
 
@@ -329,6 +332,8 @@ public final class Dev2Server {
         spawnerDisplays.start();
         channel.boosts.start();
         var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildShutdownTask(sessions.activity::stop);
+        scheduler.buildShutdownTask(sessions::stopPlayTime);
         scheduler.buildShutdownTask(mobs::close);
         scheduler.buildShutdownTask(channel.boosts::close);
         var follow = scheduler.buildTask(pets.feature::tick)
@@ -342,6 +347,7 @@ public final class Dev2Server {
         } catch (Exception unavailable) {
             System.err.println("共有APIでDev2の保存セッションを開始できませんでした。キャラクター情報は閲覧できます。");
         }
+        sessions.startPlayTime();
         market.startWebPurchasePolling();
         challenges.start();
         masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);
