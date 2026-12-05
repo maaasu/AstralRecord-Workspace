@@ -6,7 +6,7 @@
 
 - 利用手順、チケット契約、状態遷移は [AstralArchitect README](../../../10_plugin/AstralArchitect/README.md) で確認する。
 - 候補の編集には [`$astralarchitect-builder`](../../../.codex/skills/astralarchitect-builder/SKILL.md) を使う。
-- 共通 Java 実装規約は [Pluginガイド](../../../PLUGIN_GUIDE.md) と [`$astralrecord-code`](../../../.codex/skills/astralrecord-code/SKILL.md) を参照する。
+- Java 実装にはこの資料の固定方針と共通スキルを適用する。[`$astralrecord-code`](../../../.codex/skills/astralrecord-code/SKILL.md)
 
 ## 固定方針
 

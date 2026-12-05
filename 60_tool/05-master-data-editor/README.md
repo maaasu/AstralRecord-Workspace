@@ -1,6 +1,6 @@
 # AstralRecord Master Data Editor
 
-Filebase の YAML / JSON マスターと、スキルツリーのノード・配置・接続構造、Plugin の表示設定を編集する開発者専用ローカルアプリです。Windows デスクトップ版は ZIP を展開して `AstralRecordMasterEditor.exe` から起動し、03・01・09・12・16 の計画確認・実行・結果確認も同じ画面で扱います。[デスクトップ版の操作・実行条件](DESKTOP.md) を参照してください。日本語フォーム、原稿編集、装備比較、クラス成長グラフも引き継ぎます。`30_web` には依存せず、ASP.NET Core がワークスペース内のファイルを直接扱います。ブラウザ版の起動入口は従来の `05-master-data-editor.bat`、フロントエンドのビルド入口は `06-master-data-editor-build.bat` です。実装と配布物は `60_tool/05-master-data-editor/` にまとめています。
+Filebase の YAML / JSON マスターと、スキルツリーのノード・配置・接続構造、旧 Paper 版のスキルツリー表示設定を編集する開発者専用ローカルアプリです。Windows デスクトップ版は ZIP を展開して `AstralRecordMasterEditor.exe` から起動します。「ビルド・反映」に Minestom Dev2 の通常更新コマンドがあり、共有マスターの反映、周辺ツール、旧 Paper Dev 更新の計画・実行・結果も同じ画面で扱います。[デスクトップ版の操作・実行条件](DESKTOP.md) を参照してください。日本語フォーム、原稿編集、装備比較、クラス成長グラフも引き継ぎます。`30_web` には依存せず、ASP.NET Core がワークスペース内のファイルを直接扱います。ブラウザ版の起動入口は従来の `05-master-data-editor.bat`、フロントエンドのビルド入口は `06-master-data-editor-build.bat` です。実装と配布物は `60_tool/05-master-data-editor/` にまとめています。
 
 ## デスクトップ版の配布ビルド
 
@@ -93,7 +93,7 @@ AI配置案の一覧は40件単位でページを切り替えます。「選択�
 | ステータス表示情報・候補（生成元） | `40_filebase/75.shared.status/v1.status_types.yml` |
 | タグ表示情報・候補・保存時検証（生成元） | `40_filebase/76.shared.tag/v1.tags.yml` |
 | nodeId採番high-water | `40_filebase/35.features.skilltree/node-id-sequence.json` |
-| Plugin 表示設定 | `10_plugin/AstralRecord/src/main/resources/config.yml` の `skilltree.worldName` / `structureId` / `center` |
+| 旧 Paper 版のスキルツリー表示設定 | `10_plugin/AstralRecord/src/main/resources/config.yml` の `skilltree.worldName` / `structureId` / `center` |
 | 保存前バックアップ | `60_tool/05-master-data-editor/.backups/` |
 | Minecraftアイコンキャッシュ | `60_tool/05-master-data-editor/.cache/minecraft-icons/` |
 
@@ -123,7 +123,7 @@ AI配置案の一覧は40件単位でページを切り替えます。「選択�
 
 「装備・入手経路」では、職業・ビルド・適用開始レベルを選び、通常装備6枠、スキルブック1枠、種類別アクセサリ9枠を設定できます。アクセサリはアミュレット1、タリスマン2、チャーム3、コア1、レリック2枠です。装備カードの選択で入手経路を表示し、「装備を変更」からアイコン・名前・必要レベル付きの一覧を開きます。名前とIDの複数語検索、カテゴリ、ページ切替、キーボード操作に対応します。部位・種類タグ・必要プレイヤーレベル・現在の職業と職業レベルを検査し、条件に合わない候補は理由付きで確認できます。保存時も同じ装備条件を検証します。選択したスキルブックの使用可能スキルは、その段階のアクティブ・パッシブ候補へ反映されます。
 
-装備カードの「強化・付与」から強化値（＋値）と付与エンチャントを編集します。「＋ エンチャントを選択」では対応するオーブのアイコンと効果名を表示し、装備区分・付与枠数・重複効果・付与値の範囲を検証します。「下書きに反映」したあと、画面上部の「変更を確認して保存」でまとめて保存します。エンチャント付きプリセットを実ゲームで適用する前に、対応するPluginへ更新してください。Devは「01 Dev更新」で更新できます。
+装備カードの「強化・付与」から強化値（＋値）と付与エンチャントを編集します。「＋ エンチャントを選択」では対応するオーブのアイコンと効果名を表示し、装備区分・付与枠数・重複効果・付与値の範囲を検証します。「下書きに反映」したあと、画面上部の「変更を確認して保存」でまとめて保存します。エンチャント付きプリセットは、適用先で対応している版を使います。ゲームサーバーの通常の開発更新は「Minestom Dev2 更新」で案内する [01 番](../01-deploy-debug/README.md) を使います。
 
 上部は「ビルドの装備」「アイテムから探す」「アカウント進行」を切り替えます。設定と入手経路の間の境界線で上下の高さを調整でき、「上部を折りたたむ」で図を広く使えます。設定が多い場合は上部だけをスクロールし、下部の図の高さを確保します。図と右側の詳細の幅も境界線で調整できます。
 
@@ -210,7 +210,7 @@ AI配置案の一覧は40件単位でページを切り替えます。「選択�
 
 ## 装備比較とクラス成長グラフ
 
-同じ分析画面の「統合バランスラボ」で、職業・装備・スキル・敵を選び、seed付き戦闘試行、リソース推移、収集・強化・育成・Goldの試算、複数ビルドと隔離した調整案の比較を行えます。条件保存・再実行・JSON/CSV出力にも対応します。計算の対応範囲、未対応効果の停止、Plugin実処理との照合、負荷上限は [統合バランスラボ](docs/BALANCE_LAB.md) を参照してください。
+同じ分析画面の「統合バランスラボ」で、職業・装備・スキル・敵を選び、seed付き戦闘試行、リソース推移、収集・強化・育成・Goldの試算、複数ビルドと隔離した調整案の比較を行えます。条件保存・再実行・JSON/CSV出力にも対応します。戦闘・スキルの計算は旧 Paper 版の実装に基づきます。対応範囲、旧版の実処理との照合、負荷上限は [統合バランスラボ](docs/BALANCE_LAB.md) を参照してください。
 
 「比較・成長グラフ」は保存済みマスターを使います。マスター変更後は「マスター再読込」で反映します。
 
@@ -407,7 +407,7 @@ dotnet run --project .\src\SkillTreeEditor.Server -- --SkillTreeEditor:Workspace
 - `.backups/` はGit管理対象外です。不要になったバックアップは手動で削除してください。
 - ワークスペース配下のシンボリックリンク・junctionを通じた読取・保存・削除・バックアップ・ロック・アイコンキャッシュ操作を拒否します。通常のGit worktreeは使用できます。
 - `config.yml` は管理対象キーが欠けていても不足キーだけを追加し、既存の改行コード、コメント、未知のskilltree設定、他のトップレベル設定を維持し、`skilltree:` 内の管理対象値だけを更新します。`worldName` にYAMLで使用できない制御文字は保存できません。
-- 設定画面が更新するのはリポジトリ上の `10_plugin/AstralRecord/src/main/resources/config.yml` です。稼働環境の `plugins/AstralRecord/config.yml` と filebase へデプロイまたは同期した後、サーバーで `/masterdata reload` を実行してください。このツールは稼働サーバーへ直接書き込みません。
+- 「旧 Paper 表示設定」の保存先はリポジトリ上の `10_plugin/AstralRecord/src/main/resources/config.yml` です。稼働中の旧環境へ反映する場合は [デプロイとリロード](#デプロイとリロード) の手順を使います。
 
 ## 操作メモ
 
@@ -465,11 +465,11 @@ dotnet run --project .\src\SkillTreeEditor.Server -- --SkillTreeEditor:Workspace
 
 ## デプロイとリロード
 
-このエディタが変更するのはリポジトリ内のfilebaseと `10_plugin/AstralRecord/src/main/resources/config.yml` です。稼働サーバーへは通常のデプロイ手順でfilebaseを反映し、その後Pluginで `/masterdata reload` を実行してください。Skill Treeもこの一括リロードに含まれます。
+Minestom Dev2 の通常更新は [01 番](../01-deploy-debug/README.md) です。共有 Filebase マスターは [03 番](../03-master-data-reload/README.md) で反映します。Minestom 側の読込・ゲーム内適用は [Minestom の実装と開発環境](../../05_minestom/README.md) で確認します。
 
-ソース側 `config.yml` の変更は既存のPlugin data folderへ自動コピーされません。表示ワールド・構造・中心座標を変えた場合は、稼働環境の `plugins/AstralRecord/config.yml` もデプロイまたは同期してからリロードしてください。エディタが稼働サーバーの設定へ直接書き込むことはありません。
+旧 Paper 環境で表示ワールド・構造・中心座標を変更する場合は、ソース側の `config.yml` を編集した後、稼働環境の `plugins/AstralRecord/config.yml` をデプロイまたは同期します。旧環境の `/masterdata reload` でスキルツリーも再読込します。
 
-JSON Schemaで表現できないBukkit MaterialやスキルIDとの実在照合はPluginロード時にも行われます。ステータス候補は共有ステータスカタログと`.\60_tool\07-generate-status-types.bat`、タグ候補は共有タグカタログと`.\60_tool\08-generate-tag-types.bat`で更新してください。タグ生成では全filebaseの未定義タグと用途不一致も検査します。`/masterdata reload` が返すエラーを修正してから運用へ反映してください。
+旧 Paper のロード時には、JSON Schema で表現できない Bukkit Material やスキル ID も照合します。ステータス候補は共有ステータスカタログと`.\60_tool\07-generate-status-types.bat`、タグ候補は共有タグカタログと`.\60_tool\08-generate-tag-types.bat`で更新してください。タグ生成では全filebaseの未定義タグと用途不一致も検査します。旧環境では `/masterdata reload` が返すエラーを修正してから運用へ反映してください。
 
 ## 定義変更時の保守
 

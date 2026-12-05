@@ -2,7 +2,9 @@
 
 更新版CLIは、管理PCのWindowsユーザーごとに一度`login`すると、明示的なlogout・全セッション失効・ownerパスワード変更までログインを保持します。認証情報はCLIが管理し、運用者がトークンをコピーする必要はありません。各gate呼出は`--expected-server-url`で設定先originを確認します。旧CLIの15分資格情報が残っている場合は、更新後に一度ログインし直してください。同じrunの予約やworkflowIdは維持します。
 
-01/02/03/16/17のBATと対応するPowerShell入口は、同じ`Control.Gate.psm1`を使用します。既存設定に`controlGate`がなければ、Control管理を有効化する前のLegacy動作です。`%ProgramData%\AstralRecordControl\managed-operations.enabled`があるPCではLegacy入口を拒否します。このmarkerはP1のRunner導入時に`-EnableManagedOperations`で一度作成し、Tool rootを記録します。通常のスクリプト更新ごとに管理者の再承認やmarkerの再発行は不要です。既存schema 1のhashesは互換性のため保持しますが、ログインや更新後の実行条件には使いません。
+この資料の 01 と 02 は旧 Paper の `paper-deploy-debug.bat` と、その `-PluginOnly` モードを指します。旧 01・02 と共有運用の 03・16・17 は `Control.Gate.psm1` を使います。現行の Minestom Dev2 の配布・ホットスワップは専用手順を参照します。[旧 Paper の手順](../01-deploy-debug/Paper.md) · [Minestom Dev2 の開発ツール](../README.md#minestom-の開発)
+
+既存設定に`controlGate`がなければ、Control管理を有効化する前のLegacy動作です。`%ProgramData%\AstralRecordControl\managed-operations.enabled`があるPCではLegacy入口を拒否します。このmarkerはP1のRunner導入時に`-EnableManagedOperations`で一度作成し、Tool rootを記録します。通常のスクリプト更新ごとに管理者の再承認やmarkerの再発行は不要です。既存schema 1のhashesは互換性のため保持しますが、ログインや更新後の実行条件には使いません。
 
 Managedでは設定の`controlGate`に`mode`、Control CLIの絶対パス、固定HTTPS origin、Environment GUID、登録済みServerと管理rootの対応を指定します。例:
 

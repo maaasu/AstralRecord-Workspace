@@ -9,7 +9,9 @@
 | 回答、説明、診断、読み取り専用レビューで差分なし | 統合スキルを起動しない。作業ツリー/ビルド/コミット不要 |
 | 誤字、コメント、表示文言、非動作メタデータの一ファイル | 軽量品質ゲート。対象資料と担当、独立レビュー担当だけ |
 | 機能、挙動、実行可能なスクリプト、スキーマ/データ契約、ワークスペーススキルの処理、複数ファイル | 標準品質ゲート |
-| Filebase の定義契約、Plugin / API のマスター読込・変換、装備比較・成長式 | `40_filebase` / 実装に加え `60_tool/05-master-data-editor` への影響を確認する。`../../_shared/filebase-editor-sync.md` を読み、同時に同期・検証する。定義資料だけの修正でも契約が変わる場合は設計書のみ / Filebase の直接作成として省略しない |
+| ゲームサーバーの新機能・修正・テスト | `05_minestom` と [Minestom のコード規約](../../astralrecord-code/references/minestom-code.md) を使う。未移植の機能は移行表の先行項目を確認する |
+| 旧 Paper 版の移行互換性・挙動の照合 | `10_plugin/AstralRecord` を移行元として確認する。作業範囲が旧版の調査・移行対応として明示された場合は [旧 Paper 版の規約](../../astralrecord-code/references/plugin-code.md) を使う |
+| Filebase の定義契約、Minestom / API のマスター読込・変換、装備比較・成長式 | `40_filebase` / 実装に加え `60_tool/05-master-data-editor` への影響を確認する。`../../_shared/filebase-editor-sync.md` を読み、同時に同期・検証する。定義資料だけの修正でも契約が変わる場合は設計書のみ / Filebase の直接作成として省略しない |
 | `40_filebase` の並列作成 | パッケージ単位の作業ツリー。`parallel-filebase.md`も読む |
 | レビュー指摘の修正 | 修正スキルを使い、対象差分がある専用作業ツリーを再利用する |
 
@@ -17,19 +19,18 @@
 
 - 分類後に読む: 担当スキルの `SKILL.md`。ルート `AGENTS.md` は既読なら読み直さない。
 - Git操作時だけ読む: 作業ツリー管理参照。準備/完了処理を担当するGit スキルの案内に従う。
-- 対象だけ読む: プラグイン/API/Web/Architect/Filebase/Toolsの `Read Next`。複数対象でない限り他プロジェクトのガイドは読まない。
+- 対象だけ読む: Minestom/API/Web/Architect/Filebase/Toolsの `Read Next`。複数対象でない限り他プロジェクトのガイドは読まない。
 - 標準品質ゲートだけ読む: `quality-gate.md`、対象プロジェクトのビルド/テスト方針、レビュー固有参照。
 - ファイルベース並列だけ読む: `parallel-filebase.md`、該当カテゴリのスキーマ/チェックリスト。
-- [プラグインテストの構成検証](../../astralrecord-code/references/plugin-code.md#プラグインテストの構成検証) は対象パスに差分があるときだけ読む・実行する。
-- プラグイン版番号は、リベース後にプラグインソース/リソース/ビルドファイルが残るときだけ読む・実行する。
+- 旧 Paper 版の専用検査は、対象パスに差分がある旧版の移行対応に適用する。版番号更新は依頼に含まれる場合に限り Git スキルの完了処理で扱う。
 
 ## 対象別の省略
 
 | 対象 | 読まないもの |
 |:--|:--|
-| API / Web | Minecraft プラグインガイド、プラグイン版番号、プラグインテストの構成検証 |
-| 設計書のみ | 実装担当、Java/C# ビルド、プラグイン版番号 |
-| ファイルベースのみ | Java/API/Web ビルド、プラグイン版番号。ただしスキーマ・ID・変更参照は維持 |
-| `.codex/skills`のみ | プラグインガイド、プラグイン版番号、Minecraft テスト。`$skill-creator`とスキルレビューは維持 |
-| Architect候補編集 | AstralRecord プラグイン/API ガイド。`$astralarchitect-builder`とArchitect規則だけ |
+| API / Web | 対象外のゲームサーバービルド、旧 Paper 版の専用検査・版番号 |
+| 設計書のみ | 実装担当、Java/C# ビルド |
+| ファイルベースのみ | Java/API/Web ビルド。ただしスキーマ・ID・変更参照は維持 |
+| `.codex/skills`のみ | ゲームサーバーのビルド。`$skill-creator` とスキルレビューは維持 |
+| Architect候補編集 | ゲームサーバー/API ガイド。`$astralarchitect-builder`とArchitect規則だけ |
 | 誤字/コメント/メタデータ | 全体ビルド、第2回レビュー、専門担当。対象プロジェクトの既存必須確認は除外しない |

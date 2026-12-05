@@ -41,9 +41,9 @@ export function SettingsDialog({ settings, structures, saving, errorMessage, onD
     <Modal ariaLabel="プラグイン設定" className="settings-dialog" onClose={requestClose} closeDisabled={saving}>
         <header className="modal-header">
           <div>
-            <span className="eyebrow">プラグイン設定</span>
+            <span className="eyebrow">旧 Paper 版</span>
             <h2>スキルツリー表示設定</h2>
-            <p className="muted">config.yml の skilltree ブロックだけを更新します。</p>
+            <p className="muted">旧 Paper 版の config.yml にある skilltree ブロックを更新します。</p>
           </div>
           <button className="icon-button" onClick={requestClose} disabled={saving} aria-label="閉じる">×</button>
         </header>

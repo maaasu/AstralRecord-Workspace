@@ -18,7 +18,7 @@ import zlib
 
 WORKSPACE = Path(__file__).resolve().parents[2]
 PACK = WORKSPACE / "50_resourcepack"
-CATALOG = WORKSPACE / "10_plugin/AstralRecord/src/main/resources/action-ring-icons.json"
+CATALOG = PACK / "hud-metadata/action-ring-icons.json"
 ATLAS = PACK / "assets/astralrecord/textures/item/action_ring_icons.png"
 BEDROCK_TILES = PACK / "bedrock/action-ring-icon-tiles.json"
 TOOLTIP_FONT = PACK / "assets/astralrecord/font/skill_tooltip.json"

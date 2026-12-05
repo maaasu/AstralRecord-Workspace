@@ -6,7 +6,8 @@
 
 | 用途 | ディレクトリ | スキーマ |
 |:--|:--|:--|
-| 共通状態名 | プラグインソース | `10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/status/model/StatusType.kt` |
+| 共通状態名 | `40_filebase/75.shared.status` | `40_filebase/75.shared.status/docs.status_types.YAMLスキーマ定義.md` と `v1.status_types.yml` |
+| 共通タグ | `40_filebase/76.shared.tag` | `40_filebase/76.shared.tag/docs.tags.YAMLスキーマ定義.md` と `v1.tags.yml` |
 | アイテム 共通のフィールド | `40_filebase/10.features.item` | `40_filebase/10.features.item/docs.item.YAMLスキーマ定義.md` |
 | 装備 | `40_filebase/10.features.item/20.equipment` | `40_filebase/10.features.item/20.equipment/docs.equipment.YAMLスキーマ定義.md` |
 | 素材 | `40_filebase/10.features.item/10.material` | `40_filebase/10.features.item/10.material/docs.material.YAMLスキーマ定義.md` |

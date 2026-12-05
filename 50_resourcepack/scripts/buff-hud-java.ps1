@@ -1,13 +1,7 @@
 function Add-BuffHudJavaEntries {
     param($Entries)
 
-    $config = Get-PackJson (Join-Path $root 'resourcepack.config.json')
-    $resources = if ($config.absolutePathOverrides.astralRecordPluginResources) {
-        $config.absolutePathOverrides.astralRecordPluginResources
-    } else {
-        Join-Path $root $config.references.astralRecordPluginResources
-    }
-    $icons = Get-PackJson (Join-Path $resources 'buff-hud-icons.json')
+    $icons = Get-PackJson (Join-Path $root 'hud-metadata/buff-hud-icons.json')
     if ($icons -isnot [array] -or $icons.Count -lt 2 -or $icons.Count -gt 256 -or
         $icons[0] -cne 'astralrecord:buff_hud/general_buff.png' -or
         $icons[1] -cne 'astralrecord:buff_hud/general_debuff.png') {

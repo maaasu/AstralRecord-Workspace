@@ -2,7 +2,7 @@
 
 ## 役割
 
-Statusは、Plugin・API・開発者用Webツールが共通利用するステータスID、日本語表示名、カテゴリ、表示書式を定義します。
+Status はゲームサーバー、API、マスタデータエディタが共用するステータス ID、日本語表示名、カテゴリ、表示書式を定義します。
 
 ## 正本
 
@@ -17,11 +17,10 @@ Statusは、Plugin・API・開発者用Webツールが共通利用するステ�
 
 共有カタログから次を生成し、生成物もGit管理します。
 
-- Plugin向けKotlin `StatusType`
 - API向けC# `StatusType`と表示メタデータ
 - Skill Tree Editor向けTypeScript `StatusTypeId`と表示カタログ
 
-カタログ変更後は`.\60_tool\07-generate-status-types.bat`を実行します。`.\60_tool\07-generate-status-types.bat -Check`は生成漏れがある場合に失敗します。
+カタログ変更後は `.\60_tool\07-generate-status-types.bat` を実行します。生成物の確認には `-Check` を使います。移行対応で Paper 版の Kotlin `StatusType` も出力するときは `-IncludeLegacyPaper` を指定します。
 
 ダメージ計算、カテゴリ色、Minecraft表示などプラットフォーム固有の挙動は、生成対象ごとのコードまたは利用側ロジックで扱います。新しいステータスをゲーム計算へ反映する処理は自動生成の対象外です。
 

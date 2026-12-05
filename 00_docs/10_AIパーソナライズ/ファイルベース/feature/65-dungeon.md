@@ -2,7 +2,7 @@
 
 ## 役割
 
-Dungeon は、入場条件、道中、節目、boss、報酬、退出条件を一連の攻略単位として束ねます。
+Dungeon は、入場条件、道中、節目、boss、報酬、退出条件を一連の攻略単位として束ねます。生成・入場・報酬・退出は、Paper の動作を照合しながら Minestom のインスタンスへ移植します。[ダンジョンの移行項目 W4](../../../../05_minestom/PAPER_MIGRATION.md#ワールドインスタンス)
 
 ## 設計方針
 
@@ -61,5 +61,5 @@ Dungeon は、入場条件、道中、節目、boss、報酬、退出条件を�
 
 - database 登録先は [`40_filebase/config.yml`](../../../../40_filebase/config.yml) の `dungeon`
 - [YAML スキーマ定義](../../../../40_filebase/65.features.dungeon/docs.dungeon.YAMLスキーマ定義.md)
-- [Pluginのダンジョン生成・進行](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/dungeon/service/DungeonService.java)
+- 生成・進行の細部は移植時に旧実装を照合します。[旧 Paper のダンジョン生成・進行](../../../../10_plugin/AstralRecord/src/main/java/io/github/maaasu/astralRecord/feature/dungeon/service/DungeonService.java)
 - 個別 dungeon YAML はモチーフ、攻略段階、参照 World/Mob が決まってから作成します。スキーマ例は本番データとして読み込みません。
