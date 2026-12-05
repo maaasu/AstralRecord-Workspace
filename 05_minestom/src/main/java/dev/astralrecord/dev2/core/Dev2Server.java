@@ -146,6 +146,7 @@ public final class Dev2Server {
                     return new PartyFeature.MemberDetails(className, character.classLevel(), character.level());
                 });
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
+        mail.guideSignals(guide::record);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));

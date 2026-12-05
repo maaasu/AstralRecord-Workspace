@@ -18,6 +18,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -36,6 +37,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 public class MailClaimSnapshotTest {
+    private record GuideSignal(Player player, String type, String id) {}
+
     private static final String MAIL = "mail-reward";
     private static final ClaimReward ITEM_REWARD = new ClaimReward(ORE, "consumable", 2, null);
     private static final ClaimReward CURRENCY_REWARD = new ClaimReward(COIN, "CURRENCY", 7, null);
@@ -43,6 +46,7 @@ public class MailClaimSnapshotTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
     private final StorageTransportFixture fixture = new StorageTransportFixture();
     private final PlayerSessions sessions = new PlayerSessions();
+    private final List<GuideSignal> guideSignals = new ArrayList<>();
     private AstralApi api;
     private Player player;
     private PlayerSessions.Session session;
@@ -62,6 +66,7 @@ public class MailClaimSnapshotTest {
         var masters = StorageTransportFixture.masterData();
         var definitions = masters.refresh();
         mail = new MailActions(root, api, sessions, masters);
+        mail.guideSignals((recipient, type, id) -> guideSignals.add(new GuideSignal(recipient, type, id)));
         mail.inventories = new InventoryActions(root, api, masters, sessions, new PlayerMenus(api, sessions, null, mail));
         var connection = new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) {}
@@ -108,6 +113,8 @@ public class MailClaimSnapshotTest {
         assertEquals(fixture.accountId().toString(), section.get("accountId").getAsString());
         assertEquals(MAIL, section.get("mailId").getAsString());
         assertFalse(section.get("currencyAlreadyClaimed").getAsBoolean());
+        assertTrue(guideSignals.isEmpty());
+        assertGuideSignals(new GuideSignal(player, "MAIL_RECEIVED", MAIL));
     }
 
     @Test
@@ -116,6 +123,7 @@ public class MailClaimSnapshotTest {
         assertEquals(READ, claim(unread(ITEM_REWARD)));
         assertEquals(0, fixture.postCount());
         assertQuantities(3, 10);
+        assertGuideSignals();
     }
 
     @Test
@@ -129,6 +137,7 @@ public class MailClaimSnapshotTest {
         assertEquals(1, fixture.commitCount());
         assertTrue(fixture.mailRead(MAIL));
         assertQuantities(5, 17);
+        assertGuideSignals(new GuideSignal(player, "MAIL_RECEIVED", MAIL));
     }
 
     @Test
@@ -141,6 +150,8 @@ public class MailClaimSnapshotTest {
         assertTrue(session.inventory.blocked());
         assertQuantities(3, 10);
         assertEquals(BUSY, claim(entry));
+        assertGuideSignals();
+        assertEquals(READ, claim(entry(true, true, false, Optional.of(List.of(ITEM_REWARD, CURRENCY_REWARD)))));
 
         mail.inventories.saveOne(session);
         assertFalse(session.inventory.blocked());
@@ -150,17 +161,60 @@ public class MailClaimSnapshotTest {
         assertEquals(1, fixture.commitCount());
         assertTrue(fixture.mailRead(MAIL));
         assertQuantities(5, 17);
+        assertGuideSignals(new GuideSignal(player, "MAIL_RECEIVED", MAIL));
+    }
+
+    @Test
+    public void guideSignalIsSkippedAfterCharacterSwitch() throws IOException {
+        fixture.loseNextAcknowledgementAndLookup();
+        assertEquals(CONFIRMING, claim(unread(ITEM_REWARD)));
+        session.characterGeneration++;
+
+        mail.inventories.saveOne(session);
+        assertTrue(fixture.mailRead(MAIL));
+        assertGuideSignals();
+    }
+
+    @Test
+    public void guideSignalIsSkippedAfterDisconnect() {
+        assertEquals(CLAIMED, claim(unread(ITEM_REWARD)));
+        player.remove();
+
+        assertFalse(player.isOnline());
+        assertTrue(fixture.mailRead(MAIL));
+        assertGuideSignals();
     }
 
     @Test
     public void fullBagDiscardsTheWholePlanWithoutSaving() throws IOException {
-        fixture.setBagSlotCapacity(1);
+        int unlocked = session.inventory.view().unlockedBagSlots();
+        for (int slot = 2; slot <= unlocked; slot++) fixture.addItem(Kind.BAG, slot, ORE, 64);
         loadInventory();
+        assertEquals(unlocked, session.inventory.view().container("BAG").rows().size());
         assertEquals(NO_SPACE, claim(unread(CURRENCY_REWARD, new ClaimReward(ORE, "consumable", 62, null))));
         assertEquals(0, fixture.postCount());
         assertFalse(fixture.mailRead(MAIL));
         assertFalse(session.inventory.blocked());
         assertQuantities(3, 10);
+        assertGuideSignals();
+    }
+
+    @Test
+    public void mailFitsInUnlockedSlotsBeyondTheSavedBagCapacity() throws IOException {
+        fixture.setBagSlotCapacity(1);
+        loadInventory();
+        assertTrue(session.inventory.view().unlockedBagSlots() > 1);
+
+        assertEquals(CLAIMED, claim(unread(new ClaimReward(ORE, "consumable", 62, null))));
+        assertTrue(fixture.mailRead(MAIL));
+        var inventory = fixture.lastPostedSnapshot().getAsJsonArray("inventories").get(0).getAsJsonObject();
+        assertFalse(inventory.has("slotCapacity"));
+
+        loadInventory();
+        var bag = session.inventory.view().container("BAG");
+        assertEquals(Integer.valueOf(1), bag.capacity());
+        assertEquals(65, bag.rows().stream().mapToLong(row -> row.quantity()).sum());
+        assertTrue(bag.rows().stream().anyMatch(row -> Integer.valueOf(2).equals(row.slot()) && row.quantity() == 1));
     }
 
     @Test
@@ -174,11 +228,13 @@ public class MailClaimSnapshotTest {
         assertQuantities(3, 10);
         loadInventory();
         assertQuantities(3, 10);
+        assertGuideSignals();
 
         assertEquals(CLAIMED, claim(entry(false, true, true, Optional.of(List.of(ITEM_REWARD)))));
         assertTrue(fixture.lastPostedSnapshot().getAsJsonObject("mailClaim").get("currencyAlreadyClaimed").getAsBoolean());
         assertTrue(fixture.mailRead(MAIL));
         assertQuantities(5, 10);
+        assertGuideSignals(new GuideSignal(player, "MAIL_RECEIVED", MAIL));
     }
 
     @Test
@@ -189,6 +245,7 @@ public class MailClaimSnapshotTest {
                 fixture.lastPostedSnapshot().keySet());
         assertTrue(fixture.mailRead(MAIL));
         assertQuantities(3, 10);
+        assertGuideSignals();
     }
 
     @Test
@@ -234,8 +291,15 @@ public class MailClaimSnapshotTest {
     }
 
     private ClaimResult claim(Entry entry) {
-        return mail.claim(player, new MailMenus.Context(fixture.accountId(), fixture.playerId(), "ja", () -> true),
-                entry, ignored -> {});
+        long generation = session.characterGeneration;
+        var context = new MailMenus.Context(fixture.accountId(), fixture.playerId(), "ja",
+                () -> session.characterGeneration == generation);
+        return mail.claim(player, context, entry, ignored -> {});
+    }
+
+    private void assertGuideSignals(GuideSignal... expected) {
+        MinecraftServer.getSchedulerManager().processTick();
+        assertEquals(List.of(expected), guideSignals);
     }
 
     private static Entry unread(ClaimReward... rewards) {

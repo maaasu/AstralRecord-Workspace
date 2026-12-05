@@ -411,7 +411,7 @@ final class InventoryActions {
             var working = session.inventory.questRewardBaseline();
             if (!account.equals(working.accountId())) throw new RewardUnavailable("read_only");
             for (var reward : grants) {
-                var placement = InventoryRewardGrant.add(working, reward.itemId(), reward.amount());
+                var placement = InventoryRewardGrant.addWithinUnlockedBag(working, reward.itemId(), reward.amount());
                 if (placement.amount() < reward.amount()) throw new RewardUnavailable("reward_no_space");
                 working = placement.view();
             }

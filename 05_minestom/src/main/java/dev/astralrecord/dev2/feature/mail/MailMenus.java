@@ -301,8 +301,9 @@ public final class MailMenus {
             }
 
             private void showClaim(ClaimResult result) {
-                if (!showing(shown)) return;
-                if (result == ClaimResult.READ || result == ClaimResult.CLAIMED) updateCard(entry.withRead());
+                if (!context.current().getAsBoolean()) return;
+                if ((result == ClaimResult.READ || result == ClaimResult.CLAIMED) && logical() == shown)
+                    updateCard(entry.withRead());
                 if (result.message == null) return;
                 NamedTextColor color = switch (result) {
                     case CLAIMED -> NamedTextColor.GREEN;

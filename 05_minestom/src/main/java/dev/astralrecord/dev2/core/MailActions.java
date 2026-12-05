@@ -19,11 +19,15 @@ import net.minestom.server.entity.Player;
 final class MailActions {
     private record ClaimKey(UUID account, String mailId) {}
 
+    @FunctionalInterface
+    interface GuideSignal { void record(Player player, String type, String id); }
+
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final MailMenus menus;
     private final Set<ClaimKey> claimsInFlight = ConcurrentHashMap.newKeySet();
     private final Set<ClaimKey> completedClaims = ConcurrentHashMap.newKeySet();
+    private GuideSignal guideSignal = (player, type, id) -> {};
     InventoryActions inventories;
 
     MailActions(Path root, AstralApi api, PlayerSessions sessions, MasterData masters) throws IOException {
@@ -35,6 +39,8 @@ final class MailActions {
                     return session != null && session.guiPackReady;
                 }, this::claim);
     }
+
+    void guideSignals(GuideSignal signal) { this.guideSignal = signal; }
 
     void open(Player player) {
         open(player, null);
@@ -83,7 +89,11 @@ final class MailActions {
             try {
                 inventories.saveMailClaim(player, session, context, operation, mail, granted -> {
                     completedClaims.add(key);
-                    outcome.complete(granted ? ClaimResult.CLAIMED : ClaimResult.READ);
+                    if (outcome.complete(granted ? ClaimResult.CLAIMED : ClaimResult.READ) && granted) {
+                        sessions.onTick(player, session, () -> {
+                            if (context.current().getAsBoolean()) guideSignal.record(player, "MAIL_RECEIVED", mail.id());
+                        });
+                    }
                 }, () -> outcome.complete(ClaimResult.FAILED));
                 return outcome.join();
             } catch (RewardUnavailable unavailable) {

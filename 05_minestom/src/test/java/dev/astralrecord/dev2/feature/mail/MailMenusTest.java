@@ -122,7 +122,7 @@ public class MailMenusTest {
     }
 
     @Test
-    public void confirmationAfterClosingTheBodyDoesNotUpdateTheScreen() throws Exception {
+    public void confirmationAfterClosingTheBodySendsChatWithoutUpdatingTheCard() throws Exception {
         var messages = new ArrayList<Component>();
         var player = player(user, "Java", messages::add);
         var row = api.deliver(account, "mail", false);
@@ -140,10 +140,36 @@ public class MailMenusTest {
         finish();
         assertEquals("メール報酬の受け取り結果を確認しています。", plain(messages.getLast()));
 
+        var body = player.getOpenInventory();
+        var unreadCard = body.getItemStack(22);
         player.closeInventory();
         completion.get().accept(MailMenus.ClaimResult.CLAIMED);
         assertNull(player.getOpenInventory());
-        assertEquals(1, messages.size());
+        assertEquals(unreadCard, body.getItemStack(22));
+        assertEquals(2, messages.size());
+        assertEquals("メール「mail」を既読にし、報酬を受け取りました。", plain(messages.getLast()));
+    }
+
+    @Test
+    public void claimResultAfterCharacterSwitchDoesNotSendChatOrUpdateTheCard() throws Exception {
+        var messages = new ArrayList<Component>();
+        var player = player(user, "Java", messages::add);
+        var row = api.deliver(account, "mail", false);
+        row.addProperty("canClaimCurrency", true);
+        var menus = new MailMenus(Path.of("."), new MailService(api), (recipient, work) -> requests.offer(work),
+                id -> null, recipient -> false, (recipient, context, entry, settled) -> MailMenus.ClaimResult.CLAIMED);
+        menus.openList(player, context(), null);
+        finish();
+        click(player, 0);
+        finish();
+        var body = player.getOpenInventory();
+        var unreadCard = body.getItemStack(22);
+        var display = requests.removeFirst().run();
+
+        current.set(false);
+        display.run();
+        assertEquals(unreadCard, body.getItemStack(22));
+        assertTrue(messages.isEmpty());
     }
 
     @Test
