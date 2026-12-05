@@ -26,6 +26,7 @@ import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** 倉庫の保存試験に必要な版照合・一括確定・確定結果照会だけをメモリで再現する。 */
 public final class StorageTransportFixture implements AstralApi.Transport {
@@ -48,6 +49,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     final List<JsonObject> posts = new ArrayList<>();
     final List<String> probes = new ArrayList<>();
     final List<Integer> postStatuses = new ArrayList<>();
+    private final AtomicInteger inventoryReads = new AtomicInteger();
     private UUID selected = account;
     private UUID lease;
     private long revision;
@@ -64,7 +66,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         Files.writeString(config.resolve("api.json"), """
                 {"api_base":"http://127.0.0.1/api","placement_base":"http://127.0.0.1/api","api_key":"fixture"}
                 """);
-        Files.writeString(config.resolve("lang/ja.json"), "{}");
+        Files.copy(Path.of("config/lang/ja.json"), config.resolve("lang/ja.json"));
         Files.writeString(config.resolve("resource-pack.json"), """
                 {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000"}
                 """);
@@ -74,6 +76,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
 
     public UUID playerId() {
         return player;
+    }
+
+    public UUID accountId() {
+        return account;
     }
 
     public UUID join(AstralApi api) throws IOException {
@@ -114,6 +120,25 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return receipts.size();
     }
 
+    public synchronized List<String> postedSnapshotIds() {
+        return posts.stream().map(post -> text(post, "snapshotId")).toList();
+    }
+
+    public synchronized List<String> probedSnapshotIds() {
+        return List.copyOf(probes);
+    }
+
+    public synchronized void updateQuantityOutsideSession(UUID rowId, long quantity) {
+        var row = rows.get(rowId.toString());
+        assertNotNull(row);
+        row.addProperty("quantity", quantity);
+        row.addProperty("updatedAt", stamp());
+    }
+
+    public int inventoryReadCount() {
+        return inventoryReads.get();
+    }
+
     UUID inventory(Kind kind) {
         return parents.values().stream()
                 .filter(parent -> kind.name().equals(text(parent, "inventoryType")))
@@ -132,6 +157,17 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         owned.addProperty("itemId", BLADE);
         equipment.put(instance.toString(), owned);
         return seed(kind, slot, BLADE, 1, "EQUIPMENT", instance, metadata);
+    }
+
+    public void markEquipmentProtected(UUID instance) {
+        equipment.get(instance.toString()).addProperty("isProtected", true);
+    }
+
+    public void setEquipmentDurability(UUID instance, int max, int value) {
+        var row = equipment.get(instance.toString());
+        row.addProperty("updatedAt", stamp());
+        row.addProperty("durabilityMax", max);
+        row.addProperty("durabilityValue", value);
     }
 
     UUID addLegacyPet(int slot, UUID instance, boolean egg) {
@@ -207,6 +243,7 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     private synchronized AstralApi.Reply readStorage(String path, String query) throws IOException {
+        if (path.startsWith("/api/Inventory")) inventoryReads.incrementAndGet();
         if (path.equals("/api/Inventory") && query.equals("account_id=" + account)) {
             return ok(array(parents.values()));
         }
@@ -261,7 +298,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
             String id = text(change, "inventoryId");
             assertTrue(touchedParents.add(id));
             if (!prepareParent(change, id, version, nextParents)) return conflict();
-            if (!prepareRows(change, id, version, nextRows, expectedIds)) return conflict();
+            if (!prepareRows(change, id, version, nextRows, expectedIds)) {
+                postStatuses.add(409);
+                return new AstralApi.Reply(409, "{\"detail\":\"Inventory entry baseline snapshot is stale.\"}");
+            }
         }
         for (JsonObject change : changes) {
             String parent = text(change, "inventoryId");

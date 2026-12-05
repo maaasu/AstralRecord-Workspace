@@ -4,9 +4,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
-import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
@@ -14,13 +15,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 
-/** 表示時点の本人の所持行から、一度の版付き保存で個人倉庫へ入出庫する。 */
+/** 倉庫とバッグを同じ接続内の所持品状態で移動する。 */
 public final class StorageService {
     private static final int PAGE_SIZE = 45;
     private static final int BASE_PAGES = 5;
@@ -30,6 +30,8 @@ public final class StorageService {
             .comparing(Entry::kind)
             .thenComparing(Entry::slot, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Entry::id);
+
+    private StorageService() {}
 
     public enum Kind { BAG, HOTBAR, STORAGE, CURRENCY }
     public enum Amount { ONE, HALF, STACK, ALL }
@@ -64,48 +66,54 @@ public final class StorageService {
 
         Entry at(UUID newId, Kind destination, Integer newSlot, long count, String metadata) {
             return new Entry(newId, destination, newSlot, itemId, category, instanceId, instanceType,
-                    count, metadata, createdAt, id.equals(newId) ? updatedAt : null);
+                    count, metadata, id.equals(newId) ? createdAt : Instant.now().toString(),
+                    id.equals(newId) ? updatedAt : null);
         }
 
         Entry withQuantity(long count) {
             return at(id, kind, slot, count, metadataJson);
         }
+
+        static Entry fromInventoryRow(InventoryStore.Entry row, Kind kind) {
+            return new Entry(row.id(), kind, row.slot(), row.itemId(), row.category(), row.instanceId(),
+                    row.instanceType(), row.quantity(), row.metadata(), row.createdAt(), row.updatedAt());
+        }
+
+        InventoryStore.Entry inventoryRow() {
+            return new InventoryStore.Entry(id, kind.name(), slot, itemId, category, instanceId,
+                    instanceType, quantity, metadataJson, updatedAt, createdAt);
+        }
     }
 
     public static final class View {
-        private final UUID playerId, accountId;
         private final MasterData.Snapshot masters;
-        private final Map<Kind, StorageSnapshot.Parent> inventories;
+        private final InventoryStore.View inventory;
         private final int bagSlots;
         private final Set<UUID> equipped;
-        private final List<Entry> expansionTokens;
         private final int maxPages;
 
-        private View(UUID playerId, UUID accountId, MasterData.Snapshot masters,
-                     Map<Kind, StorageSnapshot.Parent> inventories, InventoryStore.View inventory) {
-            this.playerId = playerId;
-            this.accountId = accountId;
+        private View(InventoryStore.View inventory, MasterData.Snapshot masters) {
             this.masters = masters;
-            this.inventories = Map.copyOf(inventories);
+            this.inventory = inventory;
             bagSlots = inventory.unlockedBagSlots();
             var active = new HashSet<UUID>();
             for (var equipment : inventory.equipped()) active.add(equipment.instanceId());
             var pet = inventory.equippedPet();
             if (pet != null && pet.instanceId() != null) active.add(pet.instanceId());
             equipped = Set.copyOf(active);
-            expansionTokens = entries(Kind.CURRENCY).stream()
-                    .filter(row -> row.stack() && EXPANSION_TOKEN.equalsIgnoreCase(row.itemId())).toList();
             long pages = BASE_PAGES;
-            for (var token : expansionTokens)
+            for (var token : entries(Kind.CURRENCY).stream()
+                    .filter(row -> row.stack() && EXPANSION_TOKEN.equalsIgnoreCase(row.itemId())).toList())
                 pages = Math.min(Integer.MAX_VALUE, pages + Math.min(Integer.MAX_VALUE, token.quantity()));
             maxPages = (int) pages;
         }
 
-        public UUID accountId() { return accountId; }
+        public UUID accountId() { return inventory.accountId(); }
+
+        public InventoryStore.View inventory() { return inventory; }
 
         public List<Entry> entries(Kind kind) {
-            var parent = inventories.get(kind);
-            return parent == null || !parent.enabled() ? List.of() : parent.rows();
+            return StorageService.entries(inventory, kind);
         }
 
         public JsonObject item(String id) { return id == null ? null : masters.item(id); }
@@ -124,27 +132,25 @@ public final class StorageService {
         public int maxPages() { return maxPages; }
         public int entryLimit() { return (int) Math.min(Integer.MAX_VALUE, (long) maxPages * PAGE_SIZE); }
 
-        private StorageSnapshot.Parent destination(Kind kind) throws MoveRejected {
-            var parent = inventories.get(kind);
-            if (parent == null) return StorageSnapshot.Parent.empty(accountId, kind);
-            if (!parent.enabled()) throw rejected(Reason.ITEM_UNAVAILABLE);
-            return parent;
+        private void requireDestination(Kind kind) throws MoveRejected {
+            var parent = inventory.container(kind.name());
+            if (parent != null && !parent.enabled()) throw rejected(Reason.ITEM_UNAVAILABLE);
         }
     }
 
-    private final AstralApi api;
+    public record TransferResult(InventoryStore.View inventory, long moved) {}
 
-    public StorageService(AstralApi api) {
-        this.api = Objects.requireNonNull(api);
+    public static View view(InventoryStore.View inventory, MasterData.Snapshot masters) {
+        return new View(inventory, masters);
     }
 
-    public View load(UUID player, UUID account, MasterData.Snapshot masters, InventoryStore.View inventory)
-            throws IOException {
-        api.inventoryAccount(player, account);
-        return new View(player, account, masters, StorageSnapshot.load(api, account), inventory);
+    static List<Entry> entries(InventoryStore.View inventory, Kind kind) {
+        var parent = inventory.container(kind.name());
+        return parent == null || !parent.enabled() ? List.of()
+                : parent.rows().stream().map(row -> Entry.fromInventoryRow(row, kind)).toList();
     }
 
-    public long transfer(View shown, UUID lease, UUID operation, Kind source, UUID entry, Amount amount)
+    public static TransferResult transfer(View shown, UUID operation, Kind source, UUID entry, Amount amount)
             throws IOException {
         if (source == null || source == Kind.CURRENCY || entry == null || amount == null)
             throw rejected(Reason.ITEM_UNAVAILABLE);
@@ -157,12 +163,11 @@ public final class StorageService {
         if ((item == null && !selected.legacyPet()) || (!selected.stack() && selected.quantity() != 1))
             throw rejected(Reason.ITEM_UNAVAILABLE);
         long maxStack = selected.stack() ? Math.max(1, item.get("maxStack").getAsLong()) : 1;
-        var snapshot = new StorageSnapshot(operation);
+        var snapshot = new StorageSnapshot(shown.inventory(), operation);
         long moved = source == Kind.STORAGE
                 ? withdraw(shown, snapshot, selected, amount, maxStack)
                 : deposit(shown, snapshot, selected, amount, maxStack);
-        snapshot.submit(api, shown.playerId, shown.accountId, lease);
-        return moved;
+        return new TransferResult(snapshot.apply(), moved);
     }
 
     private static boolean visibleSource(Entry row) {
@@ -171,15 +176,18 @@ public final class StorageService {
 
     private static long deposit(View shown, StorageSnapshot snapshot, Entry selected, Amount amount, long maxStack)
             throws MoveRejected {
-        var storage = shown.destination(Kind.STORAGE);
-        var existing = storage.rows().stream().filter(row -> sameStack(row, selected)).findFirst().orElse(null);
-        if (existing == null && storage.rows().size() >= shown.entryLimit()) throw rejected(Reason.NO_SPACE);
+        shown.requireDestination(Kind.STORAGE);
+        var storage = snapshot.edit(Kind.STORAGE);
+        var stored = storage.rows();
+        var existing = stored.stream().filter(row -> sameStack(row, selected)).findFirst().orElse(null);
+        if (existing == null && stored.size() >= shown.entryLimit()) throw rejected(Reason.NO_SPACE);
 
         if (!selected.stack()) {
-            snapshot.edit(shown.inventories.get(selected.kind())).remove(selected);
-            snapshot.edit(storage).replaceAll().put(selected.at(selected.id(), Kind.STORAGE,
-                    nextStorageSlot(storage.rows()), 1, storageMetadata(selected)));
-            guardExpansion(shown, snapshot, storage);
+            var source = snapshot.edit(selected.kind());
+            source.remove(selected);
+            if (selected.kind() == Kind.BAG) source.compactBag();
+            storage.put(selected.at(selected.id(), Kind.STORAGE,
+                    nextStorageSlot(stored), 1, storageMetadata(selected)));
             return 1;
         }
 
@@ -195,30 +203,23 @@ public final class StorageService {
             case ALL -> total(batch);
         };
         long moved = 0;
-        // クリック元と消費順で先行する所持行が異なる場合も、表示時点の版を照合する。
-        snapshot.edit(shown.inventories.get(selected.kind())).expect(selected);
+        boolean removedBagRow = false;
         for (var row : batch) {
             if (moved == requested) break;
             long take = Math.min(row.quantity(), requested - moved);
-            deduct(snapshot.edit(shown.inventories.get(row.kind())), row, take);
+            deduct(snapshot.edit(row.kind()), row, take);
+            removedBagRow |= row.kind() == Kind.BAG && take == row.quantity();
             moved += take;
         }
-        var change = snapshot.edit(storage);
+        if (removedBagRow) snapshot.edit(Kind.BAG).compactBag();
         if (existing != null) {
-            change.put(existing.withQuantity(add(existing.quantity(), moved)));
+            storage.put(existing.withQuantity(add(existing.quantity(), moved)));
         } else {
-            int slot = nextStorageSlot(storage.rows());
-            change.replaceAll().put(selected.at(snapshot.newRowId(Kind.STORAGE, slot), Kind.STORAGE,
+            int slot = nextStorageSlot(stored);
+            storage.put(selected.at(snapshot.newRowId(Kind.STORAGE, slot), Kind.STORAGE,
                     slot, moved, storageMetadata(selected)));
-            guardExpansion(shown, snapshot, storage);
         }
         return moved;
-    }
-
-    private static void guardExpansion(View shown, StorageSnapshot snapshot, StorageSnapshot.Parent storage) {
-        if (storage.rows().size() < PAGE_SIZE * BASE_PAGES) return;
-        var currency = snapshot.edit(shown.inventories.get(Kind.CURRENCY));
-        shown.expansionTokens.forEach(currency::expect);
     }
 
     private static long withdraw(View shown, StorageSnapshot snapshot, Entry row, Amount amount, long maxStack)
@@ -230,12 +231,13 @@ public final class StorageService {
             case ALL -> row.quantity();
         };
         Kind destination = row.stack() && "currency".equalsIgnoreCase(row.category()) ? Kind.CURRENCY : Kind.BAG;
-        var target = snapshot.edit(shown.destination(destination)).replaceAll();
+        shown.requireDestination(destination);
+        var target = snapshot.edit(destination);
         long moved = destination == Kind.CURRENCY
                 ? withdrawCurrency(snapshot, target, row, requested)
                 : withdrawBag(shown, snapshot, target, row, requested, maxStack);
         if (moved == 0) throw rejected(Reason.NO_SPACE);
-        deduct(snapshot.edit(shown.inventories.get(Kind.STORAGE)), row, moved);
+        deduct(snapshot.edit(Kind.STORAGE), row, moved);
         return moved;
     }
 
@@ -331,15 +333,16 @@ public final class StorageService {
     }
 
     private static String storageMetadata(Entry source) {
+        String acquiredAt = paperTime(source.createdAt() == null ? source.updatedAt() : source.createdAt());
         try {
             var metadata = metadataObject(source.metadataJson());
             if (metadata == null) return source.metadataJson();
-            metadata.addProperty(ACQUIRED_AT, paperTime(source.createdAt()));
+            metadata.addProperty(ACQUIRED_AT, acquiredAt);
             return metadata.toString();
         } catch (JsonParseException invalid) {
             // Paper は旧データの壊れた項目を取得日の記録に置き換える。
             var metadata = new JsonObject();
-            metadata.addProperty(ACQUIRED_AT, paperTime(source.createdAt()));
+            metadata.addProperty(ACQUIRED_AT, acquiredAt);
             return metadata.toString();
         }
     }
@@ -362,6 +365,7 @@ public final class StorageService {
     }
 
     private static String paperTime(String time) {
+        if (time == null) return LocalDateTime.now(ZoneOffset.UTC).toString();
         try {
             return OffsetDateTime.parse(time).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime().toString();
         } catch (DateTimeParseException localTime) {

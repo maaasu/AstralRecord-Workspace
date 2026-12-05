@@ -4,7 +4,10 @@ import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
@@ -16,12 +19,19 @@ final class PlayerMenus {
     private final PlayerSessions sessions;
     private final QuestMenus questMenus;
     private final MailActions mail;
+    private Consumer<Player> trashMenu;
+    private BiConsumer<Player, String> orbMenu;
 
     PlayerMenus(AstralApi api, PlayerSessions sessions, QuestMenus questMenus, MailActions mail) {
         this.api = api;
         this.sessions = sessions;
         this.questMenus = questMenus;
         this.mail = mail;
+    }
+
+    void itemMenus(Consumer<Player> trash, BiConsumer<Player, String> orbs) {
+        trashMenu = trash;
+        orbMenu = orbs;
     }
 
     void navigateMenu(Player player, String target) {
@@ -41,7 +51,13 @@ final class PlayerMenus {
             case "settings" -> showLanguageMenu(player);
             case "quest" -> questMenus.openList(player);
             case "mail" -> mail.open(player);
-            default -> throw new IllegalArgumentException("不明なメニュー遷移: " + target);
+            case "trash" -> trashMenu.accept(player);
+            case "orb_list" -> orbMenu.accept(player, null);
+            default -> {
+                if (target.startsWith("orb:")) {
+                    orbMenu.accept(player, target.substring("orb:".length()));
+                } else throw new IllegalArgumentException("不明なメニュー遷移: " + target);
+            }
         }
     }
 
@@ -82,7 +98,7 @@ final class PlayerMenus {
                         changeLanguage(player, option);
                     });
         }
-        player.openInventory(menu);
+        BedrockInventoryBridge.openWindow(player, menu);
     }
 
     void changeLanguage(Player player, String language) {

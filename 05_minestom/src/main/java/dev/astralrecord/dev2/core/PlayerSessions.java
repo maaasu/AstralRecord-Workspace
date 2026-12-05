@@ -2,8 +2,10 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,15 +25,19 @@ final class PlayerSessions {
         volatile CharacterState character;
         volatile boolean transferring;
         volatile boolean joining = true;
+        volatile boolean reloading;
+        final InventoryMemory inventory = new InventoryMemory();
+        volatile MasterData.Snapshot inventoryDefinitions;
         final AttackActions.State attackInput = new AttackActions.State();
         LoginPresentation.Attempt login;
         PlayerControls controls;
         boolean controlsConflict;
         int observedSlot = -1;
-        boolean uncertainInventory;
-        // 次の2項目はこの接続の直列キューからだけ更新する。
-        UUID leaseAccount;
-        UUID leaseId;
+        long controlsDue;
+        volatile boolean uncertainInventory;
+        // 権限を更新するのは接続キューで、所持品を操作するときはサーバーtickから参照する。
+        volatile UUID leaseAccount;
+        volatile UUID leaseId;
         final AtomicBoolean waitingForPack = new AtomicBoolean();
         volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
@@ -107,8 +113,10 @@ final class PlayerSessions {
     private final ConcurrentHashMap<Player, Session> connections = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, CompletableFuture<Void>> departures =
             new ConcurrentHashMap<>();
+    private boolean draining;
 
-    Session begin(Player player) {
+    synchronized Session begin(Player player) {
+        if (draining) return null;
         Session session = new Session();
         connections.put(player, session);
         return session;
@@ -154,6 +162,14 @@ final class PlayerSessions {
     void trackDeparture(UUID id, CompletableFuture<Void> done) {
         departures.put(id, done);
         done.whenComplete((ignored, error) -> departures.remove(id, done));
+    }
+
+    synchronized void setDraining(boolean draining) {
+        this.draining = draining;
+    }
+
+    CompletableFuture<?>[] currentDepartures() {
+        return departures.values().toArray(CompletableFuture[]::new);
     }
 
     void shutdown(Function<Player, CompletableFuture<Void>> disconnect) {

@@ -39,6 +39,7 @@ import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
@@ -49,7 +50,7 @@ import net.minestom.server.tag.Tag;
 public final class StorageMenus {
     public record Transfer(View shown, Kind source, UUID entryId, Amount amount, UUID operationId) {}
 
-    /** moved は確定した移動量。読込結果では 0。 */
+    /** moved は手元の所持品に反映した移動量。読込結果では 0。 */
     public record Result(View view, long moved) {}
 
     /** 読込は change=null。終端コールバックはプレイヤーの画面を操作できるスレッドで実行する。 */
@@ -64,15 +65,24 @@ public final class StorageMenus {
         InventoryStore.Entry resolve(Player player, int minestomSlot);
     }
 
+    @FunctionalInterface
+    public interface Messenger {
+        void send(Player player, String key, Component... args);
+    }
+
     private static final Tag<Screen> SCREEN = Tag.Transient("astralrecord.storage_screen");
     private static final Tag<Options> PREFERENCES = Tag.Transient("astralrecord.storage_preferences");
 
     private final Dispatch dispatch;
     private final NativeSource nativeSource;
+    private final Messenger messages;
+    private final Consumer<Player> saveOnClose;
 
-    public StorageMenus(Dispatch dispatch, NativeSource nativeSource) {
+    public StorageMenus(Dispatch dispatch, NativeSource nativeSource, Messenger messages, Consumer<Player> saveOnClose) {
         this.dispatch = Objects.requireNonNull(dispatch);
         this.nativeSource = Objects.requireNonNull(nativeSource);
+        this.messages = Objects.requireNonNull(messages);
+        this.saveOnClose = Objects.requireNonNull(saveOnClose);
     }
 
     private record Listing(View view, Options options, List<Row> rows) {
@@ -104,32 +114,49 @@ public final class StorageMenus {
                     && BedrockInventoryBridge.logical(physical) == logical
                     && logical.getTag(SCREEN) == screen;
         }
-
-        void setItem(int slot, ItemStack item) {
-            logical.setItemStack(slot, item);
-            if (physical != logical) physical.setItemStack(slot, item);
-        }
     }
 
-    /** NPCとの相互作用が有効な間に最初の読込を行う。 */
+    /** 所持品を非同期で読み込む場合だけロード画面を開く。 */
     public void open(Player player, boolean packReady, BooleanSupplier stillNear) {
         if (!player.isOnline() || openPage(player) != null || !stillNear.getAsBoolean()) return;
-        var screen = new Screen(player, packReady, null);
-        var loading = menu(screen, "ストレージ", NamedTextColor.GOLD);
-        loading.setItemStack(22, processing("倉庫を読み込んでいます"));
-        ActionMenu displayed = BedrockInventoryBridge.open(player, loading);
-        if (displayed == null) return;
-        var page = new OpenPage(displayed, loading, screen);
+        AbstractInventory origin = BedrockInventoryBridge.page(player.getOpenInventory());
+        class Opening {
+            OpenPage loadingPage;
+            boolean finished;
+
+            boolean acceptReply() {
+                if (finished) return false;
+                finished = true;
+                return player.isOnline() && (loadingPage == null
+                        ? BedrockInventoryBridge.page(player.getOpenInventory()) == origin
+                        : loadingPage.current());
+            }
+        }
+        var opening = new Opening();
         dispatch.submit(player, null, result -> {
-            if (!page.current()) return;
+            if (!opening.acceptReply()) return;
             if (!stillNear.getAsBoolean()) {
-                player.closeInventory();
+                if (opening.loadingPage != null) player.closeInventory();
                 return;
             }
             Options options = player.getTag(PREFERENCES);
             showList(player, packReady, new Listing(result.view(), options == null ? Options.DEFAULT : options), 0);
             Cue.OPEN.play(player, packReady);
-        }, failure -> fail(page, "倉庫を開けませんでした。もう一度お試しください。"));
+        }, failure -> {
+            if (!opening.acceptReply()) return;
+            if (opening.loadingPage != null) fail(opening.loadingPage, "storage_open_error");
+            else {
+                messages.send(player, "storage_open_error");
+                Cue.DENY.play(player, packReady);
+            }
+        });
+        if (opening.finished) return;
+        var screen = new Screen(player, packReady, null);
+        var loading = menu(screen, "ストレージ", NamedTextColor.GOLD);
+        loading.setItemStack(22, processing("倉庫を読み込んでいます"));
+        ActionMenu displayed = BedrockInventoryBridge.open(player, loading);
+        if (displayed == null) opening.finished = true;
+        else opening.loadingPage = new OpenPage(displayed, loading, screen);
     }
 
     /** 共有メニューや既存所持品のクリック処理より先に呼ぶ。倉庫であれば全入力を消費する。 */
@@ -171,6 +198,7 @@ public final class StorageMenus {
         Screen screen = BedrockInventoryBridge.logical(display).getTag(SCREEN);
         if (screen != null && screen.player == event.getPlayer()) {
             Cue.CLOSE.play(screen.player, screen.packReady);
+            saveOnClose.accept(screen.player);
         }
     }
 
@@ -196,7 +224,7 @@ public final class StorageMenus {
         if (entry == null || !from.name().equals(nativeEntry.container())
                 || !Objects.equals(entry.slot(), nativeEntry.slot())
                 || !Objects.equals(entry.updatedAt(), nativeEntry.updatedAt())) {
-            fail(open, "所持品が更新されました。倉庫を開き直してください。");
+            fail(open, "storage_conflict");
             return;
         }
         move(open, entry, amount);
@@ -207,55 +235,47 @@ public final class StorageMenus {
         Listing old = screen.contents.listing();
         var transfer = new Transfer(old.view(), entry.kind(), entry.id(), amount, UUID.randomUUID());
         if (!open.current() || !screen.pending.compareAndSet(false, true)) return;
-        open.setItem(BACK, processing("入出庫を保存しています"));
         dispatch.submit(screen.player, transfer,
                 updated -> saved(open, entry, updated),
-                failure -> rejected(open, entry, failure));
+                failure -> rejected(open, failure));
     }
 
     private void saved(OpenPage open, Entry entry, Result result) {
         if (!open.current()) return;
         Screen screen = open.screen();
+        screen.pending.set(false);
         Listing old = screen.contents.listing();
         View updated = result.view();
         if (!old.view().accountId().equals(updated.accountId())) {
-            fail(open, "倉庫の状態を確認できませんでした。倉庫を開き直してください。");
+            fail(open, "storage_transfer_error");
             return;
         }
         if (entry.kind() == Kind.STORAGE && result.moved() > 0) {
             var row = StorageMenuLayout.storedRow(entry, old.view().item(entry.itemId()));
             if (row != null) {
-                screen.player.sendMessage(StorageMenuAppearance.itemName(row)
-                        .append(text(" (+" + result.moved() + ")", NamedTextColor.GRAY)));
+                messages.send(screen.player, "P_5253", StorageMenuAppearance.itemName(row),
+                        Component.text(result.moved()));
             }
         }
         showList(screen.player, screen.packReady, new Listing(updated, old.options()), screen.contents.rows().index());
         Cue.SELECT.play(screen.player, screen.packReady);
     }
 
-    private static void rejected(OpenPage open, Entry entry, Exception failure) {
+    private void rejected(OpenPage open, Exception failure) {
         if (!open.current()) return;
-        if (!(failure instanceof MoveRejected denied)) {
-            fail(open, "倉庫の保存結果を確認できませんでした。倉庫を開き直してください。");
+        if (!(failure instanceof MoveRejected)) {
+            fail(open, "storage_transfer_error");
             return;
         }
         Screen screen = open.screen();
-        open.setItem(BACK, panel());
-        String message = switch (denied.reason()) {
-            case NO_SPACE -> entry.kind() == Kind.STORAGE
-                    ? "取り出し先に空きがありません。" : "倉庫が満杯です。";
-            case ITEM_UNAVAILABLE -> "このアイテムを移動できません。";
-            case PROTECTED -> "使用中のアイテムを移動できません。";
-        };
-        screen.player.sendMessage(text(message, NamedTextColor.RED));
         Cue.DENY.play(screen.player, screen.packReady);
         screen.pending.set(false);
     }
 
-    private static void fail(OpenPage open, String message) {
+    private void fail(OpenPage open, String key) {
         if (!open.current()) return;
         Screen screen = open.screen();
-        screen.player.sendMessage(text(message, NamedTextColor.RED));
+        messages.send(screen.player, key);
         Cue.DENY.play(screen.player, screen.packReady);
         screen.player.closeInventory();
     }
@@ -265,8 +285,13 @@ public final class StorageMenus {
         var rows = StorageMenuLayout.page(listing.rows(), requested);
         var screen = new Screen(player, packReady, new Contents(listing, rows));
         var menu = menu(screen, "ストレージ " + (rows.index() + 1) + "/" + rows.total(), NamedTextColor.GOLD);
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
         for (int slot = 0; slot < rows.items().size(); slot++) {
-            menu.setItemStack(slot, StorageMenuAppearance.storedItem(rows.items().get(slot)));
+            Row row = rows.items().get(slot);
+            var instanceId = row.entry().instanceId();
+            var individual = instanceId == null ? null : listing.view().inventory().equipmentInstance(instanceId);
+            menu.setItemStack(slot, StorageMenuAppearance.storedItem(row, individual, packReady && !bedrock, bedrock,
+                    listing.view()::item));
         }
         navigation(screen, menu, rows, next -> showList(player, packReady, listing, next));
         for (Filter filter : Filter.values()) {
@@ -280,10 +305,8 @@ public final class StorageMenus {
         menu.setItemStack(GUIDE, control(Material.PAPER, "ストレージガイド", NamedTextColor.YELLOW,
                 text("下の所持品クリックで収納", NamedTextColor.GRAY),
                 text("上の一覧クリックで取り出し", NamedTextColor.GRAY),
-                text("左クリックで1個", NamedTextColor.GRAY),
-                text("右クリックで半分（入庫は半スタック、出庫は倉庫行の半分）", NamedTextColor.GRAY),
-                text("Shift+左クリックで1スタック", NamedTextColor.GRAY),
-                text("Shift+右クリックで全部（入庫は同じ種類、出庫は倉庫行）", NamedTextColor.GRAY),
+                text("左: 1個 / 右: 半分", NamedTextColor.GRAY),
+                text("Shift+左: 1スタック / Shift+右: 全部", NamedTextColor.GRAY),
                 text("容量: 最大 " + listing.view().maxPages() + "ページ", NamedTextColor.AQUA)));
         show(player, menu);
     }

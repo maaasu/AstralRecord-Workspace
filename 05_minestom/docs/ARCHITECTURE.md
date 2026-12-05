@@ -9,7 +9,7 @@ Dev2 のエントリーポイントは `dev.astralrecord.dev2.Main` です。起
 | 参加・退出、コマンド・イベントの接続 | [core](../src/main/java/dev/astralrecord/dev2/core/) | 接続別の処理順序、非同期読込後の本人・セッション照合、ロビー移動前の保存 |
 | キャラクター | [feature/character](../src/main/java/dev/astralrecord/dev2/feature/character/) | 選択結果、レベル・職業・経験値、スロットと装備のゲーム内反映 |
 | バッグ・装備の画面 | [feature/inventory/gui](../src/main/java/dev/astralrecord/dev2/feature/inventory/gui/) | Paperに合わせたスロット配置、操作の受付、GUI素材のモデル番号 |
-| 所持品・装備の保存 | [feature/inventory/persistence](../src/main/java/dev/astralrecord/dev2/feature/inventory/persistence/) | 所有行・装備個体ID、画面に表示した版での操作判定、交換・着替えの保存計画、旧Paperの補助データ |
+| 所持品・装備の保存 | [feature/inventory/persistence](../src/main/java/dev/astralrecord/dev2/feature/inventory/persistence/) | 接続ごとの所持状態と保存済みの版、所有行・装備個体ID、交換・着替えの保存計画、旧Paperの補助データ |
 | 個人倉庫 | [feature/storage](../src/main/java/dev/astralrecord/dev2/feature/storage/)・[core/StorageActions](../src/main/java/dev/astralrecord/dev2/core/StorageActions.java) | 倉庫NPCからの入出庫、表示時点の所持行の版、移動元と移動先の一括保存 |
 | クエスト | [feature/quest/gui](../src/main/java/dev/astralrecord/dev2/feature/quest/gui/)・[feature/quest/service](../src/main/java/dev/astralrecord/dev2/feature/quest/service/) | 受付画面、受注条件、キャラクター別の進行と版付き保存 |
 | ログイン時の案内、言語設定 | [feature/login](../src/main/java/dev/astralrecord/dev2/feature/login/)・[feature/playersetting](../src/main/java/dev/astralrecord/dev2/feature/playersetting/) | 参加案内、UUID別設定ファイルの読み書き |
@@ -25,12 +25,14 @@ Dev2 のエントリーポイントは `dev.astralrecord.dev2.Main` です。起
 
 ## バッグの操作から保存まで
 
-1. 画面はサーバーが読み込んだ所持品の行と移動先スロットを使って、交換または着替えを要求します。
-2. 保存処理は表示時点の行・装備プリセットから変更後の状態を計算し、所持行ID、装備個体ID、数量、更新日時を含む一つの要求を作ります。
-3. API連携は選択中のキャラクターと参加セッションの保存権限を確認します。応答が途切れた場合は同じスナップショットIDの確定結果を照会します。
-4. 接続側は確定後の状態を再取得し、現在のプレイヤーとページにのみ反映します。
+1. 画面は所持品の表示に使った行を照合し、交換・着替え・倉庫への入出庫を接続のメモリへ反映します。バッグから品が移動すると空いた枠を詰めます。
+2. 保存は接続のキューで行います。定期保存、倉庫を閉じたとき、キャラクターの再読み込み・退出前に、保存済みの版を基準に変更をまとめます。
+3. API連携はキャラクターと参加セッションの保存権限を確認します。応答が途切れたときは同じスナップショットIDの確定結果を照会します。
+4. 保存応答の版を次回の基準に使い、応答待ちの間に行った操作は次回の保存に含めます。
 
-GUIの役割・素材別モデル番号とナビゲーション用ヘッドの表は、画面実装と同じパッケージのJARリソースに置きます。プレイヤーへ表示する文章は運転時に `config/lang` から読み込みます。[GUIリソース](../src/main/resources/dev/astralrecord/dev2/feature/inventory/gui/) · [日本語辞書](../config/lang/)
+表示と操作判定には所持品を取得したときのマスターの版を使います。キャラクター再読み込み時に両方を揃えて更新します。
+
+GUIの役割・素材別モデル番号とナビゲーション用ヘッドの表は、画面実装と同じパッケージのJARリソースに置きます。プレイヤー向けの文言は `config/lang` で管理します。Paper から引き継いだ通知は同じメッセージID・書式・共通タグを使います。[GUIリソース](../src/main/resources/dev/astralrecord/dev2/feature/inventory/gui/) · [日本語辞書](../config/lang/)
 
 ## ビルドと配布で確認する箇所
 

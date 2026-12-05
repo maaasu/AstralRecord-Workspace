@@ -253,7 +253,8 @@ final class StorageMenuLayout {
                 // 旧行は入庫元の日時を保持しない場合がある。
             }
         }
-        return time(row.createdAt());
+        LocalDateTime created = time(row.createdAt());
+        return created == null ? time(row.updatedAt()) : created;
     }
 
     private static LocalDateTime time(String value) {

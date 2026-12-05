@@ -56,7 +56,6 @@ try {
             0 {
                 $process.StandardInput.WriteLine('stop')
                 $process.StandardInput.Flush()
-                $process.WaitForExit()
             }
             1 {
                 $process.StandardInput.WriteLine('npcs')

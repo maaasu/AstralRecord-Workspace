@@ -11,8 +11,10 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.timer.TaskSchedule;
 
 final class InventoryActions {
     final InventoryStore store;
@@ -44,15 +46,10 @@ final class InventoryActions {
                         navigation::navigateMenu);
     }
 
-    private record Interaction(
-            Player player,
-            Session session,
-            CharacterState character,
-            AbstractInventory origin,
-            InventoryStore.View previousView,
-            InventoryMenus.Change change,
-            InventoryMenus.HeldSlotAfterSave heldSlotAfterSave,
-            Consumer<InventoryMenus.Data> render) {}
+    @FunctionalInterface
+    interface LocalMutation {
+        InventoryStore.View apply(InventoryStore.View current) throws IOException;
+    }
 
     private void dispatchInventory(
             Player player,
@@ -66,63 +63,118 @@ final class InventoryActions {
             return;
         CharacterState character = session.character;
         if (character == null || !character.gameplay()) {
-            player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+            message(player, session, "inventory_loading");
             return;
         }
-        var request = new Interaction(
-                player, session, character, expected, shown, change, heldSlotAfterSave, render);
-        if (!sessions.submit(session, () -> resolve(request))) {
-            menus.invalidate(player);
-            player.sendMessage(Component.text(api.message(session.language, "request_pending")));
+        if (change == null) {
+            readLocal(player,
+                    view -> render.accept(inventoryData(view, definitions(session), session, session.character)),
+                    error -> message(player, session, "inventory_retry"));
+            return;
+        }
+        try {
+            UUID operation = UUID.randomUUID();
+            applyLocal(player, session, shown, current -> switch (change) {
+                case InventoryMenus.Move move -> InventoryStore.moveLocal(current, move.from(), move.to(), operation);
+                case InventoryMenus.ApplyPreset preset -> InventoryStore.applyPresetLocal(current, preset.id(), operation);
+            }, heldSlotAfterSave, render);
+        } catch (InventoryStore.InvalidMove denied) {
+            var reason = denied.denial();
+            message(player, session, reason.key(), reason.arguments().stream().map(Component::text)
+                    .toArray(Component[]::new));
+            redraw(player, expected, session, render);
+        } catch (IOException unavailable) {
+            if (!session.inventory.blocked()) message(player, session, "inventory_retry");
+            redraw(player, expected, session, render);
         }
     }
 
-    private void resolve(Interaction request) {
-        var player = request.player();
-        var session = request.session();
-        UUID account = request.character().accountId();
-        try {
-            if (request.change() != null) saveChange(request);
-            var snapshot = masters.snapshot();
-            var view = store.load(player.getUuid(), account, snapshot);
-            var updated = api.loadCharacter(player.getUuid(), snapshot).state();
-            if (updated == null || !account.equals(updated.accountId()))
-                throw new IOException("キャラクターの選択が変わりました");
-            session.uncertainInventory = false;
-            sessions.onTick(
-                    player,
-                    session,
-                    () -> {
-                        if (projectInventory(player, session, updated, request.heldSlotAfterSave())) {
-                            render(request, inventoryData(view, snapshot, session, updated));
+    private void redraw(Player player, AbstractInventory expected, Session session,
+                        Consumer<InventoryMenus.Data> render) {
+        var current = session.inventory.view();
+        var character = session.character;
+        if (current != null && character != null && player.getOpenInventory() == expected)
+            render.accept(inventoryData(current, definitions(session), session, character));
+    }
+
+    void readLocal(Player player, Consumer<InventoryStore.View> success, Consumer<Exception> failure) {
+        Session session = sessions.get(player);
+        var character = session == null ? null : session.character;
+        if (character == null || !character.gameplay() || session.transferring) {
+            failure.accept(new IOException("所持品を表示できません"));
+            return;
+        }
+        var cached = session.inventory.view();
+        if (cached != null && character.accountId().equals(cached.accountId())) {
+            success.accept(cached);
+            return;
+        }
+        boolean queued = sessions.submit(session, () -> {
+            if (!sessions.isCurrent(player, session) || session.transferring) return;
+            try {
+                var definitions = masters.snapshot();
+                var loaded = store.load(player.getUuid(), character.accountId(), definitions);
+                sessions.onTick(player, session, () -> {
+                    InventoryStore.View view;
+                    try {
+                        synchronized (session) {
+                            if (session.character == null || session.transferring
+                                    || !session.character.accountId().equals(character.accountId()))
+                                throw new IOException("選択キャラクターが変わりました");
+                            if (session.inventory.view() == null) {
+                                boolean writable = api.hasCharacterRuntime(player.getUuid(), character.accountId(),
+                                        session.leaseId);
+                                session.inventoryDefinitions = definitions;
+                                session.inventory.initialize(loaded, writable);
+                                view = session.inventory.view();
+                                var projected = view.project(session.character);
+                                projectInventory(player, session, projected, null);
+                                menus.projectBag(player, inventoryData(view, definitions, session, projected));
+                            } else view = session.inventory.view();
                         }
-                    });
-        } catch (InventoryStore.InvalidMove denied) {
-            sessions.onTick(
-                    player,
-                    session,
-                    () -> {
-                        if (request.previousView() == null) return;
-                        player.sendMessage(Component.text(denied.getMessage()));
-                        render(
-                                request,
-                                inventoryData(
-                                        request.previousView(),
-                                        masters.snapshot(),
-                                        session,
-                                        request.character()));
-                    });
-        } catch (Exception error) {
-            if (request.change() != null) session.uncertainInventory = true;
-            sessions.onTick(
-                    player,
-                    session,
-                    () -> {
-                        menus.invalidate(player);
-                        player.sendMessage(
-                                Component.text(api.message(session.language, "inventory_retry")));
-                    });
-            System.err.println("所持品操作の完了を確認できません　" + error.getClass().getSimpleName());
+                    } catch (IOException | RuntimeException invalid) {
+                        failure.accept(invalid);
+                        return;
+                    }
+                    success.accept(view);
+                });
+            } catch (IOException | RuntimeException unavailable) {
+                sessions.onTick(player, session, () -> failure.accept(unavailable));
+            }
+        });
+        if (!queued) failure.accept(new IOException("所持品の読み込みを開始できません"));
+    }
+
+    InventoryStore.View mutateLocal(Player player, InventoryStore.View expected, LocalMutation action)
+            throws IOException {
+        Session session = sessions.get(player);
+        if (session == null) throw new IOException("所持品を変更できません");
+        return applyLocal(player, session, expected, action, null, data -> menus.projectBag(player, data));
+    }
+
+    private InventoryStore.View applyLocal(Player player, Session session, InventoryStore.View expected,
+                                           LocalMutation action, InventoryMenus.HeldSlotAfterSave selected,
+                                           Consumer<InventoryMenus.Data> render) throws IOException {
+        synchronized (session) {
+            var character = session.character;
+            if (character == null || !character.gameplay() || session.joining || session.transferring
+                    || session.reloading || !sessions.isCurrent(player, session)
+                    || !player.isOnline() || session.inventory.blocked()
+                    || !api.hasCharacterRuntime(player.getUuid(), character.accountId(), session.leaseId))
+                throw new IOException("所持品を変更できません");
+            var current = session.inventory.view();
+            if (current == null || current != expected || !character.accountId().equals(current.accountId()))
+                throw new IOException("所持品の表示が更新されました");
+            var changed = action.apply(current);
+            var projected = changed == current ? character : changed.project(character);
+            session.inventory.replace(current, changed);
+            if (selected != null || !character.hotbar().equals(projected.hotbar())
+                    || !character.equipment().equals(projected.equipment())
+                    || !character.health().equals(projected.health()))
+                projectInventory(player, session, projected, selected);
+            else session.character = projected;
+            render.accept(inventoryData(changed, definitions(session), session, projected));
+            return changed;
         }
     }
 
@@ -146,7 +198,7 @@ final class InventoryActions {
             InventoryMenus.HeldSlotAfterSave heldSlotAfterSave) {
         CharacterState current = session.character;
         if (current == null || !updated.accountId().equals(current.accountId())) return false;
-        // 保存先の主手を先に選び、その枠の最大HPで現在HPの上限を決める。
+        // 移動先の主手を先に選び、その枠の最大HPで現在HPの上限を決める。
         if (heldSlotAfterSave != null && !session.joining && !session.transferring)
             heldSlotAfterSave.apply(player);
         updated.apply(player, false);
@@ -154,32 +206,89 @@ final class InventoryActions {
         return true;
     }
 
-    private void saveChange(Interaction request) throws IOException {
-        var session = request.session();
-        var account = request.character().accountId();
-        if (!account.equals(session.leaseAccount)) throw new IOException("保存対象が変わりました");
-        if (session.uncertainInventory
-                || request.previousView() == null
-                || !api.hasCharacterRuntime(request.player().getUuid(), account, session.leaseId))
-            throw new IOException("所持品の状態または保存権限を確認できません");
-        UUID operation = UUID.randomUUID();
-        switch (request.change()) {
-            case InventoryMenus.Move move ->
-                    store.move(
-                            request.previousView(),
-                            move.from(),
-                            move.to(),
-                            session.leaseId,
-                            operation);
-            case InventoryMenus.ApplyPreset preset ->
-                    store.applyPreset(
-                            request.previousView(), preset.id(), session.leaseId, operation);
+    void flush(Session session) throws IOException {
+        while (session.inventory.dirty()) saveOne(session);
+    }
+
+    private void saveOne(Session session) throws IOException {
+        long recovery = session.inventory.recoveryRevision();
+        try {
+            var character = session.character;
+            if (session.inventory.dirty() && character != null
+                    && !api.hasCharacterRuntime(character.playerId(), character.accountId(), session.leaseId))
+                session.updateLease(api, character);
+            session.inventory.saveOne(store, session.leaseId, definitions(session));
+            session.uncertainInventory = false;
+        } catch (IOException failure) {
+            session.uncertainInventory = true;
+            throw failure;
+        } catch (RuntimeException invalid) {
+            session.uncertainInventory = true;
+            throw new IOException("所持品の保存結果を確認できません", invalid);
+        } finally {
+            if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
         }
     }
 
-    private void render(Interaction request, InventoryMenus.Data data) {
-        if (request.player().getOpenInventory() == request.origin()) request.render().accept(data);
-        else menus.projectBag(request.player(), data);
+    private void showRecoveredInventory(Session session) {
+        var recovered = session.inventory.view();
+        sessions.forEach((player, connected) -> {
+            if (connected != session) return;
+            sessions.onTick(player, session, () -> {
+                synchronized (session) {
+                    var character = session.character;
+                    if (recovered == null || recovered != session.inventory.view() || character == null
+                            || !recovered.accountId().equals(character.accountId())) return;
+                    try {
+                        var updated = recovered.project(character);
+                        if (projectInventory(player, session, updated, null))
+                            menus.projectBag(player, inventoryData(recovered, definitions(session), session, updated));
+                    } catch (IOException | RuntimeException invalid) {
+                        menus.invalidate(player);
+                        message(player, session, "inventory_retry");
+                    }
+                }
+            });
+        });
+    }
+
+    void requestSave(Player player) {
+        Session session = sessions.get(player);
+        if (session == null) return;
+        synchronized (session) {
+            if (session.joining || session.transferring || !session.inventory.queueSave()) return;
+            if (sessions.submit(session, () -> {
+                try {
+                    saveOne(session);
+                } catch (IOException unavailable) {
+                    if (session.inventory.noteSaveFailure()) {
+                        String key = session.inventory.blocked() ? "inventory_save_conflict" : "inventory_save_pending";
+                        sessions.onTick(player, session, () -> message(player, session, key));
+                        System.err.println("所持品の保存を保留しました　" + unavailable.getClass().getSimpleName());
+                    }
+                } finally {
+                    session.inventory.clearSaveQueue();
+                }
+            })) return;
+            session.inventory.clearSaveQueue();
+        }
+    }
+
+    void scheduleSaves() {
+        MinecraftServer.getSchedulerManager().buildTask(
+                        () -> sessions.forEach((player, session) -> requestSave(player)))
+                .delay(TaskSchedule.seconds(5))
+                .repeat(TaskSchedule.seconds(5))
+                .schedule();
+    }
+
+    private void message(Player player, Session session, String key, Component... arguments) {
+        api.messages().sendSystem(player, session.language, key, arguments);
+    }
+
+    MasterData.Snapshot definitions(Session session) {
+        var loaded = session.inventoryDefinitions;
+        return loaded != null ? loaded : masters.snapshot();
     }
 
     static InventoryMenus.Data inventoryData(

@@ -8,7 +8,9 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.DisplayedItems;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
@@ -40,8 +42,16 @@ final class GameEvents {
     private GameEvents() {}
 
     static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage) {
+        inventory(sessions, inventories, storage, ignored -> false, ignored -> {}, ignored -> false);
+    }
+
+    static void inventory(PlayerSessions sessions, InventoryMenus inventories, StorageActions storage,
+                          Predicate<InventoryPreClickEvent> clickTrash,
+                          Consumer<InventoryCloseEvent> closeTrash,
+                          Predicate<InventoryPreClickEvent> clickOrb) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(InventoryCloseEvent.class, storage.menus::close);
+        events.addListener(InventoryCloseEvent.class, closeTrash);
         events.addListener(
                 PlayerUseItemEvent.class,
                 event -> {
@@ -52,7 +62,7 @@ final class GameEvents {
         events.addListener(
                 InventoryPreClickEvent.class,
                 event -> {
-                    if (storage.menus.click(event)) return;
+                    if (clickTrash.test(event) || storage.menus.click(event) || clickOrb.test(event)) return;
                     ActionMenu.click(event);
                     Player player = event.getPlayer();
                     if (!(event.getInventory() instanceof PlayerInventory)) return;
@@ -162,6 +172,10 @@ final class GameEvents {
                     if (!event.isFirstSpawn()) return;
                     Player player = event.getPlayer();
                     Session session = sessions.begin(player);
+                    if (session == null) {
+                        profiles.kickDuringShutdown(player);
+                        return;
+                    }
                     profiles.begin(player, session);
                     packs.offer(player, session);
                     profiles.load(player, session, true);
@@ -188,13 +202,15 @@ final class GameEvents {
                                     player,
                                     session,
                                     () -> {
+                                        var current = session.character;
                                         if (event.isCancelled()
                                                 || event.getOldSlot() == event.getNewSlot()
                                                 || player.getHeldSlot() != event.getNewSlot()
                                                 || session.joining
                                                 || session.transferring
-                                                || session.character != character) return;
-                                        character.health().apply(player, false);
+                                                || current == null
+                                                || !current.accountId().equals(character.accountId())) return;
+                                        current.health().apply(player, false);
                                     });
                         });
     }

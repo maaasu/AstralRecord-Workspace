@@ -43,28 +43,34 @@ public final class Dev2Server {
         var mail = new MailActions(root, api, sessions);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
-        var storage = new StorageActions(api, masters, sessions, inventories);
-        var profiles = new PlayerProfiles(api, masters, inventories, sessions, login);
-        transfers = new LobbyTransfers(api, sessions, login, inventories.menus, profiles);
+        var storage = new StorageActions(api, sessions, inventories);
+        var trash = new TrashActions(api, sessions, inventories);
+        var orbs = new OrbActions(api, sessions, inventories);
+        navigation.itemMenus(trash::open, orbs::open);
+        transfers = new LobbyTransfers(api, sessions, login, inventories);
+        var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash);
 
         JsonObject bootstrap = api.bootstrap();
         worlds = new Worlds(root.resolve("worlds"), bootstrap);
         placementCount = bootstrap.getAsJsonArray("npcs").size();
         var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
-        GameEvents.inventory(sessions, inventories.menus, storage);
+        GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click);
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
         GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
                 (player, npc) -> quests.visitBoard(worlds, player, npc, "leftClick"), api.messages()));
         GameEvents.worlds(worlds);
         GameEvents.connections(sessions, profiles, transfers, packs);
+        inventories.scheduleSaves();
+        transfers.retryDepartures();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
-        GameCommands.menus(inventories.menus, quests.menus, navigation);
+        GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
         CharacterCommands.register(sessions, api);
         CommunicationCommands.register(sessions, api);
         ItemShareCommands.register(sessions, api, inventories.menus);
         GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
-        GameCommands.registerPlayerCommand("lobby", transfers::returnToLobby);
+        GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
+        GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles));
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
     }
 
@@ -122,6 +128,10 @@ public final class Dev2Server {
             }
             switch (line.strip().toLowerCase(Locale.ROOT)) {
                 case "stop", "/stop" -> {
+                    if (!transfers.prepareShutdown()) {
+                        System.err.println("所持品の保存が未確定のため停止を保留しました。保存結果を再確認しています。");
+                        continue;
+                    }
                     operations.close();
                     masterUpdates.shutdownNow();
                     MinecraftServer.stopCleanly();

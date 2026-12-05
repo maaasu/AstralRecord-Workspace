@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.api.StorageTransportFixture;
@@ -16,7 +17,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -72,7 +75,7 @@ public final class StorageIntegrationTest {
         definitions = StorageTransportFixture.masterData();
         definitions.refresh();
         inventory = new InventoryActions(root, api, definitions, sessions, new PlayerMenus(api, sessions, null, null));
-        var storage = new StorageActions(api, definitions, sessions, inventory);
+        var storage = new StorageActions(api, sessions, inventory);
         GameEvents.inventory(sessions, inventory.menus, storage);
 
         // 地形とソケットを使わず、一チャンクの中で同じNPC当たり判定を利用する。
@@ -123,33 +126,26 @@ public final class StorageIntegrationTest {
         assertEquals(3, player.getInventory().getItemStack(9).amount());
         assertEquals(equipment.toString(), player.getInventory().getItemStack(2).getTag(PROJECTED_INSTANCE));
 
+        int reads = fixture.inventoryReadCount();
         fixture.loseNextAcknowledgement();
         click(player.getInventory(), 9);
         click(player.getInventory(), 9);
-        awaitSave();
-        assertEquals(2, fixture.postCount());
-        assertEquals(1, fixture.commitCount());
-        assertEquals(2, player.getInventory().getItemStack(9).amount());
-        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
+        assertEquals(1, player.getInventory().getItemStack(9).amount());
+        assertEquals(2, player.getOpenInventory().getItemStack(0).amount());
 
         click(player.getInventory(), 2);
-        awaitSave();
-        assertEquals(2, fixture.commitCount());
-        assertEquals("STORAGE", soleEquipment().inventory());
         assertNull(player.getInventory().getItemStack(2).getTag(PROJECTED_INSTANCE));
 
         click(player.getOpenInventory(), 1);
-        awaitSave();
-        assertEquals(3, fixture.commitCount());
-        assertEquals("BAG", soleEquipment().inventory());
+        assertEquals(equipment, inventory.menus.storageSource(player, 10).instanceId());
+        assertEquals(reads, fixture.inventoryReadCount());
+        assertEquals(0, fixture.postCount());
 
-        click(player.getOpenInventory(), 0);
-        drainRequests();
-        player.closeInventory();
-        nextTick();
+        closeVault();
         assertNull(player.getOpenInventory());
-        assertEquals(4, fixture.commitCount());
-        assertEquals(5, fixture.postCount());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(2, fixture.postCount());
+        assertEquals(2, count("STORAGE", StorageTransportFixture.ORE));
 
         Player oldPlayer = player;
         UUID retiredLease = sessions.remove(oldPlayer).leaseId;
@@ -158,6 +154,15 @@ public final class StorageIntegrationTest {
         join();
         assertNotEquals(retiredLease, sessions.get(player).leaseId);
         openVault();
+        assertEquals(1, player.getInventory().getItemStack(9).amount());
+        assertEquals(equipment, inventory.menus.storageSource(player, 10).instanceId());
+        click(player.getOpenInventory(), 0);
+        click(player.getOpenInventory(), 0);
+        assertEquals(1, fixture.commitCount());
+        assertEquals(3, player.getInventory().getItemStack(9).amount());
+        closeVault();
+        assertEquals(2, fixture.commitCount());
+        assertEquals(3, fixture.postCount());
         assertEquals(3, count("BAG", StorageTransportFixture.ORE));
         assertEquals(0, count("STORAGE", StorageTransportFixture.ORE));
         var roundTrip = soleEquipment();
@@ -168,27 +173,61 @@ public final class StorageIntegrationTest {
     }
 
     @Test
-    public void reopeningTheNpcRecoversACommittedDepositWhenBothRepliesAreLost() throws Exception {
+    public void reopeningKeepsTheLocalDepositAndClosingRetriesTheSameSaveAfterLostReplies() throws Exception {
         openVault();
-        var session = sessions.get(player);
         fixture.loseNextAcknowledgementAndLookup();
 
         click(player.getInventory(), 9);
-        awaitSave();
-        assertTrue(session.uncertainInventory);
+        int reads = fixture.inventoryReadCount();
+        closeVault();
         assertNull(player.getOpenInventory());
         assertEquals(1, fixture.postCount());
         assertEquals(1, fixture.probeCount());
         assertEquals(1, fixture.commitCount());
 
         openVault();
-        assertFalse(session.uncertainInventory);
         assertEquals(2, player.getInventory().getItemStack(9).amount());
         assertEquals(1, player.getOpenInventory().getItemStack(0).amount());
+        assertEquals(reads, fixture.inventoryReadCount());
+        closeVault();
         assertEquals(2, count("BAG", StorageTransportFixture.ORE));
         assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
         assertEquals(1, fixture.postCount());
+        assertEquals(2, fixture.probeCount());
         assertEquals(1, fixture.commitCount());
+    }
+
+    @Test
+    public void shutdownWaitsForDepartingInventoryAndRecoversTheSameReceipt() throws Exception {
+        openVault();
+        click(player.getInventory(), 9);
+        fixture.loseNextAcknowledgementAndLookup();
+
+        Path root = temporary.getRoot().toPath();
+        Files.copy(Path.of("config/lang/login-ja.json"), root.resolve("config/lang/login-ja.json"));
+        var transfers = new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory);
+        var gate = new CountDownLatch(1);
+        assertTrue(sessions.submit(sessions.get(player), () -> {
+            try {
+                if (!gate.await(5, TimeUnit.SECONDS)) fail("退出前の処理を待機できませんでした");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+        }));
+        var departed = transfers.endSession(player);
+        var shutdown = CompletableFuture.supplyAsync(transfers::prepareShutdown);
+        try {
+            assertThrows(TimeoutException.class, () -> shutdown.get(200, TimeUnit.MILLISECONDS));
+            assertFalse(departed.isDone());
+        } finally {
+            gate.countDown();
+        }
+        assertTrue(shutdown.get(5, TimeUnit.SECONDS));
+        assertEquals(1, fixture.postCount());
+        assertEquals(2, fixture.probeCount());
+        assertEquals(1, fixture.commitCount());
+        assertEquals(1, count("STORAGE", StorageTransportFixture.ORE));
     }
 
     private void join() throws Exception {
@@ -232,6 +271,11 @@ public final class StorageIntegrationTest {
         var event = new InventoryPreClickEvent(target, player, new Click.Left(slot));
         EventDispatcher.call(event);
         assertTrue("倉庫のクリックは通常の所持品移動にも渡さない", event.isCancelled());
+    }
+
+    private void closeVault() throws Exception {
+        player.closeInventory(true, player.getOpenInventory().getWindowId());
+        awaitSave();
     }
 
     private void awaitSave() throws Exception {

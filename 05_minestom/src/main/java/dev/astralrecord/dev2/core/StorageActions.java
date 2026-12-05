@@ -2,16 +2,10 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
-import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.storage.gui.StorageMenus;
 import dev.astralrecord.dev2.feature.storage.service.StorageService;
-import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
-import dev.astralrecord.dev2.feature.storage.service.StorageService.MoveRejected;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
-import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
@@ -23,24 +17,21 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.instance.block.Block;
 
-/** 倉庫への入出庫を、所持品の更新と同じ参加セッションのキューで処理する。 */
+/** 同じ接続内の所持品状態から倉庫を開き、入出庫を反映する。 */
 final class StorageActions {
     private static final double NPC_REACH = 3.0;
     private static final BoundingBox SIGHT_POINT = new BoundingBox(0, 0, 0);
     final StorageMenus menus;
     private final AstralApi api;
-    private final MasterData masters;
     private final PlayerSessions sessions;
     private final InventoryActions inventory;
-    private final StorageService service;
 
-    StorageActions(AstralApi api, MasterData masters, PlayerSessions sessions, InventoryActions inventory) {
+    StorageActions(AstralApi api, PlayerSessions sessions, InventoryActions inventory) {
         this.api = api;
-        this.masters = masters;
         this.sessions = sessions;
         this.inventory = inventory;
-        service = new StorageService(api);
-        menus = new StorageMenus(this::dispatch, inventory.menus::storageSource);
+        menus = new StorageMenus(this::dispatch, inventory.menus::storageSource,
+                this::message, inventory::requestSave);
     }
 
     void visitNpc(Player player, Entity target) {
@@ -121,7 +112,7 @@ final class StorageActions {
      * @param key 案内の辞書キー
      */
     private void sendCommandMessage(Player player, Session session, String key) {
-        player.sendMessage(Component.text(api.message(session == null ? "ja" : session.language, key)));
+        api.messages().sendSystem(player, session == null ? "ja" : session.language, key);
     }
 
     private static boolean canReach(Player player, Entity target) {
@@ -159,89 +150,51 @@ final class StorageActions {
         return new SweepResult(maxFraction, 0, 0, 0, null, 0, 0, 0, 0, 0, 0);
     }
 
-    private record Request(Player player, Session session, UUID account, StorageMenus.Transfer change,
-                           Consumer<StorageMenus.Result> success, Consumer<Exception> failure) {}
-
     private void dispatch(Player player, StorageMenus.Transfer change, Consumer<StorageMenus.Result> success,
                           Consumer<Exception> failure) {
         Session session = sessions.get(player);
-        if (session != null) {
-            synchronized (session) {
-                // finish と同じロック内で受理し、受理済み操作の後ろにロビー転送が並ぶようにする。
-                CharacterState character = session.character;
-                if (character != null && canDisplay(player, session, character.accountId())) {
-                    var request = new Request(player, session, character.accountId(), change, success, failure);
-                    if (sessions.submit(session, () -> resolve(request))) return;
+        CharacterState character = session == null ? null : session.character;
+        if (character == null || !canDisplay(player, session, character.accountId())) {
+            failure.accept(new IOException("この接続では現在、倉庫を操作できません"));
+            return;
+        }
+        UUID account = character.accountId();
+        if (change == null) {
+            inventory.readLocal(player, view -> {
+                if (canDisplay(player, session, account) && account.equals(view.accountId())) {
+                    success.accept(new StorageMenus.Result(StorageService.view(view, inventory.definitions(session)), 0));
+                } else {
+                    failure.accept(new IOException("選択キャラクターが変わりました"));
                 }
-            }
-        }
-        failure.accept(new IOException("この接続では現在、倉庫を操作できません"));
-    }
-
-    private void resolve(Request request) {
-        Player player = request.player();
-        Session session = request.session();
-        UUID account = request.account();
-        if (!ownsCharacter(player, session, account)) {
-            fail(request, new IOException("選択キャラクターが変わりました"), false);
+            }, failure);
             return;
         }
-        var change = request.change();
-        if (change != null && (session.uncertainInventory
-                || !account.equals(change.shown().accountId()) || !account.equals(session.leaseAccount)
-                || !api.hasCharacterRuntime(player.getUuid(), account, session.leaseId))) {
-            fail(request, new IOException("倉庫の状態または保存権限を確認できません"), false);
+        if (!account.equals(change.shown().accountId())) {
+            failure.accept(new IOException("選択キャラクターが変わりました"));
             return;
         }
 
+        StorageMenus.Result updated;
         try {
-            long moved = change == null ? 0 : service.transfer(change.shown(), session.leaseId,
-                    change.operationId(), change.source(), change.entryId(), change.amount());
-            var snapshot = masters.snapshot();
-            var updated = api.loadCharacter(player.getUuid(), snapshot).state();
-            if (updated == null || !updated.gameplay() || !player.getUuid().equals(updated.playerId())
-                    || !account.equals(updated.accountId())) throw new IOException("選択キャラクターが変わりました");
-            var bag = inventory.store.load(player.getUuid(), account, snapshot);
-            var storage = service.load(player.getUuid(), account, snapshot, bag);
-            confirmRead(updated, bag, storage);
-            if (ownsCharacter(player, session, account)) session.uncertainInventory = false;
-            sessions.onTick(player, session, () -> {
-                if (!canDisplay(player, session, account)) {
-                    request.failure().accept(new IOException("倉庫を開いたときの参加状態が変わりました"));
-                    return;
-                }
-                try {
-                    updated.apply(player, false);
-                    inventory.menus.projectBag(player, InventoryActions.inventoryData(bag, snapshot, session, updated));
-                    session.character = updated;
-                } catch (RuntimeException error) {
-                    inventory.menus.invalidate(player);
-                    request.failure().accept(error);
-                    System.err.println("倉庫の所持品表示を更新できませんでした　" + error.getClass().getSimpleName());
-                    return;
-                }
-                request.success().accept(new StorageMenus.Result(storage, moved));
-            });
-        } catch (MoveRejected denied) {
-            fail(request, denied, false);
+            var result = StorageService.transfer(change.shown(), change.operationId(), change.source(),
+                    change.entryId(), change.amount());
+            var view = inventory.mutateLocal(player, change.shown().inventory(), current -> result.inventory());
+            updated = new StorageMenus.Result(StorageService.view(view, inventory.definitions(session)), result.moved());
         } catch (Exception error) {
-            // ACK またはその後の再取得を確認できない間は、次の所持品操作やロビー転送を保留する。
-            if (change != null && ownsCharacter(player, session, account)) session.uncertainInventory = true;
-            fail(request, error, change != null);
-            System.err.println("倉庫の読込または保存を確認できません　" + error.getClass().getSimpleName());
+            failure.accept(error);
+            return;
         }
+        success.accept(updated);
     }
 
-    private void fail(Request request, Exception error, boolean invalidate) {
-        sessions.onTick(request.player(), request.session(), () -> {
-            if (invalidate && ownsCharacter(request.player(), request.session(), request.account()))
-                inventory.menus.invalidate(request.player());
-            request.failure().accept(error);
-        });
+    private void message(Player player, String key, Component... args) {
+        Session session = sessions.get(player);
+        if (session != null) api.messages().sendSystem(player, session.language, key, args);
     }
 
     private boolean canDisplay(Player player, Session session, UUID account) {
         return player.isOnline() && !session.joining && !session.transferring
+                && !session.reloading
                 && ownsCharacter(player, session, account);
     }
 
@@ -251,31 +204,4 @@ final class StorageActions {
                 && player.getUuid().equals(current.playerId()) && account.equals(current.accountId());
     }
 
-    private static void confirmRead(CharacterState character, InventoryStore.View bag, StorageService.View storage)
-            throws IOException {
-        var bagRows = new HashSet<>(bag.entries());
-        var expected = new HashMap<CharacterState.Entry, Integer>();
-        var actual = new HashMap<CharacterState.Entry, Integer>();
-        for (Kind kind : Kind.values()) {
-            for (var row : storage.entries(kind)) {
-                if ((kind == Kind.BAG || kind == Kind.HOTBAR) && !bagRows.remove(new InventoryStore.Entry(
-                        row.id(), kind.name(), row.slot(), row.itemId(), row.category(), row.instanceId(),
-                        row.instanceType(), row.quantity(), row.metadataJson(), row.updatedAt())))
-                    throw new IOException("倉庫と所持品の表示版が一致しません");
-                expected.merge(characterRow(new CharacterState.Entry(kind.name(), row.slot(), row.itemId(),
-                        row.category(), row.quantity(), row.instanceId())), 1, Integer::sum);
-            }
-            for (var row : character.entries())
-                if (kind.name().equals(row.inventory())) actual.merge(characterRow(row), 1, Integer::sum);
-        }
-        if (!bagRows.isEmpty() || !expected.equals(actual))
-            throw new IOException("倉庫と所持品の取得結果が一致しません");
-    }
-
-    private static CharacterState.Entry characterRow(CharacterState.Entry row) {
-        // 旧装備行では itemId が空の場合もあり、個体の一致は instanceId で確認する。
-        if (row.instanceId() == null) return row;
-        return new CharacterState.Entry(row.inventory(), row.slot(), null, row.category(),
-                row.quantity(), row.instanceId());
-    }
 }

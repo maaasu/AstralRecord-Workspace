@@ -2,14 +2,19 @@ package dev.astralrecord.dev2.core;
 
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
-import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import net.kyori.adventure.text.Component;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 
@@ -17,28 +22,37 @@ final class LobbyTransfers {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final LoginPresentation login;
-    private final InventoryMenus inventories;
-    private final PlayerProfiles profiles;
+    private final InventoryActions inventory;
+    private final ConcurrentHashMap<UUID, DeferredDeparture> deferred = new ConcurrentHashMap<>();
+
+    private record DeferredDeparture(Session session, CharacterState character,
+                                     PlayerControls.Values controls, AtomicBoolean retrying) {}
 
     LobbyTransfers(
             AstralApi api,
             PlayerSessions sessions,
             LoginPresentation login,
-            InventoryMenus inventories,
-            PlayerProfiles profiles) {
+            InventoryActions inventory) {
         this.api = api;
         this.sessions = sessions;
         this.login = login;
-        this.inventories = inventories;
-        this.profiles = profiles;
+        this.inventory = inventory;
     }
 
     CompletableFuture<Void> endSession(Player player) {
+        synchronized (sessions) {
+            return queueDeparture(player);
+        }
+    }
+
+    private CompletableFuture<Void> queueDeparture(Player player) {
         Session session = sessions.remove(player);
         if (session == null) return CompletableFuture.completedFuture(null);
-        session.transferring = true;
+        synchronized (session) {
+            session.transferring = true;
+        }
         login.cancel(session.login);
-        inventories.forget(player);
+        inventory.menus.forget(player);
         CharacterState character = session.character;
         PlayerControls.Values last = captureControls(player);
         CompletableFuture<Void> done =
@@ -46,15 +60,96 @@ final class LobbyTransfers {
                         session,
                         () -> {
                             try {
-                                flushControls(session, character, last);
-                            } catch (IOException failure) {
-                                System.err.println("退出時の選択スロット・視線の保存結果を確認できませんでした。");
-                            } finally {
-                                session.closeLease(api);
+                                inventory.flush(session);
+                            } catch (IOException unavailable) {
+                                deferred.put(player.getUuid(), new DeferredDeparture(
+                                        session, character, last, new AtomicBoolean()));
+                                System.err.println("退出時の所持品保存を保留しました。確定結果を再確認します。");
+                                return;
                             }
+                            finishDeparture(session, character, last);
                         });
         sessions.trackDeparture(player.getUuid(), done);
         return done;
+    }
+
+    private void finishDeparture(Session session, CharacterState character, PlayerControls.Values controls) {
+        try {
+            flushControls(session, character, controls);
+        } catch (IOException failure) {
+            System.err.println("退出時の選択スロット・視線の保存結果を確認できませんでした。");
+        } finally {
+            session.closeLease(api);
+        }
+    }
+
+    void retryDeparture(UUID player) throws IOException {
+        DeferredDeparture pending = deferred.get(player);
+        if (pending == null) return;
+        synchronized (pending) {
+            if (deferred.get(player) != pending) return;
+            pending.session().updateLease(api, pending.character());
+            inventory.flush(pending.session());
+            finishDeparture(pending.session(), pending.character(), pending.controls());
+            deferred.remove(player, pending);
+        }
+    }
+
+    void retryDepartures() {
+        MinecraftServer.getSchedulerManager().buildTask(() -> deferred.forEach((player, pending) -> {
+            if (!pending.retrying().compareAndSet(false, true)) return;
+            if (!sessions.submit(pending.session(), () -> {
+                try {
+                    retryDeparture(player);
+                } catch (IOException unavailable) {
+                    // 所持品を保持したまま、次の周期または再参加時に再確認する。
+                } finally {
+                    pending.retrying().set(false);
+                }
+            })) pending.retrying().set(false);
+        })).repeat(net.minestom.server.timer.TaskSchedule.seconds(5)).schedule();
+    }
+
+    boolean prepareShutdown() {
+        var results = new ArrayList<CompletableFuture<?>>();
+        var resume = new ArrayList<Session>();
+        synchronized (sessions) {
+            sessions.setDraining(true);
+            sessions.forEach((player, session) -> {
+                synchronized (session) {
+                    if (!session.transferring) {
+                        session.transferring = true;
+                        resume.add(session);
+                    }
+                }
+                results.add(sessions.finish(session, () -> {
+                    try {
+                        inventory.flush(session);
+                    } catch (IOException unavailable) {
+                        throw new CompletionException(unavailable);
+                    }
+                }));
+            });
+            Collections.addAll(results, sessions.currentDepartures());
+        }
+        try {
+            CompletableFuture.allOf(results.toArray(CompletableFuture[]::new)).join();
+            // 退出処理が保存保留を登録し終わってから、未確定分も停止判定に含める。
+            results.clear();
+            deferred.forEach((player, pending) -> results.add(sessions.finish(pending.session(), () -> {
+                try {
+                    retryDeparture(player);
+                } catch (IOException unavailable) {
+                    throw new CompletionException(unavailable);
+                }
+            })));
+            CompletableFuture.allOf(results.toArray(CompletableFuture[]::new)).join();
+            return true;
+        } catch (CompletionException unavailable) {
+            resume.forEach(session -> session.transferring = false);
+            sessions.setDraining(false);
+            return false;
+        }
     }
 
     void watchSelectedSlot() {
@@ -69,11 +164,19 @@ final class LobbyTransfers {
                                             if (character == null
                                                     || session.joining
                                                     || session.transferring
-                                                    || !player.isOnline()
-                                                    || session.observedSlot == player.getHeldSlot())
+                                                    || session.reloading
+                                                    || !player.isOnline())
+                                                return;
+                                            long now = System.nanoTime();
+                                            if (session.observedSlot != player.getHeldSlot()) {
+                                                session.observedSlot = player.getHeldSlot();
+                                                inventory.menus.refreshMainHand(player);
+                                                if (session.controlsDue == 0)
+                                                    session.controlsDue = now + TimeUnit.SECONDS.toNanos(5);
+                                            }
+                                            if (session.controlsDue == 0 || now - session.controlsDue < 0)
                                                 return;
                                             var values = captureControls(player);
-                                            inventories.refreshMainHand(player);
                                             boolean queued =
                                                     sessions.submit(
                                                             session,
@@ -87,7 +190,7 @@ final class LobbyTransfers {
                                                                             "選択スロットの保存応答を確認できません。移動・退出時に再照合します。");
                                                                 }
                                                             });
-                                            if (queued) session.observedSlot = values.slot();
+                                            if (queued) session.controlsDue = 0;
                                         }))
                 .delay(net.minestom.server.timer.TaskSchedule.seconds(1))
                 .repeat(net.minestom.server.timer.TaskSchedule.seconds(1))
@@ -127,14 +230,21 @@ final class LobbyTransfers {
         }
     }
 
-    void returnToLobby(Player player) {
+    void returnToLobby(Player player, PlayerProfiles profiles) {
         Session session = sessions.get(player);
-        if (session == null || session.transferring) return;
-        if (session.character == null) {
-            player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
-            return;
+        if (session == null) return;
+        synchronized (session) {
+            if (session.transferring) return;
+            if (session.reloading) {
+                api.messages().sendSystem(player, session.language, "request_pending");
+                return;
+            }
+            if (session.character == null) {
+                api.messages().sendSystem(player, session.language, "inventory_loading");
+                return;
+            }
+            session.transferring = true;
         }
-        session.transferring = true;
         player.closeInventory();
         var controls = captureControls(player);
         CharacterState character = session.character;
@@ -143,6 +253,7 @@ final class LobbyTransfers {
                 () -> {
                     try {
                         if (!sessions.isCurrent(player, session)) return;
+                        inventory.flush(session);
                         if (session.uncertainInventory) throw new IOException("所持品の保存結果を確認できません");
                         flushControls(session, character, controls);
                         if (session.leaseId != null) {
@@ -162,11 +273,8 @@ final class LobbyTransfers {
                                                         if (!sessions.isCurrent(player, session)
                                                                 || !player.isOnline()) return;
                                                         session.transferring = false;
-                                                        player.sendMessage(
-                                                                Component.text(
-                                                                        api.message(
-                                                                                session.language,
-                                                                                "transfer_retry")));
+                                                        api.messages().sendSystem(player, session.language,
+                                                                "transfer_retry");
                                                         profiles.load(player, session, false);
                                                     })
                                             .delay(
@@ -181,11 +289,8 @@ final class LobbyTransfers {
                                             session.transferring = false;
                                             if (player.isOnline()
                                                     && sessions.get(player) == session)
-                                                player.sendMessage(
-                                                        Component.text(
-                                                                api.message(
-                                                                        session.language,
-                                                                        "transfer_save_failed")));
+                                                api.messages().sendSystem(player, session.language,
+                                                        "transfer_save_failed");
                                         });
                     }
                 });

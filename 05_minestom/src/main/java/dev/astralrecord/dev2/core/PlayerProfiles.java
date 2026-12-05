@@ -21,18 +21,24 @@ final class PlayerProfiles {
     private final InventoryActions inventory;
     private final PlayerSessions sessions;
     private final LoginPresentation login;
+    private final LobbyTransfers transfers;
+    private final TrashActions trash;
 
     PlayerProfiles(
             AstralApi api,
             MasterData masters,
             InventoryActions inventory,
             PlayerSessions sessions,
-            LoginPresentation login) {
+            LoginPresentation login,
+            LobbyTransfers transfers,
+            TrashActions trash) {
         this.api = api;
         this.masters = masters;
         this.inventory = inventory;
         this.sessions = sessions;
         this.login = login;
+        this.transfers = transfers;
+        this.trash = trash;
     }
 
     void begin(Player player, Session session) {
@@ -55,7 +61,12 @@ final class PlayerProfiles {
             int unread) {}
 
     void load(Player player, Session session, boolean joining) {
-        if (session == null || session.transferring) return;
+        if (session == null) return;
+        synchronized (session) {
+            if (session.transferring || session.reloading) return;
+            session.reloading = true;
+        }
+        if (trash.isOpen(player)) player.closeInventory();
         boolean accepted =
                 sessions.submit(
                         session,
@@ -66,12 +77,19 @@ final class PlayerProfiles {
                                 sessions.onTick(
                                         player,
                                         session,
-                                        () -> show(player, session, joining, loaded));
+                                        () -> {
+                                            try {
+                                                if (!session.transferring) show(player, session, joining, loaded);
+                                            } finally {
+                                                session.reloading = false;
+                                            }
+                                        });
                             } catch (Exception error) {
                                 sessions.onTick(
                                         player,
                                         session,
                                         () -> {
+                                            session.reloading = false;
                                             if (joining) {
                                                 session.joining = false;
                                                 login.failed(session.login, null);
@@ -80,13 +98,19 @@ final class PlayerProfiles {
                                         });
                             }
                         });
-        if (!accepted) message(player, session, "request_pending");
+        if (!accepted) {
+            session.reloading = false;
+            message(player, session, "request_pending");
+        }
     }
 
     // REST照会と保存権限の更新は、この接続のキュー内でのみ実行する。
     private Loaded read(Player player, Session session, boolean joining) throws IOException {
         UUID id = player.getUuid();
-        if (joining) sessions.awaitPriorDeparture(id);
+        if (joining || session.character == null) {
+            sessions.awaitPriorDeparture(id);
+            transfers.retryDeparture(id);
+        } else inventory.flush(session);
         JsonObject profile = joining ? null : api.player(id, false);
         var snapshot = masters.snapshot();
         CharacterLoad loaded = api.loadCharacter(id, snapshot);
@@ -122,6 +146,8 @@ final class PlayerProfiles {
         CharacterState previous = session.character;
         if (loaded.character().status() != CharacterLoad.Status.READY) {
             session.character = null;
+            session.inventory.initialize(null);
+            session.inventoryDefinitions = null;
             inventory.menus.invalidate(player);
             if (previous != null) {
                 player.closeInventory();
@@ -135,15 +161,21 @@ final class PlayerProfiles {
         boolean switched = previous == null || !previous.accountId().equals(character.accountId());
         if (previous != null && switched) player.closeInventory();
         try {
+            session.inventoryDefinitions = loaded.masters();
+            session.inventory.initialize(loaded.bag(), loaded.writable());
+            var view = session.inventory.view();
+            if (view != null) character = view.project(character);
             projectCharacter(player, character, switched, loaded.resetControls());
-            if (loaded.bag() != null)
+            if (view != null)
                 inventory.menus.projectBag(
                         player,
                         InventoryActions.inventoryData(
-                                loaded.bag(), loaded.masters(), session, character));
+                                view, loaded.masters(), session, character));
             else inventory.menus.invalidate(player);
-        } catch (RuntimeException badItem) {
+        } catch (IOException | RuntimeException badItem) {
             inventory.menus.invalidate(player);
+            session.inventory.initialize(null);
+            session.inventoryDefinitions = null;
             CharacterState.clearProjection(player);
             session.character = null;
             if (joining) login.failed(session.login, null);
@@ -152,8 +184,10 @@ final class PlayerProfiles {
             return;
         }
         session.character = character;
-        if (switched || loaded.resetControls())
+        if (switched || loaded.resetControls()) {
             session.observedSlot = character.selectedHotbarSlot();
+            session.controlsDue = 0;
+        }
         if (joining) {
             login.ready(
                     session.login,
@@ -180,7 +214,11 @@ final class PlayerProfiles {
     }
 
     private void message(Player player, Session session, String key) {
-        player.sendMessage(Component.text(api.message(session.language, key)));
+        api.messages().sendSystem(player, session.language, key);
+    }
+
+    void kickDuringShutdown(Player player) {
+        player.kick(api.messages().component("ja", "server_stopping"));
     }
 
     private Boolean sameIp(Player player) {

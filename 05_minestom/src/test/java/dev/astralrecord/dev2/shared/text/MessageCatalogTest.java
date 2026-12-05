@@ -1,6 +1,8 @@
 package dev.astralrecord.dev2.shared.text;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ComponentIteratorType;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -12,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 
 import static org.junit.Assert.*;
 
@@ -66,5 +69,17 @@ public class MessageCatalogTest {
                 name, Component.text("完了"));
         assertEquals("&a{1} 完了 {2} {99999999999999999999}",PlainTextComponentSerializer.plainText().serialize(result));
         assertTrue(result.children().contains(name));
+    }
+
+    @Test public void systemMessagesUsePaperColorsAndPreserveStyledArguments() throws Exception {
+        var messages = MessageCatalog.load(Path.of(""), "");
+        var item = Component.text("&e鉱石", NamedTextColor.BLUE);
+        var result = messages.system("en", "P_5253", item, Component.text("2"));
+        assertEquals("[AstralRecord] &e鉱石 (+2)", PlainTextComponentSerializer.plainText().serialize(result));
+        var components = result.iterable(ComponentIteratorType.DEPTH_FIRST);
+        assertTrue(StreamSupport.stream(components.spliterator(), false).anyMatch(item::equals));
+        assertTrue(StreamSupport.stream(components.spliterator(), false).anyMatch(component ->
+                component instanceof TextComponent text
+                        && "AstralRecord".equals(text.content()) && text.color() == NamedTextColor.GOLD));
     }
 }

@@ -16,6 +16,7 @@ public final class BedrockInventoryBridge {
             Component.text("AstralRecord メニュー", NamedTextColor.DARK_AQUA);
     // 物理インベントリだけに保持する。クライアントへの送信や静的なプレイヤー参照は発生しない。
     private static final Tag<ActionMenu> PAGE = Tag.Transient("astralrecord.bedrock_menu_page");
+    private static final Tag<Runnable> REPLACED = Tag.Transient("astralrecord.menu_replaced");
 
     private BedrockInventoryBridge() {}
 
@@ -35,6 +36,11 @@ public final class BedrockInventoryBridge {
         return display instanceof ActionMenu menu ? logical(menu) : display;
     }
 
+    /** 閉じるイベントを経由せず別のメニューへ移ったときの通知。 */
+    public static void onReplace(ActionMenu page, Runnable action) {
+        page.setTag(REPLACED, action);
+    }
+
     /** サーバースレッドから呼ぶ。開けた物理インベントリを返し、遷移がキャンセルされた時はnullを返す。 */
     public static ActionMenu open(Player player, ActionMenu target) {
         if (!isBedrock(player)) return openWindow(player, target);
@@ -44,7 +50,9 @@ public final class BedrockInventoryBridge {
                 && current instanceof ActionMenu display
                 && display.hasTag(PAGE)
                 && player.getInventory().getCursorItem().isAir()) {
+            ActionMenu previous = logical(display);
             displayPage(display, target);
+            replaced(previous, target);
             return display;
         }
         // 別コンテナへの遷移は明示的に閉じ、Geyserのコンテナ終了処理を通す。
@@ -58,9 +66,16 @@ public final class BedrockInventoryBridge {
         return openWindow(player, display);
     }
 
-    private static ActionMenu openWindow(Player player, ActionMenu menu) {
+    public static ActionMenu openWindow(Player player, ActionMenu menu) {
+        var previous = page(player.getOpenInventory());
         player.openInventory(menu);
-        return player.getOpenInventory() == menu ? menu : null;
+        if (player.getOpenInventory() != menu) return null;
+        if (previous instanceof ActionMenu old) replaced(old, logical(menu));
+        return menu;
+    }
+
+    private static void replaced(ActionMenu previous, ActionMenu next) {
+        if (previous != next && previous.hasTag(REPLACED)) previous.getTag(REPLACED).run();
     }
 
     private static boolean chest(InventoryType type) {

@@ -27,7 +27,7 @@ import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.ResolvableProfile;
 
 /** Paper の六段チェスト用背景と、共通パックの GUI コントロールを標準データコンポーネントで表示する。 */
-final class InventoryMenusPaperArt {
+public final class InventoryMenusPaperArt {
     private static final Key FONT = Key.key("astralrecord:gui");
     private static final TextColor GOLD = TextColor.color(0xf7dea0);
     private static final Color EMPTY_ARMOR = new Color(48, 48, 48);
@@ -52,7 +52,7 @@ final class InventoryMenusPaperArt {
         return part.color(GOLD).children(part.children().stream().map(InventoryMenusPaperArt::readable).toList());
     }
 
-    static ItemStack icon(String role, ItemStack base) {
+    public static ItemStack icon(String role, ItemStack base) {
         if ("placeholder".equals(role)) return placeholder(base);
         Integer model = MODELS.get(role + "/" + base.material().key().asString());
         if (model == null) return base;
@@ -73,7 +73,7 @@ final class InventoryMenusPaperArt {
     }
 
     /** パック未適用時の木製矢印・戻るボタンにも、Paper の元のテクスチャを使う。 */
-    static ItemStack navigation(String role, ItemStack base) {
+    public static ItemStack navigation(String role, ItemStack base) {
         String texture = HEADS.get(role);
         if (texture == null || base.material() != Material.PLAYER_HEAD) return icon(role, base);
         ItemStack modeled = icon(role, base);
