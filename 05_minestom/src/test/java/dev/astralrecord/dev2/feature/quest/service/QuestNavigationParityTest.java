@@ -7,6 +7,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import net.kyori.adventure.text.Component;
+import net.minestom.server.inventory.InventoryType;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
@@ -120,6 +123,23 @@ public class QuestNavigationParityTest {
         assertEquals(54, player.getOpenInventory().getSize());
         assertEquals(pageTwoCard, player.getOpenInventory().getItemStack(10));
         assertFalse(player.getOpenInventory().getItemStack(45).isAir());
+    }
+
+    @Test
+    public void questListKeepsTheCallerAcrossPagingAndDetailNavigation() throws Exception {
+        for (boolean bedrock : List.of(false, true)) {
+            var player = client(bedrock).player();
+            var origin = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("前の画面"));
+            var physicalOrigin = BedrockInventoryBridge.open(player, origin);
+            menus().openList(player, () -> BedrockInventoryBridge.open(player, origin));
+            click(player, 53);
+            click(player, 10);
+            click(player, 18);
+            assertFalse(player.getOpenInventory().getItemStack(45).isAir());
+            click(player, 49);
+            assertSame(physicalOrigin, player.getOpenInventory());
+            assertSame(origin, BedrockInventoryBridge.page(player.getOpenInventory()));
+        }
     }
 
     @Test

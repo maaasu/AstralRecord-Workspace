@@ -37,7 +37,7 @@ final class PlayerMenus {
                             .forEach(line -> player.sendMessage(Component.text(line)));
             }
             case "settings" -> showLanguageMenu(player);
-            case "quest" -> questMenus.openList(player);
+            case "quest" -> questMenus.openList(player, returnToPrevious(player, session));
             case "mail" -> mail.open(player);
             default -> throw new IllegalArgumentException("不明なメニュー遷移: " + target);
         }
@@ -46,7 +46,6 @@ final class PlayerMenus {
     void showLanguageMenu(Player player) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
-        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
         ActionMenu menu =
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
@@ -76,12 +75,17 @@ final class PlayerMenus {
         menu.button(4,
                 ItemStack.of(Material.ARROW)
                         .withCustomName(Component.text(api.message(session.language, "language_back"))),
-                () -> {
-                    if (!sessions.isCurrent(player, session) || session.transferring) return;
-                    if (previous instanceof ActionMenu prior) BedrockInventoryBridge.open(player, prior);
-                    else player.closeInventory();
-                });
+                returnToPrevious(player, session));
         BedrockInventoryBridge.open(player, menu);
+    }
+
+    private Runnable returnToPrevious(Player player, Session session) {
+        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        return () -> {
+            if (!sessions.isCurrent(player, session) || session.transferring) return;
+            if (previous instanceof ActionMenu prior) BedrockInventoryBridge.open(player, prior);
+            else player.closeInventory();
+        };
     }
 
     void changeLanguage(Player player, String language) {
