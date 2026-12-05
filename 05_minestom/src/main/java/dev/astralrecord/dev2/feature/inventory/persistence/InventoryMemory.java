@@ -139,6 +139,10 @@ public final class InventoryMemory {
         if (pending == null || pending.waystone() == null) waystoneReserved = false;
     }
 
+    public synchronized boolean waystoneUnlockPending() {
+        return pending != null && pending.waystone() != null;
+    }
+
     /** 保存待ちの所持品を確定した後、減算と解放を同じ操作 ID で一括保存する。 */
     public void saveWaystoneUnlock(InventoryStore store, UUID lease, MasterData.Snapshot masters,
                                    View expected, View paid, String waystone) throws IOException {
@@ -295,6 +299,7 @@ public final class InventoryMemory {
             waystoneReserved = false;
             saveFailure = false;
             reportedConflict = false;
+            if (retry) recoveryRevision++;
         }
     }
 

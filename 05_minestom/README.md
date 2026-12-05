@@ -95,6 +95,25 @@ Paper の既存配置を引き継ぐ場合は、採集スポナーの `gathering
 
 防衛戦は `config/defense-runtime.json` に運営 Web の `server_id` と API の `runtime_key` を設定すると有効になります。開催前にコア、入口、出現地点、報酬段階と防衛対象 Mob を設定します。
 
+## ワールド管理と配置
+
+| コマンド | 操作 |
+| --- | --- |
+| `/world [list\|info\|tp\|loaded\|reload\|time]`、`/wtp <worldId>` | ワールド選択 GUI、マスターとロード済みの一覧、詳細、スポーンへの移動、定義の再読込、時刻の設定 |
+| `/adminitem` | 空いているホットバーにワールド転送用のネザースターを用意。右クリックで管理者権限を再確認して GUI を開く |
+| `/worldplacements reload` | Dev 配置 API の NPC、スポナー、ウェイストーンを再読込。管理者とサーバーのコンソールから実行可能 |
+| `/teleporter set <名前> <true\|false> <解除ゴールド> [アイコン]`、`/teleporter [remove <ID>\|list\|reload]` | ウェイストーンの保存・削除・一覧・再読込。現地で解除すると、ゴールドの減算と解除状態を選択キャラクターに一括保存 |
+| `/textdisplay place <ID> <本文>`、`/textdisplay [remove\|list\|reload]` | 固定テキストを保存・削除・一覧・再読込。本文だけを指定した場合は ID を自動発行 |
+| `/serverrecord [back\|help]`、`/serverrecord [place <種別> [ID]\|remove <ID>\|list\|refresh]` | 一般プレイヤーは拠点から記録ワールドへ移動して帰還できる。管理者はランキング表示を配置・削除・更新できる |
+| `/bg [upload\|load]`、`/builder [upload\|load]` | 管理者用の建築 GUI。領域編集、コピーと貼り付け、直前の編集の取り消し、建築ファイルの登録と読込 |
+
+### Paper から引き継ぐデータ
+
+- 地形は Paper を停止してから Dev2 の `worlds/<World マスター ID>/` にコピーします。`level.dat` と、`region/` または `dimensions/minecraft/overworld/region/` が必要です。Dev2 は配置済みの地形を起動時にロードします。記録ワールドを使う場合は `worlds/server_record/` に用意します。
+- NPC、スポナー、ウェイストーンは [配置移行ツール](../60_tool/world-placement/README.md) で旧データを Dev の配置 API へ取り込みます。既に Dev 配置 API を使用している場合は、Dev2 の `config/api.json` に同じ `placement_base` を設定します。ゲーム内でウェイストーンを保存・削除する場合は、同ファイルの `placement_write_key` に Dev 配置専用の書込キーを設定します。
+- 固定テキストとランキング表示・帰還先は `data/text_displays.yml`、`data/server_records.yml`、`data/server_record_returns.yml` に保存します。初回取込元は `config/server-displays.yml` の `legacyDirectory` で指定でき、既定は `plugins/AstralRecord` です。Dev2 の `data/` に同名のファイルがあれば、そのファイルを使用します。
+- 建築ファイルの Web 登録を使う場合は、`config/api.json` の `builder_dev_key` と `config/builder.json` の `web_base_url` を設定します。建築操作の `max_blocks` は既定で100,000です。読み込める建築ファイルは、Dev2 にあるブロック状態を使う Sponge Schematic v3 です。
+
 ## 運転
 
 `C:\server\AstralRecord-Dev\99_Dev` で PowerShell 7 を使用します。起動中は別の PowerShell から同じ Windows ログオンセッション内で停止または NPC 状態照会ができます。

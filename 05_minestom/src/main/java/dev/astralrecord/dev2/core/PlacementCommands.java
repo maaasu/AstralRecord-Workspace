@@ -5,7 +5,6 @@ import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
-import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.teleporter.WaystoneDefinition;
 import dev.astralrecord.dev2.feature.teleporter.WaystoneEntities;
@@ -13,10 +12,8 @@ import dev.astralrecord.dev2.feature.teleporter.WaystoneMenu;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
@@ -25,7 +22,6 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.kyori.adventure.key.Key;
@@ -56,13 +52,14 @@ final class PlacementCommands implements AutoCloseable {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final AdminCommandAccess admins;
-    private final InventoryStore inventoryStore;
+    private final InventoryActions inventories;
     private final RuntimeLoader runtimeLoader;
-    private final Map<String, String> placementWorldNames;
     private final WaystoneEntities entities = new WaystoneEntities();
     private final Set<Player> interacting = new HashSet<>();
     private final EventNode<Event> events = EventNode.all("world-placements");
-    private final AtomicBoolean updating = new AtomicBoolean();
+    private final Set<Session> pendingPayments = new HashSet<>();
+    private boolean updating;
+    private int payments;
     private final ExecutorService placementRequests =
             Executors.newSingleThreadExecutor(Thread.ofVirtual().name("astral-placement").factory());
     private volatile PlacementState state;
@@ -86,27 +83,20 @@ final class PlacementCommands implements AutoCloseable {
 
     private record WaystoneVisit(Player player, Session session, UUID account, WaystoneDefinition source) {}
 
-    private PlacementCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, RuntimeLoader runtimeLoader,
-                              JsonObject bootstrap) {
+    private PlacementCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, InventoryActions inventories,
+                              RuntimeLoader runtimeLoader) {
         this.worlds = worlds;
         this.api = api;
         this.sessions = sessions;
         this.admins = new AdminCommandAccess(api, sessions);
-        this.inventoryStore = new InventoryStore(api);
+        this.inventories = inventories;
         this.runtimeLoader = runtimeLoader;
-        var names = new HashMap<String, String>();
-        for (var entry : bootstrap.getAsJsonArray("worlds")) {
-            var world = entry.getAsJsonObject();
-            if (world.has("worldType") && "TEMP".equalsIgnoreCase(world.get("worldType").getAsString())) continue;
-            String id = world.get("id").getAsString();
-            names.put(id, world.has("placementWorldName") ? world.get("placementWorldName").getAsString() : id);
-        }
-        this.placementWorldNames = Map.copyOf(names);
     }
 
-    static PlacementCommands register(Path root, Worlds worlds, AstralApi api, PlayerSessions sessions,
-                                      JsonObject bootstrap, RuntimeLoader runtimeLoader) throws IOException {
-        var commands = new PlacementCommands(worlds, api, sessions, runtimeLoader, bootstrap);
+    static PlacementCommands register(Worlds worlds, AstralApi api, PlayerSessions sessions,
+                                      InventoryActions inventories, JsonObject bootstrap,
+                                      RuntimeLoader runtimeLoader) throws IOException {
+        var commands = new PlacementCommands(worlds, api, sessions, inventories, runtimeLoader);
         commands.state = PlacementState.read(bootstrap.getAsJsonObject("placementSnapshot"));
         var definitions = commands.state.waystones().values();
         WaystoneEntities.loadChunks(definitions, commands::instance);
@@ -134,7 +124,7 @@ final class PlacementCommands implements AutoCloseable {
         var lock = Word("lockEnabled");
         lock.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !admins.recentlyAuthorized(player)) return;
-            String prefix = suggestion.getInput().toLowerCase(Locale.ROOT);
+            String prefix = GameCommands.suggestionPrefix(suggestion);
             for (String value : new String[] {"true", "false"}) {
                 if (value.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(value));
             }
@@ -143,7 +133,7 @@ final class PlacementCommands implements AutoCloseable {
         var icon = Word("icon");
         icon.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !admins.recentlyAuthorized(player)) return;
-            String prefix = suggestion.getInput().toLowerCase(Locale.ROOT);
+            String prefix = GameCommands.suggestionPrefix(suggestion);
             if (prefix.isBlank()) return;
             Material.values().stream().filter(material -> material != Material.AIR)
                     .map(material -> material.key().value())
@@ -164,7 +154,7 @@ final class PlacementCommands implements AutoCloseable {
         var id = Word("waystoneId");
         id.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !admins.recentlyAuthorized(player)) return;
-            String prefix = suggestion.getInput().toLowerCase(Locale.ROOT);
+            String prefix = GameCommands.suggestionPrefix(suggestion);
             state.waystones().values().stream().filter(stone -> stone.lookupId().startsWith(prefix))
                     .map(WaystoneDefinition::id).sorted().limit(40)
                     .forEach(value -> suggestion.addEntry(new SuggestionEntry(value)));
@@ -220,12 +210,12 @@ final class PlacementCommands implements AutoCloseable {
             return;
         }
         String world = worlds.id(player.getInstance());
-        String paperName = world == null ? null : placementWorldNames.get(world);
-        if (paperName == null) {
+        if (world == null || !worlds.isFixedPlacementWorld(world)) {
             send(player, session, "P_6417");
             return;
         }
-        var definition = WaystoneDefinition.capture(name, world, paperName, player.getPosition(), locked, cost, icon);
+        var definition = WaystoneDefinition.capture(name, world, worlds.paperWorldName(world),
+                player.getPosition(), locked, cost, icon);
         String revision = state.revision();
         JsonObject placement = definition.placement(player.getUuid());
         request(player, session, definition.id(), () -> api.saveWaystonePlacement(revision, placement),
@@ -259,7 +249,7 @@ final class PlacementCommands implements AutoCloseable {
     private void request(CommandSender sender, Session session, String affectedId, PlacementRequest work,
                          Consumer<JsonObject> completed) {
         if (closed) return;
-        if (!updating.compareAndSet(false, true)) {
+        if (!startPlacementUpdate()) {
             send(sender, session, "request_pending");
             return;
         }
@@ -287,20 +277,42 @@ final class PlacementCommands implements AutoCloseable {
                         } catch (RuntimeException failure) {
                             reportFailure(sender, session, affectedId, applyFailureKey, failure);
                         } finally {
-                            updating.set(false);
+                            finishPlacementUpdate();
                         }
                     });
                 } catch (Exception failure) {
                     String key = failure instanceof AstralApi.SnapshotConflict ? "P_6418" : failureKey;
                     MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                        updating.set(false);
+                        finishPlacementUpdate();
                         if (!closed) reportFailure(sender, session, affectedId, key, failure);
                     });
                 }
             });
         } catch (RejectedExecutionException stopped) {
-            updating.set(false);
+            finishPlacementUpdate();
         }
+    }
+
+    private synchronized boolean startPlacementUpdate() {
+        pendingPayments.removeIf(session -> !session.inventory.waystoneUnlockPending());
+        if (closed || updating || payments > 0 || !pendingPayments.isEmpty()) return false;
+        updating = true;
+        return true;
+    }
+
+    private synchronized void finishPlacementUpdate() {
+        updating = false;
+    }
+
+    private synchronized boolean startPayment() {
+        if (closed || updating) return false;
+        payments++;
+        return true;
+    }
+
+    private synchronized void finishPayment(Session session) {
+        if (session.inventory.waystoneUnlockPending()) pendingPayments.add(session);
+        payments--;
     }
 
     private void reportFailure(CommandSender sender, Session session, String id, String key, Exception failure) {
@@ -398,15 +410,20 @@ final class PlacementCommands implements AutoCloseable {
     private void payAndUnlock(WaystoneVisit visit, UUID lease) {
         var session = visit.session();
         long cost = visit.source().unlockGold();
+        boolean permitted = startPayment();
         try {
+            if (!permitted) {
+                interactionResult(visit, () -> send(visit.player(), session, "request_pending"));
+                return;
+            }
             if (!currentCharacter(visit) || !lease.equals(session.leaseId) || !sourceCurrent(visit)) {
                 interactionResult(visit, () -> {});
                 return;
             }
             var definitions = session.inventoryDefinitions;
-            while (session.inventory.dirty()) session.inventory.saveOne(inventoryStore, lease, definitions);
+            inventories.flush(session);
             Set<String> unlocked = api.unlockedWaystones(visit.account());
-            if (!currentCharacter(visit) || !sourceCurrent(visit)) {
+            if (!currentCharacter(visit) || !lease.equals(session.leaseId) || !sourceCurrent(visit)) {
                 interactionResult(visit, () -> {});
                 return;
             }
@@ -421,14 +438,20 @@ final class PlacementCommands implements AutoCloseable {
             }
             if (visit.source().id().length() > 100) throw new IOException("解放 ID が保存可能な長さを超えています");
             var paid = cost == 0 ? view : GoldCurrency.change(view, -cost, UUID.randomUUID());
-            session.inventory.saveWaystoneUnlock(inventoryStore, lease, definitions, view, paid, visit.source().id());
+            try {
+                session.inventory.saveWaystoneUnlock(inventories.store, lease, definitions, view, paid, visit.source().id());
+            } finally {
+                if (session.inventory.view() != view) inventories.refreshPersistedInventory(visit.player(), session);
+            }
             interactionResult(visit, () -> {
                 send(visit.player(), session, "P_5952", visit.source().name(), cost);
                 playUnlockSound(visit);
             });
         } catch (IOException | RuntimeException failure) {
-            interactionResult(visit, () -> send(visit.player(), session, "P_5963"));
+            String message = session.inventory.waystoneUnlockPending() ? "waystone_unlock_pending" : "P_5963";
+            interactionResult(visit, () -> send(visit.player(), session, message));
         } finally {
+            if (permitted) finishPayment(session);
             session.inventory.releaseWaystoneUnlock();
         }
     }
@@ -481,7 +504,7 @@ final class PlacementCommands implements AutoCloseable {
             return;
         }
         player.closeInventory();
-        worlds.travel(player, world, target.position()).whenComplete((unused, failure) ->
+        worlds.travel(player, world, target.position().withView(player.getPosition())).whenComplete((unused, failure) ->
                 sessions.onTick(player, visit.session(), () -> {
                     if (!currentCharacter(visit)) return;
                     if (failure == null) send(player, visit.session(), "P_5953", target.name());

@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.builder;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -16,6 +17,7 @@ import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPOutputStream;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.anvil.AnvilLoader;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.world.DimensionType;
@@ -41,7 +43,12 @@ public final class BuilderEditsTest {
         Cell origin = new Cell(15, 70, 0);
         Region region = Region.between(origin, new Cell(16, 70, 0));
         var options = new Options(Block.OAK_PLANKS, Block.AIR, 3, 5, 1, Direction.EAST, true);
-        var placed = BuilderEdits.execute(new Request(world, Operation.SET, region, origin, null, options, null), 100);
+        var set = new Request(world, Operation.SET, region, origin, null, options, null);
+        var cancelled = assertThrows(IllegalArgumentException.class, () -> BuilderEdits.execute(set, 100, () -> false));
+        assertEquals("builder_stale", cancelled.getMessage());
+        assertTrue(world.getBlock(15, 70, 0).air());
+        assertTrue(world.getBlock(16, 70, 0).air());
+        var placed = BuilderEdits.execute(set, 100, () -> true);
         assertEquals(2, placed.blocks());
         assertTrue(placed.saved());
 
@@ -53,14 +60,35 @@ public final class BuilderEditsTest {
 
         var undo = new Request(world, Operation.UNDO, null, origin, null, options, placed.edit());
         world.setBlock(16, 70, 0, Block.STONE);
-        assertThrows(IllegalArgumentException.class, () -> BuilderEdits.execute(undo, 100));
+        assertThrows(IllegalArgumentException.class, () -> BuilderEdits.execute(undo, 100, () -> true));
         assertEquals(Block.OAK_PLANKS, world.getBlock(15, 70, 0));
         assertEquals(Block.STONE, world.getBlock(16, 70, 0));
 
         world.setBlock(16, 70, 0, Block.OAK_PLANKS);
-        assertTrue(BuilderEdits.execute(undo, 100).saved());
+        assertTrue(BuilderEdits.execute(undo, 100, () -> true).saved());
         assertTrue(world.getBlock(15, 70, 0).air());
         assertTrue(world.getBlock(16, 70, 0).air());
+    }
+
+    @Test
+    public void checksDiskWhenLoaderReturnsWithoutSaving() throws Exception {
+        var directory = temporary.newFolder().toPath();
+        var manager = MinecraftServer.getInstanceManager();
+        var loader = new AnvilLoader(directory, DimensionType.OVERWORLD.key()) {
+            @Override public void saveChunk(Chunk chunk) {
+                // 固定版ローダーが書込例外を処理して正常終了する場合を再現する。
+            }
+        };
+        var world = manager.createInstanceContainer(loader);
+        try {
+            world.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            Cell origin = new Cell(0, 70, 0);
+            var options = new Options(Block.STONE, Block.AIR, 3, 5, 1, Direction.EAST, true);
+            var request = new Request(world, Operation.SET, Region.between(origin, origin), origin, null, options, null);
+            assertFalse(BuilderEdits.execute(request, 100, () -> true).saved());
+        } finally {
+            manager.unregisterInstance(world);
+        }
     }
 
     @Test

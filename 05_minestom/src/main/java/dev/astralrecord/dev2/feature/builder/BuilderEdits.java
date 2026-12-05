@@ -4,11 +4,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.Chunk;
@@ -162,9 +162,9 @@ public final class BuilderEdits {
 
     private BuilderEdits() {}
 
-    public static Result execute(Request request, int limit) {
+    public static Result execute(Request request, int limit, BooleanSupplier canWrite) {
         if (request.estimate() > limit) throw new IllegalArgumentException("builder_limit");
-        var board = new Board(request.world);
+        var board = new Board(request.world, canWrite);
         if (request.selection != null && request.operation.usesSelection()) {
             board.checkBounds(request.selection.min);
             board.checkBounds(request.selection.max);
@@ -372,10 +372,14 @@ public final class BuilderEdits {
 
     private static final class Board {
         private final InstanceContainer world;
+        private final BooleanSupplier canWrite;
         private final Map<Long, Chunk> chunks = new HashMap<>();
         private final Map<Cell, Block> seen = new HashMap<>();
 
-        Board(InstanceContainer world) { this.world = world; }
+        Board(InstanceContainer world, BooleanSupplier canWrite) {
+            this.world = world;
+            this.canWrite = canWrite;
+        }
 
         void checkBounds(Cell p) {
             var dimension = world.getCachedDimensionType();
@@ -415,8 +419,8 @@ public final class BuilderEdits {
 
         boolean apply(List<Change> changes) {
             if (changes.isEmpty()) return true;
-            var touched = new LinkedHashSet<Chunk>();
-            changes.forEach(change -> touched.add(chunk(change.cell)));
+            var touched = new LinkedHashMap<Chunk, List<Change>>();
+            changes.forEach(change -> touched.computeIfAbsent(chunk(change.cell), ignored -> new ArrayList<>()).add(change));
             var ordered = chunks.values().stream()
                     .sorted(Comparator.comparingInt(Chunk::getChunkX).thenComparingInt(Chunk::getChunkZ)).toList();
             ordered.forEach(Chunk::lockWriteLock);
@@ -425,6 +429,7 @@ public final class BuilderEdits {
                 ordered.forEach(Board::requireLoaded);
                 seen.forEach((cell, before) -> requireUnchanged(cell, before));
                 for (Change change : changes) requireUnchanged(change.cell, change.before);
+                if (!canWrite.getAsBoolean()) throw new IllegalArgumentException("builder_stale");
                 for (Change change : changes) {
                     write(change.cell, change.after);
                     applied++;
@@ -443,7 +448,7 @@ public final class BuilderEdits {
                 ordered.reversed().forEach(Chunk::unlockWriteLock);
             }
             world.refreshLastBlockChangeTime();
-            touched.forEach(Chunk::sendChunk);
+            touched.keySet().forEach(Chunk::sendChunk);
             try {
                 persist(touched);
                 return true;
@@ -472,10 +477,23 @@ public final class BuilderEdits {
             if (!chunk.isLoaded() || chunk.isReadOnly()) throw new IllegalArgumentException("builder_chunks");
         }
 
-        private void persist(Iterable<Chunk> touched) {
+        private void persist(Map<Chunk, List<Change>> touched) {
             var saves = new ArrayList<CompletableFuture<Void>>();
-            for (Chunk chunk : touched) saves.add(world.saveChunkToStorage(chunk));
+            for (Chunk chunk : touched.keySet()) saves.add(world.saveChunkToStorage(chunk));
             CompletableFuture.allOf(saves.toArray(CompletableFuture[]::new)).join();
+            // AnvilLoader は書込例外を記録したあと正常に戻ることがあるため、地形ファイルの内容を照合する。
+            for (var entry : touched.entrySet()) {
+                Chunk chunk = entry.getKey();
+                Chunk saved = world.getChunkLoader().loadChunk(world, chunk.getChunkX(), chunk.getChunkZ());
+                if (saved == null) throw new IllegalStateException("保存したチャンクを読み戻せません");
+                for (Change change : entry.getValue()) {
+                    Cell cell = change.cell;
+                    Block observed = saved.getBlock(cell.x & 15, cell.y, cell.z & 15);
+                    if (observed.stateId() != change.after.stateId() || !observed.nbtOrEmpty().equals(change.after.nbtOrEmpty())) {
+                        throw new IllegalStateException("保存したブロックが一致しません " + cell);
+                    }
+                }
+            }
         }
     }
 }

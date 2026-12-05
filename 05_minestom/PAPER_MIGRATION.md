@@ -120,8 +120,8 @@ Dev2 に既にある処理・残差、担当ファイル、共有ファイルの
 
 | ID・担当 | Paper の入口 | 先行 | 作業と合格例 |
 |---|---|---|---|
-| W1 ワールド・配置・移動 | `world` `worldplacement` `teleporter` | S1・S5 | 既存の3ワールド、地形読込、通常 NPC 表示と受付を足場に、スポーン/帰還、ウェイストーン解放、配置の読込・編集・再読込を照合。ワールド・座標・向き・配置数が再起動後も一致。 |
-| W2 設置表示・建築運用 | `textdisplay` `serverrecord` `builder`、AstralArchitect | S4・W1 | 表示・記録の生成/撤去、権限付き建築 GUI、範囲選択・schematic と外部建築サーバーの境界を決める。WorldEdit/FAWE 依存操作を選んだ環境で完遂し、一般ユーザーは実行不可。 |
+| W1 ワールド・配置・移動 | `world` `wtp` `adminitem` `worldplacements` `teleporter` | S1・S5 | ワールド管理、Dev 配置の再読込、版付きのウェイストーン保存と有償解除に対応。配置の ID・ワールド・座標・向きを既存の配置 API で引き継ぐ。臨時インスタンス間の移動は `instancetp` の担当で照合する。 |
+| W2 設置表示・建築運用 | `textdisplay` `serverrecord` `builder` `bg`、AstralArchitect | S4・W1 | 固定表示とランキングの生成・撤去、旧 YAML と帰還先の保存、管理者用のネイティブ建築 GUI に対応。Java・統合版の描画、Web からの建築登録、外部建築サーバーとの連携は実環境で照合する。 |
 | W3 ボス | `boss`、個別 encounter | G7・E3・W1 | 入場→専用インスタンス→ギミック→勝利/全滅/離脱→帰還。報酬・参加者・観戦者と終了時のタスク/Entity 解放をボス ID ごとに確認。 |
 | W4 ダンジョン | `dungeon`、部屋・ドロップ定義 | G7・E3・W1 | 地図耐久、部屋生成、鍵・宝箱・報酬・帰還、途中切断を確認。同時に二組で入り進行、Mob、戦利品が混ざらない。 |
 | W5 防衛戦 | `defense`、管理 Web からの開催 | G7・E3・W1 | 開催→参加/離脱→ウェーブ→終了/精算を確認。途中再起動と二重精算、運営側の表示も試す。 |
@@ -168,6 +168,8 @@ W3・W4・W5 と W1 の受付転送は、Dev2 の [挑戦の受付と報酬](REA
 | `/particle <id> [amount] [seconds]`、`/p` | 管理者の視線の3ブロック先に粒子を表示。標準粒子と Paper の共有粒子 ID に対応。量は1〜256で、省略時は1。時間は1〜300秒で、省略時は単発。反復は約0.5秒間隔で、接続終了や別インスタンスへの移動で終了 |
 | `/sound <sound> [volume] [pitch]` | 管理者の現在地で標準サウンドを再生。`BLOCK_NOTE_BLOCK_PLING` などの Paper 形式の名前を補完。音量は0〜10、ピッチは0.5〜2で、省略時はいずれも1 |
 | `/masterdata reload`、`/flyspeed <0～1000> <プレイヤー名>`、`/adminmessage`、`/adminmsg` | コンソールでマスター再読込、飛行速度設定、告知の表示と `clear` による解除 |
+| `/world`、`/wtp`、`/adminitem`、`/worldplacements`、`/teleporter` | ワールド管理と Dev 配置の読み書き、表示の更新、ウェイストーンの移動と有償解除 |
+| `/textdisplay`、`/serverrecord`、`/bg`（`/builder`） | 固定テキストとランキング配置の管理、記録ワールドの入帰場、建築メニューと schematic の登録・読込 |
 
 粒子表示と音の試聴には、ゲーム内の接続プレイヤーに共有 API で管理者権限（99以上）が必要です。粒子は標準密度で表示します。
 

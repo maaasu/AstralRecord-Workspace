@@ -106,9 +106,7 @@ final class WorldAdminCommands {
         var word = Word(argument);
         word.setSuggestionCallback((sender, context, suggestion) -> {
             if (!(sender instanceof Player player) || !access.recentlyAuthorized(player)) return;
-            String input = suggestion.getInput();
-            String prefix = input.substring(input.lastIndexOf(' ') + 1).replace("\0", "").toLowerCase(Locale.ROOT);
-            if (input.endsWith("\0")) suggestion.setLength(0);
+            String prefix = GameCommands.suggestionPrefix(suggestion);
             for (String name : names.get()) {
                 if (name.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(name));
             }

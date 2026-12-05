@@ -37,6 +37,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -373,10 +374,10 @@ final class BuilderCommands implements AutoCloseable {
             BuilderEdits.Result result = null;
             String failure = "builder_stale";
             try {
-                if (!closed && access.ready(player, session) && player.getInstance() == request.world()
-                        && (!operation.usesOrigin() || Cell.at(player.getPosition()).equals(request.origin()))) {
-                    result = BuilderEdits.execute(request, maxBlocks);
-                }
+                BooleanSupplier canWrite = () -> !closed && access.ready(player, session)
+                        && player.getInstance() == request.world()
+                        && (!operation.usesOrigin() || Cell.at(player.getPosition()).equals(request.origin()));
+                if (canWrite.getAsBoolean()) result = BuilderEdits.execute(request, maxBlocks, canWrite);
             } catch (IllegalArgumentException rejected) {
                 var key = rejected.getMessage();
                 failure = key != null && key.startsWith("builder_") ? key : "builder_failed";

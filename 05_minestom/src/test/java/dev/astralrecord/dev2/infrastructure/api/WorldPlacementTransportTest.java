@@ -21,6 +21,7 @@ public final class WorldPlacementTransportTest {
     public void initialRuntimeKeepsRawRowsAndFiltersOnlyRuntimeProjections() throws IOException {
         var api = api(request -> {
             return switch (request.uri().getPath()) {
+                case "/api/World" -> reply("[{\"id\":\"starlit_nox\"}]");
                 case "/api/World/starlit_nox" -> reply(
                         """
                         {"id":"starlit_nox","worldType":"BASE","baseWorldPath":"./plugins/AstralRecord/worlds/base/starlit_nox",
@@ -44,9 +45,9 @@ public final class WorldPlacementTransportTest {
                 default -> throw new AssertionError(request.uri());
             };
         });
-        var bootstrap = api.bootstrap(List.of("starlit_nox"));
+        var bootstrap = api.bootstrap(List.of("starlit_nox"), api.worldDefinitions());
         var world = bootstrap.getAsJsonArray("worlds").get(0).getAsJsonObject();
-        assertEquals("plugins/AstralRecord/worlds/base/starlit_nox", world.get("placementWorldName").getAsString());
+        assertEquals("starlit_nox", world.get("id").getAsString());
         assertEquals(1, bootstrap.getAsJsonArray("npcs").size());
         assertEquals(46, bootstrap.getAsJsonArray("npcs").get(0).getAsJsonObject().get("yaw").getAsInt());
         assertEquals(1, bootstrap.getAsJsonArray("spawners").size());
@@ -62,7 +63,7 @@ public final class WorldPlacementTransportTest {
     @Test
     public void saveUsesVersionAndRecoversAcknowledgementWithoutRepeatingTheWrite() throws IOException {
         var stone = WaystoneDefinition.capture("広場", "starlit_nox", "starlit_nox",
-                new Pos(11.5, 65.25, -3.5, 35, 8), true, 42, null);
+                new Pos(11.5, 65.25, -3.5, 22.3f, -8.37f), true, 42, null);
         UUID actor = UUID.randomUUID();
         JsonObject placement = stone.placement(actor);
         var calls = new java.util.ArrayList<String>();
@@ -74,7 +75,7 @@ public final class WorldPlacementTransportTest {
                 assertEquals("fixture-write", request.headers().firstValue("X-World-Placement-Key").orElseThrow());
                 var body = CharacterRuntimeFixtureTest.body(request);
                 assertEquals("3", body.get("expectedRevision").getAsString());
-                assertEquals(placement, body.get("placement"));
+                assertEquals(JsonParser.parseString(placement.toString()), body.get("placement"));
                 throw new IOException("保存後の応答が失われた");
             }
             assertEquals("/api/world-placements/dev", request.uri().getPath());
@@ -88,6 +89,20 @@ public final class WorldPlacementTransportTest {
         var roundTrip = WaystoneDefinition.fromSnapshot(saved).get(stone.id());
         assertEquals(stone, roundTrip);
         assertEquals(-4, roundTrip.position().blockZ());
+    }
+
+    @Test
+    public void successfulWriteAcceptsDecimalYawAndPitchDirectly() throws IOException {
+        var stone = WaystoneDefinition.capture("広場", "starlit_nox", "starlit_nox",
+                new Pos(11.5, 65.25, -3.5, 22.3f, -8.37f), false, 0, null);
+        JsonObject placement = stone.placement(UUID.randomUUID());
+        var api = api(request -> {
+            assertEquals("PUT", request.method());
+            return reply("""
+                    {"schemaVersion":1,"revision":"4","placements":[%s]}
+                    """.formatted(placement));
+        });
+        assertEquals("4", api.saveWaystonePlacement("3", placement).get("revision").getAsString());
     }
 
     @Test

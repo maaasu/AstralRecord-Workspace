@@ -21,7 +21,7 @@ public final class WorldAdministration {
         applyClocks();
     }
 
-    public record Reload(Map<String, WorldDefinition> catalog, Map<String, Pos> spawns) {}
+    public record Reload(Map<String, WorldDefinition> catalog, Map<String, Pos> spawns, JsonArray definitions) {}
 
     public Map<String, WorldDefinition> catalog() {
         return catalog;
@@ -47,7 +47,10 @@ public final class WorldAdministration {
         var spawns = new LinkedHashMap<String, Pos>();
         for (String id : loadedNames()) {
             WorldDefinition definition = next.get(id);
-            if (definition == null) throw new IllegalArgumentException("ロード済みワールドの定義がありません: " + id);
+            if (definition == null) {
+                if (!catalog.containsKey(id)) continue; // 挑戦の受付から追加されたワールドは既存のスポーンを使用する。
+                throw new IllegalArgumentException("ロード済みワールドの定義がありません: " + id);
+            }
             Pos spawn = definition.spawn();
             var instance = worlds.instance(id);
             var dimension = instance.getCachedDimensionType();
@@ -65,12 +68,12 @@ public final class WorldAdministration {
             }
             spawns.put(id, spawn);
         }
-        return new Reload(next, Map.copyOf(spawns));
+        return new Reload(next, Map.copyOf(spawns), definitions);
     }
 
     /** 検証済みの読み込み結果をサーバー tick で反映する。 */
     public void apply(Reload next) {
-        worlds.replaceSpawns(next.spawns());
+        worlds.replaceDefinitions(next.spawns(), next.definitions());
         catalog = next.catalog();
         applyClocks();
     }
@@ -102,6 +105,7 @@ public final class WorldAdministration {
         var advancing = loadedNames().stream().filter(this::usesCommonClock).toList();
         long sharedTime = advancing.isEmpty() ? 0 : worlds.instance(advancing.getFirst()).getTime();
         for (String id : loadedNames()) {
+            if (!catalog.containsKey(id)) continue;
             var instance = worlds.instance(id);
             if (!hasClock(instance)) continue;
             var clock = instance.defaultClock();

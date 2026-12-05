@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
 import net.kyori.adventure.nbt.BinaryTagIO;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
@@ -54,6 +55,19 @@ public class WorldsPlacementTest {
         try {
             assertEquals("server_record", worlds.resolve("plugins\\AstralRecord\\worlds\\base\\server_record"));
             assertTrue(worlds.isBase("server_record"));
+            createTerrain(Files.createDirectory(root.resolve("challenge_gate")), false);
+            worlds.prepareChallengeEntrance("challenge_gate", SPAWN);
+            assertFalse(worlds.isFixedPlacementWorld("challenge_gate"));
+            var changed = definitions.deepCopy();
+            var recordDefinition = changed.get(3).getAsJsonObject();
+            recordDefinition.addProperty("baseWorldPath", "plugins/AstralRecord/worlds/hub/records");
+            recordDefinition.addProperty("worldType", "HUB");
+            worlds.replaceDefinitions(Map.of("server_record", SPAWN.add(1, 0, 0)), changed);
+            assertFalse(worlds.isBase("server_record"));
+            assertEquals("plugins/AstralRecord/worlds/hub/records", worlds.paperWorldName("server_record"));
+            assertEquals("server_record", worlds.resolve("plugins/AstralRecord/worlds/hub/records"));
+            assertEquals(SPAWN.add(1, 0, 0), worlds.spawn("server_record"));
+            assertEquals(SPAWN, worlds.spawn("challenge_gate"));
             assertFalse(worlds.playerTravelWorlds().contains("server_record"));
             var record = worlds.instance("server_record");
             assertEquals(Block.STONE, record.getBlock(1, 63, 1));

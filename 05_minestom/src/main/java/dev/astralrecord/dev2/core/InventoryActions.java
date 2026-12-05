@@ -480,24 +480,28 @@ final class InventoryActions {
     }
 
     void showRecoveredInventory(Session session) {
-        var recovered = session.inventory.view();
         sessions.forEach((player, connected) -> {
-            if (connected != session) return;
-            sessions.onTick(player, session, () -> {
-                synchronized (session) {
-                    var character = session.character;
-                    if (recovered == null || recovered != session.inventory.view() || character == null
-                            || !recovered.accountId().equals(character.accountId())) return;
-                    try {
-                        var updated = recovered.project(character);
-                        if (projectInventory(player, session, updated, null))
-                            menus.projectBag(player, inventoryData(recovered, definitions(session), session, updated));
-                    } catch (IOException | RuntimeException invalid) {
-                        menus.invalidate(player);
-                        message(player, session, "inventory_retry");
-                    }
+            if (connected == session) refreshPersistedInventory(player, session);
+        });
+    }
+
+    /** 保存が確定した所持品を、引き続き同じキャラクターを選択している画面に反映する。 */
+    void refreshPersistedInventory(Player player, Session session) {
+        var saved = session.inventory.view();
+        sessions.onTick(player, session, () -> {
+            synchronized (session) {
+                var character = session.character;
+                if (saved == null || saved != session.inventory.view() || character == null
+                        || !saved.accountId().equals(character.accountId())) return;
+                try {
+                    var updated = saved.project(character);
+                    if (projectInventory(player, session, updated, null))
+                        menus.projectBag(player, inventoryData(saved, definitions(session), session, updated));
+                } catch (IOException | RuntimeException invalid) {
+                    menus.invalidate(player);
+                    message(player, session, "inventory_retry");
                 }
-            });
+            }
         });
     }
 

@@ -771,5 +771,6 @@
   "builder_web_unavailable": "&c建築ファイルの登録サービスが設定されていません。",
   "builder_web_failed": "&c建築ファイルの処理を完了できませんでした。",
   "builder_web_empty": "&e登録済みの建築ファイルはありません。",
-  "waystone_save_start": "&eDev のウェイストーン配置を保存しています。"
+  "waystone_save_start": "&eDev のウェイストーン配置を保存しています。",
+  "waystone_unlock_pending": "&eウェイストーンの解除結果を確認しています。"
 }
