@@ -1600,6 +1600,93 @@ public sealed partial class PlayerStateSnapshotRepositoryTests
         Assert.Single(await fixture.DbContext.AccountGuideStepProgresses.ToListAsync());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveAsync_PreservesOmittedPlayerSetting(bool updateExisting)
+    {
+        await using var fixture = await SnapshotFixture.CreateAsync();
+        var userId = (await fixture.DbContext.Accounts.SingleAsync()).UserId;
+        var languageId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        fixture.DbContext.PlayerSettings.Add(new PlayerSettingEntity
+        {
+            UserSettingId = languageId, UserId = userId, SettingKey = "LANGUAGE", SettingValueJson = "{\"value\":\"en\"}", Version = 2,
+            CreatedAt = fixture.BaseTime, UpdatedAt = fixture.BaseTime, CreatedBy = fixture.AccountId, UpdatedBy = fixture.AccountId,
+        });
+        if (updateExisting)
+        {
+            fixture.DbContext.PlayerSettings.Add(new PlayerSettingEntity
+            {
+                UserSettingId = otherId, UserId = userId, SettingKey = "ui", SettingValueJson = "{}", Version = 3,
+                CreatedAt = fixture.BaseTime, UpdatedAt = fixture.BaseTime, CreatedBy = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            });
+        }
+        await fixture.DbContext.SaveChangesAsync();
+
+        var result = await new PlayerStateSnapshotRepository(fixture.DbContext).SaveAsync(new PlayerStateSnapshotSaveRequest
+        {
+            SnapshotId = Guid.NewGuid(), AccountId = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            PlayerSettings = Section(new PlayerStatePlayerSettingsSection
+            {
+                UserId = userId, ClientRevision = 1,
+                Settings = [new PlayerStatePlayerSettingSnapshot
+                {
+                    UserSettingId = otherId, SettingKey = "ui", SettingValueJson = "{\"a\":1}",
+                    ExpectedVersion = updateExisting ? 3 : null,
+                }],
+            }),
+        });
+
+        Assert.True(result.Succeeded, result.Detail);
+        var ack = Assert.Single(result.Ack!.PlayerSettings!.Value.GetProperty("settings").EnumerateArray());
+        Assert.Equal(otherId, ack.GetProperty("userSettingId").GetGuid());
+        Assert.Equal(updateExisting ? 4 : 1, ack.GetProperty("version").GetInt32());
+        var rows = await fixture.DbContext.PlayerSettings.AsNoTracking().ToDictionaryAsync(row => row.UserSettingId);
+        Assert.Equal("{\"value\":\"en\"}", rows[languageId].SettingValueJson);
+        Assert.Equal(2, rows[languageId].Version);
+        Assert.Equal(fixture.BaseTime, rows[languageId].UpdatedAt);
+        Assert.Equal("{\"a\":1}", rows[otherId].SettingValueJson);
+        Assert.Equal(updateExisting ? 4 : 1, rows[otherId].Version);
+    }
+
+    [Theory]
+    [InlineData("LANGUAGE", "LANGUAGE")]
+    [InlineData("LANGUAGE", "language")]
+    [InlineData(" LANGUAGE ", "Language")]
+    public async Task SaveAsync_RejectsNewPlayerSettingWithExistingKey(string storedKey, string requestedKey)
+    {
+        await using var fixture = await SnapshotFixture.CreateAsync();
+        var userId = (await fixture.DbContext.Accounts.SingleAsync()).UserId;
+        var settingId = Guid.NewGuid();
+        fixture.DbContext.PlayerSettings.Add(new PlayerSettingEntity
+        {
+            UserSettingId = settingId, UserId = userId, SettingKey = storedKey, SettingValueJson = "{\"value\":\"en\"}", Version = 2,
+            CreatedAt = fixture.BaseTime, UpdatedAt = fixture.BaseTime, CreatedBy = fixture.AccountId, UpdatedBy = fixture.AccountId,
+        });
+        await fixture.DbContext.SaveChangesAsync();
+
+        var result = await new PlayerStateSnapshotRepository(fixture.DbContext).SaveAsync(new PlayerStateSnapshotSaveRequest
+        {
+            SnapshotId = Guid.NewGuid(), AccountId = fixture.AccountId, UpdatedBy = fixture.AccountId,
+            PlayerSettings = Section(new PlayerStatePlayerSettingsSection
+            {
+                UserId = userId, ClientRevision = 1,
+                Settings = [new PlayerStatePlayerSettingSnapshot
+                {
+                    UserSettingId = Guid.NewGuid(), SettingKey = requestedKey, SettingValueJson = "{\"value\":\"ja\"}",
+                }],
+            }),
+        });
+
+        Assert.Equal(PlayerStateSnapshotSaveFailure.Conflict, result.Failure);
+        var row = await fixture.DbContext.PlayerSettings.AsNoTracking().SingleAsync();
+        Assert.Equal(settingId, row.UserSettingId);
+        Assert.Equal(storedKey, row.SettingKey);
+        Assert.Equal("{\"value\":\"en\"}", row.SettingValueJson);
+        Assert.Equal(2, row.Version);
+    }
+
     [Fact]
     public async Task SaveAsync_RejectsPlayerSettingVersionConflict()
     {

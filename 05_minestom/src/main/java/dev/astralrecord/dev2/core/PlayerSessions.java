@@ -4,10 +4,13 @@ import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
+import dev.astralrecord.dev2.feature.playersetting.LanguagePreference;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import java.io.IOException;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,6 +44,8 @@ final class PlayerSessions {
 
     static final class Session {
         volatile String language = "ja";
+        volatile String localLanguage;
+        String pendingLanguage;
         volatile PlayerSettings settings;
         Runnable onSettingsRebased = () -> {};
         final AtomicBoolean settingsMaintenance = new AtomicBoolean();
@@ -49,6 +54,18 @@ final class PlayerSessions {
         void flushSettings(AstralApi api) throws IOException {
             var model = settings;
             if (model == null) return;
+            synchronized (this) {
+                // 読込直後の退出では、tick で反映する前に設定を保存する場合がある。
+                if (pendingLanguage != null || transferring) {
+                    var decision = LanguagePreference.resolve(
+                            pendingLanguage, model.explicit(PlayerSettingKey.LANGUAGE),
+                            transferring ? localLanguage : null);
+                    if (decision.editShared()) {
+                        model.edit(Map.of(PlayerSettingKey.LANGUAGE, decision.language()));
+                        pendingLanguage = null;
+                    }
+                }
+            }
             var owner = character;
             if (!model.pending()) return;
             var user = model.user();

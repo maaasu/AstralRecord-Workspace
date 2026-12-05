@@ -69,6 +69,66 @@ public class PlayerSettingsTest {
         assertEquals(8, next.section().getAsJsonArray("settings").get(0).getAsJsonObject().get("expectedVersion").getAsInt());
     }
 
+    @Test public void existingKeysKeepTheirJsonFormats() {
+        int existing = 0;
+        for (var key : PlayerSettingKey.values()) {
+            if (key == LANGUAGE) continue;
+            existing++;
+            for (String value : key.choices()) {
+                String json = switch (key) {
+                    case DAMAGE_NUMBER_SIZE, PARTICLE_DENSITY, SPAWNER_VISUAL_MODE -> "{\"value\":\"" + value + "\"}";
+                    default -> "{\"enabled\":" + "ON".equals(value) + "}";
+                };
+                assertEquals(key.name(), json, key.encode(value));
+                assertEquals(key.name(), value, key.decode(json));
+            }
+        }
+        assertEquals(28, existing);
+    }
+
+    @Test public void languageDecodesLowercaseValuesAndDefaultsUnsupportedValues() throws IOException {
+        assertEquals("{\"value\":\"ja\"}", LANGUAGE.encode("ja"));
+        assertEquals("en", LANGUAGE.parse(" EN "));
+        assertNull(LANGUAGE.parse("TRUE"));
+        assertEquals("ja", LANGUAGE.decode("{\"enabled\":\"en\"}"));
+        assertEquals("en", LANGUAGE.decode("{\"enabled\":false,\"value\":\"en\"}"));
+        for (String value : new String[]{"ja", "en", "fr"}) {
+            var rows = new JsonArray();
+            rows.add(row("LANGUAGE", "{\"value\":\"" + value + "\"}"));
+            assertEquals("en".equals(value) ? "en" : "ja", new PlayerSettings(user, rows).explicit(LANGUAGE));
+        }
+    }
+
+    @Test public void languageEditStaysExplicitThroughSnapshotAndRebase() throws IOException {
+        var settings = new PlayerSettings(user, new JsonArray());
+        assertNull(settings.explicit(LANGUAGE));
+        assertEquals("ja", settings.value(LANGUAGE));
+
+        settings.edit(Map.of(LANGUAGE, "en"));
+        assertEquals("en", settings.explicit(LANGUAGE));
+        var account = UUID.randomUUID();
+        var sent = settings.nextSnapshot(account);
+        assertEquals("en", settings.explicit(LANGUAGE));
+        assertEquals("{\"value\":\"en\"}", languageRow(sent).get("settingValueJson").getAsString());
+        assertFalse(languageRow(sent).has("expectedVersion"));
+
+        var rows = new JsonArray();
+        rows.add(row("LANGUAGE", "{\"value\":\"ja\"}"));
+        settings.rebase(new PlayerSettings(user, rows));
+        assertEquals("en", settings.explicit(LANGUAGE));
+        var retried = languageRow(settings.nextSnapshot(account));
+        assertEquals("{\"value\":\"en\"}", retried.get("settingValueJson").getAsString());
+        assertEquals(rows.get(0).getAsJsonObject().get("userSettingId"), retried.get("userSettingId"));
+        assertEquals(7, retried.get("expectedVersion").getAsInt());
+    }
+
+    private static JsonObject languageRow(PlayerSettings.Snapshot snapshot) {
+        return snapshot.section().getAsJsonArray("settings").asList().stream()
+                .map(entry -> entry.getAsJsonObject())
+                .filter(row -> row.get("settingKey").getAsString().equals("LANGUAGE"))
+                .findFirst().orElseThrow();
+    }
+
     private JsonObject row(String key, String json) {
         var row = new JsonObject();
         row.addProperty("settingKey", key);

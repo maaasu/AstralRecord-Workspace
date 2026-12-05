@@ -75,6 +75,8 @@ public final class MessageCatalog {
         return value;
     }
 
+    public boolean englishAvailable() { return !english.isEmpty(); }
+
     public Component component(String language, String key, Component... values) {
         return insert(COLORS.deserialize(text(language, key).replace('§', '&')), values);
     }

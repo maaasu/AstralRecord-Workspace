@@ -81,13 +81,15 @@ final class PlayerProfiles {
 
     void begin(Player player, Session session) {
         try {
-            session.language = api.playerLanguage(player.getUuid());
+            session.localLanguage = api.savedPlayerLanguage(player.getUuid());
+            if (session.localLanguage != null) session.language = session.localLanguage;
         } catch (IOException invalid) {
             System.err.println("表示言語を取得できないため日本語を使用します。");
         }
         player.setTag(dev.astralrecord.dev2.feature.combat.CombatLog.MESSAGES,
                 (key, args) -> api.messages().sendSystem(player, session.language, key, args));
         session.onSettingsRebased = () -> sessions.onTick(player, session, () -> {
+            PlayerSettingActions.applyLoadedLanguage(player, session, api, sessions);
             if (!session.transferring) PlayerSettingActions.applyLoaded(player, session.settings);
         });
         session.login = login.begin(player, session.language);
@@ -367,7 +369,7 @@ final class PlayerProfiles {
             if (change != null) result(change);
             sessions.awaitPriorDeparture(id);
         } else inventory.flushCharacter(session);
-        JsonObject profile = joining ? null : api.player(id, false);
+        JsonObject profile = joining ? null : api.player(id, false, session.language);
         return readState(player, session, joining, profile);
     }
 
@@ -381,7 +383,7 @@ final class PlayerProfiles {
         if (next != null) session.flushSettings(api);
         if (next != null && session.settings == null) {
             try {
-                session.settings = api.loadPlayerSettings(id);
+                PlayerSettingActions.loadSettings(player, session, api, sessions);
             } catch (IOException unavailable) {
                 System.err.println("プレイヤー設定を読み込めませんでした。定期保存時に再取得します。");
             }
@@ -409,7 +411,6 @@ final class PlayerProfiles {
     private boolean show(Player player, Session session, boolean joining, Loaded loaded) {
         if (joining) session.joining = false;
         if (loaded.profile() != null) {
-            session.language = loaded.profile().get("language").getAsString();
             loaded.profile()
                     .getAsJsonArray("lines")
                     .forEach(line -> player.sendMessage(Component.text(line.getAsString())));

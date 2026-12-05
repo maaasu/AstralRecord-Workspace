@@ -99,6 +99,12 @@ public final class PlayerSettings {
     public static boolean enabled(Player player, PlayerSettingKey key) { return "ON".equals(value(player, key)); }
     public String value(PlayerSettingKey key) { return values.getOrDefault(key, key.initial()); }
 
+    public synchronized String explicit(PlayerSettingKey key) {
+        if (rows.containsKey(key.name()) || queued.containsKey(key)
+                || (inFlight != null && inFlight.changes().containsKey(key))) return value(key);
+        return null;
+    }
+
     public record Snapshot(UUID account, UUID id, JsonObject section, Map<PlayerSettingKey, String> changes) {}
 
     private static EnumMap<PlayerSettingKey, String> expanded(Map<PlayerSettingKey, String> changes) {
@@ -115,6 +121,7 @@ public final class PlayerSettings {
         var complete = new LinkedHashMap<>(rows);
         for (var key : PlayerSettingKey.values()) {
             Row old = rows.get(key.name());
+            if (key == LANGUAGE && old == null && !dirty.containsKey(key)) continue;
             String json = key.encode(dirty.getOrDefault(key, value(key)));
             complete.put(key.name(), old == null ? new Row(UUID.randomUUID(), key.name(), json, 0)
                     : new Row(old.id, old.key, json, old.version));

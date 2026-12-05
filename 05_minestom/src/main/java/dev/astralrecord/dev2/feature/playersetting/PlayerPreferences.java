@@ -21,11 +21,16 @@ public final class PlayerPreferences {
     }
 
     public String language(UUID uuid) throws IOException {
+        String saved = savedLanguage(uuid);
+        return saved == null ? "ja" : saved;
+    }
+
+    public String savedLanguage(UUID uuid) throws IOException {
         try {
             JsonObject preferences = JsonParser.parseString(Files.readString(file(uuid))).getAsJsonObject();
             return preferences.has("language") && "en".equals(preferences.get("language").getAsString()) ? "en" : "ja";
         } catch (NoSuchFileException missing) {
-            return "ja";
+            return null;
         } catch (RuntimeException invalid) {
             throw new IOException("個人設定ファイルの形式が不正です", invalid);
         }

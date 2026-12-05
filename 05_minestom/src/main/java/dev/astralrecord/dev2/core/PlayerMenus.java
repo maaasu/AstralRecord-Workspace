@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.pet.PetFeature;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.feature.status.gui.PlayerInfoMenus;
 import dev.astralrecord.dev2.feature.world.Worlds;
@@ -15,6 +16,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -187,19 +189,19 @@ final class PlayerMenus {
                         InventoryType.CHEST_1_ROW,
                         Component.text(api.message(session.language, "language_title")));
         for (String option : List.of("ja", "en")) {
-            boolean selected = option.equals(session.language);
+            boolean unavailable = option.equals("en") && !api.englishAvailable();
+            boolean selected = !unavailable && option.equals(session.language);
             ItemStack item =
-                    ItemStack.of(selected ? Material.WRITABLE_BOOK : Material.BOOK)
+                    ItemStack.of(unavailable ? Material.BARRIER : selected ? Material.WRITABLE_BOOK : Material.BOOK)
                             .withCustomName(
                                     Component.text(
-                                            api.message(session.language, "option_" + option)))
+                                            api.message(session.language, unavailable ? "option_en_unavailable" : "option_" + option)))
                             .withLore(
                                     Component.text(
                                             api.message(
                                                     session.language,
-                                                    selected
-                                                            ? "option_current"
-                                                            : "option_select")));
+                                                    unavailable ? "option_unavailable"
+                                                            : selected ? "option_current" : "option_select")));
             menu.button(
                     option.equals("ja") ? 2 : 6,
                     item,
@@ -248,44 +250,36 @@ final class PlayerMenus {
 
     private void changeLanguage(Player player, String language, Runnable changed, Runnable after) {
         Session session = sessions.get(player);
-        if (session == null || session.transferring) return;
+        if (session == null) return;
         var window = player.getOpenInventory();
         var from = BedrockInventoryBridge.page(window);
-        if (!sessions.submit(
-                session,
-                () -> {
-                    if (!sessions.isCurrent(player, session)) return;
-                    try {
-                        var result = api.language(player.getUuid(), language);
-                        sessions.onTick(
-                                player,
-                                session,
-                                () -> {
-                                    session.language = result.get("language").getAsString();
-                                    changed.run();
-                                    result.getAsJsonArray("lines")
-                                            .forEach(
-                                                    line ->
-                                                            player.sendMessage(
-                                                                    Component.text(
-                                                                            line.getAsString())));
-                                    var current = player.getOpenInventory();
-                                    if (after != null && current == window && BedrockInventoryBridge.page(current) == from)
-                                        after.run();
-                                });
-                    } catch (Exception error) {
-                        sessions.onTick(
-                                player,
-                                session,
-                                () ->
-                                        player.sendMessage(
-                                                Component.text(
-                                                        api.message(
-                                                                session.language,
-                                                                "setting_failed"))));
-                        System.err.println("言語設定の保存に失敗しました。");
-                    }
-                }))
-            player.sendMessage(Component.text(api.message(session.language, "request_pending")));
+        synchronized (session) {
+            if (session.transferring || !sessions.isCurrent(player, session)) return;
+            if ("en".equals(language) && !api.englishAvailable()) {
+                player.sendMessage(Component.text(api.message(session.language, "language_en_unavailable")));
+                return;
+            }
+            Runnable failed = () -> sessions.onTick(player, session, () ->
+                    player.sendMessage(Component.text(api.message(session.language, "setting_failed"))));
+            if (!sessions.submit(session, () -> {
+                if (!PlayerSettingActions.cacheLanguage(player, session, api, language) && session.settings == null)
+                    failed.run();
+            })) {
+                player.sendMessage(Component.text(api.message(session.language, "request_pending")));
+                return;
+            }
+            session.language = language;
+            if (session.settings == null) {
+                session.pendingLanguage = language;
+            } else {
+                session.settings.edit(Map.of(PlayerSettingKey.LANGUAGE, language));
+                session.pendingLanguage = null;
+                sessions.scheduleSettingsSave(session, api, failed);
+            }
+        }
+        changed.run();
+        player.sendMessage(Component.text(api.message(language, "language_" + language)));
+        var current = player.getOpenInventory();
+        if (after != null && current == window && BedrockInventoryBridge.page(current) == from) after.run();
     }
 }

@@ -648,7 +648,7 @@ final class InventoryActions {
             try {
                 if (session.character == null) return;
                 if (session.settings == null) {
-                    session.settings = api.loadPlayerSettings(player.getUuid());
+                    PlayerSettingActions.loadSettings(player, session, api, sessions);
                     sessions.onTick(player, session, () -> PlayerSettingActions.applyLoaded(player, session.settings));
                 }
             } catch (IOException unavailable) {

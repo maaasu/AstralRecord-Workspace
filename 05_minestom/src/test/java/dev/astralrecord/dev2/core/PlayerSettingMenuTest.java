@@ -80,7 +80,7 @@ public class PlayerSettingMenuTest {
             assertEquals(0, fixture.postCount());
             click(player, 33);
             drain(sessions, session);
-            assertEquals("en", api.playerLanguage(player.getUuid()));
+            assertEquals("ja", api.playerLanguage(player.getUuid()));
             assertEquals(0, fixture.postCount());
             click(player, 51);
             drain(sessions, session);
@@ -206,7 +206,7 @@ public class PlayerSettingMenuTest {
             commands.execute(player, "setting gui");
             click(player, 33);
             drain(sessions, session);
-            assertEquals("en", api.playerLanguage(player.getUuid()));
+            assertEquals("ja", api.playerLanguage(player.getUuid()));
         } finally {
             sessions.shutdown(p -> sessions.finish(session, () -> session.closeLease(api)));
             api.stopCharacterRuntime();

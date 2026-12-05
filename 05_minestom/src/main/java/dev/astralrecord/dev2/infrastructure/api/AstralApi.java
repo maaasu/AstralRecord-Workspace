@@ -1108,6 +1108,10 @@ public final class AstralApi {
 
     public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
 
+    public String savedPlayerLanguage(UUID playerId) throws IOException { return preferences.savedLanguage(playerId); }
+
+    public boolean englishAvailable() { return messages.englishAvailable(); }
+
     /** ゲーム内で発行者に一度表示する Web ログイン情報。 */
     public record WebLoginChallenge(String code, Instant expiresAt, String url) {
         /** @return コードやログイン先を含まない表示情報 */
@@ -1583,8 +1587,7 @@ public final class AstralApi {
     }
 
     /** 呼出元は接続プレイヤー本人のUUIDを渡す。返却する行は本人用の公開表示項目に限定する。 */
-    public JsonObject player(UUID uuid, boolean join) throws IOException {
-        String language = preferences.language(uuid);
+    public JsonObject player(UUID uuid, boolean join, String language) {
         JsonArray lines = new JsonArray();
         if (join) lines.add(message(language, "join"));
         try {
@@ -1621,11 +1624,8 @@ public final class AstralApi {
         return lines(language, lines);
     }
 
-    public JsonObject language(UUID uuid, String language) throws IOException {
+    public void savePlayerLanguageCache(UUID uuid, String language) throws IOException {
         preferences.save(uuid, language);
-        var lines = new JsonArray();
-        lines.add(message(language, "language_" + language));
-        return lines(language, lines);
     }
 
     private static JsonObject lines(String language, JsonArray lines) {
