@@ -13,6 +13,7 @@ import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.DisplayedItems;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -64,6 +65,7 @@ final class GameEvents {
                           Predicate<InventoryPreClickEvent> clickOrb,
                           Predicate<InventoryPreClickEvent> clickEconomy) {
         var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(InventoryCloseEvent.class, BedrockInventoryBridge::inventoryClosed);
         events.addListener(InventoryCloseEvent.class, storage.menus::close);
         events.addListener(InventoryCloseEvent.class, closeTrash);
         events.addListener(

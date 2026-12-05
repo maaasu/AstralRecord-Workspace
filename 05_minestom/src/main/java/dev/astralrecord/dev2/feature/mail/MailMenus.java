@@ -167,6 +167,7 @@ public final class MailMenus {
         void submit(AbstractInventory source, Load load) {
             if (!showing(source) || pending) return;
             pending = true;
+            var stillVisiting = BedrockInventoryBridge.watchPageRequest(player);
             boolean accepted = dispatch.submit(player, () -> {
                 Runnable result;
                 try {
@@ -177,7 +178,7 @@ public final class MailMenus {
                 Runnable display = result;
                 return () -> {
                     pending = false;
-                    if (display != null && showing(source)) display.run();
+                    if (display != null && showing(source) && stillVisiting.getAsBoolean()) display.run();
                 };
             });
             if (!accepted) {
