@@ -6,6 +6,7 @@ import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.*;
+import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
@@ -59,13 +60,29 @@ public final class ChallengeRuns implements AutoCloseable {
 
     private record Return(Instance instance, Pos position, GameMode mode) {}
 
+    private static final class PendingRevival {
+        final Player player;
+        final Pos position;
+        final GameMode mode;
+        int seconds;
+        boolean notified;
+        boolean reviving;
+
+        PendingRevival(Player player, int seconds) {
+            this.player = player;
+            this.position = player.getPosition();
+            this.mode = player.getGameMode();
+            this.seconds = seconds;
+        }
+    }
+
     public static final class Run {
         private final UUID id;
         private final ChallengeCatalog.Definition definition;
         private final Player leader;
         private final Map<UUID, Player> members = new LinkedHashMap<>();
         private final Map<UUID, Return> returns = new HashMap<>();
-        private final Map<UUID, Integer> revive = new HashMap<>();
+        private final Map<UUID, PendingRevival> revive = new HashMap<>();
         private final Map<UUID, Entity> foes = new HashMap<>();
         private final Set<UUID> transfers = new HashSet<>();
         private final Set<UUID> leaving = new HashSet<>();
@@ -369,9 +386,10 @@ public final class ChallengeRuns implements AutoCloseable {
                     finish(run, Outcome.TIMEOUT);
                     return;
                 }
-                for (UUID uuid : List.copyOf(run.revive.keySet()))
-                    if (run.revive.computeIfPresent(uuid, (k, n) -> n - 1) <= 0) {
-                        run.revive.remove(uuid);
+                for (var entry : List.copyOf(run.revive.entrySet())) {
+                    UUID uuid = entry.getKey();
+                    PendingRevival pending = entry.getValue();
+                    if (!pending.reviving && --pending.seconds <= 0 && run.revive.remove(uuid, pending)) {
                         Player p = run.members.get(uuid);
                         if (p != null && hooks.isCurrent(p)) {
                             p.teleport(run.spawn());
@@ -379,6 +397,7 @@ public final class ChallengeRuns implements AutoCloseable {
                             p.setHealth(20);
                         }
                     }
+                }
             } else if (run.state == State.RESULT && --run.seconds <= 0) beginClose(run);
         } catch (RuntimeException e) {
             failure(run, e);
@@ -504,10 +523,63 @@ public final class ChallengeRuns implements AutoCloseable {
             finish(run, Outcome.DEFEAT);
             return true;
         }
+        var pending = new PendingRevival(player, Math.max(1, run.definition.reviveDelaySeconds()));
         player.setHealth(20);
         player.setGameMode(GameMode.SPECTATOR);
-        run.revive.put(player.getUuid(), Math.max(1, run.definition.reviveDelaySeconds()));
+        run.revive.put(player.getUuid(), pending);
         return true;
+    }
+
+    public synchronized boolean skillRevivePending(Player player) {
+        return pendingRevival(participants.get(player.getUuid()), player) != null;
+    }
+
+    /** 死亡を処理した入力側が、同じ保留について復活陣へ一度だけ通知する。 */
+    public synchronized boolean claimSkillReviveNotice(Player player) {
+        var pending = pendingRevival(participants.get(player.getUuid()), player);
+        if (pending == null || pending.notified) return false;
+        pending.notified = true;
+        return true;
+    }
+
+    public synchronized boolean reviveWithSkill(Player player, Pos position) {
+        UUID id = player.getUuid();
+        Run run = participants.get(id);
+        PendingRevival pending = pendingRevival(run, player);
+        if (pending == null || position == null || !pending.position.samePoint(position)
+                || !run.instance().isChunkLoaded(pending.position)) return false;
+
+        pending.reviving = true;
+        try {
+            var teleport = player.teleport(pending.position);
+            if (!teleport.isDone()) {
+                teleport.cancel(false);
+                return false;
+            }
+            if (teleport.isCompletedExceptionally() || !player.getPosition().samePoint(pending.position)
+                    || !currentRevival(run, player, pending)) return false;
+            if (!player.setGameMode(pending.mode) || !currentRevival(run, player, pending)) return false;
+            player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
+            if (!run.revive.remove(id, pending)) return false;
+            run.deaths--;
+            return true;
+        } finally {
+            pending.reviving = false;
+        }
+    }
+
+    private PendingRevival pendingRevival(Run run, Player player) {
+        var pending = run == null ? null : run.revive.get(player.getUuid());
+        return pending != null && !pending.reviving && player.getGameMode() == GameMode.SPECTATOR
+                && currentRevival(run, player, pending) ? pending : null;
+    }
+
+    private boolean currentRevival(Run run, Player player, PendingRevival pending) {
+        UUID id = player.getUuid();
+        return pending.player == player && pending.mode != GameMode.SPECTATOR && run.state == State.RUNNING
+                && participants.get(id) == run && run.members.get(id) == player && run.revive.get(id) == pending
+                && player.isOnline() && !player.isDead() && player.getInstance() == run.instance()
+                && !run.transfers.contains(id) && !run.leaving.contains(id) && sameAccount(run, player);
     }
 
     public synchronized void leave(Player player) {
@@ -755,7 +827,7 @@ public final class ChallengeRuns implements AutoCloseable {
             int grace =
                     run.defense()
                             ? DungeonRooms.number(run.definition.raw(), "reconnectGraceSeconds", 0)
-                            : run.revive.get(id);
+                            : run.revive.get(id).seconds;
             if (grace > 0) {
                 run.reconnectSeconds.put(id, grace);
                 return;

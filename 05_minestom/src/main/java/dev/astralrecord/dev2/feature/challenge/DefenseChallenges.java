@@ -169,6 +169,30 @@ public final class DefenseChallenges implements AutoCloseable {
         return true;
     }
 
+    public synchronized boolean skillRevivePending(Player player) {
+        return skillReviveMember(player) != null && runs.skillRevivePending(player);
+    }
+
+    public synchronized boolean reviveWithSkill(Player player, Pos position) {
+        Member member = skillReviveMember(player);
+        if (member == null) return false;
+        Session current = session;
+        if (!runs.reviveWithSkill(player, position)) return false;
+        member.deaths--;
+        member.protectedUntil = System.nanoTime() + current.settings.reviveProtection() * SECOND;
+        return true;
+    }
+
+    private Member skillReviveMember(Player player) {
+        Session current = session;
+        if (current == null || current.began == 0 || current.run == null
+                || runs.find(player).orElse(null) != current.run) return null;
+        Member member = current.members.get(player.getUuid());
+        return member != null && member.player == player && member.account.equals(hooks.account(player))
+                && member.disconnectedAt == 0 && member.deaths > 0 && !member.eliminated
+                && member.eliminateAt == 0 ? member : null;
+    }
+
     public synchronized boolean protectedFromDamage(Player player) {
         Member member = session == null ? null : session.members.get(player.getUuid());
         return member != null && member.player == player && !member.eliminated
