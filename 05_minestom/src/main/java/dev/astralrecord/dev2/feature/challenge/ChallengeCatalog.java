@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
 import net.minestom.server.coordinate.Pos;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -44,7 +45,7 @@ public final class ChallengeCatalog {
     }
 
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
-    private static final String DUNGEON_FOLDER = "65.features.dungeon/";
+    private static final String DUNGEON_FOLDER = RuntimeFilebaseCategory.DUNGEON.directory() + "/";
     private final Map<ChallengeType, Map<String, Definition>> definitions;
     private final Map<String, JsonObject> mobs;
     private final Set<String> defenseIds;

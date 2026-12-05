@@ -8,9 +8,11 @@ namespace AstralRecordApi.Repositories;
 /// <summary>Plugin が実行時に利用する filebase 定義だけを読み取る。</summary>
 public sealed class RuntimeFilebaseRepository(IOptions<FileDatabaseOptions> options) : IRuntimeFilebaseRepository
 {
-    // Minestom が実行中に読む定義のディレクトリと拡張子に限定する。
-    private static readonly Source[] Dev2Sources =
+    private static readonly Source[] FullSources =
     [
+        new("35.features.skilltree/nodes", ".json"),
+        new("35.features.skilltree/structures", ".json"),
+        new("90.shared.progression_preset", ".yml", Optional: true),
         new("45.features.shop", ".yml"),
         new("85.shared.recipe", ".yml"),
         new("51.features.quest", ".yml"),
@@ -21,32 +23,27 @@ public sealed class RuntimeFilebaseRepository(IOptions<FileDatabaseOptions> opti
         new("65.features.dungeon", ".yml"),
     ];
 
-    private static readonly Source[] FullSources =
-    [
-        new("35.features.skilltree/nodes", ".json"),
-        new("35.features.skilltree/structures", ".json"),
-        new("90.shared.progression_preset", ".yml", Optional: true),
-        .. Dev2Sources,
-    ];
+    private static readonly Dictionary<string, Source> SourcesByDirectory =
+        FullSources.ToDictionary(source => source.Directory, StringComparer.Ordinal);
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
+    public static bool IsKnownCategory(string? category) =>
+        category is not null && SourcesByDirectory.ContainsKey(category);
+
     public async Task<RuntimeFilebaseSnapshotResponse> GetSnapshotAsync(
-        CancellationToken cancellationToken = default, RuntimeFilebaseScope scope = RuntimeFilebaseScope.Full)
+        CancellationToken cancellationToken = default, IReadOnlyList<string>? categories = null)
     {
-        var sources = scope switch
-        {
-            RuntimeFilebaseScope.Full => FullSources,
-            RuntimeFilebaseScope.Dev2 => Dev2Sources,
-            _ => throw new ArgumentOutOfRangeException(nameof(scope)),
-        };
+        var sources = categories is null
+            ? FullSources
+            : categories.Select(category => SourcesByDirectory[category]).ToArray();
         if (string.IsNullOrWhiteSpace(options.Value.RootPath))
             throw new InvalidOperationException("FileDatabase:RootPath is not configured.");
 
         var root = new DirectoryInfo(Path.GetFullPath(options.Value.RootPath));
         RequireSafeDirectory(root);
 
-        var before = EnumerateFiles(root, sources);
+        var before = EnumerateFiles(root, sources, out var loadedCategories);
         var files = new List<RuntimeFilebaseFileResponse>(before.Count);
         foreach (var entry in before)
         {
@@ -58,19 +55,22 @@ public sealed class RuntimeFilebaseRepository(IOptions<FileDatabaseOptions> opti
             files.Add(new RuntimeFilebaseFileResponse(entry.Path, StrictUtf8.GetString(bytes)));
         }
 
-        var after = EnumerateFiles(root, sources);
-        if (before.Count != after.Count || before.Where((entry, index) =>
+        var after = EnumerateFiles(root, sources, out var finalCategories);
+        if ((categories is not null && !loadedCategories.SequenceEqual(finalCategories))
+            || before.Count != after.Count || before.Where((entry, index) =>
                 entry.Path != after[index].Path
                 || entry.Length != after[index].Length
                 || entry.LastWriteTimeUtc != after[index].LastWriteTimeUtc).Any())
             throw new IOException("Runtime filebase changed while creating the snapshot.");
 
-        return new RuntimeFilebaseSnapshotResponse(1, files);
+        return new RuntimeFilebaseSnapshotResponse(1, files, categories is null ? null : loadedCategories);
     }
 
-    private static List<FileEntry> EnumerateFiles(DirectoryInfo root, IReadOnlyList<Source> sources)
+    private static List<FileEntry> EnumerateFiles(
+        DirectoryInfo root, IReadOnlyList<Source> sources, out List<string> loadedCategories)
     {
         var files = new List<FileEntry>();
+        loadedCategories = new List<string>(sources.Count);
         foreach (var source in sources)
         {
             var directory = root;
@@ -89,6 +89,7 @@ public sealed class RuntimeFilebaseRepository(IOptions<FileDatabaseOptions> opti
             if (missing)
                 continue;
             Collect(directory, source.Extension, source.Recursive, root.FullName, files);
+            loadedCategories.Add(source.Directory);
         }
         files.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
         return files;

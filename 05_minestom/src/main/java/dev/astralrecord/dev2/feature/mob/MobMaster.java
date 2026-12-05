@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,7 +36,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** 配信済みの配置・スポナー定義・Mobのレベルプロファイルを出現条件へ変換する。 */
 final class MobMaster {
-    private static final String SPAWNER_PATH = "41.features.mob.spawner/";
+    private static final String SPAWNER_PATH = RuntimeFilebaseCategory.MOB_SPAWNER.directory() + "/";
     private static final int DAY_LENGTH = 24_000;
     private static final int NIGHT_START = 12_000;
     private static final Gson GSON = new Gson();
