@@ -5,12 +5,15 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.collision.CollisionUtils;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.EventListener;
 import net.minestom.server.event.GlobalEventHandler;
 import net.minestom.server.event.player.PlayerBlockBreakEvent;
@@ -19,6 +22,7 @@ import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.item.ItemStack;
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
 import net.minestom.server.network.packet.client.play.ClientPunchPacket;
 import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
@@ -31,6 +35,7 @@ final class GatheringInputs implements AutoCloseable {
     private static final BoundingBox POINT = new BoundingBox(0, 0, 0);
 
     private final Gatherings gatherings;
+    private final BiConsumer<Player, Runnable> authorizePlacement;
     private final Map<UUID, Long> lastRemoval = new ConcurrentHashMap<>();
     private final EventListener<PlayerBlockInteractEvent> place =
             EventListener.of(PlayerBlockInteractEvent.class, this::place);
@@ -42,8 +47,9 @@ final class GatheringInputs implements AutoCloseable {
             EventListener.of(PlayerDisconnectEvent.class, event -> lastRemoval.remove(event.getPlayer().getUuid()));
     private GlobalEventHandler events;
 
-    GatheringInputs(Gatherings gatherings) {
+    GatheringInputs(Gatherings gatherings, BiConsumer<Player, Runnable> authorizePlacement) {
         this.gatherings = gatherings;
+        this.authorizePlacement = authorizePlacement;
     }
 
     void register(GlobalEventHandler events) {
@@ -53,8 +59,8 @@ final class GatheringInputs implements AutoCloseable {
 
     private void place(PlayerBlockInteractEvent event) {
         Player player = event.getPlayer();
-        var item = player.getItemInHand(event.getHand());
-        String id = item.getTag(Gatherings.SPAWNER_ITEM);
+        var input = new Input(player, event.getInstance(), event.getHand());
+        String id = input.item().getTag(Gatherings.SPAWNER_ITEM);
         if (id == null || event.isCancelled()) return;
         event.setCancelled(true);
         event.setBlockingItemUse(true);
@@ -62,32 +68,47 @@ final class GatheringInputs implements AutoCloseable {
             gatherings.tell(player, "P_5719");
             return;
         }
-        Instance instance = event.getInstance();
+        Instance instance = input.instance();
+        Point clicked = event.getBlockPosition();
+        Block clickedBlock = event.getBlock();
         var normal = event.getBlockFace().toDirection();
-        var pos = event.getBlockPosition().add(normal.normalX(), normal.normalY(), normal.normalZ());
+        var pos = clicked.add(normal.normalX(), normal.normalY(), normal.normalZ());
         Site site = gatherings.site(instance, pos);
         Block previous = loadedBlock(instance, pos);
         if (previous != null) player.sendPacket(new BlockChangePacket(pos, previous));
-        try {
-            if (previous == null || !previous.replaceable() || previous.liquid()
-                    || !gatherings.place(id, site)) {
-                gatherings.tell(player, "P_5711", gatherings.spawnerName(id));
-                return;
-            }
-            gatherings.tell(player, "P_5709", gatherings.spawnerName(id));
-        } catch (IOException failure) {
-            saveFailed(player, failure);
+        if (site == null || previous == null || !previous.replaceable() || previous.liquid()
+                || gatherings.placementAt(site) != null) {
+            gatherings.tell(player, "P_5711", gatherings.spawnerName(id));
+            return;
         }
+        authorizePlacement.accept(player, () -> {
+            if (!input.current() || !gatherings.canManageTools(player) || !input.samePose()
+                    || !clickedBlock.equals(loadedBlock(instance, clicked))
+                    || !previous.equals(loadedBlock(instance, pos))) return;
+            try {
+                String result = gatherings.place(id, site) ? "P_5709" : "P_5711";
+                gatherings.tell(player, result, gatherings.spawnerName(id));
+            } catch (IOException failure) {
+                saveFailed(player, failure);
+            }
+        });
     }
 
     private void breakBlock(PlayerBlockBreakEvent event) {
         if (event.isCancelled()) return;
         Player player = event.getPlayer();
-        Site site = gatherings.site(event.getInstance(), event.getBlockPosition());
-        if (site == null || !gatherings.isPlacement(site)) return;
+        Instance instance = event.getInstance();
+        Point position = event.getBlockPosition();
+        Site site = gatherings.placementAt(gatherings.site(instance, position));
+        if (site == null) return;
         event.setCancelled(true);
-        if (!gatherings.canManageTools(player)) gatherings.tell(player, "P_5719");
-        else remove(player, site);
+        if (!gatherings.canManageTools(player)) {
+            gatherings.tell(player, "P_5719");
+            return;
+        }
+        var input = new Input(player, instance, PlayerHand.MAIN);
+        Block previous = event.getBlock();
+        remove(input, site, () -> input.samePose() && previous.equals(loadedBlock(instance, position)));
     }
 
     private void packet(PlayerPacketEvent event) {
@@ -114,7 +135,8 @@ final class GatheringInputs implements AutoCloseable {
         }
         if (!duplicate && site != null
                 && (block == null || block.status() == ClientPlayerActionPacket.Status.STARTED_DIGGING))
-            remove(player, site);
+            remove(new Input(player, instance, PlayerHand.MAIN), site,
+                    () -> gatherings.canRemoveBySight(player) && target(player, instance) == site);
     }
 
     private static Block loadedBlock(Instance instance, Point position) {
@@ -155,14 +177,34 @@ final class GatheringInputs implements AutoCloseable {
         return selected;
     }
 
-    private void remove(Player player, Site site) {
-        try {
-            if (gatherings.remove(site)) {
-                lastRemoval.put(player.getUuid(), player.getAliveTicks());
-                gatherings.tell(player, "P_5710");
+    private void remove(Input input, Site site, BooleanSupplier stillTargeted) {
+        Player player = input.player();
+        authorizePlacement.accept(player, () -> {
+            if (!input.current() || !gatherings.canManageTools(player) || !stillTargeted.getAsBoolean()) return;
+            try {
+                if (gatherings.remove(site)) {
+                    lastRemoval.put(player.getUuid(), player.getAliveTicks());
+                    gatherings.tell(player, "P_5710");
+                }
+            } catch (IOException failure) {
+                saveFailed(player, failure);
             }
-        } catch (IOException failure) {
-            saveFailed(player, failure);
+        });
+    }
+
+    private record Input(Player player, Instance instance, PlayerHand hand, int slot, ItemStack item, Pos pose) {
+        Input(Player player, Instance instance, PlayerHand hand) {
+            this(player, instance, hand, player.getHeldSlot(), player.getItemInHand(hand), player.getPosition());
+        }
+
+        boolean current() {
+            return player.isOnline() && player.getInstance() == instance && player.getGameMode() != GameMode.SPECTATOR
+                    && (hand != PlayerHand.MAIN || player.getHeldSlot() == slot)
+                    && item.equals(player.getItemInHand(hand));
+        }
+
+        boolean samePose() {
+            return pose.equals(player.getPosition());
         }
     }
 
