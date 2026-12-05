@@ -60,10 +60,13 @@ Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 �
 | `/ban` | 登録済み Minecraft ID に無期限または日数指定の BAN を設定 |
 | `/whitelist`、`/wl` | ローカル運用で許可リストを切り替え、Minecraft ID を指定して追加・削除 |
 | `/account`、`/am` | キャラクターの作成、改名、切替、UUID 照会、モード変更（`/am`）、複製と上書き確認、削除 |
+| `/gamemode <survival\|creative\|adventure\|spectator> [プレイヤー名]` | 管理者によるゲームモード変更。省略時は本人。コンソールでは対象名を指定する |
 
 初参加では共有 API にユーザーとスロット 0 のキャラクターを登録します。再参加では保存済みの選択を取得します。選択を切り替えるときは旧キャラクターの所持品、選択スロット、視線を保存します。
 
 既定では共有 API が Dev2 チャンネルの BAN と参加可否を判定します。管理画面に Dev2 チャンネルを登録し、ゲーム内から BAN を更新する場合は `config/user-management.yml` の `api.networkModerationKey` を設定します。中央管理時の許可リストは管理画面で変更します。ローカルでの運用には同じファイルで `network.enabled: false` を指定し、Paper の `plugin.whitelistEnabled`、`plugin.whitelistUsers`、`plugin.debugUsers` を設定します。
+
+管理コマンドは実行時に共有 API で実効管理者権限を確認します。デバッグユーザーの例外は `/user permission` と `/uperm` に適用します。DB の管理者には、Java 版の F3＋F4 と F3＋N で必要な権限レベル2を接続中に同期します。チャットとキー操作は同じ権限確認を通り、クリエイティブとアドベンチャーへの変更でキャラクターモードを保存します。サバイバルとスペクテイターへの変更は管理者モードのキャラクターで利用できます。
 
 ガイド・スキル・装備を一括適用する開発用の `/account progression` は移行の残件です。
 
@@ -77,7 +80,7 @@ Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 �
 | `/dummy` | `place <ID>`、`remove <ID>`、`open <ID>`、`reload`。攻撃ダメージを確認し、設定画面で防御・魔法防御・シールドを調整 |
 | `/gathering` | `load`、`list`、`spawn <採集ID>`、`spawner list`、`spawner reload`、`spawner item <ID> [個数]`。設置アイテムを持って右クリックし、管理者モードでは撤去する配置へ視線を合わせて左クリック |
 
-管理操作の実行前に実効管理者権限を照会します。スポナー表示は選択キャラクターが管理者モードのときに利用でき、表示モードは共有のプレイヤー設定に保存します。
+管理操作の実行前に実効管理者権限を照会します。スポナー表示は実効管理者が管理者モードのキャラクターを選択しているときに利用でき、表示モードは共有のプレイヤー設定に保存します。
 
 NPC の追加・撤去は `config/api.json` の `placement_write_key` で Dev 配置 API に保存します。Mob スポナーは共有配置 API で管理し、ゲームからは `/mob load` で配置を再取得できます。
 

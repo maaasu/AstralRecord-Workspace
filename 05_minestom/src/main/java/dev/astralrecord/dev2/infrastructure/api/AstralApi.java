@@ -1065,40 +1065,6 @@ public final class AstralApi {
 
     public String playerLanguage(UUID playerId) throws IOException { return preferences.language(playerId); }
 
-    /**
-     * 同じ UUID の有効なユーザーに管理者権限が設定されているかを照会します。
-     * @param playerId 接続時に認証されたプレイヤーの UUID
-     * @return 応答の UUID が一致し、未削除で、整数の権限値が 99 以上の場合のみ true
-     * @throws IOException ユーザー API の通信結果を確認できない場合
-     */
-    public boolean hasAdministratorPermission(UUID playerId) throws IOException {
-        JsonElement resolved = get(api, "User/" + playerId, true);
-        if (resolved == null || !resolved.isJsonObject()) return false;
-        try {
-            var user = resolved.getAsJsonObject();
-            var uuid = user.getAsJsonPrimitive("uuid");
-            var deleted = user.getAsJsonPrimitive("isDeleted");
-            var permission = user.getAsJsonPrimitive("permission");
-            return uuid != null && uuid.isString() && playerId.toString().equalsIgnoreCase(uuid.getAsString())
-                    && deleted != null && deleted.isBoolean() && !deleted.getAsBoolean()
-                    && permission != null && permission.isNumber() && Integer.parseInt(permission.getAsString()) >= 99;
-        } catch (ClassCastException | IllegalStateException | NumberFormatException invalid) {
-            return false;
-        }
-    }
-
-    /** 旧版と同じく、ユーザー権限またはネットワークの最高権限を受け入れる。 */
-    public boolean hasPetAdministratorPermission(UUID playerId) throws IOException {
-        if (hasAdministratorPermission(playerId)) return true;
-        var authorities = get(api, "network/authorities", false);
-        if (!authorities.isJsonArray()) throw new IOException("ネットワーク権限の応答が不正です");
-        for (var authority : authorities.getAsJsonArray()) {
-            if (authority.isJsonPrimitive() && authority.getAsJsonPrimitive().isString()
-                    && playerId.toString().equalsIgnoreCase(authority.getAsString())) return true;
-        }
-        return false;
-    }
-
     /** ゲーム内で発行者に一度表示する Web ログイン情報。 */
     public record WebLoginChallenge(String code, Instant expiresAt, String url) {
         /** @return コードやログイン先を含まない表示情報 */

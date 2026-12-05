@@ -37,6 +37,7 @@ final class UserManagementCommands {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final UserAccess access;
+    private final AdminCommandAccess admin;
     private final Set<UUID> changingPermissions = ConcurrentHashMap.newKeySet();
     private final Set<UUID> changingBans = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean searchingNames = new AtomicBoolean();
@@ -59,14 +60,15 @@ final class UserManagementCommands {
         void execute(Caller caller) throws IOException;
     }
 
-    private UserManagementCommands(AstralApi api, PlayerSessions sessions, UserAccess access) {
+    private UserManagementCommands(AstralApi api, PlayerSessions sessions, UserAccess access, AdminCommandAccess admin) {
         this.api = api;
         this.sessions = sessions;
         this.access = access;
+        this.admin = admin;
     }
 
-    static void register(AstralApi api, PlayerSessions sessions, UserAccess access) {
-        var commands = new UserManagementCommands(api, sessions, access);
+    static void register(AstralApi api, PlayerSessions sessions, UserAccess access, AdminCommandAccess admin) {
+        var commands = new UserManagementCommands(api, sessions, access, admin);
         MinecraftServer.getCommandManager().register(commands.permissionCommand("user", true),
                 commands.permissionCommand("uperm", false), commands.banCommand(), commands.whitelistCommand());
     }
@@ -125,8 +127,8 @@ final class UserManagementCommands {
                     return;
                 }
                 send(caller, "P_5304", updated.mcid(), updated.permission());
-                refreshCommands(target);
             } finally {
+                refreshCommands(target);
                 changingPermissions.remove(target);
             }
         });
@@ -259,11 +261,10 @@ final class UserManagementCommands {
     private void executeAuthorized(Caller caller, boolean permissionCommand, Operation operation) {
         if (!ready(caller)) return;
         try {
-            if (caller.sender() instanceof Player) {
-                boolean authorized = permissionCommand
-                        ? access.canChangePermission(caller.actor()) : access.isAdministrator(caller.actor());
-                if (!authorized) {
-                    send(caller, "P_5061");
+            if (caller.sender() instanceof Player player) {
+                String error = admin.permissionError(player, permissionCommand, "P_5061", "P_5062");
+                if (error != null) {
+                    send(caller, error);
                     return;
                 }
             }
@@ -282,14 +283,13 @@ final class UserManagementCommands {
 
     private void configureVisibility(Command command, boolean permissionCommand) {
         // 宣言パケットの候補にだけ保存済み権限を使い、実行時は毎回APIを確認する。
-        command.setCondition((sender, input) -> sender instanceof ConsoleSender
-                || sender instanceof Player player && (input != null || visible(player, permissionCommand)));
+        command.setCondition(admin.condition(true, permissionCommand));
     }
 
     private boolean visible(CommandSender sender, boolean permissionCommand) {
         if (sender instanceof ConsoleSender) return true;
         if (!(sender instanceof Player player)) return false;
-        return access.maySuggest(player.getUuid(), permissionCommand);
+        return admin.maySuggest(player, permissionCommand);
     }
 
     private static ArgumentLiteral keyword(String value) {
@@ -369,12 +369,10 @@ final class UserManagementCommands {
         if (player == null) return;
         Session session = sessions.get(player);
         if (session == null) return;
-        try {
-            access.isAdministrator(target);
-        } catch (IOException failure) {
+        String error = admin.permissionError(player, "P_5061", "P_5062");
+        if ("P_5062".equals(error)) {
             LOG.log(System.Logger.Level.WARNING, "コマンド補完の権限を再確認できませんでした。");
         }
-        sessions.onTick(player, session, player::refreshCommands);
     }
 
     private void kickBanned(UUID target) {

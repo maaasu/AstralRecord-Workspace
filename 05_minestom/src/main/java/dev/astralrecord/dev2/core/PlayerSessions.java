@@ -26,7 +26,7 @@ final class PlayerSessions {
         return worldManagementReady(get(player));
     }
 
-    boolean canViewSpawners(Player player) {
+    boolean adminCharacter(Player player) {
         Session session = get(player);
         CharacterState character = session == null ? null : session.character;
         return character != null && worldManagementReady(session) && character.mode() == ADMIN_ACCOUNT_MODE;
@@ -46,7 +46,8 @@ final class PlayerSessions {
         volatile boolean joining = true;
         volatile boolean reloading;
         volatile boolean economyBusy;
-        volatile boolean diagnosticEffectsAuthorized;
+        boolean adminCommandsVisible;
+        boolean permissionCommandsVisible;
         volatile long diagnosticWorldChanges;
         final InventoryMemory inventory = new InventoryMemory();
         volatile MasterData.Snapshot inventoryDefinitions;

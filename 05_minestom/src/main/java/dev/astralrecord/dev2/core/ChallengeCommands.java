@@ -11,8 +11,11 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
+import net.minestom.server.command.ConsoleSender;
+import net.minestom.server.command.ServerSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandExecutor;
+import net.minestom.server.command.builder.condition.CommandCondition;
 import net.minestom.server.command.builder.suggestion.Suggestion;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
@@ -27,7 +30,9 @@ final class ChallengeCommands {
                  List<String> details, boolean available) {}
 
     interface Actions {
-        boolean isAdmin(Player player);
+        boolean maySuggestAdmin(Player player);
+        CommandCondition adminPlayerCondition();
+        void authorizeAdmin(Player player, Runnable action);
         String message(CommandSender sender, String key, Object... args);
         Integer horologiumRecommendedLevel();
         void startHorologium(Player player);
@@ -69,11 +74,13 @@ final class ChallengeCommands {
 
     private void registerEntry(String name, Kind initialKind) {
         var command = new Command(name);
-        command.setCondition((sender, input) -> sender instanceof Player player && actions.isAdmin(player));
+        command.setCondition(actions.adminPlayerCondition());
         command.setDefaultExecutor((sender, ctx) -> {
-            if (!(sender instanceof Player player) || !actions.isAdmin(player)) return;
-            if (GameCommands.hasTokenCount(ctx, 1)) menus.open(player, initialKind);
-            else send(sender, "challenge_tp_usage", "/" + name);
+            if (!(sender instanceof Player player)) return;
+            actions.authorizeAdmin(player, () -> {
+                if (GameCommands.hasTokenCount(ctx, 1)) menus.open(player, initialKind);
+                else send(sender, "challenge_tp_usage", "/" + name);
+            });
         });
         MinecraftServer.getCommandManager().register(command);
     }
@@ -89,7 +96,7 @@ final class ChallengeCommands {
                         .replace("\0", "").toLowerCase(Locale.ROOT);
                 if (input.endsWith("\0")) suggestion.setLength(0);
                 if (sender instanceof Player) addSuggestions(suggestion, BOSS_PUBLIC, prefix);
-                if (isAdmin(sender)) addSuggestions(suggestion, BOSS_ADMIN, prefix);
+                if (maySuggestAdmin(sender)) addSuggestions(suggestion, BOSS_ADMIN, prefix);
             });
         }
         CommandExecutor execute = (sender, ctx) -> {
@@ -108,8 +115,13 @@ final class ChallengeCommands {
                 .forEach(value -> suggestion.addEntry(new SuggestionEntry(value)));
     }
 
-    private boolean isAdmin(CommandSender sender) {
-        return !(sender instanceof Player player) || actions.isAdmin(player);
+    private boolean maySuggestAdmin(CommandSender sender) {
+        return isServerSender(sender)
+                || sender instanceof Player player && actions.maySuggestAdmin(player);
+    }
+
+    private static boolean isServerSender(CommandSender sender) {
+        return sender instanceof ConsoleSender || sender instanceof ServerSender;
     }
 
     private void boss(CommandSender sender, String[] args) {
@@ -118,8 +130,12 @@ final class ChallengeCommands {
             return;
         }
         String action = args[0].toLowerCase(Locale.ROOT);
-        if (BOSS_ADMIN.contains(action) && !isAdmin(sender)) {
-            send(sender, "challenge_permission");
+        if (BOSS_ADMIN.contains(action)) {
+            if (sender instanceof Player player) {
+                actions.authorizeAdmin(player, () -> bossAdmin(sender, action, args));
+            } else if (isServerSender(sender)) {
+                bossAdmin(sender, action, args);
+            } else send(sender, "challenge_permission");
             return;
         }
         switch (action) {
@@ -130,6 +146,12 @@ final class ChallengeCommands {
                     else actions.cancelBoss(player);
                 } else send(sender, "player_only");
             }
+            default -> bossHelp(sender);
+        }
+    }
+
+    private void bossAdmin(CommandSender sender, String action, String[] args) {
+        switch (action) {
             case "instances", "list" -> {
                 if (args.length == 1) list(sender);
                 else send(sender, "challenge_boss_admin_usage");
@@ -140,7 +162,6 @@ final class ChallengeCommands {
                         ? "challenge_boss_stopped" : "challenge_boss_stop_missing", args[1]);
             }
             case "teleport" -> teleportToLeader(sender, args);
-            default -> bossHelp(sender);
         }
     }
 
@@ -148,7 +169,7 @@ final class ChallengeCommands {
         send(sender, "challenge_boss_usage");
         Integer level = actions.horologiumRecommendedLevel();
         if (level != null) send(sender, "challenge_recommended_level", level);
-        if (isAdmin(sender)) send(sender, "challenge_boss_admin_usage");
+        if (maySuggestAdmin(sender)) send(sender, "challenge_boss_admin_usage");
     }
 
     private void list(CommandSender sender) {

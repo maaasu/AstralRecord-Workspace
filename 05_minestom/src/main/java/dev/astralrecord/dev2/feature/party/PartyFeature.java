@@ -10,7 +10,6 @@ import dev.astralrecord.dev2.feature.party.PartyRoster.Result;
 import dev.astralrecord.dev2.feature.party.PartyRoster.View;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -36,7 +35,7 @@ import net.minestom.server.event.player.PlayerChatEvent;
 
 /** パーティーのコマンド、画面、接続中の通知を扱う。 */
 public final class PartyFeature {
-    private final AstralApi api;
+    private final Predicate<Player> administrator;
     private final MessageCatalog messages;
     private final Function<Player, String> language;
     private final Predicate<Player> ready;
@@ -44,8 +43,9 @@ public final class PartyFeature {
     private final PartyMenus menus = new PartyMenus(this, roster);
     private final Map<UUID, Player> listRequests = new ConcurrentHashMap<>();
 
-    public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready) {
-        this.api = api;
+    public PartyFeature(AstralApi api, Function<Player, String> language, Predicate<Player> ready,
+                        Predicate<Player> administrator) {
+        this.administrator = administrator;
         this.messages = api.messages();
         this.language = language;
         this.ready = ready;
@@ -211,13 +211,7 @@ public final class PartyFeature {
             return;
         }
         Thread.startVirtualThread(() -> {
-            boolean admin = false;
-            try {
-                admin = api.hasAdministratorPermission(id);
-            } catch (IOException ignored) {
-                // 権限照会に失敗しても本人のパーティーは表示できる。
-            }
-            boolean showAll = admin;
+            boolean showAll = administrator.test(player);
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 if (!listRequests.remove(id, player) || !canUse(player)) return;
                 if (showAll) listAll(player);

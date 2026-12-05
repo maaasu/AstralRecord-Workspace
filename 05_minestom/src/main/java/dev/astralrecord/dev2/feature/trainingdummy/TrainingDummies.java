@@ -79,7 +79,8 @@ public final class TrainingDummies implements AutoCloseable {
 
     public Command command() {
         var command = new Command("dummy");
-        command.setCondition((sender, input) -> input != null || sender instanceof Player player && authorized(player));
+        command.setCondition((sender, input) ->
+                sender instanceof Player player && (input != null || authorized(player)));
         command.setDefaultExecutor((sender, context) -> withAdmin(sender, player -> send(player, "dummy_usage")));
         var newId = Word("id");
         var savedId = Word("placedId");
@@ -349,13 +350,7 @@ public final class TrainingDummies implements AutoCloseable {
     }
 
     private void withAdmin(CommandSender sender, Consumer<Player> action) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.component("ja", "player_only"));
-        } else if (!authorized(player)) {
-            send(player, "dummy_denied");
-        } else {
-            action.accept(player);
-        }
+        if (sender instanceof Player player) authorize.accept(player, () -> action.accept(player));
     }
 
     private void send(Player player, String key, Object... values) {

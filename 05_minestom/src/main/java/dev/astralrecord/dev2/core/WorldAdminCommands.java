@@ -46,17 +46,17 @@ final class WorldAdminCommands {
     private final MessageCatalog messages;
     private final AtomicBoolean reloading = new AtomicBoolean();
 
-    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, JsonArray initial) {
+    private WorldAdminCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial) {
         this.worlds = worlds;
         this.sessions = sessions;
         this.api = api;
         messages = api.messages();
-        access = new AdminCommandAccess(api, sessions);
+        this.access = access;
         administration = new WorldAdministration(worlds, initial);
     }
 
-    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, JsonArray initial) {
-        var actions = new WorldAdminCommands(worlds, api, sessions, initial);
+    static void register(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess access, JsonArray initial) {
+        var actions = new WorldAdminCommands(worlds, api, sessions, access, initial);
         MinecraftServer.getCommandManager().register(actions.worldCommand(), actions.teleportCommand(),
                 actions.itemCommand());
         var events = MinecraftServer.getGlobalEventHandler();
@@ -76,6 +76,7 @@ final class WorldAdminCommands {
 
     private Command worldCommand() {
         var command = new Command("world");
+        command.setCondition(access.condition(false));
         command.setDefaultExecutor(this::execute);
         for (String action : List.of("list", "loaded", "reload")) {
             command.addSyntax(this::execute, Literal(action));
@@ -91,6 +92,7 @@ final class WorldAdminCommands {
 
     private Command teleportCommand() {
         var command = new Command("wtp");
+        command.setCondition(access.condition(false));
         command.setDefaultExecutor(this::execute);
         command.addSyntax(this::execute, suggest("worldId", administration::loadedNames));
         return command;
@@ -98,6 +100,7 @@ final class WorldAdminCommands {
 
     private Command itemCommand() {
         var command = new Command("adminitem");
+        command.setCondition(access.condition(false));
         command.setDefaultExecutor(this::execute);
         return command;
     }
@@ -105,7 +108,7 @@ final class WorldAdminCommands {
     private ArgumentWord suggest(String argument, Supplier<? extends Iterable<String>> names) {
         var word = Word(argument);
         word.setSuggestionCallback((sender, context, suggestion) -> {
-            if (!(sender instanceof Player player) || !access.recentlyAuthorized(player)) return;
+            if (!(sender instanceof Player player) || !access.maySuggest(player)) return;
             String prefix = GameCommands.suggestionPrefix(suggestion);
             for (String name : names.get()) {
                 if (name.startsWith(prefix)) suggestion.addEntry(new SuggestionEntry(name));

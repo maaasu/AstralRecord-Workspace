@@ -8,6 +8,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.user.UserAccess;
@@ -116,6 +117,7 @@ public final class UserManagementApiTest {
             assertEquals("GET", request.method());
             if (path.equals("/api/User/" + USER)) return ok(user("Member", USER, permission.get()));
             if (path.equals("/api/User/" + DEBUG)) return ok(user("Debug", DEBUG, 0));
+            if (path.equals("/api/network/authorities")) return ok(new JsonArray());
             throw new AssertionError("Unexpected request: " + request);
         });
         var access = new UserAccess(root, api);

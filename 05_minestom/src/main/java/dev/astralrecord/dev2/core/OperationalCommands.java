@@ -1,22 +1,36 @@
 package dev.astralrecord.dev2.core;
 
+import static net.minestom.server.command.builder.arguments.ArgumentType.Literal;
+import static net.minestom.server.command.builder.arguments.ArgumentType.StringArray;
+import static net.minestom.server.command.builder.arguments.ArgumentType.Word;
+
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.CommandSender;
+import net.minestom.server.command.ConsoleSender;
+import net.minestom.server.command.builder.Command;
+import net.minestom.server.command.builder.CommandExecutor;
+import net.minestom.server.command.builder.arguments.Argument;
+import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.EventListener;
 import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
-/** 標準入力のコンソールからだけ実行できる運用コマンドです。 */
+/** 管理者とコンソールの運用コマンドです。 */
 final class OperationalCommands implements AutoCloseable {
     private static final double DEFAULT_FLY_SPEED = 0.05;
     private static final int MAX_FLY_PERCENTAGE = 1_000;
@@ -37,7 +51,7 @@ final class OperationalCommands implements AutoCloseable {
     private int remainingTicks;
 
     /**
-     * コンソール操作をまとめ、稼働中の告知を途中参加者へ配信します。
+     * 運用コマンドの処理をまとめ、稼働中の告知を途中参加者へ配信します。
      *
      * @param masters 初回公開済みのマスターデータ
      * @param masterUpdates 定期更新と共用するワーカー
@@ -54,76 +68,94 @@ final class OperationalCommands implements AutoCloseable {
         MinecraftServer.getGlobalEventHandler().addListener(joins);
     }
 
-    /**
-     * コンソールの生の入力を処理します。
-     *
-     * @param line 管理コンソールから読み取った一行
-     * @return このクラスが担当するコマンドを処理した場合は true
-     */
-    boolean executeConsole(String line) {
-        if (closed) return false;
-        String input = line.strip();
-        if (input.startsWith("/")) input = input.substring(1);
-        String[] command = input.split("\\s+", 2);
-        String arguments = command.length == 2 ? command[1] : "";
-        switch (command[0].toLowerCase(Locale.ROOT)) {
-            case "masterdata" -> requestMasterReload(arguments);
-            case "flyspeed" -> requestFlySpeed(arguments);
-            case "adminmessage", "adminmsg" -> requestAnnouncement(arguments);
-            default -> {
-                return false;
+    void register(AdminCommandAccess access, MessageCatalog messages) {
+        var reload = new Command("masterdata");
+        configure(reload, access, messages, this::requestMasterReload, Literal("reload"));
+        var flySpeed = new Command("flyspeed");
+        configure(flySpeed, access, messages, this::requestFlySpeed, Word("percentage"), Word("player"));
+        var announce = new Command("adminmessage", "adminmsg");
+        var duration = Word("seconds_or_clear");
+        duration.setSuggestionCallback((sender, context, suggestion) -> {
+            if (!(sender instanceof ConsoleSender)
+                    && (!(sender instanceof Player player) || !access.maySuggest(player))) return;
+            String input = suggestion.getInput();
+            String prefix = input.substring(input.lastIndexOf(' ') + 1).replace("\0", "").toLowerCase(Locale.ROOT);
+            if (input.endsWith("\0")) suggestion.setLength(0);
+            if ("clear".startsWith(prefix)) suggestion.addEntry(new SuggestionEntry("clear"));
+        });
+        configure(announce, access, messages, this::requestAnnouncement, duration, StringArray("message"));
+        MinecraftServer.getCommandManager().register(reload, flySpeed, announce);
+    }
+
+    private static void configure(Command command, AdminCommandAccess access, MessageCatalog messages,
+            BiConsumer<Caller, String> request, Argument<?>... syntax) {
+        command.setCondition(access.condition(true));
+        CommandExecutor execute = (sender, context) -> {
+            String[] input = context.getInput().strip().split("\\s+", 2);
+            String arguments = input.length == 2 ? input[1] : "";
+            if (sender instanceof Player player) {
+                access.run(player, session -> request.accept(new Caller(player, session.language, messages), arguments));
+            } else if (sender instanceof ConsoleSender console) {
+                MinecraftServer.getSchedulerManager().scheduleNextTick(
+                        () -> request.accept(new Caller(console, "ja", messages), arguments));
             }
+        };
+        command.setDefaultExecutor(execute);
+        for (int count = 1; count <= syntax.length; count++) {
+            command.addSyntax(execute, Arrays.copyOf(syntax, count));
         }
-        return true;
     }
 
     /** 成功版が変わった場合だけ、既存の定期更新ワーカーでマスターを再読込します。 */
     void refreshMastersIfChanged() {
-        if (!closed && masterRefreshActive.compareAndSet(false, true)) refreshMasters(false);
+        if (!closed && masterRefreshActive.compareAndSet(false, true)) refreshMasters(null);
     }
 
     /**
      * 明示更新を定期更新と同じワーカーへ一件だけ登録します。
      *
+     * @param caller 結果の送信先
      * @param arguments サブコマンドの入力
      */
-    private void requestMasterReload(String arguments) {
+    private void requestMasterReload(Caller caller, String arguments) {
+        if (closed) return;
         if (!"reload".equalsIgnoreCase(arguments)) {
-            System.out.println("使い方　/masterdata reload");
+            caller.send("operations_master_usage");
             return;
         }
-        if (closed) return;
         if (!masterRefreshActive.compareAndSet(false, true)) {
-            System.out.println("マスターの再読込はすでに進行中です。");
+            caller.send("operations_master_pending");
             return;
         }
         try {
-            masterUpdates.execute(() -> refreshMasters(true));
+            masterUpdates.execute(() -> refreshMasters(caller));
         } catch (RejectedExecutionException stopped) {
             masterRefreshActive.set(false);
-            System.err.println("マスターの再読込を開始できませんでした。");
+            caller.send("operations_master_start_failed");
         }
     }
 
     /**
      * マスターを検証して更新し、取得に失敗した場合は既存の公開版を使い続けます。
      *
-     * @param force 同じ版でも明示的に再取得する場合は true
+     * @param caller 明示的な再読込の送信先。定期更新の場合は null
      */
-    private void refreshMasters(boolean force) {
+    private void refreshMasters(Caller caller) {
         try {
             if (closed) return;
-            if (force) {
+            if (caller != null) {
+                caller.send("operations_master_started");
                 masters.refresh(stage -> {
-                    if (!closed) System.out.printf(
-                            "マスターデータ再読込 %d%%　%s%n", stage.percent(), stage.description());
+                    if (!closed) caller.send("operations_master_progress",
+                            Component.text(stage.percent()), Component.text(stage.description()));
                 });
-                if (!closed) System.out.println("マスターの再読込が完了しました。 " + masterStatus.get());
+                if (!closed) caller.send("operations_master_finished", Component.text(masterStatus.get()));
             } else if (masters.refreshIfChanged() && !closed) {
                 System.out.println(masterStatus.get());
             }
         } catch (Exception failed) {
             if (!closed) {
+                if (caller != null) caller.send("operations_master_failed");
                 System.err.println("マスター更新に失敗しました。直前の版を継続使用します　"
                         + failed.getClass().getSimpleName());
             }
@@ -133,84 +165,95 @@ final class OperationalCommands implements AutoCloseable {
     }
 
     /**
-     * コンソール指定の速度と対象名を検証し、ゲームの処理スレッドに渡します。
+     * 指定された速度と対象名を検証し、対象の速度を変更します。
      *
+     * @param caller 操作元と結果の送信先
      * @param arguments バニラ標準速度を100とする割合とオンラインプレイヤー名
      */
-    private void requestFlySpeed(String arguments) {
+    private void requestFlySpeed(Caller caller, String arguments) {
+        if (closed) return;
         String[] args = arguments.split("\\s+");
-        if (args.length != 2) {
-            System.out.println("使い方　/flyspeed <0～1000> <プレイヤー名>");
+        if (arguments.isEmpty() || args.length > 2) {
+            caller.send("operations_fly_usage");
+            return;
+        }
+        if (args.length == 1 && !(caller.sender() instanceof Player)) {
+            caller.send("P_5305");
             return;
         }
         double percentage;
         try {
             percentage = Double.parseDouble(args[0]);
         } catch (NumberFormatException invalid) {
-            System.out.println("飛行速度は数値（パーセント）で指定してください。");
+            caller.send("operations_fly_number");
             return;
         }
         if (!Double.isFinite(percentage) || percentage < 0 || percentage > MAX_FLY_PERCENTAGE) {
-            System.out.printf("飛行速度は 0%%～%d%% の範囲で指定してください。%n", MAX_FLY_PERCENTAGE);
+            caller.send("operations_fly_range", Component.text(MAX_FLY_PERCENTAGE));
             return;
         }
-        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> changeFlySpeed(args[1], percentage));
+        changeFlySpeed(caller, args.length == 2 ? args[1] : null, percentage);
     }
 
     /**
      * 対象の飛行能力は維持し、クライアントへ送る飛行速度だけを変更します。
      *
-     * @param name 完全一致で解決するプレイヤー名
+     * @param caller 操作元と結果の送信先
+     * @param name 完全一致で解決するプレイヤー名。本人の場合は null
      * @param percentage バニラ標準速度に対する割合
      */
-    private synchronized void changeFlySpeed(String name, double percentage) {
+    private synchronized void changeFlySpeed(Caller caller, String name, double percentage) {
         if (closed) return;
-        Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name);
+        Player player = name == null ? (Player) caller.sender()
+                : MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name);
         if (player == null || !player.isOnline()) {
-            System.out.println("オンラインのプレイヤーが見つかりません　" + name);
+            if (name != null) caller.send("operations_fly_target_missing", Component.text(name));
             return;
         }
         player.setFlyingSpeed((float) (percentage / 100 * DEFAULT_FLY_SPEED));
         String formatted = BigDecimal.valueOf(percentage).stripTrailingZeros().toPlainString();
-        System.out.printf("%s の飛行速度を %s%% に設定しました。%n", player.getUsername(), formatted);
+        caller.send("operations_fly_set", Component.text(player.getUsername()), Component.text(formatted));
     }
 
     /**
-     * 表示時間と本文を検証し、告知の表示を予約します。
+     * 表示時間と本文を検証し、告知を表示します。
      *
+     * @param caller 結果の送信先
      * @param arguments 表示する秒数と告知本文
      */
-    private void requestAnnouncement(String arguments) {
+    private void requestAnnouncement(Caller caller, String arguments) {
+        if (closed) return;
         if ("clear".equalsIgnoreCase(arguments)) {
-            MinecraftServer.getSchedulerManager().scheduleNextTick(this::clearAnnouncementFromConsole);
+            clearAnnouncement(caller);
             return;
         }
         String[] args = arguments.split("\\s+", 2);
         if (args.length != 2 || args[1].isBlank()) {
-            System.out.println("使い方　/adminmessage <秒数> <メッセージ> または /adminmessage clear");
+            caller.send("operations_announcement_usage");
             return;
         }
         int seconds;
         try {
             seconds = Integer.parseInt(args[0]);
         } catch (NumberFormatException invalid) {
-            System.out.println("表示時間は整数の秒数で指定してください。");
+            caller.send("operations_announcement_number");
             return;
         }
         if (seconds < 1 || seconds > MAX_ANNOUNCEMENT_SECONDS) {
-            System.out.printf("表示時間は 1～%d 秒の範囲で指定してください。%n", MAX_ANNOUNCEMENT_SECONDS);
+            caller.send("operations_announcement_range", Component.text(MAX_ANNOUNCEMENT_SECONDS));
             return;
         }
-        MinecraftServer.getSchedulerManager().scheduleNextTick(() -> showAnnouncement(args[1], seconds));
+        showAnnouncement(caller, args[1], seconds);
     }
 
     /**
      * 黄色の BossBar を現在の全参加者へ配信し、既存の告知を置き換えます。
      *
+     * @param caller 結果の送信先
      * @param message 装飾コードと改行指定を含む告知本文
      * @param seconds 表示する秒数
      */
-    private synchronized void showAnnouncement(String message, int seconds) {
+    private synchronized void showAnnouncement(Caller caller, String message, int seconds) {
         if (closed) return;
         clearAnnouncement();
         BossBar next = BossBar.bossBar(
@@ -229,7 +272,7 @@ final class OperationalCommands implements AutoCloseable {
                 .delay(TaskSchedule.tick(TICKS_PER_SECOND))
                 .repeat(TaskSchedule.tick(TICKS_PER_SECOND))
                 .schedule();
-        System.out.printf("管理者メッセージを %d 秒間表示します。%n", seconds);
+        caller.send("operations_announcement_shown", Component.text(seconds));
     }
 
     /**
@@ -244,15 +287,15 @@ final class OperationalCommands implements AutoCloseable {
         else expected.progress((float) remainingTicks / announcementTicks);
     }
 
-    /** コンソールから現在の告知を解除します。 */
-    private synchronized void clearAnnouncementFromConsole() {
+    /** コマンド受付後、現在の告知を解除します。 */
+    private synchronized void clearAnnouncement(Caller caller) {
         if (closed) return;
         if (announcement == null) {
-            System.out.println("表示中の管理者メッセージはありません。");
+            caller.send("operations_announcement_empty");
             return;
         }
         clearAnnouncement();
-        System.out.println("管理者メッセージを解除しました。");
+        caller.send("operations_announcement_cleared");
     }
 
     /**
@@ -287,5 +330,12 @@ final class OperationalCommands implements AutoCloseable {
             clearAnnouncement();
         }
         MinecraftServer.getGlobalEventHandler().removeListener(joins);
+    }
+
+    private record Caller(CommandSender sender, String language, MessageCatalog messages) {
+        void send(String key, Component... values) {
+            if (sender instanceof Player player) messages.sendSystem(player, language, key, values);
+            else sender.sendMessage(messages.component(language, key, values));
+        }
     }
 }

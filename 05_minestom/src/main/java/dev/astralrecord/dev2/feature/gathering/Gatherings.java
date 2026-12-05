@@ -99,12 +99,12 @@ public final class Gatherings implements AutoCloseable {
         reload(false);
     }
 
-    /** 通常攻撃より先に採集の操作を受け取り、配置編集は権限確認済みの処理から実行する。 */
-    public synchronized void register(BiConsumer<Player, Runnable> authorizePlacement) {
+    /** 通常攻撃より先に採集の操作を受け取り、管理コマンドと配置編集の権限を確認する。 */
+    public synchronized void register(BiConsumer<Player, Runnable> authorize) {
         if (closed || command != null) throw new IllegalStateException("採集管理の登録状態が不正です");
-        command = new GatheringCommands(this).command();
+        command = new GatheringCommands(this, authorize).command();
         MinecraftServer.getCommandManager().register(command);
-        inputs = new GatheringInputs(this, authorizePlacement);
+        inputs = new GatheringInputs(this, authorize);
         inputs.register(MinecraftServer.getGlobalEventHandler());
         tickTask = MinecraftServer.getSchedulerManager().scheduleTask(this::tick,
                 TaskSchedule.nextTick(), TaskSchedule.nextTick());
@@ -199,8 +199,12 @@ public final class Gatherings implements AutoCloseable {
         return !closed && admin.test(player);
     }
 
+    boolean inAdminMode(Player player) {
+        return !closed && adminMode.test(player);
+    }
+
     boolean canManageTools(Player player) {
-        return canAdmin(player) && adminMode.test(player);
+        return canAdmin(player) && inAdminMode(player);
     }
 
     boolean canRemoveBySight(Player player) {

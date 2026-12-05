@@ -27,7 +27,10 @@ import java.util.function.BooleanSupplier;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandParser;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
+import net.minestom.server.event.EventDispatcher;
+import net.minestom.server.event.player.PlayerGameModeRequestEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
@@ -204,9 +207,11 @@ public final class PlayerProfilesTransitionTest {
 
     @Test
     public void managementCommandsParseAndUseTheAdministratorDeclarationCondition() throws Exception {
+        var userAccess = new UserAccess(temporary.getRoot().toPath(), api);
+        var access = new AdminCommandAccess(api, sessions, userAccess);
         var registered = AccountManagementCommands.register(temporary.getRoot().toPath(),
-                new AccountManagementApi(api), sessions, profiles, ignored -> false, ignored -> false);
-        UserManagementCommands.register(api, sessions, new UserAccess(temporary.getRoot().toPath(), api));
+                new AccountManagementApi(api), sessions, profiles, access);
+        UserManagementCommands.register(api, sessions, userAccess, access);
         var manager = MinecraftServer.getCommandManager();
         var console = manager.getConsoleSender();
         assertFalse(registered.getCondition().canUse(player, null));
@@ -222,6 +227,60 @@ public final class PlayerProfilesTransitionTest {
                 "account clone Fixture 0 Target 1", "account confirm token"}) {
             assertTrue(input, manager.parseCommand(console, input) instanceof CommandParser.Result.KnownCommand.Valid);
         }
+    }
+
+    @Test
+    public void chatAndClientGameModeRequestsRequireCurrentAdministratorPermission() throws Exception {
+        var command = registerGameMode();
+        var manager = MinecraftServer.getCommandManager();
+        assertFalse(command.getCondition().canUse(player, null));
+        assertTrue(command.getCondition().canUse(manager.getConsoleSender(), null));
+
+        player.setGameMode(GameMode.ADVENTURE);
+        player.setPermissionLevel(2);
+        manager.execute(player, "gamemode creative");
+        EventDispatcher.call(new PlayerGameModeRequestEvent(player, GameMode.CREATIVE));
+        awaitSessionQueue();
+        assertEquals(0, player.getPermissionLevel());
+        assertEquals(GameMode.ADVENTURE, player.getGameMode());
+        assertEquals(AccountManagementApi.PLAYER_MODE, session.character.mode());
+    }
+
+    @Test
+    public void chatAndClientGameModeRequestsPreservePaperCharacterModeTransitions() throws Exception {
+        registerGameMode();
+        var manager = MinecraftServer.getCommandManager();
+        fixture.setAdministrator(true);
+        player.setGameMode(GameMode.ADVENTURE);
+
+        EventDispatcher.call(new PlayerGameModeRequestEvent(player, GameMode.SPECTATOR));
+        awaitSessionQueue();
+        assertEquals(GameMode.ADVENTURE, player.getGameMode());
+        assertEquals(AccountManagementApi.PLAYER_MODE, session.character.mode());
+
+        manager.execute(player, "gamemode creative @s");
+        until(() -> player.getGameMode() == GameMode.CREATIVE);
+        assertEquals(AccountManagementApi.ADMIN_MODE, session.character.mode());
+
+        EventDispatcher.call(new PlayerGameModeRequestEvent(player, GameMode.SPECTATOR));
+        until(() -> player.getGameMode() == GameMode.SPECTATOR);
+        assertEquals(AccountManagementApi.ADMIN_MODE, session.character.mode());
+
+        EventDispatcher.call(new PlayerGameModeRequestEvent(player, GameMode.ADVENTURE));
+        until(() -> player.getGameMode() == GameMode.ADVENTURE && !session.reloading);
+        assertEquals(AccountManagementApi.PLAYER_MODE, session.character.mode());
+    }
+
+    private net.minestom.server.command.builder.Command registerGameMode() throws IOException {
+        var access = new UserAccess(temporary.getRoot().toPath(), api);
+        return GameModeCommands.register(api, new AccountManagementApi(api), sessions, profiles,
+                new AdminCommandAccess(api, sessions, access));
+    }
+
+    private void awaitSessionQueue() throws InterruptedException {
+        var done = new AtomicBoolean();
+        assertTrue(sessions.submit(session, () -> sessions.onTick(player, session, () -> done.set(true))));
+        until(done::get);
     }
 
     @Test

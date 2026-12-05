@@ -133,8 +133,9 @@ public final class PlacementManagementTest {
                 """).getAsJsonObject();
         var api = new AstralApi(root, request -> { throw new AssertionError("構文に余分な引数があるため通信なし"); });
         // 構文拒否と未知 ID の処理はワールドを参照しない。
-        try (var npcs = new NpcManagement(api, null, bootstrap, MessageCatalog.load(root, "npc"), p -> true, p -> true);
-             var dummies = new TrainingDummies(root, null, MessageCatalog.load(root, "dummy"), p -> true,
+        try (var npcs = new NpcManagement(api, null, bootstrap, MessageCatalog.load(root, "npc"), p -> false, p -> true,
+                     (p, action) -> action.run());
+             var dummies = new TrainingDummies(root, null, MessageCatalog.load(root, "dummy"), p -> false,
                      (p, action) -> action.run())) {
             commandManager.register(npcs.command(), dummies.command());
             var mob = new Command("mob");

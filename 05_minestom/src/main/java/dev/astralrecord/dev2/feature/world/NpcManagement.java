@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
@@ -43,6 +44,7 @@ public final class NpcManagement implements AutoCloseable {
     private final MessageCatalog messages;
     private final Predicate<Player> admin;
     private final Predicate<Player> adminMode;
+    private final BiConsumer<Player, Runnable> authorize;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("dev2-npc-management").daemon(true).factory());
     private final AtomicBoolean busy = new AtomicBoolean();
@@ -55,19 +57,22 @@ public final class NpcManagement implements AutoCloseable {
     private static final class OccupiedLocation extends IOException {}
 
     public NpcManagement(AstralApi api, Worlds worlds, JsonObject bootstrap, MessageCatalog messages,
-                         Predicate<Player> admin, Predicate<Player> adminMode) {
+                         Predicate<Player> admin, Predicate<Player> adminMode,
+                         BiConsumer<Player, Runnable> authorize) {
         this.api = api;
         this.worlds = worlds;
         this.messages = messages;
         this.admin = admin;
         this.adminMode = adminMode;
+        this.authorize = authorize;
         templates = templates(bootstrap);
         placedIds = placedIds(bootstrap);
     }
 
     public Command command() {
         var command = new Command("npc");
-        command.setCondition((sender, input) -> input != null || sender instanceof Player player && admin.test(player));
+        command.setCondition((sender, input) ->
+                sender instanceof Player player && (input != null || admin.test(player)));
         command.setDefaultExecutor((sender, context) -> authorized(sender, player -> send(player, "npc_usage")));
         command.addSyntax((sender, context) -> authorized(sender, player -> {
             if (validLength(context, 1, player)) send(player, "P_5716", worlds.npcPlacementCount());
@@ -260,13 +265,7 @@ public final class NpcManagement implements AutoCloseable {
     }
 
     private void authorized(CommandSender sender, Consumer<Player> action) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.component("ja", "player_only"));
-        } else if (!admin.test(player)) {
-            send(player, "npc_denied");
-        } else {
-            action.accept(player);
-        }
+        if (sender instanceof Player player) authorize.accept(player, () -> action.accept(player));
     }
 
     private void verifyAuthority(Player player, boolean writing) {

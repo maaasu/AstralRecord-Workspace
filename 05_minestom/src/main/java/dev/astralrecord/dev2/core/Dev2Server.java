@@ -46,7 +46,8 @@ import net.minestom.server.entity.attribute.Attribute;
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
 public final class Dev2Server {
     private static final Set<String> CONSOLE_COMMANDS =
-            Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements");
+            Set.of("uuid", "web", "user", "uperm", "ban", "whitelist", "wl", "account", "am", "worldplacements",
+                    "gamemode", "masterdata", "flyspeed", "adminmessage", "adminmsg");
     private final Path root;
     private final AstralApi api;
     private final MasterData masters;
@@ -99,8 +100,11 @@ public final class Dev2Server {
         operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
         var login = new LoginPresentation(root, masters);
         var userAccess = new UserAccess(root, api);
-        Predicate<Player> worldAdmin = player -> sessions.worldManagementReady(player)
-                && userAccess.maySuggest(player.getUuid(), false);
+        var adminAccess = new AdminCommandAccess(api, sessions, userAccess);
+        operations.register(adminAccess, api.messages());
+        Predicate<Player> worldAdmin = player -> sessions.worldManagementReady(player) && adminAccess.maySuggest(player);
+        Predicate<Player> adminCharacter = sessions::adminCharacter;
+        Predicate<Player> spawnerViewer = worldAdmin.and(adminCharacter);
         var accounts = new AccountManagementApi(api);
         var quests = new QuestActions(root, api, masters, sessions);
         var mail = new MailActions(root, api, sessions);
@@ -123,9 +127,10 @@ public final class Dev2Server {
         long gameplayStartedAt = System.nanoTime();
         System.out.println("[起動] ゲーム機能とコマンドを初期化します。");
         channel = new ChannelBoostActions(api, sessions, inventories);
-        var party = new PartyFeature(api, sessions::language, this::isCombatPlayer);
+        var party = new PartyFeature(api, sessions::language, this::isCombatPlayer,
+                player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
-        pets = new PetActions(api, sessions, inventories, guide, inventories.menus::openEquipment);
+        pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));
         navigation.gameMenus(inventories.menus, party, guide, pets.feature);
@@ -141,6 +146,7 @@ public final class Dev2Server {
                     guide.ready(player);
                     pets.feature.observe(player);
                     readySkills(player);
+                    adminAccess.syncClient(player, sessions.get(player));
                 });
         var economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
@@ -153,18 +159,17 @@ public final class Dev2Server {
         mobs = new CombatMobs(worlds, bootstrap.getAsJsonObject("placementSnapshot"), api::readMaster,
                 this::isCombatPlayer, this::playerDefense);
         MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
-        var worldAccess = new WorldManagementAccess(sessions, userAccess::isAdministrator, mobMessages);
         var npcManagement = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
-                worldAdmin, worldAdmin);
+                worldAdmin, adminCharacter, adminAccess::runWorld);
         var dummies = new TrainingDummies(root, worlds, MessageCatalog.load(root, "dummy"),
-                worldAdmin, worldAccess::authorize);
+                worldAdmin, adminAccess::runWorld);
         var gatherings = new Gatherings(root.resolve("data"), () -> {
             var snapshot = masters.snapshot();
             return new Gatherings.Source(snapshot.gathering(), snapshot.gatheringSpawners());
         }, instance -> {
             String id = worlds.worldId(instance);
             return id == null ? null : worlds.worldName(id);
-        }, worlds::findInstance, worldAdmin, worldAdmin, sessions::canViewSpawners,
+        }, worlds::findInstance, worldAdmin, adminCharacter, spawnerViewer,
                 sessions::language, MessageCatalog.load(root, "gathering"));
 
         spawnerDisplays = new SpawnerDisplays(mobs::displaySites,
@@ -172,17 +177,17 @@ public final class Dev2Server {
                         .map(site -> new SpawnerDisplays.Site(
                                 site.instance(), site.center(), site.material(), site.label()))
                         .toList(),
-                sessions::canViewSpawners, api.spawnerVisualSettings());
+                spawnerViewer, api.spawnerVisualSettings());
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
         var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
         var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests));
-        WorldAdminCommands.register(worlds, api, sessions, worldDefinitions);
-        var displays = DisplayCommands.register(root, worlds, api, sessions, api::serverRecords);
+        WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions);
+        var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         worlds.setTravelGuard(displays::allowTravel);
-        var placements = PlacementCommands.register(worlds, api, sessions, inventories, bootstrap,
+        var placements = PlacementCommands.register(worlds, api, sessions, adminAccess, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, layout));
-        var builder = BuilderCommands.register(root, worlds, api, sessions, api.builderSchematics());
+        var builder = BuilderCommands.register(root, worlds, api, sessions, adminAccess, api.builderSchematics());
         AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {
             if (defeated && target instanceof CombatMob mob && !mob.inChallenge()) {
                 quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
@@ -216,14 +221,15 @@ public final class Dev2Server {
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
-        gatherings.register(worldAccess::authorize);
+        gatherings.register(adminAccess::runWorld);
         GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
         GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers);
-        var effects = DiagnosticEffectCommands.register(sessions, api);
-        GameEvents.connections(sessions, profiles, transfers, packs, effects, userAccess);
+        DiagnosticEffectCommands.register(sessions, api, adminAccess);
+        GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
+        adminAccess.start();
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
-                party, userAccess, channel.boosts, guide);
+                party, adminAccess, channel.boosts, guide);
         skills.connectChallenges(challenges);
         GameEvents.doubleJump(sessions, skills);
         inventories.scheduleSaves();
@@ -235,31 +241,31 @@ public final class Dev2Server {
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
         GameCommands.registerPlayerCommand("server-info", channel::show);
-        UserManagementCommands.register(api, sessions, userAccess);
-        AccountManagementCommands.register(root, accounts, sessions, profiles, userAccess::isAdministrator,
-                id -> userAccess.maySuggest(id, false));
+        UserManagementCommands.register(api, sessions, userAccess, adminAccess);
+        AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess);
+        GameModeCommands.register(api, accounts, sessions, profiles, adminAccess);
         CommunicationCommands.register(sessions, api);
         ItemShareCommands.register(sessions, api, inventories.menus);
-        ItemCommands.register(sessions, api, masters, inventories, petGrants, profiles, userAccess, masterUpdates);
+        ItemCommands.register(sessions, api, masters, inventories, petGrants, profiles, adminAccess, masterUpdates);
         currency.register();
-        sell.register();
+        sell.register(adminAccess);
         shops.register();
-        market.register();
+        market.register(adminAccess);
         trade.register();
-        GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
+        storage.register(adminAccess);
         GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
         GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> {
             guide.finish(player);
             skills.interrupt(player);
         }));
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
-        worldAccess.registerCommands();
         MinecraftServer.getCommandManager().register(
                 npcManagement.command(), dummies.command(),
                 MobCommands.mob(mobs, api::worldPlacements,
-                        worldAdmin, worldAdmin, npcManagement.command(),
+                        worldAdmin, adminCharacter, adminAccess::runWorld, npcManagement.command(),
                         worlds::removeNpcEntities, worlds::npcSelectors, mobMessages, sessions::language),
-                MobCommands.display(spawnerDisplays, sessions::canViewSpawners, mobMessages, sessions::language));
+                MobCommands.display(spawnerDisplays, worldAdmin, adminCharacter, adminAccess::runWorld,
+                        mobMessages, sessions::language));
 
         var scheduler = MinecraftServer.getSchedulerManager();
         scheduler.buildShutdownTask(spawnerDisplays::close);
@@ -370,7 +376,6 @@ public final class Dev2Server {
                 new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         String line;
         while ((line = input.readLine()) != null) {
-            if (operations.executeConsole(line)) continue;
             String commandText = line.strip();
             if (commandText.startsWith("/")) commandText = commandText.substring(1);
             String commandName = commandText.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
