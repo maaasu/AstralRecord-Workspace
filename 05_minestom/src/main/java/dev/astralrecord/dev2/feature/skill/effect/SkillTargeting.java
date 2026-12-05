@@ -109,8 +109,13 @@ final class SkillTargeting {
     }
 
     List<LivingEntity> sphere(Instance instance, Vec origin, double radius, int maxTargets) {
+        return sphere(instance, origin, radius, maxTargets, true);
+    }
+
+    List<LivingEntity> sphere(Instance instance, Vec origin, double radius, int maxTargets, boolean requireLineOfSight) {
         return bodies(instance, origin, radius)
-                .filter(body -> body.distanceSquared(origin) <= radius * radius && visible(instance, origin, body.center))
+                .filter(body -> body.distanceSquared(origin) <= radius * radius
+                        && (!requireLineOfSight || visible(instance, origin, body.center)))
                 .sorted(Comparator.comparingDouble((Body body) -> body.distanceSquared(origin))
                         .thenComparing(body -> body.entity.getUuid().toString()))
                 .limit(maxTargets)

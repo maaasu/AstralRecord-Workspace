@@ -2,6 +2,8 @@ package dev.astralrecord.dev2.feature.skill.effect;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +51,29 @@ public final class SkillEffects {
     private static final double EPSILON = 1.0E-6;
     private final Function<Player, Map<String, Double>> supportTargetStats;
     private final SkillTargeting targeting;
+    private final Resources resources;
+    private PrismInterceptor prism = (source, element, point, direction, range, radius) -> null;
+
+    /** 稼働中のキャラクターに属するリソースだけを参照・更新する。 */
+    public interface Resources {
+        Resources NONE = new Resources() {};
+
+        default double manaRatio(Player player) { return 0d; }
+        default double recover(Player player, Resource resource, double amount) { return 0d; }
+        default double recoverShield(Player player, double amount) { return 0d; }
+        default void clearCooldown(Player player, String skillId) {}
+        default int clearNegativeBuffs(Player player) { return 0; }
+        default void conditionApplied(Player source, LivingEntity target, SkillConditions.Type condition) {}
+        default Resolved passive(Player player, String skillId) { return null; }
+    }
+
+    record ProjectileInterception(double distance, Runnable onHit) {}
+
+    @FunctionalInterface
+    interface PrismInterceptor {
+        ProjectileInterception find(Cast source, SkillDamage.Element element, Vec point, Vec direction,
+                                    double range, double radius);
+    }
 
     public SkillEffects() {
         this(player -> null);
@@ -62,8 +87,14 @@ public final class SkillEffects {
     /** 敵対対象の判定は探索と実際の命中の両方で用いる。 */
     public SkillEffects(Function<Player, Map<String, Double>> supportTargetStats,
                         Predicate<LivingEntity> hostileTarget) {
+        this(supportTargetStats, hostileTarget, Resources.NONE);
+    }
+
+    public SkillEffects(Function<Player, Map<String, Double>> supportTargetStats,
+                        Predicate<LivingEntity> hostileTarget, Resources resources) {
         this.supportTargetStats = Objects.requireNonNull(supportTargetStats);
         targeting = new SkillTargeting(hostileTarget);
+        this.resources = Objects.requireNonNull(resources);
     }
 
     public boolean supports(String implementationId) {
@@ -91,9 +122,17 @@ public final class SkillEffects {
     public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
                                    Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
                                    BooleanSupplier active) {
+        return executeResult(player, implementationId, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, "", active);
+    }
+
+    public Execution executeResult(Player player, String implementationId, JsonObject params, Map<String, Double> stats,
+                                   Set<String> sigils, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
+                                   BooleanSupplier active, String weaponTag, BooleanSupplier weaponStillHeld) {
         if (!supports(implementationId) || player.getInstance() == null) return Execution.FAILED;
         Objects.requireNonNull(sigils);
-        var cast = snapshot(player, params, stats, recoverEnergyRatio, recoverMana, active);
+        var cast = snapshot(player, params, stats, sigils, recoverEnergyRatio, recoverMana,
+                active, weaponTag, weaponStillHeld);
         if (!cast.present()) return Execution.FAILED;
         switch (implementationId) {
             case ASTRAL_EDGE -> astralEdge(cast);
@@ -107,15 +146,17 @@ public final class SkillEffects {
         return Execution.ACCEPTED;
     }
 
-    private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats,
-                          DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active) {
+    private Cast snapshot(Player player, JsonObject params, Map<String, Double> stats, Set<String> sigils,
+                          DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana, BooleanSupplier active,
+                          String weaponTag, BooleanSupplier weaponStillHeld) {
         Vec feet = player.getPosition().asVec();
         Vec eye = feet.add(0, player.getEyeHeight(), 0);
         Vec forward = player.getPosition().direction().normalize();
         Vec right = forward.cross(UP);
         right = right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0);
         return new Cast(player, player.getInstance(), feet, eye, forward, right,
-                params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats, targeting);
+                params, Map.copyOf(stats), recoverEnergyRatio, recoverMana, active, supportTargetStats,
+                targeting, Set.copyOf(sigils), resources, resources.manaRatio(player), prism, weaponTag, weaponStillHeld);
     }
 
     private static void astralEdge(Cast cast) {
@@ -309,7 +350,12 @@ public final class SkillEffects {
                 double step = Math.min(remaining, shot.speed);
                 var block = SkillTargeting.blockHit(cast.instance, current, aim.mul(step));
                 double clear = block == null ? step : Math.min(step, current.distance(block.position()));
-                var contacts = cast.targeting.line(cast.instance, current, aim, clear, shot.padding, block != null)
+                var intercepted = shot.prismElement == null ? null
+                        : cast.prism.find(cast, shot.prismElement, current, aim, clear, shot.padding);
+                boolean prismFirst = intercepted != null && intercepted.distance() >= 0
+                        && (block == null ? intercepted.distance() <= clear : intercepted.distance() < clear);
+                if (prismFirst) clear = intercepted.distance();
+                var contacts = cast.targeting.line(cast.instance, current, aim, clear, shot.padding, block != null || prismFirst)
                         .filter(contact -> !struck.contains(contact.entity().getUuid()))
                         .limit(maximumHits - struck.size()).toList();
                 for (var target : contacts) {
@@ -321,6 +367,11 @@ public final class SkillEffects {
                         SkillVisuals.line(cast.instance, current, next, 0.65, shot.trail);
                         return TaskSchedule.stop();
                     }
+                }
+                if (prismFirst) {
+                    SkillVisuals.line(cast.instance, current, current.add(aim.mul(clear)), 0.65, shot.trail);
+                    intercepted.onHit().run();
+                    return TaskSchedule.stop();
                 }
                 double visible = block == null ? step : Math.max(0, clear - 0.1);
                 Vec next = current.add(aim.mul(visible));
@@ -337,14 +388,25 @@ public final class SkillEffects {
         }, TaskSchedule.nextTick());
     }
 
-    record Projectile(double range, double speed, double padding, Particle trail, Particle impact) {}
+    record Projectile(double range, double speed, double padding, Particle trail, Particle impact,
+                      SkillDamage.Element prismElement) {
+        Projectile(double range, double speed, double padding, Particle trail, Particle impact) {
+            this(range, speed, padding, trail, impact, null);
+        }
+    }
 
     record Cast(Player player, Instance instance, Vec feet, Vec eye, Vec forward, Vec right,
                 JsonObject params, Map<String, Double> stats, DoubleConsumer recoverEnergyRatio, DoubleConsumer recoverMana,
-                BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting) {
+                BooleanSupplier active, Function<Player, Map<String, Double>> supportTargetStats, SkillTargeting targeting,
+                Set<String> sigils, Resources resources, double manaRatio, PrismInterceptor prism,
+                String weaponTag, BooleanSupplier retainedWeapon) {
         boolean present() {
             return player.isOnline() && !player.isDead() && player.getInstance() == instance && active.getAsBoolean();
         }
+
+        boolean weaponStillHeld() { return present() && retainedWeapon.getAsBoolean(); }
+
+        Resolved passive(String skillId) { return present() ? resources.passive(player, skillId) : null; }
 
         boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, element, ratio).damaged();
@@ -353,6 +415,57 @@ public final class SkillEffects {
         SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return present() ? SkillDamage.hit(targeting, player, target, stats, attack, element, ratio)
                     : SkillDamage.Hit.MISSED;
+        }
+
+        SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios) {
+            return present() ? SkillDamage.hit(targeting, player, target, stats, attack, ratios) : SkillDamage.Hit.MISSED;
+        }
+
+        boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration, double strength) {
+            return condition(target, type, chance, duration, strength, SkillDamage.Attack.MAGIC);
+        }
+
+        boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration,
+                          double strength, SkillDamage.Attack attack) {
+            if (!present() || !targeting.canHit(instance, target)) return false;
+            var resistance = target.getTag(TARGET_STATS);
+            boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
+                    resistance == null ? Map.of() : resistance, this::present);
+            if (applied) resources.conditionApplied(player, target, type);
+            return applied;
+        }
+
+        boolean hasCondition(LivingEntity target, SkillConditions.Type type) { return SkillConditions.has(target, type); }
+
+        boolean hasCondition(LivingEntity target) { return SkillConditions.hasAny(target); }
+
+        boolean clearCondition(LivingEntity target, SkillConditions.Type type) { return SkillConditions.remove(target, type); }
+
+        void slow(LivingEntity target, double flatReduction, long duration) {
+            if (present() && targeting.canHit(instance, target)) SkillConditions.slow(target, flatReduction, duration);
+        }
+
+        int clearNegativeEffects(Player target) {
+            if (!present() || target.getInstance() != instance) return 0;
+            int removed = resources.clearNegativeBuffs(target);
+            for (var type : SkillConditions.Type.values()) if (SkillConditions.remove(target, type)) removed++;
+            return removed;
+        }
+
+        double recoverMana(Player target, double amount) { return restore(target, Resource.MANA, amount); }
+
+        double recoverEnergy(Player target, double amount) { return restore(target, Resource.ENERGY, amount); }
+
+        double recoverShield(Player target, double amount) {
+            return present() && target.getInstance() == instance ? resources.recoverShield(target, amount) : 0d;
+        }
+
+        private double restore(Player target, Resource resource, double amount) {
+            return present() && target.getInstance() == instance ? resources.recover(target, resource, amount) : 0d;
+        }
+
+        void clearCooldown(String skillId) {
+            if (present()) resources.clearCooldown(player, skillId);
         }
 
         void sound(Vec point, String sound, float volume, float pitch) {
