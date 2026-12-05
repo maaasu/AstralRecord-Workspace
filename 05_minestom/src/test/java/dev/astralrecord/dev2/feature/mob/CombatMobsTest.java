@@ -158,6 +158,58 @@ public final class CombatMobsTest {
         }
     }
 
+    @Test
+    public void pathfinderRoutesAroundSolidWall() throws Exception {
+        var instance = world();
+        var player = player(instance, ORIGIN.add(3.6, 0, 0));
+        for (int z = 7; z <= 9; z++)
+            for (int y = ORIGIN.blockY(); y <= ORIGIN.blockY() + 2; y++)
+                instance.setBlock(10, y, z, Block.STONE);
+        var definition = trackingBoar(1.3);
+        try (var mobs = new CombatMobs(List.of(), ignored -> true, ignored -> CombatDefense.NONE)) {
+            var mob = mobs.spawn(definition, instance, ORIGIN).join();
+            long now = System.currentTimeMillis();
+            double maxDetour = 0;
+            for (int tick = 0; tick < 200; tick++) {
+                mob.tick(now + 50L * tick);
+                Pos at = mob.getPosition();
+                maxDetour = Math.max(maxDetour, Math.abs(at.z() - ORIGIN.z()));
+                assertFalse("壁の中は通過しない", at.blockX() == 10 && at.blockZ() >= 7 && at.blockZ() <= 9
+                        && at.y() < ORIGIN.y() + 3);
+            }
+            assertTrue("壁の端を回る", maxDetour > 1.5);
+            assertTrue("壁を回った後に対象へ到達", horizontalDistance(mob.getPosition(), player.getPosition()) <= 1.5);
+        }
+    }
+
+    @Test
+    public void followsTargetWithGradualHeadTurnsWithoutWaitingForAnAttack() throws Exception {
+        var instance = world();
+        var target = player(instance, ORIGIN.add(1.5, 0, 0));
+        try (var mobs = new CombatMobs(List.of(), ignored -> true, ignored -> CombatDefense.NONE)) {
+            var mob = mobs.spawn(trackingBoar(2.5), instance, ORIGIN).join();
+            mob.setTarget(target);
+            long now = System.currentTimeMillis();
+            float previous = mob.getHeadRotation();
+            for (int tick = 0; tick < 24; tick++) {
+                mob.tick(now + 50L * tick);
+                float current = mob.getHeadRotation();
+                assertTrue("頭を1tickで大きく振らない", Math.abs(Math.IEEEremainder(current - previous, 360)) <= 12.01);
+                previous = current;
+            }
+            assertEquals(-90, Math.IEEEremainder(mob.getHeadRotation(), 360), 1);
+            assertEquals(0, horizontalDistance(mob.getPosition(), ORIGIN), .05);
+        }
+    }
+
+    private static MobMaster.Definition trackingBoar(double range) throws Exception {
+        return MobMaster.lowestLevel("boar", path -> JsonParser.parseString("""
+                {"id":"boar","category":"ENEMY","entityType":"PIG","name":"Boar",
+                 "ai":{"targeting":{"aggroRange":10,"deaggroRange":14,"leashRange":16},
+                       "combat":{"normalAttack":{"range":%s,"intervalTicks":0}}}}
+                """.formatted(Double.toString(range))));
+    }
+
     private static double horizontalDistance(Pos a, Pos b) {
         return Math.hypot(a.x() - b.x(), a.z() - b.z());
     }

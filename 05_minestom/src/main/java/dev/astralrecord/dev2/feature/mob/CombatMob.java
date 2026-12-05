@@ -33,6 +33,9 @@ import net.minestom.server.item.Material;
 public final class CombatMob extends EntityCreature {
     private static final int PATH_INTERVAL = 20;
     private static final int SEARCH_INTERVAL = 10;
+    private static final int PATH_STALE_TICKS = 60;
+    private static final float BODY_TURN_PER_TICK = 10;
+    private static final float HEAD_TURN_PER_TICK = 12;
     private static final int WANDER_PATH_TICKS = 100;
 
     private final MobMaster.Definition definition;
@@ -50,6 +53,10 @@ public final class CombatMob extends EntityCreature {
     private long experience;
     private JsonObject drops = new JsonObject();
     private long nextPath;
+    private long pathStaleAt;
+    private Pos lastPathDestination;
+    private LivingEntity pathTarget;
+    private boolean updatingNativeMovement;
     private long wanderAt;
     private long wanderExpires;
     private boolean wandering;
@@ -212,7 +219,13 @@ public final class CombatMob extends EntityCreature {
 
     @Override
     public void update(long time) {
-        super.update(time);
+        var before = getPosition();
+        updatingNativeMovement = true;
+        try {
+            super.update(time);
+        } finally {
+            updatingNativeMovement = false;
+        }
         if (isDead() || getInstance() == null) return;
         var behavior = definition.behavior();
         long tick = getAliveTicks();
@@ -220,7 +233,7 @@ public final class CombatMob extends EntityCreature {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
         }
         if (SkillConditions.movementBlocked(this)) {
-            getNavigator().reset();
+            clearPath();
             if (wandering) endWander(tick);
             return;
         }
@@ -245,6 +258,12 @@ public final class CombatMob extends EntityCreature {
                     .orElse(null);
         }
         setTarget(target);
+        orient(before, target);
+        if (pathTarget != target) {
+            if (pathTarget != null) clearPath();
+            pathTarget = target;
+            if (target != null) nextPath = tick;
+        }
         if (target == null) {
             if (core == null && behavior.wanderRadius() > 0 && behavior.wanderSpeed() > 0
                     && behavior.speed() > 0) idleWander(tick, behavior);
@@ -259,17 +278,60 @@ public final class CombatMob extends EntityCreature {
         var attack = definition.offense();
         boolean closeEnough = getPosition().distanceSquared(target.getPosition()) <= squared(attack.range());
         if (closeEnough && hasLineOfSight(target)) {
-            getNavigator().reset();
+            if (lastPathDestination != null) clearPath();
             if (tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
                 nextAttack = tick + attack.interval();
-                lookAt(target);
                 swingMainHand();
                 LivingEntity victim = target;
                 victim.scheduler().scheduleNextTick(() -> attack(victim, attack));
             }
-        } else if (tick >= nextPath) {
+        } else if (tick >= nextPath && (lastPathDestination == null
+                || target.getPosition().distanceSquared(lastPathDestination) >= 1
+                || getNavigator().isComplete() || tick >= pathStaleAt)) {
             follow(target.getPosition(), Math.max(.5d, attack.range() * .75d), tick);
         }
+    }
+
+    /** GroundNodeFollower の位置更新と向き制御を分離し、移動パケットで頭の角度を上書きしない。 */
+    @Override
+    public void refreshPosition(Pos next) {
+        if (updatingNativeMovement) super.refreshPosition(next, true);
+        else super.refreshPosition(next);
+    }
+
+    private void orient(Pos before, LivingEntity target) {
+        Pos now = getPosition();
+        double dx = now.x() - before.x(), dz = now.z() - before.z();
+        boolean moving = dx * dx + dz * dz > .000025;
+        float body = now.yaw();
+        if (moving)
+            body = turn(body, before.withLookAt(now.withY(before.y())).yaw(), BODY_TURN_PER_TICK);
+        float wantedHead = body, wantedPitch = 0;
+        if (target != null) {
+            Pos eyes = now.add(0, getEyeHeight(), 0);
+            Pos targetEyes = target.getPosition().add(0, target.getEyeHeight(), 0);
+            if (eyes.distanceSquared(targetEyes) > .000001) {
+                var aim = eyes.withLookAt(targetEyes);
+                wantedHead = aim.yaw();
+                wantedPitch = aim.pitch();
+            }
+            if (!moving && Math.abs(Math.IEEEremainder(wantedHead - body, 360)) > 60)
+                body = turn(body, wantedHead, BODY_TURN_PER_TICK);
+        }
+        float head = turn(getHeadRotation(), wantedHead, HEAD_TURN_PER_TICK);
+        float pitch = now.pitch() + Math.clamp(wantedPitch - now.pitch(), -8f, 8f);
+        if (Math.abs(Math.IEEEremainder(body - now.yaw(), 360)) >= .25 || Math.abs(pitch - now.pitch()) >= .25
+                || Math.abs(Math.IEEEremainder(head - getHeadRotation(), 360)) >= .25)
+            setView(body, pitch, head);
+    }
+
+    private static float turn(float from, float to, float limit) {
+        return from + (float) Math.clamp(Math.IEEEremainder(to - from, 360), -limit, limit);
+    }
+
+    private void clearPath() {
+        getNavigator().reset();
+        lastPathDestination = null;
     }
 
     private void idleWander(long tick, MobMaster.Behavior behavior) {
@@ -303,6 +365,8 @@ public final class CombatMob extends EntityCreature {
 
     private void follow(Pos destination, double distance, long tick) {
         nextPath = tick + PATH_INTERVAL;
+        pathStaleAt = tick + PATH_STALE_TICKS;
+        lastPathDestination = destination;
         getNavigator().setPathTo(destination, distance, Math.max(PATH_INTERVAL, definition.behavior().leash()),
                 12, null);
     }
