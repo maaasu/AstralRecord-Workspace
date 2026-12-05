@@ -62,6 +62,7 @@ public final class Dev2Server {
 
     public Dev2Server(Path root) throws Exception {
         this.root = root;
+        MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
         api = new AstralApi(root);
         masters = new MasterData(api::readMaster);
         masters.refresh();
