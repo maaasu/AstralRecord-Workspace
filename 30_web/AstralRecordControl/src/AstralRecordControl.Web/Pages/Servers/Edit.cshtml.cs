@@ -3,6 +3,7 @@ using AstralRecordControl.Contracts;
 using AstralRecordControl.Web.Data;
 using AstralRecordControl.Web.Hubs;
 using AstralRecordControl.Web.Inventory;
+using AstralRecordControl.Web.Pages.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -12,11 +13,12 @@ namespace AstralRecordControl.Web.Pages.Servers;
 
 [Authorize(Policy = "OwnerOnly")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class EditModel(ControlDbContext db, InventoryStore store, InventoryNotifier notifier) : PageModel
+public sealed class EditModel(ControlDbContext db, InventoryStore store, InventoryNotifier notifier, IConfiguration configuration) : PageModel
 {
     public InventoryServer Server { get; private set; } = null!;
     public ServerConfig Config { get; private set; } = null!;
     public HostResources Resources { get; private set; } = new();
+    public bool Dev2Interactive { get; private set; }
     public InventoryEnvironment[] Environments { get; private set; } = [];
     public string? Error { get; private set; }
     public ServerUpdateRequest? Submitted { get; private set; }
@@ -65,7 +67,10 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
         var row = await db.Servers.AsNoTracking().SingleOrDefaultAsync(x => x.ServerId == serverId);
         if (row == null) return false;
         Server = row; Config = ControlJson.Deserialize<ServerConfig>(row.DesiredConfigJson);
-        Resources = ControlJson.Deserialize<HostResources>((await store.HostAsync(row.HostId)).ResourcesJson);
+        var host = await store.HostAsync(row.HostId);
+        Resources = ControlJson.Deserialize<HostResources>(host.ResourcesJson);
+        Dev2Interactive = ProcessControlAvailability.SupportsDev2Interactive(row, Config, host,
+            configuration.GetValue<bool>("Control:EnableProcessControl"));
         Environments = await db.Environments.AsNoTracking().OrderBy(x => x.EnvironmentKey).ToArrayAsync(); return true;
     }
 }

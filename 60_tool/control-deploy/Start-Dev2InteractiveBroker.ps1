@@ -1,0 +1,264 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param([string]$UserSid)
+
+function New-Dev2InteractivePipe([string]$Name, [Security.Principal.SecurityIdentifier]$Owner,
+    [Security.Principal.SecurityIdentifier]$Agent) {
+    $security = [IO.Pipes.PipeSecurity]::new()
+    $security.SetOwner($Owner)
+    $security.SetAccessRuleProtection($true, $false)
+    $network = [Security.Principal.SecurityIdentifier]::new('S-1-5-2')
+    $security.AddAccessRule([IO.Pipes.PipeAccessRule]::new($network, 'FullControl', 'Deny'))
+    $security.AddAccessRule([IO.Pipes.PipeAccessRule]::new($Owner, 'FullControl', 'Allow'))
+    $agentRights = [IO.Pipes.PipeAccessRights]'ReadWrite, ReadPermissions, Synchronize'
+    $security.AddAccessRule([IO.Pipes.PipeAccessRule]::new($Agent, $agentRights, 'Allow'))
+
+    $options = [IO.Pipes.PipeOptions]'Asynchronous, FirstPipeInstance'
+    return [IO.Pipes.NamedPipeServerStreamAcl]::Create($Name, 'InOut', 1, 'Byte', $options, 1, 1, $security)
+}
+
+function Read-Dev2InteractiveBytes([IO.Stream]$Stream, [byte[]]$Bytes, [Threading.CancellationToken]$Token) {
+    $offset = 0
+    while ($offset -lt $Bytes.Length) {
+        $count = $Stream.ReadAsync($Bytes, $offset, $Bytes.Length - $offset, $Token).GetAwaiter().GetResult()
+        if (!$count) { throw [IO.EndOfStreamException]::new('Minecraft の応答が途中で終了しました。') }
+        $offset += $count
+    }
+}
+
+function Read-Dev2InteractiveVarInt([IO.Stream]$Stream, [Threading.CancellationToken]$Token) {
+    $value = 0
+    $one = [byte[]]::new(1)
+    for ($offset = 0; $offset -le 28; $offset += 7) {
+        Read-Dev2InteractiveBytes $Stream $one $Token
+        if ($offset -eq 28 -and $one[0] -gt 7) { break }
+        $value = $value -bor (($one[0] -band 127) -shl $offset)
+        if (($one[0] -band 128) -eq 0) { return $value }
+    }
+    throw [IO.InvalidDataException]::new('Minecraft の応答の長さが不正です。')
+}
+
+# 既存配布スクリプトの起動後検査と同じステータスを、IPC受付用の短い期限で検証する。
+function Test-Dev2InteractiveGame([int]$Port = 25574) {
+    $client = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
+    $timeout = [Threading.CancellationTokenSource]::new(750)
+    try {
+        try { [void]$client.ConnectAsync([Net.IPAddress]::Loopback, $Port, $timeout.Token).AsTask().GetAwaiter().GetResult() }
+        catch [Net.Sockets.SocketException] {
+            if ($_.Exception.SocketErrorCode -eq [Net.Sockets.SocketError]::ConnectionRefused) { return $false }
+            throw
+        }
+        $stream = $client.GetStream()
+        [byte[]]$request = @(16,0,137,6,9) + [Text.Encoding]::ASCII.GetBytes('127.0.0.1') + @(($Port -shr 8),($Port -band 255),1,1,0)
+        [void]$stream.WriteAsync($request, 0, $request.Length, $timeout.Token).GetAwaiter().GetResult()
+        $length = Read-Dev2InteractiveVarInt $stream $timeout.Token
+        if ($length -lt 2 -or $length -gt 32768) { throw 'Minecraft の応答サイズが不正です。' }
+
+        $packetBytes = [byte[]]::new($length)
+        Read-Dev2InteractiveBytes $stream $packetBytes $timeout.Token
+        $packet = [IO.MemoryStream]::new($packetBytes, $false)
+        try {
+            $token = [Threading.CancellationToken]::None
+            if ((Read-Dev2InteractiveVarInt $packet $token) -ne 0) { throw 'Minecraft の応答番号が不正です。' }
+            $size = Read-Dev2InteractiveVarInt $packet $token
+            if ($size -lt 1 -or $size -ne $packet.Length - $packet.Position) { throw 'Minecraft の応答本文の長さが不正です。' }
+            $response = [Text.Encoding]::UTF8.GetString($packetBytes, [int]$packet.Position, $size) |
+                ConvertFrom-Json -AsHashtable -Depth 16
+            $motd = if ($response['description'] -is [string]) { $response['description'] } else { $response['description']['text'] }
+            if ($motd -cne 'AstralRecord Dev2 | Minestom 26.3' -or $response['version']['protocol'] -ne 777) {
+                throw '同じポートで別のアプリケーションが応答しています。'
+            }
+            return $true
+        } finally { $packet.Dispose() }
+    } finally {
+        $client.Dispose()
+        $timeout.Dispose()
+    }
+}
+
+function Get-Dev2InteractiveState([string]$Target, [PSModuleInfo]$Deployment) {
+    if (Test-Path -LiteralPath (Join-Path $Target '.minestom-deploy')) { return 'B' }
+    & $Deployment { param($p) Assert-LocalDeploymentPaths $p } $Target
+    if (!(Test-Path -LiteralPath (Join-Path $Target 'Start-Minestom.ps1') -PathType Leaf)) { return 'C' }
+
+    $wrapper = & $Deployment { Test-MinestomWrapper }
+    try { $running = Test-Dev2InteractiveGame } catch { return 'C' }
+    if ($running -ne $wrapper) { return 'C' }
+
+    if ($running) {
+        # Mutex が放棄されたあとでも、JVM に届いた02番の処理完了を待つ。
+        $swapRoot = Join-Path $Target '.minestom-hotswap'
+        $swapRequest = Join-Path $swapRoot 'request'
+        $requestEntry = Get-Item -LiteralPath $swapRequest -Force -ErrorAction SilentlyContinue
+        if ($requestEntry) {
+            $rootEntry = Get-Item -LiteralPath $swapRoot -Force
+            if ($requestEntry.PSIsContainer -or $requestEntry.Length -gt 128 -or
+                (($requestEntry.Attributes -bor $rootEntry.Attributes) -band [IO.FileAttributes]::ReparsePoint)) { return 'C' }
+            $requestId = [guid]::Empty
+            if (![guid]::TryParseExact([IO.File]::ReadAllText($swapRequest).Trim(), 'D', [ref]$requestId)) { return 'C' }
+            if (!(Test-Path -LiteralPath (Join-Path $swapRoot "$requestId/result.json") -PathType Leaf)) { return 'B' }
+        }
+        return '1'
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $Target 'server.jar') -PathType Leaf)) { return 'C' }
+    return '0'
+}
+
+function Write-Dev2InteractiveLog([string]$Target, [string]$Command, [string]$Result, [string]$Detail = '') {
+    $logs = Join-Path $Target 'logs'
+    [void][IO.Directory]::CreateDirectory($logs)
+    $path = Join-Path $logs ('minestom-interactive-' + [DateTimeOffset]::UtcNow.ToString('yyyyMMdd') + '.log')
+    $existing = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if ($existing -and ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Dev2 の操作ログファイルがリンクになっています。'
+    }
+    $line = '{0:O} {1} {2} {3}' -f [DateTimeOffset]::UtcNow, $Command, $Result, ($Detail -replace '[\r\n]+', ' ')
+    [IO.File]::AppendAllText($path, $line + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
+}
+
+function Invoke-Dev2InteractiveRequest(
+    [string]$Target, [PSModuleInfo]$Deployment, [Threading.Mutex]$Mutex, [string]$Command,
+    [Threading.Tasks.TaskCompletionSource[string]]$Reply, [Threading.Tasks.TaskCompletionSource[bool]]$Delivery) {
+    $ErrorActionPreference = 'Stop'
+    $owned = $false
+    try {
+        try { $owned = $Mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
+        if (!$owned) { [void]$Reply.TrySetResult('B'); return }
+        $state = Get-Dev2InteractiveState $Target $Deployment
+        if ($Command -ceq '?') { [void]$Reply.TrySetResult($state); return }
+        if ($state -eq 'B') { [void]$Reply.TrySetResult('B'); return }
+        if (!(($Command -ceq 'S' -and $state -eq '0') -or ($Command -ceq 'T' -and $state -eq '1'))) {
+            [void]$Reply.TrySetResult('C')
+            return
+        }
+
+        Write-Dev2InteractiveLog $Target $Command 'Accepted'
+        [void]$Reply.TrySetResult('A')
+        if (!$Delivery.Task.GetAwaiter().GetResult()) {
+            Write-Dev2InteractiveLog $Target $Command 'Cancelled'
+            return
+        }
+
+        if ($Command -ceq 'S') {
+            & $Deployment { param($p) Start-MinestomChecked $p } $Target
+        } else {
+            & $Deployment { param($p) Request-MinestomStop $p } $Target
+        }
+        Write-Dev2InteractiveLog $Target $Command 'Succeeded'
+    } catch {
+        [void]$Reply.TrySetResult('F')
+        if ($Command -cne '?' -and $owned) {
+            try { Write-Dev2InteractiveLog $Target $Command 'Failed' $_.Exception.Message }
+            catch { Write-Error -ErrorRecord $_ -ErrorAction Continue }
+        }
+    } finally {
+        if ($owned) { $Mutex.ReleaseMutex() }
+    }
+}
+
+function Read-Dev2InteractiveCommand([IO.Pipes.NamedPipeServerStream]$Pipe) {
+    $timeout = [Threading.CancellationTokenSource]::new(500)
+    try {
+        $data = [byte[]]::new(1)
+        if ($Pipe.ReadAsync($data, 0, 1, $timeout.Token).GetAwaiter().GetResult() -eq 1) {
+            return [string][char]$data[0]
+        }
+    } finally { $timeout.Dispose() }
+}
+
+function Write-Dev2InteractiveReply([IO.Pipes.NamedPipeServerStream]$Pipe, [string]$Reply) {
+    $timeout = [Threading.CancellationTokenSource]::new(200)
+    try {
+        $data = [byte[]]@([byte][char]$Reply)
+        [void]$Pipe.WriteAsync($data, 0, 1, $timeout.Token).GetAwaiter().GetResult()
+        # Disconnect は未読の応答を捨てる。Agent が応答を読み、接続を閉じるまで短時間だけ待つ。
+        try { return $Pipe.ReadAsync($data, 0, 1, $timeout.Token).GetAwaiter().GetResult() -eq 0 }
+        catch [IO.IOException] { return $true }
+        catch [OperationCanceledException] { return $false }
+    } finally { $timeout.Dispose() }
+}
+
+function Initialize-Dev2InteractiveWorker([PowerShell]$Worker, [string]$ScriptFile, [string]$ModulePath, [string]$Target) {
+    [void]$Worker.AddScript({
+        param($scriptFile, $module, $target)
+        $ErrorActionPreference = 'Stop'
+        . $scriptFile
+        $script:Dev2Deployment = Import-Module -Name $module -PassThru
+        & $script:Dev2Deployment { param($p) Assert-ProductionTarget $p } $target
+    }.ToString()).AddArgument($ScriptFile).AddArgument($ModulePath).AddArgument($Target)
+    $Worker.Invoke() | Out-Null
+    if ($Worker.HadErrors) { throw 'Dev2 の配布モジュールを初期化できません。' }
+    $Worker.Commands.Clear()
+}
+
+function Start-Dev2InteractiveBroker([string]$ExpectedUserSid) {
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+    if (!$IsWindows -or $env:COMPUTERNAME -ine 'DEV-01') { throw 'Dev2 ブローカーは DEV-01 で実行してください。' }
+    $owner = [Security.Principal.SecurityIdentifier]::new($ExpectedUserSid)
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent()
+    try {
+        if ($user.User -ne $owner -or [Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0 -or
+            [Security.Principal.WindowsPrincipal]::new($user).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw '指定されたサインイン中のユーザーの通常権限で実行してください。'
+        }
+    } finally { $user.Dispose() }
+    $account = [Security.Principal.NTAccount]::new('NT SERVICE\AstralRecordControl.Agent')
+    $agent = $account.Translate([Security.Principal.SecurityIdentifier])
+    $target = 'C:\server\AstralRecord-Dev\99_Dev'
+    $mutex = [Threading.Mutex]::new($false, 'Global\AstralRecord.Minestom.Dev2.Deployment')
+    $worker = [PowerShell]::Create()
+    $pipe = $null
+    $pending = $null
+    try {
+        $module = Join-Path $PSScriptRoot 'MinestomDeployment.psm1'
+        Initialize-Dev2InteractiveWorker $worker $PSCommandPath $module $target
+        $pipe = New-Dev2InteractivePipe 'AstralRecordControl.Dev2Interactive.v1' $owner $agent
+        while ($true) {
+            $pipe.WaitForConnection()
+            try {
+                $command = Read-Dev2InteractiveCommand $pipe
+                if ($null -eq $command) { continue }
+                if ($command -cnotin '?','S','T') {
+                    [void](Write-Dev2InteractiveReply $pipe 'F')
+                    continue
+                }
+                if ($pending) {
+                    if (!$pending.IsCompleted) {
+                        [void](Write-Dev2InteractiveReply $pipe 'B')
+                        continue
+                    }
+                    $worker.EndInvoke($pending) | Out-Null
+                    $worker.Streams.Error.Clear()
+                    $pending = $null
+                }
+
+                $reply = [Threading.Tasks.TaskCompletionSource[string]]::new()
+                $delivery = [Threading.Tasks.TaskCompletionSource[bool]]::new()
+                $accepted = $false
+                try {
+                    $worker.Commands.Clear()
+                    [void]$worker.AddScript({
+                        param($target, $mutex, $command, $reply, $delivery)
+                        Invoke-Dev2InteractiveRequest $target $script:Dev2Deployment $mutex $command $reply $delivery
+                    }.ToString()).AddArgument($target).AddArgument($mutex).AddArgument($command).AddArgument($reply).AddArgument($delivery)
+                    $pending = $worker.BeginInvoke()
+                    try { $response = $reply.Task.WaitAsync([TimeSpan]::FromMilliseconds(1300)).GetAwaiter().GetResult() }
+                    catch [TimeoutException] { $response = 'F' }
+                    $delivered = Write-Dev2InteractiveReply $pipe $response
+                    $accepted = $delivered -and $response -ceq 'A'
+                } finally { [void]$delivery.TrySetResult($accepted) }
+            } catch [IO.IOException], [OperationCanceledException] {
+                # Read/write failures are confined to this connection.
+            } finally {
+                $pipe.Disconnect()
+            }
+        }
+    } finally {
+        if ($pipe) { $pipe.Dispose() }
+        $worker.Dispose()
+        $mutex.Dispose()
+    }
+}
+
+if ($MyInvocation.InvocationName -ne '.') { Start-Dev2InteractiveBroker $UserSid }

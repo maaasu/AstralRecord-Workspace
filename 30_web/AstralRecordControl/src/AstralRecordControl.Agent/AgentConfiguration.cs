@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json.Serialization;
 using AstralRecordControl.Contracts;
 
 namespace AstralRecordControl.Agent;
@@ -16,6 +17,8 @@ public sealed record AgentConfiguration
     public bool EnableFileControl { get; init; }
     public bool EnableSchedules { get; init; }
     public int[] ExternalJavaStatusPorts { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Dev2InteractiveUserSid { get; init; }
     public static string DefaultDataRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "AstralRecordControl", "Agent");
     public Uri Validate()
     {
@@ -27,6 +30,9 @@ public sealed record AgentConfiguration
         if (ExternalJavaStatusPorts is null or { Length: > 32 } || ExternalJavaStatusPorts.Any(port => port is < 1 or > 65535)
             || ExternalJavaStatusPorts.Distinct().Count() != ExternalJavaStatusPorts.Length)
             throw new ArgumentException("externalJavaStatusPorts must contain up to 32 distinct TCP ports between 1 and 65535.");
+        if (Dev2InteractiveUserSid is { } userSid &&
+            (userSid.Length is 0 or > 184 || new SecurityIdentifier(userSid).Value != userSid))
+            throw new ArgumentException("dev2InteractiveUserSid must be a canonical Windows SID.");
         AgentResourceBoundary.ValidateResources(LocalResources);
         return uri;
     }

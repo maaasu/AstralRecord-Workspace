@@ -1,0 +1,134 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using AstralRecordControl.Contracts;
+using AstralRecordControl.Web.Data;
+using AstralRecordControl.Web.Operations;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace AstralRecordControl.Integration.Tests;
+
+public sealed partial class LiveTransportTests
+{
+    [Fact]
+    public async Task Dev2InteractiveButtonsOnlySendFixedActionsForTheConfiguredServer()
+    {
+        await using var fixture = await LiveFixture.StartAsync(enableProcessControl: true);
+        using var owner = fixture.CreateClient(fixture.OwnerCookies);
+        await fixture.LoginOwnerAsync(owner);
+        var host = await fixture.OwnerApiAsync<InventoryHost>(owner, HttpMethod.Post, "/api/control/v1/hosts",
+            new HostCreateRequest("dev-01", "DEV-01"), create: true);
+        var credential = await fixture.OwnerApiAsync<CredentialIssued>(owner, HttpMethod.Post,
+            $"/api/control/v1/hosts/{host.HostId}/credentials", new { });
+        await using var hub = fixture.CreateHub(ControlProtocol.AgentHubPath, HttpTransportType.WebSockets, credential.Token);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var runnerEpoch = Guid.NewGuid();
+        var connectionEpoch = Guid.Empty;
+        var state = Dev2InteractiveResult.ReadyToStart;
+        var actions = new List<Dev2InteractiveAction>();
+        hub.On<Dev2InteractiveRequest, Dev2InteractiveResponse>(Dev2InteractiveProtocol.Method, request =>
+        {
+            Assert.Equal(connectionEpoch, request.ConnectionEpoch);
+            if (request.Action == Dev2InteractiveAction.GetState) return new Dev2InteractiveResponse(state);
+            actions.Add(request.Action);
+            return new Dev2InteractiveResponse(Dev2InteractiveResult.Accepted);
+        });
+        await hub.StartAsync(timeout.Token);
+        var hello = await Invoke<HelloAck>(hub, "Hello", new AgentHello
+        {
+            AgentStoreId = Guid.NewGuid(), AgentVersion = "dev2-interactive-fixture", RunnerEpoch = runnerEpoch, LocalResources = fixture.Resources,
+            Capabilities = ["P0.Inventory", Dev2InteractiveProtocol.Capability]
+        }, timeout.Token);
+        connectionEpoch = hello.ConnectionEpoch;
+        await Invoke<ReconcileAck>(hub, "Reconcile", new ReconcileRequest { ConnectionEpoch = connectionEpoch, RunnerEpoch = runnerEpoch }, timeout.Token);
+
+        var target = await CreateServerAsync("dev2", "Dev2", "99_Dev", 25574);
+        var other = await CreateServerAsync("other", "Other", "other", 25575);
+        var firstPage = await owner.GetStringAsync("/Servers", timeout.Token);
+        var ready = ServerRow(firstPage, "Dev2");
+        Assert.Contains("DEV-01で運転", ready);
+        Assert.DoesNotContain("disabled", Button(ready, "Start"));
+        Assert.Contains("disabled", Button(ready, "Stop"));
+        Assert.DoesNotContain("<button", ServerRow(firstPage, "Other"));
+        var csrf = WebUtility.HtmlDecode(Regex.Match(firstPage, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        var startKey = Guid.NewGuid();
+
+        using (var scope = fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ControlDbContext>();
+            var reservation = new ControlReservation
+            {
+                ResourceKey = ReservationService.ServerKey(target.ServerId), ReservationId = Guid.NewGuid(),
+                OwnerWorkflowId = Guid.NewGuid(), State = ReservationStatus.Prepared
+            };
+            db.Reservations.Add(reservation);
+            await db.SaveChangesAsync(timeout.Token);
+            var held = ServerRow(await owner.GetStringAsync("/Servers", timeout.Token), "Dev2");
+            Assert.Contains("disabled", Button(held, "Start"));
+            using var rejected = await SubmitAsync(target, Guid.NewGuid(), "Start", csrf);
+            Assert.Equal(HttpStatusCode.Redirect, rejected.StatusCode);
+            Assert.Empty(actions);
+            db.Reservations.Remove(reservation);
+            await db.SaveChangesAsync(timeout.Token);
+        }
+
+        using (var response = await SubmitAsync(target, startKey, "Start", null))
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using (var response = await SubmitAsync(other, startKey, "Start", csrf))
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using (var response = await SubmitAsync(target, startKey, "Start", csrf))
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("Dev2の起動を受け付けました", WebUtility.HtmlDecode(await owner.GetStringAsync("/Servers", timeout.Token)));
+
+        using (var response = await SubmitAsync(target, startKey, "Start", csrf))
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        using (var response = await SubmitAsync(target, startKey, "Stop", csrf))
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(new[] { Dev2InteractiveAction.Start }, actions);
+
+        state = Dev2InteractiveResult.ReadyToStop;
+        var running = ServerRow(await owner.GetStringAsync("/Servers", timeout.Token), "Dev2");
+        Assert.Contains("disabled", Button(running, "Start"));
+        Assert.DoesNotContain("disabled", Button(running, "Stop"));
+        using (var response = await SubmitAsync(target, Guid.NewGuid(), "Stop", csrf))
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(new[] { Dev2InteractiveAction.Start, Dev2InteractiveAction.Stop }, actions);
+
+        state = Dev2InteractiveResult.Unavailable;
+        var unavailable = ServerRow(await owner.GetStringAsync("/Servers", timeout.Token), "Dev2");
+        Assert.Contains("disabled", Button(unavailable, "Start"));
+        Assert.Contains("disabled", Button(unavailable, "Stop"));
+
+        async Task<InventoryServer> CreateServerAsync(string key, string displayName, string directory, int port)
+        {
+            var config = new ServerConfig
+            {
+                ServerId = Guid.NewGuid(), HostId = host.HostId, Revision = 1, Kind = ServerKind.Java, ListenPort = port,
+                ManagedRootId = fixture.Resources.Roots.Single().Id, ExecutableId = fixture.Resources.Executables.Single().Id,
+                ServerDirectory = directory, ObserveOnly = true
+            };
+            return await fixture.OwnerApiAsync<InventoryServer>(owner, HttpMethod.Post, "/api/control/v1/servers",
+                new ServerCreateRequest(host.HostId, key, displayName, config), create: true);
+        }
+
+        async Task<HttpResponseMessage> SubmitAsync(InventoryServer targetServer, Guid key, string action, string? token)
+        {
+            var fields = new Dictionary<string, string>
+            {
+                ["serverId"] = targetServer.ServerId.ToString(), ["requestKey"] = key.ToString(),
+                ["configRevision"] = targetServer.DesiredRevision.ToString(), ["kind"] = action
+            };
+            if (token != null) fields.Add("__RequestVerificationToken", token);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/Servers?handler=OperateDev2") { Content = new FormUrlEncodedContent(fields) };
+            request.Headers.Add("Origin", fixture.Origin.GetLeftPart(UriPartial.Authority));
+            return await owner.SendAsync(request, timeout.Token);
+        }
+
+        static string ServerRow(string page, string displayName) => Assert.Single(Regex.Matches(WebUtility.HtmlDecode(page), "<tr>.*?</tr>", RegexOptions.Singleline),
+            candidate => candidate.Value.Contains($"<strong>{displayName}</strong>", StringComparison.Ordinal)).Value;
+        static string Button(string row, string action) => Assert.Single(Regex.Matches(row, "<button[^>]*>"),
+            candidate => candidate.Value.Contains($"value=\"{action}\"", StringComparison.Ordinal)).Value;
+    }
+}

@@ -179,6 +179,17 @@ Dev2のように別の手順で起動・停止するJavaサーバーは、既存
 
 Agentを旧版へ戻す場合は、旧版を起動する前に `externalJavaStatusPorts` 追加前の設定に戻してください。状態監視への切替後は対応したWebを使います。
 
+### サインイン中のDev2をサーバー台帳から操作する
+
+APP-01のWebとDEV-01のAgentを「コンポーネント別の更新」で更新します。サーバー台帳の `dev2` はDEV-01のJava、`99_Dev`、待受ポート `25574` の状態監視設定を使います。
+
+1. DEV-01で、Dev2を普段運転するWindowsユーザーのSIDを確認します。通常のPowerShellで `[Security.Principal.WindowsIdentity]::GetCurrent().User.Value` を実行すると表示されます。
+2. DEV-01の管理者PowerShell 7で `Install-Dev2Interactive.ps1 -UserSid <対象SID>` を実行します。明示したユーザーでログオン時に操作受付を起動するように設定します。
+3. 更新したAgentの `config.json` を退避し、`"dev2InteractiveUserSid": "<対象SID>"` を追記します。既存の `externalJavaStatusPorts` に `25574` を維持し、Agentサービスを再起動します。
+4. サインイン中はサーバー台帳のDev2行から起動・正常停止できます。01・02番による配布は既存の手順で行います。操作受付後の結果は、台帳の稼働状態とDEV-01にあるDev2のログで確認します。
+
+旧Agentに戻す場合は、旧版を起動する前に `dev2InteractiveUserSid` を追加する前のAgent設定を復元します。
+
 ### MC-01のJava実行資源をJava 25へ更新
 
 `Update-ControlJavaRuntime.ps1`はMC-01専用です。署名と配布元を別経路で確認したJDK 25 ZIPのSHA-256、既存のJava executable資源ID、Control CLI、閉域APIの公開CA証明書とそのDER SHA-256を指定します。Proxy用Velocity資源は別IDのまま残します。全管理サーバーのStopped・Sessionなし・holdなしを、Agent停止前と停止後にRunnerの`check-update`で確認します。ゲームを自動停止しません。公式ZIPの全entryを検査してMC-01ローカルの`%ProgramFiles%\AstralRecordControl\Java`に版・hash別のreleaseとして展開し、Agent/RunnerサービスSIDへ読取・実行ACLを設定して`java -version`で25系を確認します。新JDKの`cacerts`へ検証済みAPI公開CAを`astralrecord-api-root`として登録し、exportした証明書のSHA-256を再確認してからreleaseを確定します。両サービスの`%ProgramData%\AstralRecordControl\<Component>\config.json`を退避し、指定IDの`path`だけを同じ新`java.exe`へ変更します。Runner、元々稼働していたAgentの順で再開します。APIのTLS検証設定は変更しません。

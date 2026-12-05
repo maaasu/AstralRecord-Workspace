@@ -14,7 +14,11 @@
 }
 <h1>@Model.Server.DisplayName (@Model.Server.ServerKey)</h1>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
-@if (Model.Config.ObserveOnly)
+@if (Model.Dev2Interactive)
+{
+    <p class="notice">配布はDEV-01で01・02番を使います。DEV-01にサインイン中はサーバー台帳から起動・正常停止できます。</p>
+}
+else if (Model.Config.ObserveOnly)
 {
     <p class="notice">状態監視のみ。Agentが配置PCのゲームポートを照会します。起動・停止や配布は既存の手順で行います。</p>
 }
