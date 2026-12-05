@@ -192,7 +192,7 @@ APP-01のWebとDEV-01のAgentを「コンポーネント別の更新」で更新
 
 ### Dev2のサーバーログ
 
-対応版のAPP-01 WebとDEV-01 Agentをコンポーネント別に更新します。DEV-01のAgent設定 `config.json` に `"enableDev2Logs": true` を追加してAgentを再起動すると、サーバー台帳のDev2行から「サーバーログ」を開けます。Agentが既存の `99_Dev/logs/minestom-deploy-*.log` と対応する `*.err.log` を読み取ります。
+対応版のAPP-01 WebとDEV-01 Agentをコンポーネント別に更新します。DEV-01のAgent設定 `config.json` に `"enableDev2Logs": true` を追加してAgentを再起動すると、サーバー台帳のDev2行から「操作・ログ」を開けます。Agentが既存の `99_Dev/logs/minestom-deploy-*.log` と対応する `*.err.log` を読み取ります。
 
 「最新」は新しい起動記録に追従します。起動記録を選ぶと過去のログを表示します。選択欄は最近30件、表示は標準出力・標準エラーそれぞれファイル末尾32KiBまでです。DEV-01のWindowsサインインやDev2の稼働状態にかかわらず、Agentが接続していれば保存済みのログを閲覧できます。
 

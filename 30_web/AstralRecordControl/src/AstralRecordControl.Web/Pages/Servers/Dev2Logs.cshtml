@@ -1,7 +1,7 @@
 @page "/Servers/{serverId:guid}/GameLogs"
 @model AstralRecordControl.Web.Pages.Servers.Dev2LogsModel
 @{
-    ViewData["Title"] = "Dev2のサーバーログ";
+    ViewData["Title"] = Model.Server.DisplayName + " · 操作・ログ";
     ViewData["ServerTab"] = "Dev2Logs";
     ViewData["Dev2LogsAvailable"] = true;
     string[] runs = Model.Snapshot?.Runs ?? [];
@@ -11,9 +11,10 @@
         : Model.RequestedRun is not null ? "指定した起動記録が見つかりません。"
         : "保存されたサーバーログはありません。";
 }
-<div class="page-heading"><h1>Dev2のサーバーログ</h1><a class="button-link button-link--back" asp-page="/Servers/Index">サーバー台帳へ戻る</a></div>
+<h1>@Model.Server.DisplayName · 操作・ログ</h1>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
-<div id="dev2-server-logs" data-snapshot-url="@Url.Page("/Servers/Dev2Logs", "Snapshot", new { serverId = Model.Server.ServerId, runId = Model.RequestedRun })" data-requested-run="@Model.RequestedRun" data-current-run="@currentRun">
+<section class="server-console" id="dev2-server-logs" data-snapshot-url="@Url.Page("/Servers/Dev2Logs", "Snapshot", new { serverId = Model.Server.ServerId, runId = Model.RequestedRun })" data-requested-run="@Model.RequestedRun" data-current-run="@currentRun">
+    <h2>ライブログ</h2>
     <form method="get" asp-page="/Servers/Dev2Logs" asp-route-serverId="@Model.Server.ServerId" class="dev2-log-picker">
         <label>起動記録
         <select id="dev2-log-run" name="runId">
@@ -29,16 +30,11 @@
         </select></label>
         <button type="submit">表示</button>
     </form>
-    <p id="dev2-log-status" role="status">@status</p>
-    <section class="server-console" aria-labelledby="dev2-stdout-heading">
-        <h2 id="dev2-stdout-heading">標準出力</h2>
-        <p id="dev2-stdout-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardOutputTruncated != true)">ファイル末尾を表示しています。</p>
-        <pre id="dev2-stdout" class="dev2-log-stream" tabindex="0" aria-labelledby="dev2-stdout-heading"><!--email_off-->@(Model.Snapshot?.StandardOutput ?? "")<!--/email_off--></pre>
-    </section>
-    <section class="server-console" aria-labelledby="dev2-stderr-heading">
-        <h2 id="dev2-stderr-heading">標準エラー</h2>
-        <p id="dev2-stderr-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardErrorTruncated != true)">ファイル末尾を表示しています。</p>
-        <pre id="dev2-stderr" class="dev2-log-stream" tabindex="0" aria-labelledby="dev2-stderr-heading"><!--email_off-->@(Model.Snapshot?.StandardError ?? "")<!--/email_off--></pre>
-    </section>
-</div>
+    <p id="dev2-log-status" role="status" aria-live="polite">@status</p>
+    <pre id="dev2-log" tabindex="0" aria-label="サーバーログ"><strong>標準出力</strong><span id="dev2-stdout-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardOutputTruncated != true)"> · ファイル末尾を表示しています。</span>
+<span id="dev2-stdout"><!--email_off-->@(Model.Snapshot?.StandardOutput ?? "")<!--/email_off--></span>
+
+<strong>標準エラー</strong><span id="dev2-stderr-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardErrorTruncated != true)"> · ファイル末尾を表示しています。</span>
+<span id="dev2-stderr"><!--email_off-->@(Model.Snapshot?.StandardError ?? "")<!--/email_off--></span></pre>
+</section>
 @section Scripts { <script src="~/js/dev2-server-logs.js" asp-append-version="true" defer></script> }

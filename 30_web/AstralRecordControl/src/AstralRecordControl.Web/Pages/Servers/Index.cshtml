@@ -51,7 +51,7 @@
                         }
                         @if (Model.CanViewDev2Logs(server, config))
                         {
-                            <a class="button-link" asp-page="Dev2Logs" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-logs")">サーバーログ</a>
+                            <a class="button-link button-link--primary" asp-page="Dev2Logs" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-logs")">操作・ログ</a>
                         }
                         <a class="button-link" asp-page="Edit" asp-route-serverId="@server.ServerId" data-live-focus="@($"{server.ServerId}-edit")">設定・詳細</a>
                     </div></td>
