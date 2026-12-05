@@ -106,7 +106,7 @@ public final class Dev2Server {
         market = new MarketCommands(api, economy, sessions);
         navigation.itemMenus(trash::open, orbs::open, currency::open);
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
-        mobs = new CombatMobs(worlds, bootstrap.getAsJsonObject("placementSnapshot").getAsJsonArray("placements"), api::readMaster,
+        mobs = new CombatMobs(worlds, bootstrap.getAsJsonObject("placementSnapshot"), api::readMaster,
                 this::isCombatPlayer, this::playerDefense);
         MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
         var worldAccess = new WorldManagementAccess(sessions, userAccess::isAdministrator, mobMessages);
@@ -220,6 +220,7 @@ public final class Dev2Server {
         var applySpawnerPlacements = mobs.preparePlacementReload(snapshot);
         var publishNpcMetadata = npcManagement.prepareMetadata(layout);
         return () -> {
+            mobs.checkPlacementRevision(revision);
             worlds.replaceNpcs(revision, npcs);
             applySpawnerPlacements.run();
             publishNpcMetadata.run();

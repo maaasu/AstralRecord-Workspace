@@ -1,6 +1,5 @@
 package dev.astralrecord.dev2.feature.mob;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.world.Worlds;
@@ -65,17 +64,19 @@ public final class CombatMobs implements AutoCloseable {
 
     private record PlacementUpdate(long revision, MobMaster.Snapshot masters) {}
 
-    public CombatMobs(Worlds worlds, JsonArray placements, MasterData.Source source) throws IOException {
+    public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source) throws IOException {
         this(worlds, placements, source, player -> true, player -> CombatDefense.NONE);
     }
 
-    public CombatMobs(Worlds worlds, JsonArray placements, MasterData.Source source, Predicate<Player> eligible,
+    public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source, Predicate<Player> eligible,
                       Function<Player, CombatDefense> playerDefense) throws IOException {
         this.worldLookup = worlds::findInstance;
         this.source = source;
         this.eligible = eligible;
         this.playerDefense = playerDefense;
-        var masters = MobMaster.load(placements, worldLookup, source);
+        var initial = preparePlacementUpdate(placements);
+        var masters = initial.masters();
+        placementRevision = initial.revision();
         published = masters;
         sites = masters.locations().stream().map(Site::new).toList();
     }
@@ -163,6 +164,11 @@ public final class CombatMobs implements AutoCloseable {
     public Runnable preparePlacementReload(JsonObject snapshot) throws IOException {
         PlacementUpdate update = preparePlacementUpdate(snapshot);
         return () -> publish(update);
+    }
+
+    /** 全配置の再読込で、他の配置と同じ版を適用できるか確認する。 */
+    public synchronized void checkPlacementRevision(long revision) {
+        if (closed || revision < placementRevision) throw new IllegalStateException("スポナー配置の版が変更されました");
     }
 
     private PlacementUpdate preparePlacementUpdate(JsonObject snapshot) throws IOException {
