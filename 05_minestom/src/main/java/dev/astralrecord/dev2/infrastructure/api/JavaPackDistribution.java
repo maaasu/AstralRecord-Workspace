@@ -4,9 +4,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.net.URI;
+import java.util.List;
 
 /** 配布物のURLは公開基点だけから組み立て、API応答のURLや認証情報は渡さない。 */
 final class JavaPackDistribution {
+    private static final List<String> HUD_VERSIONS = List.of("actionRingPanel", "actionRingLabel",
+            "questTrackingHud", "locationHud", "profileHud", "wideCombatMeter");
+
     private JavaPackDistribution() {}
 
     static void validateConfig(JsonObject config) throws IOException {
@@ -53,6 +57,14 @@ final class JavaPackDistribution {
         snapshot.addProperty("force", !config.has("force") || config.get("force").getAsBoolean());
         snapshot.addProperty("gui_theme", "1".equals(string(published, "guiTheme")));
         snapshot.addProperty("gameplay_sounds", "1".equals(string(published, "gameplaySounds")));
+        // 配布先とHUDの判定を、同じアーカイブの検証済みマニフェストから固定する。
+        JsonObject features = new JsonObject();
+        features.addProperty("sha1", hash);
+        for (String key : HUD_VERSIONS) {
+            String value = string(published, key);
+            if (!value.isEmpty()) features.addProperty(key, value);
+        }
+        snapshot.add("published_features", features);
         return snapshot;
     }
 

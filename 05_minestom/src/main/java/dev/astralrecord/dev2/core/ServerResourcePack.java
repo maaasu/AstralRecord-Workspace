@@ -109,7 +109,12 @@ final class ServerResourcePack {
 
     static Features publishedFeatures(AstralApi api, JsonObject pack) {
         try {
-            return features(pack.get("sha1").getAsString(), api.resourcePackManifest().getAsJsonObject("java"));
+            String sha1 = pack.get("sha1").getAsString();
+            if (pack.has("published_features")) {
+                return features(sha1, pack.getAsJsonObject("published_features"));
+            }
+            // 固定URLモードだけは配布側の同SHA情報を別途参照する。
+            return features(sha1, api.resourcePackManifest().getAsJsonObject("java"));
         } catch (IOException | RuntimeException unavailable) {
             return Features.NONE;
         }
