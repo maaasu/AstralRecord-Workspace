@@ -120,11 +120,7 @@ public final class CombatMob extends EntityCreature {
             mob.drops = drops.deepCopy();
             if (drops.get("exp") instanceof JsonPrimitive exp) mob.experience = Math.max(0, exp.getAsLong());
         }
-        if (source.get("variant") instanceof JsonObject variant && variant.get("scale") instanceof JsonPrimitive scale) {
-            double multiplier = scale.getAsDouble();
-            if (Double.isFinite(multiplier) && multiplier > 0)
-                mob.getAttribute(Attribute.SCALE).setBaseValue(Math.clamp(multiplier, Attribute.SCALE.minValue(), Attribute.SCALE.maxValue()));
-        }
+        mob.getAttribute(Attribute.SCALE).setBaseValue(parsed.scale());
         if (source.get("equipment") instanceof JsonObject equipment) {
             Material main = material(equipment, "mainHand");
             Material off = material(equipment, "offHand");

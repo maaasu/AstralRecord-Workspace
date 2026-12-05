@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns;
@@ -119,7 +120,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         admission = new ChallengeAdmission(this);
         rewards = new ChallengeRewards(sessions, inventory, api);
         progress = new ChallengeProgress(root, sessions, inventory);
-        cartograph = new DungeonCartograph(inventory, sessions, masters, runs);
+        cartograph = new DungeonCartograph(inventory, sessions, masters, runs, api.messages());
         defense = new DefenseChallenges(root, api, runs, () -> catalog, this);
         ChallengeCommands.register(this);
         registerEvents();
@@ -225,8 +226,15 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         });
         events.addListener(PlayerMoveEvent.class, event -> {
             if (event.isCancelled()) return;
-            runs.moved(event.getPlayer(), event.getNewPosition());
-            defense.moved(event.getPlayer(), event.getNewPosition());
+            var player = event.getPlayer();
+            Pos requested = event.getNewPosition();
+            Pos resolved = runs.moved(player, requested);
+            event.setNewPosition(resolved);
+            // 戦闘中の部屋への着地点補正はテレポート扱いとし、移動距離に含めない。
+            if (resolved.samePoint(requested))
+                runs.find(player).ifPresent(run -> sessions.activity.moved(run, player, player.getInstance(),
+                        player.getPosition(), resolved));
+            defense.moved(player, event.getNewPosition());
         });
         events.addListener(PlayerUseItemEvent.class, event -> {
             if (!event.isCancelled() && event.getHand() == PlayerHand.MAIN && cartograph.rightClick(event.getPlayer())) event.setCancelled(true);
@@ -252,7 +260,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             Run run = runs.find(player).filter(value -> player.getInstance() == value.instance()).orElse(null);
             if (run == null) return;
             boolean defenseRun = run.definition().type() == ChallengeType.DEFENSE;
-            if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)) {
+            if (run.state() != State.RUNNING || defenseRun && defense.protectedFromDamage(player)
+                    || run.definition().type() == ChallengeType.DUNGEON && runs.entryProtected(run, player)) {
                 event.setCancelled(true);
             } else if (event.getDamage().getAmount() >= player.getHealth()) {
                 float healthBefore = player.getHealth();
@@ -476,7 +485,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             if (selected != null) enrolledAccounts.put(member, selected);
         });
         sessions.activity.admitted(id, definition.type(), players);
-        runs.start(definition, id, players, initiator).whenComplete((run, failure) -> {
+        runs.start(definition, id, players, initiator,
+                (mob, level) -> DungeonMobProfile.resolve(current.mob(mob).orElseThrow(), level)).whenComplete((run, failure) -> {
             if (failure == null) return;
             sessions.activity.closed(id);
             runMasters.remove(id);

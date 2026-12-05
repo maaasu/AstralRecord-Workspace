@@ -4,8 +4,11 @@ import com.google.gson.JsonObject;
 
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.feature.challenge.DungeonMapRoomState;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 
@@ -27,6 +30,7 @@ final class DungeonCartograph {
     private final PlayerSessions sessions;
     private final MasterData masters;
     private final ChallengeRuns runs;
+    private final MessageCatalog messages;
     private final Set<Binding> registered = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     record Binding(UUID run, UUID player, UUID account, UUID equipment) {}
@@ -37,7 +41,8 @@ final class DungeonCartograph {
             InventoryActions inventory,
             PlayerSessions sessions,
             MasterData masters,
-            ChallengeRuns runs) {
+            ChallengeRuns runs, MessageCatalog messages) {
+        this.messages = messages;
         this.inventory = inventory;
         this.sessions = sessions;
         this.masters = masters;
@@ -148,85 +153,88 @@ final class DungeonCartograph {
                         InventoryType.CHEST_6_ROW,
                         Component.text("ダンジョン地図　" + run.definition().name()));
         var rooms = snapshot.rooms();
-        int columns = (int) Math.ceil(Math.sqrt(rooms.size()));
-        int rowsPerPage = 5;
-        int startRow = page * rowsPerPage;
+        String language = sessions.get(player).language;
+        for (var corridor : snapshot.corridors()) {
+            if (corridor.page() == page)
+                menu.setItemStack(corridor.slot(), corridorIcon(corridor, messages.text(language, "dungeon_branch_corridor")));
+        }
+        boolean fighting = rooms.stream().anyMatch(room -> room.id() == snapshot.currentRoom()
+                && room.state() == DungeonMapRoomState.ACTIVE);
         for (var room : rooms) {
-            int row = room.id() / columns;
-            if (row < startRow || row >= startRow + rowsPerPage) continue;
-            int col = row % 2 == 0 ? room.id() % columns : columns - 1 - room.id() % columns;
-            String status =
-                    room.cleared()
-                            ? "攻略済み"
-                            : room.active() ? "戦闘中" : room.available() ? "進入可能" : "未開放";
-            Material color =
-                    room.cleared()
-                            ? Material.GREEN_STAINED_GLASS_PANE
-                            : room.active()
-                                    ? Material.RED_STAINED_GLASS_PANE
-                                    : room.available()
-                                            ? Material.YELLOW_STAINED_GLASS_PANE
-                                            : Material.GRAY_STAINED_GLASS_PANE;
+            if (room.page() != page) continue;
+            String status = switch (room.state()) {
+                case CLEARED -> "攻略済み";
+                case ACTIVE -> "戦闘中";
+                case AVAILABLE -> "進入可能";
+                case LOCKED -> "未開放";
+            };
+            Material color = switch (room.state()) {
+                case CLEARED -> Material.GREEN_STAINED_GLASS_PANE;
+                case ACTIVE -> Material.RED_STAINED_GLASS_PANE;
+                case AVAILABLE -> Material.YELLOW_STAINED_GLASS_PANE;
+                case LOCKED -> Material.GRAY_STAINED_GLASS_PANE;
+            };
             boolean here = room.id() == snapshot.currentRoom();
-            String label =
-                    (room.id() == 0 ? "入口" : room.boss() ? "ボス部屋" : "部屋 " + room.id())
-                            + "　"
-                            + status
-                            + (here ? "　現在地" : "");
-            menu.setItemStack(
-                    (row - startRow) * 9 + col, icon(here ? Material.COMPASS : color, label));
+            String label = switch (room.role()) {
+                case START -> "入口";
+                case BOSS -> "ボス部屋";
+                case NORMAL -> "部屋 " + room.id();
+            } + "　" + status + (here ? "　現在地" : "");
+            Material material = here ? Material.COMPASS : color;
+            if (!fighting && room.state() == DungeonMapRoomState.CLEARED) {
+                menu.button(room.slot(), icon(material, label + "　" + messages.text(language, "dungeon_branch_travel")), () -> {
+                    if (held.equals(held(player)) && runs.teleportToClearedRoom(player, run, room.id()))
+                        player.closeInventory();
+                });
+            } else if (room.emergencyTarget() && snapshot.cooldown() == 0) {
+                menu.button(room.slot(), icon(material, label + "　" + messages.text(language, "dungeon_branch_emergency")),
+                        () -> emergency(player, run, held, room.id()));
+            } else menu.setItemStack(room.slot(), icon(material, label));
         }
         if (page > 0)
             menu.button(45, icon(Material.ARROW, "前へ"), () -> map(player, run, held, page - 1));
-        if ((startRow + rowsPerPage) * columns < rooms.size())
+        if (rooms.stream().anyMatch(room -> room.page() > page))
             menu.button(53, icon(Material.ARROW, "次へ"), () -> map(player, run, held, page + 1));
-        var target = rooms.stream().filter(ChallengeRuns.MapRoom::available).findFirst();
-        if (target.isPresent() && snapshot.cooldown() == 0) {
-            int room = target.get().id();
-            menu.button(
-                    49,
-                    icon(Material.ENDER_PEARL, "部屋 " + room + " へ緊急移動"),
-                    () -> {
-                        if (!held.equals(held(player))) return;
-                        runs.emergency(player, run, room)
-                                .thenAccept(
-                                        success -> {
-                                            if (!success) {
-                                                player.sendMessage(
-                                                        Component.text("現在はこの部屋へ緊急移動できません。"));
-                                                return;
-                                            }
-                                            player.closeInventory();
-                                            for (var member : run.members())
-                                                if (member != player)
-                                                    member.sendMessage(
-                                                            Component.text(
-                                                                            player.getUsername()
-                                                                                    + " が部屋 "
-                                                                                    + room
-                                                                                    + " へ緊急移動しました。［合流する］",
-                                                                            NamedTextColor.AQUA)
-                                                                    .clickEvent(
-                                                                            ClickEvent.runCommand(
-                                                                                    "/dungeon"
-                                                                                        + " emergency"
-                                                                                        + " join "
-                                                                                            + run
-                                                                                                    .id()
-                                                                                            + " "
-                                                                                            + room)));
-                                        });
-                    });
-        } else
-            menu.setItemStack(
-                    49,
-                    icon(
-                            Material.CLOCK,
-                            snapshot.cooldown() > 0
-                                    ? "緊急移動まで " + snapshot.cooldown() + " 秒"
-                                    : "緊急移動先がありません"));
+        if (snapshot.cooldown() > 0)
+            menu.setItemStack(49, icon(Material.CLOCK, "緊急移動まで " + snapshot.cooldown() + " 秒"));
         menu.button(50, icon(Material.MAP, "地図を更新"), () -> map(player, run, held, page));
         BedrockInventoryBridge.open(player, menu);
+    }
+
+    private void emergency(Player player, Run run, Held held, int room) {
+        if (!held.equals(held(player))) return;
+        runs.emergency(player, run, room).thenAccept(success -> {
+            if (!success) {
+                player.sendMessage(Component.text("現在はこの部屋へ緊急移動できません。"));
+                return;
+            }
+            player.closeInventory();
+            for (var member : run.members())
+                if (member != player)
+                    member.sendMessage(Component.text(player.getUsername() + " が部屋 " + room
+                                    + " へ緊急移動しました。［合流する］", NamedTextColor.AQUA)
+                            .clickEvent(ClickEvent.runCommand("/dungeon emergency join " + run.id() + " " + room)));
+        });
+    }
+
+    static ItemStack corridorIcon(ChallengeRuns.MapCorridor corridor, String title) {
+        String open = directions(corridor.openDirections());
+        String closed = directions(corridor.closedDirections());
+        String role;
+        if (open.isEmpty()) role = "closed_" + closed;
+        else if (closed.isEmpty()) role = "open_" + open;
+        else role = "mixed_" + open + "_" + closed;
+        Material pane = open.isEmpty() ? Material.GRAY_STAINED_GLASS_PANE : Material.WHITE_STAINED_GLASS_PANE;
+        return InventoryMenusPaperArt.icon("cartograph_path_" + role, icon(pane, title));
+    }
+
+    private static String directions(int mask) {
+        StringBuilder directions = new StringBuilder(4);
+        if ((mask & 1) != 0) directions.append('n');
+        if ((mask & 2) != 0) directions.append('e');
+        if ((mask & 4) != 0) directions.append('s');
+        if ((mask & 8) != 0) directions.append('w');
+        return directions.toString();
     }
 
     private static ItemStack icon(Material material, String title) {

@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.challenge;
 
+import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
 import dev.astralrecord.dev2.feature.world.AnvilCompatibility;
 
 import net.minestom.server.MinecraftServer;
@@ -13,16 +14,23 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.UUID;
+import java.util.function.BiFunction;
 
 /** Anvil は書込み可能なため、各挑戦が専有する一時コピーだけを渡す。 */
 record ChallengeArena(InstanceContainer instance, Path copy, DungeonRooms rooms) {
-    static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id)
+    static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id) throws IOException {
+        return open(root, definition, id, DungeonMobProfile::standard, () -> {});
+    }
+
+    static ChallengeArena open(Path root, ChallengeCatalog.Definition definition, UUID id,
+                               BiFunction<String, Integer, DungeonMobProfile> profiles, Runnable checkPreparing)
             throws IOException {
         if (definition.type() == ChallengeType.DUNGEON) {
             DungeonRooms rooms =
                     new DungeonRooms(
                             definition.raw(),
-                            id.getMostSignificantBits() ^ id.getLeastSignificantBits());
+                            id.getMostSignificantBits() ^ id.getLeastSignificantBits(), profiles, checkPreparing);
+            checkPreparing.run();
             var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
             instance.setGenerator(rooms::generate);
             return new ChallengeArena(instance, null, rooms);

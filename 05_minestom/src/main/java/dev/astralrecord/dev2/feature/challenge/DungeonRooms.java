@@ -2,266 +2,264 @@ package dev.astralrecord.dev2.feature.challenge;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-
+import dev.astralrecord.dev2.feature.challenge.DungeonLayout.Connection;
+import dev.astralrecord.dev2.feature.challenge.DungeonLayout.Point;
+import dev.astralrecord.dev2.feature.challenge.DungeonLayout.Room;
+import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.instance.generator.GenerationUnit;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
+import java.util.*;
+import java.util.function.BiFunction;
 
-/** seed とマスターから、回廊で接続した部屋と部屋別の遭遇を作る。 */
+import static dev.astralrecord.dev2.feature.challenge.ChallengeMasterValues.*;
+
 final class DungeonRooms {
     record Foe(String id, int level, Pos position) {}
+    record GatePlane(Point center, int dx, int dz) {
+        Point at(int width, int depth) {
+            return new Point(center.x() + Math.abs(dz) * width + dx * depth,
+                    center.z() + Math.abs(dx) * width + dz * depth);
+        }
+    }
 
-    record Room(int x, int z, int radius, boolean round) {}
-
-    private final List<Room> rooms = new ArrayList<>();
+    private static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    private final DungeonGeneration generation;
+    final DungeonLayout layout;
+    final List<DungeonMapLayoutPlanner.Placement> placements;
+    final List<DungeonMapLayoutPlanner.CorridorPlacement> mapCorridors;
+    private final Map<Point, Integer> corridors = new HashMap<>();
+    private final Map<Point, Room> floors = new HashMap<>();
+    private final Set<Point> corridorLights = new HashSet<>();
+    private final List<GatePlane> gates = new ArrayList<>();
+    private final Map<Integer, Set<Point>> entrances = new HashMap<>();
+    private final Map<Point, Integer> approaches = new HashMap<>();
+    private final Map<Integer, Pos> entranceLandings = new HashMap<>();
     private final List<List<Foe>> encounters = new ArrayList<>();
     private final JsonObject theme;
-    private final int y, height, corridor, ceiling;
-    private final long seed;
 
-    DungeonRooms(JsonObject raw, long seed) {
-        this.seed = seed;
-        Random random = new Random(seed);
-        JsonObject generation = object(raw, "generation");
+    DungeonRooms(JsonObject raw, long seed, BiFunction<String, Integer, DungeonMobProfile> profiles) {
+        this(raw, seed, profiles, () -> {});
+    }
+
+    DungeonRooms(JsonObject raw, long seed, BiFunction<String, Integer, DungeonMobProfile> profiles,
+                 Runnable checkPreparing) {
+        generation = DungeonGeneration.read(raw);
+        layout = new DungeonLayoutPlanner(checkPreparing).plan(generation, seed);
+        var map = new DungeonMapLayoutPlanner();
+        placements = map.plan(layout);
+        mapCorridors = map.planCorridors(layout, placements);
         theme = object(raw, "theme");
-        JsonObject encounter = object(raw, "encounter");
-        y = number(generation, "baseY", 64);
-        height = Math.clamp(number(generation, "roomHeight", 8), 4, 32);
-        corridor = Math.clamp(number(generation, "corridorWidth", 5) / 2, 1, 4);
-        ceiling = Math.clamp(number(generation, "corridorHeight", 5), 3, height);
-        int count = Math.clamp(range(generation, "roomCount", random, 5), 2, 64);
-        int columns = (int) Math.ceil(Math.sqrt(count));
-        int spacing =
-                Math.max(
-                        12,
-                        Math.max(
-                                        number(object(generation, "roomSize"), "max", 19),
-                                        number(object(generation, "bossRoomSize"), "max", 23))
-                                + 8);
-        for (int i = 0; i < count; i++) {
-            int row = i / columns;
-            int col = (row % 2 == 0) ? i % columns : columns - 1 - i % columns;
-            boolean boss = i == count - 1;
-            JsonObject shape = weighted(generation.getAsJsonArray("roomShapes"), random);
-            Room room =
-                    new Room(
-                            col * spacing,
-                            row * spacing,
-                            Math.clamp(
-                                    range(
-                                                    generation,
-                                                    boss ? "bossRoomSize" : "roomSize",
-                                                    random,
-                                                    17)
-                                            / 2,
-                                    4,
-                                    32),
-                            shape != null && "CYLINDER".equals(string(shape, "type", "")));
-            rooms.add(room);
-            List<Foe> foes = new ArrayList<>();
-            int n =
-                    i == 0
-                            ? 0
-                            : boss
-                                    ? 1
-                                    : Math.clamp(range(encounter, "mobsPerRoom", random, 1), 0, 64);
-            for (int k = 0; k < n; k++) {
-                JsonObject mob =
-                        boss
-                                ? encounter
-                                : weighted(encounter.getAsJsonArray("normalMobPool"), random);
-                if (mob == null) continue;
-                String id = ChallengeMasterValues.ref(mob.get(boss ? "bossMobId" : "mobId"), "mob");
-                int level = number(mob, boss ? "bossMobLevel" : "level", 1);
-                if (i == 1 && !boss)
-                    level = Math.min(level, number(encounter, "firstCombatRoomMaxMobLevel", level));
-                int radius = Math.max(1, room.radius() / 2);
-                foes.add(
-                        new Foe(
-                                id,
-                                level,
-                                new Pos(
-                                        room.x() + 0.5 + random.nextInt(-radius, radius + 1),
-                                        y + 1,
-                                        room.z() + 0.5 + random.nextInt(-radius, radius + 1))));
+        var encounter = new DungeonEncounterPlanner(object(raw, "encounter"), profiles);
+        for (Room room : layout.rooms()) {
+            checkPreparing.run();
+            var b = room.bounds();
+            for (int x = b.minX(); x <= b.maxX(); x++)
+                for (int z = b.minZ(); z <= b.maxZ(); z++)
+                    if (room.contains(x, z)) floors.put(new Point(x, z), room);
+            encounters.add(encounter.plan(layout, room));
+        }
+        for (var edge : layout.connections()) {
+            for (Point point : edge.centerLine()) {
+                for (int dx = -half(); dx <= half(); dx++)
+                    for (int dz = -half(); dz <= half(); dz++)
+                        corridors.merge(new Point(point.x() + dx, point.z() + dz), edge.id(),
+                                (previous, current) -> previous.equals(current) ? previous : -1);
             }
-            encounters.add(List.copyOf(foes));
+        }
+        Map<Point, Integer> gateOwners = new HashMap<>();
+        for (var edge : layout.connections()) {
+            var plane = findGate(edge);
+            gates.add(plane);
+            var line = edge.centerLine();
+            for (int i = 3; i < line.size(); i += 6)
+                if (!floors.containsKey(line.get(i))) corridorLights.add(line.get(i));
+            for (int width = -half(); width <= half(); width++)
+                for (int depth = 0; depth <= 1; depth++) gateOwners.put(plane.at(width, depth), edge.id());
+        }
+        for (var edge : layout.connections()) {
+            Room child = layout.rooms().get(edge.toRoomId());
+            checkPreparing.run();
+            Set<Point> entrance = new HashSet<>();
+            List<Point> roomSide = new ArrayList<>();
+            for (Point point : corridors.keySet()) {
+                if (floors.containsKey(point) || gateOwners.getOrDefault(point, edge.id()) != edge.id()) continue;
+                for (int[] dir : DIRECTIONS) {
+                    var neighbor = new Point(point.x() + dir[0], point.z() + dir[1]);
+                    if (child.contains(neighbor.x(), neighbor.z()) && corridors.containsKey(neighbor)) {
+                        entrance.add(point);
+                        roomSide.add(neighbor);
+                    }
+                }
+            }
+            var entryPoint = edge.centerLine().stream().filter(p -> child.contains(p.x(), p.z())).findFirst().orElseThrow();
+            var landing = roomSide.stream().min(Comparator.comparingInt((Point p) ->
+                            Math.abs(p.x() - entryPoint.x()) + Math.abs(p.z() - entryPoint.z()))
+                    .thenComparingInt(Point::x).thenComparingInt(Point::z)).orElseThrow();
+            entranceLandings.put(child.id(), new Pos(landing.x() + .5, layout.baseY() + 1, landing.z() + .5));
+            entrances.put(child.id(), entrance);
+            for (Point point : entrance) {
+                for (int[] dir : DIRECTIONS) {
+                    Point adjacent = new Point(point.x() + dir[0], point.z() + dir[1]);
+                    if (corridors.containsKey(adjacent) && !entrance.contains(adjacent)
+                            && !floors.containsKey(adjacent)) approaches.put(adjacent, child.id());
+                }
+            }
         }
     }
 
-    Pos spawn() {
-        return new Pos(0.5, y + 1, 2.5);
+    Pos spawn() { return center(layout.startRoomId()); }
+    Pos reward() { return center(layout.bossRoomId()); }
+    int count() { return layout.rooms().size(); }
+    List<Foe> foes(int id) { return encounters.get(id); }
+
+    Pos center(int id) {
+        var bounds = layout.rooms().get(id).bounds();
+        return new Pos(bounds.centerX() + .5, layout.baseY() + 1, bounds.centerZ() + .5);
     }
 
-    Pos reward() {
-        Room last = rooms.getLast();
-        return new Pos(last.x() + 0.5, y + 1, last.z() + 0.5);
+    int roomAt(Pos pos) {
+        if (pos.blockY() <= layout.baseY() || pos.blockY() >= layout.baseY() + layout.roomHeight() - 1) return -1;
+        Room room = floors.get(new Point(pos.blockX(), pos.blockZ()));
+        return room == null ? -1 : room.id();
     }
 
-    int count() {
-        return rooms.size();
+    int approach(Pos pos) {
+        return pos.blockY() == layout.baseY() + 1 ? approaches.getOrDefault(new Point(pos.blockX(), pos.blockZ()), -1) : -1;
     }
 
-    Pos center(int stage) {
-        Room room = rooms.get(stage);
-        return new Pos(room.x() + .5, y + 1, room.z() + .5);
-    }
-
-    List<Foe> foes(int stage) {
-        return encounters.get(stage);
-    }
-
-    boolean entered(int stage, Pos pos) {
-        Room room = rooms.get(stage);
-        return inside(room, pos.blockX(), pos.blockZ()) && Math.abs(pos.y() - y) < height;
-    }
+    Pos entranceLanding(int room) { return entranceLandings.get(room); }
 
     void generate(GenerationUnit unit) {
-        int bottom = unit.absoluteStart().blockY(), top = unit.absoluteEnd().blockY();
-        if (top <= y || bottom > y + height) return;
-        for (int x = unit.absoluteStart().blockX(); x < unit.absoluteEnd().blockX(); x++) {
-            for (int z = unit.absoluteStart().blockZ(); z < unit.absoluteEnd().blockZ(); z++) {
-                Room room = null;
-                for (Room candidate : rooms)
-                    if (inside(candidate, x, z)) {
-                        room = candidate;
-                        break;
-                    }
-                boolean path = false, edge = false;
-                for (int i = 1; i < rooms.size(); i++) {
-                    Room a = rooms.get(i - 1), b = rooms.get(i);
-                    boolean vertical = a.x() == b.x();
-                    int along = vertical ? z : x,
-                            across = Math.abs(vertical ? x - a.x() : z - a.z());
-                    int first = vertical ? a.z() : a.x(), last = vertical ? b.z() : b.x();
-                    if (along >= Math.min(first, last)
-                            && along <= Math.max(first, last)
-                            && across <= corridor + 1) {
-                        path = true;
-                        edge = across == corridor + 1;
-                        break;
-                    }
+        int y = layout.baseY();
+        var start = unit.absoluteStart();
+        var end = unit.absoluteEnd();
+        if (end.blockY() <= y - 1 || start.blockY() >= y + layout.roomHeight()) return;
+        for (int x = start.blockX(); x < end.blockX(); x++) {
+            for (int z = start.blockZ(); z < end.blockZ(); z++) {
+                var point = new Point(x, z);
+                Room room = floors.get(point);
+                boolean path = corridors.containsKey(point);
+                boolean wall = room != null && !room.interior(x, z) && !path;
+                if (room == null && !path) {
+                    for (int[] dir : DIRECTIONS)
+                        if (corridors.containsKey(new Point(x + dir[0], z + dir[1]))) wall = true;
+                    if (!wall) continue;
                 }
-                if (room == null && !path) continue;
-                boolean wall =
-                        room == null
-                                ? edge
-                                : !path
-                                        && (!inside(room, x - 1, z)
-                                                || !inside(room, x + 1, z)
-                                                || !inside(room, x, z - 1)
-                                                || !inside(room, x, z + 1));
-                int limit = y + (room == null ? ceiling : height);
-                for (int h = Math.max(bottom, y); h <= Math.min(top - 1, limit); h++) {
-                    String palette =
-                            h == y
-                                    ? (room == null ? "corridor" : "floor")
-                                    : h == limit ? "ceiling" : wall ? "wall" : null;
-                    if (palette != null)
-                        unit.modifier().setBlock(x, h, z, material(palette, x, h, z));
-                    else if (room != null && h == limit - 1 && x == room.x() && z == room.z())
-                        unit.modifier()
-                                .setBlock(
-                                        x,
-                                        h,
-                                        z,
-                                        block(
-                                                string(theme, "lightMaterial", "LANTERN"),
-                                                Block.LANTERN));
+                boolean corridor = room == null || (path && !room.interior(x, z));
+                int corridorRoof = y + generation.corridorHeight() + 1;
+                int roof = room == null ? corridorRoof : y + layout.roomHeight() - 1;
+                for (int h = Math.max(start.blockY(), y - 1); h <= Math.min(end.blockY() - 1, roof); h++) {
+                    String palette = h <= y ? (corridor ? "corridor" : "floor")
+                            : h == roof || corridor && h == corridorRoof ? "ceiling"
+                            : wall || corridor && h > corridorRoof ? "wall" : null;
+                    if (h == roof && corridorLights.contains(point))
+                        unit.modifier().setBlock(x, h, z, Block.SEA_LANTERN);
+                    else if (palette != null) unit.modifier().setBlock(x, h, z, material(palette, x, h, z));
+                    else if (room != null && h == roof - 1 && x == room.bounds().centerX() && z == room.bounds().centerZ())
+                        unit.modifier().setBlock(x, h, z, themeBlock("lightMaterial", Block.LANTERN));
                 }
             }
         }
     }
 
-    /** 見た目の格子と、接触判定を確実に遮る奥の面を分ける。 */
-    private record GatePlane(int x, int z, int dx, int dz) {
-        Pos at(int width, int y, int depth) {
-            return new Pos(x + dz * width + dx * depth, y, z + dx * width + dz * depth);
-        }
-    }
-
-    private GatePlane gatePlane(int stage) {
-        Room a = rooms.get(stage), b = rooms.get(stage + 1);
-        int dx = Integer.signum(b.x() - a.x()), dz = Integer.signum(b.z() - a.z());
-        return new GatePlane(a.x() + dx * (a.radius() + 1), a.z() + dz * (a.radius() + 1), dx, dz);
-    }
-
-    void gate(InstanceContainer instance, int stage, boolean open) {
-        if (stage + 1 >= rooms.size()) return;
-        var plane = gatePlane(stage);
-        Block visual = open ? Block.AIR : block(string(theme, "gateMaterial", "IRON_BARS"), Block.IRON_BARS);
-        Block collision = open ? Block.AIR : Block.BARRIER;
-        for (int w = -corridor; w <= corridor; w++) {
-            for (int h = 1; h < ceiling; h++) {
-                instance.setBlock(plane.at(w, y + h, 0), visual);
-                instance.setBlock(plane.at(w, y + h, 1), collision);
+    Pos clearedDestination(InstanceContainer instance, int id) {
+        Pos center = center(id);
+        // 報酬チェストなどで中央が埋まったときも、床のある室内の空きマスを選ぶ。
+        var bounds = layout.rooms().get(id).bounds();
+        Pos best = null;
+        int nearest = Integer.MAX_VALUE;
+        for (int x = bounds.minX() + 1; x < bounds.maxX(); x++) {
+            for (int z = bounds.minZ() + 1; z < bounds.maxZ(); z++) {
+                int distance = Math.abs(x - center.blockX()) + Math.abs(z - center.blockZ());
+                if (distance >= nearest || !layout.rooms().get(id).interior(x, z)) continue;
+                Pos point = new Pos(x + .5, center.y(), z + .5);
+                if (instance.isChunkLoaded(point) && instance.getBlock(point).air()
+                        && instance.getBlock(point.add(0, 1, 0)).air() && instance.getBlock(point.sub(0, 1, 0)).solid()) {
+                    best = point;
+                    nearest = distance;
+                    if (distance == 0) return point;
+                }
             }
         }
+        return best;
     }
 
-    List<Pos> gateChunks(int stage) {
-        if (stage + 1 >= rooms.size()) return List.of();
-        var plane = gatePlane(stage);
-        // 格子とその奥がチャンク境界をまたぐ場合も、先に両側を読み込む。
-        return List.of(plane.at(-corridor, y, 0), plane.at(corridor, y, 0),
-                plane.at(-corridor, y, 1), plane.at(corridor, y, 1));
+    private int half() { return generation.corridorWidth() / 2; }
+
+    private GatePlane findGate(Connection edge) {
+        var parent = layout.rooms().get(edge.fromRoomId());
+        var line = edge.centerLine();
+        for (int i = 1; i < line.size(); i++) {
+            Point point = line.get(i), previous = line.get(i - 1);
+            if (parent.contains(point.x(), point.z())) continue;
+            var plane = new GatePlane(point, point.x() - previous.x(), point.z() - previous.z());
+            boolean isolated = true;
+            for (int depth = 0; depth <= 1 && isolated; depth++)
+                for (int w = -half(); w <= half(); w++) {
+                    Point cell = plane.at(w, depth);
+                    if (floors.containsKey(cell) || corridors.getOrDefault(cell, -1) != edge.id()) isolated = false;
+                }
+            if (isolated) return plane;
+        }
+        throw new IllegalArgumentException("独立した通路ゲートを配置できません: " + edge.id());
+    }
+
+    GatePlane gatePlane(int connection) { return gates.get(connection); }
+
+    void gate(InstanceContainer instance, int connection, boolean open) {
+        var plane = gatePlane(connection);
+        for (int w = -half(); w <= half(); w++) {
+            fill(instance, plane.at(w, 0), open ? Block.AIR : themeBlock("gateMaterial", Block.IRON_BARS));
+            fill(instance, plane.at(w, 1), open ? Block.AIR : Block.BARRIER);
+        }
+    }
+
+    void entrance(InstanceContainer instance, int room, boolean open) {
+        for (var point : entrances.get(room)) fill(instance, point, open ? Block.AIR : Block.GLASS);
+    }
+
+    private void fill(InstanceContainer instance, Point p, Block material) {
+        for (int h = 1; h <= generation.corridorHeight(); h++)
+            instance.setBlock(p.x(), layout.baseY() + h, p.z(), material);
+    }
+
+    Set<Pos> gateChunks() {
+        Set<Pos> chunks = new HashSet<>();
+        for (var plane : gates)
+            for (int depth = 0; depth <= 1; depth++)
+                for (int width = -half(); width <= half(); width++) addChunk(chunks, plane.at(width, depth));
+        entrances.values().forEach(points -> points.forEach(point -> addChunk(chunks, point)));
+        return chunks;
+    }
+
+    private void addChunk(Set<Pos> chunks, Point point) {
+        chunks.add(new Pos(point.x() & ~15, layout.baseY(), point.z() & ~15));
+    }
+
+    private Block themeBlock(String key, Block fallback) {
+        return value(theme, key) == null ? fallback : block(text(theme, key), fallback);
     }
 
     private Block material(String key, int x, int h, int z) {
-        JsonObject row =
-                weighted(
-                        theme.getAsJsonArray(key),
-                        new Random(seed ^ (x * 341873128712L) ^ (z * 132897987541L) ^ h));
-        return block(
-                row == null ? "STONE_BRICKS" : string(row, "material", "STONE_BRICKS"),
-                Block.STONE_BRICKS);
-    }
-
-    private static Block block(String name, Block fallback) {
-        Block found = Block.fromKey(name.toLowerCase(java.util.Locale.ROOT));
-        return found == null ? fallback : found;
-    }
-
-    private static boolean inside(Room room, int x, int z) {
-        int dx = x - room.x(), dz = z - room.z(), r = room.radius();
-        return room.round() ? dx * dx + dz * dz <= r * r : Math.abs(dx) <= r && Math.abs(dz) <= r;
-    }
-
-    private static JsonObject weighted(JsonArray list, Random random) {
-        if (list == null || list.isEmpty()) return null;
+        JsonArray palette = array(theme, key);
+        Block fallback = key.equals("corridor") ? Block.COBBLESTONE : Block.STONE_BRICKS;
+        if (palette.isEmpty()) return fallback;
+        var random = new Random(layout.seed() ^ (x * 341873128712L) ^ (z * 132897987541L) ^ h);
         int total = 0;
-        for (var v : list) total += Math.max(0, number(v.getAsJsonObject(), "weight", 1));
-        if (total == 0) return null;
-        int n = random.nextInt(total);
-        for (var v : list)
-            if ((n -= Math.max(0, number(v.getAsJsonObject(), "weight", 1))) < 0)
-                return v.getAsJsonObject();
+        for (var row : palette) total += DungeonGeneration.weight(row.getAsJsonObject());
+        int roll = random.nextInt(total);
+        for (var row : palette) {
+            var entry = row.getAsJsonObject();
+            if ((roll -= DungeonGeneration.weight(entry)) < 0) return block(text(entry, "material"), fallback);
+        }
         throw new IllegalStateException();
     }
 
-    static JsonObject object(JsonObject root, String key) {
-        return root.has(key) && root.get(key).isJsonObject()
-                ? root.getAsJsonObject(key)
-                : new JsonObject();
-    }
-
-    static int number(JsonObject root, String key, int fallback) {
-        return ChallengeMasterValues.integer(root, key, fallback);
-    }
-
-    static String string(JsonObject root, String key, String fallback) {
-        var value = ChallengeMasterValues.value(root, key);
-        return value == null ? fallback : value.getAsString();
-    }
-
-    private static int range(JsonObject root, String key, Random random, int fallback) {
-        JsonObject value = object(root, key);
-        int low = number(value, "min", fallback), high = number(value, "max", low);
-        return random.nextInt(low, Math.max(low, high) + 1);
+    private static Block block(String name, Block fallback) {
+        Block found = Block.fromKey(name.toLowerCase(Locale.ROOT));
+        return found == null ? fallback : found;
     }
 }
