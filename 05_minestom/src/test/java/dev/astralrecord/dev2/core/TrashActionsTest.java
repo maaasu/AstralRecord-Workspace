@@ -168,7 +168,7 @@ public class TrashActionsTest {
 
         Path root = temporary.getRoot().toPath();
         Files.copy(Path.of("config/lang/login-ja.json"), root.resolve("config/lang/login-ja.json"));
-        var transfers = new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory);
+        var transfers = new LobbyTransfers(api, sessions, new LoginPresentation(root), inventory, root);
         UUID retiredLease = session.leaseId;
         transfers.endSession(player).get(5, TimeUnit.SECONDS);
         assertFalse(session.inventory.dirty());

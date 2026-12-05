@@ -3,10 +3,12 @@ package dev.astralrecord.dev2.core;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
+import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.UUID;
@@ -26,22 +28,100 @@ final class LobbyTransfers {
     private final PlayerSessions sessions;
     private final LoginPresentation login;
     private final InventoryActions inventory;
+    private final DepartureJournal journal;
     private final Set<DeferredDeparture> deferred = ConcurrentHashMap.newKeySet();
     // sessions のロック内で、停止時の tick 回収と先に発生した切断のどちらかが引き取る。
     private final Map<Session, CompletableFuture<CompletableFuture<Void>>> shutdownCaptures = new HashMap<>();
 
-    private record DeferredDeparture(UUID user, Session session, CharacterState character,
-                                     PlayerControls.Values controls, AtomicBoolean retrying) {}
+    private static final class OtherSelection extends IOException {
+        OtherSelection() { super("選択外のキャラクターに未確定の退出時保存があります"); }
+    }
+
+    private final class DeferredDeparture {
+        final UUID id, user;
+        final long createdAt;
+        final Session session;
+        final CharacterState character;
+        final PlayerControls.Values controls;
+        final AtomicBoolean retrying = new AtomicBoolean();
+        DepartureJournal.Entry recorded;
+
+        DeferredDeparture(UUID id, UUID user, long createdAt, Session session, CharacterState character,
+                          PlayerControls.Values controls, DepartureJournal.Entry recorded) {
+            this.id = id;
+            this.user = user;
+            this.createdAt = createdAt;
+            this.session = session;
+            this.character = character;
+            this.controls = controls;
+            this.recorded = recorded;
+            session.inventory.beforeDepartureSave(() -> {
+                if (!session.inventoryOperationPending()) requireSelection();
+                checkpoint();
+            });
+        }
+
+        void requireSelection() throws IOException {
+            if (character != null && !character.accountId().equals(api.selectedSettingsAccount(user)))
+                throw new OtherSelection();
+        }
+
+        void checkpoint() throws IOException {
+            var batch = session.inventory.departureBatch();
+            var settings = session.settings == null ? null
+                    : session.settings.departure(character == null ? null : character.accountId());
+            var operation = !session.controlsConflict && hasControls(session, character)
+                    ? session.controls.departure(controls) : null;
+            if (batch == null && settings == null && operation == null) {
+                if (recorded != null) {
+                    journal.remove(user, id);
+                    recorded = null;
+                }
+                return;
+            }
+            UUID lease = character != null && character.accountId().equals(session.leaseAccount) ? session.leaseId : null;
+            var entry = new DepartureJournal.Entry(user, id, createdAt, DepartureJournal.Character.from(character),
+                    lease == null ? null : session.leaseAccount, lease, batch, settings, operation);
+            if (entry.equals(recorded)) return;
+            journal.write(entry);
+            recorded = entry;
+        }
+    }
 
     LobbyTransfers(
             AstralApi api,
             PlayerSessions sessions,
             LoginPresentation login,
-            InventoryActions inventory) {
+            InventoryActions inventory, Path root) {
         this.api = api;
         this.sessions = sessions;
         this.login = login;
         this.inventory = inventory;
+        this.journal = new DepartureJournal(root);
+    }
+
+    void restoreDepartures() {
+        journal.restore(entry -> {
+            var session = new Session();
+            var character = entry.character() == null ? null : entry.character().restore();
+            session.character = character;
+            session.transferring = true;
+            session.leaseAccount = entry.leaseAccount();
+            session.leaseId = entry.leaseId();
+            if (entry.inventory() != null) {
+                if (character == null) throw new IOException("所持品の保留記録にキャラクターがありません");
+                session.inventory.restoreDeparture(entry.inventory(), inventory.definitions(session),
+                        entry.user(), character.accountId());
+            }
+            if (entry.settings() != null) session.settings = PlayerSettings.restoreDeparture(entry.user(), entry.settings());
+            var controls = entry.controls();
+            if (controls != null) {
+                if (character == null || !character.gameplay()) throw new IOException("操作状態のキャラクターが不正です");
+                session.controls = PlayerControls.restoreDeparture(character.accountId(), controls);
+            }
+            deferred.add(new DeferredDeparture(entry.id(), entry.user(), entry.createdAt(), session, character,
+                    controls == null ? null : controls.latest(), entry));
+        });
     }
 
     CompletableFuture<Void> endSession(Player player) {
@@ -65,15 +145,18 @@ final class LobbyTransfers {
                 sessions.finish(
                         session,
                         () -> {
+                            var pending = new DeferredDeparture(UUID.randomUUID(), player.getUuid(),
+                                    System.currentTimeMillis(), session, character, last, null);
                             try {
-                                inventory.flush(session);
+                                saveDeparture(pending);
                             } catch (IOException unavailable) {
-                                deferred.add(new DeferredDeparture(
-                                        player.getUuid(), session, character, last, new AtomicBoolean()));
-                                System.err.println("退出時の所持品保存を保留しました。確定結果を再確認します。");
-                                return;
+                                if (session.inventory.questRewardPending() || session.inventory.waystoneUnlockPending()
+                                        || session.inventory.skillPending())
+                                    System.err.println("退出時の報酬・道標・スキルの特殊バッチはファイルに記録できません "
+                                            + pending.user + " " + session.inventory.pendingSnapshotId());
+                                deferred.add(pending);
+                                System.err.println("退出時の保存を保留しました " + pending.user + " " + unavailable);
                             }
-                            finishDeparture(session, character, last);
                         });
         sessions.trackDeparture(player.getUuid(), done);
         var capture = shutdownCaptures.remove(session);
@@ -81,60 +164,60 @@ final class LobbyTransfers {
         return done;
     }
 
-    private void finishDeparture(Session session, CharacterState character, PlayerControls.Values controls) {
-        try {
-            flushControls(session, character, controls);
-        } catch (IOException failure) {
-            System.err.println("退出時の選択スロット・視線の保存結果を確認できませんでした。");
-        } finally {
-            session.closeLease(api);
-        }
-    }
-
     void retryDeparture(UUID player) throws IOException {
         for (var pending : deferred) {
-            if (pending.user().equals(player)) retryDeparture(pending, false);
+            if (pending.user.equals(player)) retryDeparture(pending, false);
         }
     }
 
     private void retryDeparture(DeferredDeparture pending, boolean stopping) throws IOException {
         synchronized (pending) {
             if (!deferred.contains(pending)) return;
-            var session = pending.session();
-            if (session.economyBusy) throw new IOException("決済の確定結果を確認中です");
-            session.flushSettings(api);
-            var character = pending.character();
-            if (session.inventory.dirty() && !session.inventoryOperationPending() && character != null
-                    && !character.accountId().equals(api.selectedSettingsAccount(pending.user()))) {
-                // 旧選択の受領済み操作は今確定できる。未保存の所持品は元の選択でのみ書く。
-                UUID operation = session.inventory.pendingSnapshotId();
-                if (operation != null && api.findInventorySnapshot(character.accountId(), operation) != null)
-                    inventory.saveOne(session);
-                if (session.inventory.dirty()) {
-                    session.closeLease(api);
-                    if (stopping) throw new IOException("選択外のキャラクターに未確定の所持品があります");
-                    return;
-                }
+            try {
+                saveDeparture(pending);
+            } catch (OtherSelection | AstralApi.NoSelectedAccount changed) {
+                pending.session.closeLease(api);
+                if (stopping) throw changed;
+                return;
             }
-            session.updateLease(api, character);
-            inventory.flushCharacter(session);
-            finishDeparture(session, character, pending.controls());
             deferred.remove(pending);
         }
     }
 
+    private void saveDeparture(DeferredDeparture pending) throws IOException {
+        var session = pending.session;
+        pending.checkpoint();
+        if (session.economyBusy) throw new IOException("決済の確定結果を確認中です");
+        session.flushSettings(api, pending::checkpoint);
+        if (pending.recorded != null && pending.recorded.settings() != null) pending.checkpoint();
+        var character = pending.character;
+        // 通常バッチは受領照会後の通知で選択を調べる。特殊バッチの再送も退出元に限る。
+        if (character != null && !session.inventoryOperationPending() && (session.inventory.questRewardPending()
+                || session.inventory.waystoneUnlockPending() || session.inventory.skillPending()
+                || session.inventory.needsInventoryRefresh())) {
+            var operation = session.inventory.pendingSnapshotId();
+            if (operation == null || api.findInventorySnapshot(character.accountId(), operation) == null)
+                pending.requireSelection();
+        }
+        if (session.inventoryOperationPending()) session.updateLease(api, character);
+        inventory.flushCharacter(session);
+        flushDepartureControls(session, character, pending.controls, pending);
+        session.closeLease(api);
+        if (pending.recorded != null) journal.remove(pending.user, pending.id);
+    }
+
     void retryDepartures() {
         MinecraftServer.getSchedulerManager().buildTask(() -> deferred.forEach(pending -> {
-            if (!pending.retrying().compareAndSet(false, true)) return;
-            if (!sessions.submit(pending.session(), () -> {
+            if (!pending.retrying.compareAndSet(false, true)) return;
+            if (!sessions.submit(pending.session, () -> {
                 try {
                     retryDeparture(pending, false);
                 } catch (IOException unavailable) {
                     // 所持品を保持したまま、次の周期または再参加時に再確認する。
                 } finally {
-                    pending.retrying().set(false);
+                    pending.retrying.set(false);
                 }
-            })) pending.retrying().set(false);
+            })) pending.retrying.set(false);
         })).repeat(net.minestom.server.timer.TaskSchedule.seconds(5)).schedule();
     }
 
@@ -175,7 +258,7 @@ final class LobbyTransfers {
             CompletableFuture.allOf(results.toArray(CompletableFuture[]::new)).join();
             // 退出処理が保存保留を登録し終わってから、未確定分も停止判定に含める。
             results.clear();
-            deferred.forEach(pending -> results.add(sessions.finish(pending.session(), () -> {
+            deferred.forEach(pending -> results.add(sessions.finish(pending.session, () -> {
                 try {
                     retryDeparture(pending, true);
                 } catch (IOException unavailable) {
@@ -245,30 +328,68 @@ final class LobbyTransfers {
         return new PlayerControls.Values(player.getHeldSlot(), position.yaw(), position.pitch());
     }
 
+    private static boolean hasControls(Session session, CharacterState character) {
+        return character != null && character.gameplay() && session.controls != null
+                && session.controls.account().equals(character.accountId());
+    }
+
+    private void flushDepartureControls(Session session, CharacterState character, PlayerControls.Values values,
+                                        DeferredDeparture pending) throws IOException {
+        if (!hasControls(session, character)) return;
+        if (session.controlsConflict) {
+            System.err.println("保存先の操作状態が新しい版のため、退出時の選択スロット・視線は保存しません。");
+            return;
+        }
+        var account = character.accountId();
+        PlayerControls.Departure sent;
+        while ((sent = session.controls.departure(values)) != null) {
+            var receipt = api.findInventorySnapshot(account, sent.operation());
+            int next;
+            if (receipt != null) {
+                try {
+                    var section = receipt.getAsJsonObject("accountControls");
+                    if (!account.toString().equalsIgnoreCase(section.get("accountId").getAsString()))
+                        throw new IOException("操作状態の保存先が一致しません");
+                    next = section.get("version").getAsInt();
+                } catch (RuntimeException malformed) {
+                    throw new IOException("操作状態の保存応答が不正です", malformed);
+                }
+            } else {
+                pending.requireSelection();
+                if (!session.updateLease(api, character)) throw new IOException("操作状態の保存リースがありません");
+                pending.checkpoint();
+                try {
+                    next = saveControls(session, character, sent.operation(), sent.version(), sent.values());
+                } catch (AstralApi.SnapshotConflict newer) {
+                    if (!newer.staleControlsVersion()) throw newer;
+                    // 版が進んだ保存先を古い値で上書きせず、再送を打ち切って退出を完了させる。
+                    System.err.println("保存先の操作状態が新しい版のため、退出時の選択スロット・視線は保存しません。");
+                    return;
+                } catch (RuntimeException malformed) {
+                    throw new IOException("操作状態の保存応答が不正です", malformed);
+                }
+            }
+            session.controls.acknowledge(sent, next);
+        }
+    }
+
+    private int saveControls(Session session, CharacterState character, UUID operation, int version,
+                             PlayerControls.Values values) throws IOException {
+        return api.saveControls(character.playerId(), character.accountId(), session.leaseId, operation, version,
+                values.slot(), values.yaw(), values.pitch());
+    }
+
     void flushControls(
             Session session, CharacterState character, PlayerControls.Values values)
             throws IOException {
-        if (character == null
-                || !character.gameplay()
-                || session.leaseId == null
-                || session.controls == null
-                || !session.controls.account().equals(character.accountId())) return;
+        if (session.leaseId == null || !hasControls(session, character)) return;
         if (session.controlsConflict) throw new IOException("保存先の版を再取得してください");
         try {
             session.controls.flush(
                     values,
-                    (operation, version, v) ->
-                            api.saveControls(
-                                    character.playerId(),
-                                    character.accountId(),
-                                    session.leaseId,
-                                    operation,
-                                    version,
-                                    v.slot(),
-                                    v.yaw(),
-                                    v.pitch()));
+                    (operation, version, v) -> saveControls(session, character, operation, version, v));
         } catch (AstralApi.SnapshotConflict conflict) {
-            session.controlsConflict = true;
+            session.controlsConflict = conflict.staleControlsVersion();
             throw conflict;
         }
     }

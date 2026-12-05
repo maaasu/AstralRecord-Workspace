@@ -187,7 +187,8 @@ public final class AstralApi {
                 boolean staleInventory = body.contains("Inventory entry baseline snapshot is stale.") ||
                         body.contains("Inventory metadata snapshot is stale.") ||
                         body.contains("Inventory entry snapshot is stale.");
-                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory);
+                boolean staleControls = body.contains("accountControls section conflicts with current state.");
+                throw new SnapshotConflict("保存対象の版または保存権限が変更されました", lost, staleInventory, false, staleControls);
             }
             if (result.status() == 409 && mode == RejectionMode.OPERATION)
                 return JsonParser.parseString(result.body());
@@ -226,21 +227,21 @@ public final class AstralApi {
         private final boolean authorityLost;
         private final boolean staleInventory;
         private final boolean selectionChanged;
+        private final boolean staleControls;
 
-        public SnapshotConflict(String message) { this(message, false, false); }
+        public SnapshotConflict(String message) { this(message, false, false, false, false); }
 
-        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory) {
-            this(message, authorityLost, staleInventory, false);
-        }
-
-        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory, boolean selectionChanged) {
+        private SnapshotConflict(String message, boolean authorityLost, boolean staleInventory, boolean selectionChanged,
+                                 boolean staleControls) {
             super(message);
             this.authorityLost = authorityLost;
             this.staleInventory = staleInventory;
             this.selectionChanged = selectionChanged;
+            this.staleControls = staleControls;
         }
 
         public boolean staleInventoryVersion() { return staleInventory; }
+        public boolean staleControlsVersion() { return staleControls; }
         public boolean selectionChanged() { return selectionChanged; }
         public boolean authorityLost() { return authorityLost; }
     }
@@ -946,9 +947,13 @@ public final class AstralApi {
                 HttpRequest.BodyPublishers.ofString(body.toString())).build(), false, allowCreated);
     }
 
+    public static final class NoSelectedAccount extends IOException {
+        private NoSelectedAccount() { super("設定の保存先が選択されていません"); }
+    }
+
     public UUID selectedSettingsAccount(UUID user) throws IOException {
         var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(user).account();
-        if (selected == null) throw new IOException("設定の保存先が選択されていません");
+        if (selected == null) throw new NoSelectedAccount();
         return UUID.fromString(selected.get("uuid").getAsString());
     }
 
@@ -1068,14 +1073,14 @@ public final class AstralApi {
     public JsonObject inventoryAccount(UUID playerId, UUID accountId) throws IOException {
         var account = selectedAccount(playerId, accountId);
         if (account.get("mode").getAsInt() != 0)
-            throw new SnapshotConflict("通常プレイ用のキャラクターではありません", false, false, true);
+            throw new SnapshotConflict("通常プレイ用のキャラクターではありません", false, false, true, false);
         return account;
     }
 
     private JsonObject selectedAccount(UUID playerId, UUID accountId) throws IOException {
         var selected = new CharacterLoader((path, missing) -> get(api, path, missing), null).select(playerId);
         if (selected.account() == null || !accountId.toString().equalsIgnoreCase(selected.account().get("uuid").getAsString()))
-            throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true);
+            throw new SnapshotConflict("選択中のプレイ用キャラクターが一致しません", false, false, true, false);
         return selected.account();
     }
 
