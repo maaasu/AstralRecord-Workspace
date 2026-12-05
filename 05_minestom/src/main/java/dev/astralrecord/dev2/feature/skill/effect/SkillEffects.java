@@ -82,7 +82,8 @@ public final class SkillEffects {
             return stats == null ? Map.of() : stats;
         }
         default void healed(Player source, Player target, float amount) {}
-        default void hit(Player source, LivingEntity target, float applied, boolean critical, boolean defeated) {}
+        default void hit(Player source, LivingEntity target, float applied, double finalDamage,
+                         boolean critical, boolean defeated) {}
     }
 
     public record DeathAnchor(Instance instance, Vec position, UUID deathId) {}
@@ -511,7 +512,7 @@ public final class SkillEffects {
         SkillDamage.Hit strike(LivingEntity target, SkillDamage.Attack attack, Map<SkillDamage.Element, Double> ratios) {
             if (!present()) return SkillDamage.Hit.MISSED;
             var hit = SkillDamage.hit(targeting, player, target, stats, attack, ratios, resources.targetStats(target));
-            if (hit.damaged()) resources.hit(player, target, hit.applied() + hit.shieldDamage(), hit.critical(), hit.killed());
+            reportHit(target, hit);
             if (hit.damaged() && attack == SkillDamage.Attack.MAGIC)
                 magic.onMagicHit(this, target, ratios.keySet(), this::consume);
             if (hit.damaged()) {
@@ -519,6 +520,11 @@ public final class SkillEffects {
                 magic.onDirectMobHit(this, target, false, () -> resources.maximum("wizard_meteor"));
             }
             return hit;
+        }
+
+        void reportHit(LivingEntity target, SkillDamage.Hit hit) {
+            if (hit.damaged())
+                resources.hit(player, target, hit.applied() + hit.shieldDamage(), hit.finalDamage(), hit.critical(), hit.killed());
         }
 
         boolean condition(LivingEntity target, SkillConditions.Type type, double chance, long duration, double strength) {
@@ -530,7 +536,8 @@ public final class SkillEffects {
             if (!present() || !targeting.canHit(instance, target)) return false;
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
                     resources.targetStats(target), () -> present() && targeting.canHit(instance, target),
-                    (victim, damage) -> resources.hit(player, victim, damage, false, victim.isDead()));
+                    (victim, appliedDamage, finalDamage) ->
+                            resources.hit(player, victim, appliedDamage, finalDamage, false, victim.isDead()));
             if (applied) {
                 resources.conditionApplied(player, target, type);
                 magic.onConditionApplied(this, target, type, this::consume);

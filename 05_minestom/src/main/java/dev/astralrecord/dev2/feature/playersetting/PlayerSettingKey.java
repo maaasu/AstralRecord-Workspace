@@ -98,7 +98,7 @@ public enum PlayerSettingKey {
     public boolean bedrockAvailable() {
         return switch (this) {
             case ACTION_RING_COOLDOWN_DISPLAY, EQUIPPED_SKILL_COOLDOWN_DISPLAY, DODGE_CHARGE_DISPLAY,
-                    WORLD_NAME_DISPLAY, AREA_NAME_DISPLAY, COMBAT_DPS_DISPLAY, MSPT_DISPLAY, PING_DISPLAY,
+                    WORLD_NAME_DISPLAY, AREA_NAME_DISPLAY, MSPT_DISPLAY, PING_DISPLAY,
                     PERFORMANCE_INFO_DISPLAY -> false;
             default -> true;
         };

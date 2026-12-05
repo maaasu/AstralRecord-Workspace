@@ -156,8 +156,11 @@ public final class CombatMob extends EntityCreature {
     public long experience() { return experience; }
     public JsonObject drops() { return drops.deepCopy(); }
     public boolean canBeAttackedBy(Player player) { return !challenge || eligible.test(player); }
-    public float currentHealth() { return (float) (getHealth() * nativeScale); }
-    public double maximumHealth() { return getAttributeValue(Attribute.MAX_HEALTH) * nativeScale; }
+    public float currentHealth() { return (float) toCombatHealth(getHealth()); }
+    public double maximumHealth() { return toCombatHealth(getAttributeValue(Attribute.MAX_HEALTH)); }
+
+    /** Minestom の HP や命中処理後のダメージを、戦闘で使う尺度へ戻す。 */
+    public double toCombatHealth(double nativeAmount) { return nativeAmount * nativeScale; }
     public double healthRatio() { return Math.clamp(getHealth() / getAttributeValue(Attribute.MAX_HEALTH), 0, 1); }
 
     @Override

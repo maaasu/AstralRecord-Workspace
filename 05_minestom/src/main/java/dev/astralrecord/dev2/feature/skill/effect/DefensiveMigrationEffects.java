@@ -137,7 +137,7 @@ public final class DefensiveMigrationEffects {
         }
         resources.recoverShield(player, Math.max(0, SkillDamage.value(stats, "MAX_SHIELD", 0)
                 - resources.currentShield(player)));
-        resources.hit(player, target, hit.applied(), hit.critical(), hit.killed());
+        resources.hit(player, target, hit.applied(), hit.finalDamage(), hit.critical(), hit.killed());
         SkillVisuals.line(world, eye, SkillTargeting.center(target), 0.20, Particle.SOUL_FIRE_FLAME);
         SkillVisuals.sound(world, eye, "item.shield.block", 0.9f, 0.85f);
         return true;

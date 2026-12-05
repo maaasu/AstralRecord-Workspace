@@ -1,18 +1,27 @@
 package dev.astralrecord.dev2.feature.skill.effect;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.combat.CombatDps;
+import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resolved;
+import dev.astralrecord.dev2.feature.skill.SkillDefinition.Resource;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.DoubleConsumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.EntityType;
@@ -108,6 +117,55 @@ public class SkillEffectsTest {
                 SkillDamage.Element.NONE, 1, 1, () -> 99).amount(), DELTA);
     }
 
+    @Test public void reportsPhoenixDirectDamageOnceWithCombatMobDefense() {
+        var definition = JsonParser.parseString("""
+                {"id":"defended","category":"BOSS","entityType":"ZOMBIE","name":"Defended","level":1,
+                 "baseStats":[{"status":"MAX_HEALTH","value":20},{"status":"MAGIC_DEFENSE","value":4}]}
+                """).getAsJsonObject();
+        var at = new Pos(5, 64, 8);
+        var enemy = CombatMob.challenge(definition, 1, at, source -> source == player,
+                ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+        enemy.setInstance(instance, at).join();
+        assertEquals(4d, enemy.defense().magic(), DELTA);
+        var damage = new ArrayList<Double>();
+        var phoenix = passiveDamageEffects("archmage_phoenix_resonance", enemy, STATS, damage::add);
+        try {
+            phoenix.normalHit(player, enemy, player.getPosition().add(0, player.getEyeHeight(), 0), STATS,
+                    "STAFF", false, active::get, active::get);
+            tick(220);
+
+            assertEquals(19.4, enemy.currentHealth(), DELTA);
+            assertEquals(1, damage.size());
+            assertEquals(0.6, damage.getFirst(), DELTA);
+        } finally {
+            phoenix.clear(player);
+        }
+    }
+
+    @Test public void countsHolySmashAndDivineChaserOnceEach() throws Exception {
+        var enemy = mob(5, 8, true);
+        var dps = new CombatDps(() -> 0L);
+        var account = UUID.randomUUID();
+        var damage = new ArrayList<Double>();
+        var stats = new HashMap<>(STATS);
+        stats.put("DEFENSE", 20d);
+        var paladin = passiveDamageEffects("paladin_divine_chaser", enemy, stats, amount -> {
+            damage.add(amount);
+            dps.recordDamage(player.getUuid(), account, amount);
+        });
+        var params = new JsonObject();
+        params.addProperty("damageRatio", 1d);
+
+        assertTrue(paladin.execute(player, "paladin_holy_smash", params, stats, Set.of(), recovery::add, active::get));
+        assertEquals(List.of(4d), damage);
+        assertEquals(0.4, dps.averageDps(player.getUuid(), account), DELTA);
+
+        tick(20);
+        assertEquals(List.of(4d, 2d), damage);
+        assertEquals(14, enemy.getHealth(), DELTA);
+        assertEquals(0.6, dps.averageDps(player.getUuid(), account), DELTA);
+    }
+
     @Test public void healingUsesResolvedPercentAndOnlySupportEligiblePlayers() throws Exception {
         player.setHealth(10);
         var eligible = playerAt(new Pos(7, 64, 5));
@@ -129,6 +187,31 @@ public class SkillEffectsTest {
 
     private boolean cast(String id) {
         return effects.execute(player, id, new JsonObject(), STATS, Set.of(), recovery::add, active::get);
+    }
+
+    private SkillEffects passiveDamageEffects(String passiveId, LivingEntity enemy, Map<String, Double> stats,
+                                              DoubleConsumer confirmedDamage) {
+        var passive = new Resolved(new JsonObject(), Map.of(), Set.of(), 0, 0, Map.of());
+        return new SkillEffects(recipient -> stats, target -> target == enemy, new SkillEffects.Resources() {
+            @Override public Resolved passive(Player source, String skillId) {
+                return skillId.equals(passiveId) ? passive : null;
+            }
+
+            @Override public boolean consume(Player source, Map<Resource, Double> costs) {
+                return true;
+            }
+
+            @Override public Map<String, Double> targetStats(LivingEntity target) {
+                return target instanceof CombatMob mob ? mob.skillStats() : SkillEffects.Resources.super.targetStats(target);
+            }
+
+            @Override public void hit(Player source, LivingEntity target, float applied, double finalDamage,
+                                      boolean critical, boolean defeated) {
+                assertSame(player, source);
+                assertSame(enemy, target);
+                confirmedDamage.accept(finalDamage);
+            }
+        });
     }
 
     private LivingEntity mob(double x, double z, boolean hostile) throws Exception {
