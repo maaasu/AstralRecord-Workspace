@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.ChallengeJournal.Event;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward;
-import dev.astralrecord.dev2.feature.quest.service.QuestService.RewardUnavailable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -49,6 +48,7 @@ final class ChallengeProgress {
         recordDefeat(player, spawnId, mobId, category, exp, List.of(), 0);
     }
 
+    /** 通常 Mob の討伐報酬もこの入口でジャーナルへ固定し、バッグ満杯時には分割して受領する。 */
     void recordDefeat(Player player, UUID spawnId, String mobId, String category, long exp,
                       List<Reward> drops, long gold) {
         if (category == null) return;
@@ -132,9 +132,11 @@ final class ChallengeProgress {
             return;
         }
         try {
-            var events = journal.pending(player.getUuid(), connection.account());
+            var pending = journal.scanPending(player.getUuid(), connection.account());
+            var events = pending.events();
             if (events.isEmpty()) {
-                finish(player, connection, drain, false);
+                if (pending.retryRead()) retry(player, connection, drain);
+                else finish(player, connection, drain, false);
                 return;
             }
             Event event = events.stream().filter(candidate -> !drain.deferred.contains(candidate.operation()))
@@ -144,19 +146,31 @@ final class ChallengeProgress {
                 retry(player, connection, drain);
                 return;
             }
-            try {
-                inventory.saveAdventureReward(player, connection.session(), event.account(), event.operation(),
-                        adventure(event), event.category(), event.experience(), event.drops(), event.gold());
-            } catch (RewardUnavailable unavailable) {
-                if (!"reward_no_space".equals(unavailable.getMessage())) throw unavailable;
+            var outcome = ChallengeSettlement.settle(journal, event, new ChallengeSettlement.Rewards() {
+                @Override public void full(Event e) throws IOException {
+                    inventory.saveAdventureReward(player, connection.session(), e.account(), e.operation(),
+                            adventure(e), e.category(), e.experience(), e.drops(), e.gold());
+                }
+
+                @Override public void progress(Event part) throws IOException {
+                    inventory.saveAdventureReward(player, connection.session(), part.account(), part.operation(),
+                            adventure(part), part.category(), part.experience(), List.of(), part.gold());
+                }
+
+                @Override public void items(Event part) throws IOException {
+                    inventory.saveAdventureItems(player, connection.session(), part.account(), part.operation(),
+                            part.category(), part.drops());
+                }
+            });
+            if (outcome != ChallengeSettlement.Outcome.SETTLED) {
                 if (drain.notified.add(event.operation())) inventory.notifyAdventureSpace(player, connection.session(), event.account());
                 drain.deferred.add(event.operation());
                 submit(player, connection, drain);
                 return;
             }
-            journal.acknowledge(event);
-            if (events.size() == 1) finish(player, connection, drain, false);
-            else submit(player, connection, drain);
+            if (events.size() > 1) submit(player, connection, drain);
+            else if (pending.retryRead()) retry(player, connection, drain);
+            else finish(player, connection, drain, false);
         } catch (IOException | RuntimeException unavailable) {
             retry(player, connection, drain);
         }

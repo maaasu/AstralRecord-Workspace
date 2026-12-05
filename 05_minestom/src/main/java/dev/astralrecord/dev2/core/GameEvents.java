@@ -241,7 +241,7 @@ final class GameEvents {
     }
 
     static void worlds(Worlds worlds, UserAccess access, AccountManagementApi accounts,
-                       PlayerSessions sessions, LobbyTransfers transfers) {
+                       PlayerSessions sessions, LobbyTransfers transfers, java.util.function.BooleanSupplier saveReady) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(
                 ServerListPingEvent.class,
@@ -262,7 +262,7 @@ final class GameEvents {
                 AsyncPlayerConfigurationEvent.class,
                 event -> {
                     Player player = event.getPlayer();
-                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, transfers)) return;
+                    if (event.isFirstConfig() && !admit(player, access, accounts, sessions, transfers, saveReady)) return;
                     event.setSpawningInstance(worlds.instance(Worlds.FIRST_WORLD));
                     player.setRespawnPoint(worlds.spawn(Worlds.FIRST_WORLD));
                     player.setGameMode(GameMode.ADVENTURE);
@@ -270,7 +270,12 @@ final class GameEvents {
     }
 
     private static boolean admit(Player player, UserAccess access, AccountManagementApi accounts,
-                                 PlayerSessions sessions, LobbyTransfers transfers) {
+                                 PlayerSessions sessions, LobbyTransfers transfers, java.util.function.BooleanSupplier saveReady) {
+        if (!saveReady.getAsBoolean()) {
+            player.kick(access.unavailable());
+            System.err.println("[参加拒否] 共有APIの保存セッションが有効でないため " + player.getUsername() + " の参加を断りました。");
+            return false;
+        }
         var remote = player.getPlayerConnection().getRemoteAddress();
         var ip = remote instanceof InetSocketAddress peer ? peer.getAddress() : null;
         try {

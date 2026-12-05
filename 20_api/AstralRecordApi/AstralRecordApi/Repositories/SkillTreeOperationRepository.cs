@@ -20,6 +20,7 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
     private const string SupportedCompatibility = "skilltree-operation-v1";
     private const string BatchCompatibility = "skilltree-operation-v2";
     private const int MaxViewJsonLength = 512 * 1024;
+    internal const string ViewConfirmationReason = "最後に参加したサーバーではWeb編集用の情報を確定しません。スキルツリーの編集に対応したサーバーに一度参加して退出してから、再取得してください。";
 
     // 本番DbContextのEnableRetryOnFailureとユーザーtransactionを同じ再実行境界に置く。
     private Task<T> ExecuteRuntimeTransactionAsync<T>(Func<Task<T>> action) =>
@@ -42,9 +43,21 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
             || request.PluginVersion.Length > 100 || request.CompatibilityVersion?.Length > 100
             || !MatchesGeneration(request.DefinitionGenerationId, request.CanonicalSnapshotJson)) return null;
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var runtime = dbContext.Database.IsSqlServer()
+        var isSqlServer = dbContext.Database.IsSqlServer();
+        var runtime = isSqlServer
             ? await dbContext.SkillTreeServerRuntimes.FromSqlInterpolated($"SELECT * FROM [dbo].[skilltree_server_runtime] WITH (UPDLOCK,HOLDLOCK) WHERE [server_id] = {serverId}").SingleOrDefaultAsync()
             : await dbContext.SkillTreeServerRuntimes.FindAsync(serverId);
+        // 大小を区別しない照合順序では別表記の既存行を取得するため、更新前に表記の一致を確認する。
+        if (runtime is not null && !string.Equals(runtime.ServerId, serverId, StringComparison.Ordinal)) return null;
+        // SQL Server 以外は大小を区別して検索するため、別表記の行を作らないように候補を確認する。
+        // SQL Server では表全体の範囲ロックが同時起動時のデッドロックを招くので、上の UPDLOCK 取得に任せる。
+        if (!isSqlServer)
+        {
+            var normalizedServerId = serverId.ToLowerInvariant();
+            var matchingServerIds = await dbContext.SkillTreeServerRuntimes
+                .Where(x => x.ServerId.ToLower() == normalizedServerId).Select(x => x.ServerId).ToListAsync();
+            if (matchingServerIds.Any(id => !string.Equals(id, serverId, StringComparison.Ordinal))) return null;
+        }
         if (runtime is not null && runtime.ServerSessionId != request.ServerSessionId
             && request.ServerStartedAtUtc <= runtime.ServerStartedAtUtc) return null;
         if (runtime is not null && runtime.ServerSessionId == request.ServerSessionId
@@ -323,6 +336,11 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
             || await dbContext.InventoryEntries.AnyAsync(entry => entry.UpdatedAt > view.LastSeenUtc
                 && dbContext.Inventories.Any(inventory => inventory.InventoryId == entry.InventoryId && inventory.AccountId == account.Uuid))))
             usable = false;
+        // Dev2はviewを確定しないため、参加でPaperのOfflineConfirmedが外れたままになる。確定できるserverへの参加を案内する。
+        var requiresViewConfirmation = owner is null && networkPresence is null && !usable && view is { OfflineConfirmed: false }
+            && await dbContext.SkillTreeAccountSessions.AsNoTracking().Where(x => x.AccountId == account.Uuid)
+                .OrderByDescending(x => x.CreatedAtUtc).Select(x => x.ServerId).FirstOrDefaultAsync() is { } lastServer
+            && lastServer != selected;
         var status = online ? "online" : offline ? "offline" : owner is not null ? "stale" : "unknown";
         var pending = await dbContext.SkillTreeOperations.AsNoTracking().Where(x => x.AccountId == account.Uuid && ActiveStatuses.Contains(x.Status)).OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
         return new()
@@ -333,7 +351,8 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
             StateRevision = state?.Version ?? 0, CanEdit = usable && (offline || view!.EditEligible),
             SupportsBatch = batchCompatibility == BatchCompatibility && GetDecimalProperty(view?.ViewJson, "editorVersion") == 2,
             HasFreshState = online && usable, BalanceKind = usable ? online ? "LIVE" : "SAVED" : "UNKNOWN",
-            Reason = usable && batchCompatibility == BatchCompatibility && GetDecimalProperty(view?.ViewJson, "editorVersion") != 2 ? "一括編集の情報を更新するため、一度ゲームに参加してから再取得してください。" : !usable ? "サーバーの更新待ち、または状態の再確認が必要です。" : online && !view!.EditEligible ? "拠点またはスキルツリーワールドで編集してください。" : null,
+            RequiresViewConfirmation = requiresViewConfirmation,
+            Reason = usable && batchCompatibility == BatchCompatibility && GetDecimalProperty(view?.ViewJson, "editorVersion") != 2 ? "一括編集の情報を更新するため、一度ゲームに参加してから再取得してください。" : requiresViewConfirmation ? ViewConfirmationReason : !usable ? "サーバーの更新待ち、または状態の再確認が必要です。" : online && !view!.EditEligible ? "拠点またはスキルツリーワールドで編集してください。" : null,
             Connection = new()
             {
                 Status = status, ServerId = selected, CanEdit = online && view!.EditEligible,

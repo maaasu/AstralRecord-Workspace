@@ -82,6 +82,48 @@ public sealed class SkillTreeOperationRepositoryTests
     }
 
     [Fact]
+    public async Task ServerWithoutViewConfirmation_RequiresConfirmingServerJoinBeforeOfflineEdit()
+    {
+        await using var f = await Fixture.CreateAsync();
+        await f.CloseAsync();
+        Assert.True((await f.Repository.GetEditorAsync(f.Account, f.User))!.CanEdit);
+
+        // Dev2と同じく、viewを公開せずに参加し、空のviewで退出する。
+        var dev2Boot = Guid.NewGuid(); var dev2Session = Guid.NewGuid(); var dev2Token = Hash("dev2-token");
+        Assert.NotNull(await f.Repository.RegisterServerAsync("Dev2", new()
+        {
+            ServerSessionId = dev2Boot, ServerStartedAtUtc = DateTime.UtcNow, PublicationRevision = 1,
+            DefinitionGenerationId = f.Generation, CanonicalSnapshotJson = f.Canonical, PluginVersion = "AstralRecord-Minestom-Dev2",
+            CompatibilityVersion = "skilltree-operation-v2", Ready = true,
+        }));
+        Assert.True(await f.Repository.AcquireAccountSessionAsync("Dev2", f.Account, new()
+        {
+            ServerSessionId = dev2Boot, AccountSessionId = dev2Session, AccountLeaseToken = dev2Token, DefinitionGenerationId = f.Generation,
+        }));
+        Assert.True(await f.Repository.CloseAccountSessionAsync("Dev2", f.Account, new()
+        {
+            ServerSessionId = dev2Boot, AccountSessionId = dev2Session, AccountLeaseToken = dev2Token, DefinitionGenerationId = f.Generation,
+            PlayerStateVersion = -1, EvaluationFingerprint = "", View = JsonSerializer.SerializeToElement(new { }),
+        }));
+
+        var afterDev2 = await f.Repository.GetEditorAsync(f.Account, f.User);
+        Assert.False(afterDev2!.CanEdit);
+        Assert.True(afterDev2.RequiresViewConfirmation);
+        Assert.Equal(SkillTreeOperationRepository.ViewConfirmationReason, afterDev2.Reason);
+        Assert.Equal(f.Server, afterDev2.Connection.ServerId);
+        Assert.Null(await f.Repository.CreateAsync(f.Account, f.Request()));
+
+        // Paperへ一度参加して退出すると、Paperが確定したviewでオフライン編集できる。
+        await f.NewSessionAsync();
+        Assert.NotNull(await f.Repository.RegisterPlayerViewAsync(f.Server, f.Account, f.ViewRequest()));
+        await f.CloseAsync();
+        var afterPaper = await f.Repository.GetEditorAsync(f.Account, f.User);
+        Assert.True(afterPaper!.CanEdit);
+        Assert.False(afterPaper.RequiresViewConfirmation);
+        Assert.Equal(SkillTreeOperationStatuses.PendingOffline, (await f.Repository.CreateAsync(f.Account, f.Request()))!.Status);
+    }
+
+    [Fact]
     public async Task EditorUsesClassFromTheSameRuntimeViewAsPoints()
     {
         await using var f = await Fixture.CreateAsync();
@@ -206,6 +248,32 @@ public sealed class SkillTreeOperationRepositoryTests
         Assert.Equal(next.ServerStartedAtUtc, (await f.Repository.GetServerRuntimeAsync(f.Server))!.ServerStartedAtUtc);
         Assert.Null(await f.Repository.RegisterServerAsync(f.Server, first));
         Assert.False(await f.Repository.ValidateRuntimeStateSaveAsync(f.Account, f.Server, f.Boot, f.Generation, f.Session, f.Token));
+    }
+
+    [Theory]
+    [InlineData("Dev2", "dev2")]
+    [InlineData("Island-1", "ISLAND-1")]
+    public async Task RegistrationRejectsDifferentServerIdCasingWithoutReplacingSession(string serverId, string differentCasing)
+    {
+        await using var f = await Fixture.CreateAsync();
+        Assert.NotNull(await f.Repository.RegisterServerAsync(serverId, f.Registration()));
+        var next = new SkillTreeServerRegistrationRequest
+        {
+            ServerSessionId = Guid.NewGuid(), ServerStartedAtUtc = f.Started.AddSeconds(1), PublicationRevision = 1,
+            DefinitionGenerationId = f.Generation, CanonicalSnapshotJson = f.Canonical,
+            PluginVersion = "new", CompatibilityVersion = "skilltree-operation-v1", Ready = true,
+        };
+
+        Assert.Null(await f.Repository.RegisterServerAsync(differentCasing, next));
+        var existing = await f.Db.SkillTreeServerRuntimes.AsNoTracking().SingleAsync(x => x.ServerId != f.Server);
+        Assert.Equal(serverId, existing.ServerId);
+        Assert.Equal(f.Boot, existing.ServerSessionId);
+
+        var registered = await f.Repository.RegisterServerAsync(serverId, next);
+        Assert.NotNull(registered);
+        Assert.Equal(next.ServerSessionId, registered.ServerSessionId);
+        Assert.Equal(next.ServerSessionId, (await f.Db.SkillTreeServerRuntimes.AsNoTracking()
+            .SingleAsync(x => x.ServerId == serverId)).ServerSessionId);
     }
 
     [Fact]

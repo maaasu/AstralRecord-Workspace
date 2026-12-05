@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using AstralRecordApi.Options;
 using AstralRecordApi.Repositories;
 using Microsoft.Extensions.Options;
@@ -59,6 +60,9 @@ public sealed class RuntimeFilebaseRepositoryTests
         Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), snapshot.Files.Select(file => file.Path));
         foreach (var file in snapshot.Files)
             Assert.Equal(expected[file.Path], file.Content);
+        var legacyResponse = new { snapshot.SchemaVersion, snapshot.Files };
+        Assert.Equal(JsonSerializer.Serialize(legacyResponse, JsonSerializerOptions.Web),
+            JsonSerializer.Serialize(snapshot, JsonSerializerOptions.Web));
     }
 
     [Fact]
@@ -72,45 +76,94 @@ public sealed class RuntimeFilebaseRepositoryTests
     }
 
     [Fact]
-    public async Task GetSnapshot_Dev2IncludesTheEightRuntimeDirectoriesWithoutLegacyDirectories()
+    public async Task GetSnapshot_ReturnsOnlyRequestedCategoriesInRequestOrder()
     {
         using var fixture = new FilebaseFixture(includeLegacy: false);
-        var expected = Directories.Where(directory => !IsSkillTreeDirectory(directory))
-            .Select(directory => directory + "/definition.yml").ToArray();
+        string[] categories = ["65.features.dungeon", "45.features.shop"];
+        var expected = categories.Select(directory => directory + "/definition.yml");
         foreach (var path in expected)
             fixture.Write(path, "id: example\r\n");
+        fixture.Write("85.shared.recipe/definition.yml", "id: excluded\n");
 
-        var snapshot = await fixture.Repository.GetSnapshotAsync(scope: RuntimeFilebaseScope.Dev2);
+        var snapshot = await fixture.Repository.GetSnapshotAsync(categories: categories);
 
         Assert.Equal(1, snapshot.SchemaVersion);
+        Assert.Equal(categories, snapshot.Categories);
         Assert.Equal(expected.Order(StringComparer.Ordinal), snapshot.Files.Select(file => file.Path));
         Assert.All(snapshot.Files, file => Assert.Equal("id: example\r\n", file.Content));
         await Assert.ThrowsAsync<DirectoryNotFoundException>(() => fixture.Repository.GetSnapshotAsync());
     }
 
     [Fact]
-    public async Task GetSnapshot_Dev2DoesNotReadPopulatedLegacyDirectories()
+    public async Task GetSnapshot_DoesNotReadUnrequestedDirectories()
     {
         using var fixture = new FilebaseFixture();
         fixture.Write("90.shared.progression_preset/example.yml", "id: legacy\n");
         File.WriteAllBytes(Path.Combine(fixture.Root, "35.features.skilltree", "nodes", "bad.json"), [0xff, 0xfe]);
         fixture.Write("42.features.gathering/mining/deep.yml", "id: included\n");
 
-        var snapshot = await fixture.Repository.GetSnapshotAsync(scope: RuntimeFilebaseScope.Dev2);
+        var snapshot = await fixture.Repository.GetSnapshotAsync(categories: ["42.features.gathering"]);
 
         Assert.Equal("42.features.gathering/mining/deep.yml", Assert.Single(snapshot.Files).Path);
         await Assert.ThrowsAsync<DecoderFallbackException>(() => fixture.Repository.GetSnapshotAsync());
     }
 
+    [Fact]
+    public async Task GetSnapshot_OmitsMissingOptionalCategory()
+    {
+        using var fixture = new FilebaseFixture();
+
+        var snapshot = await fixture.Repository.GetSnapshotAsync(
+            categories: ["90.shared.progression_preset", "35.features.skilltree/nodes"]);
+
+        Assert.Equal("35.features.skilltree/nodes", Assert.Single(snapshot.Categories!));
+        Assert.Empty(snapshot.Files);
+    }
+
+    [Fact]
+    public async Task GetSnapshot_OmitsMissingRequiredCategoryFromExplicitRequest()
+    {
+        using var fixture = new FilebaseFixture();
+        Directory.Delete(Path.Combine(fixture.Root, "65.features.dungeon"));
+        fixture.Write("51.features.quest/definition.yml", "id: quest\n");
+
+        var snapshot = await fixture.Repository.GetSnapshotAsync(
+            categories: ["51.features.quest", "65.features.dungeon"]);
+
+        Assert.Equal(["51.features.quest"], snapshot.Categories);
+        Assert.Equal("51.features.quest/definition.yml", Assert.Single(snapshot.Files).Path);
+    }
+
+    [Fact]
+    public async Task GetSnapshot_LegacyDev2ReturnsTheFixedEightCategoriesInTheOldShape()
+    {
+        using var fixture = new FilebaseFixture();
+        foreach (var directory in Directories)
+            fixture.Write(directory + "/definition" + (IsSkillTreeDirectory(directory) ? ".json" : ".yml"), "{}\n");
+        fixture.Write("90.shared.progression_preset/v1.preset.yml", "id: preset\n");
+
+        var snapshot = await fixture.Repository.GetLegacyDev2SnapshotAsync();
+
+        Assert.Null(snapshot.Categories);
+        Assert.Equal(
+            Directories.Where(directory => !IsSkillTreeDirectory(directory))
+                .Select(directory => directory + "/definition.yml").Order(StringComparer.Ordinal),
+            snapshot.Files.Select(file => file.Path));
+        Assert.False(JsonSerializer.SerializeToElement(snapshot, JsonSerializerOptions.Web)
+            .TryGetProperty("categories", out _));
+    }
+
     [Theory]
-    [InlineData(RuntimeFilebaseScope.Full)]
-    [InlineData(RuntimeFilebaseScope.Dev2)]
-    public async Task GetSnapshot_RejectsMissingRuntimeDirectory(RuntimeFilebaseScope scope)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetSnapshot_RejectsMissingRuntimeDirectory(bool legacyDev2)
     {
         using var fixture = new FilebaseFixture();
         Directory.Delete(Path.Combine(fixture.Root, "65.features.dungeon"));
 
-        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => fixture.Repository.GetSnapshotAsync(scope: scope));
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => legacyDev2
+            ? fixture.Repository.GetLegacyDev2SnapshotAsync()
+            : fixture.Repository.GetSnapshotAsync());
     }
 
     [Fact]

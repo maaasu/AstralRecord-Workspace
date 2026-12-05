@@ -287,6 +287,8 @@ public sealed class SkillTreeEditorResponse
     /// <summary>LIVE、SAVED、UNKNOWN。SAVEDはoffline編集案の基準であり確定残高ではありません。</summary>
     public required string BalanceKind { get; init; }
     public string? Reason { get; init; }
+    /// <summary>Web編集用viewを確定しないserver(Dev2)へ最後に参加したため、確定できるserverへの参加・退出が必要な場合だけtrueです。</summary>
+    public bool RequiresViewConfirmation { get; init; }
     public JsonElement? Tree { get; init; }
     public JsonElement? Points { get; init; }
     public decimal? RelockGoldCost { get; init; }

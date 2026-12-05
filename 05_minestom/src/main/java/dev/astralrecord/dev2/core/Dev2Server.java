@@ -23,6 +23,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import dev.astralrecord.dev2.feature.player.PlayerPlayTimeService;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -88,6 +89,7 @@ public final class Dev2Server {
         MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
         long apiStartedAt = System.nanoTime();
         api = new AstralApi(root);
+        sessions.playTime = new PlayerPlayTimeService(api, root);
         logStartupTime("共有 API の接続設定を読み込みました", apiStartedAt);
 
         long masterStartedAt = System.nanoTime();
@@ -113,10 +115,11 @@ public final class Dev2Server {
         MinecraftServer.getGlobalEventHandler().addListener(net.minestom.server.event.inventory.InventoryCloseEvent.class,
                 PlayerSettingMenu::closed);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
+        mail.inventories = inventories;
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
         var petGrants = new ItemPetGrants(api, sessions, inventories);
-        transfers = new LobbyTransfers(api, sessions, login, inventories);
+        transfers = new LobbyTransfers(api, sessions, login, inventories, root);
         logStartupTime("接続・キャラクターの基本機能を初期化しました", playerFeaturesStartedAt);
 
         long worldsStartedAt = System.nanoTime();
@@ -145,6 +148,7 @@ public final class Dev2Server {
                     return new PartyFeature.MemberDetails(className, character.classLevel(), character.level());
                 });
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
+        mail.guideSignals(guide::record);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
                 (player, orb) -> guide.record(player, "ORB_USED", orb));
@@ -242,7 +246,7 @@ public final class Dev2Server {
         gatherings.register(adminAccess::runWorld);
         GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
-        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers);
+        GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api::characterRuntimeReady);
         DiagnosticEffectCommands.register(sessions, api, adminAccess);
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
@@ -251,6 +255,7 @@ public final class Dev2Server {
         skills.connectChallenges(challenges);
         GameEvents.doubleJump(sessions, skills);
         inventories.scheduleSaves();
+        transfers.restoreDepartures();
         transfers.retryDepartures();
         economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
@@ -321,6 +326,7 @@ public final class Dev2Server {
     public void run(MinecraftServer server, String address, int port, long startupStartedAt) throws IOException {
         long listenerStartedAt = System.nanoTime();
         TickMetricsPublisher.register();
+        sessions.activity.start(api);
         server.start(address, port);
         logStartupTime("待受を開始しました　アドレス " + address + " / ポート " + port, listenerStartedAt);
 
@@ -329,6 +335,8 @@ public final class Dev2Server {
         spawnerDisplays.start();
         channel.boosts.start();
         var scheduler = MinecraftServer.getSchedulerManager();
+        scheduler.buildShutdownTask(sessions.activity::stop);
+        scheduler.buildShutdownTask(sessions::stopPlayTime);
         scheduler.buildShutdownTask(mobs::close);
         scheduler.buildShutdownTask(channel.boosts::close);
         var follow = scheduler.buildTask(pets.feature::tick)
@@ -340,8 +348,9 @@ public final class Dev2Server {
         try {
             api.startCharacterRuntime();
         } catch (Exception unavailable) {
-            System.err.println("共有APIでDev2の保存セッションを開始できませんでした。キャラクター情報は閲覧できます。");
+            System.err.println("Dev2の保存セッションの初期化に失敗しました。設定を確認してください。参加は受け付けません。");
         }
+        sessions.startPlayTime();
         market.startWebPurchasePolling();
         challenges.start();
         masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);

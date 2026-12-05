@@ -375,7 +375,7 @@ public final class PlayerLanguageMenuTest {
         masters.refresh();
         var inventory = new InventoryActions(root, api, masters, sessions, menus);
         var login = new LoginPresentation(root);
-        var transfers = new LobbyTransfers(api, sessions, login, inventory);
+        var transfers = new LobbyTransfers(api, sessions, login, inventory, root);
         return new PlayerProfiles(api, masters, inventory, sessions, login, transfers,
                 new TrashActions(api, sessions, inventory), ignored -> {}, ignored -> {});
     }

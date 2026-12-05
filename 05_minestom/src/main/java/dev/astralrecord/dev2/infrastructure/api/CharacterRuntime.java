@@ -8,17 +8,20 @@ import java.security.*;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 
 /** Dev2だけの起動・参加権限。公開世代の移行、Web編集の受付、他サーバーの権限取得は扱わない。 */
 final class CharacterRuntime {
-    static final String ROOT = "skilltree/runtime/servers/Dev2";
+    private final String ROOT;
+    private final String serverId;
     private static final long LIVE_NANOS = TimeUnit.SECONDS.toNanos(40); // APIのTTLは45秒
+    private static final System.Logger LOGGER = System.getLogger(CharacterRuntime.class.getName());
     private static final SecureRandom RANDOM = new SecureRandom();
     interface Endpoint {
         JsonElement request(String method, String path, JsonObject body, Map<String,String> headers) throws IOException;
     }
-    private enum Server { NEW, LIVE, LOST, CLOSED }
+    private enum Server { NEW, PENDING, LIVE, LOST, CLOSED }
     private static final class Lease {
         final UUID id = UUID.randomUUID();
         final UUID owner;
@@ -40,15 +43,31 @@ final class CharacterRuntime {
     private final UUID boot = UUID.randomUUID();
     private final Instant started = Instant.now();
     private final LongSupplier clock;
+    private final BiConsumer<UUID,String> saveState;
     private final Map<UUID,Lease> leases = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofPlatform().daemon().name("dev2-character-runtime").factory());
+    private final ScheduledExecutorService timer;
     private volatile Server server = Server.NEW;
     private volatile long deadline;
+    private boolean registrationFailed;
+    private long lastRegistrationWarning;
 
-    CharacterRuntime(Path config, Endpoint api, LongSupplier clock) throws IOException {
+    CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock) throws IOException {
+        this(config, serverId, api, clock, (boot, state) -> {});
+    }
+
+    CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState) throws IOException {
+        this(config, serverId, api, clock, saveState, Executors.newSingleThreadScheduledExecutor(
+                Thread.ofPlatform().daemon().name("dev2-character-runtime").factory()));
+    }
+
+    CharacterRuntime(Path config, String serverId, Endpoint api, LongSupplier clock, BiConsumer<UUID,String> saveState,
+                     ScheduledExecutorService timer) throws IOException {
+        this.serverId = serverId;
+        ROOT = "skilltree/runtime/servers/" + serverId;
         this.api = api;
         this.clock = clock;
+        this.saveState = saveState;
+        this.timer = timer;
         var settings = JsonParser.parseString(Files.readString(config.resolve("skilltree-runtime.json"))).getAsJsonObject();
         generation = settings.get("generation").getAsString();
         key = settings.get("runtime_key").getAsString();
@@ -65,9 +84,14 @@ final class CharacterRuntime {
     }
 
     synchronized void start() throws IOException {
-        if (server == Server.LIVE) return;
+        if (server == Server.LIVE || server == Server.PENDING) return;
         if (server != Server.NEW) throw new IOException("この起動セッションの保存権限は無効です");
-        server = Server.LOST; // 遅延した旧bootを再登録しない
+        transition(Server.PENDING);
+        register();
+    }
+
+    private synchronized void register() {
+        if (server != Server.PENDING) return;
         JsonObject body = base();
         body.addProperty("serverStartedAtUtc",started.toString());
         body.addProperty("publicationRevision",revision);
@@ -76,15 +100,42 @@ final class CharacterRuntime {
         body.addProperty("canonicalSnapshotJson",canonical);
         body.addProperty("ready",true);
         long grant = clock.getAsLong() + LIVE_NANOS;
-        checkServer(call("PUT",ROOT,body));
+        try {
+            checkServer(call("PUT",ROOT,body));
+        } catch (IOException | RuntimeException failure) {
+            long now = clock.getAsLong();
+            if (!registrationFailed || now - lastRegistrationWarning >= TimeUnit.MINUTES.toNanos(1)) {
+                LOGGER.log(System.Logger.Level.WARNING,"共有APIにDev2の保存セッションを登録できませんでした。参加の受付を止め、10秒後に再試行します。");
+                lastRegistrationWarning = now;
+            }
+            registrationFailed = true;
+            timer.schedule(this::register, 10, TimeUnit.SECONDS);
+            return;
+        }
         deadline = grant;
-        server = Server.LIVE;
+        transition(Server.LIVE);
+        if (registrationFailed) LOGGER.log(System.Logger.Level.INFO,"再試行でDev2の保存セッションを登録しました。");
         timer.scheduleWithFixedDelay(() -> {
             try { heartbeat(); }
             catch (Exception failure) {
-                System.getLogger(getClass().getName()).log(System.Logger.Level.WARNING,"Dev2の保存権限の更新に失敗しました。");
+                LOGGER.log(System.Logger.Level.WARNING,"Dev2の保存権限の更新に失敗しました。");
             }
         }, 15, 15, TimeUnit.SECONDS);
+    }
+
+    boolean ready() {
+        return server == Server.LIVE && clock.getAsLong() < deadline;
+    }
+
+    /** 保存権限の失効予定時刻。外部へ公開する状態ファイルの有効期限に使う。 */
+    Instant liveUntil() {
+        long remaining = deadline - clock.getAsLong();
+        return server == Server.LIVE && remaining > 0 ? Instant.now().plusNanos(remaining) : null;
+    }
+
+    private void transition(Server next) {
+        server = next;
+        saveState.accept(boot,next.name());
     }
 
     UUID open(UUID owner, UUID account) throws IOException {
@@ -97,7 +148,7 @@ final class CharacterRuntime {
                 var r = call("POST",accountPath(account,"sessions"),session(lease));
                 if (!r.getAsJsonObject().get("acquired").getAsBoolean()) throw new IOException("保存権限を取得できません");
                 // 現行世代で読めることを確認する。ノードの自動移行やパッチ適用はしない。
-                Map<String,String> headers = Map.of("X-SkillTree-Generation",generation,"X-SkillTree-Server","Dev2",
+                Map<String,String> headers = Map.of("X-SkillTree-Generation",generation,"X-SkillTree-Server",serverId,
                         "X-SkillTree-Boot",boot.toString(),"X-SkillTree-Account-Session",lease.id.toString(),"X-SkillTree-Account-Token",lease.token);
                 var state = api.request("GET","account-skilltree/"+account,null,headers).getAsJsonObject();
                 if (!account.toString().equalsIgnoreCase(state.get("accountId").getAsString())) throw new IOException("ツリー状態の所有者が一致しません");
@@ -127,7 +178,7 @@ final class CharacterRuntime {
         synchronized (lease) {
             if (!valid(owner,account,expected)) throw new AstralApi.SnapshotConflict("参加セッションの保存権限が失効しました");
             var proof = session(lease);
-            proof.addProperty("serverId","Dev2");
+            proof.addProperty("serverId",serverId);
             return proof;
         }
     }
@@ -149,15 +200,17 @@ final class CharacterRuntime {
     }
 
     synchronized void heartbeat() throws IOException {
-        if (server == Server.LIVE && clock.getAsLong() >= deadline) server = Server.LOST;
+        if (server == Server.LIVE && !ready()) transition(Server.LOST);
         requireLive();
         try {
             long grant = clock.getAsLong() + LIVE_NANOS;
             var body = base(); body.addProperty("ready",true);
             checkServer(call("POST",ROOT+"/heartbeat",body));
             deadline = grant;
+            // 有効期限を延ばし、前回の書き込みに失敗していても最新状態を公開し直す。
+            saveState.accept(boot,server.name());
         } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected | RuntimeException failure) {
-            server = Server.LOST;
+            transition(Server.LOST);
             throw failure;
         }
         var accounts = new ArrayList<>(leases.entrySet());
@@ -230,11 +283,11 @@ final class CharacterRuntime {
     }
 
     private void requireLive() throws IOException {
-        if (server != Server.LIVE || clock.getAsLong() >= deadline) throw new IOException("Dev2の保存権限が有効ではありません");
+        if (!ready()) throw new IOException("Dev2の保存権限が有効ではありません");
     }
     private void checkServer(JsonElement raw) throws IOException {
         var r = raw.getAsJsonObject();
-        if (!r.get("ready").getAsBoolean() || !"Dev2".equals(r.get("serverId").getAsString()) ||
+        if (!r.get("ready").getAsBoolean() || !serverId.equals(r.get("serverId").getAsString()) ||
                 !boot.toString().equalsIgnoreCase(r.get("serverSessionId").getAsString()) ||
                 !generation.equals(r.get("definitionGenerationId").getAsString())) throw new AstralApi.SnapshotConflict("Dev2の起動世代が一致しません");
     }
@@ -247,5 +300,5 @@ final class CharacterRuntime {
     private JsonObject session(Lease l) {
         var j=base(); j.addProperty("accountSessionId",l.id.toString()); j.addProperty("accountLeaseToken",l.token); return j;
     }
-    private static String accountPath(UUID account,String action) { return ROOT+"/accounts/"+account+"/"+action; }
+    private String accountPath(UUID account,String action) { return ROOT+"/accounts/"+account+"/"+action; }
 }

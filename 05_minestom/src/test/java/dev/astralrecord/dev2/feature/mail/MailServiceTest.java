@@ -4,6 +4,7 @@ import static dev.astralrecord.dev2.feature.mail.MailService.Filter.*;
 import static org.junit.Assert.*;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,48 @@ public class MailServiceTest {
     private final UUID user = UUID.randomUUID();
     private final MailTestApi api = new MailTestApi();
     private final MailService service = new MailService(api);
+
+    @Test
+    public void receiveOnReadDefaultsToTrueAndRejectsNonBooleanValues() throws IOException {
+        var row = api.deliver(account, "mail", false);
+        row.remove("receiveOnRead");
+        assertTrue(service.load(account, ALL).entries().getFirst().receiveOnRead());
+        row.addProperty("receiveOnRead", false);
+        assertFalse(service.load(account, ALL).entries().getFirst().receiveOnRead());
+        row.addProperty("receiveOnRead", "true");
+        assertThrows(IOException.class, () -> service.load(account, ALL));
+    }
+
+    @Test
+    public void claimRewardsRequireEveryEntryToHaveTheCorrectTypes() throws IOException {
+        var row = api.deliver(account, "mail", false);
+        var instance = UUID.randomUUID();
+        var rewards = JsonParser.parseString("""
+                [{"itemId":"ore","category":"consumable","amount":2},
+                 {"itemId":"pet","category":"pet","amount":1,"instanceId":"%s"},
+                 {"itemId":"coin","category":"CURRENCY","amount":0,"instanceId":null}]
+                """.formatted(instance)).getAsJsonArray();
+        row.add("rewards", rewards);
+        assertEquals(List.of(new MailService.ClaimReward("ore", "consumable", 2, null),
+                new MailService.ClaimReward("pet", "pet", 1, instance),
+                new MailService.ClaimReward("coin", "CURRENCY", 0, null)),
+                service.load(account, ALL).entries().getFirst().claimRewards().orElseThrow());
+
+        String valid = """
+                {"itemId":"ore","category":"consumable","amount":2}
+                """;
+        for (String invalid : List.of("null", "{}", valid.replace("\"ore\"", "\" \""),
+                valid.replace("\"consumable\"", "false"), valid.replace(":2", ":2.5"),
+                valid.replace(":2", ":2147483648"), valid.replace(":2", ":\"2\""),
+                valid.replace("}", ",\"instanceId\":\"1-1-1-1-1\"}"),
+                valid.replace("}", ",\"instanceId\":7}"))) {
+            row.add("rewards", JsonParser.parseString("[" + valid + "," + invalid + "]"));
+            var entry = service.load(account, ALL).entries().getFirst();
+            assertTrue(invalid, entry.claimRewards().isEmpty());
+            assertTrue(entry.rewards().contains(new MailService.Reward("ore", 2)));
+            assertTrue(entry.protectedAttachment());
+        }
+    }
 
     @Test
     public void emptyAndFilteredListsUseTheApiOrder() throws IOException {

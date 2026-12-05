@@ -15,26 +15,40 @@ public class MasterDataController(
     IRuntimeFilebaseRepository runtimeFilebase) : ControllerBase
 {
     /// <summary>Plugin 実行時に必要な filebase 定義を一括取得する</summary>
-    /// <param name="scope">省略時は従来の全定義。dev2 を1つ指定すると Minestom が参照する定義のみ。</param>
+    /// <param name="scope">省略時は全定義。カテゴリを指定する場合は dev2 を1つ指定する。</param>
+    /// <param name="category">scope が dev2 のときに取得するディレクトリ名。省略時は旧 Dev2 互換の固定カテゴリ。</param>
     /// <param name="cancellationToken">要求のキャンセルを通知するトークン。</param>
     /// <response code="200">定義ファイルの一貫したスナップショット</response>
-    /// <response code="400">未対応の scope または複数の scope を指定した</response>
+    /// <response code="400">scope と category の組み合わせ、カテゴリ名、または指定回数が不正</response>
     [HttpGet("runtime-filebase")]
     [ProducesResponseType<RuntimeFilebaseSnapshotResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<RuntimeFilebaseSnapshotResponse>> GetRuntimeFilebase(
         [FromQuery] string[]? scope,
+        [FromQuery] string[]? category,
         CancellationToken cancellationToken)
     {
-        RuntimeFilebaseScope? snapshotScope = scope switch
+        if (scope is null or [])
         {
-            null or [] => RuntimeFilebaseScope.Full,
-            ["dev2"] => RuntimeFilebaseScope.Dev2,
-            _ => null,
-        };
-        return snapshotScope is null
-            ? BadRequest()
-            : Ok(await runtimeFilebase.GetSnapshotAsync(cancellationToken, snapshotScope.Value));
+            if (category is not (null or []))
+                return BadRequest(new { error = "The category parameter requires scope=dev2." });
+            return Ok(await runtimeFilebase.GetSnapshotAsync(cancellationToken));
+        }
+        if (scope is not ["dev2"])
+            return BadRequest(new { error = "Specify scope=dev2 exactly once." });
+        // category を送らない旧 Dev2 には旧契約の固定カテゴリを返し、API を先に更新できるようにする。
+        if (category is null or [])
+            return Ok(await runtimeFilebase.GetLegacyDev2SnapshotAsync(cancellationToken));
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var value in category)
+        {
+            if (!RuntimeFilebaseRepository.IsKnownCategory(value))
+                return BadRequest(new { error = $"Unknown category: '{value}'." });
+            if (!seen.Add(value))
+                return BadRequest(new { error = $"Duplicate category: '{value}'." });
+        }
+        return Ok(await runtimeFilebase.GetSnapshotAsync(cancellationToken, category));
     }
 
     [HttpGet("files")]

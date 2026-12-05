@@ -8,6 +8,7 @@ import com.google.gson.JsonPrimitive;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,7 +36,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** 配信済みの配置・スポナー定義・Mobのレベルプロファイルを出現条件へ変換する。 */
 final class MobMaster {
-    private static final String SPAWNER_PATH = "41.features.mob.spawner/";
+    private static final String SPAWNER_PATH = RuntimeFilebaseCategory.MOB_SPAWNER.directory() + "/";
     private static final int DAY_LENGTH = 24_000;
     private static final int NIGHT_START = 12_000;
     private static final Gson GSON = new Gson();
@@ -78,10 +79,11 @@ final class MobMaster {
     record Candidate(Definition mob, int weight, TimeOfDay time) {}
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
-                      Behavior behavior, Offense offense, Map<String, Double> stats) {
+                      Behavior behavior, Offense offense, Map<String, Double> stats, String historyName) {
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense) {
-            this(id, level, type, name, health, defense, behavior, offense, Map.of());
+            this(id, level, type, name, health, defense, behavior, offense, Map.of(),
+                    LegacyComponentSerializer.legacyAmpersand().serialize(name));
         }
     }
 
@@ -260,7 +262,8 @@ final class MobMaster {
             var offense = definition.offense();
             definition = new Definition(id, definition.level(), definition.type(), definition.name(), definition.health(),
                     definition.defense(), definition.behavior(), new Offense(offense.kind(), offense.power(),
-                            offense.accuracy(), offense.criticalRate(), offense.criticalMultiplier(), offense.range(), 24));
+                            offense.accuracy(), offense.criticalRate(), offense.criticalMultiplier(), offense.range(), 24),
+                    Map.of(), definition.historyName());
         }
         return new ChallengeDefinition(definition, source);
     }
@@ -330,7 +333,7 @@ final class MobMaster {
                 number(attack, "range", number(combat, "preferredRange", 1)),
                 (int) number(attack, "intervalTicks", number(combat, "attackIntervalTicks", 0)));
         return new Definition(id, level, type, name, Math.max(1d, stats.getOrDefault("MAX_HEALTH", 20d)),
-                defense, behavior, offense, Map.copyOf(stats));
+                defense, behavior, offense, Map.copyOf(stats), text(row, "name", id));
     }
 
     private static Component displayName(JsonObject row, String id) {

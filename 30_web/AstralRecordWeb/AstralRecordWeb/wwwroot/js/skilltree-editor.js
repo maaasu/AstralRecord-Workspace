@@ -78,6 +78,7 @@ function startEditor(editor) {
     const forget = () => { try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ } };
     const reason = () => {
         if (Date.now() - lastRead > 15000) return '最新の状態を再取得してください。';
+        if (state.requiresViewConfirmation && state.reason) return state.reason;
         if (state.connection?.status === 'unknown' || state.connection?.status === 'stale') return '接続状態を確認できません。マイページで接続情報を確認してください。';
         if (state.connection?.status === 'online' && !state.connection.canEdit) return 'ログイン中の編集は、拠点またはスキルツリーワールドで行ってください。';
         if (!state.canEdit) return 'サーバーの更新待ち、または状態の再確認が必要です。';

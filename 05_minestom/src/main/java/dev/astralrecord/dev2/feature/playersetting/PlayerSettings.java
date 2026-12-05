@@ -5,6 +5,7 @@ import static dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey.*;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -62,23 +63,44 @@ public final class PlayerSettings {
 
     public UUID user() { return user; }
 
+    public synchronized UUID pendingAccount() { return inFlight == null ? null : inFlight.account(); }
+
     public synchronized Snapshot nextSnapshot(UUID account) {
+        return nextSnapshot(account, false);
+    }
+
+    public synchronized Snapshot nextSnapshot(UUID account, boolean departed) {
         if (inFlight == null && !queued.isEmpty()) {
-            inFlight = capture(account, queued);
+            inFlight = capture(account, queued, departed);
             queued.clear();
         }
         return inFlight;
     }
 
     public synchronized void rebase(PlayerSettings latest) {
+        rebase(latest, false);
+    }
+
+    public synchronized void rebase(PlayerSettings latest, boolean departed) {
         var edits = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
         if (inFlight != null) edits.putAll(inFlight.changes());
         edits.putAll(queued);
+        // 初回移行は共有行が無いときだけ作る。競合後に行があれば取り下げる。
         insertOnly.removeIf(key -> {
             if (!latest.rows.containsKey(key.name())) return false;
             edits.remove(key);
             return true;
         });
+        if (departed) {
+            edits.keySet().removeIf(key -> {
+                var before = rows.get(key.name());
+                var remote = latest.rows.get(key.name());
+                if (before == null && remote == null || before != null && remote != null
+                        && JsonParser.parseString(before.json).equals(JsonParser.parseString(remote.json))) return false;
+                System.err.println("退出後に変更された設定のため保留編集を破棄します " + user + " " + key);
+                return true;
+            });
+        }
         rows.clear();
         rows.putAll(latest.rows);
         values = overlay(latest.values, edits);
@@ -135,6 +157,45 @@ public final class PlayerSettings {
 
     public record Snapshot(UUID account, UUID id, JsonObject section, Map<PlayerSettingKey, String> changes) {}
 
+    public record Departure(Snapshot snapshot, Map<PlayerSettingKey, String> queued, JsonArray rows, long revision) {}
+
+    public synchronized Departure departure(UUID account) {
+        if (!pending()) return null;
+        if (account != null) nextSnapshot(account, true);
+        var baseline = new JsonArray();
+        for (var row : rows.values()) {
+            var entry = new JsonObject();
+            entry.addProperty("userId", user.toString());
+            entry.addProperty("isDeleted", false);
+            entry.addProperty("userSettingId", row.id.toString());
+            entry.addProperty("settingKey", row.key);
+            entry.addProperty("settingValueJson", row.json);
+            entry.addProperty("version", row.version);
+            baseline.add(entry);
+        }
+        return new Departure(inFlight, Map.copyOf(queued), baseline, revision);
+    }
+
+    public static PlayerSettings restoreDeparture(UUID user, Departure state) throws IOException {
+        var model = new PlayerSettings(user, state.rows());
+        var snapshot = state.snapshot();
+        if (snapshot != null) {
+            var section = snapshot.section();
+            if (snapshot.account() == null || snapshot.id() == null || snapshot.changes().isEmpty()
+                    || !user.toString().equals(section.get("userId").getAsString())
+                    || section.get("clientRevision").getAsLong() != state.revision()
+                    || section.getAsJsonArray("settings").isEmpty())
+                throw new IOException("設定の保留記録が不正です");
+            model.inFlight = snapshot;
+            model.values = overlay(model.values, snapshot.changes());
+        }
+        model.queued.putAll(state.queued());
+        model.values = overlay(model.values, model.queued);
+        model.revision = state.revision();
+        if (!model.pending()) throw new IOException("設定の保留記録に変更がありません");
+        return model;
+    }
+
     private static EnumMap<PlayerSettingKey, String> expanded(Map<PlayerSettingKey, String> changes) {
         var dirty = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);
         dirty.putAll(changes);
@@ -145,11 +206,12 @@ public final class PlayerSettings {
         return dirty;
     }
 
-    private Snapshot capture(UUID account, Map<PlayerSettingKey, String> dirty) {
+    private Snapshot capture(UUID account, Map<PlayerSettingKey, String> dirty, boolean departed) {
         var complete = new LinkedHashMap<>(rows);
         for (var key : PlayerSettingKey.values()) {
             Row old = rows.get(key.name());
             if (key == LANGUAGE && old == null && !dirty.containsKey(key)) continue;
+            if (departed && !dirty.containsKey(key)) continue;
             String json = key.encode(dirty.getOrDefault(key, value(key)));
             complete.put(key.name(), old == null ? new Row(UUID.randomUUID(), key.name(), json, 0)
                     : new Row(old.id, old.key, json, old.version));

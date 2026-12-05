@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -38,16 +39,20 @@ public final class MailService {
 
     record Reward(String id, int amount) {}
 
-    record Entry(String id, String icon, String iconTexture, String title, String body,
-                 String publishFrom, String publishTo, boolean read, boolean hasRewards,
-                 boolean canClaimCurrency, boolean currencyClaimed, List<Reward> rewards) {
-        Entry {
+    public record ClaimReward(String itemId, String category, int amount, UUID instanceId) {}
+
+    public record Entry(String id, String icon, String iconTexture, String title, String body,
+                        String publishFrom, String publishTo, boolean read, boolean hasRewards,
+                        boolean canClaimCurrency, boolean currencyClaimed, boolean receiveOnRead,
+                        List<Reward> rewards, Optional<List<ClaimReward>> claimRewards) {
+        public Entry {
             rewards = List.copyOf(rewards);
+            claimRewards = claimRewards.map(List::copyOf);
         }
 
         Entry withRead() {
             return new Entry(id, icon, iconTexture, title, body, publishFrom, publishTo,
-                    true, hasRewards, canClaimCurrency, currencyClaimed, rewards);
+                    true, hasRewards, false, currencyClaimed, receiveOnRead, rewards, claimRewards);
         }
 
         boolean protectedAttachment() {
@@ -133,7 +138,29 @@ public final class MailService {
         return new Entry(id, string(row, "icon"), optionalString(row, "iconTexture"), string(row, "title"),
                 string(row, "body"), optionalString(row, "publishFrom"), optionalString(row, "publishTo"),
                 bool(row, "isRead"), !rewards.getAsJsonArray().isEmpty(), bool(row, "canClaimCurrency"),
-                bool(row, "currencyClaimed"), displayRewards(rewards));
+                bool(row, "currencyClaimed"), optionalBool(row, "receiveOnRead", true),
+                displayRewards(rewards), claimRewards(rewards));
+    }
+
+    private static Optional<List<ClaimReward>> claimRewards(JsonElement rewards) {
+        List<ClaimReward> result = new ArrayList<>();
+        try {
+            for (var element : rewards.getAsJsonArray()) {
+                var reward = object(element);
+                String itemId = string(reward, "itemId");
+                var amount = reward.get("amount");
+                if (itemId.isBlank() || amount == null || !amount.isJsonPrimitive()
+                        || !amount.getAsJsonPrimitive().isNumber()) return Optional.empty();
+                String instance = optionalString(reward, "instanceId");
+                UUID instanceId = instance == null ? null : UUID.fromString(instance);
+                if (instanceId != null && !instanceId.toString().equalsIgnoreCase(instance)) return Optional.empty();
+                result.add(new ClaimReward(itemId, string(reward, "category"),
+                        amount.getAsBigDecimal().intValueExact(), instanceId));
+            }
+            return Optional.of(result);
+        } catch (IOException | IllegalArgumentException | ArithmeticException invalid) {
+            return Optional.empty();
+        }
     }
 
     private static List<Reward> displayRewards(JsonElement rewards) {
@@ -168,6 +195,12 @@ public final class MailService {
             return value.getAsString();
         }
         throw new IOException("メールの応答項目が不正です: " + field);
+    }
+
+    /** Paper と同じく、欠けた値と null は既定値として扱う。 */
+    private static boolean optionalBool(JsonObject row, String field, boolean fallback) throws IOException {
+        JsonElement value = row.get(field);
+        return value == null || value.isJsonNull() ? fallback : bool(row, field);
     }
 
     private static boolean bool(JsonObject row, String field) throws IOException {
