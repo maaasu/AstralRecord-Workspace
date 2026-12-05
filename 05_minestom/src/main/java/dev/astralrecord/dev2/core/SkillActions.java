@@ -454,6 +454,11 @@ final class SkillActions {
         return state != null && current(player, state, state.connection.character) ? state : null;
     }
 
+    boolean isCasting(Player player) {
+        var state = current(player);
+        return state != null && state.casting.isCasting();
+    }
+
     private Build build(Player player, Runtime state) {
         return state.build(state.connection.character, player.getHeldSlot(), masters.snapshot());
     }

@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.feature.mob.MobCommands;
 import dev.astralrecord.dev2.feature.mob.SpawnerDisplays;
 import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
+import dev.astralrecord.dev2.feature.player.DoubleJump;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.NpcManagement;
@@ -62,6 +63,7 @@ public final class Dev2Server {
 
     public Dev2Server(Path root) throws Exception {
         this.root = root;
+        MinecraftServer.getConnectionManager().setPlayerProvider(HudPlayer::new);
         api = new AstralApi(root);
         masters = new MasterData(api::readMaster);
         masters.refresh();
@@ -94,6 +96,7 @@ public final class Dev2Server {
         quests.bindInventory(inventories, channel.boosts, guide::recordQuests);
         var profiles = new PlayerProfiles(api, masters, inventories, sessions, login, transfers, trash,
                 player -> {
+                    DoubleJump.reset(player);
                     guide.finish(player);
                     pets.feature.remove(player);
                     detachSkills(player);
@@ -185,6 +188,7 @@ public final class Dev2Server {
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, userAccess, channel.boosts, guide);
         skills.connectChallenges(challenges);
+        GameEvents.doubleJump(sessions, skills);
         inventories.scheduleSaves();
         transfers.retryDepartures();
         economy.scheduleRecovery();
