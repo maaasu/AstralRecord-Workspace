@@ -52,6 +52,8 @@ public final class Dev2Server {
         GameEvents.inventory(sessions, inventories.menus, storage);
         GameEvents.storage(storage, worlds::npc);
         GameEvents.quests(quests, worlds);
+        GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null,
+                (player, npc) -> quests.visitBoard(worlds, player, npc, "leftClick"), api.messages()));
         GameEvents.worlds(worlds);
         GameEvents.connections(sessions, profiles, transfers, packs);
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);

@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.character;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.status.CharacterCombat;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -21,7 +22,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                              int level, long experience, String classId, String className, int classLevel,
                              long classExperience, int controlsVersion, int selectedHotbarSlot, float yaw, float pitch, boolean rebirth,
                              Map<String, Double> classBonuses, List<Entry> entries, Map<Integer, Item> hotbar,
-                             List<Equipped> equipment, List<Skill> skills, CharacterHealth health) {
+                             List<Equipped> equipment, List<Skill> skills, CharacterHealth health, CharacterCombat combat) {
     private static final Tag<String> ITEM_ID = Tag.String("astralrecord.projected_item");
     private static final Tag<String> INSTANCE = Tag.String("astralrecord.instance");
     private static final Map<String, EquipmentSlot> ARMOR = Map.of("HEAD",EquipmentSlot.HELMET,
@@ -41,6 +42,22 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                     .withCustomName(COLORS.deserialize(name)).withTag(ITEM_ID,id);
             return instanceId == null ? item : item.withTag(INSTANCE, instanceId.toString());
         }
+
+        /** 投影したアイテムIDと装備個体IDがサーバーの手持ちに残っていることを確認する。 */
+        public boolean matches(ItemStack item) {
+            return instanceId != null && item != null && !item.isAir() && item.amount() == 1
+                    && id.equals(item.getTag(ITEM_ID)) && instanceId.toString().equals(item.getTag(INSTANCE));
+        }
+    }
+
+    public CharacterState(UUID playerId, UUID accountId, String name, int slotIndex, int mode,
+                          int level, long experience, String classId, String className, int classLevel,
+                          long classExperience, int controlsVersion, int selectedHotbarSlot, float yaw, float pitch, boolean rebirth,
+                          Map<String, Double> classBonuses, List<Entry> entries, Map<Integer, Item> hotbar,
+                          List<Equipped> equipment, List<Skill> skills, CharacterHealth health) {
+        this(playerId, accountId, name, slotIndex, mode, level, experience, classId, className, classLevel,
+                classExperience, controlsVersion, selectedHotbarSlot, yaw, pitch, rebirth,
+                classBonuses, entries, hotbar, equipment, skills, health, CharacterCombat.EMPTY);
     }
 
     public CharacterState {
@@ -50,6 +67,7 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
         equipment = List.copyOf(equipment);
         skills = List.copyOf(skills);
         Objects.requireNonNull(health);
+        Objects.requireNonNull(combat);
         if (level < 1 || level > 100 || classLevel < 1 || experience < 0 || classExperience < 0 ||
                 controlsVersion < 0 || selectedHotbarSlot < 0 || selectedHotbarSlot > 8 || !Float.isFinite(yaw) || !Float.isFinite(pitch)) {
             throw new IllegalArgumentException("キャラクターの保存値が不正です");

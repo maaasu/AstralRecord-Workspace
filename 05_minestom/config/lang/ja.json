@@ -24,6 +24,8 @@
   "quest_character_required": "クエストを利用するにはプレイ用のキャラクターを読み込んでください。/astral で再取得できます。",
   "quest_unavailable": "クエストの状態を確認できませんでした。もう一度開いて進行を確認してください。",
   "quest_read_only": "保存セッションを取得できていないため、装備・所持品・クエストは閲覧のみです。/astral で再確認できます。",
+  "normal_attack_degradation_start": "通常攻撃を続けたため、威力が低下しました。最後の通常攻撃から10秒で回復します。",
+  "normal_attack_degradation_bar": "通常攻撃劣化 [{stage}]",
   "language_ja": "表示言語を日本語に設定しました。",
   "language_en": "英語を選択しました。英訳が用意されていない項目は日本語で表示します。",
   "setting_failed": "言語設定を保存できませんでした。",

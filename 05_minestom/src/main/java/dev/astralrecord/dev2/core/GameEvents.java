@@ -16,15 +16,19 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.entity.EntityAttackEvent;
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.inventory.InventoryCloseEvent;
 import net.minestom.server.event.inventory.InventoryPreClickEvent;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
 import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.event.player.PlayerResourcePackStatusEvent;
 import net.minestom.server.event.player.PlayerSpawnEvent;
+import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.event.player.PlayerUseItemEvent;
 import net.minestom.server.event.server.ServerListPingEvent;
 import net.minestom.server.inventory.PlayerInventory;
@@ -97,6 +101,19 @@ final class GameEvents {
                     if (event.getEntity() instanceof Player p)
                         quests.visitBoard(worlds, p, event.getTarget(), "leftClick");
                 });
+    }
+
+    static void combat(AttackActions attacks) {
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(PlayerPacketEvent.class, attacks::packet);
+        events.addListener(EntityAttackEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) attacks.attackEntity(player, event.getTarget());
+        });
+        events.addListener(PlayerTickEvent.class, event -> attacks.tick(event.getPlayer()));
+        events.addListener(PlayerDeathEvent.class, event -> attacks.reset(event.getPlayer()));
+        events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) attacks.leaveInstance(player);
+        });
     }
 
     static void worlds(Worlds worlds) {

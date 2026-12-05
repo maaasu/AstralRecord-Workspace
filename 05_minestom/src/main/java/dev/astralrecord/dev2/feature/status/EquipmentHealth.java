@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -14,28 +14,50 @@ import java.util.function.Function;
 /** 取得済みの装備個体とマスターから、最大HPに関係する寄与だけを求める。 */
 record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubweapon, Bonus bonus) {
     private static final JsonArray EMPTY = new JsonArray();
+    private static final Set<String> HEALTH_STATS = Set.of("MAX_HEALTH", "VITALITY");
 
     static EquipmentHealth resolve(JsonObject instance, Requirements requirements, Function<String, JsonObject> itemMaster) {
-        String id = text(instance, "equipmentInstanceId");
-        String itemId = text(instance, "itemId");
-        if (id.isBlank() || itemId.isBlank()) return null;
-        JsonObject equipment = object(itemMaster.apply(itemId), "equipment");
-        if (equipment == null) return null;
+        UUID id = instanceId(instance);
+        JsonObject equipment = definition(instance, itemMaster);
+        if (id == null || equipment == null) return null;
 
         JsonArray statusRequirements = array(equipment, "requiredStatuses");
         boolean allowed = requirements.allows(equipment, statusRequirements);
-        boolean durable = integer(instance, "durabilityMax", 0) <= 0 || integer(instance, "durabilityValue", 0) > 0;
         String slot = text(equipment, "slot").strip();
         // Paperは能力値条件のある両手武器だけ、補助装備の抑止にも装備条件の判定を使う。
         boolean disablesSubweapon = "WEAPON".equalsIgnoreCase(slot)
                 && "TWO".equalsIgnoreCase(text(equipment, "handType").strip())
                 && (statusRequirements.isEmpty() || allowed);
-        return new EquipmentHealth(UUID.fromString(id), "SUBWEAPON".equalsIgnoreCase(slot), disablesSubweapon,
-                allowed && durable ? collectBonus(instance, equipment, itemMaster) : Bonus.ZERO);
+        Map<String, Range> contributions = allowed && durable(instance)
+                ? collectBonus(instance, equipment, itemMaster, HEALTH_STATS) : Map.of();
+        return new EquipmentHealth(id, "SUBWEAPON".equalsIgnoreCase(slot), disablesSubweapon,
+                new Bonus(contributions.getOrDefault("MAX_HEALTH", Range.ZERO),
+                        contributions.getOrDefault("VITALITY", Range.ZERO)));
+    }
+
+    static UUID instanceId(JsonObject instance) {
+        try {
+            return UUID.fromString(text(instance, "equipmentInstanceId"));
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    static JsonObject definition(JsonObject instance, Function<String, JsonObject> itemMaster) {
+        String itemId = text(instance, "itemId");
+        return itemId.isBlank() ? null : object(itemMaster.apply(itemId), "equipment");
+    }
+
+    static boolean durable(JsonObject instance) {
+        return integer(instance, "durabilityMax", 0) <= 0 || integer(instance, "durabilityValue", 0) > 0;
     }
 
     record Requirements(int level, String classId, int classLevel, double primaryBase, Map<String, Double> classBonuses) {
         private static final Set<String> PRIMARY = Set.of("STRENGTH", "DEXTERITY", "INTELLIGENCE", "VITALITY", "AGILITY", "LUCK");
+
+        boolean allows(JsonObject equipment) {
+            return allows(equipment, array(equipment, "requiredStatuses"));
+        }
 
         boolean allows(JsonObject equipment, JsonArray statuses) {
             if (level < integer(equipment, "requiredLevel", 0)) return false;
@@ -67,16 +89,17 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
         }
     }
 
-    private static Bonus collectBonus(JsonObject instance, JsonObject equipment, Function<String, JsonObject> itemMaster) {
+    static Map<String, Range> collectBonus(JsonObject instance, JsonObject equipment, Function<String, JsonObject> itemMaster,
+                                           Set<String> supported) {
         JsonArray definitions = array(equipment, "stats");
-        var enhancements = enhancements(equipment, integer(instance, "enhanceLevel", 0));
+        var enhancements = enhancements(equipment, integer(instance, "enhanceLevel", 0), supported);
         var optionalMultipliers = takeOptionalMultipliers(definitions, enhancements);
-        var totals = new EnumMap<Stat, Amounts>(Stat.class);
+        var totals = new HashMap<String, Amounts>();
         for (JsonElement element : array(instance, "statRolls")) {
             if (!(element instanceof JsonObject roll)) continue;
             String status = text(roll, "status");
-            Stat stat = Stat.from(status);
-            if (stat == null) continue;
+            String stat = statusName(status);
+            if (!supported.contains(stat)) continue;
 
             JsonObject definition = findDefinition(definitions, status, integer(roll, "sortOrder", 0));
             Range range = new Range(rollBound(roll, "min"), rollBound(roll, "max"));
@@ -91,8 +114,8 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
         });
         for (JsonElement element : array(instance, "enchants")) {
             if (!(element instanceof JsonObject enchant)) continue;
-            Stat stat = Stat.from(text(enchant, "status"));
-            if (stat == null) continue;
+            String stat = statusName(text(enchant, "status"));
+            if (!supported.contains(stat)) continue;
             Double value = number(text(enchant, "value"));
             double amount = value == null ? 0d : value;
             totals.computeIfAbsent(stat, ignored -> new Amounts()).add(isScalar(enchant), new Range(amount, amount));
@@ -104,23 +127,27 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
             JsonObject rune = object(itemMaster.apply(runeId), "rune");
             for (JsonElement entry : array(rune, "stats")) {
                 if (!(entry instanceof JsonObject definition)) continue;
-                Stat stat = Stat.from(text(definition, "status"));
+                String stat = statusName(text(definition, "status"));
                 Range range = definitionRange(definition);
-                if (stat != null && range != null) totals.computeIfAbsent(stat, ignored -> new Amounts()).add(isScalar(definition), range);
+                if (supported.contains(stat) && range != null) {
+                    totals.computeIfAbsent(stat, ignored -> new Amounts()).add(isScalar(definition), range);
+                }
             }
         }
-        return new Bonus(resolve(totals.get(Stat.MAX_HEALTH)), resolve(totals.get(Stat.VITALITY)));
+        var resolved = new HashMap<String, Range>();
+        totals.forEach((stat, amount) -> resolved.put(stat, resolve(amount)));
+        return resolved;
     }
 
-    private static EnumMap<Stat, Amounts> enhancements(JsonObject equipment, int enhanceLevel) {
-        var result = new EnumMap<Stat, Amounts>(Stat.class);
+    private static Map<String, Amounts> enhancements(JsonObject equipment, int enhanceLevel, Set<String> supported) {
+        var result = new HashMap<String, Amounts>();
         if (enhanceLevel <= 0) return result;
         for (JsonElement element : array(object(equipment, "enhance"), "levels")) {
             if (!(element instanceof JsonObject level) || integer(level, "level", Integer.MAX_VALUE) > enhanceLevel) continue;
             for (JsonElement entry : array(level, "statIncrease")) {
                 if (!(entry instanceof JsonObject increase)) continue;
-                Stat stat = Stat.from(text(increase, "status"));
-                if (stat == null) continue;
+                String stat = statusName(text(increase, "status"));
+                if (!supported.contains(stat)) continue;
                 Range amount = definitionRange(increase);
                 result.computeIfAbsent(stat, ignored -> new Amounts())
                         .addEnhancement(isScalar(increase), amount == null ? Range.ZERO : amount);
@@ -129,11 +156,11 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
         return result;
     }
 
-    private static EnumMap<Stat, Range> takeOptionalMultipliers(JsonArray definitions, Map<Stat, Amounts> enhancements) {
-        var multipliers = new EnumMap<Stat, Range>(Stat.class);
+    private static Map<String, Range> takeOptionalMultipliers(JsonArray definitions, Map<String, Amounts> enhancements) {
+        var multipliers = new HashMap<String, Range>();
         for (JsonElement element : definitions) {
             if (!(element instanceof JsonObject definition) || !optionalFlat(definition)) continue;
-            Stat stat = Stat.from(text(definition, "status"));
+            String stat = statusName(text(definition, "status"));
             Amounts amount = enhancements.get(stat);
             if (amount == null || amount.scalar == null) continue;
             multipliers.put(stat, amount.scalar);
@@ -192,7 +219,7 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
         }
     }
 
-    private static String text(JsonObject object, String key) {
+    static String text(JsonObject object, String key) {
         return object != null && object.get(key) instanceof JsonPrimitive value ? value.getAsString() : "";
     }
 
@@ -202,18 +229,6 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
 
     private static JsonArray array(JsonObject parent, String key) {
         return parent != null && parent.get(key) instanceof JsonArray child ? child : EMPTY;
-    }
-
-    private enum Stat {
-        MAX_HEALTH, VITALITY;
-
-        static Stat from(String raw) {
-            return switch (statusName(raw)) {
-                case "MAX_HEALTH" -> MAX_HEALTH;
-                case "VITALITY" -> VITALITY;
-                default -> null;
-            };
-        }
     }
 
     private static String statusName(String raw) {
