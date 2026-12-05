@@ -116,7 +116,7 @@ public final class Dev2Server {
         var storage = new StorageActions(api, sessions, inventories);
         var trash = new TrashActions(api, sessions, inventories);
         var petGrants = new ItemPetGrants(api, sessions, inventories);
-        transfers = new LobbyTransfers(api, sessions, login, inventories);
+        transfers = new LobbyTransfers(api, sessions, login, inventories, root);
         logStartupTime("接続・キャラクターの基本機能を初期化しました", playerFeaturesStartedAt);
 
         long worldsStartedAt = System.nanoTime();
@@ -251,6 +251,7 @@ public final class Dev2Server {
         skills.connectChallenges(challenges);
         GameEvents.doubleJump(sessions, skills);
         inventories.scheduleSaves();
+        transfers.restoreDepartures();
         transfers.retryDepartures();
         economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);

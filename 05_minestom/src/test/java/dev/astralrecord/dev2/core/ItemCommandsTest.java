@@ -126,7 +126,7 @@ public final class ItemCommandsTest {
         var inventory = new InventoryActions(root, api, masters, sessions, new PlayerMenus(api, sessions, null, null));
         var refreshed = new AtomicInteger();
         var savesAtReload = new AtomicInteger(-1);
-        var transfers = new LobbyTransfers(api, sessions, null, inventory);
+        var transfers = new LobbyTransfers(api, sessions, null, inventory, root);
         var profiles = new PlayerProfiles(api, masters, inventory, sessions, null, transfers,
                 new TrashActions(api, sessions, inventory), ignored -> {}, ignored -> {
                     refreshed.incrementAndGet();

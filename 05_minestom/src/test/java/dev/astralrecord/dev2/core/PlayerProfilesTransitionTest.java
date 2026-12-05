@@ -68,7 +68,7 @@ public final class PlayerProfilesTransitionTest {
         masters.refresh();
         var inventory = new InventoryActions(root, api, masters, sessions, new PlayerMenus(api, sessions, null, null));
         var login = new LoginPresentation(root);
-        transfers = new LobbyTransfers(api, sessions, login, inventory);
+        transfers = new LobbyTransfers(api, sessions, login, inventory, root);
         profiles = new PlayerProfiles(api, masters, inventory, sessions, login, transfers, null,
                 ignored -> {}, ignored -> {});
         instance = MinecraftServer.getInstanceManager().createInstanceContainer();

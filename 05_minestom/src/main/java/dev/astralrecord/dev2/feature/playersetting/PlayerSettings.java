@@ -42,6 +42,8 @@ public final class PlayerSettings {
 
     public UUID user() { return user; }
 
+    public synchronized UUID pendingAccount() { return inFlight == null ? null : inFlight.account(); }
+
     public synchronized Snapshot nextSnapshot(UUID account) {
         if (inFlight == null && !queued.isEmpty()) {
             inFlight = capture(account, queued);
@@ -100,6 +102,45 @@ public final class PlayerSettings {
     public String value(PlayerSettingKey key) { return values.getOrDefault(key, key.initial()); }
 
     public record Snapshot(UUID account, UUID id, JsonObject section, Map<PlayerSettingKey, String> changes) {}
+
+    public record Departure(Snapshot snapshot, Map<PlayerSettingKey, String> queued, JsonArray rows, long revision) {}
+
+    public synchronized Departure departure(UUID account) {
+        if (!pending()) return null;
+        if (account != null) nextSnapshot(account);
+        var baseline = new JsonArray();
+        for (var row : rows.values()) {
+            var entry = new JsonObject();
+            entry.addProperty("userId", user.toString());
+            entry.addProperty("isDeleted", false);
+            entry.addProperty("userSettingId", row.id.toString());
+            entry.addProperty("settingKey", row.key);
+            entry.addProperty("settingValueJson", row.json);
+            entry.addProperty("version", row.version);
+            baseline.add(entry);
+        }
+        return new Departure(inFlight, Map.copyOf(queued), baseline, revision);
+    }
+
+    public static PlayerSettings restoreDeparture(UUID user, Departure state) throws IOException {
+        var model = new PlayerSettings(user, state.rows());
+        var snapshot = state.snapshot();
+        if (snapshot != null) {
+            var section = snapshot.section();
+            if (snapshot.account() == null || snapshot.id() == null || snapshot.changes().isEmpty()
+                    || !user.toString().equals(section.get("userId").getAsString())
+                    || section.get("clientRevision").getAsLong() != state.revision()
+                    || section.getAsJsonArray("settings").isEmpty())
+                throw new IOException("設定の保留記録が不正です");
+            model.inFlight = snapshot;
+            model.values = overlay(model.values, snapshot.changes());
+        }
+        model.queued.putAll(state.queued());
+        model.values = overlay(model.values, model.queued);
+        model.revision = state.revision();
+        if (!model.pending()) throw new IOException("設定の保留記録に変更がありません");
+        return model;
+    }
 
     private static EnumMap<PlayerSettingKey, String> expanded(Map<PlayerSettingKey, String> changes) {
         var dirty = new EnumMap<PlayerSettingKey, String>(PlayerSettingKey.class);

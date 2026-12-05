@@ -39,14 +39,32 @@ final class PlayerControls {
 
     UUID account() { return account; }
 
+    record Departure(UUID operation, int version, Values values, Values latest) {}
+
+    Departure departure(Values latest) {
+        if (pending == null && !saved.equals(latest)) pending = new Pending(UUID.randomUUID(), latest);
+        return pending == null ? null : new Departure(pending.operation(), version, pending.values(), latest);
+    }
+
+    static PlayerControls restoreDeparture(UUID account, Departure state) throws IOException {
+        if (state.operation() == null || state.values() == null || state.latest() == null || state.version() < 0)
+            throw new IOException("操作状態の保留記録が不正です");
+        var controls = new PlayerControls(account, state.version(), state.values());
+        controls.pending = new Pending(state.operation(), state.values());
+        return controls;
+    }
+
     void flush(Values latest, Writer writer) throws IOException {
-        while (pending != null || !saved.equals(latest)) {
-            if (pending == null) pending = new Pending(UUID.randomUUID(), latest);
-            int next = writer.save(pending.operation(), version, pending.values());
-            if (next != version + 1) throw new IOException("操作状態の保存結果の版が一致しません");
-            saved = pending.values();
-            version = next;
-            pending = null;
-        }
+        Departure sent;
+        while ((sent = departure(latest)) != null)
+            acknowledge(sent, writer.save(sent.operation(), sent.version(), sent.values()));
+    }
+
+    void acknowledge(Departure sent, int next) throws IOException {
+        if (pending == null || !pending.operation().equals(sent.operation()) || next != version + 1)
+            throw new IOException("操作状態の保存結果の版が一致しません");
+        saved = pending.values();
+        version = next;
+        pending = null;
     }
 }

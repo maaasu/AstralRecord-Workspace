@@ -47,12 +47,18 @@ final class PlayerSessions {
 
         // REST は接続キューで直列化する。tick からの編集は通信中も追記できる。
         void flushSettings(AstralApi api) throws IOException {
+            flushSettings(api, null);
+        }
+
+        void flushSettings(AstralApi api, InventoryMemory.BeforeSave beforeSave) throws IOException {
             var model = settings;
             if (model == null) return;
             var owner = character;
             if (!model.pending()) return;
             var user = model.user();
-            UUID destination = owner == null ? api.selectedSettingsAccount(user) : owner.accountId();
+            UUID destination = owner == null ? null : owner.accountId();
+            if (destination == null && beforeSave != null) destination = model.pendingAccount();
+            if (destination == null) destination = api.selectedSettingsAccount(user);
             int conflicts = 0;
             PlayerSettings.Snapshot pending;
             while ((pending = model.nextSnapshot(destination)) != null) {
@@ -81,6 +87,7 @@ final class PlayerSessions {
                                 lease = temporaryLease;
                             }
                         }
+                        if (beforeSave != null) beforeSave.record();
                         receipt = api.savePlayerSettings(user, account, lease, pending.id(), pending.section());
                     } catch (AstralApi.SnapshotConflict conflict) {
                         if (++conflicts > 2) throw conflict;
