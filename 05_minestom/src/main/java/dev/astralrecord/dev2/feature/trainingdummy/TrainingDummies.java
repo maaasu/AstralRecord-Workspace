@@ -60,6 +60,10 @@ public final class TrainingDummies implements AutoCloseable {
 
     public record Health(double current, double maximum) {}
 
+    public record Hit(float applied, double finalDamage) {
+        static final Hit NONE = new Hit(0f, 0d);
+    }
+
     public TrainingDummies(Path root, Worlds worlds, MessageCatalog messages, Predicate<Player> admin,
                            BiConsumer<Player, Runnable> authorize) throws IOException {
         this.worlds = worlds;
@@ -126,9 +130,9 @@ public final class TrainingDummies implements AutoCloseable {
     }
 
     /** 攻撃対象の tick から、防御計算済みのダメージを渡す。 */
-    public float hit(LivingEntity entity, double damage) {
+    public Hit hit(LivingEntity entity, double damage) {
         DummyTarget target = target(entity);
-        return target == null ? 0f : target.hit(damage);
+        return target == null ? Hit.NONE : target.hit(damage);
     }
 
     private DummyTarget target(Entity entity) {

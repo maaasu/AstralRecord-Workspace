@@ -29,9 +29,10 @@ final class SkillDamage {
 
     enum Element { NONE, FIRE, ICE, LIGHTNING, LIGHT, DARK, WIND, EARTH, WATER }
 
-    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded, float applied, float shieldDamage) {
-        static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f);
-        static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f);
+    record Hit(boolean damaged, boolean critical, boolean killed, boolean evaded,
+               float applied, float shieldDamage, double finalDamage) {
+        static final Hit MISSED = new Hit(false, false, false, true, 0f, 0f, 0d);
+        static final Hit BLOCKED = new Hit(false, false, false, false, 0f, 0f, 0d);
     }
 
     record Calculation(double amount, boolean critical, boolean evaded, CombatLog log) {
@@ -64,25 +65,30 @@ final class SkillDamage {
         double damage = calculated.amount * SkillConditions.damageMultiplier(player)
                 * DefensiveMigrationEffects.outgoingMultiplier(player) * DefensiveMigrationEffects.incomingMultiplier(target);
         if (damage <= 0) return Hit.BLOCKED;
+        boolean shieldConsumed = false;
         float shieldDamage = 0f;
         if (target instanceof CombatMob mob) {
             var split = mob.absorbShield(damage, value(stats, "SHIELD_DAMAGE_MULTIPLIER", 1d));
             damage = split.health();
+            shieldConsumed = split.shield() > 0d;
             shieldDamage = (float) split.shield();
             if (damage <= 0) {
                 calculated.log.hit(player, true, 0, shieldDamage, calculated.critical, mob.currentHealth(), mob.currentHealth(), mob.maximumHealth());
-                return new Hit(true, calculated.critical || calculated.log.superCritical(), false, false, 0f, shieldDamage);
+                return new Hit(true, calculated.critical || calculated.log.superCritical(), false, false, 0f, shieldDamage, 0d);
             }
         }
         float healthBefore = target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth();
-        if (!target.damage(Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE)))) {
-            return Hit.MISSED;
-        }
+        var impact = Damage.fromPlayer(player, (float) Math.min(damage, Float.MAX_VALUE));
+        if (!target.damage(impact)) return Hit.MISSED;
+        double finalDamage = 0d;
+        if (!shieldConsumed)
+            finalDamage = target instanceof CombatMob mob ? mob.toCombatHealth(impact.getAmount()) : impact.getAmount();
         float applied = healthBefore - Math.max(0f, target instanceof CombatMob mob ? mob.currentHealth() : target.getHealth());
         if (applied > 0 || shieldDamage > 0)
             calculated.log.hit(player, true, applied, shieldDamage, calculated.critical, healthBefore, CombatLog.health(target), CombatLog.maximum(target));
         return applied > 0 || shieldDamage > 0
-                ? new Hit(true, calculated.critical || calculated.log.superCritical(), target.isDead(), false, applied, shieldDamage) : Hit.BLOCKED;
+                ? new Hit(true, calculated.critical || calculated.log.superCritical(), target.isDead(), false,
+                        applied, shieldDamage, finalDamage) : Hit.BLOCKED;
     }
 
     static void shieldImpactDefenseDown(LivingEntity target, double percent, int duration) {

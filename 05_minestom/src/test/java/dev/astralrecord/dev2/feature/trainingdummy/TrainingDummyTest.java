@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.Pos;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -50,12 +51,21 @@ public final class TrainingDummyTest {
         assertEquals(4d, target.defense().magic(), 0d);
         assertTrue(target.defense().damageMultiplier(16d, NormalAttack.Kind.MAGIC, 0d, 0d)
                 < target.defense().damageMultiplier(16d, NormalAttack.Kind.MELEE, 0d, 0d));
-        assertEquals(8f, target.hit(8), 0f);
+        assertEquals(new TrainingDummies.Hit(8f, 0d), target.hit(8));
         assertEquals(TrainingDummyStore.MAX_HEALTH, target.actualHealth(), 0d);
-        assertEquals(7f, target.hit(7), 0f);
+        assertEquals(new TrainingDummies.Hit(7f, 0d), target.hit(7));
         assertEquals(TrainingDummyStore.MAX_HEALTH - 5, target.actualHealth(), 0d);
         target.hit(Double.MAX_VALUE);
         assertEquals(1d, target.actualHealth(), 0d);
         assertFalse(target.isDead());
+    }
+
+    @Test public void shieldBreakStillAppliesHpDamageWithoutAddingDps() {
+        MinecraftServer.init();
+        var definition = new TrainingDummyStore.Definition("target", "starlit_nox", Pos.ZERO, 0d, 0d, true, 10d, 40L);
+        var target = new DummyTarget(definition, Component.text("標的"));
+
+        assertEquals(new TrainingDummies.Hit(21f, 0d), target.hit(21d));
+        assertEquals(TrainingDummyStore.MAX_HEALTH - 11, target.actualHealth(), 0d);
     }
 }

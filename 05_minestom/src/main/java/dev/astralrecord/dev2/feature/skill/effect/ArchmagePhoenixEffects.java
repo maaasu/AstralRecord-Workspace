@@ -241,7 +241,9 @@ final class ArchmagePhoenixEffects {
                 try {
                     var stats = cast.supportTargetStats().apply(cast.player());
                     var result = SkillDamage.hit(cast.targeting(), cast.player(), target,
-                            stats == null ? cast.stats() : stats, SkillDamage.Attack.MAGIC, SkillDamage.Element.FIRE, 0.30);
+                            stats == null ? cast.stats() : stats, SkillDamage.Attack.MAGIC,
+                            Map.of(SkillDamage.Element.FIRE, 0.30), cast.resources().targetStats(target));
+                    cast.reportHit(target, result);
                     if (result.damaged()) {
                         Vec impact = SkillTargeting.center(target);
                         SkillVisuals.ring(cast.instance(), impact, 0.7, 16, Particle.FLAME);
