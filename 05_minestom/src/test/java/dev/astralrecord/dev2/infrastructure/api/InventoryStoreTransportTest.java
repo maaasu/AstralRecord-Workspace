@@ -3,8 +3,10 @@ package dev.astralrecord.dev2.infrastructure.api;
 import static org.junit.Assert.*;
 
 import com.google.gson.*;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryMemory;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStoreFixtures;
+import dev.astralrecord.dev2.feature.orb.OrbPayments;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.nio.file.*;
@@ -26,6 +28,7 @@ public final class InventoryStoreTransportTest {
     private int checks = 0;
     private boolean loseCommittedSettlementReply;
     private JsonObject settlementReceipt;
+    private JsonObject waystoneReceipt;
 
     @Before
     public void setup() throws Exception {
@@ -75,6 +78,13 @@ public final class InventoryStoreTransportTest {
             arr.add(a);
             return ok(arr);
         }
+        if (waystoneReceipt != null && path.equals("/api/player-state/snapshots/"
+                + waystoneReceipt.get("snapshotId").getAsString())) {
+            if (checks++ == 0) throw new IOException("初回照会の応答も喪失");
+            var response = new JsonObject();
+            response.add("ack", waystoneReceipt);
+            return ok(response);
+        }
         if (path.equals("/api/player-state/snapshots/" + operation)) {
             checks++;
             if (settlementReceipt != null) {
@@ -89,6 +99,11 @@ public final class InventoryStoreTransportTest {
             throw new AssertionError(path);
         writes.add(r);
         var p = CharacterRuntimeFixtureTest.body(r);
+        if (p.has("waystones")) {
+            assertNull(waystoneReceipt);
+            waystoneReceipt = waystoneReceipt(p);
+            throw new IOException("ウェイストーン解放の確定後に応答を喪失");
+        }
         if (p.has("inventories")) {
             assertEquals(
                     Set.of(
@@ -185,6 +200,61 @@ public final class InventoryStoreTransportTest {
         assertEquals(2, writes.size());
         assertSame(writes.get(0), writes.get(1));
         assertEquals(1, checks);
+    }
+
+    @Test
+    public void paidWaystoneUsesACombinedReceiptAndHoldsTheBalanceUntilConfirmed() throws Exception {
+        var memory = new InventoryMemory();
+        var coin = new InventoryStore.Entry(UUID.randomUUID(), "CURRENCY", null, "99a00001", "currency",
+                null, null, 20, null, "old");
+        var currency = new InventoryStore.Container(UUID.randomUUID(), "CURRENCY", null, null, "old", List.of(coin));
+        var view = InventoryStoreFixtures.movement(owner, account).withContainers(Map.of("CURRENCY", currency));
+        memory.initialize(view, false);
+        assertTrue(memory.reserveWaystoneUnlock());
+        var paid = OrbPayments.spendGold(view, 5);
+        var store = new InventoryStore(api);
+
+        assertThrows(IOException.class, () -> memory.saveWaystoneUnlock(store, lease, null, view, paid, "ws-existing"));
+        memory.releaseWaystoneUnlock();
+        assertTrue(memory.blocked());
+        assertEquals(20, OrbPayments.gold(memory.view()));
+        assertEquals(1, writes.size());
+        memory.saveOne(store, lease, null);
+        assertFalse(memory.blocked());
+        assertEquals(15, OrbPayments.gold(memory.view()));
+        assertEquals(1, writes.size());
+        assertEquals(2, checks);
+    }
+
+    private static JsonObject waystoneReceipt(JsonObject request) {
+        assertEquals(Set.of("updatedBy", "snapshotId", "accountId", "runtimeAuthority", "inventories", "waystones"),
+                request.keySet());
+        var submitted = request.getAsJsonArray("inventories");
+        assertEquals(1, submitted.size());
+        var inventory = submitted.get(0).getAsJsonObject();
+        assertEquals(15, inventory.getAsJsonArray("entries").get(0).getAsJsonObject().get("quantity").getAsInt());
+        var section = request.getAsJsonObject("waystones");
+        assertEquals("ws-existing", section.getAsJsonArray("unlockedWaystoneIds").get(0).getAsString());
+
+        var parentAck = new JsonObject();
+        parentAck.add("inventoryId", inventory.get("inventoryId"));
+        parentAck.addProperty("updatedAt", "next");
+        var entryAck = new JsonObject();
+        entryAck.add("inventoryEntryId",
+                inventory.getAsJsonArray("entries").get(0).getAsJsonObject().get("inventoryEntryId"));
+        entryAck.addProperty("updatedAt", "next");
+        entryAck.addProperty("isDeleted", false);
+        var parents = new JsonArray();
+        parents.add(parentAck);
+        var entries = new JsonArray();
+        entries.add(entryAck);
+        var ack = new JsonObject();
+        ack.add("snapshotId", request.get("snapshotId"));
+        ack.add("accountId", request.get("accountId"));
+        ack.add("waystones", section);
+        ack.add("inventories", parents);
+        ack.add("entries", entries);
+        return ack;
     }
 
     private int save() throws IOException {

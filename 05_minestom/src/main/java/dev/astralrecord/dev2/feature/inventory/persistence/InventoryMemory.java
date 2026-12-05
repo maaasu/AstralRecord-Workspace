@@ -13,8 +13,8 @@ import java.util.function.Consumer;
 public final class InventoryMemory {
     private record ConfirmedReward(JsonObject quest, JsonObject adventure, JsonObject progress, Consumer<View> applied, Runnable rejected) {}
 
-    private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward) {
-        Batch(View baseline, View contents, UUID id) { this(baseline, contents, id, null); }
+    private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward, String waystone) {
+        Batch(View baseline, View contents, UUID id) { this(baseline, contents, id, null, null); }
     }
     private record Confirmation(Batch batch, View confirmed) {}
 
@@ -25,6 +25,7 @@ public final class InventoryMemory {
     private boolean saveQueued;
     private boolean blocked;
     private boolean questRewardReserved;
+    private boolean waystoneReserved;
     private boolean saveFailure;
     private boolean reportedConflict;
     private boolean staleVersion;
@@ -48,6 +49,7 @@ public final class InventoryMemory {
         pending = null;
         blocked = false;
         questRewardReserved = false;
+        waystoneReserved = false;
         saveFailure = false;
         reportedConflict = false;
         staleVersion = false;
@@ -55,7 +57,7 @@ public final class InventoryMemory {
 
     public synchronized View view() { return current; }
     public synchronized boolean dirty() { return pending != null || savedContents != current || staleVersion; }
-    public synchronized boolean blocked() { return blocked || questRewardReserved; }
+    public synchronized boolean blocked() { return blocked || questRewardReserved || waystoneReserved; }
     public synchronized long recoveryRevision() { return recoveryRevision; }
 
     public synchronized boolean needsInventoryRefresh() { return staleVersion && pending == null; }
@@ -121,10 +123,33 @@ public final class InventoryMemory {
                                      UUID lease, UUID operation, ConfirmedReward reward) throws IOException {
         Batch batch;
         synchronized (this) {
-            batch = new Batch(questRewardBaseline(), working, operation, reward);
+            batch = new Batch(questRewardBaseline(), working, operation, reward, null);
             pending = batch;
         }
         saveConfirmedReward(store, lease, masters, batch, false);
+    }
+
+    public synchronized boolean reserveWaystoneUnlock() {
+        if (blocked() || current == null) return false;
+        waystoneReserved = true;
+        return true;
+    }
+
+    public synchronized void releaseWaystoneUnlock() {
+        if (pending == null || pending.waystone() == null) waystoneReserved = false;
+    }
+
+    /** 保存待ちの所持品を確定した後、減算と解放を同じ操作 ID で一括保存する。 */
+    public void saveWaystoneUnlock(InventoryStore store, UUID lease, MasterData.Snapshot masters,
+                                   View expected, View paid, String waystone) throws IOException {
+        Batch batch;
+        synchronized (this) {
+            if (!waystoneReserved || blocked || dirty() || current == null || current != expected)
+                throw new IOException("ウェイストーンの支払い内容を確定できません");
+            batch = new Batch(baseline, paid, UUID.randomUUID(), null, waystone);
+            pending = batch;
+        }
+        saveWaystoneUnlock(store, lease, masters, batch, false);
     }
 
     public synchronized boolean queueSave() {
@@ -164,6 +189,10 @@ public final class InventoryMemory {
         }
         if (batch.confirmedReward() != null) {
             saveConfirmedReward(store, lease, masters, batch, retry);
+            return;
+        }
+        if (batch.waystone() != null) {
+            saveWaystoneUnlock(store, lease, masters, batch, retry);
             return;
         }
         Confirmation confirmation;
@@ -233,6 +262,40 @@ public final class InventoryMemory {
             reportedConflict = false;
         }
         reward.applied().accept(confirmed);
+    }
+
+    private void saveWaystoneUnlock(InventoryStore store, UUID lease, MasterData.Snapshot masters,
+                                    Batch batch, boolean retry) throws IOException {
+        View confirmed;
+        try {
+            confirmed = store.saveWaystoneUnlock(batch.baseline(), batch.contents(), lease, batch.id(), batch.waystone(),
+                    retry);
+        } catch (AstralApi.SnapshotConflict | AstralApi.RequestRejected rejected) {
+            boolean stale = rejected instanceof AstralApi.SnapshotConflict conflict && conflict.staleInventoryVersion();
+            synchronized (this) {
+                pending = null;
+                waystoneReserved = false;
+                staleVersion = stale;
+                blocked = stale;
+            }
+            if (stale) {
+                try {
+                    refreshInventory(store, masters, batch.baseline());
+                } catch (IOException unavailable) {
+                    rejected.addSuppressed(unavailable);
+                }
+            }
+            throw rejected;
+        }
+        synchronized (this) {
+            current = confirmed;
+            baseline = confirmed;
+            savedContents = confirmed;
+            pending = null;
+            waystoneReserved = false;
+            saveFailure = false;
+            reportedConflict = false;
+        }
     }
 
     private void refreshInventory(InventoryStore store, MasterData.Snapshot masters, View previous)
