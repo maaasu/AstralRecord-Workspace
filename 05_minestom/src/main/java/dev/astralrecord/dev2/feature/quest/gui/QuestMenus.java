@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestService;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -19,6 +20,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
+import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
@@ -26,7 +28,19 @@ import net.minestom.server.item.Material;
 public final class QuestMenus {
     @FunctionalInterface public interface Work { Runnable run(UUID player, UUID account, UUID lease, int limit, String language) throws IOException; }
     @FunctionalInterface public interface Dispatch { void submit(Player player, Work work); }
-    private record BoardVisit(String board, String npc, BooleanSupplier near) {}
+    private record Visit(String board, String npc, BooleanSupplier near, Runnable back) {}
+
+    private record View(AbstractInventory window, AbstractInventory page) {
+        static View capture(Player player) {
+            var window = player.getOpenInventory();
+            return new View(window, BedrockInventoryBridge.page(window));
+        }
+
+        boolean isCurrent(Player player) {
+            var current = player.getOpenInventory();
+            return current == window && BedrockInventoryBridge.page(current) == page;
+        }
+    }
     private enum Change { ACCEPT, ABANDON, REPORT }
     private final QuestService quests;
     private final Dispatch dispatch;
@@ -37,29 +51,33 @@ public final class QuestMenus {
         this.dispatch = dispatch;
         messages = MessageCatalog.load(root, "quest");
     }
-    public void openList(Player player) { open(player,null); }
-    public void openBoard(Player player, String boardId, String npcId, BooleanSupplier stillNear) {
-        open(player,new BoardVisit(boardId,npcId,stillNear));
+    public void openList(Player player) { openList(player, null); }
+
+    public void openList(Player player, Runnable back) {
+        open(player, new Visit(null, null, () -> true, back));
     }
-    private void open(Player p, BoardVisit visit) {
-        var old = p.getOpenInventory();
+    public void openBoard(Player player, String boardId, String npcId, BooleanSupplier stillNear) {
+        open(player,new Visit(boardId, npcId, stillNear, null));
+    }
+    private void open(Player p, Visit visit) {
+        var old = View.capture(p);
         dispatch.submit(p,(owner,account,lease,limit,lang) -> {
             var page = quests.load(account,limit);
             return () -> {
-                if (p.getOpenInventory() == old && near(p,visit,lang)) overview(p,page,lang,visit,1);
+                if (old.isCurrent(p) && near(p,visit,lang)) overview(p,page,lang,visit,1);
             };
         });
     }
 
-    private boolean near(Player p, BoardVisit visit, String lang) {
-        if (visit == null || visit.near.getAsBoolean()) return true;
+    private boolean near(Player p, Visit visit, String lang) {
+        if (visit.board == null || visit.near.getAsBoolean()) return true;
         p.sendMessage(component(msg(lang,"away")));
         return false;
     }
 
-    private void overview(Player p, QuestService.Page page, String lang, BoardVisit visit, int index) {
-        var board = visit == null ? null : page.catalog().board(visit.board);
-        if (visit != null && board == null) { p.sendMessage(component(msg(lang,"board_missing"))); return; }
+    private void overview(Player p, QuestService.Page page, String lang, Visit visit, int index) {
+        var board = visit.board == null ? null : page.catalog().board(visit.board);
+        if (visit.board != null && board == null) { p.sendMessage(component(msg(lang,"board_missing"))); return; }
         List<QuestCatalog.Entry> entries = new ArrayList<>();
         if (board != null) entries.addAll(board.entries());
         else {
@@ -89,45 +107,46 @@ public final class QuestMenus {
             var quest = page.catalog().quest(entry.quest());
             var state = page.status(quest);
             Runnable click = () -> {
-                if (visit != null && state == QuestService.Status.AVAILABLE)
+                if (visit.board != null && state == QuestService.Status.AVAILABLE)
                     change(p,page,lang,visit,shown,quest,Change.ACCEPT);
-                else if (visit != null && state == QuestService.Status.READY)
+                else if (visit.board != null && state == QuestService.Status.READY)
                     change(p,page,lang,visit,shown,quest,Change.REPORT);
                 else detail(p,page,lang,visit,shown,quest);
             };
             menu.button(slot,card(page,lang,quest),click);
-            if (visit == null) menu.onDrop(slot,() -> confirm(p,page,lang,visit,shown,quest));
+            if (visit.board == null) menu.onDrop(slot,() -> confirm(p,page,lang,visit,shown,quest));
         }
         if (entries.isEmpty()) menu.setItemStack(22,item(Material.PAPER,msg(lang,"empty")));
         menu.setItemStack(4,item(Material.BOOK,msg(lang,"count","current",page.count(),"limit",page.limit())));
         if (shown > 1) menu.button(45,item(Material.ARROW,msg(lang,"previous")),() -> overview(p,page,lang,visit,shown-1));
         if (shown < max) menu.button(53,item(Material.ARROW,msg(lang,"next")),() -> overview(p,page,lang,visit,shown+1));
-        p.openInventory(menu);
+        if (visit.back != null) menu.button(49, item(Material.ARROW, msg(lang, "back")), visit.back);
+        BedrockInventoryBridge.open(p, menu);
     }
 
-    private void detail(Player p, QuestService.Page page,String lang, BoardVisit visit,int index,QuestCatalog.Quest quest) {
+    private void detail(Player p, QuestService.Page page,String lang, Visit visit,int index,QuestCatalog.Quest quest) {
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_3_ROW,component(msg(lang,"detail")));
         menu.setItemStack(13,card(page,lang,quest));
         menu.button(18,item(Material.ARROW,msg(lang,"back")),() -> overview(p,page,lang,visit,index));
         if (page.active(quest.id()) != null)
             menu.button(26,item(Material.BARRIER,msg(lang,"discard")),() -> confirm(p,page,lang,visit,index,quest));
-        p.openInventory(menu);
+        BedrockInventoryBridge.open(p, menu);
     }
 
-    private void confirm(Player p,QuestService.Page page,String lang,BoardVisit visit,int index,QuestCatalog.Quest quest) {
+    private void confirm(Player p,QuestService.Page page,String lang,Visit visit,int index,QuestCatalog.Quest quest) {
         ActionMenu menu = new ActionMenu(InventoryType.CHEST_3_ROW,component(msg(lang,"confirm")));
         menu.setItemStack(13,card(page,lang,quest));
         menu.button(11,item(Material.LIME_DYE,msg(lang,"cancel")),() -> detail(p,page,lang,visit,index,quest));
         menu.button(15,item(Material.RED_DYE,msg(lang,"discard")),() -> change(p,page,lang,visit,index,quest,Change.ABANDON));
-        p.openInventory(menu);
+        BedrockInventoryBridge.open(p, menu);
     }
 
-    private void change(Player p,QuestService.Page old,String language,BoardVisit visit,int index,QuestCatalog.Quest quest,Change change) {
+    private void change(Player p,QuestService.Page old,String language,Visit visit,int index,QuestCatalog.Quest quest,Change change) {
         if (!near(p,visit,language)) return;
-        var inventory = p.getOpenInventory();
+        var inventory = View.capture(p);
         dispatch.submit(p,(owner,account,lease,limit,lang) -> {
             if (!account.toString().equalsIgnoreCase(old.state().get("accountId").getAsString()))
-                return () -> { if (p.getOpenInventory()==inventory) openList(p); };
+                return () -> { if (inventory.isCurrent(p)) openList(p); };
             if (lease == null) return () -> p.sendMessage(component(msg(lang,"read_only")));
             QuestService.Page result = switch(change) {
                 case ACCEPT -> quests.accept(owner,account,lease,limit,old.version(),visit.board,visit.npc,quest.id());
@@ -136,7 +155,7 @@ public final class QuestMenus {
             };
             return () -> {
                 if (result.notice()!=null) p.sendMessage(component(msg(lang,result.notice())));
-                if (p.getOpenInventory()==inventory && near(p,visit,lang)) overview(p,result,lang,visit,index);
+                if (inventory.isCurrent(p) && near(p,visit,lang)) overview(p,result,lang,visit,index);
             };
         });
     }

@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
@@ -36,7 +37,7 @@ final class PlayerMenus {
                             .forEach(line -> player.sendMessage(Component.text(line)));
             }
             case "settings" -> showLanguageMenu(player);
-            case "quest" -> questMenus.openList(player);
+            case "quest" -> questMenus.openList(player, returnToPrevious(player, session));
             case "mail" -> mail.open(player);
             default -> throw new IllegalArgumentException("不明なメニュー遷移: " + target);
         }
@@ -44,7 +45,7 @@ final class PlayerMenus {
 
     void showLanguageMenu(Player player) {
         Session session = sessions.get(player);
-        if (session == null) return;
+        if (session == null || session.transferring) return;
         ActionMenu menu =
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,
@@ -71,7 +72,20 @@ final class PlayerMenus {
                         changeLanguage(player, option);
                     });
         }
-        player.openInventory(menu);
+        menu.button(4,
+                ItemStack.of(Material.ARROW)
+                        .withCustomName(Component.text(api.message(session.language, "language_back"))),
+                returnToPrevious(player, session));
+        BedrockInventoryBridge.open(player, menu);
+    }
+
+    private Runnable returnToPrevious(Player player, Session session) {
+        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        return () -> {
+            if (!sessions.isCurrent(player, session) || session.transferring) return;
+            if (previous instanceof ActionMenu prior) BedrockInventoryBridge.open(player, prior);
+            else player.closeInventory();
+        };
     }
 
     void changeLanguage(Player player, String language) {

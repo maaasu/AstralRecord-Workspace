@@ -12,7 +12,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /** 取得済みの装備個体とマスターから、最大HPに関係する寄与だけを求める。 */
-record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubweapon, Bonus bonus) {
+record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubweapon, Bonus bonus, String setId) {
     private static final JsonArray EMPTY = new JsonArray();
 
     static EquipmentHealth resolve(JsonObject instance, Requirements requirements, Function<String, JsonObject> itemMaster) {
@@ -31,7 +31,8 @@ record EquipmentHealth(UUID instanceId, boolean subweapon, boolean disablesSubwe
                 && "TWO".equalsIgnoreCase(text(equipment, "handType").strip())
                 && (statusRequirements.isEmpty() || allowed);
         return new EquipmentHealth(UUID.fromString(id), "SUBWEAPON".equalsIgnoreCase(slot), disablesSubweapon,
-                allowed && durable ? collectBonus(instance, equipment, itemMaster) : Bonus.ZERO);
+                allowed && durable ? collectBonus(instance, equipment, itemMaster) : Bonus.ZERO,
+                allowed && durable ? text(equipment, "setId").strip() : "");
     }
 
     record Requirements(int level, String classId, int classLevel, double primaryBase, Map<String, Double> classBonuses) {

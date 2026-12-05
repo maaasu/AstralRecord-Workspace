@@ -31,6 +31,7 @@ final class PlayerSessions {
         // 次の2項目はこの接続の直列キューからだけ更新する。
         UUID leaseAccount;
         UUID leaseId;
+        volatile UUID packRequestId;
         final AtomicBoolean waitingForPack = new AtomicBoolean();
         volatile boolean guiPackReady;
         private CompletableFuture<Void> tail = CompletableFuture.completedFuture(null);
@@ -108,9 +109,8 @@ final class PlayerSessions {
             new ConcurrentHashMap<>();
 
     Session begin(Player player) {
-        Session session = new Session();
-        connections.put(player, session);
-        return session;
+        // 必須パックの構成段階で作成済みなら、適用結果もスポーンへ引き継ぐ。
+        return connections.computeIfAbsent(player, ignored -> new Session());
     }
 
     Session get(Player player) {

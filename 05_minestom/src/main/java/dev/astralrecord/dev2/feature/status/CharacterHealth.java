@@ -19,6 +19,13 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
     public static CharacterHealth calculate(int mode, int level, String classId, int classLevel,
                                             Map<String, Double> classBonuses, List<JsonObject> loadout,
                                             Map<Integer, JsonObject> hotbar, Function<String, JsonObject> itemMaster) {
+        return calculate(mode, level, classId, classLevel, classBonuses, loadout, hotbar, itemMaster, ignored -> null);
+    }
+
+    public static CharacterHealth calculate(int mode, int level, String classId, int classLevel,
+                                            Map<String, Double> classBonuses, List<JsonObject> loadout,
+                                            Map<Integer, JsonObject> hotbar, Function<String, JsonObject> itemMaster,
+                                            Function<String, JsonObject> setMaster) {
         double basePrimary = mode == 2 ? 10d : 5d;
         double classVitality = classBonuses.getOrDefault("VITALITY", 0d);
         double healthBonus = (mode == 2 ? 10d : 0d) + classBonuses.getOrDefault("MAX_HEALTH", 0d);
@@ -34,11 +41,22 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
         }
         EquipmentHealth.Bonus all = EquipmentHealth.Bonus.ZERO;
         EquipmentHealth.Bonus withoutSubweapon = EquipmentHealth.Bonus.ZERO;
+        var allSets = new HashMap<String, Integer>();
+        var setsWithoutSubweapon = new HashMap<String, Integer>();
         for (EquipmentHealth item : worn.values()) {
             all = all.plus(item.bonus());
-            if (!item.subweapon()) withoutSubweapon = withoutSubweapon.plus(item.bonus());
+            SetHealth.count(allSets, item);
+            if (!item.subweapon()) {
+                withoutSubweapon = withoutSubweapon.plus(item.bonus());
+                SetHealth.count(setsWithoutSubweapon, item);
+            }
         }
-
+        var sets = new HashMap<String, JsonObject>();
+        Function<String, JsonObject> lookup = id -> sets.computeIfAbsent(id, setMaster);
+        double setBaseHp = 20 + healthBonus, setBaseVitality = basePrimary + classVitality;
+        var stableSets = SetHealth.calculate(allSets, lookup, setBaseHp, setBaseVitality);
+        var stableSetsWithoutSubweapon = allSets.equals(setsWithoutSubweapon) ? stableSets
+                : SetHealth.calculate(setsWithoutSubweapon, lookup, setBaseHp, setBaseVitality);
         var bySlot = new HashMap<Integer, Double>();
         for (var entry : hotbar.entrySet()) {
             int dbSlot = entry.getKey();
@@ -47,10 +65,18 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
             EquipmentHealth main = EquipmentHealth.resolve(entry.getValue(), requirements, itemMaster);
             if (main == null) continue;
             EquipmentHealth.Bonus equipped = main.disablesSubweapon() ? withoutSubweapon : all;
-            if (!worn.containsKey(main.instanceId())) equipped = equipped.plus(main.bonus());
-            bySlot.put(dbSlot - 1, maximum(healthBonus, basePrimary, classVitality, equipped));
+            var setBonus = main.disablesSubweapon() ? stableSetsWithoutSubweapon : stableSets;
+            if (!worn.containsKey(main.instanceId())) {
+                equipped = equipped.plus(main.bonus());
+                if (!main.setId().isEmpty()) {
+                    var selectedSets = new HashMap<>(main.disablesSubweapon() ? setsWithoutSubweapon : allSets);
+                    SetHealth.count(selectedSets, main);
+                    setBonus = SetHealth.calculate(selectedSets, lookup, setBaseHp, setBaseVitality);
+                }
+            }
+            bySlot.put(dbSlot - 1, maximum(healthBonus, basePrimary, classVitality, equipped.plus(setBonus)));
         }
-        return new CharacterHealth(maximum(healthBonus, basePrimary, classVitality, all), bySlot);
+        return new CharacterHealth(maximum(healthBonus, basePrimary, classVitality, all.plus(stableSets)), bySlot);
     }
 
     private static double maximum(double healthBonus, double baseVitality, double classVitality, EquipmentHealth.Bonus equipped) {

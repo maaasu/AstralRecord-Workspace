@@ -116,7 +116,7 @@ final class CharacterLoader {
         }
         var health = CharacterHealth.calculate(mode, level, classId, classLevel, bonuses,
                 worn.stream().map(slot -> equipment.get(slot.item().instanceId())).toList(), hotbarEquipment,
-                itemId -> items.computeIfAbsent(itemId, masters::item));
+                itemId -> items.computeIfAbsent(itemId, masters::item), masters::equipmentSet);
         var state = new CharacterState(playerId, id, text(a, "accountName"), a.get("slotIndex").getAsInt(), mode,
                 level, a.get("totalExperience").getAsLong(), classId,
                 text(clazz,"name"), classLevel, a.get("classExperience").getAsLong(),

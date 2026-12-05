@@ -176,7 +176,9 @@ public final class StorageService {
         if (existing == null && storage.rows().size() >= shown.entryLimit()) throw rejected(Reason.NO_SPACE);
 
         if (!selected.stack()) {
-            snapshot.edit(shown.inventories.get(selected.kind())).remove(selected);
+            var source = snapshot.edit(shown.inventories.get(selected.kind()));
+            source.remove(selected);
+            if (selected.kind() == Kind.BAG) compactBag(source);
             snapshot.edit(storage).replaceAll().put(selected.at(selected.id(), Kind.STORAGE,
                     nextStorageSlot(storage.rows()), 1, storageMetadata(selected)));
             guardExpansion(shown, snapshot, storage);
@@ -195,14 +197,17 @@ public final class StorageService {
             case ALL -> total(batch);
         };
         long moved = 0;
+        boolean removedBagRow = false;
         // クリック元と消費順で先行する所持行が異なる場合も、表示時点の版を照合する。
         snapshot.edit(shown.inventories.get(selected.kind())).expect(selected);
         for (var row : batch) {
             if (moved == requested) break;
             long take = Math.min(row.quantity(), requested - moved);
             deduct(snapshot.edit(shown.inventories.get(row.kind())), row, take);
+            removedBagRow |= row.kind() == Kind.BAG && take == row.quantity();
             moved += take;
         }
+        if (removedBagRow) compactBag(snapshot.edit(shown.inventories.get(Kind.BAG)));
         var change = snapshot.edit(storage);
         if (existing != null) {
             change.put(existing.withQuantity(add(existing.quantity(), moved)));
@@ -213,6 +218,21 @@ public final class StorageService {
             guardExpansion(shown, snapshot, storage);
         }
         return moved;
+    }
+
+    // Paper と同様、バッグの行が消えたときだけ残っている行を順番に詰める。
+    // ホットバーはショートカット位置を保ち、移動したバッグ行は同じ版付き保存に含める。
+    private static void compactBag(StorageSnapshot.Edit bag) {
+        var rows = bag.rows().stream().sorted(Comparator
+                .comparing(Entry::slot, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Entry::createdAt)
+                .thenComparing(Entry::id)).toList();
+        for (int index = 0; index < rows.size(); index++) {
+            var row = rows.get(index);
+            int slot = index + 1;
+            if (!Objects.equals(row.slot(), slot))
+                bag.put(row.at(row.id(), Kind.BAG, slot, row.quantity(), row.metadataJson()));
+        }
     }
 
     private static void guardExpansion(View shown, StorageSnapshot snapshot, StorageSnapshot.Parent storage) {

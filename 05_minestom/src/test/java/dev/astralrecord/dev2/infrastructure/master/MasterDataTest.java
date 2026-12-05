@@ -17,6 +17,31 @@ public final class MasterDataTest {
     @org.junit.Test public void consistentMasterRefresh() throws Exception {
         main(new String[0]);
     }
+    @org.junit.Test public void setEffectsFollowReferencedIdsAndRetainThePreviousGeneration() throws Exception {
+        Fixture data = new Fixture();
+        data.setId = "debug_armor_set";
+        data.set = """
+                {"id":"debug_armor_set","pieces":[{"count":4,
+                  "stats":[{"status":"MAX_HEALTH","type":"FLAT","value":"20"}]}]}
+                """;
+        MasterData master = new MasterData(data);
+        MasterData.Snapshot original = master.refresh();
+        check(data.setRequests == 1, "同じセットへの参照は一度だけ取得");
+        original.equipmentSet(data.setId).remove("pieces");
+        check(original.equipmentSet(data.setId).getAsJsonArray("pieces").size() == 1,
+                "セットの公開値は防御的コピー");
+
+        data.revision = UUID.randomUUID().toString();
+        String good = data.set;
+        data.set = good.replace("debug_armor_set", "different");
+        unchangedAfterFailure(master, original);
+        data.set = "{\"id\":\"debug_armor_set\"}";
+        unchangedAfterFailure(master, original);
+        data.set = good.replace("\"20\"", "\"25\"");
+        check(master.refreshIfChanged() && master.snapshot() != original, "新しい世代を公開");
+        check(master.snapshot().equipmentSet(data.setId).toString().contains("\"25\""), "新しい効果");
+    }
+
     private static final String QUEST = """
         schemaVersion: 1
         id: q
@@ -38,7 +63,8 @@ public final class MasterDataTest {
         String board = BOARD;
         String boardParams = "\"boardId\":\"board\"";
         boolean mixedGeneration, failItems, changeSeedAtEnd;
-        int healthReads, pinnedSecondPage;
+        int healthReads, pinnedSecondPage, setRequests;
+        String setId, set;
         CountDownLatch blocked;
         CountDownLatch release;
 
@@ -69,9 +95,18 @@ public final class MasterDataTest {
                 for (int i = 0; i < n; i++) {
                     JsonObject row = new JsonObject(), wrapper = new JsonObject();
                     row.addProperty("schemaVersion", 1); row.addProperty("id", String.valueOf((second ? 100 : 0) + i));
+                    if (item && setId != null && i < 2) {
+                        JsonObject equipment = new JsonObject();
+                        equipment.addProperty("setId", setId);
+                        row.add("equipment", equipment);
+                    }
                     wrapper.add("master", row); rows.add(wrapper);
                 }
                 page.add("items", rows); return page;
+            }
+            if (path.equals("seteffect/" + setId)) {
+                setRequests++;
+                return JsonParser.parseString(set);
             }
             if (path.equals("master-data/runtime-filebase")) {
                 JsonObject files = new JsonObject(); files.addProperty("schemaVersion", 1);

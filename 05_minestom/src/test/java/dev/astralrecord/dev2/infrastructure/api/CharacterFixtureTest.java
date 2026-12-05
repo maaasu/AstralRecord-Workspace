@@ -61,6 +61,13 @@ public final class CharacterFixtureTest {
             Files.writeString(root.resolve("config/lang/ja.json"),"{}");
             Files.writeString(root.resolve("config/resource-pack.json"),"{\"url\":\"https://example.invalid/p.zip\",\"sha1\":\""+"0".repeat(40)+"\",\"force\":false}");
             CharacterRuntimeFixtureTest.writeConfig(root.resolve("config"));
+            var setApi = new AstralApi(root, request -> {
+                require("/api/seteffect/debug_armor_set".equals(request.uri().getPath()));
+                require("GET".equals(request.method()));
+                return new AstralApi.Reply(200, "{\"id\":\"debug_armor_set\",\"pieces\":[]}");
+            });
+            require("debug_armor_set".equals(setApi.readMaster("seteffect/debug_armor_set")
+                    .getAsJsonObject().get("id").getAsString()));
             checkSave(root,user,accounts, false);
             checkSave(root,user,accounts, true);
             checkConflict(root,user,accounts);
