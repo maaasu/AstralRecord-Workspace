@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
@@ -333,6 +334,23 @@ public class InventoryMenusTest {
         assertTrue(infoLore(player).contains("2 - 4 / 4"));
         assertTrue(menus.clickNative(player, UP));
         assertTrue(infoLore(player).contains("1 - 3 / 4"));
+    }
+
+    @Test
+    public void namedButtonsHideVanillaAttributesAndKeepTheirInstructions() {
+        MinecraftServer.init();
+        var menu = new ActionMenu(InventoryType.CHEST_1_ROW, Component.text("確認"));
+        Component instruction = Component.text("クリックして本文を読む");
+        ItemStack real = ItemStack.of(Material.IRON_SWORD);
+        menu.button(0, real.withCustomName(Component.text("メール")).withLore(instruction), () -> {});
+        menu.setItemStack(1, real);
+        var button = menu.getItemStack(0);
+        var tooltip = button.get(DataComponents.TOOLTIP_DISPLAY);
+        assertNotNull(tooltip);
+        assertFalse(tooltip.hideTooltip());
+        assertTrue(tooltip.hiddenComponents().contains(DataComponents.ATTRIBUTE_MODIFIERS));
+        assertEquals(List.of(instruction.decoration(TextDecoration.ITALIC, false)), button.get(DataComponents.LORE));
+        assertSame(real, menu.getItemStack(1));
     }
 
     @Test

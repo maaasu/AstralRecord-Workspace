@@ -35,11 +35,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Predicate;
-import net.minestom.server.entity.Entity;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 
@@ -107,7 +107,7 @@ public final class Dev2Server {
         Predicate<Player> spawnerViewer = worldAdmin.and(adminCharacter);
         var accounts = new AccountManagementApi(api);
         var quests = new QuestActions(root, api, masters, sessions);
-        var mail = new MailActions(root, api, sessions);
+        var mail = new MailActions(root, api, sessions, masters);
         var navigation = new PlayerMenus(api, sessions, quests.menus, mail);
         var inventories = new InventoryActions(root, api, masters, sessions, navigation);
         var storage = new StorageActions(api, sessions, inventories);
@@ -122,13 +122,25 @@ public final class Dev2Server {
         var worldDefinitions = api.worldDefinitions();
         JsonObject bootstrap = api.bootstrap(Worlds.availableWorlds(worldsRoot, worldDefinitions), worldDefinitions);
         worlds = new Worlds(worldsRoot, bootstrap, worldDefinitions);
+        navigation.playerInfo(masters, worlds, this::playerDefense);
         logStartupTime("ワールドの読み込みが完了しました　" + worlds.names().size() + " ワールド", worldsStartedAt);
 
         long gameplayStartedAt = System.nanoTime();
         System.out.println("[起動] ゲーム機能とコマンドを初期化します。");
         channel = new ChannelBoostActions(api, sessions, inventories);
         var party = new PartyFeature(api, sessions::language, this::isCombatPlayer,
-                player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);
+                player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null,
+                player -> {
+                    var session = sessions.get(player);
+                    return session != null && session.guiPackReady;
+                }, player -> {
+                    var session = sessions.get(player);
+                    var character = session == null || session.joining || session.reloading || session.transferring
+                            ? null : session.character;
+                    if (character == null) return null;
+                    var className = LegacyComponentSerializer.legacyAmpersand().deserialize(character.className());
+                    return new PartyFeature.MemberDetails(className, character.classLevel(), character.level());
+                });
         var guide = new GuideActions(api, sessions, masters, worlds, navigation::navigateMenu);
         pets = new PetActions(api, sessions, inventories, adminAccess, guide, inventories.menus::openEquipment);
         var orbs = new OrbActions(api, sessions, inventories, pets.feature::openReviveOrb,
@@ -150,7 +162,8 @@ public final class Dev2Server {
                 });
         var economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
-        var currency = new CurrencyCommands(api, economy);
+        var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
+        inventories.menus.currencyDetails(currency::summary);
         var sell = new SellCommands(api, sessions, economy);
         var shops = new ShopCommands(api, sessions, economy);
         market = new MarketCommands(api, economy, sessions);
@@ -214,7 +227,8 @@ public final class Dev2Server {
         navigation.skillMenu(player -> skills.open(player, inventories));
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
-        GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click, trade::click);
+        GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click,
+                event -> trade.click(event) || currency.click(event));
         GameEvents.parties(party);
         GameEvents.guides(guide);
         GameEvents.pets(pets, worlds);
@@ -237,7 +251,7 @@ public final class Dev2Server {
         economy.scheduleRecovery();
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation, trash);
-        CharacterCommands.register(sessions, api, channel.boosts);
+        CharacterCommands.register(sessions, api, channel.boosts, navigation);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
         GameCommands.registerPlayerCommand("server-info", channel::show);

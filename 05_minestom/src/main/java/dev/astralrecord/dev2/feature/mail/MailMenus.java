@@ -1,5 +1,8 @@
 package dev.astralrecord.dev2.feature.mail;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.mail.MailService.Entry;
 import dev.astralrecord.dev2.feature.mail.MailService.Filter;
 import dev.astralrecord.dev2.feature.mail.MailService.Inbox;
@@ -11,32 +14,46 @@ import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.AbstractInventory;
 import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
 public final class MailMenus {
     private static final int MAILS_PER_PAGE = 45;
     private static final int LINES_PER_BODY = 8;
+    private static final int LINES_PER_PREVIEW = 4;
     private static final int BODY = 22;
     private static final int PREVIOUS = 45;
     private static final int FILTER = 47;
     private static final int BACK = 49;
     private static final int NEXT = 53;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
+    private static final String TOOLTIP_STYLE = "astralrecord:shared_item";
+    private static final Key ICON_FONT = Key.key("astralrecord:tooltip_icons");
+    private static final Key SKILL_FONT = Key.key("astralrecord:skill_tooltip");
+    private static final Map<String, Integer> SKILL_GEMS = Map.of(
+            "10a00019", 0, "10a00025", 1, "10a00028", 2, "10a00030", 3,
+            "10a00037", 4, "10a00040", 5, "10a00044", 6, "10a00053", 7);
 
     /** 選択時点の接続・キャラクター。current はワーカーとゲームスレッドの両方から呼ぶ。 */
     public record Context(UUID accountId, UUID updatedBy, String language, BooleanSupplier current) {
@@ -63,21 +80,35 @@ public final class MailMenus {
     private final MailService service;
     private final Dispatch dispatch;
     private final MessageCatalog messages;
-    private final MailNavigation navigation;
+    private final Function<String, JsonObject> itemById;
+    private final Predicate<Player> javaGuiPack;
 
     public MailMenus(Path root, MailService service, Dispatch dispatch) throws IOException {
+        this(root, service, dispatch, id -> null);
+    }
+
+    public MailMenus(Path root, MailService service, Dispatch dispatch, Function<String, JsonObject> itemById)
+            throws IOException {
+        this(root, service, dispatch, itemById, player -> false);
+    }
+
+    public MailMenus(Path root, MailService service, Dispatch dispatch, Function<String, JsonObject> itemById,
+                     Predicate<Player> javaGuiPack) throws IOException {
         this.service = service;
         this.dispatch = dispatch;
+        this.itemById = itemById;
+        this.javaGuiPack = javaGuiPack;
         this.messages = MessageCatalog.load(root, "mail",
                 "list", "detail", "empty", "all", "unread", "read", "filter", "filter_selected", "filter_next",
-                "page", "previous", "next", "back", "back_to_list", "open_body", "body_here", "published", "expires",
-                "attachment", "currency_claimed", "unavailable", "missing", "read_failed", "busy");
-        this.navigation = new MailNavigation();
+                "page", "previous", "next", "back_to_list", "open_body", "body_here", "published", "expires",
+                "attachment", "currency_claimed", "unavailable", "missing", "read_failed", "busy",
+                "info", "state", "body", "operations", "close", "close_hint", "back_main", "back_hint",
+                "preview_more", "reward", "reward_unknown", "currency_web");
     }
 
     /** ゲームスレッドから呼ぶ。戻る操作は、その接続・キャラクターが現在も有効なときだけ実行する。 */
     public void openList(Player player, Context context, Runnable back) {
-        var visit = new Visit(player, context, Objects.requireNonNull(back));
+        var visit = new Visit(player, context, back);
         visit.load(visit.logical(), Filter.ALL, 0);
     }
 
@@ -141,18 +172,28 @@ public final class MailMenus {
             ActionMenu menu = menu("list", shown, pages);
             int start = shown * MAILS_PER_PAGE;
             List<Entry> visible = inbox.entries().subList(start, Math.min(start + MAILS_PER_PAGE, inbox.entries().size()));
+            LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
             for (int slot = 0; slot < visible.size(); slot++) {
                 Entry entry = visible.get(slot);
-                menu.button(slot, card(entry, List.of(label("open_body"))), () -> open(menu, inbox, entry, shown));
+                var preview = MailText.lines(entry.body());
+                menu.buttonClick(slot, card(entry, preview.subList(0, Math.min(preview.size(), LINES_PER_PREVIEW)), now,
+                        true, preview.size() > LINES_PER_PREVIEW), click -> {
+                            if (click instanceof Click.Left || click instanceof Click.LeftShift) {
+                                open(menu, inbox, entry, shown);
+                            }
+                        });
             }
-            if (visible.isEmpty()) menu.setItemStack(BODY, item(Material.PAPER, label("empty")));
+            if (visible.isEmpty()) menu.setItemStack(BODY, ActionMenu.control(item(Material.PAPER, label("empty"))));
             Filter filter = inbox.filter();
-            var control = item(Material.HOPPER, label("filter")).withLore(List.of(
-                    label("filter_selected", "filter", messages.text(context.language(), filter.key)),
+            var control = item(Material.HOPPER, label("filter").color(NamedTextColor.AQUA)).withLore(List.of(
+                    label("filter_selected", "filter", messages.text(context.language(), filter.key)).color(NamedTextColor.YELLOW),
                     label("filter_next", "filter", messages.text(context.language(), filter.next().key))));
-            menu.button(FILTER, control, () -> load(menu, filter.next(), 0));
-            menu.button(BACK, navigation.icon("back", label("back")), () -> {
-                if (showing(menu)) back.run();
+            menu.button(FILTER, decorateTooltip(control), () -> load(menu, filter.next(), 0));
+            ItemStack returnIcon = back == null ? closeButton() : backButton(Material.PLAYER_HEAD, "back_main");
+            menu.button(BACK, returnIcon, () -> {
+                if (!showing(menu)) return;
+                if (back == null) player.closeInventory();
+                else back.run();
             });
             pageButtons(menu, shown, pages, () -> list(inbox, shown - 1), () -> list(inbox, shown + 1));
             BedrockInventoryBridge.open(player, menu);
@@ -190,8 +231,8 @@ public final class MailMenus {
                 int pages = pages(lines.size(), LINES_PER_BODY);
                 ActionMenu menu = menu("detail", page, pages);
                 menu.setItemStack(BODY, bodyCard(page));
-                menu.setItemStack(4, item(Material.BOOK, label("body_here")));
-                menu.button(BACK, navigation.icon("back", label("back_to_list")), () -> load(menu, filter, listIndex));
+                menu.setItemStack(4, ActionMenu.control(item(Material.BOOK, label("body_here"))));
+                menu.button(BACK, backButton(Material.CHEST, "back_to_list"), () -> load(menu, filter, listIndex));
                 pageButtons(menu, page, pages, () -> show(page - 1), () -> show(page + 1));
                 if (BedrockInventoryBridge.open(player, menu) == null) return false;
                 shown = menu;
@@ -228,15 +269,19 @@ public final class MailMenus {
 
             private ItemStack bodyCard(int page) {
                 int start = page * LINES_PER_BODY;
-                return card(entry, lines.subList(start, Math.min(start + LINES_PER_BODY, lines.size())));
+                return card(entry, lines.subList(start, Math.min(start + LINES_PER_BODY, lines.size())),
+                        LocalDateTime.now(ZoneOffset.UTC), false, false);
             }
         }
 
         ActionMenu menu(String title, int index, int pages) {
             Component caption = label(title);
-            if (pages > 1) caption = caption.append(Component.space()).append(pageLabel(index, pages));
-            var menu = new ActionMenu(InventoryType.CHEST_6_ROW, caption);
-            var spacer = item(Material.GRAY_STAINED_GLASS_PANE, Component.space());
+            caption = caption.color(NamedTextColor.DARK_AQUA).decorate(TextDecoration.BOLD);
+            if (pages > 1) caption = caption.append(Component.space()).append(pageLabel(index, pages).color(NamedTextColor.GRAY));
+            var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
+                    InventoryMenusPaperArt.title(false, hasJavaPack(), caption));
+            var spacer = InventoryMenusPaperArt.icon("panel",
+                    ActionMenu.control(item(Material.GRAY_STAINED_GLASS_PANE, Component.space())));
             for (int slot = MAILS_PER_PAGE; slot < menu.getSize(); slot++) menu.setItemStack(slot, spacer);
             return menu;
         }
@@ -247,31 +292,116 @@ public final class MailMenus {
         }
 
         void pageButton(ActionMenu menu, int slot, String role, boolean enabled, int target, int pages, Runnable action) {
-            var button = navigation.icon(enabled ? role : "disabled", label(role))
+            var button = InventoryMenusPaperArt.navigation(enabled ? role : "disabled",
+                    item(Material.PLAYER_HEAD, label(role)))
                     .withLore(List.of(pageLabel(Math.clamp(target, 0, pages - 1), pages)));
             if (enabled) {
                 menu.button(slot, button, () -> {
                     if (showing(menu) && !pending) action.run();
                 });
             } else {
-                menu.setItemStack(slot, button);
+                menu.setItemStack(slot, ActionMenu.control(button));
             }
         }
 
-        ItemStack card(Entry entry, List<Component> extra) {
+        ItemStack closeButton() {
+            return InventoryMenusPaperArt.icon("close",
+                    item(Material.BARRIER, label("close").color(NamedTextColor.RED).decorate(TextDecoration.BOLD))
+                            .withLore(List.of(label("close_hint").color(NamedTextColor.GRAY))));
+        }
+
+        ItemStack backButton(Material material, String key) {
+            return InventoryMenusPaperArt.navigation("back",
+                    item(material, label(key).color(NamedTextColor.WHITE).decorate(TextDecoration.BOLD))
+                            .withLore(List.of(label("back_hint").color(NamedTextColor.GRAY))));
+        }
+
+        ItemStack card(Entry entry, List<Component> body, LocalDateTime now, boolean preview, boolean truncated) {
             String title = PlainTextComponentSerializer.plainText().serialize(MailText.parse(entry.title()));
             Component name = entry.read() ? Component.text(title, NamedTextColor.GRAY)
                     : Component.text(title, NamedTextColor.GOLD, TextDecoration.BOLD);
             var lore = new ArrayList<Component>();
-            lore.add(label(entry.read() ? "read" : "unread"));
-            if (entry.publishFrom() != null) lore.add(label("published", "date", date(entry.publishFrom())));
-            if (entry.publishTo() != null) lore.add(label("expires", "date", date(entry.publishTo())));
-            if (entry.hasRewards() || entry.canClaimCurrency()) lore.add(label("attachment"));
-            if (entry.currencyClaimed()) lore.add(label("currency_claimed"));
-            lore.add(Component.empty());
-            lore.addAll(extra);
-            return new ItemAppearance(entry.icon(), entry.iconTexture(), 0, 0, !entry.read(), null, null, null)
-                    .stack(1, false).withCustomName(noItalic(name)).withLore(lore);
+            lore.add(section("info", NamedTextColor.AQUA));
+            lore.add(label("state", "status", messages.text(context.language(), entry.read() ? "read" : "unread"))
+                    .color(entry.read() ? NamedTextColor.GRAY : NamedTextColor.YELLOW));
+            dateLine(lore, "published", entry.publishFrom(), now);
+            dateLine(lore, "expires", entry.publishTo(), now);
+            if (!PlainTextComponentSerializer.plainText().serialize(MailText.parse(entry.body())).isBlank()) {
+                lore.add(Component.empty());
+                lore.add(section("body", NamedTextColor.GOLD));
+                lore.addAll(body);
+            }
+            String texture = entry.iconTexture();
+            if (entry.protectedAttachment()) {
+                lore.add(Component.empty());
+                lore.add(section("attachment", NamedTextColor.GREEN));
+                for (var reward : entry.rewards()) {
+                    var master = itemById.apply(reward.id());
+                    String rewardName = master != null && master.get("name") instanceof JsonPrimitive displayName
+                            && displayName.isString() ? displayName.getAsString()
+                            : messages.text(context.language(), "reward_unknown");
+                    Component line = noItalic(MailText.parse(messages.format(context.language(), "reward",
+                            "name", rewardName, "amount", reward.amount())));
+                    lore.add(hasJavaPack() ? prepend(rewardGlyph(reward.id()), line) : line);
+                    if ((texture == null || texture.isBlank()) && master != null) {
+                        ItemAppearance appearance = ItemAppearance.from(master);
+                        if ("PLAYER_HEAD".equalsIgnoreCase(appearance.icon())) texture = appearance.iconTexture();
+                    }
+                }
+                if (entry.hasRewards() && entry.rewards().isEmpty() && !entry.canClaimCurrency()) {
+                    lore.add(label("reward_unknown").color(NamedTextColor.GRAY));
+                }
+                if (entry.canClaimCurrency()) lore.add(label("currency_web").color(NamedTextColor.GRAY));
+                if (entry.currencyClaimed()) lore.add(label("currency_claimed").color(NamedTextColor.GRAY));
+            }
+            if (preview) {
+                lore.add(Component.empty());
+                lore.add(section("operations", NamedTextColor.GRAY));
+                lore.add(label(truncated ? "preview_more" : "open_body").color(NamedTextColor.GRAY));
+            }
+            return decorateTooltip(new ItemAppearance(entry.icon(), texture, 0, 0, !entry.read(), null, null, null)
+                    .stack(1, false).withCustomName(noItalic(name)).withLore(lore));
+        }
+
+        private boolean hasJavaPack() {
+            return javaGuiPack.test(player) && !BedrockInventoryBridge.isBedrock(player);
+        }
+
+        private ItemStack decorateTooltip(ItemStack item) {
+            if (!hasJavaPack()) return item;
+            Component name = item.get(DataComponents.CUSTOM_NAME);
+            return item.with(DataComponents.TOOLTIP_STYLE, TOOLTIP_STYLE)
+                    .withCustomName(prepend(glyph("\uE600", ICON_FONT), name));
+        }
+
+        private static Component prepend(Component glyph, Component text) {
+            return noItalic(Component.empty().append(glyph).append(Component.space()).append(text));
+        }
+
+        private static Component rewardGlyph(String itemId) {
+            Integer variant = SKILL_GEMS.get(itemId);
+            return variant == null ? glyph("\uE60D", ICON_FONT)
+                    : glyph(Character.toString(0xe900 + variant), SKILL_FONT);
+        }
+
+        private static Component glyph(String value, Key font) {
+            return noItalic(Component.text(value, NamedTextColor.WHITE).font(font));
+        }
+
+        private void dateLine(List<Component> lore, String key, String date, LocalDateTime now) {
+            if (date == null) return;
+            try {
+                LocalDateTime local = LocalDateTime.parse(date, DateTimeFormatter.ISO_DATE_TIME);
+                NamedTextColor color = "expires".equals(key) && !local.isAfter(now.plusDays(3))
+                        ? NamedTextColor.RED : NamedTextColor.GRAY;
+                lore.add(label(key, "date", local.format(DATE)).color(color));
+            } catch (DateTimeParseException invalid) {
+                lore.add(label(key, "date", date).color(NamedTextColor.GRAY));
+            }
+        }
+
+        Component section(String key, NamedTextColor color) {
+            return noItalic(Component.text("❖ " + messages.text(context.language(), key), color));
         }
 
         Component pageLabel(int index, int pages) {
@@ -295,11 +425,4 @@ public final class MailMenus {
         return size == 0 ? 1 : (size - 1) / capacity + 1;
     }
 
-    private static String date(String value) {
-        try {
-            return LocalDateTime.parse(value, DateTimeFormatter.ISO_DATE_TIME).format(DATE);
-        } catch (DateTimeParseException invalid) {
-            return value;
-        }
-    }
 }

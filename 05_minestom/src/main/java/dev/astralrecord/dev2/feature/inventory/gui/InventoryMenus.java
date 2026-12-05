@@ -132,6 +132,7 @@ public final class InventoryMenus {
     private final BiConsumer<Player, String> navigate;
     private final Consumer<Player> mainOpened;
     private final Function<Player, ItemStack> equippedPet;
+    private Function<Data, List<Component>> currencyDetails = data -> List.of();
     private final MessageCatalog messages;
     private final Map<Player, State> states = new ConcurrentHashMap<>();
 
@@ -165,6 +166,10 @@ public final class InventoryMenus {
 
     public void openMain(Player player) {
         open(player, Screen.MAIN);
+    }
+
+    public void currencyDetails(Function<Data, List<Component>> details) {
+        currencyDetails = details;
     }
 
     // Paper の /inventory は通常所持品を再表示し、別のコンテナを開かない。
@@ -451,16 +456,13 @@ public final class InventoryMenus {
     /** 倉庫に渡す版付き所持行を、下段の現在の表示と対応させる。 */
     public InventoryStore.Entry storageSource(Player player, int slot) {
         State state = states.get(player);
-        if (state == null || state.pending || slot < 0 || slot > 35 || slot == INFO) return null;
+        if (state == null || state.pending || slot < 0 || slot > 35 || slot == INFO || slot == UP || slot == DOWN)
+            return null;
         ItemStack shown = player.getInventory().getItemStack(slot);
         if (shown.isAir()) return null;
 
         if (slot < 9) return storageHotbarSource(state, slot, shown);
         if (!Boolean.TRUE.equals(shown.getTag(NATIVE_BAG))) return null;
-        if (slot == UP || slot == DOWN) {
-            scroll(player, state, slot == UP ? -1 : 1);
-            return null;
-        }
         Slot cell = bagAt(slot, state.row, state.data.view().bagCapacity());
         InventoryStore.Entry entry = state.entries.get(cell);
         return entry != null && markNative(bagItem(player, state, cell)).equals(shown) ? entry : null;
@@ -508,12 +510,7 @@ public final class InventoryMenus {
         State s = states.get(p);
         if (s == null) return false;
         AbstractInventory open = p.getOpenInventory();
-        if (slot == UP || slot == DOWN) {
-            if (open != null && !(open instanceof ActionMenu)) return false;
-            if (!Boolean.TRUE.equals(p.getInventory().getItemStack(slot).getTag(NATIVE_BAG))) return false;
-            scroll(p, s, slot == UP ? -1 : 1);
-            return true;
-        }
+        if (slot == UP || slot == DOWN) return scrollBag(p, slot);
         if (s.pending) return false;
         if (open != null
                 && (open != s.menu
@@ -528,6 +525,7 @@ public final class InventoryMenus {
             switch (slot) {
                 case PlayerInventoryUtils.CRAFT_RESULT -> openMain(p);
                 case PlayerInventoryUtils.CRAFT_SLOT_1 -> navigate.accept(p, "status");
+                case PlayerInventoryUtils.CRAFT_SLOT_2 -> navigate.accept(p, "skill");
                 case PlayerInventoryUtils.CRAFT_SLOT_3 -> navigate.accept(p, "currency");
                 case PlayerInventoryUtils.CRAFT_SLOT_4 -> openEquipment(p);
                 default -> tell(p, s, "not_implemented");
@@ -603,6 +601,18 @@ public final class InventoryMenus {
         renderNative(p, s);
     }
 
+    /** 共通の下段矢印を各画面のアイテム操作より先に処理する。 */
+    public boolean scrollBag(Player player, int slot) {
+        if (slot != UP && slot != DOWN) return false;
+        AbstractInventory open = player.getOpenInventory();
+        if (open != null && !(open instanceof ActionMenu)) return false;
+        State state = states.get(player);
+        if (state == null || !Boolean.TRUE.equals(player.getInventory().getItemStack(slot).getTag(NATIVE_BAG)))
+            return false;
+        scroll(player, state, slot == UP ? -1 : 1);
+        return true;
+    }
+
     private ActionMenu makeMenu(State s, InventoryType size, String titleKey) {
         return new ActionMenu(size, Component.text(msg(s, titleKey)));
     }
@@ -630,7 +640,7 @@ public final class InventoryMenus {
                         switch (role) {
                             case "close" -> p.closeInventory();
                             case "equipment" -> draw(p, s, Screen.EQUIPMENT);
-                            case "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill" ->
+                            case "status", "settings", "quest", "mail", "trash", "guide", "party", "currency", "skill", "players" ->
                                     navigate.accept(p, role);
                             default -> tell(p, s, "not_implemented");
                         }
@@ -644,6 +654,7 @@ public final class InventoryMenus {
         ItemStack base = item(material, msg(s, key));
         List<Component> lore = new ArrayList<>();
         lore.add(text(msg(s, key + "_help")));
+        if ("currency".equals(role)) lore.addAll(currencyDetails.apply(s.data));
         if ("equipment".equals(role)) {
             for (String part : List.of("HEAD", "CHEST", "LEGS", "FEET")) {
                 Slot pos = new Slot(part, 0);
@@ -654,9 +665,11 @@ public final class InventoryMenus {
             lore.add(text(msg(s, "equipment_types_2")));
         }
         base = base.withLore(lore);
-        return "status".equals(role)
-                ? InventoryMenusPaperArt.head(p, base)
-                : InventoryMenusPaperArt.icon(role, base);
+        return switch (role) {
+            case "status" -> InventoryMenusPaperArt.head(p, base);
+            case "currency" -> InventoryMenusPaperArt.navigation(role, base);
+            default -> InventoryMenusPaperArt.icon(role, base);
+        };
     }
 
     private String itemName(State s, Slot pos) {
@@ -688,7 +701,7 @@ public final class InventoryMenus {
         menu.button(
                 PLAYER_STATUS,
                 InventoryMenusPaperArt.head(p, head),
-                () -> navigate.accept(p, "status"));
+                () -> navigate.accept(p, "status_equipment"));
 
         // 表示専用の主手と、操作可能な所持装備を区別する。
         Slot hand = hotbar(p.getHeldSlot() + 1);

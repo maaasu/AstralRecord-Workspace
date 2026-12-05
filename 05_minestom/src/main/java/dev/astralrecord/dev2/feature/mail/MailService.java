@@ -36,12 +36,18 @@ public final class MailService {
         }
     }
 
+    record Reward(String id, int amount) {}
+
     record Entry(String id, String icon, String iconTexture, String title, String body,
                  String publishFrom, String publishTo, boolean read, boolean hasRewards,
-                 boolean canClaimCurrency, boolean currencyClaimed) {
+                 boolean canClaimCurrency, boolean currencyClaimed, List<Reward> rewards) {
+        Entry {
+            rewards = List.copyOf(rewards);
+        }
+
         Entry withRead() {
             return new Entry(id, icon, iconTexture, title, body, publishFrom, publishTo,
-                    true, hasRewards, canClaimCurrency, currencyClaimed);
+                    true, hasRewards, canClaimCurrency, currencyClaimed, rewards);
         }
 
         boolean protectedAttachment() {
@@ -127,7 +133,23 @@ public final class MailService {
         return new Entry(id, string(row, "icon"), optionalString(row, "iconTexture"), string(row, "title"),
                 string(row, "body"), optionalString(row, "publishFrom"), optionalString(row, "publishTo"),
                 bool(row, "isRead"), !rewards.getAsJsonArray().isEmpty(), bool(row, "canClaimCurrency"),
-                bool(row, "currencyClaimed"));
+                bool(row, "currencyClaimed"), displayRewards(rewards));
+    }
+
+    private static List<Reward> displayRewards(JsonElement rewards) {
+        List<Reward> result = new ArrayList<>();
+        for (var element : rewards.getAsJsonArray()) {
+            if (!(element instanceof JsonObject reward)) continue;
+            try {
+                var amount = reward.get("amount");
+                if (amount == null || !amount.isJsonPrimitive() || !amount.getAsJsonPrimitive().isNumber()) continue;
+                String id = string(reward, "itemId");
+                if (!id.isBlank() && amount.getAsInt() > 0) result.add(new Reward(id, amount.getAsInt()));
+            } catch (IOException | NumberFormatException invalid) {
+                // 一覧と本文は保持し、表示できない添付は不明な報酬として扱う。
+            }
+        }
+        return result;
     }
 
     private static JsonObject object(JsonElement value) throws IOException {

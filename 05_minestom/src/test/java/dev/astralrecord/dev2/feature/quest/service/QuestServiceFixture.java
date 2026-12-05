@@ -12,7 +12,7 @@ public final class QuestServiceFixture {
     private static final String BOARD = "village_elder_board", NPC = "village_elder";
     private static JsonObject json(String s) { return JsonParser.parseString(s).getAsJsonObject(); }
     private static void check(boolean test) { if (!test) throw new AssertionError(); }
-    private static final class Memory implements QuestService.Store {
+    static final class Memory implements QuestService.Store {
         final Map<UUID,JsonObject> states = new HashMap<>(), writes = new HashMap<>();
         boolean fail;
         public JsonObject load(UUID account) {
@@ -41,6 +41,29 @@ public final class QuestServiceFixture {
             states.put(account,saved);
             writes.put(op,section.deepCopy());
         }
+    }
+
+    static QuestService menusService(Memory db) {
+        var quest = json("""
+                {"name":"討伐依頼","icon":"IRON_SWORD",
+                 "objectives":[{"type":"KILL_MOB","targetId":"mob:boar","label":"イノシシ","amount":2}]}
+                """);
+        var board = json("""
+                {"name":"村長の依頼","quests":[
+                    {"questId":"quest:missing_slot","page":1},
+                    {"questId":"quest:overwritten","page":1,"slot":9},
+                    {"questId":"quest:hunt","page":1,"row":2,"column":3},
+                    {"questId":"quest:invalid","page":1,"slot":28},
+                    {"questId":"quest:other_page","page":2,"slot":27}]}
+                """);
+        var catalog = new QuestCatalog(Map.of("missing_slot", quest, "overwritten", quest,
+                        "hunt", quest, "invalid", quest, "other_page", quest),
+                Map.of(BOARD, board), (npc, boardId) -> NPC.equals(npc) && BOARD.equals(boardId), id -> null);
+        return new QuestService(() -> catalog, db);
+    }
+
+    static QuestMenusTest.Scope menusScope() {
+        return new QuestMenusTest.Scope(PLAYER, ACCOUNT, LEASE, BOARD, NPC);
     }
     static void defeatProgressAndPaidReport() throws Exception {
         var q = json("""

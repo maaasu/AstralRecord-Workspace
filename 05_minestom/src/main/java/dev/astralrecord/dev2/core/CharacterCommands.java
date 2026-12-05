@@ -9,8 +9,6 @@ import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import java.util.Locale;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
@@ -18,6 +16,7 @@ import net.minestom.server.command.builder.suggestion.Suggestion;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.item.Material;
 
 /** 読み込み済みのキャラクター情報と能力値を確認するコマンド。 */
 final class CharacterCommands {
@@ -25,16 +24,18 @@ final class CharacterCommands {
     private final PlayerSessions sessions;
     private final AstralApi api;
     private final ChannelBoosts boosts;
+    private final PlayerMenus navigation;
 
-    private CharacterCommands(PlayerSessions sessions, AstralApi api, ChannelBoosts boosts) {
+    private CharacterCommands(PlayerSessions sessions, AstralApi api, ChannelBoosts boosts, PlayerMenus navigation) {
         this.sessions = sessions;
         this.api = api;
         this.boosts = boosts;
+        this.navigation = navigation;
     }
 
     /** プレイヤー情報とステータスのコマンドを登録する。 */
-    static void register(PlayerSessions sessions, AstralApi api, ChannelBoosts boosts) {
-        var commands = new CharacterCommands(sessions, api, boosts);
+    static void register(PlayerSessions sessions, AstralApi api, ChannelBoosts boosts, PlayerMenus navigation) {
+        var commands = new CharacterCommands(sessions, api, boosts, navigation);
         var manager = MinecraftServer.getCommandManager();
         manager.register(commands.statusCommand());
         manager.register(commands.playerInfoCommand(false));
@@ -128,21 +129,11 @@ final class CharacterCommands {
         }
         Player target = name == null ? viewer
                 : MinecraftServer.getConnectionManager().getOnlinePlayerByUsername(name);
-        if (target == viewer) {
-            ownCharacter.describe(api.messages(), session.language)
-                    .forEach(line -> viewer.sendMessage(Component.text(line)));
-            return;
-        }
-        CharacterState character = target == null ? null : visibleCharacter(target);
-        if (character == null) {
+        if (target == null || visibleCharacter(target) == null) {
             send(viewer, session.language, "command_player_unavailable", "player", name);
             return;
         }
-        String className = PlainTextComponentSerializer.plainText().serialize(
-                LegacyComponentSerializer.legacyAmpersand().deserialize(character.className()));
-        send(viewer, session.language, "character",
-                "selected", "", "name", character.name(), "level", character.level(),
-                "class", className, "class_level", character.classLevel());
+        navigation.showPlayerInfo(viewer, target, Material.BARRIER, null);
     }
 
     /** 実行時と同じ条件で、状態を公開できる接続済みのプレイヤー名を補完する。 */
@@ -167,7 +158,7 @@ final class CharacterCommands {
     /** オンラインの現行セッションで、参加と転送が完了している場合だけキャラクターを返す。 */
     private CharacterState visibleCharacter(Player player) {
         Session session = sessions.get(player);
-        if (session == null || session.joining || session.transferring || !player.isOnline()) {
+        if (session == null || session.joining || session.reloading || session.transferring || !player.isOnline()) {
             return null;
         }
         return session.character;

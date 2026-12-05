@@ -62,7 +62,7 @@ final class GameEvents {
                           Predicate<InventoryPreClickEvent> clickTrash,
                           Consumer<InventoryCloseEvent> closeTrash,
                           Predicate<InventoryPreClickEvent> clickOrb,
-                          Predicate<InventoryPreClickEvent> clickTrade) {
+                          Predicate<InventoryPreClickEvent> clickEconomy) {
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(InventoryCloseEvent.class, storage.menus::close);
         events.addListener(InventoryCloseEvent.class, closeTrash);
@@ -77,17 +77,23 @@ final class GameEvents {
                 InventoryPreClickEvent.class,
                 event -> {
                     if (event.isCancelled()) return;
-                    if (clickTrade.test(event) || clickTrash.test(event) || storage.menus.click(event)
+                    Player player = event.getPlayer();
+                    boolean personal = event.getInventory() == player.getInventory();
+                    Session session = personal ? sessions.get(player) : null;
+                    boolean ready = session != null && session.character != null
+                            && !session.joining && !session.reloading && !session.transferring;
+                    var click = event.getClick();
+                    boolean ordinary = click instanceof Click.Left || click instanceof Click.Right;
+                    if (ready && (ordinary || click instanceof Click.LeftShift || click instanceof Click.RightShift)
+                            && inventories.scrollBag(player, event.getSlot())) {
+                        event.setCancelled(true);
+                        return;
+                    }
+                    if (clickEconomy.test(event) || clickTrash.test(event) || storage.menus.click(event)
                             || clickOrb.test(event)) return;
                     if (ItemAdminMenu.click(event)) return;
                     ActionMenu.click(event);
-                    Player player = event.getPlayer();
-                    if (!(event.getInventory() instanceof PlayerInventory)) return;
-                    Session session = sessions.get(player);
-                    if (session == null || session.character == null || session.transferring)
-                        return;
-                    if (event.getClick() instanceof Click.Left
-                            || event.getClick() instanceof Click.Right) {
+                    if (ready && ordinary) {
                         event.setCancelled(true);
                         inventories.clickNative(player, event.getSlot());
                     }

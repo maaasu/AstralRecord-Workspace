@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.feature.party;
 
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.party.PartyRoster.View;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
@@ -38,6 +39,7 @@ final class PartyMenus {
         UUID actor = player.getUuid();
         View party = roster.party(actor);
         ActionMenu menu = menu(player, InventoryType.CHEST_6_ROW, "party_title");
+        fill(menu, true, 0);
         if (party == null) {
             showInvitations(player, menu, back);
         } else {
@@ -45,20 +47,28 @@ final class PartyMenus {
         }
         menu.button(45, item(Material.WRITABLE_BOOK, text(player, "party_board")),
                 () -> openBoard(player, 0, () -> feature.open(player, back)));
-        back(player, menu, 49, back);
+        if (back == null) {
+            var close = item(Material.BARRIER, label(player, "gui_close", NamedTextColor.RED),
+                    text(player, "gui_close_help"));
+            menu.button(49, InventoryMenusPaperArt.icon("close", close), player::closeInventory);
+        } else {
+            back(player, menu, 49, Material.PLAYER_HEAD, "gui_main_menu", back);
+        }
         BedrockInventoryBridge.open(player, menu);
     }
 
     private void showInvitations(Player player, ActionMenu menu, Runnable back) {
         UUID actor = player.getUuid();
-        menu.setItemStack(4, item(Material.BOOK, text(player, "P_5902")));
-        menu.button(22, item(Material.LIME_DYE, text(player, "party_create")),
+        menu.setItemStack(4, item(Material.WRITABLE_BOOK, label(player, "party_no_party", NamedTextColor.YELLOW),
+                text(player, "party_no_party_help")));
+        menu.button(22, item(Material.EMERALD, label(player, "party_create", NamedTextColor.GREEN),
+                        text(player, "party_create_help", PartyRoster.MAX_MEMBERS)),
                 () -> act(player, () -> roster.create(actor), () -> feature.open(player, back)));
         List<Player> leaders = feature.inviteLeaders(player);
         for (int index = 0; index < Math.min(MEMBER_SLOTS.size(), leaders.size()); index++) {
             Player leader = leaders.get(index);
             menu.button(29 + index,
-                    head(leader.getUuid(), text(player, "party_invite_from", leader.getUsername()),
+                    head(leader.getUuid(), label(player, "party_invite_from", NamedTextColor.AQUA, leader.getUuid()),
                             text(player, "party_accept_invite")),
                     () -> act(player, () -> feature.canUse(leader) ? roster.accept(actor, leader.getUuid())
                                     : PartyRoster.Result.of("P_5905", leader.getUsername()),
@@ -69,30 +79,47 @@ final class PartyMenus {
     private void showMembers(Player player, ActionMenu menu, View party, Runnable back) {
         UUID actor = player.getUuid();
         boolean leader = party.isLeader(actor);
-        menu.setItemStack(4, item(Material.BOOK, text(player, "party_member_count", party.members().size(),
-                PartyRoster.MAX_MEMBERS)));
-        menu.setItemStack(13, head(party.leader(), text(player, "party_leader", party.leader())));
+        menu.setItemStack(4, item(Material.NETHER_STAR, label(player, "party_party_summary", NamedTextColor.GOLD,
+                party.members().size(), PartyRoster.MAX_MEMBERS), text(player, "party_leader_info", party.leader())));
+        menu.setItemStack(13, head(party.leader(),
+                Component.text(feature.name(party.leader()) + " ★", NamedTextColor.GOLD, TextDecoration.BOLD),
+                text(player, "party_leader_role")));
         List<UUID> otherMembers = party.members().stream().filter(member -> !party.isLeader(member)).toList();
         for (int index = 0; index < MEMBER_SLOTS.size(); index++) {
             int slot = MEMBER_SLOTS.get(index);
             if (index >= otherMembers.size()) {
-                menu.setItemStack(slot, item(Material.GRAY_STAINED_GLASS_PANE, text(player, "party_empty_seat")));
+                menu.setItemStack(slot, item(Material.LIGHT_GRAY_STAINED_GLASS_PANE,
+                        text(player, "party_empty_seat").color(NamedTextColor.DARK_GRAY),
+                        text(player, "party_empty_seat_help")));
                 continue;
             }
             UUID member = otherMembers.get(index);
-            ItemStack head = head(member, Component.text(feature.name(member)));
+            Component memberName = Component.text(feature.name(member), NamedTextColor.WHITE, TextDecoration.BOLD);
+            ItemStack head = leader
+                    ? head(member, memberName, text(player, "party_member_help"))
+                    : head(member, memberName);
             if (leader) menu.button(slot, head, () -> openMemberActions(player, party, member, back));
             else menu.setItemStack(slot, head);
         }
-        if (leader) {
-            menu.button(15, item(Material.PAPER, text(player, "party_invite")),
+        if (leader && party.members().size() < PartyRoster.MAX_MEMBERS) {
+            menu.button(15, item(Material.WRITABLE_BOOK, label(player, "party_invite", NamedTextColor.GREEN),
+                            text(player, "party_invite_help")),
                     () -> openInvitePicker(player, party, 0, back));
-            menu.button(47, item(Material.WRITABLE_BOOK, text(player, "party_recruitment")),
+        }
+        if (leader) {
+            boolean published = party.published();
+            menu.button(47, item(published ? Material.WRITABLE_BOOK : Material.LECTERN,
+                            label(player, published ? "party_recruitment_edit" : "party_publish",
+                                    published ? NamedTextColor.YELLOW : NamedTextColor.GREEN),
+                            text(player, published ? "party_recruitment_edit_help" : "party_recruitment_open_help")),
                     () -> {
                         if (checkParty(player, party)) openSettings(player, back);
                     });
         }
-        menu.button(51, item(Material.BARRIER, text(player, leader ? "party_disband" : "party_leave")),
+        menu.button(51, item(leader ? Material.TNT : Material.OAK_DOOR,
+                        label(player, leader ? "party_disband" : "party_leave",
+                                leader ? NamedTextColor.RED : NamedTextColor.YELLOW),
+                        text(player, leader ? "party_disband_help" : "party_leave_help")),
                 () -> actOnParty(player, party, () -> leader ? roster.disband(actor) : roster.leave(actor),
                         () -> feature.open(player, back)));
     }
@@ -102,13 +129,14 @@ final class PartyMenus {
         View current = roster.party(player.getUuid());
         if (current == null || !current.isLeader(player.getUuid()) || !current.members().contains(member)) return;
         ActionMenu menu = menu(player, InventoryType.CHEST_3_ROW, "party_member_actions");
+        fill(menu, true, 0);
         menu.setItemStack(4, head(member, Component.text(feature.name(member))));
         Runnable reopen = () -> feature.open(player, back);
         menu.button(11, item(Material.GOLDEN_HELMET, text(player, "party_promote")),
                 () -> memberAction(player, party, member, () -> roster.promote(player.getUuid(), member), reopen));
         menu.button(15, item(Material.BARRIER, text(player, "party_kick")),
                 () -> memberAction(player, party, member, () -> roster.kick(player.getUuid(), member), reopen));
-        back(player, menu, 22, reopen);
+        back(player, menu, 22, Material.IRON_CHAIN, "party_title", reopen);
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -121,7 +149,9 @@ final class PartyMenus {
     private void openInvitePicker(Player player, View party, int page, Runnable back) {
         if (!checkParty(player, party)) return;
         var candidates = feature.inviteCandidates(player).stream()
-                .filter(candidate -> roster.party(candidate.getUuid()) == null).toList();
+                .filter(candidate -> roster.party(candidate.getUuid()) == null
+                        && !roster.invitations(candidate.getUuid()).contains(player.getUuid()))
+                .toList();
         ActionMenu menu = menu(player, InventoryType.CHEST_6_ROW, "party_invite");
         page(player, menu, page, candidates.size(), next -> openInvitePicker(player, party, next, back),
                 () -> feature.open(player, back), "party_no_candidates", (index, slot) -> {
@@ -140,22 +170,37 @@ final class PartyMenus {
         page(player, menu, page, parties.size(), next -> openBoard(player, next, back), back, "party_board_empty",
                 (index, slot) -> {
                     View target = parties.get(index);
-                    var lore = new ArrayList<Component>();
-                    lore.add(Component.text(target.recruitmentMessage(), NamedTextColor.WHITE));
-                    lore.add(text(player, "party_member_count", target.members().size(), PartyRoster.MAX_MEMBERS));
-                    for (UUID member : target.members()) lore.add(Component.text(feature.name(member), NamedTextColor.GRAY));
-                    lore.add(text(player, target.approvalRequired() ? "party_request_to_join" : "party_join_board"));
-                    ItemStack entry = head(target.leader(), text(player, "party_name", target.leader()),
-                            lore.toArray(Component[]::new));
-                    menu.button(slot, entry, () -> act(player, () -> {
-                        View current = roster.recruitment(target.id());
-                        if (current == null || !current.leader().equals(target.leader()) || !leaderAvailable(current.leader())) {
-                            return PartyRoster.Result.of("P_5977");
-                        }
-                        return roster.request(player.getUuid(), target.id(), target.leader());
-                    }, () -> openBoard(player, page, back)));
+                    menu.button(slot, boardEntry(player, target), () -> joinFromBoard(player, target, page, back));
                 });
         BedrockInventoryBridge.open(player, menu);
+    }
+
+    private ItemStack boardEntry(Player player, View target) {
+        boolean approval = target.approvalRequired();
+        var lore = new ArrayList<Component>();
+        lore.add(text(player, approval ? "party_board_approval_required" : "party_board_approval_open")
+                .color(approval ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
+        lore.add(text(player, "party_member_count", target.members().size(), PartyRoster.MAX_MEMBERS)
+                .color(NamedTextColor.WHITE));
+        for (UUID member : target.members()) lore.add(feature.boardMember(player, member));
+        lore.add(Component.empty());
+        lore.add(label(player, "party_recruitment_message", NamedTextColor.AQUA));
+        lore.add(Component.text(target.recruitmentMessage(), NamedTextColor.WHITE));
+        lore.add(Component.empty());
+        lore.add(text(player, approval ? "party_request_to_join" : "party_join_board").color(NamedTextColor.GREEN));
+        return head(target.leader(), label(player, "party_name", NamedTextColor.GOLD, target.leader()),
+                lore.toArray(Component[]::new));
+    }
+
+    private void joinFromBoard(Player player, View target, int page, Runnable back) {
+        if (!feature.requireReady(player)) return;
+        View current = roster.recruitment(target.id());
+        var result = current != null && current.leader().equals(target.leader()) && leaderAvailable(current.leader())
+                ? roster.request(player.getUuid(), target.id(), target.leader())
+                : PartyRoster.Result.of("P_5977");
+        feature.result(player, result);
+        if (result.key().equals("P_5982")) back.run();
+        else openBoard(player, page, back);
     }
 
     void openSettings(Player player, Runnable back) {
@@ -167,18 +212,30 @@ final class PartyMenus {
             return;
         }
         ActionMenu menu = menu(player, InventoryType.CHEST_3_ROW, "party_recruitment");
+        fill(menu, false, 0);
         Component currentMessage = party.recruitmentMessage().isBlank() ? text(player, "party_recruitment_no_message")
                 : Component.text(party.recruitmentMessage());
-        menu.button(11, item(Material.PAPER, text(player, "party_edit_message"), currentMessage),
+        boolean configured = !party.recruitmentMessage().isBlank();
+        menu.button(11, item(Material.PAPER, label(player, "party_edit_message", NamedTextColor.YELLOW),
+                        currentMessage.color(configured ? NamedTextColor.WHITE : NamedTextColor.RED),
+                        text(player, configured ? "party_edit_message_help" : "party_edit_message_required")),
                 () -> openInput(player, party, back));
         Runnable reopen = () -> openSettings(player, back);
-        menu.button(13, item(party.approvalRequired() ? Material.RED_DYE : Material.LIME_DYE,
-                        text(player, party.approvalRequired() ? "party_approval_required" : "party_open_recruitment")),
-                () -> actOnParty(player, party, () -> roster.setRecruitmentApproval(actor, !party.approvalRequired()), reopen));
-        menu.button(15, item(party.published() ? Material.BARRIER : Material.EMERALD,
-                        text(player, party.published() ? "party_unpublish" : "party_publish")),
+        boolean approval = party.approvalRequired();
+        menu.button(13, item(approval ? Material.WRITABLE_BOOK : Material.LIME_DYE,
+                        label(player, approval ? "party_approval_required" : "party_open_recruitment",
+                                approval ? NamedTextColor.YELLOW : NamedTextColor.GREEN),
+                        text(player, "party_recruitment_approval_help")),
+                () -> actOnParty(player, party, () -> roster.setRecruitmentApproval(actor, !approval), reopen));
+        Material publicationIcon = party.published() ? Material.REDSTONE_BLOCK
+                : configured ? Material.EMERALD_BLOCK : Material.BARRIER;
+        menu.button(15, item(publicationIcon,
+                        label(player, party.published() ? "party_unpublish" : "party_publish",
+                                configured && !party.published() ? NamedTextColor.GREEN : NamedTextColor.RED),
+                        text(player, party.published() ? "party_unpublish_help"
+                                : configured ? "party_publish_help" : "party_publish_required")),
                 () -> actOnParty(player, party, () -> roster.setRecruitmentPublished(actor, !party.published()), reopen));
-        back(player, menu, 21, () -> feature.open(player, back));
+        back(player, menu, 21, Material.IRON_CHAIN, "party_title", () -> feature.open(player, back));
         BedrockInventoryBridge.open(player, menu);
     }
 
@@ -230,29 +287,60 @@ final class PartyMenus {
         int page = Math.max(0, Math.min(requestedPage, Math.max(0, count - 1) / PAGE_SIZE));
         int start = page * PAGE_SIZE;
         for (int index = start; index < Math.min(count, start + PAGE_SIZE); index++) entry.add(index, index - start);
-        if (count == 0) menu.setItemStack(22, item(Material.BOOK, text(player, emptyKey)));
-        if (page > 0) menu.button(45, item(Material.ARROW, text(player, "party_page_previous")),
-                () -> change.accept(page - 1));
-        if (start + PAGE_SIZE < count) menu.button(53, item(Material.ARROW, text(player, "party_page_next")),
-                () -> change.accept(page + 1));
-        back(player, menu, 49, back);
+        if (count == 0) menu.setItemStack(22, item(Material.WRITABLE_BOOK, text(player, emptyKey)));
+        fill(menu, false, PAGE_SIZE);
+        int total = Math.max(0, count - 1) / PAGE_SIZE + 1;
+        pageButton(player, menu, 45, "previous", page > 0, page, total, () -> change.accept(page - 1));
+        pageButton(player, menu, 53, "next", page + 1 < total, page + 2, total, () -> change.accept(page + 1));
+        back(player, menu, 49, Material.IRON_CHAIN, "party_title", back);
     }
 
-    private void back(Player player, ActionMenu menu, int slot, Runnable back) {
-        menu.button(slot, item(Material.ARROW, text(player, "party_back")), back);
+    private void pageButton(Player player, ActionMenu menu, int slot, String role, boolean enabled, int targetPage,
+                            int total, Runnable click) {
+        ItemStack icon = enabled
+                ? item(Material.PLAYER_HEAD, label(player, "party_page_" + role, NamedTextColor.WHITE),
+                        Component.text(targetPage + " / " + total))
+                : item(Material.PLAYER_HEAD, text(player, "gui_page_disabled"), text(player, "gui_page_disabled_help"));
+        icon = InventoryMenusPaperArt.navigation(enabled ? role : "disabled", icon);
+        if (enabled) menu.button(slot, icon, click);
+        else menu.setItemStack(slot, icon);
+    }
+
+    private void back(Player player, ActionMenu menu, int slot, Material material, String destination, Runnable back) {
+        ItemStack icon = item(material, text(player, "gui_back_to", text(player, destination)),
+                text(player, "gui_back_help"));
+        menu.button(slot, InventoryMenusPaperArt.navigation("back", icon), back);
     }
 
     private ActionMenu menu(Player player, InventoryType type, String title) {
-        return new ActionMenu(type, text(player, title).colorIfAbsent(NamedTextColor.AQUA));
+        Component label = text(player, title).colorIfAbsent(NamedTextColor.AQUA);
+        return new ActionMenu(type, type == InventoryType.CHEST_6_ROW
+                ? InventoryMenusPaperArt.title(false, feature.javaGuiPack(player), label) : label);
+    }
+
+    private static void fill(ActionMenu menu, boolean frame, int start) {
+        var border = InventoryMenusPaperArt.icon("frame", item(Material.BLACK_STAINED_GLASS_PANE, Component.space()));
+        var panel = InventoryMenusPaperArt.icon("panel", item(Material.GRAY_STAINED_GLASS_PANE, Component.space()));
+        for (int slot = start; slot < menu.getSize(); slot++) {
+            boolean edge = slot < 9 || slot >= menu.getSize() - 9 || slot % 9 == 0 || slot % 9 == 8;
+            menu.setItemStack(slot, frame && edge ? border : panel);
+        }
     }
 
     private Component text(Player player, String key, Object... args) {
         return feature.text(player, key, args);
     }
 
+    private Component label(Player player, String key, NamedTextColor color, Object... args) {
+        return text(player, key, args).color(color).decorate(TextDecoration.BOLD);
+    }
+
     private static ItemStack item(Material material, Component name, Component... lore) {
-        return ItemStack.builder(material).set(DataComponents.CUSTOM_NAME, name.decoration(TextDecoration.ITALIC, false))
-                .set(DataComponents.LORE, List.of(lore)).build();
+        return ActionMenu.control(ItemStack.of(material)
+                .withCustomName(name.decoration(TextDecoration.ITALIC, false))
+                .withLore(List.of(lore).stream()
+                        .map(line -> line.decoration(TextDecoration.ITALIC, false).colorIfAbsent(NamedTextColor.GRAY))
+                        .toList()));
     }
 
     private ItemStack head(UUID id, Component name, Component... lore) {

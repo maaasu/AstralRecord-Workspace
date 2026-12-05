@@ -40,7 +40,7 @@ public final class InventoryMenusPaperArt {
 
     private InventoryMenusPaperArt() {}
 
-    static Component title(boolean equipment, boolean javaPack, Component original) {
+    public static Component title(boolean equipment, boolean javaPack, Component original) {
         // バッグ／装備は両方とも六段。Paper の GuiResourcePackTitle と同じ共通パネルを使う。
         if (!javaPack) return original;
         Component panel = Component.text("\uea00\uea15\uea01", NamedTextColor.WHITE).font(FONT)
@@ -87,7 +87,7 @@ public final class InventoryMenusPaperArt {
     }
 
     /** ログイン済みの本人のプロフィールを使い、APIや外部スキンサービスへは接続しない。 */
-    static ItemStack head(Player player, ItemStack base) {
+    public static ItemStack head(Player player, ItemStack base) {
         return head(player.getUuid(), player.getUsername(), player.getSkin(), base);
     }
 

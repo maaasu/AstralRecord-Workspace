@@ -77,7 +77,7 @@ public final class OrbActionsTest {
         var navigation = new PlayerMenus(api, sessions, null, null);
         var inventory = new InventoryActions(root, api, definitions, sessions, navigation);
         var orbs = new OrbActions(api, sessions, inventory);
-        navigation.itemMenus(ignored -> {}, orbs::open, ignored -> {});
+        navigation.itemMenus(ignored -> {}, orbs::open, (ignored, back) -> {});
         var storage = new StorageActions(api, sessions, inventory);
         GameEvents.inventory(sessions, inventory.menus, storage, event -> false, event -> {}, orbs::click, event -> false);
         var connection = new PlayerConnection() {
