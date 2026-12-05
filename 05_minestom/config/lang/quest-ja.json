@@ -44,5 +44,8 @@
   "reward_confirming": "報酬の受け取り結果を確認しています。",
   "tracking": "{quest}&r　{label} {current}/{required}",
   "tracking_ready": "{quest}&r　報告できます",
+  "hud_ready": "報告できます",
+  "hud_more_quests": "他{count}件の依頼",
+  "hud_more_objectives": "他{count}件の条件",
   "board_missing": "この受付の依頼情報が見つかりません。"
 }

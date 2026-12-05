@@ -119,12 +119,26 @@ public record QuestRewardProgress(JsonObject snapshot, int level, long experienc
     private static int classLevel(int current, int limit, int rate, long experience) {
         long total = 0;
         for (int level = 1; level < limit; level++) {
-            long base = 45L + level * (long) level * 8;
-            long milestone = level % 10 == 0 ? 150L + level * 12L : 0;
-            total = Math.addExact(total, Math.max(1, Math.round((base + milestone) * (double) rate / 100)));
+            total = Math.addExact(total, classLevelCost(level, rate));
             if (level >= current && experience < total) return level;
         }
         return limit;
+    }
+
+    public static Integer classProgressPercent(JsonObject characterClass, int level, long experience) {
+        if (characterClass == null) return null;
+        int limit = Math.max(1, integer(characterClass, "maxLevel", 100));
+        if (level >= limit) return 100;
+        int rate = Math.max(10, integer(characterClass, "expRate", 100));
+        long earned = experience;
+        for (int previous = 1; previous < level; previous++) earned -= classLevelCost(previous, rate);
+        return (int) Math.floor(Math.clamp((double) earned / classLevelCost(level, rate), 0d, 1d) * 100);
+    }
+
+    private static long classLevelCost(int level, int rate) {
+        long base = 45L + level * (long) level * 8;
+        long milestone = level % 10 == 0 ? 150L + level * 12L : 0;
+        return Math.max(1, Math.round((base + milestone) * (double) rate / 100));
     }
 
     private static int integer(JsonObject object, String key, int fallback) {

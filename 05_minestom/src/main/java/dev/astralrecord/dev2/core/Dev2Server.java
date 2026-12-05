@@ -2,7 +2,9 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.gathering.Gatherings;
+import dev.astralrecord.dev2.feature.hud.StatusHud;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.mob.CombatMobs;
@@ -11,6 +13,7 @@ import dev.astralrecord.dev2.feature.mob.SpawnerDisplays;
 import dev.astralrecord.dev2.feature.network.TickMetricsPublisher;
 import dev.astralrecord.dev2.feature.party.PartyFeature;
 import dev.astralrecord.dev2.feature.player.DoubleJump;
+import dev.astralrecord.dev2.feature.quest.service.QuestRewardProgress;
 import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.NpcManagement;
@@ -38,6 +41,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.attribute.Attribute;
 
 /** 起動時に各機能を組み立て、コンソールとサーバー全体のライフサイクルを管理する。 */
 public final class Dev2Server {
@@ -60,6 +64,23 @@ public final class Dev2Server {
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
+
+    private CombatDisplay.ResourceHud resourceHud(ServerResourcePack.Features features, QuestActions quests) {
+        return new CombatDisplay.ResourceHud(features, quests::resourcePackTracking,
+                player -> skills.resourcePackSkillHud(player, features.locationHudVersion()),
+                (player, session, character, details) -> {
+                    var vitals = skills.resourcePackVitals(player);
+                    var health = new StatusHud.Gauge(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH));
+                    var mana = vitals == null ? null : new StatusHud.Gauge(vitals.mana(), vitals.maxMana());
+                    var energy = vitals == null ? null : new StatusHud.Gauge(vitals.energy(), vitals.maxEnergy());
+                    var inventory = session.inventory.view();
+                    Long gold = inventory == null ? null : GoldCurrency.balance(inventory);
+                    Integer progress = QuestRewardProgress.classProgressPercent(
+                            masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
+                    var profile = new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress);
+                    return StatusHud.render(health, mana, energy, profile, details, features.wideCombatMeter(), player.getAliveTicks());
+                }, player -> skills.resourcePackCastProgress(player));
+    }
 
     public Dev2Server(Path root) throws Exception {
         this.root = root;
@@ -139,7 +160,8 @@ public final class Dev2Server {
                 sessions::canViewSpawners, api.spawnerVisualSettings());
         var pack = bootstrap.getAsJsonObject("pack");
         var packs = new ServerResourcePack(pack);
-        var combatDisplay = new CombatDisplay(sessions, quests::tracking);
+        var packFeatures = ServerResourcePack.publishedFeatures(api, pack);
+        var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests));
         WorldAdminCommands.register(worlds, api, sessions, worldDefinitions);
         var displays = DisplayCommands.register(root, worlds, api, sessions, api::serverRecords);
         worlds.setTravelGuard(displays::allowTravel);
@@ -165,7 +187,7 @@ public final class Dev2Server {
             GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
         }, api.messages(), dummies, hits);
         skills = new SkillActions(api, masters, sessions, inventories,
-                ServerResourcePack.hasActionRingArt(api, pack), attacks, isNpc);
+                packFeatures.actionRing(), attacks, isNpc);
         skills.hitListener(hits);
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);

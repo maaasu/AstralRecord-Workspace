@@ -5,7 +5,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.hud.StatusHud;
 import dev.astralrecord.dev2.feature.status.CharacterHealth;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -47,12 +49,13 @@ public final class CombatDisplayTest {
     private CombatDisplay display;
     private LivingEntity target;
     private long tick;
+    private Component casting = Component.empty();
 
     @Before
     public void start() {
         MinecraftServer.init();
         instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-        display = new CombatDisplay(sessions, ignored -> Component.text("討伐 2/10"));
+        display = display(ServerResourcePack.Features.NONE);
         GameEvents.combatDisplay(display);
         target = new LivingEntity(EntityType.PIG);
         target.setInstance(instance, SPAWN.add(2, 0, 0)).join();
@@ -210,6 +213,90 @@ public final class CombatDisplayTest {
 
         assertTrue(numbers().isEmpty());
         assertEquals("HP 31.5/45  討伐 2/10", plain(owner.lastBar()));
+    }
+
+    @Test
+    public void compatiblePackComposesAllThreePanelsAndKeepsThemDuringCasting() {
+        var features = ServerResourcePack.features("test", JsonParser.parseString(
+                """
+                {"sha1":"TEST","questTrackingHud":"4","locationHud":"7","profileHud":"6","wideCombatMeter":"1"}
+                """)
+                .getAsJsonObject());
+        display = display(features);
+        Viewer owner = viewer("adventurer");
+        display.tick(owner.player());
+        assertEquals("HP 31.5/45  討伐 2/10", plain(owner.lastBar()));
+
+        owner.session().guiPackReady = true;
+        display.tick(owner.player());
+        String normal = plain(owner.lastBar());
+        assertTrue(normal.contains("Lv. 1"));
+        assertTrue(normal.contains("左上の依頼"));
+        assertTrue(normal.endsWith("右側のスキル"));
+        assertFalse(normal.contains("討伐 2/10"));
+
+        casting = Component.text("詠唱中");
+        display.tick(owner.player());
+        String during = plain(owner.lastBar());
+        assertTrue(during.contains("Lv. 1"));
+        assertTrue(during.contains("詠唱中左上の依頼"));
+        assertTrue(during.endsWith("右側のスキル"));
+
+        casting = Component.empty();
+        display.tick(owner.player());
+        assertEquals(normal, plain(owner.lastBar()));
+        owner.session().guiPackReady = false;
+        display.tick(owner.player());
+        assertEquals("HP 31.5/45  討伐 2/10", plain(owner.lastBar()));
+    }
+
+    @Test
+    public void locationVersionSixCanBeUsedIndependentlyOfTheOtherPanels() {
+        var features = ServerResourcePack.features("test", JsonParser.parseString(
+                """
+                {"sha1":"test","questTrackingHud":"3","locationHud":"6","profileHud":"4"}
+                """).getAsJsonObject());
+        assertEquals(6, features.locationHudVersion());
+        assertFalse(features.profile());
+        assertFalse(features.questTracking());
+        display = display(features);
+        Viewer owner = viewer("adventurer");
+        owner.session().guiPackReady = true;
+        display.tick(owner.player());
+
+        String line = plain(owner.lastBar());
+        assertTrue(line.contains("31.5/45"));
+        assertTrue(line.endsWith("討伐 2/10右側のスキル"));
+        assertFalse(line.contains("左上の依頼"));
+    }
+
+    @Test
+    public void loadedPackWithDifferentShaKeepsTheBasicHud() {
+        var features = ServerResourcePack.features("configured", JsonParser.parseString(
+                """
+                {"sha1":"other","questTrackingHud":"4","locationHud":"7","profileHud":"6"}
+                """).getAsJsonObject());
+        assertEquals(ServerResourcePack.Features.NONE, features);
+        display = display(features);
+        Viewer owner = viewer("adventurer");
+        owner.session().guiPackReady = true;
+        display.tick(owner.player());
+        String line = plain(owner.lastBar());
+        assertTrue(line.contains("31.5/45"));
+        assertTrue(line.endsWith("討伐 2/10"));
+        assertFalse(line.contains("右側のスキル"));
+    }
+
+    private CombatDisplay display(ServerResourcePack.Features features) {
+        var pack = new CombatDisplay.ResourceHud(features, ignored -> Component.text("左上の依頼"),
+                ignored -> Component.text("右側のスキル"),
+                (player, session, character, details) -> StatusHud.render(
+                        new StatusHud.Gauge(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH)),
+                        new StatusHud.Gauge(10, 20), new StatusHud.Gauge(30, 40),
+                        new StatusHud.Profile(character.level(), character.className(), character.classLevel(), 50L, 0),
+                        details, features.wideCombatMeter(), tick),
+                ignored -> casting);
+        return new CombatDisplay(sessions, ignored -> Component.text("討伐 2/10"), pack);
     }
 
     private Viewer viewer(String name) {

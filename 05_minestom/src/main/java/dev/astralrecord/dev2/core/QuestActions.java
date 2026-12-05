@@ -5,6 +5,7 @@ import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.quest.gui.QuestMenus;
+import dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud;
 import dev.astralrecord.dev2.feature.quest.service.QuestCatalog;
 import dev.astralrecord.dev2.feature.quest.service.QuestService;
 import dev.astralrecord.dev2.feature.world.Worlds;
@@ -24,7 +25,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.timer.TaskSchedule;
 
 final class QuestActions {
-    record Tracking(UUID account, QuestService.Page page, Component display) {}
+    record Tracking(UUID account, QuestService.Page page, Component display, Component resourcePackDisplay) {}
     private record Defeat(UUID operation, String mobId, int level, long occurredAt) {}
 
     final QuestMenus menus;
@@ -64,13 +65,23 @@ final class QuestActions {
     }
 
     Component tracking(Player player) {
+        Tracking tracking = visibleTracking(player);
+        return tracking == null ? Component.empty() : tracking.display();
+    }
+
+    Component resourcePackTracking(Player player) {
+        Tracking tracking = visibleTracking(player);
+        return tracking == null ? Component.empty() : tracking.resourcePackDisplay();
+    }
+
+    private Tracking visibleTracking(Player player) {
         Session session = sessions.get(player);
         if (session == null || session.joining || session.transferring || session.reloading)
-            return Component.empty();
+            return null;
         var character = session.character;
         var tracking = session.questTracking;
         return character != null && tracking != null && character.gameplay()
-                && character.accountId().equals(tracking.account()) ? tracking.display() : Component.empty();
+                && character.accountId().equals(tracking.account()) ? tracking : null;
     }
 
     void refreshTracking(Player player) {
@@ -146,7 +157,9 @@ final class QuestActions {
         UUID account = UUID.fromString(page.state().get("accountId").getAsString());
         if (session == null || !sameCharacter(player, session, account)) return;
         var previous = session.questTracking;
-        session.questTracking = new Tracking(account, page, display(page, session.language));
+        String language = session.language;
+        session.questTracking = new Tracking(account, page, display(page, language),
+                QuestTrackingHud.render(page, messages, language));
         var state = page.state();
         if (guideProgress != null && (previous == null || !account.equals(previous.account())
                 || !questIds(state).equals(questIds(previous.page().state()))

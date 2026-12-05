@@ -36,12 +36,23 @@ final class CombatDisplay {
     private static final int TARGET_TICKS = 80;
     private static final int MAX_NUMBERS = 12;
 
+    @FunctionalInterface
+    interface StatusRenderer {
+        Component render(Player player, Session session, CharacterState character, Component details);
+    }
+
+    record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
+                       Function<Player, Component> equippedSkills, StatusRenderer status,
+                       Function<Player, Component> casting) {}
+
     private final PlayerSessions sessions;
     private final Function<Player, Component> tracking;
+    private final ResourceHud resourceHud;
 
-    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking) {
+    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud) {
         this.sessions = sessions;
         this.tracking = tracking;
+        this.resourceHud = resourceHud;
     }
 
     void tick(Player player) {
@@ -54,24 +65,48 @@ final class CombatDisplay {
         State state = state(player, session, character.accountId());
         long now = player.getAliveTicks();
         boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
-        if (now < state.nextHudTick && pack == state.lastHudUsedPack) return;
+        Component casting = resourceHud.casting().apply(player);
+        if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)) return;
 
-        Component hud = health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack);
+        boolean castingActive = !casting.equals(Component.empty());
+        boolean fixedQuest = pack && resourceHud.features().questTracking();
+        boolean fixedSkills = pack && resourceHud.features().locationHudVersion() != 0;
+        boolean fixedProfile = pack && resourceHud.features().profile();
+
         state.numbers.removeIf(Entity::isRemoved);
         if (state.target != null && now >= state.targetUntil) state.target = null;
-        if (state.target != null) {
-            Hit hit = state.target;
-            hud = hud.append(GAP).append(hit.name()).append(Component.space())
-                    .append(values(hit.currentHealth(), hit.maximumHealth()));
-            if (state.inlineNumber && now < state.numberUntil) {
-                hud = hud.append(Component.space()).append(number(hit.damage(), hit.critical(), pack));
-            }
+        Component details = castingActive ? casting : targetDetails(state, now, pack);
+        if (!castingActive && !fixedQuest) details = join(details, tracking.apply(player));
+
+        Component hud;
+        if (fixedProfile) {
+            hud = resourceHud.status().render(player, session, character, details);
+        } else if (castingActive) {
+            hud = casting;
+        } else {
+            hud = join(health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack), details);
         }
-        Component progress = tracking.apply(player);
-        if (!progress.equals(Component.empty())) hud = hud.append(GAP).append(progress);
+        if (fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
+        if (fixedSkills) hud = hud.append(resourceHud.equippedSkills().apply(player));
         player.sendActionBar(hud);
         state.lastHudUsedPack = pack;
+        state.lastCasting = casting;
         state.nextHudTick = now + REFRESH_TICKS;
+    }
+
+    private static Component join(Component first, Component second) {
+        if (first.equals(Component.empty())) return second;
+        return second.equals(Component.empty()) ? first : first.append(GAP).append(second);
+    }
+
+    private static Component targetDetails(State state, long now, boolean pack) {
+        Hit hit = state.target;
+        if (hit == null) return Component.empty();
+        Component details = hit.name().append(Component.space()).append(values(hit.currentHealth(), hit.maximumHealth()));
+        if (state.inlineNumber && now < state.numberUntil) {
+            details = details.append(Component.space()).append(number(hit.damage(), hit.critical(), pack));
+        }
+        return details;
     }
 
     /** 呼び出しは命中対象のtick。確定した値を取り出してから攻撃者のtickへ渡す。 */
@@ -222,6 +257,7 @@ final class CombatDisplay {
         long numberUntil;
         long nextHudTick;
         boolean lastHudUsedPack;
+        Component lastCasting = Component.empty();
         int numberSequence;
         boolean inlineNumber;
 
