@@ -33,6 +33,7 @@ import net.minestom.server.item.Material;
 public final class CombatMob extends EntityCreature {
     private static final int PATH_INTERVAL = 20;
     private static final int SEARCH_INTERVAL = 10;
+    private static final int WANDER_PATH_TICKS = 100;
 
     private final MobMaster.Definition definition;
     private final Pos home;
@@ -49,6 +50,9 @@ public final class CombatMob extends EntityCreature {
     private long experience;
     private JsonObject drops = new JsonObject();
     private long nextPath;
+    private long wanderAt;
+    private long wanderExpires;
+    private boolean wandering;
     private long nextAttack;
     private long displayedHealth = -1;
     private final double maxShield;
@@ -217,6 +221,7 @@ public final class CombatMob extends EntityCreature {
         }
         if (SkillConditions.movementBlocked(this)) {
             getNavigator().reset();
+            if (wandering) endWander(tick);
             return;
         }
         Player forced = tauntedBy;
@@ -241,8 +246,14 @@ public final class CombatMob extends EntityCreature {
         }
         setTarget(target);
         if (target == null) {
-            if (tick >= nextPath && getPosition().distanceSquared(home) > 1d) follow(home, .5d, tick);
+            if (core == null && behavior.wanderRadius() > 0 && behavior.wanderSpeed() > 0
+                    && behavior.speed() > 0) idleWander(tick, behavior);
+            else if (tick >= nextPath && getPosition().distanceSquared(home) > 1d) follow(home, .5d, tick);
             return;
+        }
+        if (wandering) {
+            endWander(tick);
+            nextPath = tick;
         }
 
         var attack = definition.offense();
@@ -259,6 +270,35 @@ public final class CombatMob extends EntityCreature {
         } else if (tick >= nextPath) {
             follow(target.getPosition(), Math.max(.5d, attack.range() * .75d), tick);
         }
+    }
+
+    private void idleWander(long tick, MobMaster.Behavior behavior) {
+        if (wandering) {
+            if (tick >= wanderExpires || getNavigator().isComplete()) endWander(tick);
+            return;
+        }
+        if (tick < wanderAt || tick < nextPath) return;
+        var random = ThreadLocalRandom.current();
+        double radius = Math.min(behavior.wanderRadius(), behavior.leash());
+        double angle = random.nextDouble(2.0 * Math.PI);
+        double distance = radius * random.nextDouble(.45, .9);
+        Pos destination = home.add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+        wanderAt = tick + random.nextInt(20, 61);
+        // 徘徊のために未ロードチャンクを開かず、次の待機時に別の方向を試す。
+        if (distance < .5 || !getInstance().isChunkLoaded(destination)) return;
+        getNavigator().reset();
+        if (getNavigator().setPathTo(destination, .5, Math.max(4, Math.min(64, radius * 2)), 6, null)) {
+            getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * behavior.speed() * behavior.wanderSpeed() / 100d);
+            wandering = true;
+            wanderExpires = tick + WANDER_PATH_TICKS;
+        }
+    }
+
+    private void endWander(long tick) {
+        getNavigator().reset();
+        getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
+        wandering = false;
+        wanderAt = tick + ThreadLocalRandom.current().nextInt(20, 61);
     }
 
     private void follow(Pos destination, double distance, long tick) {

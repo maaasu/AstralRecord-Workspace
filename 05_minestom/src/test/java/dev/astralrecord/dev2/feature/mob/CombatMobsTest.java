@@ -118,6 +118,59 @@ public final class CombatMobsTest {
     }
 
     @Test
+    public void configuredWanderMovesOnFlatTerrainWhileStationaryMobStaysPut() throws Exception {
+        var instance = world();
+        try (var mobs = new CombatMobs(List.of(), player -> true, player -> CombatDefense.NONE)) {
+            var wandering = mobs.spawn(idleBoar("WANDER"), instance, ORIGIN).join();
+            var anchor = ORIGIN.add(0, 0, 2);
+            var stationary = mobs.spawn(idleBoar("STATIONARY"), instance, anchor).join();
+            long now = System.currentTimeMillis();
+            double maxDistance = 0;
+            for (int tick = 0; tick < 240; tick++) {
+                wandering.tick(now + 50L * tick);
+                stationary.tick(now + 50L * tick);
+                maxDistance = Math.max(maxDistance, horizontalDistance(wandering.getPosition(), ORIGIN));
+            }
+            assertTrue("徘徊設定があるMobは追跡対象がいなくても歩く", maxDistance > .35);
+            assertTrue("徘徊はマスターの半径を大きく超えない", maxDistance <= 3.75);
+            assertEquals(0, horizontalDistance(stationary.getPosition(), anchor), .001);
+        }
+    }
+
+    @Test
+    public void aggressiveMobClosesTheDistanceAfterDetectingAPlayer() throws Exception {
+        var instance = world();
+        var learner = player(instance, ORIGIN.add(3.5, 0, 0));
+        var definition = MobMaster.lowestLevel("boar", path -> JsonParser.parseString("""
+                {"id":"boar","category":"ENEMY","entityType":"PIG","name":"Boar",
+                 "ai":{"targeting":{"aggroRange":8,"deaggroRange":10,"leashRange":12},
+                       "combat":{"normalAttack":{"range":1.5,"intervalTicks":20}}}}
+                """));
+        try (var mobs = new CombatMobs(List.of(), player -> true, player -> CombatDefense.NONE)) {
+            var mob = mobs.spawn(definition, instance, ORIGIN).join();
+            long now = System.currentTimeMillis();
+            double nearest = horizontalDistance(mob.getPosition(), learner.getPosition());
+            for (int tick = 0; tick < 100; tick++) {
+                mob.tick(now + 50L * tick);
+                nearest = Math.min(nearest, horizontalDistance(mob.getPosition(), learner.getPosition()));
+            }
+            assertTrue("索敵後は実座標がプレイヤーに近づく", nearest < 2.0);
+        }
+    }
+
+    private static double horizontalDistance(Pos a, Pos b) {
+        return Math.hypot(a.x() - b.x(), a.z() - b.z());
+    }
+
+    private static MobMaster.Definition idleBoar(String mode) throws Exception {
+        return MobMaster.lowestLevel("boar", path -> JsonParser.parseString("""
+                {"id":"boar","category":"ENEMY","entityType":"PIG","name":"Boar",
+                 "baseStats":[{"status":"MAX_HEALTH","value":50},{"status":"MOVEMENT_SPEED","value":100}],
+                 "ai":{"idle":{"behavior":"%s","wanderRadius":3,"speed":1.0}}}
+                """.formatted(mode)));
+    }
+
+    @Test
     public void deletesOnlyTheSelectedManualSpawnAndCleansUpTheRestOnClose() {
         var instance = world();
         try (var mobs = new CombatMobs(List.of(), player -> true, player -> CombatDefense.NONE)) {
