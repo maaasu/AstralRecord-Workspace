@@ -13,7 +13,6 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -105,7 +104,7 @@ public final class ChallengeCatalog {
                 }
             }
 
-            ChallengeLoot loot = loadLoot(source);
+            ChallengeLoot loot = ChallengeLoot.load(source);
             for (JsonObject mob : mobs.values()) {
                 loot.validate(object(mob, "drops"));
                 for (JsonElement level : array(mob, "levels")) {
@@ -149,11 +148,6 @@ public final class ChallengeCatalog {
 
     public List<ChallengeLoot.Reward> roll(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
         return loot.roll(drops == null ? new JsonObject() : drops, luck, dropRatePercent, random);
-    }
-
-    /** 戦利品表を参照せず、直接指定されたアイテムだけを抽選する。 */
-    public List<ChallengeLoot.Reward> rollDirect(JsonObject drops, double luck, double dropRatePercent, RandomGenerator random) {
-        return loot.rollDirect(drops == null ? new JsonObject() : drops, luck, dropRatePercent, random);
     }
 
     public List<ChallengeLoot.Reward> rewardsFor(Definition definition, RandomGenerator random) {
@@ -230,37 +224,6 @@ public final class ChallengeCatalog {
             throw new IllegalArgumentException("defenseEligible は真偽値が必要です");
         }
         return eligible.getAsBoolean();
-    }
-
-    private static ChallengeLoot loadLoot(MasterData.Source source) throws IOException {
-        Map<String, ChallengeLoot.Pool> pools = new LinkedHashMap<>();
-        for (JsonElement row : source.get("Loot/pool").getAsJsonArray()) {
-            JsonObject raw = row.getAsJsonObject();
-            requireV1(raw);
-            String id = ref(raw.get("id"), "loot_pool");
-            if (!"LOOT_POOL".equals(text(raw, "type")) || pools.containsKey(id)) {
-                throw new IllegalArgumentException("ルートプールのIDまたは種別が不正です: " + id);
-            }
-            pools.put(id, new ChallengeLoot.Pool(ChallengeLoot.range(raw, "pick"), ChallengeLoot.entries(raw, "contents")));
-        }
-        Map<String, ChallengeLoot.Table> tables = new LinkedHashMap<>();
-        for (JsonElement row : source.get("Loot/table").getAsJsonArray()) {
-            JsonObject raw = row.getAsJsonObject();
-            requireV1(raw);
-            String id = ref(raw.get("id"), "loot_table");
-            if (!"LOOT_TABLE".equals(text(raw, "type")) || tables.containsKey(id)) {
-                throw new IllegalArgumentException("ルートテーブルのIDまたは種別が不正です: " + id);
-            }
-            var entries = new ArrayList<ChallengeLoot.Pool>();
-            for (JsonElement entry : array(raw, "pools")) {
-                String poolId = ref(entry, "loot_pool");
-                ChallengeLoot.Pool pool = pools.get(poolId);
-                if (pool == null) throw new IllegalArgumentException("未定義のルートプール: " + poolId);
-                entries.add(pool);
-            }
-            tables.put(id, new ChallengeLoot.Table(ChallengeLoot.range(raw, "rolls"), List.copyOf(entries)));
-        }
-        return new ChallengeLoot(tables);
     }
 
     private static Definition boss(JsonObject raw) {

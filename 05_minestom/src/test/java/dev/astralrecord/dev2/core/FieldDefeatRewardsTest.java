@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
@@ -104,8 +105,8 @@ public final class FieldDefeatRewardsTest {
                  {"status":"DROP_RATE_INCREASE","min":15,"max":25}]}
                 """.formatted(UUID.randomUUID())).getAsJsonObject();
         var combat = CharacterCombat.calculate(0, 1, "adventurer", 1, Map.of(), List.of(), Map.of(2, item), ignored -> master);
-        assertEquals(Map.of("LUCK", 5d, "EXPERIENCE_GAIN_RATE", 100d, "DROP_RATE_INCREASE", 100d),
-                combat.rollRewardStats(0, () -> .5));
+        assertEquals(Map.of("LUCK", 5d, "EXPERIENCE_GAIN_RATE", 100d), combat.rollExperienceAndLuck(0, () -> .5));
+        assertEquals(100d, combat.rollDropRate(0, () -> .5), 0);
 
         MinecraftServer.init();
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
@@ -126,11 +127,17 @@ public final class FieldDefeatRewardsTest {
                     new SkillBuffs.Modifier("LUCK", SkillBuffs.Operation.FLAT, 7),
                     new SkillBuffs.Modifier("EXPERIENCE_GAIN_RATE", SkillBuffs.Operation.FLAT, 10),
                     new SkillBuffs.Modifier("DROP_RATE_INCREASE", SkillBuffs.Operation.FLAT, 10)), false));
+            var rolls = new AtomicInteger();
             var random = new Random(4) {
-                @Override public double nextDouble() { return .5; }
+                @Override public double nextDouble() { return List.of(.5, .2, .8).get(rolls.getAndIncrement()); }
             };
-            assertEquals(new FieldDefeatRewards.Rates(16, 180, 260),
-                    FieldDefeatRewards.rates(player, combat, new ChannelBoosts.Rates(1.5, 2), random));
+            var rates = FieldDefeatRewards.rates(player, combat, new ChannelBoosts.Rates(1.5, 2), random);
+            assertEquals(16d, rates.luck(), 0);
+            assertEquals(180d, rates.expPercent(), 0);
+            assertEquals(1, rolls.get());
+            assertEquals(254d, rates.dropPercent().getAsDouble(), 0);
+            assertEquals(266d, rates.dropPercent().getAsDouble(), 0);
+            assertEquals(3, rolls.get());
         } finally {
             player.remove();
             MinecraftServer.getInstanceManager().unregisterInstance(world);

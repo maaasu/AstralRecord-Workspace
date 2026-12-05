@@ -1,8 +1,5 @@
 package dev.astralrecord.dev2.core;
 
-import com.google.gson.JsonObject;
-import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
-import dev.astralrecord.dev2.feature.challenge.ChallengeLoot.Reward;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.dev2.feature.status.CharacterCombat;
@@ -10,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
 import java.util.random.RandomGenerator;
 import net.minestom.server.entity.Player;
 
@@ -26,21 +24,7 @@ final class FieldDefeatRewards {
         }
     }
 
-    record Defeat(Player recipient, UUID accountId, UUID mobUuid, String mobId, int mobLevel, String category,
-                  long experience, long gold, JsonObject drops, double luck, double dropRatePercent, boolean afk) {
-        Defeat {
-            if (afk) {
-                experience = 0;
-                gold = 0;
-            }
-        }
-
-        List<Reward> roll(ChallengeCatalog catalog, boolean rollItems, RandomGenerator random) {
-            return rollItems && !afk ? catalog.roll(drops, luck, dropRatePercent, random) : List.of();
-        }
-    }
-
-    record Rates(double luck, double expPercent, double dropPercent) {}
+    record Rates(double luck, double expPercent, DoubleSupplier dropPercent) {}
 
     private FieldDefeatRewards() {}
 
@@ -66,9 +50,14 @@ final class FieldDefeatRewards {
     }
 
     static Rates rates(Player recipient, CharacterCombat combat, ChannelBoosts.Rates boosts, RandomGenerator random) {
-        var values = SkillBuffs.values(recipient, combat.rollRewardStats(recipient.getHeldSlot(), random::nextDouble));
-        return new Rates(Math.max(0d, values.get("LUCK")), values.get("EXPERIENCE_GAIN_RATE") * boosts.exp(),
-                values.get("DROP_RATE_INCREASE") * boosts.drop());
+        int heldSlot = recipient.getHeldSlot();
+        var values = SkillBuffs.values(recipient, combat.rollExperienceAndLuck(heldSlot, random::nextDouble));
+        DoubleSupplier dropPercent = () -> {
+            double base = combat.rollDropRate(heldSlot, random::nextDouble);
+            return SkillBuffs.values(recipient, Map.of("DROP_RATE_INCREASE", base)).get("DROP_RATE_INCREASE")
+                    * boosts.drop();
+        };
+        return new Rates(Math.max(0d, values.get("LUCK")), values.get("EXPERIENCE_GAIN_RATE") * boosts.exp(), dropPercent);
     }
 
     static long experience(long base, int playerLevel, int mobLevel, double ratePercent) {

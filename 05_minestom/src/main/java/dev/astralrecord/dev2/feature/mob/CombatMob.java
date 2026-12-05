@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.feature.combat.CombatLog;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
@@ -15,11 +16,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.random.RandomGenerator;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
@@ -58,6 +62,7 @@ public final class CombatMob extends EntityCreature {
     private String category = "ENEMY";
     private long experience;
     private JsonObject drops = new JsonObject();
+    private final ChallengeLoot fieldLoot;
     private final Map<UUID, Double> attackers = new LinkedHashMap<>();
     private boolean returningHome;
     private boolean defeatClaimed;
@@ -74,14 +79,15 @@ public final class CombatMob extends EntityCreature {
 
     CombatMob(MobMaster.FieldDefinition field, Pos home, Predicate<Player> eligible,
               Function<Player, CombatDefense> playerDefense) {
-        this(field.mob(), home, eligible, playerDefense, false, null, 1, 1, 0, 0);
+        this(field.mob(), home, eligible, playerDefense, false, field.loot(), null, 1, 1, 0, 0);
         category = field.category();
         experience = field.experience();
         drops = field.drops().deepCopy();
     }
 
     private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
-                      Function<Player, CombatDefense> playerDefense, boolean challenge, Supplier<CombatMob> core,
+                      Function<Player, CombatDefense> playerDefense, boolean challenge, ChallengeLoot fieldLoot,
+                      Supplier<CombatMob> core,
                       double healthScale, double attackScale, int retaliationTicks, double retaliationRange) {
         super(definition.type());
         this.definition = definition;
@@ -89,6 +95,7 @@ public final class CombatMob extends EntityCreature {
         this.eligible = eligible;
         this.playerDefense = playerDefense;
         this.challenge = challenge;
+        this.fieldLoot = fieldLoot;
         this.core = core;
         this.attackScale = attackScale;
         this.retaliationTicks = retaliationTicks;
@@ -116,7 +123,7 @@ public final class CombatMob extends EntityCreature {
         } catch (IOException invalid) {
             throw new IllegalArgumentException("挑戦Mobの定義が不正です", invalid);
         }
-        var mob = new CombatMob(parsed.mob(), home, eligible, defense, true, core, healthScale, attackScale,
+        var mob = new CombatMob(parsed.mob(), home, eligible, defense, true, null, core, healthScale, attackScale,
                 (int) Math.min(Integer.MAX_VALUE, retaliationSeconds * 20L), retaliationRange);
         JsonObject source = parsed.source();
         if (source.get("category") instanceof JsonPrimitive category)
@@ -145,7 +152,7 @@ public final class CombatMob extends EntityCreature {
                 new MobMaster.Behavior(0, 0, 0, true, 0),
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 0, 0, 0, 1, 0, 0));
         var core = new CombatMob(definition, point, player -> false, ignored -> CombatDefense.NONE,
-                true, null, 1, 1, 0, 0);
+                true, null, null, 1, 1, 0, 0);
         core.setNoGravity(true);
         core.getAttribute(Attribute.KNOCKBACK_RESISTANCE).setBaseValue(1);
         return core;
@@ -161,6 +168,11 @@ public final class CombatMob extends EntityCreature {
     public long experience() { return experience; }
     public JsonObject drops() { return drops.deepCopy(); }
 
+    public List<ChallengeLoot.Reward> rollFieldLoot(double luck, DoubleSupplier dropRatePercent, RandomGenerator random) {
+        if (challenge) throw new IllegalStateException("通常Mobの戦利品がありません");
+        return fieldLoot.rollField(drops, luck, dropRatePercent, random);
+    }
+
     public synchronized void recordAttacker(UUID player, double damage) {
         if (!challenge && damage > 0d && Double.isFinite(damage)) attackers.merge(player, damage, Double::sum);
     }
@@ -171,13 +183,14 @@ public final class CombatMob extends EntityCreature {
 
     public static void registerThreatCleanup(EventNode<Event> events) {
         events.addListener(PlayerDeathEvent.class, event ->
-                forgetAttacker(event.getPlayer().getInstance(), event.getPlayer().getUuid()));
+                forgetAttackerEverywhere(event.getPlayer().getUuid()));
     }
 
-    public static void forgetAttacker(Instance world, UUID player) {
-        if (world == null) return;
-        for (Entity entity : world.getEntities()) {
-            if (entity instanceof CombatMob mob) mob.forgetAttacker(player);
+    public static void forgetAttackerEverywhere(UUID player) {
+        for (Instance instance : MinecraftServer.getInstanceManager().getInstances()) {
+            for (Entity entity : instance.getEntities()) {
+                if (entity instanceof CombatMob mob) mob.forgetAttacker(player);
+            }
         }
     }
 

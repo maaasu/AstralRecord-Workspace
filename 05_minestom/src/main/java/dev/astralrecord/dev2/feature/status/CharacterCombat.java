@@ -96,12 +96,19 @@ public final class CharacterCombat {
         return defenseByHeldSlot.getOrDefault(heldSlot, defenseWithoutMainHand);
     }
 
-    /** 選択中の武器と装備による討伐報酬の補正値を、能力値ごとに一度抽選する。 */
-    public Map<String, Double> rollRewardStats(int heldSlot, DoubleSupplier random) {
-        var values = rewardStatsByHeldSlot.getOrDefault(heldSlot, statsWithoutMainHand);
+    /** 選択中の武器と装備から、討伐報酬に使う幸運と経験値獲得率を抽選する。 */
+    public Map<String, Double> rollExperienceAndLuck(int heldSlot, DoubleSupplier random) {
+        var values = rewardStats(heldSlot);
         return Map.of("LUCK", roll(values.get("LUCK"), random),
-                "EXPERIENCE_GAIN_RATE", roll(values.get("EXPERIENCE_GAIN_RATE"), random),
-                "DROP_RATE_INCREASE", roll(values.get("DROP_RATE_INCREASE"), random));
+                "EXPERIENCE_GAIN_RATE", roll(values.get("EXPERIENCE_GAIN_RATE"), random));
+    }
+
+    public double rollDropRate(int heldSlot, DoubleSupplier random) {
+        return roll(rewardStats(heldSlot).get("DROP_RATE_INCREASE"), random);
+    }
+
+    private Map<String, Range> rewardStats(int heldSlot) {
+        return rewardStatsByHeldSlot.getOrDefault(heldSlot, statsWithoutMainHand);
     }
 
     private static double roll(Range range, DoubleSupplier random) {

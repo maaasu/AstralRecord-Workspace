@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
@@ -37,6 +38,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** 配信済みの配置・スポナー定義・Mobのレベルプロファイルを出現条件へ変換する。 */
 final class MobMaster {
+    private static final System.Logger LOG = System.getLogger(MobMaster.class.getName());
     private static final String SPAWNER_PATH = RuntimeFilebaseCategory.MOB_SPAWNER.directory() + "/";
     private static final int DAY_LENGTH = 24_000;
     private static final int NIGHT_START = 12_000;
@@ -81,7 +83,7 @@ final class MobMaster {
         Definition mob() { return field.mob(); }
     }
 
-    record FieldDefinition(Definition mob, String category, long experience, JsonObject drops) {}
+    record FieldDefinition(Definition mob, String category, long experience, JsonObject drops, ChallengeLoot loot) {}
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                       Behavior behavior, Offense offense, Map<String, Double> stats, String historyName) {
@@ -103,6 +105,7 @@ final class MobMaster {
             throws IOException {
         var mobs = summaries(source);
         var filebase = spawnerFilebase(source);
+        var loot = ChallengeLoot.load(source);
         var tools = new LinkedHashMap<String, Tool>();
         for (var entry : filebase.entrySet()) {
             try {
@@ -132,7 +135,7 @@ final class MobMaster {
                 JsonObject definition = filebase.get(location.template());
                 if (definition == null) throw new IOException("スポナーの定義がありません　" + location.template());
                 try {
-                    spawner = spawner(definition, source, profiles);
+                    spawner = spawner(definition, source, profiles, loot);
                 } catch (RuntimeException invalid) {
                     throw new IOException("スポナーの定義が不正です　" + location.template(), invalid);
                 }
@@ -216,8 +219,8 @@ final class MobMaster {
                 (int) number(limits, "spawnPerPlayer", 1));
     }
 
-    private static Spawner spawner(JsonObject row, MasterData.Source source, Map<String, Map<Integer, FieldDefinition>> mobs)
-            throws IOException {
+    private static Spawner spawner(JsonObject row, MasterData.Source source,
+                                   Map<String, Map<Integer, FieldDefinition>> mobs, ChallengeLoot loot) throws IOException {
         Set<Block> ground = array(row, "spawnGroundMaterials").asList().stream()
                 .map(value -> Block.fromKey(registryKey(value.getAsString()))).map(Objects::requireNonNull)
                 .collect(Collectors.toUnmodifiableSet());
@@ -231,7 +234,7 @@ final class MobMaster {
             String id = mobReference(value);
             Map<Integer, FieldDefinition> levels = mobs.get(id);
             if (levels == null) {
-                levels = levels(id, source.get("Mob/" + id).getAsJsonObject(), MobMaster::field);
+                levels = fieldLevels(id, source, loot);
                 mobs.put(id, levels);
             }
             int level = (int) number(value, "level", 0);
@@ -281,13 +284,23 @@ final class MobMaster {
     }
 
     static FieldDefinition lowestLevel(String id, MasterData.Source source) throws IOException {
-        return levels(id, source.get("Mob/" + id).getAsJsonObject(), MobMaster::field).values().iterator().next();
+        return fieldLevels(id, source, ChallengeLoot.load(source)).values().iterator().next();
     }
 
-    private static FieldDefinition field(Definition definition, JsonObject source) {
+    private static Map<Integer, FieldDefinition> fieldLevels(String id, MasterData.Source source, ChallengeLoot loot)
+            throws IOException {
+        return levels(id, source.get("Mob/" + id).getAsJsonObject(), (definition, profile) -> field(definition, profile, loot));
+    }
+
+    private static FieldDefinition field(Definition definition, JsonObject source, ChallengeLoot loot) {
         JsonObject drops = object(source, "drops").deepCopy();
         long experience = drops.get("exp") instanceof JsonPrimitive exp ? Math.max(0, exp.getAsLong()) : 0;
-        return new FieldDefinition(definition, text(source, "category", "ENEMY"), experience, drops);
+        String missingTable = loot.missingTable(drops);
+        if (missingTable != null) {
+            LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} のルートテーブルが未定義です　{2}",
+                    definition.id(), definition.level(), missingTable);
+        }
+        return new FieldDefinition(definition, text(source, "category", "ENEMY"), experience, drops, loot);
     }
 
     private static <T> Map<Integer, T> levels(String id, JsonObject root, BiFunction<Definition, JsonObject, T> create)

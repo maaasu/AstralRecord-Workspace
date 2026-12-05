@@ -2,7 +2,6 @@ package dev.astralrecord.dev2.core;
 
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.ChallengeAdmission.PartySnapshot;
-import dev.astralrecord.dev2.core.FieldDefeatRewards.Defeat;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
@@ -91,7 +90,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final AdminCommandAccess adminAccess;
     private final ChannelBoosts boosts;
     private final FieldAfk afk;
-    private final PendingFieldDefeats fieldRewards;
     private final ChallengeAdmission admission;
     private final DefenseChallenges defense;
     private final Map<UUID, ChallengeCatalog> runMasters = new ConcurrentHashMap<>();
@@ -103,9 +101,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final ScheduledExecutorService masterReads = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("dev2-challenge-masters").factory());
     private final Task admissionTimer;
-    private final Task fieldRewardTimer;
-    private volatile PendingFieldDefeats.Catalog publishedCatalog = new PendingFieldDefeats.Catalog(ChallengeCatalog.empty(), null);
+    private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
+    private String appliedRevision;
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
@@ -124,16 +122,12 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         admission = new ChallengeAdmission(this);
         rewards = new ChallengeRewards(sessions, inventory, api);
         progress = new ChallengeProgress(root, sessions, inventory);
-        fieldRewards = new PendingFieldDefeats(() -> publishedCatalog.atRevision(masters.snapshot().revision()),
-                this::selectedAccount, this::account, this::recordMobDefeat);
         cartograph = new DungeonCartograph(inventory, sessions, masters, runs);
-        defense = new DefenseChallenges(root, api, runs, this::catalog, this);
+        defense = new DefenseChallenges(root, api, runs, () -> catalog, this);
         ChallengeCommands.register(this);
         registerEvents();
         admissionTimer = MinecraftServer.getSchedulerManager().buildTask(admission::tick)
                 .delay(TaskSchedule.seconds(1)).repeat(TaskSchedule.seconds(1)).schedule();
-        fieldRewardTimer = MinecraftServer.getSchedulerManager().buildTask(fieldRewards::drain)
-                .delay(TaskSchedule.seconds(5)).repeat(TaskSchedule.seconds(5)).schedule();
     }
 
     void onSkillRevivePending(Consumer<Player> listener) {
@@ -158,11 +152,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
     }
 
-    private ChallengeCatalog catalog() { return publishedCatalog.value(); }
-
     private void refreshCatalog() {
         String revision = masters.snapshot().revision();
-        if (!revision.equals(publishedCatalog.appliedRevision())) {
+        if (!revision.equals(appliedRevision)) {
             try {
                 var next = ChallengeCatalog.load(api, revision);
                 // 公開時点で利用できる受付地形だけを読み込む。
@@ -178,8 +170,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                         }
                     }
                 }
-                publishedCatalog = new PendingFieldDefeats.Catalog(next, revision);
-                MinecraftServer.getSchedulerManager().scheduleNextTick(fieldRewards::drain);
+                catalog = next;
+                appliedRevision = revision;
             } catch (Exception unavailable) {
                 LOG.log(System.Logger.Level.WARNING, "挑戦マスターを更新できません　" + unavailable.getMessage());
             }
@@ -226,7 +218,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                     runs.returnGate(player);
                     return;
                 }
-                allEntries(catalog()).stream().filter(definition -> inEntrance(player, definition))
+                allEntries(catalog).stream().filter(definition -> inEntrance(player, definition))
                         .min(Comparator.comparingDouble(d -> d.entrance().position().distanceSquared(player.getPosition())))
                         .ifPresent(definition -> {
                             if (definition.type() == ChallengeType.DUNGEON) startDungeon(player, definition.id());
@@ -271,7 +263,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 if (defenseRun ? defense.death(player) : runs.death(player)) {
                     event.setCancelled(true);
                     // 挑戦内の死亡は致死ダメージを取り消すため、PlayerDeathEvent が発火しない。
-                    CombatMob.forgetAttacker(run.instance(), player.getUuid());
+                    CombatMob.forgetAttackerEverywhere(player.getUuid());
                     if (!wasSpectator && (player.getGameMode() == GameMode.SPECTATOR || run.state() != State.RUNNING)
                             && event.getDamage().getAttacker() instanceof CombatMob mob)
                         PlayerActivityEvents.mobHit(player, mob.mobId(), mob.historyName(), healthBefore, true);
@@ -296,11 +288,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 if (run == null || instance == null) return;
                 var recipients = run.members().stream().filter(this::isCurrent)
                         .filter(player -> player.getInstance() == instance).toList();
-                var snapshot = runMasters.getOrDefault(run.id(), catalog());
+                var snapshot = runMasters.getOrDefault(run.id(), catalog);
                 if (runs.defeated(instance, mob, killer)) {
                     for (Player recipient : recipients) {
                         try {
-                            settleDefeat(snapshot, mob, recipient, run.definition().type() == ChallengeType.DUNGEON);
+                            settleDefeat(run, snapshot, mob, recipient);
                         } catch (RuntimeException invalid) {
                             LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), invalid);
                         }
@@ -329,7 +321,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
         for (UUID id : FieldDefeatRewards.recipients(attackers, killerId, party, candidates)) {
             try {
-                settleDefeat(null, mob, players.get(id), true);
+                settleFieldDefeat(mob, players.get(id));
             } catch (RuntimeException failure) {
                 LOG.log(System.Logger.Level.WARNING, "討伐報酬を処理できません　" + mob.mobId(), failure);
             }
@@ -343,7 +335,26 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 position.x(), position.y(), position.z(), player.isOnline(), player.isDead(), account(player) != null);
     }
 
-    private void settleDefeat(ChallengeCatalog snapshot, CombatMob mob, Player recipient, boolean rollItems) {
+    private void settleDefeat(Run run, ChallengeCatalog snapshot, CombatMob mob, Player recipient) {
+        quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
+        guide.defeated(recipient, mob.mobId(), mob.mobLevel());
+        var rates = boosts.rates();
+        var character = sessions.get(recipient).character;
+        long exp = challengeExperience(mob.experience(), character.level(), mob.mobLevel(), rates.exp());
+        JsonObject drops = mob.drops();
+        var random = ThreadLocalRandom.current();
+        long gold = rollGold(drops, random);
+        var items = run.definition().type() == ChallengeType.DUNGEON
+                ? snapshot.roll(drops, 0, rates.drop() * 100, random) : List.<ChallengeLoot.Reward>of();
+        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
+    }
+
+    static long challengeExperience(long experience, int playerLevel, int mobLevel, double expBoost) {
+        int gap = Math.abs(playerLevel - mobLevel);
+        return experience == 0 ? 0 : Math.max(1, Math.round(experience * Math.max(.1, 1 - gap * .05) * expBoost));
+    }
+
+    private void settleFieldDefeat(CombatMob mob, Player recipient) {
         UUID owner = account(recipient);
         if (owner == null) return;
         var session = sessions.get(recipient);
@@ -351,16 +362,17 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (character == null || !owner.equals(character.accountId())) return;
         quests.recordKill(recipient, mob.getUuid(), mob.mobId(), mob.mobLevel());
         guide.defeated(recipient, mob.mobId(), mob.mobLevel());
-        JsonObject drops = mob.drops();
-        var random = ThreadLocalRandom.current();
-        boolean inactive = afk.isAfk(recipient);
-        var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
-        long exp = inactive ? 0 : FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.expPercent());
-        long gold = inactive ? 0 : rollGold(drops, random);
-        var defeat = new Defeat(recipient, owner, mob.getUuid(), mob.mobId(), mob.mobLevel(), mob.mobCategory(),
-                exp, gold, drops, rates.luck(), rates.dropPercent(), inactive);
-        if (mob.inChallenge()) recordMobDefeat(defeat, defeat.roll(snapshot, rollItems, random));
-        else fieldRewards.submit(defeat);
+        long exp = 0;
+        long gold = 0;
+        List<ChallengeLoot.Reward> items = List.of();
+        if (!afk.isAfk(recipient)) {
+            var random = ThreadLocalRandom.current();
+            var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
+            exp = FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.expPercent());
+            gold = rollGold(mob.drops(), random);
+            items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
+        }
+        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
     }
 
     private static long rollGold(JsonObject drops, ThreadLocalRandom random) {
@@ -368,17 +380,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         int low = Math.max(0, range.get("min").getAsInt());
         int high = Math.max(0, range.get("max").getAsInt());
         return random.nextLong(Math.min(low, high), (long) Math.max(low, high) + 1);
-    }
-
-    private void recordMobDefeat(Defeat defeat, List<ChallengeLoot.Reward> items) {
-        progress.recordDefeat(defeat.recipient(), defeat.mobUuid(), defeat.mobId(), defeat.category(),
-                defeat.experience(), items, defeat.gold());
-    }
-
-    private UUID selectedAccount(Player player) {
-        var session = sessions.get(player);
-        var character = session == null ? null : session.character;
-        return character == null ? null : character.accountId();
     }
 
     @Override public boolean maySuggestAdmin(Player player) {
@@ -436,18 +437,18 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public Integer horologiumRecommendedLevel() {
-        return catalog().find(ChallengeType.BOSS, HOROLOGIUM).map(Definition::recommendedLevel)
+        return catalog.find(ChallengeType.BOSS, HOROLOGIUM).map(Definition::recommendedLevel)
                 .filter(level -> level > 0).orElse(null);
     }
 
     @Override public void startHorologium(Player player) {
-        catalog().find(ChallengeType.BOSS, HOROLOGIUM).ifPresentOrElse(
+        catalog.find(ChallengeType.BOSS, HOROLOGIUM).ifPresentOrElse(
                 definition -> offer(player, definition, true),
                 () -> message(player, "challenge_boss_unavailable"));
     }
 
     @Override public void startDungeon(Player player, String id) {
-        catalog().find(ChallengeType.DUNGEON, id.toLowerCase(Locale.ROOT)).ifPresentOrElse(
+        catalog.find(ChallengeType.DUNGEON, id.toLowerCase(Locale.ROOT)).ifPresentOrElse(
                 definition -> {
                     if (isCurrent(player) && inEntrance(player, definition)
                             && runs.active().stream().anyMatch(run -> run.definition().id().equals(definition.id())
@@ -472,7 +473,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             player.closeInventory();
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
                 if (!account.equals(account(player)) || !admissible(player, definition, commandEntry)) return;
-                if (catalog().find(definition.type(), definition.id()).orElse(null) != definition) {
+                if (catalog.find(definition.type(), definition.id()).orElse(null) != definition) {
                     message(player, "challenge_definition_changed");
                     return;
                 }
@@ -507,7 +508,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         return party == null || !runParties.containsValue(party.id());
     }
 
-    @Override public Object revision() { return catalog(); }
+    @Override public Object revision() { return catalog; }
 
     @Override public PartySnapshot party(Player player) {
         var membership = parties.membership(player.getUuid());
@@ -520,7 +521,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     @Override public void start(Definition definition, List<Player> players, Player initiator) {
-        var current = catalog();
+        var current = catalog;
         if (current.find(definition.type(), definition.id()).orElse(null) != definition) {
             message(initiator, "challenge_definition_changed");
             return;
@@ -555,7 +556,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     @Override public CompletableFuture<? extends Entity> spawn(Instance instance, String mobId, int level, Pos point) {
         Run run = runs.active().stream().filter(candidate -> candidate.instance() == instance).findFirst().orElse(null);
         if (run == null) return CompletableFuture.failedFuture(new IllegalStateException("挑戦が終了しました"));
-        var snapshot = runMasters.getOrDefault(run.id(), catalog());
+        var snapshot = runMasters.getOrDefault(run.id(), catalog);
         var master = snapshot.mob(mobId).orElse(null);
         if (master == null) return CompletableFuture.failedFuture(new IllegalArgumentException("挑戦Mobがありません　" + mobId));
         var mob = CombatMob.challenge(master, level, point,
@@ -581,7 +582,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             MinecraftServer.getSchedulerManager().scheduleNextTick(() -> defense.resolved(run, outcome));
         else if (outcome == Outcome.VICTORY) {
             sessions.activity.cleared(run);
-            rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog()), boosts.rates().drop() * 100);
+            rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
             if (run.definition().type() == ChallengeType.DUNGEON)
                 eligible.forEach(player -> {
                     progress.recordDungeonClear(player, run.id(), run.definition().id());
@@ -673,7 +674,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     @Override public void showDefenseStatus(Player player) { defense.status(player); }
 
     @Override public List<ChallengeCommands.Entry> entries() {
-        return allEntries(catalog()).stream().map(definition -> new ChallengeCommands.Entry(kind(definition),
+        return allEntries(catalog).stream().map(definition -> new ChallengeCommands.Entry(kind(definition),
                 definition.id(), plain(definition.name()),
                 definition.recommendedLevel() > 0 ? definition.recommendedLevel() : null,
                 List.of(formatEntryDetails(definition)), worlds.contains(definition.entrance().world()))).toList();
@@ -686,7 +687,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     @Override public void teleportToEntry(Player player, ChallengeCommands.Kind kind, String id) {
         if (!traveling.add(player)) return;
-        var definition = catalog().find(type(kind), id).orElse(null);
+        var definition = catalog.find(type(kind), id).orElse(null);
         var session = sessions.get(player);
         if (definition == null || session == null || session.transferring || session.reloading
                 || !worlds.contains(definition.entrance().world())) {
@@ -756,8 +757,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         var stopped = new CompletableFuture<Void>();
         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
             try {
-                // 保存の前に、確定できる通常討伐報酬をジャーナルへ渡す。再開に備えて残りは保持する。
-                fieldRewards.drain();
                 admission.close();
                 defense.close();
                 suspendRuns(rewards::claiming, runs::shutdown, stopped);
@@ -800,8 +799,6 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     @Override public void finish() {
         admissionTimer.cancel();
-        fieldRewardTimer.cancel();
-        fieldRewards.clear();
         masterReads.shutdownNow();
         progress.closeJournalWrites();
     }

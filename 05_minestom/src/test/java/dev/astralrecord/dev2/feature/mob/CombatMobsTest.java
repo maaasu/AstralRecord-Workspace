@@ -2,21 +2,26 @@ package dev.astralrecord.dev2.feature.mob;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.HotbarItems;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -98,6 +103,7 @@ public final class CombatMobsTest {
                      {"id":"mayor","name":"Mayor","category":"NPC"}]
                     """);
             if (path.startsWith("master-data")) return response;
+            if (path.startsWith("Loot/")) return new JsonArray();
             return JsonParser.parseString("""
                     {"id":"boar","category":"ENEMY","entityType":"PIG","name":"Boar","level":1,
                      "baseStats":[{"status":"MAX_HEALTH","value":50}],"levels":[{"level":1},
@@ -105,7 +111,7 @@ public final class CombatMobsTest {
                                               {"status":"RANGED_DEFENSE","value":20}]}]}
                     """);
         });
-        assertEquals(List.of("Mob", "master-data/runtime-filebase", "Mob/boar"), received);
+        assertEquals(List.of("Mob", "master-data/runtime-filebase", "Loot/pool", "Loot/table", "Mob/boar"), received);
         assertEquals("Boar", snapshot.tools().get("grassland").label());
         assertFalse(snapshot.mobs().get("mayor").spawnable());
         var placements = snapshot.locations();
@@ -141,10 +147,18 @@ public final class CombatMobsTest {
                 spawnGroundMaterials: [GRASS_BLOCK]
                 spawnMobs: [{mobId: 'mob:boar', level: 2}]
                 """);
+        var tables = JsonParser.parseString("""
+                [{"schemaVersion":1,"id":"field","type":"LOOT_TABLE","pools":["loot_pool:field"]}]
+                """).getAsJsonArray();
         MasterData.Source source = path -> switch (path) {
             case "Mob" -> JsonParser.parseString("[{\"id\":\"boar\",\"category\":\"ENEMY\"}]");
             case "Mob/boar" -> master;
             case "master-data/runtime-filebase" -> filebase;
+            case "Loot/pool" -> JsonParser.parseString("""
+                    [{"schemaVersion":1,"id":"field","type":"LOOT_POOL",
+                      "contents":[{"itemId":"item:gem","rate":100,"amount":"2"}]}]
+                    """);
+            case "Loot/table" -> tables;
             default -> throw new AssertionError(path);
         };
         var placements = JsonParser.parseString("""
@@ -172,11 +186,50 @@ public final class CombatMobsTest {
             assertEquals(0, manual.experience());
             master.getAsJsonObject("drops").remove("lootTable");
             assertEquals("loot_table:field", manual.drops().get("lootTable").getAsString());
+
+            // 配信側が更新されても、生成済みのMobは定義とともに読み込んだ表で抽選する。
+            tables.remove(0);
+            var gem = new ChallengeLoot.Reward("gem", 2, 100d);
+            assertEquals(List.of(new ChallengeLoot.Reward("hide", 1, 100d), gem),
+                    spawned.rollFieldLoot(0, () -> 100, new Random(4)));
+            assertEquals(List.of(gem), manual.rollFieldLoot(0, () -> 100, new Random(4)));
         }
     }
 
     @Test
-    public void remembersAttackersInOrderAndOnlyOneCallerCanClaimDefeat() {
+    public void lootReadFailureFailsTheMobLoad() {
+        for (String unavailable : List.of("Loot/pool", "Loot/table")) {
+            var failure = new IOException(unavailable);
+            MasterData.Source source = path -> {
+                if (path.equals(unavailable)) throw failure;
+                return switch (path) {
+                    case "Mob", "Loot/pool", "Loot/table" -> new JsonArray();
+                    case "master-data/runtime-filebase" -> JsonParser.parseString("{\"schemaVersion\":1,\"files\":[]}");
+                    default -> throw new AssertionError(path);
+                };
+            };
+            assertSame(failure, assertThrows(IOException.class, () -> MobMaster.load(new JsonArray(), id -> null, source)));
+            assertSame(failure, assertThrows(IOException.class, () -> MobMaster.lowestLevel("boar", source)));
+        }
+    }
+
+    @Test
+    public void missingTableKeepsTheMobsDirectDrops() throws Exception {
+        var field = MobMaster.lowestLevel("boar", path -> switch (path) {
+            case "Loot/pool", "Loot/table" -> new JsonArray();
+            case "Mob/boar" -> JsonParser.parseString("""
+                    {"id":"boar","category":"ENEMY","entityType":"PIG","drops":{
+                      "lootTable":{"ref":"loot_table:missing"},"items":[{"itemId":"item:hide","rate":100}]}}
+                    """);
+            default -> throw new AssertionError(path);
+        });
+        var mob = new CombatMob(field, ORIGIN, ignored -> true, ignored -> CombatDefense.NONE);
+        assertEquals(List.of(new ChallengeLoot.Reward("hide", 1, 100d)),
+                mob.rollFieldLoot(0, () -> 100, new Random(4)));
+    }
+
+    @Test
+    public void remembersAttackersInOrderAndOnlyOneCallerCanClaimDefeat() throws IOException {
         var mob = new CombatMob(boar(), ORIGIN, ignored -> true, ignored -> CombatDefense.NONE);
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
@@ -189,7 +242,7 @@ public final class CombatMobsTest {
     }
 
     @Test
-    public void deletesOnlyTheSelectedManualSpawnAndCleansUpTheRestOnClose() {
+    public void deletesOnlyTheSelectedManualSpawnAndCleansUpTheRestOnClose() throws IOException {
         var instance = world();
         try (var mobs = new CombatMobs(List.of(), player -> true, player -> CombatDefense.NONE)) {
             var first = mobs.spawn(boar(), instance, ORIGIN).join();
@@ -372,15 +425,15 @@ public final class CombatMobsTest {
         }
     }
 
-    private static MobMaster.FieldDefinition boar() {
+    private static MobMaster.FieldDefinition boar() throws IOException {
         var definition = new MobMaster.Definition("boar", 2, EntityType.PIG, Component.text("Boar"), 100d, CombatDefense.NONE,
                 new MobMaster.Behavior(8, 10, 12, true, 100d),
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 10d, 100d, 100d, 3d, 2d, 20));
-        return new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject());
+        return new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(), ChallengeLoot.load(path -> new JsonArray()));
     }
 
     @Test
-    public void accumulatesThreatInOrderAndDecaysItEveryHundredTicks() {
+    public void accumulatesThreatInOrderAndDecaysItEveryHundredTicks() throws IOException {
         var mob = new CombatMob(boar(), ORIGIN, player -> true, ignored -> CombatDefense.NONE);
         try {
             mob.setInstance(world(), ORIGIN).join();
@@ -407,7 +460,7 @@ public final class CombatMobsTest {
     }
 
     @Test
-    public void keepsThreatUntilTheMobFinishesReturningHome() {
+    public void keepsThreatUntilTheMobFinishesReturningHome() throws IOException {
         var instance = world();
         var mob = new CombatMob(boar(), ORIGIN, player -> true, ignored -> CombatDefense.NONE);
         var victim = player(instance, ORIGIN.add(0, 0, 3));
@@ -431,7 +484,7 @@ public final class CombatMobsTest {
     }
 
     @Test
-    public void deathClearsOnlyThePlayerFromMobsInTheSameInstance() {
+    public void deathClearsThePlayerFromMobsAcrossInstances() throws IOException {
         CombatMob.registerThreatCleanup(MinecraftServer.getGlobalEventHandler());
         var instance = world();
         var elsewhere = world();
@@ -449,7 +502,7 @@ public final class CombatMobsTest {
             victim.kill();
             assertEquals(List.of(helper), local.attackers());
             assertTrue(alsoLocal.attackers().isEmpty());
-            assertEquals(List.of(victim.getUuid()), remote.attackers());
+            assertTrue(remote.attackers().isEmpty());
         } finally {
             local.remove();
             alsoLocal.remove();
