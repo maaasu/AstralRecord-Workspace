@@ -1,6 +1,6 @@
 ---
 name: astralrecord-boss-implement
-description: 99_work/boss-design/<boss_id>.md のボス設計書に書かれたとおりに AstralRecord のボスを実装し、完了条件を満たしたら設計書を削除する実装担当。判断力の低いモデルでも設計者と同じ結果になるよう、判断はすべて設計書に委ねる。引数は設計書のパス。ボス設計書の作成は $astralrecord-boss-design-author が行う。
+description: 99_work/boss-design 配下のボス設計書に書かれたとおりに AstralRecord の Minestom 版へボスを実装し、完了条件を満たしたら設計書を削除する実装担当。判断力の低いモデルでも設計者と同じ結果になるよう、判断はすべて設計書に委ねる。引数は設計書のパス。ボス設計書の作成は $astralrecord-boss-design-author が行う。
 ---
 
 # AstralRecord ボス設計書の実装
@@ -17,7 +17,7 @@ description: 99_work/boss-design/<boss_id>.md のボス設計書に書かれた�
 
 - import、ジェネリクス、`@NotNull` / `@Nullable`、`final` などの付け足し
 - 行番号の違い（クラス名・メソッド名・手本ボスの行で位置を探す）
-- メッセージ・ログ ID の採番（既存の最大番号の次の空き番号）
+- 設計書が採番・命名規則を指定した辞書キーやログの識別子の確定
 - 自分が書いたコードのタイプミスやコンパイルエラーの修正
 
 次のいずれかに当てはまったら、**その段階の作業を止めて**、「確認事項」に記録してユーザーへ報告する。
@@ -33,7 +33,7 @@ description: 99_work/boss-design/<boss_id>.md のボス設計書に書かれた�
 ### 1. 準備
 
 1. ルートの `AGENTS.md` を読む。作業ツリーは統合入口 `$astralrecord-code-version-commit-develop` の手順1に従う（既に専用の作業ツリーにいれば、それを使う）。
-2. 設計書を最後まで読む。
+2. 設計書を最後まで読み、ランタイムの実装先が `05_minestom` であることを確認する。旧 Paper 版向けの設計書や未確定の共通処理がある場合は、`$astralrecord-boss-design-author` で W3 と先行項目に合わせて設計を更新する。
 3. 設計書を検査する。エラーが1件でもあれば実装を始めず、エラー内容を報告して終了する。
 
    ```powershell
@@ -41,25 +41,20 @@ description: 99_work/boss-design/<boss_id>.md のボス設計書に書かれた�
    ```
 
 4. 「0. 概要」の設計基準コミットと現在の `develop` の差分のうち、「7. 統合箇所」の変更ファイルに関係するものを `git log --oneline <設計基準コミット>..develop -- <ファイル>` で確認する。変更があれば、該当箇所が設計書の記述と食い違っていないか読む。
-5. 規約として `PLUGIN_GUIDE.md` と `.codex/skills/astralrecord-code/references/plugin-code.md` を読む。読むのは設計書が触る範囲（ログ、メッセージ、パーティクル、テレポート、Filebase）だけでよい。
+5. [Minestom のゲームサーバー実装](../astralrecord-code/references/minestom-code.md) と [移行項目](../../../05_minestom/PAPER_MIGRATION.md) の W3・関連項目を読み、設計書の登録・寿命・終了時の契約を確かめる。
 
 ### 2. 実装
 
 1. 「8. 実装手順」を段階1から順に進める。段階を飛ばしたり、まとめたりしない。
 2. 各段階では、設計書が名指しした手本のファイルとメソッドを先に読み、同じ構造・命名・書き方でまねる。
 3. マスターデータは「3. マスターデータ」の YAML をそのまま配置する。値を書き換えない。
-4. メッセージ・ログは「6. メッセージ・ログ・パーティクル」の表のとおりに登録し、採番した ID と用途名の対応を控えておく（報告に使う）。
+4. メッセージ・ログは「6. メッセージ・ログ・パーティクル」の表に沿って追加し、辞書キーやログの識別子と用途の対応を控える。
 5. 各段階の終わりに、その段階の「完了確認」を実行して成功させてから次へ進む。
 
 ### 3. 検証
 
-1. プラグインのソースまたはリソースを変更した場合は、リソース検査を実行し、指摘を 0 件にする。
-
-   ```powershell
-   python .codex/skills/astralrecord-code/scripts/check_plugin_resources.py --repo-root <作業ツリー>
-   ```
-
-2. `10_plugin/AstralRecord` で `mvn -q test` を実行し、警告を含む出力を確認する。Maven・JDK が PATH にない場合は `60_tool/README.md` の `build-tools.local.json` の説明に従う。
+1. [Minestom の検証手順](../astralrecord-code/references/minestom-code.md#検証) で対象テストを実行し、警告を含む出力を確認する。
+2. `05_minestom` のビルド・全テスト・辞書は、作業ルートから `.\60_tool\01-deploy-debug.bat -BuildOnly` で確認する。
 3. `40_filebase` を変更した場合は、`$astralrecord-master-data-author` の「検証」節に従って YAML・ID 重複・参照を確認する。
 4. 「10. 完了条件」の自動検証をすべて実行する。
 5. 「10. 完了条件」の実機確認は、ユーザーから実機確認を指示された場合だけ行う。指示がなければ全項目を「未実施」として報告に載せる。
@@ -99,8 +94,9 @@ description: 99_work/boss-design/<boss_id>.md のボス設計書に書かれた�
 ## 変更ファイル
 - `<path>`: <変更内容>
 
-## 採番した ID
-| 用途名 | ID |
+## 追加した辞書キー・ログの識別子
+
+| 用途名 | キーまたは識別子 |
 |:--|:--|
 
 ## 境界と失敗時の挙動の対応

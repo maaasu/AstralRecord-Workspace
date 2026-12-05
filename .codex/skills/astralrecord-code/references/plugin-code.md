@@ -1,11 +1,11 @@
-# プラグインコード
+# 旧 Paper 版のコード規約
 
-`E:\AstralRecord-Workspace\10_plugin\AstralRecord` 配下を実装するときにこの参照を使う。
+`10_plugin/AstralRecord` は移行元です。この参照は、旧版の仕様・データ・互換性を調べる作業、または明示された旧版の移行対応に使います。現在のゲームサーバーの作業は [Minestom のゲームサーバー実装](minestom-code.md) を参照してください。
 
 ## 必読資料
 
-1. `E:\AstralRecord-Workspace\AGENTS.md`。
-2. `E:\AstralRecord-Workspace\README.md` の AstralRecord プラグイン節。
+1. 作業ルートの `AGENTS.md`。
+2. 作業ルートの旧版資料 `PLUGIN_GUIDE.md`。
 
 ## 移行済み `/code` チェックリスト
 

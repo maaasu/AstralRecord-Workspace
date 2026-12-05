@@ -8,7 +8,7 @@
 - 永続化処理は `Repositories/` の `I<Feature>Repository` と `<Feature>Repository` に置く。API の入出力には DTO を使う。
 - 可変データは SQL Server、静的データは Filebase の定義を参照する。設定の入口は `AstralRecordApi/appsettings.json` と環境別設定。SQL Server は `ConnectionStrings:SqlServer`、静的データのルートは `FileDatabase:RootPath`。
 - エンドポイントの追加・変更時は、既存の `ApiKeyAuthenticationHandler` と対象の認証・認可ポリシーを確認し、Controller の XML ドキュメントコメントを更新する。DTO と利用者向けの入力・応答例が変わる場合は、その定義が実際の挙動と一致するか確認する。
-- API 契約を変更する場合は、関連する Plugin / Web の呼び出し元、DB スキーマ、Filebase 定義への影響を検証する。DB・Filebase を使う場合は `00_docs/40_Database設計書` または `40_filebase` の定義を確認する。
+- API 契約を変更する場合は、関連する Minestom、ネットワークプラグイン、Web の呼び出し元と、DB スキーマ・Filebase 定義への影響を検証する。旧 Paper 版で使う移行・切戻しの契約に影響する場合は、その互換性も照合する。DB・Filebase を使う場合は `00_docs/40_Database設計書` または `40_filebase` の定義を確認する。
 
 ## 検証
 

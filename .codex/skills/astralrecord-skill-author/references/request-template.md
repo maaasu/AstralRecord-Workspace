@@ -7,7 +7,7 @@
 ## 上流案の引き継ぎ用テンプレート
 
 ```text
-$astralrecord-skill-author を使って、<職業> に <スキル名> の案を実装可能な仕様へ確定し、必要な Filebase・プラグイン・テストを更新してください。
+$astralrecord-skill-author を使って、<職業> に <スキル名> の案を実装可能な仕様へ確定し、必要な Filebase、`05_minestom` の実装、テストを更新してください。
 
 命名方針: <表示名は日本語カタカナを基本。効果や題材に自然なら漢字・ひらがなも可。skill ID / implementationId は Codex 側で既存規約に従って確定>
 
@@ -52,4 +52,4 @@ $astralrecord-skill-author を使って、<職業> に <スキル名> を追加�
 - 無敵時間、遮蔽、対象の重複命中、失敗時の消費など、共通戦闘規則を変更する内容。
 - 依頼者が固定条件として指定していない正確な状態 ID、付与確率、持続、強度。
 
-上記以外で既存仕様から安全に決められる詳細は、近いスキル、スキーマ、Filebase の `75.shared.status` / `76.shared.tag`、プラグイン実装を根拠に Codex 側で提案・確定します。
+上記以外で既存仕様から安全に決められる詳細は、近いスキル、スキーマ、Filebase の `75.shared.status` / `76.shared.tag`、Minestom の実装と旧 Paper 版から引き継ぐ仕様を根拠に Codex 側で提案・確定します。

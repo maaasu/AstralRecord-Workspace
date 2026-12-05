@@ -1,4 +1,4 @@
 interface:
   display_name: "AstralRecord 実装から develop 反映"
   short_description: "ローカル作業ツリーで実装・検証し、develop に反映する"
-  default_prompt: "$astralrecord-code-version-commit-develop を使って、<target-path> の変更を、ローカルの専用作業ツリーで実装・検証し、develop に反映してください。"
+  default_prompt: "$astralrecord-code-version-commit-develop を使って、05_minestom の変更を専用の作業ツリーで実装・検証し、develop に反映してください。"

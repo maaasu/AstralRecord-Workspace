@@ -6,7 +6,7 @@
 
 ## 共通ルーティング
 
-変更作業の入口と例外はルート `AGENTS.md` の実行ルールで選びます。下表の担当スキルは、統合入口で分類した後に読みます。
+変更作業の入口と例外はルート `AGENTS.md` の実行ルールで選びます。ゲームサーバーの新機能・修正・テストは `05_minestom` で行います。下表の担当スキルは、統合入口で分類した後に読みます。[Minestom の実装・検証手順](astralrecord-code/references/minestom-code.md)
 
 | 目的 | スキル |
 |:--|:--|
@@ -34,9 +34,16 @@
 | ボス設計書どおりの実装と、完了後の設計書削除 | `$astralrecord-boss-implement` |
 | AstralArchitect の建築候補 | `$astralarchitect-builder` |
 | Minecraft建築の共通完成度基準（チケット外の建築データにも適用） | `$minecraft-build-quality` |
-| プラグインの恒久・診断・統合テスト | `$astralrecord-plugin-test` |
-| プラグイン版番号 | `$astralrecord-plugin-version` |
-| プレイヤー/ロガー propertiesの未使用削除 | `$astralrecord-unused-properties-prune` |
+
+## 旧 Paper 版の移行作業
+
+`10_plugin/AstralRecord` の旧版を対象とする移行対応が明示されたときに使います。機能の移植先は `05_minestom` です。[Paper からの移行項目](../../05_minestom/PAPER_MIGRATION.md)
+
+| 旧版の目的 | スキル |
+|:--|:--|
+| 旧版の挙動の再現・比較とテストの検証 | `$astralrecord-plugin-test` |
+| 移行用の旧成果物の版番号を明示的に更新 | `$astralrecord-plugin-version` |
+| 移行元のプレイヤー・ロガー用プロパティを照合 | `$astralrecord-unused-properties-prune` |
 
 ## 差分のない作業
 
@@ -47,8 +54,7 @@
 - 統合入口を使う変更では、並列作業の有無にかかわらず、そこで作業の種類と品質ゲートを分類します。専用スキルへ直接進む例外はルート `AGENTS.md` の実行ルールに従います。
 - 並列作業では、YAML 単位ではなく独立して検証できるパッケージ単位で作業ツリーを分けます。
 - ファイルベース の develop への直接コミットは、明示的な単一ライター作業に限ります。
-- プラグインの版番号更新は、リベース後の完了処理で必要な場合だけ行います。
-- 対象外プロジェクトのガイド、テスト方針、参照、プラグイン版番号更新手順は読みません。
+- ガイド・テスト方針・参照は変更するプロジェクトのものを読みます。
 
 ## 新しいスキル
 

@@ -5,14 +5,14 @@
 ## 同期する変更
 
 - YAML / JSON のキー、型、必須条件、既定値、列挙値、参照形式・対象、ID / ファイル名 / 表示名の規則。
-- Plugin / API が読む値の意味、変換、制約、実装固有 `params` の仕様。ドキュメントの変更がなくても、実行時の契約が変わるなら対象にする。
+- Minestom / API が読む値の意味、変換、制約、実装固有 `params` の仕様。ドキュメントの変更がなくても、実行時の契約が変わるなら対象にする。
 - 装備ステータスの比較条件・値の意味、プレイヤー / クラスの必要経験値・レベル成長・ステータス計算。
 
 既存契約内でマスターを追加したり、個別の性能値・名前・説明文を調整したりするだけなら、編集サイトのソースを機械的に変更しない。動的読込でフォーム・候補・比較・グラフへ反映されることと、今回のデータの整合を確認する。共有カタログの変更は既存の codegen 手順も維持する。
 
 ## 確認元と変更先
 
-対象の `40_filebase/**/docs.*.YAMLスキーマ定義.md`、JSON Schema、近隣マスター、Plugin / API の読込・変換元を対応付ける。資料と実装の不一致を推測で埋めず、実行時に採用される型・値・意味まで追う。
+対象の `40_filebase/**/docs.*.YAMLスキーマ定義.md`、JSON Schema、近隣マスター、Minestom / API の読込・変換元を対応付ける。`05_minestom` で未移植の値は移行表で先行項目を確認し、旧 Paper 版は引き継ぐ定義と移行中の互換性を照合する。資料と実装の不一致を推測で埋めず、実行時に採用される型・値・意味まで追う。
 
 以下は `60_tool/05-master-data-editor/` からの相対パス。すべてを毎回変更するのではなく、影響する箇所を同じ変更で更新する。
 
@@ -27,7 +27,7 @@
 
 画面の固定キー、項目説明、数値 / 文字列などの型表示は日本語で説明する。保存するキー・ID・参照・列挙値は元の表記を保つ。`implementationId`、RPC、実装固有 `params` の名前などは無理に翻訳せず、確認できる型・意味だけ説明する。不明な自由形式項目を既知の構造と決めつけたり、保存時に削除したりしない。
 
-成長グラフの式を変更する際は、Plugin の `AccountService.requiredExperienceForNextLevel` / `stableHash`、`PlayerClassService.requiredClassExperienceForNextLevel` / `getStatusBonus` など、実際に使われる代入元まで確認する。UUID・職業・経験値配分・転職・転生に依存する結果や仮定を、単一の確定値として表示しない。
+成長グラフの式を変更する際は、Minestom の `CharacterLoader` や対象機能で実際に使う計算まで確認する。G3 の未移植部分では、旧 Paper 版の `AccountService.requiredExperienceForNextLevel` / `stableHash`、`PlayerClassService.requiredClassExperienceForNextLevel` / `getStatusBonus` を移行元の計算として照合する。UUID・職業・経験値配分・転職・転生に依存する結果や仮定を、単一の確定値として表示しない。
 
 ## 完了確認
 
