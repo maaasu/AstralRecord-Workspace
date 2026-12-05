@@ -23,6 +23,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 final class QuestActions {
     record Tracking(UUID account, QuestService.Page page, Component display) {}
+    private record Defeat(UUID operation, String mobId, int level, long occurredAt) {}
 
     final QuestMenus menus;
     private final AstralApi api;
@@ -83,21 +84,21 @@ final class QuestActions {
     }
 
     void recordKill(Player player, UUID defeatId, String mobId, int mobLevel) {
+        long occurredAt = System.currentTimeMillis();
         Session session = sessions.get(player);
         CharacterState character = session == null ? null : session.character;
         if (character == null || !character.gameplay() || session.joining
                 || session.transferring || session.reloading) return;
         var tracking = session.questTracking;
         var account = character.accountId();
-        if (tracking != null && account.equals(tracking.account()) && !tracking.page().tracksKill(mobId, mobLevel))
-            return;
+        if (tracking != null && account.equals(tracking.account())
+                && !tracking.page().tracksKill(mobId, mobLevel, occurredAt)) return;
         UUID operation = UUID.nameUUIDFromBytes((account + ":quest-kill:" + defeatId)
                 .getBytes(StandardCharsets.UTF_8));
-        queueKill(player, session, account, session.leaseId, operation, mobId, mobLevel);
+        queueKill(player, session, account, session.leaseId, new Defeat(operation, mobId, mobLevel, occurredAt));
     }
 
-    private void queueKill(Player player, Session session, UUID account, UUID lease, UUID operation,
-                           String mobId, int level) {
+    private void queueKill(Player player, Session session, UUID account, UUID lease, Defeat defeat) {
         if (!sameCharacter(player, session, account) || !api.hasCharacterRuntime(player.getUuid(), account, lease)) return;
         if (!sessions.submit(session, () -> {
             var character = session.character;
@@ -107,24 +108,23 @@ final class QuestActions {
                 return;
             try {
                 var page = service.recordKill(player.getUuid(), account, lease, character.questLimit(),
-                        operation, mobId, level);
+                        defeat.operation(), defeat.mobId(), defeat.level(), defeat.occurredAt());
                 cache(player, page);
-                if ("stale".equals(page.notice()) && page.tracksKill(mobId, level))
-                    retryKill(player, session, account, lease, operation, mobId, level, 2);
+                if ("stale".equals(page.notice()) && page.tracksKill(defeat.mobId(), defeat.level(), defeat.occurredAt()))
+                    retryKill(player, session, account, lease, defeat, 2);
             } catch (AstralApi.RequestRejected rejected) {
                 reportUnavailable(player, session, rejected);
             } catch (IOException unavailable) {
-                retryKill(player, session, account, lease, operation, mobId, level, 20);
+                retryKill(player, session, account, lease, defeat, 20);
             } catch (RuntimeException invalidState) {
                 reportUnavailable(player, session, invalidState);
             }
-        })) retryKill(player, session, account, lease, operation, mobId, level, 2);
+        })) retryKill(player, session, account, lease, defeat, 2);
     }
 
-    private void retryKill(Player player, Session session, UUID account, UUID lease, UUID operation,
-                           String mobId, int level, int ticks) {
+    private void retryKill(Player player, Session session, UUID account, UUID lease, Defeat defeat, int ticks) {
         MinecraftServer.getSchedulerManager().buildTask(() ->
-                queueKill(player, session, account, lease, operation, mobId, level))
+                queueKill(player, session, account, lease, defeat))
                 .delay(TaskSchedule.tick(ticks)).schedule();
     }
 

@@ -216,6 +216,7 @@ final class InventoryActions {
         Session session = sessions.get(player);
         var account = UUID.fromString(questState.get("accountId").getAsString());
         if (session == null) throw new RewardUnavailable("read_only");
+        if (session.inventory.needsInventoryRefresh() && canReport(player, session, account)) saveOne(session);
         synchronized (session) {
             if (!canReport(player, session, account)) throw new RewardUnavailable("read_only");
             if (!session.inventory.reserveQuestReward())
@@ -235,10 +236,15 @@ final class InventoryActions {
             var reward = InventoryQuestRewards.plan(baseline, quest, progress, operation);
             if (progress != null) reward = reward.withProgress(progress, clazz);
             QuestRewardProgress calculated = progress;
-            session.inventory.saveQuestReward(store, reward, session.leaseId, operation, questState,
-                    progress == null ? null : progress.snapshot(), confirmed ->
-                            showQuestReward(player, session, confirmed, calculated, refreshTracking));
-            session.uncertainInventory = false;
+            long recovery = session.inventory.recoveryRevision();
+            try {
+                session.inventory.saveQuestReward(store, definitions(session), reward, session.leaseId, operation,
+                        questState, progress == null ? null : progress.snapshot(), confirmed ->
+                                showQuestReward(player, session, confirmed, calculated, refreshTracking));
+                session.uncertainInventory = false;
+            } finally {
+                if (session.inventory.recoveryRevision() != recovery) showRecoveredInventory(session);
+            }
         } catch (IOException failure) {
             if (session.inventory.questRewardPending()) {
                 session.uncertainInventory = true;
@@ -294,7 +300,7 @@ final class InventoryActions {
             session.inventory.saveOne(store, session.leaseId, definitions(session));
             session.uncertainInventory = false;
         } catch (IOException failure) {
-            session.uncertainInventory = !rewardPending || session.inventory.questRewardPending();
+            session.uncertainInventory = !rewardPending || session.inventory.dirty();
             throw failure;
         } catch (RuntimeException invalid) {
             session.uncertainInventory = true;
