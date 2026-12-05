@@ -97,17 +97,19 @@ public final class CombatMobsTest {
 
     @Test
     public void spawnsOnAllowedGroundOnlyWhilePlayersArePresentAndRespectsGlobalTypeLimit() {
-        var first = world();
-        var second = world();
+        var firstOrigin = new Pos(-8.5d, 70d, -8.5d);
+        var secondOrigin = ORIGIN.add(16, 0, 16);
+        var first = world(firstOrigin);
+        var second = world(secondOrigin);
         var spawner = new MobMaster.Spawner(2, java.util.Set.of(Block.GRASS_BLOCK),
                 List.of(new MobMaster.Candidate(boar(), 1, MobMaster.TimeOfDay.ANY)),
                 List.of(new MobMaster.Window(0, 23_999)), 20, 100d, 4, 4, 1, 2);
-        try (var mobRuntime = new CombatMobs(List.of(new MobMaster.Placement("first", first, ORIGIN, spawner),
-                new MobMaster.Placement("second", second, ORIGIN, spawner)), player -> true, player -> CombatDefense.NONE)) {
+        try (var mobRuntime = new CombatMobs(List.of(new MobMaster.Placement("first", first, firstOrigin, spawner),
+                new MobMaster.Placement("second", second, secondOrigin, spawner)), player -> true, player -> CombatDefense.NONE)) {
             update(mobRuntime);
             assertEquals(0, population(first) + population(second));
-            var joiningFirst = player(first, ORIGIN);
-            var joiningSecond = player(second, ORIGIN);
+            var joiningFirst = player(first, firstOrigin);
+            var joiningSecond = player(second, secondOrigin);
             update(mobRuntime);
             assertEquals(1, population(first) + population(second));
             var occupied = population(first) == 1 ? first : second;
@@ -156,11 +158,17 @@ public final class CombatMobsTest {
     }
 
     private InstanceContainer world() {
+        return world(ORIGIN);
+    }
+
+    private InstanceContainer world(Pos center) {
         var world = MinecraftServer.getInstanceManager().createInstanceContainer();
         worlds.add(world);
-        world.loadChunk(ORIGIN).join();
-        for (int x = 4; x < 13; x++) {
-            for (int z = 4; z < 13; z++) world.setBlock(x, 69, z, Block.GRASS_BLOCK);
+        world.loadChunk(center).join();
+        for (int x = center.blockX() - 4; x <= center.blockX() + 4; x++) {
+            for (int z = center.blockZ() - 4; z <= center.blockZ() + 4; z++) {
+                world.setBlock(x, center.blockY() - 1, z, Block.GRASS_BLOCK);
+            }
         }
         return world;
     }

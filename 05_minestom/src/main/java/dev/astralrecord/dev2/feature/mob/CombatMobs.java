@@ -14,6 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.coordinate.CoordConversion;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
@@ -156,7 +157,9 @@ public final class CombatMobs implements AutoCloseable {
             chunk.lockReadLock();
             try {
                 if (!chunk.isLoaded()) continue;
-                int top = Math.min(max, chunk.motionBlockingHeightmap().getHeight(x, z));
+                int localX = CoordConversion.globalToSectionRelative(x);
+                int localZ = CoordConversion.globalToSectionRelative(z);
+                int top = Math.min(max, chunk.motionBlockingHeightmap().getHeight(localX, localZ));
                 for (int y = top; y >= min; y--) {
                     Block ground = chunk.getBlock(x, y, z);
                     if (!ground.solid() || ground.fluid() || ground.key().value().endsWith("_leaves")
