@@ -190,7 +190,7 @@ public final class SwordsmanMigrationEffectsTest {
         return new Cast(player, world, feet, feet.add(0, player.getEyeHeight(), 0), new Vec(0, 0, 1), new Vec(-1, 0, 0),
                 JsonParser.parseString(settings).getAsJsonObject(), STATS, ignored -> {}, ignored -> {}, active::get,
                 ignored -> Map.of(), new SkillTargeting(target -> Boolean.TRUE.equals(target.getTag(SkillEffects.HOSTILE))),
-                Set.of(), resources, 0, (source, element, point, direction, range, radius) -> null, "SWORD", active::get);
+                Set.of(), resources, 0, new MagicMigrationEffects(), "SWORD", active::get);
     }
 
     private LivingEntity mob(double x, double z, boolean hostile) throws Exception {

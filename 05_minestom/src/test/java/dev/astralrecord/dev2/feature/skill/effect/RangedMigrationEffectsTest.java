@@ -221,7 +221,7 @@ public final class RangedMigrationEffectsTest {
         return new Cast(player, world, feet, feet.add(0, player.getEyeHeight(), 0), new Vec(0, 0, 1), new Vec(-1, 0, 0),
                 JsonParser.parseString(params).getAsJsonObject(), STATS, ignored -> {}, ignored -> {},
                 () -> true, ignored -> Map.of(), new SkillTargeting(target -> Boolean.TRUE.equals(target.getTag(SkillEffects.HOSTILE))),
-                Set.of(), resources, 0, (source, element, pos, aim, range, radius) -> null, weapon, equipped::get);
+                Set.of(), resources, 0, new MagicMigrationEffects(), weapon, equipped::get);
     }
 
     private LivingEntity mob(double x, double z, boolean hostile) throws Exception {

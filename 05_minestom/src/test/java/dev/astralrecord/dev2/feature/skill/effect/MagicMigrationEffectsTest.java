@@ -348,7 +348,7 @@ public class MagicMigrationEffectsTest {
         return new SkillEffects.Cast(player, world, feet, eye, direction, right, params, STATS,
                 ignored -> {}, ignored -> {}, live::get, target -> target == player ? STATS : null,
                 new SkillTargeting(target -> Boolean.TRUE.equals(target.getTag(SkillEffects.HOSTILE))),
-                Set.of(), resources, manaRatio, magic::prismIntercept, "STAFF", () -> true);
+                Set.of(), resources, manaRatio, magic, "STAFF", () -> true);
     }
 
     private LivingEntity enemy(double x, double z) throws Exception {

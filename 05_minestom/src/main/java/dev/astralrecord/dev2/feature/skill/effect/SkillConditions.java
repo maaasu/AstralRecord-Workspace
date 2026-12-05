@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.feature.skill.effect;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.key.Key;
 import net.minestom.server.coordinate.Vec;
@@ -48,13 +49,13 @@ public final class SkillConditions {
     }
 
     private record Condition(Player source, long end, long nextDamage, long nextControl, long controlEnd,
-                             double power, BooleanSupplier active) {}
+                             double power, BooleanSupplier active, BiConsumer<LivingEntity, Float> onDamage) {}
 
     private SkillConditions() {}
 
     static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
-                         BooleanSupplier active) {
+                         BooleanSupplier active, BiConsumer<LivingEntity, Float> onDamage) {
         Instance world = target.getInstance();
         if (world == null || !aliveIn(target, world) || source.getInstance() != world || !active.getAsBoolean()) return false;
         String status = type.statusKey();
@@ -73,13 +74,13 @@ public final class SkillConditions {
             long end = now + Math.min(length, Long.MAX_VALUE - now);
             if (old == null) {
                 long nextControl = type == Type.SHOCKED ? now + nextShockInterval() : Long.MAX_VALUE;
-                state.conditions.put(type, new Condition(source, end, now + 20, nextControl, 0, power, active));
+                state.conditions.put(type, new Condition(source, end, now + 20, nextControl, 0, power, active, onDamage));
             } else if (power > old.power() || !old.active().getAsBoolean()) {
                 state.conditions.put(type, new Condition(source, Math.max(end, old.end()), old.nextDamage(),
-                        old.nextControl(), old.controlEnd(), power, active));
+                        old.nextControl(), old.controlEnd(), power, active, onDamage));
             } else {
                 state.conditions.put(type, new Condition(old.source(), Math.max(end, old.end()), old.nextDamage(),
-                        old.nextControl(), old.controlEnd(), old.power(), old.active()));
+                        old.nextControl(), old.controlEnd(), old.power(), old.active(), old.onDamage()));
             }
             movement(target, state, now);
         }
@@ -119,7 +120,11 @@ public final class SkillConditions {
                 if (current.power() > 0d && now >= damageAt) {
                     var source = current.source();
                     double damage = Math.min(current.power(), Float.MAX_VALUE);
-                    target.damage(Damage.fromPlayer(source, (float) damage));
+                    float before = target.getHealth();
+                    if (target.damage(Damage.fromPlayer(source, (float) damage))) {
+                        float applied = before - Math.max(0f, target.getHealth());
+                        if (applied > 0f) current.onDamage().accept(target, applied);
+                    }
                     damageAt = now + 20;
                 }
                 if (now >= controlAt) {
@@ -128,7 +133,7 @@ public final class SkillConditions {
                 }
                 if (damageAt != current.nextDamage() || controlAt != current.nextControl()) {
                     entry.setValue(new Condition(current.source(), current.end(), damageAt, controlAt,
-                            controlEnd, current.power(), current.active()));
+                            controlEnd, current.power(), current.active(), current.onDamage()));
                 }
             }
             if (state.conditions.isEmpty() && now >= state.slowUntil && now >= state.boundUntil) {

@@ -49,14 +49,14 @@ final class MagicSkillEffects {
     }
 
     static boolean heal(SkillEffects.Cast cast, Player target, double baseAmount, Map<String, Double> targetStats) {
-        if (!cast.present() || target.isDead() || Boolean.TRUE.equals(target.getTag(SkillEffects.HEALING_BLOCKED))) {
+        if (!cast.present() || target.isDead() || SkillConditions.healingBlocked(target)) {
             return false;
         }
         double support = Math.max(0, SkillDamage.value(cast.stats(), "SUPPORT_POWER", 0));
         double received = Math.max(0, SkillDamage.value(targetStats, "HEALING_INCREASE", 0));
         float before = target.getHealth();
         double result = Math.min(target.getAttributeValue(Attribute.MAX_HEALTH),
-                before + baseAmount * (1 + support / 100) * (1 + received / 100));
+                before + baseAmount * (1 + support / 100) * (1 + received / 100) * cast.hpRecoveryMultiplier());
         if (result <= before) return false;
         target.setHealth((float) result);
         return target.getHealth() > before;

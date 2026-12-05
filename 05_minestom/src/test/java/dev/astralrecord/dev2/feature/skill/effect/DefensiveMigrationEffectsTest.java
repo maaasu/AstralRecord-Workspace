@@ -205,7 +205,7 @@ public final class DefensiveMigrationEffectsTest {
         var cast = new Cast(player, instance, feet, feet.add(0, player.getEyeHeight(), 0), new Vec(0, 0, 1),
                 new Vec(-1, 0, 0), params, stats, ignored -> {}, ignored -> {}, active::get, ignored -> Map.of(),
                 new SkillTargeting(target -> Boolean.TRUE.equals(target.getTag(SkillEffects.HOSTILE))), Set.of(),
-                resources, 1, (source, element, point, direction, range, radius) -> null, "HAMMER", active::get);
+                resources, 1, new MagicMigrationEffects(), "HAMMER", active::get);
         return DefensiveMigrationEffects.execute(id, cast).accepted();
     }
 

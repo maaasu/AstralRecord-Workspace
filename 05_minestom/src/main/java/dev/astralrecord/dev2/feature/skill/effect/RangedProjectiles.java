@@ -38,7 +38,7 @@ final class RangedProjectiles {
         Vec right = right(aim);
         return new Cast(cast.player(), cast.instance(), feet, eye, aim, right, cast.params(), stats,
                 cast.recoverEnergyRatio(), cast.recoverMana(), cast.active(), cast.supportTargetStats(),
-                cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(), cast.prism(),
+                cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(), cast.magic(),
                 cast.weaponTag(), cast.retainedWeapon());
     }
 
@@ -83,7 +83,7 @@ final class RangedProjectiles {
         return new Cast(cast.player(), cast.instance(), cast.feet(), cast.eye(), cast.forward(), cast.right(),
                 cast.params(), cast.stats(), cast.recoverEnergyRatio(), cast.recoverMana(), cast::weaponStillHeld,
                 cast.supportTargetStats(), cast.targeting(), cast.sigils(), cast.resources(), cast.manaRatio(),
-                cast.prism(), cast.weaponTag(), cast.retainedWeapon());
+                cast.magic(), cast.weaponTag(), cast.retainedWeapon());
     }
 
     static void ballistic(Cast cast, Vec origin, Ballistic shot, double ignoreBlocksAbove,

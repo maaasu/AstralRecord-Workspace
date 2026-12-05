@@ -289,7 +289,7 @@ public final class Dev2Server {
     private CombatDefense playerDefense(Player player) {
         var session = sessions.get(player);
         var character = session == null ? null : session.character;
-        return character == null ? CombatDefense.NONE : character.combat().defense(player.getHeldSlot());
+        return character == null ? CombatDefense.NONE : skills.defense(player, character.combat().defense(player.getHeldSlot()));
     }
 
     private String masterStatus() {

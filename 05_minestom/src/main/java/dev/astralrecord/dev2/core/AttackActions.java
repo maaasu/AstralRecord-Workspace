@@ -53,8 +53,9 @@ final class AttackActions {
         AttackSkill prepare(Player player, NormalAttack weapon, int slot, Pos eye, BooleanSupplier active);
     }
 
-    record AttackSkill(RangedNormalBow bow, BiConsumer<LivingEntity, Boolean> hit) {
-        static final AttackSkill NONE = new AttackSkill(null, (target, applied) -> {});
+    record AttackSkill(RangedNormalBow bow, BiConsumer<LivingEntity, Boolean> hit, boolean replace) {
+        static final AttackSkill NONE = new AttackSkill(null, (target, applied) -> {}, false);
+        static final AttackSkill REPLACED = new AttackSkill(null, (target, applied) -> {}, true);
     }
 
     private final PlayerSessions sessions;
@@ -241,6 +242,7 @@ final class AttackActions {
                 && !(target instanceof Player) && !npc.test(target)
                 && (!(target instanceof CombatMob mob) || mob.canBeAttackedBy(player));
         var skill = prepareSkill.prepare(player, weapon.attack(), selection.slot(), eye, current);
+        if (skill.replace()) return true;
         var bow = skill.bow();
         var elements = bow == null ? Set.of("NONE") : bow.elements();
         double criticalBonus = bow == null ? 0d : bow.criticalRateBonus();

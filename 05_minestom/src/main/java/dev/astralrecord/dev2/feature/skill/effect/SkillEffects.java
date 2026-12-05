@@ -73,6 +73,7 @@ public final class SkillEffects {
         default int clearNegativeBuffs(Player player) { return 0; }
         default void conditionApplied(Player source, LivingEntity target, SkillConditions.Type condition) {}
         default Resolved passive(Player player, String skillId) { return null; }
+        default Resolved maximum(String skillId) { return null; }
         default DeathAnchor deathAnchor(Player player) { return null; }
         default boolean revive(Player player, DeathAnchor anchor) { return false; }
         default Map<String, Double> targetStats(LivingEntity target) {
@@ -85,12 +86,6 @@ public final class SkillEffects {
     public record DeathAnchor(Instance instance, Vec position, UUID deathId) {}
 
     record ProjectileInterception(double distance, Runnable onHit) {}
-
-    @FunctionalInterface
-    interface PrismInterceptor {
-        ProjectileInterception find(Cast source, SkillDamage.Element element, Vec point, Vec direction,
-                                    double range, double radius);
-    }
 
     public SkillEffects() {
         this(player -> null);
@@ -117,7 +112,8 @@ public final class SkillEffects {
     public boolean supports(String implementationId) {
         return implementationId != null && (IMPLEMENTATIONS.contains(implementationId)
                 || ClassSkillEffects.supports(implementationId) || MeleeMigrationEffects.supports(implementationId)
-                || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId));
+                || RangedMigrationEffects.supports(implementationId) || MagicMigrationEffects.supports(implementationId)
+                || DefensiveMigrationEffects.supports(implementationId) || SwordsmanMigrationEffects.supports(implementationId));
     }
 
     /** 成功時の固定CDは、正値のときだけ共通発動処理の計算済みCDを置き換える。 */
@@ -172,6 +168,8 @@ public final class SkillEffects {
                 if (RangedMigrationEffects.supports(implementationId))
                     result = Execution.of(RangedMigrationEffects.execute(implementationId, cast));
                 else if (MagicMigrationEffects.supports(implementationId)) result = magic.execute(implementationId, cast);
+                else if (DefensiveMigrationEffects.supports(implementationId)) result = DefensiveMigrationEffects.execute(implementationId, cast);
+                else if (SwordsmanMigrationEffects.supports(implementationId)) result = Execution.of(SwordsmanMigrationEffects.execute(implementationId, cast));
                 else result = MeleeMigrationEffects.supports(implementationId)
                         ? MeleeMigrationEffects.execute(implementationId, cast) : ClassSkillEffects.execute(implementationId, cast);
             }
@@ -185,14 +183,41 @@ public final class SkillEffects {
 
     public RangedNormalBow prepareNormalBow(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
                                              BooleanSupplier active, BooleanSupplier held, Predicate<String> spend) {
+        return RangedMigrationEffects.prepareNormalBow(normalCast(player, eye, stats, weaponTag, active, held), spend);
+    }
+
+    private Cast normalCast(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
+                            BooleanSupplier active, BooleanSupplier held) {
         var cast = snapshot(player, new JsonObject(), stats, Set.of(), ignored -> {}, null, active, weaponTag, held);
         Vec forward = eye.direction().normalize();
         Vec right = forward.cross(UP);
-        var aim = new Cast(player, cast.instance(), cast.feet(), eye.asVec(), forward,
+        return new Cast(player, cast.instance(), cast.feet(), eye.asVec(), forward,
                 right.lengthSquared() > EPSILON ? right.normalize() : new Vec(1, 0, 0), cast.params(), cast.stats(),
                 cast.recoverEnergyRatio(), cast.recoverMana(), active, supportTargetStats, targeting,
                 cast.sigils(), resources, cast.manaRatio(), magic, weaponTag, held);
-        return RangedMigrationEffects.prepareNormalBow(aim, spend);
+    }
+
+    public void normalHit(Player player, LivingEntity target, Pos eye, Map<String, Double> stats, String weaponTag,
+                          boolean melee, BooleanSupplier active, BooleanSupplier held) {
+        var cast = normalCast(player, eye, stats, weaponTag, active, held);
+        if (!cast.present()) return;
+        if (melee) MeleeMigrationEffects.directMeleeHit(cast, target);
+        magic.onDirectMobHit(cast, target, true, () -> resources.maximum("wizard_meteor"));
+    }
+
+    public boolean armCounter(Player player, Pos eye, Map<String, Double> stats, String weaponTag,
+                              BooleanSupplier active, BooleanSupplier held) {
+        return MeleeMigrationEffects.armCounter(normalCast(player, eye, stats, weaponTag, active, held));
+    }
+
+    public boolean counter(Player player, LivingEntity attacker) { return MeleeMigrationEffects.counter(player, attacker); }
+
+    public void clear(Player player) {
+        MeleeMigrationEffects.clear(player);
+        DefensiveMigrationEffects.clear(player);
+        MagicArcaneFlow.clear(player);
+        magic.clear(player);
+        RangedMigrationEffects.landed(player);
     }
 
     public boolean tryAirShift(Player player, JsonObject params, Map<String, Double> stats, Vec worldInput,
@@ -471,8 +496,6 @@ public final class SkillEffects {
 
         Resolved passive(String skillId) { return present() ? resources.passive(player, skillId) : null; }
 
-        PrismInterceptor prism() { return magic::prismIntercept; }
-
         boolean hit(LivingEntity target, SkillDamage.Attack attack, SkillDamage.Element element, double ratio) {
             return strike(target, attack, element, ratio).damaged();
         }
@@ -487,6 +510,10 @@ public final class SkillEffects {
             if (hit.damaged()) resources.hit(player, target, hit.applied() + hit.shieldDamage(), hit.critical(), hit.killed());
             if (hit.damaged() && attack == SkillDamage.Attack.MAGIC)
                 magic.onMagicHit(this, target, ratios.keySet(), this::consume);
+            if (hit.damaged()) {
+                if (attack == SkillDamage.Attack.MELEE) MeleeMigrationEffects.directMeleeHit(this, target);
+                magic.onDirectMobHit(this, target, false, () -> resources.maximum("wizard_meteor"));
+            }
             return hit;
         }
 
@@ -498,7 +525,8 @@ public final class SkillEffects {
                           double strength, SkillDamage.Attack attack) {
             if (!present() || !targeting.canHit(instance, target)) return false;
             boolean applied = SkillConditions.apply(player, target, type, chance, duration, strength, attack, stats,
-                    resources.targetStats(target), this::present);
+                    resources.targetStats(target), this::present,
+                    (victim, damage) -> resources.hit(player, victim, damage, false, victim.isDead()));
             if (applied) {
                 resources.conditionApplied(player, target, type);
                 magic.onConditionApplied(this, target, type, this::consume);
@@ -534,6 +562,10 @@ public final class SkillEffects {
         double recoverMana(Player target, double amount) { return restore(target, Resource.MANA, amount); }
 
         double recoverEnergy(Player target, double amount) { return restore(target, Resource.ENERGY, amount); }
+
+        double hpRecoveryMultiplier() {
+            return magic.phoenixSnapshot(player).current() > 0 ? 0.5d : 1d;
+        }
 
         boolean consume(Resolved skill) {
             return present() && resources.consume(player, SkillCasting.costs(skill, stats));

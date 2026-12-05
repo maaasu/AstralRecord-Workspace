@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
+import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
@@ -13,6 +14,8 @@ import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.feature.skill.effect.SkillBuffs;
 import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.feature.skill.effect.MagicArcaneFlow;
+import dev.astralrecord.dev2.feature.skill.effect.DefensiveMigrationEffects;
+import dev.astralrecord.dev2.feature.skill.effect.RangedMigrationEffects;
 import dev.astralrecord.dev2.feature.skill.effect.SkillEffects;
 import dev.astralrecord.dev2.feature.skill.gui.SkillMenus;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
@@ -32,13 +35,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityPose;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
@@ -59,16 +65,25 @@ final class SkillActions {
     private static final String MEDITATION = "adventurer_meditation";
     private static final String NORMAL = SkillLoadout.NORMAL_ATTACK;
     private static final String GUARD = "paladin_guard_convert";
+    private static final String JUST_DODGE = "administrator_just_dodge";
+    private static final String BLINK = "mage_blink";
     private final AstralApi api;
     private final MasterData masters;
     private final PlayerSessions sessions;
     private final SkillEffects effects;
     private final AttackActions attacks;
+    private final Predicate<LivingEntity> enemy;
+    private final Resources resources = new Resources();
     private final Map<Player, Runtime> players = new ConcurrentHashMap<>();
     private final ActionRing ring;
     private final SkillDisks disks;
     private final boolean javaRingArt;
     private AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {};
+    private BiPredicate<Player, Player> party = (player, other) -> player == other;
+    private SkillSignal signal = (player, type, id) -> {};
+
+    @FunctionalInterface
+    interface SkillSignal { void record(Player player, String type, String id); }
 
     private static final class Runtime {
         final Session connection;
@@ -81,6 +96,7 @@ final class SkillActions {
         volatile Set<String> treeSkills = Set.of();
         SkillEffects.DeathAnchor death;
         SkillEffects.DeathAnchor resurrection;
+        final SkillFootwork footwork = new SkillFootwork();
         private Build build;
         private MasterData.Snapshot definitionMasters;
         private SkillLoadout definitionLoadout;
@@ -131,7 +147,8 @@ final class SkillActions {
         this.sessions = sessions;
         this.javaRingArt = javaRingArt;
         this.attacks = attacks;
-        effects = new SkillEffects(this::supportStats, target -> AttackActions.combatTarget(target, npc), new Resources());
+        enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
+        effects = new SkillEffects(this::supportStats, enemy, resources);
         disks = new SkillDisks(api, masters, sessions, inventory, this);
         ring = new ActionRing(this::ringContext, this::cast);
         attacks.skills(disks::isHeld, this::leftClick, this::interruptMeditation);
@@ -139,6 +156,19 @@ final class SkillActions {
     }
 
     void hitListener(AttackActions.HitListener hits) { this.hits = hits; }
+
+    void sameParty(BiPredicate<Player, Player> sameParty) { party = sameParty; }
+
+    void guideSignals(SkillSignal signal) { this.signal = signal; }
+
+    CombatDefense defense(Player player, CombatDefense base) {
+        var state = current(player);
+        if (state == null) return base;
+        var build = build(player, state);
+        if (passive(state, build, "paladin_defense_conversion") == null) return base;
+        double attack = Math.max(0d, build.stats().values().getOrDefault("ATTACK", 0d));
+        return new CombatDefense(base.evasion(), base.general() + attack * 0.2d, base.melee(), base.ranged(), base.magic());
+    }
 
     void register() {
         var events = MinecraftServer.getGlobalEventHandler();
@@ -183,10 +213,37 @@ final class SkillActions {
         if (state == null) return;
         state.casting.interruptMeditation(player);
         double raw = event.getDamage().getAmount();
+        var source = event.getDamage().getAttacker();
+        if (source instanceof LivingEntity attacker && attacker != player && raw > 0) {
+            if (effects.counter(player, attacker) || state.footwork.evade(player.getAliveTicks(), state.casting)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
         double incoming = SkillBuffs.values(player, Map.of("INCOMING_DAMAGE_MULTIPLIER", 1d))
-                .getOrDefault("INCOMING_DAMAGE_MULTIPLIER", 1d);
+                .getOrDefault("INCOMING_DAMAGE_MULTIPLIER", 1d) * DefensiveMigrationEffects.incomingMultiplier(player);
+        if (source instanceof LivingEntity && state.casting.currentShield() > 0 && raw * incoming >= state.casting.currentShield()) {
+            var build = build(player, state);
+            var bastion = passive(state, build, "swordsman_bastion_strike");
+            if (bastion != null && state.casting.remaining(bastion.definition().cooldownId()) == 0
+                    && DefensiveMigrationEffects.tryBastionStrike(player, bastion.resolved(), bastion.level(),
+                    state.casting.currentMana(), SkillEffects.modifiers(player, build.stats().values()), resources, enemy)) {
+                state.casting.startCooldown(bastion.definition().cooldownId(), bastion.resolved().cooldownTicks());
+                event.setCancelled(true);
+                return;
+            }
+        }
         double health = state.casting.shieldDamage(raw * incoming);
         state.casting.recordGuardDamage(raw, health, player.getAttributeValue(Attribute.MAX_HEALTH));
+        var share = DefensiveMigrationEffects.redirect(player, health);
+        if (share != null && current(share.protector()) != null && AttackActions.canFight(share.protector())) {
+            var protector = share.protector();
+            protector.scheduler().scheduleNextTick(() -> {
+                if (protector.getInstance() == player.getInstance() && AttackActions.canFight(protector))
+                    protector.setHealth((float) Math.max(0d, protector.getHealth() - share.protectorDamage()));
+            });
+            health = share.targetDamage();
+        }
         if (health <= 0) event.setCancelled(true);
         else event.getDamage().setAmount((float) health);
     }
@@ -232,6 +289,8 @@ final class SkillActions {
             if (caster != null) caster.grantTemporaryShield(amount, ticks);
         }
 
+        @Override public boolean sameParty(Player player, Player other) { return party.test(player, other); }
+
         @Override public void taunt(Player player, LivingEntity target, long ticks) {
             if (target instanceof CombatMob mob) mob.taunt(player, ticks);
         }
@@ -247,6 +306,12 @@ final class SkillActions {
             var state = current(player);
             var skill = state == null ? null : SkillActions.this.passive(state, build(player, state), skillId);
             return skill == null ? null : skill.resolved();
+        }
+
+        @Override public SkillDefinition.Resolved maximum(String skillId) {
+            var snapshot = masters.snapshot();
+            var skill = definition(snapshot, skillId);
+            return skill == null ? null : skill.resolve(new CharacterState.Skill(skillId, skill.maxLevel()), snapshot::item);
         }
 
         @Override public Map<String, Double> targetStats(LivingEntity target) {
@@ -372,7 +437,6 @@ final class SkillActions {
 
     private AttackActions.AttackSkill prepareWeaponSkill(Player player, NormalAttack weapon, int slot, Pos eye,
                                                          BooleanSupplier active) {
-        if (weapon.kind() != NormalAttack.Kind.RANGED) return AttackActions.AttackSkill.NONE;
         var state = current(player);
         if (state == null || state.connection.inventory.skillPending()) return AttackActions.AttackSkill.NONE;
         var build = state.build(state.connection.character, slot, masters.snapshot());
@@ -381,9 +445,15 @@ final class SkillActions {
         BooleanSupplier held = () -> current(player) == state && player.getHeldSlot() == selected
                 && original.equals(weapon(player, state.build(state.connection.character, slot, masters.snapshot())));
         var stats = SkillEffects.modifiers(player, build.stats().values());
-        var bow = effects.prepareNormalBow(player, eye, stats, build.stats().weaponTag(), active, held,
-                id -> consumeInherited(player, state, id, stats));
-        return new AttackActions.AttackSkill(bow, (target, hit) -> {});
+        if (weapon == NormalAttack.SWORD && effects.armCounter(player, eye, stats, build.stats().weaponTag(), active, held))
+            return AttackActions.AttackSkill.REPLACED;
+        if (weapon == NormalAttack.HAMMER) DefensiveMigrationEffects.onHammerAttack(player);
+        var bow = weapon.kind() == NormalAttack.Kind.RANGED ? effects.prepareNormalBow(player, eye, stats,
+                build.stats().weaponTag(), active, held, id -> consumeInherited(player, state, id, stats)) : null;
+        return new AttackActions.AttackSkill(bow, (target, hit) -> {
+            if (hit) effects.normalHit(player, target, eye, stats, build.stats().weaponTag(), weapon.kind() == NormalAttack.Kind.MELEE,
+                    active, held);
+        }, false);
     }
 
     private boolean consumeInherited(Player player, Runtime state, String id, Map<String, Double> stats) {
@@ -526,6 +596,7 @@ final class SkillActions {
                         build.stats().weaponTag(), weaponStillHeld, definition.tagged("ranged")),
                 finished -> {
                     report(player, state, finished);
+                    if (finished == SkillCasting.Result.ACCEPTED) signal.record(player, "SKILL_CAST", definition.id());
                     completion.accept(finished);
                 });
         return report(player, state, result);
@@ -579,8 +650,77 @@ final class SkillActions {
             var guard = passive(state, build, GUARD);
             state.casting.guardLevel(guard == null ? 0 : guard.level());
             var meditation = player.isSneaking() ? passive(state, build, MEDITATION) : null;
-            state.casting.tick(player, SkillEffects.modifiers(player, build.stats().values()), meditation == null ? null : meditation.resolved());
+            var stats = new HashMap<>(SkillEffects.modifiers(player, build.stats().values()));
+            var recharge = passive(state, build, "administrator_shield_recharge");
+            var rule = DefensiveMigrationEffects.shieldRecharge(recharge == null ? null : recharge.resolved());
+            if (rule != null) stats.merge("MAX_SHIELD", rule.bonusShield(), Double::sum);
+            state.casting.shieldPolicy(rule == null ? 600 : (int) rule.delayTicks(), rule == null ? 0d : rule.percentPerSecond());
+            if (passive(state, build, "swordsman_shield_activate") == null) stats.put("MAX_SHIELD", 0d);
+            state.casting.tick(player, stats, meditation == null ? null : meditation.resolved());
+            footwork(player, state, build, stats);
         });
+    }
+
+    private void footwork(Player player, Runtime state, Build build, Map<String, Double> stats) {
+        long now = player.getAliveTicks();
+        var movement = state.footwork;
+        movement.recharge(now, stats.getOrDefault("DODGE_COUNT", 0d));
+        if (player.isOnGround()) RangedMigrationEffects.landed(player);
+        boolean sneaking = player.isSneaking();
+        if (sneaking == movement.sneaking()) return;
+        movement.sneaking(sneaking);
+        if (state.connection.reloading || state.connection.inventory.skillPending() || state.casting.isCasting()
+                || SkillConditions.movementBlocked(player) || player.getOpenInventory() != null) {
+            movement.release();
+            return;
+        }
+        if (!sneaking) {
+            var start = movement.release();
+            if (start == null || now - start.tick() >= 5 || !player.isOnGround() || weapon(player, build).isAir()) return;
+            double cost = RangedMigrationEffects.consumeSpellStep(player) ? 0d : 15d;
+            if (!movement.spend(now, state.casting, cost)) return;
+            Vec direction = player.getPosition().asVec().sub(start.point()).withY(0);
+            if (direction.lengthSquared() < 1.0e-4) direction = player.getPosition().withPitch(0).direction().neg();
+            player.setVelocity(direction.normalize().withY(0.15).mul(20d));
+            justDodge(player, state, build);
+            return;
+        }
+        if (player.isOnGround()) {
+            if (!weapon(player, build).isAir()) movement.start(player.getPosition().asVec(), now);
+            return;
+        }
+        var pose = player.getPose();
+        if (player.isFlying() || pose == EntityPose.FALL_FLYING || pose == EntityPose.SWIMMING || player.getVehicle() != null) return;
+        var blink = passive(state, build, BLINK);
+        Instance world = player.getInstance();
+        long activity = state.activity.get();
+        BooleanSupplier active = () -> current(player) == state && player.getInstance() == world && state.activity.get() == activity
+                && AttackActions.canFight(player);
+        if (blink != null) {
+            var resolved = blink.resolved();
+            var result = state.casting.start(player, blink.definition(), resolved, stats, active,
+                    () -> effects.executeResult(player, BLINK, resolved.params(), stats, resolved.sigils(),
+                            state.casting::recoverEnergy, state.casting::recoverMana, active), ignored -> {});
+            if (result == SkillCasting.Result.ACCEPTED) return;
+        }
+        var airShift = passive(state, build, "archer_air_shift");
+        if (airShift == null) return;
+        var input = player.inputs();
+        Vec forward = player.getPosition().withPitch(0).direction();
+        Vec right = forward.cross(new Vec(0, 1, 0));
+        Vec direction = forward.mul((input.forward() ? 1 : 0) - (input.backward() ? 1 : 0))
+                .add(right.mul((input.right() ? 1 : 0) - (input.left() ? 1 : 0)));
+        effects.tryAirShift(player, airShift.resolved().params(), stats, direction, active,
+                () -> state.casting.consume(SkillCasting.costs(airShift.resolved(), stats)), () -> justDodge(player, state, build));
+    }
+
+    private void justDodge(Player player, Runtime state, Build build) {
+        var passive = passive(state, build, JUST_DODGE);
+        if (passive == null) return;
+        var params = passive.resolved().params();
+        int ticks = params.has("invulnerabilityTicks") ? params.get("invulnerabilityTicks").getAsInt() : 8;
+        double energy = params.has("energyRecoveryAmount") ? params.get("energyRecoveryAmount").getAsDouble() : 30d;
+        state.footwork.dodged(player.getAliveTicks(), ticks, energy);
     }
 
     private PreparedSkill passive(Runtime state, Build build, String id) {
@@ -607,10 +747,11 @@ final class SkillActions {
         ring.close(player);
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
-        MagicArcaneFlow.clear(player);
+        effects.clear(player);
         var state = players.get(player);
         if (state != null) {
             state.activity.incrementAndGet();
+            state.footwork.clear();
             state.casting.close(player);
         }
     }
@@ -620,7 +761,7 @@ final class SkillActions {
         ring.forget(player);
         SkillConditions.clear(player);
         SkillBuffs.clear(player);
-        MagicArcaneFlow.clear(player);
+        effects.clear(player);
         disks.forget(player);
         var state = players.remove(player);
         if (state != null) state.casting.close(player);
@@ -748,14 +889,38 @@ final class SkillActions {
         sessions.onTick(player, state.connection, () -> {
             if (players.get(player) != state || state.connection.character == null
                     || !state.account.equals(state.connection.character.accountId())) return;
+            var previous = state.loadout;
             state.loadout = saved;
             if (current(player) != state) return;
+            if (saved != null && previous != null) recordChanges(player, previous, saved);
             if (retryMessage) deny(player, state, "skill_save_failed");
             if (page.stillOpen(player)) {
                 if (saved == null) player.closeInventory();
                 else showMenu(player, inventory, state, saved);
             }
         });
+    }
+
+    private void recordChanges(Player player, SkillLoadout previous, SkillLoadout saved) {
+        for (var skill : saved.skills()) {
+            if (skill.learnedId() != null && previous.learned(skill.learnedId().toString()) == null)
+                signal.record(player, "SKILL_LEARNED", skill.id());
+        }
+        var oldPreset = previous.selectedPreset();
+        var preset = saved.selectedPreset();
+        if (!preset.unlocked()) return;
+        recordBindings(player, saved, oldPreset.active().subList(0, SkillLoadout.RING_SLOTS),
+                preset.active().subList(0, SkillLoadout.RING_SLOTS), "SKILL_BOUND");
+        recordBindings(player, saved, oldPreset.passive().subList(0, previous.passiveSlotCount()),
+                preset.passive().subList(0, saved.passiveSlotCount()), "PASSIVE_SKILL_BOUND");
+    }
+
+    private void recordBindings(Player player, SkillLoadout saved, List<String> previous, List<String> bindings, String type) {
+        for (String binding : new HashSet<>(bindings)) {
+            if (previous.contains(binding)) continue;
+            var skill = saved.learned(binding);
+            if (skill != null) signal.record(player, type, skill.id());
+        }
     }
 
     private void release(Player player, Runtime state) {

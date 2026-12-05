@@ -46,8 +46,11 @@ public final class SkillCasting {
     private double shield;
     private double temporaryShield;
     private long temporaryShieldUntil;
-    private int shieldRechargeTicks = 100;
+    private int shieldRechargeTicks = 600;
+    private int shieldBaseRechargeTicks = 600;
+    private double shieldRechargePercent;
     private long shieldRechargeAt;
+    private long shieldLastRecharge;
     private double maxGuard;
     private long guardGainedAt;
     private long guardDecayedAt;
@@ -134,10 +137,16 @@ public final class SkillCasting {
         maxMana = mana;
         maxEnergy = energy;
         maxShield = Math.max(0d, stats.getOrDefault("MAX_SHIELD", 0d));
-        shieldRechargeTicks = (int) duration(100, stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d));
+        shieldRechargeTicks = (int) duration(shieldBaseRechargeTicks, stats.getOrDefault("SHIELD_RECHARGE_REDUCTION", 0d));
         shield = Math.min(maxShield, shield);
         if (tick >= temporaryShieldUntil) temporaryShield = 0d;
-        if (tick >= shieldRechargeAt && !SkillConditions.healingBlocked(player)) shield = maxShield;
+        if (tick >= shieldRechargeAt && !SkillConditions.healingBlocked(player)) {
+            if (shieldRechargePercent <= 0) shield = maxShield;
+            else if (tick - shieldLastRecharge >= 20) {
+                shield = Math.min(maxShield, shield + maxShield * shieldRechargePercent / 100d);
+                shieldLastRecharge = tick;
+            }
+        }
         decayGuard();
 
         double regenMultiplier = meditationMultiplier(player, meditation);
@@ -167,6 +176,13 @@ public final class SkillCasting {
     public synchronized void recoverMana(double amount) { restore(MANA, amount, maxMana); }
 
     public synchronized double manaRatio() { return maxMana > 0d ? available(MANA) / maxMana : 0d; }
+
+    public synchronized double currentMana() { return available(MANA); }
+
+    public synchronized void shieldPolicy(int delayTicks, double percent) {
+        shieldBaseRechargeTicks = Math.max(1, delayTicks);
+        shieldRechargePercent = Math.max(0d, percent);
+    }
 
     public synchronized double recover(Resource resource, double amount) {
         double before = available(resource);
@@ -203,6 +219,10 @@ public final class SkillCasting {
     }
 
     public synchronized void clearCooldown(String cooldownId) { cooldowns.remove(cooldownId); }
+
+    public synchronized void startCooldown(String cooldownId, long ticks) {
+        if (ticks > 0) cooldowns.put(cooldownId, tick + Math.min(ticks, Long.MAX_VALUE - tick));
+    }
 
     public synchronized boolean consume(Map<Resource, Double> costs) {
         for (var item : costs.entrySet()) {
