@@ -37,8 +37,23 @@ public sealed class MasterDataRuntimeFilebaseTests
     }
 
     [Theory]
-    [InlineData(new[] { "dev2" }, null, "Specify at least one category")]
-    [InlineData(null, new[] { "51.features.quest" }, "requires scope=dev2")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RuntimeFilebase_ForDev2WithoutCategoryKeepsTheLegacyContract(bool emptyCategory)
+    {
+        var repository = new RecordingRepository();
+        var controller = new MasterDataController(null!, null!, null!, repository);
+
+        var response = await controller.GetRuntimeFilebase(
+            ["dev2"], emptyCategory ? [] : null, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(response.Result);
+        Assert.True(repository.LegacyCalled);
+        Assert.False(repository.Called);
+    }
+
+    [Theory]
+    [InlineData(null,new[] { "51.features.quest" }, "requires scope=dev2")]
     [InlineData(new[] { "dev2" }, new[] { "unknown" }, "Unknown category: 'unknown'")]
     [InlineData(new[] { "dev2" }, new[] { "51.features.QUEST" }, "Unknown category: '51.features.QUEST'")]
     [InlineData(new[] { "dev2" }, new[] { "51.features.quest", "51.features.quest" }, "Duplicate category: '51.features.quest'")]
@@ -83,6 +98,14 @@ public sealed class MasterDataRuntimeFilebaseTests
             Called = true;
             ReceivedCategories = categories;
             return Task.FromResult(new RuntimeFilebaseSnapshotResponse(1, [], categories));
+        }
+
+        public bool LegacyCalled { get; private set; }
+
+        public Task<RuntimeFilebaseSnapshotResponse> GetLegacyDev2SnapshotAsync(CancellationToken cancellationToken)
+        {
+            LegacyCalled = true;
+            return Task.FromResult(new RuntimeFilebaseSnapshotResponse(1, [], null));
         }
     }
 }

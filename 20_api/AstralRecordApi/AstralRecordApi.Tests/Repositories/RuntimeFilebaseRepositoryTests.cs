@@ -120,16 +120,50 @@ public sealed class RuntimeFilebaseRepositoryTests
         Assert.Empty(snapshot.Files);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetSnapshot_RejectsMissingRuntimeDirectory(bool scoped)
+    [Fact]
+    public async Task GetSnapshot_OmitsMissingRequiredCategoryFromExplicitRequest()
     {
         using var fixture = new FilebaseFixture();
         Directory.Delete(Path.Combine(fixture.Root, "65.features.dungeon"));
-        IReadOnlyList<string>? categories = scoped ? ["65.features.dungeon"] : null;
+        fixture.Write("51.features.quest/definition.yml", "id: quest\n");
 
-        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => fixture.Repository.GetSnapshotAsync(categories: categories));
+        var snapshot = await fixture.Repository.GetSnapshotAsync(
+            categories: ["51.features.quest", "65.features.dungeon"]);
+
+        Assert.Equal(["51.features.quest"], snapshot.Categories);
+        Assert.Equal("51.features.quest/definition.yml", Assert.Single(snapshot.Files).Path);
+    }
+
+    [Fact]
+    public async Task GetSnapshot_LegacyDev2ReturnsTheFixedEightCategoriesInTheOldShape()
+    {
+        using var fixture = new FilebaseFixture();
+        foreach (var directory in Directories)
+            fixture.Write(directory + "/definition" + (IsSkillTreeDirectory(directory) ? ".json" : ".yml"), "{}\n");
+        fixture.Write("90.shared.progression_preset/v1.preset.yml", "id: preset\n");
+
+        var snapshot = await fixture.Repository.GetLegacyDev2SnapshotAsync();
+
+        Assert.Null(snapshot.Categories);
+        Assert.Equal(
+            Directories.Where(directory => !IsSkillTreeDirectory(directory))
+                .Select(directory => directory + "/definition.yml").Order(StringComparer.Ordinal),
+            snapshot.Files.Select(file => file.Path));
+        Assert.False(JsonSerializer.SerializeToElement(snapshot, JsonSerializerOptions.Web)
+            .TryGetProperty("categories", out _));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetSnapshot_RejectsMissingRuntimeDirectory(bool legacyDev2)
+    {
+        using var fixture = new FilebaseFixture();
+        Directory.Delete(Path.Combine(fixture.Root, "65.features.dungeon"));
+
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => legacyDev2
+            ? fixture.Repository.GetLegacyDev2SnapshotAsync()
+            : fixture.Repository.GetSnapshotAsync());
     }
 
     [Fact]

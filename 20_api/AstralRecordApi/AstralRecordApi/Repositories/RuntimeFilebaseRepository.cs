@@ -26,24 +26,52 @@ public sealed class RuntimeFilebaseRepository(IOptions<FileDatabaseOptions> opti
     private static readonly Dictionary<string, Source> SourcesByDirectory =
         FullSources.ToDictionary(source => source.Directory, StringComparer.Ordinal);
 
+    // category を送らず scope=dev2 だけを送る旧 Dev2 との互換用。旧契約のまま凍結し、カテゴリを追加しない。
+    // 現行の Dev2 は必要なカテゴリを category で明示する（正本は Dev2 の RuntimeFilebaseCategory）。
+    private static readonly string[] LegacyDev2Categories =
+    [
+        "45.features.shop",
+        "85.shared.recipe",
+        "51.features.quest",
+        "52.features.quest_board",
+        "42.features.gathering",
+        "43.features.gathering.spawner",
+        "41.features.mob.spawner",
+        "65.features.dungeon",
+    ];
+
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public static bool IsKnownCategory(string? category) =>
         category is not null && SourcesByDirectory.ContainsKey(category);
 
-    public async Task<RuntimeFilebaseSnapshotResponse> GetSnapshotAsync(
-        CancellationToken cancellationToken = default, IReadOnlyList<string>? categories = null)
+    public Task<RuntimeFilebaseSnapshotResponse> GetSnapshotAsync(
+        CancellationToken cancellationToken = default, IReadOnlyList<string>? categories = null) =>
+        categories is null
+            ? CreateSnapshotAsync(FullSources, explicitCategories: false, cancellationToken)
+            : CreateSnapshotAsync(ToSources(categories), explicitCategories: true, cancellationToken);
+
+    public Task<RuntimeFilebaseSnapshotResponse> GetLegacyDev2SnapshotAsync(
+        CancellationToken cancellationToken = default) =>
+        CreateSnapshotAsync(ToSources(LegacyDev2Categories), explicitCategories: false, cancellationToken);
+
+    private static Source[] ToSources(IReadOnlyList<string> categories) =>
+        categories.Select(category => SourcesByDirectory[category]).ToArray();
+
+    /// <param name="explicitCategories">
+    /// true のときは未配置のカテゴリを読み飛ばし、読み込んだカテゴリを応答の categories で返す。
+    /// 要求側はその一覧との差分で欠けたカテゴリを特定する。false のときは従来どおり必須カテゴリの欠落を例外にする。
+    /// </param>
+    private async Task<RuntimeFilebaseSnapshotResponse> CreateSnapshotAsync(
+        IReadOnlyList<Source> sources, bool explicitCategories, CancellationToken cancellationToken)
     {
-        var sources = categories is null
-            ? FullSources
-            : categories.Select(category => SourcesByDirectory[category]).ToArray();
         if (string.IsNullOrWhiteSpace(options.Value.RootPath))
             throw new InvalidOperationException("FileDatabase:RootPath is not configured.");
 
         var root = new DirectoryInfo(Path.GetFullPath(options.Value.RootPath));
         RequireSafeDirectory(root);
 
-        var before = EnumerateFiles(root, sources, out var loadedCategories);
+        var before = EnumerateFiles(root, sources, explicitCategories, out var loadedCategories);
         var files = new List<RuntimeFilebaseFileResponse>(before.Count);
         foreach (var entry in before)
         {
@@ -55,19 +83,19 @@ public sealed class RuntimeFilebaseRepository(IOptions<FileDatabaseOptions> opti
             files.Add(new RuntimeFilebaseFileResponse(entry.Path, StrictUtf8.GetString(bytes)));
         }
 
-        var after = EnumerateFiles(root, sources, out var finalCategories);
-        if ((categories is not null && !loadedCategories.SequenceEqual(finalCategories))
+        var after = EnumerateFiles(root, sources, explicitCategories, out var finalCategories);
+        if ((explicitCategories && !loadedCategories.SequenceEqual(finalCategories))
             || before.Count != after.Count || before.Where((entry, index) =>
                 entry.Path != after[index].Path
                 || entry.Length != after[index].Length
                 || entry.LastWriteTimeUtc != after[index].LastWriteTimeUtc).Any())
             throw new IOException("Runtime filebase changed while creating the snapshot.");
 
-        return new RuntimeFilebaseSnapshotResponse(1, files, categories is null ? null : loadedCategories);
+        return new RuntimeFilebaseSnapshotResponse(1, files, explicitCategories ? loadedCategories : null);
     }
 
     private static List<FileEntry> EnumerateFiles(
-        DirectoryInfo root, IReadOnlyList<Source> sources, out List<string> loadedCategories)
+        DirectoryInfo root, IReadOnlyList<Source> sources, bool skipMissing, out List<string> loadedCategories)
     {
         var files = new List<FileEntry>();
         loadedCategories = new List<string>(sources.Count);
@@ -78,8 +106,8 @@ public sealed class RuntimeFilebaseRepository(IOptions<FileDatabaseOptions> opti
             foreach (var component in source.Directory.Split('/'))
             {
                 directory = new DirectoryInfo(Path.Combine(directory.FullName, component));
-                // 既存の配布先では任意カテゴリが未配置の場合もある。
-                if (source.Optional && IsMissing(directory.FullName))
+                // 既存の配布先では任意カテゴリが未配置の場合もある。カテゴリ明示の要求では欠落を categories で伝える。
+                if ((source.Optional || skipMissing) && IsMissing(directory.FullName))
                 {
                     missing = true;
                     break;
