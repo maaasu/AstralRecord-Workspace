@@ -27,6 +27,7 @@ public final class Dev2Server {
     private final int placementCount;
     private final PlayerSessions sessions = new PlayerSessions();
     private final LobbyTransfers transfers;
+    private final OperationalCommands operations;
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
@@ -36,6 +37,7 @@ public final class Dev2Server {
         api = new AstralApi(root);
         masters = new MasterData(api::readMaster);
         masters.refresh();
+        operations = new OperationalCommands(masters, masterUpdates, this::masterStatus);
         var login = new LoginPresentation(root, masters);
         var quests = new QuestActions(root, api, masters, sessions);
         var mail = new MailActions(root, api, sessions);
@@ -58,6 +60,10 @@ public final class Dev2Server {
         GameEvents.connections(sessions, profiles, transfers, packs);
         GameEvents.resourcePacks(sessions, inventories.menus, packs, api);
         GameCommands.menus(inventories.menus, quests.menus, navigation);
+        CharacterCommands.register(sessions, api);
+        CommunicationCommands.register(sessions, api);
+        ItemShareCommands.register(sessions, api, inventories.menus);
+        GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
         GameCommands.registerPlayerCommand("lobby", transfers::returnToLobby);
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
     }
@@ -69,21 +75,13 @@ public final class Dev2Server {
         } catch (Exception unavailable) {
             System.err.println("共有APIでDev2の保存セッションを開始できませんでした。キャラクター情報は閲覧できます。");
         }
-        masterUpdates.scheduleWithFixedDelay(this::refreshMasters, 30, 30, TimeUnit.SECONDS);
+        masterUpdates.scheduleWithFixedDelay(operations::refreshMastersIfChanged, 30, 30, TimeUnit.SECONDS);
         System.out.printf(
                 "Dev2 起動完了　Minestom %s / protocol %d / port %d%n",
                 MinecraftServer.VERSION_NAME, MinecraftServer.PROTOCOL_VERSION, port);
         System.out.println(npcStatus("ja"));
         System.out.println(masterStatus());
         readConsole();
-    }
-
-    private void refreshMasters() {
-        try {
-            if (masters.refreshIfChanged()) System.out.println(masterStatus());
-        } catch (Exception error) {
-            System.err.println("マスター更新に失敗しました。直前の版を継続使用します　" + error.getClass().getSimpleName());
-        }
     }
 
     private String masterStatus() {
@@ -113,8 +111,18 @@ public final class Dev2Server {
                 new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         String line;
         while ((line = input.readLine()) != null) {
+            if (operations.executeConsole(line)) continue;
+            String commandText = line.strip();
+            if (commandText.startsWith("/")) commandText = commandText.substring(1);
+            String commandName = commandText.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+            if (commandName.equals("uuid") || commandName.equals("web")) {
+                var manager = MinecraftServer.getCommandManager();
+                manager.execute(manager.getConsoleSender(), commandText);
+                continue;
+            }
             switch (line.strip().toLowerCase(Locale.ROOT)) {
                 case "stop", "/stop" -> {
+                    operations.close();
                     masterUpdates.shutdownNow();
                     MinecraftServer.stopCleanly();
                     try {
@@ -134,7 +142,7 @@ public final class Dev2Server {
                             System.err.println(
                                     "ホットスワップ要求が失敗しました　" + failed.getClass().getSimpleName());
                         }
-                    } else System.out.println("使用可能なコマンド　npcs、masters、stop");
+                    } else System.out.println("使用可能なコマンド　npcs、masters、masterdata reload、uuid、web login、flyspeed、adminmessage、stop");
                 }
             }
         }

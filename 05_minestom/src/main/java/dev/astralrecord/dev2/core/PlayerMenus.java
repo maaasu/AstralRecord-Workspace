@@ -29,11 +29,14 @@ final class PlayerMenus {
         if (session == null || session.transferring) return;
         switch (target) {
             case "status" -> {
+                var character = session.character;
+                if (session.joining || character == null) {
+                    player.sendMessage(Component.text(api.message(session.language, "inventory_loading")));
+                    return;
+                }
                 player.closeInventory();
-                if (session.character != null)
-                    session.character
-                            .describe(api.messages(), session.language)
-                            .forEach(line -> player.sendMessage(Component.text(line)));
+                character.describe(api.messages(), session.language)
+                        .forEach(line -> player.sendMessage(Component.text(line)));
             }
             case "settings" -> showLanguageMenu(player);
             case "quest" -> questMenus.openList(player);
@@ -42,9 +45,17 @@ final class PlayerMenus {
         }
     }
 
+    /** 利用可能なコマンド構文を実行者の表示言語で案内する。 */
+    void sendUsage(Player player, String usage) {
+        Session session = sessions.get(player);
+        if (session == null || session.transferring) return;
+        player.sendMessage(Component.text(
+                api.messages().format(session.language, "command_usage", "usage", usage)));
+    }
+
     void showLanguageMenu(Player player) {
         Session session = sessions.get(player);
-        if (session == null) return;
+        if (session == null || session.transferring) return;
         ActionMenu menu =
                 new ActionMenu(
                         InventoryType.CHEST_1_ROW,

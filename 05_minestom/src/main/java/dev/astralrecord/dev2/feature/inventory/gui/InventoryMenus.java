@@ -411,6 +411,31 @@ public final class InventoryMenus {
         return entry != null && markNative(bagItem(state, cell)).equals(shown) ? entry : null;
     }
 
+    /** バッグの保存行と、共有に使用できる表示用アイテム。 */
+    public record VisibleBagItem(InventoryStore.Entry entry, ItemStack display) {}
+
+    /**
+     * 実際に表示されているバッグ枠を版付きの所持品と照合し、表示用のコピーを返す。
+     * @param player バッグを表示しているプレイヤー
+     * @return 現在のバッグ枠と一致し、マスターに表示名があるアイテム
+     */
+    public List<VisibleBagItem> visibleBagItems(Player player) {
+        State state = states.get(player);
+        if (state == null || state.pending) return List.of();
+
+        List<VisibleBagItem> items = new ArrayList<>();
+        for (int slot = 9; slot <= 35; slot++) {
+            Slot cell = bagAt(slot, state.row, state.data.view().bagCapacity());
+            if (cell == null) continue;
+            var entry = storageSource(player, slot);
+            if (entry == null || entry.itemId() == null) continue;
+            var definition = state.data.masters().item(entry.itemId());
+            if (definition == null || field(definition, "name").isBlank()) continue;
+            items.add(new VisibleBagItem(entry, stack(state, cell).without(DataComponents.CUSTOM_DATA)));
+        }
+        return states.get(player) == state && !state.pending ? List.copyOf(items) : List.of();
+    }
+
     private static InventoryStore.Entry storageHotbarSource(State state, int slot, ItemStack shown) {
         InventoryStore.Entry entry = state.entries.get(hotbar(slot + 1));
         // CharacterState が描画した実アイテムを照合し、空枠表示を除外する。

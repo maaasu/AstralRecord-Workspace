@@ -14,23 +14,40 @@ import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
+import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.entity.Player;
 
 /** プレイヤーコマンドの登録。状態の読み書きは各機能に委譲する。 */
 final class GameCommands {
+    private static final String MENU_USAGE = "/menu [status|mail|equipment|quest|setting]";
+
     private GameCommands() {}
 
     static void menus(InventoryMenus inventories, QuestMenus questMenus, PlayerMenus navigation) {
         Command menu = new Command("menu");
         menu.setDefaultExecutor(
                 (sender, ctx) -> {
-                    if (sender instanceof Player player) inventories.openMain(player);
+                    if (!(sender instanceof Player player)) return;
+                    if (hasTokenCount(ctx, 1)) {
+                        inventories.openMain(player);
+                    } else {
+                        navigation.sendUsage(player, MENU_USAGE);
+                    }
                 });
-        menu.addSyntax(
-                (sender, ctx) -> {
-                    if (sender instanceof Player player) navigation.navigateMenu(player, "mail");
-                },
-                Literal("mail"));
+        for (String section : List.of("status", "mail", "equipment", "quest", "setting")) {
+            menu.addSyntax(
+                    (sender, ctx) -> {
+                        if (!(sender instanceof Player player)) return;
+                        if (!hasTokenCount(ctx, 2)) {
+                            navigation.sendUsage(player, MENU_USAGE);
+                        } else if (section.equals("equipment")) {
+                            inventories.openEquipment(player);
+                        } else {
+                            navigation.navigateMenu(player, section.equals("setting") ? "settings" : section);
+                        }
+                    },
+                    Literal(section));
+        }
         MinecraftServer.getCommandManager().register(menu);
         registerPlayerCommand("inventory", inventories::refreshInventory);
         registerPlayerCommand("equipment", inventories::openEquipment);
@@ -43,13 +60,30 @@ final class GameCommands {
         Command settings = new Command("setting", "settings");
         settings.setDefaultExecutor(
                 (sender, ctx) -> {
-                    if (sender instanceof Player p) navigation.showLanguageMenu(p);
+                    if (!(sender instanceof Player player)) return;
+                    if (hasTokenCount(ctx, 1)) {
+                        navigation.showLanguageMenu(player);
+                    } else {
+                        navigation.sendUsage(player, "/" + ctx.getCommandName() + " [gui|language <ja|en>]");
+                    }
                 });
         settings.addSyntax(
                 (sender, ctx) -> {
-                    if (sender instanceof Player p) navigation.showLanguageMenu(p);
+                    if (!(sender instanceof Player player)) return;
+                    if (hasTokenCount(ctx, 2)) navigation.showLanguageMenu(player);
+                    else navigation.sendUsage(player, "/setting [gui|language <ja|en>]");
                 },
                 Literal("gui"));
+        for (String language : List.of("ja", "en")) {
+            settings.addSyntax(
+                    (sender, ctx) -> {
+                        if (!(sender instanceof Player player)) return;
+                        if (hasTokenCount(ctx, 3)) navigation.changeLanguage(player, language);
+                        else navigation.sendUsage(player, "/setting [gui|language <ja|en>]");
+                    },
+                    Literal("language"),
+                    Literal(language));
+        }
         MinecraftServer.getCommandManager().register(settings);
     }
 
@@ -139,5 +173,10 @@ final class GameCommands {
                     if (sender instanceof Player player) action.accept(player);
                 });
         MinecraftServer.getCommandManager().register(command);
+    }
+
+    /** 固定長の構文で、構文解析が読み飛ばした余分な引数も検出する。 */
+    static boolean hasTokenCount(CommandContext context, int count) {
+        return context.getInput().strip().split("\\s+").length == count;
     }
 }
