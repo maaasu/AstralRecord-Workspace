@@ -31,6 +31,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
+import net.minestom.server.entity.Entity;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import net.minestom.server.MinecraftServer;
@@ -53,6 +55,7 @@ public final class Dev2Server {
     private final MarketCommands market;
     private final OperationalCommands operations;
     private final ChallengeActions challenges;
+    private final SkillActions skills;
     private final ScheduledExecutorService masterUpdates =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().name("astral-master-refresh").daemon(true).factory());
@@ -93,10 +96,12 @@ public final class Dev2Server {
                 player -> {
                     guide.finish(player);
                     pets.feature.remove(player);
+                    detachSkills(player);
                 }, player -> {
                     quests.refreshTracking(player);
                     guide.ready(player);
                     pets.feature.observe(player);
+                    readySkills(player);
                 });
         var economy = new EconomySettlement(api, sessions, inventories,
                 player -> profiles.load(player, sessions.get(player), false));
@@ -129,7 +134,8 @@ public final class Dev2Server {
                                 site.instance(), site.center(), site.material(), site.label()))
                         .toList(),
                 sessions::canViewSpawners, api.spawnerVisualSettings());
-        var packs = new ServerResourcePack(bootstrap.getAsJsonObject("pack"));
+        var pack = bootstrap.getAsJsonObject("pack");
+        var packs = new ServerResourcePack(pack);
         var combatDisplay = new CombatDisplay(sessions, quests::tracking);
         WorldAdminCommands.register(worlds, api, sessions, worldDefinitions);
         var displays = DisplayCommands.register(root, worlds, api, sessions, api::serverRecords);
@@ -137,6 +143,31 @@ public final class Dev2Server {
         var placements = PlacementCommands.register(worlds, api, sessions, inventories, bootstrap,
                 layout -> preparePlacements(npcManagement, layout));
         var builder = BuilderCommands.register(root, worlds, api, sessions, api.builderSchematics());
+        AttackActions.HitListener hits = (player, target, applied, critical, defeated) -> {
+            if (defeated && target instanceof CombatMob mob && !mob.inChallenge()) {
+                quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
+                guide.defeated(player, mob.mobId(), mob.mobLevel());
+            }
+            var dummyHealth = dummies.vitals(target);
+            if (dummyHealth == null) combatDisplay.hit(player, target, applied, critical);
+            else combatDisplay.hit(player, target, applied, critical, dummyHealth.current(), dummyHealth.maximum());
+        };
+        Predicate<Entity> isNpc = entity -> worlds.npc(entity) != null || placements.handles(entity);
+        var attacks = new AttackActions(sessions, isNpc, (player, npc) -> {
+            if (placements.handles(npc)) {
+                placements.attack(player, npc);
+                return;
+            }
+            quests.visitBoard(worlds, player, npc, "leftClick");
+            GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
+        }, api.messages(), dummies, hits);
+        skills = new SkillActions(api, masters, sessions, inventories,
+                ServerResourcePack.hasActionRingArt(api, pack), attacks, isNpc);
+        skills.hitListener(hits);
+        skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
+        skills.guideSignals(guide::record);
+        navigation.skillMenu(player -> skills.open(player, inventories));
+        skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
         GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click, trade::click);
         GameEvents.parties(party);
@@ -146,24 +177,7 @@ public final class Dev2Server {
         GameEvents.quests(quests, worlds);
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         gatherings.register(worldAccess::authorize);
-        GameEvents.combat(new AttackActions(sessions, entity -> worlds.npc(entity) != null || placements.handles(entity),
-                (player, npc) -> {
-                    if (placements.handles(npc)) {
-                        placements.attack(player, npc);
-                        return;
-                    }
-                    quests.visitBoard(worlds, player, npc, "leftClick");
-                    GameEvents.visitEconomy(worlds, masters, currency, sell, shops, market, player, npc, "leftClick");
-                }, api.messages(), dummies,
-                (player, target, applied, critical, defeated) -> {
-                    if (defeated && target instanceof CombatMob mob && !mob.inChallenge()) {
-                        quests.recordKill(player, mob.getUuid(), mob.mobId(), mob.mobLevel());
-                        guide.defeated(player, mob.mobId(), mob.mobLevel());
-                    }
-                    var dummyHealth = dummies.vitals(target);
-                    if (dummyHealth == null) combatDisplay.hit(player, target, applied, critical);
-                    else combatDisplay.hit(player, target, applied, critical, dummyHealth.current(), dummyHealth.maximum());
-                }));
+        GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
         GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers);
         var effects = DiagnosticEffectCommands.register(sessions, api);
@@ -192,7 +206,10 @@ public final class Dev2Server {
         trade.register();
         GameCommands.registerPlayerCommand("storage", storage::openFromCommand);
         GameCommands.registerPlayerCommand("trash", trash::open, "g", "gomi");
-        GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> guide.finish(player)));
+        GameCommands.registerPlayerCommand("lobby", player -> transfers.returnToLobby(player, profiles, () -> {
+            guide.finish(player);
+            skills.interrupt(player);
+        }));
         GameCommands.astral(sessions, navigation, profiles, worlds, api, this::npcStatus);
         worldAccess.registerCommands();
         MinecraftServer.getCommandManager().register(
@@ -225,6 +242,13 @@ public final class Dev2Server {
             applySpawnerPlacements.run();
             publishNpcMetadata.run();
         };
+    }
+
+    private void detachSkills(Player player) { skills.forget(player); }
+
+    private void readySkills(Player player) {
+        var session = sessions.get(player);
+        if (session != null) skills.reload(player, session, session.character);
     }
 
     public void run(MinecraftServer server, String address, int port) throws IOException {

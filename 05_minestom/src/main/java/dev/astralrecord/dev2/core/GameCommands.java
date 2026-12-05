@@ -36,7 +36,7 @@ final class GameCommands {
                         navigation.sendUsage(player, MENU_USAGE);
                     }
                 });
-        for (String section : List.of("status", "mail", "equipment", "quest", "setting", "trash", "guide", "party")) {
+        for (String section : List.of("status", "mail", "equipment", "quest", "setting", "trash", "guide", "party", "skill")) {
             menu.addSyntax(
                     (sender, ctx) -> {
                         if (!(sender instanceof Player player)) return;
@@ -61,6 +61,14 @@ final class GameCommands {
                     if (sender instanceof Player p) questMenus.openList(p);
                 });
         MinecraftServer.getCommandManager().register(quest);
+        Command skill = new Command("skill");
+        skill.setDefaultExecutor((sender, ctx) -> {
+            if (sender instanceof Player player) navigation.navigateMenu(player, "skill");
+        });
+        skill.addSyntax((sender, ctx) -> {
+            if (sender instanceof Player player) navigation.navigateMenu(player, "skill");
+        }, Literal("gui"));
+        MinecraftServer.getCommandManager().register(skill);
         Command settings = new Command("setting", "settings");
         settings.setDefaultExecutor(
                 (sender, ctx) -> {
