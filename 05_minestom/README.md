@@ -27,7 +27,11 @@ Java 版 26.3 でロビーのサーバー選択を開き、カボチャの「Dev
 | `/astral npcs` | 通常 NPC の定義数・配置数を表示 |
 | `/astral world starlit_nox`、`skill_tree`、`skyhaven_isle` | 指定したワールドの開始地点に移動 |
 
-Java 版リソースパックは `config/resource-pack.json` の URL と SHA-1 で配信し、クライアントが返した結果を表示します。パックの更新時は、既存 API のマニフェストに合わせて URL と SHA-1 を一緒に更新してください。日本語の文面は `config/lang/ja.json`、個人の選択は `data/player-settings/<UUID>.json` にあります。
+Java 版リソースパックの配信元は `config/resource-pack.json` で選びます。従来の固定配信は `url`（HTTPS）・`sha1`（40桁）・`force`（必須適用なら `true`）のまま使えます。この場合はパック更新時にURLとSHA-1を一緒に更新してください。
+
+固定配信の代わりに `public_base`（プレイヤーからアクセス可能なHTTPSの公開基点、パスなし）と `action_ring_panel`（期待する小文字64桁のパネル版）を指定すると、起動時に既存APIのマニフェストを取得します。配信URLは公開基点の `/resource-packs/java/<sha1>.zip` です。マニフェストがない、SHA-1が不正、パネル版が異なる場合は固定配信に戻さず起動を中止します。この方式の `force` は既定で `true`。マニフェストの更新反映には再起動が必要です。Javaのパック要求は現在も初回スポーン後で、カスタムGUIは適用完了と `guiTheme: "1"` の両方が揃ってから有効になります。専用音はこの変更の対象外です。統合版の配信は既存のGeyser側が担当します。
+
+日本語の文面は `config/lang/ja.json`、個人の選択は `data/player-settings/<UUID>.json` にあります。
 
 ## 運転
 

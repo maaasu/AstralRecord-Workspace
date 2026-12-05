@@ -18,6 +18,7 @@ final class ServerResourcePack {
     private final URI url;
     private final String hash;
     private final boolean force;
+    private final boolean guiTheme;
 
     ServerResourcePack(JsonObject pack) throws IOException {
         URI uri = URI.create(pack.get("url").getAsString());
@@ -29,7 +30,8 @@ final class ServerResourcePack {
         }
         url = uri;
         hash = sha1;
-        force = pack.get("force").getAsBoolean();
+        force = pack.has("force") && pack.get("force").getAsBoolean();
+        guiTheme = !pack.has("gui_theme") || pack.get("gui_theme").getAsBoolean();
     }
 
     void offer(Player player, Session session) {
@@ -67,7 +69,7 @@ final class ServerResourcePack {
                 event.getStatus()
                         == net.kyori.adventure.resource.ResourcePackStatus.SUCCESSFULLY_LOADED;
         if (!requested && (!session.guiPackReady || loaded)) return;
-        session.guiPackReady = loaded;
+        session.guiPackReady = loaded && guiTheme;
         inventories.themeChanged(player);
         String key =
                 switch (event.getStatus()) {

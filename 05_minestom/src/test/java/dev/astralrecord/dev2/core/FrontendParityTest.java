@@ -151,6 +151,24 @@ public final class FrontendParityTest {
         }
     }
     @Test
+    public void javaPackWithoutGuiThemeKeepsVanillaMenusAfterSuccessfulLoad() throws Exception {
+        var inventories = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> fail("不要なロード"),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        var distribution = new ServerResourcePack(JsonParser.parseString("""
+                {"url":"https://example.invalid/fixture.zip","sha1":"0000000000000000000000000000000000000000",
+                 "force":false,"gui_theme":false,"gameplay_sounds":true}
+                """).getAsJsonObject());
+        var java = client(false);
+        var session = sessions.get(java.player());
+        distribution.offer(java.player(), session);
+        distribution.handle(new PlayerResourcePackStatusEvent(java.player(), offeredTo(java).id(),
+                ResourcePackStatus.SUCCESSFULLY_LOADED), sessions, inventories, api);
+        assertFalse(session.waitingForPack.get());
+        assertFalse(session.guiPackReady);
+    }
+
+    @Test
     public void javaReconnectDoesNotTreatThePreviousPackReplyAsThisSessionsResult() throws Exception {
         var inventories = new InventoryMenus(Path.of("."),
                 (who, old, shown, op, selection, reply) -> fail("不要なロード"),

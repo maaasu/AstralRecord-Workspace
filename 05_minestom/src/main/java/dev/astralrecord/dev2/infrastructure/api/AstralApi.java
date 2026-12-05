@@ -62,10 +62,7 @@ public final class AstralApi {
         preferences = new PlayerPreferences(serverRoot);
         messages = MessageCatalog.load(serverRoot, "");
         pack = readObject(config.resolve("resource-pack.json"));
-        if (!pack.get("sha1").getAsString().matches("[0-9a-fA-F]{40}") ||
-                !"https".equalsIgnoreCase(URI.create(pack.get("url").getAsString()).getScheme())) {
-            throw new IOException("リソースパックのURLまたはSHA-1が不正です");
-        }
+        JavaPackDistribution.validateConfig(pack);
         transport = local == null ? https(config) : local;
     }
 
@@ -328,6 +325,12 @@ public final class AstralApi {
         return messages.format(language, key, values);
     }
 
+    JsonObject resourcePack() throws IOException {
+        if (!pack.has("public_base")) return pack.deepCopy();
+        var manifest = get(api, "/api/resource-packs/manifest", true);
+        return JavaPackDistribution.resolve(pack, manifest);
+    }
+
     public JsonObject bootstrap() throws IOException {
         JsonArray worlds = new JsonArray();
         for (String id : WORLDS) {
@@ -364,7 +367,7 @@ public final class AstralApi {
         var data = new JsonObject();
         data.add("worlds", worlds);
         data.add("npcs", npcs);
-        data.add("pack", pack.deepCopy());
+        data.add("pack", resourcePack());
         data.add("messages", messages.japaneseMessages());
         return data;
     }
