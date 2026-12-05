@@ -42,9 +42,21 @@ public sealed partial class SkillTreeOperationRepository(AstralRecordDbContext d
             || request.PluginVersion.Length > 100 || request.CompatibilityVersion?.Length > 100
             || !MatchesGeneration(request.DefinitionGenerationId, request.CanonicalSnapshotJson)) return null;
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var runtime = dbContext.Database.IsSqlServer()
+        var isSqlServer = dbContext.Database.IsSqlServer();
+        var runtime = isSqlServer
             ? await dbContext.SkillTreeServerRuntimes.FromSqlInterpolated($"SELECT * FROM [dbo].[skilltree_server_runtime] WITH (UPDLOCK,HOLDLOCK) WHERE [server_id] = {serverId}").SingleOrDefaultAsync()
             : await dbContext.SkillTreeServerRuntimes.FindAsync(serverId);
+        // 大小を区別しない照合順序では別表記の既存行を取得するため、更新前に表記の一致を確認する。
+        if (runtime is not null && !string.Equals(runtime.ServerId, serverId, StringComparison.Ordinal)) return null;
+        // SQL Server 以外は大小を区別して検索するため、別表記の行を作らないように候補を確認する。
+        // SQL Server では表全体の範囲ロックが同時起動時のデッドロックを招くので、上の UPDLOCK 取得に任せる。
+        if (!isSqlServer)
+        {
+            var normalizedServerId = serverId.ToLowerInvariant();
+            var matchingServerIds = await dbContext.SkillTreeServerRuntimes
+                .Where(x => x.ServerId.ToLower() == normalizedServerId).Select(x => x.ServerId).ToListAsync();
+            if (matchingServerIds.Any(id => !string.Equals(id, serverId, StringComparison.Ordinal))) return null;
+        }
         if (runtime is not null && runtime.ServerSessionId != request.ServerSessionId
             && request.ServerStartedAtUtc <= runtime.ServerStartedAtUtc) return null;
         if (runtime is not null && runtime.ServerSessionId == request.ServerSessionId

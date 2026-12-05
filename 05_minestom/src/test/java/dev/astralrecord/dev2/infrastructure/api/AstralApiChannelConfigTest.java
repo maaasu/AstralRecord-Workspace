@@ -6,6 +6,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,7 +36,7 @@ public final class AstralApiChannelConfigTest {
             String query = request.uri().getRawQuery();
             return switch (request.method() + " " + path) {
                 case "POST /api/web-auth/challenges" -> {
-                    assertEquals(SERVER_ID, CharacterRuntimeFixtureTest.body(request).get("serverId").getAsString());
+                    assertEquals("Dev2", CharacterRuntimeFixtureTest.body(request).get("serverId").getAsString());
                     yield new AstralApi.Reply(201, """
                             {"challengeId":"%s","loginCode":"test","expiresAt":"2030-01-01T00:00:00Z","loginUrl":"https://example.invalid"}
                             """.formatted(UUID.randomUUID()));
@@ -78,7 +79,7 @@ public final class AstralApiChannelConfigTest {
                             {"uuid":"%s","accountId":"%s","isDeleted":false}
                             """.formatted(player, account));
                     if (route.equals("GET /api/network/admissions/" + player)) {
-                        assertEquals("serverId=" + CHANNEL_NAME, query);
+                        assertEquals("serverId=" + SERVER_ID, query);
                         yield reply("""
                                 {"uuid":"%s","settingsInitialized":true,"channelKnown":true,"admitted":true,
                                  "registered":true,"permission":0,"debugUser":false,"denyReason":null}
@@ -100,11 +101,6 @@ public final class AstralApiChannelConfigTest {
             assertNotNull(api.issueWebLoginChallenge(player, "Fixture"));
             assertTrue(new UserManagementApi(api).admission(player).admitted());
             assertEquals(1L, api.worldPlacements().get("revision").getAsLong());
-            assertFalse(api.canWriteWorldPlacements());
-            var placement = new JsonObject();
-            placement.addProperty("placementId", "fixture");
-            assertThrows(IOException.class, () -> api.saveWaystonePlacement("1", placement));
-            assertThrows(IOException.class, () -> api.deleteWaystonePlacement("1", "fixture"));
         } finally {
             api.stopCharacterRuntime();
         }
@@ -128,15 +124,63 @@ public final class AstralApiChannelConfigTest {
         }
     }
 
+    @Test public void boostActivationUsesLowercaseChannelNameAndAllowsDots() throws IOException {
+        var settings = new JsonObject();
+        settings.addProperty("server_id", SERVER_ID);
+        for (String channelName : new String[] {"game.1", "GAME.1"}) {
+            settings.addProperty("channel_name", channelName);
+            var api = connect(settings, request -> {
+                assertEquals("POST", request.method());
+                assertEquals("/api/channel-boosts/game.1/activate", request.uri().getPath());
+                return reply("{}");
+            });
+            try (var boosts = new ChannelBoosts(api, api.channelName(), ignored -> {})) {
+                assertEquals(new JsonObject(), api.activateChannelBoost(boosts.channelId(), new JsonObject()));
+            }
+        }
+    }
+
+    @Test public void placementWritesDistinguishReadOnlyEnvironmentFromMissingKey() throws IOException {
+        var settings = new JsonObject();
+        settings.addProperty("placement_environment", "channels");
+        var channels = connect(settings, request -> { throw new AssertionError(request); });
+        var waypoint = new JsonObject();
+        waypoint.addProperty("placementId", "fixture");
+        var npc = new JsonObject();
+        npc.addProperty("placementId", UUID.randomUUID().toString());
+
+        assertTrue(channels.placementsReadOnly());
+        assertFalse(channels.canWriteWorldPlacements());
+        String readOnly = "この配置環境は読み取り専用です";
+        assertEquals(readOnly, assertThrows(IOException.class, () -> channels.saveWaystonePlacement("1", waypoint)).getMessage());
+        assertEquals(readOnly, assertThrows(IOException.class, () -> channels.deleteWaystonePlacement("1", "fixture")).getMessage());
+        assertEquals(readOnly, assertThrows(IOException.class, () -> channels.saveNpcPlacement("1", npc)).getMessage());
+
+        settings.addProperty("placement_environment", "dev");
+        settings.addProperty("placement_write_key", "");
+        var dev = connect(settings, request -> { throw new AssertionError(request); });
+        assertFalse(dev.placementsReadOnly());
+        assertFalse(dev.canWriteWorldPlacements());
+        assertEquals("Dev 配置の更新キーが設定されていません",
+                assertThrows(IOException.class, () -> dev.saveWaystonePlacement("1", waypoint)).getMessage());
+    }
+
     @Test public void invalidValuesFailDuringConstruction() {
         for (String key : new String[] {"server_id", "channel_name"}) {
             for (var invalid : new JsonPrimitive[] {new JsonPrimitive(""), new JsonPrimitive("a".repeat(65)),
-                    new JsonPrimitive("a/b"), new JsonPrimitive(12)}) {
+                    new JsonPrimitive("a/b"), new JsonPrimitive("_game"), new JsonPrimitive(12)}) {
                 assertInvalidSetting(key, invalid);
             }
         }
+        assertInvalidSetting("server_id", new JsonPrimitive("game.1"));
+        assertInvalidSetting("channel_name", new JsonPrimitive(".game"));
         assertInvalidSetting("placement_environment", new JsonPrimitive("prod"));
         assertInvalidSetting("placement_environment", new JsonPrimitive("DEV"));
+    }
+
+    @Test public void rejectsCaseVariantsOfLegacyServerId() {
+        assertInvalidSetting("server_id", new JsonPrimitive("dev2"));
+        assertInvalidSetting("server_id", new JsonPrimitive("DEV2"));
     }
 
     private void assertInvalidSetting(String key, JsonPrimitive invalid) {
