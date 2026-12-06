@@ -149,6 +149,53 @@ public final class EconomyIntegrationTest {
         assertEquals(1, profileReloads.get());
     }
 
+    @Test
+    public void sellStagesFromPlayerInventoryAndOnlyConsumesAfterConfirmation() throws Exception {
+        var sell = new SellCommands(api, sessions, settlement,
+                (owner, slot) -> owner == player && slot == 10 ? session.inventory.view().row(item) : null);
+        var ore = net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 3);
+        player.getInventory().setItemStack(10, ore);
+        sell.open(player);
+        finishTick();
+        var open = player.getOpenInventory();
+        assertNotNull(open);
+        assertEquals(54, open.getSize());
+        assertTrue(open.getItemStack(0).isAir());
+        assertTrue(open.getItemStack(49).isAir());
+
+        sellClick(player.getInventory(), 10);
+        assertSame(open, player.getOpenInventory());
+        assertEquals(1, open.getItemStack(0).amount());
+        assertEquals(3, session.inventory.view().row(item).quantity());
+        assertEquals(ore, player.getInventory().getItemStack(10));
+        sellClick(open, 49);
+        var confirmation = player.getOpenInventory();
+        assertEquals(27, confirmation.getSize());
+        assertEquals(net.minestom.server.item.Material.EMERALD, confirmation.getItemStack(26).material());
+        assertEquals(net.minestom.server.item.Material.GOLD_INGOT, confirmation.getItemStack(4).material());
+        sellClick(confirmation, 22);
+        var returned = player.getOpenInventory();
+        assertEquals(1, returned.getItemStack(0).amount());
+        assertEquals(3, session.inventory.view().row(item).quantity());
+        sellClick(returned, 0);
+        assertTrue(returned.getItemStack(0).isAir());
+
+        sellClick(player.getInventory(), 10);
+        sellClick(returned, 49);
+        confirmation = player.getOpenInventory();
+        sellClick(confirmation, 26);
+        sellClick(confirmation, 26);
+        finishTick();
+        assertEquals(2, session.inventory.view().row(item).quantity());
+    }
+
+    private void sellClick(net.minestom.server.inventory.AbstractInventory view, int slot) {
+        var click = new net.minestom.server.event.inventory.InventoryPreClickEvent(
+                view, player, new net.minestom.server.inventory.click.Click.Left(slot));
+        dev.astralrecord.dev2.shared.gui.ActionMenu.click(click);
+        assertTrue(click.isCancelled());
+    }
+
     private void finishTick() throws Exception {
         sessions.finish(session, () -> {}).get(5, TimeUnit.SECONDS);
         MinecraftServer.getSchedulerManager().processTick();

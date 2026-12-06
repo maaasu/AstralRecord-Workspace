@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Objects;
+import java.util.function.BiFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
@@ -21,6 +23,7 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
+import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 
@@ -30,6 +33,7 @@ final class SellCommands {
     private final AstralApi api;
     private final PlayerSessions sessions;
     private final EconomySettlement settlement;
+    private final BiFunction<Player, Integer, Entry> source;
 
     private static final class Draft {
         final View inventory;
@@ -43,10 +47,12 @@ final class SellCommands {
         }
     }
 
-    SellCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement) {
+    SellCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
+                 BiFunction<Player, Integer, Entry> source) {
         this.api = api;
         this.sessions = sessions;
         this.settlement = settlement;
+        this.source = source;
     }
 
     void register(AdminCommandAccess access) {
@@ -76,103 +82,119 @@ final class SellCommands {
         }, error -> tell(player, "inventory_retry"));
     }
 
-    private void showItems(Player player, Draft draft, int page, boolean confirmation) {
-        var rows = draft.inventory.entries().stream().filter(row -> row.itemId() != null).toList();
-        if (confirmation) rows = rows.stream().filter(row -> draft.selected.containsKey(row.id())).toList();
-        int pages = Math.max(1, Math.ceilDiv(rows.size(), ITEMS_PER_PAGE));
+    private void showItems(Player player, Draft draft, int page, boolean refresh) {
+        List<UUID> chosen = List.copyOf(draft.selected.keySet());
+        int pages = Math.max(1, Math.ceilDiv(chosen.size(), ITEMS_PER_PAGE));
         int current = Math.clamp(page, 0, pages - 1);
-        var title = confirmation ? message(player, "sell_confirm_title")
-                : message(player, "sell_title", Component.text(current + 1), Component.text(pages));
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, message(player, "sell_stage_title"));
+        menu.onPlayerInventoryClick((slot, click) -> select(player, draft, current, slot, click));
         int first = current * ITEMS_PER_PAGE;
-        for (int i = first; i < Math.min(first + ITEMS_PER_PAGE, rows.size()); i++) {
-            var row = rows.get(i);
-            var master = draft.definitions.item(row.itemId());
+        for (int i = first; i < Math.min(first + ITEMS_PER_PAGE, chosen.size()); i++) {
+            var row = draft.inventory.row(chosen.get(i));
             long selected = draft.selected.getOrDefault(row.id(), 0L);
-            var icon = item(player, draft, row, confirmation ? selected : row.quantity());
-            if (selected > 0) icon = addLore(icon, message(player, "sell_selected",
-                    Component.text(selected), Component.text(row.quantity())));
-            String refusal = SellSettlement.refusal(draft.inventory, row, master);
-            if (refusal != null) icon = addLore(icon, message(player, refusal));
-            menu.button(i - first, icon, () -> {
-                if (draft.submitting) return;
-                if (refusal != null) tell(player, refusal);
-                else showQuantity(player, draft, row, current);
-            });
-        }
-        if (current > 0) {
-            menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
-                    () -> showItems(player, draft, current - 1, confirmation));
-        }
-        if (current + 1 < pages) {
-            menu.button(53, control(Material.ARROW, message(player, "trash_next")),
-                    () -> showItems(player, draft, current + 1, confirmation));
-        }
-        if (!draft.selected.isEmpty()) {
-            try {
-                var total = SellSettlement.total(draft.inventory, draft.definitions, draft.selected);
-                var summary = message(player, "sell_summary", Component.text(total.quantity()), Component.text(total.gold()));
-                if (confirmation) {
-                    menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_confirm"), summary),
-                            () -> finish(player, draft, menu, total));
-                } else {
-                    menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_preview"), summary),
-                            () -> showItems(player, draft, 0, true));
-                }
-            } catch (IOException invalid) {
-                menu.setItemStack(49, control(Material.BARRIER, message(player, "inventory_retry")));
+            var icon = item(player, draft, row, selected);
+            if (selected > icon.amount()) {
+                var notes = new java.util.ArrayList<>(icon.get(DataComponents.LORE, List.of()));
+                notes.add(message(player, "sell_selected", Component.text(selected), Component.text(row.quantity())));
+                icon = icon.withLore(notes);
             }
-        }
-        if (confirmation) menu.button(46, control(Material.BARRIER, message(player, "trash_back")),
-                () -> showItems(player, draft, 0, false));
-        BedrockInventoryBridge.open(player, menu);
-    }
-
-    private void showQuantity(Player player, Draft draft, Entry row, int previous) {
-        long maximum = row.quantity();
-        long selected = draft.selected.getOrDefault(row.id(), 0L);
-        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, message(player, "sell_selection_title"));
-        menu.setItemStack(13, addLore(item(player, draft, row, selected),
-                message(player, "sell_selected", Component.text(selected), Component.text(maximum))));
-        if (row.instanceId() == null) {
-            adjust(player, draft, row, previous, menu, 9, -10, selected);
-            adjust(player, draft, row, previous, menu, 10, -1, selected);
-            adjust(player, draft, row, previous, menu, 16, 1, selected);
-            adjust(player, draft, row, previous, menu, 17, 10, selected);
-            menu.button(26, control(Material.CHEST, message(player, "sell_pick_all")), () -> {
-                for (var match : draft.inventory.entries()) {
-                    if (match.instanceId() == null && row.itemId().equalsIgnoreCase(match.itemId())
-                            && SellSettlement.refusal(draft.inventory, match, draft.definitions.item(match.itemId())) == null)
-                        set(draft, match.id(), match.quantity());
-                }
-                showItems(player, draft, previous, false);
+            int stackLimit = icon.maxStackSize();
+            menu.buttonClick(i - first, icon, click -> {
+                if (draft.submitting || !player.getInventory().getCursorItem().isAir()) return;
+                long requested = click instanceof Click.RightShift ? selected
+                        : units(click, Math.min(selected, stackLimit), stackLimit);
+                if (requested <= 0) return;
+                set(draft, row.id(), selected - Math.min(selected, requested));
+                showItems(player, draft, current, true);
             });
         }
-        menu.button(18, control(Material.ARROW, message(player, "trash_back")),
-                () -> showItems(player, draft, previous, false));
-        menu.button(21, control(Material.RED_DYE, message(player, "sell_selected",
-                Component.text(0), Component.text(maximum))), () -> {
-            set(draft, row.id(), 0);
-            showItems(player, draft, previous, false);
-        });
-        menu.button(23, control(Material.LIME_DYE, message(player, "sell_selected",
-                Component.text(maximum), Component.text(maximum))), () -> {
-            set(draft, row.id(), maximum);
-            showItems(player, draft, previous, false);
-        });
-        BedrockInventoryBridge.open(player, menu);
+        if (current > 0) menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
+                () -> showItems(player, draft, current - 1, true));
+        if (current + 1 < pages) menu.button(53, control(Material.ARROW, message(player, "trash_next")),
+                () -> showItems(player, draft, current + 1, true));
+        menu.setItemStack(46, control(Material.BOOK, message(player, "sell_stage_help")));
+        if (!chosen.isEmpty()) menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_preview")),
+                () -> showConfirmation(player, draft, current));
+        if (refresh && BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu currentMenu
+                && currentMenu.refreshFrom(menu)) BedrockInventoryBridge.refresh(player, currentMenu);
+        else BedrockInventoryBridge.open(player, menu);
     }
 
-    private void adjust(Player player, Draft draft, Entry row, int previous, ActionMenu menu,
-                        int slot, int delta, long selected) {
-        long next = delta > 0 ? selected + Math.min(delta, row.quantity() - selected) : Math.max(0, selected + delta);
-        if (next == selected) return;
-        String label = delta > 0 ? "+" + delta : Integer.toString(delta);
-        menu.button(slot, control(delta > 0 ? Material.LIME_DYE : Material.RED_DYE,
-                message(player, "shop_adjust", Component.text(label))), () -> {
-            set(draft, row.id(), next);
-            showQuantity(player, draft, row, previous);
-        });
+    private void select(Player player, Draft draft, int page, int slot, Click click) {
+        if (draft.submitting || !player.getInventory().getCursorItem().isAir()) return;
+        var session = sessions.get(player);
+        if (session == null || session.joining || session.transferring || session.reloading
+                || session.character == null || !session.character.gameplay()) return;
+        var nativeEntry = source.apply(player, slot);
+        if (nativeEntry == null) return;
+        var row = draft.inventory.row(nativeEntry.id());
+        if (row == null || !row.equals(nativeEntry)) {
+            tell(player, "inventory_retry");
+            return;
+        }
+        String refusal = SellSettlement.refusal(draft.inventory, row, draft.definitions.item(row.itemId()));
+        if (refusal != null) { tell(player, refusal); return; }
+
+        boolean sameItems = click instanceof Click.RightShift && row.instanceId() == null;
+        if (sameItems) {
+            for (var match : draft.inventory.entries()) {
+                if (match.instanceId() == null && Objects.equals(row.itemId(), match.itemId())
+                        && SellSettlement.refusal(draft.inventory, match, draft.definitions.item(match.itemId())) == null)
+                    set(draft, match.id(), match.quantity());
+            }
+        } else {
+            long current = draft.selected.getOrDefault(row.id(), 0L);
+            long remaining = row.quantity() - current;
+            int limit = player.getInventory().getItemStack(slot).maxStackSize();
+            long amount = click instanceof Click.RightShift ? remaining : units(click, limit, limit);
+            if (amount <= 0 || remaining <= 0) return;
+            set(draft, row.id(), current + Math.min(amount, remaining));
+        }
+        showItems(player, draft, page, true);
+    }
+
+    static long units(Click click, long halfBasis, int stackLimit) {
+        return switch (click) {
+            case Click.Left ignored -> 1;
+            case Click.Right ignored -> halfBasis / 2 + halfBasis % 2;
+            case Click.LeftShift ignored -> stackLimit;
+            default -> 0;
+        };
+    }
+
+    private void showConfirmation(Player player, Draft draft, int previousPage) {
+        try {
+            var total = SellSettlement.total(draft.inventory, draft.definitions, draft.selected);
+            var summary = message(player, "sell_summary", Component.text(total.quantity()), Component.text(total.gold()));
+            var lines = new java.util.ArrayList<Component>();
+            lines.add(summary);
+            for (var choice : draft.selected.entrySet()) {
+                if (lines.size() >= 19) break;
+                var row = draft.inventory.row(choice.getKey());
+                var shown = item(player, draft, row, choice.getValue());
+                var subtotal = SellSettlement.total(draft.inventory, draft.definitions, Map.of(choice.getKey(), choice.getValue()));
+                lines.add(message(player, "sell_stage_line", shown.get(DataComponents.CUSTOM_NAME, Component.text(row.itemId())),
+                        Component.text(choice.getValue()), Component.text(subtotal.gold())));
+            }
+            if (draft.selected.size() > 18)
+                lines.add(message(player, "sell_stage_more", Component.text(draft.selected.size() - 18)));
+            var menu = confirmationLayout(message(player, "sell_confirm_title"));
+            menu.setItemStack(4, control(Material.GOLD_INGOT, message(player, "sell_preview"), lines.toArray(Component[]::new)));
+            menu.button(22, control(Material.BARRIER, message(player, "trash_back")),
+                    () -> { if (!draft.submitting) showItems(player, draft, previousPage, false); });
+            menu.button(26, control(Material.EMERALD, message(player, "sell_confirm"), summary),
+                    () -> finish(player, draft, menu, total));
+            BedrockInventoryBridge.open(player, menu);
+        } catch (IOException invalid) {
+            tell(player, "inventory_retry");
+        }
+    }
+
+    static ActionMenu confirmationLayout(Component title) {
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title);
+        var placeholder = control(Material.GRAY_STAINED_GLASS_PANE, Component.empty());
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, placeholder);
+        return menu;
     }
 
     private static void set(Draft draft, UUID id, long quantity) {
@@ -181,7 +203,7 @@ final class SellCommands {
     }
 
     private void finish(Player player, Draft draft, ActionMenu menu, SellSettlement.Total total) {
-        if (draft.submitting) return;
+        if (draft.submitting || !player.getInventory().getCursorItem().isAir()) return;
         draft.submitting = true;
         var selected = Map.copyOf(draft.selected);
         settlement.local(player, draft.inventory,
@@ -220,9 +242,4 @@ final class SellCommands {
         return ItemAppearance.hideVanillaTooltip(ItemStack.of(material).withCustomName(label).withLore(List.of(lore)));
     }
 
-    private static ItemStack addLore(ItemStack item, Component line) {
-        var lore = new java.util.ArrayList<>(item.get(DataComponents.LORE, List.of()));
-        lore.add(line);
-        return item.withLore(lore);
-    }
 }
