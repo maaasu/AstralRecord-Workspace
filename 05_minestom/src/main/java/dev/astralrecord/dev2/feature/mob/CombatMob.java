@@ -88,6 +88,7 @@ public final class CombatMob extends EntityCreature {
     private boolean wandering;
     private long nextAttack;
     private long displayedHealth = -1;
+    private final FieldMobOverhead overhead;
     private final double maxShield;
     private double shield;
     private long rechargeShieldAt;
@@ -117,6 +118,7 @@ public final class CombatMob extends EntityCreature {
         this.eligible = eligible;
         this.playerDefense = playerDefense;
         this.challenge = challenge;
+        overhead = challenge ? null : new FieldMobOverhead();
         this.fieldLoot = fieldLoot;
         this.core = core;
         this.attackScale = attackScale;
@@ -132,7 +134,7 @@ public final class CombatMob extends EntityCreature {
         shield = maxShield;
         getAttribute(Attribute.MOVEMENT_SPEED).setBaseValue(.23d * definition.behavior().speed() / 100d);
         getNavigator().setNodeFollower(() -> new CombatGroundFollower(this));
-        setCustomNameVisible(true);
+        setCustomNameVisible(challenge);
         heal();
     }
 
@@ -150,7 +152,14 @@ public final class CombatMob extends EntityCreature {
         suppressNativeDeath = true;
         metadata.setNotifyAboutChanges(false);
         super.kill();
+        overhead.close();
         MobDeathPresentation.play(instance, origin);
+    }
+
+    @Override
+    protected void remove(boolean permanent) {
+        if (overhead != null) overhead.close();
+        super.remove(permanent);
     }
 
     @Override
@@ -314,7 +323,7 @@ public final class CombatMob extends EntityCreature {
     @Override
     public void setHealth(float health) {
         super.setHealth(health);
-        if (definition == null || nativeScale == 0) return;
+        if (definition == null || nativeScale == 0 || !challenge) return;
         long current = (long) Math.ceil(currentHealth());
         if (current == displayedHealth) return;
         displayedHealth = current;
@@ -339,6 +348,7 @@ public final class CombatMob extends EntityCreature {
         if (!challenge && (tick + 1) % THREAT_DECAY_INTERVAL == 0) decayThreat();
         synchronized (this) {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
+            if (overhead != null) overhead.update(this, currentHealth(), maximumHealth(), shield, maxShield);
         }
         if (SkillConditions.movementBlocked(this)) {
             clearPath();

@@ -896,6 +896,32 @@ public final class CombatMobsTest {
     }
 
     @Test
+    public void fieldMobOverheadUsesOccludedPassengerAndDisappearsOnRemoval() throws IOException {
+        var instance = world();
+        var mob = new CombatMob(boar(), ORIGIN, ignored -> true, ignored -> CombatDefense.NONE);
+        mob.setInstance(instance, ORIGIN).join();
+        try {
+            mob.update(0L);
+            var label = mob.getPassengers().stream().findFirst().orElseThrow();
+            assertEquals(EntityType.TEXT_DISPLAY, label.getEntityType());
+            var meta = (net.minestom.server.entity.metadata.display.TextDisplayMeta) label.getEntityMeta();
+            assertFalse(meta.isSeeThrough());
+            assertTrue(meta.isShadow());
+            var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+            assertEquals("Lv.2 Boar\nHP [||||||||||||] 100/100", plain.serialize(meta.getText()));
+            mob.setHealth(50.25f);
+            mob.update(50L);
+            assertEquals(1, mob.getPassengers().size());
+            assertEquals("Lv.2 Boar\nHP [||||||||||||] 50/100", plain.serialize(meta.getText()));
+            mob.remove();
+            assertTrue(label.isRemoved());
+            assertFalse(instance.getEntities().contains(label));
+        } finally {
+            if (!mob.isRemoved()) mob.remove();
+        }
+    }
+
+    @Test
     public void normalMobKnockbackUsesPaperPowerResistanceAndSameWorldCooldown() throws IOException {
         var instance = world();
         var other = world();
