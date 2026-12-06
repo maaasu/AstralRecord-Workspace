@@ -554,9 +554,10 @@ final class OrbActions {
 
     private ItemStack item(Player player, Session session, JsonObject master, long count, JsonObject instance) {
         boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+        var masters = inventory.definitions(session);
         return ItemAppearance.displayStack(master, OrbRules.text(master, "id"), OrbRules.text(master, "name"),
                 count, instance != null, session.guiPackReady && !bedrock, bedrock, instance,
-                inventory.definitions(session)::item);
+                masters::item, masters::characterClass);
     }
 
     private static ItemStack append(ItemStack item, Component... additions) {

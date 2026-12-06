@@ -115,6 +115,8 @@ public final class StorageService {
 
         public JsonObject item(String id) { return id == null ? null : masters.item(id); }
 
+        public JsonObject characterClass(String id) { return masters.characterClass(id); }
+
         public List<String> tags() {
             var ids = new TreeSet<String>();
             for (var item : masters.items().values()) {

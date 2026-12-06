@@ -257,7 +257,7 @@ final class ChallengeRewards {
         String label = master == null || !master.has("name") ? reward.itemId() : master.get("name").getAsString();
         ItemStack display = ItemAppearance.displayStack(master, reward.itemId(), label, reward.amount(),
                 master != null && master.has("equipment"), session.guiPackReady,
-                BedrockInventoryBridge.isBedrock(player), null, masters::item);
+                BedrockInventoryBridge.isBedrock(player), null, masters::item, masters::characterClass);
         var lore = new ArrayList<>(display.get(DataComponents.LORE, List.of()));
         lore.add(message(session, "challenge_rewards_take", Component.text(reward.amount()))
                 .decoration(TextDecoration.ITALIC, false));

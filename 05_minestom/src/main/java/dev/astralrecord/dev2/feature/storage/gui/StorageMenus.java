@@ -303,7 +303,7 @@ public final class StorageMenus {
             var instanceId = row.entry().instanceId();
             var individual = instanceId == null ? null : listing.view().inventory().equipmentInstance(instanceId);
             menu.setItemStack(slot, StorageMenuAppearance.storedItem(row, individual, packReady && !bedrock, bedrock,
-                    listing.view()::item));
+                    listing.view()::item, listing.view()::characterClass));
         }
         navigation(screen, menu, rows, next -> showList(player, packReady, visit, listing, next));
         for (Filter filter : Filter.values()) {
