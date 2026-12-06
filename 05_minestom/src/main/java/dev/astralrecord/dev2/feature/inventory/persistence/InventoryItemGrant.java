@@ -123,7 +123,7 @@ public final class InventoryItemGrant {
                 requested - remaining);
     }
 
-    private static Result currency(View view, String itemId, int requested) throws IOException {
+    static Result currency(View view, String itemId, int requested) throws IOException {
         var currency = container(view, "CURRENCY");
         if (!currency.enabled()) return new Result(view, 0);
         var matches = currency.rows().stream().filter(row -> stackOf(row, itemId, "currency"))

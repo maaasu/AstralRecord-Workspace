@@ -89,7 +89,11 @@ public final class AdminItemCatalog {
 
     /** 公開マスターに無くても解決できる正式 ID と旧互換 ID を判定する。 */
     public static boolean isBuiltInCurrency(String id) {
-        return id != null && CURRENCY_IDS.containsKey(normalize(id));
+        return builtInCurrencyId(id) != null;
+    }
+
+    public static String builtInCurrencyId(String id) {
+        return id == null ? null : CURRENCY_IDS.get(normalize(id));
     }
 
     public Entry find(String identifier) {

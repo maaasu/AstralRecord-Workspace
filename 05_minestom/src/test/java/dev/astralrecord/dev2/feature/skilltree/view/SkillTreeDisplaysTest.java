@@ -111,6 +111,30 @@ public class SkillTreeDisplaysTest {
         assertTrue(neighbor.packets.isEmpty());
     }
 
+    @Test public void failedLoadRetriesInSameVisitAndRetiredVisitCannotPublish() throws Exception {
+        var load = new SkillTreeDisplays.PreviewLoad();
+        var expected = fixture("known", Map.of("1", UNLOCKED));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        SkillTreeDisplays.PreviewReader read = () -> {
+            if (calls.incrementAndGet() == 1) throw new java.io.IOException("fixture");
+            return java.util.Optional.of(expected);
+        };
+        assertTrue(load.poll(0, read).isEmpty());
+        for (int spin = 0; spin < 400 && calls.get() < 1; spin++) Thread.sleep(5);
+        assertEquals(1, calls.get());
+        assertTrue(load.poll(199, read).isEmpty());
+        assertEquals(1, calls.get());
+        for (int spin = 0; spin < 400 && load.current().isEmpty(); spin++) {
+            load.poll(200, read);
+            Thread.sleep(5);
+        }
+        assertEquals(2, calls.get());
+        assertEquals(java.util.Optional.of(expected), load.current());
+        load.close();
+        assertTrue(load.poll(1000, read).isEmpty());
+        assertEquals(2, calls.get());
+    }
+
     private static final class Recorder extends PlayerConnection {
         final List<SendablePacket> packets = new ArrayList<>();
         final Player player;
@@ -119,14 +143,17 @@ public class SkillTreeDisplaysTest {
         @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
     }
 
-    @Test public void previewNeedsExplicitOptIn() {
+    @Test public void viewDefaultsOnButCanBeDisabledWithoutEnablingWrites() {
         var key = "astralrecord.skilltree.preview";
         var prior = System.getProperty(key);
         try {
             System.clearProperty(key);
-            assertFalse(SkillTreeDisplays.previewEnabled());
-            System.setProperty(key, "true");
             assertTrue(SkillTreeDisplays.previewEnabled());
+            assertTrue(SkillTreeDisplays.displayEnabled(true));
+            assertFalse(SkillTreeDisplays.unlockEnabled());
+            System.setProperty(key, "false");
+            assertFalse(SkillTreeDisplays.previewEnabled());
+            assertFalse(SkillTreeDisplays.displayEnabled(true));
         } finally {
             if (prior == null) System.clearProperty(key);
             else System.setProperty(key, prior);
