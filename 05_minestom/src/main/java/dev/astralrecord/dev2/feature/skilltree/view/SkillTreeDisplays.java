@@ -125,8 +125,13 @@ public final class SkillTreeDisplays {
         return Boolean.parseBoolean(System.getProperty(PREVIEW, "true"))
                 && (!bedrock || Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.bedrockPreview", "true")));
     }
-    public static boolean modifiersEnabled() { return Boolean.getBoolean(PREVIEW); }
-    public static boolean unlockEnabled() { return modifiersEnabled() && Boolean.getBoolean("astralrecord.skilltree.unlock"); }
+    // 保存済みの能力補正は表示設定や新規習得フラグとは独立して適用する。
+    public static boolean modifiersEnabled() {
+        return Boolean.parseBoolean(System.getProperty("astralrecord.skilltree.modifiers", "true"));
+    }
+    public static boolean unlockEnabled() {
+        return Boolean.getBoolean(PREVIEW) && modifiersEnabled() && Boolean.getBoolean("astralrecord.skilltree.unlock");
+    }
     public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources) {
         this.worlds = worlds;
         this.api = api;

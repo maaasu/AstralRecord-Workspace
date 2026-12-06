@@ -100,6 +100,15 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
         return item.with(DataComponents.DAMAGE, damage).with(DataComponents.UNBREAKABLE, Unit.INSTANCE);
     }
 
+    /** 個体に保存された強化段階を、手持ちと各GUIに共通の名前表示として付ける。 */
+    public static Component enhancedTitle(Component name, JsonObject instance) {
+        int level = integer(instance, "enhanceLevel");
+        if (level <= 0) return name;
+        return Component.empty().append(name).append(
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand()
+                        .deserialize(" &7[ &e+ &f&l" + level + "&r&7 ]"));
+    }
+
     public static ItemStack hideVanillaTooltip(ItemStack item) {
         return item.with(DataComponents.TOOLTIP_DISPLAY, ASTRAL_TOOLTIP);
     }

@@ -86,7 +86,7 @@ public final class ItemTooltip {
                               boolean shopPreview) {
         JsonObject gear = object(master, "equipment");
         String resolvedName = displayName(gear, id, name, instance);
-        if (master == null) return item.withCustomName(text(resolvedName));
+        if (master == null) return item.withCustomName(ItemAppearance.enhancedTitle(text(resolvedName), instance));
         Category category = Category.from(value(master, "category"));
         Rarity rarity = Rarity.from(value(master, "rarity"));
         Component title = text(rarity.color() + resolvedName);
@@ -118,7 +118,7 @@ public final class ItemTooltip {
             lore.add(row("売値", "&e" + value(master, "saleValue") + "&6 ゴールド"));
         if (Boolean.parseBoolean(value(master, "unTradeable"))) lore.add(text("&c✖ 取引不可"));
         if (category != Category.CURRENCY && unsellable) lore.add(text("&c✖ 売却不可"));
-        item = ItemAppearance.durabilityVisual(item.withCustomName(title).withLore(lore), instance);
+        item = ItemAppearance.durabilityVisual(item.withCustomName(ItemAppearance.enhancedTitle(title, instance)).withLore(lore), instance);
         return javaPack ? item.with(DataComponents.TOOLTIP_STYLE, STYLE) : item.without(DataComponents.TOOLTIP_STYLE);
     }
 
