@@ -11,7 +11,7 @@ import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.PREVIO
 import static dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.SIZE;
 
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
-import dev.astralrecord.dev2.feature.storage.gui.StorageMenuAppearance.Cue;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Choice;
 import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Filter;
 import dev.astralrecord.dev2.feature.storage.gui.StorageMenuLayout.Options;
@@ -149,13 +149,13 @@ public final class StorageMenus {
             }
             Options options = player.getTag(PREFERENCES);
             showList(player, packReady, visit, new Listing(result.view(), options == null ? Options.DEFAULT : options), 0);
-            Cue.OPEN.play(player, packReady);
+            GuiSound.OPEN.play(player);
         }, failure -> {
             if (!opening.acceptReply()) return;
             if (opening.loadingPage != null) fail(opening.loadingPage, "storage_open_error");
             else {
                 messages.send(player, "storage_open_error");
-                Cue.DENY.play(player, packReady);
+                GuiSound.DENY.play(player);
             }
         });
         if (opening.finished) return;
@@ -186,12 +186,12 @@ public final class StorageMenus {
             } else if (screen.contents != null && slot < CONTENT) {
                 List<Row> shown = screen.contents.rows().items();
                 if (slot < shown.size()) move(open, shown.get(slot).entry(), amount);
-                else Cue.DENY.play(screen.player, screen.packReady);
+                else GuiSound.DENY.play(screen.player);
             } else if (screen.contents != null && slot == GUIDE) {
-                Cue.DENY.play(screen.player, screen.packReady);
+                GuiSound.DENY.play(screen.player);
             } else if (slot < SIZE && !screen.controls.isEmpty()) {
                 boolean plainClick = amount == Amount.ONE || amount == Amount.HALF;
-                (plainClick ? Cue.DUMMY : Cue.DENY).play(screen.player, screen.packReady);
+                (plainClick ? GuiSound.DUMMY : GuiSound.DENY).play(screen.player);
             }
         } else if (event.getInventory() == screen.player.getInventory()
                 && screen.contents != null && slot < 36) {
@@ -210,7 +210,7 @@ public final class StorageMenus {
     private void endVisit(Screen screen, boolean playClose) {
         if (screen.visit.ended) return;
         screen.visit.ended = true;
-        if (playClose) Cue.CLOSE.play(screen.player, screen.packReady);
+        if (playClose) GuiSound.CLOSE.play(screen.player);
         saveOnClose.accept(screen.player);
     }
 
@@ -270,7 +270,7 @@ public final class StorageMenus {
             }
         }
         showList(screen.player, screen.packReady, screen.visit, new Listing(updated, old.options()), screen.contents.rows().index());
-        Cue.SELECT.play(screen.player, screen.packReady);
+        GuiSound.SELECT.play(screen.player);
     }
 
     private void rejected(OpenPage open, Exception failure) {
@@ -280,7 +280,7 @@ public final class StorageMenus {
             return;
         }
         Screen screen = open.screen();
-        Cue.DENY.play(screen.player, screen.packReady);
+        GuiSound.DENY.play(screen.player);
         screen.pending.set(false);
     }
 
@@ -288,7 +288,7 @@ public final class StorageMenus {
         if (!open.current()) return;
         Screen screen = open.screen();
         messages.send(screen.player, key);
-        Cue.DENY.play(screen.player, screen.packReady);
+        GuiSound.DENY.play(screen.player);
         screen.player.closeInventory();
     }
 
@@ -309,7 +309,7 @@ public final class StorageMenus {
         for (Filter filter : Filter.values()) {
             menu.setItemStack(filter.slot, filterButton(filter, listing.options()));
             screen.controls.put(filter.slot, () -> {
-                Cue.SELECT.play(player, packReady);
+                GuiSound.SELECT.play(player);
                 List<String> tags = filter == Filter.TAG ? listing.view().tags() : List.of();
                 showChoices(screen, filter, filter.choices(tags), 0);
             });
@@ -340,7 +340,7 @@ public final class StorageMenus {
             if (filter == Filter.DIRECTION) item = themed(directionIcon(choice.id()), item);
             menu.setItemStack(slot, selected ? item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) : item);
             screen.controls.put(slot, () -> {
-                Cue.SELECT.play(player, packReady);
+                GuiSound.SELECT.play(player);
                 Options updated = options.select(filter, choice.id());
                 player.setTag(PREFERENCES, updated);
                 showList(player, packReady, origin.visit, new Listing(listing.view(), updated), 0);
@@ -349,7 +349,7 @@ public final class StorageMenus {
         navigation(screen, menu, page, next -> showChoices(origin, filter, choices, next));
         menu.setItemStack(BACK, themed("back", control(Material.CHEST, "ストレージに戻る", NamedTextColor.GREEN)));
         screen.controls.put(BACK, () -> {
-            Cue.SELECT.play(player, packReady);
+            GuiSound.SELECT.play(player);
             showList(player, packReady, origin.visit, listing, origin.contents.rows().index());
         });
         show(player, menu);
@@ -385,9 +385,9 @@ public final class StorageMenus {
                         text(enabled ? (target + 1) + " / " + total : "移動先のページがありません", NamedTextColor.GRAY))));
         screen.controls.put(slot, () -> {
             if (enabled) {
-                Cue.PAGE.play(screen.player, screen.packReady);
+                GuiSound.PAGE.play(screen.player);
                 select.accept(target);
-            } else Cue.DENY.play(screen.player, screen.packReady);
+            } else GuiSound.DENY.play(screen.player);
         });
     }
 

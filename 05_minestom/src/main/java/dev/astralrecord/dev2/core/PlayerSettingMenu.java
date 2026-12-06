@@ -7,12 +7,11 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.playersetting.PlayerSettingKey;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -77,6 +76,7 @@ final class PlayerSettingMenu {
     }
 
     void open() {
+        boolean standalone = player.getOpenInventory() == null;
         finish(player);
         draw();
         menu.setTag(PAGE, this);
@@ -86,6 +86,7 @@ final class PlayerSettingMenu {
             BedrockInventoryBridge.refresh(player, menu);
         });
         BedrockInventoryBridge.open(player, menu);
+        if (standalone && BedrockInventoryBridge.page(player.getOpenInventory()) == menu) GuiSound.OPEN.play(player);
     }
 
     static void refresh(Player player) {
@@ -147,7 +148,8 @@ final class PlayerSettingMenu {
                 ItemStack.of(hud ? Material.COMPARATOR : back ? Material.PLAYER_HEAD : Material.BARRIER)
                         .withCustomName(msg(hud ? "setting_back_general" : back ? "setting_back_menu" : "setting_close"))
                         .withLore(msg(back ? "setting_back_hint" : "setting_close_hint"))), () -> {
-            sound("gui.select", "ui.button.click", .6f, 1.4f);
+            if (hud) GuiSound.SELECT.play(player);
+            else if (!backToMenu) GuiSound.CLOSE.play(player);
             save();
             if (hud) navigation.showSettings(player, false, backToMenu);
             else if (backToMenu) navigation.navigateMenu(player, "main");
@@ -156,7 +158,7 @@ final class PlayerSettingMenu {
         if (!hud) {
             button(51, icon(Material.COMPARATOR, "setting_screen_hud", msg("P_6810"),
                     List.of(msg("P_6811"), msg("P_6814"))), () -> {
-                sound("gui.select", "ui.button.click", .6f, 1.4f);
+                GuiSound.SELECT.play(player);
                 save();
                 navigation.showSettings(player, true, backToMenu);
             });
@@ -199,19 +201,13 @@ final class PlayerSettingMenu {
         for (String note : entry.notes) lore.add(msg(note));
         ItemStack item = icon(entry.material, entry.role, name.color(NamedTextColor.WHITE), lore);
         button(entry.slot, changed ? item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) : item, () -> {
-            sound("gui.toggle", "block.lever.click", .55f, 1.15f);
+            GuiSound.TOGGLE.play(player);
             String next = key.next(chosen);
             if (session.settings.value(key).equals(next)) draft.remove(key);
             else draft.put(key, next);
             button(entry);
             BedrockInventoryBridge.refresh(player, menu);
         });
-    }
-
-    private void sound(String cue, String fallback, float volume, float pitch) {
-        boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
-        var key = pack ? Key.key("astralrecord", cue) : Key.key("minecraft", fallback);
-        player.playSound(Sound.sound(key, Sound.Source.MASTER, volume, pack ? 1f : pitch));
     }
 
     private static ItemStack icon(Material material, String role, Component name, List<Component> lore) {
