@@ -100,6 +100,8 @@ public final class ItemTooltip {
             lore.add(text("&#E8E3D6" + description));
         }
         if (gear != null) appendEquipment(lore, gear, instance, itemMaster, classMaster);
+        JsonObject rune = object(master, "rune");
+        if (rune != null) appendRune(lore, rune);
         JsonObject sigil = object(master, "sigil");
         if (sigil != null) appendSigil(lore, sigil);
         boolean unsellable = Boolean.parseBoolean(value(master, "unSellable"));
@@ -133,6 +135,42 @@ public final class ItemTooltip {
             return alternative.isBlank() ? resolvedName : alternative;
         }
         return resolvedName;
+    }
+
+    private static void appendRune(List<Component> lore, JsonObject rune) {
+        lore.add(Component.empty());
+        lore.add(text("&a❖ ルーン効果"));
+        var slots = runeLabels(rune, "targetSlots", key -> key.equals("ANY") ? "全スロット"
+                : SLOT_NAMES.getOrDefault(key, "不明な装備枠"));
+        lore.add(text("&7 ▸ 対象スロット: &f" + (slots.isEmpty() ? "不明な装備枠"
+                : slots.contains("全スロット") ? "全スロット" : String.join(" / ", slots))));
+        var tags = runeLabels(rune, "targetTags", EquipmentTagLabels::label);
+        if (!tags.isEmpty()) lore.add(text("&7 ▸ 対象種別: &f" + String.join(" / ", tags)));
+        int enhancement = integer(rune, "requiredEnhanceLevel");
+        if (enhancement > 0) lore.add(text("&7 ▸ 必要強化: &e+" + enhancement));
+        var stats = new ArrayList<Component>();
+        for (var entry : array(rune, "stats")) {
+            if (!(entry instanceof JsonObject definition)) continue;
+            var range = object(definition, "value");
+            var code = upper(definition, "status");
+            var type = upper(definition, "type");
+            String min = range != null ? value(range, "min") : value(definition, "value");
+            String max = range != null ? value(range, "max") : "";
+            var shown = stat(code, type, min, max);
+            if (shown != null) stats.add(shown);
+        }
+        if (!stats.isEmpty()) {
+            lore.add(Component.empty());
+            lore.add(text("&e ▸ ステータス補正"));
+            lore.addAll(stats);
+        }
+        lore.add(Component.empty());
+    }
+
+    private static List<String> runeLabels(JsonObject rune, String field, Function<String, String> label) {
+        return array(rune, field).asList().stream().filter(JsonElement::isJsonPrimitive)
+                .filter(e -> e.getAsJsonPrimitive().isString()).map(JsonElement::getAsString)
+                .map(s -> label.apply(s.strip().toUpperCase(Locale.ROOT))).distinct().toList();
     }
 
     private static void appendSigil(List<Component> lore, JsonObject sigil) {
