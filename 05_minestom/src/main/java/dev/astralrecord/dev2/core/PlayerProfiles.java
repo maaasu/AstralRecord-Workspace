@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterLoad;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeDisplays;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.login.LoginPresentation;
@@ -399,6 +400,17 @@ final class PlayerProfiles {
                         ? inventory.store.load(id, next.accountId(), snapshot)
                         : null;
         boolean writable = session.updateLease(api, next);
+        if (writable && next != null && bag != null && SkillTreeDisplays.previewEnabled()) {
+            try {
+                var tree = api.readSkillTreeModifiers(next, session.leaseId);
+                if (tree.isPresent()) {
+                    next = next.withTreeBonuses(tree.get());
+                    loaded = new CharacterLoad(loaded.status(), next);
+                }
+            } catch (IOException unavailable) {
+                // 試験機能の照合が失敗しても、通常入場は妨げない。
+            }
+        }
         boolean reset = next != null && session.controlsConflict;
         if (next != null
                 && (session.controls == null

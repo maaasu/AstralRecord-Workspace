@@ -25,12 +25,16 @@ public final class SkillTreePermissionsTest {
                 """);
         var options = new JsonObject();
         var permissions = new SkillTreePermissions(definition(), options);
+        assertEquals(5, permissions.initialPoints().passive());
+        assertEquals(4, permissions.initialPoints().classPoints());
         var progress = progress();
         assertEquals(Set.of("starter", "from-highest-level", "from-parent-class", "from-chosen-class"),
                 permissions.unlockedSkills(state, progress));
 
         options.addProperty("initial_passive_points", 6);
         options.addProperty("initial_class_points", 5);
+        assertEquals(6, new SkillTreePermissions(definition(), options).initialPoints().passive());
+        assertEquals(5, new SkillTreePermissions(definition(), options).initialPoints().classPoints());
         assertEquals(Set.of("starter", "from-highest-level", "passive-overflow", "from-parent-class",
                         "class-overflow", "from-chosen-class"),
                 new SkillTreePermissions(definition(), options).unlockedSkills(state, progress));

@@ -17,6 +17,7 @@ import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.Modifier;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.tag.Tag;
 
@@ -25,7 +26,8 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                              int level, long experience, String classId, String className, int classLevel,
                              long classExperience, int controlsVersion, int selectedHotbarSlot, float yaw, float pitch, boolean rebirth,
                              Map<String, Double> classBonuses, List<Entry> entries, Map<Integer, Item> hotbar,
-                             List<Equipped> equipment, List<Skill> skills, CharacterHealth health, CharacterCombat combat) {
+                             List<Equipped> equipment, List<Skill> skills, CharacterHealth health, CharacterCombat combat,
+                             Map<String, Modifier> treeBonuses) {
     private static final Tag<String> ITEM_ID = Tag.String("astralrecord.projected_item");
     private static final Tag<String> INSTANCE = Tag.String("astralrecord.instance");
     private static final Map<String, EquipmentSlot> ARMOR = Map.of("HEAD",EquipmentSlot.HELMET,
@@ -80,8 +82,25 @@ public record CharacterState(UUID playerId, UUID accountId, String name, int slo
                 classBonuses, entries, hotbar, equipment, skills, health, CharacterCombat.EMPTY);
     }
 
+    public CharacterState(UUID playerId, UUID accountId, String name, int slotIndex, int mode,
+                          int level, long experience, String classId, String className, int classLevel,
+                          long classExperience, int controlsVersion, int selectedHotbarSlot, float yaw, float pitch, boolean rebirth,
+                          Map<String, Double> classBonuses, List<Entry> entries, Map<Integer, Item> hotbar,
+                          List<Equipped> equipment, List<Skill> skills, CharacterHealth health, CharacterCombat combat) {
+        this(playerId, accountId, name, slotIndex, mode, level, experience, classId, className, classLevel,
+                classExperience, controlsVersion, selectedHotbarSlot, yaw, pitch, rebirth, classBonuses, entries,
+                hotbar, equipment, skills, health, combat, Map.of());
+    }
+
+    public CharacterState withTreeBonuses(Map<String, Modifier> effects) {
+        return new CharacterState(playerId, accountId, name, slotIndex, mode, level, experience, classId,
+                className, classLevel, classExperience, controlsVersion, selectedHotbarSlot, yaw, pitch, rebirth,
+                classBonuses, entries, hotbar, equipment, skills, health, combat, effects);
+    }
+
     public CharacterState {
         classBonuses = Map.copyOf(classBonuses);
+        treeBonuses = Map.copyOf(treeBonuses);
         entries = List.copyOf(entries);
         hotbar = Map.copyOf(hotbar);
         equipment = List.copyOf(equipment);

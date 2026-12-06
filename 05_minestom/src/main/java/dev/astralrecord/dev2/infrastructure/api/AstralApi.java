@@ -15,6 +15,8 @@ import dev.astralrecord.dev2.feature.playersetting.PlayerSettings;
 import dev.astralrecord.dev2.feature.playersetting.PlayerPreferences;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeDisplays;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.infrastructure.master.RuntimeFilebaseCategory;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -44,6 +46,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -69,6 +72,7 @@ public final class AstralApi {
     private final MessageCatalog messages;
     private final JsonObject pack;
     private final Path configDirectory;
+    private final SkillTreeCommitJournal skillTreeJournal;
     private volatile CharacterRuntime runtime;
 
     public AstralApi(Path serverRoot) throws IOException {
@@ -78,6 +82,7 @@ public final class AstralApi {
     AstralApi(Path serverRoot, Transport local) throws IOException {
         Path config = serverRoot.resolve("config");
         configDirectory = config;
+        skillTreeJournal = new SkillTreeCommitJournal(serverRoot);
         JsonObject settings = readObject(config.resolve("api.json"));
         api = endpoint(settings.get("api_base").getAsString());
         placements = endpoint(settings.get("placement_base").getAsString());
@@ -519,6 +524,164 @@ public final class AstralApi {
         } catch (RuntimeException invalid) {
             throw new IOException("スキルツリー評価に必要なキャラクター情報が不正です", invalid);
         }
+    }
+
+    /** Gated display only: never writes to the skill-tree store. Call off the game thread. */
+    public Optional<SkillTreeDisplays.Evaluated> readSkillTreePreview(CharacterState character, UUID leaseId) throws IOException {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var selected = readSkillTreeProgress(character);
+        return runtime == source && selected.isPresent()
+                ? source.skillTreePreview(character.playerId(), character.accountId(), leaseId, selected.get())
+                : Optional.empty();
+    }
+
+    public record SkillTreeOffer(String generation, int version, SkillTreeViewEvaluation.UnlockOptions options) {}
+
+    public enum SkillTreeUnlockResult { REJECTED, SETTLING, APPLIED, RELOAD_REQUIRED }
+
+    private final java.util.concurrent.ConcurrentMap<UUID, SkillTreePending> pendingSkillTree =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final class SkillTreePending {
+        final UUID operation = UUID.randomUUID();
+        CharacterRuntime.ValidatedSkillTreeUnlock validated;
+        long revision;
+        SkillTreeCommitReceipt receipt;
+        SkillTreeCommitJournal.Entry journal;
+        boolean projected;
+    }
+
+    /** 提示された画面を信用せず再判定し、アカウントごとに同時書込を1件に制限する。 */
+    public SkillTreeUnlockResult commitSkillTreeSelection(CharacterState character, UUID leaseId, SkillTreeOffer offer,
+            String pointClass, String status) throws IOException {
+        var source = runtime;
+        var account = character.accountId();
+        if (source == null || !character.gameplay() || !source.valid(character.playerId(), account, leaseId))
+            return SkillTreeUnlockResult.REJECTED;
+        var pending = new SkillTreePending();
+        if (pendingSkillTree.putIfAbsent(account, pending) != null) return SkillTreeUnlockResult.SETTLING;
+        synchronized (pending) {
+            try {
+                if (skillTreeJournal.read(account).isPresent()) return SkillTreeUnlockResult.SETTLING;
+                var progress = readSkillTreeProgress(character);
+                if (runtime != source || progress.isEmpty()) return SkillTreeUnlockResult.REJECTED;
+                var validated = source.validateSkillTreeUnlock(character.playerId(), account, leaseId, progress.get(),
+                        offer.version(), offer.options().nodeId(), pointClass, status);
+                if (validated.isEmpty() || !offer.generation().equals(validated.get().generation()))
+                    return SkillTreeUnlockResult.REJECTED;
+                pending.revision = (long) validated.get().version() + 1;
+                var entry = new SkillTreeCommitJournal.Entry(1, account, pending.operation,
+                        validated.get().version() + 1, pending.revision);
+                skillTreeJournal.writeNew(entry);
+                pending.journal = entry;
+                pending.validated = validated.get();
+            } finally {
+                if (pending.validated == null) pendingSkillTree.remove(account, pending);
+            }
+            try {
+                pending.receipt = saveValidatedSkillTreeUnlock(pending.operation, pending.revision, pending.validated);
+            } catch (SnapshotConflict | RequestRejected definite) {
+                try {
+                    skillTreeJournal.clear(pending.journal);
+                } finally {
+                    pendingSkillTree.remove(account, pending);
+                }
+                return SkillTreeUnlockResult.REJECTED;
+            } catch (IOException uncertain) {
+                // 受付済みの可能性がある。同じアカウントの次のクリックでも再POSTしない。
+                return SkillTreeUnlockResult.SETTLING;
+            }
+            return finishSkillTreeUnlock(account, pending);
+        }
+    }
+
+    public SkillTreeUnlockResult recheckSkillTreeSelection(UUID account) throws IOException {
+        var pending = pendingSkillTree.get(account);
+        if (pending == null) {
+            var saved = skillTreeJournal.read(account);
+            if (saved.isEmpty()) return SkillTreeUnlockResult.REJECTED;
+            var record = saved.get();
+            if (findSkillTreeCommit(account, record.operation(), record.minimumVersion(), record.revision()).isEmpty())
+                return SkillTreeUnlockResult.SETTLING;
+            skillTreeJournal.clear(record);
+            return SkillTreeUnlockResult.RELOAD_REQUIRED;
+        }
+        synchronized (pending) {
+            if (pendingSkillTree.get(account) != pending) return SkillTreeUnlockResult.REJECTED;
+            if (pending.validated == null) return SkillTreeUnlockResult.SETTLING;
+            if (pending.receipt == null) {
+                var receipt = findSkillTreeCommit(account, pending.operation, pending.validated.version() + 1, pending.revision);
+                if (receipt.isEmpty()) return SkillTreeUnlockResult.SETTLING;
+                pending.receipt = receipt.get();
+            }
+            return finishSkillTreeUnlock(account, pending);
+        }
+    }
+
+    private SkillTreeUnlockResult finishSkillTreeUnlock(UUID account, SkillTreePending pending) throws IOException {
+        if (!pending.projected) pending.projected = adoptSkillTreeUnlock(pending.validated, pending.receipt);
+        if (!pending.projected && hasCharacterRuntime(pending.validated.owner(), account, pending.validated.lease()))
+            return SkillTreeUnlockResult.SETTLING;
+        skillTreeJournal.clear(pending.journal);
+        pendingSkillTree.remove(account, pending);
+        return pending.projected ? SkillTreeUnlockResult.APPLIED : SkillTreeUnlockResult.RELOAD_REQUIRED;
+    }
+
+    public Optional<SkillTreeOffer> readSkillTreeOffer(CharacterState character, UUID leaseId, String node)
+            throws IOException {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !source.valid(character.playerId(), character.accountId(), leaseId))
+            return Optional.empty();
+        var progress = readSkillTreeProgress(character);
+        return runtime == source && progress.isPresent()
+                ? source.skillTreeOffer(character.playerId(), character.accountId(), leaseId, progress.get(), node)
+                : Optional.empty();
+    }
+
+    public Optional<Map<String, SkillTreeViewEvaluation.Modifier>> readSkillTreeModifiers(
+            CharacterState character, UUID leaseId) throws IOException {
+        var source = runtime;
+        if (source == null || !character.gameplay() || !characterRuntimeReady()
+                || !source.valid(character.playerId(), character.accountId(), leaseId)) return Optional.empty();
+        var selected = readSkillTreeProgress(character);
+        return runtime == source && selected.isPresent()
+                ? source.skillTreeModifiers(character.playerId(), character.accountId(), leaseId, selected.get())
+                : Optional.empty();
+    }
+
+    private Optional<SkillTreeViewEvaluation.Progress> readSkillTreeProgress(CharacterState character)
+            throws IOException {
+        var progress = inventoryAccount(character.playerId(), character.accountId());
+        try {
+            if (!character.classId().equalsIgnoreCase(previewClassId(progress))
+                    || character.level() != previewLevel(progress, "level")
+                    || character.classLevel() != previewLevel(progress, "classLevel")) return Optional.empty();
+            var levels = new HashMap<String, Integer>();
+            for (var raw : progress.getAsJsonArray("classProgresses")) {
+                var row = raw.getAsJsonObject();
+                if (levels.putIfAbsent(previewClassId(row), previewLevel(row, "level")) != null)
+                    return Optional.empty();
+            }
+            return Optional.of(new SkillTreeViewEvaluation.Progress(character.accountId(), character.level(),
+                    previewLevel(progress, "highestLevel"), character.classId(), levels));
+        } catch (RuntimeException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static String previewClassId(JsonObject data) {
+        if (data.get("classId") instanceof JsonPrimitive value && value.isString()) return value.getAsString();
+        throw new IllegalArgumentException("スキルツリープレビューに必要な職業IDが不正です");
+    }
+
+    private static int previewLevel(JsonObject data, String key) {
+        if (data.get(key) instanceof JsonPrimitive value && value.isNumber()) {
+            int level = value.getAsBigDecimal().intValueExact();
+            if (level > 0) return level;
+        }
+        throw new IllegalArgumentException("スキルツリープレビューに必要なレベルが不正です");
     }
 
     public CharacterLoad loadCharacter(UUID playerId, MasterData.Snapshot masters) throws IOException {
@@ -1381,6 +1544,114 @@ public final class AstralApi {
         return snapshotAck(account, operation, saved.getAsJsonObject().get("ack"));
     }
 
+    record SkillTreeCommitReceipt(int version, long clientRevision) {}
+
+    record PreparedSkillTreeNode(String nodeId, String consumedClassId, String selectedStatus) {}
+
+    /**
+     * Transport for an unlock which the game has already validated against the same account,
+     * generation and state version. Not connected to gameplay. Does not change local state or retry.
+     */
+    SkillTreeCommitReceipt savePreparedSkillTreeUnlock(UUID player, UUID account, UUID lease, UUID operation,
+                                                       String generation, int expectedVersion, long clientRevision,
+                                                       PreparedSkillTreeNode node) throws IOException {
+        return savePreparedSkillTreeUnlock(player, account, lease, operation, generation, expectedVersion,
+                clientRevision, node, false);
+    }
+
+    SkillTreeCommitReceipt saveValidatedSkillTreeUnlock(UUID operation, long clientRevision,
+            CharacterRuntime.ValidatedSkillTreeUnlock validated) throws IOException {
+        var choice = validated.node();
+        return savePreparedSkillTreeUnlock(validated.owner(), validated.account(), validated.lease(), operation,
+                validated.generation(), validated.version(), clientRevision,
+                new PreparedSkillTreeNode(choice.nodeId(), choice.consumedClassId(), choice.selectedStatus()), true);
+    }
+
+    private SkillTreeCommitReceipt savePreparedSkillTreeUnlock(UUID player, UUID account, UUID lease, UUID operation,
+            String generation, int expectedVersion, long clientRevision, PreparedSkillTreeNode node,
+            boolean validated) throws IOException {
+        if (operation == null || operation.equals(new UUID(0, 0)) || generation == null || generation.isBlank()
+                || expectedVersion < (validated ? 0 : 1) || expectedVersion == Integer.MAX_VALUE || clientRevision < 1
+                || node == null || !canonicalSkillTreeField(node.nodeId())
+                || (node.consumedClassId() != null && !canonicalSkillTreeField(node.consumedClassId()))
+                || (node.selectedStatus() != null && (!canonicalSkillTreeField(node.selectedStatus())
+                        || node.selectedStatus().length() > 64)))
+            throw new IllegalArgumentException("スキルツリーの保存条件が不正です");
+        if (!hasCharacterRuntime(player, account, lease)) throw new SnapshotConflict("現在の参加セッションでは保存できません");
+        inventoryAccount(player, account);
+        var basis = characterRuntime().skillTreeWriteBasis(player, account, lease, generation, expectedVersion,
+                validated && expectedVersion == 0 ? node.nodeId() : null);
+        var nodes = basis.nodes();
+        var ids = new HashSet<String>();
+        for (var retained : nodes) {
+            if (!(retained instanceof JsonObject row) || !(row.get("nodeId") instanceof JsonPrimitive id)
+                    || !id.isString() || !canonicalSkillTreeField(id.getAsString()) || !ids.add(id.getAsString()))
+                throw new SnapshotConflict("習得済みノードの保存状態が不正です");
+        }
+        if (!ids.add(node.nodeId())) throw new SnapshotConflict("このノードは習得済みです");
+
+        var section = basis.authority().deepCopy();
+        section.addProperty("accountId", account.toString());
+        section.addProperty("expectedVersion", expectedVersion);
+        section.addProperty("targetVersion", expectedVersion + 1);
+        section.addProperty("clientRevision", clientRevision);
+        var learned = new JsonObject();
+        learned.addProperty("nodeId", node.nodeId());
+        learned.addProperty("consumedClassId", node.consumedClassId());
+        learned.addProperty("selectedStatus", node.selectedStatus());
+        nodes.add(learned);
+        section.add("unlockedNodes", nodes);
+        var sections = new JsonObject();
+        sections.add("skillTree", section);
+        var ack = submitSnapshotWithAuthority(player, account, operation, sections, false, basis.authority());
+        return matchSkillTreeCommit(ack, expectedVersion + 1, clientRevision);
+    }
+
+    boolean adoptSkillTreeUnlock(CharacterRuntime.ValidatedSkillTreeUnlock validated,
+                                 SkillTreeCommitReceipt confirmed) throws IOException {
+        return characterRuntime().adoptSkillTreeUnlock(validated, confirmed);
+    }
+
+    private static boolean canonicalSkillTreeField(String value) {
+        return value != null && !value.isBlank() && value.equals(value.strip());
+    }
+
+    /**
+     * Read back the receipt for one already submitted gameplay skill tree write. The caller must hold
+     * the exact original operation and section versions. An empty result only means the outcome
+     * is not known yet; it does not authorize another write or any local skill/point changes.
+     */
+    Optional<SkillTreeCommitReceipt> findSkillTreeCommit(UUID account, UUID operation,
+                                                        int targetVersion, long clientRevision) throws IOException {
+        if (account == null || operation == null || targetVersion < 1 || clientRevision < 1)
+            throw new IllegalArgumentException("スキルツリーの保存照合条件が不正です");
+        var response = get(api, "player-state/snapshots/" + operation + "?accountId=" + account, true);
+        if (response == null) return Optional.empty();
+        if (!(response instanceof JsonObject status) || !(status.get("status") instanceof JsonPrimitive kind)
+                || !kind.isString() || !"COMPLETED".equals(kind.getAsString()))
+            throw new IOException("スキルツリーの保存完了を確認できません");
+        return Optional.of(matchSkillTreeCommit(snapshotAck(account, operation, status.get("ack")), targetVersion, clientRevision));
+    }
+
+    private static SkillTreeCommitReceipt matchSkillTreeCommit(JsonObject ack, int targetVersion, long clientRevision)
+            throws IOException {
+        if (!(ack.get("skillTree") instanceof JsonObject section)
+                || (section.has("operation") && !section.get("operation").isJsonNull())
+                || !receiptNumberEquals(section.get("version"), targetVersion)
+                || !receiptNumberEquals(section.get("clientRevision"), clientRevision))
+            throw new IOException("スキルツリーの保存結果が一致しません");
+        return new SkillTreeCommitReceipt(targetVersion, clientRevision);
+    }
+
+    static boolean receiptNumberEquals(JsonElement value, long expected) {
+        if (!(value instanceof JsonPrimitive number) || !number.isNumber()) return false;
+        try {
+            return number.getAsBigDecimal().longValueExact() == expected;
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            return false;
+        }
+    }
+
     private JsonObject submitSnapshot(UUID playerId, UUID accountId, UUID lease, UUID snapshotId, JsonObject sections) throws IOException {
         return submitSnapshot(playerId, accountId, lease, snapshotId, sections, true);
     }
@@ -1391,6 +1662,11 @@ public final class AstralApi {
         if (sections.size() == 1 && sections.has("playerSettings")) selectedAccount(playerId, accountId);
         else inventoryAccount(playerId,accountId);
         JsonObject proof = characterRuntime().proof(playerId,accountId,lease);
+        return submitSnapshotWithAuthority(playerId, accountId, snapshotId, sections, autoRetry, proof);
+    }
+
+    private JsonObject submitSnapshotWithAuthority(UUID playerId, UUID accountId, UUID snapshotId,
+                                                   JsonObject sections, boolean autoRetry, JsonObject proof) throws IOException {
         var payload = sections.deepCopy();
         payload.addProperty("snapshotId", snapshotId.toString());
         payload.addProperty("accountId", accountId.toString());
