@@ -41,6 +41,7 @@ public final class EconomyIntegrationTest {
     private InventoryActions inventories;
     private EconomySettlement settlement;
     private UUID item;
+    private final java.util.ArrayList<String> sounds = new java.util.ArrayList<>();
 
     @Before
     public void setup() throws Exception {
@@ -58,7 +59,10 @@ public final class EconomyIntegrationTest {
         instance.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
         instance.enableAutoChunkLoad(false);
         var connection = new PlayerConnection() {
-            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public void sendPacket(SendablePacket packet) {
+                if (packet instanceof net.minestom.server.network.packet.server.play.SoundEffectPacket sound)
+                    sounds.add(sound.soundEvent().key().asString());
+            }
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
         connection.setServerState(ConnectionState.PLAY);
@@ -162,6 +166,7 @@ public final class EconomyIntegrationTest {
         assertEquals(54, open.getSize());
         assertTrue(open.getItemStack(0).isAir());
         assertTrue(open.getItemStack(49).isAir());
+        assertEquals(List.of("minecraft:block.chest.open"), sounds);
 
         sellClick(player.getInventory(), 10);
         assertSame(open, player.getOpenInventory());
@@ -187,6 +192,10 @@ public final class EconomyIntegrationTest {
         sellClick(confirmation, 26);
         finishTick();
         assertEquals(2, session.inventory.view().row(item).quantity());
+        assertEquals(List.of("minecraft:block.chest.open", "minecraft:ui.button.click",
+                "minecraft:block.note_block.pling", "minecraft:ui.button.click",
+                "minecraft:ui.button.click", "minecraft:block.note_block.pling",
+                "minecraft:entity.villager.trade"), sounds);
     }
 
     private void sellClick(net.minestom.server.inventory.AbstractInventory view, int slot) {
