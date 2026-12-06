@@ -138,6 +138,21 @@ public class WorldTransferTest {
         }
     }
 
+    @Test public void permissionLostDuringChunkLoadCancelsBeforeChangingWorld() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            var permitted = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var result = fixture.transfer.move(fixture.player, fixture.destination, SPAWN, RESPAWN, permitted::get);
+            fixture.tickContinuation();
+            assertFalse(result.isDone());
+            permitted.set(false);
+            fixture.releaseNeighbor();
+            fixture.tickContinuation();
+            assertThrows(CancellationException.class, result::join);
+            assertSame(fixture.source, fixture.player.getInstance());
+            assertEquals(SPAWN, fixture.player.getRespawnPoint());
+        }
+    }
+
     private static void preload(InstanceContainer instance, Player player) throws Exception {
         instance.viewDistance(2);
         int range = Math.min(player.getSettings().viewDistance(), instance.viewDistance()) + 1;

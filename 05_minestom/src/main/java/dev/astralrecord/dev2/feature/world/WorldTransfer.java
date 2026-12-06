@@ -8,6 +8,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minestom.server.coordinate.ChunkRange;
 import net.minestom.server.coordinate.Pos;
@@ -27,7 +28,12 @@ final class WorldTransfer {
     }
 
     CompletableFuture<Void> move(Player player, InstanceContainer destination, Pos at, Pos respawn) {
-        var request = new Request(player, player.getInstance(), destination, at, respawn,
+        return move(player, destination, at, respawn, () -> true);
+    }
+
+    CompletableFuture<Void> move(Player player, InstanceContainer destination, Pos at, Pos respawn,
+                                 BooleanSupplier permitted) {
+        var request = new Request(player, player.getInstance(), destination, at, respawn, permitted,
                 System.nanoTime() + timeoutNanos, new CompletableFuture<>());
         var previous = pending.put(player.getUuid(), request);
         if (previous != null) cancel(previous);
@@ -82,6 +88,10 @@ final class WorldTransfer {
                         cancel(request);
                         return;
                     }
+                    if (!request.permitted().getAsBoolean()) {
+                        cancel(request);
+                        return;
+                    }
                     if (!destination.isChunkLoaded(request.at())) {
                         finish(request, new IllegalStateException("移動先のチャンクを読み込めませんでした"));
                         return;
@@ -133,5 +143,5 @@ final class WorldTransfer {
     }
 
     private record Request(Player player, Instance source, InstanceContainer destination, Pos at, Pos respawn,
-                           long deadline, CompletableFuture<Void> result) {}
+                           BooleanSupplier permitted, long deadline, CompletableFuture<Void> result) {}
 }

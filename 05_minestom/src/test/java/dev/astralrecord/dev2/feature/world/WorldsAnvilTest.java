@@ -80,9 +80,22 @@ public final class WorldsAnvilTest {
         startup.add("worlds", worldDefs);
         startup.add("npcs", new JsonArray());
 
-        Worlds worlds = new Worlds(worldRoot, startup);
+        var masters = worldDefs.deepCopy();
+        for (var row : masters) {
+            var world = row.getAsJsonObject();
+            var id = world.get("id").getAsString();
+            world.addProperty("baseWorldPath", id);
+            world.addProperty("worldType", id.equals(Worlds.FIRST_WORLD) ? "BASE" : "HUB");
+            world.addProperty("showSpawnParticle", id.equals(Worlds.FIRST_WORLD));
+        }
+        Worlds worlds = new Worlds(worldRoot, startup, masters);
         try {
             var first = worlds.instance(Worlds.FIRST_WORLD);
+            assertEquals(worlds.spawn(Worlds.FIRST_WORLD), worlds.particleSpawn(first));
+            assertNull(worlds.particleSpawn(worlds.instance("skill_tree")));
+            masters.get(0).getAsJsonObject().addProperty("showSpawnParticle", false);
+            worlds.replaceDefinitions(java.util.Map.of(), masters);
+            assertNull(worlds.particleSpawn(first));
             assertEquals("west", first.getBlock(1, 64, 1).getProperty("facing"));
             assertEquals("x", first.getBlock(2, 64, 1).getProperty("axis"));
             assertEquals("5", first.getBlock(3, 65, 1).getProperty("layers"));
