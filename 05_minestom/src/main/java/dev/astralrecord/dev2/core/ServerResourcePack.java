@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenus;
 import dev.astralrecord.dev2.feature.skill.input.ActionRing;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.hud.HudGlyphs;
 import java.io.IOException;
 import java.net.URI;
@@ -36,6 +37,7 @@ final class ServerResourcePack {
     private final String hash;
     private final boolean force;
     private final boolean guiTheme;
+    private final boolean guiSounds;
 
     ServerResourcePack(JsonObject pack) throws IOException {
         URI uri = URI.create(pack.get("url").getAsString());
@@ -49,6 +51,7 @@ final class ServerResourcePack {
         hash = sha1;
         force = pack.has("force") && pack.get("force").getAsBoolean();
         guiTheme = !pack.has("gui_theme") || pack.get("gui_theme").getAsBoolean();
+        guiSounds = pack.has("gameplay_sounds") && pack.get("gameplay_sounds").getAsBoolean();
     }
 
     static boolean configuredGuiTheme(Player player) {
@@ -73,6 +76,7 @@ final class ServerResourcePack {
                             || !applying.compareAndSet(true, false)) return;
                     if (status == ResourcePackStatus.SUCCESSFULLY_LOADED) {
                         player.setTag(CONFIGURED_GUI_THEME, guiTheme);
+                        GuiSound.applied(player, guiSounds);
                     } else if (player.isOnline()) {
                         logFailure(player, status);
                         player.kick(notice(api, language, status == ResourcePackStatus.DECLINED
@@ -185,8 +189,9 @@ final class ServerResourcePack {
                 || BedrockInventoryBridge.isBedrock(player)) return;
         boolean requested = session.waitingForPack.getAndSet(false);
         boolean loaded = status == ResourcePackStatus.SUCCESSFULLY_LOADED;
-        if (!requested && (!session.guiPackReady || loaded)) return;
+        if (!requested && (loaded || !session.guiPackReady && !GuiSound.isApplied(player))) return;
         session.guiPackReady = loaded && guiTheme;
+        GuiSound.applied(player, loaded && guiSounds);
         inventories.themeChanged(player);
         String key =
                 switch (status) {

@@ -32,6 +32,7 @@ import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import org.junit.Rule;
@@ -84,7 +85,8 @@ public final class StorageMenusTest {
         var nativeRow = new AtomicReference<>(projected(bag, bag.updatedAt()));
         var pending = new AtomicReference<Consumer<StorageMenus.Result>>();
         var requests = new ArrayList<StorageMenus.Transfer>();
-        Player player = player(UUID.randomUUID(), "StorageFixture");
+        List<String> sounds = new ArrayList<>();
+        Player player = player(UUID.randomUUID(), "StorageFixture", sounds);
         var menus = new StorageMenus((who, transfer, success, failure) -> {
             assertSame(player, who);
             if (transfer == null) {
@@ -100,6 +102,7 @@ public final class StorageMenusTest {
         }, (who, key, args) -> {}, who -> {});
         menus.open(player, false, () -> true);
 
+        assertEquals(List.of("minecraft:block.chest.open"), sounds);
         var screen = player.getOpenInventory();
         var untouched = screen.getItemStack(StorageMenuLayout.BACK);
         assertClaimed(menus, player, player.getOpenInventory(), new Click.Right(0));
@@ -127,6 +130,7 @@ public final class StorageMenusTest {
         assertClaimed(menus, player, player.getInventory(), new Click.Left(9));
         assertEquals(2, requests.size());
         assertNull(player.getOpenInventory());
+        assertEquals("minecraft:block.note_block.bass", sounds.getLast());
     }
 
     private static InventoryStore.Entry projected(Entry row, String version) {
@@ -141,9 +145,15 @@ public final class StorageMenusTest {
     }
 
     private static Player player(UUID id, String name) {
+        return player(id, name, new ArrayList<>());
+    }
+
+    private static Player player(UUID id, String name, List<String> sounds) {
         var connection = new PlayerConnection() {
             @Override
-            public void sendPacket(SendablePacket packet) {}
+            public void sendPacket(SendablePacket packet) {
+                if (packet instanceof SoundEffectPacket sound) sounds.add(sound.soundEvent().key().asString());
+            }
 
             @Override
             public SocketAddress getRemoteAddress() {

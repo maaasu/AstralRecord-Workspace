@@ -23,6 +23,7 @@ import net.minestom.server.inventory.click.Click;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import net.minestom.server.potion.PotionEffect;
@@ -42,8 +43,11 @@ public class PlayerSettingMenuTest {
                 root.resolve("config/lang/user-management-ja.json"));
         var sessions = new PlayerSessions();
         List<Component> chat = new ArrayList<>();
+        List<String> sounds = new ArrayList<>();
         var connection = new PlayerConnection() {
-            public void sendPacket(SendablePacket packet) {}
+            public void sendPacket(SendablePacket packet) {
+                if (packet instanceof SoundEffectPacket sound) sounds.add(sound.soundEvent().key().asString());
+            }
             public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
         };
         connection.setServerState(ConnectionState.PLAY);
@@ -68,12 +72,19 @@ public class PlayerSettingMenuTest {
             menus.settings = new PlayerSettingActions(api, sessions, new UserAccess(root, api), sessions::adminCharacter);
             MinecraftServer.getGlobalEventHandler().addListener(InventoryCloseEvent.class, PlayerSettingMenu::closed);
             GameCommands.registerSettings(menus);
+            menus.mainOpened(player);
+            assertEquals(List.of("minecraft:block.chest.open"), sounds);
+            sounds.clear();
             menus.navigateMenu(player, "settings");
+            assertEquals(List.of("minecraft:block.chest.open"), sounds);
+            PlayerSettingMenu.refresh(player);
+            assertEquals(1, sounds.size());
             var menu = player.getOpenInventory();
             assertEquals(54, menu.getSize());
             assertEquals(Material.ORANGE_BANNER, menu.getItemStack(10).material());
             assertEquals(Material.SPYGLASS, menu.getItemStack(22).material());
             click(player, 22);
+            assertEquals(List.of("minecraft:block.chest.open", "minecraft:block.lever.click"), sounds);
             assertEquals(Boolean.TRUE, menu.getItemStack(22).get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE));
             var lore = menu.getItemStack(22).get(DataComponents.LORE);
             assertEquals("保存済み: OFF → 変更予定: ON", plain(lore.getFirst()));
@@ -82,7 +93,9 @@ public class PlayerSettingMenuTest {
             drain(sessions, session);
             assertEquals("ja", api.playerLanguage(player.getUuid()));
             assertEquals(0, fixture.postCount());
+            sounds.clear();
             click(player, 51);
+            assertEquals(List.of("minecraft:ui.button.click"), sounds);
             drain(sessions, session);
             assertEquals(1, fixture.commitCount());
             assertEquals(Material.MAP, player.getOpenInventory().getItemStack(12).material());

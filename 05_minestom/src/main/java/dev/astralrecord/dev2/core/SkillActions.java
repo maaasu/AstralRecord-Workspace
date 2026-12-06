@@ -773,14 +773,8 @@ final class SkillActions {
         if (!sneaking) {
             var start = movement.release();
             if (start == null || now - start.tick() >= 5 || !player.isOnGround() || weapon(player, build).isAir()) return;
-            boolean free = RangedMigrationEffects.hasSpellStep(player);
-            double cost = free ? 0d : 15d;
-            if (!movement.spend(now, state.casting, cost)) return;
-            if (free) RangedMigrationEffects.consumeSpellStep(player);
-            Vec direction = player.getPosition().asVec().sub(start.point()).withY(0);
-            if (direction.lengthSquared() < 1.0e-4) direction = player.getPosition().withPitch(0).direction().neg();
-            player.setVelocity(direction.normalize().withY(0.15).mul(20d));
-            justDodge(player, state, build);
+            GroundDodge.execute(player, movement, state.casting, start.point(), now,
+                    () -> justDodge(player, state, build));
             return;
         }
         if (player.isOnGround()) {
