@@ -67,15 +67,18 @@ public final class NpcPlacementLifecycleTest {
             assertSame(instance, loaded.findInstance("plugins/AstralRecord/worlds/base/starlit_nox"));
             assertSame(instance, loaded.findInstance(".\\plugins\\AstralRecord\\worlds\\base\\starlit_nox"));
             assertEquals(1, loaded.npcPlacementCount());
-            assertEquals(2, instance.getEntities().size());
-            for (Entity entity : instance.getEntities()) assertNotNull(loaded.npc(entity));
+            assertEquals(3, instance.getEntities().size());
+            for (Entity entity : instance.getEntities()) {
+                if (entity.getEntityType() == EntityType.TEXT_DISPLAY) assertEquals(null, loaded.npc(entity));
+                else assertNotNull(loaded.npc(entity));
+            }
             var center = new Pos(1.25, 64, 1.75, 90, 0);
             var hitbox = instance.getEntities().stream()
                     .filter(e -> e.getEntityType() == EntityType.INTERACTION).findFirst().orElseThrow();
             assertEquals("旧Paperと同じ中心・向きに置く", center, hitbox.getPosition());
             assertEquals(1f, ((InteractionMeta) hitbox.getEntityMeta()).getWidth(), .001f);
             var visual = instance.getEntities().stream()
-                    .filter(e -> e.getEntityType() != EntityType.INTERACTION).findFirst().orElseThrow();
+                    .filter(e -> e.getEntityType() == EntityType.ITEM_DISPLAY).findFirst().orElseThrow();
             assertEquals(center, visual.getPosition());
             var display = (ItemDisplayMeta) visual.getEntityMeta();
             assertEquals(new Vec(.75), display.getScale());
@@ -88,15 +91,17 @@ public final class NpcPlacementLifecycleTest {
             assertEquals(0, instance.getEntities().size());
             loaded.prepareNpcs(placements);
             loaded.replaceNpcs(placements);
-            assertEquals(2, instance.getEntities().size());
+            assertEquals(3, instance.getEntities().size());
 
             var broken = new JsonArray();
             broken.add(npc("different-id", "villager"));
             broken.add(npc("different-id", "villager"));
             assertThrows(IllegalArgumentException.class, () -> loaded.replaceNpcs(broken));
             assertEquals(1, loaded.npcCount());
-            assertEquals(2, instance.getEntities().size());
-            for (Entity entity : instance.getEntities()) assertEquals(npc, loaded.npc(entity));
+            assertEquals(3, instance.getEntities().size());
+            for (Entity entity : instance.getEntities()) {
+                if (entity.getEntityType() != EntityType.TEXT_DISPLAY) assertEquals(npc, loaded.npc(entity));
+            }
             var furnace = npc("furnace-1", "blast_furnace");
             var revised = new JsonArray();
             revised.add(furnace);
@@ -107,6 +112,24 @@ public final class NpcPlacementLifecycleTest {
                     .findFirst().orElseThrow().getEntityMeta();
             assertEquals(new Vec(-.375, 0, -.375), furnaceMeta.getTranslation());
             assertEquals(new Vec(.75), furnaceMeta.getScale());
+            assertEquals(4, instance.getEntities().size());
+            var furnaceJava = (ItemDisplayMeta) instance.getEntities().stream()
+                    .filter(e -> e.getEntityType() == EntityType.ITEM_DISPLAY)
+                    .findFirst().orElseThrow().getEntityMeta();
+            assertEquals(new Vec(0, .375, 0), furnaceJava.getTranslation());
+            assertEquals(java.util.List.of("astralrecord:world/blast_furnace"),
+                    furnaceJava.getItemStack().get(DataComponents.CUSTOM_MODEL_DATA).strings());
+            for (Entity entity : instance.getEntities()) {
+                if (entity instanceof NpcBlockModel.WireEntity marked) {
+                    var packet = marked.markerPacket();
+                    boolean model = packet.type() == EntityType.TEXT_DISPLAY;
+                    assertEquals(model ? 0x415354574d4f444cL : 0x4153545746414c4cL,
+                            packet.uuid().getMostSignificantBits());
+                    assertEquals(3, packet.uuid().getLeastSignificantBits() >>> 32);
+                    assertEquals(entity.getEntityId(), (int) packet.uuid().getLeastSignificantBits());
+                }
+            }
+            verifyFurnaceViews(instance);
             var avatar = npc("avatar-1", "player");
             var skin = new JsonObject();
             skin.addProperty("texture", java.util.Base64.getEncoder().encodeToString(
@@ -141,6 +164,42 @@ public final class NpcPlacementLifecycleTest {
             loaded.replaceNpcs(new JsonArray());
             for (String id : loaded.names()) manager.unregisterInstance(loaded.instance(id));
         }
+    }
+
+    private static void verifyFurnaceViews(net.minestom.server.instance.Instance instance) {
+        var java = viewer(instance, "JavaFixture");
+        var bedrock = viewer(instance, ".BedrockFixture");
+        try {
+            for (var display : instance.getEntities()) {
+                var type = display.getEntityType();
+                if (type == EntityType.ITEM_DISPLAY) {
+                    assertEquals(true, display.getViewers().contains(java));
+                    assertEquals(false, display.getViewers().contains(bedrock));
+                } else if (type == EntityType.TEXT_DISPLAY || type == EntityType.BLOCK_DISPLAY) {
+                    assertEquals(false, display.getViewers().contains(java));
+                    assertEquals(true, display.getViewers().contains(bedrock));
+                } else if (type == EntityType.INTERACTION) {
+                    assertEquals(true, display.getViewers().contains(java));
+                    assertEquals(true, display.getViewers().contains(bedrock));
+                }
+            }
+        } finally {
+            java.remove();
+            bedrock.remove();
+        }
+    }
+
+    private static net.minestom.server.entity.Player viewer(net.minestom.server.instance.Instance instance, String name) {
+        var connection = new net.minestom.server.network.player.PlayerConnection() {
+            @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {}
+            @Override public java.net.SocketAddress getRemoteAddress() { return new java.net.InetSocketAddress("127.0.0.1", 0); }
+        };
+        connection.setServerState(net.minestom.server.network.ConnectionState.PLAY);
+        connection.setClientState(net.minestom.server.network.ConnectionState.PLAY);
+        var profile = new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), name);
+        var player = new net.minestom.server.entity.Player(connection, profile);
+        player.setInstance(instance, new Pos(3, 64, 3)).join();
+        return player;
     }
 
     private static JsonObject npc(String id, String entityType) {
