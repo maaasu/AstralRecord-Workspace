@@ -122,6 +122,20 @@ public record ItemAppearance(String icon, String iconTexture, int maxStack, int 
                 instance, itemMaster);
     }
 
+    public static ItemStack displayStack(JsonObject master, String itemId, String name, long quantity,
+                                         boolean individual, boolean javaPack, boolean bedrock, JsonObject instance,
+                                         Function<String, JsonObject> itemMaster, Function<String, JsonObject> classMaster) {
+        return ItemTooltip.decorate(from(master).stack(quantity, individual), master, itemId, name,
+                javaPack && !bedrock, bedrock, instance, itemMaster, classMaster);
+    }
+
+    public static ItemStack withTooltip(ItemStack item, JsonObject master, String itemId, String name,
+                                        boolean javaPack, boolean bedrock, JsonObject instance,
+                                        Function<String, JsonObject> itemMaster, Function<String, JsonObject> classMaster) {
+        return ItemTooltip.decorate(hideVanillaTooltip(item), master, itemId, name,
+                javaPack && !bedrock, bedrock, instance, itemMaster, classMaster);
+    }
+
     public static ItemStack unavailable(ItemStack visible, JsonObject master, Component reason, boolean broken) {
         return ItemTooltip.unavailable(visible, master, reason, broken);
     }

@@ -70,6 +70,12 @@ public final class ItemTooltip {
     static ItemStack decorate(ItemStack item, JsonObject master, String id, String name,
                               boolean javaPack, boolean bedrock, JsonObject instance,
                               Function<String, JsonObject> itemMaster) {
+        return decorate(item, master, id, name, javaPack, bedrock, instance, itemMaster, null);
+    }
+
+    static ItemStack decorate(ItemStack item, JsonObject master, String id, String name,
+                              boolean javaPack, boolean bedrock, JsonObject instance,
+                              Function<String, JsonObject> itemMaster, Function<String, JsonObject> classMaster) {
         JsonObject gear = object(master, "equipment");
         String resolvedName = displayName(gear, id, name, instance);
         if (master == null) return item.withCustomName(text(resolvedName));
@@ -93,7 +99,7 @@ public final class ItemTooltip {
             if (description.startsWith("&7")) description = description.substring(2);
             lore.add(text("&#E8E3D6" + description));
         }
-        if (gear != null) appendEquipment(lore, gear, instance, itemMaster);
+        if (gear != null) appendEquipment(lore, gear, instance, itemMaster, classMaster);
         boolean unsellable = Boolean.parseBoolean(value(master, "unSellable"));
         if (category != Category.CURRENCY && !unsellable && !value(master, "saleValue").isBlank())
             lore.add(row("売値", "&e" + value(master, "saleValue") + "&6 ゴールド"));
@@ -106,6 +112,13 @@ public final class ItemTooltip {
     static String plainName(JsonObject master, String id, String name, JsonObject instance) {
         return PlainTextComponentSerializer.plainText().serialize(text(displayName(object(master, "equipment"),
                 id, name, instance))).strip();
+    }
+
+    static String classDisplayName(String id, Function<String, JsonObject> classMaster) {
+        if (classMaster == null) return id;
+        String label = value(classMaster.apply(id), "name");
+        String plain = PlainTextComponentSerializer.plainText().serialize(text(label)).strip();
+        return plain.isBlank() || plain.equalsIgnoreCase(id.strip()) ? "未登録のクラス" : label;
     }
 
     private static String displayName(JsonObject gear, String id, String name, JsonObject instance) {
@@ -121,7 +134,8 @@ public final class ItemTooltip {
     }
 
     private static void appendEquipment(List<Component> lore, JsonObject gear, JsonObject instance,
-                                        Function<String, JsonObject> itemMaster) {
+                                        Function<String, JsonObject> itemMaster,
+                                        Function<String, JsonObject> classMaster) {
         JsonArray stats = array(gear, "stats");
         List<Component> performance = new ArrayList<>();
         if (instance == null) {
@@ -162,13 +176,15 @@ public final class ItemTooltip {
         List<String> classes = new ArrayList<>();
         for (JsonElement element : array(gear, "requiredClasses")) {
             if (element instanceof JsonObject condition) {
-                String label = value(condition, "classId");
-                if (!label.isBlank()) classes.add(label + " Lv." + Math.max(1, integer(condition, "level")));
-            } else if (element.isJsonPrimitive()) {
-                classes.add(element.getAsString());
+                String id = value(condition, "classId");
+                if (!id.isBlank()) classes.add(classDisplayName(id, classMaster)
+                        + (classMaster == null ? " Lv." : "&7 Lv.&e") + Math.max(1, integer(condition, "level")));
+            } else if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                classes.add(classDisplayName(element.getAsString(), classMaster));
             }
         }
-        if (!classes.isEmpty()) lore.add(row("必要クラス", "&f" + String.join(" / ", classes)));
+        if (!classes.isEmpty()) lore.add(row("必要クラス", "&f" +
+                String.join(classMaster == null ? " / " : "&f, ", classes)));
         JsonArray requiredStatuses = array(gear, "requiredStatuses");
         for (JsonElement element : requiredStatuses) {
             if (!(element instanceof JsonObject status)) continue;
