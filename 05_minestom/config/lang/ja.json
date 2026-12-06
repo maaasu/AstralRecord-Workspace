@@ -483,6 +483,7 @@
   "currency_name_99a00006": "神域のダイヤ結晶",
   "currency_name_99a00007": "ユグドラシルの星核",
   "currency_name_astrald": "アストラルド",
+  "login_bonus_freya": "フレイヤのオーブ",
   "sell_permission_denied": "&c売却コマンドを実行するには管理者権限が必要です。",
   "sell_stage_title": "売却",
   "sell_stage_help": "下の持ち物から選び、上のアイテムを押すと選択を取り消せます。",

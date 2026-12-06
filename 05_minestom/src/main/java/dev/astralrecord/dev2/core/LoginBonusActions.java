@@ -69,10 +69,10 @@ final class LoginBonusActions {
                             session.character.level(), id -> {
                                 var item = names.item(id);
                                 var name = item == null ? null : item.get("name");
-                                return name == null || name.isJsonNull() ? Component.text(id)
-                                        : LegacyComponentSerializer.legacyAmpersand().deserialize(name.getAsString());
+                                return rewardLabel(id, name, key -> api.messages().component(session.language, key));
                             }, next -> open(player, next),
-                            date -> claim(player, session, account, current, source[0], date));
+                            date -> claim(player, session, account, current, source[0], date),
+                            session.guiPackReady && !BedrockInventoryBridge.isBedrock(player));
                     source[0] = rendered;
                     var previous = BedrockInventoryBridge.page(player.getOpenInventory());
                     if (!BedrockInventoryBridge.isBedrock(player) && previous instanceof ActionMenu same
@@ -85,6 +85,18 @@ final class LoginBonusActions {
                 });
             }
         })) message(player, session, "request_pending");
+    }
+
+    static Component rewardLabel(String id, com.google.gson.JsonElement masterName,
+                                 java.util.function.Function<String, Component> translate) {
+        if (masterName != null && masterName.isJsonPrimitive() && !masterName.getAsString().isBlank())
+            return LegacyComponentSerializer.legacyAmpersand().deserialize(masterName.getAsString().replace('§', '&'));
+        return switch (id) {
+            case "99a00001" -> translate.apply("currency_name_99a00001");
+            case "99a00008" -> translate.apply("currency_name_astrald");
+            case "40a00002" -> translate.apply("login_bonus_freya");
+            default -> Component.text(id);
+        };
     }
 
     private void claim(Player player, PlayerSessions.Session session, UUID account, BooleanSupplier current,

@@ -430,7 +430,9 @@ final class MobMaster {
                     LOG.log(System.Logger.Level.WARNING, "Mob {0} の経験値が不正です　{1}", owner, drops.get("exp"));
                 }
             }
-            if (drops.has("money")) {
+            var moneyValue = drops.get("money");
+            // APIは未設定を省略ではなく明示的なJSON nullとして返す。
+            if (moneyValue != null && !moneyValue.isJsonNull()) {
                 try {
                     JsonObject money = object(drops, "money");
                     long first = rewardAmount(money.get("min"));

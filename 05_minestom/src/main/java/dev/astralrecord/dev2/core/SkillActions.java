@@ -893,7 +893,7 @@ final class SkillActions {
                 proposed -> edit(player, inventory, state, loadout, proposed, null),
                 mutation -> edit(player, inventory, state, loadout, null, mutation),
                 show -> materials(player, inventory, state, loadout, show),
-                () -> inventory.menus.openMain(player)).open();
+                () -> inventory.menus.openMain(player), state.connection.guiPackReady).open();
     }
 
     private void materials(Player player, InventoryActions inventory, Runtime state, SkillLoadout expected,

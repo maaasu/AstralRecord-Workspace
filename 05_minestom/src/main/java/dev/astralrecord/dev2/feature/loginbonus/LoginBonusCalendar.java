@@ -1,6 +1,8 @@
 package dev.astralrecord.dev2.feature.loginbonus;
 
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
+import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -23,8 +25,14 @@ public final class LoginBonusCalendar {
     public static ActionMenu render(YearMonth month, LocalDate today, Set<LocalDate> dates, int level,
                                     Function<String, Component> itemName, Consumer<YearMonth> page,
                                     Consumer<LocalDate> claim) {
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, Component.text(month.getYear() + "年"
-                + month.getMonthValue() + "月 ログイン報酬", NamedTextColor.GOLD));
+        return render(month, today, dates, level, itemName, page, claim, false);
+    }
+
+    public static ActionMenu render(YearMonth month, LocalDate today, Set<LocalDate> dates, int level,
+                                    Function<String, Component> itemName, Consumer<YearMonth> page,
+                                    Consumer<LocalDate> claim, boolean themed) {
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.chest(6, month.getYear() + "年"
+                + month.getMonthValue() + "月 ログイン報酬", themed));
         var filler = icon(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of(), 1, false);
         for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, filler);
         for (int day = 1; day <= month.lengthOfMonth(); day++) {
@@ -66,6 +74,6 @@ public final class LoginBonusCalendar {
         var icon = ItemStack.builder(material).amount(count)
                 .set(DataComponents.CUSTOM_NAME, name).set(DataComponents.LORE, lore);
         if (glint) icon.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
-        return ActionMenu.control(icon.build());
+        return ItemAppearance.hideVanillaTooltip(ActionMenu.control(icon.build()));
     }
 }

@@ -10,6 +10,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -47,10 +48,17 @@ public final class SkillMenus {
     private int activeOffset;
     private int passiveOffset;
     private int libraryPage;
+    private final boolean themed;
 
     public SkillMenus(Player player, SkillLoadout loadout, MasterData.Snapshot masters, Set<String> allowed,
                       Consumer<SkillLoadout> edit, Consumer<Mutation> mutate,
                       Consumer<Consumer<List<InventoryStore.Entry>>> materials, Runnable back) {
+        this(player, loadout, masters, allowed, edit, mutate, materials, back, false);
+    }
+
+    public SkillMenus(Player player, SkillLoadout loadout, MasterData.Snapshot masters, Set<String> allowed,
+                      Consumer<SkillLoadout> edit, Consumer<Mutation> mutate,
+                      Consumer<Consumer<List<InventoryStore.Entry>>> materials, Runnable back, boolean themed) {
         this.player = player;
         this.loadout = loadout;
         this.masters = masters;
@@ -59,6 +67,7 @@ public final class SkillMenus {
         this.mutate = mutate;
         this.materials = materials;
         this.back = back;
+        this.themed = themed && !BedrockInventoryBridge.isBedrock(player);
     }
 
     public void open() {
@@ -324,7 +333,7 @@ public final class SkillMenus {
         if ((page + 1) * PAGE_SIZE < count) menu.button(53, button(Material.ARROW, "次のページ"), () -> { GuiSound.PAGE.play(player); move.accept(page + 1); });
     }
 
-    private static ActionMenu menu(String title) { return new ActionMenu(InventoryType.CHEST_6_ROW, Component.text(title)); }
+    private ActionMenu menu(String title) { return new ActionMenu(InventoryType.CHEST_6_ROW, ChestGuiTitle.chest(6, title, themed)); }
 
     private static ItemStack button(Material material, String label) {
         return ItemStack.of(material).withCustomName(Component.text(label));
