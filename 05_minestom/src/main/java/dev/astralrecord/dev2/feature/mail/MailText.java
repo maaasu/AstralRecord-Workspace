@@ -5,6 +5,8 @@ import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.Style;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 final class MailText {
@@ -25,6 +27,20 @@ final class MailText {
             wrapped.finish();
         }
         return List.copyOf(lines);
+    }
+
+    /** Paper の本文色へ寄せる。マスターや本文が指定した強調色は残す。 */
+    static Component bodyColor(Component source) {
+        var adjusted = palette(source);
+        return adjusted.colorIfAbsent(TextColor.color(0xe8e3d6));
+    }
+
+    private static Component palette(Component source) {
+        var color = source.color();
+        var adjusted = NamedTextColor.WHITE.equals(color) || NamedTextColor.GRAY.equals(color)
+                ? source.color(TextColor.color(0xe8e3d6)) : source;
+        return adjusted.children().isEmpty() ? adjusted
+                : adjusted.children(adjusted.children().stream().map(MailText::palette).toList());
     }
 
     private static final class WrappedLine {

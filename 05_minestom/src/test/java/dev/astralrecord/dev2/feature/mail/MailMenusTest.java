@@ -82,7 +82,13 @@ public class MailMenusTest {
         finish();
         assertEquals(1, calls.get());
         assertTrue(lore(player, 22).contains("状態　既読"));
-        assertTrue(lore(player, 22).contains("不明な報酬 ×2（受け取り済み）"));
+        assertTrue(lore(player, 22).contains(" ▸ 不明な報酬 ×2（受け取り済み）"));
+        var styles = player.getOpenInventory().getItemStack(22).get(DataComponents.LORE);
+        var reward = styles.stream().filter(line -> plain(line).contains("（受け取り済み）")).findFirst().orElseThrow();
+        assertTrue(hasColor(reward, "2", NamedTextColor.YELLOW));
+        assertTrue(hasColor(reward, "（受け取り済み）", NamedTextColor.GREEN));
+        var body = styles.stream().filter(line -> plain(line).equals("更新後の本文")).findFirst().orElseThrow();
+        assertTrue(hasColor(body, "更新後の本文", net.kyori.adventure.text.format.TextColor.color(0xe8e3d6)));
         assertFalse(lore(player, 22).contains("通貨はWebで受け取れます"));
         assertEquals(1, messages.size());
         assertEquals("メール「報酬メール」を既読にし、報酬を受け取りました。", plain(messages.getFirst()));
@@ -389,6 +395,12 @@ public class MailMenusTest {
     private static List<String> lore(Player player, int slot) {
         return player.getOpenInventory().getItemStack(slot).get(DataComponents.LORE).stream()
                 .map(MailMenusTest::plain).toList();
+    }
+
+    private static boolean hasColor(Component part, String expected,
+                                    net.kyori.adventure.text.format.TextColor wanted) {
+        return expected.equals(plain(part)) && wanted.equals(part.color())
+                || part.children().stream().anyMatch(child -> hasColor(child, expected, wanted));
     }
 
     private static String plain(Component component) {
