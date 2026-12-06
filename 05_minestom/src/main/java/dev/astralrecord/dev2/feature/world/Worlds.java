@@ -10,6 +10,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +52,7 @@ public final class Worlds {
     private static final List<String> CORE_WORLDS = List.of(FIRST_WORLD, "skill_tree", "skyhaven_isle");
     private static final List<String> PLAYER_TRAVEL_WORLDS =
             List.of(FIRST_WORLD, "skill_tree", "skyhaven_isle", "arneria_island", "eriva_supercontinent");
+    private static final String PAPER_WORLDS_PREFIX = "plugins/AstralRecord/worlds/";
     private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
     private final Path worldsRoot;
     private final Object entranceLoads = new Object();
@@ -96,14 +98,43 @@ public final class Worlds {
     }
 
     public static List<String> availableWorlds(Path worldsRoot, JsonArray definitions) {
-        var names = new LinkedHashSet<>(CORE_WORLDS);
+        return List.copyOf(worldFolders(worldsRoot, definitions).keySet());
+    }
+
+    private static Map<String, Path> worldFolders(Path worldsRoot, JsonArray definitions) {
+        var folders = new LinkedHashMap<String, Path>();
+        CORE_WORLDS.forEach(id -> folders.put(id, worldsRoot.resolve(id)));
         for (JsonElement entry : definitions) {
-            String id = entry.getAsJsonObject().get("id").getAsString();
+            JsonObject definition = entry.getAsJsonObject();
+            String id = definition.get("id").getAsString();
             if (!id.matches("[a-z0-9][a-z0-9_-]{0,63}")) continue;
-            Path folder = worldsRoot.resolve(id);
-            if (hasTerrain(folder)) names.add(id);
+            Path categorized = categorizedFolder(worldsRoot, definition.get("baseWorldPath"));
+            if (categorized != null && hasTerrain(categorized)) {
+                folders.put(id, categorized);
+            } else {
+                Path flat = worldsRoot.resolve(id);
+                if (hasTerrain(flat)) folders.put(id, flat);
+            }
         }
-        return List.copyOf(names);
+        var idsByFolder = new HashMap<Path, String>();
+        folders.forEach((id, folder) -> {
+            String previous = idsByFolder.putIfAbsent(folder, id);
+            if (previous != null) {
+                throw new IllegalArgumentException("地形フォルダが重複しています: " + previous + ", " + id + " (" + folder + ")");
+            }
+        });
+        return folders;
+    }
+
+    private static Path categorizedFolder(Path worldsRoot, JsonElement baseWorldPath) {
+        if (baseWorldPath == null || baseWorldPath.isJsonNull()) return null;
+        String path = normalize(baseWorldPath.getAsString());
+        if (!path.regionMatches(true, 0, PAPER_WORLDS_PREFIX, 0, PAPER_WORLDS_PREFIX.length())) return null;
+        String relative = path.substring(PAPER_WORLDS_PREFIX.length());
+        if (!relative.matches("[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)+")) return null;
+        // 会場は各挑戦の専用コピーから読み込む。
+        if (relative.toLowerCase(Locale.ROOT).startsWith("boss_field/")) return null;
+        return worldsRoot.resolve(relative);
     }
 
     /** 旧形式の起動データに含まれるワールド名から定義を復元します。 */
@@ -114,17 +145,17 @@ public final class Worlds {
     /** 必須ワールドと、地形が配置済みの追加ワールドをマスターから読み込みます。 */
     public Worlds(Path worldsRoot, JsonObject bootstrap, JsonArray definitions) throws IOException {
         this.worldsRoot = worldsRoot;
-        var expected = Set.copyOf(availableWorlds(worldsRoot, definitions));
+        var folders = worldFolders(worldsRoot, definitions);
         Map<String, Area> loaded = new HashMap<>();
         for (JsonElement entry : bootstrap.getAsJsonArray("worlds")) {
             JsonObject world = entry.getAsJsonObject();
             String id = world.get("id").getAsString();
-            if (!expected.contains(id) || loaded.containsKey(id)) {
+            if (!folders.containsKey(id) || loaded.containsKey(id)) {
                 throw new IllegalArgumentException("未対応または重複したワールド ID: " + id);
             }
-            loaded.put(id, loadArea(worldsRoot.resolve(id), id, position(world)));
+            loaded.put(id, loadArea(folders.get(id), id, position(world)));
         }
-        if (!loaded.keySet().equals(expected)) {
+        if (!loaded.keySet().equals(folders.keySet())) {
             throw new IllegalStateException("起動に必要なワールドの定義が不足しています: " + loaded.keySet());
         }
         layout = worldLayout(loaded, definitions);

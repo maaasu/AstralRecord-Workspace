@@ -105,7 +105,7 @@ Paper の既存配置を引き継ぐ場合は、採集スポナーの `gathering
 | `/defense join`、`/defense leave`、`/defense status` | 防衛戦の参加・離脱・進行確認。開催と段階報酬のメール配送には既存の運営 Web と API を使う |
 | `/bosstp`、`/dungeontp`、`/instancetp` | 管理者用の受付転送。進行中の挑戦には `/boss instances` の一覧から観戦で移動できる |
 
-パーティーで入る場合は、同じ受付でメンバー全員が参加を確認します。受付は既存の共有マスターから取得します。Dev2 に受付の固定地形を用意する場合は `worlds/<ワールドID>/dimensions/minecraft/overworld/region` と同じワールドの `level.dat` を配置します。ボスや防衛の会場テンプレートは `worlds/boss_field/<会場ID>` に配置します。会場テンプレートの `region` は Paper の階層と Dev2 の階層の両方に対応し、挑戦ごとに専用のコピーを使います。
+パーティーで入る場合は、同じ受付でメンバー全員が参加を確認します。受付は既存の共有マスターから取得します。受付の固定地形は下記のワールド配置に従い、ワールドマスターに定義がない受付は `worlds/<ワールドID>` に配置します。ボスや防衛の会場テンプレートは `worlds/boss_field/<会場ID>` に配置します。会場テンプレートの `region` は Paper の階層と Dev2 の階層の両方に対応し、挑戦ごとに専用のコピーを使います。
 
 防衛戦は `config/defense-runtime.json` に運営 Web の `server_id` と API の `runtime_key` を設定すると有効になります。開催前にコア、入口、出現地点、報酬段階と防衛対象 Mob を設定します。
 
@@ -123,7 +123,7 @@ Paper の既存配置を引き継ぐ場合は、採集スポナーの `gathering
 
 ### Paper から引き継ぐデータ
 
-- 地形は Paper を停止してから Dev2 の `worlds/<World マスター ID>/` にコピーします。`level.dat` と、`region/` または `dimensions/minecraft/overworld/region/` が必要です。Dev2 は配置済みの地形を起動時にロードします。記録ワールドを使う場合は `worlds/server_record/` に用意します。
+- 地形は Paper を停止してから、ワールドマスターの `baseWorldPath` にある `plugins/AstralRecord/worlds/` 以下の階層を保って Dev2 の `worlds/` にコピーします。記録ワールドは `worlds/base/server_record/`、建築用の平地は `worlds/overworld/super_flat/` です。各ワールドには `level.dat` と、`region/` または `dimensions/minecraft/overworld/region/` が必要です。Dev2 は配置済みの通常ワールドを起動時にロードし、分類別の地形がない場合は従来の `worlds/<ワールドマスターID>/` を参照します。`worlds/boss_field/` の会場テンプレートは挑戦開始時に読み込みます。
 - NPC、スポナー、ウェイストーンは [配置移行ツール](../60_tool/world-placement/README.md) で旧データを Dev の配置 API へ取り込みます。既に Dev 配置 API を使用している場合は、Dev2 の `config/api.json` に同じ `placement_base` を設定します。ゲーム内でウェイストーンを保存・削除する場合は、同ファイルの `placement_write_key` に Dev 配置専用の書込キーを設定します。
 - `config/api.json` の `server_id`（既定 `Dev2`、Paper の `api.serverId`）はスキルツリーの実行時登録と参加可否・BAN 更新に使います。`channel_name`（既定 `Dev2`、Paper の `network.channelName`）はチャンネルブーストの発動先に使います。`placement_environment`（既定 `dev`、Paper の `worldPlacements.environment`）は `dev` または `channels` で、配置の書き込みには `dev` と `placement_write_key` が必要です。`channels` の場合は `placement_base` を `ConnectionStrings:WorldPlacement` が設定された通常の共有 API に向けてください。Dev 専用配置 API では `channels` の取得が 404 になります。
 - 固定テキストとランキング表示・帰還先は `data/text_displays.yml`、`data/server_records.yml`、`data/server_record_returns.yml` に保存します。初回取込元は `config/server-displays.yml` の `legacyDirectory` で指定でき、既定は `plugins/AstralRecord` です。Dev2 の `data/` に同名のファイルがあれば、そのファイルを使用します。
@@ -143,6 +143,6 @@ pwsh -File .\Start-Minestom.ps1 -Action Stop
 
 選択キャラクターの所持品と装備は接続ごとに管理し、共有 API の版付きスナップショットで保存します。既存 Dev へはロビーのサーバー選択から移動できます。最大HPには基礎値、職業補正、装備プリセットの有効な個体と選択中の主手の補正を反映します。着脱時、持ち替え時、再参加時に更新します。
 
-アルネリアで討伐を試すときは、同名の地形を Dev2 の `worlds/arneria_island` へコピーして起動します。コピーした `level.dat` はワールド直下、`region` は `dimensions/minecraft/overworld/` の下に置きます。ゲームサーバーは起動時に配置 API から、そのワールドで有効なスポナーを読み込みます。
+アルネリアで討伐を試すときは、同名の地形を Dev2 の `worlds/overworld/arneria_island` に配置して起動します。ゲームサーバーは起動時に配置 API から、そのワールドで有効なスポナーを読み込みます。
 
 切り替え直前の PumpkinMC 一式は同階層の `PumpkinMC_Dev` に保存しています。こちらにも同じポートの設定があります。旧版に戻すときは、先に Minestom を正常停止してポートの解放を確認してください。
