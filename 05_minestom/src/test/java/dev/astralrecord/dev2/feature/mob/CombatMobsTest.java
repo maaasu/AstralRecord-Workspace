@@ -896,6 +896,52 @@ public final class CombatMobsTest {
     }
 
     @Test
+    public void fieldArcherWaitsForTheCastAndItsArrowCanBeBlockedAfterRelease() throws IOException {
+        assertArcherShot(false);
+        assertArcherShot(true);
+    }
+
+    private void assertArcherShot(boolean blocked) throws IOException {
+        var instance = world();
+        var victim = player(instance, ORIGIN.add(7, 0, 0));
+        var base = boar().mob();
+        var spec = new MobMaster.Definition("archer", 2, EntityType.SKELETON, Component.text("Archer"),
+                100d, CombatDefense.NONE, base.behavior(),
+                new MobMaster.Offense(NormalAttack.Kind.RANGED, 6, 100, 0, 1.5, 10, 0),
+                Map.of(), "Archer", new MobBowSkill(14, 48, 16, 1, 1.25, .2));
+        var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
+                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
+                ignored -> true, ignored -> CombatDefense.NONE);
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            mob.retaliateAgainst(victim);
+            long now = System.currentTimeMillis();
+            float initial = victim.getHealth();
+            for (int tick = 0; tick < 33; tick++) {
+                if (tick == 17 && blocked) {
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 1, ORIGIN.blockZ(), Block.STONE);
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 2, ORIGIN.blockZ(), Block.STONE);
+                }
+                mob.tick(now + 50L * tick);
+                instance.scheduler().processTick();
+                victim.scheduler().processTick();
+                if (tick < 16) assertEquals(initial, victim.getHealth(), 0);
+                if (tick == 8 || tick == 18) {
+                    var passenger = mob.getPassengers().stream().findFirst().orElseThrow();
+                    var meta = (net.minestom.server.entity.metadata.display.TextDisplayMeta) passenger.getEntityMeta();
+                    var shown = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                            .serialize(meta.getText()).contains("狙いを定める");
+                    assertEquals(tick == 8, shown);
+                }
+            }
+            if (blocked) assertEquals(initial, victim.getHealth(), 0);
+            else assertTrue(victim.getHealth() < initial);
+        } finally {
+            mob.remove();
+        }
+    }
+
+    @Test
     public void fieldMobOverheadUsesOccludedPassengerAndDisappearsOnRemoval() throws IOException {
         var instance = world();
         var mob = new CombatMob(boar(), ORIGIN, ignored -> true, ignored -> CombatDefense.NONE);
