@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
@@ -36,7 +36,6 @@ public final class SkillMenus {
     }
 
     private static final int PAGE_SIZE = 45;
-    private static final LegacyComponentSerializer COLORS = LegacyComponentSerializer.legacyAmpersand();
     private final Player player;
     private final SkillLoadout loadout;
     private final MasterData.Snapshot masters;
@@ -241,7 +240,7 @@ public final class SkillMenus {
         var detach = orb(entries, "SIGIL_DETACH");
         for (int i = 0; i < Math.min(attached.size(), 9); i++) {
             var sigil = attached.get(i);
-            var item = itemIcon(sigil.id()).withLore(Component.text(detach == null ? "取り外し用オーブが必要です" : "クリックで取り外し"));
+            var item = withHint(itemIcon(sigil.id()), detach == null ? "取り外し用オーブが必要です" : "クリックで取り外し");
             if (detach == null) menu.setItemStack(i, item);
             else menu.button(i, item, () -> confirm("このシジルを取り外しますか", definition,
                     new Mutation(Kind.DETACH, row.id(), skill.learnedId(), detach.id(), sigil.learnedSigilId()), again));
@@ -257,7 +256,7 @@ public final class SkillMenus {
             int cell = 9 + i % pageSize;
             if (usable) menu.button(cell, item, () -> confirm("このシジルを装着しますか", definition,
                     new Mutation(Kind.ATTACH, row.id(), skill.learnedId(), attach.id(), sigil.id()), again));
-            else menu.setItemStack(cell, item.withLore(Component.text(attach == null ? "装着用オーブが必要です" : "装着できません")));
+            else menu.setItemStack(cell, withHint(item, attach == null ? "装着用オーブが必要です" : "装着できません"));
         }
         pages(menu, page, (int) Math.ceil(available.size() / (double) pageSize) * PAGE_SIZE,
                 next -> sigils(row, definition, entries, next, back), back);
@@ -324,7 +323,14 @@ public final class SkillMenus {
     private ItemStack itemIcon(String id) {
         var row = masters.item(id);
         if (row == null || !row.has("name")) return button(Material.PAPER, id);
-        return ItemAppearance.from(row).stack(1, false).withCustomName(COLORS.deserialize(row.get("name").getAsString()));
+        return ItemAppearance.displayStack(row, id, row.get("name").getAsString(), 1, false,
+                themed, BedrockInventoryBridge.isBedrock(player), null, masters::item, masters::characterClass);
+    }
+
+    private static ItemStack withHint(ItemStack item, String hint) {
+        var lore = new ArrayList<>(item.get(DataComponents.LORE, List.of()));
+        lore.add(Component.text(hint, NamedTextColor.GRAY));
+        return item.withLore(lore);
     }
 
     private void pages(ActionMenu menu, int page, int count, IntConsumer move, Runnable back) {

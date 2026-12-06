@@ -390,10 +390,11 @@ public final class MailMenus {
                 lore.add(section("body", NamedTextColor.GOLD));
                 for (var line : body) {
                     if (PlainTextComponentSerializer.plainText().serialize(line).isEmpty()) {
-                        if (!lore.getLast().equals(Component.empty())) lore.add(Component.empty());
+                        // 一覧では詰め、本文では旧版と同じように段落間の空行を保つ。
+                        if (!preview || !lore.getLast().equals(Component.empty())) lore.add(Component.empty());
                     } else lore.add(MailText.bodyColor(line));
                 }
-                if (lore.getLast().equals(Component.empty())) lore.removeLast();
+                if (preview && lore.getLast().equals(Component.empty())) lore.removeLast();
             }
             String texture = entry.iconTexture();
             if (entry.protectedAttachment()) {
