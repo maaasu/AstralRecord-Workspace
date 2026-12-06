@@ -29,6 +29,11 @@
     <resources>
       <resource><directory>src/main/resources</directory></resource>
       <resource>
+        <directory>../40_filebase/76.shared.tag</directory>
+        <includes><include>v1.tags.yml</include></includes>
+        <targetPath>dev/astralrecord/dev2/shared/item</targetPath>
+      </resource>
+      <resource>
         <directory>../50_resourcepack/hud-metadata</directory>
         <includes><include>action-ring-icons.json</include></includes>
         <targetPath>dev/astralrecord/dev2/feature/skill/input</targetPath>
