@@ -71,7 +71,7 @@ public final class MarketMenus {
         var name = definition != null && definition.get("name") instanceof JsonPrimitive known
                 ? known.getAsString() : id;
         return ItemAppearance.displayStack(definition, id, name, quantity, individual, pack,
-                BedrockInventoryBridge.isBedrock(player), instance, master::item);
+                BedrockInventoryBridge.isBedrock(player), instance, master::item, master::characterClass);
     }
 
     public ItemStack icon(String lang, Material material, String label, Component... args) {

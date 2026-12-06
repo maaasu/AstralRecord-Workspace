@@ -125,7 +125,7 @@ public final class TradeMenus {
         var master = definitions.item(row.itemId());
         String name = rawName(master, language);
         var stack = ItemAppearance.displayStack(master, row.itemId(), name, item.quantity(),
-                row.instanceId() != null, pack, bedrock, view.equipmentInstance(row.instanceId()), definitions::item);
+                row.instanceId() != null, pack, bedrock, view.equipmentInstance(row.instanceId()), definitions::item, definitions::characterClass);
         var lore = new ArrayList<>(stack.get(DataComponents.LORE, List.of()));
         lore.add(text(language, "trade_item_quantity", number(item.quantity())));
         return stack.withLore(lore);

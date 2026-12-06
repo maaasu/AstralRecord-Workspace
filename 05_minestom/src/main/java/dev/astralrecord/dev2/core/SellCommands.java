@@ -262,7 +262,7 @@ final class SellCommands {
         return ItemAppearance.displayStack(master, row.itemId(), name, Math.max(1L, quantity),
                 row.instanceId() != null, session != null && session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player), draft.inventory.equipmentInstance(row.instanceId()),
-                draft.definitions::item);
+                draft.definitions::item, draft.definitions::characterClass);
     }
 
     private boolean themed(Player player) {

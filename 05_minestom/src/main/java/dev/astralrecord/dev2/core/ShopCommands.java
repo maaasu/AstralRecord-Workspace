@@ -239,16 +239,22 @@ final class ShopCommands {
         adjust(player, page, product, quantity, previous, weapon, menu, 17, 10);
         menu.button(18, control(Material.ARROW, message(player, "trash_back")),
                 () -> browse(player, page, previous, weapon));
-        List<Component> lore = new ArrayList<>();
-        lore.add(message(player, "shop_quantity", Component.text(quantity)));
-        lore.addAll(costLines(player, page, quote));
+        boolean exchange = page.shop().exchange();
         String error = error(quote);
+        List<Component> lore = confirmationLore(api.messages(), settlement.language(player), exchange, quote, quantity,
+                itemName(page, product.itemId()), id -> itemName(page, id),
+                id -> "currency".equalsIgnoreCase(ShopCatalog.text(page.definitions().item(id), "category")));
+        Material button = error == null ? Material.GREEN_TERRACOTTA : Material.RED_TERRACOTTA;
+        String titleKey = !quote.available() ? "shop_confirm_disabled" : quote.inventoryFull() ? "P_5935"
+                : !quote.hasFunds() ? exchange ? "shop_confirm_currency_short" : "shop_confirm_cost_short"
+                : exchange ? "shop_exchange" : "shop_buy";
+        Component title = message(player, titleKey).color(error == null ? NamedTextColor.GREEN : NamedTextColor.RED)
+                .decorate(TextDecoration.BOLD);
+        ItemStack icon = control(button, title, lore.toArray(Component[]::new));
         if (error != null) {
-            menu.setItemStack(22, control(Material.BARRIER, message(player, error), lore.toArray(Component[]::new)));
+            menu.setItemStack(22, icon);
         } else {
             var submitting = new AtomicBoolean();
-            var icon = control(Material.EMERALD, message(player, page.shop().exchange() ? "shop_exchange" : "shop_buy"),
-                    lore.toArray(Component[]::new));
             menu.button(22, icon, () -> {
                 if (submitting.compareAndSet(false, true))
                     purchase(player, page, product, quantity, previous, weapon, menu, quote, submitting);
@@ -287,19 +293,46 @@ final class ShopCommands {
                 });
     }
 
-    private List<Component> costLines(Player player, Page page, Quote quote) {
-        if (!quote.available()) return List.of(message(player, "shop_item_unavailable"));
-        var lines = new ArrayList<Component>();
-        if (quote.gold() > 0) {
-            lines.add(message(player, "shop_gold", Component.text(quote.ownedGold()), Component.text(quote.gold()))
-                    .color(quote.ownedGold() < quote.gold() ? NamedTextColor.RED : NamedTextColor.GOLD));
+    static List<Component> confirmationLore(dev.astralrecord.dev2.shared.text.MessageCatalog messages, String language,
+                                             boolean exchange, Quote quote, int quantity, Component product,
+                                             Function<String, Component> names, Predicate<String> currency) {
+        var lore = new ArrayList<Component>();
+        if (!quote.available()) {
+            lore.add(messages.component(language, "shop_listing_invalid"));
+            lore.add(messages.component(language, "shop_listing_contact"));
+        } else {
+            lore.add(messages.component(language, exchange ? "shop_confirm_exchange" : "shop_confirm_buy"));
+            lore.add(messages.component(language, exchange ? "shop_confirm_receive" : "shop_confirm_product",
+                    product, Component.text(quote.amount())));
+            lore.add(messages.component(language, exchange ? "shop_confirm_exchange_count" : "shop_confirm_buy_count",
+                    Component.text(quantity)));
+            if (quote.gold() > 0) lore.add(messages.component(language, "shop_confirm_gold",
+                    Component.text(quote.gold()), Component.text(quote.ownedGold())));
+            var costs = quote.costs();
+            boolean onlyCurrency = !costs.isEmpty() && costs.stream().allMatch(cost -> currency.test(cost.itemId()));
+            boolean onlyMaterials = !costs.isEmpty() && costs.stream().noneMatch(cost -> currency.test(cost.itemId()));
+            String section = exchange ? "shop_listing_source" : onlyCurrency ? "shop_listing_currency"
+                    : onlyMaterials ? "shop_listing_materials" : "shop_listing_cost";
+            lore.add(messages.component(language, "shop_listing_divider", messages.component(language, section)));
+            if (costs.isEmpty()) lore.add(messages.component(language, "shop_listing_none"));
+            for (var cost : costs) lore.add(messages.component(language, "shop_listing_ingredient",
+                    names.apply(cost.itemId()), Component.text(cost.required()), Component.text(cost.owned())));
+            var missing = costs.stream().filter(cost -> cost.owned() < cost.required()).toList();
+            if (!missing.isEmpty()) {
+                lore.add(messages.component(language, "shop_listing_divider", messages.component(language,
+                        exchange || onlyCurrency ? "shop_confirm_missing_currency"
+                                : onlyMaterials ? "shop_confirm_missing_material" : "shop_confirm_missing_cost")));
+                for (var cost : missing) lore.add(messages.component(language, "shop_confirm_missing",
+                        names.apply(cost.itemId()), Component.text(cost.required() - cost.owned())));
+            }
+            lore.add(Component.empty());
+            String hint = quote.inventoryFull() ? "P_5935" : !quote.hasFunds()
+                    ? exchange || onlyCurrency && quote.gold() == 0 ? "shop_confirm_currency_short" : "shop_confirm_cost_short"
+                    : exchange ? "shop_confirm_exchange_click" : "shop_confirm_buy_click";
+            lore.add(messages.component(language, hint)
+                    .color(error(quote) == null ? NamedTextColor.GREEN : NamedTextColor.RED).decorate(TextDecoration.BOLD));
         }
-        for (var cost : quote.costs()) {
-            lines.add(message(player, "shop_ingredient", itemName(page, cost.itemId()),
-                    Component.text(cost.owned()), Component.text(cost.required()))
-                    .color(cost.owned() < cost.required() ? NamedTextColor.RED : NamedTextColor.GRAY));
-        }
-        return lines;
+        return lore.stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList();
     }
 
     private static String error(Quote quote) {
@@ -339,7 +372,7 @@ final class ShopCommands {
         var session = sessions.get(player);
         return ItemAppearance.displayStack(master, product.itemId(), name.isEmpty() ? product.itemId() : name,
                 amount, "equipment".equals(product.category()), session != null && session.guiPackReady,
-                BedrockInventoryBridge.isBedrock(player), null, page.definitions()::item);
+                BedrockInventoryBridge.isBedrock(player), null, page.definitions()::item, page.definitions()::characterClass);
     }
 
     private Component message(Player player, String key, Component... args) {
