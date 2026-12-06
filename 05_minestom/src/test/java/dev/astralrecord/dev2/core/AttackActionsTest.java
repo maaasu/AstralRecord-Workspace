@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonArray;
@@ -264,6 +265,18 @@ public final class AttackActionsTest {
 
         assertEquals(List.of(new AppliedHit(player, mob, 10f, 100d, false, true)), hits);
         assertEquals(10d, dps.averageDps(player.getUuid(), session.character.accountId()), 0.001);
+    }
+
+    @Test
+    public void equippedSkillHudKeepsItsReadinessWhileAnInventoryIsOpen() {
+        var menu = new net.minestom.server.inventory.Inventory(
+                net.minestom.server.inventory.InventoryType.CHEST_1_ROW, Component.text("Menu"));
+        assertTrue(SkillActions.canPreviewEquippedSkill(player, false, true));
+        assertTrue(player.openInventory(menu));
+        assertSame(menu, player.getOpenInventory());
+        assertTrue(SkillActions.canPreviewEquippedSkill(player, false, true));
+        assertFalse(SkillActions.canPreviewEquippedSkill(player, true, true));
+        assertFalse(SkillActions.canPreviewEquippedSkill(player, false, false));
     }
 
     @Test
