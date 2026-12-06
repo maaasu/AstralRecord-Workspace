@@ -63,7 +63,8 @@ public final class Worlds {
 
     private record WorldLayout(Map<String, Area> areas, Map<String, String> aliases,
                                Map<String, String> types, Map<String, String> paperNames,
-                               Map<String, String> displayNames) {
+                               Map<String, String> displayNames, Set<String> particleSpawns,
+                               List<SpawnWorldNavigation.Destination> destinations) {
         String resolve(String reference) {
             if (reference == null) return null;
             String normalized = normalize(reference).toLowerCase(Locale.ROOT);
@@ -155,6 +156,7 @@ public final class Worlds {
         Map<String, String> loadedTypes = new HashMap<>();
         Map<String, String> loadedPaperNames = new HashMap<>();
         Map<String, String> loadedDisplayNames = new HashMap<>();
+        Set<String> particleSpawns = new LinkedHashSet<>();
         for (JsonElement entry : definitions) {
             JsonObject world = entry.getAsJsonObject();
             String id = world.get("id").getAsString();
@@ -170,12 +172,16 @@ public final class Worlds {
                 loadedPaperNames.put(mounted, paperName);
             }
             loadedTypes.put(mounted, world.get("worldType").getAsString());
+            var show = world.get("showSpawnParticle");
+            if (show != null && show.isJsonPrimitive() && show.getAsJsonPrimitive().isBoolean() && show.getAsBoolean())
+                particleSpawns.add(mounted);
             JsonElement name = world.get("displayName");
             if (name != null && name.isJsonPrimitive() && !name.getAsString().isBlank())
                 loadedDisplayNames.put(mounted, name.getAsString());
         }
         return new WorldLayout(Map.copyOf(loaded), Map.copyOf(loadedAliases),
-                Map.copyOf(loadedTypes), Map.copyOf(loadedPaperNames), Map.copyOf(loadedDisplayNames));
+                Map.copyOf(loadedTypes), Map.copyOf(loadedPaperNames), Map.copyOf(loadedDisplayNames),
+                Set.copyOf(particleSpawns), SpawnWorldNavigation.destinations(definitions));
     }
 
     private static Area loadArea(Path folder, String id, Pos spawn) throws IOException {
@@ -223,7 +229,7 @@ public final class Worlds {
                 var updated = new HashMap<>(current.areas());
                 updated.put(id.toLowerCase(Locale.ROOT), prepared);
                 layout = new WorldLayout(Map.copyOf(updated), current.aliases(), current.types(), current.paperNames(),
-                        current.displayNames());
+                        current.displayNames(), current.particleSpawns(), current.destinations());
             }
         }
     }
@@ -317,6 +323,26 @@ public final class Worlds {
         return area(id).spawn();
     }
 
+    public List<SpawnWorldNavigation.Destination> overworldDestinations() {
+        return layout.destinations();
+    }
+
+    public boolean isOverworld(String id) {
+        var current = layout;
+        var mounted = current.resolve(id);
+        return mounted != null && "OVERWORLD".equalsIgnoreCase(current.types().get(mounted));
+    }
+
+    /** 解除されたワールドや別インスタンスにはスポーン演出を送らない。 */
+    public Pos particleSpawn(Instance instance) {
+        var current = layout;
+        for (String id : current.particleSpawns()) {
+            var candidate = current.areas().get(id);
+            if (candidate.instance() == instance) return candidate.spawn();
+        }
+        return null;
+    }
+
     public CompletableFuture<Void> travel(Player player, String id) {
         return travel(player, id, spawn(id));
     }
@@ -331,6 +357,23 @@ public final class Worlds {
             return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動条件を満たしていません"));
         }
         return worldTransfer.move(player, target.instance(), position, target.spawn());
+    }
+
+    /** 一般プレイヤーのスポーン入口用。ロード待ち後に同じ認可条件を検査します。 */
+    public CompletableFuture<Void> travelFromSpawn(Player player, String destination,
+                                                   java.util.function.BooleanSupplier permitted) {
+        Area target = area(destination);
+        if (target.instance() == player.getInstance())
+            return CompletableFuture.failedFuture(new IllegalStateException("移動先と現在位置が同じワールドです"));
+        java.util.function.BooleanSupplier guard = () -> {
+            var current = layout;
+            var resolved = current.resolve(destination);
+            return resolved != null && current.areas().get(resolved) == target
+                    && permitted.getAsBoolean() && travelGuard.test(player, resolved);
+        };
+        if (!guard.getAsBoolean())
+            return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動条件を満たしていません"));
+        return worldTransfer.move(player, target.instance(), target.spawn(), target.spawn(), guard);
     }
 
     /** 検査済みのスポーン地点と対応する世界名・種別をまとめて公開します。 */
