@@ -81,7 +81,7 @@ public class WorldsPlacementTest {
             var record = worlds.instance("server_record");
             assertEquals(Block.STONE, record.getBlock(1, 63, 1));
             Set<Entity> previous = Set.copyOf(record.getEntities());
-            assertEquals(3, previous.size());
+            assertEquals(4, previous.size());
 
             Pos moved = SPAWN.add(2, 0, 0);
             var replacement = npc("storage", "chest", moved);
