@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.gui.GuiSound;
+import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -88,7 +89,8 @@ final class SellCommands {
         List<UUID> chosen = List.copyOf(draft.selected.keySet());
         int pages = Math.max(1, Math.ceilDiv(chosen.size(), ITEMS_PER_PAGE));
         int current = Math.clamp(page, 0, pages - 1);
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, message(player, "sell_stage_title"));
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
+                ChestGuiTitle.chest(6, message(player, "sell_stage_title"), themed(player)));
         menu.onPlayerInventoryClick((slot, click) -> select(player, draft, current, slot, click));
         int first = current * ITEMS_PER_PAGE;
         for (int i = first; i < Math.min(first + ITEMS_PER_PAGE, chosen.size()); i++) {
@@ -182,7 +184,7 @@ final class SellCommands {
             }
             if (draft.selected.size() > 18)
                 lines.add(message(player, "sell_stage_more", Component.text(draft.selected.size() - 18)));
-            var menu = confirmationLayout(message(player, "sell_confirm_title"));
+            var menu = confirmationLayout(ChestGuiTitle.chest(3, message(player, "sell_confirm_title"), themed(player)));
             menu.setItemStack(4, control(Material.GOLD_INGOT, message(player, "sell_preview"), lines.toArray(Component[]::new)));
             menu.button(22, control(Material.BARRIER, message(player, "trash_back")),
                     () -> { if (!draft.submitting) showItems(player, draft, previousPage, false); });
@@ -233,6 +235,11 @@ final class SellCommands {
                 row.instanceId() != null, session != null && session.guiPackReady,
                 BedrockInventoryBridge.isBedrock(player), draft.inventory.equipmentInstance(row.instanceId()),
                 draft.definitions::item);
+    }
+
+    private boolean themed(Player player) {
+        var session = sessions.get(player);
+        return session != null && session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
     }
 
     private Component message(Player player, String key, Component... args) {

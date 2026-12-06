@@ -36,4 +36,29 @@ public class LoginBonusCalendarTest {
         assertEquals(Material.ARROW, menu.getItemStack(45).material());
         assertEquals(Material.ARROW, menu.getItemStack(53).material());
     }
+    @Test public void onlyAppliedJavaThemeGetsSixRowHeaderAndVisibleRewardNames() {
+        MinecraftServer.init();
+        var month = YearMonth.of(2026, 12);
+        var day = month.atDay(6);
+        var menu = LoginBonusCalendar.render(month, day, Set.of(day), 6,
+                id -> Component.text(id.equals("99a00001") ? "ルーンの金片" : "アストラルド"),
+                next -> {}, date -> {}, true);
+        var title = menu.getTitle();
+        assertEquals(net.kyori.adventure.key.Key.key("astralrecord:gui"), title.children().getFirst().font());
+        assertEquals("\uea00\uea15\uea01",
+                ((net.kyori.adventure.text.TextComponent) title.children().getFirst()).content());
+        assertEquals("2026年12月 ログイン報酬",
+                ((net.kyori.adventure.text.TextComponent) title.children().getLast()).content());
+        var dateItem = menu.getItemStack(LoginBonusCalendar.daySlot(day));
+        var lore = dateItem.get(DataComponents.LORE);
+        assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(lore.get(1))
+                .contains("ルーンの金片"));
+        assertTrue(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(lore.get(2))
+                .contains("アストラルド"));
+        assertNotNull(dateItem.get(DataComponents.TOOLTIP_DISPLAY));
+        var plain = LoginBonusCalendar.render(month, day, Set.of(day), 6,
+                Component::text, next -> {}, date -> {}, false);
+        assertTrue(plain.getTitle().children().isEmpty());
+        assertEquals(net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY, plain.getTitle().color());
+    }
 }
