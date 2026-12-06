@@ -80,6 +80,31 @@ public class WorldTransferTest {
         }
     }
 
+    @Test public void minestomCancelsAnOlderRawInstanceTransferAfterItsChunksArrive() throws Exception {
+        try (var fixture = new Fixture(5_000)) {
+            var first = fixture.player.setInstance(fixture.destination, SPAWN);
+            assertTrue(fixture.destination.neighborRequested);
+            assertFalse(first.isDone());
+
+            var alternative = fixture.manager.createInstanceContainer(ChunkLoader.noop());
+            try {
+                preload(alternative, fixture.player);
+                var nextSpawn = new Pos(4, 64, 4);
+                fixture.player.setInstance(alternative, nextSpawn).get(2, TimeUnit.SECONDS);
+                fixture.releaseNeighbor();
+                MinecraftServer.getSchedulerManager().process();
+
+                assertThrows(CancellationException.class, () -> first.get(2, TimeUnit.SECONDS));
+                assertSame(alternative, fixture.player.getInstance());
+                assertTrue(nextSpawn.samePoint(fixture.player.getPosition()));
+                assertTrue(fixture.destination.getPlayers().isEmpty());
+            } finally {
+                if (fixture.player.getInstance() == alternative) fixture.player.remove();
+                fixture.manager.unregisterInstance(alternative);
+            }
+        }
+    }
+
     @Test public void newerWorldRequestReplacesPendingMove() throws Exception {
         try (var fixture = new Fixture(5_000)) {
             var first = fixture.move();
