@@ -16,6 +16,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Outcome;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
+import dev.astralrecord.dev2.feature.challenge.BedrockReceptionDisplay;
 import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -68,6 +69,7 @@ import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.client.play.ClientInputPacket;
+import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
 import net.minestom.server.timer.Task;
 import net.minestom.server.timer.TaskSchedule;
 
@@ -102,6 +104,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final ScheduledExecutorService masterReads = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("dev2-challenge-masters").factory());
     private final Task admissionTimer;
+    private final BedrockReceptionDisplay bedrockReceptions = new BedrockReceptionDisplay();
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
@@ -150,6 +153,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     void start() {
+        bedrockReceptions.start(() -> allEntries(catalog), worlds::findInstance);
         masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
     }
 
@@ -208,6 +212,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             }
         });
         events.addListener(PlayerPacketEvent.class, event -> {
+            if (event.isCancelled()) return;
+            if (event.getPacket() instanceof ClientPlayerActionPacket action && isDropShortcut(action.status())) {
+                if (openCancelFromDrop(event.getPlayer())) event.setCancelled(true);
+                return;
+            }
             if (!(event.getPacket() instanceof ClientInputPacket input)) return;
             var player = event.getPlayer();
             if (!input.shift()) shifting.remove(player);
@@ -650,6 +659,65 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         return party != null && (party.toString().equalsIgnoreCase(selector) || ("party:" + party).equalsIgnoreCase(selector));
     }
 
+    static boolean isDropShortcut(ClientPlayerActionPacket.Status status) {
+        return status == ClientPlayerActionPacket.Status.DROP_ITEM
+                || status == ClientPlayerActionPacket.Status.DROP_ITEM_STACK;
+    }
+
+    static boolean canOpenCancel(State state, Instance playerInstance, Instance runInstance, Pos player, Pos center) {
+        return (state == State.RUNNING || state == State.RESULT)
+                && playerInstance != null && playerInstance == runInstance && center != null
+                && center.distanceSquared(player) <= 3.5 * 3.5;
+    }
+
+    private boolean canOpenCancel(Player player, Run run) {
+        Pos center = switch (run.definition().type()) {
+            case BOSS -> run.definition().bossSpawn();
+            case DUNGEON -> run.returnPosition() == null ? null : run.returnPosition().add(.5, 0, 0);
+            default -> null;
+        };
+        return isCurrent(player) && !player.isDead()
+                && canOpenCancel(run.state(), player.getInstance(), run.instance(), player.getPosition(), center);
+    }
+
+    private boolean openCancelFromDrop(Player player) {
+        Run run = runs.find(player).orElse(null);
+        if (run == null || !canOpenCancel(player, run)) return false;
+        boolean boss = run.definition().type() == ChallengeType.BOSS;
+        if (run.leader() != player) {
+            sendChallengeSystem(player, boss ? "P_6526" : "P_7028");
+            return true;
+        }
+        UUID account = account(player);
+        boolean ending = run.state() == State.RESULT;
+        var menu = new ActionMenu(InventoryType.CHEST_3_ROW,
+                legacyChallengeMessage(player, boss ? "P_7726" : "P_7037"));
+        var label = boss ? (ending ? "P_7724" : "P_7722") : (ending ? "P_7729" : "P_7038");
+        menu.button(13, ItemStack.of(Material.BARRIER).withCustomName(legacyChallengeMessage(player, label))
+                .withLore(List.of(legacyChallengeMessage(player, boss ? (ending ? "P_7725" : "P_7723") : "P_7039"))), () -> {
+            if (account == null || !account.equals(account(player)) || runs.find(player).orElse(null) != run
+                    || !canOpenCancel(player, run) || run.leader() != player || ending != (run.state() == State.RESULT)) {
+                player.closeInventory();
+                return;
+            }
+            player.closeInventory();
+            runs.stop(run);
+            if (!ending) sendChallengeSystem(player, boss ? "P_6528" : "P_7030");
+        });
+        BedrockInventoryBridge.open(player, menu);
+        return true;
+    }
+
+    private void sendChallengeSystem(Player viewer, String key) {
+        var session = sessions.get(viewer);
+        api.messages().sendSystem(viewer, session == null ? "ja" : session.language, key);
+    }
+
+    private Component legacyChallengeMessage(Player viewer, String key) {
+        var session = sessions.get(viewer);
+        return api.messages().component(session == null ? "ja" : session.language, key);
+    }
+
     @Override public void cancelBoss(Player player) {
         if (admission.leave(player, ChallengeType.BOSS)) return;
         Run run = runs.find(player).filter(value -> value.definition().type() == ChallengeType.BOSS).orElse(null);
@@ -816,6 +884,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     @Override public void finish() {
         admissionTimer.cancel();
+        bedrockReceptions.close();
         masterReads.shutdownNow();
         progress.closeJournalWrites();
     }
