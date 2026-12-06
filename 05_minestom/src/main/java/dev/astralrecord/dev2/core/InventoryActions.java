@@ -533,7 +533,7 @@ final class InventoryActions {
                 if (viewer != recipient && !rare || !PlayerSettings.enabled(viewer, DROP_LOG_DISPLAY)) return;
                 var item = ItemAppearance.displayStack(master, drop.itemId(), label,
                         drop.amount(), false, session.guiPackReady,
-                        BedrockInventoryBridge.isBedrock(viewer));
+                        BedrockInventoryBridge.isBedrock(viewer), null, masters::item, masters::characterClass);
                 if (PlayerSettings.enabled(viewer, RANDOM_STATUS_RANGE_DISPLAY))
                     item = ItemTooltip.showRandomRanges(item);
                 var name = item.get(DataComponents.CUSTOM_NAME, Component.text(drop.itemId()))

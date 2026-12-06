@@ -319,7 +319,7 @@ final class TrashActions {
                 ? label.getAsString() : row.itemId();
         var stack = ItemAppearance.displayStack(master, row.itemId(), name, staged.getValue(),
                 row.instanceId() != null, draft.session.guiPackReady, BedrockInventoryBridge.isBedrock(draft.player),
-                draft.base.equipmentInstance(row.instanceId()), draft.masters::item);
+                draft.base.equipmentInstance(row.instanceId()), draft.masters::item, draft.masters::characterClass);
         var lore = new ArrayList<>(stack.get(DataComponents.LORE, List.of()));
         lore.add(text(draft, "trash_amount", Component.text(staged.getValue())));
         return stack.withLore(lore);
