@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -78,7 +79,7 @@ final class ShopCommands {
             } else sender.sendMessage(Component.text(api.message("ja", "player_only")));
         });
         command.addSyntax((sender, ctx) -> {
-            if (sender instanceof Player player) open(player, String.join(" ", ctx.get(name)), false);
+            if (sender instanceof Player player) open(player, String.join(" ", ctx.get(name)), false, () -> true);
             else sender.sendMessage(Component.text(api.message("ja", "player_only")));
         }, name);
         name.setSuggestionCallback((sender, ctx, suggestion) -> {
@@ -100,14 +101,14 @@ final class ShopCommands {
         MinecraftServer.getCommandManager().register(command);
     }
 
-    void openFromNpc(Player player, String shopId) {
-        open(player, shopId, true);
+    void openFromNpc(Player player, String shopId, BooleanSupplier nearby) {
+        open(player, shopId, true, nearby);
     }
 
-    private void open(Player player, String input, boolean npc) {
-        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+    private void open(Player player, String input, boolean npc, BooleanSupplier nearby) {
+        var stillVisiting = BedrockInventoryBridge.watchPageRequest(player);
         settlement.read(player, view -> {
-            if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) return;
+            if (!stillVisiting.getAsBoolean() || !nearby.getAsBoolean()) return;
             var definitions = settlement.definitions(player);
             Shop shop;
             try {
@@ -123,7 +124,9 @@ final class ShopCommands {
             var page = new Page(view, definitions, shop);
             if (shop.id().equals("weapon_craftsman_shop")) categories(player, page);
             else browse(player, page, 1, null);
-        }, failure -> tell(player, "inventory_retry"));
+        }, failure -> {
+            if (stillVisiting.getAsBoolean() && nearby.getAsBoolean()) tell(player, "inventory_retry");
+        });
     }
 
     private void categories(Player player, Page page) {

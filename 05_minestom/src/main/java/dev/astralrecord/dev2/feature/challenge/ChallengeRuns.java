@@ -53,6 +53,8 @@ public final class ChallengeRuns implements AutoCloseable {
 
         default void started(Run run) {}
 
+        default void entryExcluded(Run run, Player player) {}
+
         default void closed(Run run) {}
 
         default void rejoined(Run run, Player player) {}
@@ -289,16 +291,37 @@ public final class ChallengeRuns implements AutoCloseable {
             return;
         }
         try {
+            var members = run.members();
+            if (members.stream().anyMatch(player -> !sameAccount(run, player))) {
+                finish(run, Outcome.ABANDONED);
+                return;
+            }
+            if (run.dungeon()) {
+                // Preparation can outlive a world change. Match Paper: keep only those still eligible.
+                var departed = members.stream().filter(player -> {
+                    Return origin = run.returns.get(player.getUuid());
+                    return origin == null || player.getInstance() != origin.instance();
+                }).toList();
+                if (members.size() - departed.size() < run.definition.minimumPlayers()) {
+                    finish(run, Outcome.ABANDONED);
+                    return;
+                }
+                for (Player player : departed) {
+                    UUID id = player.getUuid();
+                    synchronized (run) { run.members.remove(id); }
+                    run.returns.remove(id);
+                    run.accounts.remove(id);
+                    participants.remove(id, run);
+                    hooks.entryExcluded(run, player);
+                }
+                members = run.members();
+            }
             if (run.dungeon()) {
                 for (int i = 0; i < run.arena.rooms().count(); i++)
                     run.arena.rooms().gate(run.instance(), i, false);
                 run.instance().setBlock(run.returnPosition(), Block.LODESTONE);
             }
-            for (Player player : run.members()) {
-                if (!sameAccount(run, player)) {
-                    finish(run, Outcome.ABANDONED);
-                    return;
-                }
+            for (Player player : members) {
                 run.pending++;
                 run.transfers.add(player.getUuid());
                 try {

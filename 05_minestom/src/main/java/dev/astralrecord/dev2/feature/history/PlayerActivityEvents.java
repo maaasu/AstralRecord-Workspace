@@ -161,8 +161,13 @@ public final class PlayerActivityEvents {
             if (fight.started == null) fight.started = Instant.now();
             return fight;
         }));
-        record(service -> dungeons.computeIfPresent(run.id(),
-                (id, admitted) -> new DungeonStart(Instant.now(), admitted.participants())));
+        record(service -> dungeons.computeIfPresent(run.id(), (id, admitted) -> {
+            if (admitted.at() != null) return admitted;
+            var members = run.members().stream().map(Player::getUuid).collect(java.util.stream.Collectors.toSet());
+            var entrants = admitted.participants().stream()
+                    .filter(participant -> members.contains(participant.player().userUuid())).toList();
+            return new DungeonStart(Instant.now(), entrants);
+        }));
     }
 
     public void cleared(Run run) {
