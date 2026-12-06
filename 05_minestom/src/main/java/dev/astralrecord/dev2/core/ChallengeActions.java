@@ -16,6 +16,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Outcome;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.Run;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.State;
 import dev.astralrecord.dev2.feature.challenge.ChallengeType;
+import dev.astralrecord.dev2.feature.challenge.BedrockReceptionDisplay;
 import dev.astralrecord.dev2.feature.challenge.DefenseChallenges;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -103,6 +104,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final ScheduledExecutorService masterReads = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("dev2-challenge-masters").factory());
     private final Task admissionTimer;
+    private final BedrockReceptionDisplay bedrockReceptions = new BedrockReceptionDisplay();
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
@@ -151,6 +153,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     }
 
     void start() {
+        bedrockReceptions.start(() -> allEntries(catalog), worlds::findInstance);
         masterReads.scheduleWithFixedDelay(this::refreshCatalog, 0, 15, TimeUnit.SECONDS);
     }
 
@@ -881,6 +884,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
 
     @Override public void finish() {
         admissionTimer.cancel();
+        bedrockReceptions.close();
         masterReads.shutdownNow();
         progress.closeJournalWrites();
     }
