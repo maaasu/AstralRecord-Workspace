@@ -6,6 +6,7 @@ import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -15,8 +16,9 @@ import java.util.function.Consumer;
 
 /** 表示中の所持品と保存済みの版を分け、API 応答を待つ間の操作も保持する。 */
 public final class InventoryMemory {
+    private record LoginBonus(LocalDate date, long revision) {}
     private record ConfirmedReward(JsonObject quest, JsonObject adventure, JsonObject progress, JsonObject mailClaim,
-                                   Consumer<View> applied, Runnable rejected) {}
+                                   LoginBonus loginBonus, Consumer<View> applied, Runnable rejected) {}
     private record SkillBatch(AstralApi.SkillWrite change, CompletableFuture<SkillLoadout> applied) {}
 
     private record Batch(View baseline, View contents, UUID id, ConfirmedReward confirmedReward,
@@ -159,28 +161,35 @@ public final class InventoryMemory {
                                 UUID lease, UUID operation, JsonObject quest, JsonObject progress,
                                 Consumer<View> applied) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(quest, null, progress, null, applied, () -> {}));
+                new ConfirmedReward(quest, null, progress, null, null, applied, () -> {}));
     }
 
     public void saveAdventureReward(InventoryStore store, MasterData.Snapshot masters, View working,
                                     UUID lease, UUID operation, JsonObject adventure, JsonObject progress,
                                     Consumer<View> applied) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, adventure, progress, null, applied, () -> {}));
+                new ConfirmedReward(null, adventure, progress, null, null, applied, () -> {}));
     }
 
     public void saveMailClaim(InventoryStore store, MasterData.Snapshot masters, View working,
                               UUID lease, UUID operation, JsonObject mailClaim,
                               Consumer<View> applied, Runnable rejected) throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, null, null, mailClaim.deepCopy(), applied, rejected));
+                new ConfirmedReward(null, null, null, mailClaim.deepCopy(), null, applied, rejected));
+    }
+
+    public void saveLoginBonus(InventoryStore store, MasterData.Snapshot masters, View working,
+                               UUID lease, UUID operation, LocalDate date, long revision,
+                               Consumer<View> applied, Runnable rejected) throws IOException {
+        saveConfirmedReward(store, masters, working, lease, operation,
+                new ConfirmedReward(null, null, null, null, new LoginBonus(date, revision), applied, rejected));
     }
 
     public void saveChallengeLoot(InventoryStore store, MasterData.Snapshot masters, View working,
                                   UUID lease, UUID operation, Consumer<View> applied, Runnable rejected)
             throws IOException {
         saveConfirmedReward(store, masters, working, lease, operation,
-                new ConfirmedReward(null, null, null, null, applied, rejected));
+                new ConfirmedReward(null, null, null, null, null, applied, rejected));
     }
 
     public synchronized boolean rewardPending(UUID operation) {
@@ -323,6 +332,9 @@ public final class InventoryMemory {
             } else if (reward.mailClaim() != null) {
                 confirmed = store.saveMailClaim(batch.baseline(), batch.contents(), lease, batch.id(),
                         reward.mailClaim(), retry);
+            } else if (reward.loginBonus() != null) {
+                confirmed = store.saveLoginBonus(batch.baseline(), batch.contents(), lease, batch.id(),
+                        reward.loginBonus().date(), reward.loginBonus().revision(), retry);
             } else {
                 confirmed = store.save(batch.baseline(), batch.contents(), lease, batch.id(), retry);
             }
