@@ -280,6 +280,11 @@ public final class Dev2Server {
         navigation.skillMenu(player -> skills.open(player, inventories));
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
+        var bundles = new BundleOpening(sessions, api.messages(),
+                player -> inventories.menus.storageSource(player, player.getHeldSlot()),
+                (session, id) -> inventories.definitions(session).item(id), economy::local,
+                (player, id) -> guide.record(player, "BUNDLE_OPENED", id));
+        bundles.register();
         GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click,
                 event -> trade.click(event) || currency.click(event));
         GameEvents.parties(party);
@@ -326,6 +331,7 @@ public final class Dev2Server {
                 party, adminAccess, channel.boosts, guide, afk);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         skills.connectChallenges(challenges);
+        bundles.registerBlockInteraction();
         new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime).register();
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);
