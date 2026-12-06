@@ -463,14 +463,14 @@ public final class InventoryStore {
             Function<String, JsonObject> itemMaster = id -> definitions.computeIfAbsent(id, master);
             var bonuses = progress == null ? previous.classBonuses() : classBonuses;
             var health = CharacterHealth.calculate(previous.mode(), level, classId, classLevel,
-                    bonuses, wornInstances, hotbarInstances, itemMaster, setMaster);
+                    bonuses, wornInstances, hotbarInstances, itemMaster, setMaster, previous.treeBonuses());
             var mainHand = new HashMap<Integer, JsonObject>();
             hotbarInstances.forEach((slot, instance) -> {
                 var displayed = hotbar.get(slot);
                 if (slot <= 9 && displayed != null && displayed.quantity() == 1) mainHand.put(slot, instance);
             });
             var combat = CharacterCombat.calculate(previous.mode(), level, classId, classLevel,
-                    bonuses, wornInstances, mainHand, itemMaster);
+                    bonuses, wornInstances, mainHand, itemMaster, previous.treeBonuses());
             return new CharacterState(player, account, previous.name(), previous.slotIndex(), previous.mode(),
                     progress == null ? previous.level() : progress.level(),
                     progress == null ? previous.experience() : progress.experience(), previous.classId(), previous.className(),
@@ -478,7 +478,7 @@ public final class InventoryStore {
                     progress == null ? previous.classExperience() : progress.classExperience(), previous.controlsVersion(),
                     previous.selectedHotbarSlot(), previous.yaw(), previous.pitch(),
                     progress == null ? previous.rebirth() : progress.rebirth(),
-                    bonuses, rows, hotbar, equipped, previous.skills(), health, combat);
+                    bonuses, rows, hotbar, equipped, previous.skills(), health, combat, previous.treeBonuses());
         }
 
         private CharacterState.Item item(String id, long quantity, UUID idOfInstance, JsonObject instance, String metadata) {

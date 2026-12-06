@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.feature.status;
 
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.Modifier;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,14 +27,22 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
                                             Map<String, Double> classBonuses, List<JsonObject> loadout,
                                             Map<Integer, JsonObject> hotbar, Function<String, JsonObject> itemMaster,
                                             Function<String, JsonObject> setMaster) {
+        return calculate(mode, level, classId, classLevel, classBonuses, loadout, hotbar, itemMaster, setMaster, Map.of());
+    }
+
+    public static CharacterHealth calculate(int mode, int level, String classId, int classLevel,
+                                            Map<String, Double> classBonuses, List<JsonObject> loadout,
+                                            Map<Integer, JsonObject> hotbar, Function<String, JsonObject> itemMaster,
+                                            Function<String, JsonObject> setMaster, Map<String, Modifier> tree) {
         double basePrimary = mode == 2 ? 10d : 5d;
         double classVitality = classBonuses.getOrDefault("VITALITY", 0d);
         double healthBonus = (mode == 2 ? 10d : 0d) + classBonuses.getOrDefault("MAX_HEALTH", 0d);
         if (mode != 0) {
-            return new CharacterHealth(maximum(healthBonus, basePrimary, classVitality, EquipmentHealth.Bonus.ZERO), Map.of());
+            return new CharacterHealth(maximum(healthBonus, basePrimary, classVitality, EquipmentHealth.Bonus.ZERO, Map.of()), Map.of());
         }
 
-        var requirements = new EquipmentHealth.Requirements(level, classId, classLevel, basePrimary, classBonuses);
+        var requirements = new EquipmentHealth.Requirements(level, classId, classLevel, basePrimary,
+                SkillTreeStatOverlay.requirementBonuses(classBonuses, basePrimary, tree));
         var worn = new LinkedHashMap<UUID, EquipmentHealth>();
         for (JsonObject instance : loadout) {
             EquipmentHealth item = EquipmentHealth.resolve(instance, requirements, itemMaster);
@@ -74,16 +83,19 @@ public record CharacterHealth(double maximumWithoutMainHand, Map<Integer, Double
                     setBonus = SetHealth.calculate(selectedSets, lookup, setBaseHp, setBaseVitality);
                 }
             }
-            bySlot.put(dbSlot - 1, maximum(healthBonus, basePrimary, classVitality, equipped.plus(setBonus)));
+            bySlot.put(dbSlot - 1, maximum(healthBonus, basePrimary, classVitality, equipped.plus(setBonus), tree));
         }
-        return new CharacterHealth(maximum(healthBonus, basePrimary, classVitality, all.plus(stableSets)), bySlot);
+        return new CharacterHealth(maximum(healthBonus, basePrimary, classVitality, all.plus(stableSets), tree), bySlot);
     }
 
-    private static double maximum(double healthBonus, double baseVitality, double classVitality, EquipmentHealth.Bonus equipped) {
+    private static double maximum(double healthBonus, double baseVitality, double classVitality, EquipmentHealth.Bonus equipped,
+                                  Map<String, Modifier> tree) {
         double minVitality = baseVitality + (classVitality + equipped.vitality().min());
         double maxVitality = baseVitality + (classVitality + equipped.vitality().max());
-        double derivedHealth = (minVitality + maxVitality) / 2d * 2d;
-        return 20d + (healthBonus + equipped.health().average() + derivedHealth);
+        double averageVitality = (minVitality + maxVitality) / 2d;
+        double derivedHealth = SkillTreeStatOverlay.apply(tree, "VITALITY", averageVitality) * 2d;
+        return SkillTreeStatOverlay.apply(tree, "MAX_HEALTH",
+                20d + (healthBonus + equipped.health().average() + derivedHealth));
     }
 
     /** 選択中の物理枠は0から8。ゲーム上の計算値は小数のまま返す。 */

@@ -1,6 +1,9 @@
 package dev.astralrecord.dev2.infrastructure.api;
 
 import com.google.gson.*;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeDisplays;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewPlan;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -29,6 +32,7 @@ final class CharacterRuntime {
         volatile long deadline = Long.MIN_VALUE;
         volatile boolean closed;
         JsonObject skillTree;
+        boolean noSavedSkillTree;
         Lease(UUID owner) {
             this.owner = owner;
             byte[] random = new byte[32];
@@ -39,6 +43,8 @@ final class CharacterRuntime {
     private final Endpoint api;
     private final String generation, canonical, key;
     private final SkillTreePermissions skillTreePermissions;
+    private Optional<PreviewDefinition> previewDefinition;
+    private record PreviewDefinition(SkillTreeViewPlan plan, SkillTreeViewEvaluation evaluation) {}
     private final long revision;
     private final UUID boot = UUID.randomUUID();
     private final Instant started = Instant.now();
@@ -81,6 +87,170 @@ final class CharacterRuntime {
         canonical = new String(raw, StandardCharsets.UTF_8);
         if (!(JsonParser.parseString(canonical) instanceof JsonObject definition)) throw new IOException("世代定義が不正です");
         skillTreePermissions = new SkillTreePermissions(definition, settings);
+    }
+
+    private synchronized Optional<PreviewDefinition> previewDefinition() {
+        if (previewDefinition != null) return previewDefinition;
+        try {
+            var definition = JsonParser.parseString(canonical).getAsJsonObject();
+            var plan = SkillTreeViewPlan.fromCanonicalDefinition(generation, definition);
+            return previewDefinition = SkillTreeViewEvaluation.fromCanonicalDefinition(generation, definition, skillTreePermissions.initialPoints())
+                    .map(evaluation -> new PreviewDefinition(plan, evaluation));
+        } catch (RuntimeException invalid) {
+            return previewDefinition = Optional.empty();
+        }
+    }
+
+    enum LoginPatchStatus {
+        CURRENT, UPDATE_REQUIRED, CHANNEL_OUTDATED, UNPUBLISHED, INCOMPATIBLE, LEGACY_REQUIRES_REPAIR
+    }
+
+    record LoginPatchPreview(LoginPatchStatus status, int stateVersion) {
+        boolean matchesSavedVersion(JsonElement saved) {
+            if (status != LoginPatchStatus.CURRENT || !(saved instanceof JsonPrimitive version)
+                    || !version.isNumber()) return false;
+            try {
+                return version.getAsBigDecimal().intValueExact() == stateVersion;
+            } catch (ArithmeticException | NumberFormatException invalid) {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * 保存を要求せず、ゲームスレッド外で現キャラクターを照合する。
+     * APIは初回view公開前に限り認める。現Dev2は編集用viewを公開しない。
+     */
+    LoginPatchPreview previewLoginPatch(UUID owner, UUID account, UUID expected) throws IOException {
+        var lease = leases.get(account);
+        if (lease == null || !valid(owner, account, expected)) {
+            throw new AstralApi.SnapshotConflict("スキルツリーの参加セッションが無効です");
+        }
+        var request = session(lease);
+        request.addProperty("apply", false);
+        request.add("removeNodeIds", new JsonArray());
+        var response = call("POST", accountPath(account, "login-patch"), request);
+        try {
+            var result = response.getAsJsonObject();
+            if (!generation.equals(result.get("definitionGenerationId").getAsString())) {
+                throw new AstralApi.SnapshotConflict("スキルツリーの公開世代が一致しません");
+            }
+            var status = LoginPatchStatus.valueOf(result.get("status").getAsString());
+            var version = result.getAsJsonPrimitive("stateVersion");
+            if (!version.isNumber()) throw new IllegalArgumentException("stateVersion");
+            int number = version.getAsBigDecimal().intValueExact();
+            if (number < 0) throw new IllegalArgumentException("stateVersion");
+            if (!valid(owner, account, expected)) {
+                throw new AstralApi.SnapshotConflict("照合中に参加セッションが無効になりました");
+            }
+            return new LoginPatchPreview(status, number);
+        } catch (RuntimeException invalid) {
+            throw new IOException("スキルツリーの照合応答が不正です", invalid);
+        }
+    }
+
+    Optional<SkillTreeDisplays.Evaluated> skillTreePreview(UUID owner, UUID account, UUID expected,
+                                                           SkillTreeViewEvaluation.Progress progress) throws IOException {
+        var lease = leases.get(account);
+        if (lease == null || !progress.accountId().equals(account)) return Optional.empty();
+        JsonObject snapshot;
+        boolean firstVisit;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected)) return Optional.empty();
+            snapshot = lease.skillTree == null ? null : lease.skillTree.deepCopy();
+            firstVisit = lease.noSavedSkillTree;
+        }
+        if (snapshot == null && !firstVisit) return Optional.empty();
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        var check = previewLoginPatch(owner, account, expected);
+        // 保存用状態や解放権限には渡さない。GETと照合が揃ったときだけ画面用の空状態を作る。
+        var displayed = snapshot != null ? snapshot : emptyPreviewState(account);
+        if (!check.matchesSavedVersion(displayed.get("version"))) return Optional.empty();
+        var view = definition.flatMap(d -> d.evaluation().evaluate(progress, displayed)
+                .map(viewer -> new SkillTreeDisplays.Evaluated(d.plan(), viewer)));
+        return ready() && valid(owner, account, expected) ? view : Optional.empty();
+    }
+
+    Optional<AstralApi.SkillTreeOffer> skillTreeOffer(UUID owner, UUID account, UUID expected,
+            SkillTreeViewEvaluation.Progress progress, String nodeId) throws IOException {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        JsonObject basis;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected)) return Optional.empty();
+            basis = lease.skillTree == null && lease.noSavedSkillTree ? emptyPreviewState(account) : lease.skillTree;
+            if (basis == null) return Optional.empty();
+            basis = basis.deepCopy();
+        }
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        var check = previewLoginPatch(owner, account, expected);
+        if (!check.matchesSavedVersion(basis.get("version"))) return Optional.empty();
+        var options = definition.get().evaluation().unlockOptions(progress, basis, nodeId);
+        return valid(owner, account, expected)
+                ? options.map(choice -> new AstralApi.SkillTreeOffer(generation, check.stateVersion(), choice))
+                : Optional.empty();
+    }
+
+    record ValidatedSkillTreeUnlock(UUID owner, UUID account, UUID lease, String generation, int version,
+                                    SkillTreeViewEvaluation.UnlockChoice node) {}
+
+    /** 別世代・別キャラ・古い画面を除外し、保存直前にその時点の選択を再照合する。 */
+    Optional<ValidatedSkillTreeUnlock> validateSkillTreeUnlock(UUID owner, UUID account, UUID expected,
+            SkillTreeViewEvaluation.Progress progress, int displayedVersion, String nodeId,
+            String sourceClass, String status) throws IOException {
+        var lease = leases.get(account);
+        if (lease == null || !progress.accountId().equals(account) || displayedVersion < 0
+                || displayedVersion == Integer.MAX_VALUE) return Optional.empty();
+        JsonObject basis;
+        synchronized (lease) {
+            if (!ready() || !valid(owner, account, expected)) return Optional.empty();
+            basis = lease.skillTree == null && lease.noSavedSkillTree ? emptyPreviewState(account) : lease.skillTree;
+            if (basis == null || !AstralApi.receiptNumberEquals(basis.get("version"), displayedVersion))
+                return Optional.empty();
+            basis = basis.deepCopy();
+        }
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        var preview = previewLoginPatch(owner, account, expected);
+        if (!preview.matchesSavedVersion(basis.get("version"))) return Optional.empty();
+        var allowed = definition.get().evaluation().validateUnlock(progress, basis, nodeId, sourceClass, status);
+        synchronized (lease) {
+            if (!valid(owner, account, expected)
+                    || (lease.skillTree == null ? !lease.noSavedSkillTree || displayedVersion != 0
+                            : !lease.skillTree.equals(basis))) return Optional.empty();
+        }
+        return allowed.map(choice -> new ValidatedSkillTreeUnlock(owner, account, expected, generation, displayedVersion, choice));
+    }
+
+    Optional<Map<String, SkillTreeViewEvaluation.Modifier>> skillTreeModifiers(UUID owner, UUID account,
+            UUID expected, SkillTreeViewEvaluation.Progress progress) {
+        var lease = leases.get(account);
+        if (lease == null || !account.equals(progress.accountId())) return Optional.empty();
+        var definition = previewDefinition();
+        if (definition.isEmpty()) return Optional.empty();
+        synchronized (lease) {
+            if (!valid(owner, account, expected)) return Optional.empty();
+            if (lease.skillTree == null) return lease.noSavedSkillTree ? Optional.of(Map.of()) : Optional.empty();
+            return definition.get().evaluation().earnedModifiers(progress, lease.skillTree);
+        }
+    }
+
+    private JsonObject emptyPreviewState(UUID account) {
+        var result = new JsonObject();
+        result.addProperty("accountId", account.toString());
+        result.addProperty("definitionGenerationId", generation);
+        result.addProperty("version", 0);
+        result.add("unlockedNodes", new JsonArray());
+        return result;
+    }
+
+    private static boolean confirmsNoSavedSkillTree(JsonObject state) {
+        return state.get("isSaved") instanceof JsonPrimitive saved && saved.isBoolean() && !saved.getAsBoolean()
+                && (!state.has("accountSkillTreeStateId") || state.get("accountSkillTreeStateId").isJsonNull())
+                && state.get("unlockedNodes") instanceof JsonArray nodes && nodes.isEmpty()
+                && new LoginPatchPreview(LoginPatchStatus.CURRENT, 0).matchesSavedVersion(state.get("version"));
     }
 
     synchronized void start() throws IOException {
@@ -148,13 +318,12 @@ final class CharacterRuntime {
                 var r = call("POST",accountPath(account,"sessions"),session(lease));
                 if (!r.getAsJsonObject().get("acquired").getAsBoolean()) throw new IOException("保存権限を取得できません");
                 // 現行世代で読めることを確認する。ノードの自動移行やパッチ適用はしない。
-                Map<String,String> headers = Map.of("X-SkillTree-Generation",generation,"X-SkillTree-Server",serverId,
-                        "X-SkillTree-Boot",boot.toString(),"X-SkillTree-Account-Session",lease.id.toString(),"X-SkillTree-Account-Token",lease.token);
-                var state = api.request("GET","account-skilltree/"+account,null,headers).getAsJsonObject();
+                var state = readSkillTree(account, lease);
                 if (!account.toString().equalsIgnoreCase(state.get("accountId").getAsString())) throw new IOException("ツリー状態の所有者が一致しません");
                 var id = state.get("definitionGenerationId");
                 if (id != null && !id.isJsonNull() && !generation.equals(id.getAsString())) throw new IOException("スキルツリー定義の世代が一致しません");
                 if (id != null && !id.isJsonNull()) lease.skillTree = state.deepCopy();
+                else lease.noSavedSkillTree = confirmsNoSavedSkillTree(state);
                 requireLive();
                 lease.deadline = grant;
                 return lease.id;
@@ -163,6 +332,61 @@ final class CharacterRuntime {
                 throw failure;
             }
         }
+    }
+
+    private JsonObject readSkillTree(UUID account, Lease lease) throws IOException {
+        Map<String,String> headers = Map.of("X-SkillTree-Generation", generation, "X-SkillTree-Server", serverId,
+                "X-SkillTree-Boot", boot.toString(), "X-SkillTree-Account-Session", lease.id.toString(),
+                "X-SkillTree-Account-Token", lease.token);
+        var result = api.request("GET", "account-skilltree/" + account, null, headers);
+        if (!(result instanceof JsonObject state)) throw new IOException("スキルツリーの状態が不正です");
+        return state;
+    }
+
+    /** 保存応答だけではノードを有効にしない。正本に同じ選択があることを確認してから公開する。 */
+    boolean adoptSkillTreeUnlock(ValidatedSkillTreeUnlock validated, AstralApi.SkillTreeCommitReceipt receipt)
+            throws IOException {
+        var account = validated.account();
+        var owner = validated.owner();
+        var expected = validated.lease();
+        var lease = leases.get(account);
+        if (lease == null || !valid(owner, account, expected) || !generation.equals(validated.generation())
+                || receipt.version() != validated.version() + 1) return false;
+        var next = readSkillTree(account, lease);
+        var choice = validated.node();
+        if (!account.toString().equalsIgnoreCase(savedString(next, "accountId"))
+                || !generation.equals(savedString(next, "definitionGenerationId"))
+                || !(next.get("isSaved") instanceof JsonPrimitive flag) || !flag.isBoolean() || !flag.getAsBoolean()
+                || !AstralApi.receiptNumberEquals(next.get("version"), receipt.version())
+                || !(next.get("unlockedNodes") instanceof JsonArray rows)) return false;
+        int matching = 0;
+        var ids = new java.util.HashSet<String>();
+        for (var value : rows) {
+            if (!(value instanceof JsonObject row)) return false;
+            String id = savedString(row, "nodeId");
+            if (id == null || !ids.add(id)) return false;
+            if (choice.nodeId().equals(id) && matchesOptional(row, "consumedClassId", choice.consumedClassId())
+                    && matchesOptional(row, "selectedStatus", choice.selectedStatus())) matching++;
+        }
+        if (matching != 1) return false;
+        synchronized (lease) {
+            if (!valid(owner, account, expected)
+                    || (lease.skillTree == null ? !lease.noSavedSkillTree || validated.version() != 0
+                            : !AstralApi.receiptNumberEquals(lease.skillTree.get("version"), validated.version())))
+                return false;
+            lease.skillTree = next.deepCopy();
+            lease.noSavedSkillTree = false;
+            return true;
+        }
+    }
+
+    private static String savedString(JsonObject row, String field) {
+        return row.get(field) instanceof JsonPrimitive value && value.isString() ? value.getAsString() : null;
+    }
+
+    private static boolean matchesOptional(JsonObject row, String field, String expected) {
+        var value = row.get(field);
+        return expected == null ? value == null || value.isJsonNull() : expected.equals(savedString(row, field));
     }
 
     boolean valid(UUID owner, UUID account, UUID expected) {
@@ -180,6 +404,35 @@ final class CharacterRuntime {
             var proof = session(lease);
             proof.addProperty("serverId",serverId);
             return proof;
+        }
+    }
+
+    record SkillTreeWriteBasis(JsonObject authority, JsonArray nodes) {}
+
+    SkillTreeWriteBasis skillTreeWriteBasis(UUID owner, UUID account, UUID expected, String expectedGeneration,
+                                           int expectedVersion, String validatedInitialNode) throws IOException {
+        Lease lease = leases.get(account);
+        if (lease == null) throw new AstralApi.SnapshotConflict("このキャラクターの保存権限がありません");
+        synchronized (lease) {
+            if (!valid(owner, account, expected) || !generation.equals(expectedGeneration))
+                throw new AstralApi.SnapshotConflict("スキルツリーの定義または参加セッションが変更されました");
+            var state = lease.skillTree;
+            if (expectedVersion == 0) {
+                if (state != null || !lease.noSavedSkillTree || validatedInitialNode == null
+                        || !validatedInitialNode.equals(JsonParser.parseString(canonical).getAsJsonObject()
+                                .get("rootNodeId").getAsString()))
+                    throw new AstralApi.SnapshotConflict("最初のスキルツリーノードが検証されていません");
+                return new SkillTreeWriteBasis(proof(owner, account, expected), new JsonArray());
+            }
+            if (state == null || !(state.get("definitionGenerationId") instanceof JsonPrimitive savedGeneration)
+                    || !savedGeneration.isString() || !generation.equals(savedGeneration.getAsString())
+                    || !(state.get("accountId") instanceof JsonPrimitive savedAccount)
+                    || !savedAccount.isString() || !account.toString().equalsIgnoreCase(savedAccount.getAsString())
+                    || !(state.get("isSaved") instanceof JsonPrimitive saved) || !saved.isBoolean() || !saved.getAsBoolean()
+                    || !(state.get("unlockedNodes") instanceof JsonArray nodes)
+                    || !AstralApi.receiptNumberEquals(state.get("version"), expectedVersion))
+                throw new AstralApi.SnapshotConflict("スキルツリーの保存済み状態が一致しません");
+            return new SkillTreeWriteBasis(proof(owner, account, expected), nodes.deepCopy());
         }
     }
 

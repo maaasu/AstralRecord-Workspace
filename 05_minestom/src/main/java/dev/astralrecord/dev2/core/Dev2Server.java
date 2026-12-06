@@ -22,6 +22,7 @@ import dev.astralrecord.dev2.feature.trainingdummy.TrainingDummies;
 import dev.astralrecord.dev2.feature.user.UserAccess;
 import dev.astralrecord.dev2.feature.world.NpcManagement;
 import dev.astralrecord.dev2.feature.world.Worlds;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeDisplays;
 import dev.astralrecord.dev2.infrastructure.api.AccountManagementApi;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.hotswap.Dev2HotSwap;
@@ -278,6 +279,22 @@ public final class Dev2Server {
                 });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         gatherings.register(adminAccess::runWorld);
+        if (SkillTreeDisplays.previewEnabled()) {
+            java.util.function.Function<Player, SkillTreeDisplays.Source> sourceOf = player -> {
+                var session = sessions.get(player);
+                if (session == null || session.joining || session.transferring || session.reloading || session.departed)
+                    return null;
+                var generation = session.characterGeneration;
+                var character = session.character;
+                var lease = session.leaseId;
+                if (character == null || lease == null || session.characterGeneration != generation
+                        || !character.accountId().equals(session.leaseAccount)) return null;
+                return new SkillTreeDisplays.Source(character, lease, generation);
+            };
+            var tree = new SkillTreeDisplays(worlds, api, sourceOf);
+            tree.register();
+            SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide, this::readySkills);
+        }
         GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
         GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api::characterRuntimeReady);

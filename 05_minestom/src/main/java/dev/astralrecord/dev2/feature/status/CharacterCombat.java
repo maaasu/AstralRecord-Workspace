@@ -2,6 +2,7 @@ package dev.astralrecord.dev2.feature.status;
 
 import dev.astralrecord.dev2.feature.combat.CombatLog;
 import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.Modifier;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.status.EquipmentHealth.Range;
@@ -29,7 +30,7 @@ public final class CharacterCombat {
             "RANGED_DEFENSE", "MAGIC_DEFENSE", "EXPERIENCE_GAIN_RATE", "DROP_RATE_INCREASE");
 
     public static final CharacterCombat EMPTY = new CharacterCombat(Map.of(), CombatDefense.NONE, Map.of(),
-            stats(Map.of(), Map.of()), Map.of());
+            stats(Map.of(), Map.of(), Map.of()), Map.of());
 
     private final Map<Integer, Weapon> weaponsByHeldSlot;
     private final CombatDefense defenseWithoutMainHand;
@@ -50,9 +51,17 @@ public final class CharacterCombat {
     public static CharacterCombat calculate(int mode, int level, String classId, int classLevel,
                                              Map<String, Double> classBonuses, List<JsonObject> loadout,
                                              Map<Integer, JsonObject> hotbar, Function<String, JsonObject> itemMaster) {
+        return calculate(mode, level, classId, classLevel, classBonuses, loadout, hotbar, itemMaster, Map.of());
+    }
+
+    public static CharacterCombat calculate(int mode, int level, String classId, int classLevel,
+                                             Map<String, Double> classBonuses, List<JsonObject> loadout,
+                                             Map<Integer, JsonObject> hotbar, Function<String, JsonObject> itemMaster,
+                                             Map<String, Modifier> tree) {
         if (mode != 0) return EMPTY;
 
-        var requirements = new EquipmentHealth.Requirements(level, classId, classLevel, 5d, classBonuses);
+        var requirements = new EquipmentHealth.Requirements(level, classId, classLevel, 5d,
+                SkillTreeStatOverlay.requirementBonuses(classBonuses, 5d, tree));
         var worn = new HashMap<UUID, Equipped>();
         for (JsonObject instance : loadout) {
             Equipped piece = equipped(instance, requirements, itemMaster);
@@ -60,7 +69,7 @@ public final class CharacterCombat {
         }
         var wornBonuses = new HashMap<String, Range>();
         worn.values().forEach(piece -> piece.bonus().forEach((stat, value) -> wornBonuses.merge(stat, value, Range::plus)));
-        var baseStats = stats(classBonuses, wornBonuses);
+        var baseStats = stats(classBonuses, wornBonuses, tree);
         CombatDefense baseDefense = defense(baseStats);
         var weapons = new HashMap<Integer, Weapon>();
         var defenseBySlot = new HashMap<Integer, CombatDefense>();
@@ -78,7 +87,7 @@ public final class CharacterCombat {
                 if (main.id().equals(piece.id()) || twoHanded && "SUBWEAPON".equals(piece.slot())) continue;
                 piece.bonus().forEach((stat, value) -> bonuses.merge(stat, value, Range::plus));
             }
-            Map<String, Range> slotStats = stats(classBonuses, bonuses);
+            Map<String, Range> slotStats = stats(classBonuses, bonuses, tree);
             defenseBySlot.put(dbSlot - 1, defense(slotStats));
             if (weapon) rewardsBySlot.put(dbSlot - 1, slotStats);
             NormalAttack attack = weapon ? NormalAttack.fromTag(EquipmentHealth.text(main.definition(), "tag")) : null;
@@ -134,7 +143,8 @@ public final class CharacterCombat {
         return new Equipped(id, slot, definition, EquipmentHealth.collectBonus(instance, definition, itemMaster, STATS));
     }
 
-    private static Map<String, Range> stats(Map<String, Double> classes, Map<String, Range> equipment) {
+    private static Map<String, Range> stats(Map<String, Double> classes, Map<String, Range> equipment,
+                                            Map<String, Modifier> tree) {
         var values = new HashMap<String, Range>();
         for (String stat : STATS) {
             double base = switch (stat) {
@@ -147,7 +157,10 @@ public final class CharacterCombat {
                 case "CRITICAL_DAMAGE" -> 150d;
                 default -> 0d;
             } + classes.getOrDefault(stat, 0d);
-            values.put(stat, new Range(base, base).plus(equipment.getOrDefault(stat, Range.ZERO)));
+            var equipped = new Range(base, base).plus(equipment.getOrDefault(stat, Range.ZERO));
+            double a = SkillTreeStatOverlay.apply(tree, stat, equipped.min());
+            double b = SkillTreeStatOverlay.apply(tree, stat, equipped.max());
+            values.put(stat, new Range(Math.min(a, b), Math.max(a, b)));
         }
         values.merge("ATTACK_SPEED", values.get("AGILITY"), Range::plus);
         values.merge("CRITICAL_RATE", values.get("LUCK").multiply(new Range(0.1d, 0.1d)), Range::plus);

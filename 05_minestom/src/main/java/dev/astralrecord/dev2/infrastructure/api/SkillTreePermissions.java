@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.infrastructure.api;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.InitialPoints;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -68,6 +69,11 @@ final class SkillTreePermissions {
         } catch (RuntimeException invalid) {
             throw new IOException("スキルツリーのノードまたは初期ポイント設定が不正です", invalid);
         }
+    }
+
+    InitialPoints initialPoints() {
+        return new InitialPoints(
+                initialPassivePoints, initialClassPoints);
     }
 
     Set<String> unlockedSkills(JsonObject state, JsonObject account) throws IOException {
