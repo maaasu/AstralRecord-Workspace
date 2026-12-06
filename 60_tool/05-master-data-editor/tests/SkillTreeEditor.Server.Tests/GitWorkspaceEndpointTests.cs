@@ -24,14 +24,18 @@ public sealed class GitWorkspaceEndpointTests : IDisposable
     private readonly string _workspace = Path.Combine(Path.GetTempPath(), $"editor-git-api-{Guid.NewGuid():N}");
 
     [Fact]
-    public async Task DesktopRegistersGitEndpointsAndMobileOmitsThem()
+    public async Task DesktopRegistersGitEndpointsAndMobileRequiresOperationsPermission()
     {
-        string[] args = ["--contentRoot", Directory.CreateDirectory(_workspace).FullName];
+        foreach (var folder in new[] { "40_filebase", "10_plugin", "60_tool" })
+            Directory.CreateDirectory(Path.Combine(_workspace, folder));
+        string[] args = ["--contentRoot", _workspace, "--SkillTreeEditor:WorkspaceRoot", _workspace];
         await using var desktop = EditorApplication.Create(args);
         await using var mobile = EditorApplication.Create([.. args, "--SkillTreeEditor:MobileOrigin", "https://pc.tailnet.ts.net", "--SkillTreeEditor:MobilePort", "5285"]);
 
-        Assert.Contains(Routes(desktop), route => route == "/api/git/commit");
-        Assert.DoesNotContain(Routes(mobile), route => route?.StartsWith("/api/git/", StringComparison.Ordinal) == true);
+        Assert.Contains(Routes(desktop), route => route.RoutePattern.RawText == "/api/git/commit");
+        var mobileGitRoutes = Routes(mobile).Where(route => route.RoutePattern.RawText?.StartsWith("/api/git/", StringComparison.Ordinal) == true).ToArray();
+        Assert.Contains(mobileGitRoutes, route => route.RoutePattern.RawText == "/api/git/commit");
+        Assert.All(mobileGitRoutes, route => Assert.Same(MobileEndpointMetadata.Operations, route.Metadata.GetMetadata<MobileEndpointMetadata>()));
     }
 
     [Fact]
@@ -172,9 +176,8 @@ public sealed class GitWorkspaceEndpointTests : IDisposable
         return await output;
     }
 
-    private static IEnumerable<string?> Routes(WebApplication app) =>
-        ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
-            .Select(route => route.RoutePattern.RawText);
+    private static IEnumerable<RouteEndpoint> Routes(WebApplication app) =>
+        ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
 
     public void Dispose()
     {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { editorApi } from './api/editorApi'
@@ -13,9 +13,20 @@ const first: MasterDocument = {
 const second: MasterDocument = { ...first, path: 'skills/b.yml', revision: 'second', raw: 'name: Second\n', content: { name: 'Second' } }
 const openFile = (name: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }))
 const waitForEditor = () => screen.findByRole('heading', { name: 'マスターデータ' }, { timeout: 5_000 })
+const openNavigation = () => {
+  fireEvent.click(screen.getByRole('button', { name: '編集ナビゲーション' }))
+  return within(screen.getByRole('dialog', { name: '編集ナビ' }))
+}
+let operationsAllowed: boolean
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/?mobile=android')
+  operationsAllowed = false
+  vi.spyOn(window, 'fetch').mockImplementation(async url => {
+    if (String(url) === '/api/mobile/capabilities') return Response.json({ operationsAllowed })
+    if (String(url) === '/api/master-analytics/catalog') return Response.json({ diagnostics: [], classes: [], equipment: [], tags: [] })
+    return new Response(null, { status: 404 })
+  })
   vi.spyOn(masterDataApi, 'catalog').mockResolvedValue({
     root: '/filebase', backups: '/backups',
     categories: [{ id: 'skills', label: 'Skills', directory: 'skills', fileCount: 2, fields: [], documents: [], jsonSchemas: [], templates: [] }],
@@ -105,6 +116,60 @@ it('supports PC quick search in the Android header while retaining the filtered 
   fireEvent.click(await screen.findByRole('option', { name: /Second/ }))
   await waitFor(() => expect(screen.getByRole('textbox', { name: '/name' })).toHaveValue('Second'))
   expect(listQuery).toHaveValue('First')
+})
+
+it('uses the editing navigation without discarding the Android master draft', async () => {
+  render(<App />)
+  await waitForEditor()
+  openFile('First')
+  const name = await screen.findByRole('textbox', { name: '/name' })
+  fireEvent.change(name, { target: { value: '編集中' } })
+
+  const nav = openNavigation()
+  const editGroups = nav.getByRole('navigation', { name: '開発ツール' })
+  expect(within(editGroups).getAllByRole('button').map(button => button.textContent)).toEqual([
+    'マスターデータ●', 'スキルツリー', 'ワールド配置・編集', '装備・入手経路', 'ゲーム進行フロー', '比較・成長グラフ',
+  ])
+  expect(await nav.findByText(/PC の「Android接続」でこの端末に許可/)).toBeVisible()
+  expect(nav.queryByRole('button', { name: 'Git 管理' })).not.toBeInTheDocument()
+  expect(toolJobApi.capabilities).not.toHaveBeenCalled()
+
+  fireEvent.click(nav.getByRole('button', { name: '比較・成長グラフ' }))
+  expect(await screen.findByRole('heading', { name: '比較・成長グラフ' }, { timeout: 5_000 })).toBeVisible()
+  expect(screen.queryByRole('dialog', { name: '編集ナビ' })).not.toBeInTheDocument()
+  expect(name).not.toBeVisible()
+  expect(window.astralEditorHasUnsavedChanges?.()).toBe(true)
+  act(() => expect(window.astralEditorBack?.()).toBe(true))
+  expect(name).toBeVisible()
+  expect(name).toHaveValue('編集中')
+})
+
+it('enables the registered device operations after a permission refresh and removes them on revocation', async () => {
+  vi.mocked(toolJobApi.capabilities).mockResolvedValue({ enabled: true, reason: null, workspaceRoot: '/desktop', activeRunId: null })
+  const runs = vi.spyOn(toolJobApi, 'runs').mockResolvedValue([])
+  render(<App />)
+  await waitForEditor()
+  const nav = openNavigation()
+  expect(await nav.findByText(/PC の「Android接続」でこの端末に許可/)).toBeVisible()
+  expect(toolJobApi.capabilities).not.toHaveBeenCalled()
+
+  operationsAllowed = true
+  fireEvent.click(nav.getByRole('button', { name: '運用権限を再確認' }))
+  expect(await nav.findByRole('button', { name: 'Git 管理' })).toBeVisible()
+  const tools = within(nav.getByRole('navigation', { name: 'ビルド・反映' }))
+  expect(tools.getAllByRole('button')).toHaveLength(7)
+  expect(nav.getByRole('button', { name: '実行履歴' })).toBeVisible()
+  fireEvent.click(tools.getByRole('button', { name: /Minestom Dev2 更新/ }))
+  expect(await screen.findByRole('combobox', { name: '実行方法' })).toHaveValue('Update')
+  expect(runs).toHaveBeenCalled()
+
+  operationsAllowed = false
+  const refreshed = openNavigation()
+  expect(await refreshed.findByText(/PC の「Android接続」でこの端末に許可/)).toBeVisible()
+  expect(refreshed.queryByRole('button', { name: 'Git 管理' })).not.toBeInTheDocument()
+  fireEvent.click(refreshed.getByRole('button', { name: '閉じる' }))
+  expect(screen.getByRole('heading', { name: 'マスターデータ' })).toBeVisible()
+  expect(screen.queryByRole('combobox', { name: '実行方法' })).not.toBeInTheDocument()
 })
 
 it('restores a persisted Android draft after a fresh editor mounts', async () => {

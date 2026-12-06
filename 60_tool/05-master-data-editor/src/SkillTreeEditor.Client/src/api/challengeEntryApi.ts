@@ -1,3 +1,5 @@
+import { flagAndroidSessionExpiry } from '../androidEditor'
+
 export type ChallengeEntry = {
   path: string
   kind: 'boss' | 'dungeon'
@@ -21,6 +23,7 @@ function isChallengeEntry(value: unknown): value is ChallengeEntry {
 export const challengeEntryApi = {
   async list(worldId: string, signal: AbortSignal): Promise<ChallengeEntry[]> {
     const response = await fetch(`/api/world-placements/challenge-entries?${new URLSearchParams({ worldId })}`, { signal, cache: 'no-store' })
+    flagAndroidSessionExpiry(response)
     if (!response.ok) throw new Error(`受付地点を取得できませんでした（${response.status}）`)
     const payload: unknown = await response.json()
     if (!Array.isArray(payload) || !payload.every(isChallengeEntry)) throw new Error('受付地点の応答形式を確認してください。')

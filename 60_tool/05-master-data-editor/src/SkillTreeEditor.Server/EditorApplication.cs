@@ -8,12 +8,11 @@ namespace SkillTreeEditor.Server;
 
 public static class EditorApplication
 {
-    public static WebApplication Create(string[] args)
+    public static WebApplication Create(string[] args, IServiceProvider? desktopServices = null)
     {
         var builder = WebApplication.CreateBuilder(EditorHostOptions.Create(args));
-        EditorHostOptions.AddLocalSettings(builder, args);
-
         var mobile = MobileHostOptions.FromArguments(args);
+        EditorHostOptions.AddLocalSettings(builder, args, mobile is not null);
         if (mobile is not null)
         {
             builder.Services.AddMobileAuthentication(mobile);
@@ -46,9 +45,21 @@ public static class EditorApplication
         builder.Services.AddSingleton<GatheringSpawnerPlacementService>();
         builder.Services.AddHttpClient<WorldPlacementProxyService>();
         builder.Services.AddSingleton<BalanceLabCatalog>();
-        builder.Services.AddSingleton<BalanceLabJobs>();
+        if (desktopServices is not null && mobile is not null)
+        {
+            // The desktop host owns the one-job limit and its disposal, and retains the session AI settings.
+            builder.Services.AddSingleton(desktopServices.GetRequiredService<BalanceLabJobs>());
+            builder.Services.AddSingleton(desktopServices.GetRequiredService<MasterDataAiSettingsService>());
+        }
+        else
+        {
+            builder.Services.AddSingleton<BalanceLabJobs>();
+            builder.Services.AddSingleton<MasterDataAiSettingsService>();
+        }
         builder.Services.AddSingleton<WorkspacePaths>();
-        builder.Services.AddSingleton<ToolJobService>();
+        builder.Services.AddSingleton(services => new ToolJobService(services.GetRequiredService<WorkspacePaths>(),
+            services.GetRequiredService<IConfiguration>(), services.GetRequiredService<SpawnerPlanningService>())
+            { RunsOnMobileHost = mobile is not null });
         builder.Services.AddSingleton<GitWorkspaceService>();
         builder.Services.AddSingleton<BackupService>();
         builder.Services.AddSingleton<FilebaseRepository>();
@@ -66,7 +77,6 @@ public static class EditorApplication
         builder.Services.AddSingleton<MasterDataValidation>();
         builder.Services.AddSingleton<MasterDataService>();
         builder.Services.Configure<MasterDataAiOptions>(builder.Configuration.GetSection(MasterDataAiOptions.SectionName));
-        builder.Services.AddSingleton<MasterDataAiSettingsService>();
         builder.Services.AddSingleton<MasterDataAiService>();
         builder.Services.AddTransient<GitCommitMessageService>();
         builder.Services.AddHttpClient<MasterDataAiProvider>(client => client.Timeout = Timeout.InfiniteTimeSpan)
@@ -92,13 +102,7 @@ public static class EditorApplication
             app.UseMiddleware<DesktopSessionBoundaryMiddleware>();
             app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/master-data/progression-design"),
                 branch => branch.UseResponseCompression());
-            app.MapMasterAnalyticsEndpoints();
-            app.MapSpawnerPlanningEndpoints();
-            app.MapWorldPlacementEndpoints();
-            app.MapBalanceLabEndpoints();
-            app.MapToolJobEndpoints();
             app.MapMasterDataAiEndpoints();
-            app.MapGitWorkspaceEndpoints();
         }
 
         app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
@@ -134,6 +138,12 @@ public static class EditorApplication
         var staticFilesRoot = EditorStaticFiles.ResolveRoot(app.Environment);
         if (staticFilesRoot is not null)
             app.UseEditorStaticFiles(staticFilesRoot);
+        app.MapMasterAnalyticsEndpoints();
+        app.MapSpawnerPlanningEndpoints();
+        app.MapWorldPlacementEndpoints();
+        app.MapBalanceLabEndpoints();
+        app.MapToolJobEndpoints(limitPlanningRequests: mobile is not null);
+        app.MapGitWorkspaceEndpoints();
         app.MapEditorEndpoints();
         app.MapMasterDataEndpoints();
         app.MapFallback(async context =>

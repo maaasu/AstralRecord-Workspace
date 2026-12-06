@@ -108,9 +108,9 @@ public static class EditorEndpoints
             context.Response.Headers.ETag = EditorRevision.ETag(document.Revision);
             return Results.Ok(document.Content);
         });
-        api.MapPost("/nodes", CreateNodeAsync);
-        api.MapPut("/nodes/{nodeId}", SaveNodeAsync);
-        api.MapDelete("/nodes/{nodeId}", DeleteNodeAsync);
+        api.MapPost("/nodes", CreateNodeAsync).AllowMobileEdit();
+        api.MapPut("/nodes/{nodeId}", SaveNodeAsync).AllowMobileEdit();
+        api.MapDelete("/nodes/{nodeId}", DeleteNodeAsync).AllowMobileEdit();
 
         api.MapGet("/structures", async (bool? reload, FilebaseRepository repository, CancellationToken token) =>
         {
@@ -133,17 +133,17 @@ public static class EditorEndpoints
             context.Response.Headers.ETag = EditorRevision.ETag(document.Revision);
             return Results.Ok(document.Content);
         });
-        api.MapPost("/structures", CreateStructureAsync);
-        api.MapPut("/structures/{structureId}", SaveStructureAsync);
+        api.MapPost("/structures", CreateStructureAsync).AllowMobileEdit();
+        api.MapPut("/structures/{structureId}", SaveStructureAsync).AllowMobileEdit();
 
-        api.MapGet("/schemas", (SchemaCatalog schemas, CancellationToken token) => schemas.ListAsync(token));
+        api.MapGet("/schemas", (SchemaCatalog schemas, CancellationToken token) => schemas.ListAsync(token)).AllowMobileEdit();
         api.MapGet("/schemas/{fileName}", async (string fileName, SchemaCatalog schemas, CancellationToken token) =>
         {
             var schema = await schemas.GetAsync(fileName, token);
             return schema is null ? Results.NotFound() : Results.Ok(schema);
-        });
+        }).AllowMobileEdit();
 
-        api.MapGet("/validation", (ValidationService validation, CancellationToken token) => validation.ValidateAllAsync(token));
+        api.MapGet("/validation", (ValidationService validation, CancellationToken token) => validation.ValidateAllAsync(token)).AllowMobileEdit();
         api.MapPost("/validation/structure", async (
             JsonElement payload,
             string? existingStructureId,
@@ -161,7 +161,7 @@ public static class EditorEndpoints
                 existingFileName = existing.FileName;
             }
             return Results.Ok(await validation.ValidateStructureDocumentAsync(document, existingFileName, token));
-        });
+        }).AllowMobileEdit();
         api.MapPost("/validation/node", async (
             JsonElement payload,
             ValidationService validation,
@@ -210,7 +210,7 @@ public static class EditorEndpoints
             var saved = await config.ReadVersionedAsync(token);
             context.Response.Headers.ETag = EditorRevision.ETag(saved.Revision);
             return Results.Ok(saved.Content);
-        });
+        }).AllowMobileEdit();
 
         return endpoints;
     }

@@ -10,14 +10,14 @@ public static class WorldPlacementEndpoints
     public static IEndpointRouteBuilder MapWorldPlacementEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/world-placements");
-        group.MapGet("/dev", (HttpContext context, WorldPlacementProxyService proxy, CancellationToken token) => proxy.ForwardAsync(context, false, token));
-        group.MapPut("/dev", (HttpContext context, WorldPlacementProxyService proxy, CancellationToken token) => proxy.ForwardAsync(context, true, token));
+        group.MapGet("/dev", (HttpContext context, WorldPlacementProxyService proxy, CancellationToken token) => proxy.ForwardAsync(context, false, token)).AllowMobileEdit();
+        group.MapPut("/dev", (HttpContext context, WorldPlacementProxyService proxy, CancellationToken token) => proxy.ForwardAsync(context, true, token)).AllowMobileEdit();
         group.MapPut("/dev/{placementId}", (string placementId, HttpContext context, WorldPlacementProxyService proxy, CancellationToken token) =>
-            proxy.ForwardAsync(context, true, token, placementId));
+            proxy.ForwardAsync(context, true, token, placementId)).AllowMobileEdit();
         group.MapGet("/challenge-entries", async (string worldId, MasterDataService masters, CancellationToken token) =>
-            Results.Ok(await masters.ListChallengeEntriesAsync(worldId, token)));
+            Results.Ok(await masters.ListChallengeEntriesAsync(worldId, token))).AllowMobileEdit();
         group.MapGet("/gathering-spawners", async (string worldId, GatheringSpawnerPlacementService service, CancellationToken token) =>
-            Results.Ok(await service.ListAsync(worldId, token)));
+            Results.Ok(await service.ListAsync(worldId, token))).AllowMobileEdit();
         group.MapGet("/catalog", async (MasterDataService masters, CancellationToken token) =>
         {
             var spawners = await masters.ListAsync("41.features.mob.spawner", null, token, reload: true);
@@ -50,7 +50,7 @@ public static class WorldPlacementEndpoints
                     worldEntries.Add(new { id = item.Id, name = item.Name ?? item.Id, baseWorldPath = path });
             }
             return Results.Ok(new { spawners = spawnerEntries, npcs = npcEntries, worlds = worldEntries });
-        });
+        }).AllowMobileEdit();
         return endpoints;
     }
 

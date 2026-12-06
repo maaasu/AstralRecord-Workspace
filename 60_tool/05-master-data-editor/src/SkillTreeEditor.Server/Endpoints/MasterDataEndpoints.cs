@@ -29,11 +29,11 @@ public static class MasterDataEndpoints
                 : Results.Ok(index);
         }).AllowMobileEdit();
         api.MapGet("/progression-design", (bool? reload, ProgressionDesignService service, CancellationToken token) =>
-            service.ReadAsync(token, reload == true));
+            service.ReadAsync(token, reload == true)).AllowMobileEdit();
         api.MapPost("/progression-design/preview", (ProgressionDesignPreviewRequest request, ProgressionDesignService service, CancellationToken token) =>
-            service.PreviewAsync(request, token));
+            service.PreviewAsync(request, token)).AllowMobileEdit();
         api.MapGet("/game-flow/context", (bool? reload, GameFlowService service, CancellationToken token) =>
-            service.ReadContextAsync(token, reload == true));
+            service.ReadContextAsync(token, reload == true)).AllowMobileEdit();
         api.MapGet("/file", (string path, MasterDataService service, CancellationToken token) => service.ReadAsync(path, token)).AllowMobileEdit();
         api.MapPut("/file", (MasterDataSaveRequest request, MasterDataService service, CancellationToken token) => service.SaveAsync(request, token)).AllowMobileEdit();
         api.MapPost("/file", async (MasterDataCreateRequest request, MasterDataService service, CancellationToken token) =>

@@ -7,7 +7,7 @@
   white-space: nowrap;
 }
 
-.android-master-heading .android-display-scale select {
+:is(.android-master-heading, .android-workspace-heading) .android-display-scale select {
   min-block-size: calc(44px / var(--android-display-factor));
   font: inherit;
   font-variant-numeric: tabular-nums;

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDocking, usePanelDocument } from '../docking/dockPanel'
+import { isAndroidEditor } from '../androidEditor'
 import { ApiError, editorApi } from '../api/editorApi'
 import { NodeSidebar } from './NodeSidebar'
 import { useNodeListing } from './useNodeListing'
@@ -182,7 +183,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
         editorApi.listStructures(reload),
         editorApi.listSchemas(),
         editorApi.getSettings(),
-        editorApi.metadata(),
+        isAndroidEditor() ? null : editorApi.metadata(),
         editorApi.listClasses(),
         editorApi.listSkills(),
       ])
@@ -694,6 +695,7 @@ export function SkillTreeWorkspace({ active, onDirtyChange }: { active: boolean;
                 classMasters={classMasters}
                 nodeSize={nodeSize}
                 selectedNodeId={selectedNodeId}
+                androidGestures={isAndroidEditor()}
                 focusRequest={focusRequest}
                 onFocusHandled={clearFocusRequest}
               />

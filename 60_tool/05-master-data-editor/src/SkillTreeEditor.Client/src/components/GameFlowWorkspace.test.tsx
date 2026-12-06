@@ -29,8 +29,20 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  window.history.replaceState(null, '', '/')
   localStorage.removeItem(sidebarKey)
   localStorage.removeItem(inspectorKey)
+})
+
+it('Android では図と選択中のノードのメニューをタップで開ける', async () => {
+  window.history.replaceState(null, '', '/?mobile=android')
+  const user = userEvent.setup()
+  render(<GameFlowWorkspace onOpenMaster={vi.fn()} />)
+  await user.click(await screen.findByRole('button', { name: '図の操作' }))
+  await user.click(screen.getByRole('menuitem', { name: 'メモを置く' }))
+  await user.click(screen.getByRole('button', { name: '選択中の操作' }))
+  await user.click(screen.getByRole('menuitem', { name: 'メモを削除' }))
+  expect(screen.getByRole('button', { name: '図の操作' })).toBeVisible()
 })
 
 it.each([

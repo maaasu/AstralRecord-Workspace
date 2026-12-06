@@ -28,12 +28,13 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         }
     }
     private string StateRoot => Path.Combine(ToolRoot, "05-master-data-editor", ".cache", "tool-jobs");
+    internal bool RunsOnMobileHost { get; init; }
     private bool Enabled => OperatingSystem.IsWindows()
-        && !string.IsNullOrWhiteSpace(configuration["SkillTreeEditor:DesktopSessionToken"]);
+        && (RunsOnMobileHost || !string.IsNullOrWhiteSpace(configuration["SkillTreeEditor:DesktopSessionToken"]));
 
     public ToolJobCapabilities GetCapabilities()
     {
-        var reason = !Enabled ? "運用ツールは Windows デスクトップ版で使用できます。"
+        var reason = !Enabled ? "運用ツールの実行には Windows 版エディタが必要です。"
             : !File.Exists(Bootstrap) || !File.Exists(Runner) ? "選択中のワークスペースに運用ツール起動ファイルがありません。"
             : null;
         return new ToolJobCapabilities(reason is null, reason, workspace.WorkspaceRoot,
@@ -60,7 +61,10 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         return ReadWorkerAsync<ToolJobMaintenanceOptions>("MaintenanceOptions", "maintenance-options.json", null, token);
     }
 
-    public async Task<ToolJobRun> StartAsync(ToolJobStartRequest request, CancellationToken token)
+    public Task<ToolJobRun> StartAsync(ToolJobStartRequest request, CancellationToken token) =>
+        StartAsync(request, token, authorizeLaunch: null);
+
+    internal async Task<ToolJobRun> StartAsync(ToolJobStartRequest request, CancellationToken token, Action? authorizeLaunch)
     {
         RequireEnabled();
         token.ThrowIfCancellationRequested();
@@ -85,10 +89,13 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             throw Conflict("実行計画または設定が変わりました。新しい計画を確認してください。");
         }
 
-        return Launch(prepared, token);
+        return Launch(prepared, token, authorizeLaunch);
     }
 
-    public async Task<ToolJobRun> StartDirectAsync(ToolJobDirectStartRequest request, CancellationToken token)
+    public Task<ToolJobRun> StartDirectAsync(ToolJobDirectStartRequest request, CancellationToken token) =>
+        StartDirectAsync(request, token, authorizeLaunch: null);
+
+    internal async Task<ToolJobRun> StartDirectAsync(ToolJobDirectStartRequest request, CancellationToken token, Action? authorizeLaunch)
     {
         RequireEnabled();
         token.ThrowIfCancellationRequested();
@@ -114,7 +121,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
         // A request ID is shared across tool types. Only its owner can publish a run.
         using var requestLock = AcquireLock(Path.Combine(directory, "launch.lock"), "同じ実行 ID の処理を準備中です。");
         return ReadDirectRun(request.RequestId, options)
-            ?? Launch(PreparePlan(options, details, DateTimeOffset.UtcNow), token, request.RequestId);
+            ?? Launch(PreparePlan(options, details, DateTimeOffset.UtcNow), token, authorizeLaunch, request.RequestId);
     }
 
     private ToolJobRun? ReadDirectRun(Guid id, ToolJobPlanRequest options)
@@ -146,9 +153,11 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
             throw Conflict($"{toolId} は実行中です。完了後に再実行してください。");
     }
 
-    private ToolJobRun Launch(PreparedPlan prepared, CancellationToken token, Guid? directRequestId = null)
+    private ToolJobRun Launch(PreparedPlan prepared, CancellationToken token, Action? authorizeLaunch, Guid? directRequestId = null)
     {
         token.ThrowIfCancellationRequested();
+        // Planning can take time. Recheck permission before creating the run and starting the worker.
+        authorizeLaunch?.Invoke();
         var run = new ToolJobRun(directRequestId ?? Guid.NewGuid(), prepared.Plan.ToolId, prepared.Plan,
             "starting", DateTimeOffset.UtcNow);
         var directory = RunDirectory(run.Id);
@@ -539,7 +548,7 @@ public sealed class ToolJobService(WorkspacePaths workspace, IConfiguration conf
 
     private void RequireEnabled()
     {
-        if (!Enabled) throw new ToolJobException(404, "運用ツールは Windows デスクトップ版で使用できます。");
+        if (!Enabled) throw new ToolJobException(404, "運用ツールの実行には Windows 版エディタが必要です。");
         if (!File.Exists(Bootstrap) || !File.Exists(Runner))
             throw new ToolJobException(503, "選択中のワークスペースに運用ツール起動ファイルがありません。");
     }

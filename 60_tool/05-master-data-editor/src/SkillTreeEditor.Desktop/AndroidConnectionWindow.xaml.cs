@@ -80,19 +80,49 @@ internal partial class AndroidConnectionWindow : Window
     {
         try
         {
+            var selectedId = (Devices.SelectedItem as DeviceRow)?.Id;
             var devices = host.Devices.ListDevices().Select(device =>
-                new DeviceRow(device.DeviceId, $"{device.Name}　登録 {device.PairedAt.ToLocalTime():yyyy/MM/dd HH:mm}")).ToArray();
+            {
+                var permission = device.OperationsAllowed ? "許可済み" : "未許可";
+                return new DeviceRow(device.DeviceId, $"{device.Name}　登録 {device.PairedAt.ToLocalTime():yyyy/MM/dd HH:mm}　Git・ビルド・配布 {permission}",
+                    device.OperationsAllowed);
+            }).ToArray();
             Devices.ItemsSource = devices;
             if (devices.Length == 0)
                 Devices.ItemsSource = new[] { new DeviceRow(null, "登録済みの端末はありません") };
+            else if (selectedId is not null)
+                Devices.SelectedItem = devices.FirstOrDefault(device => device.Id == selectedId);
         }
         catch (Exception error) { Status.Text = error.Message; }
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshDevices();
 
-    private void Devices_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        Revoke.IsEnabled = Devices.SelectedItem is DeviceRow { Id: not null };
+    private void Devices_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var selected = Devices.SelectedItem as DeviceRow;
+        Revoke.IsEnabled = ToggleOperations.IsEnabled = selected?.Id is not null;
+        ToggleOperations.Content = selected?.OperationsAllowed == true ? "Git・ビルド・配布の許可を解除" : "Git・ビルド・配布を許可";
+    }
+
+    private void ToggleOperations_Click(object sender, RoutedEventArgs e)
+    {
+        if (Devices.SelectedItem is not DeviceRow { Id: { } id } device) return;
+        var allowed = !device.OperationsAllowed;
+        if (allowed && MessageBox.Show(this,
+                $"{device.Label}\nこの端末から、PC側のGit操作、ビルド、サーバーへの配布・再起動を実行できるようにしますか？",
+                "Git・ビルド・配布を許可", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+        try
+        {
+            if (host.Devices.SetOperationsAllowed(id, allowed))
+                Status.Text = allowed ? "選んだ端末にGit・ビルド・配布を許可しました。" : "選んだ端末のGit・ビルド・配布の許可を解除しました。";
+            else
+                Status.Text = "選んだ端末は登録されていません。";
+            RefreshDevices();
+        }
+        catch (Exception error) { Status.Text = error.Message; }
+    }
 
     private void Revoke_Click(object sender, RoutedEventArgs e)
     {
@@ -103,5 +133,5 @@ internal partial class AndroidConnectionWindow : Window
         catch (Exception error) { Status.Text = error.Message; }
     }
 
-    private sealed record DeviceRow(string? Id, string Label);
+    private sealed record DeviceRow(string? Id, string Label, bool OperationsAllowed = false);
 }

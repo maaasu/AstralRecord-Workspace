@@ -7,7 +7,7 @@ namespace SkillTreeEditor.Server.Services;
 
 public sealed record MobilePairingCode(string Code, DateTimeOffset ExpiresAt);
 
-public sealed record MobileDevice(string DeviceId, string Name, DateTimeOffset PairedAt);
+public sealed record MobileDevice(string DeviceId, string Name, DateTimeOffset PairedAt, bool OperationsAllowed = false);
 
 /// <summary>PC ローカルの操作とモバイルホストで、同じワークスペースの端末登録を共有します。</summary>
 public sealed class MobileDeviceRegistry
@@ -49,6 +49,20 @@ public sealed class MobileDeviceRegistry
 
     public IReadOnlyList<MobileDevice> ListDevices() => Read().Devices.Select(entry => entry.Device).ToArray();
 
+    public bool SetOperationsAllowed(string deviceId, bool allowed) => RunLocalMutation(state =>
+    {
+        var index = state.Devices.FindIndex(entry => entry.Device.DeviceId == deviceId);
+        if (index < 0) return false;
+
+        var entry = state.Devices[index];
+        if (entry.Device.OperationsAllowed != allowed)
+        {
+            state.Devices[index] = entry with { Device = entry.Device with { OperationsAllowed = allowed } };
+            Write(state);
+        }
+        return true;
+    });
+
     public bool Revoke(string deviceId) => RunLocalMutation(state =>
     {
         var removed = state.Devices.RemoveAll(entry => entry.Device.DeviceId == deviceId) != 0;
@@ -58,6 +72,9 @@ public sealed class MobileDeviceRegistry
 
     internal string? FindPublicKey(string deviceId) =>
         Read().Devices.Find(entry => entry.Device.DeviceId == deviceId)?.PublicKey;
+
+    internal MobileDevice? FindDevice(string deviceId) =>
+        Read().Devices.Find(entry => entry.Device.DeviceId == deviceId)?.Device;
 
     internal Task<MobileDevice?> PairAsync(string code, string publicKey, string name, CancellationToken cancellationToken) =>
         WithWriteLockAsync<MobileDevice?>(state =>

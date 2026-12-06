@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using SkillTreeEditor.Server.Services;
 
 namespace SkillTreeEditor.Server.Tests;
@@ -79,16 +80,40 @@ public sealed class MobileAuthenticationTests : IDisposable
         var device = await PairAsync(registry, key);
         var token = Session(auth, device.DeviceId, key);
         _clock.Advance(TimeSpan.FromMinutes(29));
-        Assert.True(auth.Authorize(token));
+        Assert.Equal(device, auth.Authenticate(token));
         _clock.Advance(TimeSpan.FromMinutes(29));
-        Assert.True(auth.Authorize(token));
+        Assert.Equal(device, auth.Authenticate(token));
         _clock.Advance(TimeSpan.FromMinutes(30));
-        Assert.False(auth.Authorize(token));
+        Assert.Null(auth.Authenticate(token));
 
         var renewed = Session(auth, device.DeviceId, key);
         Assert.True(Registry().Revoke(device.DeviceId));
-        Assert.False(auth.Authorize(renewed));
+        Assert.Null(auth.Authenticate(renewed));
         Assert.Null(auth.IssueChallenge(device.DeviceId));
+    }
+
+    [Fact]
+    public async Task LegacyDevicesDefaultToEditingAndNewRegistrationRequiresPermissionAgain()
+    {
+        var registry = Registry();
+        var auth = new MobileAuthentication(registry, _clock);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var device = await PairAsync(registry, key);
+        var statePath = Assert.Single(Directory.GetFiles(_root, "devices.json", SearchOption.AllDirectories));
+        var state = JsonNode.Parse(await File.ReadAllTextAsync(statePath))!;
+        Assert.True(state["Devices"]![0]!["Device"]!.AsObject().Remove("OperationsAllowed"));
+        await File.WriteAllTextAsync(statePath, state.ToJsonString());
+
+        var token = Session(auth, device.DeviceId, key);
+        Assert.False(auth.Authenticate(token)!.OperationsAllowed);
+        Assert.True(Registry().SetOperationsAllowed(device.DeviceId, true));
+        Assert.True(auth.Authenticate(token)!.OperationsAllowed);
+
+        var replacement = await PairAsync(registry, key);
+        Assert.NotEqual(device.DeviceId, replacement.DeviceId);
+        Assert.Null(auth.Authenticate(token));
+        Assert.False(Registry().SetOperationsAllowed(device.DeviceId, true));
+        Assert.False(auth.Authenticate(Session(auth, replacement.DeviceId, key))!.OperationsAllowed);
     }
 
     private MobileDeviceRegistry Registry(string workspace = "workspace") =>

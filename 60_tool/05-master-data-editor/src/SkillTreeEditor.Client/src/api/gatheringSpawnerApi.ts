@@ -1,3 +1,5 @@
+import { flagAndroidSessionExpiry } from '../androidEditor'
+
 export type GatheringSpawnerMarker = { id: string; x: number; y: number; z: number }
 
 function isGatheringSpawnerMarker(value: unknown): value is GatheringSpawnerMarker {
@@ -11,6 +13,7 @@ export const gatheringSpawnerApi = {
   async list(worldId: string, signal: AbortSignal): Promise<GatheringSpawnerMarker[]> {
     const response = await fetch(`/api/world-placements/gathering-spawners?${new URLSearchParams({ worldId })}`, { signal, cache: 'no-store' })
       .catch(() => { throw new Error('採集スポナーの取得先に接続できません。') })
+    flagAndroidSessionExpiry(response)
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { title?: string } | null
       throw new Error(payload?.title || `採集スポナーを取得できませんでした（${response.status}）`)

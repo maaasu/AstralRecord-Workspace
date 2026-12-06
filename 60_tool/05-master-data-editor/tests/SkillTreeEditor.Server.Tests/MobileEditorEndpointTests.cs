@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using SkillTreeEditor.Server.Services;
@@ -48,16 +49,7 @@ public sealed class MobileEditorEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, pairing.StatusCode);
         var deviceId = (await pairing.Content.ReadFromJsonAsync<JsonObject>())!["deviceId"]!.GetValue<string>();
         Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Post, "/api/mobile/pair", pair));
-        using var issued = await host.SendAsync(HttpMethod.Post, "/api/mobile/challenge", new { deviceId });
-        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
-        var challenge = (await issued.Content.ReadFromJsonAsync<JsonObject>())!["challenge"]!.GetValue<string>();
-        var signature = Convert.ToBase64String(MobileAuthenticationTests.Sign(key, Convert.FromBase64String(challenge)));
-        var signed = new { deviceId, challenge, signature };
-        using var session = await host.SendAsync(HttpMethod.Post, "/api/mobile/session", signed);
-        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
-        host.Token = (await session.Content.ReadFromJsonAsync<JsonObject>())!["token"]!.GetValue<string>();
-        Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Post, "/api/mobile/session", signed));
-        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Get, "/api/mobile/session"));
+        await SignInAsync(host, deviceId, key);
 
         using var page = await host.SendAsync(HttpMethod.Get, "/");
         Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
@@ -105,19 +97,8 @@ public sealed class MobileEditorEndpointTests : IDisposable
 
         foreach (var (method, path) in new[]
         {
-            (HttpMethod.Get, "/api/tool-jobs/capabilities"),
-            (HttpMethod.Post, "/api/tool-jobs/plans"),
-            (HttpMethod.Get, "/api/world-placements/dev"),
-            (HttpMethod.Put, "/api/world-placements/dev"),
-            (HttpMethod.Get, "/api/spawner-planning/worlds"),
             (HttpMethod.Get, "/api/master-data/ai/settings"),
-            (HttpMethod.Get, "/api/master-data/progression-design"),
-            (HttpMethod.Get, "/api/master-data/game-flow/context"),
-            (HttpMethod.Get, "/api/balance-lab/catalog"),
             (HttpMethod.Get, "/api/metadata"),
-            (HttpMethod.Put, "/api/settings"),
-            (HttpMethod.Post, "/api/nodes"),
-            (HttpMethod.Post, "/api/structures"),
             (HttpMethod.Post, "/api/master-data/catalog"),
         })
         {
@@ -126,11 +107,158 @@ public sealed class MobileEditorEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, "/api/settings"));
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, "/api/structures"));
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, "/api/skills"));
+        Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, "/api/spawner-planning/worlds"));
 
         Assert.True(new MobileDeviceRegistry(_workspace).Revoke(deviceId));
         Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, "/?mobile=android"));
         Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, MasterFileApi + "?path=" + FileName));
         Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Post, "/api/mobile/challenge", new { deviceId }));
+    }
+
+    [Fact]
+    public async Task OperationsRequireCurrentDevicePermissionAndSameOrigin()
+    {
+        const string mobileCapabilities = "/api/mobile/capabilities";
+        const string toolCapabilities = "/api/tool-jobs/capabilities";
+        const string toolPlans = "/api/tool-jobs/plans";
+        const string gitHistory = "/api/git/history?scope=invalid";
+        await using var host = await StartAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, mobileCapabilities));
+        Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, toolCapabilities));
+        Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, gitHistory));
+
+        var registry = new MobileDeviceRegistry(_workspace);
+        var device = await RegisterAndSignInAsync(host, registry);
+        Assert.False(await ReadOperationsPermissionAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, toolCapabilities));
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Post, toolPlans, new { }, origin: PublicOrigin));
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, gitHistory));
+
+        Assert.True(registry.SetOperationsAllowed(device.DeviceId, true));
+        Assert.True(await ReadOperationsPermissionAsync());
+        Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, toolCapabilities));
+        // The invalid Git query reaches input validation without touching the user's repository.
+        Assert.Equal(HttpStatusCode.BadRequest, await host.StatusAsync(HttpMethod.Get, gitHistory));
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, gitHistory, origin: "https://other.tailnet.ts.net"));
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Post, toolPlans, new { }, origin: "https://other.tailnet.ts.net"));
+
+        Assert.True(registry.SetOperationsAllowed(device.DeviceId, false));
+        Assert.False(await ReadOperationsPermissionAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, toolCapabilities));
+        Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(HttpMethod.Get, gitHistory));
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Get, "/api/mobile/session"));
+
+        async Task<bool> ReadOperationsPermissionAsync()
+        {
+            using var response = await host.SendAsync(HttpMethod.Get, mobileCapabilities);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonObject>())!["operationsAllowed"]!.GetValue<bool>();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartingAnOperationRechecksPermissionAfterPlanning(bool direct)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        const string plans = "/api/tool-jobs/plans";
+        const string runs = "/api/tool-jobs/runs";
+        await using var host = await StartAsync();
+        var registry = new MobileDeviceRegistry(_workspace);
+        var device = await RegisterAndSignInAsync(host, registry);
+        Assert.True(registry.SetOperationsAllowed(device.DeviceId, true));
+        ToolJobServiceTests.WriteBootstrap(new DirectoryInfo(_workspace));
+        await File.WriteAllTextAsync(Path.Combine(_workspace, "fixture.json"), "{}");
+
+        var settings = new { toolId = "12" };
+        object payload = new { requestId = Guid.NewGuid(), settings };
+        if (!direct)
+        {
+            using var plan = await host.SendAsync(HttpMethod.Post, plans, settings, origin: PublicOrigin);
+            Assert.Equal(HttpStatusCode.OK, plan.StatusCode);
+            var planId = (await plan.Content.ReadFromJsonAsync<JsonObject>())!["id"]!.GetValue<Guid>();
+            payload = new { planId, confirmations = new[] { "build" } };
+        }
+
+        var pause = Path.Combine(_workspace, "pause-plan-12");
+        await File.WriteAllTextAsync(pause, "");
+        var starting = host.StatusAsync(HttpMethod.Post, direct ? runs + "/direct" : runs, payload, origin: PublicOrigin);
+        try
+        {
+            await WaitForToolPlansAsync(1);
+            Assert.True(registry.SetOperationsAllowed(device.DeviceId, false));
+        }
+        finally
+        {
+            File.Delete(pause);
+            await File.WriteAllTextAsync(Path.Combine(_workspace, "finish"), "");
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, await starting);
+        Assert.Empty(Directory.EnumerateFiles(ToolJobDirectory, "state.json", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task MobilePlanningAndMaintenanceSettingsShareAConcurrencyLimit()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        const string plans = "/api/tool-jobs/plans";
+        await using var host = await StartAsync();
+        var registry = new MobileDeviceRegistry(_workspace);
+        var device = await RegisterAndSignInAsync(host, registry);
+        Assert.True(registry.SetOperationsAllowed(device.DeviceId, true));
+        ToolJobServiceTests.WriteBootstrap(new DirectoryInfo(_workspace));
+        await File.WriteAllTextAsync(Path.Combine(_workspace, "fixture.json"), "{}");
+        var pause = Path.Combine(_workspace, "pause-plan-12");
+        await File.WriteAllTextAsync(pause, "");
+
+        var settings = new { toolId = "12" };
+        var first = host.StatusAsync(HttpMethod.Post, plans, settings, origin: PublicOrigin);
+        var second = host.StatusAsync(HttpMethod.Post, plans, settings, origin: PublicOrigin);
+        try
+        {
+            await WaitForToolPlansAsync(2);
+            Assert.Equal(HttpStatusCode.TooManyRequests, await host.StatusAsync(HttpMethod.Get, "/api/tool-jobs/maintenance-options"));
+            Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, "/api/tool-jobs/runs"));
+        }
+        finally { File.Delete(pause); }
+
+        Assert.Equal(HttpStatusCode.OK, await first);
+        Assert.Equal(HttpStatusCode.OK, await second);
+    }
+
+    private string ToolJobDirectory => Path.Combine(_workspace, "60_tool", "05-master-data-editor", ".cache", "tool-jobs");
+
+    private async Task WaitForToolPlansAsync(int count)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!Directory.Exists(ToolJobDirectory) || Directory.EnumerateDirectories(ToolJobDirectory, "plan-*")
+                   .Count(directory => File.Exists(Path.Combine(directory, "request.json"))) < count)
+            await Task.Delay(25, deadline.Token);
+    }
+
+    private static async Task<MobileDevice> RegisterAndSignInAsync(RunningEditor host, MobileDeviceRegistry registry)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var publicKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        var device = (await registry.PairAsync(registry.CreatePairingCode().Code, publicKey, "Android", default))!;
+        await SignInAsync(host, device.DeviceId, key);
+        return device;
+    }
+
+    private static async Task SignInAsync(RunningEditor host, string deviceId, ECDsa key)
+    {
+        using var issued = await host.SendAsync(HttpMethod.Post, "/api/mobile/challenge", new { deviceId });
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        var challenge = (await issued.Content.ReadFromJsonAsync<JsonObject>())!["challenge"]!.GetValue<string>();
+        var signature = Convert.ToBase64String(MobileAuthenticationTests.Sign(key, Convert.FromBase64String(challenge)));
+        var signed = new { deviceId, challenge, signature };
+        using var session = await host.SendAsync(HttpMethod.Post, "/api/mobile/session", signed);
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+        host.Token = (await session.Content.ReadFromJsonAsync<JsonObject>())!["token"]!.GetValue<string>();
+        Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Post, "/api/mobile/session", signed));
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Get, "/api/mobile/session"));
     }
 
     [Fact]
@@ -153,12 +281,20 @@ public sealed class MobileEditorEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.TooManyRequests, await host.StatusAsync(HttpMethod.Post, "/api/mobile/pair", new { }));
     }
 
-    [Fact]
-    public async Task DesktopHostDoesNotMapDeviceEnrollmentOrAuthentication()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalHostsDoNotMapDeviceEnrollmentOrMobileToolRateLimits(bool desktop)
     {
-        await using var desktop = EditorApplication.Create(["--SkillTreeEditor:DesktopSessionToken", "desktop-token"]);
-        var endpoints = ((IEndpointRouteBuilder)desktop).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
+        foreach (var folder in new[] { "40_filebase", "10_plugin", "60_tool" })
+            Directory.CreateDirectory(Path.Combine(_workspace, folder));
+        string[] args = ["--SkillTreeEditor:WorkspaceRoot", _workspace];
+        if (desktop) args = [.. args, "--SkillTreeEditor:DesktopSessionToken", "desktop-token"];
+        await using var local = EditorApplication.Create(args);
+        var endpoints = ((IEndpointRouteBuilder)local).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>();
         Assert.DoesNotContain(endpoints, endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/mobile", StringComparison.Ordinal) == true);
+        var toolPlanning = Assert.Single(endpoints, endpoint => endpoint.RoutePattern.RawText == "/api/tool-jobs/plans");
+        Assert.Null(toolPlanning.Metadata.GetMetadata<EnableRateLimitingAttribute>());
     }
 
     [Theory]

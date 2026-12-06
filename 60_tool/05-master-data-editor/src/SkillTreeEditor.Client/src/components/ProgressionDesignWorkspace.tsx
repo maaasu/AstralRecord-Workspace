@@ -18,6 +18,7 @@ import { MasterDataDiff } from './MasterDataDiff'
 import { MinecraftIcon } from './MinecraftIcon'
 import { MinecraftText } from './MinecraftText'
 import { Modal } from './Modal'
+import { useAndroidTextExport } from './AndroidTextCopy'
 import { ResizeHandle, usePanelSize } from './ResizeHandle'
 import './progressionDesign.css'
 
@@ -36,6 +37,7 @@ const INSPECTOR_MAX = 680
 type LevelAction = { kind: 'add' | 'change' | 'delete'; pointer: string; sourceLevel: number }
 
 export function ProgressionDesignWorkspace({ active = true, onDirtyChange, onOpenMaster }: Props) {
+  const { copyOnAndroid, copyDialog } = useAndroidTextExport()
   const workspaceElement = useRef<HTMLElement>(null)
   const panelDocument = usePanelDocument()
   const panelWindow = panelDocument.defaultView!
@@ -250,7 +252,9 @@ export function ProgressionDesignWorkspace({ active = true, onDirtyChange, onOpe
     })
   }
   const exportDrafts = () => {
-    const blob = new Blob([JSON.stringify(documents.dirtyEntries, null, 2)], { type: 'application/json' })
+    const json = JSON.stringify(documents.dirtyEntries, null, 2)
+    if (copyOnAndroid('装備設計の下書き', 'JSON', json)) return
+    const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'equipment-design-drafts.json'; anchor.click(); URL.revokeObjectURL(url)
   }
   const removeSource = async (source: DesignSource) => {
@@ -451,6 +455,7 @@ export function ProgressionDesignWorkspace({ active = true, onDirtyChange, onOpe
       <footer className="modal-footer"><button className="button" disabled={documents.saving} onClick={() => setReview(null)}>編集に戻る</button><button className="button primary" disabled={documents.saving || review.some(candidate => candidate.warnings.length && !reviewedPaths.has(candidate.path))} onClick={async () => { const success = await documents.save(review); if (success) { setReview(null); void refresh() } else setReview(null) }}>{documents.saving ? '保存中…' : `${review.length}件を保存`}</button></footer>
     </Modal>}
     {diff && <MasterDataDiff before={diff.before} after={diff.raw} onClose={() => { setReviewedPaths(paths => new Set([...paths, diff.path])); setDiff(null) }} />}
+    {active && copyDialog}
   </section>
 }
 

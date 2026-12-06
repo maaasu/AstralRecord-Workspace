@@ -25,24 +25,24 @@ public static class GitWorkspaceEndpoints
             { return Results.Problem(title: "Git ワークスペースにアクセスできません。", statusCode: StatusCodes.Status503ServiceUnavailable); }
         });
 
-        api.MapGet("/status", (GitWorkspaceService git, CancellationToken token) => git.GetStatusAsync(token));
+        api.MapGet("/status", (GitWorkspaceService git, CancellationToken token) => git.GetStatusAsync(token)).AllowMobileOperations();
         api.MapGet("/diff", (string source, string path, string? commit, string? revision, GitWorkspaceService git, CancellationToken token)
-            => git.GetDiffAsync(source, path, commit, token, revision));
+            => git.GetDiffAsync(source, path, commit, token, revision)).AllowMobileOperations();
         api.MapGet("/history", (string? scope, int? limit, GitWorkspaceService git, CancellationToken token)
-            => git.GetHistoryAsync(scope ?? "all", limit ?? 100, token));
+            => git.GetHistoryAsync(scope ?? "all", limit ?? 100, token)).AllowMobileOperations();
         api.MapGet("/commits/{hash}", (string hash, GitWorkspaceService git, CancellationToken token)
-            => git.GetCommitDetailsAsync(hash, token));
+            => git.GetCommitDetailsAsync(hash, token)).AllowMobileOperations();
         api.MapPost("/stage", async (GitStageRequest request, GitWorkspaceService git, CancellationToken token) =>
         {
             await git.SetStagedAsync(request, token);
             return Results.NoContent();
-        }).WithMetadata(new RequestSizeLimitAttribute(8192));
+        }).WithMetadata(new RequestSizeLimitAttribute(8192)).AllowMobileOperations();
         api.MapPost("/message", async (GitSelectionRequest request, GitCommitMessageService messages, CancellationToken token)
             => new { message = await messages.GenerateAsync(request, token) })
-            .WithMetadata(new RequestSizeLimitAttribute(131_072));
+            .WithMetadata(new RequestSizeLimitAttribute(131_072)).AllowMobileOperations();
         api.MapPost("/commit", (GitCommitRequest request, GitWorkspaceService git, CancellationToken token)
             => git.CommitAsync(request, token))
-            .WithMetadata(new RequestSizeLimitAttribute(131_072));
+            .WithMetadata(new RequestSizeLimitAttribute(131_072)).AllowMobileOperations();
         return endpoints;
     }
 }

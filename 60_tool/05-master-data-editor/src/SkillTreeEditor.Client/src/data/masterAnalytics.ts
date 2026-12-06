@@ -156,13 +156,17 @@ export function formatEquipmentRange(range: StatRange | undefined): string {
   return `${bounds} (期待値 ${range.expected.toLocaleString('ja-JP', { maximumFractionDigits: 6 })})`
 }
 
-export function downloadCsv(name: string, rows: unknown[][]) {
-  const body = '\uFEFF' + rows.map(row => row.map(value => {
+export function csvText(rows: unknown[][]) {
+  return '\uFEFF' + rows.map(row => row.map(value => {
     const text = String(value ?? '')
     // Spreadsheet imports must treat user-authored master names as text.
     const safe = /^[=+\-@\t\r]/.test(text) && typeof value !== 'number' ? `'${text}` : text
     return `"${safe.replace(/"/g, '""')}"`
   }).join(',')).join('\r\n')
+}
+
+export function downloadCsv(name: string, rows: unknown[][]) {
+  const body = csvText(rows)
   const link = document.createElement('a')
   const url = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' }))
   link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url)

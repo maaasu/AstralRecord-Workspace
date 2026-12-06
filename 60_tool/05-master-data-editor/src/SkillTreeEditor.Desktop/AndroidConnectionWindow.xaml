@@ -47,6 +47,7 @@
                      SelectionChanged="Devices_SelectionChanged" AutomationProperties.Name="登録済みの端末"/>
             <WrapPanel>
                 <Button Content="一覧を更新" Click="Refresh_Click"/>
+                <Button x:Name="ToggleOperations" Content="Git・ビルド・配布を許可" Click="ToggleOperations_Click" IsEnabled="False"/>
                 <Button x:Name="Revoke" Content="選んだ端末の登録を解除" Click="Revoke_Click" IsEnabled="False"/>
             </WrapPanel>
             <Button IsCancel="True" Content="閉じる" HorizontalAlignment="Right" Margin="0,12,0,0"/>

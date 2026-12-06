@@ -112,7 +112,7 @@ public partial class MainWindow : Window
         await RestorePreferencesAsync(selected);
         acceptPopouts = true;
         Browser.CoreWebView2.Navigate(origin.AbsoluteUri);
-        androidHost = new AndroidConnectionHost(selected, Path.GetDirectoryName(PreferencesPath(selected))!);
+        androidHost = new AndroidConnectionHost(selected, Path.GetDirectoryName(PreferencesPath(selected))!, server.Services);
         // The optional mobile listener must never prevent the local workspace from opening.
         try { await androidHost.ResumeAsync(); }
         catch (Exception error) { App.RecordFailure(error); }

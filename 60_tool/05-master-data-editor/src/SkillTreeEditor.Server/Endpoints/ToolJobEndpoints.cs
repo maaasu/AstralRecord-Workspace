@@ -5,7 +5,10 @@ namespace SkillTreeEditor.Server.Endpoints;
 
 public static class ToolJobEndpoints
 {
-    public static IEndpointRouteBuilder MapToolJobEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapToolJobEndpoints(this IEndpointRouteBuilder endpoints) =>
+        MapToolJobEndpoints(endpoints, limitPlanningRequests: false);
+
+    internal static IEndpointRouteBuilder MapToolJobEndpoints(this IEndpointRouteBuilder endpoints, bool limitPlanningRequests)
     {
         var api = endpoints.MapGroup("/api/tool-jobs");
         api.AddEndpointFilter(async (context, next) =>
@@ -27,30 +30,48 @@ public static class ToolJobEndpoints
             }
         });
 
-        api.MapGet("/capabilities", (ToolJobService jobs) => Results.Ok(jobs.GetCapabilities()));
-        api.MapGet("/maintenance-options", async (ToolJobService jobs, CancellationToken token)
-            => Results.Ok(await jobs.GetMaintenanceOptionsAsync(token)));
-        api.MapPost("/plans", async (ToolJobPlanRequest request, ToolJobService jobs, CancellationToken token)
-            => Results.Ok(await jobs.CreatePlanAsync(request, token)));
-        api.MapGet("/runs", (ToolJobService jobs) => Results.Ok(jobs.GetRuns()));
-        api.MapGet("/runs/{id:guid}", (Guid id, ToolJobService jobs) => Results.Ok(jobs.GetRun(id)));
-        api.MapPost("/runs", async (ToolJobStartRequest request, ToolJobService jobs, CancellationToken token) =>
+        var planning = api.MapGroup("");
+        if (limitPlanningRequests) planning.RequireRateLimiting(MobileEditorEndpoints.ToolPlanningRate);
+
+        api.MapGet("/capabilities", (ToolJobService jobs) => Results.Ok(jobs.GetCapabilities())).AllowMobileOperations();
+        planning.MapGet("/maintenance-options", async (ToolJobService jobs, CancellationToken token)
+            => Results.Ok(await jobs.GetMaintenanceOptionsAsync(token))).AllowMobileOperations();
+        planning.MapPost("/plans", async (ToolJobPlanRequest request, ToolJobService jobs, CancellationToken token)
+            => Results.Ok(await jobs.CreatePlanAsync(request, token))).AllowMobileOperations();
+        api.MapGet("/runs", (ToolJobService jobs) => Results.Ok(jobs.GetRuns())).AllowMobileOperations();
+        api.MapGet("/runs/{id:guid}", (Guid id, ToolJobService jobs) => Results.Ok(jobs.GetRun(id))).AllowMobileOperations();
+        planning.MapPost("/runs", async (ToolJobStartRequest request, ToolJobService jobs, HttpContext context, CancellationToken token) =>
         {
-            var run = await jobs.StartAsync(request, token);
+            var run = await jobs.StartAsync(request, token, GetLaunchAuthorization(context));
             return Results.Accepted($"/api/tool-jobs/runs/{run.Id}", run);
-        });
-        api.MapPost("/runs/direct", async (ToolJobDirectStartRequest request, ToolJobService jobs, CancellationToken token) =>
+        }).AllowMobileOperations();
+        planning.MapPost("/runs/direct", async (ToolJobDirectStartRequest request, ToolJobService jobs, HttpContext context, CancellationToken token) =>
         {
-            var run = await jobs.StartDirectAsync(request, token);
+            var run = await jobs.StartDirectAsync(request, token, GetLaunchAuthorization(context));
             return Results.Accepted($"/api/tool-jobs/runs/{run.Id}", run);
-        });
+        }).AllowMobileOperations();
         api.MapGet("/runs/{id:guid}/logs", (Guid id, long? after, ToolJobService jobs)
-            => Results.Ok(jobs.GetLogs(id, after ?? 0)));
+            => Results.Ok(jobs.GetLogs(id, after ?? 0))).AllowMobileOperations();
         api.MapPost("/runs/{id:guid}/input", (Guid id, ToolJobInputRequest request, ToolJobService jobs) =>
         {
             jobs.SubmitInput(id, request);
             return Results.NoContent();
-        });
+        }).AllowMobileOperations();
         return endpoints;
+    }
+
+    private static Action? GetLaunchAuthorization(HttpContext context)
+    {
+        if (context.Features.Get<MobileDevice>() is null) return null;
+
+        var authentication = context.RequestServices.GetRequiredService<MobileAuthentication>();
+        var token = context.Request.Cookies[MobileRequestBoundaryMiddleware.SessionCookieName];
+        return () =>
+        {
+            if (authentication.Authenticate(token) is not { } device)
+                throw new ToolJobException(StatusCodes.Status401Unauthorized, "端末の登録または接続を確認してください。");
+            if (!device.OperationsAllowed)
+                throw new ToolJobException(StatusCodes.Status403Forbidden, "この端末のGit・ビルド・配布の許可が解除されました。");
+        };
     }
 }

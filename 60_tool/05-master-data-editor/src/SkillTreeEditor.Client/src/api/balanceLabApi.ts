@@ -1,4 +1,5 @@
 import type { BalanceCatalog, BalanceJob, BalanceScenario } from '../data/balanceLab'
+import { flagAndroidSessionExpiry } from '../androidEditor'
 
 export class BalanceApiError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
@@ -6,6 +7,7 @@ export class BalanceApiError extends Error {
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init)
+  flagAndroidSessionExpiry(response)
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) throw new BalanceApiError(payload.message ?? payload.title ?? `HTTP ${response.status}`, response.status)
   return payload as T

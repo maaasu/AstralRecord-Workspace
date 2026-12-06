@@ -9,6 +9,7 @@ import '@xyflow/react/dist/style.css'
 import { ApiError } from '../api/editorApi'
 import { gameFlowApi } from '../api/gameFlowApi'
 import { masterDataApi } from '../api/masterDataApi'
+import { isAndroidEditor } from '../androidEditor'
 import {
   addNode, addShopPurchases, addableKinds, applySuggestions, canonicalFlowRef, canConnect, connect, freeSlot, planSuggestions, edgeKey, edgeLabelSuggestions, edgePorts, emptyGameFlow, flowIdPattern,
   gameFlowCategory, gameFlowOutline, gameFlowPath, gameFlowPort, isAnnotationEdge, kindLabels, nodeKind, parseGameFlow, refId, refKind, removeNodes, rowSpacing,
@@ -820,6 +821,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
 
   // ---- 右クリックメニュー ----
   const closeMenu = useCallback(() => setMenu(null), [])
+  useEffect(() => { if (!active) closeMenu() }, [active, closeMenu])
   /** 表示中のゴーストと同じ位置に置けるよう、候補に表示位置を付ける。 */
   const withShownPosition = (list: readonly FlowSuggestion[]) =>
     list.map(entry => ghosts?.[entry.direction].find(shown => shown.ref === entry.ref) ?? entry)
@@ -981,6 +983,11 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
             <button type="button" className="button compact" aria-pressed={suggestOn} disabled={!flow}
               title="選んだノードから、次に置くマスター（ドロップ・出現モブなど）を候補として表示します"
               onClick={() => { setSuggestOn(value => !value); setSuggestHiddenFor(null) }}>候補 {suggestOn ? 'ON' : 'OFF'}</button>
+            {isAndroidEditor() && flow && view === 'graph' && <button type="button" className="button compact" aria-haspopup="menu" aria-expanded={Boolean(menu)}
+              onClick={event => {
+                const button = event.currentTarget.getBoundingClientRect()
+                setMenu({ x: button.left, y: button.bottom, target: selection ?? { type: 'pane', at: centerPosition() } })
+              }}>{selection ? '選択中の操作' : '図の操作'}</button>}
           </div>
           <div className="game-flow-toolbar-group game-flow-toolbar-divided" role="group" aria-label="履歴">
             <button type="button" className="button compact" disabled={!past.length} title="Ctrl+Z" onClick={undo}>元に戻す</button>
@@ -1238,7 +1245,7 @@ function GameFlowEditor({ active = true, onDirtyChange, onOpenMaster }: Props) {
       onClose={() => setShopDialog(null)} />}
     {creating && <CreateFlowDialog document={panelDocument} busy={busy} existing={new Set(flowFiles.map(file => file.path))}
       onCreate={(id, name) => void create(id, name)} onClose={() => setCreating(false)} />}
-    {menu && flow && <FlowContextMenu x={menu.x} y={menu.y} onDismiss={closeMenu} {...contextCommands(menu.target)} />}
+    {active && menu && flow && <FlowContextMenu x={menu.x} y={menu.y} onDismiss={closeMenu} {...contextCommands(menu.target)} />}
     {copyMenu}
     {confirmation}
   </div></div>
