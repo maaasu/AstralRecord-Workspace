@@ -90,6 +90,27 @@ public class SkillTreeDisplaysTest {
         assertTrue(neighbor.packets.isEmpty());
     }
 
+    @Test public void bedrockNodeGetsPrivateTapTargetAndAllPacketsAreRetired() {
+        MinecraftServer.init();
+        var owner = new Recorder(".Bedrock");
+        var neighbor = new Recorder("Observer");
+        var cache = new HashMap<String, SkillTreeDisplays.Visual>();
+        var node = new SkillTreeViewPlan.Node("1047", "Root", "CAMPFIRE",
+                new SkillTreeViewPlan.Position("tree", 1, 64, 1), AVAILABLE);
+        SkillTreeDisplays.show(owner.player, cache, node);
+        var spawns = owner.packets.stream().filter(SpawnEntityPacket.class::isInstance)
+                .map(SpawnEntityPacket.class::cast).toList();
+        assertEquals(List.of(EntityType.ITEM_DISPLAY, EntityType.TEXT_DISPLAY, EntityType.INTERACTION),
+                spawns.stream().map(SpawnEntityPacket::type).toList());
+        assertNotNull(cache.get("1047").interaction());
+        assertTrue(neighbor.packets.isEmpty());
+        SkillTreeDisplays.hide(owner.player, cache.remove("1047"));
+        var removed = owner.packets.stream().filter(DestroyEntitiesPacket.class::isInstance)
+                .map(DestroyEntitiesPacket.class::cast).findFirst().orElseThrow();
+        assertEquals(spawns.stream().map(SpawnEntityPacket::entityId).toList(), removed.entityIds());
+        assertTrue(neighbor.packets.isEmpty());
+    }
+
     private static final class Recorder extends PlayerConnection {
         final List<SendablePacket> packets = new ArrayList<>();
         final Player player;

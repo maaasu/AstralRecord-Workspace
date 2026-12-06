@@ -25,6 +25,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
@@ -49,13 +50,17 @@ public final class SkillTreeDisplays {
     }
     public record Evaluated(SkillTreeViewPlan plan, SkillTreeViewPlan.Viewer viewer) {}
     private record Key(UUID account, UUID lease, long generation, int level, String classId, int classLevel) {}
-    record Visual(Entity icon, Entity label) {}
+    private record EdgeKey(String first, String second) {}
+    private record EdgePacket(Pos from, Pos to, SkillTreeViewPlan.Connection state) {}
+    record Visual(Entity icon, Entity label, Entity interaction) {}
     private static final class Entry {
         final SkillTreeViewRenderer.Scope scope;
         final Key key;
         final SkillTreeViewRenderer.Session renderer;
         final CompletableFuture<Optional<Evaluated>> load = new CompletableFuture<>();
         final Map<String, Visual> packets = new HashMap<>();
+        final Map<String, Pos> nodePositions = new HashMap<>();
+        final Map<EdgeKey, SkillTreeViewPlan.Edge> edges = new HashMap<>();
         Thread worker;
         long revision;
         Entry(SkillTreeViewRenderer.Scope scope, Key key, SkillTreeViewRenderer.Session renderer) {
@@ -90,8 +95,10 @@ public final class SkillTreeDisplays {
     }
     private synchronized void update(Player player) {
         var instance = player.getInstance();
+        boolean bedrock = BedrockInventoryBridge.isBedrock(player);
         Source source = instance == null || !TREE.equals(worlds.worldId(instance))
-                || !player.isOnline() || BedrockInventoryBridge.isBedrock(player) ? null : sources.apply(player);
+                || !player.isOnline() || bedrock && !Boolean.getBoolean("astralrecord.skilltree.bedrockPreview")
+                ? null : sources.apply(player);
         if (source == null || !api.characterRuntimeReady()
                 || !api.hasCharacterRuntime(player.getUuid(), source.character().accountId(), source.lease())) {
             clear(player);
@@ -125,10 +132,36 @@ public final class SkillTreeDisplays {
         var selected = nearest(active, world, player.getPosition(), p -> instance.isChunkLoaded(position(p)));
         var update = reconciliation.refresh(entry.renderer, ++entry.revision, scope, active.plan(), p -> true, selected);
         if (update.isPresent()) for (var change : update.get().changes()) {
-            if (change instanceof SkillTreeViewRenderer.RemoveNode node) hide(player, entry.packets.remove(node.id()));
-            else if (change instanceof SkillTreeViewRenderer.PutNode node) show(player, entry.packets, node.node());
-            // Edges, labels for status choices, beams and Bedrock translations are not part of the probe.
+            if (change instanceof SkillTreeViewRenderer.RemoveNode node) {
+                hide(player, entry.packets.remove(node.id()));
+                entry.nodePositions.remove(node.id());
+            } else if (change instanceof SkillTreeViewRenderer.PutNode node) {
+                show(player, entry.packets, node.node());
+                entry.nodePositions.put(node.node().id(), position(node.node().position()));
+            } else if (change instanceof SkillTreeViewRenderer.PutEdge link) {
+                var edge = link.edge();
+                entry.edges.put(new EdgeKey(edge.sourceId(), edge.targetId()), edge);
+            } else if (change instanceof SkillTreeViewRenderer.RemoveEdge edge) {
+                entry.edges.remove(new EdgeKey(edge.sourceId(), edge.targetId()));
+            }
         }
+        if (bedrock) sendBedrockEdges(player, instance, entry);
+    }
+
+    private static void sendBedrockEdges(Player player, net.minestom.server.instance.Instance instance, Entry entry) {
+        var eye = player.getPosition();
+        // Cap per viewer, not per world: no player receives someone else's active-node graph.
+        entry.edges.values().stream().flatMap(edge -> {
+            Pos first = entry.nodePositions.get(edge.sourceId()), second = entry.nodePositions.get(edge.targetId());
+            if (first == null || second == null || !entry.packets.containsKey(edge.sourceId())
+                    || !entry.packets.containsKey(edge.targetId())) return java.util.stream.Stream.empty();
+            return java.util.stream.Stream.of(new EdgePacket(first, second, edge.connection()));
+        }).sorted(Comparator.comparingDouble(edge -> Math.min(edge.from().distanceSquared(eye), edge.to().distanceSquared(eye))))
+                .limit(16).forEach(edge -> {
+                    for (var sample : SkillTreeEdgeEffects.points(edge.from(), edge.to())) {
+                        if (instance.isChunkLoaded(sample)) player.sendPacket(SkillTreeEdgeEffects.dust(sample, edge.state()));
+                    }
+                });
     }
 
     public synchronized Optional<SkillTreeViewPlan.Node> targetNode(Player player, Source source) {
@@ -146,6 +179,39 @@ public final class SkillTreeDisplays {
                 nodes.nodes().stream().filter(node -> entry.packets.containsKey(node.id())).toList(),
                 worlds.worldName(TREE), position.add(0d, player.getEyeHeight(), 0d), position.direction()))
                 .map(SkillTreeTargeting.Hit::node);
+    }
+
+    /** 実際に当該プレイヤーへ表示したノードのIDだけを、同じインスタンスで受け付ける。 */
+    public synchronized Optional<SkillTreeViewPlan.Node> tappedNode(Player player, Source source, int targetId) {
+        var entry = entries.get(player);
+        var instance = player.getInstance();
+        if (source == null || entry == null || !entry.key.equals(source.key()) || instance == null
+                || !TREE.equals(worlds.worldId(instance)) || !entry.scope.instanceId().equals(instance.getUuid()))
+            return Optional.empty();
+        var known = entry.load.getNow(Optional.empty());
+        if (known.isEmpty()) return Optional.empty();
+        String selected = null;
+        for (var unit : entry.packets.entrySet()) {
+            var visual = unit.getValue();
+            if (visual.interaction() != null && (targetId == visual.interaction().getEntityId()
+                    || targetId == visual.icon().getEntityId() || targetId == visual.label().getEntityId())) {
+                selected = unit.getKey();
+                break;
+            }
+        }
+        if (selected == null) return Optional.empty();
+        var knownState = known.get().viewer().presentations().get(selected);
+        if (knownState == null || knownState == SkillTreeViewPlan.Presentation.CONDITION_BLOCKED
+                || knownState == SkillTreeViewPlan.Presentation.INACTIVE_CONDITION) return Optional.empty();
+        var filtered = new SkillTreeViewPlan.Viewer(known.get().viewer().generation(), Map.of(selected, knownState));
+        PointLimit limit = new PointLimit(player.getPosition().add(0d, player.getEyeHeight(), 0d));
+        return known.get().plan().project(entry.scope.canonicalWorld(), at ->
+                instance.isChunkLoaded(position(at)) && limit.inRange(position(at)), filtered)
+                .flatMap(projected -> projected.nodes().stream().findFirst());
+    }
+
+    private record PointLimit(Pos eye) {
+        boolean inRange(Pos feet) { return feet.add(0, .6, 0).distanceSquared(eye) <= 8d * 8d; }
     }
 
     static SkillTreeViewPlan.Viewer nearest(Evaluated active, String world, Pos point,
@@ -190,7 +256,17 @@ public final class SkillTreeDisplays {
         var at = position(node.position());
         send(player, icon, at.add(0, 1.15, 0));
         send(player, label, at.add(0, 1.65, 0));
-        packets.put(node.id(), new Visual(icon, label));
+        Entity interaction = null;
+        if (BedrockInventoryBridge.isBedrock(player)) {
+            interaction = new Entity(EntityType.INTERACTION);
+            interaction.editEntityMeta(InteractionMeta.class, meta -> {
+                meta.setWidth(1.2f);
+                meta.setHeight(1.5f);
+                meta.setResponse(true);
+            });
+            send(player, interaction, at);
+        }
+        packets.put(node.id(), new Visual(icon, label, interaction));
     }
     private static void setLabel(Entity label, SkillTreeViewPlan.Node node) {
         String text = switch (node.presentation()) {
@@ -208,7 +284,9 @@ public final class SkillTreeDisplays {
     private static Pos position(SkillTreeViewPlan.Position p) { return new Pos(p.x(), p.y(), p.z()); }
     static void hide(Player player, Visual visual) {
         if (visual != null && player.isOnline()) player.sendPacket(new DestroyEntitiesPacket(
-                java.util.List.of(visual.icon().getEntityId(), visual.label().getEntityId())));
+                visual.interaction() == null ? java.util.List.of(visual.icon().getEntityId(), visual.label().getEntityId())
+                        : java.util.List.of(visual.icon().getEntityId(), visual.label().getEntityId(),
+                                visual.interaction().getEntityId())));
     }
     private static void send(Player player, Entity entity, Pos position) {
         player.sendPacket(new SpawnEntityPacket(entity.getEntityId(), entity.getUuid(), entity.getEntityType(),
