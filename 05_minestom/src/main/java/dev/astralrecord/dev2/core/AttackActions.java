@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.feature.combat.CombatLog;
 import dev.astralrecord.dev2.core.PlayerSessions.Session;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.combat.MobHitKnockback;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.combat.NormalAttackChain;
 import dev.astralrecord.dev2.feature.combat.WeaponAttacks;
@@ -305,7 +306,10 @@ final class AttackActions {
                     roll.log().hit(player, true, applied, split.shield(), roll.critical(), before, CombatLog.health(target), CombatLog.maximum(target));
                     landed = true;
                     boolean defeated = target.isDead();
-                    if (mob != null && !defeated) mob.retaliateAgainst(player);
+                    if (mob != null && !defeated) {
+                        mob.retaliateAgainst(player);
+                        if (before > mob.currentHealth()) MobHitKnockback.normal(player, mob, weapon.attack().kind());
+                    }
                     hits.hit(player, target, applied, finalDamage, roll.critical(), defeated);
                 } finally {
                     if (slot != null) {
