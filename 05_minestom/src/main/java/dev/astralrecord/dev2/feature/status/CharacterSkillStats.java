@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
+import dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.Modifier;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,10 +37,15 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
             "CAST_TIME_REDUCTION", "COOLDOWN_REDUCTION", "SUPPORT_POWER", "HEALING_INCREASE");
 
     public static CharacterSkillStats from(CharacterState state, int heldSlot, MasterData.Snapshot masters) {
+        return from(state, heldSlot, masters, state.treeBonuses());
+    }
+
+    public static CharacterSkillStats from(CharacterState state, int heldSlot, MasterData.Snapshot masters,
+                                           Map<String, Modifier> tree) {
         var values = new HashMap<>(BASE);
         state.classBonuses().forEach((key, value) -> values.merge(key, value, Double::sum));
         var requirements = new EquipmentHealth.Requirements(state.level(), state.classId(), state.classLevel(),
-                5, state.classBonuses());
+                5, SkillTreeStatOverlay.requirementBonuses(state.classBonuses(), 5, tree));
         var permissions = new HashSet<String>();
         addReferences(permissions, masters.characterClass(state.classId()));
         var seen = new HashSet<UUID>();
@@ -68,6 +74,11 @@ public record CharacterSkillStats(String weaponTag, Map<String, Double> values, 
                     addReferences(permissions, registered);
                 }
             }
+        }
+        for (var stat : SKILL_STATS) {
+            if ("MAX_HEALTH".equals(stat) || !tree.containsKey(stat)) continue;
+            // Derived bonuses below can depend on the primary stats with a node's effect.
+            values.put(stat, SkillTreeStatOverlay.apply(tree, stat, values.getOrDefault(stat, 0d)));
         }
         double intelligence = values.get("INTELLIGENCE");
         values.merge("MAX_MANA", intelligence, Double::sum);

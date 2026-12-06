@@ -95,6 +95,159 @@ public final class CharacterRuntimeFixtureTest {
         }
     }
 
+    @Test public void previewsCurrentOrOlderDefinitionWithoutAllowingAnApplyRequest() throws Exception {
+        Path config = temp.newFolder().toPath();
+        writeConfig(config);
+        var fake = new Server();
+        var account = UUID.randomUUID();
+        var owner = UUID.randomUUID();
+        var expectsStatus = new java.util.concurrent.atomic.AtomicReference<>("CURRENT");
+        var sent = new ArrayList<JsonObject>();
+        var invalidate = new AtomicLong(1);
+        var closeDuringPreview = new java.util.concurrent.atomic.AtomicBoolean();
+        var endpoint = (CharacterRuntime.Endpoint) (method, path, body, headers) -> {
+            if (!path.endsWith("/login-patch")) return fake.request(method, path, body, headers);
+            assertEquals(DEFAULT_ROOT + "/accounts/" + account + "/login-patch", path);
+            assertEquals("POST", method);
+            assertEquals("fixture-runtime", headers.get("X-SkillTree-Runtime-Key"));
+            assertFalse(body.get("apply").getAsBoolean());
+            assertTrue(body.getAsJsonArray("removeNodeIds").isEmpty());
+            assertFalse(body.has("expectedStateVersion"));
+            assertEquals(fake.registrations.getFirst().get("serverSessionId"), body.get("serverSessionId"));
+            assertEquals(64, body.get("accountLeaseToken").getAsString().length());
+            sent.add(body.deepCopy());
+            var status = expectsStatus.get();
+            if (status.equals("DISCONNECT")) throw new IOException("検証用通信断");
+            var response = new JsonObject();
+            response.addProperty("status", status);
+            response.addProperty("definitionGenerationId",
+                    status.equals("BAD_GENERATION") ? "unexpected" : body.get("definitionGenerationId").getAsString());
+            response.addProperty("stateVersion", status.equals("APPLIED") ? 25 : 24);
+            if (closeDuringPreview.get()) invalidate.set(java.util.concurrent.TimeUnit.SECONDS.toNanos(50));
+            return response;
+        };
+        var runtime = new CharacterRuntime(config, "Dev2", endpoint, invalidate::get,
+                (boot, state) -> {}, new ManualTimer());
+        try {
+            runtime.start();
+            var lease = runtime.open(owner, account);
+            assertThrows(IOException.class, () -> runtime.previewLoginPatch(UUID.randomUUID(), account, lease));
+            assertTrue(sent.isEmpty());
+            for (var status : List.of("CURRENT", "UPDATE_REQUIRED", "CHANNEL_OUTDATED", "UNPUBLISHED",
+                    "INCOMPATIBLE", "LEGACY_REQUIRES_REPAIR")) {
+                expectsStatus.set(status);
+                var value = runtime.previewLoginPatch(owner, account, lease);
+                assertEquals(status, value.status().name());
+                assertEquals(24, value.stateVersion());
+                assertEquals(lease.toString(), sent.getLast().get("accountSessionId").getAsString());
+            }
+            for (var status : List.of("DISCONNECT", "BAD_GENERATION", "APPLIED")) {
+                expectsStatus.set(status);
+                assertThrows(IOException.class, () -> runtime.previewLoginPatch(owner, account, lease));
+                assertTrue(runtime.valid(owner, account, lease));
+            }
+            expectsStatus.set("CURRENT");
+            closeDuringPreview.set(true);
+            assertThrows(IOException.class, () -> runtime.previewLoginPatch(owner, account, lease));
+            assertFalse(runtime.valid(owner, account, lease));
+            assertEquals(10, sent.size());
+        } finally {
+            runtime.stop();
+        }
+    }
+
+    @Test public void onlyCurrentStatusAndExactSavedVersionPermitReadOnlyDisplay() {
+        var current = new CharacterRuntime.LoginPatchPreview(CharacterRuntime.LoginPatchStatus.CURRENT, 24);
+        var needsUpdate = new CharacterRuntime.LoginPatchPreview(CharacterRuntime.LoginPatchStatus.UPDATE_REQUIRED, 24);
+        assertTrue(current.matchesSavedVersion(new JsonPrimitive(24)));
+        assertFalse(needsUpdate.matchesSavedVersion(new JsonPrimitive(24)));
+        assertFalse(current.matchesSavedVersion(new JsonPrimitive(23)));
+        assertFalse(current.matchesSavedVersion(new JsonPrimitive(24.25)));
+        assertFalse(current.matchesSavedVersion(new JsonPrimitive("24")));
+        assertFalse(current.matchesSavedVersion(null));
+    }
+
+    @Test public void firstVisitUsesVerifiedInitialPointsWithoutSavingOrPromotingLegacyNodes() throws Exception {
+        Path config = temp.newFolder().toPath();
+        writeConfig(config, """
+                {"rootNodeId":"1","nodes":[{"nodeId":"1","name":"入口","icon":"STONE","pointType":"PASSIVE_POINT","pointCost":2,"unlockCondition":{},"effects":[]}],
+                 "positions":[{"nodeId":"1","world":"skill_tree","x":0,"y":64,"z":0}],"edges":[],"classes":{"adventurer":{}}}
+                """);
+        var settingsPath = config.resolve("skilltree-runtime.json");
+        var settings = JsonParser.parseString(Files.readString(settingsPath)).getAsJsonObject();
+        settings.addProperty("initial_passive_points", 2);
+        settings.addProperty("initial_class_points", 0);
+        Files.writeString(settingsPath, settings.toString());
+        var fake = new Server();
+        var account = UUID.randomUUID();
+        var owner = UUID.randomUUID();
+        var state = new JsonObject();
+        state.addProperty("accountId", account.toString());
+        state.addProperty("version", 0);
+        state.addProperty("isSaved", false);
+        state.add("unlockedNodes", new JsonArray());
+        var seen = new AtomicLong();
+        var version = new AtomicLong(0);
+        var endpoint = (CharacterRuntime.Endpoint) (method, path, body, headers) -> {
+            if (path.equals("account-skilltree/" + account)) {
+                assertEquals("GET", method);
+                return state.deepCopy();
+            }
+            if (path.endsWith("/login-patch")) {
+                assertFalse(body.get("apply").getAsBoolean());
+                seen.incrementAndGet();
+                var reply = new JsonObject();
+                reply.addProperty("status", "CURRENT");
+                reply.add("definitionGenerationId", body.get("definitionGenerationId"));
+                reply.addProperty("stateVersion", version.get());
+                return reply;
+            }
+            return fake.request(method, path, body, headers);
+        };
+        var runtime = new CharacterRuntime(config, "Dev2", endpoint, () -> 1,
+                (boot, phase) -> {}, new ManualTimer());
+        var progress = new dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewEvaluation.Progress(
+                account, 1, 1, "adventurer", Map.of("adventurer", 1));
+        try {
+            runtime.start();
+            var lease = runtime.open(owner, account);
+            var projected = runtime.skillTreePreview(owner, account, lease, progress).orElseThrow();
+            assertEquals("AVAILABLE", projected.viewer().presentations().get("1").name());
+            assertEquals(Set.of(), runtime.skillPermissions(owner, account, lease, new JsonObject()));
+            assertFalse(state.has("definitionGenerationId"));
+            var firstUnlock = runtime.validateSkillTreeUnlock(owner, account, lease, progress, 0, "1", null, null)
+                    .orElseThrow();
+            assertEquals(0, firstUnlock.version());
+            assertEquals("1", firstUnlock.node().nodeId());
+            assertEquals(0, runtime.skillTreeWriteBasis(owner, account, lease, firstUnlock.generation(), 0,
+                    firstUnlock.node().nodeId()).nodes().size());
+            assertThrows(AstralApi.SnapshotConflict.class, () -> runtime.skillTreeWriteBasis(owner, account, lease,
+                    firstUnlock.generation(), 0, "2"));
+            assertThrows(AstralApi.SnapshotConflict.class, () -> runtime.skillTreeWriteBasis(owner, account, lease,
+                    firstUnlock.generation(), 0, null));
+            assertTrue(runtime.validateSkillTreeUnlock(owner, account, UUID.randomUUID(), progress, 0, "1", null, null)
+                    .isEmpty());
+            assertTrue(runtime.validateSkillTreeUnlock(owner, account, lease, progress, 1, "1", null, null)
+                    .isEmpty());
+            version.set(1);
+            assertTrue(runtime.skillTreePreview(owner, account, lease, progress).isEmpty());
+            assertTrue(runtime.validateSkillTreeUnlock(owner, account, lease, progress, 0, "1", null, null)
+                    .isEmpty());
+            runtime.close(account, lease);
+
+            state.addProperty("isSaved", true);
+            state.addProperty("version", 1);
+            var node = new JsonObject();
+            node.addProperty("nodeId", "1");
+            state.getAsJsonArray("unlockedNodes").add(node);
+            var legacy = runtime.open(owner, account);
+            assertTrue(runtime.skillTreePreview(owner, account, legacy, progress).isEmpty());
+            assertEquals(4, seen.get());
+        } finally {
+            runtime.stop();
+        }
+    }
+
     @Test public void registersAfterOneFailure() throws Exception { checkRegistrationRetry(1); }
     @Test public void registersAfterRepeatedFailures() throws Exception { checkRegistrationRetry(2); }
 

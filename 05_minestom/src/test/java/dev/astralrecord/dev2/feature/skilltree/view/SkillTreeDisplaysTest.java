@@ -1,0 +1,114 @@
+package dev.astralrecord.dev2.feature.skilltree.view;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.UUID;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.Player;
+import net.minestom.server.network.packet.server.SendablePacket;
+import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
+import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
+import net.minestom.server.network.player.GameProfile;
+import net.minestom.server.network.player.PlayerConnection;
+import java.util.Map;
+import net.minestom.server.coordinate.Pos;
+import org.junit.Test;
+import static dev.astralrecord.dev2.feature.skilltree.view.SkillTreeViewPlan.Presentation.*;
+import static org.junit.Assert.*;
+
+public class SkillTreeDisplaysTest {
+    private static SkillTreeDisplays.Evaluated fixture(String generation, Map<String, SkillTreeViewPlan.Presentation> states) {
+        var definition = new JsonObject();
+        definition.addProperty("rootNodeId", "1");
+        var nodes = new JsonArray();
+        var positions = new JsonArray();
+        for (int id = 1; id <= 52; id++) {
+            var node = new JsonObject();
+            node.addProperty("nodeId", Integer.toString(id));
+            node.addProperty("name", "ノード " + id);
+            node.addProperty("icon", "BOOK");
+            nodes.add(node);
+            var point = new JsonObject();
+            point.addProperty("nodeId", Integer.toString(id));
+            point.addProperty("world", id == 52 ? "other-world" : "tree");
+            point.addProperty("x", id == 51 ? 28 : 0);
+            point.addProperty("y", 0);
+            point.addProperty("z", 0);
+            positions.add(point);
+        }
+        definition.add("nodes", nodes);
+        definition.add("positions", positions);
+        definition.add("edges", new JsonArray());
+        return new SkillTreeDisplays.Evaluated(SkillTreeViewPlan.fromCanonicalDefinition("known", definition),
+                new SkillTreeViewPlan.Viewer(generation, states));
+    }
+
+    @Test public void outsideWorldOrDistanceAndUnloadedOrUnverifiedAreNotRendered() {
+        var active = fixture("known", Map.of("1", UNLOCKED, "51", AVAILABLE, "52", AVAILABLE));
+        assertEquals(Map.of("1", UNLOCKED), SkillTreeDisplays.nearest(active, "tree", Pos.ZERO, p -> true).presentations());
+        assertTrue(SkillTreeDisplays.nearest(active, "tree", Pos.ZERO, p -> false).presentations().isEmpty());
+        assertTrue(SkillTreeDisplays.nearest(fixture("other", Map.of("1", AVAILABLE)), "tree", Pos.ZERO,
+                p -> true).presentations().isEmpty());
+    }
+
+    @Test public void evenColocatedNodesCannotExceedPerViewerCap() {
+        var states = new HashMap<String, SkillTreeViewPlan.Presentation>();
+        for (int i = 1; i <= 50; i++) states.put(Integer.toString(i), BLOCKED);
+        var active = fixture("known", states);
+        var selected = SkillTreeDisplays.nearest(active, "tree", Pos.ZERO, p -> true);
+        assertEquals(48, selected.presentations().size());
+        assertEquals(selected, SkillTreeDisplays.nearest(active, "tree", Pos.ZERO, p -> true));
+    }
+
+    @Test public void displayPacketsArePrivateStableAndRemoved() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var neighbor = new Recorder("Neighbor");
+        var cache = new HashMap<String, SkillTreeDisplays.Visual>();
+        var position = new SkillTreeViewPlan.Position("tree", 2, 64, 3);
+        var node = new SkillTreeViewPlan.Node("1", "メディテーション", "CAMPFIRE", position, AVAILABLE);
+        SkillTreeDisplays.show(owner.player, cache, node);
+        var spawns = owner.packets.stream().filter(SpawnEntityPacket.class::isInstance)
+                .map(SpawnEntityPacket.class::cast).toList();
+        assertEquals(List.of(EntityType.ITEM_DISPLAY, EntityType.TEXT_DISPLAY), spawns.stream().map(SpawnEntityPacket::type).toList());
+        assertEquals(new Pos(2, 65.15, 3), spawns.getFirst().position());
+        assertTrue(neighbor.packets.isEmpty());
+        owner.packets.clear();
+        SkillTreeDisplays.show(owner.player, cache,
+                new SkillTreeViewPlan.Node("1", node.name(), node.icon(), position, UNLOCKED));
+        assertFalse(owner.packets.stream().anyMatch(SpawnEntityPacket.class::isInstance));
+        SkillTreeDisplays.hide(owner.player, cache.remove("1"));
+        var destruction = owner.packets.stream().filter(DestroyEntitiesPacket.class::isInstance)
+                .map(DestroyEntitiesPacket.class::cast).findFirst().orElseThrow();
+        assertEquals(spawns.stream().map(SpawnEntityPacket::entityId).toList(), destruction.entityIds());
+        assertTrue(neighbor.packets.isEmpty());
+    }
+
+    private static final class Recorder extends PlayerConnection {
+        final List<SendablePacket> packets = new ArrayList<>();
+        final Player player;
+        Recorder(String name) { player = new Player(this, new GameProfile(UUID.randomUUID(), name)); }
+        @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
+        @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+    }
+
+    @Test public void previewNeedsExplicitOptIn() {
+        var key = "astralrecord.skilltree.preview";
+        var prior = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            assertFalse(SkillTreeDisplays.previewEnabled());
+            System.setProperty(key, "true");
+            assertTrue(SkillTreeDisplays.previewEnabled());
+        } finally {
+            if (prior == null) System.clearProperty(key);
+            else System.setProperty(key, prior);
+        }
+    }
+}
