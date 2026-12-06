@@ -62,6 +62,12 @@ final class GuideActions {
         menus.open(player);
     }
 
+    dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide hud(Player player) {
+        var session = sessions.gameplay(player);
+        return session == null || player.isDead() ? null
+                : menus.hud(player, session.character.accountId(), reminderDefinitions);
+    }
+
     void sendReminders() {
         for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
             var session = sessions.gameplay(player);

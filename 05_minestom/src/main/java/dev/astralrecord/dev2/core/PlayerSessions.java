@@ -202,6 +202,7 @@ final class PlayerSessions {
         volatile ItemPetGrants.Operation pendingPetGrant;
         volatile CharacterState character;
         volatile QuestActions.Tracking questTracking;
+        volatile QuestActions.GuideOverlay questGuideOverlay;
         volatile boolean transferring;
         volatile boolean joining = true;
         volatile boolean reloading;

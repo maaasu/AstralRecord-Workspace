@@ -71,6 +71,8 @@ public final class GuideMenus {
     }
 
     private record OpenRequest(AbstractInventory previous) {}
+    private record HudCache(GuideReminderDefinitions.Loaded catalogue, Set<Key> completed, boolean opened,
+                            dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide display) {}
     private static final class State {
         final LinkedHashSet<Signal> pending = new LinkedHashSet<>();
         boolean running;
@@ -80,6 +82,7 @@ public final class GuideMenus {
         Progress progress;
         Set<Key> completed;
         boolean guideOpened;
+        HudCache hud;
         View view;
         ActionMenu page;
         String openChapter;
@@ -125,6 +128,33 @@ public final class GuideMenus {
             enqueue(state, tracked);
         }
         flush(player, state);
+    }
+
+    /** 描画tickではAPIを読まず、現在のキャラクターで確定した進捗だけを使う。 */
+    public dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide hud(
+            Player player, UUID accountId, GuideReminderDefinitions definitions) {
+        if (!PlayerSettings.enabled(player, GUIDE_DISPLAY)) return null;
+        var loaded = definitions.current();
+        var state = players.get(player);
+        if (loaded == null || state == null) return null;
+        synchronized (state) {
+            if (!current(player, state) || state.completed == null || !state.progress.accountId.equals(accountId))
+                return null;
+            var cached = state.hud;
+            if (cached != null && cached.catalogue() == loaded && cached.completed() == state.completed
+                    && cached.opened() == state.guideOpened) return cached.display();
+            var chapter = GuideService.reminder(loaded.chapters(), state.completed, state.guideOpened).nextChapter();
+            var step = chapter == null ? null : chapter.next();
+            dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide display = null;
+            if (step != null) {
+                var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+                display = new dev.astralrecord.dev2.feature.quest.hud.QuestTrackingHud.Guide(
+                        plain.serialize(masterText(chapter.chapter().title())), plain.serialize(masterText(step.text())),
+                        chapter.completed().size(), chapter.chapter().steps().size());
+            }
+            state.hud = new HudCache(loaded, state.completed, state.guideOpened, display);
+            return display;
+        }
     }
 
     /** 1回分の定期通知を、ガイド進行を読み込んだ現在の接続へ送る。 */

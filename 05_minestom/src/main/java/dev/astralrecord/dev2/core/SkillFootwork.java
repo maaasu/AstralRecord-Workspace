@@ -46,6 +46,12 @@ final class SkillFootwork {
         return true;
     }
 
+    DodgeChargeHud.State chargeView(long now) {
+        long remaining = nextCharge == 0 ? 0 : Math.max(0L, nextCharge - now);
+        int stage = nextCharge == 0 ? 0 : Math.clamp(1 + (int) ((1 - remaining / (double) CHARGE_RECOVERY_TICKS) * 5), 1, 5);
+        return new DodgeChargeHud.State(charges, capacity, stage);
+    }
+
     void dodged(long now, int duration, double recovery) {
         dodgeUntil = now + Math.max(0, duration);
         this.recovery = Math.max(0, recovery);

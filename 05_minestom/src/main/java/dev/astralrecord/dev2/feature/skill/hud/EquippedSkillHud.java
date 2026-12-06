@@ -3,6 +3,9 @@ package dev.astralrecord.dev2.feature.skill.hud;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
 import dev.astralrecord.dev2.shared.hud.HudGlyphs;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
+import dev.astralrecord.dev2.feature.world.Worlds;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +47,24 @@ public final class EquippedSkillHud {
         private boolean hasPing() { return showPing && ping >= 0; }
     }
 
+    public record Location(String world, String area, String time) {
+        public static Location of(Worlds.HudLocation source, boolean showWorld, boolean showArea) {
+            return new Location(showWorld ? plain(source.world()) : null, showArea ? plain(source.defaultArea()) : null,
+                    showWorld && source.time() != null ? formatWorldTime(source.time()) : null);
+        }
+        int count() { return (world == null ? 0 : 1) + (area == null ? 0 : 1); }
+    }
+
+    static String formatWorldTime(long ticks) {
+        long minutes = (Math.floorMod(ticks, 24_000L) * 60L / 1_000L + 360L) % 1_440L;
+        return String.format(Locale.ROOT, "%02d:%02d", minutes / 60L, minutes % 60L);
+    }
+
+    private static String plain(String input) {
+        return input == null ? null : PlainTextComponentSerializer.plainText().serialize(
+                LegacyComponentSerializer.legacyAmpersand().deserialize(input.replace('§', '&'))).strip();
+    }
+
     private record Metric(String label, String value, int palette) {}
 
     private EquippedSkillHud() {}
@@ -70,20 +91,50 @@ public final class EquippedSkillHud {
 
     public static Component render(List<Entry> entries, Performance performance,
                                    MessageCatalog messages, String language, int version) {
+        return render(entries, performance, messages, language, version, null);
+    }
+
+    public static Component render(List<Entry> entries, Performance performance,
+                                   MessageCatalog messages, String language, int version, Location location) {
         if (!HudGlyphs.available() || (version != 6 && version != 7)) return Component.empty();
         boolean showPerformance = performance.hasMspt() || performance.hasPing();
-        if (entries.isEmpty() && !showPerformance) return Component.empty();
-        int skillStart = showPerformance ? 2 : 0;
-        int rows = entries.isEmpty() ? 1 : skillStart + entries.size() + 1;
+        int layoutRows = location == null ? 0 : location.count();
+        int headerRows = layoutRows + (showPerformance ? 1 : 0);
+        if (entries.isEmpty() && headerRows == 0) return Component.empty();
+        int skillStart = headerRows == 0 ? 0 : headerRows + 1;
+        int rows = entries.isEmpty() ? headerRows : skillStart + entries.size() + 1;
         int textMarker = (rows - 1) / 2 * 8;
         int parity = ((rows - 1) & 1) * 128;
         var background = HudGlyphs.builder();
         var foreground = HudGlyphs.builder();
+        if (location != null) {
+            int row = 0;
+            if (location.world() != null) appendLocation(background, foreground, location.world(),
+                    location.time(), 0xeb00, rows, row++, textMarker, parity, version, false);
+            if (location.area() != null) appendLocation(background, foreground, location.area(),
+                    null, 0xeb01, rows, row, textMarker, parity, version, true);
+        }
         if (showPerformance) appendPerformance(background, foreground, performance, messages, language,
-                rows, textMarker, parity);
+                rows, textMarker, parity, layoutRows);
         if (!entries.isEmpty()) appendSkills(background, foreground, entries, messages, language, version,
                 skillStart, rows, textMarker, parity);
         return background.append(foreground.build().children()).build();
+    }
+
+    private static void appendLocation(TextComponent.Builder background, TextComponent.Builder foreground,
+                                       String name, String time, int icon, int rows, int row, int textMarker,
+                                       int parity, int version, boolean secondary) {
+        int encoded = parity + row;
+        int left = version == 7 ? LEFT + 16 : LEFT;
+        if (version == 7) HudGlyphs.appendGlyph(foreground, ICON_FONT, icon, 11, textMarker + 7, LEFT, encoded);
+        int timeWidth = time == null ? 0 : HudGlyphs.pixelWidth(time);
+        int nameRight = time == null ? RIGHT : RIGHT - timeWidth - 6;
+        int nameLeft = Math.max(left, nameRight - HudGlyphs.pixelWidth(name));
+        HudGlyphs.appendPixelText(foreground, name, nameRight - nameLeft, nameLeft,
+                textMarker + (secondary ? 2 : 1), encoded, true);
+        if (time != null) HudGlyphs.appendPixelText(foreground, time, timeWidth, RIGHT - timeWidth,
+                textMarker + 2, encoded, true);
+        appendBackground(background, rows, row, version == 7 ? LEFT : nameLeft, RIGHT);
     }
 
     private static void appendSkills(TextComponent.Builder background, TextComponent.Builder foreground,
@@ -121,23 +172,24 @@ public final class EquippedSkillHud {
 
     private static void appendPerformance(TextComponent.Builder background, TextComponent.Builder foreground,
                                           Performance performance, MessageCatalog messages, String language,
-                                          int rows, int textMarker, int parity) {
+                                          int rows, int textMarker, int parity, int row) {
         int left = RIGHT;
+        int encoded = parity + row;
         if (performance.hasPing()) {
             var ping = new Metric(messages.text(language, "P_5675"), performance.ping() + "ms",
                     performance.ping() < 50 ? PERFORMANCE_GREEN
                             : performance.ping() < 100 ? PERFORMANCE_YELLOW : PERFORMANCE_RED);
             int minLeft = performance.hasMspt() ? (LEFT + RIGHT) / 2 : LEFT;
-            left = appendMetric(foreground, ping, minLeft, RIGHT, textMarker, parity);
+            left = appendMetric(foreground, ping, minLeft, RIGHT, textMarker, encoded);
         }
         if (performance.hasMspt()) {
             var mspt = new Metric(messages.text(language, "P_5674"), String.format(Locale.ROOT, "%.1f", performance.mspt()),
                     performance.mspt() <= 25 ? PERFORMANCE_GREEN
                             : performance.mspt() <= 40 ? PERFORMANCE_YELLOW : PERFORMANCE_RED);
             int right = performance.hasPing() ? left - METRIC_COLUMN_GAP : RIGHT;
-            left = appendMetric(foreground, mspt, LEFT, right, textMarker, parity);
+            left = appendMetric(foreground, mspt, LEFT, right, textMarker, encoded);
         }
-        appendBackground(background, rows, 0, left, RIGHT - 1);
+        appendBackground(background, rows, row, left, RIGHT - 1);
     }
 
     private static int appendMetric(TextComponent.Builder result, Metric metric, int minLeft, int right,

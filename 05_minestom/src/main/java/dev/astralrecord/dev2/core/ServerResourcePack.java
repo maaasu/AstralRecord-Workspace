@@ -29,7 +29,11 @@ final class ServerResourcePack {
             .defaultValue(false);
 
     record Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
-                    boolean profile, boolean wideCombatMeter) {
+                    boolean profile, boolean wideCombatMeter, boolean dodgeChargesHud) {
+        Features(boolean actionRing, boolean actionRingLabel, boolean questTracking, int locationHudVersion,
+                 boolean profile, boolean wideCombatMeter) {
+            this(actionRing, actionRingLabel, questTracking, locationHudVersion, profile, wideCombatMeter, false);
+        }
         static final Features NONE = new Features(false, false, false, 0, false, false);
     }
 
@@ -136,7 +140,8 @@ final class ServerResourcePack {
                 pixelGlyphs && "4".equals(property(published, "questTrackingHud")),
                 locationVersion,
                 "6".equals(property(published, "profileHud")),
-                "1".equals(property(published, "wideCombatMeter")));
+                "1".equals(property(published, "wideCombatMeter")),
+                "2".equals(property(published, "dodgeChargesHud")));
     }
 
     private static String property(JsonObject published, String key) {

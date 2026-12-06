@@ -50,7 +50,13 @@ final class CombatDisplay {
 
     record ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
                        BiFunction<Player, Session, Component> location, StatusRenderer status,
-                       Function<Player, Component> casting) {}
+                       Function<Player, Component> casting, Function<Player, Component> dodge) {
+        ResourceHud(ServerResourcePack.Features features, Function<Player, Component> quest,
+                    BiFunction<Player, Session, Component> location, StatusRenderer status,
+                    Function<Player, Component> casting) {
+            this(features, quest, location, status, casting, ignored -> Component.empty());
+        }
+    }
 
     private final PlayerSessions sessions;
     private final Function<Player, Component> tracking;
@@ -101,8 +107,9 @@ final class CombatDisplay {
         } else {
             hud = join(health(player.getHealth(), player.getAttributeValue(Attribute.MAX_HEALTH), pack), details);
         }
-        if (questHud && fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
+        if (fixedQuest) hud = hud.append(resourceHud.quest().apply(player));
         if (fixedLocation) hud = hud.append(resourceHud.location().apply(player, session));
+        if (pack && resourceHud.features().dodgeChargesHud()) hud = hud.append(resourceHud.dodge().apply(player));
         player.sendActionBar(hud);
         state.lastHudUsedPack = pack;
         state.lastCasting = casting;
