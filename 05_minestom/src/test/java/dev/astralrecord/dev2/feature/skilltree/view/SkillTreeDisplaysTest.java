@@ -339,6 +339,39 @@ public class SkillTreeDisplaysTest {
         assertTrue(neighbor.packets.isEmpty());
     }
 
+    @Test public void retryNoticeIsOneShotAndOnlyAfterAnEmptyRead() throws Exception {
+        var load = new SkillTreeDisplays.PreviewLoad();
+        var expected = fixture("loaded", Map.of("1", UNLOCKED));
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var finish = new java.util.concurrent.CountDownLatch(1);
+        try {
+            assertFalse(load.takeRetryNotice());
+            assertTrue(load.poll(0, () -> {
+                started.countDown();
+                try { finish.await(); }
+                catch (InterruptedException cancelled) { Thread.currentThread().interrupt(); }
+                return java.util.Optional.empty();
+            }).isEmpty());
+            assertTrue(started.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertFalse(load.takeRetryNotice());
+            finish.countDown();
+            boolean noticed = false;
+            for (int spin = 0; spin < 400 && !(noticed = load.takeRetryNotice()); spin++) Thread.sleep(5);
+            assertTrue(noticed);
+            assertFalse(load.takeRetryNotice());
+            for (int spin = 0; spin < 400 && load.current().isEmpty(); spin++) {
+                load.poll(200, () -> java.util.Optional.of(expected));
+                Thread.sleep(5);
+            }
+            assertEquals(java.util.Optional.of(expected), load.current());
+            assertFalse(load.takeRetryNotice());
+        } finally {
+            finish.countDown();
+            load.close();
+        }
+        assertFalse(load.takeRetryNotice());
+    }
+
     @Test public void failedLoadRetriesInSameVisitAndRetiredVisitCannotPublish() throws Exception {
         var load = new SkillTreeDisplays.PreviewLoad();
         var expected = fixture("known", Map.of("1", UNLOCKED));

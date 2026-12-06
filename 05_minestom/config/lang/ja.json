@@ -8,6 +8,7 @@
   "P_5820": "&cスキルツリーワールドへ移動できませんでした。",
   "P_5829": "&cスキルツリーへ移動できるのは BASE ワールド内のみです。",
   "skilltree_route_tree_only": "&cスキルツリー内で /skilltree back を実行してください。",
+  "skilltree_load_retry": "&eスキルツリーを読み込めませんでした。自動でもう一度試します。",
   "skilltree_route_busy": "&e移動が完了するまでお待ちください。",
   "skilltree_route_usage": "&7使い方: /skilltree または /skilltree back",
   "join": "AstralRecord Dev2 へようこそ。/astral で登録情報とキャラクターを確認できます。",

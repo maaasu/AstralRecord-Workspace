@@ -94,6 +94,7 @@ public final class SkillTreeDisplays {
         private Thread worker;
         private long retryAt;
         private boolean closed;
+        private boolean retryNoticeSent;
 
         Optional<Evaluated> poll(long tick, PreviewReader reader) {
             if (closed) return Optional.empty();
@@ -112,6 +113,13 @@ public final class SkillTreeDisplays {
             return Optional.empty();
         }
 
+        boolean takeRetryNotice() {
+            if (closed || retryNoticeSent || response == null || !response.isDone() || current().isPresent())
+                return false;
+            retryNoticeSent = true;
+            return true;
+        }
+
         Optional<Evaluated> current() {
             return closed || response == null ? Optional.empty() : response.getNow(Optional.empty());
         }
@@ -126,6 +134,7 @@ public final class SkillTreeDisplays {
     private final Worlds worlds;
     private final AstralApi api;
     private final Function<Player, Source> sources;
+    private final Function<Player, String> language;
     private final SkillTreeViewRenderer reconciliation = new SkillTreeViewRenderer();
     private final Map<Player, Entry> entries = new HashMap<>();
 
@@ -141,10 +150,12 @@ public final class SkillTreeDisplays {
     public static boolean unlockEnabled() {
         return Boolean.getBoolean(PREVIEW) && modifiersEnabled() && Boolean.getBoolean("astralrecord.skilltree.unlock");
     }
-    public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources) {
+    public SkillTreeDisplays(Worlds worlds, AstralApi api, Function<Player, Source> sources,
+                             Function<Player, String> language) {
         this.worlds = worlds;
         this.api = api;
         this.sources = sources;
+        this.language = language;
     }
     public void register() {
         var events = MinecraftServer.getGlobalEventHandler();
@@ -182,6 +193,8 @@ public final class SkillTreeDisplays {
             entries.put(player, entry);
             player.sendActionBar(Component.text("スキルツリーを読み込み中…", NamedTextColor.YELLOW));
         }
+        if (entry.load.takeRetryNotice())
+            api.messages().sendSystem(player, language.apply(player), "skilltree_load_retry");
         var known = entry.load.poll(player.getAliveTicks(),
                 () -> api.readSkillTreePreview(source.character(), source.lease()));
         if (known.isEmpty()) return;

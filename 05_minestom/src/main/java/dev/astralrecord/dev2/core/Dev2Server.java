@@ -352,7 +352,7 @@ public final class Dev2Server {
                         || !character.accountId().equals(session.leaseAccount)) return null;
                 return new SkillTreeDisplays.Source(character, lease, generation);
             };
-            var tree = new SkillTreeDisplays(worlds, api, sourceOf);
+            var tree = new SkillTreeDisplays(worlds, api, sourceOf, sessions::language);
             tree.register();
             SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide,
                     this::readySkills, relockDialog::get);
