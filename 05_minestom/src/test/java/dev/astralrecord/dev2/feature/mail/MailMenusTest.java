@@ -326,6 +326,22 @@ public class MailMenusTest {
     }
 
     @Test
+    public void detailedMailPreservesParagraphSpacingButListPreviewCompactsIt() throws Exception {
+        Player player = player(new UUID(0, 100), ".Bedrock");
+        api.deliver(account, "mail", false).addProperty("body", "&a一段目\n\n\n&b二段目");
+        menus().openList(player, context(), backs::incrementAndGet);
+        finish();
+        var preview = player.getOpenInventory().getItemStack(0)
+                .get(net.minestom.server.component.DataComponents.LORE).stream().map(MailMenusTest::plain).toList();
+        assertEquals(2, preview.indexOf("二段目") - preview.indexOf("一段目"));
+        click(player, 0);
+        finish();
+        var detail = player.getOpenInventory().getItemStack(22)
+                .get(net.minestom.server.component.DataComponents.LORE).stream().map(MailMenusTest::plain).toList();
+        assertEquals(3, detail.indexOf("二段目") - detail.indexOf("一段目"));
+    }
+
+    @Test
     public void readingDispatchDoesNotBlockBodyPagesOrReturn() throws Exception {
         Player player = player(new UUID(0, 100), ".Bedrock");
         api.deliver(account, "mail", false).addProperty("body", "前半\n".repeat(10) + "末尾");

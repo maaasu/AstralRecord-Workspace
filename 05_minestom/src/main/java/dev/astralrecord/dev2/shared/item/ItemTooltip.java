@@ -100,6 +100,8 @@ public final class ItemTooltip {
             lore.add(text("&#E8E3D6" + description));
         }
         if (gear != null) appendEquipment(lore, gear, instance, itemMaster, classMaster);
+        JsonObject sigil = object(master, "sigil");
+        if (sigil != null) appendSigil(lore, sigil);
         boolean unsellable = Boolean.parseBoolean(value(master, "unSellable"));
         if (category != Category.CURRENCY && !unsellable && !value(master, "saleValue").isBlank())
             lore.add(row("売値", "&e" + value(master, "saleValue") + "&6 ゴールド"));
@@ -131,6 +133,31 @@ public final class ItemTooltip {
             return alternative.isBlank() ? resolvedName : alternative;
         }
         return resolvedName;
+    }
+
+    private static void appendSigil(List<Component> lore, JsonObject sigil) {
+        lore.add(Component.empty());
+        lore.add(text("&d❖ シジル効果"));
+        int before = lore.size();
+        for (var entry : array(sigil, "modifiers")) {
+            if (!(entry instanceof JsonObject modifier) || !(modifier.get("value") instanceof JsonPrimitive amount)
+                    || !amount.isNumber()) continue;
+            String key = value(modifier, "status").strip();
+            if (key.isEmpty()) continue;
+            var status = status(key);
+            BigDecimal number;
+            try {
+                number = amount.getAsBigDecimal();
+            } catch (NumberFormatException invalid) {
+                continue;
+            }
+            lore.add(text("&7 ▸ &b" + status.label() + "&8 : &f"
+                    + (number.signum() > 0 ? "+" : "") + number.setScale(2, RoundingMode.DOWN)
+                            .stripTrailingZeros().toPlainString() + (status.percent() ? "%" : "")));
+        }
+        if (lore.size() == before) lore.add(text("&7 ▸ 固有効果は説明欄を確認"));
+        lore.add(text("&dスキルマネージャーで合成"));
+        lore.add(Component.empty());
     }
 
     private static void appendEquipment(List<Component> lore, JsonObject gear, JsonObject instance,
