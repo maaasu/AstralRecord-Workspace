@@ -349,7 +349,11 @@ public final class Dev2Server {
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
         var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api.messages());
-        NavigationNpcActions.register(worlds, sessions, skillTreeTravel, guide::open, displays::visitRecordWorld);
+        var classSelection = new ClassSelectionActions(sessions, api, inventories,
+                player -> profiles.load(player, sessions.get(player), false),
+                player -> adminAccess.permissionError(player, "P_5061", "P_5062") == null);
+        NavigationNpcActions.register(worlds, sessions, skillTreeTravel, guide::open, displays::visitRecordWorld,
+                classSelection::open);
         GameCommands.registerPlayerCommand("server-info", channel::show);
         UserManagementCommands.register(api, sessions, userAccess, adminAccess);
         AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess);

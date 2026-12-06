@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
@@ -14,10 +15,10 @@ import net.minestom.server.event.player.PlayerEntityInteractEvent;
 final class NavigationNpcActions {
     private NavigationNpcActions() {}
 
-    enum Action { SKILL_TREE, SKILL_TREE_BACK, GUIDE, SERVER_RECORD }
+    enum Action { SKILL_TREE, SKILL_TREE_BACK, GUIDE, SERVER_RECORD, CLASS }
 
     static void register(Worlds worlds, PlayerSessions sessions, BiConsumer<Player, Boolean> skillTree,
-                         Consumer<Player> guide, Consumer<Player> records) {
+                         Consumer<Player> guide, Consumer<Player> records, BiConsumer<Player, BooleanSupplier> classes) {
         MinecraftServer.getGlobalEventHandler().addListener(PlayerEntityInteractEvent.class, event -> {
             if (event.getHand() != PlayerHand.MAIN) return;
             var player = event.getPlayer();
@@ -31,6 +32,7 @@ final class NavigationNpcActions {
                 case SKILL_TREE_BACK -> skillTree.accept(player, true);
                 case GUIDE -> guide.accept(player);
                 case SERVER_RECORD -> records.accept(player);
+                case CLASS -> classes.accept(player, () -> GameEvents.economyNpcInRange(player, target));
             }
         });
     }
@@ -39,8 +41,9 @@ final class NavigationNpcActions {
         if (npc == null || !(npc.get("interactions") instanceof JsonObject set)
                 || !(set.get(click) instanceof JsonArray actions)) return null;
         for (var raw : actions) {
-            if (!(raw instanceof JsonObject action) || !"command".equals(text(action, "id"))
-                    || !(action.get("params") instanceof JsonObject parameters)) continue;
+            if (!(raw instanceof JsonObject action) || !(action.get("params") instanceof JsonObject parameters)) continue;
+            if ("gui".equals(text(action, "id")) && "CLASS".equalsIgnoreCase(text(parameters, "type"))) return Action.CLASS;
+            if (!"command".equals(text(action, "id"))) continue;
             Action known = switch (text(parameters, "command")) {
                 case "skilltree" -> Action.SKILL_TREE;
                 case "skilltree back" -> Action.SKILL_TREE_BACK;
