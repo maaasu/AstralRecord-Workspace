@@ -297,6 +297,8 @@ public final class Dev2Server {
         }
         GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
+        dev.astralrecord.dev2.feature.world.WorldSpawnRing.register(worlds);
+        new SpawnWorldMenus(worlds, sessions).register();
         GameEvents.worlds(worlds, userAccess, accounts, sessions, transfers, api::characterRuntimeReady);
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class,
                 event -> dps.clear(event.getPlayer().getUuid()));
