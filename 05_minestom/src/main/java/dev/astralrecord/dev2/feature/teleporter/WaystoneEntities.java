@@ -1,11 +1,13 @@
 package dev.astralrecord.dev2.feature.teleporter;
 
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.collision.CollisionUtils;
@@ -26,12 +28,15 @@ public final class WaystoneEntities implements AutoCloseable {
     private Map<String, Display> displayed = Map.of();
     private volatile Map<Entity, WaystoneDefinition> hits = Map.of();
 
-    private record Display(WaystoneDefinition definition, Instance instance, Entity icon, Entity name, Entity hitbox) {
+    private record Display(WaystoneDefinition definition, Instance instance, Entity icon, Entity name, Entity hitbox,
+                           BedrockWaystoneDisplay bedrock, JavaWaystoneModel javaModel) {
         void show() {
             for (Entity entity : List.of(icon, name, hitbox)) entity.setAutoViewable(true);
         }
 
         void remove() {
+            bedrock.clear(icon);
+            javaModel.clear();
             for (Entity entity : List.of(icon, name, hitbox)) entity.remove();
         }
     }
@@ -80,6 +85,15 @@ public final class WaystoneEntities implements AutoCloseable {
         created.forEach(Display::show);
     }
 
+    /** 表示対象は既存トラッキングを候補として再利用。チャンクの追加ロードは行わない。 */
+    public synchronized void syncViews(BiFunction<Player, WaystoneDefinition, Boolean> unlock,
+                                       BiFunction<Player, WaystoneDefinition, Boolean> javaUnlock) {
+        for (var display : displayed.values()) {
+            display.bedrock().sync(display.icon(), display.hitbox(), display.definition(), unlock);
+            display.javaModel().sync(display.icon(), display.definition(), javaUnlock);
+        }
+    }
+
     public WaystoneDefinition forEntity(Entity entity) {
         return hits.get(entity);
     }
@@ -102,7 +116,17 @@ public final class WaystoneEntities implements AutoCloseable {
     }
 
     private static Display stage(WaystoneDefinition definition, Instance instance) {
-        var icon = displayEntity(EntityType.ITEM_DISPLAY);
+        var icon = new Entity(EntityType.ITEM_DISPLAY) {
+            @Override public void updateNewViewer(Player viewer) {
+                if (!BedrockInventoryBridge.isBedrock(viewer)) super.updateNewViewer(viewer);
+            }
+
+            @Override public void updateOldViewer(Player viewer) {
+                if (!BedrockInventoryBridge.isBedrock(viewer)) super.updateOldViewer(viewer);
+            }
+        };
+        configureDisplay(icon);
+        icon.updateViewableRule(viewer -> !BedrockInventoryBridge.isBedrock(viewer));
         icon.editEntityMeta(ItemDisplayMeta.class, metadata -> {
             metadata.setItemStack(ItemStack.of(definition.displayIcon()));
             metadata.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
@@ -122,7 +146,7 @@ public final class WaystoneEntities implements AutoCloseable {
             metadata.setHeight(1.8f);
             metadata.setResponse(true);
         });
-        var display = new Display(definition, instance, icon, name, hitbox);
+        var display = new Display(definition, instance, icon, name, hitbox, new BedrockWaystoneDisplay(), new JavaWaystoneModel());
         try {
             var center = definition.center();
             icon.setInstance(instance, center).join();
@@ -140,10 +164,14 @@ public final class WaystoneEntities implements AutoCloseable {
 
     private static Entity displayEntity(EntityType type) {
         var entity = new Entity(type);
+        configureDisplay(entity);
+        return entity;
+    }
+
+    private static void configureDisplay(Entity entity) {
         entity.setAutoViewable(false);
         entity.setHasPhysics(false);
         entity.setNoGravity(true);
-        return entity;
     }
 
     @Override

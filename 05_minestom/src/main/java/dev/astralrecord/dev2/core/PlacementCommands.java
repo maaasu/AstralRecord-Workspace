@@ -17,11 +17,13 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.kyori.adventure.key.Key;
@@ -41,6 +43,8 @@ import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.player.PlayerEntityInteractEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.item.Material;
+import net.minestom.server.timer.Task;
+import net.minestom.server.timer.TaskSchedule;
 
 /** 管理者による配置再読込と、プレイヤーが使用するウェイストーンを接続する。 */
 final class PlacementCommands implements AutoCloseable {
@@ -55,6 +59,9 @@ final class PlacementCommands implements AutoCloseable {
     private final InventoryActions inventories;
     private final RuntimeLoader runtimeLoader;
     private final WaystoneEntities entities = new WaystoneEntities();
+    private final WaystoneViewCache<Player, ViewKey> viewAccess = new WaystoneViewCache<>(System::nanoTime);
+    private final Semaphore waystoneViewReads = new Semaphore(8);
+    private Task waystoneViews;
     private final Set<Player> interacting = new HashSet<>();
     private final EventNode<Event> events = EventNode.all("world-placements");
     private final Set<Session> pendingPayments = new HashSet<>();
@@ -81,6 +88,8 @@ final class PlacementCommands implements AutoCloseable {
         }
     }
 
+    private record ViewKey(Session session, UUID account, long generation) {}
+
     private record WaystoneVisit(Player player, Session session, UUID account, WaystoneDefinition source) {}
 
     private PlacementCommands(Worlds worlds, AstralApi api, PlayerSessions sessions, AdminCommandAccess admins, InventoryActions inventories,
@@ -103,6 +112,8 @@ final class PlacementCommands implements AutoCloseable {
         commands.entities.replace(definitions, commands::instance, () -> {});
         commands.registerCommands();
         commands.registerInteractions();
+        commands.waystoneViews = MinecraftServer.getSchedulerManager().buildTask(commands::syncWaystoneViews)
+                .repeat(TaskSchedule.tick(10)).schedule();
         return commands;
     }
 
@@ -351,6 +362,58 @@ final class PlacementCommands implements AutoCloseable {
         MinecraftServer.getGlobalEventHandler().addChild(events);
     }
 
+    private void syncWaystoneViews() {
+        if (closed) return;
+        viewAccess.prune((player, key) -> key.equals(viewKey(player)));
+        entities.syncViews(this::confirmedWaystone, (player, definition) -> {
+            var session = sessions.get(player);
+            return session != null && session.guiPackReady ? confirmedWaystone(player, definition) : null;
+        });
+    }
+
+    private Boolean confirmedWaystone(Player player, WaystoneDefinition definition) {
+        ViewKey key = viewKey(player);
+        if (key == null) return null;
+        if (!definition.lockEnabled()) return true;
+        Set<String> confirmed = viewAccess.resolve(player, key, (viewer, read) -> beginWaystoneView(viewer, key, read));
+        return confirmed == null ? null : definition.isUnlocked(confirmed);
+    }
+
+    private ViewKey viewKey(Player player) {
+        var session = sessions.get(player);
+        if (closed || !player.isOnline() || session == null || session.joining || session.transferring || session.reloading)
+            return null;
+        var character = session.character;
+        if (character == null || !character.gameplay()) return null;
+        return new ViewKey(session, character.accountId(), session.characterGeneration);
+    }
+
+    private boolean beginWaystoneView(Player player, ViewKey key, WaystoneViewCache.Read<ViewKey> read) {
+        if (!waystoneViewReads.tryAcquire()) return false;
+        boolean admitted = false;
+        try {
+            admitted = sessions.submit(key.session(), () -> loadWaystoneView(player, key, read));
+            return admitted;
+        } finally {
+            if (!admitted) waystoneViewReads.release();
+        }
+    }
+
+    private void loadWaystoneView(Player player, ViewKey key, WaystoneViewCache.Read<ViewKey> read) {
+        Set<String> ids = null;
+        try {
+            if (key.equals(viewKey(player))) ids = api.unlockedWaystones(key.account());
+        } catch (IOException unavailable) {
+            // 表示用なので操作を失敗させず、既定表示のまま再取得を待つ。
+        } finally {
+            waystoneViewReads.release();
+            Set<String> confirmed = ids;
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                if (!closed) viewAccess.complete(player, read, key.equals(viewKey(player)) ? confirmed : null);
+            });
+        }
+    }
+
     boolean handles(Entity entity) {
         return entities.forEntity(entity) != null;
     }
@@ -422,6 +485,7 @@ final class PlacementCommands implements AutoCloseable {
 
     private void payAndUnlock(WaystoneVisit visit, UUID lease) {
         var session = visit.session();
+        ViewKey displayKey = viewKey(visit.player());
         long cost = visit.source().unlockGold();
         boolean permitted = startPayment();
         try {
@@ -453,6 +517,10 @@ final class PlacementCommands implements AutoCloseable {
             var paid = cost == 0 ? view : GoldCurrency.change(view, -cost, UUID.randomUUID());
             try {
                 session.inventory.saveWaystoneUnlock(inventories.store, lease, definitions, view, paid, visit.source().id());
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (displayKey != null && Objects.equals(displayKey, viewKey(visit.player())))
+                        viewAccess.invalidate(visit.player());
+                });
             } finally {
                 if (session.inventory.view() != view) inventories.refreshPersistedInventory(visit.player(), session);
             }
@@ -548,6 +616,8 @@ final class PlacementCommands implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        if (waystoneViews != null) waystoneViews.cancel();
+        viewAccess.clear();
         placementRequests.shutdownNow();
         MinecraftServer.getGlobalEventHandler().removeChild(events);
         entities.close();
