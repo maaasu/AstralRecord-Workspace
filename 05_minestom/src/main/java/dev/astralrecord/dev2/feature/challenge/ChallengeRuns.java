@@ -140,6 +140,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private volatile VictorySummary victorySummary;
         private Pos lastFoeDefeatPosition;
         private UUID lastFoeDefeated;
+        private int lastFoeDefeatRoom = Integer.MIN_VALUE;
         private final Map<UUID, Integer> currentRooms = new HashMap<>();
         private final Map<UUID, Long> entryProtectionUntil = new HashMap<>();
         private final Set<Integer> launching = new HashSet<>();
@@ -204,6 +205,13 @@ public final class ChallengeRuns implements AutoCloseable {
         public Pos victoryNoticePosition() { return victorySummary == null ? null : lastFoeDefeatPosition; }
 
         public UUID victoryDefeatedMobId() { return victorySummary == null ? null : lastFoeDefeated; }
+
+        /** 最終敵の候補だけ受領表示を待つ。特定できても報酬表示は勝利の確定後に限る。 */
+        public boolean finalRewardCandidate(UUID foe) {
+            if (defense() || !foe.equals(lastFoeDefeated)) return false;
+            return dungeon() ? arena != null && arena.rooms() != null && lastFoeDefeatRoom == arena.rooms().layout.bossRoomId()
+                    : lastFoeDefeatRoom == -1;
+        }
 
         /** ダンジョンで制圧した部屋数。 */
         public int stage() {
@@ -652,6 +660,7 @@ public final class ChallengeRuns implements AutoCloseable {
         if (foe == null) return false;
         run.lastFoeDefeatPosition = entity.getPosition();
         run.lastFoeDefeated = entity.getUuid();
+        run.lastFoeDefeatRoom = foe.room();
         checkCleared(run, foe.room());
         return true;
     }

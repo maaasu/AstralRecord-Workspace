@@ -19,8 +19,8 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 
-/** 統合版の本文と背景を同じ名札に描画する、参加者本人だけのリザルト。 */
-final class BedrockChallengeVictoryDisplays {
+/** 参加者本人だけに送る、同一平面のリザルト。 */
+final class ChallengeVictoryDisplays {
     static final long ALIGNED_PLAQUE_TAG = 0xa57ac2e570000002L;
     private static final int RESULT_LINES = 6; // 見出し、戦績4行、帰還タイマー
     private static final int DURATION_SHIFT = 5;
@@ -34,7 +34,7 @@ final class BedrockChallengeVictoryDisplays {
     synchronized void show(UUID run, Instance arena, Pos defeat, Player player, int seconds,
                            BooleanSupplier allowed, IntFunction<Component> text) {
         if (seconds <= 0 || arena == null || defeat == null || !player.isOnline() || player.getInstance() != arena
-                || !BedrockInventoryBridge.isBedrock(player) || !allowed.getAsBoolean() || !arena.isChunkLoaded(defeat)
+                || !allowed.getAsBoolean() || !arena.isChunkLoaded(defeat)
                 || player.getPosition().distanceSquared(defeat) > 32 * 32) return;
         clear(player);
         var marker = new Entity(EntityType.TEXT_DISPLAY);
@@ -51,14 +51,20 @@ final class BedrockChallengeVictoryDisplays {
         });
         int id = marker.getEntityId();
         viewers.put(player, new Display(run, arena, marker, seconds, allowed, text));
-        player.sendPackets(spawn(id, defeat, seconds), marker.getMetadataPacket());
+        var packet = BedrockInventoryBridge.isBedrock(player) ? bedrockSpawn(id, defeat, seconds)
+                : nativeSpawn(id, marker.getUuid(), defeat);
+        player.sendPackets(packet, marker.getMetadataPacket());
     }
 
-    static SpawnEntityPacket spawn(int entityId, Pos defeat, int seconds) {
+    private static SpawnEntityPacket bedrockSpawn(int entityId, Pos defeat, int seconds) {
         long ticks = Math.clamp(seconds * 20L, 1L, MAX_DURATION_TICKS);
         // Geyserの同一平面表示：上位32bitはレイアウト、下位32bitはJava側エンティティID。
         long flags = (ticks << DURATION_SHIFT) | RESULT_LINES;
         var id = new UUID(ALIGNED_PLAQUE_TAG, (flags << 32) | Integer.toUnsignedLong(entityId));
+        return nativeSpawn(entityId, id, defeat);
+    }
+
+    private static SpawnEntityPacket nativeSpawn(int entityId, UUID id, Pos defeat) {
         return new SpawnEntityPacket(entityId, id, EntityType.TEXT_DISPLAY,
                 defeat.add(0, 2.4, 0).withView(0, 0), 0f, 0, Vec.ZERO);
     }

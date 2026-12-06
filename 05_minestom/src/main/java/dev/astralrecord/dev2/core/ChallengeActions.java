@@ -92,7 +92,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private final MasterData masters;
     private final Worlds worlds;
     private final PlayerSessions sessions;
-    private final BedrockChallengeVictoryDisplays victoryDisplays = new BedrockChallengeVictoryDisplays();
+    private final ChallengeVictoryDisplays victoryDisplays = new ChallengeVictoryDisplays();
     private final Map<UUID, ChallengeCancelMarker> cancelMarkers = new ConcurrentHashMap<>();
     private final ChallengeRuns runs;
     private final ChallengeRewards rewards;
@@ -446,11 +446,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 : List.<ChallengeLoot.Reward>of();
         var defeated = mob.getUuid();
         progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), exp, items, gold,
-                run.definition().type() == ChallengeType.DUNGEON && BedrockInventoryBridge.isBedrock(recipient)
-                        ? event -> settledDungeonDefeat(run, defeated, recipient, event) : null);
+                run.finalRewardCandidate(defeated) ? event -> settledChallengeDefeat(run, defeated, recipient, event) : null);
     }
 
-    private void settledDungeonDefeat(Run run, UUID defeated, Player recipient, ChallengeJournal.Event event) {
+    private void settledChallengeDefeat(Run run, UUID defeated, Player recipient, ChallengeJournal.Event event) {
         if (!defeated.equals(run.victoryDefeatedMobId()) || !event.account().equals(account(recipient))
                 || recipient.getInstance() != run.instance() || !run.containsMember(recipient)
                 || run.state() != State.RESULT) return;
@@ -461,7 +460,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             var language = sessions.language(recipient);
             var clearRewards = rewards.resultRewardLines(run, recipient);
             victoryDisplays.replacePages(run.id(), recipient, run.victoryReturnSeconds(),
-                    initial -> ChallengeVictoryNotice.plaqueBook(api.messages(), language, false,
+                    initial -> ChallengeVictoryNotice.plaqueBook(api.messages(), language,
+                            run.definition().type() == ChallengeType.BOSS,
                             run.definition().name(), result, recipient.getUuid(), initial, clearRewards, lines));
         } catch (RuntimeException presentation) {
             LOG.log(System.Logger.Level.WARNING, "討伐報酬の受領表示を更新できません　" + run.id(), presentation);
@@ -927,7 +927,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
             sessions.activity.cleared(run);
             rewards.cleared(run, eligible, runMasters.getOrDefault(run.id(), catalog), boosts.rates().drop() * 100);
             if (result != null) for (var player : eligible) {
-                if (player.getInstance() != run.instance() || !BedrockInventoryBridge.isBedrock(player)) continue;
+                if (player.getInstance() != run.instance()) continue;
                 var owner = account(player);
                 if (owner == null) continue;
                 try {
@@ -940,7 +940,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                             ChallengeVictoryNotice.plaqueBook(api.messages(), language, boss,
                                     run.definition().name(), result, player.getUuid(), initial, rewardLines));
                 } catch (RuntimeException rendering) {
-                    LOG.log(System.Logger.Level.WARNING, "統合版の個人リザルトを表示できません　" + run.id(), rendering);
+                    LOG.log(System.Logger.Level.WARNING, "個人リザルトを表示できません　" + run.id(), rendering);
                 }
             }
             if (run.definition().type() == ChallengeType.DUNGEON)

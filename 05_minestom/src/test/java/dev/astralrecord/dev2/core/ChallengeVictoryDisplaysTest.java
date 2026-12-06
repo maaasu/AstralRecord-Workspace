@@ -22,7 +22,7 @@ import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import org.junit.Test;
 
-public class BedrockChallengeVictoryDisplaysTest {
+public class ChallengeVictoryDisplaysTest {
     @Test public void sendsPrivateMarkedTextDisplayAndDestroysItOnlyForItsRun() {
         MinecraftServer.init();
         var manager = MinecraftServer.getInstanceManager();
@@ -37,7 +37,7 @@ public class BedrockChallengeVictoryDisplaysTest {
         outsider.setInstance(elsewhere, at).join();
         packets.clear();
         otherPackets.clear();
-        var displays = new BedrockChallengeVictoryDisplays();
+        var displays = new ChallengeVictoryDisplays();
         var run = UUID.randomUUID();
         try {
             displays.show(run, arena, at, participant, 15, () -> true, seconds -> Component.text("帰還まで " + seconds + "秒"));
@@ -100,7 +100,7 @@ public class BedrockChallengeVictoryDisplaysTest {
         second.setInstance(arena, at.add(1, 0, 0)).join();
         firstPackets.clear();
         secondPackets.clear();
-        var displays = new BedrockChallengeVictoryDisplays();
+        var displays = new ChallengeVictoryDisplays();
         var run = UUID.randomUUID();
         try {
             var one = Component.text("一人目だけ");
@@ -134,6 +134,44 @@ public class BedrockChallengeVictoryDisplaysTest {
         assertTrue(body.entries().values().stream().anyMatch(meta -> own.equals(meta.value())));
         assertFalse(body.entries().values().stream().anyMatch(meta -> other.equals(meta.value())));
         return packet.entityId();
+    }
+
+    @Test public void javaViewerReceivesPlainPrivateResultAtTheSamePositionWithoutGeyserMarker() {
+        MinecraftServer.init();
+        var manager = MinecraftServer.getInstanceManager();
+        var arena = manager.createInstanceContainer();
+        var own = new ArrayList<SendablePacket>();
+        var others = new ArrayList<SendablePacket>();
+        var viewer = player("JavaResult", own);
+        var bystander = player("JavaOther", others);
+        var at = new Pos(3, 65, 3);
+        viewer.setInstance(arena, at).join();
+        bystander.setInstance(arena, at.add(1, 0, 0)).join();
+        own.clear();
+        others.clear();
+        var displays = new ChallengeVictoryDisplays();
+        var run = UUID.randomUUID();
+        var title = Component.text("本人だけのリザルト");
+        try {
+            displays.show(run, arena, at, viewer, 30, () -> true, seconds -> title);
+            var packet = own.stream().filter(SpawnEntityPacket.class::isInstance).map(SpawnEntityPacket.class::cast)
+                    .findFirst().orElseThrow();
+            assertEquals(EntityType.TEXT_DISPLAY, packet.type());
+            assertNotEquals(0xa57ac2e570000002L, packet.uuid().getMostSignificantBits());
+            assertNotEquals(0xa57ac2e570000001L, packet.uuid().getMostSignificantBits());
+            assertEquals(at.add(0, 2.4, 0), packet.position());
+            assertTrue(own.stream().filter(EntityMetaDataPacket.class::isInstance).map(EntityMetaDataPacket.class::cast)
+                    .anyMatch(meta -> meta.entityId() == packet.entityId() &&
+                            meta.entries().values().stream().anyMatch(value -> title.equals(value.value()))));
+            assertTrue(others.isEmpty());
+            displays.clearRun(run);
+            assertTrue(own.stream().anyMatch(DestroyEntitiesPacket.class::isInstance));
+            assertTrue(others.isEmpty());
+        } finally {
+            viewer.remove();
+            bystander.remove();
+            manager.unregisterInstance(arena);
+        }
     }
 
     private static Player player(String name, List<SendablePacket> packets) {

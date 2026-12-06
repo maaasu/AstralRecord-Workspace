@@ -242,6 +242,7 @@ public class ChallengeRunsTest {
             assertTrue(runs.recordDamage(first, firstMob, 4.5f));
             assertTrue(runs.recordDamage(second, mobs.get(b.instance()), 30f));
             assertTrue(runs.defeated(firstMob, first));
+            assertFalse(a.finalRewardCandidate(firstMob.getUuid()));
             assertFalse(runs.defeated(firstMob, first));
             await(process, () -> a.stage() == 2);
             assertEquals(1, b.stage());
@@ -279,6 +280,8 @@ public class ChallengeRunsTest {
             var result = a.victorySummary();
             assertNotNull(result);
             assertEquals(boss.getUuid(), a.victoryDefeatedMobId());
+            assertTrue(a.finalRewardCandidate(boss.getUuid()));
+            assertFalse(b.finalRewardCandidate(boss.getUuid()));
             assertNull(b.victoryDefeatedMobId());
             assertEquals(11.75, result.damageFor(first.getUuid()), 0.0);
             assertEquals(0.0, result.damageFor(second.getUuid()), 0.0);
@@ -540,6 +543,8 @@ public class ChallengeRunsTest {
             assertEquals(GameMode.SPECTATOR, fallen.getGameMode());
             assertTrue(runs.defeated(bossEntity.get(), attacker));
             await(process, rewards::get);
+            assertTrue(run.finalRewardCandidate(bossEntity.get().getUuid()));
+            assertEquals(bossEntity.get().getUuid(), run.victoryDefeatedMobId());
             assertEquals(ChallengeRuns.State.RESULT, run.state());
             assertFalse(runs.skillRevivePending(fallen));
             assertSame(run.instance(), fallen.getInstance());
