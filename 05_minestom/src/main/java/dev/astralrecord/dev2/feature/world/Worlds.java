@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
@@ -52,6 +53,8 @@ public final class Worlds {
     private static final String OVERWORLD_REGIONS = "dimensions/minecraft/overworld/region";
     private final Path worldsRoot;
     private final Object entranceLoads = new Object();
+    private final WorldTransfer worldTransfer = new WorldTransfer(
+            task -> MinecraftServer.getSchedulerManager().scheduleNextTick(task), TimeUnit.SECONDS.toNanos(15));
     private volatile WorldLayout layout;
     private volatile BiPredicate<Player, String> travelGuard = (player, world) -> true;
     private volatile NpcLayout npcs = new NpcLayout(-1L, Map.of(), Map.of());
@@ -320,15 +323,14 @@ public final class Worlds {
 
     public CompletableFuture<Void> travel(Player player, String id, Pos position) {
         Area target = area(id);
-        if (target.instance() == player.getInstance()) return player.teleport(position);
+        if (target.instance() == player.getInstance()) {
+            worldTransfer.cancel(player);
+            return player.teleport(position);
+        }
         if (!travelGuard.test(player, resolve(id))) {
             return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動条件を満たしていません"));
         }
-        var moved = player.setInstance(target.instance(), position);
-        if (moved == null) return CompletableFuture.failedFuture(new IllegalStateException("ワールドの移動が取り消されました"));
-        return moved.thenRun(() -> {
-            if (player.getInstance() == target.instance()) player.setRespawnPoint(target.spawn());
-        });
+        return worldTransfer.move(player, target.instance(), position, target.spawn());
     }
 
     /** 検査済みのスポーン地点と対応する世界名・種別をまとめて公開します。 */
