@@ -108,6 +108,9 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     private volatile ChallengeCatalog catalog = ChallengeCatalog.empty();
     private volatile Consumer<Player> skillReviveNotice = ignored -> {};
     private String appliedRevision;
+    private volatile boolean challengeCountdownPack;
+
+    void enableChallengeCountdownPack(boolean available) { challengeCountdownPack = available; }
 
     ChallengeActions(Path root, AstralApi api, MasterData masters, Worlds worlds, PlayerSessions sessions,
                      InventoryActions inventory, QuestActions quests, PartyFeature parties,
@@ -187,6 +190,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerDisconnectEvent.class, event -> {
             var player = event.getPlayer();
+            cartograph.disconnect(player);
             admission.disconnected(player);
             defense.disconnected(player);
             runs.disconnected(player);
@@ -197,6 +201,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         });
         events.addListener(PlayerTickEvent.class, event -> {
             var player = event.getPlayer();
+            cartograph.tickHeldDisplay(player);
             var enrolled = enrolledAccounts.get(player);
             var session = sessions.get(player);
             if (enrolled != null && session != null && !session.reloading && !session.transferring
@@ -591,6 +596,13 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
     @Override public void rejoined(Run run, Player player) {
         var account = account(player);
         if (account != null) enrolledAccounts.put(player, account);
+    }
+
+    @Override public void countdown(Run run, Player player, int seconds) {
+        var session = sessions.get(player);
+        boolean themed = challengeCountdownPack && session != null && session.guiPackReady
+                && !BedrockInventoryBridge.isBedrock(player);
+        ChallengeCountdownView.show(player, run.definition().name(), run.definition().type() == ChallengeType.BOSS, seconds, themed);
     }
 
     @Override public void started(Run run) {

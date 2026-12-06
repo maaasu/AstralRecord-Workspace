@@ -69,7 +69,7 @@ final class HudPlayer extends Player {
                 if (rendered != original) packet = rendered;
             } else if (original != null) {
                 var rendered = PlayerSettingPresentation.render(this,
-                        SkillInventoryOverlay.project(this, HotbarProjection.project(this, original)));
+                        SkillInventoryOverlay.project(this, HotbarProjection.project(this, CartographHeldDisplay.project(this, original))));
                 if (rendered != original) packet = rendered;
             }
         }

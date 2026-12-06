@@ -54,6 +54,8 @@ public final class ChallengeRuns implements AutoCloseable {
 
         default void progressed(Run run, int clearedRooms) {}
 
+        default void countdown(Run run, Player player, int seconds) {}
+
         default void started(Run run) {}
 
         default void entryExcluded(Run run, Player player) {}
@@ -379,7 +381,22 @@ public final class ChallengeRuns implements AutoCloseable {
             run.state = State.COUNTDOWN;
             run.seconds = 10;
             run.tell("挑戦を10秒後に開始します。");
+            countdown(run, run.seconds);
             run.ready.complete(run);
+        }
+    }
+
+    private void countdown(Run run, int seconds) {
+        if (run.defense()) return;
+        for (Player player : run.members()) {
+            if (!player.isOnline() || player.getInstance() != run.instance() || !hooks.isCurrent(player)
+                    || run.leaving.contains(player.getUuid()) || run.transfers.contains(player.getUuid())) continue;
+            try {
+                hooks.countdown(run, player, seconds);
+            } catch (RuntimeException presentationFailed) {
+                // 演出の失敗で挑戦そのものを止めない。
+                System.err.println("挑戦開始演出を送信できません: " + run.id() + " / " + presentationFailed);
+            }
         }
     }
 
@@ -412,10 +429,13 @@ public final class ChallengeRuns implements AutoCloseable {
                     return;
                 }
                 run.state = State.RUNNING;
+                countdown(run, 0);
                 run.seconds = run.definition.timeLimitSeconds();
                 hooks.started(run);
                 if (run.state == State.RUNNING && run.dungeon()) cleared(run, run.arena.rooms().layout.startRoomId());
                 else if (run.state == State.RUNNING && !run.defense()) launch(run, -1);
+            } else if (run.state == State.COUNTDOWN) {
+                countdown(run, run.seconds);
             } else if (run.state == State.RUNNING) {
                 for (UUID id : List.copyOf(run.reconnectSeconds.keySet())) {
                     if (run.reconnectSeconds.merge(id, -1, Integer::sum) <= 0) {
@@ -769,6 +789,16 @@ public final class ChallengeRuns implements AutoCloseable {
                         (run.emergencyReadyAt - System.nanoTime() + 999_999_999L) / 1_000_000_000L);
         return new DungeonMap(List.copyOf(rooms), current, seconds, layout.mapCorridors.stream()
                 .map(corridor -> MapCorridor.snapshot(corridor, layout.layout, run.progress)).toList());
+    }
+
+    public record HeldMapLayout(DungeonLayout layout, Map<Integer, DungeonMapRoomState> states, int currentRoom) {}
+
+    public synchronized HeldMapLayout heldMapLayout(Player viewer, Run run) {
+        if (!canMap(viewer, run) || run.state() == State.RESULT || viewer.isDead()) return null;
+        var rooms = run.arena.rooms();
+        var states = new HashMap<Integer, DungeonMapRoomState>();
+        for (var room : rooms.layout.rooms()) states.put(room.id(), run.progress.state(room.id()));
+        return new HeldMapLayout(rooms.layout, Map.copyOf(states), rooms.roomAt(viewer.getPosition()));
     }
 
     private boolean canMap(Player p, Run run) {

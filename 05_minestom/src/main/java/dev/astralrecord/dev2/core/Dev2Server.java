@@ -320,6 +320,7 @@ public final class Dev2Server {
         var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk);
+        challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         skills.connectChallenges(challenges);
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);

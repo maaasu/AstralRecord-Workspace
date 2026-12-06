@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.core;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.sell.SellSettlement;
+import dev.astralrecord.dev2.feature.skill.gui.SkillInventoryOverlay;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
@@ -120,9 +121,33 @@ final class SellCommands {
         menu.setItemStack(46, control(Material.BOOK, message(player, "sell_stage_help")));
         if (!chosen.isEmpty()) menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_preview")),
                 () -> showConfirmation(player, draft, current));
+        var logical = menu;
         if (refresh && BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu currentMenu
-                && currentMenu.refreshFrom(menu)) BedrockInventoryBridge.refresh(player, currentMenu);
-        else BedrockInventoryBridge.open(player, menu);
+                && currentMenu.refreshFrom(menu)) {
+            BedrockInventoryBridge.refresh(player, currentMenu);
+            logical = currentMenu;
+        } else BedrockInventoryBridge.open(player, menu);
+        projectSelection(player, draft, logical);
+    }
+
+    private void projectSelection(Player player, Draft draft, ActionMenu onScreen) {
+        if (BedrockInventoryBridge.page(player.getOpenInventory()) != onScreen) return;
+        var items = new java.util.ArrayList<ItemStack>(36);
+        for (int slot = 0; slot < 36; slot++) {
+            var stack = player.getInventory().getItemStack(slot);
+            var row = source.apply(player, slot);
+            if (row != null && row.equals(draft.inventory.row(row.id()))) {
+                stack = unselectedStack(stack, row.quantity(), draft.selected.getOrDefault(row.id(), 0L));
+            }
+            items.add(stack);
+        }
+        SkillInventoryOverlay.show(player, onScreen, items);
+    }
+
+    static ItemStack unselectedStack(ItemStack stack, long total, long selected) {
+        if (stack.isAir() || selected <= 0) return stack;
+        long remaining = Math.max(0L, total - Math.min(total, selected));
+        return remaining == 0 ? ItemStack.AIR : stack.withAmount((int) Math.min(remaining, stack.maxStackSize()));
     }
 
     private void select(Player player, Draft draft, int page, int slot, Click click) {
@@ -190,7 +215,10 @@ final class SellCommands {
                     () -> { if (!draft.submitting) showItems(player, draft, previousPage, false); });
             menu.button(26, control(Material.EMERALD, message(player, "sell_confirm"), summary),
                     () -> finish(player, draft, menu, total));
-            if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.CONFIRM.play(player);
+            if (BedrockInventoryBridge.open(player, menu) != null) {
+                projectSelection(player, draft, menu);
+                GuiSound.CONFIRM.play(player);
+            }
         } catch (IOException invalid) {
             GuiSound.DENY.play(player);
             tell(player, "inventory_retry");
