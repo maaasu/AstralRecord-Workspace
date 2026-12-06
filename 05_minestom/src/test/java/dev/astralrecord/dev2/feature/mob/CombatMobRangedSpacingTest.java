@@ -51,7 +51,7 @@ public final class CombatMobRangedSpacingTest {
     @Test public void archerWaitsBetweenPreferredAndActivationRanges() {
         // Wall Archer: preferred 10, active bow 14, with no timed normal attack.
         try (var fixture = new Fixture(NormalAttack.Kind.RANGED, 10, 10,
-                new MobBowSkill(14, 48, 16, 1, 1.25, .20), 12)) {
+                new MobProjectileSkill(14, 48, 16, 1, 1.25, .20), 12)) {
             fixture.tick(0, 47);
             assertEquals("詠唱後のクールタイム中も発動範囲内なら詰めない",
                     fixture.origin.x(), fixture.mob.getPosition().x(), .05);
@@ -81,7 +81,7 @@ public final class CombatMobRangedSpacingTest {
             this(kind, range, range, null, targetX);
         }
 
-        Fixture(NormalAttack.Kind kind, double range, double preferredRange, MobBowSkill bow, double targetX) {
+        Fixture(NormalAttack.Kind kind, double range, double preferredRange, MobProjectileSkill bow, double targetX) {
             MinecraftServer.init();
             world = MinecraftServer.getInstanceManager().createInstanceContainer();
             world.loadChunk(origin).join();

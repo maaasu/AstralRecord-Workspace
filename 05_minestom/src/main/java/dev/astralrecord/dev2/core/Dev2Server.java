@@ -215,7 +215,7 @@ public final class Dev2Server {
         navigation.itemMenus(trash::open, orbs::open, currency::open);
         var trade = new TradeCommands(api, economy, sessions, inventories.menus, worlds);
         mobs = new CombatMobs(worlds, bootstrap.getAsJsonObject("placementSnapshot"), api::readMaster,
-                this::isCombatPlayer, this::playerDefense);
+                this::isCombatPlayer, this::playerDefense, this::mobConditionStats);
         MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
         var npcManagement = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
                 worldAdmin, adminCharacter, adminAccess::runWorld);
@@ -473,6 +473,10 @@ public final class Dev2Server {
 
     private boolean isCombatPlayer(Player player) {
         return sessions.gameplay(player) != null;
+    }
+
+    private java.util.Map<String, Double> mobConditionStats(Player player) {
+        return skills.conditionStats(player);
     }
 
     private CombatDefense playerDefense(Player player) {

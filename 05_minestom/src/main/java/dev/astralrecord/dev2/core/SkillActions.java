@@ -472,6 +472,11 @@ final class SkillActions {
         return state.build(state.connection.character, player.getHeldSlot(), masters.snapshot());
     }
 
+    Map<String, Double> conditionStats(Player player) {
+        var stats = supportStats(player);
+        return stats == null ? Map.of() : stats;
+    }
+
     private Map<String, Double> supportStats(Player player) {
         var state = current(player);
         return state == null || !AttackActions.canFight(player) ? null : SkillEffects.modifiers(player, build(player, state).stats().values());
