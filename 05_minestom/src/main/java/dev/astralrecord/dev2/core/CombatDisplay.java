@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.feature.character.CharacterState;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.ArrayDeque;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -71,8 +72,9 @@ final class CombatDisplay {
         boolean pack = session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
         Component casting = resourceHud.casting().apply(player);
         boolean questHud = PlayerSettings.enabled(player, QUEST_HUD_DISPLAY);
+        boolean dpsHud = PlayerSettings.enabled(player, COMBAT_DPS_DISPLAY);
         if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)
-                && questHud == state.lastQuestHud) return;
+                && questHud == state.lastQuestHud && dpsHud == state.lastDpsHud) return;
 
         boolean castingActive = !casting.equals(Component.empty());
         boolean fixedQuest = pack && resourceHud.features().questTracking();
@@ -83,6 +85,8 @@ final class CombatDisplay {
         if (state.target != null && now >= state.targetUntil) state.target = null;
         Component details = castingActive ? casting : targetDetails(state, now, pack);
         if (questHud && !castingActive && !fixedQuest) details = join(details, tracking.apply(player));
+        double currentDps = state.dps.perSecond(System.nanoTime());
+        if (dpsHud && !castingActive) details = join(details, dpsText(currentDps));
 
         Component hud;
         if (fixedProfile) {
@@ -98,7 +102,18 @@ final class CombatDisplay {
         state.lastHudUsedPack = pack;
         state.lastCasting = casting;
         state.lastQuestHud = questHud;
+        state.lastDpsHud = dpsHud;
         state.nextHudTick = now + REFRESH_TICKS;
+    }
+
+    static Component dpsText(double value) {
+        String rounded = value == 0d ? "0" : String.format(Locale.ROOT, "%.1f", value);
+        if (rounded.endsWith(".0")) rounded = rounded.substring(0, rounded.length() - 2);
+        return Component.text("〚", NamedTextColor.GRAY)
+                .append(Component.text("DPS ", NamedTextColor.WHITE))
+                .append(Component.text(rounded, NamedTextColor.GOLD))
+                .append(Component.text("/s", NamedTextColor.WHITE))
+                .append(Component.text("〛", NamedTextColor.GRAY));
     }
 
     private static Component join(Component first, Component second) {
@@ -146,6 +161,7 @@ final class CombatDisplay {
             State state = state(player, session, current.accountId());
             long now = player.getAliveTicks();
             state.target = hit;
+            state.dps.record(System.nanoTime(), hit.damage());
             state.targetUntil = now + TARGET_TICKS;
             state.numberUntil = now + NUMBER_TICKS;
             state.inlineNumber = PlayerSettings.enabled(player, DAMAGE_LOG_DISPLAY) && (BedrockInventoryBridge.isBedrock(player)
@@ -264,6 +280,7 @@ final class CombatDisplay {
         final UUID account;
         final Instance instance;
         final ArrayDeque<Entity> numbers = new ArrayDeque<>();
+        final CombatDpsWindow dps = new CombatDpsWindow();
         Hit target;
         long targetUntil;
         long numberUntil;
@@ -271,6 +288,7 @@ final class CombatDisplay {
         boolean lastHudUsedPack;
         Component lastCasting = Component.empty();
         boolean lastQuestHud;
+        boolean lastDpsHud;
         int numberSequence;
         boolean inlineNumber;
 
