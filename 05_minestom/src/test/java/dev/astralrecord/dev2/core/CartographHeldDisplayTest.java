@@ -28,7 +28,15 @@ import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 import org.junit.Test;
 
 public class CartographHeldDisplayTest {
-    @Test public void projectsOnlyTheHeldSlotAndSendsOldPaletteThenRestoresTheActualTool() {
+    @Test public void restoresTheRealSlotWhenTheConnectedPlayerStopsViewingTheMap() {
+        verifyProjectionAndCleanup(true, true);
+    }
+
+    @Test public void removesProjectionWithoutPacketsWhenDisconnecting() {
+        verifyProjectionAndCleanup(false, false);
+    }
+
+    private static void verifyProjectionAndCleanup(boolean online, boolean restore) {
         MinecraftServer.init();
         var packets = new ArrayList<SendablePacket>();
         var wire = new PlayerConnection() {
@@ -37,6 +45,7 @@ public class CartographHeldDisplayTest {
         };
         var player = new Player(wire, new GameProfile(UUID.randomUUID(), "CartographViewer")) {
             @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
+            @Override public boolean isOnline() { return online; }
         };
         wire.setPlayer(player);
         var instances = MinecraftServer.getInstanceManager();
@@ -71,8 +80,12 @@ public class CartographHeldDisplayTest {
             CartographHeldDisplay.update(player, 0, equipment, layout);
             assertTrue(packets.getLast() instanceof MapDataPacket);
             assertTrue(((MapDataPacket) packets.getLast()).colorContent().data().length < 128 * 128);
-            CartographHeldDisplay.clear(player, false);
+            packets.clear();
             var real = new SetPlayerInventorySlotPacket(slot.slot(), held);
+            CartographHeldDisplay.clear(player, restore);
+            assertEquals(restore ? List.of(real) : List.of(), packets);
+            CartographHeldDisplay.clear(player, restore);
+            assertEquals(restore ? List.of(real) : List.of(), packets);
             assertSame(real, CartographHeldDisplay.project(player, real));
             assertEquals(held, player.getInventory().getItemStack(0));
         } finally {
