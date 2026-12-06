@@ -1952,6 +1952,11 @@ public final class AstralApi {
             npc.add("name", master.get("name"));
             npc.add("entity_type", master.get("entityType"));
             if (master.get("skin") instanceof JsonObject skin) npc.add("skin", skin.deepCopy());
+            if (master.get("interactions") instanceof JsonObject actions) npc.add("interactions", actions.deepCopy());
+            if (master.get("ai") instanceof JsonObject ai && ai.get("idle") instanceof JsonObject idle) {
+                var behavior = idle.get("behavior");
+                if (behavior != null && behavior.isJsonPrimitive()) npc.add("idle_behavior", behavior.deepCopy());
+            }
             npc.add("world", p.get("worldName"));
             npc.add("world_id", p.get("worldId"));
             for (String field : List.of("x", "y", "z", "yaw", "pitch")) npc.add(field, p.get(field));

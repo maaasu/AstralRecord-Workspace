@@ -271,6 +271,7 @@ public final class Dev2Server {
         GameEvents.guides(guide);
         GameEvents.pets(pets, worlds);
         GameEvents.storage(storage, worlds::npc);
+        worlds.registerNpcLook(player -> sessions.gameplay(player) != null);
         GameEvents.quests(quests, worlds);
         MinecraftServer.getGlobalEventHandler().addListener(
                 net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
@@ -320,7 +321,8 @@ public final class Dev2Server {
         CharacterCommands.register(sessions, api, channel.boosts, navigation);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
-        SkillTreeRoute.register(worlds, sessions, api.messages());
+        var skillTreeTravel = SkillTreeRoute.register(worlds, sessions, api.messages());
+        NavigationNpcActions.register(worlds, sessions, skillTreeTravel, guide::open, displays::visitRecordWorld);
         GameCommands.registerPlayerCommand("server-info", channel::show);
         UserManagementCommands.register(api, sessions, userAccess, adminAccess);
         AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess);
