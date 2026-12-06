@@ -54,7 +54,7 @@ public final class SkillConditions {
         void hit(LivingEntity target, float applied, double finalDamage);
     }
 
-    private record Condition(Player source, long end, long nextDamage, long nextControl, long controlEnd,
+    private record Condition(LivingEntity source, long end, long nextDamage, long nextControl, long controlEnd,
                              double power, BooleanSupplier active, DamageListener onDamage) {}
 
     private SkillConditions() {}
@@ -62,6 +62,18 @@ public final class SkillConditions {
     static boolean apply(Player source, LivingEntity target, Type type, double chance, long duration, double strength,
                          SkillDamage.Attack attack, Map<String, Double> sourceStats, Map<String, Double> targetStats,
                          BooleanSupplier active, DamageListener onDamage) {
+        return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage);
+    }
+
+    public static boolean applyMobWeakness(CombatMob source, Player target, double chance, long duration,
+                                            Map<String, Double> sourceStats, Map<String, Double> targetStats) {
+        return applyFrom(source, target, Type.WEAKNESS, chance, duration, 1.0d, null, sourceStats, targetStats,
+                () -> true, (ignored, applied, finalDamage) -> {});
+    }
+
+    private static boolean applyFrom(LivingEntity source, LivingEntity target, Type type, double chance, long duration,
+                                     double strength, SkillDamage.Attack attack, Map<String, Double> sourceStats,
+                                     Map<String, Double> targetStats, BooleanSupplier active, DamageListener onDamage) {
         Instance world = target.getInstance();
         if (world == null || !aliveIn(target, world) || source.getInstance() != world || !active.getAsBoolean()) return false;
         String status = type.statusKey();
@@ -123,8 +135,7 @@ public final class SkillConditions {
                 long damageAt = current.nextDamage();
                 long controlAt = current.nextControl();
                 long controlEnd = current.controlEnd();
-                if (current.power() > 0d && now >= damageAt) {
-                    var source = current.source();
+                if (current.power() > 0d && current.source() instanceof Player source && now >= damageAt) {
                     var damage = Damage.fromPlayer(source, (float) Math.min(current.power(), Float.MAX_VALUE));
                     double before = CombatLog.health(target);
                     if (target.damage(damage)) {
