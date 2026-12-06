@@ -26,6 +26,7 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityCreature;
 import net.minestom.server.entity.EntityType;
@@ -87,6 +88,11 @@ public final class CombatMob extends EntityCreature {
     private long wanderExpires;
     private boolean wandering;
     private long nextAttack;
+    private long nextBowCast;
+    private BowCast bowCast;
+
+    private record BowCast(Player target, Pos origin, Vec direction, long startTick, long releaseTick) {}
+
     private long displayedHealth = -1;
     private final FieldMobOverhead overhead;
     private final double maxShield;
@@ -348,9 +354,10 @@ public final class CombatMob extends EntityCreature {
         if (!challenge && (tick + 1) % THREAT_DECAY_INTERVAL == 0) decayThreat();
         synchronized (this) {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
-            if (overhead != null) overhead.update(this, currentHealth(), maximumHealth(), shield, maxShield);
+            if (overhead != null) overhead.update(this, currentHealth(), maximumHealth(), shield, maxShield, bowCastProgress(tick));
         }
         if (SkillConditions.movementBlocked(this)) {
+            if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) bowCast = null;
             clearPath();
             if (wandering) endWander(tick);
             return;
@@ -389,6 +396,7 @@ public final class CombatMob extends EntityCreature {
         }
         setTarget(target);
         orient(before, target);
+        if (!challenge && definition.bow() != null && archerSkill(target, tick)) return;
         if (pathTarget != target) {
             if (pathTarget != null) clearPath();
             pathTarget = target;
@@ -431,6 +439,49 @@ public final class CombatMob extends EntityCreature {
                 follow(targetPosition, Math.max(.5d, attack.range() * .75d), tick);
             }
         }
+    }
+
+    private boolean archerSkill(LivingEntity target, long tick) {
+        var skill = definition.bow();
+        if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) {
+            bowCast = null;
+            return false;
+        }
+        if (bowCast == null && tick >= nextBowCast && target instanceof Player player
+                && getPosition().distanceSquared(player.getPosition()) <= squared(skill.activationRange())
+                && hasLineOfSight(player)) {
+            var origin = getPosition().add(0, 1.35d, 0);
+            var look = player.getPosition().add(0, player.getEyeHeight(), 0).sub(origin).asVec();
+            if (look.lengthSquared() <= 1e-6) return false;
+            long time = (long) Math.ceil(skill.castTicks() * SkillConditions.castTimeMultiplier(this));
+            nextBowCast = tick + Math.min(Long.MAX_VALUE - tick, Math.max(1L, skill.cooldownTicks()));
+            bowCast = new BowCast(player, origin, look.normalize(), tick, tick + Math.min(Long.MAX_VALUE - tick, time));
+        }
+        var cast = bowCast;
+        if (cast == null) return false;
+        var instance = getInstance();
+        if (!canBowHit(cast.target(), instance)) {
+            bowCast = null;
+            return false;
+        }
+        if (lastPathDestination != null) stopCurrentPath(tick);
+        if (tick >= cast.releaseTick()) {
+            bowCast = null;
+            MobArrowFlight.launch(this, instance, cast.origin(), cast.direction(), skill,
+                    player -> canBowHit(player, instance), player -> applyAttack(player, definition.offense(), skill.damageRatio()));
+        }
+        return true;
+    }
+
+    private int bowCastProgress(long tick) {
+        var cast = bowCast;
+        if (cast == null || tick >= cast.releaseTick()) return -1;
+        double progress = (tick - cast.startTick()) / (double) Math.max(1L, cast.releaseTick() - cast.startTick());
+        return (int) Math.round(Math.clamp(progress, 0d, 1d) * 12d);
+    }
+
+    private boolean canBowHit(Player player, Instance instance) {
+        return instance != null && player.getInstance() == instance && available(player) && eligible.test(player);
     }
 
     private void stopCurrentPath(long tick) {
@@ -583,10 +634,14 @@ public final class CombatMob extends EntityCreature {
         if (isDead() || isRemoved() || !canReachTarget(target) || !hasLineOfSight(target)
                 || getPosition().distanceSquared(target.getPosition()) > squared(attack.range())) return;
         if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) return;
+        applyAttack(target, attack, 1d);
+    }
+
+    private void applyAttack(LivingEntity target, MobMaster.Offense attack, double ratio) {
         CombatDefense defense = target instanceof Player player ? playerDefense.apply(player)
                 : target instanceof CombatMob mob ? mob.defense() : CombatDefense.NONE;
         var random = ThreadLocalRandom.current();
-        double power = attack.power() * attackScale;
+        double power = attack.power() * attackScale * ratio;
         double armor = defense.effective(attack.kind(), 0, 0);
         var log = CombatLog.attack(attack.kind(), java.util.List.of("NONE"), power, armor, armor, attack.accuracy(), defense.evasion());
         if (random.nextDouble(100) >= defense.hitChance(attack.accuracy())) {

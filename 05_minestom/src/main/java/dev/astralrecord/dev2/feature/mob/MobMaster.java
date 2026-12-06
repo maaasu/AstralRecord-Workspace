@@ -124,7 +124,12 @@ final class MobMaster {
     record FieldDrops(List<ChallengeLoot.Entry> items, ChallengeLoot.Table table, long goldMin, long goldMax) {}
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
-                      Behavior behavior, Offense offense, Map<String, Double> stats, String historyName) {
+                      Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
+                      MobBowSkill bow) {
+        Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
+                   Behavior behavior, Offense offense, Map<String, Double> stats, String historyName) {
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, null);
+        }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense) {
             this(id, level, type, name, health, defense, behavior, offense, Map.of(),
@@ -523,7 +528,7 @@ final class MobMaster {
                 number(attack, "range", number(combat, "preferredRange", 1)),
                 (int) number(attack, "intervalTicks", number(combat, "attackIntervalTicks", 0)));
         return new Definition(id, level, type, name, Math.max(1d, stats.getOrDefault("MAX_HEALTH", 20d)),
-                defense, behavior, offense, Map.copyOf(stats), text(row, "name", id));
+                defense, behavior, offense, Map.copyOf(stats), text(row, "name", id), MobBowSkill.from(combat));
     }
 
     private static Component displayName(JsonObject row, String id) {
