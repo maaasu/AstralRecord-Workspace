@@ -12,17 +12,22 @@ final class FieldMobOverhead {
     private Entity display;
     private Components last;
 
-    private record Components(double health, double maxHealth, double shield, double maxShield) {}
+    private record Components(double health, double maxHealth, double shield, double maxShield, int castProgress) {}
 
     /** テキストだけを更新し、頭への追従はパッセンジャーに任せる。 */
-    synchronized void update(CombatMob mob, double health, double maximumHealth, double shield, double maximumShield) {
+    synchronized void update(CombatMob mob, double health, double maximumHealth, double shield, double maximumShield, int castProgress) {
         var instance = mob.getInstance();
         if (instance == null || mob.isDead() || mob.isRemoved()) return;
         if (display != null && (display.isRemoved() || display.getInstance() != null && display.getInstance() != instance)) close();
         if (display != null && last != null && last.health() == health && last.maxHealth() == maximumHealth
-                && last.shield() == shield && last.maxShield() == maximumShield) return;
-        last = new Components(health, maximumHealth, shield, maximumShield);
-        var text = text(mob.mobLevel(), mob.displayName(), health, maximumHealth, shield, maximumShield);
+                && last.shield() == shield && last.maxShield() == maximumShield && last.castProgress() == castProgress) return;
+        last = new Components(health, maximumHealth, shield, maximumShield, castProgress);
+        var values = text(mob.mobLevel(), mob.displayName(), health, maximumHealth, shield, maximumShield);
+        final var text = castProgress < 0 ? values : values.append(Component.newline())
+                .append(Component.text("CAST [" + "|".repeat(castProgress), NamedTextColor.YELLOW))
+                .append(Component.text("|".repeat(12 - castProgress), NamedTextColor.DARK_GRAY))
+                .append(Component.text("] ", NamedTextColor.YELLOW))
+                .append(Component.text("狙いを定める", NamedTextColor.WHITE));
         if (display != null) {
             display.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text));
             return;
