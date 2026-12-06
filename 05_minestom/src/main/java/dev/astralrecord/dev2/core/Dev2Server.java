@@ -90,6 +90,11 @@ public final class Dev2Server {
                     var label = location == null ? null : EquippedSkillHud.Location.of(location,
                             PlayerSettings.enabled(player, PlayerSettingKey.WORLD_NAME_DISPLAY),
                             PlayerSettings.enabled(player, PlayerSettingKey.AREA_NAME_DISPLAY));
+                    var worldId = worlds.worldId(player.getInstance());
+                    if (label != null && label.area() != null && worlds.isOverworld(worldId)) {
+                        var region = mobs.regionHud(player.getInstance(), player.getPosition());
+                        label = label.withRegion(region.name(), region.level());
+                    }
                     return EquippedSkillHud.render(skills.resourcePackSkillEntries(player), performance,
                             api.messages(), session.language, features.locationHudVersion(), label);
                 },
