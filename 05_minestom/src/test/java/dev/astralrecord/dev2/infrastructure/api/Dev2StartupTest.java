@@ -80,7 +80,9 @@ public final class Dev2StartupTest {
     private void startAndStop(boolean fishingPreview) throws Exception {
         Path root = temporary.getRoot().toPath();
         Path worlds = root.resolve("worlds");
-        List<String> worldIds = Worlds.availableWorlds(worlds);
+        // 本番と同じ通常移動先を含め、欠落を意図したテストと通常起動を混同しない。
+        List<String> worldIds = java.util.stream.Stream.concat(Worlds.availableWorlds(worlds).stream(),
+                java.util.stream.Stream.of("arneria_island", "eriva_supercontinent")).distinct().toList();
         writeTerrain(worlds, worldIds);
 
         var api = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -129,9 +131,14 @@ public final class Dev2StartupTest {
                 String output = Files.readString(log);
                 String errors = Files.readString(stderr);
                 String diagnostics = output + "\n標準エラー:\n" + errors;
+                if (Boolean.getBoolean("astralrecord.test.echoStartupDiagnostics") && !errors.isBlank())
+                    System.out.println("起動検証の標準エラー詳細:\n" + errors);
                 assertTrue("Dev2 が停止しませんでした。\n" + diagnostics, stopped);
                 assertEquals(diagnostics, 0, child.exitValue());
                 assertFalse(diagnostics, STARTUP_ERROR.matcher(errors).find());
+                assertFalse(diagnostics, errors.contains("ワールド選択に arneria_island を表示できません"));
+                assertFalse(diagnostics, errors.contains("ワールド選択に eriva_supercontinent を表示できません"));
+                assertTrue(diagnostics, output.contains("ワールドの読み込みが完了しました　" + worldIds.size() + " ワールド"));
                 System.out.println("Dev2 の待受・ステータス応答・保存セッション・停止を確認。標準エラー: " + errors.lines().count() + " 行。");
                 assertTrue(output, output.contains("待受を開始しました"));
                 assertTrue(output, output.contains("Dev2 起動完了"));
@@ -345,6 +352,7 @@ public final class Dev2StartupTest {
         return """
                 {"id":"%s","baseWorldPath":"%s","worldType":"%s","maxPlayers":10,
                  "spawnLocation":{"x":0,"y":64,"z":0,"yaw":0,"pitch":0}}
-                """.formatted(id, id, id.equals(Worlds.FIRST_WORLD) ? "BASE" : "HUB");
+                """.formatted(id, id, id.equals(Worlds.FIRST_WORLD) ? "BASE"
+                        : id.equals("arneria_island") || id.equals("eriva_supercontinent") ? "OVERWORLD" : "HUB");
     }
 }
