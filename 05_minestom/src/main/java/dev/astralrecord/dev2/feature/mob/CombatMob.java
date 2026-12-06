@@ -63,6 +63,7 @@ public final class CombatMob extends EntityCreature {
     private final Pos home;
     private final Predicate<Player> eligible;
     private final Function<Player, CombatDefense> playerDefense;
+    private Function<Player, Map<String, Double>> conditionStats = ignored -> Map.of();
     private final boolean challenge;
     private final Supplier<CombatMob> core;
     private final double nativeScale;
@@ -88,10 +89,10 @@ public final class CombatMob extends EntityCreature {
     private long wanderExpires;
     private boolean wandering;
     private long nextAttack;
-    private long nextBowCast;
-    private BowCast bowCast;
+    private long nextProjectileCast;
+    private ProjectileCast projectileCast;
 
-    private record BowCast(Player target, Pos origin, Vec direction, long startTick, long releaseTick) {}
+    private record ProjectileCast(Player target, Pos origin, Vec direction, long startTick, long releaseTick) {}
 
     private long displayedHealth = -1;
     private final FieldMobOverhead overhead;
@@ -110,6 +111,16 @@ public final class CombatMob extends EntityCreature {
         experience = field.experience();
         drops = field.drops().deepCopy();
         field.equipment().project(this);
+    }
+
+    CombatMob(MobMaster.FieldDefinition field, Pos home, Predicate<Player> eligible,
+              Function<Player, CombatDefense> playerDefense, Function<Player, Map<String, Double>> conditionStats) {
+        this(field, home, eligible, playerDefense);
+        this.conditionStats = conditionStats;
+    }
+
+    String projectileCastName() {
+        return definition.projectile() == null ? "" : definition.projectile().kind().castName;
     }
 
     private CombatMob(MobMaster.Definition definition, Pos home, Predicate<Player> eligible,
@@ -354,10 +365,10 @@ public final class CombatMob extends EntityCreature {
         if (!challenge && (tick + 1) % THREAT_DECAY_INTERVAL == 0) decayThreat();
         synchronized (this) {
             if (rechargeShieldAt <= tick && !SkillConditions.healingBlocked(this)) shield = maxShield;
-            if (overhead != null) overhead.update(this, currentHealth(), maximumHealth(), shield, maxShield, bowCastProgress(tick));
+            if (overhead != null) overhead.update(this, currentHealth(), maximumHealth(), shield, maxShield, projectileCastProgress(tick));
         }
         if (SkillConditions.movementBlocked(this)) {
-            if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) bowCast = null;
+            if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) projectileCast = null;
             clearPath();
             if (wandering) endWander(tick);
             return;
@@ -396,7 +407,7 @@ public final class CombatMob extends EntityCreature {
         }
         setTarget(target);
         orient(before, target);
-        if (!challenge && definition.bow() != null && archerSkill(target, tick)) return;
+        if (!challenge && definition.projectile() != null && projectileSkill(target, tick)) return;
         if (pathTarget != target) {
             if (pathTarget != null) clearPath();
             pathTarget = target;
@@ -420,7 +431,7 @@ public final class CombatMob extends EntityCreature {
         boolean fieldRanged = !challenge
                 && (attack.kind() == NormalAttack.Kind.RANGED || attack.kind() == NormalAttack.Kind.MAGIC);
         double holdRange = fieldRanged
-                ? definition.bow() == null ? spacingRange + RANGED_RETREAT_BUFFER : definition.bow().activationRange()
+                ? definition.projectile() == null ? spacingRange + RANGED_RETREAT_BUFFER : definition.projectile().activationRange()
                 : attack.range();
         boolean canHold = fieldRanged && distanceSquared <= squared(holdRange);
         boolean visible = (closeEnough || canHold) && hasLineOfSight(target);
@@ -451,46 +462,50 @@ public final class CombatMob extends EntityCreature {
         }
     }
 
-    private boolean archerSkill(LivingEntity target, long tick) {
-        var skill = definition.bow();
+    private boolean projectileSkill(LivingEntity target, long tick) {
+        var skill = definition.projectile();
         if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) {
-            bowCast = null;
+            projectileCast = null;
             return false;
         }
-        if (bowCast == null && tick >= nextBowCast && target instanceof Player player
+        if (projectileCast == null && tick >= nextProjectileCast && target instanceof Player player
                 && getPosition().distanceSquared(player.getPosition()) <= squared(skill.activationRange())
                 && hasLineOfSight(player)) {
             var origin = getPosition().add(0, 1.35d, 0);
             var look = player.getPosition().add(0, player.getEyeHeight(), 0).sub(origin).asVec();
             if (look.lengthSquared() <= 1e-6) return false;
             long time = (long) Math.ceil(skill.castTicks() * SkillConditions.castTimeMultiplier(this));
-            nextBowCast = tick + Math.min(Long.MAX_VALUE - tick, Math.max(1L, skill.cooldownTicks()));
-            bowCast = new BowCast(player, origin, look.normalize(), tick, tick + Math.min(Long.MAX_VALUE - tick, time));
+            nextProjectileCast = tick + Math.min(Long.MAX_VALUE - tick, Math.max(1L, skill.cooldownTicks()));
+            projectileCast = new ProjectileCast(player, origin, look.normalize(), tick, tick + Math.min(Long.MAX_VALUE - tick, time));
         }
-        var cast = bowCast;
+        var cast = projectileCast;
         if (cast == null) return false;
         var instance = getInstance();
-        if (!canBowHit(cast.target(), instance)) {
-            bowCast = null;
+        if (!canProjectileHit(cast.target(), instance)) {
+            projectileCast = null;
             return false;
         }
         if (lastPathDestination != null) stopCurrentPath(tick);
         if (tick >= cast.releaseTick()) {
-            bowCast = null;
-            MobArrowFlight.launch(this, instance, cast.origin(), cast.direction(), skill,
-                    player -> canBowHit(player, instance), player -> applyAttack(player, definition.offense(), skill.damageRatio()));
+            projectileCast = null;
+            MobProjectileFlight.launch(this, instance, cast.origin(), cast.direction(), skill,
+                    player -> canProjectileHit(player, instance), player -> {
+                        if (applyAttack(player, definition.offense(), skill.damageRatio()) && skill.weaknessChance() > 0)
+                            SkillConditions.applyMobWeakness(this, player, skill.weaknessChance(),
+                                    skill.weaknessTicks(), skillStats(), conditionStats.apply(player));
+                    });
         }
         return true;
     }
 
-    private int bowCastProgress(long tick) {
-        var cast = bowCast;
+    private int projectileCastProgress(long tick) {
+        var cast = projectileCast;
         if (cast == null || tick >= cast.releaseTick()) return -1;
         double progress = (tick - cast.startTick()) / (double) Math.max(1L, cast.releaseTick() - cast.startTick());
         return (int) Math.round(Math.clamp(progress, 0d, 1d) * 12d);
     }
 
-    private boolean canBowHit(Player player, Instance instance) {
+    private boolean canProjectileHit(Player player, Instance instance) {
         return instance != null && player.getInstance() == instance && available(player) && eligible.test(player);
     }
 
@@ -647,7 +662,7 @@ public final class CombatMob extends EntityCreature {
         applyAttack(target, attack, 1d);
     }
 
-    private void applyAttack(LivingEntity target, MobMaster.Offense attack, double ratio) {
+    private boolean applyAttack(LivingEntity target, MobMaster.Offense attack, double ratio) {
         CombatDefense defense = target instanceof Player player ? playerDefense.apply(player)
                 : target instanceof CombatMob mob ? mob.defense() : CombatDefense.NONE;
         var random = ThreadLocalRandom.current();
@@ -656,7 +671,7 @@ public final class CombatMob extends EntityCreature {
         var log = CombatLog.attack(attack.kind(), java.util.List.of("NONE"), power, armor, armor, attack.accuracy(), defense.evasion());
         if (random.nextDouble(100) >= defense.hitChance(attack.accuracy())) {
             if (target instanceof Player viewer) log.miss(viewer, false);
-            return;
+            return false;
         }
         double damage = power * defense.damageMultiplier(power, attack.kind(), 0d, 0d);
         damage *= SkillConditions.damageMultiplier(this);
@@ -674,7 +689,9 @@ public final class CombatMob extends EntityCreature {
             if ((hit || absorbed > 0) && target instanceof Player viewer)
                 log.hit(viewer, false, Math.max(0, before - target.getHealth()), absorbed, critical,
                         before, target.getHealth(), CombatLog.maximum(target));
+            return (hit && target.getHealth() < before) || absorbed > 0;
         }
+        return false;
     }
 
     private boolean canReachTarget(LivingEntity entity) {

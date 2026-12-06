@@ -27,7 +27,7 @@ final class FieldMobOverhead {
                 .append(Component.text("CAST [" + "|".repeat(castProgress), NamedTextColor.YELLOW))
                 .append(Component.text("|".repeat(12 - castProgress), NamedTextColor.DARK_GRAY))
                 .append(Component.text("] ", NamedTextColor.YELLOW))
-                .append(Component.text("狙いを定める", NamedTextColor.WHITE));
+                .append(Component.text(mob.projectileCastName(), NamedTextColor.WHITE));
         if (display != null) {
             display.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text));
             return;

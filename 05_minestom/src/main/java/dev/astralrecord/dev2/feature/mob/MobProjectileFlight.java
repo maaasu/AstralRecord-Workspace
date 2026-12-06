@@ -17,19 +17,21 @@ import net.minestom.server.particle.Particle;
 import net.minestom.server.sound.SoundEvent;
 import net.minestom.server.timer.TaskSchedule;
 
-final class MobArrowFlight {
+final class MobProjectileFlight {
     private static final int LIFETIME = 100;
     private static final int VIEW_RANGE = 64;
     private static final BoundingBox POINT = new BoundingBox(Vec.ZERO, Vec.ZERO);
 
-    private MobArrowFlight() {}
+    private MobProjectileFlight() {}
 
-    static void launch(CombatMob mob, Instance instance, Pos origin, Vec direction, MobBowSkill skill,
+    static void launch(CombatMob mob, Instance instance, Pos origin, Vec direction, MobProjectileSkill skill,
                        Predicate<Player> eligible, Consumer<Player> hit) {
         double speed = Math.max(.05, skill.projectileSpeed());
         var delta = direction.mul(speed);
-        var sound = new SoundEffectPacket(SoundEvent.ENTITY_ARROW_SHOOT, Sound.Source.HOSTILE,
-                origin, .9f, .95f, ThreadLocalRandom.current().nextLong());
+        boolean web = skill.kind() == MobProjectileSkill.Kind.WEB;
+        var sound = new SoundEffectPacket(web ? SoundEvent.ENTITY_SPIDER_AMBIENT : SoundEvent.ENTITY_ARROW_SHOOT,
+                Sound.Source.HOSTILE, origin, .9f, web ? 1.1f : .95f, ThreadLocalRandom.current().nextLong());
+        var particle = web ? Particle.CLOUD : Particle.CRIT;
         instance.getEntityTracker().nearbyEntities(origin, 16, EntityTracker.Target.PLAYERS, p -> {
             if (p.isOnline() && p.getInstance() == instance) p.sendPacket(sound);
         });
@@ -51,7 +53,7 @@ final class MobArrowFlight {
                 instance.getEntityTracker().nearbyEntities(position, speed + skill.hitRadius() + 3,
                         EntityTracker.Target.PLAYERS, p -> {
                             if (!eligible.test(p)) return;
-                            double fraction = MobBowSkill.entry(position.asVec(), delta, p, skill.hitRadius());
+                            double fraction = MobProjectileSkill.entry(position.asVec(), delta, p, skill.hitRadius());
                             if (Double.isFinite(fraction) && (fraction < impact.fraction
                                     || fraction == impact.fraction && (impact.player == null
                                         || p.getEntityId() < impact.player.getEntityId()))) {
@@ -60,7 +62,7 @@ final class MobArrowFlight {
                             }
                         });
                 if (Double.isFinite(impact.fraction)) {
-                    particles(instance, position.add(delta.mul(impact.fraction)), Particle.CRIT, 6);
+                    particles(instance, position.add(delta.mul(impact.fraction)), particle, 6);
                     if (impact.player != null) impact.player.scheduler().scheduleNextTick(() -> {
                         if (!mob.isDead() && !mob.isRemoved() && mob.getInstance() == instance && eligible.test(impact.player))
                             hit.accept(impact.player);
@@ -68,7 +70,7 @@ final class MobArrowFlight {
                     return TaskSchedule.stop();
                 }
                 position = next;
-                particles(instance, position, Particle.CRIT, 2);
+                particles(instance, position, particle, 2);
                 return TaskSchedule.nextTick();
             }
         }, TaskSchedule.nextTick());
