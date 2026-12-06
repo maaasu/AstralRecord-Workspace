@@ -484,7 +484,18 @@ public final class Worlds {
     }
 
     public CompletableFuture<Void> travel(Player player, String id) {
-        return travel(player, id, spawn(id));
+        return travelToDefaultSpawn(player, id, false);
+    }
+
+    public CompletableFuture<Void> travelToDefaultSpawn(Player player, String id, boolean preserveView) {
+        String world = resolve(id);
+        var target = area(id);
+        Pos requested = preserveView ? target.spawn().withView(player.getPosition()) : target.spawn();
+        if ("builder_flat_world".equals(world)) {
+            return worldTransfer.moveToBuilderSpawn(player, target.instance(), requested,
+                    () -> player.getInstance() == target.instance() || travelGuard.test(player, world));
+        }
+        return travel(player, id, requested);
     }
 
     public CompletableFuture<Void> travel(Player player, String id, Pos position) {

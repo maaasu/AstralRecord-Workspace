@@ -26,7 +26,6 @@ import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.CommandContext;
 import net.minestom.server.command.builder.arguments.ArgumentWord;
 import net.minestom.server.command.builder.suggestion.SuggestionEntry;
-import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
@@ -211,8 +210,7 @@ final class WorldAdminCommands {
             return;
         }
         var instance = worlds.instance(id);
-        Pos destination = worlds.spawn(id).withView(player.getPosition());
-        worlds.travel(player, id, destination).whenComplete((unused, error) -> sessions.onTick(player, session, () -> {
+        worlds.travelToDefaultSpawn(player, id, true).whenComplete((unused, error) -> sessions.onTick(player, session, () -> {
             if (!access.ready(player, session)) return;
             if (error == null && player.getInstance() == instance) {
                 send(player, session, "P_5761", definition == null ? Component.text(id) : definition.display());
