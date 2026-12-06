@@ -468,6 +468,14 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         if (player.isOnline()) player.sendMessage(notice(player, key, args));
     }
 
+    @Override public void notice(Player player, ChallengeRuns.Notice notice, int value) {
+        switch (notice) {
+            case COUNTDOWN_START -> message(player, "challenge_countdown_announced", value);
+            case DOORS_OPENED -> message(player, "challenge_dungeon_doors_opened");
+            case TRANSFER_FAILED -> message(player, "challenge_transfer_failed");
+        }
+    }
+
     private boolean inEntrance(Player player, Definition definition) {
         var entrance = definition.entrance();
         return worlds.contains(entrance.world()) && worlds.instance(entrance.world()) == player.getInstance()

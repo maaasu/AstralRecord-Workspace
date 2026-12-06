@@ -56,6 +56,7 @@ public class ChallengeRunsTest {
             var outcomes = new ArrayList<ChallengeRuns.Outcome>();
             var excluded = new ArrayList<Player>();
             var countdowns = new ArrayList<String>();
+            var notices = new ArrayList<String>();
             var runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
                 @Override public void entryExcluded(ChallengeRuns.Run run, Player player) {
                     excluded.add(player);
@@ -63,6 +64,10 @@ public class ChallengeRunsTest {
 
                 @Override public void countdown(ChallengeRuns.Run run, Player player, int seconds) {
                     countdowns.add(player.getUsername() + ":" + seconds);
+                }
+
+                @Override public void notice(Player player, ChallengeRuns.Notice notice, int value) {
+                    notices.add(player.getUsername() + ":" + notice + ":" + value);
                 }
 
                 @Override public boolean isCurrent(Player player) { return true; }
@@ -98,6 +103,7 @@ public class ChallengeRunsTest {
                 assertSame(lobby, leader.getInstance());
                 assertTrue("残ったメンバーも一度も転送しない", leaderSpawns.isEmpty());
                 assertTrue(countdowns.isEmpty());
+                assertTrue(notices.isEmpty());
                 assertEquals(List.of(ChallengeRuns.Outcome.ABANDONED), outcomes);
             } else {
                 assertSame(run, ready.join());
@@ -106,6 +112,7 @@ public class ChallengeRunsTest {
                 assertEquals(List.of(member), excluded);
                 assertEquals(ChallengeRuns.State.COUNTDOWN, run.state());
                 assertTrue(countdowns.contains("Stays:10"));
+                assertEquals(List.of("Stays:COUNTDOWN_START:10"), notices);
                 assertTrue(countdowns.stream().allMatch(e -> e.startsWith("Stays:")));
                 assertTrue(outcomes.isEmpty());
                 runs.stop(run);
