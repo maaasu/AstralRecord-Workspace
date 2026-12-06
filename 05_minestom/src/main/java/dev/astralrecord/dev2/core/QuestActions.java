@@ -26,6 +26,7 @@ import net.minestom.server.timer.TaskSchedule;
 
 final class QuestActions {
     record Tracking(UUID account, QuestService.Page page, Component display, Component resourcePackDisplay) {}
+    record GuideOverlay(Tracking tracking, QuestTrackingHud.Guide guide, Component output) {}
     private record Defeat(UUID operation, String mobId, int level, long occurredAt) {}
 
     final QuestMenus menus;
@@ -76,6 +77,19 @@ final class QuestActions {
     Component resourcePackTracking(Player player) {
         Tracking tracking = visibleTracking(player);
         return tracking == null ? Component.empty() : tracking.resourcePackDisplay();
+    }
+
+    Component resourcePackTracking(Player player, boolean showQuests, QuestTrackingHud.Guide guide) {
+        var current = showQuests ? visibleTracking(player) : null;
+        if (guide == null) return current == null ? Component.empty() : current.resourcePackDisplay();
+        var session = sessions.get(player);
+        if (session == null) return Component.empty();
+        var old = session.questGuideOverlay;
+        if (old != null && old.tracking() == current && old.guide().equals(guide)) return old.output();
+        var rendered = QuestTrackingHud.render(current == null ? null : current.page(), messages,
+                session.language, guide);
+        session.questGuideOverlay = new GuideOverlay(current, guide, rendered);
+        return rendered;
     }
 
     private Tracking visibleTracking(Player player) {

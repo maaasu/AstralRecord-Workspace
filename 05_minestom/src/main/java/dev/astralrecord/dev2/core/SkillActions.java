@@ -556,6 +556,15 @@ final class SkillActions {
                 remaining);
     }
 
+    Component resourcePackDodgeCharges(Player player) {
+        var state = current(player);
+        if (state == null || state.connection.reloading
+                || !PlayerSettings.enabled(player, PlayerSettingKey.DODGE_CHARGE_DISPLAY)) return Component.empty();
+        return DodgeChargeHud.render(state.footwork.chargeView(player.getAliveTicks()),
+                player.getSettings().mainHand() == net.minestom.server.entity.MainHand.RIGHT,
+                !player.getEquipment(net.minestom.server.entity.EquipmentSlot.OFF_HAND).isAir());
+    }
+
     List<EquippedSkillHud.Entry> resourcePackSkillEntries(Player player) {
         var state = current(player);
         if (state == null || state.connection.reloading || !PlayerSettings.enabled(player, PlayerSettingKey.EQUIPPED_SKILL_COOLDOWN_DISPLAY)

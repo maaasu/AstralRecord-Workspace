@@ -66,7 +66,7 @@ public final class Worlds {
 
     private record WorldLayout(Map<String, Area> areas, Map<String, String> aliases,
                                Map<String, String> types, Map<String, String> paperNames,
-                               Map<String, String> displayNames, Set<String> particleSpawns,
+                               Map<String, String> displayNames, Set<String> particleSpawns, Set<String> daylightWorlds,
                                List<SpawnWorldNavigation.Destination> destinations) {
         String resolve(String reference) {
             if (reference == null) return null;
@@ -189,6 +189,7 @@ public final class Worlds {
         Map<String, String> loadedPaperNames = new HashMap<>();
         Map<String, String> loadedDisplayNames = new HashMap<>();
         Set<String> particleSpawns = new LinkedHashSet<>();
+        Set<String> daylightWorlds = new LinkedHashSet<>();
         for (JsonElement entry : definitions) {
             JsonObject world = entry.getAsJsonObject();
             String id = world.get("id").getAsString();
@@ -207,13 +208,16 @@ public final class Worlds {
             var show = world.get("showSpawnParticle");
             if (show != null && show.isJsonPrimitive() && show.getAsJsonPrimitive().isBoolean() && show.getAsBoolean())
                 particleSpawns.add(mounted);
+            var cycle = world.get("daylightCycleEnabled");
+            if (cycle != null && cycle.isJsonPrimitive() && cycle.getAsJsonPrimitive().isBoolean() && cycle.getAsBoolean())
+                daylightWorlds.add(mounted);
             JsonElement name = world.get("displayName");
             if (name != null && name.isJsonPrimitive() && !name.getAsString().isBlank())
                 loadedDisplayNames.put(mounted, name.getAsString());
         }
         return new WorldLayout(Map.copyOf(loaded), Map.copyOf(loadedAliases),
                 Map.copyOf(loadedTypes), Map.copyOf(loadedPaperNames), Map.copyOf(loadedDisplayNames),
-                Set.copyOf(particleSpawns), SpawnWorldNavigation.destinations(definitions));
+                Set.copyOf(particleSpawns), Set.copyOf(daylightWorlds), SpawnWorldNavigation.destinations(definitions));
     }
 
     private static Area loadArea(Path folder, String id, Pos spawn) throws IOException {
@@ -261,7 +265,7 @@ public final class Worlds {
                 var updated = new HashMap<>(current.areas());
                 updated.put(id.toLowerCase(Locale.ROOT), prepared);
                 layout = new WorldLayout(Map.copyOf(updated), current.aliases(), current.types(), current.paperNames(),
-                        current.displayNames(), current.particleSpawns(), current.destinations());
+                        current.displayNames(), current.particleSpawns(), current.daylightWorlds(), current.destinations());
             }
         }
     }
@@ -323,6 +327,33 @@ public final class Worlds {
 
     public String worldName(String worldId) {
         return paperWorldName(worldId);
+    }
+
+    /** 正本の地名と、固定時刻のワールドを除いた時計を取得する。 */
+    public record HudLocation(String world, String defaultArea, Long time) {}
+
+    public HudLocation hudLocation(Instance instance) {
+        if (instance == null) return null;
+        var current = layout;
+        for (var entry : current.areas().entrySet()) {
+            if (entry.getValue().instance() != instance) continue;
+            var id = entry.getKey();
+            var name = current.displayNames().getOrDefault(id, current.paperNames().getOrDefault(id, id));
+            var type = current.types().getOrDefault(id, "");
+            String area = switch (type.toUpperCase(Locale.ROOT)) {
+                case "BASE" -> "拠点";
+                case "HUB" -> "ハブ";
+                case "OVERWORLD" -> "オーバーワールド";
+                case "DUNGEON" -> "ダンジョン";
+                case "BOSS_FIELD" -> "ボスフィールド";
+                case "TEMP" -> "一時ワールド";
+                default -> name;
+            };
+            Long time = current.daylightWorlds().contains(id) && instance.defaultClock() != null
+                    && !instance.getCachedDimensionType().hasFixedTime() ? instance.getTime() : null;
+            return new HudLocation(name, area, time);
+        }
+        return null;
     }
 
     public String displayName(String worldId) {

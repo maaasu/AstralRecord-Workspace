@@ -19,6 +19,7 @@ public final class WorldPlacementTransportTest {
 
     @Test
     public void initialRuntimeKeepsRawRowsAndFiltersOnlyRuntimeProjections() throws IOException {
+        var detailsRead = new java.util.concurrent.atomic.AtomicInteger();
         var api = api(request -> {
             return switch (request.uri().getPath()) {
                 case "/api/World" -> reply("[{\"id\":\"starlit_nox\"}]");
@@ -32,6 +33,8 @@ public final class WorldPlacementTransportTest {
                         {"schemaVersion":1,"revision":"3","placements":[
                           {"placementId":"npc-on","kind":"npc","worldId":"starlit_nox","worldName":"starlit_nox",
                            "enabled":true,"templateId":"merchant","x":2,"y":65,"z":2,"yaw":46,"pitch":2},
+                          {"placementId":"npc-second","kind":"npc","worldId":"starlit_nox","worldName":"starlit_nox",
+                           "enabled":true,"templateId":"merchant","x":4,"y":65,"z":4,"yaw":90,"pitch":0},
                           {"placementId":"spawn-on","kind":"spawner","worldId":"starlit_nox","enabled":true},
                           {"placementId":"npc-other","kind":"npc","worldId":"unloaded","enabled":true},
                           {"placementId":"waystone-on","kind":"waystone","worldId":"starlit_nox","worldName":"legacy-name",
@@ -40,19 +43,36 @@ public final class WorldPlacementTransportTest {
                         ]}
                         """);
                 case "/api/Mob" -> reply("""
-                        [{"id":"merchant","name":"商人","entityType":"villager"}]
+                        [{"id":"merchant","category":"NPC","name":"商人","entityType":"PLAYER"},
+                         {"id":"not_placed","category":"NPC","name":"未配置","entityType":"PLAYER"}]
                         """);
+                case "/api/Mob/merchant" -> {
+                    assertEquals("GET", request.method());
+                    detailsRead.incrementAndGet();
+                    yield reply("""
+                        {"id":"merchant","category":"NPC","name":"商人","entityType":"PLAYER",
+                         "skin":{"texture":"fixture-texture","signature":"fixture-signature"},
+                         "interactions":{"rightClick":[{"id":"command","params":{"command":"menu guide"}}]},
+                         "ai":{"idle":{"behavior":"STATIONARY"}}}
+                        """);
+                }
                 default -> throw new AssertionError(request.uri());
             };
         });
         var bootstrap = api.bootstrap(List.of("starlit_nox"), api.worldDefinitions());
         var world = bootstrap.getAsJsonArray("worlds").get(0).getAsJsonObject();
         assertEquals("starlit_nox", world.get("id").getAsString());
-        assertEquals(1, bootstrap.getAsJsonArray("npcs").size());
-        assertEquals(46, bootstrap.getAsJsonArray("npcs").get(0).getAsJsonObject().get("yaw").getAsInt());
+        assertEquals(2, bootstrap.getAsJsonArray("npcs").size());
+        var npc = bootstrap.getAsJsonArray("npcs").get(0).getAsJsonObject();
+        assertEquals("fixture-texture", npc.getAsJsonObject("skin").get("texture").getAsString());
+        assertEquals("STATIONARY", npc.get("idle_behavior").getAsString());
+        assertEquals("menu guide", npc.getAsJsonObject("interactions").getAsJsonArray("rightClick").get(0)
+                .getAsJsonObject().getAsJsonObject("params").get("command").getAsString());
+        assertEquals(1, detailsRead.get());
+        assertEquals(46, npc.get("yaw").getAsInt());
         assertEquals(1, bootstrap.getAsJsonArray("spawners").size());
         var snapshot = bootstrap.getAsJsonObject("placementSnapshot");
-        assertEquals(4, snapshot.getAsJsonArray("placements").size());
+        assertEquals(5, snapshot.getAsJsonArray("placements").size());
         var stone = WaystoneDefinition.fromSnapshot(snapshot).get("ws-stable");
         assertEquals("legacy-name", stone.worldName());
         assertEquals("waystone-on", stone.placementId());
