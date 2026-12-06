@@ -71,6 +71,48 @@ public sealed class ScheduleTests
         Assert.False(ScheduleValidation.IsLocalKind(OperationKind.RestoreBackup));
     }
 
+    [Fact]
+    public void RunnerScheduleKeepsCanonicalFormatOfStoredDefinitions()
+    {
+        var definition = Definition(new ScheduleTrigger { Kind = ScheduleTriggerKind.Once, AtUtc = DateTimeOffset.UnixEpoch });
+        var storedJson = ControlJson.Serialize(new
+        {
+            definition.ScheduleId, definition.HostId, definition.ServerId, definition.Revision,
+            definition.Enabled, definition.Trigger, definition.Template, definition.MisfirePolicy
+        });
+        var restored = ControlJson.Deserialize<ScheduleDefinition>(storedJson);
+
+        Assert.Equal(ScheduleExecutionTarget.Runner, restored.ExecutionTarget);
+        Assert.Equal(storedJson, ControlJson.Serialize(restored));
+    }
+
+    [Fact]
+    public void Dev2ScheduleTargetsAnExternalServerAndAcceptsOnlyOneImmediateRestart()
+    {
+        var definition = Definition(new ScheduleTrigger { Kind = ScheduleTriggerKind.Once, AtUtc = DateTimeOffset.UnixEpoch });
+        var restart = new ScheduleStep { StepKey = "restart", Kind = OperationKind.Restart };
+        var external = definition with
+        {
+            ExecutionTarget = ScheduleExecutionTarget.Dev2Interactive, Template = definition.Template with { Steps = [restart] }
+        };
+        var snapshot = new InventorySnapshot { HostId = hostId, Revision = 1, Schedules = [ControlJson.Element(external)] };
+        InventoryValidation.Validate(snapshot, hostId);
+
+        var existingServer = new ServerConfig
+        {
+            HostId = hostId, ServerId = serverId, Revision = 1, ServerDirectory = "server",
+            ExecutableId = Guid.NewGuid(), ManagedRootId = Guid.NewGuid()
+        };
+        Assert.Throws<ArgumentException>(() => InventoryValidation.Validate(snapshot with { Servers = [existingServer] }, hostId));
+        Assert.Throws<ArgumentException>(() => InventoryValidation.Validate(snapshot with { Schedules = [ControlJson.Element(definition)] }, hostId));
+        Assert.Throws<ArgumentException>(() => ScheduleValidation.Validate(external with { Template = definition.Template }));
+        Assert.Throws<ArgumentException>(() => ScheduleValidation.Validate(external with { Template = external.Template with { Steps = [restart with { DelaySeconds = 1 }] } }));
+        Assert.Throws<ArgumentException>(() => ScheduleValidation.Validate(external with { Template = new ScheduleTemplate
+        {
+            ActionType = ScheduleActionType.LocalChain, Steps = [restart, restart with { StepKey = "another" }]
+        } }));
+    }
+
     private ScheduleDefinition Definition(ScheduleTrigger trigger) => new()
     {
         ScheduleId = Guid.NewGuid(), HostId = hostId, ServerId = serverId, Revision = 1,

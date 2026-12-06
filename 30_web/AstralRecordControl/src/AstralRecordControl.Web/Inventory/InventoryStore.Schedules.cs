@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using AstralRecordControl.Contracts;
+using AstralRecordControl.Web.Pages.Shared;
 using AstralRecordControl.Web.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -28,14 +29,26 @@ public sealed partial class InventoryStore
     public async Task<ScheduleDefinition> SaveScheduleAsync(ScheduleDefinition definition, long? expectedRevision, Guid key, bool consolidateDailyProxySchedules = false) => await WriteAsync(async () =>
     {
         if (configuration?.GetValue<bool>("Control:EnableSchedules") != true || !ProcessControlEnabled) throw new InventoryFault(409, "UnsupportedCapability");
-        ScheduleValidation.Validate(definition);
-        var server = await ServerAsync(definition.ServerId!.Value);
-        RequireManagedServer(server);
+        if (definition.ServerId is not Guid serverId || serverId == Guid.Empty || !Enum.IsDefined(definition.ExecutionTarget))
+            throw new InventoryFault(400, "InvalidInput");
+        var server = await ServerAsync(serverId);
         var serverConfig = ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
         var host = await HostAsync(server.HostId);
         if (definition.HostId != host.HostId || !host.Enabled) throw new InventoryFault(400, "HostScopeMismatch");
         var capabilities = ControlJson.Deserialize<string[]>(host.CapabilitiesJson);
-        if (!capabilities.Contains("P3.Schedules")) throw new InventoryFault(409, "UnsupportedCapability");
+        if (ProcessControlAvailability.IsDev2External(server, serverConfig, host))
+        {
+            if (!ProcessControlAvailability.HasDev2ScheduleCapabilities(capabilities))
+                throw new InventoryFault(409, "UnsupportedCapability");
+            definition = definition with { ExecutionTarget = ScheduleExecutionTarget.Dev2Interactive };
+        }
+        else
+        {
+            RequireManagedServer(server);
+            if (definition.ExecutionTarget != ScheduleExecutionTarget.Runner || !capabilities.Contains("P3.Schedules"))
+                throw new InventoryFault(409, "UnsupportedCapability");
+        }
+        ScheduleValidation.Validate(definition);
         if (consolidateDailyProxySchedules && (serverConfig.Kind != ServerKind.Velocity || !IsSimpleDailyProxySchedule(definition, out _)))
             throw new InventoryFault(400, "InvalidInput");
         var hash = ControlProtocol.Hash("Schedule:" + expectedRevision + ":" + ControlJson.Serialize(definition) + (consolidateDailyProxySchedules ? ":consolidate" : ""));
@@ -73,6 +86,22 @@ public sealed partial class InventoryStore
         SaveRequest(key, hash, definition.ScheduleId, "Schedule");
         return definition;
     });
+
+    private async Task<bool> HasEnabledDev2SchedulesAsync(InventoryHost host, Guid serverId)
+    {
+        // The Agent may have received a newer snapshot before acknowledging it.
+        var snapshots = db.InventoryVersions.AsNoTracking()
+            .Where(version => version.HostId == host.HostId && version.Revision >= host.AppliedInventoryRevision)
+            .Select(version => version.SnapshotJson);
+        await foreach (var json in snapshots.AsAsyncEnumerable())
+        {
+            var snapshot = ControlJson.Deserialize<InventorySnapshot>(json);
+            if (snapshot.Schedules.Select(ScheduleValidation.Read).Any(schedule =>
+                schedule.ServerId == serverId && schedule.Enabled && schedule.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive))
+                return true;
+        }
+        return false;
+    }
 
     private static bool IsSimpleDailyProxySchedule(ScheduleDefinition definition, out TimeOnly time)
     {
@@ -113,6 +142,17 @@ public sealed partial class InventoryStore
         if (!definition.Enabled) throw new InventoryFault(409, "UnsupportedCapability");
         var host = await HostAsync(definition.HostId);
         if (!host.Enabled || host.RecoveryRequired || host.ConnectionState != HostConnectionState.Online || !host.ConnectionEpoch.HasValue || host.LastSeenAtUtc == null || Now - host.LastSeenAtUtc > TimeSpan.FromSeconds(30)) throw new InventoryFault(503, "HostOffline");
+        if (definition.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive)
+        {
+            var server = await ServerAsync(definition.ServerId!.Value);
+            var config = ControlJson.Deserialize<ServerConfig>(server.DesiredConfigJson);
+            if (!ProcessControlAvailability.IsDev2External(server, config, host) ||
+                !ProcessControlAvailability.HasDev2ScheduleCapabilities(ControlJson.Deserialize<string[]>(host.CapabilitiesJson)))
+                throw new InventoryFault(409, "UnsupportedCapability");
+            var reservations = await ProcessControlAvailability.ActiveReservations(db).ToArrayAsync();
+            if (ProcessControlAvailability.ConflictingReservations(server, config, reservations).Any())
+                throw new InventoryFault(409, "ReservationConflict");
+        }
         if (await db.InventoryRequests.AnyAsync(x => x.IdempotencyKey == operationId) || await db.Operations.AnyAsync(x => x.IdempotencyKey == operationId) || await db.ScheduleOccurrences.AnyAsync(x => x.OperationId == operationId)) throw new InventoryFault(409, "OperationConflict");
         db.ScheduleManualRequests.Add(new() { OperationId = operationId, ScheduleId = scheduleId, HostId = definition.HostId, Revision = definition.Revision, DefinitionJson = ControlJson.Serialize(definition), CreatedAtUtc = Now });
         return definition;
@@ -161,15 +201,23 @@ public sealed partial class InventoryStore
         var snapshot = ControlJson.Deserialize<InventorySnapshot>(version.SnapshotJson);
         var definition = snapshot.Schedules.Select(ScheduleValidation.Read).SingleOrDefault(d => d.ScheduleId == report.ScheduleId && d.Revision == report.Revision) ?? throw new InventoryFault(409, "OperationConflict");
         if (definition.ServerId != report.ServerId || ControlProtocol.Hash(ControlJson.Serialize(definition)) != report.DefinitionSha256 || report.WorkflowId != ScheduleIdentity.Uuid5(report.OperationId, "workflow") || report.ReservationId != ScheduleIdentity.Uuid5(report.OperationId, "reservation")) throw new InventoryFault(409, "OperationConflict");
-        var config = snapshot.Servers.Single(s => s.ServerId == report.ServerId);
-        var resourceKeys = new HashSet<string>(StringComparer.Ordinal) { Operations.ReservationService.ServerKey(report.ServerId), Operations.ReservationService.DirectoryKey(hostId, config.ManagedRootId, config.ServerDirectory) };
-        foreach (var step in definition.Template.Steps.Where(s => s.Kind is OperationKind.CreateBackup or OperationKind.PruneBackups))
+        if (definition.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive)
         {
-            var profileId = step.Kind == OperationKind.CreateBackup ? FileOperationValidation.Read<CreateBackupPayload>(step.Payload).BackupProfileId : FileOperationValidation.Read<PruneBackupsPayload>(step.Payload).BackupProfileId;
-            var profile = snapshot.BackupProfiles.Select(p => ControlJson.Deserialize<BackupProfile>(p.GetRawText())).SingleOrDefault(p => p.BackupProfileId == profileId && p.ServerId == report.ServerId) ?? throw new InventoryFault(409, "OperationConflict");
-            resourceKeys.Add(Operations.ReservationService.DirectoryKey(hostId, profile.DestinationRootId, $"control-backups/{report.ServerId:N}"));
+            if (report.Fence.HasValue || report.ReservedResourceKeys.Length != 0)
+                throw new InventoryFault(409, "OperationConflict");
         }
-        if (report.Fence.HasValue && (report.Fence.Value < 1 || !resourceKeys.SetEquals(report.ReservedResourceKeys)) || !report.Fence.HasValue && report.ReservedResourceKeys.Length != 0) throw new InventoryFault(409, "OperationConflict");
+        else
+        {
+            var config = snapshot.Servers.Single(s => s.ServerId == report.ServerId);
+            var resourceKeys = new HashSet<string>(StringComparer.Ordinal) { Operations.ReservationService.ServerKey(report.ServerId), Operations.ReservationService.DirectoryKey(hostId, config.ManagedRootId, config.ServerDirectory) };
+            foreach (var step in definition.Template.Steps.Where(s => s.Kind is OperationKind.CreateBackup or OperationKind.PruneBackups))
+            {
+                var profileId = step.Kind == OperationKind.CreateBackup ? FileOperationValidation.Read<CreateBackupPayload>(step.Payload).BackupProfileId : FileOperationValidation.Read<PruneBackupsPayload>(step.Payload).BackupProfileId;
+                var profile = snapshot.BackupProfiles.Select(p => ControlJson.Deserialize<BackupProfile>(p.GetRawText())).SingleOrDefault(p => p.BackupProfileId == profileId && p.ServerId == report.ServerId) ?? throw new InventoryFault(409, "OperationConflict");
+                resourceKeys.Add(Operations.ReservationService.DirectoryKey(hostId, profile.DestinationRootId, $"control-backups/{report.ServerId:N}"));
+            }
+            if (report.Fence.HasValue && (report.Fence.Value < 1 || !resourceKeys.SetEquals(report.ReservedResourceKeys)) || !report.Fence.HasValue && report.ReservedResourceKeys.Length != 0) throw new InventoryFault(409, "OperationConflict");
+        }
         if (report.Manual)
         {
             var manual = await db.ScheduleManualRequests.FindAsync(report.OperationId);

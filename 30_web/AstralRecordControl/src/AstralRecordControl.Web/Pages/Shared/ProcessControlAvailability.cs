@@ -23,12 +23,15 @@ public sealed record ProcessControlAvailability(bool Enabled, ServerRuntimeSnaps
 
     public static bool IsDev2External(InventoryServer server, ServerConfig config, InventoryHost? host) =>
         server.ServerKey == "dev2" &&
-        config is { ObserveOnly: true, Kind: ServerKind.Java, ListenPort: 25574, ServerDirectory: "99_Dev" } &&
+        config is { ObserveOnly: true, Kind: ServerKind.Java, ListenPort: Dev2InteractiveProtocol.ListenPort, ServerDirectory: "99_Dev" } &&
         host is { HostKey: "dev-01", Enabled: true } && host.HostId == server.HostId;
 
     public static bool SupportsDev2Interactive(InventoryServer server, ServerConfig config, InventoryHost? host, bool processControlEnabled) =>
         processControlEnabled && IsDev2External(server, config, host) &&
         ControlJson.Deserialize<string[]>(host!.CapabilitiesJson).Contains(Dev2InteractiveProtocol.Capability);
+
+    public static bool HasDev2ScheduleCapabilities(string[] capabilities) =>
+        capabilities.Contains("P3.Schedules") && capabilities.Contains(Dev2InteractiveProtocol.SchedulesCapability);
 
     public static bool SupportsDev2Logs(InventoryServer server, ServerConfig config, InventoryHost? host) =>
         IsDev2External(server, config, host) &&

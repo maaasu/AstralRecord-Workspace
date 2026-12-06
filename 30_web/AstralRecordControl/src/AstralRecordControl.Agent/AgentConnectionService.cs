@@ -142,6 +142,7 @@ public sealed class AgentConnectionService(AgentConfiguration configuration, Age
                 .Concat(processGate.Enabled && configuration.EnableSchedules ? ["P3.Schedules"] : Array.Empty<string>()).Append("P3.Metrics")
                 .Concat(configuration.ExternalJavaStatusPorts.Select(ExternalJavaStatusProtocol.Capability))
                 .Concat(configuration.Dev2InteractiveUserSid is not null ? [Dev2InteractiveProtocol.Capability] : Array.Empty<string>())
+                .Concat(schedules.SupportsDev2InteractiveSchedules(runnerCapabilities) ? [Dev2InteractiveProtocol.SchedulesCapability] : Array.Empty<string>())
                 .Concat(dev2Logs.Enabled ? [Dev2ServerLogsProtocol.Capability] : Array.Empty<string>()).ToArray()
         }, stoppingToken);
         if (hello.ProtocolVersion != ControlProtocol.Version || hello.ConnectionEpoch == Guid.Empty || hello.HeartbeatSeconds is < 1 or > 60) throw new AgentFault(ErrorCode.ProtocolMismatch);

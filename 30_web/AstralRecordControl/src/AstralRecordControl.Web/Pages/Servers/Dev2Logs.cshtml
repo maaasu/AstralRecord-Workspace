@@ -4,6 +4,7 @@
     ViewData["Title"] = Model.Server.DisplayName + " · 操作・ログ";
     ViewData["ServerTab"] = "Dev2Logs";
     ViewData["Dev2LogsAvailable"] = true;
+    ViewData["Dev2ScheduleTarget"] = true;
     string[] runs = Model.Snapshot?.Runs ?? [];
     var currentRun = Model.Snapshot?.RunId;
     var status = Model.Snapshot is null ? "DEV-01からログを取得できません。"

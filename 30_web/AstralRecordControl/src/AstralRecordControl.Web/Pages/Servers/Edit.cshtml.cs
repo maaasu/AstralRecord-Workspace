@@ -20,6 +20,7 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
     public HostResources Resources { get; private set; } = new();
     public bool Dev2Interactive { get; private set; }
     public bool Dev2LogsAvailable { get; private set; }
+    public bool Dev2ScheduleTarget { get; private set; }
     public InventoryEnvironment[] Environments { get; private set; } = [];
     public string? Error { get; private set; }
     public ServerUpdateRequest? Submitted { get; private set; }
@@ -48,11 +49,13 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
         }
         catch (InventoryFault fault) when (fault.Code is "ReservationConflict" or "StateConflict")
         {
-            Error = fault.Code == "ReservationConflict"
-                ? "保守または運転操作が対象を使用中です。完了後に設定を保存してください。入力内容を保持しています。"
-                : observeOnly
-                    ? "このサーバーは状態監視のみに切り替えられません。設定の適用記録や保守、予約を確認してください。"
-                    : "Environmentを変更するにはサーバーを正常停止し、停止状態を確認してください。入力内容を保持しています。";
+            Error = fault.Code switch
+            {
+                "ReservationConflict" => "保守または運転操作が対象を使用中です。完了後に設定を保存してください。入力内容を保持しています。",
+                _ when Config.ObserveOnly && Config.ListenPort != listenPort => "定期再起動・予約を無効にして、変更が適用されてから待受ポートを変更してください。",
+                _ when observeOnly => "このサーバーは状態監視のみに切り替えられません。設定の適用記録や保守、予約を確認してください。",
+                _ => "Environmentを変更するにはサーバーを正常停止し、停止状態を確認してください。入力内容を保持しています。"
+            };
             Submitted = update;
             return Page();
         }
@@ -71,6 +74,7 @@ public sealed class EditModel(ControlDbContext db, InventoryStore store, Invento
         var host = await store.HostAsync(row.HostId);
         Resources = ControlJson.Deserialize<HostResources>(host.ResourcesJson);
         Dev2LogsAvailable = ProcessControlAvailability.SupportsDev2Logs(row, Config, host);
+        Dev2ScheduleTarget = ProcessControlAvailability.IsDev2External(row, Config, host);
         Dev2Interactive = ProcessControlAvailability.SupportsDev2Interactive(row, Config, host,
             configuration.GetValue<bool>("Control:EnableProcessControl"));
         Environments = await db.Environments.AsNoTracking().OrderBy(x => x.EnvironmentKey).ToArrayAsync(); return true;

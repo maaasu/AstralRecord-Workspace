@@ -24,6 +24,41 @@ function Protect-Dev2InteractiveEntry([string]$Path, [Security.Principal.Securit
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
+function New-Dev2InteractiveTaskDefinition([string]$Account, [string]$PowerShell, [string]$Arguments,
+    [string]$Release, [datetime]$Now) {
+    $recovery = New-ScheduledTaskTrigger -Once -At ($Now.AddMinutes(1)) -RepetitionInterval ([TimeSpan]::FromMinutes(1))
+    $recovery.Repetition.StopAtDurationEnd = $false
+    $settings = @{
+        ExecutionTimeLimit = [TimeSpan]::Zero
+        MultipleInstances = 'IgnoreNew'
+        StartWhenAvailable = $true
+        AllowStartIfOnBatteries = $true
+        DontStopIfGoingOnBatteries = $true
+        RestartCount = 3
+        RestartInterval = [TimeSpan]::FromMinutes(1)
+    }
+    $definition = @{
+        Action = New-ScheduledTaskAction -Execute $PowerShell -Argument $Arguments -WorkingDirectory $Release
+        Trigger = @((New-ScheduledTaskTrigger -AtLogOn -User $Account), $recovery)
+        Principal = New-ScheduledTaskPrincipal -UserId $Account -LogonType Interactive -RunLevel Limited
+        Settings = New-ScheduledTaskSettingsSet @settings
+        Description = 'Dev2 のローカル運転操作を受け付けます。'
+    }
+    New-ScheduledTask @definition
+}
+
+function Test-Dev2InteractiveTaskTriggers($Triggers, [string]$Account, [string]$Sid) {
+    $logon = @($Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger' })
+    $recovery = @($Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' })
+    return @($Triggers).Count -eq 2 -and $logon.Count -eq 1 -and $recovery.Count -eq 1 -and
+        $logon[0].Enabled -and $logon[0].UserId -in @($Account, $Sid) -and
+        $recovery[0].Enabled -and $recovery[0].StartBoundary -and !$recovery[0].EndBoundary -and
+        $recovery[0].Repetition -and $recovery[0].Repetition.Interval -eq 'PT1M' -and
+        !$recovery[0].Repetition.Duration -and !$recovery[0].Repetition.StopAtDurationEnd
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 if (!$IsWindows -or $env:COMPUTERNAME -ine 'DEV-01') { throw 'Dev2 ブローカーは DEV-01 に配置してください。' }
 $owner = [Security.Principal.SecurityIdentifier]::new($UserSid)
 $account = $owner.Translate([Security.Principal.NTAccount]).Value
@@ -67,7 +102,8 @@ if ($existing -and $existing.State -eq 'Running') {
     $actions = @($existing.Actions)
     if ($actions.Count -ne 1 -or $actions[0].Execute -ine $pwsh -or $actions[0].Arguments -cne $arguments -or
         ($existing.Principal.UserId -ine $account -and $existing.Principal.UserId -ine $owner.Value) -or
-        $existing.Principal.LogonType -ne 'Interactive' -or $existing.Principal.RunLevel -ne 'Limited') {
+        $existing.Principal.LogonType -ne 'Interactive' -or $existing.Principal.RunLevel -ne 'Limited' -or
+        !(Test-Dev2InteractiveTaskTriggers $existing.Triggers $account $owner.Value)) {
         throw '別の構成の Dev2 ブローカーが実行中です。運転の切替が可能な時に配置してください。'
     }
     Write-Output "Dev2 ブローカーは指定の構成で実行中です ($taskName)。"
@@ -89,30 +125,8 @@ foreach ($item in $sources.GetEnumerator()) {
     $index++
 }
 
-$principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $account
-$settingArguments = @{
-    ExecutionTimeLimit = [TimeSpan]::Zero
-    MultipleInstances = 'IgnoreNew'
-    StartWhenAvailable = $true
-    AllowStartIfOnBatteries = $true
-    DontStopIfGoingOnBatteries = $true
-    RestartCount = 3
-    RestartInterval = [TimeSpan]::FromMinutes(1)
-}
-$settings = New-ScheduledTaskSettingsSet @settingArguments
-$action = New-ScheduledTaskAction -Execute $pwsh -Argument $arguments -WorkingDirectory $release
-$registration = @{
-    TaskPath = '\'
-    TaskName = $taskName
-    Action = $action
-    Trigger = $trigger
-    Principal = $principal
-    Settings = $settings
-    Description = 'Dev2 のローカル運転操作を受け付けます。'
-    Force = $true
-}
-Register-ScheduledTask @registration | Out-Null
+$definition = New-Dev2InteractiveTaskDefinition $account $pwsh $arguments $release ([datetime]::Now)
+Register-ScheduledTask -TaskPath '\' -TaskName $taskName -InputObject $definition -Force | Out-Null
 try {
     Start-ScheduledTask -TaskPath '\' -TaskName $taskName
     Write-Output "Dev2 ブローカーの登録と開始要求が完了しました ($taskName)。"
