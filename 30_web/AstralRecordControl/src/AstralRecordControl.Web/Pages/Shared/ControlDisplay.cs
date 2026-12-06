@@ -30,6 +30,9 @@ public static class ControlDisplay
         null or "" => "—", "StateConflict" => "実行時のサーバー状態が条件と一致しません",
         "ReservationConflict" => "別の処理が実行中です", "UnsupportedCapability" => "この処理に対応していません",
         "StaleRevision" => "設定の反映を待ってから実行してください", "RecoveryRequired" => "状態の確認と復旧が必要です",
+        "Dev2InteractiveUnavailable" => "DEV-01 の操作受付に接続できませんでした",
+        "Dev2InteractiveUpdateRequired" => "DEV-01 の操作受付が定期再起動に対応していません。操作受付の版と操作ログを確認してください",
+        "Dev2RestartFailed" => "正常停止または起動を完了できませんでした。DEV-01 の操作ログを確認してください",
         "Expired" or "DeadlineExpired" or "DeadlineExceeded" => "実行開始の期限を過ぎました", _ => code
     };
     public sealed record RuntimeStatus(string Label, string CssClass, string Detail, ProcessState? State);

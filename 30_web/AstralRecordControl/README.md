@@ -126,6 +126,8 @@ P1の導入条件に加え、Webの`Control:EnableFileControl=true`、Agent/Runn
 
 予約実行はWebの`Control:EnableSchedules=true`とAgentの`enableSchedules=true`を明示設定し、P1の管理運用markerと共通gateを維持して有効化します。初期値はfalseです。Webで定義を保存してもAgentのinventory適用ACKまでは発火しません。Once、60秒以上のInterval、秒なし5フィールドCron（標準`Asia/Tokyo`）を扱い、夏時間の重複時刻は先のUTCだけを採用します。開始期限を60秒超過した予定はSkipに記録し、停止中の予定をまとめて追走しません。同一Host/Serverの最大16段の連鎖は同じローカル予約を使い、段間待機は0～86400秒です。PC横断/Environment WorkflowはP4です。
 
+Dev2 はサインイン中の操作受付を通じて、01・02番と同じ排他の下で定期再起動します。「定期再起動・予約」で設定、適用確認、今すぐ実行、履歴の確認ができます。PaperからMinestomへ移行したサーバーをRunnerで運転する場合は、既存のJava登録と予約の仕組みを使います。[Dev2の導入手順](../../60_tool/control-deploy/README.md#サインイン中のdev2をサーバー台帳から操作する)
+
 `/Servers/{id}/Schedules`で定義・適用版・実行履歴を確認できます。Run Nowは初期offline時に503で拒否し、受付済み要求は同じIdempotency-Keyで照会・再送します。受付後に通信結果が不明なら202と照会先を返し、Agentが開始前の拒否を確定した場合はRejectedとして保存・表示します。新しい要求IDで重複実行しません。バックアップprofileはinventory内で希望版と適用ACKを区別し、定義更新時にも既存profileを保持します。
 
 予約はカードごとに有効状態・適用状態と編集／今すぐ実行をまとめ、無効な旧予約は折り畳んで表示します。履歴表の日時は日本時間（JST）、結果と既知のエラーは日本語で確認でき、予約ID・実行ID・内部コードや版番号は「診断情報」から参照できます。狭い画面では履歴表の内側だけを横スクロールできます。

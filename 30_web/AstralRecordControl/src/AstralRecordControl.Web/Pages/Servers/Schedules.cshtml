@@ -1,13 +1,22 @@
 @page "/Servers/{serverId:guid}/Schedules"
 @model AstralRecordControl.Web.Pages.Servers.SchedulesModel
 @using AstralRecordControl.Web.Pages.Shared
-@{ ViewData["Title"] = "定期再起動・予約"; ViewData["ServerTab"] = "Schedules"; ViewData["ServerManaged"] = Model.Kind == ServerKind.Java; ViewData["ServerProcessManaged"] = ServerProcessSupport.IsSupported(Model.Kind); }
+@{
+    ViewData["Title"] = "定期再起動・予約";
+    ViewData["ServerTab"] = "Schedules";
+    ViewData["ServerManaged"] = !Model.IsDev2 && Model.Kind == ServerKind.Java;
+    ViewData["ServerProcessManaged"] = !Model.IsDev2 && ServerProcessSupport.IsSupported(Model.Kind);
+    ViewData["Dev2LogsAvailable"] = Model.Dev2LogsAvailable;
+    ViewData["Dev2ScheduleTarget"] = Model.IsDev2;
+}
 <h1>@Model.Server.DisplayName — 定期再起動・予約</h1>
 <partial name="_ServerTabs" model="Model.Server.ServerId" />
 <p>適用済みの予約は管理Webに接続できなくても、このPC内で実行します。開始が60秒を超えて遅れた予約はスキップします。</p>
-@if (Model.IsVelocity) { <p>Proxyの定期再起動と更新は同じ予約にまとめられます。詳細設定の処理など、ほかの予約は実行時刻を分けてください。</p> }
+@if (Model.IsDev2) { <p>DEV-01 で運転用の Windows ユーザーがサインインしている間に実行します。Dev2 の起動・停止や配布と重なった予約はスキップします。</p> }
+else if (Model.IsVelocity) { <p>Proxyの定期再起動と更新は同じ予約にまとめられます。詳細設定の処理など、ほかの予約は実行時刻を分けてください。</p> }
 else { <p>同じサーバーの予約は実行時刻を分けてください。別の処理と重なった予約はスキップされます。</p> }
 @if (!Model.Available) { <p>予約実行は無効です。導入手順に従って有効化してください。</p> }
+else if (!Model.CanSubmit) { <p>Dev2 の予約実行には、運転操作の有効化と対応する Agent / Runner が必要です。</p> }
 @if (Model.Message != null) { <p role="status">@Model.Message</p> }
 <div asp-validation-summary="All"></div>
 @foreach (var request in Model.PendingRequests)
@@ -42,7 +51,7 @@ else { <p>同じサーバーの予約は実行時刻を分けてください。�
                 <a class="button-link" asp-page="/Servers/Schedules" asp-route-serverId="@Model.Server.ServerId" asp-route-edit="@definition.ScheduleId">編集</a>
                 <form method="post" asp-page-handler="RunNow" asp-route-scheduleId="@definition.ScheduleId">
                     <input type="hidden" name="RequestKey" value="@Guid.NewGuid()" />
-                    <button disabled="@(!Model.Available || !definition.Enabled || !applied)">今すぐ実行</button>
+                    <button disabled="@(!Model.CanSubmit || !definition.Enabled || !applied)">今すぐ実行</button>
                 </form>
             </div>
             <h3>実行履歴</h3>
@@ -71,7 +80,7 @@ else { <p>同じサーバーの予約は実行時刻を分けてください。�
         @if (Model.IsVelocity) { <option value="DailyProxyMaintenance">毎日の定期再起動・更新</option> }
         else { <option value="DailyRestart">毎日の定期再起動</option> }
         @if (Model.EditingLegacyUpdate) { <option value="DailyGeyserUpdate">更新のみ（旧予約を維持）</option> }
-        <option value="Advanced">詳細設定（間隔・Cron・複数の処理）</option>
+        <option value="Advanced">@(Model.IsDev2 ? "再起動の詳細設定（日時・間隔・Cron）" : "詳細設定（間隔・Cron・複数の処理）")</option>
     </select>
     <div class="schedule-daily">
         <label asp-for="DailyTime">毎日の実行時刻</label><input asp-for="DailyTime" type="time" step="60" />
@@ -103,12 +112,15 @@ else { <p>同じサーバーの予約は実行時刻を分けてください。�
     <label asp-for="AtLocal">日時／間隔の基準時刻（日本時間）</label><input asp-for="AtLocal" type="text" placeholder="2026-11-02T04:00:00" />
     <label asp-for="Seconds">間隔（秒、60以上）</label><input asp-for="Seconds" type="number" min="60" max="31536000" />
     <label asp-for="Expression">Cron（分 時 日 月 曜日）</label><input asp-for="Expression" maxlength="128" />
-    <label asp-for="StepsJson">処理の順序（JSON、最大16件）</label><textarea asp-for="StepsJson" rows="8" maxlength="65536"></textarea>
-    <p>Start / Stop / Restart / ConsoleCommand / CreateBackup / PruneBackups / UpdateGeyser（Velocityのみ）を指定できます。stepKeyは各処理の識別名、delaySecondsは開始前の待ち秒数です。失敗すると後続処理を中止します。</p>
-    <p>告知の例：<code>{"stepKey":"announce","kind":"ConsoleCommand","payload":{"command":"say サーバーを再起動します"},"delaySeconds":0}</code></p>
+    @if (!Model.IsDev2)
+    {
+        <label asp-for="StepsJson">処理の順序（JSON、最大16件）</label><textarea asp-for="StepsJson" rows="8" maxlength="65536"></textarea>
+        <p>Start / Stop / Restart / ConsoleCommand / CreateBackup / PruneBackups / UpdateGeyser（Velocityのみ）を指定できます。stepKeyは各処理の識別名、delaySecondsは開始前の待ち秒数です。失敗すると後続処理を中止します。</p>
+        <p>告知の例：<code>{"stepKey":"announce","kind":"ConsoleCommand","payload":{"command":"say サーバーを再起動します"},"delaySeconds":0}</code></p>
+    }
     </div>
     <label asp-for="TimeZoneId">毎日の時刻・Cronのタイムゾーン</label><input asp-for="TimeZoneId" maxlength="128" />
     <p>日本時間は Asia/Tokyo です。変更はこのサーバーの予約にだけ適用されます。</p>
-    <button disabled="@(!Model.Available)">保存</button>
+    <button disabled="@(!Model.CanSubmit)">保存</button>
 </form>
 <p><a class="button-link" asp-page="/Servers/Index">サーバー一覧へ戻る</a></p>

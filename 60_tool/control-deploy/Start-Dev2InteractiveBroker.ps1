@@ -21,7 +21,7 @@ function Read-Dev2InteractiveBytes([IO.Stream]$Stream, [byte[]]$Bytes, [Threadin
     $offset = 0
     while ($offset -lt $Bytes.Length) {
         $count = $Stream.ReadAsync($Bytes, $offset, $Bytes.Length - $offset, $Token).GetAwaiter().GetResult()
-        if (!$count) { throw [IO.EndOfStreamException]::new('Minecraft の応答が途中で終了しました。') }
+        if (!$count) { throw [IO.EndOfStreamException]::new('受信データが途中で終了しました。') }
         $offset += $count
     }
 }
@@ -122,24 +122,29 @@ function Write-Dev2InteractiveLog([string]$Target, [string]$Command, [string]$Re
 
 function Invoke-Dev2InteractiveRequest(
     [string]$Target, [PSModuleInfo]$Deployment, [Threading.Mutex]$Mutex, [string]$Command,
-    [Threading.Tasks.TaskCompletionSource[string]]$Reply, [Threading.Tasks.TaskCompletionSource[bool]]$Delivery) {
+    [Threading.Tasks.TaskCompletionSource[string]]$Reply, [Threading.Tasks.TaskCompletionSource[bool]]$Delivery,
+    [guid]$OperationId, [Threading.Tasks.TaskCompletionSource[string]]$RestartResult) {
     $ErrorActionPreference = 'Stop'
     $owned = $false
+    $restart = $Command -ceq 'R'
+    $operationDetail = if ($restart) { $OperationId.ToString('D') } else { '' }
     try {
         try { $owned = $Mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
         if (!$owned) { [void]$Reply.TrySetResult('B'); return }
         $state = Get-Dev2InteractiveState $Target $Deployment
         if ($Command -ceq '?') { [void]$Reply.TrySetResult($state); return }
         if ($state -eq 'B') { [void]$Reply.TrySetResult('B'); return }
-        if (!(($Command -ceq 'S' -and $state -eq '0') -or ($Command -ceq 'T' -and $state -eq '1'))) {
+        if ($restart -and $state -eq '0') { [void]$Reply.TrySetResult('0'); return }
+        if (!(($Command -ceq 'S' -and $state -eq '0') -or ($Command -cin 'T','R' -and $state -eq '1')) -or
+            ($restart -and !(Test-Path -LiteralPath (Join-Path $Target 'server.jar') -PathType Leaf))) {
             [void]$Reply.TrySetResult('C')
             return
         }
 
-        Write-Dev2InteractiveLog $Target $Command 'Accepted'
+        Write-Dev2InteractiveLog $Target $Command 'Accepted' $operationDetail
         [void]$Reply.TrySetResult('A')
         if (!$Delivery.Task.GetAwaiter().GetResult()) {
-            Write-Dev2InteractiveLog $Target $Command 'Cancelled'
+            Write-Dev2InteractiveLog $Target $Command 'Cancelled' $operationDetail
             return
         }
 
@@ -147,15 +152,18 @@ function Invoke-Dev2InteractiveRequest(
             & $Deployment { param($p) Start-MinestomChecked $p } $Target
         } else {
             & $Deployment { param($p) Request-MinestomStop $p } $Target
+            if ($restart) { & $Deployment { param($p) Start-MinestomChecked $p -RequireSaveSession } $Target }
         }
-        Write-Dev2InteractiveLog $Target $Command 'Succeeded'
+        Write-Dev2InteractiveLog $Target $Command 'Succeeded' $operationDetail
+        if ($restart) { [void]$RestartResult.TrySetResult('D') }
     } catch {
         [void]$Reply.TrySetResult('F')
         if ($Command -cne '?' -and $owned) {
-            try { Write-Dev2InteractiveLog $Target $Command 'Failed' $_.Exception.Message }
+            try { Write-Dev2InteractiveLog $Target $Command 'Failed' (($operationDetail, $_.Exception.Message -join ' ').TrimStart()) }
             catch { Write-Error -ErrorRecord $_ -ErrorAction Continue }
         }
     } finally {
+        if ($restart) { [void]$RestartResult.TrySetResult('F') }
         if ($owned) { $Mutex.ReleaseMutex() }
     }
 }
@@ -164,9 +172,15 @@ function Read-Dev2InteractiveCommand([IO.Pipes.NamedPipeServerStream]$Pipe) {
     $timeout = [Threading.CancellationTokenSource]::new(500)
     try {
         $data = [byte[]]::new(1)
-        if ($Pipe.ReadAsync($data, 0, 1, $timeout.Token).GetAwaiter().GetResult() -eq 1) {
-            return [string][char]$data[0]
+        if ($Pipe.ReadAsync($data, 0, 1, $timeout.Token).GetAwaiter().GetResult() -ne 1) { return }
+        $command = [string][char]$data[0]
+        $operationId = [guid]::Empty
+        if ($command -cin 'R','Q') {
+            $idBytes = [byte[]]::new(16)
+            Read-Dev2InteractiveBytes $Pipe $idBytes $timeout.Token
+            $operationId = [guid]::new($idBytes)
         }
+        return [pscustomobject]@{ Command = $command; OperationId = $operationId }
     } finally { $timeout.Dispose() }
 }
 
@@ -195,6 +209,96 @@ function Initialize-Dev2InteractiveWorker([PowerShell]$Worker, [string]$ScriptFi
     $Worker.Commands.Clear()
 }
 
+function Get-Dev2InteractiveRestartReply(
+    [Collections.Generic.Dictionary[guid,object]]$Restarts, [string]$Command, [guid]$OperationId, [DateTimeOffset]$Now) {
+    if ($OperationId -eq [guid]::Empty) { return 'F' }
+    foreach ($id in @($Restarts.Keys)) {
+        $record = $Restarts[$id]
+        if ($record.ExpiresAtUtc -le $Now -and ($record.Reply -cne 'A' -or $record.Completion.IsCompleted)) {
+            [void]$Restarts.Remove($id)
+        }
+    }
+
+    $record = $null
+    if ($Restarts.TryGetValue($OperationId, [ref]$record)) {
+        if ($Command -ceq 'R') { return $record.Reply }
+        if ($record.Reply -cne 'A') { return 'M' }
+        if ($record.Completion.IsCompleted) { return $record.Completion.GetAwaiter().GetResult() }
+        return 'A'
+    }
+    if ($Command -ceq 'Q') { return 'M' }
+    if ($Restarts.Count -ge 2048) { return 'B' }
+}
+
+function Invoke-Dev2InteractiveConnection(
+    [IO.Pipes.NamedPipeServerStream]$Pipe, [PowerShell]$Worker, [string]$Target, [Threading.Mutex]$Mutex,
+    [Collections.Generic.Dictionary[guid,object]]$Restarts, [ref]$Pending) {
+    try {
+        $request = Read-Dev2InteractiveCommand $Pipe
+        if ($null -eq $request) { return }
+        $command = $request.Command
+        if ($command -ceq 'V') {
+            [void](Write-Dev2InteractiveReply $Pipe 'V')
+            return
+        }
+        if ($command -cnotin '?','S','T','R','Q') {
+            [void](Write-Dev2InteractiveReply $Pipe 'F')
+            return
+        }
+
+        $restart = $command -ceq 'R'
+        $now = [DateTimeOffset]::UtcNow
+        if ($restart -or $command -ceq 'Q') {
+            $prior = Get-Dev2InteractiveRestartReply $Restarts $command $request.OperationId $now
+            if ($null -ne $prior) {
+                [void](Write-Dev2InteractiveReply $Pipe $prior)
+                return
+            }
+        }
+
+        $response = 'B'
+        $delivery = $null
+        $restartResult = $null
+        $accepted = $false
+        try {
+            if ($null -eq $Pending.Value -or $Pending.Value.IsCompleted) {
+                if ($Pending.Value) {
+                    $Worker.EndInvoke($Pending.Value) | Out-Null
+                    $Worker.Streams.Error.Clear()
+                    $Pending.Value = $null
+                }
+
+                $reply = [Threading.Tasks.TaskCompletionSource[string]]::new()
+                $delivery = [Threading.Tasks.TaskCompletionSource[bool]]::new()
+                if ($restart) { $restartResult = [Threading.Tasks.TaskCompletionSource[string]]::new() }
+                $Worker.Commands.Clear()
+                [void]$Worker.AddScript({
+                    param($target, $mutex, $command, $reply, $delivery, $operationId, $restartResult)
+                    Invoke-Dev2InteractiveRequest $target $script:Dev2Deployment $mutex $command $reply $delivery $operationId $restartResult
+                }.ToString()).AddArgument($Target).AddArgument($Mutex).AddArgument($command).AddArgument($reply).
+                    AddArgument($delivery).AddArgument($request.OperationId).AddArgument($restartResult)
+                $Pending.Value = $Worker.BeginInvoke()
+                try { $response = $reply.Task.WaitAsync([TimeSpan]::FromMilliseconds(1300)).GetAwaiter().GetResult() }
+                catch [TimeoutException] { $response = 'F' }
+            }
+
+            if ($restart) {
+                $Restarts.Add($request.OperationId, [pscustomobject]@{
+                    Reply = $response
+                    Completion = if ($response -ceq 'A') { $restartResult.Task }
+                    ExpiresAtUtc = $now.AddHours(24)
+                })
+            }
+            $delivered = Write-Dev2InteractiveReply $Pipe $response
+            $accepted = $delivered -and $response -ceq 'A'
+        } finally {
+            if ($delivery) { [void]$delivery.TrySetResult($accepted) }
+        }
+    } catch [IO.IOException], [OperationCanceledException] {
+        # Read/write failures are confined to this connection.
+    } finally { $Pipe.Disconnect() }
+}
+
 function Start-Dev2InteractiveBroker([string]$ExpectedUserSid) {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
@@ -214,49 +318,14 @@ function Start-Dev2InteractiveBroker([string]$ExpectedUserSid) {
     $worker = [PowerShell]::Create()
     $pipe = $null
     $pending = $null
+    $restarts = [Collections.Generic.Dictionary[guid,object]]::new()
     try {
         $module = Join-Path $PSScriptRoot 'MinestomDeployment.psm1'
         Initialize-Dev2InteractiveWorker $worker $PSCommandPath $module $target
         $pipe = New-Dev2InteractivePipe 'AstralRecordControl.Dev2Interactive.v1' $owner $agent
         while ($true) {
             $pipe.WaitForConnection()
-            try {
-                $command = Read-Dev2InteractiveCommand $pipe
-                if ($null -eq $command) { continue }
-                if ($command -cnotin '?','S','T') {
-                    [void](Write-Dev2InteractiveReply $pipe 'F')
-                    continue
-                }
-                if ($pending) {
-                    if (!$pending.IsCompleted) {
-                        [void](Write-Dev2InteractiveReply $pipe 'B')
-                        continue
-                    }
-                    $worker.EndInvoke($pending) | Out-Null
-                    $worker.Streams.Error.Clear()
-                    $pending = $null
-                }
-
-                $reply = [Threading.Tasks.TaskCompletionSource[string]]::new()
-                $delivery = [Threading.Tasks.TaskCompletionSource[bool]]::new()
-                $accepted = $false
-                try {
-                    $worker.Commands.Clear()
-                    [void]$worker.AddScript({
-                        param($target, $mutex, $command, $reply, $delivery)
-                        Invoke-Dev2InteractiveRequest $target $script:Dev2Deployment $mutex $command $reply $delivery
-                    }.ToString()).AddArgument($target).AddArgument($mutex).AddArgument($command).AddArgument($reply).AddArgument($delivery)
-                    $pending = $worker.BeginInvoke()
-                    try { $response = $reply.Task.WaitAsync([TimeSpan]::FromMilliseconds(1300)).GetAwaiter().GetResult() }
-                    catch [TimeoutException] { $response = 'F' }
-                    $delivered = Write-Dev2InteractiveReply $pipe $response
-                    $accepted = $delivered -and $response -ceq 'A'
-                } finally { [void]$delivery.TrySetResult($accepted) }
-            } catch [IO.IOException], [OperationCanceledException] {
-                # Read/write failures are confined to this connection.
-            } finally {
-                $pipe.Disconnect()
-            }
+            Invoke-Dev2InteractiveConnection $pipe $worker $target $mutex $restarts ([ref]$pending)
         }
     } finally {
         if ($pipe) { $pipe.Dispose() }

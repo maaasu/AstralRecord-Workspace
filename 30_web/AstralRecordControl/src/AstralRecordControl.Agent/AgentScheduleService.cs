@@ -4,8 +4,11 @@ using Microsoft.Extensions.Hosting;
 namespace AstralRecordControl.Agent;
 
 public sealed class AgentScheduleService(AgentConfiguration configuration, AgentStore store, IRunnerClient runner,
-    AgentOperationHandler operations, AgentProcessControlGate processGate, TimeProvider? clock = null) : BackgroundService
+    AgentOperationHandler operations, AgentProcessControlGate processGate, TimeProvider? clock = null,
+    AgentDev2InteractiveControl? dev2Interactive = null) : BackgroundService
 {
+    // Allow time for the graceful stop, startup, and registration of the replacement.
+    private static readonly TimeSpan Dev2RestartObservationWindow = TimeSpan.FromMinutes(6);
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim tickGate = new(1, 1);
     private readonly Guid localEpoch = Guid.NewGuid();
@@ -18,8 +21,9 @@ public sealed class AgentScheduleService(AgentConfiguration configuration, Agent
         try
         {
             var holds = (await runner.GetSnapshotAsync(cancellationToken)).Holds;
-            foreach (var (_, report) in store.ReadScheduleReports(nonterminalOnly: true))
+            foreach (var (definition, report) in store.ReadScheduleReports(nonterminalOnly: true))
             {
+                if (definition.ExecutionTarget != ScheduleExecutionTarget.Runner) continue;
                 var hold = holds.SingleOrDefault(h => h.ReservationId == report.ReservationId);
                 if (hold is null) continue;
                 if (hold.OwnerWorkflowId != report.WorkflowId || report.Fence is long prior && prior != hold.Fence)
@@ -31,6 +35,12 @@ public sealed class AgentScheduleService(AgentConfiguration configuration, Agent
         }
         finally { tickGate.Release(); }
     }
+
+    internal bool SupportsDev2InteractiveSchedules(string[] runnerCapabilities) =>
+        configuration.EnableSchedules && processGate.Enabled && dev2Interactive is not null &&
+        configuration.Dev2InteractiveUserSid is not null &&
+        configuration.ExternalJavaStatusPorts.Contains(Dev2InteractiveProtocol.ListenPort) &&
+        runnerCapabilities.Contains(Dev2InteractiveProtocol.SchedulesCapability);
 
     public Task<ScheduleOccurrenceReport> RunNowAsync(RunScheduleNowRequest request, Guid activeEpoch, CancellationToken cancellationToken)
     {
@@ -73,12 +83,14 @@ public sealed class AgentScheduleService(AgentConfiguration configuration, Agent
                 {
                     if (report.Status == ScheduleOccurrenceStatus.NeedsAttention)
                         await ReconcileGeyserAttentionAsync(definition, report, cancellationToken);
+                    else if (definition.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive)
+                        await ProcessDev2ScheduleAsync(definition, report, cancellationToken);
                     else await ProcessAsync(definition, report, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-                catch (Exception exception) when (exception is AgentFault or IOException or ArgumentException or InvalidOperationException)
+                catch (Exception exception) when (exception is OperationCanceledException or AgentFault or IOException or ArgumentException or InvalidOperationException)
                 {
-                    // The persisted report and Runner gate are rechecked on the next tick.
+                    // An IPC deadline cancels its own token. Recheck the persisted report on the next tick.
                 }
             }
         }
@@ -105,6 +117,52 @@ public sealed class AgentScheduleService(AgentConfiguration configuration, Agent
         AppliedInventoryRevision = inventoryRevision, DefinitionSha256 = ControlProtocol.Hash(ControlJson.Serialize(definition)),
         Status = ScheduleOccurrenceStatus.Pending, UpdatedAtUtc = clock.GetUtcNow()
     };
+
+    private async Task ProcessDev2ScheduleAsync(ScheduleDefinition definition, ScheduleOccurrenceReport report, CancellationToken cancellationToken)
+    {
+        var starting = report.Status == ScheduleOccurrenceStatus.Pending;
+        if (starting)
+        {
+            var supported = SupportsDev2InteractiveSchedules(await runner.GetCapabilitiesAsync(cancellationToken));
+            var brokerSupport = supported && dev2Interactive is not null
+                ? await dev2Interactive.ProbeRestartSupportAsync(cancellationToken)
+                : (Dev2ScheduledRestartSupport?)null;
+            var preflightError = brokerSupport switch
+            {
+                Dev2ScheduledRestartSupport.Supported => null,
+                Dev2ScheduledRestartSupport.UpdateRequired => "Dev2InteractiveUpdateRequired",
+                Dev2ScheduledRestartSupport.Unavailable => "Dev2InteractiveUnavailable",
+                null => "UnsupportedCapability",
+                _ => "RecoveryRequired"
+            };
+            cancellationToken.ThrowIfCancellationRequested();
+            var started = store.TryBeginDev2Schedule(report.OperationId, definition.Template.Steps.Single(), preflightError, clock);
+            if (started is null) return;
+            report = started;
+        }
+
+        // A crash or lost reply after the durable Running record always leads to a query, never a second restart.
+        var step = report.Steps.Single();
+        var result = dev2Interactive is null ? Dev2ScheduledRestartResult.Unavailable : starting
+            ? await dev2Interactive.RestartAsync(report.OperationId, cancellationToken)
+            : await dev2Interactive.QueryRestartAsync(report.OperationId, cancellationToken);
+        if ((result is Dev2ScheduledRestartResult.Accepted or Dev2ScheduledRestartResult.Unknown
+                || !starting && result == Dev2ScheduledRestartResult.Unavailable)
+            && clock.GetUtcNow() - report.UpdatedAtUtc <= Dev2RestartObservationWindow) return;
+
+        (ScheduleOccurrenceStatus status, OperationStatus stepStatus, string? error) = result switch
+        {
+            Dev2ScheduledRestartResult.Stopped => (ScheduleOccurrenceStatus.Skipped, OperationStatus.Rejected, "StateConflict"),
+            Dev2ScheduledRestartResult.Busy => (ScheduleOccurrenceStatus.Skipped, OperationStatus.Rejected, "ReservationConflict"),
+            Dev2ScheduledRestartResult.Conflict => (ScheduleOccurrenceStatus.Failed, OperationStatus.Rejected, "StateConflict"),
+            Dev2ScheduledRestartResult.Failed => (ScheduleOccurrenceStatus.Failed, OperationStatus.Failed, "Dev2RestartFailed"),
+            Dev2ScheduledRestartResult.Succeeded => (ScheduleOccurrenceStatus.Succeeded, OperationStatus.Succeeded, null),
+            Dev2ScheduledRestartResult.Unavailable when starting => (ScheduleOccurrenceStatus.Failed, OperationStatus.Rejected, "Dev2InteractiveUnavailable"),
+            _ => (ScheduleOccurrenceStatus.Failed, OperationStatus.Failed, "RecoveryRequired")
+        };
+        store.SaveScheduleReport(report with { Status = status, ErrorCode = error,
+            Steps = [step with { Status = stepStatus, ErrorCode = error }], UpdatedAtUtc = clock.GetUtcNow() });
+    }
 
     private async Task ProcessAsync(ScheduleDefinition definition, ScheduleOccurrenceReport report, CancellationToken cancellationToken)
     {

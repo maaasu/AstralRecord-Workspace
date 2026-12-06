@@ -88,7 +88,13 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 24px}dd{margin:0;o
 .operation-stop{background:#775725;border-color:#a47b3c}.operation-stop:hover:not(:disabled){background:#90692e}
 .operation-restart{background:#28638f}.operation-kill{background:#7e3540;border-color:#ac5863}.operation-kill:hover:not(:disabled){background:#9b414e}
 .kill-details{border-top:1px solid var(--line);padding-top:8px}.kill-details summary{color:#ffb4b4;font-weight:650}.kill-details p{max-width:760px}
-#server-log,#dev2-log{height:clamp(280px,48vh,650px);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;margin:12px 0 0;scrollbar-width:thin;font-weight:400;line-height:1.65}
+#server-log,.dev2-log-stream{height:clamp(280px,48vh,650px);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;margin:12px 0 0;scrollbar-width:thin;font-weight:400;line-height:1.65}
+.dev2-log-label{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.dev2-log-label h3{margin:0}
+.dev2-log-stream{margin:8px 0 0;overflow-anchor:none}
+.dev2-log-stream+.dev2-log-label{margin-top:16px}
+#dev2-stdout{height:clamp(220px,36vh,460px)}
+#dev2-stderr{height:clamp(112px,18vh,240px)}
 .dev2-log-picker{display:flex;align-items:end;flex-wrap:wrap;gap:8px}.dev2-log-picker label{width:auto;margin:0}.dev2-log-picker select{width:auto}.dev2-log-picker button{margin:0}
 .console-level-info{color:#91c7ff}.console-level-warn{color:#f4d58a}.console-level-error{color:#ff9098}.console-level-debug{color:#8b98ad}
 .console-command-form{margin-top:10px!important}.console-command-form>label{margin-bottom:6px}.console-command-row{display:flex;align-items:stretch;gap:10px;max-width:900px}

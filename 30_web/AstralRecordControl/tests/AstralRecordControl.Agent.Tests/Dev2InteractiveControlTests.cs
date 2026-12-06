@@ -7,7 +7,7 @@ using Xunit;
 
 namespace AstralRecordControl.Agent.Tests;
 
-public sealed class Dev2InteractiveControlTests
+public sealed partial class Dev2InteractiveControlTests
 {
     private static AgentConfiguration Configuration() => new() { HostId = Guid.NewGuid(), ServerUrl = "https://control.test/" };
 
@@ -105,7 +105,8 @@ public sealed class Dev2InteractiveControlTests
     private sealed class PipeFixture : IDisposable
     {
         private readonly NamedPipeServerStream server;
-        private readonly AgentDev2InteractiveControl control;
+        public AgentDev2InteractiveControl Control { get; }
+        public AgentConfiguration Config { get; }
         private readonly Guid epoch = Guid.NewGuid();
         private readonly CancellationTokenSource timeout = new(TimeSpan.FromSeconds(8));
 
@@ -121,22 +122,26 @@ public sealed class Dev2InteractiveControlTests
             var name = UniquePipeName();
             server = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
                 PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, acl);
-            var configuration = Configuration() with { Dev2InteractiveUserSid = (expectedOwner ?? owner).Value };
-            configuration.Validate();
-            control = new AgentDev2InteractiveControl(configuration, name);
+            Config = Configuration() with { Dev2InteractiveUserSid = (expectedOwner ?? owner).Value };
+            Config.Validate();
+            Control = new AgentDev2InteractiveControl(Config, name);
         }
 
         public async Task<Dev2InteractiveResult> ExecuteAsync(Dev2InteractiveAction action) =>
-            (await control.ExecuteAsync(new(epoch, action), epoch, timeout.Token)).Result;
+            (await Control.ExecuteAsync(new(epoch, action), epoch, timeout.Token)).Result;
 
-        public async Task ReplyAsync(byte command, byte? reply)
+        public Task ReplyAsync(byte command, byte? reply) => ReplyAsync([command], reply);
+
+        public async Task ReplyAsync(byte[] command, byte? reply, Action? received = null)
         {
             await server.WaitForConnectionAsync(timeout.Token);
-            var buffer = new byte[1];
-            await server.ReadExactlyAsync(buffer, timeout.Token);
-            Assert.Equal(command, buffer[0]);
+            var request = new byte[command.Length];
+            await server.ReadExactlyAsync(request, timeout.Token);
+            Assert.Equal(command, request);
+            received?.Invoke();
             if (reply.HasValue) await server.WriteAsync(new byte[] { reply.Value }, timeout.Token);
-            Assert.Equal(0, await server.ReadAsync(buffer, timeout.Token));
+            Assert.Equal(0, await server.ReadAsync(new byte[1], timeout.Token));
+            server.Disconnect();
         }
 
         public async Task ExpectDisconnectAsync()

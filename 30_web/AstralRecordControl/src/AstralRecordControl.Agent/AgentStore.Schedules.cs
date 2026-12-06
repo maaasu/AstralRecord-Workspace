@@ -101,6 +101,31 @@ public sealed partial class AgentStore
         }
     }
 
+    internal ScheduleOccurrenceReport? TryBeginDev2Schedule(Guid occurrenceId, ScheduleStep step, string? preflightError, TimeProvider clock)
+    {
+        lock (sync)
+        {
+            if (GetScheduleReport(occurrenceId) is not { Status: ScheduleOccurrenceStatus.Pending } report) return null;
+            var now = clock.GetUtcNow();
+            var appliedRevision = GetState().AppliedInventoryRevision;
+            var acknowledgedRevision = Convert.ToInt64(Scalar("SELECT revision FROM ScheduleApplied WHERE id=1;"));
+            var skip = report.AppliedInventoryRevision != appliedRevision || report.AppliedInventoryRevision != acknowledgedRevision
+                ? ErrorCode.StaleRevision : now - report.ScheduledAtUtc > TimeSpan.FromSeconds(60) ? ErrorCode.DeadlineExpired : (ErrorCode?)null;
+            if (skip.HasValue || preflightError is not null)
+            {
+                SaveScheduleReport(report with
+                {
+                    Status = skip.HasValue ? ScheduleOccurrenceStatus.Skipped : ScheduleOccurrenceStatus.Failed,
+                    ErrorCode = skip?.ToString() ?? preflightError,
+                    UpdatedAtUtc = now
+                });
+                return null;
+            }
+            var child = new ScheduleStepReport(step.StepKey, 1, ScheduleIdentity.Child(report.WorkflowId, step.StepKey, 1), OperationStatus.Running, null);
+            return SaveScheduleReport(report with { Status = ScheduleOccurrenceStatus.Running, Steps = [child], UpdatedAtUtc = now });
+        }
+    }
+
     public ScheduleOccurrenceReport? GetScheduleReport(Guid occurrenceId)
     {
         lock (sync)

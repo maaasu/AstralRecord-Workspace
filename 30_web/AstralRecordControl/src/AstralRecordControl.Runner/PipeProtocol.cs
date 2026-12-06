@@ -69,8 +69,8 @@ public sealed class RunnerDispatcher(RunnerStore store)
         if (request.Body.ValueKind != System.Text.Json.JsonValueKind.Object || request.Body.EnumerateObject().Any()) throw new RunnerFault(ErrorCode.ProtocolMismatch);
         return ControlJson.Element(store.ProcessControlEnabled
             ? store.GeyserUpdateEnabled
-                ? new[] { ServerProcessSupport.VelocityCapability, ServerProcessSupport.GeyserUpdateCapability, ServerProcessSupport.VelocityUpdateCapability, ServerProcessSupport.ProxyMaintenanceCapability, ServerProcessSupport.GeyserDisplayEntityUpdateCapability, ServerProcessSupport.ViaVersionUpdateCapability }
-                : new[] { ServerProcessSupport.VelocityCapability }
+                ? new[] { ServerProcessSupport.VelocityCapability, Dev2InteractiveProtocol.SchedulesCapability, ServerProcessSupport.GeyserUpdateCapability, ServerProcessSupport.VelocityUpdateCapability, ServerProcessSupport.ProxyMaintenanceCapability, ServerProcessSupport.GeyserDisplayEntityUpdateCapability, ServerProcessSupport.ViaVersionUpdateCapability }
+                : new[] { ServerProcessSupport.VelocityCapability, Dev2InteractiveProtocol.SchedulesCapability }
             : Array.Empty<string>());
     }
     private System.Text.Json.JsonElement Snapshot(IpcRequest request)

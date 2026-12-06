@@ -78,7 +78,11 @@ public static class InventoryValidation
         var schedules = inventory.Schedules.Select(ScheduleValidation.Read).ToArray();
         if (schedules.Select(s => s.ScheduleId).Distinct().Count() != schedules.Length) throw new ArgumentException("Duplicate schedule ID.");
         foreach (var schedule in schedules)
-            if (schedule.HostId != hostId || !inventory.Servers.Any(s => s.ServerId == schedule.ServerId)) throw new ArgumentException("Schedule server/host mismatch.");
+        {
+            var runnerManaged = inventory.Servers.Any(s => s.ServerId == schedule.ServerId);
+            if (schedule.HostId != hostId || runnerManaged != (schedule.ExecutionTarget == ScheduleExecutionTarget.Runner))
+                throw new ArgumentException("Schedule server/host mismatch.");
+        }
         var profiles = inventory.BackupProfiles.Select(p => ControlJson.Deserialize<BackupProfile>(p.GetRawText())).ToArray();
         if (profiles.Select(p => p.BackupProfileId).Distinct().Count() != profiles.Length) throw new ArgumentException("Duplicate backup profile ID.");
         foreach (var profile in profiles)

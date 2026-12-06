@@ -2,11 +2,13 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AstralRecordControl.Contracts;
 
 public enum ScheduleTriggerKind { Once, Interval, Cron }
 public enum ScheduleActionType { Operation, LocalChain, WebWorkflow }
+public enum ScheduleExecutionTarget { Runner, Dev2Interactive }
 public enum ScheduleOccurrenceStatus { Pending, Running, Succeeded, Failed, Skipped, NeedsAttention }
 
 public sealed record ScheduleTrigger
@@ -43,6 +45,8 @@ public sealed record ScheduleDefinition
     public ScheduleTrigger Trigger { get; init; } = new();
     public ScheduleTemplate Template { get; init; } = new();
     public string MisfirePolicy { get; init; } = "Skip";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ScheduleExecutionTarget ExecutionTarget { get; init; }
 }
 
 public sealed record ScheduleStepReport(string StepKey, int Attempt, Guid OperationId, OperationStatus Status, string? ErrorCode);
@@ -87,7 +91,7 @@ public static class ScheduleValidation
     {
         ArgumentNullException.ThrowIfNull(schedule);
         if (schedule.ScheduleId == Guid.Empty || schedule.HostId == Guid.Empty || schedule.ServerId == Guid.Empty || schedule.Revision < 1 || schedule.MisfirePolicy != "Skip") throw new ArgumentException("Invalid schedule identity.");
-        if (schedule.Trigger is null || schedule.Template is null || !Enum.IsDefined(schedule.Trigger.Kind) || !Enum.IsDefined(schedule.Template.ActionType)) throw new ArgumentException("Invalid schedule type.");
+        if (schedule.Trigger is null || schedule.Template is null || !Enum.IsDefined(schedule.Trigger.Kind) || !Enum.IsDefined(schedule.Template.ActionType) || !Enum.IsDefined(schedule.ExecutionTarget)) throw new ArgumentException("Invalid schedule type.");
         var trigger = schedule.Trigger;
         switch (trigger.Kind)
         {
@@ -107,6 +111,9 @@ public static class ScheduleValidation
         if (steps is null || steps.Length is < 1 or > 16 || schedule.Template.ActionType == ScheduleActionType.Operation && steps.Length != 1) throw new ArgumentException("Invalid schedule steps.");
         if (schedule.Template.ActionType == ScheduleActionType.WebWorkflow) throw new ArgumentException("Web workflows require online orchestration.");
         if (schedule.ServerId is null || steps.Any(s => s is null || !IsLocalKind(s.Kind) || s.DelaySeconds is < 0 or > 86400 || s.StepKey.Length is < 1 or > 128 || s.StepKey.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) || s.Payload.ValueKind != JsonValueKind.Object) || steps.Select(s => s.StepKey).Distinct(StringComparer.Ordinal).Count() != steps.Length) throw new ArgumentException("Invalid local schedule steps.");
+        if (schedule.ExecutionTarget == ScheduleExecutionTarget.Dev2Interactive &&
+            (schedule.Template.ActionType != ScheduleActionType.Operation || steps[0].Kind != OperationKind.Restart || steps[0].DelaySeconds != 0))
+            throw new ArgumentException("Dev2 interactive schedules require a single restart without delay.");
         foreach (var step in steps)
         {
             if (step.Kind == OperationKind.CreateBackup)
