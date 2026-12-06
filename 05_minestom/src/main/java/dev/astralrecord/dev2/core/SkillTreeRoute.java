@@ -115,7 +115,7 @@ final class SkillTreeRoute<C> {
         return CompletableFuture.completedFuture(result);
     }
 
-    static void register(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
+    static java.util.function.BiConsumer<Player, Boolean> register(Worlds worlds, PlayerSessions sessions, MessageCatalog messages) {
         var route = new SkillTreeRoute<>(new Gateway<Player>() {
             @Override public String currentWorld(Player player) { return worlds.id(player.getInstance()); }
             @Override public Pos position(Player player) { return player.getPosition(); }
@@ -138,11 +138,14 @@ final class SkillTreeRoute<C> {
                 return position == null ? worlds.travel(player, world) : worlds.travel(player, world, position);
             }
         }, task -> MinecraftServer.getSchedulerManager().scheduleNextTick(task));
+        java.util.function.BiConsumer<Player, Boolean> travel = (player, returning) ->
+                (returning ? route.back(player) : route.enter(player))
+                        .thenAccept(result -> tell(player, sessions, messages, result));
         var command = new Command("skilltree");
         command.setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player player)) return;
             if (GameCommands.hasTokenCount(context, 1)) {
-                route.enter(player).thenAccept(result -> tell(player, sessions, messages, result));
+                travel.accept(player, false);
             } else {
                 messages.sendSystem(player, sessions.language(player), "skilltree_route_usage");
             }
@@ -150,13 +153,14 @@ final class SkillTreeRoute<C> {
         command.addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) return;
             if (GameCommands.hasTokenCount(context, 2)) {
-                route.back(player).thenAccept(result -> tell(player, sessions, messages, result));
+                travel.accept(player, true);
             } else {
                 messages.sendSystem(player, sessions.language(player), "skilltree_route_usage");
             }
         }, Literal("back"));
         MinecraftServer.getCommandManager().register(command);
         MinecraftServer.getGlobalEventHandler().addListener(PlayerDisconnectEvent.class, event -> route.forget(event.getPlayer()));
+        return travel;
     }
 
     private static void tell(Player player, PlayerSessions sessions, MessageCatalog messages, Result result) {

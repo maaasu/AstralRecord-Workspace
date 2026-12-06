@@ -180,6 +180,10 @@ final class DisplayCommands implements AutoCloseable {
                 .forEach(value -> suggestion.addEntry(new SuggestionEntry(value)));
     }
 
+    void visitRecordWorld(Player player) {
+        if (!closed) travel(player, false);
+    }
+
     private void execute(CommandSender sender, boolean ranking, String action, String[] args) {
         if (closed) return;
         if (!(sender instanceof Player player)) {
