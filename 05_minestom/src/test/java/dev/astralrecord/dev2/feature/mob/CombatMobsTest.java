@@ -86,13 +86,14 @@ public final class CombatMobsTest {
     }
 
     @Test public void forestSpiderOnlyAppliesWeaknessOnDamageAndRespectsResistance() throws IOException {
-        assertWebShot(false, false, false);
-        assertWebShot(true, false, false);
-        assertWebShot(false, true, false);
-        assertWebShot(false, false, true);
+        assertWebShot(false, false, false, false);
+        assertWebShot(true, false, false, false);
+        assertWebShot(false, true, false, false);
+        assertWebShot(false, false, true, false);
+        assertWebShot(false, false, false, true);
     }
 
-    private void assertWebShot(boolean wall, boolean resistant, boolean fullDefense) throws IOException {
+    private void assertWebShot(boolean wall, boolean resistant, boolean fullDefense, boolean absorbed) throws IOException {
         var instance = world();
         var victim = player(instance, ORIGIN.add(7, 0, 0));
         var spec = new MobMaster.Definition("spider", 7, EntityType.SPIDER, Component.text("Spider"), 100d,
@@ -102,7 +103,12 @@ public final class CombatMobsTest {
         var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
                 new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
                 ignored -> true, ignored -> fullDefense ? new CombatDefense(0, 1000, 0, 0, 0) : CombatDefense.NONE,
-                ignored -> resistant ? Map.of("WEAKNESS_RESISTANCE", 100d) : Map.of());
+                ignored -> Map.of());
+        mob.fieldConditionStats(ignored -> resistant ? Map.of("WEAKNESS_RESISTANCE", 100d) : Map.of());
+        if (absorbed) victim.eventNode().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
+            event.getDamage().setTag(dev.astralrecord.dev2.feature.combat.CombatLog.ABSORBED, 1d);
+            event.setCancelled(true);
+        });
         try {
             mob.setInstance(instance, ORIGIN).join();
             mob.retaliateAgainst(victim);
@@ -121,7 +127,7 @@ public final class CombatMobsTest {
                     assertFalse(SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
                 }
             }
-            assertEquals(!wall && !fullDefense, victim.getHealth() < initial);
+            assertEquals(!wall && !fullDefense && !absorbed, victim.getHealth() < initial);
             assertEquals(!wall && !fullDefense && !resistant, SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
         } finally {
             SkillConditions.clear(victim);

@@ -504,6 +504,11 @@ final class SkillActions {
         return state == null || !AttackActions.canFight(player) ? null : SkillEffects.modifiers(player, build(player, state).stats().values());
     }
 
+    Map<String, Double> conditionStats(Player player) {
+        var stats = supportStats(player);
+        return stats == null ? Map.of() : stats;
+    }
+
     private AttackActions.AttackSkill prepareWeaponSkill(Player player, NormalAttack weapon, int slot, Pos eye,
                                                          BooleanSupplier active) {
         var state = current(player);

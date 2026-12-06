@@ -92,6 +92,7 @@ public final class CombatMob extends EntityCreature {
     private final Predicate<Player> eligible;
     private final Function<Player, CombatDefense> playerDefense;
     private Function<Player, Map<String, Double>> fieldSpellStats;
+    private Function<Player, Map<String, Double>> fieldConditionStats;
     private final boolean challenge;
     private final Supplier<CombatMob> core;
     private final double nativeScale;
@@ -858,7 +859,7 @@ public final class CombatMob extends EntityCreature {
                         if (victim instanceof Player player && applyAttack(player, definition.offense(), web.damageRatio())
                                 && web.weaknessChance() > 0)
                             SkillConditions.applyMobWeakness(this, player, web.weaknessChance(), web.weaknessTicks(),
-                                    skillStats(), spellStats(player));
+                                    skillStats(), fieldConditionStats == null ? spellStats(player) : fieldConditionStats.apply(player));
                     });
         }
         return true;
@@ -878,6 +879,10 @@ public final class CombatMob extends EntityCreature {
                 skill.frozenChance(), skill.frozenTicks(), stats);
         SkillConditions.applyMobMagic(this, player, SkillConditions.Type.BURNING,
                 skill.burningChance(), skill.burningTicks(), stats);
+    }
+
+    void fieldConditionStats(Function<Player, Map<String, Double>> values) {
+        this.fieldConditionStats = values;
     }
 
     private Map<String, Double> spellStats(Player player) {
@@ -1124,7 +1129,7 @@ public final class CombatMob extends EntityCreature {
             if ((hit || absorbed > 0) && target instanceof Player viewer)
                 log.hit(viewer, false, Math.max(0, before - target.getHealth()), absorbed, critical,
                         before, target.getHealth(), CombatLog.maximum(target));
-            return hit && target.getHealth() < before;
+            return (hit && target.getHealth() < before) || absorbed > 0;
         }
         return false;
     }

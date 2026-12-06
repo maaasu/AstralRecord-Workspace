@@ -256,7 +256,7 @@ public final class Dev2Server {
                     return session == null || session.character == null ? java.util.Map.of()
                             : dev.astralrecord.dev2.feature.status.CharacterSkillStats.from(
                                     session.character, player.getHeldSlot(), masters.snapshot()).values();
-                });
+                }, this::mobConditionStats);
         MessageCatalog mobMessages = MessageCatalog.load(root, "mob");
         var npcManagement = new NpcManagement(api, worlds, bootstrap, MessageCatalog.load(root, "npc"),
                 worldAdmin, adminCharacter, adminAccess::runWorld);
@@ -589,6 +589,10 @@ public final class Dev2Server {
 
     private boolean isCombatPlayer(Player player) {
         return sessions.gameplay(player) != null;
+    }
+
+    private java.util.Map<String, Double> mobConditionStats(Player player) {
+        return skills.conditionStats(player);
     }
 
     private CombatDefense playerDefense(Player player) {

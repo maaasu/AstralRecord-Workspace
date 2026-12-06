@@ -53,6 +53,7 @@ public final class CombatMobs implements AutoCloseable {
     private final Predicate<Player> eligible;
     private final Function<Player, CombatDefense> playerDefense;
     private Function<Player, Map<String, Double>> fieldSpellStats;
+    private Function<Player, Map<String, Double>> fieldConditionStats;
     private final Function<String, Instance> worldLookup;
     private final MasterData.Source source;
     private final LongSupplier nanoTime;
@@ -87,6 +88,14 @@ public final class CombatMobs implements AutoCloseable {
                       Function<Player, Map<String, Double>> fieldSpellStats) throws IOException {
         this(worlds, placements, source, eligible, playerDefense);
         this.fieldSpellStats = java.util.Objects.requireNonNull(fieldSpellStats);
+    }
+
+    public CombatMobs(Worlds worlds, JsonObject placements, MasterData.Source source, Predicate<Player> eligible,
+                      Function<Player, CombatDefense> playerDefense,
+                      Function<Player, Map<String, Double>> fieldSpellStats,
+                      Function<Player, Map<String, Double>> fieldConditionStats) throws IOException {
+        this(worlds, placements, source, eligible, playerDefense, fieldSpellStats);
+        this.fieldConditionStats = java.util.Objects.requireNonNull(fieldConditionStats);
     }
 
     CombatMobs(Function<String, Instance> worldLookup, JsonObject placements, MasterData.Source source,
@@ -371,6 +380,7 @@ public final class CombatMobs implements AutoCloseable {
     private Spawned register(MobMaster.FieldDefinition definition, Instance instance, Pos position) {
         var mob = fieldSpellStats == null ? new CombatMob(definition, position, eligible, playerDefense)
                 : new CombatMob(definition, position, eligible, playerDefense, fieldSpellStats);
+        if (fieldConditionStats != null) mob.fieldConditionStats(fieldConditionStats);
         var registration = mob.setInstance(instance, position);
         registration.whenComplete((unused, failure) -> {
             if (closed || failure != null) mob.remove();
