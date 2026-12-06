@@ -29,6 +29,16 @@ public class ChallengeVictoryNoticeTest {
         var plaque = plain.serialize(ChallengeVictoryNotice.plaque(messages, "ja", true, "モルグラス", result, second, 15));
         org.junit.Assert.assertTrue(plaque.contains("あなたの与ダメージ: 100"));
         org.junit.Assert.assertFalse(plaque.contains("ユリア"));
+        var pages = ChallengeVictoryNotice.plaqueBook(messages, "ja", true, "モルグラス", result, second, 15,
+                java.util.List.of(net.kyori.adventure.text.Component.text("ロアの報酬")));
+        var reward = plain.serialize(pages.apply(12));
+        var member = plain.serialize(pages.apply(9));
+        org.junit.Assert.assertTrue(reward.contains("ロアの報酬"));
+        org.junit.Assert.assertTrue(member.contains("パーティー戦績 (1/2)"));
+        org.junit.Assert.assertTrue(member.contains("1位 ユリア#1"));
+        org.junit.Assert.assertFalse(member.contains("ロアの報酬"));
+        org.junit.Assert.assertTrue(member.contains("帰還まで 9秒"));
+        assertEquals(6L, member.lines().count());
     }
 
     @Test public void rewardPagesKeepSixLinesAndFollowTheSameReturnCountdown() throws Exception {
@@ -39,9 +49,10 @@ public class ChallengeVictoryNoticeTest {
                 net.kyori.adventure.text.Component.text("報酬2"), net.kyori.adventure.text.Component.text("報酬3"),
                 net.kyori.adventure.text.Component.text("報酬4"));
         var plain = PlainTextComponentSerializer.plainText();
-        var start = plain.serialize(ChallengeVictoryNotice.plaque(messages, "ja", true, "試験", result, user, 15, 15, rows));
-        var page1 = plain.serialize(ChallengeVictoryNotice.plaque(messages, "ja", true, "試験", result, user, 15, 11, rows));
-        var page2 = plain.serialize(ChallengeVictoryNotice.plaque(messages, "ja", true, "試験", result, user, 15, 7, rows));
+        var pages = ChallengeVictoryNotice.plaqueBook(messages, "ja", true, "試験", result, user, 15, rows);
+        var start = plain.serialize(pages.apply(15));
+        var page1 = plain.serialize(pages.apply(11));
+        var page2 = plain.serialize(pages.apply(7));
         org.junit.Assert.assertFalse(start.contains("報酬1"));
         org.junit.Assert.assertTrue(page1.contains("今回の報酬 (1/2)"));
         org.junit.Assert.assertTrue(page1.contains("報酬3"));

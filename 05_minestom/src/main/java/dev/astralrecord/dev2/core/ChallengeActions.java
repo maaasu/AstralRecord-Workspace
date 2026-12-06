@@ -916,8 +916,8 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                     int initial = run.victoryReturnSeconds();
                     victoryDisplays.show(run.id(), run.instance(), run.victoryNoticePosition(), player, initial,
                             () -> owner.equals(account(player)) && run.containsMember(player),
-                            seconds -> ChallengeVictoryNotice.plaque(api.messages(), language, boss,
-                                    run.definition().name(), result, player.getUuid(), initial, seconds, rewardLines));
+                            ChallengeVictoryNotice.plaqueBook(api.messages(), language, boss,
+                                    run.definition().name(), result, player.getUuid(), initial, rewardLines));
                 } catch (RuntimeException rendering) {
                     LOG.log(System.Logger.Level.WARNING, "統合版の個人リザルトを表示できません　" + run.id(), rendering);
                 }

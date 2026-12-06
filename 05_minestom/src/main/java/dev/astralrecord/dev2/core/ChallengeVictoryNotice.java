@@ -3,6 +3,8 @@ package dev.astralrecord.dev2.core;
 import dev.astralrecord.dev2.feature.challenge.ChallengeRuns.VictorySummary;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.function.IntFunction;
 import java.util.Locale;
 import java.util.List;
 import java.util.UUID;
@@ -31,29 +33,51 @@ final class ChallengeVictoryNotice {
                              VictorySummary result, UUID player, int seconds) {
         var title = messages.component(language, boss ? "P_6511" : "challenge_dungeon_victory",
                 COLORS.deserialize(name.replace('§', '&')), Component.text(result.elapsedSeconds()));
+        return footer(messages, language, personal(messages, language, title, result, player), seconds);
+    }
+
+    private static Component personal(MessageCatalog messages, String language, Component title, VictorySummary result, UUID player) {
         return title.append(Component.newline()).append(damageLine(messages, language, result, player))
                 .append(Component.newline()).append(takenLine(messages, language, result, player))
                 .append(Component.newline()).append(healingLine(messages, language, result, player))
-                .append(Component.newline()).append(deathLine(messages, language, result, player))
-                .append(Component.newline()).append(messages.component(language, "P_6557", Component.text(seconds)));
+                .append(Component.newline()).append(deathLine(messages, language, result, player));
     }
 
-    /** 移動までの同じ時間内で、戦績と本人の報酬を最大3行ずつ切り替える。 */
-    static Component plaque(MessageCatalog messages, String language, boolean boss, String name,
-                            VictorySummary result, UUID player, int initial, int seconds, List<Component> rewardLines) {
-        int pages = 1 + Math.ceilDiv(rewardLines.size(), 3);
-        int secondsPerPage = Math.clamp(initial / pages, 1, 4);
-        int page = (Math.max(0, initial - seconds) / secondsPerPage) % pages;
-        if (page == 0) return plaque(messages, language, boss, name, result, player, seconds);
-        var body = Component.text().append(messages.component(language, boss ? "P_6511" : "challenge_dungeon_victory",
-                        COLORS.deserialize(name.replace('§', '&')), Component.text(result.elapsedSeconds())))
-                .append(Component.newline()).append(messages.component(language, "challenge_result_rewards_header",
-                        Component.text(page), Component.text(pages - 1)));
-        for (int slot = 0; slot < 3; slot++) {
-            int index = (page - 1) * 3 + slot;
-            body.append(Component.newline()).append(index < rewardLines.size() ? rewardLines.get(index) : Component.space());
+    /** 各ページを開始時に固定し、表示更新では帰還秒数だけを差し替える。 */
+    static IntFunction<Component> plaqueBook(MessageCatalog messages, String language, boolean boss, String name,
+                                             VictorySummary result, UUID player, int initial, List<Component> rewardLines) {
+        var title = messages.component(language, boss ? "P_6511" : "challenge_dungeon_victory",
+                COLORS.deserialize(name.replace('§', '&')), Component.text(result.elapsedSeconds()));
+        List<Component> pages = new ArrayList<>();
+        pages.add(personal(messages, language, title, result, player));
+
+        int rewardPages = Math.ceilDiv(rewardLines.size(), 3);
+        for (int page = 0; page < rewardPages; page++) {
+            var body = Component.text().append(title)
+                    .append(Component.newline()).append(messages.component(language, "challenge_result_rewards_header",
+                            Component.text(page + 1), Component.text(rewardPages)));
+            for (int slot = 0; slot < 3; slot++) {
+                int index = page * 3 + slot;
+                body.append(Component.newline()).append(index < rewardLines.size() ? rewardLines.get(index) : Component.space());
+            }
+            pages.add(body.build());
         }
-        return body.append(Component.newline()).append(messages.component(language, "P_6557", Component.text(seconds))).build();
+
+        var standings = ChallengeVictoryRanking.from(result);
+        var rows = standings.rows();
+        for (int page = 0; page < rows.size(); page++) {
+            pages.add(title.append(Component.newline()).append(messages.component(language, "challenge_result_standings_page",
+                    Component.text(page + 1), Component.text(rows.size())))
+                    .append(Component.newline()).append(member(messages, language, rows.get(page))));
+        }
+        var fixed = List.copyOf(pages);
+        int duration = Math.clamp(initial / fixed.size(), 1, 4);
+        return seconds -> footer(messages, language, fixed.get((Math.max(0, initial - seconds) / duration) % fixed.size()),
+                seconds);
+    }
+
+    private static Component footer(MessageCatalog messages, String language, Component body, int seconds) {
+        return body.append(Component.newline()).append(messages.component(language, "P_6557", Component.text(seconds)));
     }
 
     private static Component ranking(MessageCatalog messages, String language, VictorySummary result) {
@@ -62,18 +86,21 @@ final class ChallengeVictoryNotice {
                 .append(Component.newline()).append(messages.component(language, "challenge_result_ranking_total",
                         whole(standings.dealtTotal()), whole(standings.takenTotal()), whole(standings.healingTotal())));
         for (var row : standings.rows()) {
-            text.append(Component.newline()).append(Component.newline())
-                    .append(messages.component(language, "challenge_result_ranking_member", Component.text(row.dealt().rank()),
-                            Component.text(row.participant().name()), Component.text(row.deaths())))
-                    .append(Component.newline())
-                    .append(messages.component(language, "challenge_result_ranking_dealt", whole(row.dealt().amount()),
-                            percentage(row.dealt().percent())))
-                    .append(Component.newline())
-                    .append(messages.component(language, "challenge_result_ranking_taken_healed",
-                            whole(row.taken().amount()), Component.text(row.taken().rank()), percentage(row.taken().percent()),
-                            whole(row.healing().amount()), Component.text(row.healing().rank()), percentage(row.healing().percent())));
+            text.append(Component.newline()).append(Component.newline()).append(member(messages, language, row));
         }
         return text.build();
+    }
+
+    private static Component member(MessageCatalog messages, String language, ChallengeVictoryRanking.Row row) {
+        return messages.component(language, "challenge_result_ranking_member", Component.text(row.dealt().rank()),
+                        Component.text(row.participant().name()), Component.text(row.deaths()))
+                .append(Component.newline())
+                .append(messages.component(language, "challenge_result_ranking_dealt", whole(row.dealt().amount()),
+                        percentage(row.dealt().percent())))
+                .append(Component.newline())
+                .append(messages.component(language, "challenge_result_ranking_taken_healed",
+                        whole(row.taken().amount()), Component.text(row.taken().rank()), percentage(row.taken().percent()),
+                        whole(row.healing().amount()), Component.text(row.healing().rank()), percentage(row.healing().percent())));
     }
 
     private static Component whole(double value) { return Component.text(String.format(Locale.ROOT, "%,.0f", value)); }
