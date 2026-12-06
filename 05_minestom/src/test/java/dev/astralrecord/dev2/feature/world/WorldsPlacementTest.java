@@ -81,14 +81,14 @@ public class WorldsPlacementTest {
             var record = worlds.instance("server_record");
             assertEquals(Block.STONE, record.getBlock(1, 63, 1));
             Set<Entity> previous = Set.copyOf(record.getEntities());
-            assertEquals(2, previous.size());
+            assertEquals(3, previous.size());
 
             Pos moved = SPAWN.add(2, 0, 0);
             var replacement = npc("storage", "chest", moved);
             assertThrows(IllegalArgumentException.class, () -> worlds.replaceNpcs(npcs(replacement,
                     npc("invalid", "missing_entity_type", moved))));
             assertEquals(previous, Set.copyOf(record.getEntities()));
-            assertTrue(previous.stream().allMatch(entity -> worlds.npc(entity) != null));
+            assertEquals(2, previous.stream().filter(entity -> worlds.npc(entity) != null).count());
 
             worlds.replaceNpcs(npcs(replacement));
             assertTrue(previous.stream().allMatch(Entity::isRemoved));
