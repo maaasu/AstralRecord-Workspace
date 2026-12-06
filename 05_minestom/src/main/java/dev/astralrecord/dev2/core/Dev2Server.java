@@ -205,7 +205,7 @@ public final class Dev2Server {
                 player -> profiles.load(player, sessions.get(player), false));
         var currency = new CurrencyCommands(api, economy, sessions, inventories.menus);
         inventories.menus.currencyDetails(currency::summary);
-        var sell = new SellCommands(api, sessions, economy);
+        var sell = new SellCommands(api, sessions, economy, inventories.menus::storageSource);
         var shops = new ShopCommands(api, sessions, economy);
         market = new MarketCommands(api, economy, sessions);
         navigation.itemMenus(trash::open, orbs::open, currency::open);

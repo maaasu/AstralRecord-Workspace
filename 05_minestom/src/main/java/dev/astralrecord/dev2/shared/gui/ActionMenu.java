@@ -3,6 +3,7 @@ package dev.astralrecord.dev2.shared.gui;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -21,6 +22,8 @@ public final class ActionMenu extends Inventory {
     private final Map<Integer, Runnable> dropButtons = new HashMap<>();
     private final Map<Integer, Consumer<Click>> clickButtons = new HashMap<>();
 
+    private BiConsumer<Integer, Click> playerInventoryClick;
+
     public ActionMenu(InventoryType type, Component title) {
         super(type, title);
     }
@@ -37,6 +40,11 @@ public final class ActionMenu extends Inventory {
     public void buttonClick(int slot, ItemStack item, Consumer<Click> action) {
         setItemStack(slot, control(item));
         clickButtons.put(slot, action);
+    }
+
+    /** 所持品のクリックを読み取り、バニラの移動は行わない。 */
+    public void onPlayerInventoryClick(BiConsumer<Integer, Click> handler) {
+        playerInventoryClick = handler;
     }
 
     /** 操作アイコンに画面の名前と説明だけを表示する。 */
@@ -70,6 +78,7 @@ public final class ActionMenu extends Inventory {
         dropButtons.putAll(content.dropButtons);
         clickButtons.clear();
         clickButtons.putAll(content.clickButtons);
+        playerInventoryClick = content.playerInventoryClick;
         for (int slot = 0; slot < getSize(); slot++) {
             ItemStack item = content.getItemStack(slot);
             if (!item.equals(getItemStack(slot))) setItemStack(slot, item);
@@ -80,7 +89,14 @@ public final class ActionMenu extends Inventory {
     public static void click(InventoryPreClickEvent event) {
         if (!(event.getPlayer().getOpenInventory() instanceof ActionMenu menu)) return;
         event.setCancelled(true);
-        if (event.getInventory() != menu) return;
+        if (event.getInventory() != menu) {
+            if (event.getInventory() == event.getPlayer().getInventory()
+                    && event.getSlot() >= 0 && event.getSlot() < 36) {
+                var handler = BedrockInventoryBridge.logical(menu).playerInventoryClick;
+                if (handler != null) handler.accept(event.getSlot(), event.getClick());
+            }
+            return;
+        }
         menu = BedrockInventoryBridge.logical(menu);
         Click click = event.getClick();
         var withClick = menu.clickButtons.get(event.getSlot());

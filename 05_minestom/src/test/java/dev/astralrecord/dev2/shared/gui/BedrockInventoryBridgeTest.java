@@ -109,4 +109,34 @@ public class BedrockInventoryBridgeTest {
         assertSame(shortPage, BedrockInventoryBridge.page(b));
         assertSame(next, BedrockInventoryBridge.page(a));
     }
+    @Test
+    public void selectedBottomSlotIsCancelledAndUsesCurrentLogicalHandlerAcrossEditions() {
+        for (String name : List.of("JavaFixture", ".BedrockFixture")) {
+            Player player = fixture(UUID.randomUUID(), name).player();
+            player.getInventory().setItemStack(10, ItemStack.of(Material.DIAMOND));
+            var title = Component.text("売却");
+            var initial = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+            var slots = new ArrayList<Integer>();
+            initial.onPlayerInventoryClick((slot, click) -> slots.add(slot));
+            BedrockInventoryBridge.open(player, initial);
+            var event = new net.minestom.server.event.inventory.InventoryPreClickEvent(
+                    player.getInventory(), player, new net.minestom.server.inventory.click.Click.Left(10));
+            ActionMenu.click(event);
+            assertTrue(event.isCancelled());
+            assertEquals(List.of(10), slots);
+            assertEquals(Material.DIAMOND, player.getInventory().getItemStack(10).material());
+
+            var changed = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+            changed.onPlayerInventoryClick((slot, click) -> slots.add(slot + 100));
+            assertTrue(initial.refreshFrom(changed));
+            BedrockInventoryBridge.refresh(player, initial);
+            ActionMenu.click(event);
+            assertEquals(List.of(10, 110), slots);
+
+            BedrockInventoryBridge.open(player, new ActionMenu(InventoryType.CHEST_3_ROW, Component.text("確認")));
+            ActionMenu.click(event);
+            assertEquals(List.of(10, 110), slots);
+            player.closeInventory();
+        }
+    }
 }
