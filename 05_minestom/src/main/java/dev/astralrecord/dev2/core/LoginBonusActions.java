@@ -8,6 +8,7 @@ import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -70,9 +71,16 @@ final class LoginBonusActions {
                                 var item = names.item(id);
                                 var name = item == null ? null : item.get("name");
                                 return rewardLabel(id, name, key -> api.messages().component(session.language, key));
-                            }, next -> open(player, next),
-                            date -> claim(player, session, account, current, source[0], date),
-                            session.guiPackReady && !BedrockInventoryBridge.isBedrock(player));
+                            }, next -> {
+                                if (!menuCurrent(player, current, source[0])) return;
+                                GuiSound.PAGE.play(player);
+                                open(player, next);
+                            }, date -> claim(player, session, account, current, source[0], date), date -> {
+                                if (!menuCurrent(player, current, source[0])) return;
+                                GuiSound.DENY.play(player);
+                                if (date.equals(LoginBonusRewards.today(clock)) && dates.contains(date))
+                                    message(player, session, "P_5075");
+                            }, session.guiPackReady && !BedrockInventoryBridge.isBedrock(player));
                     source[0] = rendered;
                     var previous = BedrockInventoryBridge.page(player.getOpenInventory());
                     if (!BedrockInventoryBridge.isBedrock(player) && previous instanceof ActionMenu same
@@ -94,15 +102,18 @@ final class LoginBonusActions {
         return switch (id) {
             case "99a00001" -> translate.apply("currency_name_99a00001");
             case "99a00008" -> translate.apply("currency_name_astrald");
-            case "40a00002" -> translate.apply("login_bonus_freya");
+            case LoginBonusRewards.FREYA_ORB -> translate.apply("login_bonus_freya");
             default -> Component.text(id);
         };
     }
 
     private void claim(Player player, PlayerSessions.Session session, UUID account, BooleanSupplier current,
                        ActionMenu source, LocalDate date) {
-        if (!current.getAsBoolean() || BedrockInventoryBridge.page(player.getOpenInventory()) != source
-                || !date.equals(LoginBonusRewards.today(clock)) || !claiming.add(account)) return;
+        if (!menuCurrent(player, current, source)) return;
+        if (!date.equals(LoginBonusRewards.today(clock)) || !claiming.add(account)) {
+            GuiSound.DENY.play(player);
+            return;
+        }
         var month = YearMonth.from(date);
         var page = BedrockInventoryBridge.watchPageRequest(player);
         var operation = UUID.randomUUID();
@@ -118,9 +129,15 @@ final class LoginBonusActions {
                     feedback(player, session, current, page, month, "P_5075");
                     return;
                 }
-                inventories.saveLoginBonus(player, session, account, operation, date, clock, current, saved ->
+                inventories.saveLoginBonus(player, session, account, operation, date, clock, current, storedFreya ->
                         sessions.onTick(player, session, () -> {
                             if (!current.getAsBoolean()) return;
+                            if (storedFreya > 0) {
+                                var item = inventories.definitions(session).item(LoginBonusRewards.FREYA_ORB);
+                                var name = rewardLabel(LoginBonusRewards.FREYA_ORB, item == null ? null : item.get("name"),
+                                        key -> api.messages().component(session.language, key));
+                                api.messages().sendSystem(player, session.language, "P_5078", name, Component.text(storedFreya));
+                            }
                             guide.record(player, "LOGIN_BONUS_CLAIMED", null);
                             player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.PLAYER, 0.65f, 1.0f));
                             if (page.getAsBoolean()) open(player, month);
@@ -149,10 +166,16 @@ final class LoginBonusActions {
                           YearMonth month, String key) {
         sessions.onTick(player, session, () -> {
             if (current.getAsBoolean() && page.getAsBoolean()) {
+                GuiSound.DENY.play(player);
                 if (key != null) message(player, session, key);
                 open(player, month);
             }
         });
+    }
+
+    private static boolean menuCurrent(Player player, BooleanSupplier current, ActionMenu source) {
+        return source != null && current.getAsBoolean()
+                && BedrockInventoryBridge.page(player.getOpenInventory()) == source;
     }
 
     private BooleanSupplier currentCharacter(Player player, PlayerSessions.Session session, UUID account) {

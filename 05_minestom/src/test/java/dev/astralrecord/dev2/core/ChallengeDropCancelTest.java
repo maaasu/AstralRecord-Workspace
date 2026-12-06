@@ -45,4 +45,16 @@ public class ChallengeDropCancelTest {
         assertEquals("ダンジョンを中止", plain.serialize(messages.component("ja", "P_7038")));
         assertTrue(plain.serialize(messages.system("ja", "P_7030")).endsWith("ダンジョンを中止しました。"));
     }
+    @Test public void dungeonHintSeparatesPersonalReturnFromLeaderControlsBeforeAndAfterVictory() throws Exception {
+        var messages = MessageCatalog.load(Path.of(""), "");
+        var plain = PlainTextComponentSerializer.plainText();
+        for (boolean result : new boolean[]{false, true}) {
+            var dungeon = plain.serialize(ChallengeActions.challengeControlHint(false, result,
+                    key -> messages.component("ja", key)));
+            assertEquals("帰還ゲート\n中でスニークして自分だけ受付へ戻る\nダンジョン挑戦操作\nリーダーはドロップで"
+                    + (result ? "終了" : "中止") + "メニューを開く", dungeon);
+            assertEquals(messages.component("ja", result ? "P_7721" : "P_7720"),
+                    ChallengeActions.challengeControlHint(true, result, key -> messages.component("ja", key)));
+        }
+    }
 }

@@ -61,20 +61,29 @@ public final class BedrockInventoryBridge {
         page.setTag(REPLACED, action);
     }
 
+    public static boolean ownsReplaceLifecycle(ActionMenu page) {
+        return page.hasTag(REPLACED);
+    }
+
     /** サーバースレッドから呼ぶ。開けた物理インベントリを返し、遷移がキャンセルされた時はnullを返す。 */
     public static ActionMenu open(Player player, ActionMenu target) {
         if (!isBedrock(player)) return openWindow(player, target);
         boolean shared = chest(target.getInventoryType());
         AbstractInventory current = player.getOpenInventory();
-        if (shared
-                && current instanceof ActionMenu display
-                && display.hasTag(PAGE)
-                && player.getInventory().getCursorItem().isAir()) {
+        if (shared && current instanceof ActionMenu display && display.hasTag(PAGE)) {
             ActionMenu previous = logical(display);
-            if (previous != target) player.removeTag(PAGE_REQUEST);
-            displayPage(display, target);
-            replaced(previous, target);
-            return display;
+            // Redrawing the same read-only page doesn't move the item held on the cursor.
+            // Preserve this visit and the window ID even while the cursor is occupied.
+            if (previous == target) {
+                displayPage(display, target);
+                return display;
+            }
+            if (player.getInventory().getCursorItem().isAir()) {
+                player.removeTag(PAGE_REQUEST);
+                displayPage(display, target);
+                replaced(previous, target);
+                return display;
+            }
         }
         // 別コンテナへの遷移は明示的に閉じ、Geyserのコンテナ終了処理を通す。
         if (current != null) {

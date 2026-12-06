@@ -56,11 +56,15 @@ public final class QuestService {
             return quest.requirements().isEmpty() ? Status.AVAILABLE : Status.LOCKED;
         }
         public boolean tracksKill(String target, int level, long defeatedAt) {
+            return tracksObjective("KILL_MOB", target, level, defeatedAt);
+        }
+
+        private boolean tracksObjective(String type, String target, Integer level, long defeatedAt) {
             return catalog.quests.values().stream().anyMatch(quest -> {
                 var active = active(quest.id());
                 return active != null && !active.get("readyToTurnIn").getAsBoolean()
                         && acceptedBy(active, defeatedAt) && quest.objectives().stream().anyMatch(objective ->
-                                matches(objective, "KILL_MOB", target, level)
+                                matches(objective, type, target, level)
                                         && progress(active, objective.id()) < objective.amount());
             });
         }
@@ -135,7 +139,12 @@ public final class QuestService {
 
     // 呼び出し元はサーバーで成功が確定した採集1回ごとに一つのUUIDを割り当てる。
     Page recordGathering(UUID player, UUID account, UUID lease, int limit, UUID eventId, String gatheringId) throws IOException {
-        return recordObjective(player, account, lease, limit, eventId, "GATHERING", gatheringId, null, Long.MAX_VALUE);
+        return recordGathering(player, account, lease, limit, eventId, gatheringId, System.currentTimeMillis());
+    }
+
+    public Page recordGathering(UUID player, UUID account, UUID lease, int limit, UUID eventId, String gatheringId,
+                                long occurredAt) throws IOException {
+        return recordObjective(player, account, lease, limit, eventId, "GATHERING", gatheringId, null, occurredAt);
     }
 
     public Page recordKill(UUID player, UUID account, UUID lease, int limit, UUID eventId, String mobId, int level,
@@ -147,12 +156,26 @@ public final class QuestService {
                                  String type, String target, Integer level, long occurredAt) throws IOException {
         Objects.requireNonNull(eventId);
         Page page = load(account,limit);
-        boolean kill = "KILL_MOB".equals(type);
-        if (kill && (!page.tracksKill(target, level, occurredAt) || store.wasSaved(account, eventId))) return page;
+        if (!page.tracksObjective(type, target, level, occurredAt) || store.wasSaved(account, eventId)) return page;
+        return advanceObjective(page, type, target, level, occurredAt)
+                ? save(player, account, lease, eventId, page, "progressed") : page;
+    }
+
+    /** Prepares quest changes for the same transaction as gathering rewards without saving them separately. */
+    public JsonObject prepareGatheringSnapshot(UUID account, int limit, UUID operation, String gatheringId,
+                                               long occurredAt) throws IOException {
+        Objects.requireNonNull(operation);
+        var page = load(account, limit);
+        if (!page.tracksObjective("GATHERING", gatheringId, null, occurredAt)
+                || store.wasSaved(account, operation)) return null;
+        return advanceObjective(page, "GATHERING", gatheringId, null, occurredAt) ? snapshot(account, page) : null;
+    }
+
+    private static boolean advanceObjective(Page page, String type, String target, Integer level, long occurredAt) {
         boolean changed = false;
         for (var q : page.catalog.quests.values()) {
             JsonObject active = page.active(q.id());
-            if (active == null || active.get("readyToTurnIn").getAsBoolean() || kill && !acceptedBy(active, occurredAt))
+            if (active == null || active.get("readyToTurnIn").getAsBoolean() || !acceptedBy(active, occurredAt))
                 continue;
             boolean advanced = false;
             for (var objective : q.objectives()) {
@@ -171,7 +194,7 @@ public final class QuestService {
             }
             changed |= advanced;
         }
-        return changed ? save(player,account,lease,eventId,page,"progressed") : page;
+        return changed;
     }
 
     private static boolean acceptedBy(JsonObject active, long occurredAt) {

@@ -54,6 +54,26 @@ public class SkillTreeViewEvaluationTest {
     }
 
     @Test
+    public void optionalNullConditionsDoNotHideTheWholeTree() {
+        var def = definition();
+        var nodes = def.getAsJsonArray("nodes");
+        nodes.get(0).getAsJsonObject().add("unlockCondition", com.google.gson.JsonNull.INSTANCE);
+        nodes.get(1).getAsJsonObject().add("unlockCondition", JsonParser.parseString("""
+                {"playerLevel":null,"classId":null}
+                """));
+        var points = new SkillTreeViewEvaluation.InitialPoints(3, 1);
+        var tree = SkillTreeViewEvaluation.fromCanonicalDefinition(GEN, def, points).orElseThrow();
+        var p = progress(1, 1, "adventurer", Map.of("adventurer", 1));
+        var all = tree.evaluate(p, state("""
+                {"nodeId":"1"}
+                """)).orElseThrow().presentations();
+        assertEquals(UNLOCKED, all.get("1"));
+        assertEquals(AVAILABLE, all.get("2"));
+        nodes.get(1).getAsJsonObject().add("unlockCondition", new com.google.gson.JsonArray());
+        assertTrue(SkillTreeViewEvaluation.fromCanonicalDefinition(GEN, def, points).isEmpty());
+    }
+
+    @Test
     public void matchesPointsAncestryAndActiveAdjacency() {
         var tree = evaluator(1, 1);
         var p = progress(2, 4, "swordsman", Map.of("swordsman", 1, "adventurer", 2));
@@ -133,9 +153,13 @@ public class SkillTreeViewEvaluationTest {
         var full = progress(3, 3, "swordsman", Map.of("swordsman", 1));
         var lowered = progress(1, 1, "swordsman", Map.of("swordsman", 1));
         assertEquals(3, tree.earnedModifiers(full, selected).orElseThrow().get("STRENGTH").bonus(10), 0);
+        var effect=tree.evaluate(full,selected).orElseThrow().selectedEffects().get("2");
+        assertEquals("STRENGTH",effect.status());
+        assertEquals(2,effect.modifier().flat(),0);
         assertEquals(1, tree.earnedModifiers(lowered, selected).orElseThrow().get("STRENGTH").bonus(10), 0);
         selected.getAsJsonArray("unlockedNodes").get(1).getAsJsonObject().addProperty("selectedStatus", "fake");
         assertTrue(tree.earnedModifiers(full, selected).isEmpty());
+        assertTrue(tree.evaluate(full,selected).orElseThrow().selectedEffects().isEmpty());
     }
 
     @Test
@@ -153,5 +177,64 @@ public class SkillTreeViewEvaluationTest {
         assertTrue(tree.evaluate(p, state("{\"nodeId\":\"1\"},{\"nodeId\":\"6\"}")).isEmpty());
         assertTrue(tree.evaluate(p, state("{\"nodeId\":\"1\"},{\"nodeId\":\"50\"}")).isEmpty());
         assertTrue(tree.evaluate(progress(2, 4, "swordsman", Map.of("adventurer", 2)), state("")).isEmpty());
+    }
+
+    @Test public void relockChecksEveryRetainedNodeAndDoesNotMutateTheState() {
+        var tree = evaluator(10,10);
+        var p = progress(10,10,"swordsman",Map.of("adventurer",10,"swordsman",10));
+        var retained = state("""
+                {"nodeId":"1"},{"nodeId":"2"},{"nodeId":"6"}
+                """);
+        var original = retained.deepCopy();
+        assertEquals(SkillTreeViewEvaluation.RelockCheck.WOULD_DISCONNECT,tree.inspectRelock(p,retained,"2").orElseThrow());
+        assertEquals(SkillTreeViewEvaluation.RelockCheck.WOULD_DISCONNECT,tree.inspectRelock(p,retained,"1").orElseThrow());
+        assertEquals(SkillTreeViewEvaluation.RelockCheck.ALLOWED,tree.inspectRelock(p,retained,"6").orElseThrow());
+        assertEquals(SkillTreeViewEvaluation.RelockCheck.LOCKED_ALREADY,tree.inspectRelock(p,retained,"3").orElseThrow());
+        assertEquals(original,retained);
+        var solo = state("""
+                {"nodeId":"1"}
+                """);
+        assertEquals(SkillTreeViewEvaluation.RelockCheck.ALLOWED,tree.inspectRelock(p,solo,"1").orElseThrow());
+    }
+
+    @Test public void alternatePathPermitsRelockButNeverBypassesLostConditionsOrStaleMasters() {
+        var graph = definition();
+        graph.getAsJsonArray("edges").add("1->6");
+        var tree = SkillTreeViewEvaluation.fromCanonicalDefinition(GEN,graph,
+                new SkillTreeViewEvaluation.InitialPoints(10,10)).orElseThrow();
+        var p = progress(10,10,"mage",Map.of("adventurer",10,"mage",10));
+        var retained = state("""
+                {"nodeId":"1"},{"nodeId":"2"},{"nodeId":"3"},{"nodeId":"6"}
+                """);
+        assertEquals(SkillTreeViewEvaluation.RelockCheck.ALLOWED,tree.inspectRelock(p,retained,"2").orElseThrow());
+        assertEquals(SkillTreeViewEvaluation.RelockCheck.CONDITION_NOT_MET,tree.inspectRelock(p,retained,"3").orElseThrow());
+        retained.addProperty("definitionGenerationId","different");
+        assertTrue(tree.inspectRelock(p,retained,"2").isEmpty());
+    }
+
+    @Test public void passiveRelockDraftPinsTheVersionAndPreservesOtherRowsAndTheSource() {
+        var canonical = definition();
+        canonical.addProperty("relockGoldCost",123);
+        var tree = SkillTreeViewEvaluation.fromCanonicalDefinition(GEN,canonical,
+                new SkillTreeViewEvaluation.InitialPoints(10,10)).orElseThrow();
+        var p = progress(10,10,"swordsman",Map.of("adventurer",10,"swordsman",10));
+        var retained = state("""
+                {"nodeId":"1"},{"nodeId":"2"},{"nodeId":"5","consumedClassId":"swordsman"}
+                """);
+        retained.addProperty("version", 4);
+        var before = retained.deepCopy();
+        var result = tree.draftRelockWithoutLearnedSkill(p,retained,"2").orElseThrow();
+        assertEquals(4,result.expectedVersion());
+        assertEquals(123,result.goldCost());
+        assertTrue(evaluator(10,10).draftRelockWithoutLearnedSkill(p,retained,"2").isEmpty());
+        assertEquals("2",result.nodeId());
+        assertEquals(2,result.remaining().size());
+        assertEquals("swordsman",result.remaining().get(1).getAsJsonObject().get("consumedClassId").getAsString());
+        result.remaining().remove(0);
+        assertEquals(2,result.remaining().size());
+        assertEquals(before,retained);
+        assertTrue(tree.draftRelockWithoutLearnedSkill(p,retained,"1").isEmpty());
+        retained.addProperty("version", 4.5);
+        assertTrue(tree.draftRelockWithoutLearnedSkill(p,retained,"2").isEmpty());
     }
 }

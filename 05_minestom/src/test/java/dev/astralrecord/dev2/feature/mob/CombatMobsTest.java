@@ -85,6 +85,56 @@ public final class CombatMobsTest {
         worlds.forEach(MinecraftServer.getInstanceManager()::unregisterInstance);
     }
 
+    @Test public void forestSpiderOnlyAppliesWeaknessOnDamageAndRespectsResistance() throws IOException {
+        assertWebShot(false, false, false, false);
+        assertWebShot(true, false, false, false);
+        assertWebShot(false, true, false, false);
+        assertWebShot(false, false, true, false);
+        assertWebShot(false, false, false, true);
+    }
+
+    private void assertWebShot(boolean wall, boolean resistant, boolean fullDefense, boolean absorbed) throws IOException {
+        var instance = world();
+        var victim = player(instance, ORIGIN.add(7, 0, 0));
+        var spec = new MobMaster.Definition("spider", 7, EntityType.SPIDER, Component.text("Spider"), 100d,
+                CombatDefense.NONE, boar().mob().behavior(),
+                new MobMaster.Offense(NormalAttack.Kind.RANGED, 8, 100, 0, 1.5, 7, 0),
+                Map.of(), "Spider", null, null, null, null, new MobWebSkill(9, 40, 10, .75, .90, .25, 100, 100));
+        var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
+                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
+                ignored -> true, ignored -> fullDefense ? new CombatDefense(0, 1000, 0, 0, 0) : CombatDefense.NONE,
+                ignored -> Map.of());
+        mob.fieldConditionStats(ignored -> resistant ? Map.of("WEAKNESS_RESISTANCE", 100d) : Map.of());
+        if (absorbed) victim.eventNode().addListener(net.minestom.server.event.entity.EntityDamageEvent.class, event -> {
+            event.getDamage().setTag(dev.astralrecord.dev2.feature.combat.CombatLog.ABSORBED, 1d);
+            event.setCancelled(true);
+        });
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            mob.retaliateAgainst(victim);
+            long now = System.currentTimeMillis();
+            float initial = victim.getHealth();
+            for (int tick = 0; tick < 30; tick++) {
+                if (tick == 11 && wall) {
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 1, ORIGIN.blockZ(), Block.STONE);
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 2, ORIGIN.blockZ(), Block.STONE);
+                }
+                mob.tick(now + 50L * tick);
+                instance.scheduler().processTick();
+                victim.scheduler().processTick();
+                if (tick < 10) {
+                    assertEquals(initial, victim.getHealth(), 0);
+                    assertFalse(SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
+                }
+            }
+            assertEquals(!wall && !fullDefense && !absorbed, victim.getHealth() < initial);
+            assertEquals(!wall && !fullDefense && !resistant, SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
+        } finally {
+            SkillConditions.clear(victim);
+            mob.remove();
+        }
+    }
+
     @Test
     public void readsPlacementMasterLevelAndWrappedTimeWindows() throws Exception {
         var instance = world();
@@ -909,7 +959,7 @@ public final class CombatMobsTest {
         var spec = new MobMaster.Definition("archer", 2, EntityType.SKELETON, Component.text("Archer"),
                 100d, CombatDefense.NONE, base.behavior(),
                 new MobMaster.Offense(NormalAttack.Kind.RANGED, 6, 100, 0, 1.5, 10, 0),
-                Map.of(), "Archer", new MobProjectileSkill(14, 48, 16, 1, 1.25, .2));
+                Map.of(), "Archer", new MobBowSkill(14, 48, 16, 1, 1.25, .2));
         var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
                 new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
                 ignored -> true, ignored -> CombatDefense.NONE);
@@ -938,51 +988,6 @@ public final class CombatMobsTest {
             if (blocked) assertEquals(initial, victim.getHealth(), 0);
             else assertTrue(victim.getHealth() < initial);
         } finally {
-            mob.remove();
-        }
-    }
-
-    @Test public void forestSpiderOnlyAppliesWeaknessOnDamageAndRespectsResistance() throws IOException {
-        assertWebShot(false, false, false);
-        assertWebShot(true, false, false);
-        assertWebShot(false, true, false);
-        assertWebShot(false, false, true);
-    }
-
-    private void assertWebShot(boolean wall, boolean resistant, boolean fullDefense) throws IOException {
-        var instance = world();
-        var victim = player(instance, ORIGIN.add(7, 0, 0));
-        var spec = new MobMaster.Definition("spider", 7, EntityType.SPIDER, Component.text("Spider"), 100d,
-                CombatDefense.NONE, boar().mob().behavior(),
-                new MobMaster.Offense(NormalAttack.Kind.RANGED, 8, 100, 0, 1.5, 7, 0),
-                Map.of(), "Spider", new MobProjectileSkill(9, 40, 10, .75, .90, .25,
-                    MobProjectileSkill.Kind.WEB, 100, 100));
-        var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
-                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
-                ignored -> true, ignored -> fullDefense ? new CombatDefense(0, 1000, 0, 0, 0) : CombatDefense.NONE,
-                ignored -> resistant ? Map.of("WEAKNESS_RESISTANCE", 100d) : Map.of());
-        try {
-            mob.setInstance(instance, ORIGIN).join();
-            mob.retaliateAgainst(victim);
-            long now = System.currentTimeMillis();
-            float initial = victim.getHealth();
-            for (int tick = 0; tick < 30; tick++) {
-                if (tick == 11 && wall) {
-                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 1, ORIGIN.blockZ(), Block.STONE);
-                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 2, ORIGIN.blockZ(), Block.STONE);
-                }
-                mob.tick(now + 50L * tick);
-                instance.scheduler().processTick();
-                victim.scheduler().processTick();
-                if (tick < 10) {
-                    assertEquals(initial, victim.getHealth(), 0);
-                    assertFalse(SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
-                }
-            }
-            assertEquals(!wall && !fullDefense, victim.getHealth() < initial);
-            assertEquals(!wall && !fullDefense && !resistant, SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
-        } finally {
-            SkillConditions.clear(victim);
             mob.remove();
         }
     }

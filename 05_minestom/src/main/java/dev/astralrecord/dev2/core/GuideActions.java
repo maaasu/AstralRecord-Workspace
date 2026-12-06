@@ -183,25 +183,32 @@ final class GuideActions {
     private void navigate(Player player, String id) {
         if (sessions.gameplay(player) == null) return;
         String language = sessions.language(player);
+        clearHighlight(player);
         Entity npc = worlds.locateNpc(player, id);
         if (npc == null) {
-            api.messages().sendSystem(player, language, "guide_npc_unavailable");
+            var other = worlds.locateNpcWorld(player.getInstance(), id);
+            if (other == null) api.messages().sendSystem(player, language, "guide_npc_unavailable");
+            else api.messages().sendSystem(player, language, "P_5189", guideNpcName(language, other.npcName()),
+                    Component.text(other.worldName()));
             return;
         }
-        clearHighlight(player);
         var placement = worlds.npc(npc);
-        var name = LegacyComponentSerializer.legacyAmpersand()
-                .deserialize(placement.get("name").getAsString().replace('§', '&'));
+        var label = placement == null ? null : placement.get("name");
+        var name = guideNpcName(language, label == null || !label.isJsonPrimitive() ? "" : label.getAsString());
         var pos = npc.getPosition();
-        var coordinates = Component.text(pos.blockX() + ", " + pos.blockY() + ", " + pos.blockZ());
-        String world = placement.get("world_id").getAsString();
-        api.messages().sendSystem(player, language, "guide_npc_location", name, Component.text(world), coordinates);
+        api.messages().sendSystem(player, language, "P_5182", name, Component.text(pos.blockX()),
+                Component.text(pos.blockY()), Component.text(pos.blockZ()));
         if (!setGlowing(player, npc, true)) return;
         var marker = new Highlight(npc);
         highlights.put(player, marker);
         MinecraftServer.getSchedulerManager().buildTask(() -> {
             if (highlights.remove(player, marker)) setGlowing(player, npc, false);
         }).delay(TaskSchedule.seconds(15)).schedule();
+    }
+
+    private Component guideNpcName(String language, String name) {
+        return name.isBlank() ? api.messages().component(language, "guide_npc_fallback_name")
+                : LegacyComponentSerializer.legacyAmpersand().deserialize(name.replace('§', '&'));
     }
 
     void clearHighlight(Player player) {

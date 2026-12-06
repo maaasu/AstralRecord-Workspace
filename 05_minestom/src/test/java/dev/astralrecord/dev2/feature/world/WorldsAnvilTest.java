@@ -116,6 +116,72 @@ public final class WorldsAnvilTest {
         }
     }
 
+    @Test public void emptyOptionalSpawnDoesNotCloseOtherWorlds() throws Exception {
+        checkMissingSpawn("arneria_island");
+    }
+
+    @Test public void emptyRequiredSpawnStillFailsStartupAndReleasesLoadedWorlds() throws Exception {
+        checkMissingSpawn("skill_tree");
+    }
+
+    private void checkMissingSpawn(String empty) throws Exception {
+        MinecraftServer.init();
+        Path root = temporary.getRoot().toPath();
+        var startup = new JsonObject();
+        var definitions = new JsonArray();
+        for (String id : java.util.List.of(Worlds.FIRST_WORLD, "skill_tree", "skyhaven_isle", "arneria_island")) {
+            Path terrain = Files.createDirectories(root.resolve(id));
+            BinaryTagIO.writer().write(CompoundBinaryTag.empty(), terrain.resolve("level.dat"),
+                    BinaryTagIO.Compression.GZIP);
+            Files.createDirectories(terrain.resolve("dimensions/minecraft/overworld/region"));
+            if (!id.equals(empty)) writeSpawn(terrain);
+            JsonObject row = new JsonObject();
+            row.addProperty("id", id);
+            row.addProperty("baseWorldPath", id);
+            row.addProperty("worldType", id.equals("arneria_island") ? "OVERWORLD" : "HUB");
+            row.addProperty("x", 0);
+            row.addProperty("y", 64);
+            row.addProperty("z", 0);
+            row.addProperty("yaw", 90);
+            row.addProperty("pitch", 0);
+            definitions.add(row);
+        }
+        startup.add("worlds", definitions);
+        startup.add("npcs", new JsonArray());
+        var manager = MinecraftServer.getInstanceManager();
+        var original = java.util.Set.copyOf(manager.getInstances());
+        try {
+            if (empty.equals("skill_tree")) {
+                var failure = assertThrows(IllegalStateException.class,
+                        () -> new Worlds(root, startup, definitions));
+                assertTrue(failure.getMessage().contains("skill_tree"));
+                assertEquals(original.size(), manager.getInstances().size());
+            } else {
+                var worlds = new Worlds(root, startup, definitions);
+                assertFalse(worlds.contains("arneria_island"));
+                assertEquals(3, worlds.names().size());
+                assertEquals(original.size() + 3, manager.getInstances().size());
+            }
+        } finally {
+            for (var instance : java.util.List.copyOf(manager.getInstances())) {
+                if (!original.contains(instance)) manager.unregisterInstance(instance);
+            }
+        }
+    }
+
+    private static void writeSpawn(Path folder) throws Exception {
+        var manager = MinecraftServer.getInstanceManager();
+        var instance = manager.createInstanceContainer(new AnvilLoader(folder, DimensionType.OVERWORLD.key()));
+        try {
+            var chunk = instance.loadChunk(0, 0).get(5, TimeUnit.SECONDS);
+            instance.setBlock(0, 64, 0, Block.STONE);
+            instance.saveChunkToStorage(chunk).get(5, TimeUnit.SECONDS);
+        } finally {
+            instance.unloadChunk(0, 0);
+            manager.unregisterInstance(instance);
+        }
+    }
+
     private static byte[] externalizeFirstChunk(Path file) throws Exception {
         byte[] original = Files.readAllBytes(file);
         byte[] expected = readInternalZlib(original);

@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.block.Block;
@@ -21,7 +23,10 @@ final class GatheringDefinitions {
             LegacyComponentSerializer.builder().character('&').hexColors().build();
     private static final long DAY_TICKS = 24_000;
 
-    record ObjectType(String id, Component name, Block block, Vec scale) {}
+    record ObjectType(String id, Component name, Block block, Vec scale, int level, int maxHealth,
+                      java.util.Set<String> requiredTools, Sound hit, Sound broken) {
+        GatheringMiningState mining() { return new GatheringMiningState(maxHealth, level, requiredTools); }
+    }
     record Entry(String id, int weight) {}
     record Window(long start, long end) {
         boolean contains(long worldTime) {
@@ -61,7 +66,17 @@ final class GatheringDefinitions {
                 JsonObject scale = object(row, "displayScale");
                 var size = new Vec(positive(scale, "x", 1), positive(scale, "y", 1), positive(scale, "z", 1));
                 var name = COLORS.deserialize(string(row, "name", id).replace('§', '&'));
-                result.put(id, new ObjectType(id, name, block(string(row, "displayBlock", "stone")), size));
+                var required = new java.util.LinkedHashSet<String>();
+                for (JsonElement raw : elements(row, "requiredToolTags")) {
+                    if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isString())
+                        throw new IllegalArgumentException("採集ツールの種別が不正です");
+                    String tag = raw.getAsString().strip().toUpperCase(Locale.ROOT);
+                    if (!tag.isEmpty()) required.add(tag);
+                }
+                var sounds = object(row, "sounds");
+                result.put(id, new ObjectType(id, name, block(string(row, "displayBlock", "stone")), size,
+                        integer(row, "level", 1), integer(row, "maxHealth", 1), java.util.Set.copyOf(required),
+                        sound(object(sounds, "hit")), sound(object(sounds, "break"))));
             } catch (RuntimeException invalid) {
                 throw new IOException("採集定義の形式が不正です " + id, invalid);
             }
@@ -107,6 +122,15 @@ final class GatheringDefinitions {
 
     static String referenceId(String value) {
         return value.substring(value.indexOf(':') + 1).strip();
+    }
+
+    private static Sound sound(JsonObject row) {
+        String key = string(row, "sound", "").strip().toLowerCase(Locale.ROOT);
+        if (key.isEmpty()) return null;
+        if (!key.contains(":")) key = "minecraft:" + key;
+        double volume = positive(row, "volume", 1d);
+        double pitch = positive(row, "pitch", 1d);
+        return Sound.sound(Key.key(key), Sound.Source.BLOCK, (float) volume, (float) pitch);
     }
 
     private static Block block(String material) {

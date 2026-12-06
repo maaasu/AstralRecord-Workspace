@@ -104,6 +104,14 @@ final class PlayerSettingPresentation {
         if (ThreadLocalRandom.current().nextDouble() < scaled - count) count++;
         if (count == 0) return null;
         if (packet.particleCount() == 0) return packet;
+        return particleCount(packet, count);
+    }
+
+    static ParticlePacket particleCap(ParticlePacket packet, int maximum) {
+        return packet.particleCount() <= maximum ? packet : particleCount(packet, maximum);
+    }
+
+    private static ParticlePacket particleCount(ParticlePacket packet, int count) {
         return new ParticlePacket(packet.particle(), packet.overrideLimiter(), packet.longDistance(),
                 packet.x(), packet.y(), packet.z(), packet.offsetX(), packet.offsetY(), packet.offsetZ(),
                 packet.maxSpeedX(), packet.maxSpeedY(), packet.maxSpeedZ(), count, packet.randomization());

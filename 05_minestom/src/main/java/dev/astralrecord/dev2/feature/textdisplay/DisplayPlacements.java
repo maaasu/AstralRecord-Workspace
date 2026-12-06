@@ -26,6 +26,7 @@ import net.minestom.server.instance.Instance;
 
 public final class DisplayPlacements implements AutoCloseable {
     public record Placement(String id, DisplayLocation location, String value) {}
+    public record Diagnostics(DisplayDataFile.Origin origin, int placements, Map<String, Integer> unresolvedWorlds) {}
 
     private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
     private static final Pattern UNSAFE_INPUT = Pattern.compile("[\\p{javaWhitespace}\\p{Cntrl}\\u00A0§]+");
@@ -41,6 +42,7 @@ public final class DisplayPlacements implements AutoCloseable {
 
     private final Map<String, Visible> visible = new LinkedHashMap<>();
     private Map<String, Placement> saved = new LinkedHashMap<>();
+    private DisplayDataFile.Origin origin = DisplayDataFile.Origin.MISSING;
     private boolean initialized;
     private boolean closed;
 
@@ -56,11 +58,13 @@ public final class DisplayPlacements implements AutoCloseable {
 
     public synchronized int reload() throws IOException {
         ensureOpen();
-        var next = file.read(this::decode);
+        var read = file.readWithOrigin(this::decode);
+        var next = read.value();
         for (String id : List.copyOf(visible.keySet())) {
             if (!Objects.equals(saved.get(id), next.get(id))) despawn(id);
         }
         saved = next;
+        origin = read.origin();
         initialized = true;
         showLoaded();
         return next.size();
@@ -92,6 +96,16 @@ public final class DisplayPlacements implements AutoCloseable {
 
     public synchronized List<Placement> list() {
         return List.copyOf(saved.values());
+    }
+
+    /** 未読込チャンクと、配置自体を結び付けられないワールドを区別する。 */
+    public synchronized Diagnostics diagnostics() {
+        var unresolved = new LinkedHashMap<String, Integer>();
+        for (Placement entry : saved.values()) {
+            String world = entry.location().world();
+            if (resolveInstance.apply(world) == null) unresolved.merge(world, 1, Integer::sum);
+        }
+        return new Diagnostics(origin, saved.size(), Map.copyOf(unresolved));
     }
 
     public synchronized void showLoaded() {
@@ -193,6 +207,7 @@ public final class DisplayPlacements implements AutoCloseable {
         }
         file.write(Map.of(rootKey(), rows));
         saved = next;
+        origin = DisplayDataFile.Origin.DEV2;
     }
 
     private String rootKey() {

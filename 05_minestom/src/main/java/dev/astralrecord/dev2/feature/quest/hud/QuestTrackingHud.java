@@ -49,6 +49,22 @@ public final class QuestTrackingHud {
 
     public static Component render(QuestService.Page page, MessageCatalog messages, String language, Guide guide) {
         if (!HudGlyphs.available()) return Component.empty();
+        var quests = quests(page);
+        var result = new ArrayList<Row>();
+        if (guide != null) {
+            result.add(new Row(Kind.GUIDE_TITLE, guide.title(), guide.completed() + "/" + guide.total(), -1));
+            result.add(new Row(Kind.GUIDE_ACTION, guide.action(), "", -1));
+        }
+        result.addAll(rows(quests, messages, language, MAX_ROWS - result.size()));
+        return glyphs(result);
+    }
+
+    /** Old 10-row Bedrock JSON panel payload. It is independent of the Java font assets. */
+    public static String renderBedrock(QuestService.Page page, MessageCatalog messages, String language) {
+        return bedrockText(rows(quests(page), messages, language));
+    }
+
+    private static List<Quest> quests(QuestService.Page page) {
         var quests = new ArrayList<Quest>();
         var activeQuests = page == null ? List.<JsonObject>of() : page.state().getAsJsonArray("activeQuests").asList().stream()
                 .map(JsonElement::getAsJsonObject)
@@ -62,14 +78,59 @@ public final class QuestTrackingHud {
                     Math.min(QuestService.progress(active, objective.id()), objective.amount()), objective.amount())).toList();
             quests.add(new Quest(plain(quest.name()), active.get("readyToTurnIn").getAsBoolean(), objectives));
         }
-        var result = new ArrayList<Row>();
-        if (guide != null) {
-            result.add(new Row(Kind.GUIDE_TITLE, guide.title(), guide.completed() + "/" + guide.total(), -1));
-            result.add(new Row(Kind.GUIDE_ACTION, guide.action(), "", -1));
-        }
-        result.addAll(rows(quests, messages, language, MAX_ROWS - result.size()));
-        return glyphs(result);
+        return quests;
     }
+
+    static String bedrockText(List<Row> rows) {
+        if (rows.isEmpty()) return " ";
+        var result = new java.util.StringJoiner("\n");
+        for (var row : rows.stream().limit(MAX_ROWS).toList()) {
+            String prefix = switch (row.kind()) {
+                case TITLE -> "§6";
+                case OBJECTIVE -> "§f◇ ";
+                case COMPLETE -> "§a◆ ";
+                case OVERFLOW -> "§7";
+                case GUIDE_TITLE, GUIDE_ACTION -> throw new IllegalArgumentException("Bedrock quest panel does not contain guide rows");
+            };
+            String value = sanitizeRow(row.value());
+            String suffix = value.isEmpty() ? "" : "  " + value;
+            int available = 160 - textWidth(prefix.substring(2)) - textWidth(suffix);
+            String label = fit(sanitizeRow(row.label()), available);
+            result.add(prefix + label + (label.isEmpty() ? suffix.stripLeading() : suffix));
+        }
+        return result.toString();
+    }
+
+    private static String sanitizeRow(String text) {
+        var clean = new StringBuilder(text.length());
+        text.codePoints().forEach(cp -> {
+            int type = Character.getType(cp);
+            if (cp == '§') return;
+            if (Character.isWhitespace(cp) || Character.isISOControl(cp)
+                    || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR)
+                clean.append(' ');
+            else clean.appendCodePoint(cp);
+        });
+        return clean.toString().strip();
+    }
+
+    private static String fit(String text, int available) {
+        if (textWidth(text) <= available) return text;
+        int dots = textWidth("..");
+        if (available < dots) return "";
+        int limit = available - dots;
+        int end = 0;
+        while (end < text.length()) {
+            int cp = text.codePointAt(end);
+            limit -= glyphWidth(cp);
+            if (limit < 0) break;
+            end += Character.charCount(cp);
+        }
+        return text.substring(0, end).stripTrailing() + "..";
+    }
+
+    private static int textWidth(String text) { return text.codePoints().map(QuestTrackingHud::glyphWidth).sum(); }
+    private static int glyphWidth(int cp) { return cp == ' ' ? 4 : cp < 128 ? 7 : 10; }
 
     private static long acceptedAt(JsonObject quest) {
         var time = quest.get("acceptedAtEpochMillis");

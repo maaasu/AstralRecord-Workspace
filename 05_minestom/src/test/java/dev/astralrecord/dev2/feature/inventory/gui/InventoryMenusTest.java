@@ -214,6 +214,28 @@ public class InventoryMenusTest {
         assertFalse(menu.refreshFrom(new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("異なる画面"))));
     }
 
+    @Test public void bedrockEquipmentRefreshKeepsWindowAndCursorWithUpdatedContents() throws Exception {
+        MinecraftServer.init();
+        Player player = fixturePlayer(new UUID(0, 178), ".EquipRefresh");
+        var view = InventoryStoreFixtures.emptyBag(player.getUuid());
+        var first = new InventoryMenus.Data(view, null, "ja", "更新前");
+        var menus = new InventoryMenus(Path.of("."),
+                (who, old, shown, op, selection, reply) -> reply.accept(first),
+                (who, slot) -> true, who -> false, (who, role) -> {});
+        menus.openEquipment(player);
+        var window = player.getOpenInventory();
+        var page = BedrockInventoryBridge.page(window);
+        var cursor = ItemStack.of(Material.STICK);
+        player.getInventory().setCursorItem(cursor);
+        menus.projectBag(player, new InventoryMenus.Data(view, null, "ja", "更新後"));
+
+        assertSame(window, player.getOpenInventory());
+        assertSame(page, BedrockInventoryBridge.page(window));
+        assertEquals(cursor, player.getInventory().getCursorItem());
+        var name = window.getItemStack(PLAYER_STATUS).get(net.minestom.server.component.DataComponents.CUSTOM_NAME);
+        assertEquals("更新後", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(name));
+    }
+
     @Test
     public void inventoryInvalidationDoesNotCloseAnotherBedrockPageInTheSameWindow() throws Exception {
         MinecraftServer.init();

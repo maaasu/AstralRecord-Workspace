@@ -4,6 +4,22 @@
 
 Dev2 は Java 25 と Minestom の Minecraft 26.3 開発版（`26_3-20261204.014159-14`、プロトコル 777）で動作します。ゲームサーバー、既存 REST API の参照、言語設定はすべて Java で実装しています。
 
+陽冠のサンバードの `-Dastralrecord.boss.sunbird.experimentalMechanics=true` は、隔離環境で専用技4種とバードメテオを試す設定です。既定は無効です。旧版の場外処理・瞬間移動・帰還タックルも検証対象です。専用リソースパック演出と実機検収が済むまでは稼働チャネルで有効にしないでください。
+
+セレネアの試験用設定は既定で無効です。隔離環境でのみ確認します。
+
+- `astralrecord.boss.selenea.experimentalMechanics`: 専用会場の通常技・大技、月影渡り、跳躍床。
+- `astralrecord.boss.selenea.experimentalSupport`: 上記と併用し、写本守・転送門・残像・爆発を試験。
+- `astralrecord.boss.selenea.verifiedVelocityPackRoute`: 内部チャネルをクライアントから転送しない AstralRecordProxy と非公開の Modern Forwarding 経路を確認した環境でのみ、統合版の適用通知を受ける。
+
+Java の外観は、配布物ハッシュと互換版 `java.seleneaPresentation="1"` が一致し、同じ接続でパック適用に成功した場合だけ切り替えます。統合版は対応 Geyser/Velocity の適用通知が必要です。未適用時は標準ウィッチと粒子を使います。両版で画面・音・跳躍の高さ・遅延適用を確認するまでは稼働環境に広げません。
+
+ジャストドッジの専用演出は、Java では対応パックを適用した接続だけに表示します。統合版の専用演出は既定で無効です。非公開の Modern Forwarding、クライアントから内部チャネルを転送しない AstralRecordProxy、対応 Geyser 経路を隔離環境で確認した場合に限り、`astralrecord.skillEffects.verifiedVelocityPackRoute=true` で適用通知を受けます。専用演出が無効でも、標準の音と粒子は残ります。
+
+釣りの試験起動は既定で無効です。`astralrecord.fishing.loopbackPreview=true` を指定し、ゲームの待受・共有API・配置APIがすべて数値ループバックの場合に限り、隔離検証用の釣りを組み込みます。釣果の記録先は `data/fishing-preview` です。ここではプレイヤー本人による魚の討伐を検証し、稼働環境への配布やペット攻撃の検証は対象外です。
+
+ペットの基本戦闘の試験起動も既定で無効です。隔離環境でゲームとAPIを数値ループバックに限定したうえで、`astralrecord.pet.basicCombatPreview=true` を指定すると、索敵・追跡・基本攻撃の検証ができます。ペットの支援スキル、被弾・死亡と運用環境の適用は対象外です。
+
 ## 開発と検証
 
 Java の正本は `05_minestom/src/main/java/dev/astralrecord/dev2`、テストは `05_minestom/src/test/java`、日本語辞書は `05_minestom/config/lang` に置きます。起動、ゲーム機能、共有 API 連携の責務は[設計目次](docs/ARCHITECTURE.md)を参照してください。

@@ -1,0 +1,69 @@
+package dev.astralrecord.dev2.feature.inventory.persistence;
+
+import com.google.gson.JsonObject;
+import dev.astralrecord.dev2.feature.fishing.service.FishingReceipt;
+import dev.astralrecord.dev2.feature.fishing.service.FishingSettlement;
+import dev.astralrecord.dev2.infrastructure.api.AstralApi;
+import java.io.IOException;
+import java.util.Objects;
+import java.util.UUID;
+
+/** 保存済みの変更計画と現行 API を接続する。保存結果不明時に送信し直さない。 */
+public final class FishingSnapshotTransport implements FishingSettlement.Transport {
+    @FunctionalInterface public interface SavedPlans {
+        /** 送出前に凍結して永続化済みの内容のみ返す。バッグの再計算を行わない。 */
+        FishingInventorySnapshot read(UUID operation) throws IOException;
+    }
+
+    interface Snapshots {
+        boolean hasAuthority(UUID player, UUID account, UUID lease) throws IOException;
+        JsonObject submit(UUID player, UUID account, UUID lease, UUID operation, JsonObject body) throws IOException;
+        JsonObject find(UUID account, UUID operation) throws IOException;
+    }
+
+    private final SavedPlans plans;
+    private final Snapshots api;
+
+    public FishingSnapshotTransport(SavedPlans plans, AstralApi api) {
+        this(plans, new Snapshots() {
+            @Override public boolean hasAuthority(UUID player, UUID account, UUID lease) {
+                return api.hasCharacterRuntime(player, account, lease);
+            }
+            @Override public JsonObject submit(UUID player, UUID account, UUID lease, UUID operation, JsonObject body)
+                    throws IOException {
+                return api.saveSettlementSnapshot(player, account, lease, operation, body);
+            }
+            @Override public JsonObject find(UUID account, UUID operation) throws IOException {
+                return api.findInventorySnapshot(account, operation);
+            }
+        });
+    }
+
+    FishingSnapshotTransport(SavedPlans plans, Snapshots api) {
+        this.plans = Objects.requireNonNull(plans);
+        this.api = Objects.requireNonNull(api);
+    }
+
+    @Override public FishingSettlement.Reply submit(FishingSettlement.Intent intent) throws IOException {
+        var plan = load(intent);
+        if (!api.hasAuthority(plan.player(), intent.account(), intent.lease()))
+            return new FishingSettlement.Reply(true, null);
+        var ack = api.submit(plan.player(), intent.account(), intent.lease(), intent.operation(), plan.body());
+        return new FishingSettlement.Reply(false, plan.confirm(ack));
+    }
+
+    @Override public FishingReceipt find(FishingSettlement.Intent intent) throws IOException {
+        var plan = load(intent);
+        var ack = api.find(intent.account(), intent.operation());
+        return ack == null ? null : plan.confirm(ack);
+    }
+
+    private FishingInventorySnapshot load(FishingSettlement.Intent intent) throws IOException {
+        var plan = plans.read(intent.operation());
+        if (plan == null || !intent.operation().equals(plan.operation()) || !intent.account().equals(plan.account())
+                || !intent.lease().equals(plan.lease()) || !intent.item().equals(plan.item())
+                || plan.accepted() > intent.amount() || plan.discarded() != intent.amount() - plan.accepted())
+            throw new IOException("保存済みの釣果計画が一致しません");
+        return plan;
+    }
+}

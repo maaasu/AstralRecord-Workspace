@@ -6,47 +6,23 @@ import java.util.Set;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.LivingEntity;
 
-record MobProjectileSkill(double activationRange, long cooldownTicks, long castTicks,
-                   double damageRatio, double projectileSpeed, double hitRadius,
-                          Kind kind, double weaknessChance, long weaknessTicks) {
-    enum Kind {
-        BOW("狙いを定める"), WEB("クモ糸射出");
-        final String castName;
-        Kind(String castName) { this.castName = castName; }
-    }
-
-    MobProjectileSkill(double activationRange, long cooldownTicks, long castTicks,
-                       double damageRatio, double projectileSpeed, double hitRadius) {
-        this(activationRange, cooldownTicks, castTicks, damageRatio, projectileSpeed, hitRadius, Kind.BOW, 0, 0);
-    }
-
-    private static final String WEB_ID = "mob_forest_spider_web_shot";
-    private static final Set<String> WEB_PARAMETERS = Set.of("damageRatio", "projectileSpeed", "projectileHitRadius",
-            "weaknessChance", "weaknessDurationTicks");
+record MobBowSkill(double activationRange, long cooldownTicks, long castTicks,
+                   double damageRatio, double projectileSpeed, double hitRadius) {
     private static final String ID = "mob_skeleton_bow_shot";
     private static final Set<String> PARAMETERS = Set.of("damageRatio", "projectileSpeed", "projectileHitRadius");
 
-    static MobProjectileSkill from(JsonObject combat) {
+    static MobBowSkill from(JsonObject combat) {
         if (!combat.has("skills") || !combat.get("skills").isJsonArray()) return null;
         for (var raw : combat.getAsJsonArray("skills")) {
             if (!(raw instanceof JsonObject binding) || !(binding.get("id") instanceof JsonPrimitive id)
-                    || !id.isString()) continue;
-            boolean web = WEB_ID.equals(id.getAsString());
-            if (!web && !ID.equals(id.getAsString())) continue;
+                    || !id.isString() || !ID.equals(id.getAsString())) continue;
             var params = binding.get("params") instanceof JsonObject values ? values : new JsonObject();
-            if (!(web ? WEB_PARAMETERS : PARAMETERS).containsAll(params.keySet())) return null;
-            double range = number(binding, "activationRange", web ? 9 : 16);
-            double ratio = number(params, "damageRatio", web ? .75 : .85);
-            double speed = number(params, "projectileSpeed", web ? .90 : 1.25);
-            double radius = number(params, "projectileHitRadius", web ? .25 : .20);
-            double chance = web ? number(params, "weaknessChance", 25) : 0;
-            double duration = web ? number(params, "weaknessDurationTicks", 100) : 0;
-            long cooldown = ticks(binding, "cooldownTicks", web ? 40 : 36);
-            long cast = ticks(binding, "castTimeTicks", web ? 10 : 12);
+            if (!PARAMETERS.containsAll(params.keySet())) return null;
+            double range = number(binding, "activationRange", 16), ratio = number(params, "damageRatio", .85);
+            double speed = number(params, "projectileSpeed", 1.25), radius = number(params, "projectileHitRadius", .20);
+            long cooldown = ticks(binding, "cooldownTicks", 36), cast = ticks(binding, "castTimeTicks", 12);
             return range > 0 && ratio > 0 && speed > 0 && radius >= 0 && cooldown >= 0 && cast >= 0
-                    && chance >= 0 && chance <= 100 && (!web || (duration >= 1 && duration <= 600 && radius <= 2))
-                    ? new MobProjectileSkill(range, cooldown, cast, ratio, speed, radius,
-                        web ? Kind.WEB : Kind.BOW, chance, Math.round(duration)) : null;
+                    ? new MobBowSkill(range, cooldown, cast, ratio, speed, radius) : null;
         }
         return null;
     }
@@ -73,7 +49,7 @@ record MobProjectileSkill(double activationRange, long cooldownTicks, long castT
                 base.asVec().add(box.maxX() + radius, box.maxY() + radius, box.maxZ() + radius));
     }
 
-    /** 飛び道具が1tickに進む区間と当たり判定の最初の交点。0-1の距離割合を返す。 */
+    /** 矢が1tickに進む区間と当たり判定の最初の交点。0-1の距離割合を返す。 */
     static double entry(Vec origin, Vec delta, Vec min, Vec max) {
         double near = 0d, far = 1d;
         for (int axis = 0; axis < 3; axis++) {

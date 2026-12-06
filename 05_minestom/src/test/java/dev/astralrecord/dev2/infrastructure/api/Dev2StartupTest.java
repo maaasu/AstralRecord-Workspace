@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.infrastructure.api;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.google.gson.Gson;
@@ -40,6 +41,33 @@ public final class Dev2StartupTest {
 
     @Test(timeout = 90_000)
     public void startsListeningAndStopsThroughTheConsole() throws Exception {
+        startAndStop(false);
+    }
+
+    @Test(timeout = 90_000)
+    public void explicitFishingPreviewStartsOnlyAgainstTheLoopbackFixture() throws Exception {
+        startAndStop(true);
+    }
+
+    @Test public void fishingPreviewEndpointCheckRequiresBothServicesToBeNumericLoopback() throws Exception {
+        var root = temporary.getRoot().toPath();
+        writeConfig(root, 12345);
+        AstralApi.Transport prohibited = ignored -> { throw new AssertionError("起動条件の確認では通信しない"); };
+        assertTrue(new AstralApi(root, prohibited).usesNumericLoopbackEndpoints());
+
+        Path file = root.resolve("config/api.json");
+        var config = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        config.addProperty("placement_base", "https://fixture.example.invalid/api");
+        Files.writeString(file, config.toString());
+        assertFalse(new AstralApi(root, prohibited).usesNumericLoopbackEndpoints());
+
+        config.addProperty("api_base", "http://[::1]:12345/api");
+        config.addProperty("placement_base", "http://[::1]:12346/api");
+        Files.writeString(file, config.toString());
+        assertTrue(new AstralApi(root, prohibited).usesNumericLoopbackEndpoints());
+    }
+
+    private void startAndStop(boolean fishingPreview) throws Exception {
         Path root = temporary.getRoot().toPath();
         Path worlds = root.resolve("worlds");
         List<String> worldIds = Worlds.availableWorlds(worlds);
@@ -47,8 +75,12 @@ public final class Dev2StartupTest {
 
         var api = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var runtimeStopped = new AtomicBoolean();
+        var fishingReads = new java.util.concurrent.atomic.AtomicInteger();
         try {
-            api.createContext("/api/", exchange -> reply(exchange, worldIds, runtimeStopped));
+            api.createContext("/api/", exchange -> {
+                if (exchange.getRequestURI().getPath().startsWith("/api/fishing/")) fishingReads.incrementAndGet();
+                reply(exchange, worldIds, runtimeStopped);
+            });
             api.start();
             writeConfig(root, api.getAddress().getPort());
 
@@ -66,7 +98,8 @@ public final class Dev2StartupTest {
                     System.getProperty("java.class.path"));
             Path log = root.resolve("startup.log");
             var launch = new ProcessBuilder(java.toString(), "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
-                    "-cp", classpath, mainClass).directory(root.toFile())
+                    "-Dastralrecord.fishing.loopbackPreview=" + fishingPreview,
+                    "-Dastralrecord.pet.basicCombatPreview=" + fishingPreview, "-cp", classpath, mainClass).directory(root.toFile())
                     .redirectErrorStream(true).redirectOutput(log.toFile());
             launch.environment().put("DEV2_BIND", "127.0.0.1");
             launch.environment().put("DEV2_PORT", "0");
@@ -82,6 +115,10 @@ public final class Dev2StartupTest {
                 assertTrue(output, output.contains("待受を開始しました"));
                 assertTrue(output, output.contains("Dev2 起動完了"));
                 assertTrue(output, runtimeStopped.get());
+                assertEquals(output, fishingPreview ? 3 : 0, fishingReads.get());
+                assertEquals(output, fishingPreview, output.contains("釣りの隔離プレビューを開始"));
+                assertEquals(output, fishingPreview, output.contains("ペット基本戦闘の隔離プレビューを開始"));
+                assertEquals(output, fishingPreview, Files.isDirectory(root.resolve("data/fishing-preview")));
             } finally {
                 if (child.isAlive()) {
                     child.destroyForcibly();
@@ -147,8 +184,12 @@ public final class Dev2StartupTest {
                         {"lastSeedRunStatus":"SUCCEEDED","lastSucceededAt":"2026-01-01T00:00:00Z",
                          "lastSeedRunId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}
                         """;
-                case "Class/details", "Item/details", "Skill/details" -> """
+                case "Class/details", "Skill/details" -> """
                         {"generation":"fixture","total":0,"items":[]}
+                        """;
+                case "Item/details" -> """
+                        {"generation":"fixture","total":1,"items":[{"master":{"schemaVersion":1,
+                         "id":"preview_catch","name":"試験魚素材","category":"material","icon":"COD","maxStack":64}}]}
                         """;
                 case "master-data/runtime-filebase" -> """
                         {"schemaVersion":1,"categories":%s,"files":[]}
@@ -159,6 +200,18 @@ public final class Dev2StartupTest {
                         {"schemaVersion":1,"revision":"1","placements":[]}
                         """;
                 case "Mob", "Loot/pool", "Loot/table", "guide" -> "[]";
+                case "fishing/fish" -> """
+                        [{"schemaVersion":1,"id":"preview_cod","name":"試験魚","entityType":"COD","maxHealth":20,
+                          "swimSpeed":0.13,"fleeSpeed":0.26,"pullPerTick":0.008,"biteChancePercent":45,
+                          "landFleeSpeed":0.16,"hopSpeed":0.32,"caughtItemId":"preview_catch","caughtAmount":1}]
+                        """;
+                case "fishing/rules" -> JSON.toJson(List.of(
+                        dev.astralrecord.dev2.feature.fishing.service.FishingFixtures.rules()));
+                case "fishing/areas" -> """
+                        [{"schemaVersion":1,"id":"preview_river","name":"試験の水辺","worldId":"%s",
+                          "rulesId":"fixture_rules","enabled":true,"levelRanges":[
+                            {"minLevel":1,"maxLevel":1,"fish":[{"fishId":"preview_cod","chancePercent":100}]}]}]
+                        """.formatted(Worlds.FIRST_WORLD);
                 case "resource-packs/manifest" -> """
                         {"java":{"sha1":"%s","dodgeChargesHud":"2","actionRingCooldownHud":"2"}}
                         """.formatted(SHA1);

@@ -4,6 +4,7 @@ import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.party.PartyRoster.View;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -226,7 +227,7 @@ final class PartyMenus {
                         label(player, approval ? "party_approval_required" : "party_open_recruitment",
                                 approval ? NamedTextColor.YELLOW : NamedTextColor.GREEN),
                         text(player, "party_recruitment_approval_help")),
-                () -> actOnParty(player, party, () -> roster.setRecruitmentApproval(actor, !approval), reopen));
+                () -> applyRecruitmentSetting(player, party, () -> roster.setRecruitmentApproval(actor, !approval), reopen));
         Material publicationIcon = party.published() ? Material.REDSTONE_BLOCK
                 : configured ? Material.EMERALD_BLOCK : Material.BARRIER;
         menu.button(15, item(publicationIcon,
@@ -234,9 +235,24 @@ final class PartyMenus {
                                 configured && !party.published() ? NamedTextColor.GREEN : NamedTextColor.RED),
                         text(player, party.published() ? "party_unpublish_help"
                                 : configured ? "party_publish_help" : "party_publish_required")),
-                () -> actOnParty(player, party, () -> roster.setRecruitmentPublished(actor, !party.published()), reopen));
-        back(player, menu, 21, Material.IRON_CHAIN, "party_title", () -> feature.open(player, back));
+                () -> applyRecruitmentSetting(player, party, () -> roster.setRecruitmentPublished(actor, !party.published()), reopen));
+        back(player, menu, 21, Material.IRON_CHAIN, "party_title", () -> {
+            GuiSound.SELECT.play(player);
+            feature.open(player, back);
+        });
         BedrockInventoryBridge.open(player, menu);
+    }
+
+    private void applyRecruitmentSetting(Player player, View party, Supplier<PartyRoster.Result> action, Runnable reopen) {
+        if (!feature.requireReady(player)) return;
+        var result = roster.updateFromMenu(player.getUuid(), party.id(), action);
+        feature.result(player, result);
+        boolean saved = switch (result.key()) {
+            case "P_5973", "P_5974", "P_5975", "P_5976" -> true;
+            default -> false;
+        };
+        (saved ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
+        reopen.run();
     }
 
     private void actOnParty(Player player, View party, Supplier<PartyRoster.Result> action, Runnable reopen) {
@@ -245,13 +261,22 @@ final class PartyMenus {
 
     private void openInput(Player player, View party, Runnable back) {
         if (!checkParty(player, party)) return;
-        ActionMenu menu = menu(player, InventoryType.ANVIL, "party_edit_message");
+        ActionMenu menu = menu(player, InventoryType.ANVIL, "party_recruitment_anvil_title");
         var draft = new RecruitmentInput(player.getUuid(), party.recruitmentMessage());
         menu.setTag(RECRUITMENT_INPUT, draft);
-        menu.button(0, item(Material.PAPER, Component.text(party.recruitmentMessage()), text(player, "party_save_message")),
-                () -> actOnParty(player, party, () -> roster.setRecruitmentMessage(player.getUuid(), draft.text),
-                        () -> openSettings(player, back)));
-        BedrockInventoryBridge.open(player, menu);
+        menu.button(0, item(Material.PAPER, Component.text(party.recruitmentMessage(), NamedTextColor.WHITE), text(player, "party_save_message")),
+                () -> {
+                    if (!feature.requireReady(player)) return;
+                    var actor = player.getUuid();
+                    var result = roster.updateFromMenu(actor, party.id(),
+                            () -> roster.setRecruitmentMessage(actor, draft.text));
+                    feature.result(player, result);
+                    // Paper keeps the text editor (and its draft) open after invalid input.
+                    boolean saved = PartyRoster.RECRUITMENT_MESSAGE_UPDATED.equals(result.key());
+                    (saved ? GuiSound.SUCCESS : GuiSound.DENY).play(player);
+                    if (saved) openSettings(player, back);
+                });
+        if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.OPEN.play(player);
     }
 
     void anvilInput(PlayerAnvilInputEvent event) {

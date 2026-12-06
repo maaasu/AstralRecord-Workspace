@@ -97,6 +97,21 @@ final class DisplayCommands implements AutoCloseable {
         records.start();
     }
 
+    /** マスターで解決名が変わったら、読み込み済みチャンクも再評価する。 */
+    void refreshWorldDisplays() {
+        refreshWorldDisplays(text, "固定テキスト");
+        refreshWorldDisplays(records.placements(), "サーバーレコード");
+    }
+
+    private static void refreshWorldDisplays(DisplayPlacements placements, String name) {
+        try {
+            placements.showLoaded();
+        } catch (RuntimeException failure) {
+            System.getLogger(DisplayCommands.class.getName()).log(System.Logger.Level.WARNING,
+                    name + "の配置を再評価できませんでした。", failure);
+        }
+    }
+
     private static int refreshInterval(Map<?, ?> settings) {
         if (settings.get("refreshIntervalSeconds") instanceof Number number) {
             long interval = number.longValue();
@@ -113,6 +128,20 @@ final class DisplayCommands implements AutoCloseable {
     private static void load(DisplayPlacements placements, String name) {
         try {
             placements.reload();
+            var report = placements.diagnostics();
+            var logger = System.getLogger(DisplayCommands.class.getName());
+            if (report.origin() == DisplayDataFile.Origin.MISSING) {
+                logger.log(System.Logger.Level.INFO,
+                        name + "の配置ファイルがありません。Dev2 の data/ と server-displays.yml の旧版取込先を確認してください。");
+            } else {
+                logger.log(System.Logger.Level.INFO, "{0}の配置を{1}件読み込みました。取込元: {2}",
+                        name, report.placements(),
+                        report.origin() == DisplayDataFile.Origin.PAPER_IMPORT ? "旧Paper" : "Dev2");
+            }
+            if (!report.unresolvedWorlds().isEmpty()) {
+                logger.log(System.Logger.Level.WARNING, "{0}の配置先ワールドが未読込です（ワールド名と件数）: {1}",
+                        name, report.unresolvedWorlds());
+            }
         } catch (IOException invalid) {
             System.err.println(name + "を復元できませんでした。 " + invalid.getMessage());
         }

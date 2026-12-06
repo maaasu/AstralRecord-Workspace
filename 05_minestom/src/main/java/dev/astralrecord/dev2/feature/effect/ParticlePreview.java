@@ -9,7 +9,6 @@ import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
-import net.kyori.adventure.text.format.TextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -26,11 +25,6 @@ public final class ParticlePreview {
     private static final int VIEWER_DISTANCE = 64;
     private static final double VIEWER_DISTANCE_SQUARED = VIEWER_DISTANCE * VIEWER_DISTANCE;
     private static final int BEDROCK_MAX_CANDIDATES = 96;
-
-    private static final Particle.Dust BEDROCK_WARNING = dust(255, 155, 45, 1.0f);
-    private static final Particle.Dust BEDROCK_SAFE = dust(70, 235, 120, 1.0f);
-    private static final Particle.Dust BEDROCK_IMPACT = dust(255, 80, 65, 1.0f);
-    private static final Particle.Dust BEDROCK_NEUTRAL = dust(210, 235, 255, 0.8f);
 
     private ParticlePreview() {}
 
@@ -135,19 +129,7 @@ public final class ParticlePreview {
     }
 
     static Particle.Dust bedrockParticle(Particle particle) {
-        if (particle instanceof Particle.Dust dust) return dust.withScale(Math.min(1.0f, dust.scale()));
-        if (particle instanceof Particle.DustColorTransition dust) {
-            return Particle.DUST.withProperties(dust.color(), Math.min(1.0f, dust.scale()));
-        }
-        if (particle == Particle.ANGRY_VILLAGER) return BEDROCK_WARNING;
-        if (particle == Particle.HAPPY_VILLAGER || particle == Particle.HEART) return BEDROCK_SAFE;
-        if (particle == Particle.EXPLOSION || particle == Particle.EXPLOSION_EMITTER
-                || particle instanceof Particle.Flash) return BEDROCK_IMPACT;
-        return BEDROCK_NEUTRAL;
-    }
-
-    private static Particle.Dust dust(int red, int green, int blue, float scale) {
-        return Particle.DUST.withProperties(TextColor.color(red, green, blue), scale);
+        return BedrockParticles.dustFor(particle);
     }
 
     private record PointKey(long x, long y, long z) {}

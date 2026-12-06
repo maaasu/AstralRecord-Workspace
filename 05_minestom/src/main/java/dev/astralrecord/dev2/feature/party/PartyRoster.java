@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 /** 現在のサーバープロセス内で、所属・招待・参加申請を同じロックで更新する。 */
 final class PartyRoster {
     static final int MAX_MEMBERS = 6;
+    static final String RECRUITMENT_MESSAGE_UPDATED = "P_5970";
     private static final int MAX_RECRUITMENT_LENGTH = 50;
 
     private final Map<UUID, Party> parties = new LinkedHashMap<>();
@@ -169,7 +170,7 @@ final class PartyRoster {
             return Result.of("P_5972", MAX_RECRUITMENT_LENGTH);
         }
         party.recruitmentMessage = message;
-        return Result.of("P_5970");
+        return Result.of(RECRUITMENT_MESSAGE_UPDATED);
     }
 
     synchronized Result setRecruitmentApproval(UUID actor, boolean approvalRequired) {

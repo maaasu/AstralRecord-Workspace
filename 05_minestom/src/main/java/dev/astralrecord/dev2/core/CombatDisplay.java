@@ -62,12 +62,26 @@ final class CombatDisplay {
     private final Function<Player, Component> tracking;
     private final ResourceHud resourceHud;
     private final CombatDps dps;
+    private final Function<Player, java.util.Map<String, Component>> sidebarRows;
+    private final BedrockQuestPanel bedrockQuestPanel;
 
     CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud, CombatDps dps) {
+        this(sessions, tracking, resourceHud, dps, ignored -> java.util.Map.of());
+    }
+
+    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud, CombatDps dps,
+                  Function<Player, java.util.Map<String, Component>> sidebarRows) {
+        this(sessions, tracking, resourceHud, dps, sidebarRows, null);
+    }
+
+    CombatDisplay(PlayerSessions sessions, Function<Player, Component> tracking, ResourceHud resourceHud, CombatDps dps,
+                  Function<Player, java.util.Map<String, Component>> sidebarRows, BedrockQuestPanel bedrockQuestPanel) {
         this.sessions = sessions;
         this.tracking = tracking;
         this.resourceHud = resourceHud;
         this.dps = dps;
+        this.sidebarRows = sidebarRows;
+        this.bedrockQuestPanel = bedrockQuestPanel;
     }
 
     void tick(Player player) {
@@ -88,13 +102,20 @@ final class CombatDisplay {
         int heldSlot = player.getHeldSlot();
         boolean castingActive = !casting.equals(Component.empty());
         boolean showDps = !castingActive && PlayerSettings.enabled(player, COMBAT_DPS_DISPLAY);
+        boolean fixedLocation = pack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
+        boolean fallbackLocation = !fixedLocation && !session.reloading;
+        boolean bedrockQuestReady = bedrockQuestPanel != null && bedrockQuestPanel.ready(player);
         if (now < state.nextHudTick && pack == state.lastHudUsedPack && casting.equals(state.lastCasting)
+                && fallbackLocation == state.lastFallbackLocation && bedrockQuestReady == state.lastBedrockQuestReady
                 && questHud == state.lastQuestHud && showDps == state.lastShowDps
                 && ringCooldown == state.lastRingCooldown
                 && (!ringCooldown || heldSlot == state.lastRingHeldSlot)) return;
 
         boolean fixedQuest = pack && resourceHud.features().questTracking();
-        boolean fixedLocation = pack && resourceHud.features().locationHudVersion() != 0 && !session.reloading;
+        boolean bedrockQuest = bedrockQuestPanel != null
+                && bedrockQuestPanel.update(player, state.bedrockQuest, questHud && !session.reloading);
+        if (fallbackLocation) state.sidebar.show(player, sidebarRows.apply(player));
+        else state.sidebar.clear(player);
         boolean fixedProfile = pack && resourceHud.features().profile();
 
         state.numbers.removeIf(Entity::isRemoved);
@@ -102,7 +123,7 @@ final class CombatDisplay {
         double averageDps = dps.averageDps(player.getUuid(), character.accountId());
         Component details = castingActive ? casting : targetDetails(state, now, pack);
         if (showDps) details = join(details, dpsText(averageDps, fixedProfile));
-        if (questHud && !castingActive && !fixedQuest) details = join(details, tracking.apply(player));
+        if (questHud && !castingActive && !fixedQuest && !bedrockQuest) details = join(details, tracking.apply(player));
 
         Component hud;
         if (fixedProfile) {
@@ -118,6 +139,8 @@ final class CombatDisplay {
         if (ringCooldown) hud = hud.append(resourceHud.ringCooldown().apply(player));
         player.sendActionBar(hud);
         state.lastHudUsedPack = pack;
+        state.lastFallbackLocation = fallbackLocation;
+        state.lastBedrockQuestReady = bedrockQuestReady;
         state.lastCasting = casting;
         state.lastQuestHud = questHud;
         state.lastShowDps = showDps;
@@ -205,6 +228,8 @@ final class CombatDisplay {
         State state = player.getTag(STATE);
         if (state == null) return;
         state.removeNumbers();
+        state.sidebar.clear(player);
+        if (bedrockQuestPanel != null) bedrockQuestPanel.clear(player, state.bedrockQuest);
         state.target = null;
         state.nextHudTick = 0;
     }
@@ -218,6 +243,8 @@ final class CombatDisplay {
         if (state == null) return;
         player.removeTag(STATE);
         state.removeNumbers();
+        state.sidebar.clear(player);
+        if (bedrockQuestPanel != null) bedrockQuestPanel.clear(player, state.bedrockQuest);
         if (clearHud && player.isOnline()) player.sendActionBar(Component.empty());
     }
 
@@ -311,11 +338,15 @@ final class CombatDisplay {
         final UUID account;
         final Instance instance;
         final ArrayDeque<Entity> numbers = new ArrayDeque<>();
+        final LocationSidebar sidebar = new LocationSidebar();
+        final BedrockQuestPanel.State bedrockQuest = new BedrockQuestPanel.State();
         Hit target;
         long targetUntil;
         long numberUntil;
         long nextHudTick;
         boolean lastHudUsedPack;
+        boolean lastFallbackLocation;
+        boolean lastBedrockQuestReady;
         Component lastCasting = Component.empty();
         boolean lastQuestHud;
         boolean lastShowDps;

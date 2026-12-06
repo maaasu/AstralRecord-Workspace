@@ -14,6 +14,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
 import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.instance.block.Block;
@@ -88,8 +89,14 @@ public class SkillTreeDisplaysTest {
         SkillTreeDisplays.show(owner.player, cache, node);
         var spawns = owner.packets.stream().filter(SpawnEntityPacket.class::isInstance)
                 .map(SpawnEntityPacket.class::cast).toList();
-        assertEquals(List.of(EntityType.ITEM_DISPLAY, EntityType.TEXT_DISPLAY), spawns.stream().map(SpawnEntityPacket::type).toList());
+        assertEquals(List.of(EntityType.ITEM_DISPLAY, EntityType.TEXT_DISPLAY, EntityType.INTERACTION), spawns.stream().map(SpawnEntityPacket::type).toList());
         assertEquals(new Pos(2, 65.15, 3), spawns.getFirst().position());
+        assertEquals(new Pos(2, 64, 3), spawns.get(2).position());
+        var hitbox = (InteractionMeta) cache.get("1").interaction().getEntityMeta();
+        assertEquals(1.8, hitbox.getWidth(), 1e-6);
+        assertEquals(1.8, hitbox.getHeight(), 1e-6);
+        assertEquals("1", SkillTreeDisplays.visibleTarget(cache,spawns.get(2).entityId()));
+        assertNull(SkillTreeDisplays.visibleTarget(Map.of(),spawns.get(2).entityId()));
         assertTrue(neighbor.packets.isEmpty());
         owner.packets.clear();
         SkillTreeDisplays.show(owner.player, cache,
@@ -121,6 +128,155 @@ public class SkillTreeDisplaysTest {
                 .map(DestroyEntitiesPacket.class::cast).findFirst().orElseThrow();
         assertEquals(spawns.stream().map(SpawnEntityPacket::entityId).toList(), removed.entityIds());
         assertTrue(neighbor.packets.isEmpty());
+    }
+
+    @Test public void nodeDisplaysOnlyVerifiedMasterCostsInPaperNotation() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var cache = new HashMap<String, SkillTreeDisplays.Visual>();
+        var canonical = com.google.gson.JsonParser.parseString("""
+                {"rootNodeId":"1","nodes":[
+                  {"nodeId":"1","name":"根","icon":"BOOK","pointType":"PASSIVE_POINT","pointCost":0},
+                  {"nodeId":"2","name":"覚醒","icon":"BOOK","pointType":"CLASS_POINT","pointCost":5}],
+                 "positions":[{"nodeId":"1","world":"tree","x":1,"y":64,"z":1},
+                              {"nodeId":"2","world":"tree","x":2,"y":64,"z":1}],
+                 "edges":["1->2"]}
+                """).getAsJsonObject();
+        var plan = SkillTreeViewPlan.fromCanonicalDefinition("cost",canonical);
+        var viewer = new SkillTreeViewPlan.Viewer("cost",Map.of("1",UNLOCKED,"2",AVAILABLE));
+        var nodes = plan.project("tree",p -> true,viewer).orElseThrow().nodes();
+        nodes.forEach(node -> SkillTreeDisplays.show(owner.player,cache,node));
+        var rootText = ((TextDisplayMeta)cache.get("1").label().getEntityMeta()).getText();
+        var costText = ((TextDisplayMeta)cache.get("2").label().getEntityMeta()).getText();
+        var plain = PlainTextComponentSerializer.plainText();
+        assertFalse(plain.serialize(rootText).contains("Cost:"));
+        assertEquals("覚醒\n解放可能\nCost: CP 5",plain.serialize(costText));
+    }
+
+    @Test public void skillBeaconHasPaperGeometryAndIsOnlySentToTheViewer() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var neighbor = new Recorder("Neighbor");
+        var site = owner.player.getPosition().add(8,0,0);
+        var shown = new HashMap<String,SkillTreeBeaconPackets.Beacon>();
+        SkillTreeBeaconPackets.reconcile(owner.player,shown,Map.of("1",site));
+        var packet = owner.packets.stream().filter(SpawnEntityPacket.class::isInstance)
+                .map(SpawnEntityPacket.class::cast).findFirst().orElseThrow();
+        assertEquals(EntityType.BLOCK_DISPLAY,packet.type());
+        assertEquals(site.add(0,2.95,0),packet.position());
+        var meta=(net.minestom.server.entity.metadata.display.BlockDisplayMeta)shown.get("1").display().getEntityMeta();
+        assertEquals(Block.YELLOW_STAINED_GLASS,meta.getBlockStateId());
+        assertEquals(new net.minestom.server.coordinate.Vec(.36,12,.08),meta.getScale());
+        assertEquals(0,SkillTreeBeaconPackets.scale(site,site.add(1,15,0)),1e-8);
+        assertEquals(.5,SkillTreeBeaconPackets.scale(site,site.add(3,0,0)),1e-8);
+        assertTrue(neighbor.packets.isEmpty());
+        owner.packets.clear();
+        SkillTreeBeaconPackets.reconcile(owner.player,shown,Map.of("1",site));
+        assertTrue(owner.packets.isEmpty());
+        SkillTreeBeaconPackets.reconcile(owner.player,shown,Map.of());
+        assertTrue(shown.isEmpty());
+        var dropped=owner.packets.stream().filter(DestroyEntitiesPacket.class::isInstance)
+                .map(DestroyEntitiesPacket.class::cast).findFirst().orElseThrow();
+        assertEquals(List.of(packet.entityId()),dropped.entityIds());
+    }
+
+    @Test public void movingPastPaperLabelThresholdChangesOnlyMetadataAndKeepsInteractionId() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var cache = new HashMap<String, SkillTreeDisplays.Visual>();
+        var at = new SkillTreeViewPlan.Position("tree",0,64,14);
+        var node = new SkillTreeViewPlan.Node("1","知恵","BOOK",at,AVAILABLE,3,
+                new SkillTreeViewPlan.PointCost(SkillTreeViewPlan.PointType.PP,2),false);
+        var near = SkillTreeDisplays.labelDetail(new Pos(0,64,0),new Pos(0,64,14));
+        var far = SkillTreeDisplays.labelDetail(new Pos(0,64,-1),new Pos(0,64,14));
+        assertEquals(SkillTreeDisplays.LabelDetail.DETAILED,near);
+        assertEquals(SkillTreeDisplays.LabelDetail.COMPACT,far);
+        SkillTreeDisplays.show(owner.player,cache,node,near);
+        var original = cache.get("1");
+        owner.packets.clear();
+        SkillTreeDisplays.show(owner.player,cache,node,far);
+        var compact = cache.get("1");
+        assertSame(original.interaction(),compact.interaction());
+        assertSame(original.label(),compact.label());
+        assertFalse(owner.packets.stream().anyMatch(SpawnEntityPacket.class::isInstance));
+        var text = (TextDisplayMeta)compact.label().getEntityMeta();
+        assertEquals("知恵\n必要レベル: 3",PlainTextComponentSerializer.plainText().serialize(text.getText()));
+        assertEquals(.72,text.getScale().x(),.000001);
+        owner.packets.clear();
+        SkillTreeDisplays.show(owner.player,cache,node,far);
+        assertTrue(owner.packets.isEmpty());
+    }
+
+    @Test public void lightweightSettingHidesOnlyDistantTextAndKeepsTheClickTarget() {
+        MinecraftServer.init();
+        var viewer = new Recorder("Owner");
+        var packets = new HashMap<String, SkillTreeDisplays.Visual>();
+        var site = new Pos(0,64,10);
+        var near = SkillTreeDisplays.labelDetail(new Pos(0,64,0),site,true);
+        var far = SkillTreeDisplays.labelDetail(new Pos(0,64,-1),site,true);
+        assertEquals(SkillTreeDisplays.LabelDetail.SIMPLE,near);
+        assertEquals(SkillTreeDisplays.LabelDetail.HIDDEN,far);
+        var node = new SkillTreeViewPlan.Node("1","祝福","BOOK",
+                new SkillTreeViewPlan.Position("tree",0,64,10),AVAILABLE,2,
+                new SkillTreeViewPlan.PointCost(SkillTreeViewPlan.PointType.PP,1),false);
+        SkillTreeDisplays.show(viewer.player,packets,node,near);
+        var seen = packets.get("1");
+        assertEquals("Cost: PP 1",PlainTextComponentSerializer.plainText().serialize(
+                ((TextDisplayMeta)seen.label().getEntityMeta()).getText()));
+        viewer.packets.clear();
+        SkillTreeDisplays.show(viewer.player,packets,node,far);
+        var hidden = viewer.packets.stream().filter(DestroyEntitiesPacket.class::isInstance)
+                .map(DestroyEntitiesPacket.class::cast).findFirst().orElseThrow();
+        assertEquals(List.of(seen.label().getEntityId()),hidden.entityIds());
+        assertSame(seen.interaction(),packets.get("1").interaction());
+        viewer.packets.clear();
+        SkillTreeDisplays.show(viewer.player,packets,node,near);
+        var returned = viewer.packets.stream().filter(SpawnEntityPacket.class::isInstance)
+                .map(SpawnEntityPacket.class::cast).toList();
+        assertEquals(List.of(seen.label().getEntityId()),returned.stream().map(SpawnEntityPacket::entityId).toList());
+    }
+
+    @Test public void displaysCanonicalStatEffectsWithSharedJapaneseLabelsAndNoChangesToCompactLayout() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var cache = new HashMap<String, SkillTreeDisplays.Visual>();
+        var definition = com.google.gson.JsonParser.parseString("""
+                {"rootNodeId":"1","nodes":[{"nodeId":"1","name":"強化","icon":"BOOK",
+                 "effects":[{"type":"status","status":"STRENGTH","modifierType":"FLAT","value":3},
+                            {"type":"status","status":"ATTACK_SPEED","modifierType":"SCALAR","value":0.125}]}],
+                 "positions":[{"nodeId":"1","world":"tree","x":2,"y":64,"z":1}],"edges":[]}
+                """).getAsJsonObject();
+        var plan = SkillTreeViewPlan.fromCanonicalDefinition("status",definition);
+        var node = plan.project("tree",p -> true,new SkillTreeViewPlan.Viewer("status",Map.of("1",AVAILABLE)))
+                .orElseThrow().nodes().getFirst();
+        SkillTreeDisplays.show(owner.player,cache,node);
+        var label = (TextDisplayMeta)cache.get("1").label().getEntityMeta();
+        var plain = PlainTextComponentSerializer.plainText();
+        assertTrue(plain.serialize(label.getText()).contains("筋力 +3"));
+        assertTrue(plain.serialize(label.getText()).contains("攻撃速度 +12.5%"));
+        SkillTreeDisplays.show(owner.player,cache,node,SkillTreeDisplays.LabelDetail.COMPACT);
+        assertEquals("強化",plain.serialize(label.getText()));
+    }
+
+    @Test public void labelsMergeOnlyTheSelectedEffectForAnAlreadyAcquiredNode() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var cache = new HashMap<String, SkillTreeDisplays.Visual>();
+        var definition = com.google.gson.JsonParser.parseString("""
+                {"rootNodeId":"1","nodes":[{"nodeId":"1","name":"強化","icon":"BOOK",
+                 "effects":[{"type":"status","status":"STRENGTH","modifierType":"FLAT","value":3}]}],
+                 "positions":[{"nodeId":"1","world":"tree","x":0,"y":64,"z":1}],"edges":[]}
+                """).getAsJsonObject();
+        var plan = SkillTreeViewPlan.fromCanonicalDefinition("selection",definition);
+        var effect = new SkillTreeViewPlan.SelectedEffect("STRENGTH",new SkillTreeViewEvaluation.Modifier(2,0));
+        var known = new SkillTreeViewPlan.Viewer("selection",Map.of("1",UNLOCKED),Map.of("1",effect));
+        SkillTreeDisplays.show(owner.player,cache,plan.project("tree",p -> true,known).orElseThrow().nodes().getFirst());
+        var label = (TextDisplayMeta)cache.get("1").label().getEntityMeta();
+        var plain = PlainTextComponentSerializer.plainText();
+        assertTrue(plain.serialize(label.getText()).contains("筋力 +5"));
+        var locked = new SkillTreeViewPlan.Viewer("selection",Map.of("1",BLOCKED),Map.of("1",effect));
+        SkillTreeDisplays.show(owner.player,cache,plan.project("tree",p -> true,locked).orElseThrow().nodes().getFirst());
+        assertTrue(plain.serialize(label.getText()).contains("筋力 +3"));
     }
 
     @Test public void nodeFacesViewerAndDisplaysLevelRequirementFromMaster() {

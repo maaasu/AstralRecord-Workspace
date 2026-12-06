@@ -398,7 +398,7 @@ final class AttackActions {
         session.attackInput.other(player.getAliveTicks());
     }
 
-    private static void restoreBlock(Player player, Instance instance, ClientPlayerActionPacket action) {
+    static void restoreBlock(Player player, Instance instance, ClientPlayerActionPacket action) {
         var position = action.blockPosition();
         if (player.getPosition().distanceSquared(position) <= 64d) {
             var chunk = instance.getChunkAt(position);

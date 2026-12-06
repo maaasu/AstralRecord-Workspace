@@ -219,6 +219,17 @@ public final class SkillCasting {
         return shield - before;
     }
 
+    /** NPC の全回復。通常シールドだけを現在の上限に戻す。 */
+    public synchronized boolean refillFromNpc() {
+        if (tick == 0) return false;
+        current.put(MANA, maxMana);
+        current.put(ENERGY, maxEnergy);
+        shield = maxShield;
+        shieldRechargeAt = tick;
+        shieldLastRecharge = tick;
+        return true;
+    }
+
     public synchronized double currentShield() { return shield + temporaryShield; }
 
     public synchronized boolean consumeShield(double amount) {

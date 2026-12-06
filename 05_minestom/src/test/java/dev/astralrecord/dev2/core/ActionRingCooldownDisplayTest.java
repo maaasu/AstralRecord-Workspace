@@ -81,6 +81,62 @@ public class ActionRingCooldownDisplayTest {
         }
     }
 
+    @Test public void delayedBedrockQuestPanelKeepsFallbackUntilSentAndClearsOnDisableOrTransfer() throws Exception {
+        MinecraftServer.init();
+        var fixture = new StorageTransportFixture();
+        var api = fixture.connect(directory.getRoot().toPath());
+        var sessions = new PlayerSessions();
+        var instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        var hud = new ArrayList<Component>();
+        var bedrock = player(new UUID(0, 44), ".QuestFixture", instance, hud);
+        var session = sessions.begin(bedrock);
+        try {
+            api.startCharacterRuntime();
+            session.character = api.loadCharacter(fixture.playerId(), StorageTransportFixture.masterData().refresh()).state();
+            session.joining = false;
+            var settings = new PlayerSettings(bedrock.getUuid(), new JsonArray());
+            bedrock.setTag(PlayerSettings.TAG, settings);
+            var ready = new java.util.concurrent.atomic.AtomicBoolean();
+            var network = new java.util.concurrent.atomic.AtomicBoolean();
+            var received = new ArrayList<String>();
+            var pane = new BedrockQuestPanel(p -> p == bedrock && ready.get(), p -> "§6森の調査", (p, wire) -> {
+                if (!network.get()) return false;
+                received.add(BedrockQuestPanelTest.decode(wire));
+                return true;
+            }, () -> 1);
+            var resource = new CombatDisplay.ResourceHud(ServerResourcePack.Features.NONE, p -> Component.empty(),
+                    (p, s) -> Component.empty(), (p, s, c, details) -> details, p -> Component.empty());
+            var fallback = Component.text("Quest fallback");
+            var display = new CombatDisplay(sessions, p -> fallback, resource, new CombatDps(() -> 0L),
+                    p -> Map.of(), pane);
+            var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+            display.tick(bedrock);
+            assertTrue(plain.serialize(hud.getLast()).contains("Quest fallback"));
+            assertTrue(received.isEmpty());
+            ready.set(true);
+            display.tick(bedrock);
+            assertTrue(plain.serialize(hud.getLast()).contains("Quest fallback"));
+            assertTrue(received.isEmpty());
+            network.set(true);
+            display.leaveInstance(bedrock);
+            display.tick(bedrock);
+            assertEquals(List.of("§6森の調査"), received);
+            assertFalse(plain.serialize(hud.getLast()).contains("Quest fallback"));
+            settings.edit(Map.of(PlayerSettingKey.QUEST_HUD_DISPLAY, "OFF"));
+            display.tick(bedrock);
+            assertEquals(List.of("§6森の調査", " "), received);
+            settings.edit(Map.of(PlayerSettingKey.QUEST_HUD_DISPLAY, "ON"));
+            display.tick(bedrock);
+            display.leaveInstance(bedrock);
+            assertEquals(List.of("§6森の調査", " ", "§6森の調査", " "), received);
+        } finally {
+            sessions.shutdown(p -> java.util.concurrent.CompletableFuture.completedFuture(null));
+            api.stopCharacterRuntime();
+            bedrock.remove();
+            MinecraftServer.getInstanceManager().unregisterInstance(instance);
+        }
+    }
+
     private static Component overlay(boolean weaponAvailable) {
         return ActionRingCooldownGlyphs.render(List.of(
                 new ActionRingCooldownGlyphs.Entry(0, weaponAvailable ? 15 : 0, weaponAvailable ? 30 : 0, weaponAvailable)));
