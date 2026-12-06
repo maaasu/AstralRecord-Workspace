@@ -11,6 +11,8 @@ import dev.astralrecord.dev2.feature.shop.ShopSettlement.Quote;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
+import dev.astralrecord.dev2.shared.gui.ChestGuiTitle;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.io.IOException;
@@ -133,8 +135,8 @@ final class ShopCommands {
     }
 
     private void categories(Player player, Page page) {
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
-                title(page).append(Component.text(" / ")).append(message(player, "P_5936")));
+        var menu = ChestGuiTitle.menu(InventoryType.CHEST_6_ROW, 6,
+                title(page).append(Component.text(" / ")).append(message(player, "P_5936")), themed(player));
         boolean any = false;
         for (var weapon : Weapon.values()) {
             var products = page.shop().products().stream().filter(product -> matches(page, product, weapon)).toList();
@@ -158,7 +160,7 @@ final class ShopCommands {
         Component header = title(page);
         if (weapon != null) header = header.append(Component.text(" / ")).append(message(player, weaponKey(weapon)));
         if (pageCount > 1) header = header.append(Component.text(" " + activePage + "/" + pageCount));
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, header);
+        var menu = ChestGuiTitle.menu(InventoryType.CHEST_6_ROW, 6, header, themed(player));
         menu.setItemStack(4, control(Material.BOOK, message(player, "P_5939")));
         if (weapon == null) {
             for (var product : products) {
@@ -169,7 +171,7 @@ final class ShopCommands {
             int first = (activePage - 1) * PRODUCTS_PER_PAGE;
             for (int i = first; i < Math.min(first + PRODUCTS_PER_PAGE, products.size()); i++)
                 productButton(player, page, menu, products.get(i), i - first, activePage, weapon);
-            menu.button(49, control(Material.BARRIER, message(player, "trash_back")), () -> categories(player, page));
+            menu.button(49, back(player), () -> categories(player, page));
         }
         if (activePage > 1) menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
                 () -> browse(player, page, activePage - 1, weapon));
@@ -230,14 +232,14 @@ final class ShopCommands {
             tell(player, "shop_item_unavailable");
             return;
         }
-        var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title(page).append(Component.text(" / "))
-                .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")));
+        var menu = ChestGuiTitle.menu(InventoryType.CHEST_3_ROW, 3, title(page).append(Component.text(" / "))
+                .append(message(player, page.shop().exchange() ? "shop_exchange_title" : "shop_buy_title")), themed(player));
         menu.setItemStack(13, item(player, page, product, quote.amount()));
         adjust(player, page, product, quantity, previous, weapon, menu, 9, -10);
         adjust(player, page, product, quantity, previous, weapon, menu, 10, -1);
         adjust(player, page, product, quantity, previous, weapon, menu, 16, 1);
         adjust(player, page, product, quantity, previous, weapon, menu, 17, 10);
-        menu.button(18, control(Material.ARROW, message(player, "trash_back")),
+        menu.button(18, back(player),
                 () -> browse(player, page, previous, weapon));
         boolean exchange = page.shop().exchange();
         String error = error(quote);
@@ -370,9 +372,18 @@ final class ShopCommands {
         var master = page.definitions().item(product.itemId());
         String name = ShopCatalog.text(master, "name");
         var session = sessions.get(player);
-        return ItemAppearance.displayStack(master, product.itemId(), name.isEmpty() ? product.itemId() : name,
+        return ItemAppearance.shopDisplayStack(master, product.itemId(), name.isEmpty() ? product.itemId() : name,
                 amount, "equipment".equals(product.category()), session != null && session.guiPackReady,
-                BedrockInventoryBridge.isBedrock(player), null, page.definitions()::item, page.definitions()::characterClass);
+                BedrockInventoryBridge.isBedrock(player), page.definitions()::item, page.definitions()::characterClass);
+    }
+
+    private boolean themed(Player player) {
+        var session = sessions.get(player);
+        return session != null && session.guiPackReady && !BedrockInventoryBridge.isBedrock(player);
+    }
+
+    private ItemStack back(Player player) {
+        return InventoryMenusPaperArt.navigation("back", control(Material.EMERALD, message(player, "trash_back")));
     }
 
     private Component message(Player player, String key, Component... args) {

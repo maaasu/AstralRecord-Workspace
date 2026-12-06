@@ -164,8 +164,8 @@ public final class EconomyIntegrationTest {
         var open = player.getOpenInventory();
         assertNotNull(open);
         assertEquals(54, open.getSize());
-        assertTrue(open.getItemStack(0).isAir());
-        assertTrue(open.getItemStack(49).isAir());
+        assertEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, open.getItemStack(0).material());
+        assertEquals(net.minestom.server.item.Material.GOLD_INGOT, open.getItemStack(49).material());
         assertEquals(List.of("minecraft:block.chest.open"), sounds);
 
         sellClick(player.getInventory(), 10);
@@ -183,7 +183,7 @@ public final class EconomyIntegrationTest {
         assertEquals(1, returned.getItemStack(0).amount());
         assertEquals(3, session.inventory.view().row(item).quantity());
         sellClick(returned, 0);
-        assertTrue(returned.getItemStack(0).isAir());
+        assertEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, returned.getItemStack(0).material());
 
         sellClick(player.getInventory(), 10);
         sellClick(returned, 49);
@@ -196,6 +196,33 @@ public final class EconomyIntegrationTest {
                 "minecraft:block.note_block.pling", "minecraft:ui.button.click",
                 "minecraft:ui.button.click", "minecraft:block.note_block.pling",
                 "minecraft:entity.villager.trade"), sounds);
+    }
+
+    @Test public void sellPreviewCompactsAndClicksTheMovedItemWithoutTouchingRealSlots() throws Exception {
+        var second = fixture.addItem(Kind.BAG, 2, "fixture-herb", 1);
+        session.inventory.initialize(inventories.store.load(player.getUuid(), fixture.accountId(), session.inventoryDefinitions));
+        var sell = new SellCommands(api, sessions, settlement,
+                (owner, slot) -> slot == 9 ? session.inventory.view().row(item)
+                        : slot == 10 ? session.inventory.view().row(second) : null,
+                (owner, slot) -> switch (slot) { case 9 -> 1; case 10 -> 2; default -> null; });
+        var original = net.minestom.server.item.ItemStack.of(net.minestom.server.item.Material.IRON_INGOT, 3);
+        player.getInventory().setItemStack(9, original);
+        sell.open(player);
+        finishTick();
+        var menu = player.getOpenInventory();
+        assertNotNull(menu);
+        for (int click = 0; click < 4; click++) sellClick(player.getInventory(), 9);
+        assertNotEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, menu.getItemStack(0).material());
+        assertNotEquals(net.minestom.server.item.Material.GRAY_STAINED_GLASS_PANE, menu.getItemStack(1).material()); // 4回目は手前へ詰まった別品に対する操作
+        assertEquals(3, session.inventory.view().row(item).quantity());
+        assertEquals(1, session.inventory.view().row(second).quantity());
+        assertEquals(original, player.getInventory().getItemStack(9));
+        sellClick(menu, 49);
+        var confirmation = player.getOpenInventory();
+        sellClick(confirmation, 26);
+        finishTick();
+        assertNull(session.inventory.view().row(item));
+        assertNull(session.inventory.view().row(second));
     }
 
     private void sellClick(net.minestom.server.inventory.AbstractInventory view, int slot) {

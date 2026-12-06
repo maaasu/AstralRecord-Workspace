@@ -15,6 +15,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.PlayerHand;
 import net.minestom.server.event.Event;
@@ -23,12 +27,14 @@ import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.event.player.PlayerTickEndEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
 import net.minestom.server.instance.Instance;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.instance.block.BlockFace;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.client.ClientPacket;
 import net.minestom.server.network.packet.client.play.ClientAttackPacket;
 import net.minestom.server.network.packet.client.play.ClientHeldItemChangePacket;
+import net.minestom.server.network.packet.client.play.ClientInteractEntityPacket;
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
 import net.minestom.server.network.packet.client.play.ClientPunchPacket;
 import net.minestom.server.network.packet.client.play.ClientUseItemPacket;
@@ -148,6 +154,47 @@ public final class ActionRingTest {
         assertEquals(List.of(Component.text("アストラルエッジ")), lastSubtitle().children());
     }
 
+    @Test
+    public void facingAnNpcPreservesBothOrdersOfRightClickInputWithoutFlashingTheRing() {
+        player(false);
+        context(false, true, 0);
+        var npc = npc();
+        pos = pos.withView(180, 0);
+        var interact = new ClientInteractEntityPacket(npc.getEntityId(), PlayerHand.MAIN, Vec.ZERO, false);
+        assertFalse(packet(new ClientUseItemPacket(PlayerHand.MAIN, 1, 0, 0)));
+        assertFalse(packet(interact));
+        assertFalse(use()); // 同じtickの後続useが古い視線で届いても開かない
+        assertFalse(packets.stream().anyMatch(SetTitleTextPacket.class::isInstance));
+        tick++;
+        assertTrue(use());
+        assertFalse(packet(interact)); // 開いた後も NPC の直接操作は優先する
+        tick++;
+        assertFalse(packet(new ClientPunchPacket()));
+        assertTrue(casts.isEmpty());
+    }
+
+    @Test
+    public void aWallBetweenPlayerAndNpcDoesNotSuppressTheRing() {
+        player(false);
+        context(false, true, 0);
+        npc();
+        world.setBlock(0, 1, 1, Block.STONE);
+        assertTrue(use());
+    }
+
+    private Entity npc() {
+        world.loadChunk(0, 0).join();
+        pos = new Pos(.5, 0, .5);
+        var npc = new Entity(EntityType.INTERACTION);
+        var meta = (InteractionMeta) npc.getEntityMeta();
+        meta.setWidth(.6f);
+        meta.setHeight(1.8f);
+        npc.setInstance(world, new Pos(.5, 0, 2.5)).join();
+        npc.addViewer(player);
+        packets.clear();
+        return npc;
+    }
+
     private void player(boolean bedrock) {
         player(bedrock, true);
     }
@@ -156,7 +203,7 @@ public final class ActionRingTest {
         new ActionRing(ignored -> context, (ignored, binding) -> {
             casts.add(binding);
             return true;
-        }, javaRingLabel).register(events);
+        }, javaRingLabel, target -> target.getEntityType() == EntityType.INTERACTION).register(events);
         player = new Player(new PlayerConnection() {
             @Override public void sendPacket(SendablePacket packet) { packets.add(packet); }
             @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }

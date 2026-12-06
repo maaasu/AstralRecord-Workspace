@@ -77,6 +77,13 @@ public final class ItemTooltip {
     static ItemStack decorate(ItemStack item, JsonObject master, String id, String name,
                               boolean javaPack, boolean bedrock, JsonObject instance,
                               Function<String, JsonObject> itemMaster, Function<String, JsonObject> classMaster) {
+        return decorate(item, master, id, name, javaPack, bedrock, instance, itemMaster, classMaster, false);
+    }
+
+    static ItemStack decorate(ItemStack item, JsonObject master, String id, String name,
+                              boolean javaPack, boolean bedrock, JsonObject instance,
+                              Function<String, JsonObject> itemMaster, Function<String, JsonObject> classMaster,
+                              boolean shopPreview) {
         JsonObject gear = object(master, "equipment");
         String resolvedName = displayName(gear, id, name, instance);
         if (master == null) return item.withCustomName(text(resolvedName));
@@ -100,7 +107,7 @@ public final class ItemTooltip {
             if (description.startsWith("&7")) description = description.substring(2);
             lore.add(text("&#E8E3D6" + description));
         }
-        if (gear != null) appendEquipment(lore, gear, instance, itemMaster, classMaster);
+        if (gear != null) appendEquipment(lore, gear, instance, itemMaster, classMaster, shopPreview);
         JsonObject rune = object(master, "rune");
         if (rune != null) appendRune(lore, rune);
         if (category == Category.CONSUMABLE) appendRecoveryPotion(lore, master);
@@ -111,7 +118,7 @@ public final class ItemTooltip {
             lore.add(row("売値", "&e" + value(master, "saleValue") + "&6 ゴールド"));
         if (Boolean.parseBoolean(value(master, "unTradeable"))) lore.add(text("&c✖ 取引不可"));
         if (category != Category.CURRENCY && unsellable) lore.add(text("&c✖ 売却不可"));
-        item = item.withCustomName(title).withLore(lore);
+        item = ItemAppearance.durabilityVisual(item.withCustomName(title).withLore(lore), instance);
         return javaPack ? item.with(DataComponents.TOOLTIP_STYLE, STYLE) : item.without(DataComponents.TOOLTIP_STYLE);
     }
 
@@ -233,15 +240,15 @@ public final class ItemTooltip {
 
     private static void appendEquipment(List<Component> lore, JsonObject gear, JsonObject instance,
                                         Function<String, JsonObject> itemMaster,
-                                        Function<String, JsonObject> classMaster) {
+                                        Function<String, JsonObject> classMaster, boolean shopPreview) {
         JsonArray stats = array(gear, "stats");
         List<Component> performance = new ArrayList<>();
         if (instance == null) {
             for (JsonElement element : stats) {
                 if (!(element instanceof JsonObject definition)) continue;
                 JsonObject range = object(definition, "value");
-                Component line = stat(value(definition, "status"), value(definition, "type"),
-                        value(range, "min"), value(range, "max"));
+                Component line = shopPreview ? shopStat(definition) : stat(value(definition, "status"),
+                        value(definition, "type"), value(range, "min"), value(range, "max"));
                 if (line != null) performance.add(line);
             }
         } else {
@@ -391,6 +398,73 @@ public final class ItemTooltip {
         return "";
     }
 
+    private record Bounds(BigDecimal min, BigDecimal max) {
+        static Bounds of(BigDecimal a, BigDecimal b) { return new Bounds(a.min(b), a.max(b)); }
+        boolean fixed() { return min.compareTo(max) == 0; }
+        boolean includesZero() { return min.signum() <= 0 && max.signum() >= 0; }
+    }
+
+    /** 販売前の抽選範囲。保存済み個体の値や価格・確率の書式とは混ぜない。 */
+    private static Component shopStat(JsonObject definition) {
+        String code = value(definition, "status");
+        if (code.isBlank()) return null;
+        var values = object(definition, "value");
+        String rawMin = value(values, "min"), rawMax = value(values, "max");
+        if (rawMin.isBlank()) return null;
+        if (rawMax.isBlank()) rawMax = rawMin;
+        boolean scalar = "SCALAR".equals(upper(definition, "type"));
+        Status status = status(code);
+        String label = status.color() + (scalar ? "最終" + status.label() + "乗数" : status.label());
+        boolean percentage = scalar || status.percent();
+        try {
+            var offsets = object(definition, "random");
+            if (offsets != null) {
+                if (decimal(offsets, "zeroChance", BigDecimal.ZERO).signum() > 0) return null;
+                var offsetMin = decimal(offsets, "offsetMin", BigDecimal.ZERO);
+                var offsetMax = decimal(offsets, "offsetMax", BigDecimal.ZERO);
+                var step = decimal(offsets, "step", BigDecimal.ZERO);
+                if (step.signum() <= 0 || offsetMin.compareTo(offsetMax) > 0) return null;
+                var base = legacyBounds(rawMin).min();
+                var bounds = Bounds.of(base.add(offsetMin), base.add(offsetMax));
+                if (bounds.includesZero() && bounds.min().remainder(step).signum() == 0) return null;
+                String shown = shopRange(bounds, scalar, percentage, true);
+                return row(label, bounds.fixed() ? shown : "&7ランダム（" + shown + "&7）");
+            }
+            var low = legacyBounds(rawMin);
+            var high = legacyBounds(rawMax);
+            if (low.fixed() && high.fixed()) {
+                if (low.min().signum() == 0 && high.max().signum() == 0) return null;
+                return row(label, shopRange(Bounds.of(low.min(), high.max()), scalar, percentage, false));
+            }
+            if (low.includesZero() && high.includesZero()) return null;
+            return row(label, "&7ランダム（下限 " + shopRange(low, scalar, percentage, true)
+                    + "&7 / 上限 " + shopRange(high, scalar, percentage, true) + "&7）");
+        } catch (ArithmeticException | NumberFormatException invalid) {
+            return null;
+        }
+    }
+
+    private static Bounds legacyBounds(String raw) {
+        String[] fields = raw.split("[~～]", -1);
+        BigDecimal low = new BigDecimal(fields[0].strip());
+        if (fields.length == 1) return new Bounds(low, low);
+        if (fields.length != 2) throw new NumberFormatException(raw);
+        var range = Bounds.of(low, new BigDecimal(fields[1].strip()));
+        return new Bounds(range.min().setScale(4, RoundingMode.HALF_UP),
+                range.min().add(range.max().subtract(range.min()).multiply(BigDecimal.valueOf(Math.nextDown(1d))))
+                        .setScale(4, RoundingMode.HALF_UP));
+    }
+
+    private static BigDecimal decimal(JsonObject row, String key, BigDecimal fallback) {
+        String field = value(row, key);
+        return field.isBlank() ? fallback : new BigDecimal(field);
+    }
+
+    private static String shopRange(Bounds range, boolean scalar, boolean percent, boolean exact) {
+        String lower = statBound(range.min(), scalar, percent, exact);
+        return range.fixed() ? lower : lower + "&8～" + statBound(range.max(), scalar, percent, exact);
+    }
+
     private static Component stat(String code, String type, String min, String max) {
         if (code.isBlank() || min.isBlank()) return null;
         try {
@@ -410,9 +484,13 @@ public final class ItemTooltip {
     }
 
     private static String statBound(BigDecimal value, boolean scalar, boolean percent) {
+        return statBound(value, scalar, percent, false);
+    }
+
+    private static String statBound(BigDecimal value, boolean scalar, boolean percent, boolean exact) {
         BigDecimal shown = scalar ? value.movePointRight(2) : value;
         BigDecimal rounded = shown.setScale(2, RoundingMode.DOWN);
-        String number = (rounded.signum() == 0 ? shown : rounded).stripTrailingZeros().toPlainString();
+        String number = (exact || rounded.signum() == 0 ? shown : rounded).stripTrailingZeros().toPlainString();
         return "&f&l" + (scalar ? "×" : value.signum() < 0 ? "" : "+") + number + (percent ? "%" : "");
     }
 

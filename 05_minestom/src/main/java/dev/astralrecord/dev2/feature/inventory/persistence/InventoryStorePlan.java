@@ -143,10 +143,12 @@ final class InventoryStorePlan {
     }
 
     private void compactBagSlots() {
-        var positions = board.keySet().stream().filter(slot -> slot.type().equals("BAG"))
-                .sorted(Comparator.comparingInt(Slot::index)).toList();
-        var rows = positions.stream().map(board::remove).toList();
-        for (int i = 0; i < rows.size(); i++) board.put(new Slot("BAG", i + 1), rows.get(i));
+        var positions = board.keySet().stream().filter(slot -> slot.type().equals("BAG")).toList();
+        var rows = positions.stream().map(position -> {
+            var entry = board.remove(position);
+            return entry.at(position, entry.quantity(), entry.id());
+        }).toList();
+        InventoryStore.compactBag(rows).forEach(entry -> board.put(new Slot("BAG", entry.slot()), entry));
     }
 
     private void allow(Entry item, Slot dest) throws IOException {

@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.feature.currency.GoldCurrency;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.market.MarketInventory;
 import dev.astralrecord.dev2.feature.market.MarketMenus;
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
 import dev.astralrecord.dev2.feature.market.MarketService;
 import dev.astralrecord.dev2.feature.market.MarketService.Listing;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
@@ -115,7 +116,7 @@ final class MarketCommands {
     }
 
     private void browse(Context context, boolean own, int page) {
-        var loading = menus.loading(context.language());
+        var loading = menus.loading(context.language(), themed(context));
         if (!open(context, loading)) return;
         economy.read(context.player(), view -> {
             if (!shown(context, loading)) return;
@@ -129,7 +130,7 @@ final class MarketCommands {
 
     private void renderListings(Context context, View view, boolean own, int page, MarketService.Page result) {
         String lang = context.language();
-        var menu = menus.menu(lang, own ? "market_own_title" : "market_title", true);
+        var menu = menus.menu(lang, own ? "market_own_title" : "market_title", true, themed(context));
         if (own) control(context, menu, 4, Material.CHEST, "market_create", () -> selectSource(context, page, 1));
         else control(context, menu, 4, Material.CLOCK, "market_refresh", () -> browse(context, false, page));
         var definitions = economy.definitions(context.player());
@@ -143,8 +144,7 @@ final class MarketCommands {
         if (page > 1) control(context, menu, 45, Material.ARROW, "market_previous", () -> browse(context, own, page - 1));
         control(context, menu, 46, Material.COMPASS, "market_browse", () -> browse(context, false, 1));
         control(context, menu, 47, Material.WRITABLE_BOOK, "market_own", () -> browse(context, true, 1));
-        menu.setItemStack(50, menus.icon(lang, Material.GOLD_INGOT, "market_balance", number(GoldCurrency.balance(view)))
-                .withLore(menus.text(lang, "market_slots", number(result.usedSlots()), number(result.maxSlots()))));
+        menu.setItemStack(50, menus.summary(lang, GoldCurrency.balance(view), result));
         if (result.hasNext()) control(context, menu, 53, Material.ARROW, "market_next", () -> browse(context, own, page + 1));
         open(context, menu);
     }
@@ -166,18 +166,18 @@ final class MarketCommands {
     }
 
     private void selectSource(Context context, int ownPage, int page) {
-        var loading = menus.loading(context.language());
+        var loading = menus.loading(context.language(), themed(context));
         if (!open(context, loading)) return;
         economy.read(context.player(), view -> {
             if (!shown(context, loading)) return;
             var definitions = economy.definitions(context.player());
             var available = MarketInventory.candidates(view, definitions);
             int start = (page - 1) * MarketService.PAGE_SIZE;
-            var menu = menus.menu(context.language(), "market_source_title", true);
+            var menu = menus.menu(context.language(), "market_source_title", true, themed(context));
             int end = Math.min(start + MarketService.PAGE_SIZE, available.size());
             for (int i = start; i < end; i++) {
                 var row = available.get(i);
-                var icon = menus.owned(context.player(), definitions, row, view.equipmentInstance(row.instanceId()),
+                var icon = menus.owned(context.player(), context.language(), definitions, row, view.equipmentInstance(row.instanceId()),
                         context.session().guiPackReady);
                 menu.button(9 + i - start, icon, () -> quote(context, view, row.id(), ownPage, page));
             }
@@ -197,7 +197,7 @@ final class MarketCommands {
             send(context, "market_item_denied");
             return;
         }
-        var loading = menus.loading(context.language());
+        var loading = menus.loading(context.language(), themed(context));
         if (!open(context, loading)) return;
         economy.query(context.player(), () -> market.quote(context.account(), selection), quote -> {
             if (shown(context, loading)) listingConfirmation(context, view,
@@ -226,16 +226,15 @@ final class MarketCommands {
 
     private void listingConfirmation(Context context, View view, Draft draft) {
         String lang = context.language();
-        var menu = menus.menu(lang, "market_listing_title", false);
+        var menu = menus.menu(lang, "market_listing_title", false, themed(context));
         var row = draft.selection().item();
         var definitions = economy.definitions(context.player());
-        menu.setItemStack(13, menus.owned(context.player(), definitions, row,
-                view.equipmentInstance(row.instanceId()), context.session().guiPackReady));
+        menu.setItemStack(13, menus.draft(context.player(), lang, definitions, row,
+                view.equipmentInstance(row.instanceId()), context.session().guiPackReady, draft.quantity()));
         quantityControls(context, menu, draft.quantity(), draft.selection().maxQuantity(),
                 amount -> listingConfirmation(context, view, draft.quantity(amount)));
-        var price = menus.icon(lang, Material.GOLD_INGOT, "market_unit_price", number(draft.price()));
-        if (draft.quote() != null) price = price.withLore(menus.text(lang, "market_quote",
-                number(draft.quote().minimum()), number(draft.quote().maximum())));
+        var price = menus.draftPrice(lang, draft.price(), draft.quantity(), draft.selection().minPrice(),
+                draft.maximumPrice(), draft.quote(), true);
         menu.button(15, price, () -> editPrice(context, view, draft, 0));
         control(context, menu, 21, Material.BARRIER, "market_back",
                 () -> selectSource(context, draft.ownPage(), draft.sourcePage()));
@@ -252,7 +251,7 @@ final class MarketCommands {
 
     private void editPrice(Context context, View view, Draft draft, int group) {
         String lang = context.language();
-        var menu = menus.menu(lang, "market_price_title", false);
+        var menu = menus.menu(lang, "market_price_title", false, themed(context));
         long step = switch (group) {
             case 1 -> 100_000L;
             case 2 -> 10_000_000_000L;
@@ -267,7 +266,8 @@ final class MarketCommands {
             priceControl(context, menu, 9 + i, true, value, draft, price -> editPrice(context, view, draft.price(price), group));
             if (i + 1 < digits) step *= 10;
         }
-        menu.setItemStack(7, menus.icon(lang, Material.GOLD_INGOT, "market_unit_price", number(draft.price())));
+        menu.setItemStack(7, menus.draftPrice(lang, draft.price(), draft.quantity(), draft.selection().minPrice(),
+                draft.maximumPrice(), draft.quote(), false));
         if (group > 0) control(context, menu, 18, Material.ARROW, "market_previous",
                 () -> editPrice(context, view, draft, group - 1));
         if (group < 3) control(context, menu, 26, Material.ARROW, "market_next",
@@ -304,12 +304,13 @@ final class MarketCommands {
             return;
         }
         String lang = context.language();
-        var menu = menus.menu(lang, "market_purchase_title", false);
+        var menu = menus.menu(lang, "market_purchase_title", false, themed(context));
         showListing(context, menu, listing, false);
         long total = listing.unitPrice() * quantity;
         var definitions = economy.definitions(context.player());
         menu.setItemStack(15, menus.icon(lang, Material.GOLD_INGOT, "market_unit_price", number(listing.unitPrice()))
-                .withLore(menus.text(lang, "market_balance", number(GoldCurrency.balance(view)))));
+                .withLore(menus.text(lang, "market_price_total", number(total)),
+                        menus.text(lang, "market_balance", number(GoldCurrency.balance(view)))));
         quantityControls(context, menu, quantity, max,
                 amount -> purchaseConfirmation(context, view, listing, page, amount));
         control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, false, page));
@@ -326,7 +327,7 @@ final class MarketCommands {
     private void cancelConfirmation(Context context, View view, Listing listing, int page) {
         boolean expired = listing.expired();
         var definitions = economy.definitions(context.player());
-        var menu = menus.menu(context.language(), expired ? "market_expired_title" : "market_cancel_title", false);
+        var menu = menus.menu(context.language(), expired ? "market_expired_title" : "market_cancel_title", false, themed(context));
         showListing(context, menu, listing, true);
         control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, true, page));
         control(context, menu, 23, Material.ORANGE_CONCRETE, expired ? "market_return_confirm" : "market_cancel_confirm",
@@ -339,7 +340,7 @@ final class MarketCommands {
     }
 
     private void claimConfirmation(Context context, View view, Listing listing, int page) {
-        var menu = menus.menu(context.language(), "market_claim_title", false);
+        var menu = menus.menu(context.language(), "market_claim_title", false, themed(context));
         showListing(context, menu, listing, true);
         control(context, menu, 21, Material.BARRIER, "market_back", () -> browse(context, true, page));
         control(context, menu, 23, Material.EMERALD_BLOCK, "market_claim_confirm", () -> submit(context, view,
@@ -381,9 +382,16 @@ final class MarketCommands {
         return click instanceof Click.LeftShift || click instanceof Click.RightShift;
     }
 
+    private boolean themed(Context context) {
+        return context.session().guiPackReady && !BedrockInventoryBridge.isBedrock(context.player());
+    }
+
     private void control(Context context, ActionMenu menu, int slot, Material type, String label, Runnable action,
                          Component... args) {
-        menu.button(slot, menus.icon(context.language(), type, label, args), () -> {
+        var icon = "market_back".equals(label)
+                ? InventoryMenusPaperArt.navigation("back", menus.icon(context.language(), Material.EMERALD, label, args))
+                : menus.icon(context.language(), type, label, args);
+        menu.button(slot, icon, () -> {
             if (shown(context, menu)) {
                 if ("market_previous".equals(label) || "market_next".equals(label))
                     sound(context, "page", "item.book.page_turn", 0.55f, 1.3f);
@@ -395,7 +403,7 @@ final class MarketCommands {
 
     private void submit(Context context, View view, EconomySettlement.ExternalChange<JsonObject> action,
                         String success, boolean own, int page) {
-        var loading = menus.loading(context.language());
+        var loading = menus.loading(context.language(), themed(context));
         if (!open(context, loading)) return;
         economy.external(context.player(), view, action, result -> {
             if (!current(context)) return;

@@ -9,14 +9,22 @@ import com.google.gson.JsonObject;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.market.MarketInventory;
 import dev.astralrecord.dev2.feature.market.MarketService;
+import dev.astralrecord.dev2.feature.market.MarketMenus;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import dev.astralrecord.dev2.feature.storage.service.StorageService.Kind;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.MinecraftServer;
+import net.minestom.server.component.DataComponents;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -139,8 +147,82 @@ public final class MarketServiceTransportTest {
 
         var offer = market.listings(account, false, 1).listings().getFirst();
         assertEquals(4, offer.remaining());
+        assertEquals(4, offer.quantity());
+        assertEquals(-1, offer.sellerSlot());
+        assertNull(offer.listedAt());
         assertEquals(0, offer.proceeds());
         assertEquals("ACTIVE", offer.status());
+    }
+
+    @Test
+    public void oldMarketTooltipDetailsAndIconSurvivePublicAndSellerViews() throws IOException {
+        MinecraftServer.init();
+        var itemId = "test-market-armor";
+        var gear = UUID.randomUUID();
+        var definitions = StorageTransportFixture.masterDataWithItems(List.of(com.google.gson.JsonParser.parseString("""
+                {"schemaVersion":1,"id":"%s","name":"出品テスト","category":"EQUIPMENT","maxStack":1,
+                 "icon":"IRON_HELMET","customModelData":1234,"iconGlint":true,
+                 "equipment":{"transcendence":[{"rank":1,"overrides":{"name":"超越テスト品"}}]}}
+                """.formatted(itemId)).getAsJsonObject())).refresh();
+        replies.add(new AstralApi.Reply(200, """
+                [{"listingId":"%s","sellerAccountId":"%s","sellerAccountName":"出品者名","sellerAccountSlotIndex":2,
+                  "itemCategory":"equipment","itemId":"%s","instanceId":"%s",
+                  "equipmentInstance":{"equipmentInstanceId":"%s","itemId":"%s","transcendenceRank":1},
+                  "quantity":3,"remainingQuantity":2,"unitPrice":12,"status":"ACTIVE",
+                  "listedAt":"2026-12-03T01:45:00Z","expiresAt":"2099-04-01T00:00:00Z","pendingProceeds":12}]
+                """.formatted(listing, account, itemId, gear, gear, itemId)));
+        replies.add(new AstralApi.Reply(200, """
+                {"usedListingSlotCount":2,"maxListingSlotCount":3,"activeListingCount":1,"completedTradeCount":8,"tier":"1"}
+                """));
+        var result = market.listings(account, true, 1);
+        var offer = result.listings().getFirst();
+        assertEquals(3, offer.quantity());
+        assertEquals(2, offer.remaining());
+        assertEquals(2, offer.sellerSlot());
+        var menus = new MarketMenus(MessageCatalog.load(Path.of("."), ""));
+        var display = menus.listing(null, "ja", definitions, true, offer, true);
+        assertEquals(Material.IRON_HELMET, display.material());
+        assertEquals(1, display.amount());
+        assertEquals(List.of(1234f), display.get(DataComponents.CUSTOM_MODEL_DATA).floats());
+        assertEquals(Boolean.TRUE, display.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE));
+        var serializer = PlainTextComponentSerializer.plainText();
+        String baseName = serializer.serialize(display.get(DataComponents.CUSTOM_NAME));
+        assertTrue(baseName, baseName.contains("超越テスト品"));
+        assertTrue(lore(display).containsAll(List.of("出品者　出品者名#2", "出品数　3 個", "残り　2 個",
+                "残り合計　24 Gold", "出品日時　2026/12/03 10:45", "状態　出品中", "未受取の売上　12 Gold")));
+        assertTrue(lore(menus.summary("ja", 100, result)).containsAll(List.of(
+                "出品枠　2 / 3", "出品中　1", "取引実績　8 件", "現在Tier　1", "所持 Gold　100")));
+
+        var mismatch = new MarketService.Listing(offer.id(), offer.seller(), offer.sellerName(), offer.category(),
+                offer.itemId(), UUID.randomUUID(), offer.equipment(), offer.remaining(), offer.unitPrice(),
+                "SOLD", offer.expiry(), 12, offer.quantity(), offer.listedAt(), "EXPIRED_AFTER_PARTIAL_SALE", 2);
+        var mismatchedDisplay = menus.listing(null, "ja", definitions, true, mismatch, true);
+        assertTrue(serializer.serialize(mismatchedDisplay.get(DataComponents.CUSTOM_NAME)).contains("出品テスト"));
+        assertEquals(display.get(DataComponents.CUSTOM_MODEL_DATA), mismatchedDisplay.get(DataComponents.CUSTOM_MODEL_DATA));
+        assertTrue(lore(mismatchedDisplay).contains("未売却分の取り下げ理由　掲載期限切れ"));
+
+        var absent = menus.listing(null, "ja", StorageTransportFixture.masters(), false, offer, false);
+        assertEquals(Material.CHEST, absent.material());
+        assertEquals("未解決の出品アイテム", serializer.serialize(absent.get(DataComponents.CUSTOM_NAME)));
+        assertTrue(lore(absent).contains("クリックして購入確認へ進みます。"));
+    }
+
+    @Test
+    public void saleDraftUsesTheSelectedQuantityAndPriceInsteadOfTheOwnedStack() throws IOException {
+        MinecraftServer.init();
+        var row = new InventoryStore.Entry(UUID.randomUUID(), "BAG", 1, ORE, "consumable",
+                null, null, 9, null, null);
+        var menus = new MarketMenus(MessageCatalog.load(Path.of("."), ""));
+        var stack = menus.draft(null, "ja", StorageTransportFixture.masters(), row, null, false, 3);
+        assertEquals(3, stack.amount());
+        assertTrue(lore(stack).contains("出品予定数　3 個"));
+        var price = menus.draftPrice("ja", 50, 3, 25, 500, new MarketService.Quote(55, 40, 80), true);
+        assertTrue(lore(price).containsAll(List.of("合計　150 Gold", "出品可能　25〜500 Gold / 個",
+                "おすすめ価格　55 Gold / 個", "相場の参考帯　40〜80 Gold / 個", "クリックして価格を設定します。")));
+    }
+
+    private static List<String> lore(ItemStack item) {
+        return item.get(DataComponents.LORE).stream().map(PlainTextComponentSerializer.plainText()::serialize).toList();
     }
 
     @Test
@@ -168,7 +250,7 @@ public final class MarketServiceTransportTest {
 
     private MarketService.Listing listing(String item, UUID instance) {
         return new MarketService.Listing(listing, account, "seller", instance == null ? "consumable" : "equipment",
-                item, instance, null, 2, 5, "ACTIVE", Instant.parse("2099-04-01T00:00:00Z"), 0);
+                item, instance, null, 2, 5, "ACTIVE", Instant.parse("2099-04-01T00:00:00Z"), 0, 2, null, null, -1);
     }
 
     private String receipt() {

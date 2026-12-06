@@ -17,12 +17,34 @@ import net.minestom.server.network.packet.client.play.ClientPunchPacket;
 import net.minestom.server.network.packet.client.play.ClientAttackPacket;
 import net.minestom.server.network.packet.client.play.ClientInteractEntityPacket;
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
+import net.minestom.server.network.packet.client.play.ClientPlayerBlockPlacementPacket;
+import net.minestom.server.network.packet.client.play.ClientUseItemPacket;
+import net.minestom.server.network.packet.client.ClientPacket;
 import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
 import net.minestom.server.network.packet.server.play.BlockChangePacket;
 
 /** スキルツリーのJava向け入力。保存の有効化は表示とは別に制御する。 */
 final class SkillTreePreviewControls {
     private SkillTreePreviewControls() {}
+
+    record NodeInput(int targetId, boolean unlock, int sequence) {}
+
+    static NodeInput nodeInput(ClientPacket packet) {
+        return switch (packet) {
+            case ClientPunchPacket ignored -> new NodeInput(-1, true, -1);
+            case ClientAttackPacket attack -> new NodeInput(attack.targetId(), true, -1);
+            case ClientInteractEntityPacket use -> new NodeInput(use.targetId(), false, -1);
+            case ClientUseItemPacket use -> new NodeInput(-1, false, use.sequence());
+            case ClientPlayerBlockPlacementPacket place -> new NodeInput(-1, false, place.sequence());
+            case ClientPlayerActionPacket action -> switch (action.status()) {
+                case STARTED_DIGGING -> new NodeInput(-1, true, action.sequence());
+                case CHANGED_DIGGING_DIRECTION, CANCELLED_DIGGING, FINISHED_DIGGING ->
+                        new NodeInput(-1, false, action.sequence());
+                default -> null;
+            };
+            default -> null;
+        };
+    }
 
     static void register(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
                          SkillTreeDisplays view, Function<Player, SkillTreeDisplays.Source> sourceOf,
@@ -35,24 +57,17 @@ final class SkillTreePreviewControls {
             if (event.isCancelled()) return;
             var player = event.getPlayer();
             var packet = event.getPacket();
-            boolean bedrock = BedrockInventoryBridge.isBedrock(player);
-            int tapped = bedrock && packet instanceof ClientAttackPacket attack ? attack.targetId()
-                    : bedrock && packet instanceof ClientInteractEntityPacket use
-                            && use.hand() == net.minestom.server.entity.PlayerHand.MAIN ? use.targetId() : -1;
-            var digging = bedrock && packet instanceof ClientPlayerActionPacket action && switch (action.status()) {
-                case STARTED_DIGGING, CHANGED_DIGGING_DIRECTION, CANCELLED_DIGGING, FINISHED_DIGGING -> true;
-                default -> false;
-            } ? action : null;
-            if (!(packet instanceof ClientPunchPacket) && tapped < 0 && digging == null) return;
-            if (player.getOpenInventory() != null) return;
+            var input = nodeInput(packet);
+            if (input == null || player.getOpenInventory() != null) return;
             var session = sessions.get(player);
             var source = sourceOf.apply(player);
             if (session == null || source == null) return;
-            var node = tapped < 0 ? view.targetNode(player, source) : view.tappedNode(player, source, tapped);
+            var node = input.targetId() < 0 ? view.targetNode(player, source)
+                    : view.tappedNode(player, source, input.targetId());
             if (node.isEmpty()) return;
             event.setCancelled(true);
             var instance = player.getInstance();
-            if (digging != null) {
+            if (packet instanceof ClientPlayerActionPacket digging) {
                 var point = digging.blockPosition();
                 var chunk = instance.getChunkAt(point);
                 if (chunk != null) {
@@ -63,9 +78,10 @@ final class SkillTreePreviewControls {
                         chunk.unlockReadLock();
                     }
                 }
-                player.sendPacket(new AcknowledgeBlockChangePacket(digging.sequence()));
-                if (digging.status() != ClientPlayerActionPacket.Status.STARTED_DIGGING) return;
             }
+            if (input.sequence() >= 0) player.sendPacket(new AcknowledgeBlockChangePacket(input.sequence()));
+            // Paper の右クリックは再ロック。未移植の操作を習得に結び付けず、下流の戦闘入力にも渡さない。
+            if (!input.unlock()) return;
             long tick = player.getAliveTicks();
             var previous = recent.get(player);
             if (previous != null && tick - previous <= 1) return;

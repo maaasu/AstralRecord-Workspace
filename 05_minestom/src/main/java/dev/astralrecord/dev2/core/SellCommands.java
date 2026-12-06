@@ -1,5 +1,7 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.feature.inventory.gui.InventoryMenusPaperArt;
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.sell.SellSettlement;
@@ -37,12 +39,14 @@ final class SellCommands {
     private final PlayerSessions sessions;
     private final EconomySettlement settlement;
     private final BiFunction<Player, Integer, Entry> source;
+    private final BiFunction<Player, Integer, Integer> bagSlot;
 
     private static final class Draft {
         final View inventory;
         final MasterData.Snapshot definitions;
         final Map<UUID, Long> selected = new LinkedHashMap<>();
         boolean submitting;
+        Map<Integer, UUID> projectedBag = Map.of();
 
         Draft(View inventory, MasterData.Snapshot definitions) {
             this.inventory = inventory;
@@ -52,10 +56,16 @@ final class SellCommands {
 
     SellCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
                  BiFunction<Player, Integer, Entry> source) {
+        this(api, sessions, settlement, source, (player, slot) -> null);
+    }
+
+    SellCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
+                 BiFunction<Player, Integer, Entry> source, BiFunction<Player, Integer, Integer> bagSlot) {
         this.api = api;
         this.sessions = sessions;
         this.settlement = settlement;
         this.source = source;
+        this.bagSlot = bagSlot;
     }
 
     void register(AdminCommandAccess access) {
@@ -90,19 +100,29 @@ final class SellCommands {
         List<UUID> chosen = List.copyOf(draft.selected.keySet());
         int pages = Math.max(1, Math.ceilDiv(chosen.size(), ITEMS_PER_PAGE));
         int current = Math.clamp(page, 0, pages - 1);
-        var menu = new ActionMenu(InventoryType.CHEST_6_ROW,
-                ChestGuiTitle.chest(6, message(player, "sell_stage_title"), themed(player)));
+        var opened = BedrockInventoryBridge.page(player.getOpenInventory());
+        // Paper 版も開いた時のページをタイトルに出し、ページ操作では同じ画面を再描画する。
+        Component title = refresh && opened instanceof ActionMenu currentMenu ? currentMenu.getTitle()
+                : ChestGuiTitle.chest(6, message(player, "sell_stage_title", Component.text(current + 1),
+                        Component.text(pages)), themed(player));
+        var menu = stageLayout(title);
         menu.onPlayerInventoryClick((slot, click) -> select(player, draft, current, slot, click));
         int first = current * ITEMS_PER_PAGE;
         for (int i = first; i < Math.min(first + ITEMS_PER_PAGE, chosen.size()); i++) {
             var row = draft.inventory.row(chosen.get(i));
             long selected = draft.selected.getOrDefault(row.id(), 0L);
             var icon = item(player, draft, row, selected);
-            if (selected > icon.amount()) {
-                var notes = new java.util.ArrayList<>(icon.get(DataComponents.LORE, List.of()));
+            var notes = new java.util.ArrayList<>(icon.get(DataComponents.LORE, List.of()));
+            if (selected > icon.amount())
                 notes.add(message(player, "sell_selected", Component.text(selected), Component.text(row.quantity())));
-                icon = icon.withLore(notes);
+            try {
+                long subtotal = SellSettlement.total(draft.inventory, draft.definitions, Map.of(row.id(), selected)).gold();
+                notes.add(message(player, "sell_stage_unit_price", Component.text(subtotal / selected)));
+                notes.add(message(player, "sell_stage_subtotal", Component.text(subtotal)));
+            } catch (IOException invalid) {
+                notes.add(message(player, "inventory_retry"));
             }
+            icon = icon.withLore(notes);
             int stackLimit = icon.maxStackSize();
             menu.buttonClick(i - first, icon, click -> {
                 if (draft.submitting || !player.getInventory().getCursorItem().isAir()) return;
@@ -114,13 +134,36 @@ final class SellCommands {
                 showItems(player, draft, current, true);
             });
         }
-        if (current > 0) menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
+        var previous = pageButton("previous", current > 0, message(player, "trash_previous"),
+                message(player, "sell_stage_page", Component.text(current), Component.text(pages)),
+                message(player, "sell_stage_page_disabled"), message(player, "sell_stage_page_unavailable"));
+        if (current > 0) menu.button(45, previous,
                 () -> { GuiSound.PAGE.play(player); showItems(player, draft, current - 1, true); });
-        if (current + 1 < pages) menu.button(53, control(Material.ARROW, message(player, "trash_next")),
+        else menu.button(45, previous, () -> GuiSound.DENY.play(player));
+        var next = pageButton("next", current + 1 < pages, message(player, "trash_next"),
+                message(player, "sell_stage_page", Component.text(current + 2), Component.text(pages)),
+                message(player, "sell_stage_page_disabled"), message(player, "sell_stage_page_unavailable"));
+        if (current + 1 < pages) menu.button(53, next,
                 () -> { GuiSound.PAGE.play(player); showItems(player, draft, current + 1, true); });
-        menu.setItemStack(46, control(Material.BOOK, message(player, "sell_stage_help")));
-        if (!chosen.isEmpty()) menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_preview")),
-                () -> showConfirmation(player, draft, current));
+        else menu.button(53, next, () -> GuiSound.DENY.play(player));
+        Component value;
+        try {
+            value = message(player, "sell_stage_total", Component.text(SellSettlement.total(
+                    draft.inventory, draft.definitions, draft.selected).gold()));
+        } catch (IOException invalid) {
+            value = message(player, "inventory_retry");
+        }
+        menu.setItemStack(46, control(Material.PAPER, message(player, "sell_stage_guide"),
+                message(player, "sell_stage_pick_one"), message(player, "sell_stage_pick_stack"),
+                message(player, "sell_stage_pick_all"), message(player, "sell_stage_pick_half"), value,
+                message(player, "sell_stage_guide_confirm")));
+        menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_stage_preview"),
+                        message(player, "sell_stage_preview_help")),
+                () -> {
+                    if (draft.submitting) return;
+                    if (chosen.isEmpty()) player.closeInventory();
+                    else showConfirmation(player, draft, current);
+                });
         var logical = menu;
         if (refresh && BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu currentMenu
                 && currentMenu.refreshFrom(menu)) {
@@ -133,15 +176,47 @@ final class SellCommands {
     private void projectSelection(Player player, Draft draft, ActionMenu onScreen) {
         if (BedrockInventoryBridge.page(player.getOpenInventory()) != onScreen) return;
         var items = new java.util.ArrayList<ItemStack>(36);
+        var projected = new java.util.HashMap<Integer, UUID>();
+        var projectedSlots = new java.util.HashMap<Integer, Entry>();
+        var bag = draft.inventory.container("BAG");
+        if (bag != null) compactSelection(bag.rows(), draft.selected)
+                .forEach(row -> projectedSlots.put(row.slot(), row));
         for (int slot = 0; slot < 36; slot++) {
             var stack = player.getInventory().getItemStack(slot);
-            var row = source.apply(player, slot);
-            if (row != null && row.equals(draft.inventory.row(row.id()))) {
-                stack = unselectedStack(stack, row.quantity(), draft.selected.getOrDefault(row.id(), 0L));
+            Integer index = bagSlot.apply(player, slot);
+            if (index != null) {
+                var row = projectedSlots.get(index);
+                if (row != null) {
+                    var original = source.apply(player, slot);
+                    if (original == null || !original.id().equals(row.id()))
+                        stack = item(player, draft, row, row.quantity());
+                    else stack = unselectedStack(stack, original.quantity(), draft.selected.getOrDefault(row.id(), 0L));
+                    projected.put(slot, row.id());
+                } else stack = ItemStack.AIR;
+            } else {
+                var row = source.apply(player, slot);
+                if (row != null && row.equals(draft.inventory.row(row.id())))
+                    stack = unselectedStack(stack, row.quantity(), draft.selected.getOrDefault(row.id(), 0L));
             }
             items.add(stack);
         }
+        draft.projectedBag = Map.copyOf(projected);
         SkillInventoryOverlay.show(player, onScreen, items);
+    }
+
+    /** バッグの確定時と同じ前詰めを、所持品を書き換えずに適用する。 */
+    static List<Entry> compactSelection(List<Entry> rows, Map<UUID, Long> selected) {
+        var remaining = new java.util.ArrayList<Entry>(rows.size());
+        boolean emptiedSlot = false;
+        for (var entry : rows) {
+            long quantity = entry.quantity() - Math.clamp(selected.getOrDefault(entry.id(), 0L), 0, entry.quantity());
+            if (quantity == 0) emptiedSlot = true;
+            else remaining.add(quantity == entry.quantity() ? entry : entry.at(
+                    new InventoryStore.Slot("BAG", entry.slot()),
+                    quantity, entry.id()));
+        }
+        return emptiedSlot ? InventoryStore.compactBag(remaining)
+                : List.copyOf(remaining);
     }
 
     static ItemStack unselectedStack(ItemStack stack, long total, long selected) {
@@ -155,7 +230,10 @@ final class SellCommands {
         var session = sessions.get(player);
         if (session == null || session.joining || session.transferring || session.reloading
                 || session.character == null || !session.character.gameplay()) return;
-        var nativeEntry = source.apply(player, slot);
+        var projected = draft.projectedBag.get(slot);
+        if (projected == null && bagSlot.apply(player, slot) != null) return;
+        var view = session.inventory.view();
+        var nativeEntry = projected == null ? source.apply(player, slot) : view == null ? null : view.row(projected);
         if (nativeEntry == null) return;
         var row = draft.inventory.row(nativeEntry.id());
         if (row == null || !row.equals(nativeEntry)) {
@@ -175,7 +253,8 @@ final class SellCommands {
         } else {
             long current = draft.selected.getOrDefault(row.id(), 0L);
             long remaining = row.quantity() - current;
-            int limit = player.getInventory().getItemStack(slot).maxStackSize();
+            int limit = projected == null ? player.getInventory().getItemStack(slot).maxStackSize()
+                    : item(player, draft, row, row.quantity()).maxStackSize();
             long amount = click instanceof Click.RightShift ? remaining : units(click, limit, limit);
             if (amount <= 0 || remaining <= 0) return;
             set(draft, row.id(), current + Math.min(amount, remaining));
@@ -211,7 +290,7 @@ final class SellCommands {
                 lines.add(message(player, "sell_stage_more", Component.text(draft.selected.size() - 18)));
             var menu = confirmationLayout(ChestGuiTitle.chest(3, message(player, "sell_confirm_title"), themed(player)));
             menu.setItemStack(4, control(Material.GOLD_INGOT, message(player, "sell_preview"), lines.toArray(Component[]::new)));
-            menu.button(22, control(Material.BARRIER, message(player, "trash_back")),
+            menu.button(22, confirmationBack(message(player, "sell_stage_back"), message(player, "gui_back_help")),
                     () -> { if (!draft.submitting) showItems(player, draft, previousPage, false); });
             menu.button(26, control(Material.EMERALD, message(player, "sell_confirm"), summary),
                     () -> finish(player, draft, menu, total));
@@ -225,11 +304,32 @@ final class SellCommands {
         }
     }
 
+    static ActionMenu stageLayout(Component title) {
+        var menu = new ActionMenu(InventoryType.CHEST_6_ROW, title);
+        var panel = blankPanel();
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
+        return menu;
+    }
+
     static ActionMenu confirmationLayout(Component title) {
         var menu = new ActionMenu(InventoryType.CHEST_3_ROW, title);
-        var placeholder = control(Material.GRAY_STAINED_GLASS_PANE, Component.empty());
-        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, placeholder);
+        var panel = blankPanel();
+        for (int slot = 0; slot < menu.getSize(); slot++) menu.setItemStack(slot, panel);
         return menu;
+    }
+
+    private static ItemStack blankPanel() {
+        return InventoryMenusPaperArt.icon("panel", control(Material.GRAY_STAINED_GLASS_PANE, Component.text(" ")));
+    }
+
+    static ItemStack confirmationBack(Component label, Component lore) {
+        return InventoryMenusPaperArt.navigation("back", control(Material.EMERALD, label, lore));
+    }
+
+    static ItemStack pageButton(String role, boolean enabled, Component label, Component lore,
+                                Component disabledLabel, Component disabledLore) {
+        return InventoryMenusPaperArt.navigation(enabled ? role : "disabled", control(Material.PLAYER_HEAD,
+                enabled ? label : disabledLabel, enabled ? lore : disabledLore));
     }
 
     private static void set(Draft draft, UUID id, long quantity) {
@@ -279,7 +379,7 @@ final class SellCommands {
     }
 
     private static ItemStack control(Material material, Component label, Component... lore) {
-        return ItemAppearance.hideVanillaTooltip(ItemStack.of(material).withCustomName(label).withLore(List.of(lore)));
+        return ActionMenu.control(ItemStack.of(material).withCustomName(label).withLore(List.of(lore)));
     }
 
 }
