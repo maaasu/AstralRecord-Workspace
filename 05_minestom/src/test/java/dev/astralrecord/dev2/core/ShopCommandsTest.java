@@ -93,7 +93,7 @@ public final class ShopCommandsTest {
 
     private void checkShop(String name) throws Exception {
         setup(name);
-        commands.openFromNpc(player, "first");
+        commands.openFromNpc(player, "first", () -> true);
         BedrockInventoryBridge.open(player, new ActionMenu(InventoryType.CHEST_6_ROW, Component.text("別画面")));
         assertNotNull(player.getOpenInventory());
         player.closeInventory();
@@ -103,8 +103,8 @@ public final class ShopCommandsTest {
 
         // 新規入場時と同じく、2回の表示要求が所持品読み込みを待つ状態にする。
         session.inventory.initialize(null, false);
-        commands.openFromNpc(player, "first");
-        commands.openFromNpc(player, "second");
+        commands.openFromNpc(player, "first", () -> true);
+        commands.openFromNpc(player, "second", () -> true);
         finishTick();
         var display = player.getOpenInventory();
         assertNotNull(display);
@@ -112,6 +112,38 @@ public final class ShopCommandsTest {
         assertEquals("二番目", PlainTextComponentSerializer.plainText().serialize(logical.getTitle()));
         player.closeInventory();
         assertNull(player.getOpenInventory());
+    }
+
+    @Test public void leavingTheShopNpcWhileLoadingCancelsOpeningOnJava() throws Exception {
+        checkLeavingNpc("Java");
+    }
+
+    @Test public void leavingTheShopNpcWhileLoadingCancelsOpeningOnBedrock() throws Exception {
+        checkLeavingNpc(".Bedrock");
+    }
+
+    private void checkLeavingNpc(String name) throws Exception {
+        setup(name);
+        var start = player.getPosition();
+        var npc = new net.minestom.server.entity.Entity(net.minestom.server.entity.EntityType.INTERACTION);
+        npc.setInstance(instance, start.add(0, 0, 1)).get(5, TimeUnit.SECONDS);
+        try {
+            assertTrue(GameEvents.economyNpcInRange(player, npc));
+            commands.openFromNpc(player, "first", () -> GameEvents.economyNpcInRange(player, npc));
+            player.teleport(start.add(0, 0, -7)).get(5, TimeUnit.SECONDS);
+            assertFalse(GameEvents.economyNpcInRange(player, npc));
+            finishTick();
+            assertNull("先の操作の応答で離れた店を開かない", player.getOpenInventory());
+
+            player.teleport(start).get(5, TimeUnit.SECONDS);
+            commands.openFromNpc(player, "first", () -> GameEvents.economyNpcInRange(player, npc));
+            finishTick();
+            var logical = (ActionMenu) BedrockInventoryBridge.page(player.getOpenInventory());
+            assertNotNull(logical);
+            assertEquals("一番目", PlainTextComponentSerializer.plainText().serialize(logical.getTitle()));
+        } finally {
+            npc.remove();
+        }
     }
 
     private static MasterData shopMaster() {
