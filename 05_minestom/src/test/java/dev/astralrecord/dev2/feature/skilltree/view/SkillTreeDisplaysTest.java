@@ -11,6 +11,13 @@ import java.util.UUID;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
+import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
+import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.minestom.server.instance.block.Block;
+import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
@@ -33,6 +40,11 @@ public class SkillTreeDisplaysTest {
             node.addProperty("nodeId", Integer.toString(id));
             node.addProperty("name", "ノード " + id);
             node.addProperty("icon", "BOOK");
+            if (id == 1) {
+                var condition = new JsonObject();
+                condition.addProperty("playerLevel", 12);
+                node.add("unlockCondition", condition);
+            }
             nodes.add(node);
             var point = new JsonObject();
             point.addProperty("nodeId", Integer.toString(id));
@@ -108,6 +120,66 @@ public class SkillTreeDisplaysTest {
         var removed = owner.packets.stream().filter(DestroyEntitiesPacket.class::isInstance)
                 .map(DestroyEntitiesPacket.class::cast).findFirst().orElseThrow();
         assertEquals(spawns.stream().map(SpawnEntityPacket::entityId).toList(), removed.entityIds());
+        assertTrue(neighbor.packets.isEmpty());
+    }
+
+    @Test public void nodeFacesViewerAndDisplaysLevelRequirementFromMaster() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var cache = new HashMap<String, SkillTreeDisplays.Visual>();
+        var active = fixture("known", Map.of("1", CONDITION_BLOCKED));
+        var node = active.plan().project("tree", ignored -> true, active.viewer()).orElseThrow().nodes().getFirst();
+        SkillTreeDisplays.show(owner.player, cache, node);
+        var display = cache.get("1");
+        var item = (ItemDisplayMeta) display.icon().getEntityMeta();
+        assertEquals(BillboardConstraints.CENTER, item.getBillboardRenderConstraints());
+        assertEquals(ItemDisplayMeta.DisplayContext.FIXED, item.getDisplayContext());
+        var text = (TextDisplayMeta) display.label().getEntityMeta();
+        assertEquals(BillboardConstraints.CENTER, text.getBillboardRenderConstraints());
+        assertEquals(160, text.getLineWidth());
+        assertEquals(0, text.getBackgroundColor());
+        assertTrue(text.isShadow());
+        assertEquals("ノード 1\n未解放・必要条件未達\n必要レベル: 12",
+                PlainTextComponentSerializer.plainText().serialize(text.getText()));
+    }
+
+    @Test public void javaEdgeSpawnsPrivateBlockUpdatesStateAndRetiresIt() {
+        MinecraftServer.init();
+        var owner = new Recorder("Owner");
+        var neighbor = new Recorder("Neighbor");
+        var cache = new HashMap<SkillTreeDisplays.EdgeKey, SkillTreeDisplays.JavaEdge>();
+        var key = new SkillTreeDisplays.EdgeKey("left", "right");
+        var from = new Pos(2, 64, 3);
+        var to = new Pos(2, 64, 7);
+        var locked = new SkillTreeDisplays.EdgePacket(from, to, SkillTreeViewPlan.Connection.LOCKED);
+        SkillTreeDisplays.reconcileJavaEdges(owner.player, cache, Map.of(key, locked));
+        var edge = owner.packets.stream().filter(SpawnEntityPacket.class::isInstance)
+                .map(SpawnEntityPacket.class::cast).findFirst().orElseThrow();
+        assertEquals(EntityType.BLOCK_DISPLAY, edge.type());
+        assertEquals(from.add(0, .02, 0), edge.position());
+        var meta = (BlockDisplayMeta) cache.get(key).display().getEntityMeta();
+        assertEquals(4d, meta.getScale().x(), 0.00001);
+        assertArrayEquals(new float[]{0, (float) -Math.sqrt(.5), 0, (float) Math.sqrt(.5)},
+                meta.getLeftRotation(), .00001f);
+        assertEquals(Block.RED_STAINED_GLASS, meta.getBlockStateId());
+        assertTrue(neighbor.packets.isEmpty());
+
+        owner.packets.clear();
+        SkillTreeDisplays.reconcileJavaEdges(owner.player, cache, Map.of(key, locked));
+        assertTrue(owner.packets.isEmpty());
+        SkillTreeDisplays.reconcileJavaEdges(owner.player, cache, Map.of(key,
+                new SkillTreeDisplays.EdgePacket(from, to, SkillTreeViewPlan.Connection.UNLOCKED)));
+        assertEquals(edge.entityId(), cache.get(key).display().getEntityId());
+        assertEquals(Block.LIME_STAINED_GLASS, meta.getBlockStateId());
+        assertTrue(owner.packets.stream().allMatch(EntityMetaDataPacket.class::isInstance));
+        assertFalse(owner.packets.isEmpty());
+
+        owner.packets.clear();
+        SkillTreeDisplays.reconcileJavaEdges(owner.player, cache, Map.of());
+        assertTrue(cache.isEmpty());
+        var removed = owner.packets.stream().filter(DestroyEntitiesPacket.class::isInstance)
+                .map(DestroyEntitiesPacket.class::cast).findFirst().orElseThrow();
+        assertEquals(List.of(edge.entityId()), removed.entityIds());
         assertTrue(neighbor.packets.isEmpty());
     }
 

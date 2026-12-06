@@ -29,7 +29,8 @@ public final class MarketService {
 
     public record Listing(UUID id, UUID seller, String sellerName, String category, String itemId, UUID instance,
                           JsonObject equipment, long remaining, long unitPrice, String status,
-                          Instant expiry, long proceeds) {
+                          Instant expiry, long proceeds, long quantity, Instant listedAt,
+                          String statusReason, int sellerSlot) {
         public boolean expired() {
             return "EXPIRED".equals(status) || !Instant.now().isBefore(expiry);
         }
@@ -43,7 +44,8 @@ public final class MarketService {
         }
     }
 
-    public record Page(List<Listing> listings, boolean hasNext, int usedSlots, int maxSlots) {}
+    public record Page(List<Listing> listings, boolean hasNext, int usedSlots, int maxSlots,
+                       int active, long completedTrades, String tier) {}
     public record Source(UUID entryId, long amount) {}
     public record Quote(long suggested, long minimum, long maximum) {}
     public record PendingPurchase(UUID operation, UUID account, UUID listing, long quantity) {}
@@ -55,7 +57,9 @@ public final class MarketService {
         var summary = json(() -> api.commerceGet(BASE + "accounts/" + account + "/summary"), JsonElement::getAsJsonObject);
         try {
             return new Page(rows, next, integer(summary, "usedListingSlotCount", "activeListingCount"),
-                    integer(summary, "maxListingSlotCount", "maxActiveListingCount"));
+                    integer(summary, "maxListingSlotCount", "maxActiveListingCount"),
+                    (int) Math.clamp(optionalAmount(summary, "activeListingCount", -1), -1, Integer.MAX_VALUE),
+                    optionalAmount(summary, "completedTradeCount", -1), text(summary, "tier"));
         } catch (RuntimeException invalid) {
             throw new IOException("出品枠の取得結果を読み取れません", invalid);
         }
@@ -235,7 +239,27 @@ public final class MarketService {
                 requiredText(row, "itemCategory"), requiredText(row, "itemId"), uuid(row, "instanceId"),
                 row.get("equipmentInstance") instanceof JsonObject gear ? gear : null,
                 remaining, amount(row, "unitPrice"), status, date(requiredText(row, "expiresAt")),
-                amount(row, "pendingProceeds", 0));
+                amount(row, "pendingProceeds", 0), optionalAmount(row, "quantity", remaining),
+                optionalDate(row, "listedAt"), text(row, "statusReason"),
+                (int) Math.clamp(optionalAmount(row, "sellerAccountSlotIndex", -1), -1, Integer.MAX_VALUE));
+    }
+
+    private static long optionalAmount(JsonObject row, String key, long fallback) {
+        try {
+            return amount(row, key, fallback);
+        } catch (NumberFormatException invalid) {
+            return fallback;
+        }
+    }
+
+    private static Instant optionalDate(JsonObject row, String key) {
+        String value = text(row, key);
+        if (value == null || value.isBlank()) return null;
+        try {
+            return date(value);
+        } catch (DateTimeParseException invalid) {
+            return null;
+        }
     }
 
     private static Instant date(String text) {

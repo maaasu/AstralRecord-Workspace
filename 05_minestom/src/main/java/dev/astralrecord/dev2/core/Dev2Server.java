@@ -278,6 +278,23 @@ public final class Dev2Server {
         skills.sameParty((player, other) -> player == other || party.members(player.getUuid()).contains(other.getUuid()));
         skills.guideSignals(guide::record);
         navigation.skillMenu(player -> skills.open(player, inventories));
+        // ツリーノードの入力をアクションリング・通常攻撃より先に確保する。
+        if (SkillTreeDisplays.previewEnabled()) {
+            java.util.function.Function<Player, SkillTreeDisplays.Source> sourceOf = player -> {
+                var session = sessions.get(player);
+                if (session == null || session.joining || session.transferring || session.reloading || session.departed)
+                    return null;
+                var generation = session.characterGeneration;
+                var character = session.character;
+                var lease = session.leaseId;
+                if (character == null || lease == null || session.characterGeneration != generation
+                        || !character.accountId().equals(session.leaseAccount)) return null;
+                return new SkillTreeDisplays.Source(character, lease, generation);
+            };
+            var tree = new SkillTreeDisplays(worlds, api, sourceOf);
+            tree.register();
+            SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide, this::readySkills);
+        }
         skills.register();
         GameEvents.channelBoosts(channel, inventories.menus);
         var bundles = new BundleOpening(sessions, api.messages(),
@@ -307,22 +324,6 @@ public final class Dev2Server {
                 });
         GameEvents.economy(worlds, masters, currency, sell, shops, market);
         gatherings.register(adminAccess::runWorld);
-        if (SkillTreeDisplays.previewEnabled()) {
-            java.util.function.Function<Player, SkillTreeDisplays.Source> sourceOf = player -> {
-                var session = sessions.get(player);
-                if (session == null || session.joining || session.transferring || session.reloading || session.departed)
-                    return null;
-                var generation = session.characterGeneration;
-                var character = session.character;
-                var lease = session.leaseId;
-                if (character == null || lease == null || session.characterGeneration != generation
-                        || !character.accountId().equals(session.leaseAccount)) return null;
-                return new SkillTreeDisplays.Source(character, lease, generation);
-            };
-            var tree = new SkillTreeDisplays(worlds, api, sourceOf);
-            tree.register();
-            SkillTreePreviewControls.register(api, sessions, inventories, tree, sourceOf, profiles, guide, this::readySkills);
-        }
         GameEvents.combat(attacks);
         GameEvents.combatDisplay(combatDisplay);
         dev.astralrecord.dev2.feature.world.WorldSpawnRing.register(worlds);
@@ -334,6 +335,7 @@ public final class Dev2Server {
         GameEvents.connections(sessions, profiles, transfers, packs, adminAccess, userAccess);
         adminAccess.start();
         var afk = new FieldAfk(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
+        new TabProfiles(sessions, masters, api.channelName(), afk).register();
         challenges = new ChallengeActions(root, api, masters, worlds, sessions, inventories, quests,
                 party, adminAccess, channel.boosts, guide, afk);
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());

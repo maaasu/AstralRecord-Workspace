@@ -1,6 +1,7 @@
 package dev.astralrecord.dev2.shared.gui;
 
 import net.kyori.adventure.key.Key;
+import net.minestom.server.inventory.InventoryType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -9,6 +10,11 @@ import net.kyori.adventure.text.format.TextDecoration;
 /** パック適用済みのJavaだけに、旧版と同じ見出し用フォントと段数の絵を送る。 */
 public final class ChestGuiTitle {
     private ChestGuiTitle() {}
+
+    /** 共通の段数・文字位置はパックが適用されたJava画面だけで有効化する。 */
+    public static ActionMenu menu(InventoryType type, int rows, Component title, boolean themed) {
+        return new ActionMenu(type, themed ? chest(rows, title, true) : title);
+    }
 
     public static Component chest(int rows, String title, boolean themed) {
         return chest(rows, Component.text(title), themed);

@@ -16,6 +16,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -23,12 +25,14 @@ import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta.BillboardConstraints;
+import net.minestom.server.entity.metadata.display.BlockDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
 import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
 import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerTickEvent;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
@@ -40,6 +44,9 @@ public final class SkillTreeDisplays {
     private static final String TREE = "skill_tree";
     private static final int REFRESH_TICKS = 10; // Paper viewer cadence.
     private static final int RADIUS = 27; // Paper's default view distance.
+    private static final int MAX_JAVA_EDGES = 96;
+    private static final double EDGE_Y_OFFSET = .02;
+    private static final double EDGE_WIDTH = .045;
     private static final int MAX_NODES = 48; // Probe safety cap, not a master value.
 
     public record Source(CharacterState character, UUID lease, long characterGeneration) {
@@ -50,9 +57,10 @@ public final class SkillTreeDisplays {
     }
     public record Evaluated(SkillTreeViewPlan plan, SkillTreeViewPlan.Viewer viewer) {}
     private record Key(UUID account, UUID lease, long generation, int level, String classId, int classLevel) {}
-    private record EdgeKey(String first, String second) {}
-    private record EdgePacket(Pos from, Pos to, SkillTreeViewPlan.Connection state) {}
+    record EdgeKey(String first, String second) {}
+    record EdgePacket(Pos from, Pos to, SkillTreeViewPlan.Connection state) {}
     record Visual(Entity icon, Entity label, Entity interaction) {}
+    record JavaEdge(Entity display, EdgePacket packet) {}
     private static final class Entry {
         final SkillTreeViewRenderer.Scope scope;
         final Key key;
@@ -61,6 +69,7 @@ public final class SkillTreeDisplays {
         final Map<String, Visual> packets = new HashMap<>();
         final Map<String, Pos> nodePositions = new HashMap<>();
         final Map<EdgeKey, SkillTreeViewPlan.Edge> edges = new HashMap<>();
+        final Map<EdgeKey, JavaEdge> javaEdges = new HashMap<>();
         long revision;
         Entry(SkillTreeViewRenderer.Scope scope, Key key, SkillTreeViewRenderer.Session renderer) {
             this.scope = scope;
@@ -180,6 +189,66 @@ public final class SkillTreeDisplays {
             }
         }
         if (bedrock) sendBedrockEdges(player, instance, entry);
+        else sendJavaEdges(player, entry);
+    }
+
+    private static void sendJavaEdges(Player player, Entry entry) {
+        var eye = player.getPosition();
+        var nearby = new HashMap<EdgeKey, EdgePacket>();
+        entry.edges.keySet().stream().filter(edge -> entry.packets.containsKey(edge.first())
+                        && entry.packets.containsKey(edge.second()))
+                .sorted(Comparator.comparingDouble((EdgeKey edge) -> Math.min(
+                                entry.nodePositions.get(edge.first()).distanceSquared(eye),
+                                entry.nodePositions.get(edge.second()).distanceSquared(eye)))
+                        .thenComparing(EdgeKey::first).thenComparing(EdgeKey::second))
+                .limit(MAX_JAVA_EDGES)
+                .forEach(key -> nearby.put(key, new EdgePacket(entry.nodePositions.get(key.first()),
+                        entry.nodePositions.get(key.second()), entry.edges.get(key).connection())));
+        reconcileJavaEdges(player, entry.javaEdges, nearby);
+    }
+
+    static void reconcileJavaEdges(Player player, Map<EdgeKey, JavaEdge> shown, Map<EdgeKey, EdgePacket> wanted) {
+        var removed = new java.util.ArrayList<Integer>();
+        shown.entrySet().removeIf(entry -> {
+            var next = wanted.get(entry.getKey());
+            var old = entry.getValue();
+            if (next != null && old.packet().from().equals(next.from()) && old.packet().to().equals(next.to()))
+                return false;
+            removed.add(old.display().getEntityId());
+            return true;
+        });
+        if (!removed.isEmpty() && player.isOnline()) player.sendPacket(new DestroyEntitiesPacket(removed));
+        wanted.forEach((key, edge) -> {
+            var old = shown.get(key);
+            if (old != null && old.packet().state() == edge.state()) return;
+            var delta = edge.to().sub(edge.from());
+            double length = delta.distance(Pos.ZERO);
+            if (!(length > 0) || !Double.isFinite(length)) return;
+            var entity = old == null ? new Entity(EntityType.BLOCK_DISPLAY) : old.display();
+            entity.editEntityMeta(BlockDisplayMeta.class, meta -> {
+                if (old == null) {
+                    meta.setTranslation(new Vec(0, -EDGE_WIDTH / 2, -EDGE_WIDTH / 2));
+                    meta.setScale(new Vec(length, EDGE_WIDTH, EDGE_WIDTH));
+                    meta.setLeftRotation(edgeRotation(delta.x() / length, delta.y() / length, delta.z() / length));
+                    meta.setBillboardRenderConstraints(BillboardConstraints.FIXED);
+                }
+                meta.setBlockState(switch (edge.state()) {
+                    case LOCKED -> Block.RED_STAINED_GLASS;
+                    case CONNECTED -> Block.BLUE_STAINED_GLASS;
+                    case UNLOCKED -> Block.LIME_STAINED_GLASS;
+                });
+            });
+            if (old == null) send(player, entity, edge.from().add(0, EDGE_Y_OFFSET, 0));
+            else player.sendPacket(entity.getMetadataPacket());
+            shown.put(key, new JavaEdge(entity, edge));
+        });
+    }
+
+    // Quaternion rotating the displayed block's positive X axis to the edge direction.
+    private static float[] edgeRotation(double x, double y, double z) {
+        if (x < -.999999999) return new float[]{0, 1, 0, 0};
+        double divisor = Math.sqrt(2 * (1 + x));
+        return new float[]{0, (float) (-z / divisor), (float) (y / divisor), (float) (divisor / 2)};
     }
 
     private static void sendBedrockEdges(Player player, net.minestom.server.instance.Instance instance, Entry entry) {
@@ -227,8 +296,8 @@ public final class SkillTreeDisplays {
         String selected = null;
         for (var unit : entry.packets.entrySet()) {
             var visual = unit.getValue();
-            if (visual.interaction() != null && (targetId == visual.interaction().getEntityId()
-                    || targetId == visual.icon().getEntityId() || targetId == visual.label().getEntityId())) {
+            if (targetId == visual.icon().getEntityId() || targetId == visual.label().getEntityId()
+                    || visual.interaction() != null && targetId == visual.interaction().getEntityId()) {
                 selected = unit.getKey();
                 break;
             }
@@ -267,6 +336,7 @@ public final class SkillTreeDisplays {
         entry.load.close();
         reconciliation.leave(entry.renderer);
         entry.packets.values().forEach(node -> hide(player, node));
+        reconcileJavaEdges(player, entry.javaEdges, Map.of());
     }
     static void show(Player player, Map<String, Visual> packets, SkillTreeViewPlan.Node node) {
         var existing = packets.get(node.id());
@@ -280,11 +350,20 @@ public final class SkillTreeDisplays {
         var icon = new Entity(EntityType.ITEM_DISPLAY);
         icon.editEntityMeta(ItemDisplayMeta.class, meta -> {
             meta.setItemStack(ItemStack.of(material));
-            meta.setDisplayContext(ItemDisplayMeta.DisplayContext.NONE);
+            meta.setDisplayContext(ItemDisplayMeta.DisplayContext.FIXED);
+            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
             meta.setScale(new Vec(.72)); // Paper node item scale.
         });
         var label = new Entity(EntityType.TEXT_DISPLAY);
-        label.editEntityMeta(TextDisplayMeta.class, meta -> meta.setBillboardRenderConstraints(BillboardConstraints.CENTER));
+        label.editEntityMeta(TextDisplayMeta.class, meta -> {
+            meta.setBillboardRenderConstraints(BillboardConstraints.CENTER);
+            meta.setScale(new Vec(.85));
+            meta.setLineWidth(160);
+            meta.setBackgroundColor(0);
+            meta.setUseDefaultBackground(false);
+            meta.setTextOpacity((byte) -1);
+            meta.setShadow(true);
+        });
         setLabel(label, node);
         var at = position(node.position());
         send(player, icon, at.add(0, 1.15, 0));
@@ -302,18 +381,30 @@ public final class SkillTreeDisplays {
         packets.put(node.id(), new Visual(icon, label, interaction));
     }
     private static void setLabel(Entity label, SkillTreeViewPlan.Node node) {
-        String text = switch (node.presentation()) {
-            case BLOCKED -> "未解放";
-            case CONDITION_BLOCKED -> "条件未達";
-            case AVAILABLE -> unlockEnabled() ? "左クリックで習得" : "条件を満たしています（操作不可）";
-            case UNLOCKED -> "解放済み";
-            case INACTIVE, INACTIVE_CONDITION -> "解放済み・無効";
+        var name = LegacyComponentSerializer.legacyAmpersand().deserialize(node.name().replace('§', '&'));
+        boolean unlocked = node.presentation() == SkillTreeViewPlan.Presentation.UNLOCKED;
+        Component heading = unlocked ? name : Component.text(
+                PlainTextComponentSerializer.plainText().serialize(name), NamedTextColor.GRAY);
+        Component state = switch (node.presentation()) {
+            case BLOCKED -> Component.text("未解放", NamedTextColor.GRAY);
+            case CONDITION_BLOCKED -> Component.text("未解放・必要条件未達", NamedTextColor.RED);
+            case AVAILABLE -> Component.text("解放可能", NamedTextColor.GREEN);
+            case UNLOCKED -> Component.text("解放済み", NamedTextColor.GREEN);
+            case INACTIVE -> Component.text("効果停止中: CP/PP 不足", NamedTextColor.RED);
+            case INACTIVE_CONDITION -> Component.text("効果停止中: 解放条件未達", NamedTextColor.RED);
         };
-        var color = node.presentation() == SkillTreeViewPlan.Presentation.UNLOCKED ? NamedTextColor.GREEN
-                : node.presentation() == SkillTreeViewPlan.Presentation.AVAILABLE ? NamedTextColor.YELLOW : NamedTextColor.GRAY;
-        label.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(Component.text(node.name())
-                .append(Component.newline()).append(Component.text(text, color))));
+        Component labelText = heading.append(Component.newline()).append(state);
+        if (node.requiredLevel() > 0) {
+            var levelColor = switch (node.presentation()) {
+                case CONDITION_BLOCKED, INACTIVE_CONDITION -> NamedTextColor.RED;
+                default -> NamedTextColor.WHITE;
+            };
+            labelText = labelText.append(Component.newline()).append(Component.text("必要レベル: " + node.requiredLevel(), levelColor));
+        }
+        var text = labelText;
+        label.editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text));
     }
+
     private static Pos position(SkillTreeViewPlan.Position p) { return new Pos(p.x(), p.y(), p.z()); }
     static void hide(Player player, Visual visual) {
         if (visual != null && player.isOnline()) player.sendPacket(new DestroyEntitiesPacket(
