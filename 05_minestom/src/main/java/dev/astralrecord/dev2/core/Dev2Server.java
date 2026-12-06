@@ -275,6 +275,7 @@ public final class Dev2Server {
         CharacterCommands.register(sessions, api, channel.boosts, navigation);
         MinecraftServer.getCommandManager().register(party.command(), pets.feature.command());
         GameCommands.registerPlayerCommand("guide", guide::open);
+        SkillTreeRoute.register(worlds, sessions, api.messages());
         GameCommands.registerPlayerCommand("server-info", channel::show);
         UserManagementCommands.register(api, sessions, userAccess, adminAccess);
         AccountManagementCommands.register(root, accounts, sessions, profiles, adminAccess);
