@@ -62,6 +62,16 @@ public class ChallengeVictoryNoticeTest {
         org.junit.Assert.assertFalse(page2.contains("報酬1"));
         assertEquals(6L, page1.lines().count());
         assertEquals(6L, page2.lines().count());
+        var settled = ChallengeVictoryNotice.plaqueBook(messages, "ja", false, "墓所", result, user, 15,
+                java.util.List.of(net.kyori.adventure.text.Component.text("クリア報酬A")),
+                java.util.List.of(net.kyori.adventure.text.Component.text("確定ドロップB")));
+        var drop = plain.serialize(settled.apply(11));
+        var clear = plain.serialize(settled.apply(7));
+        org.junit.Assert.assertTrue(drop.contains("確定済みの討伐報酬 (1/1)"));
+        org.junit.Assert.assertTrue(drop.contains("確定ドロップB"));
+        org.junit.Assert.assertFalse(drop.contains("クリア報酬A"));
+        org.junit.Assert.assertTrue(clear.contains("クリア報酬A"));
+        assertEquals(6L, drop.lines().count());
     }
 
     @Test public void formatsPackIndependentResultForEachPlayerWithoutMixingTheirDamage() throws Exception {

@@ -46,22 +46,19 @@ final class ChallengeVictoryNotice {
     /** 各ページを開始時に固定し、表示更新では帰還秒数だけを差し替える。 */
     static IntFunction<Component> plaqueBook(MessageCatalog messages, String language, boolean boss, String name,
                                              VictorySummary result, UUID player, int initial, List<Component> rewardLines) {
+        return plaqueBook(messages, language, boss, name, result, player, initial, rewardLines, List.of());
+    }
+
+    static IntFunction<Component> plaqueBook(MessageCatalog messages, String language, boolean boss, String name,
+                                             VictorySummary result, UUID player, int initial, List<Component> rewardLines,
+                                             List<Component> settledDefeatLines) {
         var title = messages.component(language, boss ? "P_6511" : "challenge_dungeon_victory",
                 COLORS.deserialize(name.replace('§', '&')), Component.text(result.elapsedSeconds()));
         List<Component> pages = new ArrayList<>();
         pages.add(personal(messages, language, title, result, player));
 
-        int rewardPages = Math.ceilDiv(rewardLines.size(), 3);
-        for (int page = 0; page < rewardPages; page++) {
-            var body = Component.text().append(title)
-                    .append(Component.newline()).append(messages.component(language, "challenge_result_rewards_header",
-                            Component.text(page + 1), Component.text(rewardPages)));
-            for (int slot = 0; slot < 3; slot++) {
-                int index = page * 3 + slot;
-                body.append(Component.newline()).append(index < rewardLines.size() ? rewardLines.get(index) : Component.space());
-            }
-            pages.add(body.build());
-        }
+        addRewardPages(messages, language, title, "challenge_result_settled_defeat_header", settledDefeatLines, pages);
+        addRewardPages(messages, language, title, "challenge_result_rewards_header", rewardLines, pages);
 
         var standings = ChallengeVictoryRanking.from(result);
         var rows = standings.rows();
@@ -74,6 +71,21 @@ final class ChallengeVictoryNotice {
         int duration = Math.clamp(initial / fixed.size(), 1, 4);
         return seconds -> footer(messages, language, fixed.get((Math.max(0, initial - seconds) / duration) % fixed.size()),
                 seconds);
+    }
+
+    private static void addRewardPages(MessageCatalog messages, String language, Component title, String label,
+                                       List<Component> lines, List<Component> pages) {
+        int count = Math.ceilDiv(lines.size(), 3);
+        for (int page = 0; page < count; page++) {
+            var body = Component.text().append(title)
+                    .append(Component.newline()).append(messages.component(language, label,
+                            Component.text(page + 1), Component.text(count)));
+            for (int slot = 0; slot < 3; slot++) {
+                int index = page * 3 + slot;
+                body.append(Component.newline()).append(index < lines.size() ? lines.get(index) : Component.space());
+            }
+            pages.add(body.build());
+        }
     }
 
     private static Component footer(MessageCatalog messages, String language, Component body, int seconds) {

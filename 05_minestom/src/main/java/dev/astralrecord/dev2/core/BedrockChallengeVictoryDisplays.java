@@ -28,7 +28,8 @@ final class BedrockChallengeVictoryDisplays {
     private static final int PLAQUE_BACKGROUND = 0x2c0d1522;
     private final Map<Player, Display> viewers = new HashMap<>();
 
-    private record Display(UUID run, Instance arena, Entity marker, BooleanSupplier allowed, IntFunction<Component> text) {}
+    private record Display(UUID run, Instance arena, Entity marker, int initialSeconds,
+                           BooleanSupplier allowed, IntFunction<Component> text) {}
 
     synchronized void show(UUID run, Instance arena, Pos defeat, Player player, int seconds,
                            BooleanSupplier allowed, IntFunction<Component> text) {
@@ -49,7 +50,7 @@ final class BedrockChallengeVictoryDisplays {
             meta.setAlignment(TextDisplayMeta.Alignment.LEFT);
         });
         int id = marker.getEntityId();
-        viewers.put(player, new Display(run, arena, marker, allowed, text));
+        viewers.put(player, new Display(run, arena, marker, seconds, allowed, text));
         player.sendPackets(spawn(id, defeat, seconds), marker.getMetadataPacket());
     }
 
@@ -78,6 +79,19 @@ final class BedrockChallengeVictoryDisplays {
             player.sendPacket(display.marker().getMetadataPacket());
             return false;
         });
+    }
+
+    synchronized boolean replacePages(UUID run, Player viewer, int seconds,
+                                      IntFunction<IntFunction<Component>> pages) {
+        var display = viewers.get(viewer);
+        if (seconds <= 0 || display == null || !display.run().equals(run) || !viewer.isOnline()
+                || viewer.getInstance() != display.arena() || !display.allowed().getAsBoolean()) return false;
+        var text = pages.apply(display.initialSeconds());
+        display.marker().editEntityMeta(TextDisplayMeta.class, meta -> meta.setText(text.apply(seconds)));
+        viewers.put(viewer, new Display(run, display.arena(), display.marker(), display.initialSeconds(),
+                display.allowed(), text));
+        viewer.sendPacket(display.marker().getMetadataPacket());
+        return true;
     }
 
     synchronized void clear(Player viewer) {

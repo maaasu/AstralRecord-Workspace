@@ -236,6 +236,7 @@ public class ChallengeRunsTest {
             assertTrue(bGate.blocks(b.instance()));
             Entity firstMob = mobs.get(a.instance());
             assertNull(a.victorySummary());
+            assertNull(a.victoryDefeatedMobId());
             assertFalse(runs.recordDamage(second, firstMob, 90));
             assertFalse(runs.recordDamage(first, firstMob, Float.NaN));
             assertTrue(runs.recordDamage(first, firstMob, 4.5f));
@@ -277,6 +278,8 @@ public class ChallengeRunsTest {
             await(process, () -> a.state() == ChallengeRuns.State.RESULT);
             var result = a.victorySummary();
             assertNotNull(result);
+            assertEquals(boss.getUuid(), a.victoryDefeatedMobId());
+            assertNull(b.victoryDefeatedMobId());
             assertEquals(11.75, result.damageFor(first.getUuid()), 0.0);
             assertEquals(0.0, result.damageFor(second.getUuid()), 0.0);
             assertEquals(1, result.deathsFor(ally.getUuid()));

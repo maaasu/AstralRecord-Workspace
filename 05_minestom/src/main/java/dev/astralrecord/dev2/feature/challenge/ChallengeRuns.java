@@ -139,6 +139,7 @@ public final class ChallengeRuns implements AutoCloseable {
         private List<ResultMember> resultRoster = List.of();
         private volatile VictorySummary victorySummary;
         private Pos lastFoeDefeatPosition;
+        private UUID lastFoeDefeated;
         private final Map<UUID, Integer> currentRooms = new HashMap<>();
         private final Map<UUID, Long> entryProtectionUntil = new HashMap<>();
         private final Set<Integer> launching = new HashSet<>();
@@ -201,6 +202,8 @@ public final class ChallengeRuns implements AutoCloseable {
         public int victoryReturnSeconds() { return state == State.RESULT && victorySummary != null ? seconds : 0; }
 
         public Pos victoryNoticePosition() { return victorySummary == null ? null : lastFoeDefeatPosition; }
+
+        public UUID victoryDefeatedMobId() { return victorySummary == null ? null : lastFoeDefeated; }
 
         /** ダンジョンで制圧した部屋数。 */
         public int stage() {
@@ -648,6 +651,7 @@ public final class ChallengeRuns implements AutoCloseable {
         var foe = run.foes.remove(entity.getUuid());
         if (foe == null) return false;
         run.lastFoeDefeatPosition = entity.getPosition();
+        run.lastFoeDefeated = entity.getUuid();
         checkCleared(run, foe.room());
         return true;
     }

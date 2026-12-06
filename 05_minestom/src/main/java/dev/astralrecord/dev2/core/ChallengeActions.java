@@ -444,7 +444,28 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         var items = run.definition().type() == ChallengeType.DUNGEON
                 ? snapshot.roll(drops, FieldDefeatRewards.luck(recipient, character.combat(), random), rates.drop() * 100, random)
                 : List.<ChallengeLoot.Reward>of();
-        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
+        var defeated = mob.getUuid();
+        progress.recordDefeat(recipient, defeated, mob.mobId(), mob.mobCategory(), exp, items, gold,
+                run.definition().type() == ChallengeType.DUNGEON && BedrockInventoryBridge.isBedrock(recipient)
+                        ? event -> settledDungeonDefeat(run, defeated, recipient, event) : null);
+    }
+
+    private void settledDungeonDefeat(Run run, UUID defeated, Player recipient, ChallengeJournal.Event event) {
+        if (!defeated.equals(run.victoryDefeatedMobId()) || !event.account().equals(account(recipient))
+                || recipient.getInstance() != run.instance() || !run.containsMember(recipient)
+                || run.state() != State.RESULT) return;
+        try {
+            var lines = rewards.settledDefeatLines(recipient, event);
+            if (lines.isEmpty()) return;
+            var result = run.victorySummary();
+            var language = sessions.language(recipient);
+            var clearRewards = rewards.resultRewardLines(run, recipient);
+            victoryDisplays.replacePages(run.id(), recipient, run.victoryReturnSeconds(),
+                    initial -> ChallengeVictoryNotice.plaqueBook(api.messages(), language, false,
+                            run.definition().name(), result, recipient.getUuid(), initial, clearRewards, lines));
+        } catch (RuntimeException presentation) {
+            LOG.log(System.Logger.Level.WARNING, "討伐報酬の受領表示を更新できません　" + run.id(), presentation);
+        }
     }
 
     static long challengeExperience(long experience, int playerLevel, int mobLevel, double expBoost) {

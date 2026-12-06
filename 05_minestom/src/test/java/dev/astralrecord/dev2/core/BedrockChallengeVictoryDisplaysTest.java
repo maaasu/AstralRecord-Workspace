@@ -7,6 +7,7 @@ import java.net.SocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -60,6 +61,18 @@ public class BedrockChallengeVictoryDisplaysTest {
             assertEquals(packet.entityId(), update.entityId());
             assertTrue(update.entries().values().stream().anyMatch(meta ->
                     Component.text("帰還まで 14秒").equals(meta.value())));
+            assertFalse(packets.stream().anyMatch(SpawnEntityPacket.class::isInstance));
+            packets.clear();
+            var initial = new AtomicInteger();
+            assertFalse(displays.replacePages(UUID.randomUUID(), participant, 12, ignored -> seconds -> Component.text("誤った会場")));
+            assertTrue(displays.replacePages(run, participant, 12, seconds -> {
+                initial.set(seconds);
+                return remaining -> Component.text("受領表示 " + remaining);
+            }));
+            assertEquals(15, initial.get());
+            assertTrue(packets.stream().filter(EntityMetaDataPacket.class::isInstance).map(EntityMetaDataPacket.class::cast)
+                    .anyMatch(p -> p.entityId() == packet.entityId() && p.entries().values().stream()
+                            .anyMatch(meta -> Component.text("受領表示 12").equals(meta.value()))));
             assertFalse(packets.stream().anyMatch(SpawnEntityPacket.class::isInstance));
             displays.clearRun(UUID.randomUUID());
             assertFalse(packets.stream().anyMatch(DestroyEntitiesPacket.class::isInstance));
