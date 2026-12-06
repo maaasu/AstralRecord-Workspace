@@ -49,8 +49,13 @@ public class ActionRingCooldownDisplayTest {
             var pack = new ServerResourcePack(com.google.gson.JsonParser.parseString("""
                 {"url":"https://example.invalid/pack.zip","sha1":"0000000000000000000000000000000000000000","gui_theme":false}
                 """).getAsJsonObject());
+            assertFalse(SkillActions.javaRingReady(javaPlayer, true));
             pack.markApplied(javaPlayer, true);
             pack.markApplied(bedrockPlayer, true);
+            assertFalse(connection.guiPackReady);
+            assertTrue(SkillActions.javaRingReady(javaPlayer, true));
+            assertFalse(SkillActions.javaRingReady(javaPlayer, false));
+            assertFalse(SkillActions.javaRingReady(bedrockPlayer, true));
             var settings = new PlayerSettings(javaPlayer.getUuid(), new JsonArray());
             javaPlayer.setTag(PlayerSettings.TAG, settings);
             var cast = Component.text("Casting fixture");
@@ -72,6 +77,7 @@ public class ActionRingCooldownDisplayTest {
             display.tick(javaPlayer);
             assertEquals(cast.append(dodge).append(overlay(false)), javaHud.getLast());
             pack.markApplied(javaPlayer, false);
+            assertFalse(SkillActions.javaRingReady(javaPlayer, true));
             display.tick(javaPlayer);
             assertEquals(cast, javaHud.getLast());
 

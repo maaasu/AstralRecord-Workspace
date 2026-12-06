@@ -568,7 +568,11 @@ final class SkillActions {
             slots.add(slot(player, state, build, loadout, loadout.selectedPreset().active().get(index)));
         }
         return new ActionRing.Context(player, state.account, weapon, slots,
-                javaRingArt && state.connection.guiPackReady);
+                javaRingReady(player, javaRingArt));
+    }
+
+    static boolean javaRingReady(Player player, boolean hasRingArt) {
+        return hasRingArt && !BedrockInventoryBridge.isBedrock(player) && ServerResourcePack.isApplied(player);
     }
 
     private ActionRing.Slot slot(Player player, Runtime state, Build build, SkillLoadout loadout, String binding) {
