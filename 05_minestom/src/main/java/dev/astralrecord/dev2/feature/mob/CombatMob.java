@@ -414,30 +414,40 @@ public final class CombatMob extends EntityCreature {
 
         var attack = definition.offense();
         var targetPosition = target.getPosition();
-        boolean closeEnough = getPosition().distanceSquared(targetPosition) <= squared(attack.range());
-        if (closeEnough && hasLineOfSight(target)) {
-            Pos retreat = target instanceof Player ? rangedRetreat(targetPosition, attack) : null;
-            if (retreat != null) {
-                if (lastPathDestination != null && !retreating) stopCurrentPath(tick);
-                if (tick >= nextPath && (!retreating || getNavigator().isComplete()
-                        || retreat.distanceSquared(lastPathDestination) >= 1)) {
-                    follow(retreat, .25d, tick);
-                    retreating = true;
-                }
-            } else if (lastPathDestination != null) stopCurrentPath(tick);
-            if (tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
-                nextAttack = tick + attack.interval();
-                swingMainHand();
-                LivingEntity victim = target;
-                victim.scheduler().scheduleNextTick(() -> attack(victim, attack));
+        double distanceSquared = getPosition().distanceSquared(targetPosition);
+        boolean closeEnough = distanceSquared <= squared(attack.range());
+        double spacingRange = challenge ? attack.range() : attack.preferredRange();
+        boolean fieldRanged = !challenge
+                && (attack.kind() == NormalAttack.Kind.RANGED || attack.kind() == NormalAttack.Kind.MAGIC);
+        double holdRange = fieldRanged
+                ? definition.bow() == null ? spacingRange + RANGED_RETREAT_BUFFER : definition.bow().activationRange()
+                : attack.range();
+        boolean canHold = fieldRanged && distanceSquared <= squared(holdRange);
+        boolean visible = (closeEnough || canHold) && hasLineOfSight(target);
+        Pos retreat = target instanceof Player && (fieldRanged || closeEnough && visible)
+                ? rangedRetreat(targetPosition, attack, spacingRange) : null;
+        if (retreat != null) {
+            if (lastPathDestination != null && !retreating) stopCurrentPath(tick);
+            if (tick >= nextPath && (!retreating || getNavigator().isComplete()
+                    || retreat.distanceSquared(lastPathDestination) >= 1)) {
+                follow(retreat, .25d, tick);
+                retreating = true;
             }
+        } else if (visible && (fieldRanged ? canHold : closeEnough)) {
+            if (lastPathDestination != null) stopCurrentPath(tick);
         } else {
             if (retreating) stopCurrentPath(tick);
             if (tick >= nextPath && (lastPathDestination == null
                     || targetPosition.distanceSquared(lastPathDestination) >= 1
                     || getNavigator().isComplete() || tick >= pathStaleAt)) {
-                follow(targetPosition, Math.max(.5d, attack.range() * .75d), tick);
+                follow(targetPosition, Math.max(.5d, holdRange * .75d), tick);
             }
+        }
+        if (closeEnough && visible && tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
+            nextAttack = tick + attack.interval();
+            swingMainHand();
+            LivingEntity victim = target;
+            victim.scheduler().scheduleNextTick(() -> attack(victim, attack));
         }
     }
 
@@ -490,20 +500,20 @@ public final class CombatMob extends EntityCreature {
         nextPath = Math.min(nextPath, tick + PATH_RESUME_INTERVAL);
     }
 
-    private Pos rangedRetreat(Pos target, MobMaster.Offense attack) {
+    private Pos rangedRetreat(Pos target, MobMaster.Offense attack, double spacingRange) {
         if (attack.kind() != NormalAttack.Kind.RANGED && attack.kind() != NormalAttack.Kind.MAGIC
                 || definition.behavior().speed() <= 0) return null;
         Pos current = getPosition();
         if (Math.abs(current.y() - target.y()) > RANGED_VERTICAL_LIMIT) return null;
         double dx = current.x() - target.x(), dz = current.z() - target.z();
         double distance = Math.hypot(dx, dz);
-        if (distance < .0001 || distance >= attack.range() - RANGED_RETREAT_BUFFER) return null;
-        // Paper 後退の最低距離を通常攻撃の射程から求め、現在地と同じ高さにある既ロード領域だけを使う。
+        if (distance < .0001 || distance >= spacingRange - RANGED_RETREAT_BUFFER) return null;
+        // Paper と同様に移動用の間合いを使い、現在地と同じ高さにある既ロード領域だけを使う。
         // 経路はブロック単位で終端を判定するため、終端を少し先に置いて射程帯へ入った時点で止める。
-        double step = (attack.range() - distance + .75) / distance;
+        double step = (spacingRange - distance + .75) / distance;
         var goal = current.add(dx * step, 0, dz * step);
         if (validRetreatGoal(goal)) return goal;
-        step = (attack.range() - distance) / distance;
+        step = (spacingRange - distance) / distance;
         goal = current.add(dx * step, 0, dz * step);
         return validRetreatGoal(goal) ? goal : null;
     }

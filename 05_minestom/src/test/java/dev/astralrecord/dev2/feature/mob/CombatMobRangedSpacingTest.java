@@ -36,6 +36,28 @@ public final class CombatMobRangedSpacingTest {
         }
     }
 
+    @Test public void attackReachDoesNotBecomeRetreatDistance() {
+        try (var fixture = new Fixture(NormalAttack.Kind.RANGED, 5.5, 2.5, null, 2.5)) {
+            fixture.tick(0, 40);
+            assertEquals("攻撃は届くが後退不要", fixture.origin.x(), fixture.mob.getPosition().x(), .01);
+        }
+        try (var fixture = new Fixture(NormalAttack.Kind.MAGIC, 5.5, 2.5, null, 1)) {
+            fixture.tick(0, 40);
+            assertEquals("最大射程まで逃げず、設定された間合いを取る", 2.5,
+                    fixture.target.getPosition().x() - fixture.mob.getPosition().x(), .3);
+        }
+    }
+
+    @Test public void archerWaitsBetweenPreferredAndActivationRanges() {
+        // Wall Archer: preferred 10, active bow 14, with no timed normal attack.
+        try (var fixture = new Fixture(NormalAttack.Kind.RANGED, 10, 10,
+                new MobBowSkill(14, 48, 16, 1, 1.25, .20), 12)) {
+            fixture.tick(0, 47);
+            assertEquals("詠唱後のクールタイム中も発動範囲内なら詰めない",
+                    fixture.origin.x(), fixture.mob.getPosition().x(), .05);
+        }
+    }
+
     private static void checkRetreat(NormalAttack.Kind kind) {
         try (var fixture = new Fixture(kind, 5.5, 1)) {
             fixture.tick(0, 40);
@@ -56,13 +78,18 @@ public final class CombatMobRangedSpacingTest {
         final long now = System.currentTimeMillis();
 
         Fixture(NormalAttack.Kind kind, double range, double targetX) {
+            this(kind, range, range, null, targetX);
+        }
+
+        Fixture(NormalAttack.Kind kind, double range, double preferredRange, MobBowSkill bow, double targetX) {
             MinecraftServer.init();
             world = MinecraftServer.getInstanceManager().createInstanceContainer();
             world.loadChunk(origin).join();
-            for (int x = 1; x <= 14; x++) {
+            world.loadChunk(origin.add(16, 0, 0)).join();
+            for (int x = 1; x <= 23; x++) {
                 for (int z = 5; z <= 11; z++) {
                     world.setBlock(x, 69, z, Block.GRASS_BLOCK);
-                    }
+                }
             }
             var connection = new PlayerConnection() {
                 @Override public void sendPacket(SendablePacket packet) {}
@@ -75,8 +102,9 @@ public final class CombatMobRangedSpacingTest {
             target.setInstance(world, origin.add(targetX, 0, 0)).join();
             target.setGameMode(GameMode.ADVENTURE);
             var definition = new MobMaster.Definition("fixture", 1, EntityType.PIG, Component.text("fixture"), 20,
-                    CombatDefense.NONE, new MobMaster.Behavior(10, 14, 16, false, 100),
-                    new MobMaster.Offense(kind, 0, 0, 0, 1, range, 0));
+                    CombatDefense.NONE, new MobMaster.Behavior(14, 18, 18, false, 100),
+                    new MobMaster.Offense(kind, 0, 0, 0, 1, range, 0, preferredRange),
+                    java.util.Map.of(), "fixture", bow);
             var field = new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(),
                     new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
             mob = new CombatMob(field, origin, ignored -> true, ignored -> CombatDefense.NONE);
