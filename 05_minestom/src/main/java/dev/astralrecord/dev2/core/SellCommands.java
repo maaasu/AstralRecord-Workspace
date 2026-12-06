@@ -1,5 +1,6 @@
 package dev.astralrecord.dev2.core;
 
+import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.Entry;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore.View;
 import dev.astralrecord.dev2.feature.sell.SellSettlement;
@@ -37,12 +38,14 @@ final class SellCommands {
     private final PlayerSessions sessions;
     private final EconomySettlement settlement;
     private final BiFunction<Player, Integer, Entry> source;
+    private final BiFunction<Player, Integer, Integer> bagSlot;
 
     private static final class Draft {
         final View inventory;
         final MasterData.Snapshot definitions;
         final Map<UUID, Long> selected = new LinkedHashMap<>();
         boolean submitting;
+        Map<Integer, UUID> projectedBag = Map.of();
 
         Draft(View inventory, MasterData.Snapshot definitions) {
             this.inventory = inventory;
@@ -52,10 +55,16 @@ final class SellCommands {
 
     SellCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
                  BiFunction<Player, Integer, Entry> source) {
+        this(api, sessions, settlement, source, (player, slot) -> null);
+    }
+
+    SellCommands(AstralApi api, PlayerSessions sessions, EconomySettlement settlement,
+                 BiFunction<Player, Integer, Entry> source, BiFunction<Player, Integer, Integer> bagSlot) {
         this.api = api;
         this.sessions = sessions;
         this.settlement = settlement;
         this.source = source;
+        this.bagSlot = bagSlot;
     }
 
     void register(AdminCommandAccess access) {
@@ -133,15 +142,47 @@ final class SellCommands {
     private void projectSelection(Player player, Draft draft, ActionMenu onScreen) {
         if (BedrockInventoryBridge.page(player.getOpenInventory()) != onScreen) return;
         var items = new java.util.ArrayList<ItemStack>(36);
+        var projected = new java.util.HashMap<Integer, UUID>();
+        var projectedSlots = new java.util.HashMap<Integer, Entry>();
+        var bag = draft.inventory.container("BAG");
+        if (bag != null) compactSelection(bag.rows(), draft.selected)
+                .forEach(row -> projectedSlots.put(row.slot(), row));
         for (int slot = 0; slot < 36; slot++) {
             var stack = player.getInventory().getItemStack(slot);
-            var row = source.apply(player, slot);
-            if (row != null && row.equals(draft.inventory.row(row.id()))) {
-                stack = unselectedStack(stack, row.quantity(), draft.selected.getOrDefault(row.id(), 0L));
+            Integer index = bagSlot.apply(player, slot);
+            if (index != null) {
+                var row = projectedSlots.get(index);
+                if (row != null) {
+                    var original = source.apply(player, slot);
+                    if (original == null || !original.id().equals(row.id()))
+                        stack = item(player, draft, row, row.quantity());
+                    else stack = unselectedStack(stack, original.quantity(), draft.selected.getOrDefault(row.id(), 0L));
+                    projected.put(slot, row.id());
+                } else stack = ItemStack.AIR;
+            } else {
+                var row = source.apply(player, slot);
+                if (row != null && row.equals(draft.inventory.row(row.id())))
+                    stack = unselectedStack(stack, row.quantity(), draft.selected.getOrDefault(row.id(), 0L));
             }
             items.add(stack);
         }
+        draft.projectedBag = Map.copyOf(projected);
         SkillInventoryOverlay.show(player, onScreen, items);
+    }
+
+    /** バッグの確定時と同じ前詰めを、所持品を書き換えずに適用する。 */
+    static List<Entry> compactSelection(List<Entry> rows, Map<UUID, Long> selected) {
+        var remaining = new java.util.ArrayList<Entry>(rows.size());
+        boolean emptiedSlot = false;
+        for (var entry : rows) {
+            long quantity = entry.quantity() - Math.clamp(selected.getOrDefault(entry.id(), 0L), 0, entry.quantity());
+            if (quantity == 0) emptiedSlot = true;
+            else remaining.add(quantity == entry.quantity() ? entry : entry.at(
+                    new InventoryStore.Slot("BAG", entry.slot()),
+                    quantity, entry.id()));
+        }
+        return emptiedSlot ? InventoryStore.compactBag(remaining)
+                : List.copyOf(remaining);
     }
 
     static ItemStack unselectedStack(ItemStack stack, long total, long selected) {
@@ -155,7 +196,10 @@ final class SellCommands {
         var session = sessions.get(player);
         if (session == null || session.joining || session.transferring || session.reloading
                 || session.character == null || !session.character.gameplay()) return;
-        var nativeEntry = source.apply(player, slot);
+        var projected = draft.projectedBag.get(slot);
+        if (projected == null && bagSlot.apply(player, slot) != null) return;
+        var view = session.inventory.view();
+        var nativeEntry = projected == null ? source.apply(player, slot) : view == null ? null : view.row(projected);
         if (nativeEntry == null) return;
         var row = draft.inventory.row(nativeEntry.id());
         if (row == null || !row.equals(nativeEntry)) {
@@ -175,7 +219,8 @@ final class SellCommands {
         } else {
             long current = draft.selected.getOrDefault(row.id(), 0L);
             long remaining = row.quantity() - current;
-            int limit = player.getInventory().getItemStack(slot).maxStackSize();
+            int limit = projected == null ? player.getInventory().getItemStack(slot).maxStackSize()
+                    : item(player, draft, row, row.quantity()).maxStackSize();
             long amount = click instanceof Click.RightShift ? remaining : units(click, limit, limit);
             if (amount <= 0 || remaining <= 0) return;
             set(draft, row.id(), current + Math.min(amount, remaining));

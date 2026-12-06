@@ -9,7 +9,7 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.instance.EntityTracker;
 
 final class NpcLook {
-    private static final int RANGE = 64;
+    private static final int RANGE = 8;
 
     private NpcLook() {}
 
@@ -36,17 +36,19 @@ final class NpcLook {
         double[] best = {RANGE * RANGE};
         instance.getEntityTracker().nearbyEntities(origin, RANGE, EntityTracker.Target.PLAYERS, candidate -> {
             if (candidate.getInstance() != instance || !candidate.isOnline() || candidate.isDead()
-                    || !gameplay.test(candidate)) return;
+                    || !npc.getViewers().contains(candidate) || !gameplay.test(candidate)) return;
             var distance = origin.distanceSquared(candidate.getPosition());
             if (distance > best[0] || distance == best[0] && closest[0] != null
                     && candidate.getEntityId() >= closest[0].getEntityId()) return;
+            if (!npc.hasLineOfSight(candidate)) return;
             closest[0] = candidate;
             best[0] = distance;
         });
         var target = closest[0];
         if (target == null || target.getInstance() != instance) return;
         var facing = aim(origin, npc.getEyeHeight(), target.getPosition().add(0, target.getEyeHeight(), 0));
-        if (Math.abs(facing.yaw() - origin.yaw()) > 1f || Math.abs(facing.pitch() - origin.pitch()) > 1f)
-            npc.setView(facing.yaw(), facing.pitch());
+        if (Math.abs(Math.IEEEremainder(facing.yaw() - npc.getHeadRotation(), 360)) > 1f
+                || Math.abs(facing.pitch() - origin.pitch()) > 1f)
+            npc.setView(origin.yaw(), facing.pitch(), facing.yaw());
     }
 }

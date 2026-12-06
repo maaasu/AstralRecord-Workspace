@@ -154,7 +154,7 @@ final class SkillActions {
         enemy = target -> target instanceof CombatMob && AttackActions.combatTarget(target, npc);
         effects = new SkillEffects(this::supportStats, enemy, resources);
         disks = new SkillDisks(api, masters, sessions, inventory, this);
-        ring = new ActionRing(this::ringContext, this::cast, javaRingLabel);
+        ring = new ActionRing(this::ringContext, this::cast, javaRingLabel, npc);
         attacks.skills(disks::isHeld, this::leftClick, this::interruptMeditation);
         attacks.prepareSkill(this::prepareWeaponSkill);
     }

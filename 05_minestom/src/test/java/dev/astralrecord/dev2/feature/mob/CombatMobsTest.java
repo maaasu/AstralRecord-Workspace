@@ -43,6 +43,8 @@ import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
+import net.minestom.server.event.EventListener;
+import net.minestom.server.event.entity.EntityDeathEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.block.Block;
@@ -53,9 +55,15 @@ import net.minestom.server.network.ConnectionState;
 import net.minestom.server.network.packet.server.SendablePacket;
 import net.minestom.server.network.packet.server.play.DestroyEntitiesPacket;
 import net.minestom.server.network.packet.server.play.DamageEventPacket;
+import net.minestom.server.network.packet.server.play.EntityMetaDataPacket;
+import net.minestom.server.network.packet.server.play.EntityStatusPacket;
+import net.minestom.server.network.packet.server.play.ParticlePacket;
+import net.minestom.server.network.packet.server.play.SoundEffectPacket;
 import net.minestom.server.network.packet.server.play.SpawnEntityPacket;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
+import net.minestom.server.particle.Particle;
+import net.minestom.server.sound.SoundEvent;
 import net.minestom.server.tag.Tag;
 import org.junit.After;
 import org.junit.Before;
@@ -907,6 +915,106 @@ public final class CombatMobsTest {
             mob.kill();
             assertTrue(mob.isDead());
             assertFalse("命中・討伐コールバックは同tickで実体を参照できる", mob.isRemoved());
+        } finally {
+            mob.remove();
+        }
+    }
+
+    @Test
+    public void lethalFieldHitPreservesDeathEventAndPlaysPaperCueWithoutNativeDeathPose() throws Exception {
+        var world = world();
+        var wire = new ArrayList<SendablePacket>();
+        var attacker = player(world, ORIGIN.add(1, 0, 0), wire);
+        var distantWire = new ArrayList<SendablePacket>();
+        player(world, ORIGIN.add(25, 0, 0), distantWire);
+        var otherInstanceWire = new ArrayList<SendablePacket>();
+        player(world(), ORIGIN, otherInstanceWire);
+        var mob = new CombatMob(boar(), ORIGIN, p -> true, ignored -> CombatDefense.NONE);
+        var observedDeaths = new AtomicInteger();
+        var deathSnapshotIntact = new AtomicBoolean();
+        var listener = EventListener.of(EntityDeathEvent.class, event -> {
+            if (event.getEntity() != mob) return;
+            observedDeaths.incrementAndGet();
+            deathSnapshotIntact.set(mob.getInstance() == world && mob.getLastDamageSource().getAttacker() == attacker
+                    && mob.isDead() && mob.getHealth() == 0f && !mob.isRemoved());
+        });
+        var events = MinecraftServer.getGlobalEventHandler();
+        events.addListener(listener);
+        try {
+            mob.setInstance(world, ORIGIN).join();
+            mob.addViewer(attacker);
+            wire.clear();
+            distantWire.clear();
+            otherInstanceWire.clear();
+
+            assertTrue(mob.damage(Damage.fromPlayer(attacker, 101f)));
+            mob.kill(); // A repeat must not replay the effect or re-dispatch the death event.
+            assertEquals(1, observedDeaths.get());
+            assertTrue("Native death listener can still read the attacker and encounter instance", deathSnapshotIntact.get());
+            assertTrue(mob.isDead());
+            assertFalse(mob.isRemoved());
+            assertEquals(1L, damagePackets(wire, mob));
+
+            var packets = wire.stream().map(value -> SendablePacket.extractServerPacket(ConnectionState.PLAY, value))
+                    .toList();
+            assertFalse(packets.stream().anyMatch(packet -> packet instanceof EntityStatusPacket status
+                    && status.entityId() == mob.getEntityId() && status.status() == 3));
+            assertFalse(packets.stream().anyMatch(packet -> packet instanceof EntityMetaDataPacket meta
+                    && meta.entityId() == mob.getEntityId()));
+            var particles = packets.stream().filter(ParticlePacket.class::isInstance)
+                    .map(ParticlePacket.class::cast).toList();
+            assertEquals(List.of(Particle.POOF, Particle.CRIT), particles.stream().map(ParticlePacket::particle).toList());
+            assertEquals(List.of(28, 18), particles.stream().map(ParticlePacket::particleCount).toList());
+            assertEquals(ORIGIN.y() + .8, particles.getFirst().y(), 0d);
+            assertEquals(ORIGIN.y() + .9, particles.getLast().y(), 0d);
+            var sounds = packets.stream().filter(SoundEffectPacket.class::isInstance)
+                    .map(SoundEffectPacket.class::cast)
+                    .filter(sound -> sound.soundEvent().equals(SoundEvent.ENTITY_ARROW_HIT_PLAYER)).toList();
+            assertEquals(1, sounds.size());
+            assertEquals(.8f, sounds.getFirst().volume(), 0f);
+            assertEquals(1.65f, sounds.getFirst().pitch(), 0f);
+
+            assertEquals(2, distantWire.stream().filter(ParticlePacket.class::isInstance).count());
+            assertFalse(distantWire.stream().anyMatch(SoundEffectPacket.class::isInstance));
+            assertFalse(otherInstanceWire.stream().anyMatch(ParticlePacket.class::isInstance));
+            assertFalse(otherInstanceWire.stream().anyMatch(SoundEffectPacket.class::isInstance));
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (!mob.isRemoved() && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+                mob.tick(System.currentTimeMillis());
+            }
+            assertTrue("Defeated mob is removed rather than keeping a rendered corpse", mob.isRemoved());
+            assertTrue(wire.stream().map(value -> SendablePacket.extractServerPacket(ConnectionState.PLAY, value))
+                    .anyMatch(packet -> packet instanceof DestroyEntitiesPacket destroy
+                            && destroy.entityIds().contains(mob.getEntityId())));
+        } finally {
+            events.removeListener(listener);
+            mob.remove();
+        }
+    }
+
+    @Test
+    public void challengeMobDeathKeepsExistingNativePresentation() {
+        var instance = world();
+        var wire = new ArrayList<SendablePacket>();
+        var participant = player(instance, ORIGIN.add(0, 0, 1), wire);
+        var definition = JsonParser.parseString("""
+                {"id":"challenge_boss","category":"BOSS","entityType":"ZOMBIE","name":"Boss","level":50,
+                 "baseStats":[{"status":"MAX_HEALTH","value":100}]}
+                """).getAsJsonObject();
+        var mob = CombatMob.challenge(definition, 50, ORIGIN, player -> player == participant,
+                ignored -> CombatDefense.NONE, null, 1, 1, 0, 0);
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            mob.addViewer(participant);
+            wire.clear();
+            assertTrue(mob.damage(Damage.fromPlayer(participant, 101f)));
+            var packets = wire.stream().map(value -> SendablePacket.extractServerPacket(ConnectionState.PLAY, value))
+                    .toList();
+            assertTrue(packets.stream().anyMatch(packet -> packet instanceof EntityStatusPacket status
+                    && status.entityId() == mob.getEntityId() && status.status() == 3));
+            assertFalse(packets.stream().anyMatch(ParticlePacket.class::isInstance));
         } finally {
             mob.remove();
         }

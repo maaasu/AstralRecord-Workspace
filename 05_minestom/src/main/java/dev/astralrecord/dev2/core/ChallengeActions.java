@@ -6,6 +6,8 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog;
 import dev.astralrecord.dev2.feature.channelboost.ChannelBoosts;
 import dev.astralrecord.dev2.feature.challenge.ChallengeCatalog.Definition;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.combat.FieldRewardDisplay;
+import dev.astralrecord.dev2.feature.combat.FieldRewardText;
 import dev.astralrecord.dev2.feature.history.PlayerActivityEvents;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
 import dev.astralrecord.dev2.feature.mob.DungeonMobProfile;
@@ -59,6 +61,8 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.event.entity.EntityDeathEvent;
 import net.minestom.server.event.player.PlayerBlockInteractEvent;
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent;
+import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.event.player.PlayerDisconnectEvent;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.event.player.PlayerPacketEvent;
@@ -78,6 +82,8 @@ import net.minestom.server.timer.TaskSchedule;
 /** コマンド・ゲーム入力・キャラクターセッションを挑戦ランタイムに接続する。 */
 final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns.Hooks,
         DefenseChallenges.Hooks, ChallengeAdmission.Hooks, ShutdownSequence.Challenges {
+    private static final net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer LEGACY =
+            net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
     private static final String HOROLOGIUM = "horologium_clockwork_sovereign";
     private static final System.Logger LOG = System.getLogger(ChallengeActions.class.getName());
 
@@ -304,6 +310,11 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
                 }
             }
         });
+        events.addListener(PlayerDisconnectEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
+        events.addListener(PlayerDeathEvent.class, event -> FieldRewardDisplay.clear(event.getPlayer()));
+        events.addListener(RemoveEntityFromInstanceEvent.class, event -> {
+            if (event.getEntity() instanceof Player player) FieldRewardDisplay.clear(player);
+        });
         events.addListener(EntityDeathEvent.class, event -> {
             if (!(event.getEntity() instanceof CombatMob mob) || !mob.inChallenge()) return;
             var damage = mob.getLastDamageSource();
@@ -393,14 +404,30 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         long exp = 0;
         long gold = 0;
         List<ChallengeLoot.Reward> items = List.of();
-        if (!afk.isAfk(recipient)) {
+        boolean idle = afk.isAfk(recipient);
+        if (!idle) {
             var random = ThreadLocalRandom.current();
             var rates = FieldDefeatRewards.rates(recipient, character.combat(), boosts.rates(), random);
             exp = FieldDefeatRewards.experience(mob.experience(), character.level(), mob.mobLevel(), rates.expPercent());
             gold = mob.rollFieldGold(random);
             items = mob.rollFieldLoot(rates.luck(), rates.dropPercent(), random);
         }
-        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold);
+        var world = mob.getInstance();
+        var position = mob.getPosition();
+        var title = mob.displayName();
+        long generation = session.characterGeneration;
+        progress.recordDefeat(recipient, mob.getUuid(), mob.mobId(), mob.mobCategory(), exp, items, gold,
+                idle || world == null ? null : receipt -> {
+                    if (session.characterGeneration != generation || recipient.getInstance() != world) return;
+                    var presentationMasters = session.inventoryDefinitions == null ? masters.snapshot() : session.inventoryDefinitions;
+                    var text = FieldRewardText.render(api.messages(), session.language, title,
+                            receipt.experience(), receipt.gold(), receipt.drops(), id -> {
+                                var item = presentationMasters.item(id);
+                                return item == null ? null : LEGACY.deserialize(item.get("name") instanceof com.google.gson.JsonPrimitive label
+                                        && label.isString() ? label.getAsString() : id);
+                            });
+                    FieldRewardDisplay.show(recipient, world, position, text);
+                });
     }
 
     private static long rollGold(JsonObject drops, ThreadLocalRandom random) {
