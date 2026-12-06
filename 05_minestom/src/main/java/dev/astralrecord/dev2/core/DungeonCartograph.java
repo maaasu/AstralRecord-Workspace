@@ -16,7 +16,6 @@ import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
@@ -288,15 +287,15 @@ final class DungeonCartograph {
     private void emergency(Player player, Run run, int room) {
         runs.emergency(player, run, room).thenAccept(success -> {
             if (!success) {
-                player.sendMessage(Component.text("現在はこの部屋へ緊急移動できません。"));
+                tell(player, "dungeon_branch_emergency_unavailable");
                 return;
             }
             player.closeInventory();
             for (var member : run.members())
-                if (member != player)
-                    member.sendMessage(Component.text(player.getUsername() + " が部屋 " + room
-                                    + " へ緊急移動しました。［合流する］", NamedTextColor.AQUA)
-                            .clickEvent(ClickEvent.runCommand("/dungeon emergency join " + run.id() + " " + room)));
+                if (member != player) messages.sendSystem(member, sessions.language(member),
+                        "dungeon_branch_emergency_announcement", Component.text(player.getUsername()),
+                        Component.text(room), messages.component(sessions.language(member), "dungeon_branch_emergency_join")
+                                .clickEvent(ClickEvent.runCommand("/dungeon emergency join " + run.id() + " " + room)));
         });
     }
 

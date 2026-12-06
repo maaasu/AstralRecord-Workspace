@@ -23,8 +23,10 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.text.MessageCatalog;
 import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -448,8 +450,22 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         return args.length == 0 ? template : MessageFormat.format(template, args);
     }
 
+    @Override public Component notice(CommandSender sender, String key, Object... args) {
+        if (!(sender instanceof Player player)) return Component.text(message(sender, key, args));
+        return playerNotice(api.messages(), sessions.language(player), key, args);
+    }
+
+    static Component playerNotice(MessageCatalog messages, String language, String key, Object... args) {
+        var parts = Arrays.stream(args)
+                .map(value -> value instanceof Component component ? component
+                        : value instanceof Number number ? Component.text(MessageFormat.format("{0}", number))
+                        : Component.text(String.valueOf(value)))
+                .toArray(Component[]::new);
+        return messages.system(language, key, parts);
+    }
+
     @Override public void message(Player player, String key, Object... args) {
-        if (player.isOnline()) player.sendMessage(Component.text(message((CommandSender) player, key, args)));
+        if (player.isOnline()) player.sendMessage(notice(player, key, args));
     }
 
     private boolean inEntrance(Player player, Definition definition) {

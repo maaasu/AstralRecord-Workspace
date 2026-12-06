@@ -34,6 +34,9 @@ final class ChallengeCommands {
         CommandCondition adminPlayerCondition();
         void authorizeAdmin(Player player, Runnable action);
         String message(CommandSender sender, String key, Object... args);
+        default Component notice(CommandSender sender, String key, Object... args) {
+            return Component.text(message(sender, key, args));
+        }
         Integer horologiumRecommendedLevel();
         void startHorologium(Player player);
         void cancelBoss(Player player);
@@ -276,7 +279,7 @@ final class ChallengeCommands {
     }
 
     private void send(CommandSender sender, String key, Object... args) {
-        sender.sendMessage(Component.text(actions.message(sender, key, args)));
+        sender.sendMessage(actions.notice(sender, key, args));
     }
 
     @FunctionalInterface
