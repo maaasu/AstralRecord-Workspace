@@ -31,10 +31,15 @@
         <button type="submit">表示</button>
     </form>
     <p id="dev2-log-status" role="status" aria-live="polite">@status</p>
-    <pre id="dev2-log" tabindex="0" aria-label="サーバーログ"><strong>標準出力</strong><span id="dev2-stdout-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardOutputTruncated != true)"> · ファイル末尾を表示しています。</span>
-<span id="dev2-stdout"><!--email_off-->@(Model.Snapshot?.StandardOutput ?? "")<!--/email_off--></span>
-
-<strong>標準エラー</strong><span id="dev2-stderr-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardErrorTruncated != true)"> · ファイル末尾を表示しています。</span>
-<span id="dev2-stderr"><!--email_off-->@(Model.Snapshot?.StandardError ?? "")<!--/email_off--></span></pre>
+    <div class="dev2-log-label">
+        <h3 id="dev2-stdout-heading">標準出力</h3>
+        <span id="dev2-stdout-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardOutputTruncated != true)">ファイル末尾を表示しています。</span>
+    </div>
+    <pre id="dev2-stdout" class="dev2-log-stream" role="region" tabindex="0" aria-labelledby="dev2-stdout-heading"><!--email_off-->@(Model.Snapshot?.StandardOutput ?? "")<!--/email_off--></pre>
+    <div class="dev2-log-label">
+        <h3 id="dev2-stderr-heading">標準エラー</h3>
+        <span id="dev2-stderr-tail" class="secondary-text" hidden="@(Model.Snapshot?.StandardErrorTruncated != true)">ファイル末尾を表示しています。</span>
+    </div>
+    <pre id="dev2-stderr" class="dev2-log-stream" role="region" tabindex="0" aria-labelledby="dev2-stderr-heading"><!--email_off-->@(Model.Snapshot?.StandardError ?? "")<!--/email_off--></pre>
 </section>
 @section Scripts { <script src="~/js/dev2-server-logs.js" asp-append-version="true" defer></script> }

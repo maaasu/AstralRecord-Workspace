@@ -64,8 +64,10 @@ public sealed partial class LiveTransportTests
         var page = await owner.GetStringAsync(route, timeout.Token);
         Assert.Contains("<h1>Dev2 · 操作・ログ</h1>", page);
         Assert.Contains("<h2>ライブログ</h2>", page);
-        Assert.Contains("<pre id=\"dev2-log\"", page);
-        Assert.Contains("current stderr", page);
+        Assert.Contains("<h3 id=\"dev2-stdout-heading\">標準出力</h3>", page);
+        Assert.Contains("<h3 id=\"dev2-stderr-heading\">標準エラー</h3>", page);
+        Assert.Matches("""<pre id="dev2-stdout"[^>]*><!--email_off-->[^<]*&lt;script&gt;[^<]*<!--/email_off--></pre>""", page);
+        Assert.Matches("""<pre id="dev2-stderr"[^>]*><!--email_off-->current stderr<!--/email_off--></pre>""", page);
         Assert.Contains("ファイル末尾を表示しています", page);
         Assert.Contains("&lt;script&gt;", page);
         Assert.DoesNotContain("<script>本文</script>", page);
