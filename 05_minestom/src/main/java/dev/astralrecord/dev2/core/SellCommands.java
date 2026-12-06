@@ -7,6 +7,7 @@ import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.item.ItemAppearance;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -78,6 +79,7 @@ final class SellCommands {
         settlement.read(player, view -> {
             if (BedrockInventoryBridge.page(player.getOpenInventory()) == previous) {
                 showItems(player, new Draft(view, settlement.definitions(player)), 0, false);
+                if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) GuiSound.OPEN.play(player);
             }
         }, error -> tell(player, "inventory_retry"));
     }
@@ -105,13 +107,14 @@ final class SellCommands {
                         : units(click, Math.min(selected, stackLimit), stackLimit);
                 if (requested <= 0) return;
                 set(draft, row.id(), selected - Math.min(selected, requested));
+                GuiSound.SELECT.play(player);
                 showItems(player, draft, current, true);
             });
         }
         if (current > 0) menu.button(45, control(Material.ARROW, message(player, "trash_previous")),
-                () -> showItems(player, draft, current - 1, true));
+                () -> { GuiSound.PAGE.play(player); showItems(player, draft, current - 1, true); });
         if (current + 1 < pages) menu.button(53, control(Material.ARROW, message(player, "trash_next")),
-                () -> showItems(player, draft, current + 1, true));
+                () -> { GuiSound.PAGE.play(player); showItems(player, draft, current + 1, true); });
         menu.setItemStack(46, control(Material.BOOK, message(player, "sell_stage_help")));
         if (!chosen.isEmpty()) menu.button(49, control(Material.GOLD_INGOT, message(player, "sell_preview")),
                 () -> showConfirmation(player, draft, current));
@@ -133,7 +136,7 @@ final class SellCommands {
             return;
         }
         String refusal = SellSettlement.refusal(draft.inventory, row, draft.definitions.item(row.itemId()));
-        if (refusal != null) { tell(player, refusal); return; }
+        if (refusal != null) { GuiSound.DENY.play(player); tell(player, refusal); return; }
 
         boolean sameItems = click instanceof Click.RightShift && row.instanceId() == null;
         if (sameItems) {
@@ -150,6 +153,7 @@ final class SellCommands {
             if (amount <= 0 || remaining <= 0) return;
             set(draft, row.id(), current + Math.min(amount, remaining));
         }
+        GuiSound.SELECT.play(player);
         showItems(player, draft, page, true);
     }
 
@@ -184,8 +188,9 @@ final class SellCommands {
                     () -> { if (!draft.submitting) showItems(player, draft, previousPage, false); });
             menu.button(26, control(Material.EMERALD, message(player, "sell_confirm"), summary),
                     () -> finish(player, draft, menu, total));
-            BedrockInventoryBridge.open(player, menu);
+            if (BedrockInventoryBridge.open(player, menu) != null) GuiSound.CONFIRM.play(player);
         } catch (IOException invalid) {
+            GuiSound.DENY.play(player);
             tell(player, "inventory_retry");
         }
     }

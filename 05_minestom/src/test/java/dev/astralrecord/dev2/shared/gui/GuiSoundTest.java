@@ -44,6 +44,21 @@ public class GuiSoundTest {
         assertEquals(3, javaSounds.size());
     }
 
+    @Test public void confirmationsUsePackOnlyForJavaWithTheCorrectFallback() {
+        MinecraftServer.init();
+        var packets = new ArrayList<SoundEffectPacket>();
+        var java = player("JavaConfirmSound", packets);
+        GuiSound.CONFIRM.play(java);
+        GuiSound.applied(java, true);
+        GuiSound.CONFIRM.play(java);
+        var bedrock = player(".BedrockConfirm", packets);
+        GuiSound.applied(bedrock, true);
+        GuiSound.CONFIRM.play(bedrock);
+        assertEquals(List.of("minecraft:block.note_block.pling", "astralrecord:gui.confirm",
+                "minecraft:block.note_block.pling"), keys(packets));
+        assertEquals(1.35f, packets.getFirst().pitch(), 0f);
+    }
+
     private static List<String> keys(List<SoundEffectPacket> packets) {
         return packets.stream().map(packet -> packet.soundEvent().key().asString()).toList();
     }
