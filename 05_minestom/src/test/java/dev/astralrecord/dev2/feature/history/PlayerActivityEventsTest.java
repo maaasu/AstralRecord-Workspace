@@ -124,6 +124,26 @@ public class PlayerActivityEventsTest {
         }
     }
 
+    @Test public void recordsMovementOnlyForPlayersStillPresentWhenDungeonStarts() {
+        var events = new PlayerActivityEvents(player -> null);
+        var instances = MinecraftServer.getInstanceManager();
+        var arena = instances.createInstanceContainer();
+        try {
+            var run = UUID.randomUUID();
+            var staying = player("staying");
+            var leaving = player("leaving");
+            var origin = new Pos(0, 64, 0);
+            events.admitted(run, List.of(staying, leaving));
+            events.started(run, arena, java.util.Set.of(staying.userUuid()));
+            events.moved(run, leaving.userUuid(), arena, origin, origin.add(3, 0, 0));
+            events.moved(run, staying.userUuid(), arena, origin, origin.add(2, 0, 0));
+            assertEquals(List.of(new DungeonParticipant(staying, 2d, 2)),
+                    events.cleared(run, "ruins", "ruins").participants());
+        } finally {
+            instances.unregisterInstance(arena);
+        }
+    }
+
     private static ActivityPlayerSnapshot player(String name) {
         return new ActivityPlayerSnapshot(UUID.randomUUID(), UUID.randomUUID(), name, name);
     }

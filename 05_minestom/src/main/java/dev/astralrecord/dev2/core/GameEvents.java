@@ -173,16 +173,22 @@ final class GameEvents {
                              SellCommands sell, ShopCommands shops, MarketCommands market,
                              Player player, Entity target, String click) {
         var npc = worlds.npc(target);
-        if (npc == null || !npc.has("template") || !player.isOnline() || !target.isActive()
-                || player.getInstance() != target.getInstance() || player.getDistanceSquared(target) > 36.0) return;
+        if (npc == null || !npc.has("template") || !economyNpcInRange(player, target)) return;
         var action = masters.snapshot().economyForNpc(npc.get("template").getAsString(), click);
         if (action == null) return;
         switch (action.type()) {
             case CURRENCY_EXCHANGE -> currency.exchange(player);
             case SELL -> sell.open(player);
-            case SHOP -> shops.openFromNpc(player, action.shopId());
+            case SHOP -> shops.openFromNpc(player, action.shopId(),
+                    () -> economyNpcInRange(player, target) && worlds.npc(target) == npc);
             case MARKET -> market.openFromNpc(player);
         }
+    }
+
+    static boolean economyNpcInRange(Player player, Entity target) {
+        return player.isOnline() && target.isActive() && !target.isRemoved()
+                && player.getInstance() != null && player.getInstance() == target.getInstance()
+                && player.getDistanceSquared(target) <= 36.0;
     }
 
     static void storage(StorageActions storage, Function<Entity, JsonObject> npcLookup) {

@@ -13,6 +13,7 @@ import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.collision.CollisionUtils;
 import net.minestom.server.entity.*;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
 import net.minestom.server.network.ConnectionState;
@@ -30,6 +31,91 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 
 public class ChallengeRunsTest {
+    @Test
+    public void preparingDungeonAbandonsIfRemainingPartyIsTooSmall() throws Exception {
+        checkPreparingDungeonAfterMemberSwitchesWorld(2);
+    }
+
+    @Test
+    public void preparingDungeonKeepsEligiblePlayersIfMinimumIsMet() throws Exception {
+        checkPreparingDungeonAfterMemberSwitchesWorld(1);
+    }
+
+    private void checkPreparingDungeonAfterMemberSwitchesWorld(int minimum) throws Exception {
+        ServerProcess process = MinecraftServer.updateProcess();
+        process.dispatcher().start();
+        try {
+            var lobby = process.instance().createInstanceContainer();
+            var other = process.instance().createInstanceContainer();
+            var leader = player("Stays");
+            var member = player("Leaves");
+            var origin = new Pos(1, 64, 1);
+            var destination = new Pos(17, 64, 19);
+            leader.setInstance(lobby, origin).join();
+            member.setInstance(lobby, origin).join();
+            var outcomes = new ArrayList<ChallengeRuns.Outcome>();
+            var excluded = new ArrayList<Player>();
+            var runs = new ChallengeRuns(Path.of("."), null, new ChallengeRuns.Hooks() {
+                @Override public void entryExcluded(ChallengeRuns.Run run, Player player) {
+                    excluded.add(player);
+                }
+
+                @Override public boolean isCurrent(Player player) { return true; }
+
+                @Override public CompletableFuture<? extends Entity> spawn(
+                        Instance instance, String mobId, int level, Pos position) {
+                    throw new AssertionError("中止した挑戦で敵を出現させない");
+                }
+
+                @Override public void resolved(ChallengeRuns.Run run, ChallengeRuns.Outcome outcome,
+                                               List<Player> eligible) {
+                    assertTrue(eligible.isEmpty());
+                    outcomes.add(outcome);
+                }
+            });
+
+            var leaderSpawns = new ArrayList<Instance>();
+            MinecraftServer.getGlobalEventHandler().addListener(PlayerSpawnEvent.class, event -> {
+                if (event.getPlayer() == leader) leaderSpawns.add(event.getSpawnInstance());
+            });
+            var ready = runs.start(definition(0, minimum), UUID.randomUUID(), List.of(leader, member), leader);
+            var run = runs.find(member).orElseThrow();
+            assertEquals(ChallengeRuns.State.PREPARING, run.state());
+            member.setInstance(other, destination).join();
+            await(process, ready::isDone);
+
+            assertSame(other, member.getInstance());
+            assertTrue(destination.samePoint(member.getPosition()));
+            assertTrue(runs.find(member).isEmpty());
+            if (minimum == 2) {
+                assertTrue("必要人数を満たさなければ開始しない", ready.isCompletedExceptionally());
+                await(process, () -> run.state() == ChallengeRuns.State.CLOSED);
+                assertSame(lobby, leader.getInstance());
+                assertTrue("残ったメンバーも一度も転送しない", leaderSpawns.isEmpty());
+                assertEquals(List.of(ChallengeRuns.Outcome.ABANDONED), outcomes);
+            } else {
+                assertSame(run, ready.join());
+                assertSame(run.instance(), leader.getInstance());
+                assertEquals(List.of(leader), run.members());
+                assertEquals(List.of(member), excluded);
+                assertEquals(ChallengeRuns.State.COUNTDOWN, run.state());
+                assertTrue(outcomes.isEmpty());
+                runs.stop(run);
+                await(process, () -> run.state() == ChallengeRuns.State.CLOSED);
+            }
+            assertSame(other, member.getInstance());
+            assertTrue(runs.find(leader).isEmpty());
+            assertFalse(process.instance().getInstances().contains(run.instance()));
+
+            member.remove();
+            leader.remove();
+            process.instance().unregisterInstance(other);
+            process.instance().unregisterInstance(lobby);
+        } finally {
+            process.stop();
+        }
+    }
+
     @Test
     public void reservationsRoomsRewardsAndClosingAreIsolated() throws Exception {
         ServerProcess process = MinecraftServer.updateProcess();
@@ -568,6 +654,10 @@ public class ChallengeRunsTest {
     }
 
     private static ChallengeCatalog.Definition definition(int deathLimit) {
+        return definition(deathLimit, 1);
+    }
+
+    private static ChallengeCatalog.Definition definition(int deathLimit, int minimum) {
         var raw =
                 JsonParser.parseString(
                                 """
@@ -575,10 +665,14 @@ public class ChallengeRunsTest {
                                 "normalMobPool":[{"mobId":"mob:test","level":1,"weight":1}],"bossMobId":"mob:boss","bossMobLevel":2}}
                                 """)
                         .getAsJsonObject();
-        return definition(deathLimit, raw);
+        return definition(deathLimit, minimum, raw);
     }
 
     private static ChallengeCatalog.Definition definition(int deathLimit, com.google.gson.JsonObject raw) {
+        return definition(deathLimit, 1, raw);
+    }
+
+    private static ChallengeCatalog.Definition definition(int deathLimit, int minimum, com.google.gson.JsonObject raw) {
         return new ChallengeCatalog.Definition(
                 ChallengeType.DUNGEON,
                 "test",
@@ -587,7 +681,7 @@ public class ChallengeRunsTest {
                 null,
                 null,
                 null,
-                1,
+                minimum,
                 4,
                 900,
                 deathLimit,

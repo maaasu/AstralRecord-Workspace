@@ -613,6 +613,10 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         }
     }
 
+    @Override public void entryExcluded(Run run, Player player) {
+        enrolledAccounts.remove(player);
+    }
+
     @Override public void closed(Run run) {
         sessions.activity.closed(run.id());
         rewards.close(run);
