@@ -192,7 +192,9 @@ public final class CombatMobsTest {
         var master = JsonParser.parseString("""
                 {"id":"boar","category":"ENEMY","entityType":"PIG","name":"Boar",
                  "drops":{"exp":-8,"money":{"min":2,"max":5},"lootTable":"loot_table:field"},
-                 "levels":[{"level":1},{"level":2,"category":"BOSS",
+                 "equipment":{"mainHand":"BOW","helmet":"IRON_HELMET",
+                    "trim":{"material":"EMERALD","pattern":"WILD"}},
+                 "levels":[{"level":1},{"level":2,"category":"BOSS","equipment":{"mainHand":"CROSSBOW"},
                    "drops":{"exp":4294967297,"money":{"max":9},
                             "items":[{"itemId":"item:hide","rate":100}]}}]}
                 """).getAsJsonObject();
@@ -236,6 +238,11 @@ public final class CombatMobsTest {
             assertFalse(spawned.inChallenge());
             assertEquals(2, spawned.mobLevel());
             assertEquals("BOSS", spawned.mobCategory());
+            assertEquals(Material.CROSSBOW, spawned.getItemInMainHand().material());
+            var helmet = spawned.getEquipment(net.minestom.server.entity.EquipmentSlot.HELMET);
+            assertEquals(Material.IRON_HELMET, helmet.material());
+            assertEquals("minecraft:wild", ((net.minestom.server.registry.RegistryKey<?>)
+                    helmet.get(net.minestom.server.component.DataComponents.TRIM).pattern()).key().asString());
             assertEquals(4_294_967_297L, spawned.experience());
             assertEquals(JsonParser.parseString("""
                     {"exp":4294967297,"money":{"min":2,"max":9},"lootTable":"loot_table:field",

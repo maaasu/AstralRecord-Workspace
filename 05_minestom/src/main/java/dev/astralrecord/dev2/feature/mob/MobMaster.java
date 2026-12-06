@@ -105,9 +105,15 @@ final class MobMaster {
     }
 
     record FieldDefinition(Definition mob, String category, long experience, JsonObject drops, FieldDrops loot,
-                           String tableId, boolean awaitingLoot) {
+                           String tableId, boolean awaitingLoot, MobEquipment equipment) {
+        FieldDefinition(Definition mob, String category, long experience, JsonObject drops, FieldDrops loot,
+                        String tableId, boolean awaitingLoot) {
+            this(mob, category, experience, drops, loot, tableId, awaitingLoot, MobEquipment.EMPTY);
+        }
+
         boolean canRetainMobs(FieldDefinition next) {
-            if (!mob.equals(next.mob) || !category.equals(next.category) || experience != next.experience) return false;
+            if (!mob.equals(next.mob) || !category.equals(next.category) || experience != next.experience
+                    || !equipment.equals(next.equipment)) return false;
             if (!awaitingLoot && !next.awaitingLoot) return loot.equals(next.loot);
             // 取得待ちの間は表の内容を比較できない。参照先と、表以外の解決済み報酬を照合する。
             return Objects.equals(tableId, next.tableId) && loot.items.equals(next.loot.items)
@@ -402,7 +408,8 @@ final class MobMaster {
         return levels(id, source.get("Mob/" + id).getAsJsonObject(), FieldProfile::parse);
     }
 
-    private record FieldProfile(Definition mob, String category, JsonObject drops, String tableId) {
+    private record FieldProfile(Definition mob, String category, JsonObject drops, String tableId,
+                                MobEquipment equipment) {
         static FieldProfile parse(Definition mob, JsonObject source) {
             JsonObject drops = object(source, "drops").deepCopy();
             String table = null;
@@ -412,7 +419,7 @@ final class MobMaster {
                 LOG.log(System.Logger.Level.WARNING, "Mob {0} Lv.{1} の戦利品表の参照が不正です　{2}",
                         mob.id(), mob.level(), drops.get("lootTable"));
             }
-            return new FieldProfile(mob, text(source, "category", "ENEMY"), drops, table);
+            return new FieldProfile(mob, text(source, "category", "ENEMY"), drops, table, MobEquipment.from(source));
         }
 
         FieldDefinition resolve(ChallengeLoot loot) {
@@ -444,7 +451,7 @@ final class MobMaster {
                 }
             }
             return new FieldDefinition(mob, category, experience, drops,
-                    new FieldDrops(ChallengeLoot.fieldItems(drops, owner), table, min, max), tableId, awaitingLoot);
+                    new FieldDrops(ChallengeLoot.fieldItems(drops, owner), table, min, max), tableId, awaitingLoot, equipment);
         }
     }
 
