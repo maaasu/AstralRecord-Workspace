@@ -14,7 +14,7 @@ import net.minestom.server.network.packet.server.play.WindowItemsPacket;
 import net.minestom.server.tag.Tag;
 import net.minestom.server.utils.inventory.PlayerInventoryUtils;
 
-/** 開いているスキル画面の下36枠だけを描画し、手持ちの正本は変更しない。 */
+/** 開いている操作画面の下36枠を描画だけ差し替え、手持ちの正本を変更しない。 */
 public final class SkillInventoryOverlay {
     private static final int BOTTOM = 36;
     private static final Tag<Projection> PROJECTION = Tag.Transient("astralrecord:skill_inventory_overlay");
@@ -26,7 +26,7 @@ public final class SkillInventoryOverlay {
         return current(player) != null;
     }
 
-    static void show(Player player, ActionMenu logical, List<ItemStack> items) {
+    public static void show(Player player, ActionMenu logical, List<ItemStack> items) {
         if (items.size() != BOTTOM || BedrockInventoryBridge.page(player.getOpenInventory()) != logical) return;
         var physical = player.getOpenInventory();
         var next = new Projection(physical, logical, List.copyOf(items));
