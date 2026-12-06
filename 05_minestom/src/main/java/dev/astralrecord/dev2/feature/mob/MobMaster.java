@@ -125,7 +125,12 @@ final class MobMaster {
 
     record Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                       Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
-                      MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember, MobGroveSkill grove) {
+                      MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember, MobGroveSkill grove, MobWebSkill web) {
+        Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
+                   Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
+                   MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember, MobGroveSkill grove) {
+            this(id, level, type, name, health, defense, behavior, offense, stats, historyName, bow, hex, ember, grove, null);
+        }
         Definition(String id, int level, EntityType type, Component name, double health, CombatDefense defense,
                    Behavior behavior, Offense offense, Map<String, Double> stats, String historyName,
                    MobBowSkill bow, MobHexSkill hex, MobEmberSkill ember) {
@@ -549,7 +554,7 @@ final class MobMaster {
                 Math.max(0, number(combat, "preferredRange", 1)));
         return new Definition(id, level, type, name, Math.max(1d, stats.getOrDefault("MAX_HEALTH", 20d)),
                 defense, behavior, offense, Map.copyOf(stats), text(row, "name", id), MobBowSkill.from(combat), MobHexSkill.from(combat),
-                MobEmberSkill.from(combat), MobGroveSkill.from(combat));
+                MobEmberSkill.from(combat), MobGroveSkill.from(combat), MobWebSkill.from(combat));
     }
 
     private static Component displayName(JsonObject row, String id) {

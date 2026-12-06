@@ -66,6 +66,13 @@ public final class SkillConditions {
         return applyFrom(source, target, type, chance, duration, strength, attack, sourceStats, targetStats, active, onDamage, null);
     }
 
+    /** Physical web only inflicts weakness after a confirmed hit. */
+    public static boolean applyMobWeakness(CombatMob source, Player target, double chance, long duration,
+                                           Map<String, Double> sourceStats, Map<String, Double> targetStats) {
+        return applyFrom(source, target, Type.WEAKNESS, chance, duration, 1.0d, null, sourceStats, targetStats,
+                () -> true, (ignored, applied, finalDamage) -> {}, null);
+    }
+
     /** Applies a magic condition after the caller confirms an effective hostile mob hit. */
     public static boolean applyMobMagic(CombatMob source, Player target, Type type, double chance, long duration,
                                         Map<String, Double> targetStats) {

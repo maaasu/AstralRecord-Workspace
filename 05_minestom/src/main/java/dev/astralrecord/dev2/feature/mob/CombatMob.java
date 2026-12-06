@@ -643,7 +643,8 @@ public final class CombatMob extends EntityCreature {
             if (overhead != null) overhead.update(this, currentHealth(), maximumHealth(),
                     shield.current(), shield.displayCapacity(), fieldCastProgress(tick),
                     groveCast != null ? "星角の樹光陣"
-                            : definition.bow() != null ? "狙いを定める" : definition.hex() != null ? "呪灯弾" : "灼氷弾");
+                            : definition.bow() != null ? "狙いを定める" : definition.hex() != null ? "呪灯弾"
+                            : definition.ember() != null ? "灼氷弾" : "クモ糸射出");
         }
         if (SkillConditions.movementBlocked(this)) {
             if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) {
@@ -717,7 +718,8 @@ public final class CombatMob extends EntityCreature {
         double holdRange = !fieldRanged ? attack.range() : definition.bow() != null
                 ? definition.bow().activationRange() : definition.hex() != null
                         ? definition.hex().activationRange() : definition.ember() != null
-                        ? definition.ember().activationRange() : spacingRange + RANGED_RETREAT_BUFFER;
+                        ? definition.ember().activationRange() : definition.web() != null
+                        ? definition.web().activationRange() : spacingRange + RANGED_RETREAT_BUFFER;
         boolean canHold = fieldRanged && distanceSquared <= squared(holdRange);
         boolean visible = (closeEnough || canHold) && hasLineOfSight(target);
         Pos retreat = target instanceof Player && (fieldRanged || closeEnough && visible)
@@ -749,7 +751,7 @@ public final class CombatMob extends EntityCreature {
     }
 
     private boolean fieldSkill(LivingEntity target, long tick) {
-        boolean ranged = definition.bow() != null || definition.hex() != null || definition.ember() != null;
+        boolean ranged = definition.bow() != null || definition.hex() != null || definition.ember() != null || definition.web() != null;
         if (groveCast != null && groveSkill(target, tick)) return true;
         if (bowCast != null && rangedSkill(target, tick)) return true;
         if (preferGrove && definition.grove() != null && groveSkill(target, tick)) return true;
@@ -806,9 +808,18 @@ public final class CombatMob extends EntityCreature {
         var arrow = definition.bow();
         var hex = definition.hex();
         var ember = definition.ember();
-        double range = arrow != null ? arrow.activationRange() : hex != null ? hex.activationRange() : ember.activationRange();
-        long cooldown = arrow != null ? arrow.cooldownTicks() : hex != null ? hex.cooldownTicks() : ember.cooldownTicks();
-        long castTicks = arrow != null ? arrow.castTicks() : hex != null ? hex.castTicks() : ember.castTicks();
+        var web = definition.web();
+        boolean useWeb = arrow == null && hex == null && ember == null && web != null;
+        if (useWeb && !(target instanceof Player)) {
+            bowCast = null;
+            return false;
+        }
+        double range = arrow != null ? arrow.activationRange() : hex != null ? hex.activationRange()
+                : ember != null ? ember.activationRange() : web.activationRange();
+        long cooldown = arrow != null ? arrow.cooldownTicks() : hex != null ? hex.cooldownTicks()
+                : ember != null ? ember.cooldownTicks() : web.cooldownTicks();
+        long castTicks = arrow != null ? arrow.castTicks() : hex != null ? hex.castTicks()
+                : ember != null ? ember.castTicks() : web.castTicks();
         if (SkillConditions.bound(this) || SkillConditions.has(this, SkillConditions.Type.FROZEN)) {
             bowCast = null;
             return false;
@@ -840,8 +851,15 @@ public final class CombatMob extends EntityCreature {
                     () -> getTarget() == cast.target() && canProjectileHit(cast.target(), instance)
                             && !SkillConditions.movementBlocked(this) && !SkillConditions.bound(this),
                     victim -> canProjectileHit(victim, instance), victim -> applyAttack(victim, definition.offense(), 1d));
-            else MobArrowFlight.launchEmber(this, instance, cast.origin(), cast.direction(), cast.target(), ember,
+            else if (ember != null) MobArrowFlight.launchEmber(this, instance, cast.origin(), cast.direction(), cast.target(), ember,
                     victim -> canProjectileHit(victim, instance), victim -> applyEmber(victim, ember));
+            else MobArrowFlight.launchWeb(this, instance, cast.origin(), cast.direction(), web,
+                    victim -> canProjectileHit(victim, instance), victim -> {
+                        if (victim instanceof Player player && applyAttack(player, definition.offense(), web.damageRatio())
+                                && web.weaknessChance() > 0)
+                            SkillConditions.applyMobWeakness(this, player, web.weaknessChance(), web.weaknessTicks(),
+                                    skillStats(), spellStats(player));
+                    });
         }
         return true;
     }
@@ -1077,7 +1095,7 @@ public final class CombatMob extends EntityCreature {
         applyAttack(target, attack, 1d);
     }
 
-    private void applyAttack(LivingEntity target, MobMaster.Offense attack, double ratio) {
+    private boolean applyAttack(LivingEntity target, MobMaster.Offense attack, double ratio) {
         var pet = target instanceof Player || target instanceof CombatMob ? null : target.getTag(PREVIEW_PET_TARGET);
         CombatDefense defense = target instanceof Player player ? playerDefense.apply(player)
                 : target instanceof CombatMob mob ? mob.defense() : pet == null ? CombatDefense.NONE : pet.defense();
@@ -1085,7 +1103,7 @@ public final class CombatMob extends EntityCreature {
         double power = attack.power() * attackScale * ratio;
         double armor = defense.effective(attack.kind(), 0, 0);
         var log = CombatLog.attack(attack.kind(), java.util.List.of("NONE"), power, armor, armor, attack.accuracy(), defense.evasion());
-        if (attackEvaded(target, defense, attack.accuracy(), random.nextDouble(100), log)) return;
+        if (attackEvaded(target, defense, attack.accuracy(), random.nextDouble(100), log)) return false;
         double damage = power * defense.damageMultiplier(power, attack.kind(), 0d, 0d);
         damage *= SkillConditions.damageMultiplier(this);
         boolean critical = random.nextDouble(100) < attack.criticalRate();
@@ -1093,7 +1111,7 @@ public final class CombatMob extends EntityCreature {
         if (damage > 0d && Double.isFinite(damage)) {
             if (pet != null) {
                 pet.hit(this, damage);
-                return;
+                return false;
             }
             var eventDamage = Damage.fromEntity(this, (float) Math.min(damage, Float.MAX_VALUE));
             eventDamage.setTag(CombatLog.ATTACK, log);
@@ -1106,7 +1124,9 @@ public final class CombatMob extends EntityCreature {
             if ((hit || absorbed > 0) && target instanceof Player viewer)
                 log.hit(viewer, false, Math.max(0, before - target.getHealth()), absorbed, critical,
                         before, target.getHealth(), CombatLog.maximum(target));
+            return hit && target.getHealth() < before;
         }
+        return false;
     }
 
     boolean attackEvaded(LivingEntity target, CombatDefense defense, double accuracy, double roll, CombatLog log) {

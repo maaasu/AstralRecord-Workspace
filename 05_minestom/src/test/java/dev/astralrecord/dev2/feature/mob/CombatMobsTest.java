@@ -15,6 +15,7 @@ import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.MobHitKnockback;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
+import dev.astralrecord.dev2.feature.skill.effect.SkillConditions;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.HotbarItems;
 import dev.astralrecord.dev2.shared.text.MessageCatalog;
@@ -82,6 +83,50 @@ public final class CombatMobsTest {
     public void clear() {
         players.forEach(Player::remove);
         worlds.forEach(MinecraftServer.getInstanceManager()::unregisterInstance);
+    }
+
+    @Test public void forestSpiderOnlyAppliesWeaknessOnDamageAndRespectsResistance() throws IOException {
+        assertWebShot(false, false, false);
+        assertWebShot(true, false, false);
+        assertWebShot(false, true, false);
+        assertWebShot(false, false, true);
+    }
+
+    private void assertWebShot(boolean wall, boolean resistant, boolean fullDefense) throws IOException {
+        var instance = world();
+        var victim = player(instance, ORIGIN.add(7, 0, 0));
+        var spec = new MobMaster.Definition("spider", 7, EntityType.SPIDER, Component.text("Spider"), 100d,
+                CombatDefense.NONE, boar().mob().behavior(),
+                new MobMaster.Offense(NormalAttack.Kind.RANGED, 8, 100, 0, 1.5, 7, 0),
+                Map.of(), "Spider", null, null, null, null, new MobWebSkill(9, 40, 10, .75, .90, .25, 100, 100));
+        var mob = new CombatMob(new MobMaster.FieldDefinition(spec, "ENEMY", 0, new JsonObject(),
+                new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false), ORIGIN,
+                ignored -> true, ignored -> fullDefense ? new CombatDefense(0, 1000, 0, 0, 0) : CombatDefense.NONE,
+                ignored -> resistant ? Map.of("WEAKNESS_RESISTANCE", 100d) : Map.of());
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            mob.retaliateAgainst(victim);
+            long now = System.currentTimeMillis();
+            float initial = victim.getHealth();
+            for (int tick = 0; tick < 30; tick++) {
+                if (tick == 11 && wall) {
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 1, ORIGIN.blockZ(), Block.STONE);
+                    instance.setBlock(ORIGIN.blockX() + 3, ORIGIN.blockY() + 2, ORIGIN.blockZ(), Block.STONE);
+                }
+                mob.tick(now + 50L * tick);
+                instance.scheduler().processTick();
+                victim.scheduler().processTick();
+                if (tick < 10) {
+                    assertEquals(initial, victim.getHealth(), 0);
+                    assertFalse(SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
+                }
+            }
+            assertEquals(!wall && !fullDefense, victim.getHealth() < initial);
+            assertEquals(!wall && !fullDefense && !resistant, SkillConditions.has(victim, SkillConditions.Type.WEAKNESS));
+        } finally {
+            SkillConditions.clear(victim);
+            mob.remove();
+        }
     }
 
     @Test

@@ -31,6 +31,8 @@ final class MobArrowFlight {
     private static final Visual ARROW = new Visual(SoundEvent.ENTITY_ARROW_SHOOT, .9f, .95f,
             new Cue(Particle.CRIT, 1, new Vec(.02), .01f),
             new Cue(Particle.END_ROD, 3, new Vec(.08), .01f), 1, null);
+    private static final Visual WEB = new Visual(SoundEvent.ENTITY_SPIDER_AMBIENT, .9f, 1.1f,
+            new Cue(Particle.CLOUD, 2, Vec.ZERO, 0f), new Cue(Particle.CLOUD, 6, Vec.ZERO, 0f), 1, null);
     private static final Visual HEX = new Visual(SoundEvent.ENTITY_WITCH_THROW, .8f, .7f,
             new Cue(Particle.DUST.withProperties(TextColor.color(165, 225, 75), 1.2f), 4,
                     new Vec(.04), 0f),
@@ -56,6 +58,13 @@ final class MobArrowFlight {
                        Predicate<LivingEntity> eligible, Consumer<LivingEntity> hit) {
         launch(mob, instance, origin, direction, Math.max(.05, skill.projectileSpeed()),
                 skill.hitRadius(), Double.POSITIVE_INFINITY, ARROW, null, () -> true, eligible, hit);
+    }
+
+    static void launchWeb(CombatMob mob, Instance instance, Pos origin, Vec direction, MobWebSkill skill,
+                          Predicate<LivingEntity> eligible, Consumer<LivingEntity> hit) {
+        launch(mob, instance, origin, direction, Math.max(.05, skill.projectileSpeed()),
+                skill.hitRadius(), Double.POSITIVE_INFINITY, WEB, null, () -> true,
+                victim -> victim instanceof net.minestom.server.entity.Player && eligible.test(victim), hit);
     }
 
     /** Cast-only magic bolt with its own flight range, effects and cancellation rules. */
