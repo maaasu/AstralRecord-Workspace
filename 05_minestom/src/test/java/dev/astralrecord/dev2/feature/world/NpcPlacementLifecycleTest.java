@@ -67,7 +67,7 @@ public final class NpcPlacementLifecycleTest {
             assertSame(instance, loaded.findInstance("plugins/AstralRecord/worlds/base/starlit_nox"));
             assertSame(instance, loaded.findInstance(".\\plugins\\AstralRecord\\worlds\\base\\starlit_nox"));
             assertEquals(1, loaded.npcPlacementCount());
-            assertEquals(3, instance.getEntities().size());
+            assertEquals(4, instance.getEntities().size());
             for (Entity entity : instance.getEntities()) {
                 if (entity.getEntityType() == EntityType.TEXT_DISPLAY) assertEquals(null, loaded.npc(entity));
                 else assertNotNull(loaded.npc(entity));
@@ -80,6 +80,14 @@ public final class NpcPlacementLifecycleTest {
             var visual = instance.getEntities().stream()
                     .filter(e -> e.getEntityType() == EntityType.ITEM_DISPLAY).findFirst().orElseThrow();
             assertEquals(center, visual.getPosition());
+            assertEquals(null, visual.get(DataComponents.CUSTOM_NAME));
+            var label = instance.getEntities().stream().filter(e -> e.getEntityType() == EntityType.TEXT_DISPLAY
+                    && !(e instanceof NpcBlockModel.WireEntity)).findFirst().orElseThrow();
+            assertEquals(center.add(0, 1.1, 0), label.getPosition());
+            var labelMeta = (net.minestom.server.entity.metadata.display.TextDisplayMeta) label.getEntityMeta();
+            assertEquals(false, labelMeta.isSeeThrough());
+            assertEquals(npc.get("name").getAsString(),
+                    net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(labelMeta.getText()));
             var display = (ItemDisplayMeta) visual.getEntityMeta();
             assertEquals(new Vec(.75), display.getScale());
             assertEquals(new Vec(0, .375, 0), display.getTranslation());
@@ -91,14 +99,14 @@ public final class NpcPlacementLifecycleTest {
             assertEquals(0, instance.getEntities().size());
             loaded.prepareNpcs(placements);
             loaded.replaceNpcs(placements);
-            assertEquals(3, instance.getEntities().size());
+            assertEquals(4, instance.getEntities().size());
 
             var broken = new JsonArray();
             broken.add(npc("different-id", "villager"));
             broken.add(npc("different-id", "villager"));
             assertThrows(IllegalArgumentException.class, () -> loaded.replaceNpcs(broken));
             assertEquals(1, loaded.npcCount());
-            assertEquals(3, instance.getEntities().size());
+            assertEquals(4, instance.getEntities().size());
             for (Entity entity : instance.getEntities()) {
                 if (entity.getEntityType() != EntityType.TEXT_DISPLAY) assertEquals(npc, loaded.npc(entity));
             }
@@ -106,13 +114,17 @@ public final class NpcPlacementLifecycleTest {
             var revised = new JsonArray();
             revised.add(furnace);
             loaded.replaceNpcs(revised);
-            for (Entity entity : instance.getEntities()) assertEquals(new Pos(1, 64, 1), entity.getPosition());
+            for (Entity entity : instance.getEntities()) {
+                boolean isNameplate = entity.getEntityType() == EntityType.TEXT_DISPLAY
+                        && !(entity instanceof NpcBlockModel.WireEntity);
+                assertEquals(new Pos(1, isNameplate ? 65.1 : 64, 1), entity.getPosition());
+            }
             var furnaceMeta = (BlockDisplayMeta) instance.getEntities().stream()
                     .filter(e -> e.getEntityType() == EntityType.BLOCK_DISPLAY)
                     .findFirst().orElseThrow().getEntityMeta();
             assertEquals(new Vec(-.375, 0, -.375), furnaceMeta.getTranslation());
             assertEquals(new Vec(.75), furnaceMeta.getScale());
-            assertEquals(4, instance.getEntities().size());
+            assertEquals(5, instance.getEntities().size());
             var furnaceJava = (ItemDisplayMeta) instance.getEntities().stream()
                     .filter(e -> e.getEntityType() == EntityType.ITEM_DISPLAY)
                     .findFirst().orElseThrow().getEntityMeta();
@@ -141,7 +153,7 @@ public final class NpcPlacementLifecycleTest {
             revised.add(avatar);
             loaded.replaceNpcs(revised);
             assertEquals(1, loaded.npcCount());
-            assertEquals(2, instance.getEntities().size());
+            assertEquals(3, instance.getEntities().size());
             var avatarClick = instance.getEntities().stream()
                     .filter(e -> e.getEntityType() == EntityType.INTERACTION).findFirst().orElseThrow();
             var bounds = (InteractionMeta) avatarClick.getEntityMeta();
@@ -175,7 +187,7 @@ public final class NpcPlacementLifecycleTest {
                 if (type == EntityType.ITEM_DISPLAY) {
                     assertEquals(true, display.getViewers().contains(java));
                     assertEquals(false, display.getViewers().contains(bedrock));
-                } else if (type == EntityType.TEXT_DISPLAY || type == EntityType.BLOCK_DISPLAY) {
+                } else if (display instanceof NpcBlockModel.WireEntity) {
                     assertEquals(false, display.getViewers().contains(java));
                     assertEquals(true, display.getViewers().contains(bedrock));
                 } else if (type == EntityType.INTERACTION) {

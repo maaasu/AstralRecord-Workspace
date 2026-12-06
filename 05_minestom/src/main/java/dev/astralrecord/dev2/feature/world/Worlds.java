@@ -25,7 +25,6 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.MinecraftServer;
-import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -36,6 +35,7 @@ import net.minestom.server.entity.metadata.MobMeta;
 import net.minestom.server.entity.metadata.avatar.MannequinMeta;
 import net.minestom.server.entity.metadata.display.AbstractDisplayMeta;
 import net.minestom.server.entity.metadata.display.ItemDisplayMeta;
+import net.minestom.server.entity.metadata.display.TextDisplayMeta;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import net.minestom.server.entity.metadata.other.InteractionMeta;
@@ -651,15 +651,20 @@ public final class Worlds {
             entity = living;
         }
         String name = npc.get("name").getAsString().replace('§', '&');
-        entity.set(DataComponents.CUSTOM_NAME, LegacyComponentSerializer.legacyAmpersand().deserialize(name));
-        entity.setCustomNameVisible(true);
+        var label = placementLabel(LegacyComponentSerializer.legacyAmpersand().deserialize(name));
+        final double labelHeight = blockNpc(type) ? 1.1 : type.equals("player") ? 2
+                : Math.max(.5, entity.getBoundingBox().relativeEnd().y() + .2);
+        var assembled = new java.util.ArrayList<>(presentation);
+        assembled.add(label);
+        presentation = List.copyOf(assembled);
         entity.setHasPhysics(false);
         entity.setNoGravity(true);
         entity.setSilent(true);
         try {
             mount(entity, instance, pos, id);
             if (hitbox != null) mount(hitbox, instance, pos, id);
-            for (var visual : presentation) mount(visual, instance, pos, id);
+            for (var visual : presentation) mount(visual, instance,
+                    visual == label ? pos.add(0, labelHeight, 0) : pos, id);
             return new Npc(npc.deepCopy(), entity, hitbox, presentation);
         } catch (RuntimeException failure) {
             entity.remove();
@@ -667,6 +672,25 @@ public final class Worlds {
             presentation.forEach(Entity::remove);
             throw failure;
         }
+    }
+
+    /** ネイティブ名札でなく、壁で隠れるテキストとして同じ表示名を描画する。 */
+    private static Entity placementLabel(net.kyori.adventure.text.Component name) {
+        var entity = new Entity(EntityType.TEXT_DISPLAY);
+        entity.setNoGravity(true);
+        entity.setHasPhysics(false);
+        entity.editEntityMeta(TextDisplayMeta.class, meta -> {
+            meta.setText(name);
+            meta.setBillboardRenderConstraints(AbstractDisplayMeta.BillboardConstraints.CENTER);
+            meta.setLineWidth(240);
+            // プロトコルのviewRangeは64ブロック単位。
+            meta.setViewRange(1f);
+            meta.setShadow(true);
+            meta.setUseDefaultBackground(false);
+            meta.setBackgroundColor(0);
+            meta.setSeeThrough(false);
+        });
+        return entity;
     }
 
     private static Entity npcHitbox(float width, float height) {
