@@ -41,6 +41,29 @@ public class SkillTreeUnlockMenusTest {
                 .serialize(status.getItemStack(0).get(DataComponents.CUSTOM_NAME)));
     }
 
+    @Test public void bedrockClassAndStatusUseTheSamePhysicalInventory() {
+        MinecraftServer.init();
+        var connection = new PlayerConnection() {
+            @Override public void sendPacket(SendablePacket packet) {}
+            @Override public SocketAddress getRemoteAddress() { return new InetSocketAddress("127.0.0.1", 0); }
+        };
+        var player = new Player(connection, new GameProfile(new UUID(0, 987), ".TreeTest"));
+        connection.setPlayer(player);
+        var overlay = new SkillTreeViewEvaluation.UnlockOptions("14", null, 3, true, true,
+                List.of(new SkillTreeViewEvaluation.ClassOption("adventurer", 3, true)),
+                List.of(new SkillTreeViewEvaluation.StatusOption("strength", "IRON_SWORD", "筋力 +2")));
+        var offer = new AstralApi.SkillTreeOffer("generation", 4, overlay);
+        var picked = new ArrayList<SkillTreeUnlockInteraction.Chosen>();
+        SkillTreeUnlockInteraction.open(player, offer, () -> true, Component::text, ignored -> 5, picked::add);
+        var physical = player.getOpenInventory();
+        ActionMenu.click(new InventoryPreClickEvent(physical, player, new Click.Left(0)));
+        assertSame(physical, player.getOpenInventory());
+        assertTrue(picked.isEmpty());
+        ActionMenu.click(new InventoryPreClickEvent(physical, player, new Click.Left(0)));
+        assertEquals(List.of(new SkillTreeUnlockInteraction.Chosen(offer, "adventurer", "strength")), picked);
+        player.closeInventory();
+    }
+
     @Test public void classChoiceThenStatusFollowsTheSamePlayerWindowAndRejectsStaleInput() {
         MinecraftServer.init();
         var connection = new PlayerConnection() {

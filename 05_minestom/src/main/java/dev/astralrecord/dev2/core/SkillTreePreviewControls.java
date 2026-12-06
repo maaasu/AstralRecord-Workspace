@@ -14,6 +14,11 @@ import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerPacketEvent;
 import net.minestom.server.network.packet.client.play.ClientPunchPacket;
+import net.minestom.server.network.packet.client.play.ClientAttackPacket;
+import net.minestom.server.network.packet.client.play.ClientInteractEntityPacket;
+import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket;
+import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket;
+import net.minestom.server.network.packet.server.play.BlockChangePacket;
 
 /** スキルツリーのJava向け入力。保存の有効化は表示とは別に制御する。 */
 final class SkillTreePreviewControls {
@@ -22,18 +27,50 @@ final class SkillTreePreviewControls {
     static void register(AstralApi api, PlayerSessions sessions, InventoryActions inventories,
                          SkillTreeDisplays view, Function<Player, SkillTreeDisplays.Source> sourceOf,
                          PlayerProfiles profiles, GuideActions guide, Consumer<Player> refreshSkills) {
-        MinecraftServer.getGlobalEventHandler().addListener(PlayerPacketEvent.class, event -> {
-            if (event.isCancelled() || !(event.getPacket() instanceof ClientPunchPacket)) return;
+        var events = MinecraftServer.getGlobalEventHandler();
+        var recent = new java.util.concurrent.ConcurrentHashMap<Player, Long>();
+        events.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class,
+                event -> recent.remove(event.getPlayer()));
+        events.addListener(PlayerPacketEvent.class, event -> {
+            if (event.isCancelled()) return;
             var player = event.getPlayer();
+            var packet = event.getPacket();
+            boolean bedrock = BedrockInventoryBridge.isBedrock(player);
+            int tapped = bedrock && packet instanceof ClientAttackPacket attack ? attack.targetId()
+                    : bedrock && packet instanceof ClientInteractEntityPacket use
+                            && use.hand() == net.minestom.server.entity.PlayerHand.MAIN ? use.targetId() : -1;
+            var digging = bedrock && packet instanceof ClientPlayerActionPacket action && switch (action.status()) {
+                case STARTED_DIGGING, CHANGED_DIGGING_DIRECTION, CANCELLED_DIGGING, FINISHED_DIGGING -> true;
+                default -> false;
+            } ? action : null;
+            if (!(packet instanceof ClientPunchPacket) && tapped < 0 && digging == null) return;
             if (player.getOpenInventory() != null) return;
             var session = sessions.get(player);
             var source = sourceOf.apply(player);
             if (session == null || source == null) return;
-            var node = view.targetNode(player, source);
+            var node = tapped < 0 ? view.targetNode(player, source) : view.tappedNode(player, source, tapped);
             if (node.isEmpty()) return;
             event.setCancelled(true);
-            var page = BedrockInventoryBridge.watchPageRequest(player);
             var instance = player.getInstance();
+            if (digging != null) {
+                var point = digging.blockPosition();
+                var chunk = instance.getChunkAt(point);
+                if (chunk != null) {
+                    chunk.lockReadLock();
+                    try {
+                        if (chunk.isLoaded()) player.sendPacket(new BlockChangePacket(point, chunk.getBlock(point)));
+                    } finally {
+                        chunk.unlockReadLock();
+                    }
+                }
+                player.sendPacket(new AcknowledgeBlockChangePacket(digging.sequence()));
+                if (digging.status() != ClientPlayerActionPacket.Status.STARTED_DIGGING) return;
+            }
+            long tick = player.getAliveTicks();
+            var previous = recent.get(player);
+            if (previous != null && tick - previous <= 1) return;
+            recent.put(player, tick);
+            var page = BedrockInventoryBridge.watchPageRequest(player);
             sessions.submit(session, () -> {
                 try {
                     if (SkillTreeDisplays.unlockEnabled()) {
