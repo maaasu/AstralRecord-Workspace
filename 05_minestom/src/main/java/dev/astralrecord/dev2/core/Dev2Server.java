@@ -281,6 +281,13 @@ public final class Dev2Server {
                 (session, id) -> inventories.definitions(session).item(id), economy::local,
                 (player, id) -> guide.record(player, "BUNDLE_OPENED", id));
         bundles.register();
+        var potions = new PotionUse(sessions, api.messages(),
+                player -> inventories.menus.storageSource(player, player.getHeldSlot()),
+                inventories::definitions, economy::local, skills::canUsePotion,
+                player -> skills.potionStat(player, "CONSUMABLE_USE_MOVEMENT_ALLOWANCE"),
+                player -> skills.potionStat(player, "CONSUMABLE_USE_MOVEMENT_SLOWDOWN_RATE"),
+                skills::recoverFromPotion);
+        potions.register();
         GameEvents.inventory(sessions, inventories.menus, storage, trash::click, trash::close, orbs::click,
                 event -> trade.click(event) || currency.click(event));
         GameEvents.parties(party);
@@ -328,6 +335,7 @@ public final class Dev2Server {
         challenges.enableChallengeCountdownPack(packFeatures.challengeCountdown());
         skills.connectChallenges(challenges);
         bundles.registerBlockInteraction();
+        potions.registerBlockInteraction();
         new FieldDeathCountdown(sessions, worlds, challenges::inChallenge, api.messages(), System::nanoTime).register();
         GameEvents.doubleJump(sessions, skills);
         GameEvents.fieldCombat(afk);

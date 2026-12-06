@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -102,6 +103,7 @@ public final class ItemTooltip {
         if (gear != null) appendEquipment(lore, gear, instance, itemMaster, classMaster);
         JsonObject rune = object(master, "rune");
         if (rune != null) appendRune(lore, rune);
+        if (category == Category.CONSUMABLE) appendRecoveryPotion(lore, master);
         JsonObject sigil = object(master, "sigil");
         if (sigil != null) appendSigil(lore, sigil);
         boolean unsellable = Boolean.parseBoolean(value(master, "unSellable"));
@@ -135,6 +137,37 @@ public final class ItemTooltip {
             return alternative.isBlank() ? resolvedName : alternative;
         }
         return resolvedName;
+    }
+
+    private static void appendRecoveryPotion(List<Component> lore, JsonObject master) {
+        PotionRecovery use;
+        try {
+            use = PotionRecovery.from(master);
+        } catch (IOException unsupported) {
+            // チャンネルブースト等は別経路。通常回復の使用条件として誤表示しない。
+            return;
+        }
+        lore.add(Component.empty());
+        lore.add(text("&a ▸ 効果"));
+        for (var effect : use.effects()) {
+            double amount = effect.percent() ? effect.value() * 100d : effect.value();
+            String shown = decimal(BigDecimal.valueOf(amount));
+            lore.add(text("&8   ▹ &a" + effect.pool().label() + "&8 : &f" + shown
+                    + (effect.percent() ? "%" : "") + "回復"));
+        }
+        lore.add(text("&b❖ 使用情報"));
+        lore.add(text("&7 ▸ 待機時間: &f" + seconds(use.waitTicks())));
+        lore.add(text("&7 ▸ クールタイム: &f" + seconds(use.cooldownTicks())));
+        lore.add(text("&7 ▸ 消費数: &f" + use.consumeAmount()));
+        lore.add(Component.empty());
+    }
+
+    private static String seconds(long ticks) {
+        return decimal(BigDecimal.valueOf(ticks).divide(BigDecimal.valueOf(20))) + "秒";
+    }
+
+    private static String decimal(BigDecimal value) {
+        return value.setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     private static void appendRune(List<Component> lore, JsonObject rune) {
