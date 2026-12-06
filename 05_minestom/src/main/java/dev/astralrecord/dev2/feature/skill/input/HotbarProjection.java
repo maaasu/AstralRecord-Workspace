@@ -39,6 +39,16 @@ public final class HotbarProjection {
         return items == null ? packet : rewrite(packet, items);
     }
 
+    /** A single view-only overlay using the same player inventory slot mapping as the action ring. */
+    public static ServerPacket projectSlot(ServerPacket packet, int slot, ItemStack item) {
+        if (slot < 0 || slot >= HOTBAR_SIZE) return packet;
+        if (!(packet instanceof SetPlayerInventorySlotPacket || packet instanceof SetSlotPacket
+                || packet instanceof WindowItemsPacket)) return packet;
+        var items = new ItemStack[HOTBAR_SIZE];
+        items[slot] = item;
+        return rewrite(packet, items);
+    }
+
     static ServerPacket rewrite(ServerPacket packet, ItemStack[] items) {
         if (packet instanceof SetPlayerInventorySlotPacket set) {
             int slot = PlayerInventoryUtils.convertPlayerInventorySlotToMinestomSlot(set.slot());

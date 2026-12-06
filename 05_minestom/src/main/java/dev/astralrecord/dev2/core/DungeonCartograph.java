@@ -62,7 +62,7 @@ final class DungeonCartograph {
         if (held == null) return false;
         Run run = runs.find(player).orElse(null);
         if (runs.dungeonMap(player, run) == null) {
-            player.sendMessage(Component.text("この地図は参加中のダンジョンで開けます。"));
+            tell(player, "P_7075");
             return true;
         }
         inventory.readLocal(
@@ -78,11 +78,40 @@ final class DungeonCartograph {
                             openMap(player, run, 0, session.language, () -> held.equals(held(player)));
                         }
                     } catch (IOException failed) {
-                        player.sendMessage(Component.text(failed.getMessage()));
+                        tell(player, failed instanceof RegistrationError known ? known.key : "P_7063");
                     }
                 },
-                failure -> player.sendMessage(Component.text("カルトグラフの所持情報を読み取れません。")));
+                failure -> tell(player, "P_7063"));
         return true;
+    }
+
+    void tickHeldDisplay(Player player) {
+        if (player.getAliveTicks() % 5 != 0) return;
+        if (player.isDead() || player.getOpenInventory() != null) {
+            CartographHeldDisplay.clear(player, true);
+            return;
+        }
+        var run = runs.find(player).orElse(null);
+        if (run != null && run.instance() == player.getInstance()) {
+            Held held = held(player);
+            if (held != null && registered.contains(new Binding(run.id(), player.getUuid(), held.account(), held.equipment()))) {
+                var session = sessions.get(player);
+                var view = session == null ? null : session.inventory.view();
+                var item = view == null ? null : view.equipmentInstance(held.equipment());
+                if (item != null && item.has("durabilityValue") && item.get("durabilityValue").getAsInt() > 0) {
+                    var layout = runs.heldMapLayout(player, run);
+                    if (layout != null) {
+                        CartographHeldDisplay.update(player, held.slot() - 1, held.equipment(), layout);
+                        return;
+                    }
+                }
+            }
+        }
+        CartographHeldDisplay.clear(player, true);
+    }
+
+    void disconnect(Player player) {
+        CartographHeldDisplay.clear(player, false);
     }
 
     private Held held(Player player) {
@@ -121,7 +150,7 @@ final class DungeonCartograph {
         Binding binding = new Binding(run.id(), player.getUuid(), held.account(), held.equipment());
         JsonObject gear = equipment(held, view);
         if (!gear.has("durabilityValue") || gear.get("durabilityValue").getAsInt() <= 0)
-            throw new IOException("カルトグラフの耐久が尽きています。");
+            throw new RegistrationError("P_7104");
         if (registered.contains(binding)) return;
         inventory.mutateLocal(
                 player,
@@ -136,11 +165,25 @@ final class DungeonCartograph {
                     return current.withEquipment(held.equipment(), instance);
                 });
         registered.add(binding);
-        player.sendMessage(Component.text("地図を登録しました。カルトグラフの耐久を75消費しました。"));
+        tell(player, "P_7064");
+    }
+
+    private void tell(Player player, String key) {
+        var session = sessions.get(player);
+        messages.sendSystem(player, session == null ? "ja" : session.language, key);
+    }
+
+    private static final class RegistrationError extends IOException {
+        private final String key;
+
+        private RegistrationError(String key) {
+            super(key);
+            this.key = key;
+        }
     }
 
     static int remainingAfterRegistration(int durability) throws IOException {
-        if (durability < REGISTRATION_COST) throw new IOException("地図の初回登録には耐久が75必要です。");
+        if (durability < REGISTRATION_COST) throw new RegistrationError("P_7062");
         return durability - REGISTRATION_COST;
     }
 
@@ -283,6 +326,7 @@ final class DungeonCartograph {
 
     void closed(Run run) {
         for (var player : run.members()) {
+            CartographHeldDisplay.clear(player, true);
             if (BedrockInventoryBridge.page(player.getOpenInventory()) instanceof ActionMenu menu) {
                 var view = menu.getTag(MAP_VIEW);
                 if (view != null && view.run() == run) menu.removeTag(MAP_VIEW);

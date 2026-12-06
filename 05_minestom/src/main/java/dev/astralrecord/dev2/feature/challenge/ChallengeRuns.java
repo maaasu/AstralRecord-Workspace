@@ -771,6 +771,16 @@ public final class ChallengeRuns implements AutoCloseable {
                 .map(corridor -> MapCorridor.snapshot(corridor, layout.layout, run.progress)).toList());
     }
 
+    public record HeldMapLayout(DungeonLayout layout, Map<Integer, DungeonMapRoomState> states, int currentRoom) {}
+
+    public synchronized HeldMapLayout heldMapLayout(Player viewer, Run run) {
+        if (!canMap(viewer, run) || run.state() == State.RESULT || viewer.isDead()) return null;
+        var rooms = run.arena.rooms();
+        var states = new HashMap<Integer, DungeonMapRoomState>();
+        for (var room : rooms.layout.rooms()) states.put(room.id(), run.progress.state(room.id()));
+        return new HeldMapLayout(rooms.layout, Map.copyOf(states), rooms.roomAt(viewer.getPosition()));
+    }
+
     private boolean canMap(Player p, Run run) {
         return run != null
                 && run.dungeon()

@@ -187,6 +187,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         var events = MinecraftServer.getGlobalEventHandler();
         events.addListener(PlayerDisconnectEvent.class, event -> {
             var player = event.getPlayer();
+            cartograph.disconnect(player);
             admission.disconnected(player);
             defense.disconnected(player);
             runs.disconnected(player);
@@ -197,6 +198,7 @@ final class ChallengeActions implements ChallengeCommands.Actions, ChallengeRuns
         });
         events.addListener(PlayerTickEvent.class, event -> {
             var player = event.getPlayer();
+            cartograph.tickHeldDisplay(player);
             var enrolled = enrolledAccounts.get(player);
             var session = sessions.get(player);
             if (enrolled != null && session != null && !session.reloading && !session.transferring
