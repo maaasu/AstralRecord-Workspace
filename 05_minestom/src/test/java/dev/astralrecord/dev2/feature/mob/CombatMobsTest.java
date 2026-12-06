@@ -13,6 +13,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.astralrecord.dev2.feature.challenge.ChallengeLoot;
 import dev.astralrecord.dev2.feature.combat.CombatDefense;
+import dev.astralrecord.dev2.feature.combat.MobHitKnockback;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
 import dev.astralrecord.dev2.shared.item.HotbarItems;
@@ -38,6 +39,7 @@ import net.kyori.adventure.text.Component;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
@@ -884,6 +886,49 @@ public final class CombatMobsTest {
                 new MobMaster.Offense(NormalAttack.Kind.MELEE, 10d, 100d, 100d, 3d, 2d, 20));
         return new MobMaster.FieldDefinition(definition, "ENEMY", 0, new JsonObject(),
                 new MobMaster.FieldDrops(List.of(), null, 0, 0), null, false);
+    }
+
+    @Test
+    public void normalMobKnockbackUsesPaperPowerResistanceAndSameWorldCooldown() throws IOException {
+        var instance = world();
+        var other = world();
+        var attacker = player(instance, ORIGIN.add(1, 0, 0));
+        var distant = player(other, ORIGIN.add(1, 0, 0));
+        var base = boar();
+        var spec = base.mob();
+        var resisted = new MobMaster.Definition(spec.id(), spec.level(), spec.type(), spec.name(), spec.health(),
+                spec.defense(), spec.behavior(), spec.offense(), Map.of("KNOCKBACK_RESISTANCE", 25d), spec.historyName());
+        var mob = new CombatMob(new MobMaster.FieldDefinition(resisted, "ENEMY", 0, new JsonObject(),
+                base.loot(), null, false), ORIGIN, p -> true, ignored -> CombatDefense.NONE);
+        try {
+            mob.setInstance(instance, ORIGIN).join();
+            mob.setNoGravity(true);
+            mob.setVelocity(new Vec(1, 0, 0));
+
+            assertFalse(MobHitKnockback.normal(distant, mob, NormalAttack.Kind.MELEE));
+            assertTrue(MobHitKnockback.normal(attacker, mob, NormalAttack.Kind.MELEE));
+            double melee = .4 * .55 * .75 * 20;
+            assertEquals(1 - melee, mob.getVelocity().x(), 1e-9);
+            assertEquals(melee, mob.getVelocity().y(), 1e-9);
+            assertFalse("A targeted impulse must not stack on the same hit window",
+                    MobHitKnockback.apply(instance, mob, new Vec(0, 1, 0), 0));
+
+            for (int tick = 1; tick <= 3; tick++) mob.tick(50L * tick);
+            assertTrue("The server physics advances the hit displacement", mob.getPosition().x() < ORIGIN.x());
+            assertFalse(MobHitKnockback.normal(attacker, mob, NormalAttack.Kind.RANGED));
+            mob.tick(200L);
+
+            assertFalse(MobHitKnockback.apply(instance, mob, new Vec(0, 1, 0), 100));
+            double existingY = mob.getVelocity().y();
+            assertTrue(MobHitKnockback.normal(attacker, mob, NormalAttack.Kind.MAGIC));
+            assertEquals(.4 * .4 * .75 * 20, mob.getVelocity().y() - existingY, 1e-9);
+
+            mob.kill();
+            assertFalse(MobHitKnockback.normal(attacker, mob, NormalAttack.Kind.MELEE));
+            assertFalse(MobHitKnockback.apply(instance, mob, new Vec(0, 1, 0), 0));
+        } finally {
+            mob.remove();
+        }
     }
 
     @Test

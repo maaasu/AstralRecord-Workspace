@@ -50,6 +50,8 @@ import net.minestom.server.item.Material;
 public final class CombatMob extends EntityCreature {
     private static final int PATH_INTERVAL = 20;
     private static final int PATH_RESUME_INTERVAL = 3;
+    private static final double RANGED_RETREAT_BUFFER = .25;
+    private static final double RANGED_VERTICAL_LIMIT = 1.25;
     private static final int SEARCH_INTERVAL = 10;
     private static final int THREAT_DECAY_INTERVAL = 100;
     private static final double THREAT_DECAY = .99d;
@@ -80,6 +82,7 @@ public final class CombatMob extends EntityCreature {
     private long nextPath;
     private long pathStaleAt;
     private Pos lastPathDestination;
+    private boolean retreating;
     private LivingEntity pathTarget;
     private boolean updatingNativeMovement;
     private long wanderAt;
@@ -403,24 +406,60 @@ public final class CombatMob extends EntityCreature {
         }
 
         var attack = definition.offense();
-        boolean closeEnough = getPosition().distanceSquared(target.getPosition()) <= squared(attack.range());
+        var targetPosition = target.getPosition();
+        boolean closeEnough = getPosition().distanceSquared(targetPosition) <= squared(attack.range());
         if (closeEnough && hasLineOfSight(target)) {
-            if (lastPathDestination != null) {
-                clearPath();
-                // 完了した追跡の再探索間隔を引き継がない。射程端や遮蔽物で往復しても毎tickは探索しない。
-                nextPath = Math.min(nextPath, tick + PATH_RESUME_INTERVAL);
-            }
+            Pos retreat = target instanceof Player ? rangedRetreat(targetPosition, attack) : null;
+            if (retreat != null) {
+                if (lastPathDestination != null && !retreating) stopCurrentPath(tick);
+                if (tick >= nextPath && (!retreating || getNavigator().isComplete()
+                        || retreat.distanceSquared(lastPathDestination) >= 1)) {
+                    follow(retreat, .25d, tick);
+                    retreating = true;
+                }
+            } else if (lastPathDestination != null) stopCurrentPath(tick);
             if (tick >= nextAttack && attack.interval() > 0 && attack.power() > 0) {
                 nextAttack = tick + attack.interval();
                 swingMainHand();
                 LivingEntity victim = target;
                 victim.scheduler().scheduleNextTick(() -> attack(victim, attack));
             }
-        } else if (tick >= nextPath && (lastPathDestination == null
-                || target.getPosition().distanceSquared(lastPathDestination) >= 1
-                || getNavigator().isComplete() || tick >= pathStaleAt)) {
-            follow(target.getPosition(), Math.max(.5d, attack.range() * .75d), tick);
+        } else {
+            if (retreating) stopCurrentPath(tick);
+            if (tick >= nextPath && (lastPathDestination == null
+                    || targetPosition.distanceSquared(lastPathDestination) >= 1
+                    || getNavigator().isComplete() || tick >= pathStaleAt)) {
+                follow(targetPosition, Math.max(.5d, attack.range() * .75d), tick);
+            }
         }
+    }
+
+    private void stopCurrentPath(long tick) {
+        clearPath();
+        // 完了した追跡の再探索間隔を引き継がない。射程端や遮蔽物で往復しても毎tickは探索しない。
+        nextPath = Math.min(nextPath, tick + PATH_RESUME_INTERVAL);
+    }
+
+    private Pos rangedRetreat(Pos target, MobMaster.Offense attack) {
+        if (attack.kind() != NormalAttack.Kind.RANGED && attack.kind() != NormalAttack.Kind.MAGIC
+                || definition.behavior().speed() <= 0) return null;
+        Pos current = getPosition();
+        if (Math.abs(current.y() - target.y()) > RANGED_VERTICAL_LIMIT) return null;
+        double dx = current.x() - target.x(), dz = current.z() - target.z();
+        double distance = Math.hypot(dx, dz);
+        if (distance < .0001 || distance >= attack.range() - RANGED_RETREAT_BUFFER) return null;
+        // Paper 後退の最低距離を通常攻撃の射程から求め、現在地と同じ高さにある既ロード領域だけを使う。
+        // 経路はブロック単位で終端を判定するため、終端を少し先に置いて射程帯へ入った時点で止める。
+        double step = (attack.range() - distance + .75) / distance;
+        var goal = current.add(dx * step, 0, dz * step);
+        if (validRetreatGoal(goal)) return goal;
+        step = (attack.range() - distance) / distance;
+        goal = current.add(dx * step, 0, dz * step);
+        return validRetreatGoal(goal) ? goal : null;
+    }
+
+    private boolean validRetreatGoal(Pos goal) {
+        return goal.distanceSquared(home) <= squared(definition.behavior().leash()) && getInstance().isChunkLoaded(goal);
     }
 
     private static final class CombatGroundFollower extends GroundNodeFollower {
@@ -501,6 +540,7 @@ public final class CombatMob extends EntityCreature {
     private void clearPath() {
         getNavigator().reset();
         lastPathDestination = null;
+        retreating = false;
     }
 
     private void idleWander(long tick, MobMaster.Behavior behavior) {
