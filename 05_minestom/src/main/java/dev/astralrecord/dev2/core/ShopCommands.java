@@ -105,9 +105,9 @@ final class ShopCommands {
     }
 
     private void open(Player player, String input, boolean npc) {
-        var previous = BedrockInventoryBridge.page(player.getOpenInventory());
+        var stillVisiting = BedrockInventoryBridge.watchPageRequest(player);
         settlement.read(player, view -> {
-            if (BedrockInventoryBridge.page(player.getOpenInventory()) != previous) return;
+            if (!stillVisiting.getAsBoolean()) return;
             var definitions = settlement.definitions(player);
             Shop shop;
             try {
@@ -123,7 +123,9 @@ final class ShopCommands {
             var page = new Page(view, definitions, shop);
             if (shop.id().equals("weapon_craftsman_shop")) categories(player, page);
             else browse(player, page, 1, null);
-        }, failure -> tell(player, "inventory_retry"));
+        }, failure -> {
+            if (stillVisiting.getAsBoolean()) tell(player, "inventory_retry");
+        });
     }
 
     private void categories(Player player, Page page) {
