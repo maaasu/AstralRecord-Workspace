@@ -109,7 +109,11 @@ public final class Dev2Server {
                             masters.snapshot().characterClass(character.classId()), character.classLevel(), character.classExperience());
                     var profile = new StatusHud.Profile(character.level(), character.className(), character.classLevel(), gold, progress);
                     return StatusHud.render(health, mana, energy, profile, details, features.wideCombatMeter(), player.getAliveTicks());
-                }, skills::resourcePackCastProgress, skills::resourcePackDodgeCharges, skills::resourcePackRingCooldown);
+                },
+                // SkillActions は戦闘 HUD の構築後に初期化されるため、描画時に参照する。
+                player -> skills.resourcePackCastProgress(player),
+                player -> skills.resourcePackDodgeCharges(player),
+                player -> skills.resourcePackRingCooldown(player));
     }
 
     public Dev2Server(Path root) throws Exception {
