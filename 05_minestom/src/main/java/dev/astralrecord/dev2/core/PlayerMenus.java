@@ -13,6 +13,7 @@ import dev.astralrecord.dev2.feature.status.gui.PlayerInfoMenus;
 import dev.astralrecord.dev2.feature.world.Worlds;
 import dev.astralrecord.dev2.infrastructure.api.AstralApi;
 import dev.astralrecord.dev2.infrastructure.master.MasterData;
+import dev.astralrecord.dev2.shared.gui.GuiSound;
 import dev.astralrecord.dev2.shared.gui.ActionMenu;
 import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import java.util.List;
@@ -81,12 +82,15 @@ final class PlayerMenus {
     }
 
     void mainOpened(Player player) {
+        GuiSound.OPEN.play(player);
         if (guide != null) guide.record(player, "MAIN_MENU_OPENED", null);
     }
 
     void navigateMenu(Player player, String target) {
         Session session = sessions.get(player);
         if (session == null || session.transferring) return;
+        if (inventories != null && !"main".equals(target) && inventories.returnToCurrent(player) != null)
+            GuiSound.SELECT.play(player);
         switch (target) {
             case "status" -> showPlayerInfo(player, player, Material.PLAYER_HEAD, () -> inventories.openMain(player));
             case "status_equipment" -> showPlayerInfo(player, player, Material.NETHERITE_CHESTPLATE,

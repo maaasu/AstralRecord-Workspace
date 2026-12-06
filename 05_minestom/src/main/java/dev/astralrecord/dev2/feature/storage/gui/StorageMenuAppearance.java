@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import net.kyori.adventure.key.Key;
-import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -34,30 +33,6 @@ final class StorageMenuAppearance {
     private static final Map<String, String> HEADS = table("inventory-navigation-heads.tsv", false);
 
     private StorageMenuAppearance() {}
-
-    enum Cue {
-        OPEN("open", "block.chest.open", 0.6f, 1.28f),
-        SELECT("select", "ui.button.click", 0.6f, 1.4f),
-        PAGE("page", "item.book.page_turn", 0.55f, 1.3f),
-        DENY("deny", "block.note_block.bass", 0.5f, 0.7f),
-        DUMMY("dummy", "block.note_block.hat", 0.28f, 0.85f),
-        CLOSE("close", "block.chest.close", 0.6f, 1.16f);
-
-        private final Key packSound, vanillaSound;
-        private final float volume, pitch;
-
-        Cue(String path, String fallback, float volume, float pitch) {
-            packSound = Key.key("astralrecord", "gui." + path);
-            vanillaSound = Key.key("minecraft", fallback);
-            this.volume = volume;
-            this.pitch = pitch;
-        }
-
-        void play(Player player, boolean packReady) {
-            player.playSound(Sound.sound(packReady ? packSound : vanillaSound,
-                    Sound.Source.PLAYER, volume, packReady ? 1.0f : pitch));
-        }
-    }
 
     static Component title(String text, NamedTextColor color, boolean packReady) {
         if (!packReady) return Component.text(text, color);
