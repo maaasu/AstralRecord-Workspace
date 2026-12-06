@@ -172,6 +172,14 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         return questState.deepCopy();
     }
 
+    public synchronized void startClassSelectionFixture() {
+        accountProgress = JsonParser.parseString("""
+                {"classId":"test","level":25,"highestLevel":31,"classLevel":3,"classExperience":250,
+                 "totalExperience":603,"progressVersion":3,"classProgresses":[
+                    {"classId":"test","level":3,"experience":250},{"classId":"hunter","level":7,"experience":555}]}
+                """).getAsJsonObject();
+    }
+
     public synchronized JsonObject lastPostedSnapshot() { return posts.getLast().deepCopy(); }
 
     public synchronized void deliverMail(String id, boolean currencyClaimed) {
@@ -449,15 +457,17 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     private synchronized AstralApi.Reply save(JsonObject request) throws IOException {
         var keys = new HashSet<>(Set.of("snapshotId", "accountId", "updatedBy", "runtimeAuthority"));
         var controls = request.getAsJsonObject("accountControls");
+        boolean classOnly = request.has("accountProgress") && !request.has("questState");
+        if (classOnly) keys.add("accountProgress");
         if (request.has("playerSettings")) keys.add("playerSettings");
         if (request.has("learnedSkills")) keys.add("learnedSkills");
-        if (request.has("inventories") || (!request.has("playerSettings") && !request.has("learnedSkills")
+        if (request.has("inventories") || (!classOnly && !request.has("playerSettings") && !request.has("learnedSkills")
                 && !request.has("equipment") && controls == null && !request.has("mailClaim"))) keys.add("inventories");
         if (controls != null) keys.add("accountControls");
         if (request.has("equipment")) keys.add("equipment");
         if (request.has("deletedEquipmentInstanceIds")) keys.add("deletedEquipmentInstanceIds");
         if (request.has("mailClaim")) keys.add("mailClaim");
-        boolean updatesQuest = questState != null && (controls == null || request.has("questState"));
+        boolean updatesQuest = !classOnly && questState != null && (controls == null || request.has("questState"));
         if (updatesQuest) keys.addAll(Set.of("questState", "accountProgress"));
         assertEquals(keys, request.keySet());
         UUID destination = request.has("playerSettings") ? selected : account;
@@ -625,6 +635,17 @@ public final class StorageTransportFixture implements AstralApi.Transport {
         ack.add("entries", ackRows(expectedIds, nextRows, "inventoryEntryId", true));
         if (!touchedEquipment.isEmpty())
             ack.add("equipment", ackRows(touchedEquipment, nextEquipment, "equipmentInstanceId", false));
+        if (classOnly) {
+            var progress = request.getAsJsonObject("accountProgress");
+            if (accountProgress == null || accountProgress.get("progressVersion").getAsInt()
+                    != progress.get("expectedProgressVersion").getAsInt()) return conflict();
+            for (var key : Set.of("classId", "classLevel", "classExperience", "level", "totalExperience", "highestLevel"))
+                accountProgress.add(key, progress.get(key).deepCopy());
+            if (progress.get("classProgresses") instanceof JsonArray appended)
+                accountProgress.getAsJsonArray("classProgresses").addAll(appended.deepCopy());
+            accountProgress.addProperty("progressVersion", progress.get("expectedProgressVersion").getAsInt() + 1);
+            ack.add("accountProgress", acceptedSection("progressVersion", accountProgress, progress));
+        }
         if (updatesQuest) {
             var quest = request.getAsJsonObject("questState");
             var progress = request.getAsJsonObject("accountProgress");
@@ -815,6 +836,10 @@ public final class StorageTransportFixture implements AstralApi.Transport {
     }
 
     public static MasterData masterDataWithItems(List<JsonObject> extra) {
+        return masterDataWithItemsAndClasses(extra, List.of());
+    }
+
+    public static MasterData masterDataWithItemsAndClasses(List<JsonObject> extra, List<JsonObject> moreClasses) {
         String revision = UUID.randomUUID().toString();
         return new MasterData(path -> {
             if (path.equals("master-data/health")) {
@@ -834,9 +859,11 @@ public final class StorageTransportFixture implements AstralApi.Transport {
                 return detailPage(items);
             }
             if (path.startsWith("Class/details?")) {
-                return detailPage(List.of(JsonParser.parseString("""
+                var classes = new java.util.ArrayList<>(moreClasses);
+                classes.add(JsonParser.parseString("""
                         {"schemaVersion":1,"id":"test","name":"fixture","baseStats":[],"growthPerLevel":[]}
-                        """).getAsJsonObject()));
+                        """).getAsJsonObject());
+                return detailPage(classes);
             }
             throw new AssertionError("想定外の模擬マスター要求 " + path);
         });

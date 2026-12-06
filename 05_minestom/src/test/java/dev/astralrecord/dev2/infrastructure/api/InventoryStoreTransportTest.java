@@ -30,6 +30,23 @@ public final class InventoryStoreTransportTest {
     private JsonObject settlementReceipt;
     private JsonObject waystoneReceipt;
 
+    @Test public void changingClassUsesVersionedAuthorityAndRefusesStaleProgressAndWrongAccount() throws Exception {
+        var progress = JsonParser.parseString("""
+                {"accountId":"%s","classId":"hunter","level":15,"totalExperience":100,
+                 "classLevel":2,"classExperience":55,"clientRevision":8,"expectedProgressVersion":7}
+                """.formatted(account)).getAsJsonObject();
+        api.saveClassSelection(owner, account, operation, lease, progress);
+        assertEquals(1, writes.size());
+        conflict = true;
+        assertThrows(AstralApi.SnapshotConflict.class,
+                () -> api.saveClassSelection(owner, account, UUID.randomUUID(), lease, progress));
+        assertEquals(2, writes.size());
+        switched = true;
+        assertThrows(AstralApi.SnapshotConflict.class,
+                () -> api.saveClassSelection(owner, account, UUID.randomUUID(), lease, progress));
+        assertEquals(2, writes.size());
+    }
+
     @Before
     public void setup() throws Exception {
         Path root = temp.getRoot().toPath();
@@ -99,6 +116,24 @@ public final class InventoryStoreTransportTest {
             throw new AssertionError(path);
         writes.add(r);
         var p = CharacterRuntimeFixtureTest.body(r);
+        if (p.has("accountProgress")) {
+            assertEquals(Set.of("accountId", "snapshotId", "updatedBy", "runtimeAuthority", "accountProgress"), p.keySet());
+            assertEquals(lease.toString(), p.getAsJsonObject("runtimeAuthority").get("accountSessionId").getAsString());
+            assertEquals(owner.toString(), p.get("updatedBy").getAsString());
+            var row = p.getAsJsonObject("accountProgress");
+            assertEquals(account.toString(), row.get("accountId").getAsString());
+            assertEquals("hunter", row.get("classId").getAsString());
+            assertFalse(row.has("mode"));
+            if (conflict) return new AstralApi.Reply(409, "");
+            var ack = new JsonObject();
+            ack.add("snapshotId", p.get("snapshotId"));
+            ack.add("accountId", p.get("accountId"));
+            var confirmed = new JsonObject();
+            confirmed.add("clientRevision", row.get("clientRevision"));
+            confirmed.addProperty("progressVersion", row.get("expectedProgressVersion").getAsInt() + 1);
+            ack.add("accountProgress", confirmed);
+            return ok(ack);
+        }
         if (p.has("waystones")) {
             assertNull(waystoneReceipt);
             waystoneReceipt = waystoneReceipt(p);
