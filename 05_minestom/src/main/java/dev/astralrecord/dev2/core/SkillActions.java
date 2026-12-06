@@ -9,6 +9,7 @@ import dev.astralrecord.dev2.feature.combat.CombatDefense;
 import dev.astralrecord.dev2.feature.combat.NormalAttack;
 import dev.astralrecord.dev2.feature.inventory.persistence.InventoryStore;
 import dev.astralrecord.dev2.feature.mob.CombatMob;
+import dev.astralrecord.dev2.feature.item.PotionRecovery;
 import dev.astralrecord.dev2.feature.skill.SkillCasting;
 import dev.astralrecord.dev2.feature.skill.SkillDefinition;
 import dev.astralrecord.dev2.feature.skill.SkillLoadout;
@@ -635,6 +636,39 @@ final class SkillActions {
     SkillCasting.Vitals resourcePackVitals(Player player) {
         var state = current(player);
         return state == null || state.connection.reloading ? null : state.casting.vitals();
+    }
+
+    double potionStat(Player player, String stat) {
+        var values = supportStats(player);
+        return values == null ? 0 : values.getOrDefault(stat, 0d);
+    }
+
+    boolean canUsePotion(Player player) {
+        return AttackActions.canFight(player) && resourcePackVitals(player) != null && !isCasting(player);
+    }
+
+    void recoverFromPotion(Player player, List<PotionRecovery.Effect> recovery) {
+        var state = current(player);
+        if (state == null || !AttackActions.canFight(player) || SkillConditions.healingBlocked(player)) return;
+        var vitals = state.casting.vitals();
+        if (vitals == null) return;
+        var stats = supportStats(player);
+        if (stats == null) return;
+        double support = 1 + Math.max(0, stats.getOrDefault("SUPPORT_POWER", 0d)) / 100;
+        double maxHp = player.getAttributeValue(Attribute.MAX_HEALTH);
+        double received = 1 + Math.max(0, stats.getOrDefault("HEALING_INCREASE", 0d)) / 100;
+        for (var effect : recovery) {
+            switch (effect.pool()) {
+                case HP -> {
+                    float before = player.getHealth();
+                    double amount = effect.amount(maxHp) * support * received * effects.hpRecoveryMultiplier(player);
+                    player.setHealth((float) Math.min(maxHp, before + amount));
+                    if (player.getHealth() > before) resources.healed(player, player, player.getHealth() - before);
+                }
+                case MP -> state.casting.recover(SkillDefinition.Resource.MANA, effect.amount(vitals.maxMana()) * support);
+                case ENERGY -> state.casting.recover(SkillDefinition.Resource.ENERGY, effect.amount(vitals.maxEnergy()) * support);
+            }
+        }
     }
 
     Component resourcePackCastProgress(Player player) {
