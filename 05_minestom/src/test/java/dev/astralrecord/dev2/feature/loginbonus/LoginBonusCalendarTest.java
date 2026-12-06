@@ -102,6 +102,38 @@ public class LoginBonusCalendarTest {
         player.closeInventory();
     }
 
+    @Test public void staleLoginRewardPageRefreshesToCurrentMonthWithoutSubmittingOldClaim() {
+        MinecraftServer.init();
+        var oldDate = LocalDate.of(2026, 12, 31);
+        var current = new java.util.concurrent.atomic.AtomicReference<>(oldDate);
+        var claims = new java.util.ArrayList<LocalDate>();
+        var pages = new java.util.ArrayList<YearMonth>();
+        var disabled = new java.util.ArrayList<LocalDate>();
+        var connection = new net.minestom.server.network.player.PlayerConnection() {
+            @Override public void sendPacket(net.minestom.server.network.packet.server.SendablePacket packet) {}
+            @Override public java.net.SocketAddress getRemoteAddress() {
+                return new java.net.InetSocketAddress("127.0.0.1", 0);
+            }
+        };
+        var player = new net.minestom.server.entity.Player(connection,
+                new net.minestom.server.network.player.GameProfile(java.util.UUID.randomUUID(), "LoginDayChange"));
+        var oldPage = LoginBonusCalendar.render(YearMonth.from(oldDate), oldDate, Set.of(), 1,
+                Component::text, pages::add, claims::add, disabled::add, false, current::get);
+        player.openInventory(oldPage);
+        var newDate = oldDate.plusDays(1);
+        current.set(newDate);
+        click(player, LoginBonusCalendar.daySlot(oldDate));
+        assertEquals(java.util.List.of(YearMonth.from(newDate)), pages);
+        assertTrue(claims.isEmpty());
+        assertTrue(disabled.isEmpty());
+        var newPage = LoginBonusCalendar.render(YearMonth.from(newDate), newDate, Set.of(), 1,
+                Component::text, pages::add, claims::add, disabled::add, false, current::get);
+        player.openInventory(newPage);
+        click(player, LoginBonusCalendar.daySlot(newDate));
+        assertEquals(java.util.List.of(newDate), claims);
+        player.closeInventory();
+    }
+
     private static void click(net.minestom.server.entity.Player player, int slot) {
         var event = new net.minestom.server.event.inventory.InventoryPreClickEvent(player.getOpenInventory(),
                 player, new net.minestom.server.inventory.click.Click.Left(slot));

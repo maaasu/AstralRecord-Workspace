@@ -80,7 +80,8 @@ final class LoginBonusActions {
                                 GuiSound.DENY.play(player);
                                 if (date.equals(LoginBonusRewards.today(clock)) && dates.contains(date))
                                     message(player, session, "P_5075");
-                            }, session.guiPackReady && !BedrockInventoryBridge.isBedrock(player));
+                            }, session.guiPackReady && !BedrockInventoryBridge.isBedrock(player),
+                            () -> LoginBonusRewards.today(clock));
                     source[0] = rendered;
                     var previous = BedrockInventoryBridge.page(player.getOpenInventory());
                     if (!BedrockInventoryBridge.isBedrock(player) && previous instanceof ActionMenu same
@@ -110,7 +111,11 @@ final class LoginBonusActions {
     private void claim(Player player, PlayerSessions.Session session, UUID account, BooleanSupplier current,
                        ActionMenu source, LocalDate date) {
         if (!menuCurrent(player, current, source)) return;
-        if (!date.equals(LoginBonusRewards.today(clock)) || !claiming.add(account)) {
+        if (!date.equals(LoginBonusRewards.today(clock))) {
+            open(player);
+            return;
+        }
+        if (!claiming.add(account)) {
             GuiSound.DENY.play(player);
             return;
         }
@@ -143,11 +148,14 @@ final class LoginBonusActions {
                             if (page.getAsBoolean()) open(player, month);
                         }), rejected);
             } catch (RewardUnavailable unavailable) {
-                feedback(player, session, current, page, month, switch (unavailable.getMessage()) {
-                    case "reward_pending" -> "request_pending";
-                    case "login_date_changed" -> null;
-                    default -> "P_5074";
-                });
+                if ("login_date_changed".equals(unavailable.getMessage())) {
+                    sessions.onTick(player, session, () -> {
+                        if (current.getAsBoolean() && page.getAsBoolean()) open(player);
+                    });
+                } else {
+                    feedback(player, session, current, page, month, "reward_pending".equals(unavailable.getMessage())
+                            ? "request_pending" : "P_5074");
+                }
             } catch (IOException | RuntimeException failed) {
                 if (!session.inventory.rewardPending(operation)) rejected.run();
                 else sessions.onTick(player, session, () -> {
