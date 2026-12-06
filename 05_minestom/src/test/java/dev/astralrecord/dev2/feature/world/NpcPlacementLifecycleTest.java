@@ -107,6 +107,36 @@ public final class NpcPlacementLifecycleTest {
                     .findFirst().orElseThrow().getEntityMeta();
             assertEquals(new Vec(-.375, 0, -.375), furnaceMeta.getTranslation());
             assertEquals(new Vec(.75), furnaceMeta.getScale());
+            var avatar = npc("avatar-1", "player");
+            var skin = new JsonObject();
+            skin.addProperty("texture", java.util.Base64.getEncoder().encodeToString(
+                    ("{\"textures\":{\"SKIN\":{\"url\":\"https://textures.minecraft.net/texture/"
+                            + "ab".repeat(32) + "\"}}}").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            skin.addProperty("signature", "U0lHTkFUVVJF");
+            avatar.add("skin", skin);
+            revised = new JsonArray();
+            revised.add(avatar);
+            loaded.replaceNpcs(revised);
+            assertEquals(1, loaded.npcCount());
+            assertEquals(2, instance.getEntities().size());
+            var avatarClick = instance.getEntities().stream()
+                    .filter(e -> e.getEntityType() == EntityType.INTERACTION).findFirst().orElseThrow();
+            var bounds = (InteractionMeta) avatarClick.getEntityMeta();
+            assertEquals(.6f, bounds.getWidth(), .001f);
+            assertEquals(1.8f, bounds.getHeight(), .001f);
+            assertEquals(new Pos(1, 64, 1), avatarClick.getPosition());
+            assertEquals(avatar, loaded.npc(avatarClick));
+            var mannequin = instance.getEntities().stream()
+                    .filter(e -> e.getEntityType() == EntityType.MANNEQUIN).findFirst().orElseThrow();
+            var appearance = (net.minestom.server.entity.metadata.avatar.MannequinMeta) mannequin.getEntityMeta();
+            assertEquals(NpcSkin.profile(mannequin.getUuid(), skin).orElseThrow(), appearance.getProfile());
+            var outside = skin.deepCopy();
+            outside.addProperty("texture", java.util.Base64.getEncoder().encodeToString(
+                    "{\"textures\":{\"SKIN\":{\"url\":\"https://example.invalid/texture/abcd\"}}}"
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            assertEquals(java.util.Optional.empty(), NpcSkin.profile(mannequin.getUuid(), outside));
+            assertEquals(1, loaded.removeNpcEntities("storage"));
+            assertEquals(0, instance.getEntities().size());
         } finally {
             loaded.replaceNpcs(new JsonArray());
             for (String id : loaded.names()) manager.unregisterInstance(loaded.instance(id));
