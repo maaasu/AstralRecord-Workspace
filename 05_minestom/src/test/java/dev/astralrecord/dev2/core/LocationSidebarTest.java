@@ -131,11 +131,15 @@ public class LocationSidebarTest {
             var hud = new CombatDisplay.ResourceHud(features, p -> Component.empty(), (p, s) -> marker,
                     (p, s, c, details) -> details, p -> Component.empty());
             var display = new CombatDisplay(sessions, p -> Component.empty(), hud, new CombatDps(() -> 0L),
-                    p -> LocationSidebar.rows(new EquippedSkillHud.Location("ミズガルズ", "森林", null, 15),
-                            new EquippedSkillHud.Performance(true, true, 1.2, 25)));
+                    p -> LocationSidebar.rows(new EquippedSkillHud.Location("ミズガルズ", "森林", "12:00", 15),
+                            new EquippedSkillHud.Performance(true, true, 1.2, 25),
+                            LocationSidebar.clockAvailable(p, ignored -> false)));
             javaWire.clear(); bedrockWire.clear();
             display.tick(javaPlayer);
             assertTrue(hasMode(javaWire, 0));
+            assertTrue(javaWire.stream().filter(TeamsPacket.class::isInstance).map(TeamsPacket.class::cast)
+                    .flatMap(packet -> packet.components().stream()).map(LocationSidebarTest::plain)
+                    .anyMatch(text -> text.contains("ミズガルズ 12:00")));
             assertFalse(plain(javaHud.getLast()).contains("Java location"));
             javaWire.clear();
             javaSession.guiPackReady = true;
@@ -146,6 +150,10 @@ public class LocationSidebarTest {
 
             display.tick(bedrockPlayer);
             assertEquals(5, scores(bedrockWire).size());
+            assertFalse(bedrockWire.stream().filter(TeamsPacket.class::isInstance).map(TeamsPacket.class::cast)
+                    .flatMap(packet -> packet.components().stream()).map(LocationSidebarTest::plain)
+                    .anyMatch(text -> text.contains("12:00")));
+            assertTrue(LocationSidebar.clockAvailable(bedrockPlayer, ignored -> true));
             assertFalse(plain(bedrockHud.getLast()).contains("Java location"));
             bedrockWire.clear();
             bedrock.reloading = true;

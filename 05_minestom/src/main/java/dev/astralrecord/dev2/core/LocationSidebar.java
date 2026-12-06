@@ -3,6 +3,8 @@ package dev.astralrecord.dev2.core;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Locale;
+import java.util.function.Predicate;
+import dev.astralrecord.dev2.shared.gui.BedrockInventoryBridge;
 import dev.astralrecord.dev2.feature.skill.hud.EquippedSkillHud;
 import dev.astralrecord.dev2.feature.hud.StatusHud;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -16,6 +18,10 @@ import net.minestom.server.scoreboard.Sidebar;
 final class LocationSidebar {
     private Sidebar sidebar;
     private Map<String, Component> shown = Map.of();
+
+    static boolean clockAvailable(Player player, Predicate<Player> bedrockClockReady) {
+        return !BedrockInventoryBridge.isBedrock(player) || bedrockClockReady.test(player);
+    }
 
     static Map<String, Component> rows(EquippedSkillHud.Location location, EquippedSkillHud.Performance performance) {
         return rows(location, performance, false);

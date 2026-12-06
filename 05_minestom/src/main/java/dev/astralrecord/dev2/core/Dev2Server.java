@@ -287,7 +287,8 @@ public final class Dev2Server {
                         ? " " : quests.bedrockTracking(player));
         var combatDisplay = new CombatDisplay(sessions, quests::tracking, resourceHud(packFeatures, quests, worlds), dps,
                 player -> LocationSidebar.rows(hudLocation(player, worlds), hudPerformance(player),
-                        bedrockLocationClock.ready(player), fallbackHudProfile(player, packFeatures)), bedrockQuestPanel);
+                        LocationSidebar.clockAvailable(player, bedrockLocationClock::ready),
+                        fallbackHudProfile(player, packFeatures)), bedrockQuestPanel);
         var displays = DisplayCommands.register(root, worlds, api, sessions, adminAccess, api::serverRecords);
         WorldAdminCommands.register(worlds, api, sessions, adminAccess, worldDefinitions, displays::refreshWorldDisplays);
         worlds.setTravelGuard(displays::allowTravel);
