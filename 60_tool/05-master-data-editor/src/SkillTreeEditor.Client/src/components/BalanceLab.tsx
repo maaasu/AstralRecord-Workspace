@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { BalanceApiError, cancelBalanceJob, getBalanceCatalog, getBalanceJob, startBalanceJob } from '../api/balanceLabApi'
 import { asRecord, classifyMasters, clearScenario, conditionKey, createScenario, downloadText, loadScenario, masterId, masterName, resultCsv, saveScenario, skillCatalogForMasters, skillIsClassCandidate, summaryCsv, validateScenario } from '../data/balanceLab'
+import { useAndroidTextExport } from './AndroidTextCopy'
 import type { BalanceBuild, BalanceCatalog, BalanceEconomy, BalanceEconomyResult, BalanceJob, BalanceMaster, BalanceResultRow, BalanceScenario, BalanceSkillCatalogEntry, BalanceTrial } from '../data/balanceLab'
 import { createMasterNameMatcher } from '../data/masterDataFilters'
 import { MinecraftText } from './MinecraftText'
@@ -187,11 +188,16 @@ function ResultCard({ row }: { row: BalanceResultRow }) {
   </article>
 }
 
-export function BalanceLab() {
+export function BalanceLab({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
+  const { copyOnAndroid, copyDialog } = useAndroidTextExport()
+  function exportText(filename: string, body: string, type: string) {
+    if (!copyOnAndroid(filename, type === 'application/json' ? 'JSON' : 'CSV', body)) downloadText(filename, body, type)
+  }
   const [catalog, setCatalog] = useState<BalanceCatalog | null>(null)
   const [revision, setRevision] = useState(0)
   const [runtimeRevision, setRuntimeRevision] = useState(0)
   const [scenario, setScenario] = useState<BalanceScenario>(() => loadScenario() ?? createScenario())
+  const [scenarioDirty, setScenarioDirty] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [job, setJob] = useState<BalanceJob | null>(null)
@@ -205,6 +211,7 @@ export function BalanceLab() {
   const [restoring, setRestoring] = useState(true)
   const [jsonDrafts, setJsonDrafts] = useState<Record<string, boolean>>({})
   const hasJsonDrafts = Object.values(jsonDrafts).some(Boolean)
+  useEffect(() => { onDirtyChange?.(scenarioDirty || overrideDirty || hasJsonDrafts) }, [onDirtyChange, scenarioDirty, overrideDirty, hasJsonDrafts])
   const markDraft = (key: string, dirty: boolean) => setJsonDrafts(current => ({ ...current, [key]: dirty }))
   const submittingRef = useRef(false)
   const cancellingRef = useRef(false)
@@ -264,7 +271,7 @@ export function BalanceLab() {
     return () => { window.clearTimeout(timer); controller.abort(); if (progressRequest.current === controller) progressRequest.current = null }
   }, [job, cancelling, pollRevision])
 
-  const change = (update: (current: BalanceScenario) => BalanceScenario) => { setScenario(current => update(current)); setNotice('') }
+  const change = (update: (current: BalanceScenario) => BalanceScenario) => { setScenario(current => update(current)); setScenarioDirty(true); setNotice('') }
   const changeBuild = (id: string, update: (build: BalanceBuild) => BalanceBuild) => change(current => ({ ...current, builds: current.builds.map(build => build.id === id ? update(build) : build) }))
   const changeEconomy = (update: (economy: BalanceEconomy) => BalanceEconomy) => change(current => ({ ...current, economy: update(current.economy ?? defaultEconomy()) }))
   const stale = catalog && (scenario.masterHash && scenario.masterHash !== catalog.masterHash || scenario.sourceHash && scenario.sourceHash !== catalog.sourceHash || scenario.modelVersion && scenario.modelVersion !== catalog.modelVersion)
@@ -371,13 +378,30 @@ export function BalanceLab() {
     change(current => ({ ...current, overrides: current.overrides.filter(item => item.path !== path) }))
     if (path === overridePath) resetOverrideEditor()
   }
-  function replaceScenario(next: BalanceScenario) {
+  function replaceScenario(next: BalanceScenario, alreadySaved = false) {
     if ((overrideDirty || hasJsonDrafts) && !window.confirm('未反映の調整案JSONまたは未確定の詳細JSONを破棄して条件を読み込みますか？')) return false
     setScenario(next); setJsonDrafts({}); setRuntimeRevision(value => value + 1)
+    setScenarioDirty(!alreadySaved)
     resetOverrideEditor(); setError('')
     return true
   }
+  function saveCurrentScenario() {
+    saveScenario(scenario)
+    setScenarioDirty(false)
+    setNotice('このブラウザに保存しました。')
+  }
+  function restoreSavedScenario() {
+    const saved = loadScenario()
+    if (!saved) { setError('保存したシナリオはありません。'); return }
+    if (replaceScenario(saved, true)) setNotice('保存したシナリオを復元しました。')
+  }
+  function clearSavedScenario() {
+    if (loadScenario()) setScenarioDirty(true)
+    clearScenario()
+    setNotice('ブラウザ保存を削除しました。')
+  }
   return <div className="balance-lab">
+    {copyDialog}
     <div className="balance-heading"><div><h2>統合バランスラボ</h2><p>保存済みマスターを使って戦闘と育成・経済を試算します。戦闘・スキルの計算と照合は旧 Paper 版の実装に基づきます。調整案はこの画面のシナリオにだけ適用します。</p></div><button className="button" disabled={importing} onClick={() => setRevision(value => value + 1)}>カタログ再読込</button></div>
     {error && <p role="alert" className="balance-error">{error}</p>}{notice && <p role="status" className="balance-notice">{notice}</p>}
     {importing && <p role="status">条件JSONを読み込んでいます…</p>}
@@ -399,8 +423,21 @@ export function BalanceLab() {
       <section className="balance-panel"><h3>敵</h3><div className="balance-fields"><MasterSelect label="モブ" masters={groups.mobs} value={scenario.enemy.mobId} onChange={value => change(current => ({ ...current, enemy: { ...current.enemy, mobId: value } }))} /><label>攻撃する味方<select value={scenario.enemy.targetAllyId ?? ''} onChange={event => change(current => ({ ...current, enemy: { ...current.enemy, targetAllyId: event.target.value || undefined } }))}><option value="">自分</option>{scenario.allies?.map(ally => <option key={ally.id} value={ally.id}>{ally.id}</option>)}</select></label><NumberInput label="敵Lv" value={scenario.enemy.level} min={1} onChange={value => change(current => ({ ...current, enemy: { ...current.enemy, level: value } }))} /><NumberInput label="攻撃間隔（tick、0で定義値）" value={scenario.enemy.attackIntervalTicks ?? 0} min={0} onChange={value => change(current => ({ ...current, enemy: { ...current.enemy, attackIntervalTicks: value || undefined } }))} /><NumberInput label="敵との距離（ブロック）" value={scenario.enemy.distanceBlocks ?? 3} min={0.1} step={0.1} onChange={value => change(current => ({ ...current, enemy: { ...current.enemy, distanceBlocks: value } }))} /><NumberInput label="敵の当たり判定半奥行き" value={scenario.enemy.targetHalfDepth ?? 0.3} min={0.01} step={0.01} onChange={value => change(current => ({ ...current, enemy: { ...current.enemy, targetHalfDepth: value } }))} /></div></section>
       <section className="balance-panel"><h3>育成・経済</h3><label className="balance-toggle"><input type="checkbox" checked={Boolean(scenario.economy)} onChange={event => change(current => ({ ...current, economy: event.target.checked ? defaultEconomy() : undefined }))} />収集・強化・成長・金策も計算する</label>{scenario.economy && <><div className="balance-fields"><MasterSelect label="目標アイテム" masters={groups.items} value={scenario.economy.targetItemId} onChange={value => changeEconomy(current => ({ ...current, targetItemId: value }))} /><NumberInput label="必要数" value={scenario.economy.quantity} min={1} onChange={value => changeEconomy(current => ({ ...current, quantity: value }))} /><MasterSelect label="強化する装備" masters={groups.equipment} value={scenario.economy.enhanceItemId} onChange={value => changeEconomy(current => ({ ...current, enhanceItemId: value }))} /><NumberInput label="開始強化Lv" value={scenario.economy.fromEnhanceLevel} min={0} onChange={value => changeEconomy(current => ({ ...current, fromEnhanceLevel: value }))} /><NumberInput label="目標強化Lv" value={scenario.economy.targetEnhanceLevel} min={0} onChange={value => changeEconomy(current => ({ ...current, targetEnhanceLevel: value }))} /><MasterSelect label="オーブ" masters={groups.items} value={scenario.economy.orbItemId ?? ''} onChange={value => changeEconomy(current => ({ ...current, orbItemId: value || undefined }))} empty="なし" /><label>ドロップ倍率上書き（%・空欄はビルド）<input type="number" min="0" value={scenario.economy.dropRatePercent ?? ''} onChange={event => changeEconomy(current => ({ ...current, dropRatePercent: event.target.value === '' ? undefined : number(event.target.value) }))} /></label><label>幸運上書き（空欄はビルド）<input type="number" min="0" value={scenario.economy.luck ?? ''} onChange={event => changeEconomy(current => ({ ...current, luck: event.target.value === '' ? undefined : number(event.target.value) }))} /></label><NumberInput label="移動秒数" value={scenario.economy.moveSeconds} min={0} onChange={value => changeEconomy(current => ({ ...current, moveSeconds: value }))} /><NumberInput label="待機秒数" value={scenario.economy.waitSeconds} min={0} onChange={value => changeEconomy(current => ({ ...current, waitSeconds: value }))} /><NumberInput label="補給秒数" value={scenario.economy.resupplySeconds} min={0} onChange={value => changeEconomy(current => ({ ...current, resupplySeconds: value }))} /><NumberInput label="討伐秒数（空欄なら戦闘結果）" value={scenario.economy.killSeconds ?? 0} min={0} onChange={value => changeEconomy(current => ({ ...current, killSeconds: value || undefined }))} /><NumberInput label="収集の時間予算秒（0は未指定）" value={scenario.economy.timeBudgetSeconds ?? 0} min={0} onChange={value => changeEconomy(current => ({ ...current, timeBudgetSeconds: value || undefined }))} /><NumberInput label="目標プレイヤーLv" value={scenario.economy.targetPlayerLevel ?? 0} min={0} onChange={value => changeEconomy(current => ({ ...current, targetPlayerLevel: value || undefined }))} /><NumberInput label="目標クラスLv" value={scenario.economy.targetClassLevel ?? 0} min={0} onChange={value => changeEconomy(current => ({ ...current, targetClassLevel: value || undefined }))} /><label>アカウントUUID<input value={scenario.economy.accountUuid ?? ''} onChange={event => changeEconomy(current => ({ ...current, accountUuid: event.target.value || undefined }))} /></label></div><SellItemsPicker masters={groups.items} selected={scenario.economy.sellItemIds} onChange={sellItemIds => changeEconomy(current => ({ ...current, sellItemIds }))} /></>}</section>
       <section className="balance-panel"><h3>調整案</h3><p className="balance-muted">選んだマスターのコピーをJSONで編集します。元マスターを保存するAPIは呼びません。pathはFilebase相対パスです。</p><div className="balance-fields"><label>調整するマスター<select value={overridePath} onChange={event => openOverride(event.target.value)}><option value="">選択してください</option><MasterOptions masters={catalog.masters} usePath /></select></label></div><textarea aria-label="調整案JSON" value={overrideText} onChange={event => { setOverrideText(event.target.value); setOverrideDirty(true) }} spellCheck={false} /><div className="balance-actions"><button className="button" disabled={!overridePath} onClick={addOverride}>調整案に追加</button><button className="button" disabled={!overrideDirty} onClick={() => openOverride(overridePath)}>入力を元に戻す</button><span>{scenario.overrides.length}件のマスターを調整</span></div>{scenario.overrides.map(item => <div key={item.path} className="balance-override"><code>{item.path}</code><button className="button compact" onClick={() => openOverride(item.path)}>編集</button><button className="button compact" onClick={() => removeOverride(item.path)}>削除</button></div>)}</section>
-      <section className="balance-panel"><h3>保存と実行</h3><div className="balance-actions"><button className="button" disabled={hasJsonDrafts || overrideDirty} onClick={() => { saveScenario(scenario); setNotice('このブラウザに保存しました。') }}>ブラウザに保存</button><button className="button" disabled={busy} onClick={() => { const saved = loadScenario(); if (saved) { if (replaceScenario(saved)) setNotice('保存したシナリオを復元しました。') } else setError('保存したシナリオはありません。') }}>保存分を復元</button><button className="button" onClick={() => { clearScenario(); setNotice('ブラウザ保存を削除しました。') }}>保存分を削除</button><button className="button" disabled={hasJsonDrafts || overrideDirty} onClick={() => downloadText('balance-scenario.json', JSON.stringify({ scenario }, null, 2), 'application/json')}>条件JSON出力</button><button className="button" disabled={importing || busy} onClick={() => importRef.current?.click()}>条件JSON読込</button><input ref={importRef} hidden type="file" accept=".json,application/json" aria-label="条件JSONファイル" onChange={event => { const file = event.target.files?.[0]; if (file) void importJson(file) }} /><button className="button primary" disabled={busy || importing || hasJsonDrafts} onClick={() => void run()}>{busy ? '実行中…' : 'この条件で実行'}</button>{job?.status === 'running' && <button className="button" disabled={cancelling} onClick={() => void cancel()}>{cancelling ? 'キャンセル要求中…' : '実行をキャンセル'}</button>}</div><p className="balance-muted">サーバーには1件ずつ実行できます。結果はサーバーの直近8件に限り保持されるため、必要な集計はCSVで保存してください。</p></section>
-      {hasJsonDrafts && <p role="alert" className="balance-warning">詳細JSONが未確定です。内容を修正し、欄からフォーカスを外して反映してください。未確定の間は他のビルド操作・実行・条件保存・出力を停止します。</p>}{differentConditions && <p role="alert" className="balance-warning">入力条件が結果の実行時から変わっています。表示と出力は前回の条件の結果です。再実行してください。</p>}{overrideDirty && <p role="alert" className="balance-warning">調整案JSONに未反映の変更があります。条件保存・出力には追加済みの調整案だけが含まれます。</p>}{result && <div className="balance-actions"><button className="button" onClick={() => downloadText('balance-summary.csv', summaryCsv(result), 'text/csv;charset=utf-8')}>ビルド集計CSV出力</button></div>}
+      <section className="balance-panel">
+        <h3>保存と実行</h3>
+        <div className="balance-actions">
+          <button className="button" disabled={hasJsonDrafts || overrideDirty} onClick={saveCurrentScenario}>ブラウザに保存</button>
+          <button className="button" disabled={busy} onClick={restoreSavedScenario}>保存分を復元</button>
+          <button className="button" onClick={clearSavedScenario}>保存分を削除</button>
+          <button className="button" disabled={hasJsonDrafts || overrideDirty} onClick={() => exportText('balance-scenario.json', JSON.stringify({ scenario }, null, 2), 'application/json')}>条件JSON出力</button>
+          <button className="button" disabled={importing || busy} onClick={() => importRef.current?.click()}>条件JSON読込</button>
+          <input ref={importRef} hidden type="file" accept=".json,application/json" aria-label="条件JSONファイル" onChange={event => { const file = event.target.files?.[0]; if (file) void importJson(file) }} />
+          <button className="button primary" disabled={busy || importing || hasJsonDrafts} onClick={() => void run()}>{busy ? '実行中…' : 'この条件で実行'}</button>
+          {job?.status === 'running' && <button className="button" disabled={cancelling} onClick={() => void cancel()}>{cancelling ? 'キャンセル要求中…' : '実行をキャンセル'}</button>}
+        </div>
+        <p className="balance-muted">サーバーには1件ずつ実行できます。結果はサーバーの直近8件に限り保持されるため、必要な集計はCSVで保存してください。</p>
+      </section>
+      {hasJsonDrafts && <p role="alert" className="balance-warning">詳細JSONが未確定です。内容を修正し、欄からフォーカスを外して反映してください。未確定の間は他のビルド操作・実行・条件保存・出力を停止します。</p>}{differentConditions && <p role="alert" className="balance-warning">入力条件が結果の実行時から変わっています。表示と出力は前回の条件の結果です。再実行してください。</p>}{overrideDirty && <p role="alert" className="balance-warning">調整案JSONに未反映の変更があります。条件保存・出力には追加済みの調整案だけが含まれます。</p>}{result && <div className="balance-actions"><button className="button" onClick={() => exportText('balance-summary.csv', summaryCsv(result), 'text/csv;charset=utf-8')}>ビルド集計CSV出力</button></div>}
       {result && <p className="balance-fingerprint">結果のソース指紋 <code>{result.sourceHash ?? '未提供'}</code></p>}
       {result?.comparison?.length ? <section className="balance-panel"><h3>現行との比較</h3><p className="balance-muted">先頭ビルドの現行を基準に比較します。討伐率の差はパーセントポイントです。</p>
         <ResizableTable className="balance-scroll" label="現行との比較" storageKey="balance-comparison" columns={[
@@ -412,7 +449,7 @@ export function BalanceLab() {
         ]}>
           <tbody>{result.comparison.flatMap((entry, entryIndex) => entry.metrics.map((metric, metricIndex) => { const percent = metric.metric.toLowerCase().includes('rate'); const display = (value: number | null) => value == null ? '算出不能' : `${fmt(percent ? value * 100 : value)}${percent ? '%' : ''}`; return <tr key={`${entryIndex}:${metricIndex}`}><th scope="row">{result.results.find(row => row.buildId === entry.buildId)?.buildName ?? entry.buildId}（{entry.variant === 'proposal' ? '調整案' : '現行'}）</th><td>{metricName[metric.metric] ?? metric.metric}</td><td>{display(metric.before)}</td><td>{display(metric.after)}</td><td>{display(metric.delta)}</td></tr> }))}</tbody>
         </ResizableTable></section> : null}
-      {job && <section className="balance-panel" aria-live="polite"><div className="balance-section-heading"><h3>実行結果</h3><span>{job.status === 'running' ? '計算中' : job.status === 'completed' ? '完了' : job.status === 'cancelled' ? 'キャンセル' : '失敗'} · {job.completed}/{job.total}</span></div><progress max={Math.max(1, job.total)} value={job.completed} />{job.error && <p role="alert" className="balance-error">{job.error}</p>}{result && <><p className="balance-fingerprint">seed {result.seed} · マスター <code>{result.masterHash}</code> · モデル <code>{result.modelVersion}</code>{result.proposalHash && <> · 調整案 <code>{result.proposalHash}</code></>}</p>{result.warnings?.map((item, index) => <p key={index} className="balance-warning">{item}</p>)}<div className="balance-actions"><button className="button" onClick={() => downloadText('balance-trials.csv', resultCsv(result), 'text/csv;charset=utf-8')}>試行集計CSV出力</button><button className="button" onClick={() => downloadText('balance-result.json', JSON.stringify(result, null, 2), 'application/json')}>結果JSON出力</button></div><div className="balance-results">{result.results.map((row, index) => <ResultCard key={`${row.buildId}:${row.variant}:${index}`} row={row} />)}</div>{result.changes?.length ? <details><summary>調整案の変更 {result.changes.length}件</summary>
+      {job && <section className="balance-panel" aria-live="polite"><div className="balance-section-heading"><h3>実行結果</h3><span>{job.status === 'running' ? '計算中' : job.status === 'completed' ? '完了' : job.status === 'cancelled' ? 'キャンセル' : '失敗'} · {job.completed}/{job.total}</span></div><progress max={Math.max(1, job.total)} value={job.completed} />{job.error && <p role="alert" className="balance-error">{job.error}</p>}{result && <><p className="balance-fingerprint">seed {result.seed} · マスター <code>{result.masterHash}</code> · モデル <code>{result.modelVersion}</code>{result.proposalHash && <> · 調整案 <code>{result.proposalHash}</code></>}</p>{result.warnings?.map((item, index) => <p key={index} className="balance-warning">{item}</p>)}<div className="balance-actions"><button className="button" onClick={() => exportText('balance-trials.csv', resultCsv(result), 'text/csv;charset=utf-8')}>試行集計CSV出力</button><button className="button" onClick={() => exportText('balance-result.json', JSON.stringify(result, null, 2), 'application/json')}>結果JSON出力</button></div><div className="balance-results">{result.results.map((row, index) => <ResultCard key={`${row.buildId}:${row.variant}:${index}`} row={row} />)}</div>{result.changes?.length ? <details><summary>調整案の変更 {result.changes.length}件</summary>
         <ResizableTable className="balance-scroll" label="調整案の変更" storageKey="balance-proposal-changes" columns={[
           { id: 'master', label: 'マスター', width: 240 },
           { id: 'path', label: '場所', width: 175 },

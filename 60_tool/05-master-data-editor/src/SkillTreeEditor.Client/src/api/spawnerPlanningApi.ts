@@ -1,4 +1,5 @@
 import { assertPlanningIdentity, validatePlanningPlan } from '../data/spawnerPlanning'
+import { flagAndroidSessionExpiry } from '../androidEditor'
 import type { PlanningCells, PlanningManifest, PlanningPlan, PlanningRegions, PlanningSnapshot } from '../data/spawnerPlanning'
 
 export interface PlanningWorld { id: string; name: string }
@@ -12,6 +13,7 @@ export function spawnerPlanningUrl(route: string, revision?: string, worldId?: s
 
 async function read<T>(route: string, signal: AbortSignal, revision?: string, worldId?: string): Promise<T> {
   const response = await fetch(spawnerPlanningUrl(route, revision, worldId), { signal })
+  flagAndroidSessionExpiry(response)
   const payload = await response.json()
   if (!response.ok) throw new Error(payload.title ?? payload.message ?? `解析結果を取得できませんでした（${response.status}）`)
   return payload as T

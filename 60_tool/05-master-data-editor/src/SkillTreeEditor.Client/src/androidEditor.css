@@ -3,6 +3,48 @@
   height: 100%;
   height: 100dvh;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.android-workspace-heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-sidebar);
+}
+
+.android-workspace-heading .master-quick-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.android-workspace-pane > * {
+  height: 100%;
+}
+
+.android-workspace-heading > .editor-command-button,
+.android-master-heading > .editor-command-button[aria-haspopup="dialog"] {
+  flex: none;
+  min-height: 40px;
+}
+
+.modal.android-edit-navigation {
+  width: min(460px, calc(100vw - 24px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.android-edit-navigation .workspace-nav-item {
+  min-height: 44px;
+}
+
+.android-edit-navigation .modal-footer p {
+  margin: 0 0 8px;
+  color: var(--text-muted);
 }
 
 .android-master-editor .android-master-heading {
@@ -238,7 +280,7 @@ html[data-editor-platform="android"] .progression-tree-canvas > .canvas {
   min-height: 0;
 }
 
-html[data-editor-platform="android"] .progression-tree-canvas .react-flow__renderer {
+html[data-editor-platform="android"] :is(.tree-map, .game-flow-body) .react-flow__renderer {
   touch-action: none;
 }
 

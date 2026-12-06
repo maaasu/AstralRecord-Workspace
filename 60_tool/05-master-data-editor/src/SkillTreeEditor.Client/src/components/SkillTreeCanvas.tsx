@@ -1,5 +1,6 @@
 import { usePanelDocument } from '../docking/dockPanel'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { registerAndroidDialog } from '../androidEditor'
 import {
   BaseEdge,
   ConnectionLineType,
@@ -205,6 +206,7 @@ function CanvasInner({
   const acceptedSelection = useRef<{ nodes: string[]; edges: string[] }>({ nodes: [], edges: [] })
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(() => new Set())
   const [contextMenu, setContextMenu] = useState<NodeContextMenuState | null>(null)
+  const contextMenuElement = useRef<HTMLDivElement>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [showGrid, setShowGrid] = useState(readGridPreference)
   const toggleGrid = () => {
@@ -485,8 +487,12 @@ function CanvasInner({
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [window])
 
-  const openNodeContextMenu = useCallback((event: ReactMouseEvent, node: Node) => {
-    event.preventDefault()
+  useEffect(() => {
+    const menu = contextMenuElement.current
+    if (menu) return registerAndroidDialog(menu, () => setContextMenu(null))
+  }, [contextMenu])
+
+  const openNodeContextMenu = useCallback((node: Node, clientX: number, clientY: number) => {
     const selected = getNodes().filter((entry) => entry.selected).map((entry) => entry.id)
     const alreadySelected = selected.includes(node.id)
     if (!alreadySelected) {
@@ -496,8 +502,8 @@ function CanvasInner({
     setSelectedEdgeIds((current) => current.size ? new Set() : current)
 
     const bounds = canvasRef.current?.getBoundingClientRect()
-    const localX = event.clientX - (bounds?.left ?? 0)
-    const localY = event.clientY - (bounds?.top ?? 0)
+    const localX = clientX - (bounds?.left ?? 0)
+    const localY = clientY - (bounds?.top ?? 0)
     const availableWidth = bounds?.width ?? 0
     const availableHeight = bounds?.height ?? 0
     setContextMenu({
@@ -709,7 +715,10 @@ function CanvasInner({
         onNodeClick={learnedSelection ? (_, node) => {
           if (!learnedSelection.disabled && !touch.current.interrupted) learnedSelection.onToggle(node.id)
         } : undefined}
-        onNodeContextMenu={learnedSelection ? event => event.preventDefault() : openNodeContextMenu}
+        onNodeContextMenu={(event, node) => {
+          event.preventDefault()
+          if (!learnedSelection) openNodeContextMenu(node, event.clientX, event.clientY)
+        }}
         onNodeDoubleClick={(_, node) => {
           if (learnedSelection) return
           const master = masterMap.get(node.id)
@@ -744,6 +753,12 @@ function CanvasInner({
           <button type="button" aria-pressed={showGrid} onClick={toggleGrid}>グリッド</button>
           <button type="button" title={visibleRoot ? '起点ノードを中央に表示' : '表示中の起点ノードがありません'} disabled={!visibleRoot} onClick={() => { if (visibleRoot) centerOnNode(visibleRoot, true) }}>起点へ</button>
           <button type="button" title="選択中のノードを中央に表示" disabled={!hasSelectedNode} onClick={showSelection}>選択へ</button>
+          {androidGestures && !learnedSelection && <button type="button" aria-haspopup="menu" aria-expanded={Boolean(contextMenu)} disabled={!hasSelectedNode}
+            onClick={event => {
+              const node = getNodes().find(entry => entry.selected)
+              const button = event.currentTarget.getBoundingClientRect()
+              if (node) openNodeContextMenu(node, button.left, button.top)
+            }}>ノードの操作</button>}
           <button type="button" title="表示中のノード全体が収まるように表示" disabled={!flowNodes.length} onClick={showAll}>全体表示</button>
         </Panel>
       </ReactFlow>
@@ -751,6 +766,7 @@ function CanvasInner({
       {hoveredNode && <NodeHoverSummary node={hoveredNode} neighbors={neighborsByNode.get(hoveredNode.id)} masters={masterMap} />}
       {contextMenu && (
         <div
+          ref={contextMenuElement}
           className="node-context-menu"
           role="menu"
           aria-label={`ノード #${contextMenu.nodeId} の操作`}

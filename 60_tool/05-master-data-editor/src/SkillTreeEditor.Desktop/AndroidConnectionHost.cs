@@ -5,7 +5,7 @@ using SkillTreeEditor.Server.Services;
 
 namespace SkillTreeEditor.Desktop;
 
-internal sealed class AndroidConnectionHost(string workspace, string settingsDirectory)
+internal sealed class AndroidConnectionHost(string workspace, string settingsDirectory, IServiceProvider desktopServices)
 {
     private WebApplication? app;
     private bool servesPrivateRoute;
@@ -69,7 +69,7 @@ internal sealed class AndroidConnectionHost(string workspace, string settingsDir
             "--SkillTreeEditor:MobileOrigin", origin.GetLeftPart(UriPartial.Authority),
             "--SkillTreeEditor:MobilePort", AndroidPrivateNetwork.LocalPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--Logging:LogLevel:Default", "Warning"
-        ]);
+        ], desktopServices);
         try { await starting.StartAsync(); }
         catch
         {

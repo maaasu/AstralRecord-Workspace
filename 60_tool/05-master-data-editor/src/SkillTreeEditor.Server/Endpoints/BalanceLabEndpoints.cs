@@ -10,7 +10,7 @@ public static class BalanceLabEndpoints
     public static IEndpointRouteBuilder MapBalanceLabEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var api = endpoints.MapGroup("/api/balance-lab");
-        api.MapGet("/catalog", (BalanceLabCatalog catalog, CancellationToken token) => catalog.ReadAsync(token));
+        api.MapGet("/catalog", (BalanceLabCatalog catalog, CancellationToken token) => catalog.ReadAsync(token)).AllowMobileEdit();
         api.MapPost("/jobs", async (HttpRequest request, BalanceLabJobs jobs, CancellationToken token) =>
         {
             var feature = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
@@ -23,9 +23,9 @@ public static class BalanceLabEndpoints
                 return Results.Json(jobs.Start(scenario), statusCode: StatusCodes.Status202Accepted);
             }
             catch (JsonException) { return Results.Problem("条件JSONの形式が正しくありません。", statusCode: 400); }
-        });
-        api.MapGet("/jobs/{id}", (string id, BalanceLabJobs jobs) => JobResponse(() => jobs.Read(id)));
-        api.MapDelete("/jobs/{id}", (string id, BalanceLabJobs jobs) => JobResponse(() => jobs.Cancel(id)));
+        }).AllowMobileEdit();
+        api.MapGet("/jobs/{id}", (string id, BalanceLabJobs jobs) => JobResponse(() => jobs.Read(id))).AllowMobileEdit();
+        api.MapDelete("/jobs/{id}", (string id, BalanceLabJobs jobs) => JobResponse(() => jobs.Cancel(id))).AllowMobileEdit();
         return endpoints;
     }
 

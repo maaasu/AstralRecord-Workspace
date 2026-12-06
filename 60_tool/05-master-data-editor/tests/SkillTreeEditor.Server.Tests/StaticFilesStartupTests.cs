@@ -125,6 +125,37 @@ public sealed class StaticFilesStartupTests : IDisposable
     }
 
     [Fact]
+    public async Task AndroidHostReadsWorkspaceSettingsAndSharesDesktopSessionServices()
+    {
+        var workspace = Path.Combine(_root, "workspace");
+        var contentRoot = Directory.CreateDirectory(Path.Combine(_root, "content")).FullName;
+        Directory.CreateDirectory(Path.Combine(workspace, "40_filebase"));
+        Directory.CreateDirectory(Path.Combine(workspace, "10_plugin"));
+        var workspaceSettings = Directory.CreateDirectory(Path.Combine(workspace, "60_tool", "05-master-data-editor", "src", "SkillTreeEditor.Server")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(workspaceSettings, "appsettings.local.json"), """
+            {"MobileEditorTest":{"WorkspaceOnly":"workspace","ContentOverride":"workspace","CommandOverride":"workspace"}}
+            """);
+        await File.WriteAllTextAsync(Path.Combine(contentRoot, "appsettings.local.json"), """
+            {"MobileEditorTest":{"ContentOverride":"content","CommandOverride":"content"}}
+            """);
+
+        string[] args = ["--contentRoot", contentRoot, "--SkillTreeEditor:WorkspaceRoot", workspace,
+            "--MobileEditorTest:CommandOverride", "command"];
+        await using var desktop = EditorApplication.Create([.. args, "--SkillTreeEditor:DesktopSessionToken", "local-desktop-only"]);
+        await using var mobile = EditorApplication.Create([.. args, "--SkillTreeEditor:MobileOrigin", "https://pc.tailnet.ts.net",
+            "--SkillTreeEditor:MobilePort", "5285"], desktop.Services);
+
+        Assert.Equal("workspace", mobile.Configuration["MobileEditorTest:WorkspaceOnly"]);
+        Assert.Equal("content", mobile.Configuration["MobileEditorTest:ContentOverride"]);
+        Assert.Equal("command", mobile.Configuration["MobileEditorTest:CommandOverride"]);
+        Assert.Null(mobile.Configuration["SkillTreeEditor:DesktopSessionToken"]);
+        var desktopAi = desktop.Services.GetRequiredService<MasterDataAiSettingsService>();
+        desktopAi.Update(new(null, "desktop-session-model"));
+        Assert.Equal("desktop-session-model", mobile.Services.GetRequiredService<MasterDataAiSettingsService>().Read().Model);
+        Assert.Same(desktop.Services.GetRequiredService<BalanceLabJobs>(), mobile.Services.GetRequiredService<BalanceLabJobs>());
+    }
+
+    [Fact]
     public void SourceHostLeavesContentRootUnspecifiedForDefaultProjectResolution()
     {
         var applicationBase = Path.Combine(_root, "source-bin");

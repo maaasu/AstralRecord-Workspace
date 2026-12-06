@@ -1,6 +1,7 @@
 import { memo, startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { handleAndroidDialogBack } from '../androidEditor'
+import { AndroidTextCopy } from './AndroidTextCopy'
 import { ResizeHandle, usePanelSize } from './ResizeHandle'
 import { DockPanelContent, useDocking, usePanelDocument } from '../docking/dockPanel'
 import { DockIcon } from '../docking/DockIcon'
@@ -62,13 +63,15 @@ const categoryOptionLabel = (entry: MasterCategory, count: number, categories: M
 interface MasterDataEditorProps {
   active?: boolean
   android?: boolean
+  androidNavigation?: ReactNode
   headerAction?: ReactNode
+  onAndroidBack?: () => boolean
   onDirtyChange?: (dirty: boolean) => void
   onOpenSkillTree?: () => void
   openRequest?: { path: string; pointer: string; requestId: number }
 }
 
-export function MasterDataEditor({ active = true, android = false, headerAction, onDirtyChange, onOpenSkillTree, openRequest }: MasterDataEditorProps) {
+export function MasterDataEditor({ active = true, android = false, androidNavigation, headerAction, onAndroidBack, onDirtyChange, onOpenSkillTree, openRequest }: MasterDataEditorProps) {
   const workspace = useMasterDataWorkspace()
   const { confirm, dialog } = useConfirmationDialog()
   const docking = useDocking()
@@ -237,9 +240,9 @@ export function MasterDataEditor({ active = true, android = false, headerAction,
   const selectedBusy = selectedTab?.busy || welcomeBusy
   useLayoutEffect(() => {
     if (!android) return
-    window.astralEditorHasUnsavedChanges = () => dirty
     window.astralEditorBack = () => {
       if (handleAndroidDialogBack()) return true
+      if (!active) return onAndroidBack?.() ?? false
       if (tabMenu) { setTabMenu(null); return true }
       if (selectedBusy) return true
       if (workspace.sidebarCollapsed) {
@@ -248,11 +251,8 @@ export function MasterDataEditor({ active = true, android = false, headerAction,
       }
       return false
     }
-    return () => {
-      delete window.astralEditorHasUnsavedChanges
-      delete window.astralEditorBack
-    }
-  }, [android, dirty, selectedBusy, tabMenu, workspace.sidebarCollapsed, workspace.setSidebarCollapsed])
+    return () => { delete window.astralEditorBack }
+  }, [active, android, onAndroidBack, selectedBusy, tabMenu, workspace.sidebarCollapsed, workspace.setSidebarCollapsed])
   useEffect(() => {
     if (!workspace.catalog || recoveryRoot.current === workspace.catalog.root) return
     recoveryRoot.current = workspace.catalog.root
@@ -332,6 +332,7 @@ export function MasterDataEditor({ active = true, android = false, headerAction,
   const browserVisibilityClass = workspace.sidebarCollapsed ? ' browser-hidden' : ''
   if (android) return <div ref={editorHost} className="master-tabbed-editor android-master-editor">{dialog}
     <header className="android-master-heading">
+      {androidNavigation}
       <h1>マスターデータ</h1>
       <button type="button" className="editor-command-button" aria-label="フォルダとファイル一覧"
         aria-expanded={!workspace.sidebarCollapsed} aria-controls="tablet-master-browser"
@@ -1001,30 +1002,10 @@ function MasterDataEditorPane({ android, selected = true, preview = false, works
       </fieldset>
     </section>
     {active && diffRaw !== null && document && <MasterDataDiff before={diffBefore ?? document.raw} after={diffRaw} onClose={() => { reviewedRaw.current = diffRaw; setDiffRaw(null); setDiffBefore(null) }} />}
-    {active && exportedRaw !== null && <AndroidDraftCopy raw={exportedRaw} onClose={() => setExportedRaw(null)} />}
+    {active && exportedRaw !== null && <AndroidTextCopy title="現在の原稿" label="原稿" text={exportedRaw} onClose={() => setExportedRaw(null)} />}
     {active && documentation && <Modal className="master-doc-dialog" ariaLabel="マスター定義書" onClose={() => setDocumentation(null)}><header className="modal-header"><h2>{baseName(documentation.path)}</h2><button className="button" onClick={() => setDocumentation(null)}>閉じる</button></header><pre className="modal-body">{documentation.raw}</pre></Modal>}
     {createMode && createPortal(<MasterCreateDialog mode={createMode} category={category ?? documentCategory} categories={catalog?.categories ?? []} files={files} source={document} importedRaw={importText} busy={busy} onDirtyChange={setCreateDirty} onCancel={() => setCreateMode(null)} onCreate={create} />, panelDocument.body)}
   </main>
-}
-
-function AndroidDraftCopy({ raw, onClose }: { raw: string; onClose: () => void }) {
-  const input = useRef<HTMLTextAreaElement>(null)
-  const [message, setMessage] = useState('')
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(raw)
-      setMessage('原稿をコピーしました。')
-    } catch {
-      input.current?.focus()
-      input.current?.select()
-      setMessage('原稿を選択しました。端末のコピー操作でコピーできます。')
-    }
-  }
-  return <Modal className="android-draft-copy" ariaLabel="現在の原稿" onClose={onClose}>
-    <header className="modal-header"><h2>現在の原稿</h2><button type="button" className="button" onClick={onClose}>閉じる</button></header>
-    <div className="modal-body"><textarea ref={input} className="master-raw" aria-label="コピー用の原稿" readOnly value={raw} /></div>
-    <footer className="modal-footer"><span role="status">{message}</span><button type="button" className="button primary" onClick={() => void copy()}>原稿をコピー</button></footer>
-  </Modal>
 }
 
 function MasterCreateDialog({ mode, category, categories, files, source, importedRaw, busy, onDirtyChange, onCancel, onCreate }: { mode: 'new' | 'copy' | 'import'; category: MasterCategory | null; categories: MasterCategory[]; files: MasterFileSummary[]; source: MasterDocument | null; importedRaw: string; busy: boolean; onDirtyChange: (dirty: boolean) => void; onCancel: () => void; onCreate: (draft: MasterDraft) => Promise<void> }) {

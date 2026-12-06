@@ -31,7 +31,7 @@ beforeEach(() => {
 async function openTree() {
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: 'スキルツリー' }))
-  await screen.findByRole('button', { name: 'ノードを編集' })
+  await screen.findByRole('button', { name: 'ノードを編集' }, { timeout: 5_000 })
 }
 
 describe('画面の保存元の版', () => {

@@ -81,26 +81,26 @@ internal sealed class MobileAuthentication(MobileDeviceRegistry registry, TimePr
         }
     }
 
-    public bool Authorize(string? token)
+    public MobileDevice? Authenticate(string? token)
     {
         if (token is not { Length: 43 } || !token.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
-            return false;
+            return null;
 
         var tokenHash = HashToken(token);
         lock (_sync)
         {
             if (!_sessions.TryGetValue(tokenHash, out var session))
-                return false;
+                return null;
 
             var now = clock.GetTimestamp();
-            if (IsExpired(session, now) || registry.FindPublicKey(session.DeviceId) is null)
+            if (IsExpired(session, now) || registry.FindDevice(session.DeviceId) is not { } device)
             {
                 _sessions.Remove(tokenHash);
-                return false;
+                return null;
             }
 
             _sessions[tokenHash] = session with { LastActivity = now };
-            return true;
+            return device;
         }
     }
 

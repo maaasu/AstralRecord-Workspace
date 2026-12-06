@@ -56,19 +56,27 @@ internal sealed class MobileRequestBoundaryMiddleware(RequestDelegate next, Mobi
             return;
         }
 
-        if (!authentication.Authorize(request.Cookies[SessionCookieName]))
+        if (authentication.Authenticate(request.Cookies[SessionCookieName]) is not { } device)
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
 
-        if (access != MobileEndpointMetadata.Edit
+        if (access != MobileEndpointMetadata.Edit && access != MobileEndpointMetadata.Operations
             && (!safeMethod || request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
                 || endpoint is not null && access != MobileEndpointMetadata.Page))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
+
+        if (access == MobileEndpointMetadata.Operations && !device.OperationsAllowed)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        context.Features.Set(device);
 
         if ((request.Path == "/" || request.Path == "/index.html") && request.Query["mobile"] != "android")
         {

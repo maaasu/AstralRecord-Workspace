@@ -9,6 +9,7 @@ internal static class MobileEditorEndpoints
     private const string PairingRate = "mobile-pair";
     private const string ChallengeRate = "mobile-challenge";
     private const string SessionRate = "mobile-session";
+    internal const string ToolPlanningRate = "mobile-tool-planning";
 
     public static void AddMobileAuthentication(this IServiceCollection services, MobileHostOptions options)
     {
@@ -21,6 +22,11 @@ internal static class MobileEditorEndpoints
             limiter.AddFixedWindowLimiter(PairingRate, rate => SetRate(rate, 10));
             limiter.AddFixedWindowLimiter(ChallengeRate, rate => SetRate(rate, 120));
             limiter.AddFixedWindowLimiter(SessionRate, rate => SetRate(rate, 120));
+            limiter.AddConcurrencyLimiter(ToolPlanningRate, options =>
+            {
+                options.PermitLimit = 2;
+                options.QueueLimit = 0;
+            });
         });
     }
 
@@ -57,6 +63,9 @@ internal static class MobileEditorEndpoints
         }).WithMetadata(MobileEndpointMetadata.Handshake).RequireRateLimiting(SessionRate);
 
         api.MapGet("/session", () => Results.NoContent()).AllowMobileEdit();
+        api.MapGet("/capabilities", (HttpContext context) =>
+            Results.Ok(new { operationsAllowed = context.Features.Get<MobileDevice>()!.OperationsAllowed }))
+            .AllowMobileEdit();
     }
 
     private static async Task<IResult> PairAsync(PairRequest request, MobileDeviceRegistry registry, CancellationToken cancellationToken)
@@ -93,6 +102,7 @@ internal sealed class MobileEndpointMetadata
     private MobileEndpointMetadata() { }
     public static MobileEndpointMetadata Handshake { get; } = new();
     public static MobileEndpointMetadata Edit { get; } = new();
+    public static MobileEndpointMetadata Operations { get; } = new();
     public static MobileEndpointMetadata Page { get; } = new();
 }
 
@@ -100,4 +110,7 @@ internal static class MobileEndpointConvention
 {
     public static RouteHandlerBuilder AllowMobileEdit(this RouteHandlerBuilder route) =>
         route.WithMetadata(MobileEndpointMetadata.Edit);
+
+    public static RouteHandlerBuilder AllowMobileOperations(this RouteHandlerBuilder route) =>
+        route.WithMetadata(MobileEndpointMetadata.Operations);
 }

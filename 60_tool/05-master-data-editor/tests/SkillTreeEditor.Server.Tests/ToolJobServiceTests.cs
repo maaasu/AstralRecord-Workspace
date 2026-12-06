@@ -433,7 +433,7 @@ public sealed class ToolJobServiceTests
         return new ToolJobService(workspace, configuration, new SpawnerPlanningService(options, workspace));
     }
 
-    private static void WriteBootstrap(DirectoryInfo root)
+    internal static void WriteBootstrap(DirectoryInfo root)
     {
         var tools = Directory.CreateDirectory(Path.Combine(root.FullName, "60_tool"));
         var adapter = Directory.CreateDirectory(Path.Combine(tools.FullName, "05-master-data-editor"));

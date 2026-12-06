@@ -3,7 +3,7 @@ import type { CSSProperties, ChangeEvent, KeyboardEvent } from 'react'
 import { ResizeHandle, usePanelSize } from './ResizeHandle'
 import { ResizableTable } from './ResizableTable'
 import { STATUS_TYPES } from '../data/statusTypes.generated'
-import { asList, asObject, classBonus, createClassBonusCalculator, downloadCsv, equipmentRows, formatNumber, formatEquipmentRange as formatRange, normalizeStatus, numeric, plainName } from '../data/masterAnalytics'
+import { asList, asObject, classBonus, createClassBonusCalculator, csvText, downloadCsv, equipmentRows, formatNumber, formatEquipmentRange as formatRange, normalizeStatus, numeric, plainName } from '../data/masterAnalytics'
 import type { AnalyticsCatalog, GrowthSimulation } from '../data/masterAnalytics'
 import { sortEquipment } from '../data/equipmentSort'
 import { differingEquipmentStatuses } from '../data/equipmentComparisonColumns'
@@ -13,12 +13,15 @@ import type { EquipmentSortDirection, EquipmentSortKey } from '../data/equipment
 import './masterAnalytics.css'
 import { MinecraftText } from './MinecraftText'
 import { BalanceLab } from './BalanceLab'
+import { flagAndroidSessionExpiry, isAndroidEditor } from '../androidEditor'
+import { useAndroidTextExport } from './AndroidTextCopy'
 
 const colors = ['#65c7f7', '#f5ad6b', '#99d9a5', '#de9fe9', '#f0d278', '#fa8d99', '#8bd9d4', '#a9b6fa', '#dfb289', '#e2e8f0', '#8bb592', '#d6a9cb']
 const statusLabel = (id: string) => STATUS_TYPES.find(status => status.id === id)?.displayName ?? id
 
 async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal })
+  flagAndroidSessionExpiry(response)
   const payload = await response.json()
   if (!response.ok) throw new Error(payload.title ?? payload.message ?? `HTTP ${response.status}`)
   return payload as T
@@ -52,7 +55,12 @@ const LineChart = memo(function LineChart({ series, yLabel, xLabel }: { series: 
   </div>
 })
 
-export function MasterAnalytics() {
+export function MasterAnalytics({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
+  const { copyOnAndroid, copyDialog } = useAndroidTextExport()
+  function exportTable(name: string, title: string, rows: unknown[][]) {
+    if (isAndroidEditor()) copyOnAndroid(title, 'CSV', csvText(rows))
+    else downloadCsv(name, rows)
+  }
   const [settingsWidth, setSettingsWidth] = usePanelSize('analytics-settings', 306, 240, 600)
   const settingsStyle = { '--analytics-settings-width': `${settingsWidth}px` } as CSSProperties
   const settingsDivider = <ResizeHandle label="分析条件と結果の幅を変更" size={settingsWidth} min={240} max={600} defaultSize={306} minRemaining={360} onResize={setSettingsWidth} className="analytics-resizer" />
@@ -289,9 +297,10 @@ export function MasterAnalytics() {
   }) ?? [], [simulation, classes, growthView, growthStat])
 
   return <section className="master-analytics">
+    {copyDialog}
     <header className="analytics-header"><div><h1>比較・成長グラフ</h1><p>保存済みのFilebaseから計算。変更後は再読込してください。</p></div><button className="button" onClick={reloadMasters}>マスター再読込</button></header>
     <div role="tablist" aria-label="分析の種類" className="analytics-tabs"><button id="analytics-equipment-tab" role="tab" aria-controls="analytics-equipment-panel" aria-selected={mode === 'equipment'} tabIndex={mode === 'equipment' ? 0 : -1} className="button" onKeyDown={moveTab} onClick={() => setMode('equipment')}>装備を比較</button><button id="analytics-growth-tab" role="tab" aria-controls="analytics-growth-panel" aria-selected={mode === 'growth'} tabIndex={mode === 'growth' ? 0 : -1} className="button" onKeyDown={moveTab} onClick={() => setMode('growth')}>クラス成長</button><button id="analytics-lab-tab" role="tab" aria-controls="analytics-lab-panel" aria-selected={mode === 'lab'} tabIndex={mode === 'lab' ? 0 : -1} className="button" onKeyDown={moveTab} onClick={openLab}>統合バランスラボ</button></div>
-    {labOpened && <div id="analytics-lab-panel" role="tabpanel" aria-labelledby="analytics-lab-tab" hidden={mode !== 'lab'}><BalanceLab /></div>}
+    {labOpened && <div id="analytics-lab-panel" role="tabpanel" aria-labelledby="analytics-lab-tab" hidden={mode !== 'lab'}><BalanceLab onDirtyChange={onDirtyChange} /></div>}
     {mode !== 'lab' && (!catalog ? <p role={error ? 'alert' : 'status'}>{error || 'マスターを読み込んでいます…'}</p> : <>
     {error && <p role="alert" className="analytics-error">{error}</p>}
     {catalog.diagnostics.length > 0 && <details><summary>読み込めないマスター {catalog.diagnostics.length}件</summary>{catalog.diagnostics.map(item => <p key={item.path}>{item.path}: {item.message}</p>)}</details>}
@@ -318,7 +327,7 @@ export function MasterAnalytics() {
       </section>
       {settingsDivider}
       <section className="analytics-panel analytics-results" aria-labelledby="equipment-results-heading">
-      <div className="analytics-section-heading"><div><h2 id="equipment-results-heading">比較結果</h2><p className="analytics-result-count" role="status">{active.length}件を比較 <span>／ 条件一致 {filtered.length}件</span></p></div><div className="analytics-actions"><button className="button" disabled={!selectedPaths.length} onClick={() => { setSelectedPaths([]); setSelectedOnly(false); setPage(0) }}>選択を解除</button><button className="button" disabled={!active.length} aria-describedby={equipmentExportHelpId} onClick={() => downloadCsv('equipment-comparison.csv', equipmentCsvRows(active, statuses, enhance))}>比較表をCSV出力</button></div></div>
+      <div className="analytics-section-heading"><div><h2 id="equipment-results-heading">比較結果</h2><p className="analytics-result-count" role="status">{active.length}件を比較 <span>／ 条件一致 {filtered.length}件</span></p></div><div className="analytics-actions"><button className="button" disabled={!selectedPaths.length} onClick={() => { setSelectedPaths([]); setSelectedOnly(false); setPage(0) }}>選択を解除</button><button className="button" disabled={!active.length} aria-describedby={equipmentExportHelpId} onClick={() => exportTable('equipment-comparison.csv', '比較表のCSV', equipmentCsvRows(active, statuses, enhance))}>{isAndroidEditor() ? '比較表のCSVをコピー' : '比較表をCSV出力'}</button></div></div>
       <p id={equipmentExportHelpId} className="analytics-note">CSVは比較対象の全件・全ステータスを出力します。末尾に期待値（未定義は空欄）、指定強化Lv、40_filebaseからのソースパスを付けます。計算は装備ごとの強化上限を適用しています。</p>
       {selectedPaths.length > 0 && <p className="analytics-note" role="status">選択中: {selectedRows.length}件（現在の条件外 {outsideCount}件）。「選択した装備」の一覧から個別に解除できます。</p>}
       {missingCount > 0 && <div className="analytics-selection-warning" role="status"><p>選択した装備のうち {missingCount}件が現在のマスターに見つかりません。比較とCSVには含めません。</p><button className="button" onClick={() => { setSelectedPaths(current => current.filter(path => rowsByPath.has(path))); setPage(0) }}>見つからない選択を解除</button></div>}
@@ -410,7 +419,7 @@ export function MasterAnalytics() {
           ]}>
           <tbody>{simulation.classes.map(definition => { const value = point.classes.find(item => item.id === definition.id)!; const master = catalog.classes.find(item => item.content.id === definition.id); return <tr key={definition.id}><th scope="row"><MinecraftText value={definition.name} /><small>{definition.id}</small></th><td>{value.level} / {definition.maxLevel}</td><td>{formatNumber(value.totalExperience)}</td><td>{value.level === definition.maxLevel ? '上限到達' : formatNumber(value.nextLevelExperience)}</td><td>{definition.expRate}</td><td>{master ? formatNumber(classBonus(master, growthStat, value.level)) : '—'}</td><td>{master ? formatNumber(numeric(asList(master.content.growthPerLevel).map(asObject).find(stat => normalizeStatus(stat.status) === growthStat)?.value)) : '—'}</td></tr> })}</tbody>
         </ResizableTable>}
-        <button className="button" onClick={() => downloadCsv('class-growth.csv', [['プレイヤーLv', '累積プレイヤーEXP', ...simulation.classes.map(definition => `${definition.id} クラスLv`)], ...simulation.points.map(item => [item.playerLevel, item.playerTotalExperience, ...simulation.classes.map(definition => item.classes.find(value => value.id === definition.id)?.level)])])}>成長表をCSV出力</button>
+        <button className="button" onClick={() => exportTable('class-growth.csv', '成長表のCSV', [['プレイヤーLv', '累積プレイヤーEXP', ...simulation.classes.map(definition => `${definition.id} クラスLv`)], ...simulation.points.map(item => [item.playerLevel, item.playerTotalExperience, ...simulation.classes.map(definition => item.classes.find(value => value.id === definition.id)?.level)])])}>{isAndroidEditor() ? '成長表のCSVをコピー' : '成長表をCSV出力'}</button>
         <details className="analytics-sources"><summary>計算の根拠と前提</summary><p>{simulation.assumption}</p><p>プレイヤー必要EXP = 500 + Lv²×120 + floor(Lv/10)×850 + 8段階wave + 5Lvごとの加算 + UUID由来の加算。クラス必要EXP = round((45 + Lv²×8 + 10Lvごとの加算) × max(expRate,10)/100)。クラス補正 = baseStats + growthPerLevel × (クラスLv−1)。</p>{simulation.sources.map(source => <code key={source}>{source}</code>)}<p>アカウントUUID: {simulation.accountUuid}。EXPERIENCE_GAIN_RATEは両方へ加算する前に適用されるため、この累積EXP対レベルの比較には影響しません。</p></details>
       </>}
       </section>

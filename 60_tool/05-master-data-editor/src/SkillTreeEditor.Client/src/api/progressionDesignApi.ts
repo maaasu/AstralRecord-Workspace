@@ -1,4 +1,5 @@
 import { ApiError } from './editorApi'
+import { flagAndroidSessionExpiry } from '../androidEditor'
 import type { JsonValue } from '../types/editor'
 import type { ProgressionDesignCatalog } from '../types/progressionDesign'
 
@@ -8,6 +9,7 @@ async function request(path: string, documents?: { path: string; content: JsonVa
     headers: { 'Content-Type': 'application/json' },
     ...(documents ? { body: JSON.stringify({ documents }) } : {}),
   })
+  flagAndroidSessionExpiry(response)
   const result = await response.json()
   if (!response.ok) throw new ApiError(result.message ?? result.title ?? '設計データの取得に失敗しました。', response.status, result)
   return result

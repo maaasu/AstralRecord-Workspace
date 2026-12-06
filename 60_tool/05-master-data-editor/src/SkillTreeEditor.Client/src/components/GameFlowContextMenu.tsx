@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { registerAndroidDialog } from '../androidEditor'
 import { refId, type GameFlowNode } from '../data/gameFlow'
 import { usePanelDocument, usePanelVisibility } from '../docking/dockPanel'
 import type { MasterFileSummary } from '../types/masterData'
@@ -101,18 +102,21 @@ export function FlowContextMenu({ x, y, title, commands, anchor, container, owne
 
   useEffect(() => {
     if (!window || !visible) return
+    const element = menu.current
+    const unregisterBack = element ? registerAndroidDialog(element, dismissWithFocus) : undefined
     const outside = (event: Event) => { if (!menu.current?.contains(event.target as Node)) onDismiss() }
     document.addEventListener('pointerdown', outside)
     document.addEventListener('contextmenu', outside, true)
     document.addEventListener('wheel', outside, true)
     window.addEventListener('resize', onDismiss)
     return () => {
+      unregisterBack?.()
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('contextmenu', outside, true)
       document.removeEventListener('wheel', outside, true)
       window.removeEventListener('resize', onDismiss)
     }
-  }, [document, onDismiss, visible, window])
+  }, [dismissWithFocus, document, onDismiss, visible, window])
 
   useEffect(() => {
     if (!window || !visible) return

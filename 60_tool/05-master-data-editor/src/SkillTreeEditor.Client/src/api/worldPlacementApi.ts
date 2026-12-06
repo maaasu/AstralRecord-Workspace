@@ -1,3 +1,5 @@
+import { flagAndroidSessionExpiry } from '../androidEditor'
+
 export type PlacementKind = 'spawner' | 'npc' | 'waystone'
 export interface WorldPlacement {
   placementId: string
@@ -29,6 +31,7 @@ async function request(method: 'GET' | 'PUT', body?: unknown, placementId?: stri
       ? { method, cache: 'no-store' }
       : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   } catch { throw new Error('Dev 配置 API に接続できません。編集内容は画面に残っています。') }
+  flagAndroidSessionExpiry(response)
   const payload = await response.json().catch(() => null) as PlacementSnapshot & { title?: string; message?: string } | null
   if (response.status === 409) throw new WorldPlacementConflictError()
   if (!response.ok) throw new Error(payload?.title ?? payload?.message ?? `Dev 配置の操作に失敗しました (${response.status})`)

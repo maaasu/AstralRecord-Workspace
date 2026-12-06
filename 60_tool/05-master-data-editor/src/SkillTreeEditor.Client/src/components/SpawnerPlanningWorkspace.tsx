@@ -12,6 +12,8 @@ import { WorldPlacementEditor, type PlacementCatalog, type PlacementPoint, type 
 import { ChallengeLocationEditor, type ChallengeLocationEditorHandle } from './ChallengeLocationEditor'
 import { TeleporterList } from './TeleporterList'
 import { DevWorldMapRefresh } from './DevWorldMapRefresh'
+import { useAndroidTextExport } from './AndroidTextCopy'
+import { isAndroidEditor } from '../androidEditor'
 import type { ToolCapabilities } from '../api/toolJobApi'
 import type { WorldPlacement } from '../api/worldPlacementApi'
 import './spawnerPlanning.css'
@@ -26,13 +28,15 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void
   toolCapabilities?: ToolCapabilities
   toolCapabilitiesError?: string
+  canUpdateMap?: boolean
   onMapUpdateStarted?: () => void
   onOpenToolHistory?: (id: string) => void
 }
 
 export function SpawnerPlanningWorkspace({
-  active, onDirtyChange, toolCapabilities, toolCapabilitiesError, onMapUpdateStarted, onOpenToolHistory,
+  active, onDirtyChange, toolCapabilities, toolCapabilitiesError, canUpdateMap = true, onMapUpdateStarted, onOpenToolHistory,
 }: Props) {
+  const { copyOnAndroid, copyDialog } = useAndroidTextExport()
   const [sidebarWidth, setSidebarWidth] = usePanelSize('planning-sidebar', 330, 260, 700)
   const searchHelpId = useId()
   const proposalListId = useId()
@@ -328,7 +332,9 @@ export function SpawnerPlanningWorkspace({
   }
   function download() {
     if (!snapshot || !plan) return
-    const file = new Blob([JSON.stringify({ ...plan, worldName: snapshot.manifest.worldName, progressionPolicy: snapshot.manifest.progressionPolicy, limitations: snapshot.manifest.limitations }, null, 2)], { type: 'application/json' })
+    const json = JSON.stringify({ ...plan, worldName: snapshot.manifest.worldName, progressionPolicy: snapshot.manifest.progressionPolicy, limitations: snapshot.manifest.limitations }, null, 2)
+    if (copyOnAndroid('配置案のJSON', 'JSON', json)) return
+    const file = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(file), anchor = document.createElement('a')
     anchor.href = url; anchor.download = `${snapshot.manifest.worldId}-preview-${radius}m.json`; anchor.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
@@ -343,9 +349,9 @@ export function SpawnerPlanningWorkspace({
         </select></label>
         <button className="button" onClick={() => placementEditor.current?.reloadSavedData()}
           disabled={!snapshot || loading || editorBusy || challengeDirty || pickingPoint}>マスターと配置を再読込</button>
-        <DevWorldMapRefresh active={active && !showingTeleporters} capabilities={toolCapabilities} capabilitiesError={toolCapabilitiesError}
+        {canUpdateMap && <DevWorldMapRefresh active={active && !showingTeleporters} capabilities={toolCapabilities} capabilitiesError={toolCapabilitiesError}
           worlds={worlds} selectedWorld={listedWorld ?? (snapshot ? { id: snapshot.manifest.worldId, name: snapshot.manifest.worldName } : undefined)}
-          onPublished={setPublishedWorld} onStarted={onMapUpdateStarted} onOpenHistory={onOpenToolHistory} />
+          onPublished={setPublishedWorld} onStarted={onMapUpdateStarted} onOpenHistory={onOpenToolHistory} />}
       </div>
     </header>
     <div className="sp-workspace-actions">
@@ -368,7 +374,7 @@ export function SpawnerPlanningWorkspace({
         <summary>地図の追加・更新</summary>
         <div className="sp-import-steps">
           <p>ワールド一覧には取り込み済みの地図が並びます。</p>
-          <p>Windows デスクトップ版では「Dev の地図を更新」から、初回の取り込みと更新を実行できます。手動で取り込む手順は以下のとおりです。</p>
+          <p>{canUpdateMap ? '「Dev の地図を更新」から、初回の取り込みと更新を実行できます。' : 'この端末から地図を取り込むには、PC の「Android接続」でビルド・配布を許可してください。'}PCで手動で取り込む手順は以下のとおりです。</p>
           <ol>
             <li>Dev の停止中に <code>refresh_world_map.py capture</code> で対象ワールドをコピーします。</li>
             <li>Dev の再開後、<code>refresh_world_map.py publish</code> で地図を生成します。</li>
@@ -454,7 +460,7 @@ export function SpawnerPlanningWorkspace({
         </aside>
         {snapshot && showingPlans && <aside className="sp-sidebar">
           {planning && <p role="status" className="sp-loading">半径{radius}mの配置案を読み込んでいます…</p>}
-          <section><div className="sp-section-heading"><h2>地点・スポナーの詳細</h2><button className="button" disabled={!plan || planning} onClick={download}>案をJSON保存</button></div>
+          <section><div className="sp-section-heading"><h2>地点・スポナーの詳細</h2><button className="button" disabled={!plan || planning} onClick={download}>{isAndroidEditor() ? '案のJSONをコピー' : '案をJSON保存'}</button></div>
             {!cell && !proposal && <p className="sp-muted">地図の地点か、下の配置案を選択してください。全域表示では地点、拡大後はスポナーの点も選択できます。</p>}
             {cell && <div className="sp-detail"><strong>X {cell.x} / Z {cell.z}</strong><p className="sp-reason"><i style={{ background: reasonColor(cellCode) }} />{snapshot.manifest.reasons[cellCode] ?? cellCode}</p><p>{regionById.get(cell.regionId)?.name ?? '地域未判定'}<br />{habitatNames[cell.habitat] ?? cell.habitat} / 配置目標 {cell.targetLevel == null ? '未定' : `Lv.${cell.targetLevel}`}</p><p>{cell.roadDistanceMeters != null && <>{road?.terrainExtension ? '地形経路距離' : '道に沿った距離'}: {number(Math.round(cell.roadDistanceMeters))}m<br /></>}{cell.distanceToRoadMeters != null && <>{road?.terrainExtension ? '道路・推定経路からの距離' : '道からの距離'}: {number(Math.round(cell.distanceToRoadMeters))}m<br /></>}安全な列: {cell.safeCount ?? 0} / 256<br />候補の足元Y: {cell.candidateY ?? '—'}<br />バイオーム: {cell.biome ?? '未読込'}<br />地表: {cell.surface ?? '未読込'}</p>{cell.reason && <p>{cell.reason}</p>}<p>この地点に届く出現範囲は、地図上の「選択区画の出現範囲」で確認できます。</p></div>}
             {proposal && <div className="sp-detail"><strong>{proposal.regionName}</strong><p>X {proposal.x} / Y {proposal.y} / Z {proposal.z}<br />半径 {proposal.radiusMeters}m · Lv.{proposal.level}</p><span className={`sp-definition ${proposal.definitionStatus === 'draft' ? 'draft' : ''}`}>{proposal.definitionStatus === 'draft' ? '未登録のスポナーマスタ案' : '既存スポナーマスタを使用'}</span><ul>{proposal.spawnMobs.map(mob => <li key={`${mob.mobId}:${mob.level}`}><MinecraftText value={mob.name} /> <b>Lv.{mob.level}</b><small>出現重み {mob.weight}</small></li>)}</ul><p>{proposal.reason}</p><p>{number(proposal.newCoveredCells)}区画を新たにカバー</p>{proposal.originalRadiusMeters != null && <p>現在のマスタ半径: {proposal.originalRadiusMeters}m{proposal.masterUpdateRequired ? '（変更案）' : ''}</p>}<code>{proposal.spawnerId}</code></div>}
@@ -476,5 +482,6 @@ export function SpawnerPlanningWorkspace({
           <section className="sp-notes"><h2>解析と適用範囲</h2><ul>{snapshot.manifest.limitations.map((note, index) => <li key={index}>{note}</li>)}</ul><p>配置案は解析用です。保存済み配置の編集は Dev のみです。共有チャンネルへの公開は別工程です。</p></section>
         </aside>}
     </div>
+    {active && copyDialog}
   </section>
 }

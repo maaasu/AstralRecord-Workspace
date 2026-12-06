@@ -2,10 +2,10 @@ namespace SkillTreeEditor.Server.Services;
 
 public static class EditorHostOptions
 {
-    public static void AddLocalSettings(WebApplicationBuilder builder, string[] args)
+    public static void AddLocalSettings(WebApplicationBuilder builder, string[] args, bool mobileHost = false)
     {
         var workspace = builder.Configuration["SkillTreeEditor:WorkspaceRoot"];
-        if (!string.IsNullOrEmpty(builder.Configuration["SkillTreeEditor:DesktopSessionToken"])
+        if ((mobileHost || !string.IsNullOrEmpty(builder.Configuration["SkillTreeEditor:DesktopSessionToken"]))
             && !string.IsNullOrWhiteSpace(workspace))
         {
             var workspaceSettings = Path.Combine(Path.GetFullPath(workspace), "60_tool", "05-master-data-editor",

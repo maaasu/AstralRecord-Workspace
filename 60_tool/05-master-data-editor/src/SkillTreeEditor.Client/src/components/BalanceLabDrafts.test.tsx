@@ -25,12 +25,12 @@ const draft = (text = '{未完成の原稿') => fireEvent.change(editor(), { tar
 const fileInput = () => screen.getByLabelText('条件JSONファイル') as HTMLInputElement
 const importFile = (text: () => Promise<string>) => fireEvent.change(fileInput(), { target: { files: [{ text }] } })
 
-async function setup() {
+async function setup(onDirtyChange?: (dirty: boolean) => void) {
   const scenario = createScenario(catalog)
   scenario.seed = 44
   scenario.overrides = [{ path: firstPath, content: { id: 'adventurer', name: '調整済み冒険者' } }, { path: secondPath, content: { id: 'midgard_grassboar', name: '調整済みイノシシ' } }]
   saveScenario(scenario)
-  render(<BalanceLab />)
+  render(<BalanceLab onDirtyChange={onDirtyChange} />)
   await screen.findByText('draft-master')
   return scenario
 }
@@ -43,6 +43,21 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear() })
 
 describe('BalanceLab uncommitted drafts', () => {
+  it('reports draft edits to the workspace until saved or discarded', async () => {
+    const dirtyChanged = vi.fn()
+    await setup(dirtyChanged)
+    expect(dirtyChanged).toHaveBeenLastCalledWith(false)
+    choose(firstPath); draft()
+    expect(dirtyChanged).toHaveBeenLastCalledWith(true)
+    vi.mocked(window.confirm).mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: '保存分を復元' }))
+    expect(dirtyChanged).toHaveBeenLastCalledWith(false)
+    fireEvent.change(screen.getByLabelText('乱数seed'), { target: { value: '777' } })
+    expect(dirtyChanged).toHaveBeenLastCalledWith(true)
+    fireEvent.click(save())
+    expect(dirtyChanged).toHaveBeenLastCalledWith(false)
+  })
+
   it('keeps an invalid proposal on cancelled target changes and loads the accepted target', async () => {
     await setup(); choose(firstPath); draft()
     choose(secondPath)

@@ -1,4 +1,5 @@
 import { usePanelDocument } from '../docking/dockPanel'
+import { flagAndroidSessionExpiry } from '../androidEditor'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cellAtWorld, levelColor, reasonColor, terrainColor, planningRoad } from '../data/spawnerPlanning'
 import type { PlanningPlan, PlanningSnapshot } from '../data/spawnerPlanning'
@@ -359,7 +360,10 @@ export function SpawnerPlanningMap(props: Props) {
     if (typeof fetch !== 'function') return
     const controller = new AbortController()
     fetch(spawnerPlanningUrl('terrain-detail', detailIdentity.revision, detailIdentity.worldId), { signal: controller.signal })
-      .then(response => response.ok ? response.json() : null)
+      .then(response => {
+        flagAndroidSessionExpiry(response)
+        return response.ok ? response.json() : null
+      })
       .then(metadata => {
         if (cancelled || !metadata || metadata.schemaVersion !== 1 || metadata.blocksPerPixel !== 1 ||
             metadata.terrainFingerprint !== detailIdentity.fingerprint || metadata.minX !== detailIdentity.minX ||

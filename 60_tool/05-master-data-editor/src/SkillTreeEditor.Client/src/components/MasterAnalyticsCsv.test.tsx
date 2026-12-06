@@ -10,7 +10,12 @@ vi.mock('../data/equipmentCsv', async original => {
   const actual = await original<typeof import('../data/equipmentCsv')>()
   return { ...actual, equipmentCsvRows: vi.fn(actual.equipmentCsvRows) }
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.clearAllMocks() })
+afterEach(() => {
+  window.history.replaceState(null, '', '/')
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+})
 
 function gear(id: string, stats: MasterObject[] = [{ status: 'MELEE_ATTACK', value: 10 }]): AnalyticsCatalog['equipment'][number] {
   return { path: `item/test/${id}.yml`, progression: 3, content: { id, name: id, equipment: { slot: 'MAIN', tag: 'SWORD', requiredLevel: 10, stats,
@@ -22,6 +27,16 @@ function exportCsv() {
   fireEvent.click(screen.getByRole('button', { name: '比較表をCSV出力' }))
   return vi.mocked(downloadCsv).mock.lastCall![1]
 }
+
+it('opens the same comparison CSV as copyable text on Android', async () => {
+  window.history.replaceState(null, '', '/?mobile=android')
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ equipment: [gear('android-gear')], classes: [], diagnostics: [] })))
+  render(<MasterAnalytics />)
+  fireEvent.click(await screen.findByRole('button', { name: '比較表のCSVをコピー' }))
+  expect(screen.getByRole('dialog', { name: '比較表のCSV' })).toBeVisible()
+  expect((screen.getByRole('textbox', { name: 'コピー用のCSV' }) as HTMLTextAreaElement).value).toContain('"android-gear"')
+  expect(downloadCsv).not.toHaveBeenCalled()
+})
 
 describe('equipment CSV export context', () => {
   it('exports all compared pages and hidden columns only when requested, preserving sort and selection', async () => {
