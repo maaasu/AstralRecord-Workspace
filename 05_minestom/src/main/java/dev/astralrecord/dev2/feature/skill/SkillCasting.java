@@ -37,7 +37,10 @@ public final class SkillCasting {
                            long ends, long duration, BooleanSupplier valid, Supplier<Execution> effect,
                            Consumer<Result> completion) {}
 
-    private final Map<String, Long> cooldowns = new HashMap<>();
+    private record Cooldown(long ends, long duration) {}
+    public record CooldownProgress(long remaining, long duration) {}
+    private static final CooldownProgress READY = new CooldownProgress(0, 0);
+    private final Map<String, Cooldown> cooldowns = new HashMap<>();
     private final Map<Resource, Double> current = new EnumMap<>(Resource.class);
     private long tick;
     private Attempt pending;
@@ -63,7 +66,14 @@ public final class SkillCasting {
     private long meditationSpeedUntil;
 
     public synchronized long remaining(String key) {
-        return Math.max(0, cooldowns.getOrDefault(key, 0L) - tick);
+        var cooldown = cooldowns.get(key);
+        return cooldown == null ? 0 : Math.max(0, cooldown.ends() - tick);
+    }
+
+    public synchronized CooldownProgress cooldownProgress(String key) {
+        var cooldown = cooldowns.get(key);
+        return cooldown == null || cooldown.ends() <= tick ? READY
+                : new CooldownProgress(cooldown.ends() - tick, cooldown.duration());
     }
 
     public synchronized boolean isCasting() { return pending != null; }
@@ -126,7 +136,7 @@ public final class SkillCasting {
         if (!result.accepted()) return Result.FAILED;
         attempt.costs().forEach((type, cost) -> current.put(type, Math.max(0d, available(type) - cost)));
         long cooldown = result.cooldownOverrideTicks() > 0 ? result.cooldownOverrideTicks() : attempt.cooldown();
-        if (cooldown > 0) cooldowns.put(attempt.definition().cooldownId(), tick + cooldown);
+        startCooldown(attempt.definition().cooldownId(), cooldown);
         String sound = attempt.definition().sound();
         if (!sound.isEmpty()) player.playSound(Sound.sound(Key.key(sound), Sound.Source.PLAYER, 1f, 1f));
         return Result.ACCEPTED;
@@ -159,7 +169,7 @@ public final class SkillCasting {
                 restore(MANA, stats.getOrDefault("MP_REGEN", 0d) / 5d * regenMultiplier, mana);
                 restore(ENERGY, stats.getOrDefault("ENERGY_REGEN", 0d) / 5d * regenMultiplier, energy);
             }
-            cooldowns.values().removeIf(ends -> ends <= tick);
+            cooldowns.values().removeIf(value -> value.ends() <= tick);
         }
 
         Attempt attempt = pending;
@@ -229,7 +239,10 @@ public final class SkillCasting {
     public synchronized void clearCooldown(String cooldownId) { cooldowns.remove(cooldownId); }
 
     public synchronized void startCooldown(String cooldownId, long ticks) {
-        if (ticks > 0) cooldowns.put(cooldownId, tick + Math.min(ticks, Long.MAX_VALUE - tick));
+        if (ticks > 0) {
+            long duration = Math.min(ticks, Long.MAX_VALUE - tick);
+            cooldowns.put(cooldownId, new Cooldown(tick + duration, duration));
+        }
     }
 
     public synchronized boolean consume(Map<Resource, Double> costs) {

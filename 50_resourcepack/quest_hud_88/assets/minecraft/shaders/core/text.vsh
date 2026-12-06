@@ -220,7 +220,6 @@ void main() {
         && dodgeHotbarMode >= 1 && dodgeHotbarMode <= 3;
     bool dodgeGlyph = questType == 227 && dodgeLayoutValid && questCode.g < dodgeMaximum;
     bool dodgeRing = questType == 226 && dodgeLayoutValid;
-    vec4 dodgeBounds = vec4(0.0);
     if (questProjection && (dodgeGlyph || dodgeRing)
             && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {
         vec2 viewport = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
@@ -260,7 +259,6 @@ void main() {
             size = columns > 0 && top >= 4.0 ? 7.0 : 0.0;
         }
         if (size > 0.0) {
-            dodgeBounds = vec4(left, top, left + gridWidth, top + gridHeight);
         } else {
             columns = 1;
             stride = 0.0;
@@ -292,51 +290,16 @@ void main() {
             && (ringHub ? ringLayer == 0 : ringSlot < ringCount && ringLayer <= 5)
             && questScreen.y > questHeight + 4000.0 && questScreen.y < questHeight + 4120.0) {
         vec2 viewportSize = vec2(2.0 / abs(ProjMat[0][0]), questHeight);
-        float hotbarRight = viewportSize.x * 0.5 + 91.0;
-        float profileRight = viewportSize.x * 0.5 + 154.0;
-        float combatRight = profileRight + 8.0;
-        float screenRight = viewportSize.x - 4.0;
-        // Bound the right-side Location HUD for any row count.
-        float locationLeft = max(188.0, viewportSize.x - 180.0);
-        float locationBottom = min(432.0,
-            questHeight - (locationLeft < profileRight ? 134.0 : 4.0));
-        bool wide = combatRight + 56.0 <= screenRight
-            && (combatRight + 56.0 <= locationLeft
-                || questHeight - 76.0 >= locationBottom + 4.0);
-        // The compact ring sits below the combat row and clears either main-hand setting.
-        float left = wide ? combatRight : hotbarRight + 33.0;
-        float compactRightLimit = questHeight - 36.0 < locationBottom + 4.0
-            ? min(screenRight, locationLeft) : screenRight;
-        float width = wide ? 56.0 : clamp(compactRightLimit - left, 0.0, 32.0);
-        float centerFromBottom = wide ? 48.0 : width * 0.5 + 4.0;
-        vec2 center = vec2(left + width * 0.5, questHeight - centerFromBottom);
-        float top = center.y - width * 0.5;
-        // Keep the original ring unless its rectangle intersects the actual charge grid.
-        if (width >= 28.0 && top >= 4.0 && dodgeBounds.z > dodgeBounds.x
-                && left < dodgeBounds.z && left + width > dodgeBounds.x
-                && top < dodgeBounds.w && top + width > dodgeBounds.y) {
-            float rightLeft = dodgeBounds.z + 3.0;
-            float right = rightLeft + width;
-            if (right <= screenRight && (right <= locationLeft || top >= locationBottom + 4.0)) {
-                left = rightLeft;
-            } else {
-                float rightWidth = clamp(compactRightLimit - rightLeft, 0.0, 32.0);
-                if (rightWidth >= 28.0 && questHeight - rightWidth >= 8.0) {
-                    left = rightLeft;
-                    width = rightWidth;
-                    top = questHeight - width - 4.0;
-                } else {
-                    float bottom = dodgeBounds.y - 4.0;
-                    width = min(width, bottom - 4.0);
-                    if (left + width > locationLeft && bottom - width < locationBottom + 4.0) {
-                        width = max(locationLeft - left, bottom - locationBottom - 4.0);
-                    }
-                    width = max(0.0, width);
-                    top = bottom - width;
-                }
-            }
-            center = vec2(left, top) + width * 0.5;
-        }
+        // Keep the ring left of the vanilla offhand and attack indicator in either hand mode.
+        float hotbarCenter = floor(viewportSize.x * 0.5);
+        float right = hotbarCenter - 124.0;
+        // Quest HUD already stays above the bottom zone where it would overlap the profile.
+        // Otherwise keep this ring to the right of the quest panel's widest possible edge.
+        float questRight = clamp(viewportSize.x - 172.0, 0.0, 8.0) + 172.0;
+        float leftLimit = viewportSize.x * 0.5 - 154.0 < questRight ? 4.0 : questRight + 2.0;
+        float width = clamp(min(right - leftLimit, questHeight - 8.0), 0.0, 56.0);
+        float top = questHeight - width - 4.0;
+        vec2 center = vec2(right - width * 0.5, top + width * 0.5);
         float scale = width / 56.0;
         bool fits = width >= 28.0 && top >= 4.0;
         float size = (ringHub ? 56.0 : 14.0) * scale;
